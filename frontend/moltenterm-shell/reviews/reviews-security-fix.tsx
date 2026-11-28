@@ -63,14 +63,15 @@ const StepLines: Record<SecurityBlockStep, string> = {
     stopped: "shadow-[inset_3px_0_0_var(--mt-line-2)]",
 };
 
-const StepIcons: Record<Exclude<SecurityBlockStep, "working">, { icon: LucideIcon; tone: string }> = {
-    ask: { icon: ShieldAlert, tone: "text-[var(--mt-state-blocked)]" },
-    failed: { icon: ShieldAlert, tone: "text-[var(--mt-state-blocked)]" },
-    waiting: { icon: Hourglass, tone: "text-secondary" },
-    needsyou: { icon: Bot, tone: "text-[var(--mt-state-waiting)]" },
-    ready: { icon: ShieldCheck, tone: "text-[var(--mt-state-ready)]" },
-    merged: { icon: LockOpen, tone: "text-secondary" },
-    stopped: { icon: CircleStop, tone: "text-muted" },
+// The tile's Lucide glyph and its colour, by step.
+const StepTiles: Record<Exclude<SecurityBlockStep, "working">, { Glyph: LucideIcon; tone: string }> = {
+    ask: { Glyph: ShieldAlert, tone: "text-[var(--mt-state-blocked)]" },
+    failed: { Glyph: ShieldAlert, tone: "text-[var(--mt-state-blocked)]" },
+    waiting: { Glyph: Hourglass, tone: "text-secondary" },
+    needsyou: { Glyph: Bot, tone: "text-[var(--mt-state-waiting)]" },
+    ready: { Glyph: ShieldCheck, tone: "text-[var(--mt-state-ready)]" },
+    merged: { Glyph: LockOpen, tone: "text-secondary" },
+    stopped: { Glyph: CircleStop, tone: "text-muted" },
 };
 
 function prList(numbers: readonly number[]): string {
@@ -79,8 +80,8 @@ function prList(numbers: readonly number[]): string {
 
 function Tile({ step }: { step: SecurityBlockStep }) {
     const running = step === "working";
-    const entry = running ? null : StepIcons[step];
-    const Icon = entry?.icon;
+    const entry = running ? null : StepTiles[step];
+    const Glyph = entry?.Glyph;
     return (
         <div
             className={cn(
@@ -94,7 +95,7 @@ function Tile({ step }: { step: SecurityBlockStep }) {
                     <DominoLoader />
                 </span>
             ) : (
-                <Icon size={16} strokeWidth={2} aria-hidden />
+                <Glyph size={16} strokeWidth={2} aria-hidden />
             )}
         </div>
     );
