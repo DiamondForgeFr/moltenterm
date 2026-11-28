@@ -173,6 +173,12 @@ describe("the security fix block, in English", () => {
             expect(text(answered)).not.toContain("Asked once");
         });
 
+        it("says, with the consent on, why this alert is not launched on its own", () => {
+            const allowed = text(html(answer([]), "on"));
+            expect(allowed).toContain("this one waits for you");
+            expect(allowed).not.toContain("starts the fix only when you ask");
+        });
+
         it("says a red trunk with no pull request: the scan blocks the trunk", () => {
             const trunkOnly = answer([], { securityblocks: [{ ...Block, prs: [] }], ready: [] });
             const body = text(html(trunkOnly));
