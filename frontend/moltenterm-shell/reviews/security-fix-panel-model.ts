@@ -10,11 +10,13 @@
 import type { ReviewPr, ReviewsAnswer } from "./reviews-model";
 import { sharedSecurityPrNumbers, type SecurityAdvisory, type SecurityBlock } from "./reviews-security-model";
 import {
+    isSecurityUnblockActed,
     mergedSecurityFixes,
     securityFixOfBlock,
     securityFixUnblocks,
     type SecurityFix,
     type SecurityFixConsent,
+    type SecurityUnblocked,
 } from "./security-fix-model";
 
 // How long a merged fix still stands for its advisories, and the panel says what its merge unblocked: the scan on the trunk
@@ -234,34 +236,107 @@ export function securityFilledBlock(views: readonly SecurityFixBlockView[]): str
     return views.find((view) => view.needsYou)?.key ?? null;
 }
 
-// What a merged fix's blocked pull request is doing now, by what the list says of it (FR-REV-036 AC17, the mockup's fourth
-// step). Without more, the list is the only truth: its checks run, are green, or still wait for the pull request to be
-// brought onto the fixed trunk. outcome: the work that follows the merge (the unblock step, #2590) says what it did, when it
-// recorded it.
-export type SecurityUnblockOutcome = { pr: number; how: "updated" | "handed" | "rerun" | "failed"; agent?: string };
+// What a merged fix's blocked pull request is doing now (FR-REV-036 AC17, the mockup's fourth step): what the step after the
+// merge did with it (#2590: Fix.Unblocked, one outcome for each pull request), and what the list says of it, which is the
+// truth of its checks: they run, are green, failed, or still wait for the pull request to be brought onto the fixed trunk.
+// starting: the step just brought it back and its checks have not started yet, the list still holds the failure of the old head.
+export type SecurityUnblockProgress = "running" | "green" | "red" | "waiting" | "starting" | "gone";
 
-// The data hook of the unblock step (#2590): it fills this with what it did to each blocked pull request once the fix
-// merged. Until it does, the rows say what the list says.
-export function securityUnblockOutcomes(_answer: ReviewsAnswer, _fix: SecurityFix): SecurityUnblockOutcome[] {
-    return [];
+// running: the step after the merge works on the block now (the fix says unblocking), none: it did not (a fix MoltenTerm only
+// followed had nothing to bring back, or a merge seen before the step existed), done: it ended and said what it did.
+export type SecurityUnblockPhase = "none" | "running" | "done";
+
+export function securityUnblockPhase(fix: SecurityFix): SecurityUnblockPhase {
+    if (fix?.unblocking === true) {
+        return "running";
+    }
+    return (fix?.unblockedat ?? 0) > 0 || (fix?.unblocked ?? []).length > 0 ? "done" : "none";
 }
 
-export type SecurityUnblockProgress = "running" | "green" | "red" | "waiting" | "gone";
+// The sentence under the title of a merged fix: the step works on them, it did what it could on every pull request (all), on
+// some of them only (some), on none (none), or the fix carries nothing of it (unknown: the pull requests resume).
+export type SecurityUnblockSummary = "unknown" | "running" | "all" | "some" | "none";
 
-export type SecurityUnblockRow = { pr: number; progress: SecurityUnblockProgress; outcome?: SecurityUnblockOutcome };
+export function securityUnblockSummary(fix: SecurityFix): SecurityUnblockSummary {
+    const phase = securityUnblockPhase(fix);
+    if (phase === "none") {
+        return "unknown";
+    }
+    if (phase === "running") {
+        return "running";
+    }
+    const told = securityUnblockOutcomes(null, fix).filter((item) => item.outcome !== "gone");
+    if (told.length === 0) {
+        return "unknown";
+    }
+    const acted = told.filter((item) => isSecurityUnblockActed(item)).length;
+    return acted === told.length ? "all" : acted > 0 ? "some" : "none";
+}
 
-// securityUnblockRows: one row per pull request the merged fix unblocked.
+// What the step after the merge did with each pull request of the block (#2590), in the order it took them.
+export function securityUnblockOutcomes(_answer: ReviewsAnswer, fix: SecurityFix): SecurityUnblocked[] {
+    return fix?.unblocked ?? [];
+}
+
+export type SecurityUnblockRow = {
+    pr: number;
+    progress: SecurityUnblockProgress;
+    outcome?: SecurityUnblocked;
+    // The step works on the block and has not said what it does with this one yet.
+    pending: boolean;
+};
+
+// securityUnblockRows: one row per pull request the merged fix unblocked, in the order of the block, then the ones the step
+// told of that the block no longer holds.
 export function securityUnblockRows(
     answer: ReviewsAnswer,
     fix: SecurityFix,
-    outcomes: readonly SecurityUnblockOutcome[] = securityUnblockOutcomes(answer, fix)
+    outcomes: readonly SecurityUnblocked[] = securityUnblockOutcomes(answer, fix)
 ): SecurityUnblockRow[] {
     const listed = [...(answer?.ready ?? []), ...(answer?.drafts ?? [])];
-    return (fix?.unblocks ?? []).map((number) => {
-        const pr = listed.find((p) => p.number === number);
+    const running = securityUnblockPhase(fix) === "running";
+    const numbers = [...(fix?.unblocks ?? [])];
+    for (const outcome of outcomes) {
+        if (!numbers.includes(outcome.pr)) {
+            numbers.push(outcome.pr);
+        }
+    }
+    return numbers.map((number) => {
         const outcome = outcomes.find((o) => o.pr === number);
-        return { pr: number, progress: progressOf(pr), ...(outcome != null ? { outcome } : {}) };
+        let progress = progressOf(listed.find((p) => p.number === number));
+        if (progress === "waiting" && (outcome?.outcome === "updated" || outcome?.outcome === "rerun")) {
+            progress = "starting";
+        }
+        return { pr: number, progress, pending: running && outcome == null, ...(outcome != null ? { outcome } : {}) };
     });
+}
+
+export type SecurityUnblockMark = "running" | "ready" | "blocked" | "draft";
+
+// The mark of a row, the heat scale: amber while something runs for it, green when its checks passed, red when it is the
+// developer's (it conflicts, it could not be brought back, its checks failed), grey when it waits for someone else.
+export function securityUnblockMark(row: SecurityUnblockRow): SecurityUnblockMark {
+    switch (row.outcome?.outcome) {
+        case "handed":
+            return "running";
+        case "queued":
+        case "waits":
+        case "gone":
+            return "draft";
+        case "conflicts":
+        case "failed":
+            return "blocked";
+    }
+    switch (row.progress) {
+        case "running":
+        case "starting":
+            return "running";
+        case "green":
+            return "ready";
+        case "red":
+            return "blocked";
+    }
+    return "draft";
 }
 
 function progressOf(pr: ReviewPr): SecurityUnblockProgress {

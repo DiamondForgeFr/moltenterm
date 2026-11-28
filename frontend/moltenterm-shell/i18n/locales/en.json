@@ -9708,6 +9708,10 @@
                 },
                 "titleNoPr": "Security fix merged",
                 "sub": "The advisories are fixed on {trunk}: the pull requests they blocked resume.",
+                "subRunning": "The advisories are fixed on {trunk}. MoltenTerm is bringing the pull requests they blocked back up to date.",
+                "subAll": "The advisories are fixed on {trunk}. MoltenTerm brought the pull requests they blocked back up to date.",
+                "subSome": "The advisories are fixed on {trunk}. MoltenTerm brought back the pull requests it could: the rows say what is left.",
+                "subNone": "The advisories are fixed on {trunk}. MoltenTerm had no pull request to bring back: the rows say why.",
                 "hide": "Hide"
             },
             "after": {
@@ -9716,11 +9720,19 @@
                     "green": "checks passed",
                     "red": "checks failed",
                     "waiting": "waits to be brought onto {trunk}",
+                    "starting": "checks about to start",
                     "gone": "no longer open"
                 },
+                "pending": "being brought back onto {trunk}",
+                "someone": "Someone",
                 "updated": "brought onto {trunk}",
-                "rerun": "checks started again",
+                "rerun": "already held the fix: checks started again",
                 "handed": "{agent} was working on it: the rebase is handed to {agent}",
+                "handedAnon": "{agent} was working on it: the rebase is handed to that agent",
+                "queued": "{agent} is working on it: the rebase is handed over when the task in hand is done",
+                "waits": "{agent} is working on it: left alone",
+                "conflicts": "conflicts with {trunk}: ask for a rebase from its card",
+                "left": "none of its checks fails: left alone",
                 "failed": "could not be brought onto the fixed trunk: yours to do",
                 "mark": {
                     "running": "Running",

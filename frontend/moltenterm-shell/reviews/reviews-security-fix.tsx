@@ -39,10 +39,13 @@ import { launchSecurityFix, stopSecurityFixOf } from "./security-fix-block-actio
 import { isSecurityFixStoppable, type SecurityFix } from "./security-fix-model";
 import {
     advisoryVersionText,
+    securityUnblockMark,
     securityUnblockRows,
+    securityUnblockSummary,
     type SecurityBlockStep,
     type SecurityFixBlockView,
     type SecurityUnblockRow,
+    type SecurityUnblockSummary,
 } from "./security-fix-panel-model";
 
 const GhostButton =
@@ -241,41 +244,72 @@ function reasonText(t: TFunction, fix: SecurityFix): string {
     return t(`server.notif.secfix.why.${fix.reason || "outcome"}`, { detail, reason: detail });
 }
 
+// The sentence under the title of a merged fix: what the step after the merge did with the pull requests the advisories blocked.
+function mergedSub(t: TFunction, summary: SecurityUnblockSummary, trunk: string): string {
+    switch (summary) {
+        case "running":
+            return t("reviews.securityFix.merged.subRunning", { trunk });
+        case "all":
+            return t("reviews.securityFix.merged.subAll", { trunk });
+        case "some":
+            return t("reviews.securityFix.merged.subSome", { trunk });
+        case "none":
+            return t("reviews.securityFix.merged.subNone", { trunk });
+    }
+    return t("reviews.securityFix.merged.sub", { trunk });
+}
+
 function whenText(ms: number): string {
     return new Intl.DateTimeFormat(getLocale(), { hour: "2-digit", minute: "2-digit" }).format(new Date(ms));
 }
 
 // What a pull request that was blocked is doing now, one row of the fourth step.
+function unblockText(t: TFunction, row: SecurityUnblockRow, trunk: string): string {
+    const progress = t(`reviews.securityFix.after.progress.${row.progress}`, { trunk });
+    const outcome = row.outcome;
+    const agent = outcome?.agent ?? "";
+    switch (outcome?.outcome) {
+        case "updated":
+            return `${t("reviews.securityFix.after.updated", { trunk })} · ${progress}`;
+        case "rerun":
+            return `${t("reviews.securityFix.after.rerun")} · ${progress}`;
+        case "handed":
+            return agent
+                ? t("reviews.securityFix.after.handed", { agent })
+                : t("reviews.securityFix.after.handedAnon", { agent: t("reviews.securityFix.anAgent") });
+        case "queued":
+            return t("reviews.securityFix.after.queued", { agent: agent || t("reviews.securityFix.anAgent") });
+        case "waits":
+            return t("reviews.securityFix.after.waits", { agent: agent || t("reviews.securityFix.after.someone") });
+        case "conflicts":
+            return t("reviews.securityFix.after.conflicts", { trunk });
+        case "left":
+            return row.progress === "waiting" || row.progress === "gone"
+                ? t("reviews.securityFix.after.left")
+                : `${t("reviews.securityFix.after.left")} · ${progress}`;
+        case "gone":
+            return t("reviews.securityFix.after.progress.gone");
+        case "failed": {
+            const failed = t("reviews.securityFix.after.failed", { trunk });
+            return outcome.detail ? `${failed} · ${outcome.detail}` : failed;
+        }
+    }
+    return row.pending ? t("reviews.securityFix.after.pending", { trunk }) : progress;
+}
+
 function UnblockRow({ row, trunk, onGo }: { row: SecurityUnblockRow; trunk: string; onGo: (number: number) => void }) {
     const t = useT();
-    const progress = t(`reviews.securityFix.after.progress.${row.progress}`, { trunk });
-    const how = row.outcome?.how;
-    const agent = row.outcome?.agent ?? "";
-    const text =
-        how === "handed"
-            ? t("reviews.securityFix.after.handed", { agent: agent || t("reviews.securityFix.anAgent") })
-            : how === "failed"
-              ? t("reviews.securityFix.after.failed")
-              : how === "updated"
-                ? `${t("reviews.securityFix.after.updated", { trunk })} · ${progress}`
-                : how === "rerun"
-                  ? `${t("reviews.securityFix.after.rerun")} · ${progress}`
-                  : progress;
-    const mark: StateMarkKind =
-        how === "handed"
-            ? "running"
-            : how === "failed"
-              ? "blocked"
-              : row.progress === "running"
-                ? "running"
-                : row.progress === "green"
-                  ? "ready"
-                  : row.progress === "red"
-                    ? "blocked"
-                    : "draft";
+    const text = unblockText(t, row, trunk);
+    const mark: StateMarkKind = securityUnblockMark(row);
     return (
         <div className="flex items-center gap-2 text-12" data-testid="reviews-security-fix-after-row" data-pr={row.pr}>
-            <StateMark kind={mark} label={t(`reviews.securityFix.after.mark.${mark}`)} />
+            {row.pending ? (
+                <span className="inline-flex w-3 shrink-0 scale-75 justify-center" aria-hidden>
+                    <DominoLoader />
+                </span>
+            ) : (
+                <StateMark kind={mark} label={t(`reviews.securityFix.after.mark.${mark}`)} />
+            )}
             <button
                 type="button"
                 onClick={() => onGo(row.pr)}
@@ -498,7 +532,7 @@ export function SecurityFixBlock({
             title = fix.pr
                 ? tc("reviews.securityFix.merged.title", prCount, { pr: fix.pr, count: prCount })
                 : t("reviews.securityFix.merged.titleNoPr");
-            sub = t("reviews.securityFix.merged.sub", { trunk: fix.trunk || trunk });
+            sub = mergedSub(t, securityUnblockSummary(fix), fix.trunk || trunk);
             break;
         case "stopped":
             title = t("reviews.securityFix.stopped.title");
