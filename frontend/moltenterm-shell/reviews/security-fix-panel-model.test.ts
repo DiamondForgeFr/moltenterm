@@ -9,6 +9,8 @@ import type { ReviewPr, ReviewsAnswer } from "./reviews-model";
 import type { SecurityBlock } from "./reviews-security-model";
 import type { SecurityFix, SecurityFixState } from "./security-fix-model";
 import {
+    advisoryFixedVersions,
+    advisoryVersionText,
     mergedFixKey,
     securityFilledBlock,
     securityFixBlockViews,
@@ -287,5 +289,85 @@ describe("what became of each pull request the merge unblocked", () => {
     it("has no rows for a fix that kept nothing", () => {
         expect(securityUnblockRows(list, fix("merged"))).toEqual([]);
         expect(securityUnblockRows(null, null)).toEqual([]);
+    });
+});
+
+describe("the fixed version of an advisory (FR-REV-036 AC12: every fixed version is kept, one for each affected line)", () => {
+    const advisory = (version: string, fixes: string[], fixed = fixes[0]) => ({
+        id: "GO-2026-1",
+        version,
+        fixed,
+        ...(fixes.length > 1 ? { fixes } : {}),
+    });
+
+    it("is the one fixed version when the advisory lists one", () => {
+        expect(advisoryFixedVersions({ id: "x", version: "1.4.0", fixed: "1.7.0" })).toEqual(["1.7.0"]);
+        expect(advisoryFixedVersions({ id: "x", version: "1.4.0" })).toEqual([]);
+        expect(advisoryFixedVersions(null)).toEqual([]);
+    });
+
+    it("is the fix of the installed line when the package has one for each line", () => {
+        expect(advisoryFixedVersions(advisory("1.4.0", ["1.7.0", "2.1.3"]))).toEqual(["1.7.0"]);
+        expect(advisoryFixedVersions(advisory("2.0.1", ["1.7.0", "2.1.3"]))).toEqual(["2.1.3"]);
+        expect(advisoryFixedVersions(advisory("v1.4.0", ["v1.7.0", "v2.0.1"]))).toEqual(["v1.7.0"]);
+    });
+
+    it("reads a line below 1.0 by its minor, as two lines", () => {
+        expect(advisoryFixedVersions(advisory("0.4.1", ["0.4.5", "0.5.2"]))).toEqual(["0.4.5"]);
+        expect(advisoryFixedVersions(advisory("0.5.0", ["0.4.5", "0.5.2"]))).toEqual(["0.5.2"]);
+    });
+
+    it("is never a version below the installed one", () => {
+        expect(advisoryFixedVersions(advisory("1.7.2", ["1.7.0", "1.9.0", "2.1.3"]))).toEqual(["1.9.0"]);
+    });
+
+    it("shows every one of them when the installed line cannot be told: no version, no number, no fix on its line", () => {
+        const fixes = ["1.7.0", "2.1.3"];
+        expect(advisoryFixedVersions({ id: "x", fixed: "1.7.0", fixes })).toEqual(fixes);
+        expect(advisoryFixedVersions(advisory("main", fixes))).toEqual(fixes);
+        expect(advisoryFixedVersions(advisory("3.0.0", fixes))).toEqual(fixes);
+        expect(advisoryFixedVersions(advisory("1.9.0", fixes))).toEqual(fixes);
+    });
+
+    it("words the version column: from what is installed to what it goes to", () => {
+        expect(advisoryVersionText(advisory("1.4.0", ["1.7.0", "2.1.3"]))).toBe("1.4.0 → 1.7.0");
+        expect(advisoryVersionText(advisory("3.0.0", ["1.7.0", "2.1.3"]))).toBe("3.0.0 → 1.7.0 / 2.1.3");
+        expect(advisoryVersionText({ id: "x", version: "1.4.0", fixed: "1.7.0" })).toBe("1.4.0 → 1.7.0");
+        expect(advisoryVersionText({ id: "x", fixed: "1.7.0" })).toBe("1.7.0");
+        expect(advisoryVersionText({ id: "x", version: "1.4.0" })).toBe("1.4.0");
+        expect(advisoryVersionText({ id: "x" })).toBe("—");
+    });
+});
+
+describe("a pull request that is a draft again (FR-REV-036 AC12)", () => {
+    const draftAgain = (over: Partial<SecurityFix> = {}) =>
+        fix("needsyou", {
+            pr: 4110,
+            reason: "notready",
+            readiedat: Now - 2000,
+            outcome: "Its pull request #4110 is a draft again: mark it ready yourself when you want it merged.",
+            ...over,
+        });
+
+    it("needs the developer, and is never called ready", () => {
+        const [seen] = views(answer([draftAgain({ readyconfirmed: true })]));
+        expect(seen).toMatchObject({ step: "needsyou", needsYou: true, draftAgain: true });
+        const [retried] = views(answer([draftAgain({ readyretried: true })]));
+        expect(retried).toMatchObject({ step: "needsyou", draftAgain: true });
+    });
+
+    it("is not told for the other needs of the same reason: the call failed, the local CI has not run", () => {
+        const [failed] = views(
+            answer([draftAgain({ readiedat: 0, outcome: "The pull request could not be marked ready: gh failed" })])
+        );
+        expect(failed).toMatchObject({ step: "needsyou", draftAgain: false });
+        const [other] = views(answer([draftAgain({ readyconfirmed: true, reason: "checksfailed" })]));
+        expect(other.draftAgain).toBe(false);
+    });
+
+    it("is ready only as wavesrv says it, whatever the list still holds of the pull request", () => {
+        const ready = fix("ready", { pr: 4110, readyconfirmed: true });
+        expect(views(answer([ready]))[0]).toMatchObject({ step: "ready", draftAgain: false });
+        expect(views(answer([fix("working", { pr: 4110, readiedat: Now - 1000 })]))[0].step).toBe("working");
     });
 });

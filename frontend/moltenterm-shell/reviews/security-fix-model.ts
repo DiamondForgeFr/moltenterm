@@ -104,6 +104,11 @@ export type SecurityFix = {
     mergedat?: number;
     // Unix ms: when MoltenTerm took the pull request out of draft, once
     readiedat?: number;
+    // The call that takes the pull request out of draft was seen to have worked, and it was made once more at most. The
+    // state "ready" is B's word that the pull request is not a draft: a draft again before that is "needsyou" (reason
+    // "notready"), and the panel never says ready of it (FR-REV-036 AC12).
+    readyconfirmed?: boolean;
+    readyretried?: boolean;
 };
 
 // must match SecurityFixStopGesture in pkg/molten/review/securityfix.go: the notification's Stop
