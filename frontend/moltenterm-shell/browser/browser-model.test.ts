@@ -81,6 +81,35 @@ describe("readBrowserState", () => {
         const state = updateTab(three, "a", { title: "A" });
         expect(readBrowserState(browserMeta(state), "x")).toEqual(state);
     });
+
+    it("round-trips a download opener, including a panel created beside its opener (#1985)", () => {
+        const downloadOpener = { blockId: "panel", browserTabId: "agent-tab" };
+        const state: BrowserState = {
+            tabs: [{ id: "child", url: "https://child.dev", downloadOpener }],
+            activeId: "child",
+        };
+        expect(readBrowserState(browserMeta(state), "x")).toEqual(state);
+        const beside = besideBlockDef({ url: "https://child.dev", downloadOpener });
+        expect(readBrowserState(beside.meta, "x").tabs[0]).toMatchObject({ url: "https://child.dev", downloadOpener });
+    });
+
+    it("drops a malformed download opener (#1985)", () => {
+        const state = readBrowserState(
+            {
+                [BrowserTabsMetaKey]: [
+                    { id: "a", url: "https://a.dev", downloadOpener: { blockId: "", browserTabId: "agent-tab" } },
+                    { id: "b", url: "https://b.dev", downloadOpener: { blockId: "panel", browserTabId: 3 } },
+                    { id: "c", url: "https://c.dev", downloadOpener: "panel/agent-tab" },
+                ],
+            },
+            "x"
+        );
+        expect(state.tabs).toEqual([
+            { id: "a", url: "https://a.dev" },
+            { id: "b", url: "https://b.dev" },
+            { id: "c", url: "https://c.dev" },
+        ]);
+    });
 });
 
 describe("tab operations", () => {

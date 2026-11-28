@@ -116,7 +116,7 @@ function describeFileSource(wc: electron.WebContents, remoteUri: string): Downlo
 }
 
 // What the engine says about a download is the page that started it: a panel's page (or a popup it opened), whatever
-// registered the page tells where it lives.
+// registered the page tells where it lives. Agent attribution uses that actual source's id, including a popup (#1985).
 function describeSource(wc: electron.WebContents, url: string): DownloadSource {
     if (wc == null || wc.isDestroyed()) {
         return NoSource;
@@ -141,7 +141,7 @@ function describeSource(wc: electron.WebContents, url: string): DownloadSource {
             pageTitle: wc.getTitle(),
         },
         hostId: host?.id ?? 0,
-        agent: takeAgentDownload(guest.id, url),
+        agent: takeAgentDownload(wc.id, url),
         startAgain: (address) => {
             (session ?? electron.session.defaultSession).downloadURL(address);
             return true;

@@ -66,10 +66,35 @@ export function isAgentTabId(id: string): boolean {
 
 const MaxTabIdLength = 200;
 
+export type BrowserDownloadOpener = { blockId: string; browserTabId: string };
+
+function readDownloadOpener(value: any): BrowserDownloadOpener {
+    if (
+        value == null ||
+        typeof value.blockId !== "string" ||
+        value.blockId === "" ||
+        value.blockId.length > MaxTabIdLength ||
+        typeof value.browserTabId !== "string" ||
+        value.browserTabId === "" ||
+        value.browserTabId.length > MaxTabIdLength
+    ) {
+        return null;
+    }
+    return { blockId: value.blockId, browserTabId: value.browserTabId };
+}
+
 // engine is unset for the in-app engine, else the id of the installed browser the page was handed off to (FR-BRW-002):
 // the tab is then an entry with no page of its own here. allowed: the user let this tab show a local or inline page
 // (FR-BRW-014, #1978, local-page.ts); it is saved with the tab, which only the MoltenTerm window writes.
-export type BrowserTab = { id: string; url: string; title?: string; engine?: string; allowed?: boolean };
+// downloadOpener inherits only the opener's download confirmation, never its agent control (#1985).
+export type BrowserTab = {
+    id: string;
+    url: string;
+    title?: string;
+    engine?: string;
+    allowed?: boolean;
+    downloadOpener?: BrowserDownloadOpener;
+};
 
 export type BrowserState = { tabs: BrowserTab[]; activeId: string };
 
@@ -96,6 +121,10 @@ export function readBrowserState(meta: Record<string, any>, defaultUrl: string, 
                   }
                   if (t.allowed === true) {
                       tab.allowed = true;
+                  }
+                  const downloadOpener = readDownloadOpener(t.downloadOpener);
+                  if (downloadOpener != null) {
+                      tab.downloadOpener = downloadOpener;
                   }
                   return tab;
               })
@@ -133,7 +162,12 @@ export function typedBlockDef(url: string): BlockDef {
     return def;
 }
 
-export type BesideOpts = { notice?: string; ask?: boolean; keepFocus?: boolean };
+export type BesideOpts = {
+    notice?: string;
+    ask?: boolean;
+    keepFocus?: boolean;
+    downloadOpener?: BrowserDownloadOpener;
+};
 
 // A browser panel shows one page (FR-SHELL-083, #1187): a page opened "in a new tab" becomes a panel of its own. Its
 // block starts with that page as its single tab, keeping the tab's id when it has one (an agent's tab, a tab split out
@@ -144,8 +178,10 @@ export function besideBlockDef(tab: Partial<BrowserTab> & { url: string }, opts?
     if (opts?.ask && opts?.keepFocus) {
         meta[BrowserKeepFocusMetaKey] = true;
     }
-    if (tab.id) {
-        const saved: Record<string, any> = { id: tab.id, url: tab.url };
+    const downloadOpener = readDownloadOpener(tab.downloadOpener);
+    const id = tab.id || (downloadOpener != null ? makeTabId() : "");
+    if (id) {
+        const saved: Record<string, any> = { id, url: tab.url };
         if (tab.title) {
             saved.title = tab.title;
         }
@@ -155,8 +191,11 @@ export function besideBlockDef(tab: Partial<BrowserTab> & { url: string }, opts?
         if (tab.allowed) {
             saved.allowed = true;
         }
+        if (downloadOpener != null) {
+            saved.downloadOpener = downloadOpener;
+        }
         meta[BrowserTabsMetaKey] = [saved];
-        meta[BrowserActiveMetaKey] = tab.id;
+        meta[BrowserActiveMetaKey] = id;
     }
     return def;
 }
@@ -343,6 +382,10 @@ export function browserMeta(state: BrowserState): Record<string, any> {
             }
             if (t.allowed) {
                 saved.allowed = true;
+            }
+            const downloadOpener = readDownloadOpener(t.downloadOpener);
+            if (downloadOpener != null) {
+                saved.downloadOpener = downloadOpener;
             }
             return saved;
         }),

@@ -94,6 +94,12 @@ function parentWindowOf(tabView: WaveTabView, source: WebContents): Electron.Bas
 const popupWindows = new Map<number, BrowserWindow>();
 // Each popup's panel tab (its first opener's webview): a site permission a popup asks for is asked in that tab (#663).
 const popupGuests = new Map<number, WebContents>();
+// The immediate opener's id stays readable after that webContents is destroyed, for download-only inheritance (#1985).
+const popupOpeners = new Map<number, number>();
+
+export function popupOpenerIdOf(wcId: number): number {
+    return popupOpeners.get(wcId) ?? null;
+}
 
 // The panel tab's webview a popup belongs to, or null when wcId is not a popup of the browser panel.
 export function popupGuestOf(wcId: number): WebContents {
@@ -105,16 +111,17 @@ export function isPanelPopup(wcId: number): boolean {
     return popupGuests.has(wcId);
 }
 
-function configurePopup(tabView: WaveTabView, guest: WebContents, win: BrowserWindow): void {
+function configurePopup(tabView: WaveTabView, guest: WebContents, win: BrowserWindow, openerId: number): void {
     const wc = win.webContents;
     const wcId = wc.id;
     popupWindows.set(wcId, win);
     popupGuests.set(wcId, guest);
+    popupOpeners.set(wcId, openerId);
     if (isBackgroundMode()) {
         win.show();
     }
     wc.setWindowOpenHandler((details) => handleWindowOpen(tabView, guest, wc, details));
-    wc.on("did-create-window", (child) => configurePopup(tabView, guest, child));
+    wc.on("did-create-window", (child) => configurePopup(tabView, guest, child, wc.id));
     const updateTitle = () => {
         if (!win.isDestroyed()) {
             win.setTitle(popupTitle(wc.getURL(), wc.getTitle()));
@@ -163,6 +170,7 @@ function configurePopup(tabView: WaveTabView, guest: WebContents, win: BrowserWi
     win.on("closed", () => {
         popupWindows.delete(wcId);
         popupGuests.delete(wcId);
+        popupOpeners.delete(wcId);
         if (parent != null && !parent.isDestroyed()) {
             parent.focus();
         }
@@ -177,5 +185,5 @@ function configurePopup(tabView: WaveTabView, guest: WebContents, win: BrowserWi
 // Called for each webview a tab view attaches (the browser panel's tabs).
 export function attachWebviewWindowOpen(tabView: WaveTabView, guest: WebContents): void {
     guest.setWindowOpenHandler((details) => handleWindowOpen(tabView, guest, guest, details));
-    guest.on("did-create-window", (win) => configurePopup(tabView, guest, win));
+    guest.on("did-create-window", (win) => configurePopup(tabView, guest, win, guest.id));
 }
