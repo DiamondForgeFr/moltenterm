@@ -122,7 +122,6 @@ import {
     sectionsByTurn,
     withTurnShown,
 } from "./reviews-sections-model";
-import { SecurityFixBlock } from "./reviews-security-fix";
 import { ReviewsModel } from "./reviews-store";
 import { useUpcomingAnswer } from "./reviews-upcoming-client";
 import { useOutsideOtherProjects } from "./reviews-workspace";
@@ -140,6 +139,9 @@ const RowKeys = new Set(["ArrowDown", "ArrowUp", "Home", "End"]);
 // Loaded on demand: the project chips and lists only show in a workspace of several projects, so their code stays out
 // of the JS every tab view loads up front (NFR-PERF-003, bundle.initialJsMB).
 const ProjectChips = lazy(() => import("./reviews-projects").then((m) => ({ default: m.ProjectChips })));
+// The security fix block shows only while a dependency scan fails on advisories no pull request caused (FR-REV-036), so its
+// code loads then and stays out of the JS every tab view loads up front.
+const SecurityFixBlock = lazy(() => import("./reviews-security-fix").then((m) => ({ default: m.SecurityFixBlock })));
 const AllProjectsList = lazy(() => import("./reviews-projects").then((m) => ({ default: m.AllProjectsList })));
 const ProjectWithoutFolder = lazy(() =>
     import("./reviews-projects").then((m) => ({ default: m.ProjectWithoutFolder }))
@@ -846,22 +848,28 @@ function ReviewsList({
                     {t("reviews.reportsError")}
                 </div>
             ) : null}
-            {securityBlocks.map((view) => (
-                <SecurityFixBlock
-                    key={view.key}
-                    view={view}
-                    answer={answer}
-                    dir={dir}
-                    repo={answer.repo}
-                    trunk={answer.target}
-                    now={ctx.now}
-                    onGoToCard={goToCard}
-                    onValidate={(pr) => model.openValidate(dir, pr, answer.repo, blockId)}
-                    onAssistedReview={(pr) => fireAndForget(() => model.openAssistedReview(dir, pr, answer.repo))}
-                    onLater={() => SecurityFixHiddenStore.getInstance().later(dir, view.key)}
-                    onDismiss={() => SecurityFixHiddenStore.getInstance().dismiss(dir, mergedFixKey(view.fix))}
-                />
-            ))}
+            {securityBlocks.length > 0 ? (
+                <Suspense fallback={null}>
+                    {securityBlocks.map((view) => (
+                        <SecurityFixBlock
+                            key={view.key}
+                            view={view}
+                            answer={answer}
+                            dir={dir}
+                            repo={answer.repo}
+                            trunk={answer.target}
+                            now={ctx.now}
+                            onGoToCard={goToCard}
+                            onValidate={(pr) => model.openValidate(dir, pr, answer.repo, blockId)}
+                            onAssistedReview={(pr) =>
+                                fireAndForget(() => model.openAssistedReview(dir, pr, answer.repo))
+                            }
+                            onLater={() => SecurityFixHiddenStore.getInstance().later(dir, view.key)}
+                            onDismiss={() => SecurityFixHiddenStore.getInstance().dismiss(dir, mergedFixKey(view.fix))}
+                        />
+                    ))}
+                </Suspense>
+            ) : null}
             {bannerOnTop ? <BatchBanner run={batchRun} ids={shownIds} /> : null}
             {queueTurn == null ? queueBlock : null}
             {sections.length === 0 ? <NoneOpenLine target={answer.target} hidden={scoped.hidden.length > 0} /> : null}
