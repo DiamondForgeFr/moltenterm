@@ -157,6 +157,12 @@ describe("the focus when the drawer closes", () => {
         expect(opener.focused).toBe(1);
     });
 
+    it("is given back while the drawer is still in the page, before the block's click focus request hands it to the webview", () => {
+        const source = read("bookmarks-drawer.tsx");
+        expect(source).toMatch(/useLayoutEffect\(\(\) => \{[\s\S]*return \(\) => returnFocus\(/);
+        expect(source).not.toMatch(/\buseEffect\(/);
+    });
+
     it("does nothing when neither the button nor the opener is there any more", () => {
         const opener = fakeEl({ connected: false });
         expect(() => returnFocus({ active: body, body, drawer: fakeEl(), block: blockWith(null), opener })).not.toThrow();
