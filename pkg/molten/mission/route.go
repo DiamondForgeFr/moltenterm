@@ -201,6 +201,18 @@ func (l *routeLink) handleRun(command string, data any) (any, error) {
 			return nil, err
 		}
 		return l.runs.CloseAndCleanBranch(req, registeredTerminalCloser())
+	case BranchesTidyCommand:
+		var req BranchesTidyRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		return l.runs.TidyResourceBranch(req)
+	case BranchesDiscardCommand:
+		var req BranchesDiscardRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		return l.runs.DiscardClosedBranch(req)
 	case TreePrsCommand:
 		var req TreePrsRequest
 		if err := utilfn.ReUnmarshal(&req, data); err != nil {
@@ -501,6 +513,8 @@ var windowCommands = map[string]string{
 	BranchesCleanCommand:   "branches can only be deleted from a MoltenTerm window",
 	BranchesAutoDeleteCmd:  "the repository setting can only be changed from a MoltenTerm window",
 	BranchesCloseCommand:   "sessions can only be closed for a branch cleanup from a MoltenTerm window",
+	BranchesTidyCommand:    "resource branches can only be moved into pr-assets from a MoltenTerm window",
+	BranchesDiscardCommand: "a closed pull request's branch can only be deleted from a MoltenTerm window",
 	GitInitCommand:         "a repository can only be initialized here from a MoltenTerm window",
 	GithubRunRerunCommand:  "a GitHub run can only be started again from a MoltenTerm window",
 	ReviewsRerunCommand:    "a pull request's failed jobs can only be rerun from a MoltenTerm window",

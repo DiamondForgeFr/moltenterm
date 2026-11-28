@@ -73,6 +73,8 @@ const (
 	BranchesCleanCommand    = "moltenmissionbranchesclean"
 	BranchesAutoDeleteCmd   = "moltenmissionbranchesautodelete"
 	BranchesCloseCommand    = "moltenmissionbranchesclose"
+	BranchesTidyCommand     = "moltenmissionbranchestidy"
+	BranchesDiscardCommand  = "moltenmissionbranchesdiscard"
 	TreePrsCommand          = "moltenmissiontreeprs"
 	WorkCommand             = "moltenmissionwork"
 	GitInitCommand          = "moltenmissiongitinit"
