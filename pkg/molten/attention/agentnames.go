@@ -5,10 +5,12 @@ package attention
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 	"github.com/wavetermdev/waveterm/pkg/panichandler"
 	"github.com/wavetermdev/waveterm/pkg/waveobj"
 	"github.com/wavetermdev/waveterm/pkg/wstore"
@@ -33,14 +35,19 @@ func rememberAgentName(a *agentStates, blockId string) {
 	ctx, cancel := context.WithTimeout(context.Background(), agentNamesTimeout)
 	defer cancel()
 	oref := waveobj.MakeORef(waveobj.OType_Block, blockId)
-	if err := wstore.UpdateObjectMeta(ctx, oref, waveobj.MetaMapType{molten.AgentFirstNameMetaKey: name}, false); err != nil {
+	meta := waveobj.MetaMapType{molten.AgentFirstNameMetaKey: name, molten.AgentFirstNameAtMetaKey: time.Now().UnixMilli()}
+	if err := wstore.UpdateObjectMeta(ctx, oref, meta, false); err != nil {
 		return
 	}
 	publishObjectUpdate(ctx, oref)
 }
 
-// loadAgentNames offers each terminal its last name before any agent is seen in it.
+// loadAgentNames offers each terminal its last name before any agent is seen in it (ensureNames). Two terminals that
+// remember the same name leave it to the one that held it last (#2626).
 func loadAgentNames(a *agentStates) {
+	defer func() {
+		panichandler.PanicHandler("molten:loadAgentNames", recover())
+	}()
 	ctx, cancel := context.WithTimeout(context.Background(), agentNamesTimeout)
 	defer cancel()
 	blocks, err := wstore.DBGetAllObjsByType[*waveobj.Block](ctx, waveobj.OType_Block)
@@ -50,8 +57,30 @@ func loadAgentNames(a *agentStates) {
 	}
 	for _, block := range blocks {
 		if name := block.Meta.GetString(molten.AgentFirstNameMetaKey, ""); name != "" {
-			a.names.Prefer(block.OID, name)
+			a.names.PreferAt(block.OID, name, int64(block.Meta.GetFloat(molten.AgentFirstNameAtMetaKey, 0)))
 		}
+	}
+}
+
+// tellAgentRenamed tells the developer, once, that an agent got a new first name because another terminal kept the
+// one its terminal remembered: a name is never changed silently (#2626).
+func tellAgentRenamed(blockId string, old string, name string) {
+	defer func() {
+		panichandler.PanicHandler("molten:tellAgentRenamed", recover())
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), agentNamesTimeout)
+	defer cancel()
+	err := PublishNotification(ctx, molten.NotificationInput{
+		Source:      "agent",
+		Title:       name + " has a new first name",
+		TitleText:   uimsg.Make("agentName.renamedTitle", "name", name),
+		Message:     fmt.Sprintf("Its terminal remembered %s, but another terminal held that name more recently and keeps it. This agent is now %s.", old, name),
+		MessageText: uimsg.Make("agentName.renamed", "old", old, "name", name),
+		Kind:        "info",
+		BlockId:     blockId,
+	})
+	if err != nil {
+		log.Printf("molten: telling an agent's new first name: %v\n", err)
 	}
 }
 

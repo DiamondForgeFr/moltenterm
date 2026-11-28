@@ -11023,6 +11023,10 @@
             "localCi": "attend la CI locale de #{number} sur sa tête poussée",
             "green": "la CI de #{number} passe"
         },
+        "agentName": {
+            "renamedTitle": "{name} a un nouveau prénom",
+            "renamed": "Son terminal se souvenait de {old}, mais un autre terminal a porté ce prénom plus récemment et le garde. Cet agent s'appelle désormais {name}."
+        },
         "agentState": {
             "subagent": "1 sous-agent au travail",
             "subagents": "{count} sous-agents au travail",

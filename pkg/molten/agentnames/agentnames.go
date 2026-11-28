@@ -37,8 +37,15 @@ type Allocator struct {
 	// held: the name each owner holds now.
 	held map[string]string
 	// remembered: the last name each owner held, offered to it again while it is free (a session resumed in the same
-	// pane keeps its name).
-	remembered map[string]string
+	// pane keeps its name). It is the owner's identity (#2626): no draw and no project lock gives it to another owner
+	// while another name is free. rememberedAt: when the owner last held it, as the store kept it (PreferAt).
+	remembered   map[string]string
+	rememberedAt map[string]int64
+	// drawn: the owners whose held name was drawn while they remembered none, the new agents: the only ones a project's
+	// lock names (Settle, #2626).
+	drawn map[string]bool
+	// lost: the name an owner remembered and lost to an owner that held it later, until its next name is given (Lost).
+	lost map[string]string
 	// locks: the names reserved for a project, in the order they were locked (locks.go).
 	locks []Lock
 	// intn draws in [0, n); replaced in tests.
@@ -47,11 +54,14 @@ type Allocator struct {
 
 func MakeAllocator(names []string) *Allocator {
 	return &Allocator{
-		names:      names,
-		active:     map[string]string{},
-		held:       map[string]string{},
-		remembered: map[string]string{},
-		intn:       rand.IntN,
+		names:        names,
+		active:       map[string]string{},
+		held:         map[string]string{},
+		remembered:   map[string]string{},
+		rememberedAt: map[string]int64{},
+		drawn:        map[string]bool{},
+		lost:         map[string]string{},
+		intn:         rand.IntN,
 	}
 }
 
@@ -60,10 +70,11 @@ func nameKey(name string) string {
 }
 
 // Take gives the owner a name: the one it holds, else the one it last held when no one else holds it, else a free name
-// drawn at random, else (every name in use) a name with the lowest free numbered suffix ("Alice 2"). fresh: the name
-// is not the one the owner last held (the caller may want to remember it elsewhere). A name locked for a project is
-// never given here, drawn or remembered: Take does not know the owner's project, Settle moves it to the project's own
-// names once it does (#2324).
+// drawn at random that no other owner remembers, else (every such name in use) a name with the lowest free numbered
+// suffix ("Alice 2"). fresh: the name is not the one the owner last held (the caller may want to remember it
+// elsewhere). A name locked for a project is never given here, drawn or remembered: Take does not know the owner's
+// project, Settle moves it to the project's own names once it does (#2324). An owner whose remembered name is locked
+// keeps remembering it meanwhile, so Settle gives it back in its project (#2626).
 func (a *Allocator) Take(owner string) (name string, fresh bool) {
 	a.lock.Lock()
 	defer a.lock.Unlock()
@@ -71,12 +82,21 @@ func (a *Allocator) Take(owner string) (name string, fresh bool) {
 		return cur, false
 	}
 	last := a.remembered[owner]
-	if last != "" && a.active[nameKey(last)] == "" && a.lockedForLocked(last) == "" {
+	lastFree := last != "" && a.active[nameKey(last)] == ""
+	if lastFree && a.lockedForLocked(last) == "" {
 		a.holdLocked(owner, last)
 		return last, false
 	}
-	name = a.drawLocked()
-	a.holdLocked(owner, name)
+	if last != "" && !lastFree {
+		a.lost[owner] = last
+	}
+	name = a.drawLocked(owner)
+	a.active[nameKey(name)] = owner
+	a.held[owner] = name
+	if !lastFree {
+		a.remembered[owner] = name
+	}
+	a.drawn[owner] = last == ""
 	return name, true
 }
 
@@ -86,10 +106,22 @@ func (a *Allocator) holdLocked(owner string, name string) {
 	a.remembered[owner] = name
 }
 
-func (a *Allocator) drawLocked() string {
+// reservedLocked is the names other owners remember, by key: theirs to get back.
+func (a *Allocator) reservedLocked(owner string) map[string]bool {
+	rtn := map[string]bool{}
+	for o, n := range a.remembered {
+		if o != owner {
+			rtn[nameKey(n)] = true
+		}
+	}
+	return rtn
+}
+
+func (a *Allocator) drawLocked(owner string) string {
+	reserved := a.reservedLocked(owner)
 	free := make([]string, 0, len(a.names))
 	for _, n := range a.names {
-		if a.active[nameKey(n)] == "" && a.lockedForLocked(n) == "" {
+		if a.active[nameKey(n)] == "" && a.lockedForLocked(n) == "" && !reserved[nameKey(n)] {
 			free = append(free, n)
 		}
 	}
@@ -97,15 +129,15 @@ func (a *Allocator) drawLocked() string {
 		return free[a.intn(len(free))]
 	}
 	if len(a.names) == 0 {
-		return a.suffixedLocked("Agent")
+		return a.suffixedLocked("Agent", reserved)
 	}
-	return a.suffixedLocked(a.names[a.intn(len(a.names))])
+	return a.suffixedLocked(a.names[a.intn(len(a.names))], reserved)
 }
 
-func (a *Allocator) suffixedLocked(base string) string {
+func (a *Allocator) suffixedLocked(base string, reserved map[string]bool) string {
 	for i := 2; ; i++ {
 		name := fmt.Sprintf("%s %d", base, i)
-		if a.active[nameKey(name)] == "" {
+		if a.active[nameKey(name)] == "" && !reserved[nameKey(name)] {
 			return name
 		}
 	}
@@ -131,10 +163,21 @@ func (a *Allocator) Forget(owner string) {
 	a.lock.Lock()
 	defer a.lock.Unlock()
 	delete(a.remembered, owner)
+	delete(a.rememberedAt, owner)
+	delete(a.drawn, owner)
+	delete(a.lost, owner)
 }
 
-// Prefer remembers a name the owner held before (read back after a restart), unless it already holds one.
+// Prefer remembers a name the owner held before, unless it already holds one (PreferAt, with no time).
 func (a *Allocator) Prefer(owner string, name string) {
+	a.PreferAt(owner, name, 0)
+}
+
+// PreferAt remembers a name the owner held before (read back after a restart, at: when it last held it), unless it
+// already holds one. A name is one owner's (#2626): an owner holding it keeps it, else the one that held it last (the
+// lower owner on a tie, so the order names are read in does not matter). The owner that loses it gets a new name, and
+// Lost tells it once.
+func (a *Allocator) PreferAt(owner string, name string, at int64) {
 	name = strings.TrimSpace(name)
 	if owner == "" || name == "" {
 		return
@@ -144,7 +187,43 @@ func (a *Allocator) Prefer(owner string, name string) {
 	if _, ok := a.held[owner]; ok {
 		return
 	}
+	key := nameKey(name)
+	if holder := a.active[key]; holder != "" && holder != owner {
+		a.loseLocked(owner, name)
+		return
+	}
+	for o, n := range a.remembered {
+		if o == owner || nameKey(n) != key {
+			continue
+		}
+		otherAt := a.rememberedAt[o]
+		if otherAt > at || (otherAt == at && o < owner) {
+			a.loseLocked(owner, name)
+			return
+		}
+		a.loseLocked(o, n)
+	}
+	delete(a.lost, owner)
 	a.remembered[owner] = name
+	a.rememberedAt[owner] = at
+}
+
+func (a *Allocator) loseLocked(owner string, name string) {
+	if nameKey(a.remembered[owner]) == nameKey(name) {
+		delete(a.remembered, owner)
+		delete(a.rememberedAt, owner)
+	}
+	a.lost[owner] = name
+}
+
+// Lost is the name the owner remembered and lost to another owner, once: "" when it lost none or was told already. The
+// caller tells the developer, so a name never changes silently.
+func (a *Allocator) Lost(owner string) string {
+	a.lock.Lock()
+	defer a.lock.Unlock()
+	name := a.lost[owner]
+	delete(a.lost, owner)
+	return name
 }
 
 // Owner tells who holds a name now (case-insensitive).

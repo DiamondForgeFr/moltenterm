@@ -160,6 +160,9 @@ type agentRecord struct {
 	// settling.
 	project     string
 	nameUnsaved bool
+	// lostName: the name the pane remembered and lost to a terminal that held it later (#2626); the developer is told
+	// once, with the name the agent ends with.
+	lostName string
 	// subagents: the sub-agents of the session its hooks reported running (subagents.go, #1092). They are forgotten when
 	// the main session's turn ends; what the sub-agents' own files say is in the states' work registry.
 	subagents map[string]bool
@@ -214,6 +217,13 @@ type agentStates struct {
 	// block is located when projectOf is set, since its name may settle on a name locked for its project until then.
 	names   *agentnames.Allocator
 	onNamed func(blockId string, name string)
+	// loadNames reads the names the terminals remember and the locked names, once, before the first agent is named
+	// (ensureNames): an agent named earlier could take another terminal's name (#2626). nil in tests that load none.
+	loadNames func()
+	namesOnce sync.Once
+	// onRenamed is told, with the lock held, when a pane's agent got a new name because another terminal kept the
+	// name it remembered (#2626).
+	onRenamed func(blockId string, old string, name string)
 	// projectOf: the project folder of a located block (agentnamelocks.go); nil in tests that name agents with no
 	// project. nameStore keeps the locked names, nil when they are not kept (tests); locksLock serializes the changes
 	// of the locks with their writing, and onLocks tells the windows.
@@ -264,6 +274,13 @@ func makeDefaultAgentStates() *agentStates {
 	}
 	a.onNamed = func(blockId string, name string) {
 		go rememberAgentName(a, blockId)
+	}
+	a.loadNames = func() {
+		loadAgentNameLocks(a)
+		loadAgentNames(a)
+	}
+	a.onRenamed = func(blockId string, old string, name string) {
+		go tellAgentRenamed(blockId, old, name)
 	}
 	a.projectOf = projectOfBlock
 	a.onLocks = publishAgentNameLocks
@@ -321,14 +338,36 @@ func (a *agentStates) putRecordLocked(blockId string, rec *agentRecord) {
 	name, fresh := a.names.Take(blockId)
 	rec.firstName = name
 	a.records[blockId] = rec
-	if !fresh || a.onNamed == nil {
+	if !fresh {
 		return
 	}
+	rec.lostName = a.names.Lost(blockId)
 	if a.projectOf != nil {
 		rec.nameUnsaved = true
 		return
 	}
-	a.onNamed(blockId, name)
+	a.nameFinalLocked(blockId, rec)
+}
+
+// nameFinalLocked keeps a new final name in the block's meta and tells the developer when it replaces a name another
+// terminal kept.
+func (a *agentStates) nameFinalLocked(blockId string, rec *agentRecord) {
+	if a.onNamed != nil {
+		a.onNamed(blockId, rec.firstName)
+	}
+	if rec.lostName != "" && a.onRenamed != nil && rec.lostName != rec.firstName {
+		a.onRenamed(blockId, rec.lostName, rec.firstName)
+	}
+	rec.lostName = ""
+}
+
+// ensureNames loads the names, once, before any agent is named; called before the states' lock is taken.
+func (a *agentStates) ensureNames() {
+	a.namesOnce.Do(func() {
+		if a.loadNames != nil {
+			a.loadNames()
+		}
+	})
 }
 
 func (a *agentStates) removeLocked(blockId string) {
@@ -354,6 +393,7 @@ func (a *agentStates) shellMark(blockId string, mark ShellMark) {
 }
 
 func (a *agentStates) applyShellMark(blockId string, mark ShellMark) {
+	a.ensureNames()
 	a.lock.Lock()
 	defer a.lock.Unlock()
 	rec := a.records[blockId]
@@ -477,6 +517,7 @@ func (a *agentStates) report(req molten.AgentStateRequest) (*AttentionSignal, st
 	if req.BackgroundTask != "" && req.Subagent == "" {
 		startSize = transcriptSize(req.Transcript)
 	}
+	a.ensureNames()
 	a.lock.Lock()
 	defer a.lock.Unlock()
 	rec := a.records[req.BlockId]
@@ -602,6 +643,7 @@ func (a *agentStates) forgetRecord(blockId string) {
 // foreground, if any; its state is unknown, idle until a signal. A hook's agent is kept; a command line's guess gives
 // way to the process actually running.
 func (a *agentStates) processAgent(blockId string, found molten.AgentProcess, ok bool) {
+	a.ensureNames()
 	a.lock.Lock()
 	defer a.lock.Unlock()
 	rec := a.records[blockId]
@@ -780,8 +822,8 @@ func (a *agentStates) storeLocation(blockId string, tabId string, wsId string, o
 	if settled != "" {
 		rec.firstName = settled
 	}
-	if (changed || rec.nameUnsaved) && a.onNamed != nil {
-		a.onNamed(blockId, rec.firstName)
+	if changed || rec.nameUnsaved {
+		a.nameFinalLocked(blockId, rec)
 	}
 	rec.nameUnsaved = false
 	return rec.firstName, a.names.LockedFor(rec.firstName)
@@ -1017,8 +1059,7 @@ var startOnce sync.Once
 // StartAgentStates starts the publisher; wavesrv calls it once at startup.
 func StartAgentStates() {
 	startOnce.Do(func() {
-		loadAgentNameLocks(defaultAgentStates)
-		loadAgentNames(defaultAgentStates)
+		defaultAgentStates.ensureNames()
 		go defaultAgentStates.run()
 		go defaultAgentStates.runSettle()
 		startAgentUse()
