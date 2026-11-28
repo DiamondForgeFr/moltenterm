@@ -78,6 +78,40 @@ func TestParseOsvAdvisoryReadsTheFixedVersionOfEachPackage(t *testing.T) {
 	}
 }
 
+// An advisory lists one fixed version for each affected line of a package: all are kept, never only the first.
+func TestEveryRangesFixedVersionIsKept(t *testing.T) {
+	t.Parallel()
+	github := []byte(`{"ghsa_id":"GHSA-aaaa-bbbb-cccc","summary":"s","severity":"high","vulnerabilities":[
+		{"package":{"ecosystem":"npm","name":"left-pad"},"vulnerable_version_range":"< 1.2.5","first_patched_version":"1.2.5"},
+		{"package":{"ecosystem":"npm","name":"left-pad"},"vulnerable_version_range":">= 2.0.0, < 2.0.3","first_patched_version":"2.0.3"},
+		{"package":{"ecosystem":"npm","name":"left-pad"},"vulnerable_version_range":">= 3.0.0, < 3.1.0","first_patched_version":"3.1.0"}]}`)
+	entries, err := ParseGithubAdvisory("GHSA-aaaa-bbbb-cccc", github)
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("one entry for one package: %+v %v", entries, err)
+	}
+	if want := []string{"1.2.5", "2.0.3", "3.1.0"}; !reflect.DeepEqual(entries[0].FixedVersions(), want) || entries[0].Fixed != "1.2.5" {
+		t.Fatalf("GitHub's fixed versions = %v (first %q), want %v", entries[0].FixedVersions(), entries[0].Fixed, want)
+	}
+	if table := AdvisoryTable(entries); !strings.Contains(table, "| GHSA-aaaa-bbbb-cccc | left-pad | - | 1.2.5, 2.0.3, 3.1.0 | high |") {
+		t.Fatalf("the table shows every one:\n%s", table)
+	}
+
+	osv := []byte(`{"id":"GO-2026-1","summary":"s","affected":[{"package":{"name":"example.com/lib","ecosystem":"Go"},"ranges":[
+		{"type":"SEMVER","events":[{"introduced":"0"},{"fixed":"1.4.2"}]},{"type":"SEMVER","events":[{"introduced":"2.0.0"},{"fixed":"2.1.1"}]}]}]}`)
+	found, err := ParseOsvAdvisory("GO-2026-1", osv)
+	if err != nil || len(found) != 1 || !reflect.DeepEqual(found[0].FixedVersions(), []string{"1.4.2", "2.1.1"}) {
+		t.Fatalf("OSV's fixed versions: %+v %v", found, err)
+	}
+
+	merged := mergeAdvisories([]Advisory{{Id: "GO-1", Package: "p", Fixed: "1.0.1"}}, []Advisory{{Id: "GO-1", Package: "p", Fixed: "2.0.1"}})
+	if len(merged) != 1 || !reflect.DeepEqual(merged[0].FixedVersions(), []string{"1.0.1", "2.0.1"}) {
+		t.Fatalf("two lists of one advisory give both fixed versions: %+v", merged)
+	}
+	if one := (Advisory{Id: "GO-1", Fixed: "1.0.1"}); !reflect.DeepEqual(one.FixedVersions(), []string{"1.0.1"}) {
+		t.Fatalf("a single fixed version: %v", one.FixedVersions())
+	}
+}
+
 func TestIsGithubId(t *testing.T) {
 	t.Parallel()
 	for id, want := range map[string]bool{"GHSA-aaaa-bbbb-cccc": true, "ghsa-aaaa-bbbb-cccc": true, "GO-2026-1": false, "CVE-2026-2222": false, "": false} {

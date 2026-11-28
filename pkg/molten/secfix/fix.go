@@ -137,9 +137,14 @@ type Fix struct {
 	StartedAt int64 `json:"startedat"`
 	UpdatedAt int64 `json:"updatedat"`
 	MergedAt  int64 `json:"mergedat,omitempty"`
-	// ReadiedAt is when MoltenTerm took the fix's pull request out of draft (Unix ms), claimed in the store before the call
-	// is made: it is done once, and a pull request the developer takes back to draft is not marked ready again.
-	ReadiedAt int64 `json:"readiedat,omitempty"`
+	// ReadiedAt is when MoltenTerm claimed the call that takes the fix's pull request out of draft (Unix ms), in the store and
+	// before the call is made. ReadyConfirmed: the call was seen to have worked (it answered, or the pull request was read as
+	// not a draft), so a draft after that is the developer's doing and is not marked ready again. ReadyRetried: the claim was
+	// made once more, because the process may have stopped between the claim and the call (a claim never confirmed); it is
+	// made at most once more.
+	ReadiedAt      int64 `json:"readiedat,omitempty"`
+	ReadyConfirmed bool  `json:"readyconfirmed,omitempty"`
+	ReadyRetried   bool  `json:"readyretried,omitempty"`
 }
 
 // NormalizeIds gives ids their one spelling, once each, sorted.
@@ -334,7 +339,7 @@ func AdvisoryTable(advisories []Advisory) string {
 	b.WriteString("| Advisory | Package | Installed | Fixed in | Severity | Summary |\n| --- | --- | --- | --- | --- | --- |\n")
 	for _, a := range sorted {
 		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s |\n", markdownCell(a.Id), markdownCell(a.Package), markdownCell(a.Version),
-			markdownCell(a.Fixed), markdownCell(a.Severity), markdownCell(a.Summary))
+			markdownCell(strings.Join(a.FixedVersions(), ", ")), markdownCell(a.Severity), markdownCell(a.Summary))
 	}
 	return b.String()
 }
@@ -360,7 +365,8 @@ func TicketBody(advisories []Advisory, check string, trunk string, trunkFailing 
 		}
 		fmt.Fprintf(&b, "Blocked pull requests: %s.\n", strings.Join(names, ", "))
 	}
-	b.WriteString("\nWhat is asked: bump each dependency to its fixed version. When a package has no fixed version, or the advisory does not apply " +
+	b.WriteString("\nWhat is asked: bump each dependency to its fixed version (an advisory lists one for each affected line of a package: " +
+		"the one of the installed line, never a lower version than the installed one). When a package has no fixed version, or the advisory does not apply " +
 		"here, record a review of its applicability with the evidence, under the project's dependency policy. An exception is never an agent's: " +
 		"it needs a human reviewer.\n\nOpened by MoltenTerm from the Integration panel. MoltenTerm never merges the fix.\n")
 	return b.String()

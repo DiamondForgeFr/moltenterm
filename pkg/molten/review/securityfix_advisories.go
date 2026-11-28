@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
@@ -95,20 +96,86 @@ func (r *Restarter) securityVerify(ctx context.Context, in securityLaunch) ([]se
 	return verified, unverified, nil
 }
 
+const (
+	// The lockfiles read for the installed versions: the nearest to the root first, a few of them, none heavier than this.
+	maxLockFiles    = 6
+	maxLockFileSize = 8 << 20
+)
+
+// trunkLockFiles reads the lockfiles of the trunk as git holds them (never the developer's checkout, which may be on another
+// branch): go.mod, go.sum and package-lock.json, the nearest to the root first.
+func (r *Restarter) trunkLockFiles(ctx context.Context, dir string, trunk string) []secfix.LockFile {
+	ref := "origin/" + trunk
+	listed, err := r.git(ctx, dir, "ls-tree", "-r", "--name-only", ref)
+	if err != nil {
+		return nil
+	}
+	var paths []string
+	for _, line := range strings.Split(listed, "\n") {
+		if line = strings.TrimSpace(line); line != "" && secfix.IsLockFile(line) {
+			paths = append(paths, line)
+		}
+	}
+	sort.SliceStable(paths, func(i, j int) bool {
+		if di, dj := strings.Count(paths[i], "/"), strings.Count(paths[j], "/"); di != dj {
+			return di < dj
+		}
+		return paths[i] < paths[j]
+	})
+	if len(paths) > maxLockFiles {
+		paths = paths[:maxLockFiles]
+	}
+	var files []secfix.LockFile
+	for _, file := range paths {
+		content, err := r.git(ctx, dir, "show", ref+":"+file)
+		if err != nil || len(content) > maxLockFileSize {
+			continue
+		}
+		files = append(files, secfix.LockFile{Path: file, Data: []byte(content)})
+	}
+	return files
+}
+
+// securityInstalled gives each advisory the versions of its package the trunk's lockfiles hold, when they can tell.
+func (r *Restarter) securityInstalled(ctx context.Context, in securityLaunch, advisories []secfix.Advisory) []secfix.Advisory {
+	files := r.trunkLockFiles(ctx, in.dir, in.trunk)
+	if len(files) == 0 {
+		return advisories
+	}
+	out := append([]secfix.Advisory{}, advisories...)
+	for i := range out {
+		if out[i].Package == "" {
+			continue
+		}
+		if versions := secfix.InstalledVersions(files, out[i].Ecosystem, out[i].Package); len(versions) > 0 {
+			out[i].Version = strings.Join(versions, ", ")
+		}
+	}
+	return out
+}
+
 // liveAdvisoryLookup reads the advisory database: GitHub's for a GHSA id (through the developer's gh), OSV's for any other.
 // Only the id leaves the computer, never anything of the project.
 func liveAdvisoryLookup(ctx context.Context, id string) ([]secfix.Advisory, bool, error) {
+	return readAdvisory(ctx, ExecGh, &http.Client{Timeout: securityLookupTimeout}, osvVulnsUrl, id)
+}
+
+// readAdvisory is liveAdvisoryLookup with the developer's gh and OSV's endpoint given (the tests give their own).
+func readAdvisory(ctx context.Context, gh func(ctx context.Context, dir string, args ...string) ([]byte, error), client *http.Client, osvBase string, id string) ([]secfix.Advisory, bool, error) {
 	id = secfix.NormalizeId(id)
 	if id == "" {
 		return nil, false, errors.New("the advisory's id is not a plain identifier")
 	}
 	if secfix.IsGithubId(id) {
-		out, err := ExecGh(ctx, os.TempDir(), "api", "/advisories/"+id)
+		out, err := gh(ctx, os.TempDir(), "api", "/advisories/"+id)
 		if err != nil {
 			if strings.Contains(err.Error()+string(out), "404") {
 				return nil, false, nil
 			}
 			return nil, false, fmt.Errorf("GitHub's advisory database could not be read: %w", err)
+		}
+		if len(out) > maxAdvisoryAnswer {
+			return nil, false, errors.New("GitHub's advisory database answered more than an advisory weighs")
 		}
 		entries, err := secfix.ParseGithubAdvisory(id, out)
 		if err != nil {
@@ -116,7 +183,7 @@ func liveAdvisoryLookup(ctx context.Context, id string) ([]secfix.Advisory, bool
 		}
 		return entries, true, nil
 	}
-	return fetchOsvAdvisory(ctx, &http.Client{Timeout: securityLookupTimeout}, osvVulnsUrl, id)
+	return fetchOsvAdvisory(ctx, client, osvBase, id)
 }
 
 // fetchOsvAdvisory reads one entry of OSV (base is the vulns endpoint, a test's server in the tests).

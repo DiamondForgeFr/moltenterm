@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -162,8 +163,51 @@ type Advisory struct {
 	Package   string `json:"package,omitempty"`
 	Version   string `json:"version,omitempty"`
 	Fixed     string `json:"fixed,omitempty"`
-	Severity  string `json:"severity,omitempty"`
-	Summary   string `json:"summary,omitempty"`
+	// Fixes are every fixed version the source lists, one for each affected line of the package (a 1.x and a 2.x fix, say);
+	// Fixed is the first of them. Empty when the source lists one only.
+	Fixes    []string `json:"fixes,omitempty"`
+	Severity string   `json:"severity,omitempty"`
+	Summary  string   `json:"summary,omitempty"`
+}
+
+// maxFixes bounds the fixed versions kept for one package.
+const maxFixes = 6
+
+// FixedVersions are every fixed version the advisory lists, once each, in the order the source gave them.
+func (a Advisory) FixedVersions() []string {
+	list := unionVersions(nil, a.Fixes)
+	if a.Fixed != "" {
+		list = unionVersions([]string{a.Fixed}, list)
+	}
+	return list
+}
+
+func unionVersions(base []string, more []string) []string {
+	out := append([]string{}, base...)
+	for _, version := range more {
+		if version == "" || slices.Contains(out, version) || len(out) >= maxFixes {
+			continue
+		}
+		out = append(out, version)
+	}
+	return out
+}
+
+// withFixes sets the advisory's fixed versions to the cleaned list, keeping Fixed the first.
+func (a Advisory) withFixes(fixes []string) Advisory {
+	var cleaned []string
+	for _, fixed := range fixes {
+		if version := cleanVersion(fixed); version != "" {
+			cleaned = unionVersions(cleaned, []string{version})
+		}
+	}
+	if len(cleaned) > 0 {
+		a.Fixed = cleaned[0]
+	}
+	if len(cleaned) > 1 {
+		a.Fixes = cleaned
+	}
+	return a
 }
 
 var (
@@ -335,6 +379,9 @@ func fill(a Advisory, b Advisory) Advisory {
 	set(&a.Ecosystem, b.Ecosystem)
 	set(&a.Version, b.Version)
 	set(&a.Fixed, b.Fixed)
+	if all := unionVersions(a.FixedVersions(), b.FixedVersions()); len(all) > 1 {
+		a.Fixes = all
+	}
 	set(&a.Severity, b.Severity)
 	set(&a.Summary, b.Summary)
 	return a

@@ -276,7 +276,10 @@ func (r *Restarter) securityTellExtra(ctx context.Context, fix secfix.Fix) bool 
 // request goes on without the agent; one without waits for the developer.
 func (r *Restarter) securityTerminalGone(ctx context.Context, st *securityFollowState, fix secfix.Fix) bool {
 	if fix.Pr == 0 {
-		fix = r.securityFindPr(ctx, fix)
+		var unsure bool
+		if fix, unsure = r.securityFindPr(ctx, fix); unsure && fix.Pr == 0 {
+			return true
+		}
 	}
 	if fix.Pr > 0 {
 		return r.securityFollowPr(ctx, st, fix, false)
@@ -324,7 +327,11 @@ func (r *Restarter) securityAgentStopped(ctx context.Context, st *securityFollow
 		}
 	}
 	if fix.Pr == 0 {
-		fix = r.securityFindPr(ctx, fix)
+		var unsure bool
+		// gh that could not say is not "there is none": the next look reads it again, and nobody is told meanwhile.
+		if fix, unsure = r.securityFindPr(ctx, fix); unsure && fix.Pr == 0 {
+			return true
+		}
 	}
 	if fix.Pr == 0 {
 		r.securityNeeds(ctx, st, fix, secfix.ReasonNoPr, name+" stopped without opening a pull request.")
@@ -352,51 +359,39 @@ type ghFoundPr struct {
 	IsDraft     bool   `json:"isDraft"`
 	HeadRefName string `json:"headRefName"`
 	MergedAt    string `json:"mergedAt"`
-	// Whose pull request it is: anyone can open one from a fork with the fix's branch name, and MoltenTerm marks ready the
+	// Where its head is: anyone can open a pull request from a fork with the fix's branch name, and MoltenTerm marks ready the
 	// pull request it follows.
 	IsCrossRepository   bool `json:"isCrossRepository"`
 	HeadRepositoryOwner struct {
 		Login string `json:"login"`
 	} `json:"headRepositoryOwner"`
-	Author struct {
-		Login string `json:"login"`
-	} `json:"author"`
-}
-
-// ownPr says whether a pull request is one of the repository itself, opened by someone who can write to it: the agent's own
-// (it runs with the developer's gh) is, a fork's never is. Only such a pull request is followed, marked ready or counted as
-// the fix's.
-func (r *Restarter) ownPr(ctx context.Context, fix secfix.Fix, pr ghFoundPr) bool {
-	owner, _, _ := strings.Cut(fix.Repo, "/")
-	if pr.IsCrossRepository || !strings.EqualFold(pr.HeadRepositoryOwner.Login, owner) {
-		return false
-	}
-	return r.authorWrites(ctx, fix.Dir, fix.Repo, pr.Author.Login)
 }
 
 // securityFindPr finds the pull request of the fix's branch (or, for a ticket someone else's agent works on, the one that
-// resolves the ticket) and keeps it in the fix; the fix as it is when none is found. A pull request from a fork, or by
-// someone who cannot write to the repository, is never the one, whatever its branch is called.
-func (r *Restarter) securityFindPr(ctx context.Context, fix secfix.Fix) secfix.Fix {
-	args := []string{"pr", "list", "--repo", fix.Repo, "--state", "all", "--json", "number,url,state,isDraft,headRefName,mergedAt,isCrossRepository,headRepositoryOwner,author", "--limit", "10"}
+// resolves the ticket) and keeps it in the fix; the fix as it is when none is found. Only a pull request whose head is in
+// the repository itself is the one (the agent's own is, a fork's never is, whatever its branch is called). unsure is true
+// when gh could not say (an error, a rate limit, an answer that cannot be read): nothing is known of the pull request then,
+// and the caller waits for the next look instead of saying there is none.
+func (r *Restarter) securityFindPr(ctx context.Context, fix secfix.Fix) (found secfix.Fix, unsure bool) {
+	args := []string{"pr", "list", "--repo", fix.Repo, "--state", "all", "--json", "number,url,state,isDraft,headRefName,mergedAt,isCrossRepository,headRepositoryOwner", "--limit", "10"}
 	switch {
 	case fix.Branch != "":
 		args = append(args, "--head", fix.Branch)
 	case fix.Ticket > 0:
 		args = append(args, "--search", fmt.Sprintf("Resolves #%d in:body", fix.Ticket))
 	default:
-		return fix
+		return fix, false
 	}
 	out, err := r.ghAt(ctx, fix.Dir, args...)
 	if err != nil {
-		return fix
+		return fix, true
 	}
 	var prs []ghFoundPr
 	if json.Unmarshal(out, &prs) != nil {
-		return fix
+		return fix, true
 	}
 	for _, pr := range prs {
-		if pr.Number <= 0 || strings.EqualFold(pr.State, "CLOSED") || !r.ownPr(ctx, fix, pr) {
+		if pr.Number <= 0 || strings.EqualFold(pr.State, "CLOSED") || !headInRepository(fix.Repo, pr.IsCrossRepository, pr.HeadRepositoryOwner.Login) {
 			continue
 		}
 		updated, _, _ := r.fixStore().Update(fix.Dir, fix.Fingerprint, func(f *secfix.Fix) bool {
@@ -406,9 +401,9 @@ func (r *Restarter) securityFindPr(ctx context.Context, fix secfix.Fix) secfix.F
 			}
 			return true
 		})
-		return updated
+		return updated, false
 	}
-	return fix
+	return fix, false
 }
 
 // securityUnblocks are the pull requests the fix's merge unblocks: the ones the block of its advisories holds.
@@ -445,15 +440,14 @@ type ghPrFacts struct {
 }
 
 func (p ghPrFacts) fromRepository(repo string) bool {
-	owner, _, _ := strings.Cut(repo, "/")
-	return !p.IsCrossRepository && strings.EqualFold(p.HeadRepositoryOwner.Login, owner)
+	return headInRepository(repo, p.IsCrossRepository, p.HeadRepositoryOwner.Login)
 }
 
 // securityFollowPr watches the pull request: its checks (and the local CI's status when the project declares it), then
 // the merge. fromExternal: it is someone else's, which is only watched. False when the follow ends.
 func (r *Restarter) securityFollowPr(ctx context.Context, st *securityFollowState, fix secfix.Fix, external bool) bool {
 	if fix.Pr == 0 {
-		fix = r.securityFindPr(ctx, fix)
+		fix, _ = r.securityFindPr(ctx, fix)
 		if fix.Pr == 0 {
 			return true
 		}
@@ -537,44 +531,31 @@ func (r *Restarter) securityFollowPr(ctx context.Context, st *securityFollowStat
 	return true
 }
 
-// securityGreen: the pull request's checks pass. MoltenTerm takes it out of draft, once, and says it is ready. It never
-// merges.
+// securityGreen: the pull request's checks pass. MoltenTerm takes it out of draft and says it is ready, only once the pull
+// request is not a draft. It never merges.
 func (r *Restarter) securityGreen(ctx context.Context, st *securityFollowState, fix secfix.Fix, pr ghPrFacts) bool {
-	// Once is enough: a pull request the developer takes back to draft is not marked ready again behind their back.
 	if fix.State == secfix.FixReady {
 		return true
 	}
-	if pr.IsDraft && fix.ReadiedAt == 0 {
-		// The claim is made in the store before the call, under its lock: a Stop that landed since this step read the fix
-		// refuses it (ErrEnded), so no pull request is marked ready after a Stop; and the call is made once, whatever the
-		// steps that follow do.
-		now := r.env.Now().UnixMilli()
-		claimed, found, err := r.fixStore().Update(fix.Dir, fix.Fingerprint, func(f *secfix.Fix) bool {
-			if f.ReadiedAt > 0 {
-				return false
+	if pr.IsDraft {
+		switch {
+		case fix.ReadiedAt == 0 || (!fix.ReadyConfirmed && !fix.ReadyRetried):
+			// The claim is made in the store before the call, under its lock: a Stop that landed since this step read the
+			// fix refuses it (ErrEnded), so no pull request is marked ready after a Stop. A claim that was never confirmed
+			// (the process stopped between the claim and the call) is made once more, and no more.
+			if proceed, keep := r.securityReadyCall(ctx, st, fix); !proceed {
+				return keep
 			}
-			f.ReadiedAt = now
-			return true
-		})
-		if !found || errors.Is(err, secfix.ErrEnded) {
-			return false
-		}
-		if claimed.ReadiedAt != now {
-			return true
-		}
-		if _, err := r.ghAt(ctx, fix.Dir, "pr", "ready", strconv.Itoa(fix.Pr), "--repo", fix.Repo); err != nil {
-			// It did not happen: the claim is given back, and the next look tries again.
-			r.fixStore().Update(fix.Dir, fix.Fingerprint, func(f *secfix.Fix) bool {
-				f.ReadiedAt = 0
-				return true
-			})
-			r.securityNeeds(ctx, st, fix, secfix.ReasonNotReady, "The pull request could not be marked ready: "+secfix.CleanLine(err.Error(), 120))
+		default:
+			// The pull request was seen ready, or the call was made twice, and it is a draft: the developer took it back to
+			// draft, and it is not marked ready again behind their back. It waits for them.
+			r.securityNeeds(ctx, st, fix, secfix.ReasonNotReady, "Its pull request #"+strconv.Itoa(fix.Pr)+" is a draft again: mark it ready yourself when you want it merged.")
 			return true
 		}
 	}
 	unblocks := r.securityUnblocks(fix)
 	updated, _, err := r.fixStore().Update(fix.Dir, fix.Fingerprint, func(f *secfix.Fix) bool {
-		f.State, f.Reason, f.Unblocks = secfix.FixReady, "", unblocks
+		f.State, f.Reason, f.Unblocks, f.ReadyConfirmed = secfix.FixReady, "", unblocks, true
 		return true
 	})
 	if errors.Is(err, secfix.ErrEnded) {
@@ -585,6 +566,44 @@ func (r *Restarter) securityGreen(ctx context.Context, st *securityFollowState, 
 		r.notify(ctx, securityReady(updated, unblocks))
 	}
 	return true
+}
+
+// securityReadyCall claims the call that takes the pull request out of draft, and makes it. proceed: it worked, and the fix
+// is to be recorded as ready; otherwise the step is over, and keep says whether the follow goes on (false: the fix ended).
+func (r *Restarter) securityReadyCall(ctx context.Context, st *securityFollowState, fix secfix.Fix) (proceed bool, keep bool) {
+	now := r.env.Now().UnixMilli()
+	retry := false
+	claimed, found, err := r.fixStore().Update(fix.Dir, fix.Fingerprint, func(f *secfix.Fix) bool {
+		switch {
+		case f.ReadiedAt == 0:
+			f.ReadiedAt = now
+		case !f.ReadyConfirmed && !f.ReadyRetried:
+			f.ReadiedAt, f.ReadyRetried, retry = now, true, true
+		default:
+			return false
+		}
+		return true
+	})
+	if !found || errors.Is(err, secfix.ErrEnded) {
+		return false, false
+	}
+	if claimed.ReadiedAt != now {
+		return false, true
+	}
+	if _, err := r.ghAt(ctx, fix.Dir, "pr", "ready", strconv.Itoa(fix.Pr), "--repo", fix.Repo); err != nil {
+		// It did not happen: the claim is given back, and the next look tries again.
+		r.fixStore().Update(fix.Dir, fix.Fingerprint, func(f *secfix.Fix) bool {
+			if retry {
+				f.ReadyRetried = false
+			} else {
+				f.ReadiedAt = 0
+			}
+			return true
+		})
+		r.securityNeeds(ctx, st, fix, secfix.ReasonNotReady, "The pull request could not be marked ready: "+secfix.CleanLine(err.Error(), 120))
+		return false, true
+	}
+	return true, true
 }
 
 // securityExternalState keeps a fix someone else made as the pull request shows it.

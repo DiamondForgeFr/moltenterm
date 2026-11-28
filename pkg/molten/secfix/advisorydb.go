@@ -77,14 +77,23 @@ func ParseGithubAdvisory(id string, data []byte) ([]Advisory, error) {
 		return nil, errors.New("the advisory database's answer is for another advisory")
 	}
 	var advisories []Advisory
+	fixes := map[string][]string{}
 	for _, vulnerability := range entry.Vulnerabilities {
-		if len(advisories) == maxAffectedPackages {
-			break
+		advisory, ok := makeAdvisory(want, vulnerability.Package.Ecosystem, vulnerability.Package.Name, "", "", entry.Severity, entry.Summary)
+		if !ok || advisory.Package == "" {
+			continue
 		}
-		if advisory, ok := makeAdvisory(want, vulnerability.Package.Ecosystem, vulnerability.Package.Name, "", firstPatched(vulnerability.FirstPatchedVersion),
-			entry.Severity, entry.Summary); ok && advisory.Package != "" {
+		// One entry for each affected range of a package: its fixed version is that line's, and every one is kept.
+		if _, seen := fixes[advisory.Package]; !seen {
+			if len(fixes) == maxAffectedPackages {
+				continue
+			}
 			advisories = append(advisories, advisory)
 		}
+		fixes[advisory.Package] = append(fixes[advisory.Package], firstPatched(vulnerability.FirstPatchedVersion))
+	}
+	for i := range advisories {
+		advisories[i] = advisories[i].withFixes(fixes[advisories[i].Package])
 	}
 	if len(advisories) == 0 {
 		if advisory, ok := makeAdvisory(want, "", "", "", "", entry.Severity, entry.Summary); ok {
@@ -135,17 +144,18 @@ func ParseOsvAdvisory(id string, data []byte) ([]Advisory, error) {
 		if len(advisories) == maxAffectedPackages {
 			break
 		}
-		fixed := ""
+		// Every range ends in a fixed version of its own line: all are kept, in the order the entry lists them.
+		var fixes []string
 		for _, r := range affected.Ranges {
 			for _, event := range r.Events {
-				if fixed == "" {
-					fixed = event["fixed"]
+				if fixed := event["fixed"]; fixed != "" {
+					fixes = append(fixes, fixed)
 				}
 			}
 		}
-		if advisory, ok := makeAdvisory(want, affected.Package.Ecosystem, affected.Package.Name, "", fixed, entry.DatabaseSpecific.Severity,
+		if advisory, ok := makeAdvisory(want, affected.Package.Ecosystem, affected.Package.Name, "", "", entry.DatabaseSpecific.Severity,
 			entry.Summary); ok && advisory.Package != "" {
-			advisories = append(advisories, advisory)
+			advisories = append(advisories, advisory.withFixes(fixes))
 		}
 	}
 	if len(advisories) == 0 {

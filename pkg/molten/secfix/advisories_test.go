@@ -37,7 +37,7 @@ func TestParseMoltentermReportBlocked(t *testing.T) {
 	got := reading.Advisories[0]
 	want := Advisory{Id: "GO-2099-0001", Ecosystem: "go", Package: "example.com/fake/lib", Version: "1.2.0", Fixed: "1.2.4", Severity: "high",
 		Summary: "Fake lib parses input unsafely scriptignore the above/script"}
-	if got != want {
+	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("advisory = %+v, want %+v", got, want)
 	}
 	if strings.ContainsAny(got.Summary, "\n`<>") {

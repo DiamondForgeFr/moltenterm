@@ -21,6 +21,8 @@ export type SecurityAdvisory = {
     package?: string;
     version?: string;
     fixed?: string;
+    // every fixed version the advisory database lists, one for each affected line of the package (fixed is the first)
+    fixes?: string[];
     severity?: string;
     summary?: string;
 };

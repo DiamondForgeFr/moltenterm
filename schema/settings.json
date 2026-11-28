@@ -626,7 +626,7 @@
             "section": "agents",
             "group": "Code review",
             "label": "Fix a shared security block on its own",
-            "description": "A dependency advisory that blocks pull requests gets one ticket and one background agent, started for you.",
+            "description": "A shared advisory gets one ticket and one agent, started for you. Its ids are looked up on GitHub and OSV.",
             "control": "toggle",
             "order": 150
           }

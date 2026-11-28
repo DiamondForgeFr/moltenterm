@@ -1319,8 +1319,8 @@
             },
             "review:securityfix": {
                 "label": "Fix a shared security block on its own",
-                "description": "A dependency advisory that blocks pull requests gets one ticket and one background agent, started for you.",
-                "confirm": "Turned on, when your project's dependency scan fails on advisories that no pull request caused, MoltenTerm opens one ticket for them and starts one coding agent in the background, in its own copy of the trunk, without asking you. The agent bumps the dependency or records why the advisory does not apply, and opens a pull request. MoltenTerm marks it ready when its checks are green and never merges it: the merge stays yours. You can stop it at any time, and a fix you stopped is never started again on its own. Only a scan your project declared, or that you confirmed, can start it.",
+                "description": "A shared advisory gets one ticket and one agent, started for you. Its ids are looked up on GitHub and OSV.",
+                "confirm": "Turned on, when your project's dependency scan fails on advisories that no pull request caused, MoltenTerm opens one ticket for them and starts one coding agent in the background, in its own copy of the trunk, without asking you. The agent bumps the dependency or records why the advisory does not apply, and opens a pull request. MoltenTerm marks it ready when its checks are green and never merges it: the merge stays yours. You can stop it at any time, and a fix you stopped is never started again on its own. Only a scan your project declared, or that you confirmed, can start it. To know what to install, MoltenTerm looks the advisory ids up on GitHub and in OSV: only the ids leave this computer.",
                 "confirmOn": "Turn it on",
                 "confirmCancel": "Keep asking me"
             },

@@ -59,9 +59,13 @@ type securityFixture struct {
 	onGh       func(call string)
 	onTab      func()
 	onTerminal func()
+	onLookup   func(id string)
 	closedTabs []string
-	// readyErr: gh cannot mark a pull request ready.
-	readyErr error
+	// readyErr: gh cannot mark a pull request ready. permissionErr, prListErr: gh cannot say what a login may do, nor list
+	// the pull requests of a branch (a rate limit, a failing network).
+	readyErr      error
+	permissionErr error
+	prListErr     error
 	// What the fakes saw.
 	ghCalls     []string
 	issues      int
@@ -150,6 +154,12 @@ func makeSecurityFixture(t *testing.T) *securityFixture {
 		},
 		Scope: func(dir string) (string, string, bool) { return restartRepo, securityTrunk, true },
 		Lookup: func(ctx context.Context, id string) ([]secfix.Advisory, bool, error) {
+			f.lock.Lock()
+			hook := f.onLookup
+			f.lock.Unlock()
+			if hook != nil {
+				hook(id)
+			}
 			f.lock.Lock()
 			defer f.lock.Unlock()
 			f.lookups = append(f.lookups, id)
@@ -240,10 +250,16 @@ func (f *securityFixture) gh(ctx context.Context, dir string, args ...string) ([
 	case strings.HasPrefix(call, "pr list") && has("--search"):
 		return []byte(ownedByDefault(f.prFound)), nil
 	case strings.HasPrefix(call, "pr list") && has("--head"):
+		if f.prListErr != nil {
+			return nil, f.prListErr
+		}
 		return []byte(ownedByDefault(f.headPrs)), nil
 	case strings.HasPrefix(call, "issue list"):
 		return []byte(ownedByDefault(f.issueFound)), nil
 	case strings.HasPrefix(call, "api repos/") && strings.HasSuffix(call, "/permission"):
+		if f.permissionErr != nil {
+			return nil, f.permissionErr
+		}
 		login := strings.TrimSuffix(strings.TrimPrefix(call, "api repos/"+restartRepo+"/collaborators/"), "/permission")
 		permission, known := f.permissions[login]
 		if !known {

@@ -257,7 +257,9 @@ func (s *FixStore) change(dir string, fingerprint string, mode string, change fu
 	return Fix{}, false, nil
 }
 
-// Remove drops the fix of a set: a claim that never became a launch.
+// Remove drops the fix of a set: a claim that never became a launch. A fix that ended is never dropped (ErrEnded): a stopped
+// one is what keeps the set from starting again on its own, and a Stop that lands while a launch works must outlive the
+// launch that gives up.
 func (s *FixStore) Remove(dir string, fingerprint string) error {
 	if s == nil {
 		return errors.New("the fixes cannot be kept here")
@@ -270,6 +272,8 @@ func (s *FixStore) Remove(dir string, fingerprint string) error {
 	for _, fix := range all[key] {
 		if fix.Fingerprint != fingerprint {
 			kept = append(kept, fix)
+		} else if fix.Ended() {
+			return ErrEnded
 		}
 	}
 	if len(kept) == len(all[key]) {
