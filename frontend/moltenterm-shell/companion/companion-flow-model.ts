@@ -8,9 +8,9 @@
 // mode lays the same blocks out in the same way (#2467). Pure, so it is tested without a window.
 
 // One visible gutter everywhere: the companion's edges, between columns, and from a block's bottom to the top of the
-// next block's label, which stands half a notch (18 px) above its border.
+// next block's label, whose row stands half its height (13 px) above its border, centred on it (#2625).
 export const FlowGutterPx = 24;
-export const FlowNotchRisePx = 18;
+export const FlowNotchRisePx = 13;
 export const FlowGapYPx = FlowGutterPx + FlowNotchRisePx;
 export const TwoColumnsFromPx = 640;
 export const ThreeColumnsFromPx = 956;

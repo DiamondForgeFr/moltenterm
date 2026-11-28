@@ -185,10 +185,11 @@ describe("the companion's one inset (#2440, #2441)", () => {
         expect(InlineTokens.map(([file]) => file)).toEqual([]);
     });
 
-    it("pads every block's content and starts its notches on the inset", () => {
+    // #2625: the label row starts one label gap after the corner tile (30 px, offset -13 px), the suite's place.
+    it("pads every block's content on the inset, starts its label row after the tile and ends it on the inset", () => {
         expect(horizontal(dash, ".mt-cb")).toEqual([CompanionInsetPx]);
         const head = ruleFor(dash, ".mt-cb-head");
-        expect(lengthOf(head.decls.get("left"), dashScope)).toBe(CompanionInsetPx);
+        expect(lengthOf(head.decls.get("left"), dashScope)).toBe(-13 + 30 + 8);
         expect(lengthOf(head.decls.get("right"), dashScope)).toBe(CompanionInsetPx);
         expect(lengthOf("var(--df-block-pad)", dashScope)).toBe(CompanionInsetPx);
     });
@@ -279,13 +280,19 @@ describe("the companion's one inset (#2440, #2441)", () => {
         expect(scroller[1].split(/\s+/).filter((c) => /^(p|pb|py)-/.test(c))).toEqual([]);
     });
 
-    it("keeps one 6 px gap in a notch: between its chips, from its chips to the U, and the U's spread", () => {
+    // #2625: no notch any more. What sits on the line is 8 px apart and cut out of the line by the page's halo.
+    it("keeps one 8 px gap on the top line, draws no notch and haloes what sits on the line in the page", () => {
         const notch = ruleFor(dash, ".mt-cb-notch");
         const gap = lengthOf("var(--mt-cdash-notch-gap)", dashScope);
-        expect(gap).toBe(6);
+        expect(gap).toBe(8);
         expect(lengthOf(notch.decls.get("gap"), dashScope)).toBe(gap);
-        expect(horizontal(dash, ".mt-cb-notch")).toEqual([gap]);
-        expect(ruleFor(dash, ".mt-cb-notch::before").decls.get("inset")).toBe("var(--mt-cdash-notch-gap)");
+        expect(horizontal(dash, ".mt-cb-notch")).toEqual([]);
+        expect(notch.decls.has("background")).toBe(false);
+        expect(dash.some((r) => r.selector.includes(".mt-cb-notch::before"))).toBe(false);
+        expect(dashScope.get("--df-host")).toBe("var(--mt-cdash-page)");
+        for (const selector of [".mt-cb-chip", ".mt-cb-chip-off", ".mt-cb-tools"]) {
+            expect(ruleFor(dash, selector).decls.get("box-shadow"), selector).toMatch(/^var\(--mt-cdash-halo\)/);
+        }
     });
 
     it("leaves no section or style with an inset of its own", () => {

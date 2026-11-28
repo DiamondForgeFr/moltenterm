@@ -390,12 +390,15 @@
     --df-radius-sm: var(--mt-radius-control);
     --df-radius-md: var(--mt-radius-control);
     --df-radius-lg: var(--mt-radius-control);
+    /* A block's icon tile is a tile: the panel radius (#2625). */
+    --df-tile-radius: var(--mt-radius-panel);
+    /* The selected tab of a block's label carries the action liseré (#2625, DS-SHELL-156). */
+    --df-tab-selected-line: var(--mt-selected-line-action);
 
     --df-text-chip: var(--mt-text-11);
     --df-text-desc: var(--mt-text-12);
     --df-text-row: var(--mt-text-12);
     --df-text-meta: var(--mt-text-11);
-    --df-text-tile-icon: var(--mt-icon-20);
     --df-text-toggle: var(--mt-text-12);
     --df-weight-medium: var(--mt-weight-medium);
     --df-weight-semibold: var(--mt-weight-semibold);
@@ -448,11 +451,18 @@
     --df-accent-fg: var(--mt-text-main);
 }
 
-/* The blocks sit on the library's page, Preferences and the workspace sheet, each its own background: a ring in one
-   colour around the icon tile showed as a lighter frame above the block's outline (#1591). The opaque tile covers the
-   outline's corner itself. */
+/* The surface that hosts the blocks (#2625): what sits on a block's line (the tile, the label chip, a tab, a pill, a
+   toolbar) is cut out of the line by a halo of this colour. Panels, popovers and the companion are surface-1; a dialog's
+   body, surface-3, says so itself (dialog-frame.tsx). Declared again on a dark panel of the light theme, since a custom
+   property resolves where it is declared. */
+:root,
+.mt-light [data-mt-dark-surface] {
+    --df-host: var(--mt-surface-1);
+}
+
+/* The tile's halo is 3 px of the host (#2625); the label's is 4 px (suite.css, --df-label-halo). */
 .df-icon-tile {
-    --df-tile-ring: 0 0 0 0 transparent;
+    --df-tile-ring: 0 0 0 3px var(--df-host);
 }
 
 /* An icon tile that is not a block's corner tile (a settings page's header icon): the same brass, from the same slots,

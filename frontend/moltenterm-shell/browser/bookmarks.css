@@ -133,7 +133,9 @@
     padding: 0 9px;
     border: 1px solid var(--mt-line-2);
     border-radius: 9999px;
-    background: var(--mt-surface-1);
+    background: var(--df-host);
+    /* On the block's line, cut out of it by the host's halo, as the label chip (#2625). */
+    box-shadow: 0 0 0 var(--df-label-halo-width) var(--df-host);
     color: var(--mt-text-2);
     font-size: var(--mt-text-11);
 }
