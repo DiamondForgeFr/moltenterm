@@ -1,0 +1,96 @@
+<title>Popover favoris #2611</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: before / after popovers side by side, app's dark Coulée look (single theme, like the app) */
+:root{
+  --page:#141311; --pop:#1e1c19; --block:#242220; --line:#3a3733; --row:#2a2825;
+  --fg:#ece8e2; --mute:#a39d94; --accent:#e9822f; --sel:#3a2a1d; --danger:#e07a6c;
+  --tile:36px; --tile-off:-16px; --pad:20px;
+  --sans:Inter,ui-sans-serif,system-ui,sans-serif;
+  color-scheme:dark;
+}
+body{background:var(--page);color:var(--fg);font-family:var(--sans);font-size:14px;
+  padding-block:24px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1{font-size:18px;margin:0 0 4px}
+p.lead{color:var(--mute);margin:0 0 20px;max-width:70ch;line-height:1.5}
+.cols{display:flex;flex-wrap:wrap;gap:32px;align-items:flex-start}
+.col{display:flex;flex-direction:column;gap:10px;min-width:0}
+.cap{font-weight:600}.cap small{display:block;font-weight:400;color:var(--mute);margin-top:2px}
+.pop{width:420px;max-width:100%;background:var(--pop);border:1px solid var(--line);border-radius:8px;
+  display:flex;flex-direction:column;gap:22px;box-shadow:0 12px 32px rgba(0,0,0,.45)}
+.pop.before{padding:0 12px 12px;overflow:visible}
+/* the fix: gutter = tile overhang + breathing room, top room for the first tile */
+.pop.after{padding:calc(-1*var(--tile-off) + 12px) calc(-1*var(--tile-off) + 12px) 14px}
+.blk{position:relative;background:var(--block);border:1px solid var(--line);border-radius:8px;padding:30px 0 0}
+.before .blk:first-child{margin-top:20px}
+.tile{position:absolute;top:var(--tile-off);left:var(--tile-off);width:var(--tile);height:var(--tile);border-radius:8px;
+  background:linear-gradient(135deg,#4a4540,#2f2c28);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;
+  box-shadow:0 0 0 3px var(--pop)}
+.tile svg{width:18px;height:18px;stroke:var(--fg);fill:none;stroke-width:2}
+/* brass tile, as the companion's (.mt-cb-tile): heat-scale running colour, no new colour */
+.after .tile{--brass:#ffb547;border-color:color-mix(in srgb,var(--brass) 45%,transparent);
+  background:linear-gradient(to bottom right,color-mix(in srgb,var(--brass) 26%,#2b2723),color-mix(in srgb,var(--brass) 12%,#23201c))}
+.after .tile svg{stroke:color-mix(in srgb,var(--brass) 80%,#f2ede6)}
+.chip{position:absolute;top:-14px;left:28px;background:#3b3834;border-radius:6px;padding:5px 12px;font-size:11px;font-weight:700;letter-spacing:.08em;
+  text-transform:uppercase;box-shadow:0 0 0 4px var(--pop)}
+.count{position:absolute;top:-13px;right:16px;border:1px solid var(--line);background:var(--pop);border-radius:999px;padding:2px 10px;font-size:12px;color:var(--mute)}
+.row{display:flex;align-items:center;gap:12px;padding:12px 16px;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0}
+.row .t{flex:1;min-width:0}.row .t b{display:block;font-weight:600;font-size:13px}.row .t span{color:var(--mute);font-size:12px}
+.in{border:1px solid #57524b;border-radius:6px;padding:6px 10px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:210px}
+.btn2{border:1px solid #57524b;border-radius:6px;padding:5px 12px;font-size:12px;background:transparent;color:var(--fg)}
+.box{width:16px;height:16px;border:1.5px solid #6d675f;border-radius:4px;flex:none}
+.box.on{background:var(--accent);border-color:var(--accent)}
+.row.sel{background:var(--sel)}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--accent);flex:none}
+.foot{display:flex;justify-content:space-between;align-items:center}
+.del{border:1px solid #57524b;border-radius:6px;padding:6px 12px;font-size:12px;color:var(--danger)}
+.done{background:var(--accent);color:#1b1208;border-radius:6px;padding:7px 16px;font-size:12px;font-weight:600}
+.flag{outline:2px dashed var(--danger);outline-offset:2px}
+@media (max-width:480px){.pop.before{padding:0 12px 12px}}
+</style>
+
+<h1>#2611 · popover « Favori ajouté »</h1>
+<p class="lead">L’icône de chaque bloc se place comme dans le compagnon : entièrement dans le panneau, sur le coin haut gauche du bloc, alignée avec son titre. Seules les marges du panneau changent ; le contenu reste le même.</p>
+
+<div class="cols">
+  <div class="col">
+    <div class="cap">Aujourd’hui<small>marge de 12 px, l’icône (débord de 16 px) mord sur le bord du panneau</small></div>
+    <div class="pop before">
+      <section class="blk">
+        <span class="tile flag"><svg viewBox="0 0 24 24"><path d="M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg></span>
+        <span class="chip">Favori ajouté</span>
+        <div class="row"><div class="t"><b>Nom</b></div><span class="in">Exemple : page de recette</span></div>
+        <div class="row"><div class="t"><b>Note pour les agents</b><span>Facultatif : à quoi sert cette page</span></div><span class="btn2">Ajouter</span></div>
+      </section>
+      <section class="blk">
+        <span class="tile flag"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg></span>
+        <span class="chip">Où le placer</span><span class="count">1 endroit</span>
+        <div class="row"><span class="box"></span><div class="t"><b>Toute l’app</b><span>Partout dans MoltenTerm</span></div></div>
+        <div class="row"><span class="box"></span><span class="dot"></span><div class="t"><b>Espace de travail · Exemple</b><span>Dans tous les onglets de cet espace</span></div></div>
+        <div class="row sel"><span class="box on"></span><div class="t"><b>Projet · Exemple</b><span>Seulement avec ce projet</span></div><span class="btn2">Sans dossier</span></div>
+      </section>
+      <div class="foot"><span class="del">Retirer partout</span><span class="done">Terminé</span></div>
+    </div>
+  </div>
+
+  <div class="col">
+    <div class="cap">Proposé<small>marge = débord de l’icône + 12 px, calculée depuis les tokens de la suite ; tuile laiton comme le compagnon</small></div>
+    <div class="pop after">
+      <section class="blk">
+        <span class="tile"><svg viewBox="0 0 24 24"><path d="M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg></span>
+        <span class="chip">Favori ajouté</span>
+        <div class="row"><div class="t"><b>Nom</b></div><span class="in">Exemple : page de recette</span></div>
+        <div class="row"><div class="t"><b>Note pour les agents</b><span>Facultatif : à quoi sert cette page</span></div><span class="btn2">Ajouter</span></div>
+      </section>
+      <section class="blk">
+        <span class="tile"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg></span>
+        <span class="chip">Où le placer</span><span class="count">1 endroit</span>
+        <div class="row"><span class="box"></span><div class="t"><b>Toute l’app</b><span>Partout dans MoltenTerm</span></div></div>
+        <div class="row"><span class="box"></span><span class="dot"></span><div class="t"><b>Espace de travail · Exemple</b><span>Dans tous les onglets de cet espace</span></div></div>
+        <div class="row sel"><span class="box on"></span><div class="t"><b>Projet · Exemple</b><span>Seulement avec ce projet</span></div><span class="btn2">Sans dossier</span></div>
+      </section>
+      <div class="foot"><span class="del">Retirer partout</span><span class="done">Terminé</span></div>
+    </div>
+  </div>
+</div>
