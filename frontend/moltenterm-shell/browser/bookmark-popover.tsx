@@ -706,7 +706,7 @@ export function BookmarkPopover({
         <MenuPopover
             anchor={anchor}
             onClose={onClose}
-            className="molten-bm-popover flex w-[26.25rem] flex-col gap-0 px-3 pt-0 pb-3"
+            className="molten-bm-popover df-tile-room flex w-[26.25rem] flex-col gap-0 pt-0 pb-3"
             role="dialog"
             ariaLabel={t("browser.bookmarks.popover.aria")}
             focusManaged

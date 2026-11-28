@@ -56,6 +56,10 @@
     --df-chip-tracking: 0.08em;
     --df-tile-size: 36px;
     --df-tile-offset: -16px;
+    /* How far a block's icon tile hangs out of the block's border box on the left and on top: the offset is counted
+       from the padding edge, one border inside. A surface that hosts blocks pads itself by this plus its own breathing
+       room, so no tile bites into its edge (#2611). */
+    --df-tile-overhang: calc(-1 * var(--df-tile-offset) - 1px);
     --df-tile-fg: #ffffff;
     --df-row-pad-x: 20px;
     --df-row-pad-y: 12px;
@@ -349,7 +353,11 @@
         color: var(--df-text);
     }
 
-    /* The block's identity icon in an accent square on the corner. */
+    /* The block's identity icon in a square on the corner: the app's one icon tile (#2611). It is painted from the
+       --df-tile-edge, --df-tile-from, --df-tile-to and --df-tile-fg slots, which an app maps once on its :root (MoltenTerm:
+       the brass recipe, tokens.css); unset, they fall back to the accent. No stylesheet recolours the tile on its own:
+       an icon that looks different from one surface to the next stops reading as the same icon. The block it sits on
+       must leave room for its overhang (--df-tile-overhang). */
     .df-icon-tile {
         position: absolute;
         top: var(--df-tile-offset);
@@ -357,16 +365,23 @@
         display: flex;
         align-items: center;
         justify-content: center;
+        box-sizing: border-box;
         width: var(--df-tile-size);
         height: var(--df-tile-size);
+        border: 1px solid var(--df-tile-edge, transparent);
         border-radius: var(--df-radius-lg);
-        background: linear-gradient(to bottom right, var(--df-accent), color-mix(in srgb, var(--df-accent) 75%, black));
+        background: linear-gradient(
+            to bottom right,
+            var(--df-tile-from, var(--df-accent)),
+            var(--df-tile-to, color-mix(in srgb, var(--df-accent) 75%, black))
+        );
+        background-origin: border-box;
         /* The ring cuts the outline in the page's colour; an app whose blocks sit on several backgrounds sets
            --df-tile-ring to an empty shadow (0 0 0 0 transparent), since a ring of one colour shows as a lighter frame above the outline (#1591). The
            drop shadow stays below the tile. */
         box-shadow:
             var(--df-tile-ring, 0 0 0 2px var(--df-page)),
-            0 6px 8px -6px color-mix(in srgb, var(--df-accent) 25%, transparent);
+            0 6px 8px -6px color-mix(in srgb, var(--df-tile-from, var(--df-accent)) 25%, transparent);
         color: var(--df-tile-fg);
         font-size: var(--df-text-tile-icon);
     }
@@ -685,6 +700,14 @@
     .df-signature-product {
         font-variant-numeric: tabular-nums;
     }
+}
+
+/* A surface that hosts blocks with an icon tile (a popover, a dialog body, a page) pads its sides by the tile's overhang
+   plus its own breathing room, --df-tile-room (12px unless the surface says otherwise), so no tile ever bites into its
+   edge (#2611). Outside the layers on purpose: a popover's base utility padding (p-3) sits on the same element and must
+   lose to it. */
+.df-tile-room {
+    padding-inline: calc(var(--df-tile-overhang) + var(--df-tile-room, 12px));
 }
 
 /* ── Falling dominoes ─────────────────────────────────────────────────────────────────────────────────────────────

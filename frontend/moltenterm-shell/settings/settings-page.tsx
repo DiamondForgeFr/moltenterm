@@ -49,7 +49,7 @@ export function PageFill({
     return (
         <div
             className={cn(
-                "flex w-full flex-col px-8 pt-6 pb-12 @max-w600/page:px-5",
+                "df-tile-room flex w-full [--df-tile-room:17px] flex-col pt-6 pb-12 @max-w600/page:[--df-tile-room:5px]",
                 FillMaxWidthClass[width],
                 className
             )}
@@ -107,7 +107,7 @@ export function PageHeader({
     return (
         <header className="flex items-start gap-3 pb-2">
             {icon ? (
-                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-4 bg-surface-2 text-secondary">
+                <span className="mt-icon-tile mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-4">
                     {Icon ? (
                         <Icon className="h-4 w-4" aria-hidden />
                     ) : (
