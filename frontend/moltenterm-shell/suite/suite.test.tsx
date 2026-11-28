@@ -258,7 +258,9 @@ describe("DiamondForge suite kit (#658)", () => {
         expect(tile.match(/box-shadow:([^;]*);/)[1]).toContain("var(--df-tile-ring, 0 0 0 2px var(--df-page))");
         const tokens = readFileSync(join(KitDir, "..", "tokens.css"), "utf8");
         expect(tokens).toMatch(/\.df-icon-tile \{\s*--df-tile-ring: 0 0 0 3px var\(--df-host\);\s*\}/);
-        expect(tokens).toMatch(/:root,\s*\.mt-light \[data-mt-dark-surface\] \{\s*--df-host: var\(--mt-surface-1\);\s*\}/);
+        expect(tokens).toMatch(
+            /:root,\s*\.mt-light \[data-mt-dark-surface\] \{\s*--df-host: var\(--mt-surface-1\);\s*\}/
+        );
         expect(tokens).toContain("--df-tab-selected-line: var(--mt-selected-line-action);");
     });
 

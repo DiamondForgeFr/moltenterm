@@ -157,9 +157,7 @@ export function SectionBlock({
                 {description ? <p className="df-block-desc">{description}</p> : null}
                 {children}
             </div>
-            {footer ? (
-                <span className="df-pocket df-pocket-bottom">{footer}</span>
-            ) : null}
+            {footer ? <span className="df-pocket df-pocket-bottom">{footer}</span> : null}
         </section>
     );
 }
