@@ -179,8 +179,18 @@ contextBridge.exposeInMainWorld("api", {
         browserTabId: string,
         webContentsId: number,
         tabId?: string,
-        workspaceId?: string
-    ) => ipcRenderer.send("moltenterm-webview-registered", blockId, browserTabId, webContentsId, tabId, workspaceId),
+        workspaceId?: string,
+        downloadOpener?: { blockId: string; browserTabId: string }
+    ) =>
+        ipcRenderer.send(
+            "moltenterm-webview-registered",
+            blockId,
+            browserTabId,
+            webContentsId,
+            tabId,
+            workspaceId,
+            downloadOpener
+        ),
     // MOLTENTERM-PATCH (#2310): a web page panel's docked developer tools and site data (emain/moltenterm-browser-inspector.ts)
     moltentermInspectorOpen: (pageId: number, place: unknown, point: unknown) =>
         ipcRenderer.invoke("moltenterm-inspector-open", pageId, place, point),

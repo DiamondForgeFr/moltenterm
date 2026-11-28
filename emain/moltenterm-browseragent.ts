@@ -11,6 +11,7 @@
 import { nativeImage, type WebContents } from "electron";
 import { markHeld, noteAgentDownload } from "./moltenterm-download-hold";
 import { onAppIpc, onGuestIpc } from "./moltenterm-privileged-ipc";
+import { popupOpenerIdOf } from "./moltenterm-popups";
 import { liveWebContentsFromId } from "./moltenterm-webcontents-id";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { AuthKey } from "./authkey";
@@ -90,6 +91,8 @@ export type ControlData = { blockid: string; browsertabid: string; controlled: b
 export type DownloadAnswer = boolean | { allow: boolean; agentname?: string };
 export type DownloadAsk = (blockId: string, browserTabId: string, host: string) => Promise<DownloadAnswer>;
 
+type DownloadOpener = { blockId: string; browserTabId: string };
+
 // tabId and workspaceId say where the panel lives, for the downloads that start in its page (#1992).
 type Registration = {
     blockId: string;
@@ -97,10 +100,13 @@ type Registration = {
     webContentsId: number;
     tabId: string;
     workspaceId: string;
+    downloadOpener?: DownloadOpener;
 };
 
 const registry = new Map<string, Registration>();
 const controlled = new Set<string>();
+// A controlled opener's identity outlives its webContents so a child download cannot escape when that opener is gone.
+const controlledRegistrations = new Map<string, Registration>();
 const watchers = new Map<number, () => void>();
 const synthetic = new SyntheticInputLedger();
 // The classification of one native input event, shared by every listener that sees the same event object.
@@ -243,8 +249,52 @@ function stopWatching(wc: WebContents): void {
     release.then(() => wc.debugger.sendCommand("Emulation.clearDeviceMetricsOverride", {})).then(detach, detach);
 }
 
+type DownloadControl = { registration: Registration; failClosed: boolean };
+
+function controlledRegistrationOfContents(wcId: number): Registration {
+    for (const reg of controlledRegistrations.values()) {
+        if (reg.webContentsId === wcId) {
+            return reg;
+        }
+    }
+    return null;
+}
+
+function controlOfRegistration(reg: Registration, seen: Set<string>): DownloadControl {
+    if (reg == null) {
+        return null;
+    }
+    const key = webviewKey(reg.blockId, reg.browserTabId);
+    if (seen.has(key)) {
+        return null;
+    }
+    seen.add(key);
+    if (controlled.has(key)) {
+        return { registration: reg, failClosed: liveContents(reg.webContentsId) == null };
+    }
+    if (reg.downloadOpener == null) {
+        return null;
+    }
+    const openerKey = webviewKey(reg.downloadOpener.blockId, reg.downloadOpener.browserTabId);
+    return controlOfRegistration(registry.get(openerKey) ?? controlledRegistrations.get(openerKey), seen);
+}
+
+function downloadControlOf(sourceId: number, seenSources = new Set<number>()): DownloadControl {
+    if (seenSources.has(sourceId)) {
+        return null;
+    }
+    seenSources.add(sourceId);
+    const reg = registrationOf(sourceId) ?? controlledRegistrationOfContents(sourceId);
+    if (reg != null) {
+        return controlOfRegistration(reg, new Set());
+    }
+    const openerId = popupOpenerIdOf(sourceId);
+    return openerId == null ? null : downloadControlOf(openerId, seenSources);
+}
+
 // Downloads of a tab under an agent's control wait for the user (DS-BRW-016): emain cancels them and asks wavesrv,
-// which shows Allow / Deny on the tab; on Allow emain starts the same URL again, and it goes through once.
+// which shows Allow / Deny on the tab; on Allow emain starts the same URL again, and it goes through once. A child panel
+// or popup asks on its controlling opener, but the download restarts on the child and the child gains no control (#1985).
 function hookDownloads(wc: WebContents): void {
     const ses = wc.session;
     if (ses == null || hookedSessions.has(ses)) {
@@ -252,12 +302,8 @@ function hookDownloads(wc: WebContents): void {
     }
     hookedSessions.add(ses);
     ses.on("will-download", (event, item, source) => {
-        const reg = source == null ? null : registrationOf(source.id);
-        if (reg == null) {
-            return;
-        }
-        const key = webviewKey(reg.blockId, reg.browserTabId);
-        if (!controlled.has(key)) {
+        const control = source == null ? null : downloadControlOf(source.id);
+        if (control == null) {
             return;
         }
         const url = item.getURL();
@@ -268,16 +314,21 @@ function hookDownloads(wc: WebContents): void {
         }
         event.preventDefault();
         markHeld(item);
-        if (pendingDownloads.has(source.id)) {
+        if (control.failClosed || pendingDownloads.has(source.id)) {
             return;
         }
         pendingDownloads.add(source.id);
         const sourceId = source.id;
-        askDownload(reg.blockId, reg.browserTabId, downloadHost(url)).then(
+        const controlKey = webviewKey(control.registration.blockId, control.registration.browserTabId);
+        askDownload(control.registration.blockId, control.registration.browserTabId, downloadHost(url)).then(
             (answer) => {
                 pendingDownloads.delete(sourceId);
+                const current = downloadControlOf(sourceId);
+                const currentKey = current
+                    ? webviewKey(current.registration.blockId, current.registration.browserTabId)
+                    : "";
                 const allow = typeof answer === "object" ? answer?.allow === true : answer === true;
-                if (!allow || source.isDestroyed()) {
+                if (!allow || source.isDestroyed() || current?.failClosed !== false || currentKey !== controlKey) {
                     return;
                 }
                 allowedDownloads.set(source.id, { url, until: Date.now() + DownloadAllowanceMs });
@@ -314,21 +365,34 @@ export function webviewOwner(wcId: number): { blockId: string; browserTabId: str
 function applyControl(key: string): void {
     const reg = registry.get(key);
     const wc = reg ? liveContents(reg.webContentsId) : null;
-    if (wc == null) {
-        return;
-    }
     if (controlled.has(key)) {
+        if (reg != null) {
+            controlledRegistrations.set(key, reg);
+        }
+        if (wc == null) {
+            return;
+        }
         startWatching(reg, wc);
         for (const listener of controlListeners) {
             listener(wc.id);
         }
         return;
     }
-    stopWatching(wc);
+    controlledRegistrations.delete(key);
+    if (wc != null) {
+        stopWatching(wc);
+    }
 }
 
 function placeId(id: unknown): string {
     return typeof id === "string" && id.length <= 200 ? id : "";
+}
+
+function validDownloadOpener(value: unknown): DownloadOpener {
+    const opener = value as DownloadOpener;
+    return validRegistration(opener?.blockId, opener?.browserTabId, 1)
+        ? { blockId: opener.blockId, browserTabId: opener.browserTabId }
+        : null;
 }
 
 function register(
@@ -337,7 +401,8 @@ function register(
     browserTabId: unknown,
     webContentsId: unknown,
     tabId?: unknown,
-    workspaceId?: unknown
+    workspaceId?: unknown,
+    downloadOpener?: unknown
 ): void {
     if (!validRegistration(blockId, browserTabId, webContentsId)) {
         return;
@@ -351,6 +416,9 @@ function register(
     const previous = registry.get(key);
     // dom-ready comes again with each page load of the same webview.
     if (previous?.webContentsId === wc.id) {
+        previous.tabId = placeId(tabId);
+        previous.workspaceId = placeId(workspaceId);
+        previous.downloadOpener = validDownloadOpener(downloadOpener) ?? undefined;
         applyControl(key);
         return;
     }
@@ -366,6 +434,7 @@ function register(
         webContentsId: wc.id,
         tabId: placeId(tabId),
         workspaceId: placeId(workspaceId),
+        downloadOpener: validDownloadOpener(downloadOpener) ?? undefined,
     };
     registry.set(key, reg);
     wc.once("destroyed", () => {

@@ -157,6 +157,7 @@ import {
     BrowserAskMetaKey,
     BrowserKeepFocusMetaKey,
     browserMeta,
+    BrowserDownloadOpener,
     BrowserNoticeMetaKey,
     BrowserState,
     BrowserTab,
@@ -272,20 +273,28 @@ type BrowserAgentElectronApi = ElectronApi &
             browserTabId: string,
             webContentsId: number,
             tabId?: string,
-            workspaceId?: string
+            workspaceId?: string,
+            downloadOpener?: BrowserDownloadOpener
         ) => void;
     };
 
 // The workspace and view of the panel travel with the registration: a download that starts in this page remembers
 // where it came from (#1992).
-function registerWebview(blockId: string, browserTabId: string, webContentsId: number, tabId: string): void {
+function registerWebview(
+    blockId: string,
+    browserTabId: string,
+    webContentsId: number,
+    tabId: string,
+    downloadOpener?: BrowserDownloadOpener
+): void {
     listenAgentPresses(getApi() as BrowserAgentElectronApi);
     (getApi() as BrowserAgentElectronApi).moltentermRegisterWebview?.(
         blockId,
         browserTabId,
         webContentsId,
         tabId,
-        globalStore.get(atoms.workspace)?.oid
+        globalStore.get(atoms.workspace)?.oid,
+        downloadOpener
     );
 }
 
@@ -474,7 +483,13 @@ export class BrowserViewModel implements ViewModel {
             }
             return;
         }
-        fireAndForget(() => this.createBeside(besideBlockDef({ url }, opts), this.blockId, opts?.focus !== false));
+        fireAndForget(() =>
+            this.createBeside(
+                besideBlockDef({ url, downloadOpener: opts?.downloadOpener }, opts),
+                this.blockId,
+                opts?.focus !== false
+            )
+        );
     }
 
     // The shown page goes to url (the top field's Enter, FR-SHELL-083); a handed-off entry reopens there. An address
@@ -708,7 +723,10 @@ export class BrowserViewModel implements ViewModel {
     // A page's new window (window.open, target=_blank): a panel beside this one (#1187), unless its site is set to the
     // installed browser. Only a web page or an empty page opens; mail goes to the system, anything else is dropped
     // (#663).
-    openLink(url: string): void {
+    openLink(url: string, sourceTabId: string): void {
+        const downloadOpener = this.findTab(sourceTabId)
+            ? { blockId: this.blockId, browserTabId: sourceTabId }
+            : undefined;
         const target = pageOpenTarget(url);
         if (target === WindowOpenSystem) {
             fireAndForget(() => openInterfaceLink(url));
@@ -719,7 +737,7 @@ export class BrowserViewModel implements ViewModel {
             return;
         }
         if (!this.engines.needsRouting(url)) {
-            this.newTab(url);
+            this.newTab(url, downloadOpener);
             return;
         }
         fireAndForget(async () => {
@@ -727,7 +745,7 @@ export class BrowserViewModel implements ViewModel {
             if (route.engine !== EngineApp) {
                 return;
             }
-            this.openBeside(url, { notice: fallbackNotice(route) });
+            this.openBeside(url, { notice: fallbackNotice(route), downloadOpener });
         });
     }
 
@@ -1058,9 +1076,9 @@ export class BrowserViewModel implements ViewModel {
     }
 
     // "New page beside" of the command panel and "Open link in new tab": a page beside this panel (#1187).
-    newTab(url?: string): void {
+    newTab(url?: string, downloadOpener?: BrowserDownloadOpener): void {
         const defaultUrl = globalStore.get(getSettingsKeyAtom("web:defaulturl")) || FallbackUrl;
-        this.openBeside(url || defaultUrl);
+        this.openBeside(url || defaultUrl, { downloadOpener });
     }
 
     // A link opened elsewhere in the app (#140): a page beside this panel, which takes the focus. askSite: the page
@@ -2119,7 +2137,7 @@ function TabWebview({
             e.preventDefault?.();
             const url = e.detail?.url;
             if (url) {
-                model.openLink(url);
+                model.openLink(url, tab.id);
             }
         };
         // MOLTENTERM-PATCH (#371): one guest request, filtered against the active inner browser tab.
@@ -2279,7 +2297,13 @@ function TabWebview({
             webview.dataset.webcontentsid = String(webview.getWebContentsId());
             offHeld?.();
             offHeld = onInputHeld(webview.getWebContentsId(), () => model.agents.noteHeldInput(tab.id));
-            registerWebview(model.blockId, tab.id, webview.getWebContentsId(), model.tabId);
+            registerWebview(
+                model.blockId,
+                tab.id,
+                webview.getWebContentsId(),
+                model.tabId,
+                model.findTab(tab.id)?.downloadOpener
+            );
             fireAndForget(async () => {
                 const state = await (getApi() as PageSecurityApi).moltentermConnectionGet?.(webview.getWebContentsId());
                 if (isConnectionState(state)) {

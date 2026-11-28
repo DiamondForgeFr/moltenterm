@@ -5,9 +5,10 @@ import { createHmac } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const Mocks = vi.hoisted(() => ({ fromId: vi.fn(), on: vi.fn() }));
+const Mocks = vi.hoisted(() => ({ fromId: vi.fn(), on: vi.fn(), popupOpener: vi.fn() }));
 vi.mock("electron", () => ({ webContents: { fromId: Mocks.fromId }, ipcMain: { on: Mocks.on } }));
 vi.mock("./authkey", () => ({ AuthKey: "test-auth-key" }));
+vi.mock("./moltenterm-popups", () => ({ popupOpenerIdOf: Mocks.popupOpener }));
 
 const Token = createHmac("sha256", "test-auth-key").update("molten:browseragent").digest("hex");
 
@@ -25,12 +26,17 @@ describe("browser agent takeover and input", () => {
     let input: (event: any, payload?: any) => any;
     let attached: boolean;
     let host: Record<string, any>;
+    let contents: Map<number, any>;
+    let register: (event: any, ...args: any[]) => void;
 
     beforeEach(async () => {
         vi.resetModules();
         vi.useFakeTimers();
         vi.setSystemTime(new Date("2026-10-07T12:00:00Z"));
         Mocks.on.mockReset();
+        Mocks.popupOpener.mockReset();
+        Mocks.popupOpener.mockReturnValue(null);
+        contents = new Map();
         attached = false;
         session = new EventEmitter();
         host = { id: 1, mainFrame: { url: "file:///fixture/index.html" }, isDestroyed: () => false, send: vi.fn() };
@@ -57,13 +63,14 @@ describe("browser agent takeover and input", () => {
                 sendCommand: vi.fn(async () => ({})),
             },
         });
-        Mocks.fromId.mockReturnValue(wc);
+        contents.set(wc.id, wc);
+        Mocks.fromId.mockImplementation((id: number) => contents.get(id) ?? null);
         agent = await import("./moltenterm-browseragent");
         const { configurePrivilegedIpc } = await import("./moltenterm-privileged-ipc");
         configurePrivilegedIpc((event) => event.sender === (host as any) && event.senderFrame === host.mainFrame);
         ask = vi.fn(async () => true);
         agent.initMoltentermBrowserAgent(ask);
-        const register = Mocks.on.mock.calls.find(([channel]) => channel === agent.WebviewRegisteredChannel)[1];
+        register = Mocks.on.mock.calls.find(([channel]) => channel === agent.WebviewRegisteredChannel)[1];
         const inputHandler = Mocks.on.mock.calls.find(([channel]) => channel === agent.WebviewInputChannel)[1];
         input = (event, payload) => {
             const sent = { ...event, senderFrame: event.sender.mainFrame };
@@ -73,6 +80,45 @@ describe("browser agent takeover and input", () => {
         register({ sender: host, senderFrame: host.mainFrame }, "panel", "agent-tab", wc.id);
         agent.setBrowserAgentControl({ blockid: "panel", browsertabid: "agent-tab", controlled: true, token: Token });
     });
+
+    const addPage = (id: number): EventEmitter & Record<string, any> => {
+        const page = Object.assign(new EventEmitter(), {
+            id,
+            hostWebContents: host,
+            session,
+            isDestroyed: () => false,
+            getType: () => "webview",
+            setBackgroundThrottling: vi.fn(),
+            downloadURL: vi.fn(),
+            debugger: { isAttached: () => false },
+        });
+        contents.set(id, page);
+        return page;
+    };
+
+    const registerPage = (
+        blockId: string,
+        browserTabId: string,
+        page: EventEmitter & Record<string, any>,
+        downloadOpener?: { blockId: string; browserTabId: string }
+    ) => {
+        register(
+            { sender: host, senderFrame: host.mainFrame },
+            blockId,
+            browserTabId,
+            page.id,
+            "wave-tab",
+            "workspace",
+            downloadOpener
+        );
+    };
+
+    const startDownload = (source: EventEmitter & Record<string, any>, url = "https://files.example.com/child.zip") => {
+        const event = { preventDefault: vi.fn() };
+        const item = { getURL: () => url };
+        session.emit("will-download", event, item, source);
+        return { event, item, url };
+    };
 
     afterEach(() => vi.useRealTimers());
 
@@ -432,6 +478,102 @@ describe("browser agent takeover and input", () => {
         const free = { preventDefault: vi.fn() };
         session.emit("will-download", free, item, wc);
         expect(free.preventDefault).not.toHaveBeenCalled();
+    });
+
+    it("asks on the controlling opener for a child panel and restarts once on the child without controlling it (#1985)", async () => {
+        const child = addPage(43);
+        registerPage("child-panel", "child-tab", child, { blockId: "panel", browserTabId: "agent-tab" });
+        const first = startDownload(child);
+        expect(first.event.preventDefault).toHaveBeenCalled();
+        expect(ask).toHaveBeenCalledWith("panel", "agent-tab", "files.example.com");
+        expect(agent.isAgentControlledContents(child.id)).toBe(false);
+        await expect(
+            agent.runBrowserAgentCdp({
+                blockid: "child-panel",
+                browsertabid: "child-tab",
+                method: "Page.getNavigationHistory",
+                token: Token,
+            })
+        ).rejects.toThrow("not under agent control");
+        await vi.runAllTimersAsync();
+        expect(child.downloadURL).toHaveBeenCalledWith(first.url);
+        expect(wc.downloadURL).not.toHaveBeenCalled();
+        const restarted = startDownload(child);
+        expect(restarted.event.preventDefault).not.toHaveBeenCalled();
+        expect(ask).toHaveBeenCalledTimes(1);
+        const third = startDownload(child);
+        expect(third.event.preventDefault).toHaveBeenCalled();
+        expect(ask).toHaveBeenCalledTimes(2);
+    });
+
+    it("follows nested child panels to the currently controlled opener (#1985)", () => {
+        const child = addPage(43);
+        const grandchild = addPage(44);
+        registerPage("child-panel", "child-tab", child, { blockId: "panel", browserTabId: "agent-tab" });
+        registerPage("grandchild-panel", "grandchild-tab", grandchild, {
+            blockId: "child-panel",
+            browserTabId: "child-tab",
+        });
+        const download = startDownload(grandchild);
+        expect(download.event.preventDefault).toHaveBeenCalled();
+        expect(ask).toHaveBeenCalledWith("panel", "agent-tab", "files.example.com");
+        expect(agent.isAgentControlledContents(child.id)).toBe(false);
+        expect(agent.isAgentControlledContents(grandchild.id)).toBe(false);
+    });
+
+    it("asks on the controlling opener for direct and nested popups (#1985)", async () => {
+        const popup = addPage(50);
+        const nested = addPage(51);
+        Mocks.popupOpener.mockImplementation((id: number) => (id === popup.id ? wc.id : id === nested.id ? popup.id : null));
+        const direct = startDownload(popup, "https://files.example.com/popup.zip");
+        expect(direct.event.preventDefault).toHaveBeenCalled();
+        await vi.runAllTimersAsync();
+        expect(popup.downloadURL).toHaveBeenCalledWith(direct.url);
+        const child = startDownload(nested, "https://files.example.com/nested-popup.zip");
+        expect(child.event.preventDefault).toHaveBeenCalled();
+        expect(ask).toHaveBeenNthCalledWith(2, "panel", "agent-tab", "files.example.com");
+    });
+
+    it("leaves downloads from unrelated or uncontrolled openers alone (#1985)", () => {
+        const unrelated = addPage(43);
+        const child = addPage(44);
+        registerPage("unrelated", "plain-tab", unrelated);
+        registerPage("child-panel", "child-tab", child, { blockId: "unrelated", browserTabId: "plain-tab" });
+        expect(startDownload(unrelated).event.preventDefault).not.toHaveBeenCalled();
+        expect(startDownload(child).event.preventDefault).not.toHaveBeenCalled();
+        expect(ask).not.toHaveBeenCalled();
+    });
+
+    it("ends inherited download confirmation when control ends (#1985)", () => {
+        const child = addPage(43);
+        registerPage("child-panel", "child-tab", child, { blockId: "panel", browserTabId: "agent-tab" });
+        agent.setBrowserAgentControl({ blockid: "panel", browsertabid: "agent-tab", controlled: false, token: Token });
+        expect(startDownload(child).event.preventDefault).not.toHaveBeenCalled();
+        expect(ask).not.toHaveBeenCalled();
+    });
+
+    it("fails closed when a popup's destroyed controlling opener is still controlled (#1985)", async () => {
+        const popup = addPage(50);
+        Mocks.popupOpener.mockReturnValue(wc.id);
+        wc.isDestroyed = () => true;
+        wc.emit("destroyed");
+        const download = startDownload(popup);
+        expect(download.event.preventDefault).toHaveBeenCalled();
+        await vi.runAllTimersAsync();
+        expect(ask).not.toHaveBeenCalled();
+        expect(popup.downloadURL).not.toHaveBeenCalled();
+    });
+
+    it("receives nothing and attributes no agent when a child-panel download is denied (#1985)", async () => {
+        const hold = await import("./moltenterm-download-hold");
+        const child = addPage(43);
+        registerPage("child-panel", "child-tab", child, { blockId: "panel", browserTabId: "agent-tab" });
+        ask.mockResolvedValue({ allow: false, agentname: "Jérôme" });
+        const download = startDownload(child);
+        await vi.runAllTimersAsync();
+        expect(download.event.preventDefault).toHaveBeenCalled();
+        expect(child.downloadURL).not.toHaveBeenCalled();
+        expect(hold.takeAgentDownload(child.id, download.url)).toBe("");
     });
 
     it("refuses calls after Stop and removes the native input watchers", async () => {

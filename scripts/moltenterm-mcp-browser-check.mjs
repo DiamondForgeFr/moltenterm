@@ -9,7 +9,7 @@
 //
 // Usage:
 //   node scripts/moltenterm-mcp-browser-check.mjs [--server <cmd>] [--offline] [--hold <seconds>] [--keep]
-//                                                [--pages] [--input] [--shots <dir>]
+//                                                [--pages] [--input] [--downloads] [--shots <dir>]
 //     --server  the server command (default: "molten mcp browser")
 //     --offline expect the answers given outside MoltenTerm
 //     --hold    after opening a tab, keep the session for this long and print the tab's state every second (to try
@@ -23,7 +23,9 @@
 //               The bars must be answered in the panel, in this order: Allow once (the site), then Deny, Allow
 //               (password typing), Deny, Allow (the sign-in form), Deny (card field), Deny (download), Deny (file
 //               chooser). A driver can click them
-//     --shots   with --pages or --input, save the screenshots to this directory
+//     --downloads run nested child-panel and real-popup downloads; an app driver answers Allow, Deny, Allow, Deny on the
+//               controlling opener after the initial site's Allow once, then confirms each answer through the fixture
+//     --shots   with --pages, --input or --downloads, save the screenshots to this directory
 // Exit code 1 when a check fails.
 
 /* global console, process, setTimeout, clearTimeout, Buffer */
@@ -54,6 +56,7 @@ function parseArgs(argv) {
     keep: false,
     pages: false,
     input: false,
+    downloads: false,
     shots: "",
   };
   for (let i = 0; i < argv.length; i++) {
@@ -70,6 +73,8 @@ function parseArgs(argv) {
       opts.pages = true;
     } else if (arg === "--input") {
       opts.input = true;
+    } else if (arg === "--downloads") {
+      opts.downloads = true;
     } else if (arg === "--shots") {
       opts.shots = argv[++i];
     } else {
@@ -638,6 +643,97 @@ async function checkInput(client, tabId, opts) {
   }
 }
 
+const DownloadHomePage = `<!doctype html><title>Download opener fixtures</title><main>
+<h1>Download opener fixtures</h1>
+<a href="/child?file=child-allow.txt" target="_blank">Child panel Allow</a>
+<a href="/child?file=child-deny.txt" target="_blank">Child panel Deny</a>
+<button onclick="window.open('/popup?file=popup-allow.txt', '', 'width=480,height=600')">Popup Allow</button>
+<button onclick="window.open('/popup?file=popup-deny.txt', '', 'width=480,height=600')">Popup Deny</button>
+</main>`;
+
+const DownloadLeafPage = `<!doctype html><title>Download source</title><main>Download source</main><script>
+const file = new URLSearchParams(location.search).get("file");
+window.addEventListener("load", () => location.assign("/" + encodeURIComponent(file)), { once: true });
+</script>`;
+
+async function startDownloadSite() {
+  const requests = {};
+  const answers = new Set();
+  const site = await serve((req, res) => {
+    const path = req.url.split("?")[0];
+    if (path.startsWith("/answered/")) {
+      answers.add(decodeURIComponent(path.slice("/answered/".length)));
+      res.writeHead(200, { "content-type": "text/plain" });
+      res.end("recorded");
+      return;
+    }
+    if (path.endsWith(".txt")) {
+      requests[path] = (requests[path] ?? 0) + 1;
+      res.writeHead(200, { "content-type": "text/plain", "content-disposition": `attachment; filename="${path.slice(1)}"` });
+      res.end(`fixture ${path}\n`);
+      return;
+    }
+    const pages = {
+      "/": DownloadHomePage,
+      "/child": DownloadLeafPage,
+      "/popup": DownloadLeafPage,
+    };
+    res.writeHead(pages[path] ? 200 : 404, { "content-type": "text/html; charset=utf-8" });
+    res.end(pages[path] ?? "not found");
+  });
+  return {
+    url: `http://127.0.0.1:${site.address().port}`,
+    hits: (file) => requests[`/${file}`] ?? 0,
+    answered: (name) => answers.has(name),
+    close: () => site.close(),
+  };
+}
+
+async function waitFor(read, description) {
+  const deadline = Date.now() + 60000;
+  for (;;) {
+    if (await read()) return;
+    if (Date.now() >= deadline) throw new Error(`timed out: ${description}`);
+    await sleep(50);
+  }
+}
+
+async function checkDownloads(client, tabId) {
+  const site = await startDownloadSite();
+  try {
+    console.log(`download test site: ${site.url}; answer Allow once, then Allow, Deny, Allow, Deny on the opener`);
+    const nav = await client.callTool("navigate", { tabId, url: site.url });
+    check(!nav.isError, "navigate to the download fixture (Allow once)", `${nav.ms} ms`);
+    const scenarios = [
+      { name: "child-allow", label: "Child panel Allow", file: "child-allow.txt", decision: "Allow", hits: 2 },
+      { name: "child-deny", label: "Child panel Deny", file: "child-deny.txt", decision: "Deny", hits: 1 },
+      { name: "popup-allow", label: "Popup Allow", file: "popup-allow.txt", decision: "Allow", hits: 2 },
+      { name: "popup-deny", label: "Popup Deny", file: "popup-deny.txt", decision: "Deny", hits: 1 },
+    ];
+    for (const scenario of scenarios) {
+      console.log(`download scenario ${scenario.name}: answer ${scenario.decision} on the controlling opener`);
+      const tree = await client.callTool("read_page", { tabId, filter: "interactive" });
+      const ref = refOn(tree.text, scenario.label);
+      check(ref != null, `${scenario.name} has its opener control`, oneLine(tree.text, 300));
+      if (ref == null) continue;
+      const opened = await client.callTool("computer", { tabId, action: "left_click", ref });
+      const denied = scenario.decision === "Deny" && opened.isError && opened.text === ActionDenied;
+      check(!opened.isError || denied, `${scenario.name} opens from the controlled tab`, opened.text);
+      await waitFor(() => site.hits(scenario.file) >= 1, `${scenario.name} makes its first request`);
+      await waitFor(() => site.answered(scenario.name), `${scenario.name} receives its answer`);
+      if (scenario.hits === 2) {
+        await waitFor(() => site.hits(scenario.file) === 2, `${scenario.name} restarts once`);
+      }
+      check(site.hits(scenario.file) === scenario.hits, `${scenario.name} request count`, `${site.hits(scenario.file)}`);
+    }
+    const context = await client.callTool("tabs_context", {});
+    const tabs = firstJson(context.text)?.tabs ?? [];
+    check(tabs.length === 1 && tabs[0].tabId === tabId, "children and popups join no agent session", oneLine(context.text, 300));
+  } finally {
+    site.close();
+  }
+}
+
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const client = new McpClient(opts.server);
@@ -688,6 +784,9 @@ async function main() {
   }
   if (opts.input) {
     await checkInput(client, tabId, opts);
+  }
+  if (opts.downloads) {
+    await checkDownloads(client, tabId);
   }
 
   if (opts.hold > 0) {
