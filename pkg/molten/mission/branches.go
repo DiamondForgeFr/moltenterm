@@ -106,8 +106,8 @@ type BranchPlan struct {
 	// Confirm: the worktree goes only when the developer checks it (another tool's, or locked); CleanBranches removes
 	// it only when its folder is in the request's Worktrees.
 	Confirm bool `json:"confirm,omitempty"`
-	// #2606: the tip a resources or closed-pr row was read at, so a deletion confirmed on what the developer saw
-	// refuses a branch that moved since.
+	// #2606: the tip a resources or closed-pr row was read at. Deleting a closed-pr branch echoes it back: the commits
+	// the developer confirmed are the ones the branch holds, and a branch that moved since is refused.
 	Head string `json:"head,omitempty"`
 	// resources: the pull requests or tickets whose files the branch holds, what the single one is (ResourceKindPr or
 	// ResourceKindTicket, "" when GitHub could not tell) and how many files it holds.
