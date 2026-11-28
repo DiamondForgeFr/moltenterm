@@ -58,6 +58,13 @@ It has a TypeScript/React frontend and a Go backend. They talk together over `ws
 - Add the class `mt-selected` (place colour: what stands for a place of the workspace, like the strip's tabs and the sidebar's views) or `mt-selected-action` (action colour: every other tab or segment) to the selected element, and keep its own fill. A surface with other shadow layers composes the token into its own `box-shadow` instead: `var(--mt-selected-line)` or `var(--mt-selected-line-action)`.
 - A checkbox, switch, radio dot, swatch, pill chip or list cursor is another kind: it keeps its own mark. `frontend/moltenterm-shell/build/selected-line.test.ts` guards the rule and lists the surfaces.
 
+### Section blocks (Moltenterm, MOLTENTERM-PATCH #2611)
+
+- A titled group of controls or information is a `SectionBlock` (`frontend/moltenterm-shell/suite/suite.tsx`): the label chip on its top border, an icon tile on its corner, an optional scope pill. Never draw a card of your own for it.
+- Its icon tile is the app's one brass tile (the companion's recipe: the heat scale's running colour over the surfaces, no new colour). It is written once, as the `--df-tile-edge`, `--df-tile-from`, `--df-tile-to` and `--df-tile-fg` slots in `frontend/moltenterm-shell/tokens.css`, in both themes; `.df-icon-tile`, `.mt-cb-tile` and `.mt-icon-tile` paint from those slots and nothing else. Write no colour of your own on a tile, and give a new tile the slots. The label chips stay grey: orange marks actions only.
+- The tile hangs out of its block's corner by `--df-tile-overhang` (derived from `--df-tile-offset`). The surface that hosts blocks (a popover, a dialog body, a page) takes the class `df-tile-room`, which pads its sides by that overhang plus `--df-tile-room` (its own breathing room, 12 px by default): never a bare `px-*` that happens to fit, which a bigger tile would bite through.
+- `frontend/moltenterm-shell/build/section-block-tile.test.ts` guards the rule: it fails when a stylesheet recolours a tile, when the recipe is written twice, when a component draws a tile of its own, and when a listed host loses its room.
+
 ### Agent left, graphics right (Moltenterm, MOLTENTERM-PATCH #1165)
 
 - A tab that holds an agent (its terminal or its AI panel) next to a graphical panel lays the agent out on the **left** and the graphical panel on the **right** (DS-REV-012). Example: the Review tab splits its AI panel before the review block (`aiPaneLayoutAction` in `pkg/molten/review/tab.go`).
