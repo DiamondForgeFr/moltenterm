@@ -1,0 +1,279 @@
+// Copyright 2026, DiamondForge
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// The app's one icon tile (#2611, "Section blocks" in AGENTS.md): a section block's icon tile (.df-icon-tile), the
+// companion's (.mt-cb-tile) and a page header's (.mt-icon-tile) are brass, each painted from the four --df-tile-* slots
+// that tokens.css writes once, in both themes. The guard reads the sources: a stylesheet that recolours a tile on its
+// own fails, so does a second copy of the recipe, and so does a component that draws a tile of its own. An exception
+// goes in the allow-lists below with its reason.
+
+import { generate, parse, walk } from "css-tree";
+import { readdirSync, readFileSync } from "fs";
+import { join, resolve } from "path";
+import { describe, expect, it } from "vitest";
+
+const Root = resolve(__dirname, "../../..");
+const TokensCss = "frontend/moltenterm-shell/tokens.css";
+const SuiteCss = "frontend/moltenterm-shell/suite/suite.css";
+const CompanionCss = "frontend/moltenterm-shell/companion/companion-dashboard.css";
+
+export const TileSlots = ["--df-tile-edge", "--df-tile-from", "--df-tile-to", "--df-tile-fg"];
+
+// The tile classes. Each is painted by exactly one rule, listed in PaintRules, from the slots.
+export const TileClasses = ["df-icon-tile", "mt-cb-tile", "mt-icon-tile"];
+
+// file → the selector of its tile's paint rule.
+export const PaintRules: [string, string][] = [
+    [SuiteCss, ".df-icon-tile"],
+    [CompanionCss, ".mt-cb-tile"],
+    [TokensCss, ".mt-icon-tile"],
+];
+
+// What recolours an element: a fill, a border colour, the text colour, a glyph's paint, a shadow or a filter, and the
+// accent and the slots a tile is painted from.
+const Recolours =
+    /^(?:background(?:-color|-image)?|border(?:-(?:top|right|bottom|left))?(?:-color)?|color|fill|stroke|box-shadow|filter|--df-accent(?:-fg|-ink)?|--df-tile-(?:edge|from|to|fg))$/;
+
+// Class → the files that may name it in markup (draw it, or look it up), each with its reason.
+export const MarkupOwners: Record<string, Record<string, string>> = {
+    "df-icon-tile": { "frontend/moltenterm-shell/suite/suite.tsx": "SectionBlock draws it" },
+    "mt-cb-tile": {
+        "frontend/moltenterm-shell/companion/companion-block.tsx": "the companion's block header draws it",
+        "frontend/moltenterm-shell/companion/companion-dashboard.tsx": "reads where a long press lands, draws nothing",
+    },
+    "mt-icon-tile": { "frontend/moltenterm-shell/settings/settings-page.tsx": "PageHeader's icon" },
+};
+
+function read(path: string): string {
+    return readFileSync(join(Root, path), "utf8");
+}
+
+function sourceFiles(pattern: RegExp): string[] {
+    const files: string[] = [];
+    for (const rel of readdirSync(join(Root, "frontend"), { recursive: true }) as string[]) {
+        const path = `frontend/${rel.split("\\").join("/")}`;
+        if (!pattern.test(path) || /\.test\.tsx?$/.test(path) || path.includes("node_modules")) {
+            continue;
+        }
+        files.push(path);
+    }
+    return files;
+}
+
+export type Rule = {
+    file: string;
+    selector: string;
+    // The tile classes the selector names outside a :has(), :not() or :is() (a rule about a block that has a tile is not
+    // a rule about the tile).
+    tileClasses: string[];
+    // The selector's subject is a pseudo-element: a ring or a badge drawn on a tile, not the tile.
+    onPseudoElement: boolean;
+    declarations: Map<string, string>;
+};
+
+// Every rule of a stylesheet, flattened out of its @layer and @media blocks, one entry per selector of a list.
+export function rulesOf(file: string, css: string): Rule[] {
+    const rules: Rule[] = [];
+    walk(parse(css), {
+        visit: "Rule",
+        enter(node) {
+            if (node.prelude.type !== "SelectorList") {
+                return;
+            }
+            const declarations = new Map<string, string>();
+            node.block.children.forEach((child) => {
+                if (child.type === "Declaration") {
+                    declarations.set(child.property, generate(child.value).trim());
+                }
+            });
+            node.prelude.children.forEach((selector) => {
+                if (selector.type !== "Selector") {
+                    return;
+                }
+                const parts = selector.children.toArray();
+                const subject = parts.slice(parts.map((p) => p.type).lastIndexOf("Combinator") + 1);
+                rules.push({
+                    file,
+                    selector: generate(selector),
+                    tileClasses: parts.flatMap((p) => (p.type === "ClassSelector" && TileClasses.includes(p.name) ? [p.name] : [])),
+                    onPseudoElement: subject.some((p) => p.type === "PseudoElementSelector"),
+                    declarations,
+                });
+            });
+        },
+    });
+    return rules;
+}
+
+// The rules that set a colour on a tile, or inside one, other than the tiles' own paint rules.
+export function recoloured(rules: Rule[]): string[] {
+    const found: string[] = [];
+    for (const rule of rules) {
+        if (rule.tileClasses.length === 0 || rule.onPseudoElement) {
+            continue;
+        }
+        if (PaintRules.some(([file, selector]) => file === rule.file && selector === rule.selector)) {
+            continue;
+        }
+        const set = [...rule.declarations.keys()].filter((property) => Recolours.test(property));
+        if (set.length > 0) {
+            found.push(`${rule.file}: ${rule.selector} sets ${set.join(", ")}`);
+        }
+    }
+    return found;
+}
+
+function ruleOf(file: string, selector: string): Rule {
+    const rule = rulesOf(file, read(file)).find((r) => r.selector === selector);
+    expect(rule, `${selector} has no rule in ${file}`).toBeDefined();
+    return rule;
+}
+
+// Read while the file is collected: collection has no timeout, and a loaded machine stretches a whole-tree scan past a
+// test's 5 s (#2274). The tests only read the results.
+function scan() {
+    const rules = sourceFiles(/\.css$/).flatMap((file) => rulesOf(file, read(file)));
+    const slotWriters = Object.fromEntries(TileSlots.map((slot) => [slot, new Set<string>()]));
+    for (const rule of rules) {
+        for (const slot of TileSlots) {
+            if (rule.declarations.has(slot)) {
+                slotWriters[slot].add(rule.file);
+            }
+        }
+    }
+    const markup: string[] = [];
+    for (const path of sourceFiles(/\.tsx$/)) {
+        const code = read(path);
+        for (const cls of TileClasses) {
+            if (new RegExp(`["'\`\\s]${cls}(?=["'\`\\s])`).test(code) && MarkupOwners[cls][path] == null) {
+                markup.push(`${path} names ${cls}`);
+            }
+        }
+    }
+    return { rules, slotWriters, recoloured: recoloured(rules), markup };
+}
+
+const Scan = scan();
+
+describe("the icon tile's recipe is written once (#2611)", () => {
+    // The rule that writes the slots: the root block, which also serves a dark panel in the light theme.
+    const writer = Scan.rules.find((r) => r.file === TokensCss && r.declarations.has("--df-tile-edge"));
+
+    it("lives in tokens.css, in the block that also serves a dark panel in the light theme", () => {
+        expect(writer, "tokens.css writes no --df-tile-edge").toBeDefined();
+        expect(Scan.rules.filter((r) => r.file === TokensCss && r.declarations.has("--df-tile-edge")).map((r) => r.selector)).toEqual([
+            ":root",
+            ".mt-light [data-mt-dark-surface]",
+        ]);
+        for (const slot of TileSlots) {
+            expect(writer.declarations.has(slot), `${slot} is not written with the others`).toBe(true);
+        }
+    });
+
+    it("is written by no other stylesheet but the kit's own default for the text colour", () => {
+        for (const slot of TileSlots) {
+            const files = [...Scan.slotWriters[slot]].filter((f) => !(f === SuiteCss && slot === "--df-tile-fg"));
+            expect(files, slot).toEqual([TokensCss]);
+        }
+        // The kit's default is Notulia's white, under :where() so any app rule wins.
+        expect(ruleOf(SuiteCss, ":where(:root)").declarations.get("--df-tile-fg")).toBe("#ffffff");
+    });
+
+    it("is the heat scale's running colour over the surfaces, never a colour of its own", () => {
+        for (const slot of TileSlots) {
+            const value = writer.declarations.get(slot);
+            expect(value, slot).toContain("var(--mt-state-running)");
+            expect(value, slot).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|oklch\(|hsla?\(/i);
+        }
+    });
+
+    it("is not the chips' neutral wash: the grey override reaches the chip alone", () => {
+        const chip = Scan.rules.filter((r) => r.file === TokensCss && r.selector.includes(".df-chip"));
+        expect(chip.map((r) => r.selector)).toEqual([".df-chip"]);
+        expect(chip[0].declarations.has("--df-accent")).toBe(true);
+        for (const rule of Scan.rules) {
+            if (rule.file === TokensCss && rule.tileClasses.includes("df-icon-tile")) {
+                expect([...rule.declarations.keys()]).toEqual(["--df-tile-ring"]);
+            }
+        }
+    });
+});
+
+describe("every tile is painted from the slots", () => {
+    it.each(PaintRules)("%s: %s", (file, selector) => {
+        const rule = ruleOf(file, selector);
+        expect(rule.declarations.get("border")).toContain("var(--df-tile-edge");
+        expect(rule.declarations.get("background")).toContain("var(--df-tile-from");
+        expect(rule.declarations.get("background")).toContain("var(--df-tile-to");
+        expect(rule.declarations.get("color")).toContain("var(--df-tile-fg");
+        for (const property of ["border", "background", "color"]) {
+            expect(rule.declarations.get(property), `${selector} ${property}`).not.toMatch(/--mt-state-running|#[0-9a-f]{3,8}\b/i);
+        }
+    });
+
+    it("names the overhang a surface that hosts blocks leaves room for, and the class that does", () => {
+        expect(ruleOf(SuiteCss, ":where(:root)").declarations.get("--df-tile-overhang")).toBe("calc(-1 * var(--df-tile-offset) - 1px)");
+        expect(ruleOf(SuiteCss, ".df-tile-room").declarations.get("padding-inline")).toBe(
+            "calc(var(--df-tile-overhang) + var(--df-tile-room, 12px))"
+        );
+    });
+});
+
+describe("no stylesheet recolours a tile on its own", () => {
+    it("sets no colour on a tile or inside one, outside the three paint rules", () => {
+        expect(Scan.recoloured).toEqual([]);
+    });
+
+    it.each([
+        [".df-block .df-icon-tile { background: red; }", 1],
+        [".df-block .df-icon-tile svg { color: red; }", 1],
+        [".df-chip, .df-icon-tile { --df-accent: grey; }", 1],
+        [".mt-cb-tile { border-color: red; }", 1],
+        [".df-block > .df-icon-tile { --df-tile-from: red; }", 1],
+        [".df-block:has(> .df-icon-tile) { background: red; }", 0],
+        [".df-icon-tile { --df-tile-ring: 0 0 0 0 transparent; }", 0],
+        [".df-icon-tile > svg { width: 1em; }", 0],
+        [".mt-cb-tile[data-pressing]::after { background: red; }", 0],
+    ])("reads %s as %i recolouring rule(s)", (css, count) => {
+        expect(recoloured(rulesOf("x.css", css))).toHaveLength(count);
+    });
+});
+
+describe("no component draws its own icon tile", () => {
+    it("names the tile classes only where they are drawn or looked up", () => {
+        expect(Scan.markup).toEqual([]);
+    });
+
+    it("keeps every allow-list entry honest: the file still names its class", () => {
+        for (const [cls, files] of Object.entries(MarkupOwners)) {
+            for (const file of Object.keys(files)) {
+                expect(read(file).includes(cls), `${file} no longer names ${cls}`).toBe(true);
+            }
+        }
+    });
+
+    it("draws the settings page header's icon with the shared tile, not a fill of its own", () => {
+        const page = read("frontend/moltenterm-shell/settings/settings-page.tsx");
+        expect(page.includes("mt-icon-tile"), "PageHeader lost the shared tile").toBe(true);
+        expect(/h-8 w-8[^"]*bg-surface-2/.test(page), "PageHeader draws a fill of its own").toBe(false);
+    });
+});
+
+describe("surfaces that host blocks leave room for the tiles", () => {
+    // file → what it must carry: the popover, the suite dialog's body and the settings page pad by the overhang.
+    it.each([
+        ["frontend/moltenterm-shell/browser/bookmark-popover.tsx", "molten-bm-popover df-tile-room"],
+        ["frontend/moltenterm-shell/dialog-frame.tsx", "df-tile-room [--df-tile-room:9px]"],
+        ["frontend/moltenterm-shell/settings/settings-page.tsx", "df-tile-room flex w-full"],
+    ])("%s carries %s", (file, classes) => {
+        expect(read(file).includes(classes), `${file} lost ${classes}`).toBe(true);
+    });
+
+    it.each([
+        ["frontend/moltenterm-shell/browser/bookmark-popover.tsx", /molten-bm-popover[^"]*\bpx-\d/],
+        ["frontend/moltenterm-shell/dialog-frame.tsx", /df-tile-room[^"]*\bpx-\d/],
+        ["frontend/moltenterm-shell/settings/settings-page.tsx", /df-tile-room[^"]*\bpx-\d/],
+    ])("%s keeps a side padding of its own off the same element, which would win over the room", (file, ownPadding) => {
+        expect(ownPadding.test(read(file)), `${file} pads its sides itself`).toBe(false);
+    });
+});

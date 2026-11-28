@@ -119,7 +119,7 @@ describe("the suite frame on every dialog (#905)", () => {
         expect(html).toContain('<span class="df-glow" data-on=""');
         expect(html).toContain('data-role="contexts-manage"');
         // The suite frame leaves its room to the section blocks, which carry the chip and the icon tile.
-        expect(html).toMatch(/class="[^"]*\bpx-6\b[^"]*"/);
+        expect(html).toMatch(/class="[^"]*\bdf-tile-room\b[^"]*"/);
         expect(html.match(/<section[^>]*class="df-block /g)).toHaveLength(6);
         expect(html.match(/class="df-icon-tile"/g)).toHaveLength(6);
         expect(html.match(/class="df-chip"/g)).toHaveLength(6);

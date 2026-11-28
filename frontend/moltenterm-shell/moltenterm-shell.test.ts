@@ -516,13 +516,11 @@ describe("action and place (#1319)", () => {
         }
         expect(root).toContain("--color-accentbg: var(--mt-action-wash);");
         expect(root).toContain("--color-accenthover: var(--mt-action-hover);");
-        for (const slot of [
-            "--df-accent: var(--mt-action);",
-            "--df-accent-fg: var(--mt-action-fg);",
-            "--df-tile-fg: var(--mt-action-fg);",
-        ]) {
+        // The icon tile is no longer on the action: it is brass, from its own slots (#2611, build/section-block-tile.test.ts).
+        for (const slot of ["--df-accent: var(--mt-action);", "--df-accent-fg: var(--mt-action-fg);"]) {
             expect(tokensCss).toContain(slot);
         }
+        expect(tokensCss).not.toContain("--df-tile-fg: var(--mt-action-fg);");
     });
 
     it("reads text on the action at 4.5:1 at rest, on hover and pressed (NFR-SHELL-003)", () => {

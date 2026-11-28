@@ -150,15 +150,11 @@
     width: var(--mt-cdash-tile);
     height: var(--mt-cdash-tile);
     box-sizing: border-box;
-    /* Brass, not the chips' grey: an icon reads as an icon, never as one more label (the heat scale, no new colour). */
-    border: 1px solid color-mix(in srgb, var(--mt-state-running) 45%, transparent);
+    /* The app's one icon tile (#2611): the brass of the slots in tokens.css, the same as a section block's tile. */
+    border: 1px solid var(--df-tile-edge);
     border-radius: var(--mt-radius-control);
-    background: linear-gradient(
-        to bottom right,
-        color-mix(in srgb, var(--mt-state-running) 26%, var(--mt-surface-3)),
-        color-mix(in srgb, var(--mt-state-running) 12%, var(--mt-surface-2))
-    );
-    color: color-mix(in srgb, var(--mt-state-running) 80%, var(--mt-text-1));
+    background: linear-gradient(to bottom right, var(--df-tile-from), var(--df-tile-to));
+    color: var(--df-tile-fg);
     font-size: var(--mt-text-12);
 }
 

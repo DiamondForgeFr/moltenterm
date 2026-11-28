@@ -401,7 +401,15 @@
     --df-weight-semibold: var(--mt-weight-semibold);
 
     --df-duration-fast: var(--mt-duration-fast);
-    --df-tile-fg: var(--mt-action-fg);
+
+    /* The brass icon tile (#2611): the app's one icon tile, written once, here. A section block's tile (.df-icon-tile) and
+       the companion's (.mt-cb-tile) both paint from these four slots, in both themes (the heat scale's running colour
+       over the surfaces, no new colour); a surface never recolours a tile of its own. The chips stay grey, as below.
+       Brass reads as an icon, never as one more label. A new tile reads these slots too (build/section-block-tile.test.ts). */
+    --df-tile-edge: color-mix(in srgb, var(--mt-state-running) 45%, transparent);
+    --df-tile-from: color-mix(in srgb, var(--mt-state-running) 26%, var(--mt-surface-3));
+    --df-tile-to: color-mix(in srgb, var(--mt-state-running) 12%, var(--mt-surface-2));
+    --df-tile-fg: color-mix(in srgb, var(--mt-state-running) 80%, var(--mt-text-1));
 }
 
 /* The suite's light mapping (#1341): the root also carries the kit's .df-light, but these slots win over the kit's
@@ -412,14 +420,13 @@
     --df-accent-ink: var(--mt-action-text);
 }
 
-/* Orange marks actions only (#1319, #1435): the kit paints a block's label chip, its icon tile and the "Selected" mark
-   with the accent, but they name a section or a state and do nothing. They take a neutral wash of the main text colour
-   over the surface, which holds in both themes. The radio, the toggles and the glow keep the action. */
-.df-chip,
-.df-icon-tile {
+/* Orange marks actions only (#1319, #1435): the kit paints a block's label chip and the "Selected" mark with the accent,
+   but they name a section or a state and do nothing. They take a neutral wash of the main text colour over the surface,
+   which holds in both themes. The radio, the toggles and the glow keep the action. The icon tile is not one of them: it
+   is brass, from the slots above (#2611). */
+.df-chip {
     --df-accent: color-mix(in srgb, var(--mt-text-main) 16%, var(--mt-surface-2));
     --df-accent-fg: var(--mt-text-main);
-    --df-tile-fg: var(--mt-text-main);
 }
 
 /* The blocks sit on the library's page, Preferences and the workspace sheet, each its own background: a ring in one
@@ -427,6 +434,14 @@
    outline's corner itself. */
 .df-icon-tile {
     --df-tile-ring: 0 0 0 0 transparent;
+}
+
+/* An icon tile that is not a block's corner tile (a settings page's header icon): the same brass, from the same slots,
+   its size left to the surface (#2611). */
+.mt-icon-tile {
+    border: 1px solid var(--df-tile-edge);
+    background: linear-gradient(to bottom right, var(--df-tile-from), var(--df-tile-to));
+    color: var(--df-tile-fg);
 }
 
 .df-option-selected {
