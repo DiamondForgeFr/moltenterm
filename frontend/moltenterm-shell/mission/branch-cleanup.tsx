@@ -22,12 +22,22 @@ import { viewNameText } from "../workspace-views/workspace-views-model";
 import type { WorktreeTerminal } from "../worktree-model";
 import { ActionSecondaryClass } from "./action-button";
 import {
+    ClosedBranchActions,
+    closedPrReason,
+    PlainButton,
+    ResourceBranchActions,
+    resourceReason,
+    tidyFolders,
+} from "./branch-cleanup-actions";
+import {
     branchesAutoDelete,
     branchesClean,
     BranchesCleanResult,
     branchesCloseAndClean,
+    branchesDiscard,
     branchesPlan,
     BranchesPlan,
+    branchesTidy,
     BranchKeepReason,
     BranchPlan,
 } from "./mission-client";
@@ -39,7 +49,9 @@ type PrKeepReason =
     | "worktree-in-use"
     | "worktree-operation"
     | "worktree-process"
-    | "worktree-commits";
+    | "worktree-commits"
+    | "resources"
+    | "closed-pr";
 
 const OperationKeys: Record<string, string> = {
     rebase: "mc.branches.operation.rebase",
@@ -67,9 +79,6 @@ const KeepReasonKeys: Record<Exclude<BranchKeepReason, PrKeepReason>, string> = 
     "tool-branch": "mc.branches.keep.tool",
     "worktree-refused": "mc.branches.keep.worktreeRefused",
 };
-
-const PlainButton =
-    "cursor-pointer rounded-6 border border-border px-2 py-1 text-12 text-secondary hover:bg-hover hover:text-primary";
 
 export function branchLabel(b: BranchPlan): string {
     return b.remote ? `origin/${b.name}` : b.name;
@@ -142,6 +151,10 @@ export function branchReason(b: BranchPlan, trunk: string, holders?: BranchHolde
             });
         case "worktree-commits":
             return t("mc.branches.keep.worktreeCommits", { trunk });
+        case "resources":
+            return resourceReason(b);
+        case "closed-pr":
+            return closedPrReason(b);
     }
     if (noPr && b.reason === "worktree-changes") {
         return t("mc.branches.keep.worktreeChangesNoPr");
@@ -320,6 +333,75 @@ export function cleanResultLine(result: BranchesCleanResult): string {
         : tCount("mc.branches.result", result.deleted.length);
 }
 
+// What moving a resource branch into pr-assets did (#2606): where it went, how many files were copied (none when they
+// were already there), how many pull requests, tickets and comments had links rewritten, and why the branch stayed when
+// it did.
+export function tidyResultLines(result: BranchesCleanResult, b: BranchPlan, trunk: string): string[] {
+    const deleted = result.failed === 0 && (result.deleted ?? []).length > 0;
+    const lines = [
+        deleted
+            ? t("mc.branches.tidy.done", { branch: b.name, folders: tidyFolders(b) })
+            : t("mc.branches.tidy.notDeleted", { branch: b.name }),
+    ];
+    if ((result.copied ?? 0) > 0) {
+        lines.push(tCount("mc.branches.tidy.copied", result.copied));
+    } else if (deleted) {
+        lines.push(t("mc.branches.tidy.alreadyThere"));
+    }
+    if ((result.rewritten ?? 0) > 0) {
+        lines.push(tCount("mc.branches.tidy.rewritten", result.rewritten));
+    }
+    return [...lines, ...cleanErrorLines(result, trunk)];
+}
+
+// A branch with a local copy and one on origin is one branch: its action sits under the first row of its name.
+export function firstOfName(rows: BranchPlan[], b: BranchPlan): boolean {
+    return rows.find((row) => row.name === b.name) === b;
+}
+
+// The branches that hold images and mockups of pull requests and tickets (#2606), a group of their own like the
+// worktrees of other tools: each row names what it serves, and the first of each branch offers to move it. Nothing is
+// deleted before the confirmation, which says where the files go.
+export function ResourceBranchesGroup({
+    rows,
+    trunk,
+    busy,
+    confirming,
+    setConfirming,
+    onTidy,
+}: {
+    rows: BranchPlan[];
+    trunk: string;
+    busy: boolean;
+    confirming: string;
+    setConfirming: (name: string) => void;
+    onTidy: (branch: BranchPlan) => void;
+}) {
+    const t = useT();
+    return (
+        <div data-testid="resource-branches">
+            <div className="mb-0.5 font-medium text-muted">
+                {t("mc.branches.resourcesTitle", { count: rows.length })}
+            </div>
+            <p className="mb-1.5 text-12 text-muted">{t("mc.branches.resourcesHint")}</p>
+            {rows.map((b) => (
+                <div key={branchLabel(b)}>
+                    <KeptBranchRow branch={b} trunk={trunk} />
+                    {firstOfName(rows, b) ? (
+                        <ResourceBranchActions
+                            branch={b}
+                            busy={busy}
+                            confirming={confirming === b.name}
+                            setConfirming={(on) => setConfirming(on ? b.name : null)}
+                            onTidy={() => onTidy(b)}
+                        />
+                    ) : null}
+                </div>
+            ))}
+        </div>
+    );
+}
+
 export function BranchCleanupDialog({
     dir,
     onClose,
@@ -342,6 +424,11 @@ export function BranchCleanupDialog({
     const [closing, setClosing] = useState<string>(null);
     const [confirmingClose, setConfirmingClose] = useState<string>(null);
     const [closedLines, setClosedLines] = useState<string[]>(null);
+    // A resource branch being moved into pr-assets, a closed pull request's branch being deleted (#2606): the one whose
+    // confirmation is open, and the one the call is running for.
+    const [confirmingTidy, setConfirmingTidy] = useState<string>(null);
+    const [confirmingDiscard, setConfirmingDiscard] = useState<string>(null);
+    const [acting, setActing] = useState<string>(null);
     const [planRound, setPlanRound] = useState(0);
     // The worktrees of other tools, outside or locked the developer checked (#1028): none until they do.
     const [checkedTrees, setCheckedTrees] = useState<Set<string>>(() => new Set());
@@ -396,6 +483,40 @@ export function BranchCleanupDialog({
                 setConfirmingClose(null);
             }
         });
+    const tidy = (b: BranchPlan) =>
+        fireAndForget(async () => {
+            setActing(b.name);
+            setError(null);
+            try {
+                const res = await branchesTidy(dir, b.name);
+                setClosedLines(tidyResultLines(res, b, trunk));
+                onCleaned();
+                setPlanRound((n) => n + 1);
+            } catch (e) {
+                setError(serverErrorText(e));
+            } finally {
+                setActing(null);
+                setConfirmingTidy(null);
+            }
+        });
+    const headsOf = (name: string) =>
+        (plan?.branches ?? []).filter((b) => b.name === name && b.head).map((b) => b.head);
+    const discard = (b: BranchPlan) =>
+        fireAndForget(async () => {
+            setActing(b.name);
+            setError(null);
+            try {
+                const res = await branchesDiscard(dir, b.name, headsOf(b.name));
+                setClosedLines([cleanResultLine(res), ...cleanErrorLines(res, trunk)]);
+                onCleaned();
+                setPlanRound((n) => n + 1);
+            } catch (e) {
+                setError(serverErrorText(e));
+            } finally {
+                setActing(null);
+                setConfirmingDiscard(null);
+            }
+        });
     const goingAll = (plan?.branches ?? []).filter((b) => b.action === "delete");
     const toCheck = goingAll.filter((b) => b.confirm);
     const regularGoing = goingAll.filter((b) => !b.confirm);
@@ -410,7 +531,9 @@ export function BranchCleanupDialog({
             }
             return next;
         });
-    const staying = (plan?.branches ?? []).filter((b) => b.action === "keep");
+    const kept = (plan?.branches ?? []).filter((b) => b.action === "keep");
+    const resources = kept.filter((b) => b.reason === "resources");
+    const staying = kept.filter((b) => b.reason !== "resources");
     const nothingToDelete = plan != null && goingAll.length === 0;
     const trunk = plan?.trunk || t("mc.builds.theTrunk");
     const answerOffer = (enable: boolean) =>
@@ -550,7 +673,17 @@ export function BranchCleanupDialog({
                                 onToggle={toggleTree}
                             />
                         ) : null}
-                        <div>
+                        {resources.length > 0 ? (
+                            <ResourceBranchesGroup
+                                rows={resources}
+                                trunk={trunk}
+                                busy={closing != null || acting != null || busy}
+                                confirming={confirmingTidy}
+                                setConfirming={setConfirmingTidy}
+                                onTidy={tidy}
+                            />
+                        ) : null}
+                        <div hidden={staying.length === 0 && resources.length > 0}>
                             <div className="mb-1.5 font-medium text-muted">
                                 {t("mc.branches.stay", { count: staying.length })}
                             </div>
@@ -562,12 +695,21 @@ export function BranchCleanupDialog({
                                         <HeldBranchActions
                                             branch={b}
                                             holders={holders}
-                                            busy={closing != null || busy}
+                                            busy={closing != null || acting != null || busy}
                                             confirming={confirmingClose === b.name}
                                             setConfirming={(on) => setConfirmingClose(on ? b.name : null)}
                                             onShow={showHolder}
                                             onCloseAndClean={() => closeAndClean(b)}
                                         />
+                                        {firstOfName(staying, b) ? (
+                                            <ClosedBranchActions
+                                                branch={b}
+                                                busy={closing != null || acting != null || busy}
+                                                confirming={confirmingDiscard === b.name}
+                                                setConfirming={(on) => setConfirmingDiscard(on ? b.name : null)}
+                                                onDiscard={() => discard(b)}
+                                            />
+                                        ) : null}
                                     </div>
                                 );
                             })}
