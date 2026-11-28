@@ -578,7 +578,13 @@ export function ReviewRow({
                         <span className="ml-auto" />
                         <OwnerChip owner={owner} byHand={ownerByHand} />
                     </div>
-                    <CardStateLine tone={card.tone} sentence={sentence} why={why} working={false} />
+                    <CardStateLine
+                        tone={card.tone}
+                        sentence={sentence}
+                        why={why}
+                        working={false}
+                        wrap={card.kind === "security-blocked" || card.kind === "security-alert"}
+                    />
                     <CardStatusLine
                         running={card.status.running}
                         moving={card.motion === "state"}
@@ -779,11 +785,15 @@ export function CardStateLine({
     sentence,
     why,
     working,
+    wrap,
 }: {
     tone: CardTone;
     sentence: string;
     why: string;
     working: boolean;
+    // The line runs over as many lines as it needs, instead of one cut short: a security block's reason (FR-REV-036) is
+    // long, and is what the card is about.
+    wrap?: boolean;
 }) {
     return (
         <div
@@ -799,7 +809,7 @@ export function CardStateLine({
             ) : (
                 <StateMark kind={ToneMarks[tone]} className="self-center" testId="reviews-card-dot" />
             )}
-            <span className="min-w-0 truncate" title={why ? `${sentence} · ${why}` : sentence}>
+            <span className={cn("min-w-0", !wrap && "truncate")} title={why ? `${sentence} · ${why}` : sentence}>
                 {sentence}
                 {why ? <span className="font-normal text-secondary"> · {why}</span> : null}
             </span>

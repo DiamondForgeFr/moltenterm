@@ -527,7 +527,7 @@ export function SecurityFixBlock({
             aria-label={t("reviews.securityFix.aria")}
             tabIndex={-1}
             className={cn(
-                "relative flex flex-col gap-2 overflow-hidden rounded-4 border border-[var(--mt-line-2)] bg-[var(--mt-surface-2)] px-3 py-2.5 outline-none",
+                "relative flex shrink-0 flex-col gap-2 overflow-hidden rounded-4 border border-[var(--mt-line-2)] bg-[var(--mt-surface-2)] px-3 py-2.5 outline-none",
                 StepLines[step]
             )}
             data-testid="reviews-security-fix"

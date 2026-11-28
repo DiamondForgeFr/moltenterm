@@ -432,9 +432,9 @@ function numbersPhrase(numbers: readonly number[]): Phrase {
 }
 
 // queueAfterFix: a step that comes after a security fix and needs no rebase for it, as the mockup of the fix says it
-// ("after #4110: nothing to rebase"); null for any other step.
+// ("after #4110: nothing to rebase"); null for any other step, and while the forecast cannot say what needs a rebase.
 export function queueAfterFix(queue: MergeQueue, number: number): Phrase {
-    const step = queue?.steps.find((s) => s.number === number && !s.merged);
+    const step = queue?.usable ? queue.steps.find((s) => s.number === number && !s.merged) : null;
     if (step == null || step.rebase || (step.unblocks?.length ?? 0) > 0) {
         return null;
     }
