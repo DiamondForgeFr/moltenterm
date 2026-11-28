@@ -279,6 +279,9 @@ func (f *securityFixture) gh(ctx context.Context, dir string, args ...string) ([
 			return nil, f.readyErr
 		}
 		f.readied++
+		// What gh does: the pull request is not a draft any more.
+		f.prView = strings.Replace(f.prView, `"isDraft":true`, `"isDraft":false`, 1)
+		f.headPrs = strings.Replace(f.headPrs, `"isDraft":true`, `"isDraft":false`, 1)
 		return nil, nil
 	case strings.HasPrefix(call, "pr view"):
 		return []byte(ownedByDefault(f.prView)), nil
