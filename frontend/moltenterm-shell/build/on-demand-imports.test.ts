@@ -10,8 +10,9 @@ function source(name: string): string {
     return readFileSync(new URL(name, import.meta.url), "utf8");
 }
 
+// An `import type` is erased from the build, so it never brings a module into a chunk.
 function staticImports(text: string): string[] {
-    return [...text.matchAll(/^import\s[^;]*?from\s+"([^"]+)";/gm)].map((m) => m[1]);
+    return [...text.matchAll(/^import\s(?!type\s)[^;]*?from\s+"([^"]+)";/gm)].map((m) => m[1]);
 }
 
 // Code shown only on demand stays behind a dynamic import, out of the JS every tab view loads up front (NFR-PERF-003,
@@ -56,27 +57,57 @@ describe("on-demand modules stay out of the entry chunk (#2200)", () => {
         // The security fix block of the Integration list (FR-REV-036 AC17, #2591) loads when a dependency scan fails on
         // advisories no pull request caused.
         ["../reviews/reviews-view.tsx", "./reviews-security-fix"],
+        // Wave's AI panel brings the AI SDK and zod (#2616): the workspace never mounts it, the app builder draws it.
+        ["../lazy/aipanel-lazy.tsx", "@/app/aipanel/aipanel"],
+        // The sysinfo chart's libraries, d3 with them, load when the first chart mounts (#2616).
+        ["../lazy/plot-lazy.ts", "./plot-libs"],
     ])("%s imports %s on demand only", (file, mod) => {
         const text = source(file);
         expect(staticImports(text)).not.toContain(mod);
         expect(text).toContain(`import("${mod}")`);
     });
 
+    // The Wave modules that drew them take them through those wrappers only (#2616).
+    it.each([
+        ["../../app/workspace/workspace.tsx", "@/app/aipanel/aipanel", "../../moltenterm-shell/lazy/aipanel-lazy"],
+        ["../../builder/builder-workspace.tsx", "@/app/aipanel/aipanel", "../moltenterm-shell/lazy/aipanel-lazy"],
+        ["../../app/view/sysinfo/sysinfo.tsx", "@observablehq/plot", "../../../moltenterm-shell/lazy/plot-lazy"],
+        ["../../app/view/sysinfo/sysinfo.tsx", "htl", "../../../moltenterm-shell/lazy/plot-lazy"],
+    ])("%s takes %s through its on-demand wrapper", (file, mod, wrapper) => {
+        const imports = staticImports(source(file));
+        expect(imports).not.toContain(mod);
+        expect(imports).toContain(wrapper);
+    });
+
     // Read here, while the file is collected: collection has no timeout, and a loaded machine stretches this scan of
-    // every source past a test's 5 s (#2274). The test below only reads the result.
-    const threeOwners = shellSources().filter((file) => staticImports(readFileSync(file, "utf8")).some(isThree));
+    // every source past a test's 5 s (#2274). The tests below only read the result.
+    const shellImports = shellSources().map((file) => ({
+        file: file.slice(file.indexOf("moltenterm-shell")),
+        imports: staticImports(readFileSync(file, "utf8")),
+    }));
+    const ownersOf = (isPkg: (mod: string) => boolean) =>
+        shellImports.filter((s) => s.imports.some(isPkg)).map((s) => s.file);
+    const threeOwners = ownersOf(isThree);
+    const plotOwners = ownersOf(isPlot);
 
     // three.js comes only through the scene: no module the window loads up front imports it, and the entry guard of the
     // build refuses it in the entry chunk (entry-guard.ts HeavyPackages).
     it("three.js is imported by the brainstorm scene alone", () => {
-        expect(threeOwners.map((file) => file.slice(file.indexOf("moltenterm-shell")))).toEqual([
-            "moltenterm-shell/brainstorm/brainstorm-scene.ts",
-        ]);
+        expect(threeOwners).toEqual(["moltenterm-shell/brainstorm/brainstorm-scene.ts"]);
+    });
+
+    // Observable Plot and htl come only through the chart's on-demand module (#2616).
+    it("Observable Plot and htl are imported by the chart's on-demand module alone", () => {
+        expect(plotOwners).toEqual(["moltenterm-shell/lazy/plot-libs.ts"]);
     });
 });
 
 function isThree(mod: string): boolean {
     return mod === "three" || mod.startsWith("three/");
+}
+
+function isPlot(mod: string): boolean {
+    return mod === "@observablehq/plot" || mod === "htl";
 }
 
 function shellSources(): string[] {
