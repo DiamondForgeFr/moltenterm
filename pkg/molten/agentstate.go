@@ -44,6 +44,9 @@ const (
 	// The last first name a pane's agent had (FR-CONT-014), kept in the block's meta so a session that outlives a
 	// restart of MoltenTerm (a durable terminal) gets it back.
 	AgentFirstNameMetaKey = "molten:agentfirstname"
+	// When the pane's agent last took that name (unix ms): of two terminals that remember the same name, the one that
+	// held it last keeps it after a restart (#2626).
+	AgentFirstNameAtMetaKey = "molten:agentfirstnameat"
 
 	// The developer's short notes on the agents of a workspace (FR-SHELL-084, #2008), in the workspace's meta by
 	// agent terminal ("<block id>", "<block id>/<sub-agent id>"). On the workspace rather than the block because a

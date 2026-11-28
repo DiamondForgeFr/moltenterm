@@ -153,8 +153,9 @@ func TestSeveralLockedNamesGoInLockingOrder(t *testing.T) {
 	}
 }
 
-// The locked name goes before the name the terminal remembered.
-func TestTheLockedNameComesBeforeTheTerminalsRememberedName(t *testing.T) {
+// The name the terminal remembered goes before the locked name (#2626, which reversed #2324's order): an agent's name
+// is its identity, and a lock only names a new agent.
+func TestTheTerminalsRememberedNameComesBeforeTheLockedName(t *testing.T) {
 	t.Parallel()
 	h := makeLockHarness("Flore", "Bruno", "Clara")
 	h.start("b1", lockProjectA)
@@ -167,14 +168,17 @@ func TestTheLockedNameComesBeforeTheTerminalsRememberedName(t *testing.T) {
 	}
 	h.states.names.Prefer("b2", remembered)
 	h.start("b2", lockProjectA)
-	if got := h.firstName("b2"); got != locked {
-		t.Fatalf("got %q, want the locked %q before the remembered %q", got, locked, remembered)
+	if got := h.firstName("b2"); got != remembered {
+		t.Fatalf("got %q, want the remembered %q before the locked %q", got, remembered, locked)
 	}
 	h.states.endRun("b2")
-	h.states.names.Prefer("b2", remembered)
 	h.start("b2", lockProjectB)
 	if got := h.firstName("b2"); got != remembered {
-		t.Fatalf("outside the project the remembered name still comes first: %q, want %q", got, remembered)
+		t.Fatalf("outside the project the remembered name comes first too: %q, want %q", got, remembered)
+	}
+	h.start("b3", lockProjectA)
+	if got := h.firstName("b3"); got != locked {
+		t.Fatalf("a new agent of the project: %q, want the locked %q", got, locked)
 	}
 }
 
