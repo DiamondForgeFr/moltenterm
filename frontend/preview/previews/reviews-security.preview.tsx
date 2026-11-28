@@ -27,6 +27,8 @@ if (language) {
 const french = language === "fr";
 const text = (en: string, fr: string) => (french ? fr : en);
 const step = Math.min(4, Math.max(1, Number(params.get("step") ?? "1") || 1));
+// ?h= is the frame's height, for a capture of the whole list.
+const height = Number(params.get("h")) || 860;
 
 const Dir = "/atelier";
 const Minute = 60_000;
@@ -73,6 +75,7 @@ function pr(number: number, ticket: number, title: string, over: Partial<ReviewP
         branch: `feature/${ticket}-work`,
         base: "develop",
         headoid: `h${number}`.padEnd(40, "0"),
+        baseoid: "b".repeat(40),
         createdat: new Date(Now - 5 * 60 * Minute).toISOString(),
         updatedat: new Date(Now - 2 * Minute).toISOString(),
         ticket,
@@ -292,7 +295,7 @@ export function ReviewsSecurityPreview() {
         <div className="p-4" data-testid="reviews-security-preview">
             <div
                 className="flex flex-col overflow-hidden rounded-6 border border-border bg-[var(--mt-surface-1)]"
-                style={{ width: 600, height: 860 }}
+                style={{ width: 600, height }}
             >
                 <div className="flex h-8 items-center gap-2 border-b border-border px-2.5 text-12 text-secondary">
                     <b className="font-medium text-primary">{text("Integration", "Intégration")}</b>

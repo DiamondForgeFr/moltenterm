@@ -796,6 +796,7 @@ function ReviewsList({
                     onChoose={(number, inGroup) => model.setInGroupMerge(dir, number, inGroup)}
                     onMerge={() => setConfirming(true)}
                     scope={groupScope}
+                    calm={securityFilled != null}
                 />
             ) : null}
             {confirming && plannedBatch != null ? (

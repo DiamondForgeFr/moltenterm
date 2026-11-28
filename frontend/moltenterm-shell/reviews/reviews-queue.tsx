@@ -49,9 +49,12 @@ export function MergeQueueBlock({
     onChoose,
     onMerge,
     scope,
+    calm,
 }: {
     // The view's filter (FR-REV-034 AC8): the merge acts on the shown list, and its label says whose.
     scope?: ScopeLabel;
+    // The security fix block holds the panel's one filled button (FR-REV-036 AC17): this one is calm then.
+    calm?: boolean;
     queue: MergeQueue;
     prs: readonly ReviewPr[];
     base: string;
@@ -236,7 +239,11 @@ export function MergeQueueBlock({
                         type="button"
                         onClick={onMerge}
                         title={t("reviews.queue.mergeTitle")}
-                        className="molten-btn flex h-[26px] shrink-0 cursor-pointer items-center gap-1.5 rounded-6 px-2.5 text-12"
+                        className={
+                            calm
+                                ? "flex h-[26px] shrink-0 cursor-pointer items-center gap-1.5 rounded-6 border border-border px-2.5 text-12 whitespace-nowrap text-primary hover:bg-hover"
+                                : "molten-btn flex h-[26px] shrink-0 cursor-pointer items-center gap-1.5 rounded-6 px-2.5 text-12"
+                        }
                         data-testid="reviews-queue-merge"
                         data-scoped={scope != null ? "true" : undefined}
                     >
@@ -251,7 +258,7 @@ export function MergeQueueBlock({
                             : chosen === 1
                               ? t("reviews.queue.mergeOne")
                               : t("reviews.queue.mergeCount", { count: chosen })}
-                        <MoltenWave />
+                        {calm ? null : <MoltenWave />}
                     </button>
                 </div>
             ) : free && chosen < QueueMinSteps ? (

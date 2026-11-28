@@ -106,6 +106,8 @@ describe("a security fix goes first in the merge order (FR-REV-036 AC17, #2591)"
         expect(queue.usable).toBe(false);
         expect(queue.steps.map((s) => s.number)).toEqual([1204, 1201, 1202, 1203, 1206]);
         expect(wordPhrase(queueWhy(queue, 1204, []))).toBe("unblocks #1301 and #1302");
+        // what needs a rebase is not known then: no step claims it needs none
+        expect(queueAfterFix(queue, 1206)).toBeNull();
     });
 
     it("changes nothing when no fix is there to go first, or the fix is no step", () => {

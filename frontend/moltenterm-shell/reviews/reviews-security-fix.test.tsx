@@ -9,6 +9,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { I18nModel } from "../i18n/i18n";
 import type { ReviewPr, ReviewsAnswer } from "./reviews-model";
+import { MergeQueueBlock } from "./reviews-queue";
+import type { MergeQueue } from "./reviews-queue-model";
 import { SecurityFixBlock } from "./reviews-security-fix";
 import type { SecurityBlock } from "./reviews-security-model";
 import type { SecurityFix, SecurityFixState } from "./security-fix-model";
@@ -415,6 +417,39 @@ describe("the security fix block, in English", () => {
     it("draws the advisories without a column of versions it does not know", () => {
         const bare = answer([], { securityblocks: [{ ...Block, advisories: [{ id: "GO-2026-9101" }] }] });
         expect(text(html(bare))).toContain("GO-2026-9101 —");
+    });
+
+    it("holds the panel's one orange button: the merge queue's goes calm while the block needs the developer", () => {
+        const queue: MergeQueue = {
+            usable: true,
+            steps: [
+                { number: 1, rank: 1, rebase: false, wait: false, rebaseAfter: [], before: [] },
+                { number: 2, rank: 2, rebase: false, wait: false, rebaseAfter: [], before: [] },
+            ],
+            outside: [],
+            cost: 0,
+            listCost: 0,
+            uptodate: "notrequired",
+        };
+        const queueMarkup = (calm: boolean) =>
+            renderToStaticMarkup(
+                <MergeQueueBlock
+                    queue={queue}
+                    prs={[pr(1), pr(2)]}
+                    base="develop"
+                    status={null}
+                    hot={[]}
+                    canMerge
+                    free
+                    onChoose={() => {}}
+                    onStep={() => {}}
+                    onMerge={() => {}}
+                    calm={calm}
+                />
+            );
+        expect(molten(queueMarkup(false))).toBe(1);
+        expect(molten(queueMarkup(true))).toBe(0);
+        expect(text(queueMarkup(true))).toContain("Merge these 2 in this order…");
     });
 
     it("names no operating system, and uses no emoji", () => {
