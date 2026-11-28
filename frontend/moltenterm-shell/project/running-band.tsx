@@ -13,11 +13,10 @@ import { bandWork, buildInBand } from "./running-band-model";
 const RunningBandView = lazy(() => import("./running-band-view").then((m) => ({ default: m.RunningBandView })));
 
 export function RunningBand(props: ProjectCardProps) {
-    const { pipeline, runs, ci, release, snapshot, releaseFollow } = props;
-    const trunk = snapshot?.git?.trunk ?? "";
+    const { pipeline, runs, ci, release, releaseFollow } = props;
     const work = useMemo(
-        () => bandWork(ci, runs, release, { pipelined: pipeline != null, trunk }),
-        [ci, runs, release, pipeline, trunk]
+        () => bandWork(ci, runs, release, { pipelined: pipeline != null }),
+        [ci, runs, release, pipeline]
     );
     if (!buildInBand(latestRun(runs, "build")) && releaseFollow?.run == null && work.length === 0) {
         return null;

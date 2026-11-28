@@ -4,8 +4,8 @@
 // The Project view's cards and its "In progress" band (#2613, FR-MC-024) on an invented project, under the view's own
 // content wrapper (ProjectBody), so the blocks, the tiles' room and the band's heat are the real ones. The line map and
 // the header are left out: they are not blocks.
-// ?state=idle|running|waiting|failed what runs (default running: a gold build under way and a branch's CI whose jobs are
-// part done), ?ci=0 without the CI run, ?ci=failed a CI run with a failed job, ?w=N the view's width in px,
+// ?state=idle|ci|running|waiting|failed what runs (default running: a gold build under way and a branch's CI whose jobs
+// are part done; ci: the CI run alone), ?ci=0 without the CI run, ?ci=failed a CI run with a failed job, ?ci=trunk the CI run is on develop, ?w=N the view's width in px,
 // ?theme=light, ?lang=fr, ?steps=1 a pipeline that declares steps for the overview (the fourth card).
 
 import { useEffect, useMemo, useState } from "react";
@@ -36,6 +36,7 @@ const State = query.get("state") ?? "running";
 const Width = Number(query.get("w")) || 1100;
 const WithCi = query.get("ci") !== "0";
 const CiFailed = query.get("ci") === "failed";
+const CiOnTrunk = query.get("ci") === "trunk";
 const WithSteps = query.get("steps") === "1";
 
 const Dir = "/projects/orbit-notes";
@@ -161,7 +162,7 @@ function ciState(): CiState {
                 dir: Dir,
                 sha: "a1b2c3d4",
                 tree: "t",
-                branch: "fix/2612-example",
+                branch: CiOnTrunk ? "develop" : "fix/2612-example",
                 startedat: Date.now() - 4 * Min,
                 status: "running",
                 jobs: ciJobs(),
@@ -199,7 +200,7 @@ function waitingFollow(): ReleaseFollow {
 
 function cardProps(): ProjectCardProps {
     const runs =
-        State === "idle"
+        State === "idle" || State === "ci"
             ? [earlier]
             : State === "failed"
               ? [

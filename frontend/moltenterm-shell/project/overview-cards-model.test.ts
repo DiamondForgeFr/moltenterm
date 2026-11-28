@@ -230,13 +230,21 @@ describe("now card", () => {
         ],
     });
 
-    it("shows the CI running on the trunk with its elapsed time", () => {
+    it("says the CI running on the trunk is running, see above: it is a row of the band with its jobs (#2613)", () => {
         const ci: CiState = { runs: [ciRun("r1", "develop", "running", Now - 134_000)], running: "r1", branches: [] };
         expect(trunkCiLine(ci, "develop", Now)).toMatchObject({
             label: "CI on develop",
-            text: "running · 02:14",
+            text: "running, see above",
             tone: "running",
             title: "1 of 2 jobs done",
+        });
+    });
+
+    it("is back to its flat state line when the CI ends", () => {
+        const ended = ciRun("r1", "develop", "success", Now - 134_000, Now - 10_000);
+        expect(trunkCiLine({ runs: [ended], branches: [] }, "develop", Now)).toMatchObject({
+            text: "passed · just now",
+            tone: "success",
         });
     });
 

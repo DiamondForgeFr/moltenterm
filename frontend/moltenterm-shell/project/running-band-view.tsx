@@ -52,8 +52,8 @@ export function RunningBandView({
     const buildShown = buildInBand(lastBuild);
     const buildDef = (pipeline?.builds ?? []).find((b) => b.id === lastBuild?.stepid);
     const work = useMemo(
-        () => bandWork(ci, runs, release, { pipelined: pipeline != null, trunk }),
-        [ci, runs, release, pipeline, trunk]
+        () => bandWork(ci, runs, release, { pipelined: pipeline != null }),
+        [ci, runs, release, pipeline]
     );
     const followed = releaseFollow?.run ?? null;
     const count = (buildShown ? 1 : 0) + (followed ? 1 : 0) + work.length;
