@@ -246,7 +246,7 @@ export { MoltentermBrowserView };
 // (NFR-PERF-003, build/on-demand-imports.test.ts).
 const AnnotateHost = lazy(() => import("./annotate-layer").then((m) => ({ default: m.AnnotateHost })));
 // The bookmarks panel loads the first time the book button opens it, so it stays out of the code every panel loads (NFR-PERF-003).
-const BookmarksPanel = lazy(() => import("./bookmarks-panel").then((m) => ({ default: m.BookmarksPanel })));
+const BookmarksDrawer = lazy(() => import("./bookmarks-drawer").then((m) => ({ default: m.BookmarksDrawer })));
 
 const PersistDelayMs = 400;
 // Chromium's error for a request a webRequest listener cancelled: how a navigation held as a lookalike domain fails
@@ -3266,7 +3266,8 @@ function BrowserView({ model }: ViewComponentProps<BrowserViewModel>) {
             <ClientCertificateHost certificates={model.clientCertificates} tabId={state.activeId} />
             <AgentPermissionBar agents={model.agents} tabId={state.activeId} />
             <AgentControlBar agents={model.agents} tabId={state.activeId} />
-            <div className="flex min-h-0 min-w-0 flex-1 flex-row">
+            {/* The bookmarks manager is a drawer over this row (#2612), never a place in it: the page keeps its size. */}
+            <div className="relative flex min-h-0 min-w-0 flex-1 flex-row" data-testid="browser-page-row">
                 <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", inspecting && "molten-browser-inspecting")}>
                     <div ref={pagesRef} className="molten-browser-pages relative min-h-0 flex-1">
                         {state.tabs.map((tab) =>
@@ -3320,7 +3321,7 @@ function BrowserView({ model }: ViewComponentProps<BrowserViewModel>) {
                 </div>
                 {panelOpen ? (
                     <Suspense fallback={null}>
-                        <BookmarksPanel
+                        <BookmarksDrawer
                             host={bookmarksHost}
                             page={{
                                 url: activeTab?.url ?? "",

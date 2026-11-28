@@ -40,6 +40,7 @@ vi.mock("../mission/menu-popover", () => ({
 
 import { BookmarkAddButton, BookmarksPanelButton } from "./bookmark-buttons";
 import { BookmarkPopover, Finder } from "./bookmark-popover";
+import { BookmarksDrawer } from "./bookmarks-drawer";
 import { BookmarksPanel, Path } from "./bookmarks-panel";
 import { catalogFromWorkspaces } from "./bookmark-world";
 import {
@@ -329,6 +330,18 @@ describe("the bookmarks panel (mockup 3)", () => {
         expect(out.match(/mt-selected/g)).toHaveLength(2);
         expect(out).not.toMatch(/<h[1-6]/);
         expect(out).toContain('data-testid="bookmarks-path"');
+    });
+
+    it("opens as a drawer over the page: the scrim, then the same manager, which can take the focus (#2612)", () => {
+        setWorld(world());
+        const out = render(<BookmarksDrawer host={host} page={page} />);
+        expect(out).toMatch(/^<div class="molten-bm-drawer" data-testid="bookmarks-drawer">/);
+        const scrim = out.indexOf('data-testid="bookmarks-scrim"');
+        const manager = out.indexOf('data-testid="bookmarks-panel"');
+        expect(scrim).toBeGreaterThan(-1);
+        expect(manager).toBeGreaterThan(scrim);
+        expect(out).toMatch(/<aside[^>]*tabindex="-1"[^>]*data-testid="bookmarks-panel"/);
+        expect(out.slice(manager)).toBe(panel().slice(panel().indexOf('data-testid="bookmarks-panel"')) + "</div>");
     });
 
     it("shows at most three columns, the last levels, whatever the chain", () => {

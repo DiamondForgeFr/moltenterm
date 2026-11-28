@@ -347,12 +347,56 @@
     flex-shrink: 0;
     flex-direction: column;
     min-width: 0;
-    /* The page keeps some room whatever the panel's width: a narrow web page panel never loses the page under the panel. */
-    max-width: calc(100% - 160px);
+    /* A strip of the page stays in sight whatever the panel's width: a narrow web page panel never loses the page under
+       the panel (PageStripPx in bookmarks-panel.tsx). */
+    max-width: calc(100% - 120px);
     border-left: 1px solid var(--mt-line-1);
     background: var(--mt-surface-0);
     color: var(--mt-text-1);
     font-size: var(--mt-text-12);
+}
+
+.molten-bm-panel:focus {
+    outline: none;
+}
+
+/* The manager is a drawer over the page (#2612): it slides in from the web page panel's right edge, above the page and
+   its layers (the annotate layer and toolbars stop at z-index 40), and the page keeps its size under it, so the webview
+   never reflows when it opens or closes. A light scrim, the one Brokk's group lays over the work area, veils the strip
+   of the page left in sight and closes the drawer on a press. */
+.molten-bm-drawer {
+    position: absolute;
+    inset: 0;
+    z-index: 50;
+    overflow: hidden;
+}
+
+.molten-bm-scrim {
+    position: absolute;
+    inset: 0;
+    background: color-mix(in srgb, var(--mt-scrim) 45%, transparent);
+    animation: molten-bm-scrim-in var(--mt-duration-show) linear;
+}
+
+.molten-bm-drawer > .molten-bm-panel {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    box-shadow: -16px 0 40px -8px var(--mt-scrim);
+    animation: molten-bm-drawer-in var(--mt-duration-show) var(--mt-ease);
+}
+
+@keyframes molten-bm-scrim-in {
+    from {
+        opacity: 0;
+    }
+}
+
+@keyframes molten-bm-drawer-in {
+    from {
+        transform: translateX(100%);
+    }
 }
 
 /* The panel resizes from its left edge. */

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // The bookmarks panel of the web page panel (FR-BRW-019, #2531, mockup section 3): a column browser like a file manager's
-// beside the page, opened by the book button. No title or block around it (the active button says where we are): a top
+// in a drawer over the page (bookmarks-drawer.tsx, #2612), opened by the book button. No title or block around it (the active button says where we are): a top
 // line with Back, the path, the search and Close, up to three columns, and at the bottom New folder and Add the page.
 // Contexts, workspaces and projects are listed to be walked into, never made here.
 
@@ -87,6 +87,9 @@ const DragType = "application/x-molten-bookmark";
 
 // Cut or Copy on a bookmark waits here until a Paste: one clipboard for the window's panels.
 export const bookmarkClipAtom = atom(null) as PrimitiveAtom<BookmarkClip>;
+
+// The strip of the page that stays in sight beside the drawer, however wide it is dragged (#2612, bookmarks.css).
+export const PageStripPx = 120;
 
 export function clampPanelWidth(width: number, room: number): number {
     const max = Math.max(PanelMinPx, Math.min(PanelMaxPx, room));
@@ -639,7 +642,7 @@ export function BookmarksPanel({ host, page, start }: { host: BookmarksPanelHost
             return;
         }
         const room = panelRef.current?.parentElement?.clientWidth ?? PanelMaxPx;
-        setWidth(clampPanelWidth(d.width + (d.x - e.clientX), room - 160));
+        setWidth(clampPanelWidth(d.width + (d.x - e.clientX), room - PageStripPx));
     };
     const endResize = () => {
         if (drag.current != null) {
@@ -683,6 +686,7 @@ export function BookmarksPanel({ host, page, start }: { host: BookmarksPanelHost
             ref={panelRef}
             className="molten-bm-panel"
             style={{ width }}
+            tabIndex={-1}
             aria-label={t("browser.bookmarks.panel.aria")}
             data-testid="bookmarks-panel"
         >
