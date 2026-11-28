@@ -64,12 +64,15 @@ function PhaseSegment({ phase }: { phase: RowPhase }) {
     );
 }
 
+// A failed phase says so whatever the row's tone: a CI run that goes on has a failed job in the failure colour (#2613).
 function PhaseLabel({ phase, tone }: { phase: RowPhase; tone: RowTone }) {
     return (
         <span
             className={cn(
                 "block min-w-0 truncate text-left text-12",
-                phase.current ? cn("font-semibold", ToneText[tone]) : "text-muted"
+                phase.current
+                    ? cn("font-semibold", ToneText[phase.status === "failed" ? "failed" : tone])
+                    : "text-muted"
             )}
         >
             {phase.label}
@@ -78,6 +81,9 @@ function PhaseLabel({ phase, tone }: { phase: RowPhase; tone: RowTone }) {
     );
 }
 
+// The jobs of a CI run are many and named by the project: they wrap onto several lines instead of narrowing every name.
+const JobsColumns = "repeat(auto-fit, minmax(6rem, 1fr))";
+
 export function RowPhases({
     phases,
     tone,
@@ -85,6 +91,7 @@ export function RowPhases({
     picked,
     onPick,
     testIdPrefix,
+    wrap,
 }: {
     phases: RowPhase[];
     tone: RowTone;
@@ -93,11 +100,12 @@ export function RowPhases({
     picked?: string;
     onPick?: (id: string) => void;
     testIdPrefix?: string;
+    wrap?: boolean;
 }) {
     return (
         <ol
-            className="grid min-w-0 gap-x-1"
-            style={{ gridTemplateColumns: `repeat(${phases.length}, minmax(0, 1fr))` }}
+            className={cn("grid min-w-0 gap-x-1", wrap && "gap-y-2.5")}
+            style={{ gridTemplateColumns: wrap ? JobsColumns : `repeat(${phases.length}, minmax(0, 1fr))` }}
             aria-label={label}
             data-testid="run-row-phases"
         >
@@ -235,6 +243,7 @@ export function RunRow({
                             picked={picked}
                             onPick={onPick}
                             testIdPrefix={phaseTestIdPrefix}
+                            wrap={row.kind === "work"}
                         />
                     ) : null}
                     <RowNote text={row.note} tone={row.tone} />

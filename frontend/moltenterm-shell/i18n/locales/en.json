@@ -7734,6 +7734,8 @@
         "band": {
             "title": "In progress",
             "hint": "Nothing blocks while this runs, you can keep working.",
+            "scope": "what is running now",
+            "jobsOf": "Jobs of {name}",
             "actionsOf": "Actions of {name}",
             "logOf": "Last lines of the log",
             "logFollows": "The last lines scroll by themselves",
