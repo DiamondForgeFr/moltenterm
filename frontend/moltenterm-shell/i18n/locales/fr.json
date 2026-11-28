@@ -9707,6 +9707,10 @@
                     "other": "#{pr} fusionnée · {count} pull requests débloquées"
                 },
                 "titleNoPr": "Correctif de sécurité fusionné",
+                "subRunning": "Les avis sont corrigés sur {trunk}. MoltenTerm remet à jour les pull requests qu'ils bloquaient.",
+                "subAll": "Les avis sont corrigés sur {trunk}. MoltenTerm a remis à jour les pull requests qu'ils bloquaient.",
+                "subSome": "Les avis sont corrigés sur {trunk}. MoltenTerm a remis à jour celles qu'il pouvait : les lignes disent ce qui reste.",
+                "subNone": "Les avis sont corrigés sur {trunk}. MoltenTerm n'avait aucune pull request à remettre à jour : les lignes disent pourquoi.",
                 "sub": "Les avis sont corrigés sur {trunk} : les pull requests qu'ils bloquaient reprennent.",
                 "hide": "Masquer"
             },
@@ -9716,10 +9720,18 @@
                     "green": "vérifications réussies",
                     "red": "vérifications en échec",
                     "waiting": "attend d'être mise à jour sur {trunk}",
+                    "starting": "les vérifications vont démarrer",
                     "gone": "n'est plus ouverte"
                 },
                 "updated": "mise à jour sur {trunk}",
-                "rerun": "vérifications relancées",
+                "pending": "remise à jour sur {trunk} en cours",
+                "someone": "Quelqu'un",
+                "handedAnon": "{agent} y travaillait : le rebase lui est confié",
+                "rerun": "contenait déjà le correctif : vérifications relancées",
+                "queued": "{agent} y travaille : le rebase lui est confié à la fin de sa tâche",
+                "waits": "{agent} y travaille : laissée telle quelle",
+                "conflicts": "en conflit avec {trunk} : demandez un rebase depuis sa carte",
+                "left": "aucune de ses vérifications n'échoue : laissée telle quelle",
                 "handed": "{agent} y travaillait : rebase confié à {agent}",
                 "failed": "n'a pas pu être mise à jour sur le tronc corrigé : à vous de jouer",
                 "mark": {

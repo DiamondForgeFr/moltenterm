@@ -13,7 +13,7 @@ import { MergeQueueBlock } from "./reviews-queue";
 import type { MergeQueue } from "./reviews-queue-model";
 import { SecurityFixBlock } from "./reviews-security-fix";
 import type { SecurityBlock } from "./reviews-security-model";
-import type { SecurityFix, SecurityFixState } from "./security-fix-model";
+import type { SecurityFix, SecurityFixState, SecurityUnblocked } from "./security-fix-model";
 import { securityFixBlockViews } from "./security-fix-panel-model";
 
 const Scan = "Dependency security / Scan dependencies";
@@ -395,9 +395,136 @@ describe("the security fix block, in English", () => {
             expect(markup).not.toContain("reviews-security-fix-advisories");
         });
 
-        it("words what the unblock step recorded when it did, the pull request an agent works on handed to it", () => {
-            // the data hook of #2590: until it records, the rows say what the list says
+        it("says, until the unblock step recorded anything, what the list says and that the pull requests resume", () => {
+            expect(text(markup)).toContain("the pull requests they blocked resume");
             expect(text(markup)).not.toContain("is handed to");
+        });
+    });
+
+    describe("step 4: what the unblock step did with each pull request (#2590)", () => {
+        const checks = (state: "success" | "pending" | "failure") => ({
+            state,
+            success: state === "success" ? 4 : 3,
+            failure: state === "failure" ? 1 : 0,
+            pending: state === "pending" ? 1 : 0,
+            checks: [],
+        });
+        const merged = (unblocked: SecurityUnblocked[], over: Partial<SecurityFix> = {}) =>
+            fix("merged", {
+                pr: 4110,
+                mergedat: Now - 60_000,
+                unblocks: unblocked.map((item) => item.pr),
+                unblockedat: Now - 30_000,
+                unblocked,
+                ...over,
+            });
+        const rowsOf = (f: SecurityFix, list: ReviewPr[]) => {
+            const markup = html(answer([f], { securityblocks: [], ready: list }));
+            const rows = markup
+                .split('data-testid="reviews-security-fix-after-row"')
+                .slice(1)
+                .map((row) => ({
+                    text: text(row)
+                        .replace(/^data-pr="\d+">\s*/, "")
+                        .replace(/\s*<div[^>]*$/, ""),
+                    mark: /aria-label="([^"]+)"/.exec(row)?.[1],
+                    html: row,
+                }));
+            return { markup, rows };
+        };
+
+        it("words each outcome as the mockup does: updated with its checks, the rebase handed to the agent", () => {
+            const { rows, markup } = rowsOf(
+                merged([
+                    { pr: 4102, outcome: "updated" },
+                    { pr: 4105, outcome: "handed", agent: "Bastien" },
+                    { pr: 4107, outcome: "updated" },
+                ]),
+                [
+                    pr(4102, { ci: checks("pending") }),
+                    pr(4105, { ci: checks("pending") }),
+                    pr(4107, { ci: checks("success") }),
+                ]
+            );
+            expect(rows.map((r) => [r.text, r.mark])).toEqual([
+                ["#4102 brought onto develop · checks running", "Running"],
+                ["#4105 Bastien was working on it: the rebase is handed to Bastien", "Running"],
+                ["#4107 brought onto develop · checks passed", "Ready"],
+            ]);
+            expect(text(markup)).toContain("MoltenTerm brought the pull requests they blocked back up to date");
+        });
+
+        it("words the others: rerun, queued, waits, conflicts, left, gone, failed", () => {
+            const { rows, markup } = rowsOf(
+                merged([
+                    { pr: 4101, outcome: "rerun" },
+                    { pr: 4102, outcome: "queued", agent: "Bastien" },
+                    { pr: 4103, outcome: "waits", agent: "Lucie" },
+                    { pr: 4104, outcome: "waits" },
+                    { pr: 4105, outcome: "conflicts" },
+                    { pr: 4106, outcome: "left" },
+                    { pr: 4107, outcome: "gone" },
+                    { pr: 4108, outcome: "failed", detail: "gh said no" },
+                    { pr: 4109, outcome: "handed" },
+                ]),
+                [4101, 4102, 4103, 4104, 4105, 4106, 4108, 4109].map((n) =>
+                    pr(n, { ci: checks(n === 4101 ? "pending" : "success") })
+                )
+            );
+            expect(rows.map((r) => [r.text, r.mark])).toEqual([
+                ["#4101 already held the fix: checks started again · checks running", "Running"],
+                ["#4102 Bastien is working on it: the rebase is handed over when the task in hand is done", "Waiting"],
+                ["#4103 Lucie is working on it: left alone", "Waiting"],
+                ["#4104 Someone is working on it: left alone", "Waiting"],
+                ["#4105 conflicts with develop: ask for a rebase from its card", "Blocked"],
+                ["#4106 none of its checks fails: left alone · checks passed", "Ready"],
+                ["#4107 no longer open", "Waiting"],
+                ["#4108 could not be brought onto the fixed trunk: yours to do · gh said no", "Blocked"],
+                ["#4109 An agent was working on it: the rebase is handed to that agent", "Running"],
+            ]);
+            expect(text(markup)).toContain(
+                "MoltenTerm brought back the pull requests it could: the rows say what is left"
+            );
+        });
+
+        it("says its checks are about to start for a pull request that still shows the old failure", () => {
+            const { rows } = rowsOf(merged([{ pr: 4102, outcome: "updated" }]), [
+                pr(4102, { securityblock: "aaaa", ci: checks("failure") }),
+            ]);
+            expect(rows[0].text).toBe("#4102 brought onto develop · checks about to start");
+            expect(rows[0].mark).toBe("Running");
+        });
+
+        it("says the step had nothing to bring back when it did nothing for any of them", () => {
+            const { markup } = rowsOf(
+                merged([
+                    { pr: 4102, outcome: "conflicts" },
+                    { pr: 4105, outcome: "left" },
+                ]),
+                [pr(4102, { ci: checks("failure") }), pr(4105, { ci: checks("success") })]
+            );
+            expect(text(markup)).toContain("MoltenTerm had no pull request to bring back: the rows say why");
+        });
+
+        it("shows the dominoes on the rows it has not told of yet while it works, and says so", () => {
+            const working = merged([{ pr: 4102, outcome: "updated" }], {
+                unblocking: true,
+                unblockedat: undefined,
+                unblocks: [4102, 4105],
+            });
+            const { rows, markup } = rowsOf(working, [pr(4102, { ci: checks("pending") }), pr(4105)]);
+            expect(rows[0].text).toBe("#4102 brought onto develop · checks running");
+            expect(rows[1].text).toBe("#4105 being brought back onto develop");
+            expect(rows[1].html).toContain("df-domino-loader");
+            expect(rows[0].html).not.toContain("df-domino-loader");
+            expect(text(markup)).toContain("MoltenTerm is bringing the pull requests they blocked back up to date");
+        });
+
+        it("keeps the orange button away: the block is told, nothing is asked of the developer", () => {
+            const { markup } = rowsOf(merged([{ pr: 4102, outcome: "conflicts" }]), [
+                pr(4102, { ci: checks("failure") }),
+            ]);
+            expect(molten(markup)).toBe(0);
         });
     });
 
@@ -573,6 +700,55 @@ describe("the security fix block, in French", () => {
             answer([fix("merged", { pr: 4110, mergedat: Now, unblocks: [4102, 4105, 4107] })], { securityblocks: [] })
         );
         expect(text(merged)).toContain("#4110 fusionnée · 3 pull requests débloquées");
+    });
+
+    it("words each outcome of the step after the merge, as the mockup's fourth step does", () => {
+        const checks = (state: "success" | "pending") => ({
+            state,
+            success: state === "success" ? 4 : 3,
+            failure: 0,
+            pending: state === "pending" ? 1 : 0,
+            checks: [],
+        });
+        const outcomes: SecurityUnblocked[] = [
+            { pr: 4101, outcome: "updated" },
+            { pr: 4102, outcome: "rerun" },
+            { pr: 4103, outcome: "handed", agent: "Bastien" },
+            { pr: 4104, outcome: "queued", agent: "Bastien" },
+            { pr: 4105, outcome: "waits", agent: "Lucie" },
+            { pr: 4106, outcome: "waits" },
+            { pr: 4107, outcome: "conflicts" },
+            { pr: 4108, outcome: "left" },
+            { pr: 4109, outcome: "gone" },
+            { pr: 4110, outcome: "failed", detail: "gh said no" },
+            { pr: 4111, outcome: "handed" },
+        ];
+        const f = fix("merged", {
+            pr: 4120,
+            mergedat: Now - 60_000,
+            unblocks: outcomes.map((item) => item.pr),
+            unblockedat: Now - 30_000,
+            unblocked: outcomes,
+        });
+        const list = [4101, 4102, 4103, 4104, 4105, 4106, 4107, 4108, 4110, 4111].map((n) =>
+            pr(n, { ci: checks(n === 4101 ? "pending" : "success") })
+        );
+        const markup = html(answer([f], { securityblocks: [], ready: list }));
+        const body = text(markup);
+        expect(body).toContain("#4101 mise à jour sur develop · vérifications en cours");
+        expect(body).toContain("#4102 contenait déjà le correctif : vérifications relancées · vérifications réussies");
+        expect(body).toContain("#4103 Bastien y travaillait : rebase confié à Bastien");
+        expect(body).toContain("#4104 Bastien y travaille : le rebase lui est confié à la fin de sa tâche");
+        expect(body).toContain("#4105 Lucie y travaille : laissée telle quelle");
+        expect(body).toContain("#4106 Quelqu'un y travaille : laissée telle quelle");
+        expect(body).toContain("#4107 en conflit avec develop : demandez un rebase depuis sa carte");
+        expect(body).toContain(
+            "#4108 aucune de ses vérifications n'échoue : laissée telle quelle · vérifications réussies"
+        );
+        expect(body).toContain("#4109 n'est plus ouverte");
+        expect(body).toContain("#4110 n'a pas pu être mise à jour sur le tronc corrigé : à vous de jouer · gh said no");
+        expect(body).toContain("#4111 Un agent y travaillait : le rebase lui est confié");
+        expect(body).toContain("MoltenTerm a remis à jour celles qu'il pouvait");
     });
 
     it("words a pull request that is a draft again, with the no-break space before the colon", () => {

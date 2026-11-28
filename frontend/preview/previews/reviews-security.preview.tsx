@@ -214,7 +214,18 @@ function answerOf(which: number): ReviewsAnswer {
         ready: [exportPr, running, handed, green, tabs],
         drafts: [],
         securityblocks: [],
-        securityfixes: [fixAt("merged", { mergedat: Now - Minute, unblocks: [4102, 4105, 4107] })],
+        securityfixes: [
+            fixAt("merged", {
+                mergedat: Now - Minute,
+                unblocks: [4102, 4105, 4107],
+                unblockedat: Now - Minute / 2,
+                unblocked: [
+                    { pr: 4102, outcome: "updated" },
+                    { pr: 4105, outcome: "handed", agent: "Bastien" },
+                    { pr: 4107, outcome: "updated" },
+                ],
+            }),
+        ],
     };
 }
 

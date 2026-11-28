@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import type { ReviewPr, ReviewsAnswer } from "./reviews-model";
 import type { SecurityBlock } from "./reviews-security-model";
-import type { SecurityFix, SecurityFixState } from "./security-fix-model";
+import type { SecurityFix, SecurityFixState, SecurityUnblockOutcome } from "./security-fix-model";
 import {
     advisoryFixedVersions,
     advisoryVersionText,
@@ -15,8 +15,12 @@ import {
     securityFilledBlock,
     securityFixBlockViews,
     SecurityFixMergedShownMs,
+    securityUnblockMark,
     securityUnblockOutcomes,
+    securityUnblockPhase,
     securityUnblockRows,
+    securityUnblockSummary,
+    type SecurityUnblockRow,
 } from "./security-fix-panel-model";
 
 const Scan = "Dependency security / Scan dependencies";
@@ -275,20 +279,141 @@ describe("what became of each pull request the merge unblocked", () => {
         expect(securityUnblockRows(elsewhere, merged)[0].progress).toBe("red");
     });
 
-    it("takes what the unblock step recorded, when it recorded something (the data hook of #2590)", () => {
+    it("reads what the unblock step recorded in the fix (#2590): Fix.Unblocked", () => {
         expect(securityUnblockOutcomes(list, merged)).toEqual([]);
-        const rows = securityUnblockRows(list, merged, [
-            { pr: 4105, how: "handed", agent: "Bastien" },
-            { pr: 4102, how: "updated" },
-        ]);
-        expect(rows[0]).toMatchObject({ pr: 4102, progress: "running", outcome: { how: "updated" } });
-        expect(rows[1].outcome).toEqual({ pr: 4105, how: "handed", agent: "Bastien" });
+        const done = {
+            ...merged,
+            unblockedat: Now,
+            unblocked: [
+                { pr: 4105, outcome: "handed" as const, agent: "Bastien" },
+                { pr: 4102, outcome: "updated" as const },
+            ],
+        };
+        expect(securityUnblockOutcomes(list, done)).toEqual(done.unblocked);
+        const rows = securityUnblockRows(list, done);
+        expect(rows.map((r) => r.pr)).toEqual([4102, 4105, 4107, 4120]);
+        expect(rows[0]).toMatchObject({ pr: 4102, progress: "running", outcome: { outcome: "updated" } });
+        expect(rows[1].outcome).toEqual({ pr: 4105, outcome: "handed", agent: "Bastien" });
         expect(rows[2].outcome).toBeUndefined();
+        expect(rows.every((r) => !r.pending)).toBe(true);
+    });
+
+    it("keeps a pull request the step told of that the block no longer holds, after the others", () => {
+        const done = { ...merged, unblocked: [{ pr: 4999, outcome: "failed" as const, detail: "gh said no" }] };
+        const rows = securityUnblockRows(list, done);
+        expect(rows.map((r) => r.pr)).toEqual([4102, 4105, 4107, 4120, 4999]);
+        expect(rows[4].outcome?.detail).toBe("gh said no");
+    });
+
+    it("says which row the step has not told of yet while it works on the block", () => {
+        const working = {
+            ...merged,
+            unblocking: true,
+            unblocked: [{ pr: 4102, outcome: "updated" as const }],
+        };
+        const rows = securityUnblockRows(list, working);
+        expect(rows.map((r) => r.pending)).toEqual([false, true, true, true]);
+        expect(securityUnblockRows(list, merged).every((r) => !r.pending)).toBe(true);
+    });
+
+    it("tells a pull request just brought back apart from one that waits: its checks are about to start", () => {
+        const done = {
+            ...merged,
+            unblocked: [
+                { pr: 4107, outcome: "updated" as const },
+                { pr: 4102, outcome: "rerun" as const },
+            ],
+        };
+        const rows = securityUnblockRows(list, done);
+        expect(rows.find((r) => r.pr === 4107)?.progress).toBe("starting");
+        expect(securityUnblockRows(list, merged).find((r) => r.pr === 4107)?.progress).toBe("waiting");
+        const elsewhere = answer([merged], {
+            securityblocks: [],
+            ready: [pr(4107, undefined, { ci: checks("failure") })],
+        });
+        expect(securityUnblockRows(elsewhere, done).find((r) => r.pr === 4107)?.progress).toBe("red");
     });
 
     it("has no rows for a fix that kept nothing", () => {
         expect(securityUnblockRows(list, fix("merged"))).toEqual([]);
         expect(securityUnblockRows(null, null)).toEqual([]);
+    });
+});
+
+describe("the unblock step's phase and summary (#2590: unblocking, unblockedat, unblocked)", () => {
+    const merged = (over: Partial<SecurityFix> = {}) => fix("merged", { pr: 4110, unblocks: [4102, 4105], ...over });
+    const told = (...outcomes: SecurityUnblockOutcome[]) =>
+        merged({ unblockedat: Now, unblocked: outcomes.map((outcome, i) => ({ pr: 4100 + i, outcome })) });
+
+    it("is none for a fix that carries nothing of the step, running while it claims the block, done once it ended", () => {
+        expect(securityUnblockPhase(merged())).toBe("none");
+        expect(securityUnblockPhase(merged({ unblocking: true }))).toBe("running");
+        expect(securityUnblockPhase(merged({ unblockedat: Now }))).toBe("done");
+        expect(securityUnblockPhase(merged({ unblocked: [{ pr: 4102, outcome: "left" }] }))).toBe("done");
+        expect(securityUnblockPhase(null)).toBe("none");
+    });
+
+    it("says the pull requests resume when the fix carries nothing, and that the step works while it does", () => {
+        expect(securityUnblockSummary(merged())).toBe("unknown");
+        expect(securityUnblockSummary(merged({ unblocking: true }))).toBe("running");
+    });
+
+    it("says all when every pull request was brought back, whichever way", () => {
+        expect(securityUnblockSummary(told("updated", "rerun", "handed", "queued"))).toBe("all");
+    });
+
+    it("says some when it did something for part of them, and none when it did for none", () => {
+        expect(securityUnblockSummary(told("updated", "conflicts"))).toBe("some");
+        expect(securityUnblockSummary(told("handed", "failed", "waits"))).toBe("some");
+        expect(securityUnblockSummary(told("conflicts", "left"))).toBe("none");
+        expect(securityUnblockSummary(told("failed"))).toBe("none");
+        expect(securityUnblockSummary(told("waits", "left"))).toBe("none");
+    });
+
+    it("leaves the ones that merged or closed since out of the summary", () => {
+        expect(securityUnblockSummary(told("updated", "gone"))).toBe("all");
+        expect(securityUnblockSummary(told("gone", "gone"))).toBe("unknown");
+    });
+});
+
+describe("the mark of each row, by what the step did and what the checks say (the heat scale)", () => {
+    const row = (
+        outcome: SecurityUnblockOutcome | undefined,
+        progress: SecurityUnblockRow["progress"],
+        pending = false
+    ): SecurityUnblockRow => ({
+        pr: 4102,
+        progress,
+        pending,
+        ...(outcome != null ? { outcome: { pr: 4102, outcome } } : {}),
+    });
+
+    it("is amber when the rebase is handed to the agent that works on it, whatever the list says", () => {
+        for (const progress of ["running", "green", "red", "waiting", "starting"] as const) {
+            expect(securityUnblockMark(row("handed", progress))).toBe("running");
+        }
+    });
+
+    it("is grey while it waits for someone else: the agent is busy, someone works on it, it is gone", () => {
+        expect(securityUnblockMark(row("queued", "waiting"))).toBe("draft");
+        expect(securityUnblockMark(row("waits", "green"))).toBe("draft");
+        expect(securityUnblockMark(row("gone", "gone"))).toBe("draft");
+    });
+
+    it("is red when it is the developer's: it conflicts, it could not be brought back", () => {
+        expect(securityUnblockMark(row("conflicts", "waiting"))).toBe("blocked");
+        expect(securityUnblockMark(row("failed", "green"))).toBe("blocked");
+    });
+
+    it("follows its checks when the step updated it, reran it or left it: amber, green, red, grey", () => {
+        for (const outcome of ["updated", "rerun", "left"] as const) {
+            expect(securityUnblockMark(row(outcome, "running"))).toBe("running");
+            expect(securityUnblockMark(row(outcome, "starting"))).toBe("running");
+            expect(securityUnblockMark(row(outcome, "green"))).toBe("ready");
+            expect(securityUnblockMark(row(outcome, "red"))).toBe("blocked");
+            expect(securityUnblockMark(row(outcome, "waiting"))).toBe("draft");
+        }
+        expect(securityUnblockMark(row(undefined, "green"))).toBe("ready");
     });
 });
 
