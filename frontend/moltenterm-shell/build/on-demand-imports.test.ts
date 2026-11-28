@@ -53,6 +53,9 @@ describe("on-demand modules stay out of the entry chunk (#2200)", () => {
         // The pick of who looks at a log watch card (FR-BOSS-012, NFR-BOSS-010): the notification host registers the
         // card's actions, and the picker loads the first time a pick is needed.
         ["../logwatch/logwatch-gestures.ts", "./logwatch-pick"],
+        // The security fix block of the Integration list (FR-REV-036 AC17, #2591) loads when a dependency scan fails on
+        // advisories no pull request caused.
+        ["../reviews/reviews-view.tsx", "./reviews-security-fix"],
     ])("%s imports %s on demand only", (file, mod) => {
         const text = source(file);
         expect(staticImports(text)).not.toContain(mod);
