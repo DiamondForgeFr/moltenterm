@@ -1,0 +1,159 @@
+<title>Cartes du projet #2613</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: the Project view's lower grid, today (plain cards) above, proposed (section blocks with brass tiles) below */
+:root{
+  --page:#171513; --panel:#1f1d1a; --line:#36322d; --chip:#3b3834; --fg:#ece8e2; --mute:#a39d94;
+  --brass:#ffb547; --ok:#5fc38a; --blue:#7aa2f7; --grey:#8a847b; --accent:#e9822f;
+  --tile:36px; --tile-off:-16px;
+  --sans:Inter,ui-sans-serif,system-ui,sans-serif; --mono:ui-monospace,"SF Mono",Menlo,monospace;
+  color-scheme:dark;
+}
+body{background:var(--page);color:var(--fg);font-family:var(--sans);font-size:14px;
+  padding-block:24px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1{font-size:18px;margin:0 0 4px}
+p.lead{color:var(--mute);margin:0 0 24px;max-width:72ch;line-height:1.5}
+.cap{font-weight:600;margin:0 0 12px}.cap small{display:block;font-weight:400;color:var(--mute);margin-top:2px}
+.wrap{overflow-x:auto;margin-bottom:40px}
+.grid{width:980px;display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.grid.blocks{gap:30px 26px;padding:18px 0 0 18px}
+.full{grid-column:1/-1}
+/* today */
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+.card h2{margin:0;font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
+/* proposed */
+.blk{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:30px 18px 16px;display:flex;flex-direction:column;gap:12px}
+.tile{position:absolute;top:var(--tile-off);left:var(--tile-off);width:var(--tile);height:var(--tile);border-radius:8px;display:flex;align-items:center;justify-content:center;
+  border:1px solid color-mix(in srgb,var(--brass) 45%,transparent);
+  background:linear-gradient(to bottom right,color-mix(in srgb,var(--brass) 26%,#2b2723),color-mix(in srgb,var(--brass) 12%,#23201c));
+  box-shadow:0 0 0 3px var(--page)}
+.tile svg{width:18px;height:18px;fill:none;stroke:color-mix(in srgb,var(--brass) 80%,#f2ede6);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.chip{position:absolute;top:-14px;left:30px;background:var(--chip);border-radius:6px;padding:5px 12px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;box-shadow:0 0 0 4px var(--page)}
+/* shared content */
+.bar{display:grid;grid-template-columns:120px 1fr 40px;align-items:center;gap:12px;font-size:13px}
+.track{height:6px;border-radius:3px;background:#2d2a26;overflow:hidden}.track i{display:block;height:100%;border-radius:3px}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.sub{color:var(--mute);font-size:12px}
+.mile{display:flex;align-items:center;gap:10px;font-size:13px;margin-top:6px}.mile .track{flex:1}.mile .m{font-family:var(--mono);font-size:12px;color:var(--mute)}
+.big{font-size:24px;font-weight:700}.big small{font-size:13px;font-weight:400;color:var(--mute);margin-left:8px}
+.txt{color:#cfc9c0;line-height:1.5;font-size:13px;margin:0}
+hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+.line{display:flex;align-items:center;gap:10px;font-size:13px}.line .l{flex:1}
+.dot{width:8px;height:8px;border-radius:50%}
+.r{font-size:12px}
+/* event band: its tone follows the hottest row (running = brass, waiting, failed) */
+.band{background:var(--panel);border:1px solid color-mix(in srgb,var(--heat) 34%,var(--line));border-radius:6px;overflow:hidden}
+.band header{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--line)}
+.band h2{margin:0;font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--heat)}
+.rows{display:flex;flex-direction:column}
+.blk .rows{margin:0 -18px -16px}
+.run{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:12px 18px;border-top:1px solid var(--line);font-size:13px}
+.band .run:first-child{border-top:0}
+.phases{display:flex;gap:4px;margin-top:6px;max-width:420px}.phases i{height:5px;flex:1;border-radius:3px;background:#2d2a26}.phases i.d{background:var(--ok)}.phases i.w{background:var(--heat)}
+.pill{border:1px solid var(--line);background:var(--page);border-radius:999px;padding:2px 10px;font-size:12px;color:var(--mute)}
+.blk .pill{position:absolute;top:-13px;right:16px}
+.btnx{border:1px solid #57524b;border-radius:6px;padding:4px 10px;font-size:12px}
+.heat{border-color:color-mix(in srgb,var(--heat) 34%,var(--line))}
+.heat .tile{border-color:color-mix(in srgb,var(--heat) 45%,transparent);background:linear-gradient(to bottom right,color-mix(in srgb,var(--heat) 26%,#2b2723),color-mix(in srgb,var(--heat) 12%,#23201c))}
+.heat .tile svg{stroke:color-mix(in srgb,var(--heat) 80%,#f2ede6)}
+.heat .chip{color:color-mix(in srgb,var(--heat) 85%,#f2ede6)}
+.states{width:980px;display:flex;flex-direction:column;gap:40px;padding:18px 0 0 18px}
+.lbl{font-size:12px;color:var(--mute);margin-bottom:-24px}
+.stack{width:980px;display:flex;flex-direction:column;gap:12px}
+.jobs{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.job{display:flex;flex-direction:column;gap:4px;min-width:96px;flex:1;font-size:11px;color:var(--mute)}
+.job i{height:5px;border-radius:3px;background:#2d2a26;display:block}
+.job.d i{background:var(--ok)}.job.w i{background:linear-gradient(90deg,var(--heat) 55%,#2d2a26 55%)}
+.job.w{color:var(--fg)}
+.dom{display:inline-flex;gap:2px;vertical-align:middle;margin-right:8px}.dom b{width:3px;height:10px;border-radius:1px;background:var(--brass);transform:skewX(-20deg)}
+</style>
+
+<h1>#2613 · cartes de la vue Projet</h1>
+<p class="lead">Les cartes de la vue Projet deviennent des blocs comme dans le reste de l’app : une tuile laiton avec l’icône de la carte, son titre dans une étiquette posée sur le bord. Le contenu de chaque carte ne change pas. Une carte ajoutée par un mod reçoit une icône neutre si elle n’en donne pas.</p>
+
+<div class="cap">Aujourd’hui<small>boîtes simples, titre en petites capitales grises</small></div>
+<div class="wrap"><div class="grid">
+  <section class="card"><h2>Prochaine version publique</h2>
+    <div class="bar"><span>fonctionnalités</span><span class="track"><i style="width:32%;background:var(--blue)"></i></span><span class="num">87</span></div>
+    <div class="bar"><span>corrections</span><span class="track"><i style="width:48%;background:#9db4e8"></i></span><span class="num">132</span></div>
+    <div class="bar"><span>autres</span><span class="track"><i style="width:20%;background:var(--grey)"></i></span><span class="num">56</span></div>
+    <span class="sub">275 changements sur develop, pas encore sur main</span>
+    <div class="mile"><span>Jalon 1.0.0</span><span class="track"><i style="width:99%;background:var(--ok)"></i></span><span class="m">99 % · 6 ouverts</span></div>
+  </section>
+  <section class="card"><h2>Versions</h2>
+    <span class="sub">Dernière release candidate</span><span class="big">v1.0.0-12<small>il y a 10 jours</small></span>
+    <p class="txt">Exemple de notes de version : ce que la préversion apporte, en deux phrases.</p>
+  </section>
+  <section class="card full"><h2>En ce moment</h2>
+    <div class="line"><span class="dot" style="background:var(--grey)"></span><span class="l">CI sur develop</span><span class="r sub">pas lancée</span></div>
+    <div class="line"><span class="dot" style="background:var(--ok)"></span><span class="l">Gold</span><span class="r" style="color:var(--ok)">réussi · il y a 3 jours</span></div>
+  </section>
+</div></div>
+
+<div class="cap">Proposé<small>blocs de la suite, tuile laiton, titre dans l’étiquette</small></div>
+<div class="wrap"><div class="grid blocks">
+  <section class="blk">
+    <span class="tile"><svg viewBox="0 0 24 24"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="M12 15l-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></svg></span>
+    <span class="chip">Prochaine version publique</span>
+    <div class="bar"><span>fonctionnalités</span><span class="track"><i style="width:32%;background:var(--blue)"></i></span><span class="num">87</span></div>
+    <div class="bar"><span>corrections</span><span class="track"><i style="width:48%;background:#9db4e8"></i></span><span class="num">132</span></div>
+    <div class="bar"><span>autres</span><span class="track"><i style="width:20%;background:var(--grey)"></i></span><span class="num">56</span></div>
+    <span class="sub">275 changements sur develop, pas encore sur main</span>
+    <div class="mile"><span>Jalon 1.0.0</span><span class="track"><i style="width:99%;background:var(--ok)"></i></span><span class="m">99 % · 6 ouverts</span></div>
+  </section>
+  <section class="blk">
+    <span class="tile"><svg viewBox="0 0 24 24"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5"/></svg></span>
+    <span class="chip">Versions</span>
+    <span class="sub">Dernière release candidate</span><span class="big">v1.0.0-12<small>il y a 10 jours</small></span>
+    <p class="txt">Exemple de notes de version : ce que la préversion apporte, en deux phrases.</p>
+  </section>
+  <section class="blk full">
+    <span class="tile"><svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span>
+    <span class="chip">En ce moment</span>
+    <div class="line"><span class="dot" style="background:var(--grey)"></span><span class="l">CI sur develop</span><span class="r sub">pas lancée</span></div>
+    <div class="line"><span class="dot" style="background:var(--ok)"></span><span class="l">Gold</span><span class="r" style="color:var(--ok)">réussi · il y a 3 jours</span></div>
+  </section>
+</div></div>
+
+<h1 style="margin-top:8px">Le bandeau « En cours », pendant un événement</h1>
+<p class="lead">Il n’apparaît que quand quelque chose tourne : un gold qui se construit, une release suivie, la CI sur develop ou sur une branche. Une CI montre chacun de ses jobs et lequel tourne, pour garder un œil sur tout ce qui tourne pour le projet. Il garde sa règle de chaleur : sa tuile, son bord et son titre prennent la couleur de la ligne la plus chaude, laiton tant que ça tourne, celle de l’attente quand il faut le développeur, rouge en échec. Le nombre de lignes passe dans la pastille.</p>
+
+<div class="cap">Aujourd’hui<small>boîte au bord teinté, titre en petites capitales</small></div>
+<div class="wrap"><div class="stack">
+  <section class="band" style="--heat:var(--brass)">
+    <header><h2>En cours</h2><span class="sub">1</span><span style="flex:1"></span><span class="sub">Ce qui tourne en ce moment</span></header>
+    <div class="rows"><div class="run"><div><b>Gold local</b> <span class="sub">· vérification · 6 min</span><div class="phases"><i class="d"></i><i class="d"></i><i class="w"></i><i></i><i></i></div></div><span class="btnx">Voir le journal</span></div></div>
+  </section>
+</div></div>
+
+<div class="cap">Proposé<small>bloc de la suite, tuile et titre à la couleur de chaleur</small></div>
+<div class="wrap"><div class="states">
+  <span class="lbl">Un gold se construit, la CI tourne sur une branche</span>
+  <section class="blk heat" style="--heat:var(--brass)">
+    <span class="tile"><svg viewBox="0 0 24 24"><path d="m15 12-8.373 8.373a1 1 0 1 1-3-3L12 9"/><path d="m18 15 4-4"/><path d="m21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172V7l-2.26-2.26a6 6 0 0 0-4.202-1.756L9 2.96l.92.82A6.18 6.18 0 0 1 12 8.4V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5"/></svg></span>
+    <span class="chip">En cours</span><span class="pill">2 · ce qui tourne en ce moment</span>
+    <div class="rows">
+      <div class="run"><div><b>Gold local</b> <span class="sub">· vérification · 6 min</span><div class="phases"><i class="d"></i><i class="d"></i><i class="w"></i><i></i><i></i></div></div><span class="btnx">Voir le journal</span></div>
+      <div class="run"><div><span class="dom"><b></b><b></b><b></b><b></b></span><b>CI sur fix/2612-exemple</b> <span class="sub">· 5/6 jobs</span>
+        <div class="jobs"><span class="job d"><i></i>ledger</span><span class="job d"><i></i>lockfile</span><span class="job d"><i></i>typecheck</span><span class="job d"><i></i>lint</span><span class="job d"><i></i>vitest</span><span class="job w"><i></i>gotest · 1 min 43</span></div></div><span class="sub">1 min 43</span></div>
+    </div>
+  </section>
+
+  <span class="lbl">Une release attend le développeur</span>
+  <section class="blk heat" style="--heat:#b59cf5">
+    <span class="tile"><svg viewBox="0 0 24 24"><path d="m15 12-8.373 8.373a1 1 0 1 1-3-3L12 9"/><path d="m18 15 4-4"/><path d="m21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172V7l-2.26-2.26a6 6 0 0 0-4.202-1.756L9 2.96l.92.82A6.18 6.18 0 0 1 12 8.4V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5"/></svg></span>
+    <span class="chip">En cours</span><span class="pill">2 · ce qui tourne en ce moment</span>
+    <div class="rows">
+      <div class="run"><div><b>Release v1.0.0-13</b> <span class="sub">· attend ta validation</span></div><span class="btnx">Ouvrir</span></div>
+      <div class="run"><div><b>CI sur develop</b> <span class="sub">· tests · 3 min</span><div class="phases"><i class="d"></i><i class="w"></i><i></i></div></div><span class="sub">en cours</span></div>
+    </div>
+  </section>
+
+  <span class="lbl">Le gold a échoué</span>
+  <section class="blk heat" style="--heat:#ee4f6b">
+    <span class="tile"><svg viewBox="0 0 24 24"><path d="m15 12-8.373 8.373a1 1 0 1 1-3-3L12 9"/><path d="m18 15 4-4"/><path d="m21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172V7l-2.26-2.26a6 6 0 0 0-4.202-1.756L9 2.96l.92.82A6.18 6.18 0 0 1 12 8.4V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5"/></svg></span>
+    <span class="chip">En cours</span><span class="pill">1 · ce qui tourne en ce moment</span>
+    <div class="rows"><div class="run"><div><b>Gold local</b> <span class="sub">· échec à la signature</span><div class="phases"><i class="d"></i><i class="d"></i><i class="d"></i><i class="w"></i><i></i></div></div><span class="btnx">Relancer</span></div></div>
+  </section>
+</div></div>
+<p class="lead">Le bandeau du haut (prochaine étape et ses actions), la bande du produit et le plan de ligne restent comme aujourd’hui : ce sont des barres et un plan, pas des groupes titrés.</p>
