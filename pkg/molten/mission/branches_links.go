@@ -61,10 +61,11 @@ func scanLinks(ctx context.Context, run Runner, dir string, repo string, names [
 	filter := linkFilter(names)
 	results := make([][]linkHit, len(linkEndpoints))
 	errs := make([]error, len(linkEndpoints))
+	read := make([]bool, len(linkEndpoints))
 	var wg sync.WaitGroup
 	for i, endpoint := range linkEndpoints {
 		wg.Add(1)
-		go func() {
+		goRecovered("molten:mission:branches:scanlinks", func() {
 			defer wg.Done()
 			out, err := run(ctx, dir, "gh", "api", "--paginate", "repos/"+repo+"/"+endpoint.path, "--jq", filter+" | "+endpoint.project)
 			if err != nil {
@@ -72,13 +73,18 @@ func scanLinks(ctx context.Context, run Runner, dir string, repo string, names [
 				return
 			}
 			results[i], errs[i] = parseLinkHits(out)
-		}()
+			read[i] = errs[i] == nil
+		})
 	}
 	wg.Wait()
 	var hits []linkHit
 	for i := range linkEndpoints {
 		if errs[i] != nil {
 			return nil, errs[i]
+		}
+		// A listing that stopped on a panic read nothing: it never counts as a listing with no link in it.
+		if !read[i] {
+			return nil, fmt.Errorf("gh api: the listing of %s was not read", linkEndpoints[i].path)
 		}
 		hits = append(hits, results[i]...)
 	}
