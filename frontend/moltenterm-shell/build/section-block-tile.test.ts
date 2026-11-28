@@ -142,6 +142,7 @@ function scan() {
         }
     }
     const markup: string[] = [];
+    const heatNamed: string[] = [];
     for (const path of sourceFiles(/\.tsx$/)) {
         const code = read(path);
         for (const cls of TileClasses) {
@@ -149,21 +150,26 @@ function scan() {
                 markup.push(`${path} names ${cls}`);
             }
         }
+        if (code.includes("data-tile-heat")) {
+            heatNamed.push(path);
+        }
     }
-    return { rules, slotWriters, recoloured: recoloured(rules), markup };
+    return { rules, slotWriters, recoloured: recoloured(rules), markup, heatNamed };
 }
 
 const Scan = scan();
 
 describe("the icon tile's recipe is written once (#2611)", () => {
-    // The rule that writes the slots: the root block, which also serves a dark panel in the light theme.
+    // The rule that writes the slots: the root block, which also serves a dark panel in the light theme and a block that
+    // stands for a state (#2613).
     const writer = Scan.rules.find((r) => r.file === TokensCss && r.declarations.has("--df-tile-edge"));
 
-    it("lives in tokens.css, in the block that also serves a dark panel in the light theme", () => {
+    it("lives in tokens.css, in the block that also serves a dark panel in the light theme and a block with a heat", () => {
         expect(writer, "tokens.css writes no --df-tile-edge").toBeDefined();
         expect(Scan.rules.filter((r) => r.file === TokensCss && r.declarations.has("--df-tile-edge")).map((r) => r.selector)).toEqual([
             ":root",
             ".mt-light [data-mt-dark-surface]",
+            "[data-tile-heat]",
         ]);
         for (const slot of TileSlots) {
             expect(writer.declarations.has(slot), `${slot} is not written with the others`).toBe(true);
@@ -184,6 +190,20 @@ describe("the icon tile's recipe is written once (#2611)", () => {
             const value = writer.declarations.get(slot);
             expect(value, slot).toContain("var(--mt-state-running)");
             expect(value, slot).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|oklch\(|hsla?\(/i);
+        }
+    });
+
+    it("takes its colour from --df-tile-heat, which falls back to the running colour and is set from the heat scale only (#2613)", () => {
+        for (const slot of TileSlots) {
+            expect(writer.declarations.get(slot), slot).toContain("var(--df-tile-heat, var(--mt-state-running))");
+        }
+        const heats = Scan.rules.filter((r) => r.declarations.has("--df-tile-heat"));
+        expect(heats.length).toBeGreaterThan(0);
+        for (const rule of heats) {
+            expect(rule.file, rule.selector).toBe(TokensCss);
+            expect(rule.selector, "a heat is a state of the block, never a tile's own rule").toMatch(/^\[data-tile-heat="[a-z]+"\]$/);
+            expect([...rule.declarations.keys()]).toEqual(["--df-tile-heat"]);
+            expect(rule.declarations.get("--df-tile-heat")).toMatch(/^var\(--mt-state-(?:running|waiting|blocked)\)$/);
         }
     });
 
@@ -259,12 +279,25 @@ describe("no component draws its own icon tile", () => {
     });
 });
 
+describe("a block's heat is the band's alone (#2613)", () => {
+    // file → why it may carry data-tile-heat.
+    const HeatOwners: Record<string, string> = {
+        "frontend/moltenterm-shell/project/running-band-view.tsx": "the Project's In progress band takes its hottest row's state",
+    };
+
+    it("names data-tile-heat only where a block stands for a state", () => {
+        expect(Scan.heatNamed).toEqual(Object.keys(HeatOwners));
+    });
+});
+
 describe("surfaces that host blocks leave room for the tiles", () => {
-    // file → what it must carry: the popover, the suite dialog's body and the settings page pad by the overhang.
+    // file → what it must carry: the popover, the suite dialog's body, the settings page and the Project view's content pad by
+    // the overhang.
     it.each([
         ["frontend/moltenterm-shell/browser/bookmark-popover.tsx", "molten-bm-popover df-tile-room"],
         ["frontend/moltenterm-shell/dialog-frame.tsx", "df-tile-room [--df-tile-room:9px]"],
         ["frontend/moltenterm-shell/settings/settings-page.tsx", "df-tile-room flex w-full"],
+        ["frontend/moltenterm-shell/project/project-view.tsx", "df-tile-room flex flex-col gap-3 py-3"],
     ])("%s carries %s", (file, classes) => {
         expect(read(file).includes(classes), `${file} lost ${classes}`).toBe(true);
     });
@@ -273,6 +306,7 @@ describe("surfaces that host blocks leave room for the tiles", () => {
         ["frontend/moltenterm-shell/browser/bookmark-popover.tsx", /molten-bm-popover[^"]*\bpx-\d/],
         ["frontend/moltenterm-shell/dialog-frame.tsx", /df-tile-room[^"]*\bpx-\d/],
         ["frontend/moltenterm-shell/settings/settings-page.tsx", /df-tile-room[^"]*\bpx-\d/],
+        ["frontend/moltenterm-shell/project/project-view.tsx", /df-tile-room[^"]*\bpx-\d/],
     ])("%s keeps a side padding of its own off the same element, which would win over the room", (file, ownPadding) => {
         expect(ownPadding.test(read(file)), `${file} pads its sides itself`).toBe(false);
     });

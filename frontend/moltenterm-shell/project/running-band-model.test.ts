@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { describe, expect, it } from "vitest";
-import { CiState } from "../mission/ci-model";
+import { CiJobRecord, CiState } from "../mission/ci-model";
 import { RunRecord } from "../mission/mission-model";
-import { workBandRow } from "../mission/run-row-model";
+import { ciJobPhases, workBandRow } from "../mission/run-row-model";
 import { bandWork, buildInBand } from "./running-band-model";
 
 const build = (extra: Partial<RunRecord> = {}) =>
@@ -91,15 +91,93 @@ describe("what the band lists besides the build and the release followed (#2188)
 });
 
 describe("workBandRow", () => {
-    it("is a working row with its name, its detail and its start", () => {
+    it("is a working row with its name, its detail, its start and a segment per job", () => {
         const [item] = bandWork(ci, [], null, { pipelined: true, trunk: "develop" });
-        expect(workBandRow(item)).toMatchObject({
+        expect(workBandRow(item, 1_000)).toMatchObject({
             kind: "work",
             tone: "working",
             name: "CI on feature/2",
             context: "1/2 jobs",
             startedat: 100,
-            phases: [],
+            phases: [
+                { id: "lint", label: "lint", status: "done", fill: 1, current: false, progress: "" },
+                { id: "test", label: "test", status: "running", current: true },
+            ],
         });
+    });
+
+    it("has no segments for a run that has no jobs", () => {
+        const [item] = bandWork(null, runs, null, { pipelined: true, trunk: "develop" });
+        expect(item.kind).toBe("step");
+        expect(workBandRow(item, 1_000).phases).toEqual([]);
+    });
+});
+
+describe("the jobs of a CI run, one segment each (#2613)", () => {
+    const Now = 1_000_000;
+    const job = (name: string, status: CiJobRecord["status"], extra: Partial<CiJobRecord> = {}): CiJobRecord => ({
+        name,
+        status,
+        ...extra,
+    });
+
+    it("says done, running and left in the order the run lists its jobs", () => {
+        const phases = ciJobPhases(
+            [
+                job("ledger", "success"),
+                job("lint", "success"),
+                job("vitest", "running", { startedat: Now - 103_000 }),
+                job("gotest", "queued"),
+            ],
+            Now
+        );
+        expect(phases.map((p) => [p.label, p.status, p.fill, p.current])).toEqual([
+            ["ledger", "done", 1, false],
+            ["lint", "done", 1, false],
+            ["vitest", "running", 0.4, true],
+            ["gotest", "todo", 0, false],
+        ]);
+    });
+
+    it("gives the running job the time it has run, and no other job one", () => {
+        const phases = ciJobPhases(
+            [
+                job("lint", "success", { startedat: Now - 9_000, finishedat: Now - 5_000 }),
+                job("vitest", "running", { startedat: Now - 103_000 }),
+            ],
+            Now
+        );
+        expect(phases.map((p) => p.progress)).toEqual(["", "1 min 43"]);
+    });
+
+    it("leaves the time out for a running job that has no start yet", () => {
+        expect(ciJobPhases([job("vitest", "running")], Now)[0].progress).toBe("");
+    });
+
+    it("names a failed job, an interrupted one, and leaves a cancelled one with those not run", () => {
+        const phases = ciJobPhases([job("a", "failure"), job("b", "interrupted"), job("c", "cancelled")], Now);
+        expect(phases.map((p) => [p.status, p.current, p.fill])).toEqual([
+            ["failed", true, 1],
+            ["failed", true, 1],
+            ["todo", false, 0],
+        ]);
+    });
+
+    it("shows the job's title when the project gives one, its name otherwise", () => {
+        const phases = ciJobPhases([job("t", "queued", { title: "Type check" }), job("l", "queued")], Now);
+        expect(phases.map((p) => p.label)).toEqual(["Type check", "l"]);
+    });
+
+    it("says each state in words, for assistive technologies", () => {
+        const phases = ciJobPhases(
+            [job("a", "success"), job("b", "running"), job("c", "queued"), job("d", "failure")],
+            Now
+        );
+        expect(phases.map((p) => p.says)).toEqual(["done", "running", "to come", "failed"]);
+    });
+
+    it("has none for a missing job list", () => {
+        expect(ciJobPhases(undefined, Now)).toEqual([]);
+        expect(ciJobPhases(null, Now)).toEqual([]);
     });
 });

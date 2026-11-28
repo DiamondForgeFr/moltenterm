@@ -5,12 +5,14 @@
 // Project tab (FR-SHELL-015, DS-SHELL-015). Top to bottom: the header band with the actions, the line map, the "In
 // progress" band while something runs (#2188), then one row of four cards that wraps on narrow panes, and under it the
 // foot. The core reads the project's data once and lays out the slots; the cards themselves come from the registry
-// (project-cards.ts), built-in ones first.
+// (project-cards.ts), built-in ones first. A card the core frames is a suite section block (#2613): its icon on the
+// brass tile, its title in the label chip; the content is the card's own.
 
 import type { BlockNodeModel } from "@/app/block/blocktypes";
 import { ErrorBoundary } from "@/app/element/errorboundary";
 import { cn, fireAndForget } from "@/util/util";
 import { atom } from "jotai";
+import { LayoutGrid } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { I18nModel, t, useLocale, useT } from "../i18n/i18n";
 import { hasKey } from "../i18n/i18n-core";
@@ -32,11 +34,18 @@ import { TrustPrompt, useStartRun } from "../mission/runs-view";
 import { openMoltentermView } from "../open-view";
 import { useNewViewHint, usePanelOrigin } from "../panel-cta";
 import { ProjectSwitchChips } from "../sidebar/project-chips";
+import { SectionBlock } from "../suite/suite";
 import { openProjectSheet } from "../workspace-edit";
 import { pathBaseName } from "../workspace-project";
 import { useMapFull } from "./map-full";
 import { BuiltinProjectCards, LineMapCardId, RunningBandCardId } from "./project-builtin-cards";
-import { layoutProjectCards, ProjectCard, shownProjectCards } from "./project-cards";
+import {
+    layoutProjectCards,
+    ProjectBlockClass,
+    ProjectCard,
+    ProjectCardRegion,
+    shownProjectCards,
+} from "./project-cards";
 import { ProjectCardProps, registerProjectCard, useProjectCards } from "./project-context";
 import { MoltentermProjectView } from "./project-model";
 
@@ -118,7 +127,7 @@ function CardBody({ card, props }: { card: ProjectCard<ProjectCardProps>; props:
     );
 }
 
-function CardSlot({ card, props }: { card: ProjectCard<ProjectCardProps>; props: ProjectCardProps }) {
+export function CardSlot({ card, props }: { card: ProjectCard<ProjectCardProps>; props: ProjectCardProps }) {
     useLocale();
     if (card.bare) {
         return (
@@ -128,15 +137,64 @@ function CardSlot({ card, props }: { card: ProjectCard<ProjectCardProps>; props:
         );
     }
     return (
-        <section
-            className="flex min-w-0 flex-col gap-3 overflow-visible rounded-6 border border-border bg-panel px-4 py-3.5"
+        <SectionBlock
+            title={cardTitle(card)}
+            icon={card.icon ?? LayoutGrid}
+            className={ProjectBlockClass}
             data-card={card.id}
         >
-            <h2 className="text-11 font-semibold tracking-[0.14em] text-muted uppercase">{cardTitle(card)}</h2>
             <div className="flex min-h-0 flex-1 flex-col">
                 <CardBody card={card} props={props} />
             </div>
-        </section>
+        </SectionBlock>
+    );
+}
+
+// What the view shows under its header band: the notices it is given, then the line map, the "In progress" band, the row
+// of cards and the foot. The blocks' tiles hang out of their corners, so the content pads its sides by their overhang
+// (the df-tile-room class, #2611) and the row's columns are as far apart (#2613).
+export function ProjectBody({
+    regions,
+    rowCards,
+    props,
+    children,
+}: {
+    regions: Record<ProjectCardRegion, ProjectCard<ProjectCardProps>[]>;
+    rowCards: ProjectCard<ProjectCardProps>[];
+    props: ProjectCardProps;
+    children?: React.ReactNode;
+}) {
+    return (
+        <div className="df-tile-room flex flex-col gap-3 py-3">
+            {children}
+            {regions.map.length > 0 ? (
+                <div className="flex flex-col gap-3" data-slot="map">
+                    {regions.map.map((card) => (
+                        <CardSlot key={card.id} card={card} props={props} />
+                    ))}
+                </div>
+            ) : null}
+            {regions.band.map((card) => (
+                <CardSlot key={card.id} card={card} props={props} />
+            ))}
+            {rowCards.length > 0 ? (
+                <div
+                    className={cn(
+                        "grid gap-y-3 gap-x-[calc(var(--df-tile-overhang)_+_var(--df-tile-room,12px))]",
+                        cardColumns(rowCards.length)
+                    )}
+                    data-slot="cards"
+                    data-testid="project-cards"
+                >
+                    {rowCards.map((card) => (
+                        <CardSlot key={card.id} card={card} props={props} />
+                    ))}
+                </div>
+            ) : null}
+            {regions.foot.map((card) => (
+                <CardSlot key={card.id} card={card} props={props} />
+            ))}
+        </div>
     );
 }
 
@@ -308,7 +366,7 @@ function ProjectContent({
                         ))}
                     </section>
                 ) : null}
-                <div className="flex flex-col gap-3 p-3">
+                <ProjectBody regions={regions} rowCards={rowCards} props={props}>
                     <PipelineBanner dir={dir} report={report} />
                     {problem ? (
                         <div className="flex items-center gap-2">
@@ -330,31 +388,7 @@ function ProjectContent({
                     {snapshot?.git?.fetcherror ? (
                         <Notice text={t("project.fetchFailed", { error: snapshot.git.fetcherror })} />
                     ) : null}
-                    {regions.map.length > 0 ? (
-                        <div className="flex flex-col gap-3" data-slot="map">
-                            {regions.map.map((card) => (
-                                <CardSlot key={card.id} card={card} props={props} />
-                            ))}
-                        </div>
-                    ) : null}
-                    {regions.band.map((card) => (
-                        <CardSlot key={card.id} card={card} props={props} />
-                    ))}
-                    {rowCards.length > 0 ? (
-                        <div
-                            className={cn("grid gap-3", cardColumns(rowCards.length))}
-                            data-slot="cards"
-                            data-testid="project-cards"
-                        >
-                            {rowCards.map((card) => (
-                                <CardSlot key={card.id} card={card} props={props} />
-                            ))}
-                        </div>
-                    ) : null}
-                    {regions.foot.map((card) => (
-                        <CardSlot key={card.id} card={card} props={props} />
-                    ))}
-                </div>
+                </ProjectBody>
             </div>
             {prompt}
             {untrusted != null ? (

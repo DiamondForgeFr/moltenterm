@@ -401,15 +401,34 @@
     --df-weight-semibold: var(--mt-weight-semibold);
 
     --df-duration-fast: var(--mt-duration-fast);
+}
 
-    /* The brass icon tile (#2611): the app's one icon tile, written once, here. A section block's tile (.df-icon-tile) and
-       the companion's (.mt-cb-tile) both paint from these four slots, in both themes (the heat scale's running colour
-       over the surfaces, no new colour); a surface never recolours a tile of its own. The chips stay grey, as below.
-       Brass reads as an icon, never as one more label. A new tile reads these slots too (build/section-block-tile.test.ts). */
-    --df-tile-edge: color-mix(in srgb, var(--mt-state-running) 45%, transparent);
-    --df-tile-from: color-mix(in srgb, var(--mt-state-running) 26%, var(--mt-surface-3));
-    --df-tile-to: color-mix(in srgb, var(--mt-state-running) 12%, var(--mt-surface-2));
-    --df-tile-fg: color-mix(in srgb, var(--mt-state-running) 80%, var(--mt-text-1));
+/* The brass icon tile (#2611): the app's one icon tile, written once, here. A section block's tile (.df-icon-tile) and
+   the companion's (.mt-cb-tile) both paint from these four slots, in both themes (the heat scale's running colour
+   over the surfaces, no new colour); a surface never recolours a tile of its own. The chips stay grey, as below.
+   Brass reads as an icon, never as one more label. A new tile reads these slots too (build/section-block-tile.test.ts).
+   A block that stands for a state, the Project's "In progress" band (#2613), carries data-tile-heat: the same recipe over
+   that state's colour of the heat scale (the slots are declared again on it, since a custom property resolves where it
+   is declared), still no colour of its own. */
+:root,
+.mt-light [data-mt-dark-surface],
+[data-tile-heat] {
+    --df-tile-edge: color-mix(in srgb, var(--df-tile-heat, var(--mt-state-running)) 45%, transparent);
+    --df-tile-from: color-mix(in srgb, var(--df-tile-heat, var(--mt-state-running)) 26%, var(--mt-surface-3));
+    --df-tile-to: color-mix(in srgb, var(--df-tile-heat, var(--mt-state-running)) 12%, var(--mt-surface-2));
+    --df-tile-fg: color-mix(in srgb, var(--df-tile-heat, var(--mt-state-running)) 80%, var(--mt-text-1));
+}
+
+[data-tile-heat="running"] {
+    --df-tile-heat: var(--mt-state-running);
+}
+
+[data-tile-heat="waiting"] {
+    --df-tile-heat: var(--mt-state-waiting);
+}
+
+[data-tile-heat="blocked"] {
+    --df-tile-heat: var(--mt-state-blocked);
 }
 
 /* The suite's light mapping (#1341): the root also carries the kit's .df-light, but these slots win over the kit's

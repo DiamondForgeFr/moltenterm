@@ -7,7 +7,7 @@
 
 import { AgentStateInfo, agentStateUrgency } from "../agent-state-model";
 import { t } from "../i18n/i18n";
-import { CiBranch, CiRunRecord, CiState, CiVerdictStatus } from "../mission/ci-model";
+import { CiBranch, CiJobRecord, CiRunRecord, CiState, CiVerdictStatus } from "../mission/ci-model";
 import { CheckState, mergeStateLabel, PullRequest, summarizeChecks } from "../mission/github";
 import { MissionGit, RunRecord } from "../mission/mission-model";
 import { ReleaseSession } from "../mission/release-model";
@@ -158,6 +158,8 @@ export type WorkItem = {
     label: string;
     detail: string;
     startedat: number;
+    // A CI run's jobs, one by one with their state (#2613): the detail only counts the ones done.
+    jobs?: CiJobRecord[];
 };
 
 // What runs for the project right now: the local CI run, the builds, the release on its way.
@@ -172,6 +174,7 @@ export function projectWork(ci: CiState, runs: readonly RunRecord[], release: Re
             label: t("project.now.ciOn", { branch: ciRun.branch || "HEAD" }),
             detail: t("project.work.jobs", { done, total: ciRun.jobs.length }),
             startedat: ciRun.startedat,
+            jobs: ciRun.jobs,
         });
     }
     for (const run of runs ?? []) {

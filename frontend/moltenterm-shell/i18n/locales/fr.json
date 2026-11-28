@@ -7734,6 +7734,8 @@
         "band": {
             "title": "En cours",
             "hint": "Rien ne bloque pendant ce temps, vous pouvez continuer à travailler.",
+            "scope": "ce qui tourne en ce moment",
+            "jobsOf": "Jobs de {name}",
             "actionsOf": "Actions de {name}",
             "logOf": "Dernières lignes du journal",
             "logFollows": "Les dernières lignes défilent toutes seules",

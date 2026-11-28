@@ -7,6 +7,7 @@
 
 import { t } from "../i18n/i18n";
 import { BuildManifest, BuildPhaseDef, buildRunView } from "./builds-model";
+import type { CiJobRecord, CiStatus } from "./ci-model";
 import { RunRecord } from "./mission-model";
 import { PhaseStatus, ReleaseGhJob, ReleaseRun } from "./release-run";
 
@@ -224,8 +225,40 @@ export function releaseBandRow(run: ReleaseRun, jobs: readonly ReleaseGhJob[], s
     };
 }
 
-// Any other run the overview lists: its name, its detail and its start, with no phases.
-export function workBandRow(item: { id: string; label: string; detail: string; startedat: number }): BandRow {
+// A job of the local CI in the status of a phase: queued and cancelled ones have not run, an interrupted one did not end.
+const JobPhaseStatus: Record<CiStatus, PhaseStatus> = {
+    queued: "todo",
+    cancelled: "todo",
+    running: "running",
+    success: "done",
+    failure: "failed",
+    interrupted: "failed",
+};
+
+// One segment per job of a CI run, in the order the run lists them (#2613): the job's name, its state, and for the one
+// that runs the time it has been going. A running job's share is not known (the CI keeps no estimate), so its segment
+// is part filled like a build's phase without one.
+export function ciJobPhases(jobs: readonly CiJobRecord[], now: number): RowPhase[] {
+    return (jobs ?? []).map((job): RowPhase => {
+        const status = JobPhaseStatus[job.status] ?? "todo";
+        const running = status === "running";
+        return {
+            id: job.name,
+            label: job.title || job.name,
+            status,
+            fill: running ? IndeterminateFill : status === "todo" ? 0 : 1,
+            current: running || status === "failed",
+            progress: running && job.startedat > 0 ? durationText(now - job.startedat) : "",
+            says: saysOf(status),
+        };
+    });
+}
+
+// Any other run the overview lists: its name, its detail and its start, with its jobs as phases when it has some (a CI).
+export function workBandRow(
+    item: { id: string; label: string; detail: string; startedat: number; jobs?: readonly CiJobRecord[] },
+    now: number = Date.now()
+): BandRow {
     return {
         id: item.id,
         kind: "work",
@@ -233,7 +266,7 @@ export function workBandRow(item: { id: string; label: string; detail: string; s
         name: item.label,
         context: item.detail,
         note: "",
-        phases: [],
+        phases: ciJobPhases(item.jobs, now),
         startedat: item.startedat,
         endedat: 0,
         estimateMs: 0,

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { CiState } from "../mission/ci-model";
+import { CiJobRecord, CiState } from "../mission/ci-model";
 import { PipelineDef, RunRecord } from "../mission/mission-model";
 import { ReleaseFacts, releaseRun } from "../mission/release-run";
 import { ReleaseFollow } from "../mission/release-run-panel";
@@ -159,41 +159,213 @@ describe("the In progress band (AC-1, #2188)", () => {
 
     it("holds one row per run under one border, and no frame inside a row", () => {
         const html = render(props({ runs: [build(), earlier], releaseFollow: follow() }));
-        expect(html).toContain('aria-label="In progress"');
+        expect(html).toContain("In progress");
         expect(tagOf(html, "project-band-count")).toBeTruthy();
         expect(html.match(/data-testid="project-band-count"[^>]*>(\d+)</)?.[1]).toBe("2");
         const band = tagOf(html, "project-band");
-        expect(band).toContain("border");
-        expect(band).toContain("rounded-6");
+        expect(band).toContain("df-block");
         for (const row of ["build-run", "release-run"]) {
             const tag = tagOf(html, row);
             expect(tag).not.toMatch(/\bborder\b|bg-gradient|rounded-6/);
             expect(tag).toContain('data-kind="');
         }
         expect(html).not.toContain("bg-gradient");
-        expect(html.match(/rounded-6 border/g)).toHaveLength(1);
+        expect(html.match(/rounded-6 border/g)).toBeNull();
+        expect(html.match(/class="df-block /g)).toHaveLength(1);
     });
 
-    it("lists the CI of a branch and a running step as rows too", () => {
-        const ci: CiState = {
-            runs: [
-                {
-                    id: "c1",
-                    dir: "/p",
-                    sha: "s",
-                    tree: "t",
-                    branch: "feature/2",
-                    startedat: Started,
-                    status: "running",
-                    jobs: [{ name: "lint", status: "success" }],
-                },
-            ],
-            running: "c1",
-            branches: [],
+    it("is a section block: the hammer tile, the label chip, the rows flush, the count and the hint in the pill (#2613)", () => {
+        const html = render(props({ runs: [build(), earlier], releaseFollow: follow() }));
+        expect(html).toMatch(/<section aria-labelledby="[^"]+"[^>]*data-testid="project-band"/);
+        expect(html).toContain('class="df-icon-tile"');
+        expect(html).toContain("lucide-hammer");
+        expect(html.match(/<span class="df-chip"><h3[^>]*>In progress<\/h3>/)).not.toBeNull();
+        expect(html).toContain('class="df-block-rows"');
+        const pill = html.slice(html.indexOf('data-testid="project-band-pill"'));
+        expect(pill.slice(0, pill.indexOf("</span></span>"))).toMatch(/>2<\/span><span[^>]*>· what is running now$/);
+        expect(tagOf(html, "project-band-pill")).toContain("absolute");
+    });
+
+    it("leaves room above itself for the tile and the chip that hang over its border", () => {
+        const html = render(props({ runs: [build()] }));
+        expect(tagOf(html, "project-band")).toMatch(/class="df-block mt-4 min-w-0 /);
+    });
+});
+
+// The band takes the heat of its hottest row (DS-MC-012, #2613): its tile (tokens.css paints it from data-tile-heat), its
+// line and its label. The class strings are what a stylesheet cannot be asked in a markup test, so the test reads that the
+// band names the state of the heat scale and hands it to both.
+describe("the band's heat follows its hottest row (#2613)", () => {
+    const waitingRelease = releaseRun({ ...facts, tagexists: false, runs: [], jobs: [] }, [
+        { id: "cut", title: "Cut", run: "molten release cut", phase: "cut" } as any,
+    ]);
+    const heatOf = (p: ProjectCardProps) => {
+        const band = tagOf(render(p), "project-band");
+        return {
+            tone: band.match(/data-band-tone="(\w+)"/)?.[1],
+            heat: band.match(/data-tile-heat="(\w+)"/)?.[1],
+            band,
         };
-        const html = render(props({ ci }));
+    };
+
+    it("is the running colour while something runs", () => {
+        const { tone, heat, band } = heatOf(props({ runs: [build()] }));
+        expect([tone, heat]).toEqual(["working", "running"]);
+        expect(band).toContain("--df-line:color-mix(in_srgb,var(--df-tile-heat)");
+        expect(band).toContain("[&amp;_.df-chip]:text-[color:color-mix(in_srgb,var(--df-tile-heat)");
+    });
+
+    it("is the waiting colour when a run waits for the developer", () => {
+        const { tone, heat } = heatOf(props({ releaseFollow: follow({ run: waitingRelease, jobs: [] }) }));
+        expect([tone, heat]).toEqual(["waiting", "waiting"]);
+    });
+
+    it("is the failure colour when a build failed", () => {
+        const { tone, heat } = heatOf(props({ runs: [build({ state: "failure", finishedat: Started + 5000 })] }));
+        expect([tone, heat]).toEqual(["failed", "blocked"]);
+    });
+
+    it("puts a failure before what waits, and what waits before what runs", () => {
+        const failedBuild = build({ state: "failure", finishedat: Started + 5000 });
+        const both = heatOf(props({ runs: [failedBuild], releaseFollow: follow({ run: waitingRelease, jobs: [] }) }));
+        expect([both.tone, both.heat]).toEqual(["failed", "blocked"]);
+        const waitAndRun = heatOf(props({ runs: [build()], releaseFollow: follow({ run: waitingRelease, jobs: [] }) }));
+        expect([waitAndRun.tone, waitAndRun.heat]).toEqual(["waiting", "waiting"]);
+    });
+
+    it("keeps the running colour for a CI run that has a failed job and goes on", () => {
+        const ci = ciWith([job("lint", "failure"), job("vitest", "running", { startedat: Started })]);
+        expect(heatOf(props({ ci })).heat).toBe("running");
+    });
+});
+
+function job(name: string, status: CiJobRecord["status"], extra: Partial<CiJobRecord> = {}): CiJobRecord {
+    return { name, status, ...extra };
+}
+
+function ciWith(jobs: CiJobRecord[], branch = "feature/2"): CiState {
+    return {
+        runs: [
+            {
+                id: "c1",
+                dir: "/p",
+                sha: "s",
+                tree: "t",
+                branch,
+                startedat: Started,
+                status: "running",
+                jobs,
+            },
+        ],
+        running: "c1",
+        branches: [],
+    };
+}
+
+describe("a CI run's row, one segment per job (#2613)", () => {
+    // The jobs of a fake run, as the local CI lists them: the ones done, the one that runs, the ones left. The running
+    // job started 103 s before the fixture is made, so a slow machine only moves its seconds: the tests read its minutes.
+    const mixedCi = () =>
+        ciWith([
+            job("ledger", "success"),
+            job("lockfile", "success"),
+            job("typecheck", "success"),
+            job("vitest", "running", { startedat: Date.now() - 103_000 }),
+            job("gotest", "queued"),
+            job("build", "queued"),
+        ]);
+    const segments = (html: string) =>
+        [...html.matchAll(/<li class="min-w-0" data-status="(\w+)" data-current="(\w+)"><span title="([^"]*)">/g)].map(
+            (m) => [m[1], m[2], m[3]]
+        );
+
+    it("lists the CI of a branch and a running step as rows too", () => {
+        const html = render(props({ ci: ciWith([job("lint", "success")]) }));
         expect(html).toContain("CI on feature/2");
         expect(html).toContain('data-testid="project-work"');
+    });
+
+    it("shows every job with its name and its state: done, the one running, those left", () => {
+        const html = render(props({ ci: mixedCi() }));
+        expect(tagOf(html, "run-row-phases")).toContain('aria-label="Jobs of CI on feature/2"');
+        expect(segments(html)).toEqual([
+            ["done", "false", "ledger: done"],
+            ["done", "false", "lockfile: done"],
+            ["done", "false", "typecheck: done"],
+            ["running", "true", "vitest: running"],
+            ["todo", "false", "gotest: to come"],
+            ["todo", "false", "build: to come"],
+        ]);
+    });
+
+    it("keeps the count of jobs done in the row's context and gives the run's time on the right", () => {
+        const html = render(props({ ci: mixedCi() }));
+        expect(html).toContain("3/6 jobs");
+        expect(tagOf(html, "run-row-time")).toBeTruthy();
+    });
+
+    it("names the running job with the time it has run, and no other", () => {
+        const html = render(props({ ci: mixedCi() }));
+        expect(html).toMatch(/vitest · \d+ min \d\d</);
+        expect(html.match(/ · \d+ (?:s|min)/g)).toHaveLength(1);
+    });
+
+    it("fills the segments by state: the done ones in the success colour, the running one in the heat colour, the left ones empty", () => {
+        const html = render(props({ ci: mixedCi() }));
+        const fills = [
+            ...html.matchAll(
+                /data-status="(done|running|todo)" aria-hidden="true"><span class="([^"]*)" style="width:(\d+)%"/g
+            ),
+        ].map((m) => [m[1], m[2].match(/bg-\S+/)?.[0], m[3]]);
+        expect(fills).toEqual([
+            ["done", "bg-[var(--mt-state-ready)]", "100"],
+            ["done", "bg-[var(--mt-state-ready)]", "100"],
+            ["done", "bg-[var(--mt-state-ready)]", "100"],
+            ["running", "bg-[var(--mt-state-running)]", "40"],
+            ["todo", "bg-transparent", "0"],
+            ["todo", "bg-transparent", "0"],
+        ]);
+    });
+
+    it("shows a failed job in the failure colour, its name too, while the run goes on", () => {
+        const html = render(
+            props({
+                ci: ciWith([
+                    job("lint", "success"),
+                    job("vitest", "failure"),
+                    job("gotest", "running", { startedat: Date.now() - 5_000 }),
+                ]),
+            })
+        );
+        expect(segments(html).map((s) => s.slice(0, 2))).toEqual([
+            ["done", "false"],
+            ["failed", "true"],
+            ["running", "true"],
+        ]);
+        expect(html).toMatch(
+            /data-status="failed" aria-hidden="true"><span class="[^"]*bg-\[var\(--mt-state-blocked\)\]"/
+        );
+        expect(html).toMatch(/font-semibold text-danger">vitest</);
+        expect(html).toMatch(/font-semibold text-\[var\(--mt-state-running\)\]">gotest · \d+ (?:s|min)/);
+        expect(tagOf(html, "project-work")).toContain('data-tone="working"');
+    });
+
+    it("wraps the jobs onto several lines instead of narrowing their names", () => {
+        const html = render(props({ ci: mixedCi() }));
+        expect(tagOf(html, "run-row-phases")).toContain("repeat(auto-fit, minmax(6rem, 1fr))");
+    });
+
+    it("leaves the phases of a build as they are: one column each, however many", () => {
+        const html = render(props({ runs: [build(), earlier] }));
+        expect(tagOf(html, "run-row-phases")).toContain("repeat(5, minmax(0, 1fr))");
+    });
+
+    it("draws no bar for a run that has no job, a running step for instance", () => {
+        const html = render(
+            props({ runs: [{ ...build({ id: "s1", kind: "step", stepid: "deploy", title: "Deploy" }) }] })
+        );
+        expect(html).toContain('data-testid="project-work"');
+        expect(html).not.toContain('data-testid="run-row-phases"');
     });
 });
 
