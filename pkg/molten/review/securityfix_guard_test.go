@@ -686,6 +686,60 @@ func TestSecurityFollowMarksAPullRequestReadyOnlyOnce(t *testing.T) {
 	}
 }
 
+// A fix that was marked ready keeps being read: the pull request the developer takes back to draft is a draft in the record
+// too (the panel would offer the merge of a draft otherwise), whatever its checks say, and it is never marked ready again.
+func TestSecurityFollowSeesAReadyPullRequestTakenBackToDraft(t *testing.T) {
+	t.Parallel()
+	for name, checks := range map[string]string{"its checks pass": checkPass, "its checks run again": checkPending, "its checks fail": checkFail} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := startFollowed(t)
+			f.agent(molten.AgentStateIdle, true)
+			f.st.sawWorking = true
+			f.outcome("bump: left-pad 1.0.1")
+			f.prOpen(true)
+			f.set(func() { f.checks = checkPass })
+			f.step()
+			if fix := f.fix(f.block); fix.State != secfix.FixReady || f.readied != 1 {
+				t.Fatalf("marked ready: %+v, readied %d", fix, f.readied)
+			}
+			readyNotes := 0
+			for _, note := range f.noticesSnapshot() {
+				if strings.Contains(note.Key, ":ready:") {
+					readyNotes++
+				}
+			}
+
+			f.prOpen(true)
+			f.set(func() { f.checks = checks })
+			f.advance(securityRecheckReady + time.Second)
+			f.step()
+			last := f.lastNotice()
+			fix := f.fix(f.block)
+			if fix.State != secfix.FixNeedsYou || fix.Reason != secfix.ReasonNotReady || !strings.Contains(last.Message, "is a draft again") || f.readied != 1 || len(f.calls("pr ready")) != 1 {
+				t.Fatalf("a ready fix whose pull request is a draft waits for the developer: %+v, readied %d, %+v", fix, f.readied, last)
+			}
+			now := 0
+			for _, note := range f.noticesSnapshot() {
+				if strings.Contains(note.Key, ":ready:") {
+					now++
+				}
+			}
+			if now != readyNotes {
+				t.Fatalf("a draft is not told as ready: %d notices", now)
+			}
+
+			f.prOpen(false)
+			f.set(func() { f.checks = checkPass })
+			f.advance(securityRecheck + time.Second)
+			f.step()
+			if fix = f.fix(f.block); fix.State != secfix.FixReady || f.readied != 1 {
+				t.Fatalf("ready again by the developer's own hand: %+v, readied %d", fix, f.readied)
+			}
+		})
+	}
+}
+
 // MoltenTerm stopped between claiming the ready mark and making the call (or after it, before the fix was recorded): the claim
 // is made once more when it was never confirmed, a pull request that is ready is recorded as ready and said so, and one that
 // is still a draft after that is the developer's to mark ready, never reported as ready.

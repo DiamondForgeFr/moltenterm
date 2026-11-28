@@ -490,6 +490,12 @@ func (r *Restarter) securityFollowPr(ctx context.Context, st *securityFollowStat
 		r.securityExternalState(ctx, fix, pr)
 		return true
 	}
+	if fix.State == secfix.FixReady && pr.IsDraft {
+		// Reported ready, and a draft now: the developer took it back to draft. The record must not keep offering the merge of
+		// a draft, so each look re-reads the flag of a ready fix, whatever its checks say, and it is not marked ready again.
+		r.securityDraftAgain(ctx, st, fix)
+		return true
+	}
 	f := securityFollowOf(fix)
 	checks, err := r.readChecks(ctx, f)
 	if err != nil {
@@ -549,7 +555,7 @@ func (r *Restarter) securityGreen(ctx context.Context, st *securityFollowState, 
 		default:
 			// The pull request was seen ready, or the call was made twice, and it is a draft: the developer took it back to
 			// draft, and it is not marked ready again behind their back. It waits for them.
-			r.securityNeeds(ctx, st, fix, secfix.ReasonNotReady, "Its pull request #"+strconv.Itoa(fix.Pr)+" is a draft again: mark it ready yourself when you want it merged.")
+			r.securityDraftAgain(ctx, st, fix)
 			return true
 		}
 	}
@@ -566,6 +572,12 @@ func (r *Restarter) securityGreen(ctx context.Context, st *securityFollowState, 
 		r.notify(ctx, securityReady(updated, unblocks))
 	}
 	return true
+}
+
+// securityDraftAgain: the pull request is a draft after MoltenTerm marked it ready (or after the call was made twice): the
+// developer took it back to draft. It waits for them, and is never marked ready again behind their back.
+func (r *Restarter) securityDraftAgain(ctx context.Context, st *securityFollowState, fix secfix.Fix) {
+	r.securityNeeds(ctx, st, fix, secfix.ReasonNotReady, "Its pull request #"+strconv.Itoa(fix.Pr)+" is a draft again: mark it ready yourself when you want it merged.")
 }
 
 // securityReadyCall claims the call that takes the pull request out of draft, and makes it. proceed: it worked, and the fix
