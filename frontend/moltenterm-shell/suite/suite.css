@@ -239,10 +239,7 @@
        above the padding edge), its content centred in it. It starts one --df-label-gap after the tile, or where the
        tile would end on a block without one (--df-pocket-left overrides it). */
     .df-pocket {
-        --df-pocket-at: var(
-            --df-pocket-left,
-            calc(var(--df-tile-offset) + var(--df-tile-size) + var(--df-label-gap))
-        );
+        --df-pocket-at: var(--df-pocket-left, calc(var(--df-tile-offset) + var(--df-tile-size) + var(--df-label-gap)));
         position: absolute;
         top: calc(var(--df-pocket-height) / -2 - 0.5px);
         left: var(--df-pocket-at);

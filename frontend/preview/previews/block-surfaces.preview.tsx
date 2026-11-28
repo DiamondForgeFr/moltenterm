@@ -14,16 +14,19 @@ import { mockObjectForPreview } from "@/app/store/wos";
 import { PreviewClientId, PreviewTabId, PreviewWindowId, PreviewWorkspaceId } from "@/preview/mock/mockwaveenv";
 import { useEffect, useMemo, useState } from "react";
 import { MoltenTrustDialog, MoltenTrustModel } from "../../molten/molten-trust";
-import { AgentHookOfferDialog } from "../../moltenterm-shell/agent-hooks-ui";
 import type { AgentHookOffer } from "../../moltenterm-shell/agent-hooks-model";
+import { AgentHookOfferDialog } from "../../moltenterm-shell/agent-hooks-ui";
 import { BookmarkPopover } from "../../moltenterm-shell/browser/bookmark-popover";
 import type { PopoverRequest } from "../../moltenterm-shell/browser/bookmark-popover-model";
+import "../../moltenterm-shell/browser/bookmarks.css";
 import { I18nModel } from "../../moltenterm-shell/i18n/i18n";
 import { emptyDefaults, WorkflowMorphDesign } from "../../moltenterm-shell/learning/learning-model";
 import type { PipelineReleaseStep } from "../../moltenterm-shell/mission/mission-model";
 import type { SetupDraft, SetupOptions } from "../../moltenterm-shell/mission/release-setup-model";
 import { PlainFlowScreen } from "../../moltenterm-shell/mission/release-setup-plain";
 import type { SetupSurvey } from "../../moltenterm-shell/mission/release-setup-stepper";
+import "../../moltenterm-shell/molten-button.css";
+import "../../moltenterm-shell/moltenterm-shell.css";
 import type { DesignActions } from "../../moltenterm-shell/morph-design/morph-design-actions";
 import { MorphDesign, MorphSteps } from "../../moltenterm-shell/morph-design/morph-design-model";
 import { StepBlock } from "../../moltenterm-shell/morph-design/morph-design-steps";
@@ -34,9 +37,6 @@ import {
     useSettingsPageData,
 } from "../../moltenterm-shell/settings/settings-screen";
 import { WorkspaceEditSheet } from "../../moltenterm-shell/workspace-edit-sheet";
-import "../../moltenterm-shell/browser/bookmarks.css";
-import "../../moltenterm-shell/molten-button.css";
-import "../../moltenterm-shell/moltenterm-shell.css";
 
 const query = new URLSearchParams(globalThis.location?.search);
 if (query.get("lang")) {
@@ -174,14 +174,34 @@ function MorphSurface() {
 
 const ReleaseSteps = {
     rc: [
-        { id: "prepare", title: "Bump the version on rc-X.Y.Z, made from develop", phase: "prepare", run: "molten release prepare {tag} --pr" },
+        {
+            id: "prepare",
+            title: "Bump the version on rc-X.Y.Z, made from develop",
+            phase: "prepare",
+            run: "molten release prepare {tag} --pr",
+        },
         { id: "tag", title: "Tag the candidate", phase: "cut", run: "molten release tag {tag} --rc-branch" },
     ],
     public: [
-        { id: "prepare", title: "Bump the version on rc-X.Y.Z, made from develop", phase: "prepare", run: "molten release prepare {tag} --pr" },
-        { id: "open-pr", title: "Open the release pull request to master", phase: "cut", run: "molten release open-pr {tag}" },
+        {
+            id: "prepare",
+            title: "Bump the version on rc-X.Y.Z, made from develop",
+            phase: "prepare",
+            run: "molten release prepare {tag} --pr",
+        },
+        {
+            id: "open-pr",
+            title: "Open the release pull request to master",
+            phase: "cut",
+            run: "molten release open-pr {tag}",
+        },
         { id: "tag", title: "Tag the merge commit", phase: "cut", run: "molten release tag {tag}" },
-        { id: "sync-back", title: "Merge master back into develop", phase: "back", run: "molten release sync-back {tag} --merge" },
+        {
+            id: "sync-back",
+            title: "Merge master back into develop",
+            phase: "back",
+            run: "molten release sync-back {tag} --merge",
+        },
     ],
 } as { rc: PipelineReleaseStep[]; public: PipelineReleaseStep[] };
 
@@ -346,7 +366,12 @@ export function BlockSurfacesPreview() {
         default:
             return (
                 <div className="h-[880px] w-full">
-                    <SettingsScreen blockId="preview-blocks" files={[]} onOpenFile={() => {}} initialSection={Section} />
+                    <SettingsScreen
+                        blockId="preview-blocks"
+                        files={[]}
+                        onOpenFile={() => {}}
+                        initialSection={Section}
+                    />
                 </div>
             );
     }

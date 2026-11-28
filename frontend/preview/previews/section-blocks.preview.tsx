@@ -7,10 +7,10 @@
 
 import { AppWindow, Bookmark, KeyRound, ListChecks, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { BlockRows, CheckRow, SectionBlock } from "../../moltenterm-shell/suite/suite";
 import "../../moltenterm-shell/browser/bookmarks.css";
 import "../../moltenterm-shell/molten-button.css";
 import "../../moltenterm-shell/moltenterm-shell.css";
+import { BlockRows, CheckRow, SectionBlock } from "../../moltenterm-shell/suite/suite";
 
 const query = new URLSearchParams(globalThis.location?.search);
 if (query.get("theme") === "light") {
