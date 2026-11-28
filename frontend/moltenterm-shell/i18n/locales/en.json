@@ -9674,7 +9674,10 @@
             "needsYou": {
                 "title": "{name} needs you on the security fix #{ticket}",
                 "titleNoTicket": "The security fix needs you",
-                "go": "Go to the terminal"
+                "go": "Go to the terminal",
+                "draftAgain": "Its pull request #{pr} is a draft again: MoltenTerm took it out of draft once and does not do it twice. Mark it ready for review yourself when you want it merged.",
+                "goToPr": "Go to #{pr}",
+                "goToPrTitle": "Show the pull request's card: it is a draft, and marking it ready for review is yours"
             },
             "bar": {
                 "working": "working",

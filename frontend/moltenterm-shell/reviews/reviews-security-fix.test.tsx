@@ -327,6 +327,34 @@ describe("the security fix block, in English", () => {
             expect(body).toContain("not applicable here");
         });
 
+        it("raises each module to the fixed version of its installed line, or tells every one when it cannot tell", () => {
+            const lines: SecurityBlock = {
+                ...Block,
+                advisories: [
+                    {
+                        id: "GO-2026-9101",
+                        ecosystem: "Go",
+                        package: "go.exemple.io/telemetrie",
+                        version: "1.4.0",
+                        fixed: "1.7.0",
+                        fixes: ["1.7.0", "2.1.3"],
+                    },
+                    {
+                        id: "GO-2026-9102",
+                        ecosystem: "Go",
+                        package: "github.com/exemple/websocket",
+                        version: "main",
+                        fixed: "1.5.4",
+                        fixes: ["1.5.4", "2.0.1"],
+                    },
+                ],
+            };
+            const body = text(html(answer([ready], { ready: a.ready, securityblocks: [lines] })));
+            expect(body).toContain("go.exemple.io/telemetrie 1.4.0 → 1.7.0");
+            expect(body).not.toContain("1.7.0 / 2.1.3");
+            expect(body).toContain("github.com/exemple/websocket main → 1.5.4 / 2.0.1");
+        });
+
         it("has no Merge button when the list does not hold the pull request", () => {
             expect(html(answer([ready]))).not.toContain("reviews-security-fix-merge");
         });
@@ -400,6 +428,50 @@ describe("the security fix block, in English", () => {
             expect(text(markup)).toContain("no fixed version exists");
             expect(markup).toMatch(/data-testid="reviews-security-fix-go"[^>]*data-molten="true"/);
             expect(molten(markup)).toBe(1);
+        });
+
+        describe("its pull request is a draft again", () => {
+            const draftAgain = fix("needsyou", {
+                pr: 4110,
+                reason: "notready",
+                readiedat: Now - 5000,
+                readyconfirmed: true,
+                outcome: "Its pull request #4110 is a draft again: mark it ready yourself when you want it merged.",
+                ticket: 4109,
+                blockid: "block-1",
+            });
+            const a = answer([draftAgain], { drafts: [pr(4110, { draft: true })] });
+
+            it("is never called ready: no Merge button, no ready step", () => {
+                const markup = html(a);
+                expect(markup).toContain('data-step="needsyou"');
+                expect(markup).not.toContain('data-step="ready"');
+                expect(markup).not.toContain("reviews-security-fix-merge");
+                expect(text(markup)).not.toContain("Merge #4110");
+            });
+
+            it("says it is a draft again and that marking it ready is the developer's, with the way to its card as the orange button", () => {
+                const markup = html(a);
+                expect(text(markup)).toContain("Its pull request #4110 is a draft again");
+                expect(text(markup)).toContain("Mark it ready for review yourself when you want it merged");
+                expect(markup).toMatch(/data-testid="reviews-security-fix-draft"[^>]*data-molten="true"/);
+                expect(text(markup)).toContain("Go to #4110");
+                expect(buttons(markup)).toEqual(expect.arrayContaining(["draft", "go", "stop"]));
+                expect(molten(markup)).toBe(1);
+            });
+
+            it("does not say it of the other needs of the same reason: the terminal stays the orange button", () => {
+                const failed = fix("needsyou", {
+                    pr: 4110,
+                    reason: "notready",
+                    outcome: "The pull request could not be marked ready: gh said no",
+                    blockid: "block-1",
+                });
+                const markup = html(answer([failed], { drafts: [pr(4110, { draft: true })] }));
+                expect(text(markup)).toContain("The pull request could not be marked ready: gh said no");
+                expect(markup).not.toContain("reviews-security-fix-draft");
+                expect(markup).toMatch(/data-testid="reviews-security-fix-go"[^>]*data-molten="true"/);
+            });
         });
 
         it("was stopped: says it is not started again on its own, and can be launched again, calmly", () => {
@@ -501,5 +573,26 @@ describe("the security fix block, in French", () => {
             answer([fix("merged", { pr: 4110, mergedat: Now, unblocks: [4102, 4105, 4107] })], { securityblocks: [] })
         );
         expect(text(merged)).toContain("#4110 fusionnée · 3 pull requests débloquées");
+    });
+
+    it("words a pull request that is a draft again, with the no-break space before the colon", () => {
+        const draftAgain = html(
+            answer(
+                [
+                    fix("needsyou", {
+                        pr: 4110,
+                        reason: "notready",
+                        readiedat: Now - 5000,
+                        readyconfirmed: true,
+                        ticket: 4109,
+                        blockid: "block-1",
+                    }),
+                ],
+                { drafts: [pr(4110, { draft: true })] }
+            )
+        );
+        expect(draftAgain).toContain("Sa pull request #4110 est de nouveau un brouillon :");
+        expect(text(draftAgain)).toContain("Marquez-la comme prête vous-même");
+        expect(text(draftAgain)).toContain("Aller à #4110");
     });
 });

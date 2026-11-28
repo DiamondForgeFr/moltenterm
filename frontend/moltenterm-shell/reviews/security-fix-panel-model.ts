@@ -42,7 +42,60 @@ export type SecurityFixBlockView = {
     pr: ReviewPr;
     // The developer is needed: it takes the panel's filled button.
     needsYou: boolean;
+    // The fix's pull request is a draft again: the developer takes it out of draft, MoltenTerm does not do it twice.
+    draftAgain: boolean;
 };
+
+// A version read as its numbers: "1.7.0", "v1.7.0", "2.1.3-beta.1". null when it starts with no number.
+function versionParts(version: string): [number, number, number] {
+    const m = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?/.exec((version ?? "").trim());
+    return m == null ? null : [Number(m[1]), Number(m[2] ?? 0), Number(m[3] ?? 0)];
+}
+
+// The line of a version, the way a fix is made for it: the major, and below 1.0 the minor too (0.4 and 0.5 are two lines).
+function versionLine(parts: [number, number, number]): string {
+    return parts[0] > 0 ? String(parts[0]) : `0.${parts[1]}`;
+}
+
+function atLeast(a: [number, number, number], b: [number, number, number]): boolean {
+    for (let i = 0; i < 3; i++) {
+        if (a[i] !== b[i]) {
+            return a[i] > b[i];
+        }
+    }
+    return true;
+}
+
+// The fixed versions the panel shows for an advisory (FR-REV-036 AC12): the database lists one for each affected line of the
+// package (a 1.x and a 2.x fix, say), and the fix bumps to the one of the installed line, never below the installed version.
+// That one when it can be told; every one of them when the installed version is not known, reads as no number, or no listed
+// fix is on its line.
+export function advisoryFixedVersions(advisory: SecurityAdvisory): string[] {
+    const listed = (advisory?.fixes ?? []).length > 1 ? advisory.fixes : advisory?.fixed ? [advisory.fixed] : [];
+    if (listed.length < 2) {
+        return [...listed];
+    }
+    const installed = versionParts(advisory.version);
+    if (installed == null) {
+        return [...listed];
+    }
+    const line = versionLine(installed);
+    const own = listed.filter((fixed) => {
+        const parts = versionParts(fixed);
+        return parts != null && versionLine(parts) === line && atLeast(parts, installed);
+    });
+    return own.length > 0 ? own : [...listed];
+}
+
+// The version column of an advisory: what is installed and what it goes to, "1.4.0 → 1.7.0", or "1.4.0 → 1.7.0 / 2.1.3" when
+// no fix is told to be the one. "—" when the advisory says nothing of versions.
+export function advisoryVersionText(advisory: SecurityAdvisory): string {
+    const fixed = advisoryFixedVersions(advisory);
+    if (advisory?.version && fixed.length > 0) {
+        return `${advisory.version} → ${fixed.join(" / ")}`;
+    }
+    return fixed.join(" / ") || advisory?.version || "—";
+}
 
 // What the developer can still hide: the ask ("Later") and what the merge unblocked ("Hide").
 export type SecurityFixHidden = { later: (key: string) => boolean; dismissed: (key: string) => boolean };
@@ -54,6 +107,19 @@ const NeedsYou = new Set<SecurityBlockStep>(["ask", "needsyou", "ready", "failed
 // The key a hidden merged fix is remembered by: a later fix of the same advisories is another one.
 export function mergedFixKey(fix: SecurityFix): string {
     return `${fix.fingerprint}:${fix.mergedat ?? fix.updatedat}`;
+}
+
+// The fix's pull request is a draft again (FR-REV-036 AC12): wavesrv records it as needing the developer, with the reason
+// "notready", once MoltenTerm took the pull request out of draft (the call was seen to work, or was made twice) and it is a
+// draft anyway. The other "notready" needs (the call failed, the local CI has not run) are not that: no call was seen to
+// work. The panel never says "ready" for it: "ready" is wavesrv's word that the pull request is not a draft, and the list's
+// own draft flag is not asked, since the list may lag a poll behind the call that just took the pull request out of draft.
+function isDraftAgain(fix: SecurityFix): boolean {
+    return (
+        fix?.state === "needsyou" &&
+        fix.reason === "notready" &&
+        (fix.readyconfirmed === true || fix.readyretried === true)
+    );
 }
 
 function stepOf(fix: SecurityFix): SecurityBlockStep {
@@ -111,6 +177,7 @@ function viewOf(
         prs,
         pr: prOfFix(answer, fix),
         needsYou: NeedsYou.has(step),
+        draftAgain: isDraftAgain(fix),
     };
 }
 

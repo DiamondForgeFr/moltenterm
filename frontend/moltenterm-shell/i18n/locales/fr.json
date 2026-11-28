@@ -9674,7 +9674,10 @@
             "needsYou": {
                 "title": "{name} a besoin de vous sur le correctif de sécurité #{ticket}",
                 "titleNoTicket": "Le correctif de sécurité a besoin de vous",
-                "go": "Aller au terminal"
+                "go": "Aller au terminal",
+                "draftAgain": "Sa pull request #{pr} est de nouveau un brouillon : MoltenTerm l'a sortie du brouillon une fois et ne le refait pas. Marquez-la comme prête vous-même quand vous voulez la fusionner.",
+                "goToPr": "Aller à #{pr}",
+                "goToPrTitle": "Afficher la carte de la pull request : c'est un brouillon, et la marquer comme prête est à vous"
             },
             "bar": {
                 "working": "travaille",

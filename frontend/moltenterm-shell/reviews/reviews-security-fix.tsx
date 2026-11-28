@@ -38,6 +38,7 @@ import { durationText } from "./reviews-upcoming-model";
 import { launchSecurityFix, stopSecurityFixOf } from "./security-fix-block-actions";
 import { isSecurityFixStoppable, type SecurityFix } from "./security-fix-model";
 import {
+    advisoryVersionText,
     securityUnblockRows,
     type SecurityBlockStep,
     type SecurityFixBlockView,
@@ -112,13 +113,6 @@ function moduleText(advisory: SecurityAdvisory, mixed: boolean): string {
     return `${ecosystem} · ${name}`;
 }
 
-function versionText(advisory: SecurityAdvisory): string {
-    if (advisory.version && advisory.fixed) {
-        return `${advisory.version} → ${advisory.fixed}`;
-    }
-    return advisory.fixed || advisory.version || "—";
-}
-
 // The advisories: what each is, which module, and from which version to which (the fixed one is what the fix raises).
 function AdvisoryTable({
     advisories,
@@ -167,7 +161,7 @@ function AdvisoryTable({
                             {moduleText(advisory, mixed)}
                         </td>
                         <td className="border-b border-[var(--mt-line-1)] py-[3px] pr-2 align-top font-mono whitespace-nowrap">
-                            {review ? t("reviews.securityFix.table.notApplicable") : versionText(advisory)}
+                            {review ? t("reviews.securityFix.table.notApplicable") : advisoryVersionText(advisory)}
                         </td>
                     </tr>
                 ))}
@@ -491,7 +485,7 @@ export function SecurityFixBlock({
             title = fix.ticket
                 ? t("reviews.securityFix.needsYou.title", { name, ticket: fix.ticket })
                 : t("reviews.securityFix.needsYou.titleNoTicket");
-            sub = reasonText(t, fix);
+            sub = view.draftAgain ? t("reviews.securityFix.needsYou.draftAgain", { pr: fix.pr }) : reasonText(t, fix);
             break;
         case "ready":
             title =
@@ -666,9 +660,26 @@ export function SecurityFixBlock({
                 ) : null}
                 {step === "needsyou" && fix != null ? (
                     <>
-                        {fix.blockid
-                            ? primary("go", t("reviews.securityFix.needsYou.go"), undefined, goToTerminal)
+                        {view.draftAgain && fix.pr > 0
+                            ? primary(
+                                  "draft",
+                                  t("reviews.securityFix.needsYou.goToPr", { pr: fix.pr }),
+                                  t("reviews.securityFix.needsYou.goToPrTitle"),
+                                  () => onGoToCard(fix.pr)
+                              )
                             : null}
+                        {fix.blockid && view.draftAgain && fix.pr > 0 ? (
+                            <button
+                                type="button"
+                                onClick={goToTerminal}
+                                className={CalmButton}
+                                data-testid="reviews-security-fix-go"
+                            >
+                                {t("reviews.securityFix.needsYou.go")}
+                            </button>
+                        ) : fix.blockid ? (
+                            primary("go", t("reviews.securityFix.needsYou.go"), undefined, goToTerminal)
+                        ) : null}
                         {stoppable ? (
                             <button
                                 type="button"
