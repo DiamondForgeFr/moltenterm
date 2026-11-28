@@ -1,0 +1,86 @@
+<title>Gestionnaire de favoris #2612</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: two browser panels stacked (today / proposed); the proposed one shows the manager as a drawer over the page */
+:root{
+  --page:#141311; --panel:#1a1917; --bar:#201e1b; --line:#34312d; --fg:#ece8e2; --mute:#a39d94;
+  --accent:#e9822f; --sel:#2b2621; --web:#f4f2ee; --webfg:#2a2622; --webmute:#7a736a;
+  --sans:Inter,ui-sans-serif,system-ui,sans-serif; color-scheme:dark;
+}
+body{background:var(--page);color:var(--fg);font-family:var(--sans);font-size:14px;
+  padding-block:24px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1{font-size:18px;margin:0 0 4px}
+p.lead{color:var(--mute);margin:0 0 24px;max-width:72ch;line-height:1.5}
+.case{display:flex;flex-direction:column;gap:10px;margin-bottom:36px}
+.cap{font-weight:600}.cap small{display:block;font-weight:400;color:var(--mute);margin-top:2px}
+.wrap{overflow-x:auto}
+.browser{width:980px;height:440px;border:1px solid var(--line);border-radius:8px;background:var(--panel);display:flex;flex-direction:column;overflow:hidden}
+.bar{height:40px;background:var(--bar);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:0 12px}
+.addr{flex:1;height:26px;border:1px solid var(--line);border-radius:6px;display:flex;align-items:center;padding:0 10px;color:var(--mute);font-size:12px}
+.ib{width:26px;height:26px;border-radius:6px;display:flex;align-items:center;justify-content:center;color:var(--mute)}
+.ib.on{background:#3a2a1d;color:var(--accent)}
+.ib svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2}
+.stage{flex:1;display:flex;min-height:0;position:relative}
+.web{flex:1;min-width:0;background:var(--web);color:var(--webfg);padding:22px 26px;overflow:hidden}
+.web h2{margin:0 0 6px;font-size:20px}.web p{margin:0 0 10px;color:var(--webmute);line-height:1.5;max-width:60ch}
+.web .ln{height:10px;background:#dcd8d1;border-radius:4px;margin:10px 0;max-width:520px}
+.squeezed .web{flex:0 0 70px}
+.mgr{width:600px;flex:none;background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column}
+.drawer{position:absolute;top:0;right:0;bottom:0;width:620px;max-width:calc(100% - 120px);box-shadow:-18px 0 40px rgba(0,0,0,.5)}
+.scrim{position:absolute;inset:0;background:rgba(10,9,8,.45)}
+.crumb{height:44px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:0 12px;font-size:13px;color:var(--mute)}
+.crumb b{color:var(--fg)}.crumb .sp{flex:1}
+.cols{flex:1;display:flex;min-height:0;overflow-x:auto}
+.c{width:200px;flex:none;border-right:1px solid var(--line);padding:10px 8px}
+.c h4{margin:2px 8px 8px;font-size:12px;font-weight:500;color:var(--mute)}
+.it{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:6px;font-size:13px}
+.it.sel{background:var(--sel);box-shadow:inset 0 -2px 0 var(--accent)}
+.d{width:9px;height:9px;border-radius:50%}
+.foot{height:46px;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:0 12px}
+.b2{border:1px solid #57524b;border-radius:6px;padding:5px 12px;font-size:12px}
+.b1{background:var(--accent);color:#1b1208;border-radius:6px;padding:6px 14px;font-size:12px;font-weight:600}
+.note{color:var(--mute);font-size:12px}
+</style>
+
+<h1>#2612 · gestionnaire de favoris</h1>
+<p class="lead">Le gestionnaire glisse par-dessus la page, depuis le bord droit du panneau, au lieu de la pousser. La page garde sa taille dessous, voilée ; un clic sur le voile, Échap ou la croix le referme. Une bande de la page reste toujours visible à gauche.</p>
+
+<div class="case">
+  <div class="cap">Aujourd’hui<small>le gestionnaire prend sa place dans la rangée : la page est écrasée et se redimensionne à chaque ouverture</small></div>
+  <div class="wrap"><div class="browser squeezed">
+    <div class="bar"><span class="addr">exemple.test/recette</span><span class="ib on"><svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/></svg></span></div>
+    <div class="stage">
+      <div class="web"><h2>Re…</h2><div class="ln"></div><div class="ln"></div></div>
+      <div class="mgr" style="flex:1">
+        <div class="crumb">← Toute l’app › Contexte › <b>Exemple</b><span class="sp"></span>✕</div>
+        <div class="cols">
+          <div class="c"><h4>Espaces de travail</h4><div class="it"><span class="d" style="background:#9bd06a"></span>Atelier A</div><div class="it sel"><span class="d" style="background:var(--accent)"></span>Exemple</div><div class="it"><span class="d" style="background:#6a9bd0"></span>Atelier B</div></div>
+          <div class="c"><h4>Projets</h4><div class="it sel">Projet exemple</div></div>
+          <div class="c"><h4>&nbsp;</h4><div class="it">Page de recette</div></div>
+        </div>
+        <div class="foot"><span class="b2">Nouveau dossier</span><span class="b1">Ajouter la page</span></div>
+      </div>
+    </div>
+  </div></div>
+</div>
+
+<div class="case">
+  <div class="cap">Proposé<small>tiroir par-dessus la page, ombre et voile ; la page ne bouge pas</small></div>
+  <div class="wrap"><div class="browser">
+    <div class="bar"><span class="addr">exemple.test/recette</span><span class="ib on"><svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/></svg></span></div>
+    <div class="stage">
+      <div class="web"><h2>Recette : formulaire d’inscription</h2><p>Page d’exemple. Elle garde sa largeur pendant que le gestionnaire est ouvert.</p><div class="ln"></div><div class="ln" style="max-width:420px"></div><div class="ln" style="max-width:480px"></div><div class="ln" style="max-width:360px"></div></div>
+      <div class="scrim"></div>
+      <div class="mgr drawer">
+        <div class="crumb">← Toute l’app › Contexte › <b>Exemple</b><span class="sp"></span>✕</div>
+        <div class="cols">
+          <div class="c"><h4>Espaces de travail</h4><div class="it"><span class="d" style="background:#9bd06a"></span>Atelier A</div><div class="it sel"><span class="d" style="background:var(--accent)"></span>Exemple</div><div class="it"><span class="d" style="background:#6a9bd0"></span>Atelier B</div></div>
+          <div class="c"><h4>Projets</h4><div class="it sel">Projet exemple</div></div>
+          <div class="c"><h4>&nbsp;</h4><div class="it">Page de recette</div></div>
+        </div>
+        <div class="foot"><span class="b2">Nouveau dossier</span><span class="b1">Ajouter la page</span></div>
+      </div>
+    </div>
+  </div></div>
+  <span class="note">Panneau étroit : le tiroir garde au plus « largeur − 120 px » et ses colonnes défilent à l’intérieur.</span>
+</div>
