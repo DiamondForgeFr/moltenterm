@@ -111,6 +111,16 @@ How this project answers the generated "UI work" section below, for a ticket lab
 - **Mockup content.** It reproduces the app as it looks today: start from screenshots of the real surface, and take the real components from the preview server (`frontend/preview/`). It keeps the app's codes: the workspace owns colour (left liseré, switcher dots), orange is action, states use the heat scale, and selected is the liseré (`mt-selected`, "Selected = the rounded liseré" in `.kilocode/rules/rules.md`).
 - **Design tokens.** `frontend/moltenterm-shell/tokens.css` (theme tokens and their light counterparts), `molten-btn` for call-to-action buttons, Lucide icons (`lucide-react`), never emoji, and an i18n key for every string ("Interface text" above).
 - **Validation.** The visual part waits for the developer's validation; the validated mockup's link goes on the ticket with `workflow-cli.sh record-ui-validation <ticket> --mockup <link-or-path> --approved-by <name>`.
+- **Where a validated mockup is kept.** In `pr-assets/mockups/<N>/` (its HTML and its screenshots), `<N>` being the ticket, never on a branch of its own: "Pull request and ticket resources" below.
+
+## Pull request and ticket resources
+
+Images, recordings and validated mockups that a pull request body or a ticket comment shows go to the `pr-assets` branch, in one folder per ticket or pull request, never to a branch made for them (#2606). Agents and the session follow it, whatever the step of the workflow that asks for the files (screenshots for a pull request, the test report's evidence, a validated mockup, "screenshots next to the mockup").
+
+- **Folders.** `pr-assets/<N>/…` for images and recordings, `pr-assets/mockups/<N>/…` for a validated mockup (its self-contained HTML and its screenshots). `<N>` is the number of the ticket or the pull request the body or comment belongs to. `pr-assets` holds nothing else.
+- **No new branch.** Not `screenshots/<N>`, `screenshots/pr-<N>`, `evidence/<N>`, `assets/<N>-…` nor `design/mockups`: each one is a line in the branch list, and an orphan one cannot even be compared with the trunk. Add the files to `pr-assets` in a worktree of that branch (`git worktree add <folder> pr-assets`, removed once pushed) and never switch the primary checkout to it, then push it.
+- **Links.** Link the files at their place in `pr-assets` (`https://raw.githubusercontent.com/<owner>/<repo>/pr-assets/<N>/<file>`, or the `blob` address for a page), so no link ever names a branch that can be deleted.
+- **Branches that exist already.** Clean branches (the Project header) recognises a branch that only adds images or pages as "images and mockups of #N" and offers "Move into pr-assets…": it copies the files into the folders above, rewrites the links to the branch in this repository's pull requests and tickets, then deletes it, and deletes nothing while a link still points at it. The same dialog offers to delete the branch of a pull request closed without a merge, once its unmerged commits are named.
 
 ## Git remotes
 

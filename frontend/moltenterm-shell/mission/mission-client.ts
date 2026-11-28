@@ -65,6 +65,8 @@ export const MissionBranchesPlanCommand = "moltenmissionbranchesplan";
 export const MissionBranchesCleanCommand = "moltenmissionbranchesclean";
 export const MissionBranchesAutoDeleteCommand = "moltenmissionbranchesautodelete";
 export const MissionBranchesCloseCommand = "moltenmissionbranchesclose";
+export const MissionBranchesTidyCommand = "moltenmissionbranchestidy";
+export const MissionBranchesDiscardCommand = "moltenmissionbranchesdiscard";
 export const MissionTreePrsCommand = "moltenmissiontreeprs";
 export const MissionGitInitCommand = "moltenmissiongitinit";
 export const MissionReposCommand = "moltenmissionrepos";
@@ -633,7 +635,10 @@ export type BranchKeepReason =
     | "worktree-refused"
     | "worktree-commits"
     | "pr-assets"
-    | "tool-branch";
+    | "tool-branch"
+    | "resources"
+    | "closed-pr";
+export type BranchCommit = { sha: string; subject: string };
 export type TreeTool = "moltenterm" | "claude-code" | "conductor" | "codex";
 export type TreeProcess = { pid: number; name: string };
 export type BranchPlan = {
@@ -657,6 +662,20 @@ export type BranchPlan = {
     processestext?: string;
     operation?: string;
     confirm?: boolean;
+    // #2606: the tip a resources or closed-pr row was read at, which a deletion confirmed on it echoes back.
+    head?: string;
+    // resources: the tickets and pull requests whose files it holds, what the single one is, how many files, and the
+    // folders of pr-assets they would go to (none: nothing names a ticket for some file, so it cannot be moved).
+    resourcefor?: number[];
+    resourcekind?: "pr" | "ticket";
+    resourcefiles?: number;
+    resourcefolders?: string[];
+    // closed-pr (pr is the pull request): when it was closed, the commits the trunk lacks (the newest are listed), and
+    // those after the pull request's last commit, which its page does not keep.
+    closedat?: string;
+    commitcount?: number;
+    commits?: BranchCommit[];
+    outsidepr?: number;
 };
 export type BranchesPlan = { trunk: string; branches: BranchPlan[]; autodeleteoffer?: boolean };
 export type BranchesCleanResult = {
@@ -665,6 +684,10 @@ export type BranchesCleanResult = {
     errors?: string[];
     // The codes of errors, by position (#656).
     errorstext?: ServerText[];
+    // Moving a resource branch into pr-assets: the files added there, the texts whose links were rewritten.
+    copied?: number;
+    rewritten?: number;
+    folders?: string[];
 };
 
 export function branchesPlan(dir: string): Promise<BranchesPlan> {
@@ -684,6 +707,23 @@ export function branchesCloseAndClean(dir: string, name: string, blockIds: strin
         { dir, name, blockids: blockIds },
         { route: MissionRouteId, timeout: 2 * ReleaseFactsTimeoutMs + 10000 }
     );
+}
+
+// Moves a resource branch into pr-assets: wavesrv reads every issue and comment of the repository for links to it, so
+// it can take minutes on a large one.
+const TidyTimeoutMs = 11 * 60 * 1000;
+
+export function branchesTidy(dir: string, name: string): Promise<BranchesCleanResult> {
+    return TabRpcClient.wshRpcCall(
+        MissionBranchesTidyCommand,
+        { dir, name },
+        { route: MissionRouteId, timeout: TidyTimeoutMs }
+    );
+}
+
+// Deletes a closed pull request's branch once confirmed on the tips the list showed (heads): a branch that moved since is kept.
+export function branchesDiscard(dir: string, name: string, heads: string[]): Promise<BranchesCleanResult> {
+    return releaseCall(MissionBranchesDiscardCommand, { dir, name, heads });
 }
 
 // must match TreeBranch and TreePr in pkg/molten/mission/branches_close.go
