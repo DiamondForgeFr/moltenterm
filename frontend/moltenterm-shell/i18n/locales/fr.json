@@ -5095,6 +5095,13 @@
                     "other": "fusionnée dans #{pr}, mais les sessions {sessions} ont des terminaux ouverts dans son worktree"
                 },
                 "prAssets": "contient les ressources des pull requests",
+                "resourcesPr": "images et maquettes de la pull request #{n}",
+                "resourcesTicket": "images et maquettes du ticket #{n}",
+                "resourcesOf": "images et maquettes de {numbers}",
+                "resourcesNone": "images et maquettes, mais rien n'indique leur ticket ni leur pull request",
+                "resourcesAny": "images et maquettes d'une pull request ou d'un ticket",
+                "closedPr": "la pull request #{pr} a été fermée sans fusion le {date}",
+                "closedPrUndated": "la pull request #{pr} a été fermée sans fusion",
                 "tool": "une branche d'outil",
                 "worktreeChangesNoPr": "son worktree a des modifications non commitées",
                 "worktreeInUseNoPr": "un terminal est ouvert dans son worktree",
@@ -5182,7 +5189,44 @@
                 "one": "Fermer la session {sessions} ? Son terminal se ferme, et un agent qui y tourne s'arrête. Ensuite son worktree et la branche {branch} sont supprimés, comme le ferait le nettoyage.",
                 "other": "Fermer les sessions {sessions} ? Leurs terminaux se ferment, et tout agent qui y tourne s'arrête. Ensuite leur worktree et la branche {branch} sont supprimés, comme le ferait le nettoyage."
             },
-            "closeAndCleanConfirm": "Fermer et nettoyer"
+            "closeAndCleanConfirm": "Fermer et nettoyer",
+            "resourcesTitle": "Images et maquettes de pull requests et de tickets ({count})",
+            "resourcesHint": "Gardées sur des branches à part. Ranger une branche copie ses fichiers dans pr-assets et réécrit les liens qui la visent dans les pull requests et les tickets de ce dépôt, puis supprime la branche. Rien n'est supprimé tant qu'un lien pointe encore vers elle.",
+            "tidy": {
+                "action": "Ranger dans pr-assets…",
+                "title": "Ranger {branch} dans pr-assets ?",
+                "confirm": {
+                    "one": "Copier {count} fichier de {branch} dans {folders}, réécrire les liens vers la branche dans les pull requests et les tickets de ce dépôt, puis supprimer la branche ici et sur origin. Rien n'est supprimé tant qu'un lien pointe encore vers elle.",
+                    "other": "Copier {count} fichiers de {branch} dans {folders}, réécrire les liens vers la branche dans les pull requests et les tickets de ce dépôt, puis supprimer la branche ici et sur origin. Rien n'est supprimé tant qu'un lien pointe encore vers elle."
+                },
+                "button": "Ranger et supprimer la branche",
+                "done": "{branch} a été rangée dans {folders} et supprimée.",
+                "notDeleted": "{branch} n'a pas été supprimée.",
+                "copied": {
+                    "one": "{count} fichier copié dans pr-assets.",
+                    "other": "{count} fichiers copiés dans pr-assets."
+                },
+                "alreadyThere": "Ses fichiers étaient déjà dans pr-assets.",
+                "rewritten": {
+                    "one": "{count} pull request, ticket ou commentaire réécrit.",
+                    "other": "{count} pull requests, tickets ou commentaires réécrits."
+                }
+            },
+            "discard": {
+                "action": "Supprimer…",
+                "title": "Supprimer {branch} ?",
+                "confirm": {
+                    "one": "Supprimer {branch}, ici et sur origin ? La pull request #{pr} a été fermée sans fusion : ce commit n'est sur aucune autre branche.",
+                    "other": "Supprimer {branch}, ici et sur origin ? La pull request #{pr} a été fermée sans fusion : ces {count} commits ne sont sur aucune autre branche."
+                },
+                "restore": "La page de la pull request #{pr} garde les commits qu'elle portait et peut restaurer la branche.",
+                "outside": {
+                    "one": "{count} commit a été poussé après la fermeture de la pull request : sa page ne le garde pas, supprimer la branche le perd donc pour de bon.",
+                    "other": "{count} commits ont été poussés après la fermeture de la pull request : sa page ne les garde pas, supprimer la branche les perd donc pour de bon."
+                },
+                "more": "et {count} de plus",
+                "button": "Supprimer la branche"
+            }
         },
         "cicd": {
             "viewName": "CI/CD",
@@ -11177,6 +11221,16 @@
             },
             "branches": {
                 "noneToDelete": "Aucune branche à supprimer.",
+                "tidyNoNumber": "{branch} : rien n'indique le ticket ou la pull request de {path}, aucun dossier de pr-assets ne lui convient.",
+                "tidyBadPath": "{path} n'est pas un chemin que pr-assets peut contenir.",
+                "tidyConflict": "{path} est déjà dans pr-assets avec un autre contenu, ou deux fichiers de la branche le partagent : rien n'a été modifié.",
+                "tidyForge": "L'origine de ce dépôt est sur une forge dont MoltenTerm ne sait pas lire les liens : rien n'a été modifié.",
+                "tidyScan": "Les liens vers la branche n'ont pas pu être lus, donc rien n'a été modifié : {detail}",
+                "tidyPush": "pr-assets n'a pas pu être mise à jour, donc rien d'autre n'a été modifié : {detail}",
+                "tidyEdit": "{url} n'a pas pu être réécrit : {detail}. La branche reste ; ce qui a été réécrit pointe déjà vers pr-assets, relancez l'action.",
+                "tidyLinked": "{branch} est gardée : {links} pointent encore vers elle.",
+                "tidyTrunkLinked": "{branch} est gardée : des fichiers du tronc pointent encore vers elle ({links}). Modifiez-les d'abord.",
+                "discardMoved": "{branch} a changé depuis la lecture de la liste : rien n'a été supprimé.",
                 "noTrunk": "Le projet n'a pas de branche principale avec laquelle comparer.",
                 "readTrunk": "{ref} n'a pas pu être lu : {detail}",
                 "kept": "{branch} : gardée ({reason})",

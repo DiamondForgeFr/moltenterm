@@ -5095,6 +5095,13 @@
                     "other": "merged in #{pr}, but the sessions {sessions} have terminals open in its worktree"
                 },
                 "prAssets": "holds pull request assets",
+                "resourcesPr": "images and mockups of pull request #{n}",
+                "resourcesTicket": "images and mockups of ticket #{n}",
+                "resourcesOf": "images and mockups of {numbers}",
+                "resourcesNone": "images and mockups, but nothing names their ticket or pull request",
+                "resourcesAny": "images and mockups of a pull request or a ticket",
+                "closedPr": "pull request #{pr} was closed without being merged on {date}",
+                "closedPrUndated": "pull request #{pr} was closed without being merged",
                 "tool": "a tool branch",
                 "worktreeChangesNoPr": "its worktree has uncommitted changes",
                 "worktreeInUseNoPr": "a terminal is open in its worktree",
@@ -5182,7 +5189,44 @@
                 "one": "Close the session {sessions}? Its terminal closes, and an agent running in it stops. Then its worktree and the branch {branch} are deleted, as the cleaning would.",
                 "other": "Close the sessions {sessions}? Their terminals close, and any agent running in them stops. Then their worktree and the branch {branch} are deleted, as the cleaning would."
             },
-            "closeAndCleanConfirm": "Close and clean"
+            "closeAndCleanConfirm": "Close and clean",
+            "resourcesTitle": "Images and mockups of pull requests and tickets ({count})",
+            "resourcesHint": "Kept on branches of their own. Moving one copies its files into pr-assets and rewrites the links to it in this repository's pull requests and tickets, then deletes the branch. Nothing is deleted while a link still points at it.",
+            "tidy": {
+                "action": "Move into pr-assets…",
+                "title": "Move {branch} into pr-assets?",
+                "confirm": {
+                    "one": "Copy {count} file of {branch} into {folders}, rewrite the links to the branch in this repository's pull requests and tickets, then delete the branch here and on origin. Nothing is deleted while a link still points at it.",
+                    "other": "Copy {count} files of {branch} into {folders}, rewrite the links to the branch in this repository's pull requests and tickets, then delete the branch here and on origin. Nothing is deleted while a link still points at it."
+                },
+                "button": "Move and delete the branch",
+                "done": "{branch} was moved into {folders} and deleted.",
+                "notDeleted": "{branch} was not deleted.",
+                "copied": {
+                    "one": "{count} file copied into pr-assets.",
+                    "other": "{count} files copied into pr-assets."
+                },
+                "alreadyThere": "Its files were already in pr-assets.",
+                "rewritten": {
+                    "one": "{count} pull request, ticket or comment rewritten.",
+                    "other": "{count} pull requests, tickets or comments rewritten."
+                }
+            },
+            "discard": {
+                "action": "Delete…",
+                "title": "Delete {branch}?",
+                "confirm": {
+                    "one": "Delete {branch}, here and on origin? Pull request #{pr} was closed without being merged: this commit is on no other branch.",
+                    "other": "Delete {branch}, here and on origin? Pull request #{pr} was closed without being merged: these {count} commits are on no other branch."
+                },
+                "restore": "The page of pull request #{pr} keeps the commits it carried and can restore the branch.",
+                "outside": {
+                    "one": "{count} commit was pushed after the pull request was closed: its page does not keep it, so deleting the branch loses it for good.",
+                    "other": "{count} commits were pushed after the pull request was closed: its page does not keep them, so deleting the branch loses them for good."
+                },
+                "more": "and {count} more",
+                "button": "Delete the branch"
+            }
         },
         "cicd": {
             "viewName": "CI/CD",
@@ -11186,7 +11230,17 @@
                 "newTerminal": "Another terminal opened in the worktree of {branch} since: nothing was closed.",
                 "closeFailed": "A terminal could not be closed: {detail}",
                 "treeNotChecked": "{branch}: kept, its worktree {path} was not checked",
-                "treeProcess": "a process started working in {path} since the plan: {processes}"
+                "treeProcess": "a process started working in {path} since the plan: {processes}",
+                "tidyNoNumber": "{branch}: nothing names the ticket or pull request of {path}, so no pr-assets folder fits it.",
+                "tidyBadPath": "{path} is not a path pr-assets can hold.",
+                "tidyConflict": "{path} is already in pr-assets with other content, or two files of the branch share it: nothing was changed.",
+                "tidyForge": "This repository's origin is on a forge whose links MoltenTerm cannot read: nothing was changed.",
+                "tidyScan": "The links to the branch could not be read, so nothing was changed: {detail}",
+                "tidyPush": "pr-assets could not be updated, so nothing else was changed: {detail}",
+                "tidyEdit": "{url} could not be rewritten: {detail}. The branch stays; what was rewritten already points at pr-assets, so run it again.",
+                "tidyLinked": "{branch} is kept: {links} still link to it.",
+                "tidyTrunkLinked": "{branch} is kept: files of the trunk still link to it ({links}). Change them first.",
+                "discardMoved": "{branch} changed since the list was read: nothing was deleted."
             },
             "jobs": {
                 "tooLarge": "The file is too large to read.",
