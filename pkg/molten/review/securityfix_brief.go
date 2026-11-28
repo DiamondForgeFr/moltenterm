@@ -129,7 +129,10 @@ func renderSecurityBrief(in securityBriefInput) string {
 	b.WriteString("\n## What to do, in this order\n\n")
 	fmt.Fprintf(&b, "1. Work only in %s, on %s. `git fetch origin` first.\n", in.tree, in.branch)
 	b.WriteString("2. For each advisory that has a fixed version: bump the dependency to it, the smallest change that does it (the module or the " +
-		"package, its lockfile), and run the project's checks that cover the change.\n")
+		"package, its lockfile), and run the project's checks that cover the change. An advisory lists one fixed version for each affected " +
+		"line of a package (the Fixed in column): pick the fixed version of your installed line, the one that stays in the major version the " +
+		"project is on when there is one. The Installed column is read from the project's lockfiles when they could be read (read the lockfile " +
+		"yourself when it is empty or shows several versions). Never move a dependency to a version lower than the installed one: a fix is never a downgrade.\n")
 	b.WriteString("3. For an advisory with no fixed version, or one that does not apply here: record an applicability review under the project's " +
 		"dependency policy, with the evidence (the affected condition, the caller or the input path, the locked version, why the condition does not hold). ")
 	if len(in.policy) > 0 {

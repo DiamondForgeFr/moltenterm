@@ -70,18 +70,26 @@ const (
 // loginPattern is what a GitHub login looks like: nothing else is put in a path.
 var loginPattern = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})(?:\[bot\])?$`)
 
-// writerAnswer is what the repository answered for a login, and when.
+// What the repository says of a login's permission: it writes, it does not, or nobody could tell now (an error, a rate limit,
+// an answer that cannot be read). An unknown is never a yes: it waits for the next look, it is never a no that decides.
+const (
+	writerYes     = "yes"
+	writerNo      = "no"
+	writerUnknown = "unknown"
+)
+
+// writerAnswer is what the repository answered for a login, and when; only a yes or a no is kept.
 type writerAnswer struct {
 	at     time.Time
-	writes bool
+	answer string
 }
 
 // authorWrites tells whether a login has write access to the repository (a collaborator, an organization member or a team
-// that can push): an issue or a pull request of a login that has not is text anyone could have written, and is neither the
-// ticket of a fix nor a fix on its way. An answer that cannot be read counts as no.
-func (r *Restarter) authorWrites(ctx context.Context, dir string, repo string, login string) bool {
+// that can push): an issue of a login that has not is text anyone could have written, and is not the ticket of a fix. A login
+// the repository does not know (404) or that is not a person's (a bot) does not write; any other failure is unknown.
+func (r *Restarter) authorWrites(ctx context.Context, dir string, repo string, login string) string {
 	if !loginPattern.MatchString(login) {
-		return false
+		return writerNo
 	}
 	key := strings.ToLower(repo + "/" + login)
 	now := r.env.Now()
@@ -89,24 +97,27 @@ func (r *Restarter) authorWrites(ctx context.Context, dir string, repo string, l
 	hit, cached := r.secWriters[key]
 	r.lock.Unlock()
 	if cached && now.Sub(hit.at) < writerTtl {
-		return hit.writes
+		return hit.answer
 	}
 	out, err := r.ghAt(ctx, dir, "api", "repos/"+repo+"/collaborators/"+login+"/permission")
 	if err != nil {
-		return false
+		if strings.Contains(err.Error()+string(out), "404") {
+			return writerNo
+		}
+		return writerUnknown
 	}
 	var answer struct {
 		Permission string `json:"permission"`
 		RoleName   string `json:"role_name"`
 	}
-	if json.Unmarshal(out, &answer) != nil {
-		return false
+	if json.Unmarshal(out, &answer) != nil || (answer.Permission == "" && answer.RoleName == "") {
+		return writerUnknown
 	}
-	writes := false
+	writes := writerNo
 	for _, word := range []string{answer.Permission, answer.RoleName} {
 		switch strings.ToLower(word) {
 		case "admin", "maintain", "write":
-			writes = true
+			writes = writerYes
 		}
 	}
 	r.lock.Lock()
@@ -114,19 +125,21 @@ func (r *Restarter) authorWrites(ctx context.Context, dir string, repo string, l
 	if r.secWriters == nil {
 		r.secWriters = map[string]writerAnswer{}
 	}
-	r.secWriters[key] = writerAnswer{at: now, writes: writes}
+	r.secWriters[key] = writerAnswer{at: now, answer: writes}
 	return writes
 }
 
-// trustedFound: an issue or a pull request that a person who can write to the repository wrote, and, for a pull request,
-// whose head is in the repository itself. What anyone else wrote is data, and never makes a ticket or a fix.
-func (r *Restarter) trustedFound(ctx context.Context, dir string, repo string, item ghFoundIssue, pullRequest bool) bool {
-	if pullRequest {
-		owner, _, _ := strings.Cut(repo, "/")
-		if item.IsCrossRepository || (item.HeadRepositoryOwner.Login != "" && !strings.EqualFold(item.HeadRepositoryOwner.Login, owner)) {
-			return false
-		}
-	}
+// headInRepository: the head of a pull request is a branch of the repository itself. Only someone who can push to the
+// repository puts a branch there (a fork's head is another repository), so such a pull request is the work of a writer
+// whoever opened it: a dependency bot's included.
+func headInRepository(repo string, crossRepository bool, headOwner string) bool {
+	owner, _, _ := strings.Cut(repo, "/")
+	return !crossRepository && strings.EqualFold(headOwner, owner)
+}
+
+// issueWrittenByAWriter: the author of an issue can write to the repository. What anyone else wrote is data, and never makes
+// a ticket.
+func (r *Restarter) issueWrittenByAWriter(ctx context.Context, dir string, repo string, item ghFoundIssue) string {
 	return r.authorWrites(ctx, dir, repo, item.Author.Login)
 }
 
@@ -159,7 +172,7 @@ func (r *Restarter) citing(ctx context.Context, dir string, repo string, kind st
 	var found []ghFoundIssue
 	fields := "number,url,title,author"
 	if kind == "pr" {
-		fields += ",headRefName,isDraft,isCrossRepository,headRepositoryOwner"
+		fields = "number,url,title,headRefName,isDraft,isCrossRepository,headRepositoryOwner"
 	}
 	for i, id := range ids {
 		if i == securitySearchIds {
@@ -214,9 +227,10 @@ func (r *Restarter) securityTicket(ctx context.Context, in securityLaunch, fix *
 		blocked[n] = true
 	}
 	for _, pr := range prs {
-		// Only a pull request of the repository itself, by someone who can write to it, is a fix on its way: a fork's text
-		// citing the advisories (anyone can write one) neither stands for the fix nor ends it by being closed.
-		if !blocked[pr.Number] && r.trustedFound(ctx, in.dir, in.repo, pr, true) {
+		// Only a pull request whose head is in the repository itself is a fix on its way, whoever opened it (a dependency
+		// bot's too): a fork's text citing the advisories (anyone can write one) neither stands for the fix nor ends it by
+		// being closed.
+		if !blocked[pr.Number] && headInRepository(in.repo, pr.IsCrossRepository, pr.HeadRepositoryOwner.Login) {
 			return securityTicketAnswer{number: pr.Number, url: pr.Url, external: true, pr: pr.Number, prUrl: pr.Url, branch: pr.HeadRefName}, nil
 		}
 	}
@@ -224,11 +238,26 @@ func (r *Restarter) securityTicket(ctx context.Context, in securityLaunch, fix *
 	if err != nil {
 		return securityTicketAnswer{}, fmt.Errorf("the open tickets could not be searched: %w", err)
 	}
-	for _, issue := range issues {
-		if !r.trustedFound(ctx, in.dir, in.repo, issue, false) {
-			continue
+	// An issue stands for the ticket only when its author can write to the repository. When that cannot be told now, the
+	// launch waits for the next look: a ticket made meanwhile could be a second one for the same advisories, and an unknown is
+	// never taken for a yes.
+	var chosen *ghFoundIssue
+	unknown := false
+	for i := range issues {
+		switch r.issueWrittenByAWriter(ctx, in.dir, in.repo, issues[i]) {
+		case writerYes:
+			if chosen == nil {
+				chosen = &issues[i]
+			}
+		case writerUnknown:
+			unknown = true
 		}
-		answer := securityTicketAnswer{number: issue.Number, url: issue.Url}
+	}
+	if unknown {
+		return securityTicketAnswer{}, errors.New("the authors of the open tickets that cite the advisories could not be checked yet")
+	}
+	if chosen != nil {
+		answer := securityTicketAnswer{number: chosen.Number, url: chosen.Url}
 		if r.ticketHasAgent(ctx, in.dir, answer.number) {
 			answer.external = true
 		}

@@ -475,7 +475,16 @@ func (r *Restarter) startSecurityFix(ctx context.Context, in securityLaunch, fix
 	verified, unverified, err := r.securityVerify(ctx, in)
 	if err != nil {
 		log.Printf("%s security fix %s: the advisories could not be checked: %v\n", logPrefix, fix.Fingerprint, err)
-		return r.securityRetry(ctx, in, fix, secfix.ReasonLaunchFailed, "The advisory database could not be read: "+secfix.CleanLine(err.Error(), 120))
+		detail := "The advisory database could not be read: " + secfix.CleanLine(err.Error(), 120)
+		if !in.auto {
+			// The developer asked for it by hand (the click, and the retries of the claim it made): a database that is down is
+			// not a try that failed, so the fix waits and is tried again every few minutes for as long as it takes, never
+			// given up on its account.
+			result := r.securityWait(in, fix, secfix.ReasonLaunchFailed, false)
+			result.Message = detail
+			return result
+		}
+		return r.securityRetry(ctx, in, fix, secfix.ReasonLaunchFailed, detail)
 	}
 	if len(unverified) > 0 && in.auto {
 		// An id the database does not know is a scan's word and nobody's: nothing starts on its own for it, and nothing is
@@ -485,7 +494,7 @@ func (r *Restarter) startSecurityFix(ctx context.Context, in securityLaunch, fix
 		return SecurityFixResult{RestartResult: RestartResult{Status: RestartFailed, Reason: SecurityReasonUnverified,
 			Message: "The advisory database does not know " + strings.Join(shownIds(unverified), ", ") + ": nothing was started."}}
 	}
-	in.block.Advisories, in.unverified = verified, unverified
+	in.block.Advisories, in.unverified = r.securityInstalled(ctx, in, verified), unverified
 	if current, ended := r.securityEnded(in, fix); ended {
 		return securityAnswer(SecurityFixStoppedStatus, current)
 	}

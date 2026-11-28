@@ -112,6 +112,43 @@ func TestSecurityFixTakesWhatToInstallFromTheAdvisoryDatabaseNeverFromTheScan(t 
 	}
 }
 
+// An advisory lists one fixed version for each affected line: the ticket and the brief show every one, with the version the
+// trunk's lockfiles hold, and the agent is told to pick the fixed version of its installed line, never a downgrade.
+func TestSecurityFixShowsEveryFixedVersionAndTheInstalledOne(t *testing.T) {
+	t.Parallel()
+	f := makeSecurityFixture(t)
+	f.write(f.dir, "go.mod", "module example.com/app\n\ngo 1.26\n\nrequire golang.org/x/crypto v0.58.0\n")
+	f.write(f.dir, "web/package-lock.json", `{"lockfileVersion":3,"packages":{"":{},"node_modules/left-pad":{"version":"2.0.1"}}}`)
+	f.git(f.dir, "add", "-A")
+	f.git(f.dir, "commit", "--quiet", "-m", "chore: lockfiles")
+	f.git(f.dir, "push", "--quiet", "origin", securityTrunk)
+	f.set(func() {
+		f.database["GHSA-aaaa-bbbb-cccc"] = []secfix.Advisory{{Id: "GHSA-aaaa-bbbb-cccc", Ecosystem: "npm", Package: "left-pad", Fixed: "1.2.5",
+			Fixes: []string{"1.2.5", "2.0.3"}, Severity: "high", Summary: "A crafted string makes it loop"}}
+	})
+	res := f.ask(securityBlock())
+	if res.Status != RestartStarted {
+		t.Fatalf("result: %+v", res)
+	}
+	ticket := f.calls("issue create")[0]
+	brief := readText(t, res.BriefPath)
+	for name, text := range map[string]string{"ticket": ticket, "brief": brief} {
+		for _, want := range []string{"| GHSA-aaaa-bbbb-cccc | left-pad | 2.0.1 | 1.2.5, 2.0.3 | high |", "| GO-2026-1 | golang.org/x/crypto | 0.58.0 | 0.59.0 | moderate |"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("the %s misses %q:\n%s", name, want, text)
+			}
+		}
+	}
+	for _, want := range []string{"pick the fixed version of your installed line", "never a downgrade", "read the lockfile yourself"} {
+		if !strings.Contains(brief, want) {
+			t.Errorf("the brief misses %q:\n%s", want, brief)
+		}
+	}
+	if !strings.Contains(ticket, "the one of the installed line, never a lower version than the installed one") {
+		t.Errorf("the ticket asks for the installed line's fix:\n%s", ticket)
+	}
+}
+
 // A database that cannot be read starts nothing and tries again; an id it does not know never starts a fix on its own, and
 // the developer's click shows it as the scan named it, with nothing else.
 func TestSecurityFixThatTheAdvisoryDatabaseCannotBackUp(t *testing.T) {
@@ -121,17 +158,39 @@ func TestSecurityFixThatTheAdvisoryDatabaseCannotBackUp(t *testing.T) {
 	f.set(func() { f.databaseErr = errors.New("no network") })
 	res := f.ask(block)
 	fix := f.fix(block)
-	if res.Status != SecurityFixWaiting || fix.State != secfix.FixWaiting || fix.Reason != secfix.ReasonLaunchFailed || fix.Tries != 1 {
-		t.Fatalf("an unreadable database waits: %+v %+v", res, fix)
+	if res.Status != SecurityFixWaiting || fix.State != secfix.FixWaiting || fix.Reason != secfix.ReasonLaunchFailed || fix.Tries != 0 {
+		t.Fatalf("an unreadable database waits, and is not a try that failed when the developer clicked: %+v %+v", res, fix)
 	}
 	if len(f.calls("issue create")) != 0 || len(f.terminalLines()) != 0 || len(f.tabs) != 0 {
 		t.Fatalf("nothing is made on a scan's word: gh %v", f.ghCalls)
+	}
+	for try := 0; try < securityMaxTries+2; try++ {
+		f.advance(securityRetryAfter + time.Second)
+		f.r.securityFollowStep(context.Background(), f.dir, block.Fingerprint, &securityFollowState{})
+	}
+	if fix = f.fix(block); fix.State != secfix.FixWaiting || fix.Tries != 0 {
+		t.Fatalf("the developer's click is never given up on because a database is down: %+v", fix)
 	}
 	f.set(func() { f.databaseErr = nil })
 	f.advance(securityRetryAfter + time.Second)
 	f.r.securityFollowStep(context.Background(), f.dir, block.Fingerprint, &securityFollowState{})
 	if fix = f.fix(block); fix.State != secfix.FixWorking || len(f.terminalLines()) != 1 {
 		t.Fatalf("the database is back: %+v", fix)
+	}
+
+	down := makeSecurityFixture(t)
+	down.set(func() { down.databaseErr = errors.New("no network") })
+	down.seeBlock(block)
+	down.r.securityAssessed(down.assessed(block))
+	if fix := down.fix(block); fix.State != secfix.FixWaiting || fix.Tries != 1 || !fix.Auto {
+		t.Fatalf("what starts on its own counts the try: %+v", fix)
+	}
+	for try := 2; try <= securityMaxTries; try++ {
+		down.advance(securityRetryAfter + time.Second)
+		down.r.securityFollowStep(context.Background(), down.dir, block.Fingerprint, &securityFollowState{})
+	}
+	if fix := down.fix(block); fix.State != secfix.FixFailed {
+		t.Fatalf("after three tries it is failed: %+v", fix)
 	}
 
 	auto := makeSecurityFixture(t)
@@ -176,8 +235,7 @@ func TestSecurityFixReusesOnlyWhatSomeoneWhoCanWriteWrote(t *testing.T) {
 		return `[{"number":90,"url":"https://github.com/acme/app/pull/90","title":"Bump left-pad","headRefName":"fix/90-left-pad","isDraft":true,` +
 			`"author":{"login":"` + login + `"},"isCrossRepository":` + boolText(fork) + `,"headRepositoryOwner":{"login":"` + owner + `"}}]`
 	}
-	for name, found := range map[string]string{"a fork's": pr("dev", "mallory", true), "a stranger's": pr(strangerLogin, "acme", false), "an unknown one's": pr("mallory", "acme", false),
-		"one that names another owner": pr("dev", "mallory", false)} {
+	for name, found := range map[string]string{"a fork's": pr("dev", "mallory", true), "one that names another owner": pr("dev", "mallory", false)} {
 		f := makeSecurityFixture(t)
 		f.set(func() { f.prFound = found })
 		res := f.ask(block)
@@ -193,10 +251,93 @@ func TestSecurityFixReusesOnlyWhatSomeoneWhoCanWriteWrote(t *testing.T) {
 		}
 	}
 
+	// A head in the repository itself proves its writer, whoever opened the pull request: a developer's, and a dependency
+	// bot's (Dependabot, Renovate), which is followed as the fix on its way instead of starting a second agent.
+	for _, author := range []string{"dev", "app/dependabot", "renovate[bot]", strangerLogin} {
+		f := makeSecurityFixture(t)
+		f.set(func() { f.prFound = pr(author, "acme", false) })
+		res := f.ask(block)
+		if res.Status != SecurityFixExternal || len(f.terminalLines()) != 0 || len(f.calls("api repos/")) != 0 {
+			t.Fatalf("%s's pull request, from a branch of the repository, is a fix on its way, and nobody's permission is asked: %+v, gh %v", author, res, f.ghCalls)
+		}
+		if fix := f.fix(block); !fix.External || fix.Pr != 90 {
+			t.Fatalf("%s: %+v", author, fix)
+		}
+	}
+}
+
+// An author that cannot be checked now (an error, a rate limit) is never taken for a writer, and never for a stranger that
+// decides: the launch waits for the next look, and makes no ticket that could be a second one.
+func TestSecurityFixWaitsWhenTheAuthorOfATicketCannotBeChecked(t *testing.T) {
+	t.Parallel()
+	block := securityBlock()
 	f := makeSecurityFixture(t)
-	f.set(func() { f.prFound = pr("dev", "acme", false) })
-	if res := f.ask(block); res.Status != SecurityFixExternal {
-		t.Fatalf("a writer's pull request of the repository is a fix on its way: %+v", res)
+	f.set(func() {
+		f.issueFound = `[{"number":88,"url":"https://github.com/acme/app/issues/88","title":"GHSA-aaaa-bbbb-cccc","author":{"login":"dev"}}]`
+		f.permissionErr = errors.New("gh: HTTP 403: API rate limit exceeded")
+	})
+	res := f.ask(block)
+	fix := f.fix(block)
+	if res.Status != SecurityFixWaiting || fix.Reason != secfix.ReasonLaunchFailed || fix.Ticket != 0 || len(f.calls("issue create")) != 0 || len(f.terminalLines()) != 0 {
+		t.Fatalf("it waits, and makes no ticket: %+v %+v, gh %v", res, fix, f.ghCalls)
+	}
+	f.set(func() { f.permissionErr = nil })
+	f.advance(securityRetryAfter + time.Second)
+	f.r.securityFollowStep(context.Background(), f.dir, block.Fingerprint, &securityFollowState{})
+	if fix = f.fix(block); fix.State != secfix.FixWorking || fix.Ticket != 88 || fix.TicketNew || len(f.calls("issue create")) != 0 {
+		t.Fatalf("the writer's ticket is the ticket, and no second one was made: %+v", fix)
+	}
+
+	// An unknown never counts as a yes: the stranger's ticket stays data once the repository can answer.
+	g := makeSecurityFixture(t)
+	g.set(func() {
+		g.issueFound = `[{"number":88,"url":"https://github.com/acme/app/issues/88","title":"GHSA-aaaa-bbbb-cccc","author":{"login":"` + strangerLogin + `"}}]`
+		g.permissionErr = errors.New("gh: HTTP 502")
+	})
+	g.ask(block)
+	if len(g.calls("issue create")) != 0 || g.fix(block).Ticket != 0 {
+		t.Fatalf("an unknown is not a no that decides: %v", g.ghCalls)
+	}
+	g.set(func() { g.permissionErr = nil })
+	g.advance(securityRetryAfter + time.Second)
+	g.r.securityFollowStep(context.Background(), g.dir, block.Fingerprint, &securityFollowState{})
+	if fix := g.fix(block); fix.Ticket == 88 || !fix.TicketNew || len(g.calls("issue create")) != 1 {
+		t.Fatalf("a stranger's ticket is not ours: %+v", fix)
+	}
+}
+
+// gh that cannot say whether the pull request exists is not "there is none": nobody is told, and the next look finds it.
+func TestSecurityFollowWaitsWhenGhCannotListThePullRequests(t *testing.T) {
+	t.Parallel()
+	f := startFollowed(t)
+	f.agent(molten.AgentStateIdle, true)
+	f.st.sawWorking = true
+	f.outcome("bump: left-pad 1.0.1")
+	f.prOpen(true)
+	notes := len(f.noticesSnapshot())
+	f.set(func() {
+		f.checks = checkPass
+		f.prListErr = errors.New("gh: HTTP 403: API rate limit exceeded")
+	})
+	f.step()
+	if fix := f.fix(f.block); fix.State == secfix.FixNeedsYou || fix.Pr != 0 || len(f.noticesSnapshot()) != notes {
+		t.Fatalf("a rate limit is not a missing pull request: %+v, notices %d", fix, len(f.noticesSnapshot()))
+	}
+	f.set(func() { f.prListErr = nil })
+	f.advance(securityRecheck + time.Second)
+	f.step()
+	if fix := f.fix(f.block); fix.Pr != 150 || fix.State != secfix.FixReady {
+		t.Fatalf("the next look finds it: %+v", fix)
+	}
+
+	// The terminal closed: the same patience.
+	g := startFollowed(t)
+	g.prOpen(true)
+	g.set(func() { g.prListErr = errors.New("gh: HTTP 502"); g.gone["new-block"] = true })
+	notes = len(g.noticesSnapshot())
+	g.step()
+	if fix := g.fix(g.block); fix.State == secfix.FixNeedsYou || len(g.noticesSnapshot()) != notes {
+		t.Fatalf("a terminal that closed and a gh that cannot say wait: %+v", fix)
 	}
 }
 
@@ -407,6 +548,34 @@ func TestStopDuringAFollowStepIsNeverUndone(t *testing.T) {
 	})
 }
 
+// A Stop that lands while the advisory database is read, for an id it does not know, stays: the launch that gives up drops
+// its own claim, never the developer's Stop, so the set is never started again on its own.
+func TestAStopThatLandsDuringTheLookupSurvivesTheLaunchThatGivesUp(t *testing.T) {
+	t.Parallel()
+	block := securityBlock()
+	f := makeSecurityFixture(t)
+	stopped := false
+	f.set(func() {
+		delete(f.database, "GO-2026-1")
+		f.onLookup = func(id string) {
+			if !stopped {
+				stopped = true
+				f.stop(block)
+			}
+		}
+	})
+	f.r.securityAssessed(f.assessed(block))
+	if fix := f.fix(block); fix.State != secfix.FixStopped {
+		t.Fatalf("the Stop stands: %+v", fix)
+	}
+	f.set(func() { f.onLookup = nil })
+	f.advance(time.Hour)
+	f.r.securityAssessed(f.assessed(block))
+	if fix := f.fix(block); fix.State != secfix.FixStopped || len(f.terminalLines()) != 0 || len(f.calls("issue create")) != 0 {
+		t.Fatalf("a stopped set is not started again on its own: %+v, terminals %v", fix, f.terminalLines())
+	}
+}
+
 // A claim that waits for its place was made under the consent: once the developer turned it off it starts nothing, and the
 // block only offers the fix again. A click makes the claim the developer's own.
 func TestAWaitingClaimDoesNotOutliveTheConsent(t *testing.T) {
@@ -469,12 +638,30 @@ func TestSecurityFollowMarksAPullRequestReadyOnlyOnce(t *testing.T) {
 	if fix = f.fix(f.block); fix.State != secfix.FixNeedsYou || fix.Reason != secfix.ReasonChecksFailed {
 		t.Fatalf("its checks failed: %+v", fix)
 	}
+	countReady := func() int {
+		n := 0
+		for _, note := range f.noticesSnapshot() {
+			if strings.Contains(note.Key, ":ready:") {
+				n++
+			}
+		}
+		return n
+	}
+	readyNotes := countReady()
 	f.prOpen(true)
 	f.set(func() { f.checks = checkPass })
 	f.advance(securityRecheck + time.Second)
 	f.step()
-	if fix = f.fix(f.block); fix.State != secfix.FixReady || f.readied != 1 || len(f.calls("pr ready")) != 1 {
-		t.Fatalf("a draft the developer took it back to is not marked ready again: %+v, readied %d", fix, f.readied)
+	last := f.lastNotice()
+	if fix = f.fix(f.block); fix.State != secfix.FixNeedsYou || fix.Reason != secfix.ReasonNotReady || f.readied != 1 || len(f.calls("pr ready")) != 1 ||
+		!strings.Contains(last.Message, "is a draft again") || countReady() != readyNotes {
+		t.Fatalf("a draft the developer took it back to is not marked ready again, and says so: %+v, readied %d, %+v", fix, f.readied, last)
+	}
+	f.prOpen(false)
+	f.advance(securityRecheck + time.Second)
+	f.step()
+	if fix = f.fix(f.block); fix.State != secfix.FixReady || f.readied != 1 {
+		t.Fatalf("ready by the developer's own hand: %+v, readied %d", fix, f.readied)
 	}
 
 	// A call that failed did not happen: the claim is given back and the next look tries again.
@@ -497,6 +684,58 @@ func TestSecurityFollowMarksAPullRequestReadyOnlyOnce(t *testing.T) {
 	if fix := g.fix(g.block); fix.State != secfix.FixReady || fix.ReadiedAt == 0 {
 		t.Fatalf("the next look marks it ready: %+v", fix)
 	}
+}
+
+// MoltenTerm stopped between claiming the ready mark and making the call (or after it, before the fix was recorded): the claim
+// is made once more when it was never confirmed, a pull request that is ready is recorded as ready and said so, and one that
+// is still a draft after that is the developer's to mark ready, never reported as ready.
+func TestSecurityFollowAfterACrashBetweenTheClaimAndTheCall(t *testing.T) {
+	t.Parallel()
+	crashed := func(t *testing.T, claim func(fix *secfix.Fix), draft bool) *followed {
+		f := startFollowed(t)
+		f.agent(molten.AgentStateIdle, true)
+		f.st.sawWorking = true
+		f.outcome("bump: left-pad 1.0.1")
+		f.prOpen(draft)
+		f.set(func() { f.checks = checkPass })
+		f.store.Update(f.dir, f.block.Fingerprint, func(fix *secfix.Fix) bool { claim(fix); return true })
+		return f
+	}
+	readyNotes := func(f *followed) int {
+		n := 0
+		for _, note := range f.noticesSnapshot() {
+			if strings.Contains(note.Key, ":ready:") {
+				n++
+			}
+		}
+		return n
+	}
+
+	t.Run("the claim was never confirmed and the pull request is a draft", func(t *testing.T) {
+		t.Parallel()
+		f := crashed(t, func(fix *secfix.Fix) { fix.ReadiedAt = 1 }, true)
+		f.step()
+		if fix := f.fix(f.block); fix.State != secfix.FixReady || !fix.ReadyConfirmed || !fix.ReadyRetried || f.readied != 1 || readyNotes(f) != 1 {
+			t.Fatalf("the call is made once more, and the fix is ready: %+v, readied %d", fix, f.readied)
+		}
+	})
+	t.Run("the claim was made twice and the pull request is still a draft", func(t *testing.T) {
+		t.Parallel()
+		f := crashed(t, func(fix *secfix.Fix) { fix.ReadiedAt, fix.ReadyRetried = 1, true }, true)
+		f.step()
+		last := f.lastNotice()
+		if fix := f.fix(f.block); fix.State != secfix.FixNeedsYou || fix.Reason != secfix.ReasonNotReady || f.readied != 0 || readyNotes(f) != 0 || !strings.Contains(last.Message, "is a draft again") {
+			t.Fatalf("it says a draft is a draft, and never ready: %+v, readied %d, %+v", fix, f.readied, last)
+		}
+	})
+	t.Run("the call worked and the fix was not recorded", func(t *testing.T) {
+		t.Parallel()
+		f := crashed(t, func(fix *secfix.Fix) { fix.ReadiedAt = 1 }, false)
+		f.step()
+		if fix := f.fix(f.block); fix.State != secfix.FixReady || !fix.ReadyConfirmed || f.readied != 0 || readyNotes(f) != 1 {
+			t.Fatalf("a pull request that is ready is recorded as ready, and said so, without another call: %+v, readied %d", fix, f.readied)
+		}
+	})
 }
 
 // The click names a block, never where it lives: the repository and the trunk are the last assessment's.
@@ -532,6 +771,36 @@ func TestAskSecurityFixTakesTheRepositoryAndTheTrunkFromTheAssessment(t *testing
 	g.seeBlock(block)
 	if res, err := g.r.AskSecurityFix(context.Background(), g.request(block)); err != nil || res.Status != RestartFailed || res.Reason != SecurityReasonBlockGone || len(g.ghCalls) != 0 {
 		t.Errorf("a block of no assessment is gone, whatever the request says: %+v %v", res, err)
+	}
+}
+
+// GitHub's answer is bounded like OSV's: an advisory that weighs more than a megabyte is refused, never parsed; a 404 is an id
+// the database does not know, and any other failure is a database that cannot be read.
+func TestReadAdvisoryBoundsGitHubsAnswer(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	entry := `{"ghsa_id":"GHSA-aaaa-bbbb-cccc","summary":"s","severity":"high","vulnerabilities":[{"package":{"ecosystem":"npm","name":"left-pad"},"first_patched_version":"1.0.1"}]}`
+	answering := func(out string, err error) func(context.Context, string, ...string) ([]byte, error) {
+		return func(ctx context.Context, dir string, args ...string) ([]byte, error) {
+			if len(args) != 2 || args[0] != "api" || args[1] != "/advisories/GHSA-aaaa-bbbb-cccc" {
+				t.Errorf("gh is asked for the advisory and nothing else: %v", args)
+			}
+			return []byte(out), err
+		}
+	}
+	entries, found, err := readAdvisory(ctx, answering(entry, nil), nil, "", "ghsa-aaaa-bbbb-cccc")
+	if err != nil || !found || len(entries) != 1 || entries[0].Package != "left-pad" || entries[0].Fixed != "1.0.1" {
+		t.Fatalf("the entry: %+v %v %v", entries, found, err)
+	}
+	padded := entry[:len(entry)-1] + `,"description":"` + strings.Repeat("x", maxAdvisoryAnswer) + `"}`
+	if _, found, err := readAdvisory(ctx, answering(padded, nil), nil, "", "GHSA-aaaa-bbbb-cccc"); err == nil || found {
+		t.Fatalf("an answer past the bound is refused: %v %v", found, err)
+	}
+	if _, found, err := readAdvisory(ctx, answering("", errors.New("gh: HTTP 404: Not Found")), nil, "", "GHSA-aaaa-bbbb-cccc"); err != nil || found {
+		t.Fatalf("an id the database does not know: %v %v", found, err)
+	}
+	if _, _, err := readAdvisory(ctx, answering("", errors.New("gh: HTTP 403: rate limit")), nil, "", "GHSA-aaaa-bbbb-cccc"); err == nil {
+		t.Fatal("a database that cannot be read is an error")
 	}
 }
 

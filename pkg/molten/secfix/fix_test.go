@@ -195,6 +195,38 @@ func TestUpdateNeverChangesAFixThatEnded(t *testing.T) {
 	}
 }
 
+// A launch that gives up drops its own claim, never a fix that ended: a stopped one is what keeps the set from starting again.
+func TestRemoveNeverDropsAFixThatEnded(t *testing.T) {
+	t.Parallel()
+	store := makeFixStore(t)
+	dir := t.TempDir()
+	for _, ended := range []string{FixStopped, FixFailed, FixMerged} {
+		ids := []string{"GO-2026-" + ended}
+		if plan, _, err := store.Begin(dir, Fix{Ids: ids}, false); err != nil || plan != PlanLaunch {
+			t.Fatalf("begin: %q %v", plan, err)
+		}
+		fp := Fingerprint(ids)
+		if err := store.Remove(dir, fp); err != nil {
+			t.Fatalf("a claim that never became a launch is dropped: %v", err)
+		}
+		if _, ok := store.Get(dir, fp); ok {
+			t.Fatal("the claim is gone")
+		}
+		if plan, _, err := store.Begin(dir, Fix{Ids: ids}, false); err != nil || plan != PlanLaunch {
+			t.Fatalf("begin again: %q %v", plan, err)
+		}
+		if _, _, err := store.Update(dir, fp, func(f *Fix) bool { f.State = ended; return true }); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.Remove(dir, fp); !errors.Is(err, ErrEnded) {
+			t.Fatalf("%s: a fix that ended is not dropped: %v", ended, err)
+		}
+		if fix, ok := store.Get(dir, fp); !ok || fix.State != ended {
+			t.Fatalf("%s: it stands: %+v %v", ended, fix, ok)
+		}
+	}
+}
+
 func TestFixStoreSurvivesARestartAndPrunes(t *testing.T) {
 	t.Parallel()
 	file := filepath.Join(t.TempDir(), "fixes.json")
