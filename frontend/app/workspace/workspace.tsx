@@ -1,7 +1,6 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import { AIPanel } from "@/app/aipanel/aipanel";
 import { ErrorBoundary } from "@/app/element/errorboundary";
 import { CenteredDiv } from "@/app/element/quickelems";
 import { ModalsRenderer } from "@/app/modals/modalsrenderer";
@@ -24,6 +23,7 @@ import {
 } from "react-resizable-panels";
 // MOLTENTERM-PATCH (#44, #55, #110)
 import { BrokkHubHost } from "../../moltenterm-shell/boss/brokk-hub-host"; // MOLTENTERM-PATCH (#1883, #2002)
+import { AIPanel } from "../../moltenterm-shell/lazy/aipanel-lazy"; // MOLTENTERM-PATCH (#2616): the AI SDK loads on demand
 import { useViewPour } from "../../moltenterm-shell/panel-motion/view-pour"; // MOLTENTERM-PATCH (#1349)
 import { MoltentermStatusBar, MoltentermToolRail, MoltentermWorkspaceRail } from "../../moltenterm-shell/shell-flags";
 import { SidebarModel } from "../../moltenterm-shell/sidebar/sidebar-store"; // MOLTENTERM-PATCH (#1183)

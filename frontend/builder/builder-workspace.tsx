@@ -1,7 +1,6 @@
 // Copyright 2025, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import { AIPanel } from "@/app/aipanel/aipanel";
 import { RpcApi } from "@/app/store/wshclientapi";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { BuilderAppPanel } from "@/builder/builder-apppanel";
@@ -13,6 +12,7 @@ import { useAtomValue } from "jotai";
 import { memo, useCallback, useEffect, useState } from "react";
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import { debounce } from "throttle-debounce";
+import { AIPanel } from "../moltenterm-shell/lazy/aipanel-lazy"; // MOLTENTERM-PATCH (#2616): the AI SDK loads on demand
 
 const DefaultLayoutPercentages = {
     chat: 50,

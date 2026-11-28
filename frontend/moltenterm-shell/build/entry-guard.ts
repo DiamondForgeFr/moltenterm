@@ -21,6 +21,14 @@ export const HeavyPackages = [
     "acorn",
     // Brokk's thought in 3D (FR-BOSS-010 AC19, #2246): about 700 KB, needed only while the brainstorm mode is open.
     "three",
+    // The sysinfo chart's libraries (#2616): about 550 KB with d3, needed only once a chart mounts (lazy/plot-lazy.ts).
+    "@observablehq/plot",
+    "d3",
+    "htl",
+    // Wave's AI panel and its SDK (#2616): about 400 KB, which the workspace never mounts (lazy/aipanel-lazy.tsx).
+    "ai",
+    "@ai-sdk",
+    "zod",
 ];
 
 const HeavyChunkNameRegex = /^(monaco|shiki|mermaid|katex|cytoscape|streamdown)[-._]/;

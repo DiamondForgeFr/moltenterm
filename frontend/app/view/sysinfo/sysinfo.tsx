@@ -4,10 +4,9 @@
 import { globalStore } from "@/app/store/jotaiStore";
 import { makeORef } from "@/app/store/wos";
 import * as util from "@/util/util";
-import * as Plot from "@observablehq/plot";
+import type * as ObservablePlot from "@observablehq/plot"; // MOLTENTERM-PATCH (#2616): types only, Plot and htl load on demand
 import clsx from "clsx";
 import dayjs from "dayjs";
-import * as htl from "htl";
 import * as jotai from "jotai";
 import * as React from "react";
 
@@ -16,6 +15,7 @@ import { waveEventSubscribeSingle } from "@/app/store/wps";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import type { MetaKeyAtomFnType, WaveEnv, WaveEnvSubset } from "@/app/waveenv/waveenv";
 import { OverlayScrollbarsComponent, OverlayScrollbarsComponentRef } from "overlayscrollbars-react";
+import { type PlotLibs, usePlotLibs } from "../../../moltenterm-shell/lazy/plot-lazy"; // MOLTENTERM-PATCH (#2616)
 import { sameItems, SysinfoUnfocusedRedrawMs, useActivityGatedValue } from "../../../moltenterm-shell/tab-activity"; // MOLTENTERM-PATCH (#455)
 
 export type SysinfoEnv = WaveEnvSubset<{
@@ -353,6 +353,7 @@ function SysinfoView({ model, blockId }: SysinfoViewProps) {
     const connStatus = jotai.useAtomValue(model.connStatus);
     const addContinuousData = jotai.useSetAtom(model.addContinuousDataAtom);
     const loading = jotai.useAtomValue(model.loadingAtom);
+    const plotLibs = usePlotLibs(); // MOLTENTERM-PATCH (#2616): null until the chart libraries have loaded
 
     React.useEffect(() => {
         if (connStatus?.status != "connected") {
@@ -390,10 +391,12 @@ function SysinfoView({ model, blockId }: SysinfoViewProps) {
     if (connStatus?.status != "connected") {
         return null;
     }
-    if (loading) {
+    if (loading || plotLibs == null) {
         return null;
     }
-    return <SysinfoViewInner key={connStatus?.connection ?? "local"} blockId={blockId} model={model} />;
+    return (
+        <SysinfoViewInner key={connStatus?.connection ?? "local"} blockId={blockId} model={model} plotLibs={plotLibs} />
+    );
 }
 
 type SingleLinePlotProps = {
@@ -405,6 +408,7 @@ type SingleLinePlotProps = {
     title?: boolean;
     sparkline?: boolean;
     targetLen: number;
+    plotLibs: PlotLibs; // MOLTENTERM-PATCH (#2616)
 };
 
 function SingleLinePlot({
@@ -416,12 +420,14 @@ function SingleLinePlot({
     title = false,
     sparkline = false,
     targetLen,
+    plotLibs,
 }: SingleLinePlotProps) {
+    const { Plot, htl } = plotLibs; // MOLTENTERM-PATCH (#2616)
     const containerRef = React.useRef<HTMLInputElement>(null);
     const domRect = useDimensionsWithExistingRef(containerRef, 300);
     const plotHeight = domRect?.height ?? 0;
     const plotWidth = domRect?.width ?? 0;
-    const marks: Plot.Markish[] = [];
+    const marks: ObservablePlot.Markish[] = [];
     const decimalPlaces = yvalMeta?.decimalPlaces ?? 0;
     let color = yvalMeta?.color;
     if (!color) {
@@ -525,7 +531,7 @@ function SingleLinePlot({
     return <div ref={containerRef} className="min-h-[100px]" />;
 }
 
-const SysinfoViewInner = React.memo(({ model }: SysinfoViewProps) => {
+const SysinfoViewInner = React.memo(({ model, plotLibs }: SysinfoViewProps & { plotLibs: PlotLibs }) => {
     // MOLTENTERM-PATCH (#455): each redraw rebuilds the whole SVG; it follows every sample only while the window and
     // this panel are focused, every 5 s otherwise, and not while hidden (FR-PERF-009-AC3)
     const panelFocused = jotai.useAtomValue(model.panelFocusedAtom);
@@ -568,6 +574,7 @@ const SysinfoViewInner = React.memo(({ model }: SysinfoViewProps) => {
                                 defaultColor={"var(--accent-color)"}
                                 title={title}
                                 targetLen={targetLen}
+                                plotLibs={plotLibs}
                             />
                         );
                     })}
