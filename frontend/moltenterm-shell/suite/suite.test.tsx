@@ -239,27 +239,32 @@ describe("DiamondForge suite kit (#658)", () => {
         expect(chip.match(/background:[^;]*;/)?.[0]).not.toContain("transparent");
     });
 
-    it("lets the chip and the tile cut the outline cleanly: no shadow above them, no page ring in MoltenTerm (#1591)", () => {
+    // #2625: what sits on the line is cut out of it by a halo of the host's colour (--df-host), never a guessed one:
+    // unset, there is no halo (#1591). The chip adds a soft shadow, as in the validated mockup.
+    it("haloes the chip, the tabs and the tile in the host's colour, and none when the host says nothing (#2625)", () => {
         const css = readFileSync(join(KitDir, "suite.css"), "utf8");
-        // A shadow reaches above its box by blur + spread - y offset; zero or less keeps the page clean there.
-        const reachAbove = (shadow: string) => {
-            const [, y, blur, spread] = shadow
-                .trim()
-                .split(/\s+/)
-                .map((v) => parseFloat(v));
-            return blur + spread - y;
-        };
+        expect(css).toContain("--df-label-halo-width: 4px;");
+        const halo = "0 0 0 var(--df-label-halo-width) var(--df-host, transparent)";
         const chip = css.match(/\.df-chip \{[^}]*\}/)?.[0] ?? "";
-        expect(reachAbove(chip.match(/box-shadow:\s*([^;]*?)\s*color-mix/)[1])).toBeLessThanOrEqual(0);
+        expect(chip.replace(/\s+/g, " ")).toContain(
+            `box-shadow: ${halo}, 0 2px 6px color-mix(in srgb, black 35%, transparent);`
+        );
+        const off = css.match(/\.df-chip-off \{[^}]*\}/)?.[0] ?? "";
+        expect(off).toContain(`box-shadow: ${halo};`);
+        expect(css.match(/--df-host/g).length).toBeGreaterThanOrEqual(4);
+        const selected = css.match(/\.df-chip-tab\[aria-selected="true"\] \{[^}]*\}/)?.[0] ?? "";
+        expect(selected).toContain("var(--df-tab-selected-line, 0 0 0 0 transparent)");
         const tile = css.match(/\.df-icon-tile \{[^}]*\}/)?.[0] ?? "";
-        const tileShadow = tile.match(/box-shadow:([^;]*);/)[1];
-        expect(tileShadow).toContain("var(--df-tile-ring, 0 0 0 2px var(--df-page))");
-        expect(reachAbove(tileShadow.split("),")[1].split("color-mix")[0])).toBeLessThanOrEqual(0);
+        expect(tile.match(/box-shadow:([^;]*);/)[1]).toContain("var(--df-tile-ring, 0 0 0 2px var(--df-page))");
         const tokens = readFileSync(join(KitDir, "..", "tokens.css"), "utf8");
-        expect(tokens).toMatch(/\.df-icon-tile \{\s*--df-tile-ring: 0 0 0 0 transparent;\s*\}/);
+        expect(tokens).toMatch(/\.df-icon-tile \{\s*--df-tile-ring: 0 0 0 3px var\(--df-host\);\s*\}/);
+        expect(tokens).toMatch(/:root,\s*\.mt-light \[data-mt-dark-surface\] \{\s*--df-host: var\(--mt-surface-1\);\s*\}/);
+        expect(tokens).toContain("--df-tab-selected-line: var(--mt-selected-line-action);");
     });
 
-    it("cuts the pockets out of the block: the panel shows around the chip, never the block's fill (#1615)", () => {
+    // #2625 drops #1615's pockets: the outline is whole, the label sits on it one gap after the tile, and the footer
+    // on the bottom line, with no mask, notch or U frame.
+    it("keeps the block's outline whole and sets the label and the footer on its lines (#2625)", () => {
         const css = readFileSync(join(KitDir, "suite.css"), "utf8");
         const block = css.match(/\.df-block \{[^}]*\}/)?.[0] ?? "";
         expect(block).toContain("border: 1px solid transparent;");
@@ -267,11 +272,28 @@ describe("DiamondForge suite kit (#658)", () => {
         const fill = css.match(/\.df-block::before \{[^}]*\}/)?.[0] ?? "";
         expect(fill).toContain("background: var(--df-surface);");
         expect(fill).toContain("border: 1px solid var(--df-line);");
-        expect(fill).toMatch(/var\(--df-notch-top, 0px\)/);
-        expect(fill).toMatch(/var\(--df-notch-bottom, 0px\)/);
-        expect(fill).toContain("mask-composite: exclude;");
-        const pocket = css.match(/\.df-pocket::before \{[^}]*\}/)?.[0] ?? "";
-        expect(pocket).not.toContain("background");
+        expect(fill).not.toContain("mask");
+        expect(css).not.toMatch(/--df-notch|\.df-pocket::before|\.df-pocket-bottom::before/);
+        const pocket = css.match(/\.df-pocket \{[^}]*\}/)?.[0] ?? "";
+        expect(pocket).toMatch(/calc\(var\(--df-tile-offset\) \+ var\(--df-tile-size\) \+ var\(--df-label-gap\)\)/);
+        expect(pocket).toContain("top: calc(var(--df-pocket-height) / -2 - 0.5px);");
+        expect(pocket).not.toContain("padding");
+        const bottom = css.match(/\.df-pocket-bottom \{[^}]*\}/)?.[0] ?? "";
+        expect(bottom).toContain("bottom: calc(var(--df-pocket-height) / -2 - 0.5px);");
+        expect(css).toMatch(/--df-tile-size: 30px;\s*--df-tile-offset: -13px;/);
+        expect(css).toContain("--df-text-tile-icon: 15px;");
+        expect(css).toContain("--df-label-gap: 8px;");
+    });
+
+    it("draws no pocket wrapper with a ref or a measured notch: the block's markup is static (#2625)", () => {
+        const html = renderToStaticMarkup(
+            <SectionBlock title="Secrets" icon={suiteIcon("language")} footer={<button type="button">Add</button>}>
+                x
+            </SectionBlock>
+        );
+        expect(html).toContain('<span class="df-pocket"><span class="df-chip">');
+        expect(html).toContain('<span class="df-pocket df-pocket-bottom"><button type="button">Add</button></span>');
+        expect(html).not.toContain("style=");
     });
 
     it("keeps Notulia's dominoes: geometry, 1 s cycle, delays, and still under reduced motion (#739)", () => {

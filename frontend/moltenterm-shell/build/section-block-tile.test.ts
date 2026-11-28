@@ -311,3 +311,51 @@ describe("surfaces that host blocks leave room for the tiles", () => {
         expect(ownPadding.test(read(file)), `${file} pads its sides itself`).toBe(false);
     });
 });
+
+// #2625, the mockup validated on the ticket: the chip and everything else sit on the block's line, cut out of it by a
+// halo of the host's background, and the line is never notched. The tile is 30 px at -13 px, the companion's included.
+describe("labels sit on the line, with no notch (#2625)", () => {
+    // A notch is a mask cut out of a block's fill, a pocket's U frame or a frame drawn round the chips of a notch.
+    const Notches = Scan.rules.filter(
+        (r) =>
+            [...r.declarations.keys()].some((p) => /^--df-notch-/.test(p)) ||
+            [...r.declarations.values()].some((v) => /var\(--df-notch-/.test(v)) ||
+            /\.(?:df-pocket|df-pocket-bottom|mt-cb-notch)::before/.test(r.selector)
+    );
+
+    it("cuts no notch out of a block in any stylesheet", () => {
+        expect(Notches.map((r) => `${r.file}: ${r.selector}`)).toEqual([]);
+    });
+
+    it("sizes the one tile 30 px at -13 px with a 15 px icon, and the companion's tile reads the same slots", () => {
+        const root = ruleOf(SuiteCss, ":where(:root)").declarations;
+        expect([root.get("--df-tile-size"), root.get("--df-tile-offset"), root.get("--df-text-tile-icon")]).toEqual([
+            "30px",
+            "-13px",
+            "15px",
+        ]);
+        const companion = ruleOf(CompanionCss, ".mt-cb-tile").declarations;
+        for (const [property, value] of [
+            ["width", "var(--df-tile-size)"],
+            ["height", "var(--df-tile-size)"],
+            ["top", "var(--df-tile-offset)"],
+            ["left", "var(--df-tile-offset)"],
+            ["font-size", "var(--df-text-tile-icon)"],
+        ]) {
+            expect(companion.get(property), `.mt-cb-tile ${property}`).toBe(value);
+        }
+    });
+
+    it("starts the label one gap after the tile, the suite's block and the companion's alike", () => {
+        const after = "calc(var(--df-tile-offset) + var(--df-tile-size) + var(--df-label-gap))";
+        expect(ruleOf(SuiteCss, ".df-pocket").declarations.get("--df-pocket-at")).toContain(after);
+        expect(ruleOf(CompanionCss, ".mt-cb-head").declarations.get("left")).toBe(after);
+    });
+
+    it("haloes what sits on the line in the host's colour", () => {
+        expect(ruleOf(SuiteCss, ".df-chip").declarations.get("box-shadow")).toContain("var(--df-host");
+        expect(ruleOf(SuiteCss, ".df-chip-off").declarations.get("box-shadow")).toContain("var(--df-host");
+        expect(ruleOf(TokensCss, ".df-icon-tile").declarations.get("--df-tile-ring")).toBe("0 0 0 3px var(--df-host)");
+        expect(ruleOf(CompanionCss, ".mt-cdash").declarations.get("--mt-cdash-halo")).toBe("0 0 0 4px var(--df-host)");
+    });
+});

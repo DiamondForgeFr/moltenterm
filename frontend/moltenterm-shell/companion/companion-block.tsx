@@ -1,9 +1,9 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The one block every section of the companion is drawn in (FR-SHELL-018, #2441, companion-dashboard.css): its label
-// in a notch on the top border (a brass icon tile, the label chip or tabs, then count chips), its tools on their own
-// chip in a notch on the right, its content, and its one link as its last row. Display only. While the dashboard is
+// The one block every section of the companion is drawn in (FR-SHELL-018, #2441, companion-dashboard.css): a brass icon
+// tile on its top-left corner, then on its top line (#2625) the label chip or tabs and count pills, its tools on their
+// own bar on the right, its content, and its one link as its last row. Display only. While the dashboard is
 // arranged (#2467) a block of the flow wears the arranging controls on its top border in place of its tools, and its
 // content is held still under them (companion-arrange-context.ts). A block of the flow stops at 500 px (#2477): past it
 // its body is clipped and faded, and a bar at its foot unfolds it (companion-block-cap.ts).
@@ -124,13 +124,13 @@ export const CompanionBlock = forwardRef<HTMLElement, CompanionBlockProps>(funct
             data-capped={cap.state.capped ? "" : undefined}
             data-open={cap.state.open ? "" : undefined}
         >
+            {icon != null ? (
+                <span className="mt-cb-tile" aria-hidden="true">
+                    {icon}
+                </span>
+            ) : null}
             <div className="mt-cb-head">
                 <span className="mt-cb-notch" data-side="label">
-                    {icon != null ? (
-                        <span className="mt-cb-tile" aria-hidden="true">
-                            {icon}
-                        </span>
-                    ) : null}
                     {tabs != null ? (
                         <span className="contents" inert={chrome != null}>
                             {tabs}

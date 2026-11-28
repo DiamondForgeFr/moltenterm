@@ -47,9 +47,9 @@ import {
 // The tickets other agents hold that the group lists, before it says how many more.
 const MaxTakenRows = 8;
 
-// The room the block's label pocket leaves the tabs: the icon tile's corner on the left, and the pocket's own padding
-// and gutter on the right (suite.css, --df-pocket-left, .df-pocket max-width).
-const PocketRoomPx = 68;
+// The room the block's label leaves the tabs on its top line: the icon tile and the label gap on the left (25 px), the
+// gutter on the right (24 px) (suite.css, .df-pocket's left and max-width, #2625).
+const PocketRoomPx = 49;
 // Below this width the block uses the narrow forms: shorter names and counts, a ticket's agent on its first line.
 export const CompactBlockPx = 420;
 
