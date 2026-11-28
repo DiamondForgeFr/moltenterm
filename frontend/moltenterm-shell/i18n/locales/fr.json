@@ -7702,7 +7702,6 @@
         },
         "now": {
             "ciOn": "CI sur {branch}",
-            "running": "en cours · {elapsed}",
             "jobsDone": "{done} jobs terminés sur {total}",
             "passed": "réussie",
             "failed": "échouée",

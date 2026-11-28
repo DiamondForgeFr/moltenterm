@@ -263,8 +263,9 @@ function ciTone(status: string): CardTone {
     return "neutral";
 }
 
-// The local CI on the trunk: running with its elapsed time, else the result of the last run of the trunk's head and
-// when, else the verdict the CI keeps for the head's code, else "not run".
+// The local CI on the trunk: while it runs it is a row of the "In progress" band with its jobs (#2613), so the line
+// says "running, see above"; else the result of the last run of the trunk's head and when, else the verdict the CI
+// keeps for the head's code, else "not run".
 export function trunkCiLine(ci: CiState, trunk: string, now = Date.now()): NowLine {
     if (!trunk) {
         return null;
@@ -276,7 +277,7 @@ export function trunkCiLine(ci: CiState, trunk: string, now = Date.now()): NowLi
         const done = running.jobs.filter((j) => j.status === "success").length;
         return {
             label,
-            text: t("project.now.running", { elapsed: clockElapsed(now - running.startedat) }),
+            text: t("project.now.runningAbove"),
             tone: "running",
             title: t("project.now.jobsDone", { done, total: running.jobs.length }),
         };

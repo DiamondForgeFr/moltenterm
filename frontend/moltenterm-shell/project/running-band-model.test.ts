@@ -66,33 +66,38 @@ const session = { tag: "v1.2.0-rc.1", version: "1.2.0", channel: "rc" as const, 
 
 describe("what the band lists besides the build and the release followed (#2188)", () => {
     it("lists the CI run of a branch and the running steps", () => {
-        const work = bandWork(ci, runs, null, { pipelined: true, trunk: "develop" });
+        const work = bandWork(ci, runs, null, { pipelined: true });
         expect(work.map((w) => [w.kind, w.label])).toEqual([
             ["ci", "CI on feature/2"],
             ["step", "Deploy"],
         ]);
     });
 
-    it("leaves the trunk's CI to its line in Now, and the builds to the build row", () => {
-        const work = bandWork(ci, runs, null, { pipelined: true, trunk: "feature/2" });
-        expect(work.map((w) => w.kind)).toEqual(["step"]);
-    });
-
-    it("lists the release as a plain run only when no pipeline follows it", () => {
-        expect(bandWork(null, [], session, { pipelined: true, trunk: "develop" })).toEqual([]);
-        expect(bandWork(null, [], session, { pipelined: false, trunk: "develop" }).map((w) => w.kind)).toEqual([
-            "release",
+    // #2188 left the trunk's CI to its line in Now; #2613 follows every CI of the project in the band, the validated
+    // mockup showing "CI on develop" there, and that line says "running, see above" meanwhile.
+    it("lists the trunk's CI like any other branch's, and the builds only on the build row", () => {
+        const onTrunk: CiState = { ...ci, runs: [{ ...ci.runs[0], branch: "develop" }] };
+        const work = bandWork(onTrunk, runs, null, { pipelined: true });
+        expect(work.map((w) => [w.kind, w.label])).toEqual([
+            ["ci", "CI on develop"],
+            ["step", "Deploy"],
         ]);
     });
 
-    it("lists nothing when nothing runs", () => {
-        expect(bandWork(null, [], null, { pipelined: true, trunk: "develop" })).toEqual([]);
+    it("lists the release as a plain run only when no pipeline follows it", () => {
+        expect(bandWork(null, [], session, { pipelined: true })).toEqual([]);
+        expect(bandWork(null, [], session, { pipelined: false }).map((w) => w.kind)).toEqual(["release"]);
+    });
+
+    it("lists nothing when nothing runs, and nothing of a CI that ended", () => {
+        expect(bandWork(null, [], null, { pipelined: true })).toEqual([]);
+        expect(bandWork({ ...ci, running: undefined }, [], null, { pipelined: true })).toEqual([]);
     });
 });
 
 describe("workBandRow", () => {
     it("is a working row with its name, its detail, its start and a segment per job", () => {
-        const [item] = bandWork(ci, [], null, { pipelined: true, trunk: "develop" });
+        const [item] = bandWork(ci, [], null, { pipelined: true });
         expect(workBandRow(item, 1_000)).toMatchObject({
             kind: "work",
             tone: "working",
@@ -107,7 +112,7 @@ describe("workBandRow", () => {
     });
 
     it("has no segments for a run that has no jobs", () => {
-        const [item] = bandWork(null, runs, null, { pipelined: true, trunk: "develop" });
+        const [item] = bandWork(null, runs, null, { pipelined: true });
         expect(item.kind).toBe("step");
         expect(workBandRow(item, 1_000).phases).toEqual([]);
     });

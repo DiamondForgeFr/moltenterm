@@ -355,6 +355,38 @@ describe("a CI run's row, one segment per job (#2613)", () => {
         expect(tagOf(html, "run-row-phases")).toContain("repeat(auto-fit, minmax(6rem, 1fr))");
     });
 
+    describe("the CI on the trunk, followed like any other (#2613)", () => {
+        const onTrunk = () => ciWith(mixedCi().runs[0].jobs, "develop");
+        const renderNow = (p: ProjectCardProps) => renderToStaticMarkup(<NowCard {...p} />);
+
+        it("is a row of the band with its jobs while it runs", () => {
+            const html = render(props({ ci: onTrunk() }));
+            expect(html).toContain("CI on develop");
+            expect(tagOf(html, "project-work")).toContain('data-kind="work"');
+            expect(segments(html).map((s) => s[0])).toEqual(["done", "done", "done", "running", "todo", "todo"]);
+            expect(html.match(/data-testid="project-band-count"[^>]*>(\d+)</)?.[1]).toBe("1");
+        });
+
+        it("makes its line in Now say running, see above, with no bar of its own", () => {
+            const html = renderNow(props({ ci: onTrunk() }));
+            const line = html.slice(html.indexOf('data-testid="project-now-ci"'));
+            expect(line.slice(0, line.indexOf("</div>"))).toContain("running, see above");
+            expect(html).not.toContain('data-testid="run-row-phases"');
+        });
+
+        it("leaves the band when it ends, and its line in Now is back to its state", () => {
+            const ended: CiState = {
+                runs: [{ ...onTrunk().runs[0], status: "success", finishedat: Date.now() }],
+                branches: [],
+            };
+            expect(render(props({ ci: ended }))).toBe("");
+            const html = renderNow(props({ ci: ended }));
+            const line = html.slice(html.indexOf('data-testid="project-now-ci"'));
+            expect(line.slice(0, line.indexOf("</div>"))).toContain("passed");
+            expect(html).not.toContain("running, see above");
+        });
+    });
+
     it("leaves the phases of a build as they are: one column each, however many", () => {
         const html = render(props({ runs: [build(), earlier] }));
         expect(tagOf(html, "run-row-phases")).toContain("repeat(5, minmax(0, 1fr))");
