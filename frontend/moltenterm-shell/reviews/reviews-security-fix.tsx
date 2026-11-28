@@ -707,7 +707,11 @@ export function SecurityFixBlock({
             </div>
             {step === "ask" ? (
                 <div className="text-11 leading-4 text-muted" data-testid="reviews-security-fix-note">
-                    {firstAsk ? t("reviews.securityFix.ask.note") : t("reviews.securityFix.ask.noteOffer")}
+                    {firstAsk
+                        ? t("reviews.securityFix.ask.note")
+                        : view.consent === "on"
+                          ? t("reviews.securityFix.ask.noteOn")
+                          : t("reviews.securityFix.ask.noteOffer")}
                 </div>
             ) : null}
             {step === "ready" && prCount > 0 ? (

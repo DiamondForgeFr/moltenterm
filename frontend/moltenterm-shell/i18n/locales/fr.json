@@ -9655,7 +9655,8 @@
                 "alwaysTitle": "Active Réglages › Agents : Corriger seul un blocage de sécurité partagé",
                 "later": "Plus tard",
                 "note": "MoltenTerm ouvre un ticket (ou reprend celui qui cite déjà ces avis), confie le correctif à un agent dans sa propre copie du dépôt, hors de vue, et vous prévient par notification. Rien ne fusionne sans vous, et vous pouvez l'arrêter à tout moment. Demandé une seule fois ; modifiable dans Réglages › Agents.",
-                "noteOffer": "MoltenTerm ne lance le correctif que lorsque vous le demandez. Pour qu'il parte tout seul, activez « Corriger seul un blocage de sécurité partagé » dans Réglages › Agents."
+                "noteOffer": "MoltenTerm ne lance le correctif que lorsque vous le demandez. Pour qu'il parte tout seul, activez « Corriger seul un blocage de sécurité partagé » dans Réglages › Agents.",
+                "noteOn": "Tout seul, MoltenTerm ne lance le correctif que si l'analyse du tronc nomme ces avis ou si au moins deux pull requests échouent dessus : celle-ci attend votre décision."
             },
             "working": {
                 "title": "Correctif de sécurité en cours",

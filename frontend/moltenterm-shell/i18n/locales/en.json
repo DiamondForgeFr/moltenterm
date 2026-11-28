@@ -9655,7 +9655,8 @@
                 "alwaysTitle": "Turns on Settings › Agents: Fix a shared security block on its own",
                 "later": "Later",
                 "note": "MoltenTerm opens a ticket (or takes up the one that already cites these advisories), hands the fix to an agent in its own copy of the repository, out of sight, and tells you by notification. Nothing merges without you, and you can stop it at any time. Asked once; you can change it in Settings › Agents.",
-                "noteOffer": "MoltenTerm starts the fix only when you ask. To let it start on its own, turn on “Fix a shared security block on its own” in Settings › Agents."
+                "noteOffer": "MoltenTerm starts the fix only when you ask. To let it start on its own, turn on “Fix a shared security block on its own” in Settings › Agents.",
+                "noteOn": "On its own, MoltenTerm starts the fix only when the trunk's scan names these advisories or at least two pull requests fail on them: this one waits for you."
             },
             "working": {
                 "title": "Security fix in progress",
