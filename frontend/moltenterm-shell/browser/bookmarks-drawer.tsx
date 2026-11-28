@@ -6,7 +6,7 @@
 // press on the scrim, Escape or Close shut it; the focus goes into it when it opens and back to the book button when it
 // closes. It loads with the manager, never with the window (NFR-PERF-003).
 
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { BookmarksPanel, type BookmarksPanelHost, type PanelStart, type ShownPage } from "./bookmarks-panel";
 
 export const BookButtonSelector = '[data-testid="browser-bookmarks-button"]';
@@ -70,7 +70,9 @@ export function DrawerFrame({
 
 export function BookmarksDrawer({ host, page, start }: { host: BookmarksPanelHost; page: ShownPage; start?: PanelStart }) {
     const drawerRef = useRef<HTMLDivElement>(null);
-    useEffect(() => {
+    // A layout effect: its cleanup runs while the drawer is still in the page, before the block's own click focus
+    // request (block-focus-request.ts), which would otherwise find the focus nowhere and hand it to the webview.
+    useLayoutEffect(() => {
         const drawer = drawerRef.current;
         if (drawer == null) {
             return;
