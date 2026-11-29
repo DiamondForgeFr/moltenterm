@@ -13,7 +13,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { labelled, useT, useTCount, type TFunction } from "../i18n/i18n";
 import { MenuPopover } from "../mission/menu-popover";
 import { MoltenWave } from "../molten-button";
-import { BlockRows, CheckRow, SectionBlock } from "../suite/suite";
+import { BlockCount, BlockRows, CheckRow, SectionBlock } from "../suite/suite";
 import { AddressIcon } from "../favicon/favicon-mark";
 import {
     Bookmark,
@@ -635,9 +635,9 @@ export function BookmarkPopover({
                     icon={AppWindow}
                     title={t("browser.bookmarks.popover.where")}
                     count={
-                        <span className="df-count" data-testid="bookmark-scope">
+                        <BlockCount data-testid="bookmark-scope">
                             {tCount("browser.bookmarks.popover.placesCount", bookmark.places.length)}
-                        </span>
+                        </BlockCount>
                     }
                     data-testid="bookmark-popover-places"
                 >

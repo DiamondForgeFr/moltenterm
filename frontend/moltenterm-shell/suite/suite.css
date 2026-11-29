@@ -9,7 +9,9 @@
    wants, the type sizes and durations. --df-accent-ink, unset by default, is the accent where it is drawn as a line
    or text on the page (a radio, "Selected", a chosen toggle) rather than as a fill: an app whose accent is too light
    to read as text on its page sets it (MoltenTerm's light theme, #1341). It is read with the accent as fallback and
-   never given a default here, so a subtree that sets --df-accent alone still recolours it. The defaults below are Notulia's dark values, declared under :where() so any
+   never given a default here, so a subtree that sets --df-accent alone still recolours it. The label chip's outline and
+   drop shadow follow the same rule (--df-chip-edge, --df-chip-shadow, #2640): a surface may set them, and unset the
+   outline is the chip's own accent at 60 % and the shadow a soft black. The defaults below are Notulia's dark values, declared under :where() so any
    app rule wins whatever the import order. The dimensions are Notulia's (SettingsFieldset, OptionRow, .glow-ring). */
 
 /* Tailwind's layer order, declared again so the kit's components sit above any base reset and below utilities,
@@ -29,6 +31,7 @@
     --df-text: oklch(0.97 0.002 270);
     --df-text-muted: oklch(0.66 0.01 270);
     --df-font: inherit;
+    --df-font-mono: ui-monospace, monospace;
 
     /* Sharp editorial corners: 2–4 px, never more. Dots, pills and avatars stay round. */
     --df-radius-sm: 2px;
@@ -211,7 +214,7 @@
         position: absolute;
         inset: -1px;
         z-index: -1;
-        border: 1px solid var(--df-line);
+        border: 1px solid var(--df-rule-color, var(--df-line));
         border-radius: inherit;
         background: var(--df-surface);
         pointer-events: none;
@@ -417,7 +420,7 @@
         min-width: 0;
         height: var(--df-chip-height);
         padding: 0 var(--df-chip-pad);
-        border: 1px solid color-mix(in srgb, var(--df-accent) 60%, transparent);
+        border: 1px solid var(--df-chip-edge, color-mix(in srgb, var(--df-accent) 60%, transparent));
         border-radius: var(--df-radius-md);
         /* Solid, never see-through (#1548): the gradient's end is mixed with the surface, not with transparency, and
            the surface is laid under it, so neither the page above the block's line nor the line itself shows through
@@ -426,7 +429,7 @@
             linear-gradient(to bottom, var(--df-accent), color-mix(in srgb, var(--df-accent) 85%, var(--df-surface))),
             var(--df-surface);
         /* Sitting on the line (#2625): the line is cut around it (.df-pocket::before, #2629), and a soft shadow lifts it. */
-        box-shadow: 0 2px 6px color-mix(in srgb, black 35%, transparent);
+        box-shadow: var(--df-chip-shadow, 0 2px 6px color-mix(in srgb, black 35%, transparent));
         color: var(--df-accent-fg);
         font-size: var(--df-text-chip);
         font-weight: var(--df-weight-semibold);
@@ -491,6 +494,12 @@
         color: var(--df-text-muted);
         font-size: var(--df-text-meta);
         white-space: nowrap;
+    }
+
+    /* A count of numbers reads in the mono face (BlockCount, mono). */
+    .df-count[data-mono] {
+        font-family: var(--df-font-mono);
+        font-weight: var(--df-weight-medium);
     }
 
     /* The block's identity icon in a square on the corner: the app's one icon tile (#2611). It is painted from the

@@ -386,6 +386,7 @@
     --df-hover: var(--mt-line-1);
     --df-text: var(--mt-text-main);
     --df-text-muted: var(--mt-text-muted);
+    --df-font-mono: var(--font-mono, monospace);
 
     --df-radius-sm: var(--mt-radius-control);
     --df-radius-md: var(--mt-radius-control);
@@ -406,8 +407,8 @@
     --df-duration-fast: var(--mt-duration-fast);
 }
 
-/* The brass icon tile (#2611): the app's one icon tile, written once, here. A section block's tile (.df-icon-tile) and
-   the companion's (.mt-cb-tile) both paint from these four slots, in both themes (the heat scale's running colour
+/* The brass icon tile (#2611): the app's one icon tile, written once, here. A block's tile (.df-icon-tile, the
+   companion's block included, #2640) paints from these four slots, in both themes (the heat scale's running colour
    over the surfaces, no new colour); a surface never recolours a tile of its own. The chips stay grey, as below.
    Brass reads as an icon, never as one more label. A new tile reads these slots too (build/section-block-tile.test.ts).
    A block that stands for a state, the Project's "In progress" band (#2613), carries data-tile-heat: the same recipe over

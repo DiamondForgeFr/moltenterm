@@ -6,7 +6,10 @@ import { join } from "path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import {
+    BlockChip,
+    BlockCount,
     BlockRows,
+    BlockTile,
     DominoLoader,
     GlowRing,
     LoadingState,
@@ -48,6 +51,46 @@ describe("DiamondForge suite kit (#658)", () => {
             }
             expect([file, /var\(--mt-|--mt-[\w-]+:/.test(text)]).toEqual([file, false]);
         }
+    });
+
+    // #2640: the pieces on a block's line are components, so the suite's block and the companion's are drawn the same way.
+    it("draws the tile, the label chip and the count pill of a block as one component each (#2640)", () => {
+        expect(renderToStaticMarkup(<BlockTile className="x">i</BlockTile>)).toBe(
+            '<span class="df-icon-tile x" aria-hidden="true">i</span>'
+        );
+        expect(renderToStaticMarkup(<BlockChip id="h">Name</BlockChip>)).toBe(
+            '<span class="df-chip"><h3 id="h" class="df-chip-text">Name</h3></span>'
+        );
+        expect(renderToStaticMarkup(<BlockChip heading="h2">Name</BlockChip>)).toContain("<h2 ");
+        expect(renderToStaticMarkup(<BlockCount>3 places</BlockCount>)).toBe('<span class="df-count">3 places</span>');
+        expect(
+            renderToStaticMarkup(
+                <BlockCount mono data-testid="n" className="y">
+                    7
+                </BlockCount>
+            )
+        ).toBe('<span data-testid="n" class="df-count y" data-mono="">7</span>');
+    });
+
+    it("draws a SectionBlock's tile and chip with the same components (#2640)", () => {
+        const html = renderToStaticMarkup(
+            <SectionBlock title="Language" icon={suiteIcon("language")} count={<BlockCount>2</BlockCount>} />
+        );
+        expect(html).toMatch(/<span class="df-chip"><h3 id="[^"]+" class="df-chip-text">Language<\/h3><\/span>/);
+        expect(html).toMatch(/<span class="df-icon-tile" aria-hidden="true"><svg/);
+        expect(html).toContain('<span class="df-count">2</span>');
+    });
+
+    it("reads the count's mono face and the chip's outline and shadow from slots, never from an app's variable (#2640)", () => {
+        const css = readFileSync(join(KitDir, "suite.css"), "utf8");
+        expect(css).toContain("--df-font-mono:");
+        const count = css.match(/\.df-count\[data-mono\] \{[^}]*\}/)?.[0] ?? "";
+        expect(count).toContain("font-family: var(--df-font-mono);");
+        const chip = (css.match(/\.df-chip \{[^}]*\}/)?.[0] ?? "").replace(/\s+/g, " ");
+        expect(chip).toContain(
+            "border: 1px solid var(--df-chip-edge, color-mix(in srgb, var(--df-accent) 60%, transparent));"
+        );
+        expect(chip).toContain("padding: 0 var(--df-chip-pad);");
     });
 
     it("draws a block with its label chip as a heading on the top border, naming the section", () => {
@@ -249,7 +292,7 @@ describe("DiamondForge suite kit (#658)", () => {
         expect(css).not.toContain("var(--df-host");
         const chip = css.match(/\.df-chip \{[^}]*\}/)?.[0] ?? "";
         expect(chip.replace(/\s+/g, " ")).toContain(
-            "box-shadow: 0 2px 6px color-mix(in srgb, black 35%, transparent);"
+            "box-shadow: var(--df-chip-shadow, 0 2px 6px color-mix(in srgb, black 35%, transparent));"
         );
         const bar = css.match(/\.df-bar \{[^}]*\}/)?.[0] ?? "";
         expect(bar).toContain("background: var(--df-line-fill);");
@@ -276,7 +319,7 @@ describe("DiamondForge suite kit (#658)", () => {
         expect(block).not.toContain("background");
         const fill = css.match(/\.df-block::before \{[^}]*\}/)?.[0] ?? "";
         expect(fill).toContain("background: var(--df-surface);");
-        expect(fill).toContain("border: 1px solid var(--df-line);");
+        expect(fill).toContain("border: 1px solid var(--df-rule-color, var(--df-line));");
         expect(fill).toContain("clip-path: var(--df-block-clip, none);");
         expect(fill).not.toContain("mask-image");
         expect(css).not.toMatch(/--df-notch|\.df-pocket-bottom::before/);
