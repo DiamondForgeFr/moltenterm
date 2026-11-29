@@ -68,11 +68,6 @@ export const TagAllowed: Record<string, string> = {
 
 // file -> why a tinted box is not a callout (a selection, a status card, a panel with its own buttons).
 export const BoxAllowed: Record<string, string> = {
-    "frontend/moltenterm-shell/mission/branch-cleanup.tsx":
-        "the confirm panel holds its own destructive buttons, which #2639 migrates",
-    "frontend/moltenterm-shell/mission/branch-cleanup-actions.tsx":
-        "the confirm panel holds its own destructive buttons, which #2639 migrates",
-    "frontend/moltenterm-shell/mission/ci-row-actions.tsx": "a warning panel that holds the action buttons of a row",
     "frontend/moltenterm-shell/mission/release-setup-board.tsx": "the board's change card, an accent-washed card",
     "frontend/moltenterm-shell/mission/release-setup-template.tsx":
         "the chosen place of the template step: a selected option card, not a message",
