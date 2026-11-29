@@ -6,6 +6,8 @@
 // window, no focus stolen, nothing of the user's profile: a fresh --user-data-dir under TMPDIR) and speaks to it with
 // the `ws` and `pngjs` packages the repository already has. Set MOLTENTERM_HEADLESS to another binary to use it.
 
+/* global process, Buffer */
+
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";

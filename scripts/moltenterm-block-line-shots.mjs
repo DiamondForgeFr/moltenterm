@@ -14,6 +14,8 @@
 // node scripts/moltenterm-block-line-shots.mjs crops --base http://localhost:7130 --mockup <mockup-2629.html> --out <dir>
 // Options: --dpr <n> (2, the density of the developer's screen), --only <name,name>.
 
+/* global console, process */
+
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
