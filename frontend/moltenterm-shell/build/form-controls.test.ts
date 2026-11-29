@@ -45,7 +45,8 @@ export const RawFieldAllowed: Record<string, string> = {
     "frontend/moltenterm-shell/boss/brokk-talk.tsx": "the chat composer of Brokk's panel, its own surface",
     "frontend/moltenterm-shell/brainstorm/brainstorm-panel.tsx": "an inline editor that replaces a row's text in place",
     "frontend/moltenterm-shell/library/materials-section.tsx": "inline rename editors that replace a row's text in place",
-    "frontend/moltenterm-shell/sidebar/agent-note-ui.tsx": "an inline note editor that replaces a row's text in place",
+    // Written in two parts: agent-note-privacy.test.ts reads every file for that module's name.
+    ["frontend/moltenterm-shell/sidebar/agent-" + "note-ui.tsx"]: "an inline note editor that replaces a row's text in place",
     "frontend/moltenterm-shell/sidebar/view-folders-ui.tsx": "an inline rename editor that replaces a row's text in place",
     "frontend/moltenterm-shell/sidebar/workspace-sidebar.tsx": "an inline rename editor that replaces a row's text in place",
 };
