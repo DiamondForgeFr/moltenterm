@@ -24,6 +24,7 @@ import { productGridEntries, productIconEntry, RailProductUnit, UnitMoves, worst
 import { RailTray, showRailMenu, useRailTrayHost } from "./rail-tray";
 import { railGroupMenu, railMoreLabel } from "./rail-tray-model";
 import { TextField } from "./suite/fields";
+import { CountBadge, type StatusDotState } from "./suite/labels";
 import { Popover } from "./suite/popover";
 import { RailBadgeClass, WorkspaceIcon } from "./workspace-icon";
 import { workspaceIconSource } from "./workspace-icon-model";
@@ -117,25 +118,24 @@ function RenameField({
 
 export type RailAnchor = { top: number; left: number };
 
-export const WorstDotClasses: Record<string, string> = {
-    red: "bg-error",
-    amber: "bg-warning",
+// Red is blocked; amber needs an answer, so it is the waiting mark (straw is never a dot).
+export const WorstStates: Record<string, StatusDotState> = {
+    red: "blocked",
+    amber: "waiting",
 };
 
 // The badge of a member's worst state (red over amber), top-left: the unread dot holds the top-right corner, the agent
 // state the bottom-right and the coffee the bottom-left.
 export function WorstDot({ worst, className }: { worst: string; className?: string }) {
-    const color = WorstDotClasses[worst];
-    if (color == null) {
+    const state = WorstStates[worst];
+    if (state == null) {
         return null;
     }
     return (
-        <span
-            className={cn(
-                "molten-rail-worst pointer-events-none absolute top-0.5 left-0.5 h-2 w-2 rounded-full ring-2 ring-[var(--color-background)]",
-                color,
-                className
-            )}
+        <CountBadge
+            state={state}
+            dot
+            className={cn("molten-rail-worst pointer-events-none top-0.5 left-0.5", className)}
             role="img"
             aria-label={worstLabel(worst)}
         />

@@ -16,6 +16,7 @@ import { boardStatusText } from "../reviews/reviews-upcoming-model";
 import { StateMark, StateMarkKind } from "../state-mark";
 import { MoltenButton } from "../suite/button";
 import { EmptyLine } from "../suite/empty-line";
+import { StatusDot, type StatusDotState, Tag } from "../suite/labels";
 import { BlockTabs, DominoLoader, suiteTabId } from "../suite/suite";
 import { CompanionBlock, FootLink, useBlockMore } from "./companion-block";
 import { capList } from "./companion-flow-model";
@@ -158,12 +159,18 @@ function standingText(
         : tCount("companion.work.lateLong", days, { count: days });
 }
 
-// The state dot of a milestone (#2629): red late, orange little time left, green on time, a grey ring without a date. It
-// never carries the state alone: the tab's title and the header's words say it too.
+const MilestoneMarks: Record<DueState, StatusDotState> = {
+    late: "blocked",
+    soon: "running",
+    ok: "ready",
+    none: "draft",
+};
+
+// The state dot of a milestone (#2629): late is blocked, little time left running, on time ready, and no date draft. It
+// never carries the state alone: the tab's title and the header's words say it too. A milestone is not at work, so its
+// arc stands still: the suite's mark, without the working beat.
 export function MilestoneDot({ state }: { state: DueState }) {
-    return (
-        <span className="mt-cwork-dot" data-state={state} aria-hidden="true" data-testid="companion-milestone-dot" />
-    );
+    return <StatusDot state={MilestoneMarks[state]} data-testid="companion-milestone-dot" />;
 }
 
 export function TasksBlock(props: TasksBlockProps) {
@@ -571,11 +578,7 @@ function HoldTag({ hold }: { hold: TicketHold }) {
         case "agent":
             return <OwnerLink owner={hold.owner} />;
         case "status":
-            return (
-                <span className="mt-cwork-tag" data-testid="companion-taken-status">
-                    {boardStatusText(t, hold.status)}
-                </span>
-            );
+            return <Tag data-testid="companion-taken-status">{boardStatusText(t, hold.status)}</Tag>;
         case "pr":
             return hold.url ? (
                 <button
@@ -588,20 +591,19 @@ function HoldTag({ hold }: { hold: TicketHold }) {
                     {t("companion.work.pr", { number: hold.pr })}
                 </button>
             ) : (
-                <span className="mt-cwork-tag" data-testid="companion-taken-pr">
+                <Tag data-testid="companion-taken-pr">
                     {hold.pr > 0 ? t("companion.work.pr", { number: hold.pr }) : t("companion.work.prDraft")}
-                </span>
+                </Tag>
             );
         case "branch":
             return (
-                <span className="mt-cwork-tag" data-tip={hold.branch} data-testid="companion-taken-branch">
+                <Tag data-tip={hold.branch} data-testid="companion-taken-branch">
                     {t("companion.work.onBranch")}
-                </span>
+                </Tag>
             );
         case "away":
             return (
-                <span
-                    className="mt-cwork-tag"
+                <Tag
                     data-tip={
                         hold.owner
                             ? t("companion.work.awayNamed", { name: ownerLabel(t, hold.owner) })
@@ -610,7 +612,7 @@ function HoldTag({ hold }: { hold: TicketHold }) {
                     data-testid="companion-taken-away"
                 >
                     {t("companion.work.away")}
-                </span>
+                </Tag>
             );
     }
     return null;
@@ -822,11 +824,11 @@ function HeldRow({ kind, held }: { kind: HeldKind; held: HeldTicket }) {
                             {t("companion.work.pr", { number: review.pr })}
                         </button>
                     ) : (
-                        <span className="mt-cwork-tag" data-testid="companion-review-pr">
+                        <Tag data-testid="companion-review-pr">
                             {review.pr > 0
                                 ? t("companion.work.pr", { number: review.pr })
                                 : t("companion.work.prDraft")}
-                        </span>
+                        </Tag>
                     )
                 ) : null}
                 {kind === "idle" && ticket.url ? (

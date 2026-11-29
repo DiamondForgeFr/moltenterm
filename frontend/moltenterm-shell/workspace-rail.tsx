@@ -294,9 +294,9 @@ function RailButton({
             : { kind: "edit", label: railEditLabel(entry.name), onActivate: edit };
     const dot =
         unread > 0
-            ? { className: "bg-primary", label: tc("rail.unread", unread) }
+            ? { label: tc("rail.unread", unread) }
             : agent?.state === "waiting"
-              ? { className: "bg-[var(--mt-state-waiting)]", label: agentStateTitle(agent) }
+              ? { state: "waiting" as const, label: agentStateTitle(agent) }
               : undefined;
     return (
         <div

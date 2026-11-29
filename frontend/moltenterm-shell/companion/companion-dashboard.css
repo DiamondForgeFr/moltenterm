@@ -426,7 +426,6 @@
 }
 
 .mt-cdash-state {
-    --mt-mark: 10px;
     display: inline-flex;
     align-items: center;
     gap: 6px;

@@ -24,7 +24,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { ActivityIcon } from "../activity/activity-icon";
 import { useActivityCount } from "../activity/activity-store";
 import { AgentInfoHost } from "../agent-info/agent-info-host";
-import { agentCallName, AgentStateDotClasses, agentStateMessage, agentStateTitle } from "../agent-state-model";
+import { agentCallName, agentStateMark, agentStateMessage, agentStateTitle } from "../agent-state-model";
 import { AgentStates } from "../agent-state-store";
 import { BossBubbleModel } from "../boss/boss-store";
 import { BrokkAvatarSlot } from "../boss/brokk-avatar";
@@ -66,9 +66,11 @@ import { libraryDot } from "../sessions/sessions-model";
 import { DurableSessions } from "../sessions/sessions-store";
 import { openSettingsKey } from "../settings/settings-open";
 import { acceleratorById, formatKeys, formatShortcutById } from "../shortcuts/format";
+import { StateMark } from "../state-mark";
 import { ChannelClasses, useStatusBarView } from "../status-bar";
 import { MoltenButton } from "../suite/button";
 import { TextField } from "../suite/fields";
+import { CountBadge } from "../suite/labels";
 import { clearLeave, leaveProgress, prepareLeave, switchLayoutOn } from "../switch-layout/layout-frames";
 import "../tab-bar.css";
 import {
@@ -671,12 +673,9 @@ function ProjectActivityDots({ activity, title }: { activity: ProjectActivity[];
             {activity.map((a) => {
                 const state = topActivityState(a.counts);
                 return (
-                    <span
-                        key={a.project.id}
-                        className={cn("inline-block h-2 w-2 shrink-0 rounded-full", AgentStateDotClasses[state])}
-                        data-state={state}
-                        data-project={a.project.id}
-                    />
+                    <span key={a.project.id} className="inline-flex" data-state={state} data-project={a.project.id}>
+                        <StateMark kind={agentStateMark(state)} />
+                    </span>
                 );
             })}
         </span>
@@ -2162,11 +2161,10 @@ function LibraryButton() {
             >
                 <SidebarGlyph name="lib" />
                 {dot != null ? (
-                    <span
-                        className={cn(
-                            "absolute top-1 right-1 h-2 w-2 rounded-full ring-2 ring-[var(--color-background)]",
-                            dot === "waiting" ? "bg-[var(--mt-state-waiting)]" : "bg-error"
-                        )}
+                    <CountBadge
+                        state={dot === "waiting" ? "waiting" : "blocked"}
+                        dot
+                        className="top-1 right-1"
                         aria-hidden
                     />
                 ) : null}

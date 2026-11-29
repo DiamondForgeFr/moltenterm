@@ -13,6 +13,7 @@ import { RibbonFace } from "./contexts/ribbon";
 import { ribbonPaint } from "./contexts/ribbon-model";
 import { useT } from "./i18n/i18n";
 import { MoltenButton } from "./suite/button";
+import { Tag } from "./suite/labels";
 import { FolderOutsideDialog } from "./workspace-folder-outside";
 import {
     canResetWorkspaceFolder,
@@ -35,9 +36,9 @@ import {
 export function OutsideFolderMark() {
     const t = useT();
     return (
-        <span className="shrink-0 text-11 text-warning" data-testid="project-outside-folder">
+        <Tag tone="warning" data-testid="project-outside-folder">
             {t("workspace.edit.outsideFolder")}
-        </span>
+        </Tag>
     );
 }
 

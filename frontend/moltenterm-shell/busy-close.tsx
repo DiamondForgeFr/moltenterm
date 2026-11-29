@@ -10,7 +10,7 @@ import { getWaveObjectAtom, makeORef } from "@/app/store/wos";
 import { cn, makeIconClass, NullAtom } from "@/util/util";
 import { Atom, useAtomValue } from "jotai";
 import { useEffect, useRef } from "react";
-import { AgentStateDotClasses } from "./agent-state-model";
+import { agentStateMark } from "./agent-state-model";
 import {
     busyCloseText,
     keptHeading,
@@ -23,6 +23,7 @@ import { BusyCloseRequest, BusyCloseRequestAtom } from "./busy-close-store";
 import { DialogFrame } from "./dialog-frame";
 import { useT, useTCount } from "./i18n/i18n";
 import { MoltenButton } from "./suite/button";
+import { StateMark } from "./state-mark";
 import { workspaceShownName } from "./workspace-default-name";
 
 function RunningRow({ item }: { item: RunningItem }) {
@@ -31,13 +32,7 @@ function RunningRow({ item }: { item: RunningItem }) {
     return (
         <li className="flex min-h-7 min-w-0 items-center gap-2" data-running-kind={item.kind} data-block={item.blockId}>
             {item.kind === "agent" ? (
-                <span
-                    className={cn(
-                        "inline-block h-2 w-2 shrink-0 rounded-full",
-                        AgentStateDotClasses[item.state] ?? AgentStateDotClasses.idle
-                    )}
-                    aria-hidden
-                />
+                <StateMark kind={agentStateMark(item.state)} />
             ) : (
                 <i className={cn(makeIconClass("terminal", true), "w-3 shrink-0 text-11 text-muted")} aria-hidden />
             )}

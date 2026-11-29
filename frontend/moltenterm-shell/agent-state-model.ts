@@ -7,6 +7,7 @@
 
 import { t } from "./i18n/i18n";
 import { serverText, ServerText } from "./i18n/server-text";
+import type { StateMarkKind } from "./state-mark";
 
 // must match pkg/molten/agentstate.go
 export const AgentStateEvent = "molten:agentstate";
@@ -281,18 +282,20 @@ export function agentStateLabel(state: string): string {
     return state ?? "";
 }
 
-// The dot's colour and shape per state, as class strings (the heat tokens, FR-SHELL-116). Working is an incandescent
-// 270° arc, like the tab's mark, which turns on the working beat and stays apart from waiting's haloed violet dot when
-// it stands still (#473: the dot has no animation of its own).
-export const AgentStateDotClasses: Record<string, string> = {
-    waiting:
-        "bg-[var(--mt-state-waiting)] shadow-[0_0_0_2px_color-mix(in_srgb,var(--mt-state-waiting)_30%,transparent)]",
-    error: "rounded-none rotate-45 scale-[0.82] bg-[var(--mt-state-blocked)]",
-    working:
-        "border-2 border-[var(--mt-state-running)] border-r-[color-mix(in_srgb,var(--mt-state-running)_25%,transparent)]",
-    done: "bg-[var(--mt-state-ready)]",
-    idle: "bg-secondary",
+// The agent's state on the heat scale (FR-SHELL-116), drawn by StateMark: working is an incandescent 270° arc, like the
+// tab's mark, which turns on the working beat and stays apart from waiting's haloed violet dot when it stands still
+// (#473); an idle agent is a hollow dot.
+export const AgentStateMarks: Record<string, StateMarkKind> = {
+    waiting: "waiting",
+    error: "blocked",
+    working: "running",
+    done: "ready",
+    idle: "draft",
 };
+
+export function agentStateMark(state: string): StateMarkKind {
+    return AgentStateMarks[state] ?? AgentStateMarks.idle;
+}
 
 // How a list or a title names a session's agent (FR-CONT-014): "Jérôme · Claude Code", the agent's name alone without
 // a first name. Must match AgentLabel in pkg/molten/agentstate.go.

@@ -13,6 +13,7 @@ import { useAtomValue } from "jotai";
 import { escapeBelongsElsewhere } from "./rail-connect";
 import { RailTrayModel, revealDelta, trayArrowIndex } from "./rail-tray-model";
 import { MoltenButton } from "./suite/button";
+import { StateMark, type StateMarkKind } from "./state-mark";
 
 // The rail's own scroll that brings a keyboard tray's item in: no reason to fold.
 const RevealScrollMs = 300;
@@ -310,8 +311,8 @@ export function RailTray({
     detail?: string;
     // The item's width, which the tray starts under.
     lead: number;
-    // The 6 px state dot after the name: unread, or an agent waiting.
-    dot?: { className: string; label: string };
+    // The dot after the name: unread (a 6 px dot in the text colour), or a state of the heat scale, an agent waiting.
+    dot?: { state?: StateMarkKind; label: string };
     primary?: RailTrayPrimary;
     moreLabel?: string;
     onMore?: (button: HTMLElement) => void;
@@ -331,9 +332,11 @@ export function RailTray({
             >
                 <span className="min-w-0 truncate text-12 font-medium text-primary">{name}</span>
                 {detail ? <span className="shrink-0 text-11 text-muted">{detail}</span> : null}
-                {dot != null ? (
+                {dot?.state != null ? (
+                    <StateMark kind={dot.state} label={dot.label} className="molten-rail-tray-dot" />
+                ) : dot != null ? (
                     <span
-                        className={cn("molten-rail-tray-dot h-1.5 w-1.5 shrink-0 rounded-full", dot.className)}
+                        className="molten-rail-tray-dot h-1.5 w-1.5 shrink-0 rounded-full bg-primary"
                         role="img"
                         aria-label={dot.label}
                     />

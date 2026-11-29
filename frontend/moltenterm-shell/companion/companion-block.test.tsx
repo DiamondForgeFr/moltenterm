@@ -75,7 +75,7 @@ describe("the companion's block is the suite's block (#2640)", () => {
             flowId="files"
             label="Files changed"
             icon={<i data-icon="" />}
-            chips={<BlockCount mono>29</BlockCount>}
+            chips={<BlockCount>29</BlockCount>}
             tools={
                 <BlockTool label="Search" onClick={noop}>
                     s
@@ -91,7 +91,7 @@ describe("the companion's block is the suite's block (#2640)", () => {
         expect(html).toContain('<span class="df-icon-tile" aria-hidden="true"><i data-icon=""></i></span>');
         expect(html).toContain('<span class="df-chip"><h3 id=');
         expect(html).toContain('class="df-chip-text">Files changed</h3>');
-        expect(html).toContain('<span class="df-count" data-mono="">29</span>');
+        expect(html).toContain('<span class="df-count">29</span>');
     });
 
     it("keeps the line and its bar the suite's, and draws none of the copied recipes", () => {

@@ -7,6 +7,7 @@
 import { cn } from "@/util/util";
 import { useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
+import { Tag } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { ago } from "../time-format";
 import { candidateTitle, CompanionCandidate, historyGroups } from "./companion-model";
@@ -95,11 +96,7 @@ function HistoryItem({ c, now, onPick }: { c: CompanionCandidate; now: number; o
         >
             <span className="flex w-full items-start gap-2">
                 <span className="line-clamp-2 min-w-0 flex-1 text-12 text-primary">{candidateTitle(c)}</span>
-                {c.current ? (
-                    <span className="shrink-0 rounded-4 bg-accent/15 px-1.5 text-11 font-medium text-accent">
-                        {t("companion.history.thisTerminal")}
-                    </span>
-                ) : null}
+                {c.current ? <Tag>{t("companion.history.thisTerminal")}</Tag> : null}
             </span>
             <span className="text-11 text-muted">
                 {[

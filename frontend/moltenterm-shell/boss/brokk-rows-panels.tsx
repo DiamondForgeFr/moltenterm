@@ -11,25 +11,23 @@ import { globalStore } from "@/app/store/jotaiStore";
 import { cn, fireAndForget, makeIconClass } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useMemo } from "react";
-import { AgentStateDotClasses } from "../agent-state-model";
+import { agentStateMark } from "../agent-state-model";
 import { DownloadsList } from "../downloads/downloads-view";
 import { useLocale, useT } from "../i18n/i18n";
 import { workspaceLabel } from "../notification-workspace";
+import { WorkspaceChip } from "../notification-workspace-chip";
+import { ConnStateMarks } from "../sessions/sessions-model";
 import { DurableSessions } from "../sessions/sessions-store";
 import { MoltenButton } from "../suite/button";
+import { StateMark } from "../state-mark";
+import { Callout, Tag } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { homeFolder, openSessionsView, startTerminal } from "./boss-card-actions";
 import { CardGroup, cardGroups, CardRow } from "./boss-card-model";
-import { EmptyLine, PanelFrame, PanelProblem } from "./brokk-panel-frame";
+import { EmptyLine, PanelFrame } from "./brokk-panel-frame";
 import { agentGroups, rowCount, sessionGroups, taskOf } from "./brokk-rows-model";
-import { goToWorkspace, WorkspaceTag } from "./brokk-workspace-tag";
+import { goToWorkspace } from "./brokk-workspace-tag";
 import { BrokkActions } from "./use-brokk-actions";
-
-const ConnDotClasses: Record<string, string> = {
-    connected: "bg-success",
-    reconnecting: "bg-warning",
-    disconnected: "bg-error",
-};
 
 // The groups of the sessions the panels list, read from the Sessions view's own data.
 export function useSessionGroups(now: number): { loaded: boolean; groups: CardGroup[] } {
@@ -64,16 +62,12 @@ function GroupHead({
                     <span className="min-w-0 truncate">{group.title}</span>
                 </>
             ) : label != null ? (
-                <WorkspaceTag label={label} onGo={() => goToWorkspace(label)} />
+                <WorkspaceChip dot label={label} onGo={() => goToWorkspace(label)} />
             ) : (
                 <span className="min-w-0 truncate">{group.title}</span>
             )}
             <span className="mt-brokk-gp-count">{group.rows.length}</span>
-            {group.current ? (
-                <span className="rounded-4 bg-[var(--mt-action-wash)] px-1.5 text-11 leading-[16px] text-[var(--mt-action-text)]">
-                    {t("sessions.view.thisWorkspace")}
-                </span>
-            ) : null}
+            {group.current ? <Tag>{t("sessions.view.thisWorkspace")}</Tag> : null}
         </div>
     );
 }
@@ -110,17 +104,10 @@ function HostChip({ row }: { row: CardRow }) {
         return null;
     }
     return (
-        <span
-            className="inline-flex max-w-[10rem] min-w-0 items-center gap-1 rounded-4 border border-border px-1.5 leading-[16px]"
-            data-tip={row.hostTitle}
-            data-testid="boss-card-host"
-        >
-            <span
-                className={cn("inline-block h-1.5 w-1.5 shrink-0 rounded-full", ConnDotClasses[row.hostState])}
-                aria-hidden
-            />
+        <Tag className="max-w-[10rem] min-w-0" data-tip={row.hostTitle} data-testid="boss-card-host">
+            <StateMark kind={ConnStateMarks[row.hostState]} />
             <span className="truncate">{row.host}</span>
-        </span>
+        </Tag>
     );
 }
 
@@ -140,12 +127,7 @@ function AgentRowView({ row, actions }: { row: CardRow; actions: BrokkActions })
                     {row.state === "working" ? (
                         <DominoLoader className="mt-brokk-dom" />
                     ) : (
-                        <span
-                            className={cn(
-                                "inline-block h-2 w-2 shrink-0 rounded-full",
-                                AgentStateDotClasses[row.state] ?? AgentStateDotClasses.idle
-                            )}
-                        />
+                        <StateMark kind={agentStateMark(row.state)} />
                     )}
                 </span>
                 <span className="mt-brokk-state" data-state={row.state} data-testid="boss-card-state">
@@ -181,10 +163,7 @@ function SessionRowView({ row, actions }: { row: CardRow; actions: BrokkActions 
         <li className="mt-brokk-row" data-testid="brokk-session-row" data-session={row.id}>
             <div className="mt-brokk-rh">
                 {row.host ? (
-                    <span
-                        className={cn("inline-block h-2 w-2 shrink-0 rounded-full", ConnDotClasses[row.hostState])}
-                        aria-hidden
-                    />
+                    <StateMark kind={ConnStateMarks[row.hostState]} />
                 ) : (
                     <i className={cn(makeIconClass("terminal", true), "text-10 text-muted")} aria-hidden />
                 )}
@@ -286,7 +265,11 @@ export function AgentsPanel({
                     render={(row) => <AgentRowView key={row.id} row={row} actions={actions} />}
                 />
             )}
-            <PanelProblem problem={actions.problem} />
+            {actions.problem ? (
+                <Callout tone="danger" compact role="status" title={actions.problem} className="mt-1 shrink-0">
+                    <span className="block truncate">{actions.problem}</span>
+                </Callout>
+            ) : null}
         </PanelFrame>
     );
 }
@@ -354,7 +337,11 @@ export function SessionsPanel({
                     {t("boss.card.openSessions")}
                 </MoltenButton>
             </div>
-            <PanelProblem problem={actions.problem} />
+            {actions.problem ? (
+                <Callout tone="danger" compact role="status" title={actions.problem} className="shrink-0">
+                    <span className="block truncate">{actions.problem}</span>
+                </Callout>
+            ) : null}
         </PanelFrame>
     );
 }

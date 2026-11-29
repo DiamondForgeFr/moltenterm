@@ -604,7 +604,7 @@ function DashboardFlow(
                 flowId="topics"
                 label={t("companion.topics.title")}
                 icon={SectionTiles.topics}
-                chips={(view.topics?.length ?? 0) > 0 ? <BlockCount mono>{view.topics.length}</BlockCount> : null}
+                chips={(view.topics?.length ?? 0) > 0 ? <BlockCount>{view.topics.length}</BlockCount> : null}
                 rows=".mt-cdash-topic"
                 data-testid="companion-topics-block"
             >
@@ -651,7 +651,7 @@ function DashboardFlow(
                         flowId="files"
                         label={t("companion.files.title")}
                         icon={SectionTiles.files}
-                        chips={count > 0 ? <BlockCount mono>{count}</BlockCount> : null}
+                        chips={count > 0 ? <BlockCount>{count}</BlockCount> : null}
                         tools={tools}
                         rows=".mt-cdash-file"
                     >

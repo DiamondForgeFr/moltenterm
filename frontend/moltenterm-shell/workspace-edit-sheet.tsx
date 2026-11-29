@@ -30,6 +30,7 @@ import {
 import { MoltenButton } from "./suite/button";
 import { Switch } from "./suite/controls";
 import { TextField } from "./suite/fields";
+import { Tag } from "./suite/labels";
 import { DominoLoader, SectionBlock, ToggleGroup, ToggleOption } from "./suite/suite";
 import { suiteIcon, SuiteIconName } from "./suite/suite-icons";
 import { OpacityField, useLookScope } from "./window-look-field";
@@ -834,11 +835,7 @@ function ProjectRow({
                     {project.branch ? (
                         <span className="shrink-0 font-mono text-11 text-muted">{project.branch}</span>
                     ) : null}
-                    {current ? (
-                        <span className="shrink-0 rounded-4 border border-border px-1 text-11 text-muted">
-                            {t("workspace.edit.currentProject")}
-                        </span>
-                    ) : null}
+                    {current ? <Tag>{t("workspace.edit.currentProject")}</Tag> : null}
                     {outside ? <OutsideFolderMark /> : null}
                 </div>
                 <div className="truncate font-mono text-11 text-muted" data-tip={project.dir}>
