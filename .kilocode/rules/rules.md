@@ -71,6 +71,16 @@ It has a TypeScript/React frontend and a Go backend. They talk together over `ws
 - A block that stands for a state, the Project's "In progress" band, carries `data-tile-heat="running|waiting|blocked"`: its tile is the same recipe over that state of the heat scale (`--df-tile-heat`, set in `tokens.css`), never a colour of the block's own. Its line and its chip's text take the same heat through `--df-tile-heat`.
 - `frontend/moltenterm-shell/build/section-block-tile.test.ts` guards the rule: it fails when a stylesheet recolours a tile, when the recipe is written twice, when a component draws a tile of its own, when a component other than the band carries a heat, and when a listed host loses its room.
 
+### Small labels (Moltenterm, MOLTENTERM-PATCH #2645)
+
+- A state mark, a count on an icon, a short label and a banner are the suite's components (`frontend/moltenterm-shell/suite/labels.tsx`, over `labels.css`), never a recipe written again in a surface:
+  - **State mark: `StatusDot`** (in the app, `StateMark`, which puts the working beat on the running arc). One shape and one colour per state of the heat scale: a diamond blocked, a turning arc running, a filled dot ready, a hollow dot draft or off, a haloed dot waiting on the user. 8 px at least. Straw (warning) is never a dot. A call site picks the state by its meaning: connected is ready, reconnecting is running, needs approval is waiting, stopped or off is draft, failed is blocked. Wave's `bg-success`, `bg-warning` and `bg-error` do not draw a dot.
+  - **Count on an icon: `CountBadge`** (the rail's badges), in a state's colour, with a bare-dot form. A count on a block's line is the one pill `.df-count` (`BlockCount`, 24 px, tabular digits); `BlockTag` and `BlockScopeTag` are that pill.
+  - **Short label: `Tag`**, 18 px, the control radius, 11 px medium, sentence case, an optional icon. Tones: neutral, accent, success, warning, danger. Accent (orange) is only for what pushes a choice; a status ("latest", "prepared", a detected tool) is neutral or success, because orange marks actions only. Round is for dots and pills, never for a tag.
+  - **Banner: `Callout`**, tones danger, warning and info (an orange tint that only informs is info), an icon, `busy` for the inline dominoes, `compact` for a margin line, `plain` for long content. A short message takes the tone's colour.
+- The suite's components read only `--df-*` slots, mapped from the heat scale once in `tokens.css` (`--df-state-*`, `--df-text-secondary`, `--df-accent-text`, `--df-accent-wash`, `--df-badge-ring`).
+- `frontend/moltenterm-shell/build/small-labels.test.ts` fails when a surface draws a dot, a count badge, a tag or a banner by hand again.
+
 ### Agent left, graphics right (Moltenterm, MOLTENTERM-PATCH #1165)
 
 - A tab that holds an agent (its terminal or its AI panel) next to a graphical panel lays the agent out on the **left** and the graphical panel on the **right** (DS-REV-012). Example: the Review tab splits its AI panel before the review block (`aiPaneLayoutAction` in `pkg/molten/review/tab.go`).
