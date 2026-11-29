@@ -73,12 +73,7 @@ It has a TypeScript/React frontend and a Go backend. They talk together over `ws
 
 ### Small labels (Moltenterm, MOLTENTERM-PATCH #2645)
 
-- A state mark, a count on an icon, a short label and a banner are the suite's components (`frontend/moltenterm-shell/suite/labels.tsx`, over `labels.css`), never a recipe written again in a surface:
-  - **State mark: `StatusDot`** (in the app, `StateMark`, which puts the working beat on the running arc). One shape and one colour per state of the heat scale: a diamond blocked, a turning arc running, a filled dot ready, a hollow dot draft or off, a haloed dot waiting on the user. 8 px at least. Straw (warning) is never a dot. A call site picks the state by its meaning: connected is ready, reconnecting is running, needs approval is waiting, stopped or off is draft, failed is blocked.
-  - **Count on an icon: `CountBadge`** (the rail's badges), with a bare-dot form. A count on a block's line is the one pill `.df-count` (`BlockCount`, 24 px); `BlockTag` and `BlockScopeTag` are that pill.
-  - **Short label: `Tag`**, 18 px, 11 px medium, sentence case, an optional icon. Tones: neutral, accent, success, warning, danger. Accent (orange) is only for what pushes a choice; a status ("latest", "prepared") is neutral or success, because orange marks actions only.
-  - **Banner: `Callout`**, tones danger, warning and info (an orange tint that only informs is info), an icon, `busy` for the inline dominoes, `compact` for a margin line, `plain` for long content. A short message takes the tone's colour.
-- The suite's components read only `--df-*` slots, mapped from the heat scale once in `tokens.css` (`--df-state-*`, `--df-text-secondary`, `--df-accent-text`, `--df-accent-wash`, `--df-badge-ring`).
+- A state mark, a count on an icon, a short label and a banner are `StatusDot` (in the app `StateMark`), `CountBadge`, `Tag` and `Callout` (`frontend/moltenterm-shell/suite/labels.tsx`), never a recipe written again in a surface. `suite/suite-language.md` gives each one's states and tones; a call site picks the state by its meaning, and orange marks only what pushes a choice.
 - `frontend/moltenterm-shell/build/small-labels.test.ts` fails when a surface draws a dot, a count badge, a tag or a banner by hand again.
 
 ### Agent left, graphics right (Moltenterm, MOLTENTERM-PATCH #1165)

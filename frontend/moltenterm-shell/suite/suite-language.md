@@ -71,12 +71,15 @@ Unset, the kit falls back to `--df-accent`, as Notulia does. The terminal stays 
 - Small labels (`labels.tsx` over `labels.css`, #2645), each drawn once and read by every surface:
   - `StatusDot` is the heat scale's mark, one shape per state (a diamond blocked, a turning arc running, a filled dot
     ready, a hollow dot draft or off, a haloed dot waiting), 8 px at least. Straw (warning) is never a dot. MoltenTerm's
-    `StateMark` is this dot with the working beat on its arc; a call site picks the state by its meaning.
+    `StateMark` is this dot with the working beat on its arc. A call site picks the state by its meaning: connected is
+    ready, reconnecting is running, needs approval is waiting, stopped or off is draft, failed is blocked.
   - `CountBadge` is the count on an icon's corner (the rail), in a state's colour, with a bare-dot form.
   - `Tag` is a short static label: 18 px, the control radius, 11 px medium, no capitals, an optional icon. Tones:
-    neutral, accent (an action's outcome only: orange marks actions), success, warning, danger.
-  - `Callout` is a banner in a tone (danger, warning, info), with an icon, a `busy` form (the inline dominoes), a
-    `compact` size and a `plain` text colour for long content; a short message takes the tone's colour.
+    neutral, accent (only what pushes a choice: orange marks actions, so a status such as "latest" or "prepared" is
+    neutral or success), success, warning, danger.
+  - `Callout` is a banner in a tone (danger, warning, info: an orange tint that only informs is info), with an icon, a
+    `busy` form (the inline dominoes), a `compact` size and a `plain` text colour for long content; a short message
+    takes the tone's colour.
   - The count pill is `.df-count` (`BlockCount`, 24 px, tabular digits); a block's tag is that pill with its content.
   - The state colours and the secondary text are slots (`--df-state-*`, `--df-text-secondary`, `--df-accent-text`,
     `--df-accent-wash`, `--df-badge-ring`) that an app maps once on its `:root`, like the rest of the kit.
