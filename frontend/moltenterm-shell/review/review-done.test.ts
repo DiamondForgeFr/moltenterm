@@ -154,7 +154,7 @@ describe("review done state (#686)", () => {
 
     it("words the merged banner: by whom, when, into which branch (#898)", () => {
         const now = mergedAt + 60_000;
-        const time = new Date(mergedAt).toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit" });
+        const time = new Date(mergedAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
         const byYou = reviewDoneOf(
             { planid: "p", state: "merged", endedat: mergedAt } as ReviewMergeRecord,
             null,

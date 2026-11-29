@@ -12,10 +12,11 @@ import { Button } from "@/app/element/button";
 import { cn } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useRef, useState } from "react";
-import { getLocale, useT } from "../i18n/i18n";
+import { useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
 import { InfoBar, InfoBarMark } from "../suite/info-bar";
 import { suiteIcon } from "../suite/suite-icons";
+import { when } from "../time-format";
 import { answerTooSoon } from "./browser-agent";
 import { CertificateNone, CertificateUse, OfferedCertificate } from "./client-certificate";
 import { CertificateAsk, ClientCertificateModel } from "./client-certificate-store";
@@ -25,7 +26,7 @@ function expiryText(t: ReturnType<typeof useT>, expires: number): string {
     if (!(expires > 0)) {
         return "";
     }
-    const date = new Date(expires).toLocaleDateString(getLocale(), { dateStyle: "medium" });
+    const date = when(expires, "date");
     return t("browser.clientCertificate.expires", { date });
 }
 

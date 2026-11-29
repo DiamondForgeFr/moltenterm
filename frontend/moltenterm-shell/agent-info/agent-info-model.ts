@@ -14,6 +14,7 @@ import type { AgentTab } from "../browser/browser-agent";
 import type { BrowserTab } from "../browser/browser-model";
 import type { CompanionSubagent, CompanionView } from "../companion/companion-model";
 import type { TFunction } from "../i18n/i18n";
+import { ago, dayAge, duration, when } from "../time-format";
 
 export type LinkDirection = "in" | "out";
 
@@ -256,9 +257,9 @@ export function subagentDayLabel(day: SubagentDay, locale: string): string {
         return "";
     }
     if (day.daysAgo > 1) {
-        return new Date(day.day).toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short" });
+        return when(day.day, "weekdayDay", { locale });
     }
-    const text = new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(-day.daysAgo, "day");
+    const text = dayAge(day.daysAgo, locale);
     return text.charAt(0).toLocaleUpperCase(locale) + text.slice(1);
 }
 
@@ -302,19 +303,7 @@ export function subagentDuration(started: number, ended: number, now: number, lo
     if (end < started) {
         return "";
     }
-    const unit = (n: number, u: string) =>
-        new Intl.NumberFormat(locale, { style: "unit", unit: u, unitDisplay: "short" }).format(n);
-    const seconds = Math.floor((end - started) / 1000);
-    if (seconds < 60) {
-        return unit(seconds, "second");
-    }
-    const minutes = Math.floor(seconds / 60);
-    if (minutes < 60) {
-        return unit(minutes, "minute");
-    }
-    const hours = Math.floor(minutes / 60);
-    const rest = minutes % 60;
-    return rest > 0 ? `${unit(hours, "hour")} ${unit(rest, "minute")}` : unit(hours, "hour");
+    return duration(end - started, "precise", locale);
 }
 
 export type McpServerRow = { server: string; state: LinkState; live: boolean };
@@ -384,14 +373,5 @@ export function startedAgo(started: number, now: number, locale: string): string
     if (!started || started > now) {
         return "";
     }
-    const minutes = Math.floor((now - started) / 60_000);
-    const format = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
-    if (minutes < 60) {
-        return format.format(-minutes, "minute");
-    }
-    const hours = Math.floor(minutes / 60);
-    if (hours < 48) {
-        return format.format(-hours, "hour");
-    }
-    return format.format(-Math.floor(hours / 24), "day");
+    return ago(started, now, "relative", locale);
 }

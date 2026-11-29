@@ -4,15 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { RunRecord } from "./mission-model";
 import { ReleaseFacts, releaseRun } from "./release-run";
-import {
-    buildBandRow,
-    buildContext,
-    durationText,
-    estimateMs,
-    phaseDurations,
-    phaseShare,
-    releaseBandRow,
-} from "./run-row-model";
+import { buildBandRow, buildContext, estimateMs, phaseDurations, phaseShare, releaseBandRow } from "./run-row-model";
 
 function run(extra: Partial<RunRecord> = {}): RunRecord {
     return {
@@ -314,16 +306,5 @@ describe("releaseBandRow", () => {
         expect(row.tone).toBe("waiting");
         expect(row.note).toBe("");
         expect(row.phases.find((p) => p.current).label).toBe("Back");
-    });
-});
-
-describe("durationText", () => {
-    it("reads seconds, minutes with seconds under ten minutes, minutes, then hours", () => {
-        expect(durationText(45_000)).toBe("45 s");
-        expect(durationText(3 * 60_000 + 12_000)).toBe("3 min 12");
-        expect(durationText(3 * 60_000 + 2_000)).toBe("3 min 02");
-        expect(durationText(18 * 60_000 + 40_000)).toBe("18 min");
-        expect(durationText(75 * 60_000)).toBe("1 h 15");
-        expect(durationText(-5)).toBe("0 s");
     });
 });

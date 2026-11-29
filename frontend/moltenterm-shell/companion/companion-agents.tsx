@@ -11,8 +11,8 @@ import { CSSProperties, useState } from "react";
 import { jobLine, subagentTaskTitle, waitingWords } from "../activity/job-words";
 import { useT, useTCount } from "../i18n/i18n";
 import { EmptyLine } from "../suite/empty-line";
-import { durationText } from "../reviews/reviews-upcoming-model";
 import { StateMark } from "../state-mark";
+import { duration } from "../time-format";
 import { useBlockMore } from "./companion-block";
 import { capList } from "./companion-flow-model";
 import { agentEnd, certainTicket, heatOf, subagentTicket, subagentTickets } from "./companion-milestone-model";
@@ -52,7 +52,7 @@ function SubAgent({
 }) {
     const t = useT();
     const title = shortTask(sub?.description ?? "") || sub?.kind || row.name;
-    const age = sub?.started ? durationText(t, now - sub.started) : "";
+    const age = sub?.started ? duration(now - sub.started, "coarse") : "";
     const tip = sub?.description || row.name;
     const heading = (
         <span className="mt-cwork-sub-title truncate" data-tip={tip}>
@@ -63,7 +63,7 @@ function SubAgent({
     if (row.waiting) {
         const job = row.job;
         const background = [sub?.background ? t("companion.agents.background") : "", age].filter((s) => !!s);
-        const since = job != null && job.since > 0 ? durationText(t, now - job.since) : "";
+        const since = job != null && job.since > 0 ? duration(now - job.since, "coarse") : "";
         return (
             <li
                 className="mt-cwork-end mt-cwork-sub-row mt-cwork-sub-waiting"
@@ -101,7 +101,7 @@ function SubAgent({
         sub?.kind,
         row.config,
         sub?.background ? t("companion.agents.background") : "",
-        sub?.started ? durationText(t, now - sub.started) : "",
+        sub?.started ? duration(now - sub.started, "coarse") : "",
     ].filter((s) => !!s);
     return (
         <li className="mt-cwork-end mt-cwork-sub-row" data-testid="companion-subagent" {...endAttrsOf(row, marks)}>
@@ -125,7 +125,7 @@ function SubAgent({
 function FinishedAgent({ sub, now, ticket }: { sub: CompanionSubagent; now: number; ticket: number }) {
     const t = useT();
     const title = shortTask(sub.description ?? "") || sub.kind || t("companion.agents.subagent");
-    const when = sub.ended ? durationText(t, now - sub.ended) : "";
+    const when = sub.ended ? duration(now - sub.ended, "coarse") : "";
     return (
         <li className="mt-cwork-sub-row mt-cwork-sub-finished" data-testid="companion-subagent-finished">
             <span className="mt-cwork-sub-body">

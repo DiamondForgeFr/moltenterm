@@ -8,16 +8,11 @@
 import { describe, expect, it } from "vitest";
 import type { AgentStatesData } from "../agent-state-model";
 import { t } from "../i18n/i18n";
+import { duration } from "../time-format";
 import { cardState } from "./reviews-card-model";
 import type { ReviewPr } from "./reviews-model";
 import { CardContext, cardInputOf } from "./reviews-sections-model";
-import {
-    barTimeText,
-    branchAgents,
-    durationText,
-    type BranchAgent,
-    type UpcomingAnswer,
-} from "./reviews-upcoming-model";
+import { barTimeText, branchAgents, type BranchAgent, type UpcomingAnswer } from "./reviews-upcoming-model";
 
 const Now = 10 * 3_600_000;
 const Ticket = 9629;
@@ -121,7 +116,7 @@ describe("a PR's card and the sub-agents of its ticket (#2634)", () => {
         const [, first] = branchAgents(upcoming([Finished, Retry]), States, PrBranch, Ticket, PrNumber);
         expect(first.superseded).toBe(true);
         expect(barTimeText(t, first, Now)).toBe(
-            t("reviewsAgents.subagent.supersededAgo", { duration: durationText(t, 88 * 60_000) })
+            t("reviewsAgents.subagent.supersededAgo", { duration: duration(88 * 60_000, "coarse") })
         );
     });
 

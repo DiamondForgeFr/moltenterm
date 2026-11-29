@@ -13,21 +13,14 @@ import { useAtomValue } from "jotai";
 import { useMemo } from "react";
 import { useLocale, useT } from "../i18n/i18n";
 import { useWordPhrase } from "../i18n/phrase";
-import { dateLocale } from "../mission/time-format";
 import { openWebLink } from "../open-web-link";
 import { showPanel } from "../review/review-panels";
 import { MoltenButton } from "../suite/button";
+import { when } from "../time-format";
 import { agentActionTitle, CardPrimaryButton, CardStateLine, RailColours } from "./reviews-card";
 import { leftoverOwnerCard, LeftoverTurnRow, ownerName } from "./reviews-leftover-owner-model";
 import { LeftoversModel } from "./reviews-leftovers-client";
 import { leftoverKey, leftoverState } from "./reviews-leftovers-model";
-
-function askedTime(at: number): string {
-    if (!at) {
-        return "";
-    }
-    return new Intl.DateTimeFormat(dateLocale(), { timeStyle: "short" }).format(new Date(at));
-}
 
 function folderName(path: string): string {
     const parts = (path ?? "").split(/[\\/]/).filter((p) => !!p);
@@ -51,7 +44,7 @@ export function LeftoverOwnerCard({
     const word = useWordPhrase();
     const cleanup = useAtomValue(LeftoversModel.getInstance().statesAtom);
     const { leftover, ask } = row;
-    const card = useMemo(() => leftoverOwnerCard(ask, askedTime(ask?.askedat)), [ask]);
+    const card = useMemo(() => leftoverOwnerCard(ask, when(ask?.askedat, "clock")), [ask]);
     if (card == null) {
         return null;
     }

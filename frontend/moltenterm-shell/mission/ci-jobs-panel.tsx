@@ -19,6 +19,7 @@ import { workspaceAgents } from "../project/project-model";
 import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { openFileInPreview } from "../term-copy/term-copy";
+import { ago } from "../time-format";
 import { CiIcon, githubRunIconState, LocalCiIcon } from "./ci-icon";
 import {
     CatalogueJob,
@@ -44,7 +45,6 @@ import { BlockHeader, Notice, Problem } from "./cicd-panels";
 import { MenuPopover } from "../menu/menu-popover";
 import { MissionRouteId, useCiState } from "./mission-client";
 import { MissionSnapshot } from "./mission-model";
-import { timeAgo } from "./time-format";
 
 const JobsTimeoutMs = 15000;
 
@@ -285,7 +285,7 @@ function WorkflowBlock({
                             title={t("mc.jobs.ui.lastRunTitle", { title: last.displayTitle ?? "" })}
                         >
                             <CiIcon state={githubRunIconState(last.status, last.conclusion)} />
-                            {t("mc.jobs.ui.lastRun", { when: timeAgo(last.createdAt) })}
+                            {t("mc.jobs.ui.lastRun", { when: ago(last.createdAt) })}
                         </MoltenButton>
                     ) : null}
                 </div>

@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import { DependencyState, GroupMember, ProjectGroup } from "./group-model";
-import { lastSyncNote, shortAgo, stripMember, stripMembers } from "./group-strip-model";
+import { lastSyncNote, stripMember, stripMembers } from "./group-strip-model";
 
 const NOW = new Date("2026-10-08T12:00:00Z").getTime();
 const Minute = 60_000;
@@ -179,12 +179,6 @@ describe("group strip", () => {
         expect(flag.moreCommitsCapped).toBe(true);
         expect(flag.paths).toEqual(["a", "b", "c"]);
         expect(flag.morePaths).toBe(2);
-    });
-
-    it("writes short times", () => {
-        expect(shortAgo(NOW - 10_000, NOW)).toBe("just now");
-        expect(shortAgo(NOW - 3 * 3_600_000, NOW)).toBe("3 h ago");
-        expect(shortAgo(NOW - 3 * 86_400_000, NOW)).toBe("3 d ago");
     });
 });
 

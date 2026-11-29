@@ -8,9 +8,9 @@
 import { cn, fireAndForget } from "@/util/util";
 import { Fragment, useState } from "react";
 import { useT, useTCount } from "../i18n/i18n";
-import { formatWhen } from "../mission/time-format";
 import { openWebLink } from "../open-web-link";
 import { MoltenButton } from "../suite/button";
+import { when } from "../time-format";
 import { OrphansKey, ShipFlag, ShipGroup } from "./ship-list-model";
 
 const Chip =
@@ -66,12 +66,12 @@ function GroupDetail({ group }: { group: ShipGroup }) {
                             {pr.mergedby
                                 ? t("project.ship.detail.merged", {
                                       number: pr.number,
-                                      when: formatWhen(pr.mergedat),
+                                      when: when(pr.mergedat),
                                       who: pr.mergedby,
                                   })
                                 : t("project.ship.detail.mergedNoWho", {
                                       number: pr.number,
-                                      when: formatWhen(pr.mergedat),
+                                      when: when(pr.mergedat),
                                   })}
                         </span>
                         {pr.url ? (

@@ -24,7 +24,6 @@ import { WorkspaceLabel, workspaceLabel } from "../notification-workspace";
 import {
     archivedEntries,
     displayActions,
-    formatAge,
     MoltentermNotification,
     NotificationAction,
     notificationActionLabel,
@@ -36,6 +35,7 @@ import { MoltentermNotifications } from "../notifications-store";
 import { useRunningWork } from "../running-work";
 import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
+import { ago } from "../time-format";
 import { toneOf } from "../toast-model";
 import { HandoffRowView } from "./boss-handoff-row";
 import { ToHandleAction, toHandleHeadline, toHandleName } from "./boss-to-handle-model";
@@ -505,7 +505,7 @@ function NoteRowView({
                     </span>
                 ) : null}
                 {row.unread && row.source === "entry" ? <span className="mt-brokk-unread" aria-hidden /> : null}
-                {row.since > 0 ? <span className="mt-brokk-when">{formatAge(row.since, now)}</span> : null}
+                {row.since > 0 ? <span className="mt-brokk-when">{ago(row.since, now, "short")}</span> : null}
             </div>
             {handoff ? (
                 <HandoffRowView item={row.item} busyId={actions.busyId} onRun={actions.runTodo} end={archiveButton} />

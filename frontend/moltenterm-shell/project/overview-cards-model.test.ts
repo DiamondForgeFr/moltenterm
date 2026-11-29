@@ -10,9 +10,7 @@ import { Milestone } from "../mission/github";
 import { MissionGit, RunRecord, toTreeData } from "../mission/mission-model";
 import { releaseState, treeRules } from "../mission/versions";
 import {
-    agoText,
     buildNowLine,
-    clockElapsed,
     commitKind,
     hasOverviewSteps,
     lastBuildLine,
@@ -313,21 +311,11 @@ describe("now card", () => {
         expect(
             lastBuildLine({ ...build, state: "running", finishedat: 0, startedat: Now - 65_000 }, Now)
         ).toMatchObject({
-            text: "running · 01:05",
+            text: "running · 1:05",
             tone: "running",
         });
         expect(lastBuildLine({ ...build, state: "failure" }, Now).tone).toBe("failure");
         expect(lastBuildLine(null, Now)).toMatchObject({ label: "No local build yet", tone: "neutral" });
-    });
-
-    it("says times the way a person reads them", () => {
-        expect(agoText(Now - 20_000, Now)).toBe("just now");
-        expect(agoText(Now - 5 * 60_000, Now)).toBe("5 minutes ago");
-        expect(agoText(Now - 3 * 3_600_000, Now)).toBe("3 hours ago");
-        expect(agoText(Now - 3 * 86_400_000, Now)).toBe("3 days ago");
-        expect(agoText(0, Now)).toBe("");
-        expect(clockElapsed(3_725_000)).toBe("1:02:05");
-        expect(clockElapsed(-5)).toBe("00:00");
     });
 });
 

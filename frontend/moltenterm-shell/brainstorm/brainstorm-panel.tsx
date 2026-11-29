@@ -17,18 +17,11 @@ import { ReactNode, useEffect, useRef, useState } from "react";
 import { BossBubbleModel } from "../boss/boss-store";
 import { TFunction, useLocale, useT } from "../i18n/i18n";
 import { EmptyLine } from "../suite/empty-line";
+import { when } from "../time-format";
 import { lastChange, othersOf, stateOf, unfinished } from "./brainstorm-model";
 import "./brainstorm-panel.css";
 import { ForgetConfirm } from "./brainstorm-prompts";
 import { BrainstormModel, BrainstormState, BrainstormSummary, FolderNotice } from "./brainstorm-store";
-
-function savedTime(at: number, locale: string): string {
-    try {
-        return new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(new Date(at));
-    } catch {
-        return new Date(at).toLocaleTimeString();
-    }
-}
 
 function revealFolder(dir: string): void {
     try {
@@ -56,7 +49,7 @@ export function savedLine(
     if (state?.brainstorm == null || !savedAt) {
         return { text: t("boss.brainstorm.saved.nothing"), tone: "waiting" };
     }
-    return { text: t("boss.brainstorm.saved.at", { time: savedTime(savedAt, locale) }), tone: "ok" };
+    return { text: t("boss.brainstorm.saved.at", { time: when(savedAt, "clock", { locale }) }), tone: "ok" };
 }
 
 function RenameField({ summary, onDone }: { summary: BrainstormSummary; onDone: () => void }) {

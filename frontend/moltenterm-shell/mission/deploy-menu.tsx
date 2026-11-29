@@ -9,11 +9,11 @@ import { useState } from "react";
 import { DialogFrame } from "../dialog-frame";
 import { t, useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
+import { ago } from "../time-format";
 import { RunningDot } from "./action-button";
 import { DeployRevision, DeployTarget, isProductionLike, revisionText } from "./deploy-model";
 import { MenuPopover } from "../menu/menu-popover";
 import { RunStateBadge } from "./runs-view";
-import { timeAgo } from "./time-format";
 
 // Runs the step at once, or hands the target to the confirmation first.
 export function requestDeploy(
@@ -113,7 +113,7 @@ function LastDeploy({ target }: { target: DeployTarget }) {
     return (
         <span className="flex items-center gap-1.5 text-11 text-muted">
             <RunStateBadge state={target.last.state} />
-            {timeAgo(new Date(target.last.startedat).toISOString())}
+            {ago(target.last.startedat)}
         </span>
     );
 }

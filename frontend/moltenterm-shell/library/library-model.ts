@@ -250,20 +250,6 @@ export function liveAgents(agents: AgentStateInfo[]): number {
     return (agents ?? []).filter((a) => agentStateUrgency(a.state) >= agentStateUrgency("working")).length;
 }
 
-// When something happened, as the rows say it: the time today, else the day and the time.
-export function whenText(at: number, now: number, locale: string): string {
-    if (!at) {
-        return "";
-    }
-    const date = new Date(at);
-    const time = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(date);
-    if (new Date(now).toDateString() === date.toDateString()) {
-        return time;
-    }
-    const day = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(date);
-    return `${day} · ${time}`;
-}
-
 // Panels › Add to on the active view (FR-SHELL-094): the question a pinned view asks first, or null when the panel is
 // added at once (a temporary view). A view pinned everywhere becomes a temporary view here once changed (#1272).
 export function libraryAddAsk(state: ViewState, projectTab: boolean): string {

@@ -260,7 +260,7 @@ describe("keep-awake popover (FR-SHELL-103, #1408)", () => {
         const rows = html.split('data-testid="keepawake-hold"').slice(1);
         expect(rows).toHaveLength(3);
         expect(rows[0]).toContain("Terminal in “Scoping”");
-        expect(rows[0]).toContain("caffeinate -i -t 600 · 10 min left");
+        expect(rows[0]).toContain("caffeinate -i -t 600 · 10 min 00 left");
         expect(rows[0]).toContain(">Show<");
         expect(rows[0]).toContain('aria-label="Stop keeping this computer awake from Terminal in “Scoping”"');
         expect(rows[1]).toContain("Stop keeping this computer awake for Beta");

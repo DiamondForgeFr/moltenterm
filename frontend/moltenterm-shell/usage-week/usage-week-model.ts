@@ -14,6 +14,7 @@
 
 import type { UsageWindow } from "../companion/companion-gauges-model";
 import { getLocale, t } from "../i18n/i18n";
+import { when, whenRange } from "../time-format";
 
 export const WeekWindowId = "week";
 export const MonthWindowId = "month";
@@ -179,7 +180,7 @@ export function resetDay(resetsAt: number, locale: string): string {
     if (!(resetsAt > 0)) {
         return "";
     }
-    return new Date(resetsAt).toLocaleDateString(locale, { weekday: "long" });
+    return when(resetsAt, "weekday", { locale });
 }
 
 // The day's place in the calendar week, in local time: 0 for Monday, 6 for Sunday.
@@ -244,12 +245,11 @@ export function dayShares(percent: number, start = 0): number[] {
 // The day figures as one sentence, for a row that draws no figure under its blocks (#2450): "Mon 100 %, Tue 100 %, Wed
 // 69 %, Thu 0 %…", Monday first, the days in the interface language. They are the figures dayShares gives.
 export function dayFiguresText(percent: number, start = 0): string {
-    const locale = getLocale();
     return dayShares(percent, start)
         .map((share, i) =>
             t("usageWeek.dayFigure", {
                 // 2024-01-01 was a Monday.
-                day: new Date(2024, 0, 1 + i).toLocaleDateString(locale, { weekday: "short" }),
+                day: when(new Date(2024, 0, 1 + i), "weekdayShort"),
                 share,
             })
         )
@@ -303,9 +303,6 @@ export function currentWeekIndex(weeks: WindowWeeks, now: number): number {
     return Math.min(weeks.count - 1, Math.max(0, index));
 }
 
-// The TypeScript library this project builds with predates formatRange, which Electron's engine has.
-type RangeFormat = Intl.DateTimeFormat & { formatRange(from: Date, to: Date): string };
-
 // The week a control moves to: the next or the previous one, never past the first or the last of the window.
 export function stepWeek(index: number, count: number, dir: "prev" | "next"): number {
     return Math.min(count - 1, Math.max(0, index + (dir === "next" ? 1 : -1)));
@@ -318,11 +315,10 @@ export type WeekCaption = { count: string; short: string; range: string };
 export function weekCaption(weeks: WindowWeeks, index: number): WeekCaption {
     const monday = addDays(weeks.first, index * DaysInWeek);
     const sunday = addDays(monday, DaysInWeek - 1);
-    const format = new Intl.DateTimeFormat(getLocale(), { day: "numeric", month: "short" }) as RangeFormat;
     return {
         count: t("usageWeek.weekOf", { week: index + 1, weeks: weeks.count }),
         short: t("usageWeek.weekShort", { week: index + 1, weeks: weeks.count }),
-        range: format.formatRange(new Date(monday), new Date(sunday)),
+        range: whenRange(monday, sunday, "day"),
     };
 }
 
@@ -400,14 +396,13 @@ export function lineDayShares(line: UsageWeekLine, now: number, weekIndex?: numb
 // The day figures of a line as one sentence (dayFiguresText), for the row's name and tooltip: a day outside the window is
 // left out, a day lost says so.
 export function lineDayFiguresText(line: UsageWeekLine, now: number, weekIndex?: number): string {
-    const locale = getLocale();
     return lineCells(line, now, weekIndex)
         .map((cell, i) => {
             if (cell.out) {
                 return "";
             }
             // 2024-01-01 was a Monday.
-            const day = new Date(2024, 0, 1 + i).toLocaleDateString(locale, { weekday: "short" });
+            const day = when(new Date(2024, 0, 1 + i), "weekdayShort");
             return cell.lost >= 1
                 ? t("usageWeek.dayLost", { day })
                 : t("usageWeek.dayFigure", { day, share: cell.share });

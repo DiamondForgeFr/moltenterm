@@ -14,36 +14,8 @@ import { OverlayScrollbarsComponent } from "overlayscrollbars-react";
 import * as React from "react";
 import { useT } from "../../moltenterm-shell/i18n/i18n"; // MOLTENTERM-PATCH (#623)
 import { DominoLoader } from "../../moltenterm-shell/suite/suite"; // MOLTENTERM-PATCH (#1714)
+import { duration } from "../../moltenterm-shell/time-format"; // MOLTENTERM-PATCH (#2643)
 import { BlockEnv } from "./blockenv";
-
-function formatElapsedTime(elapsedMs: number): string {
-    if (elapsedMs <= 0) {
-        return "";
-    }
-
-    const elapsedSeconds = Math.floor(elapsedMs / 1000);
-
-    if (elapsedSeconds < 60) {
-        return `${elapsedSeconds}s`;
-    }
-
-    const elapsedMinutes = Math.floor(elapsedSeconds / 60);
-    if (elapsedMinutes < 60) {
-        return `${elapsedMinutes}m`;
-    }
-
-    const elapsedHours = Math.floor(elapsedMinutes / 60);
-    const remainingMinutes = elapsedMinutes % 60;
-
-    if (elapsedHours < 24) {
-        if (remainingMinutes === 0) {
-            return `${elapsedHours}h`;
-        }
-        return `${elapsedHours}h${remainingMinutes}m`;
-    }
-
-    return "more than a day";
-}
 
 const StalledOverlay = React.memo(
     ({
@@ -73,7 +45,7 @@ const StalledOverlay = React.memo(
                 const now = Date.now();
                 const lastActivity = connStatus.lastactivitybeforestalledtime!;
                 const elapsed = now - lastActivity;
-                setElapsedTime(formatElapsedTime(elapsed));
+                setElapsedTime(elapsed > 0 ? duration(elapsed) : ""); // MOLTENTERM-PATCH (#2643)
             };
 
             updateElapsed();

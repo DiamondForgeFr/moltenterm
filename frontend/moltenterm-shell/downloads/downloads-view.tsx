@@ -10,10 +10,10 @@ import { cn, fireAndForget, makeIconClass } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { memo, useEffect, useRef, useState } from "react";
 import { useLocale, useT, useTCount } from "../i18n/i18n";
-import { formatAge } from "../notifications-model";
 import { MoltenButton } from "../suite/button";
 import { InlineConfirm } from "../suite/inline-confirm";
 import { TabActivity, whileShown } from "../tab-activity";
+import { ago, when } from "../time-format";
 import { formatSize, reasonText, runningStats } from "./downloads-format";
 import { DownloadRecord, extensionOf, groupDownloads, isActive, percentOf, rowActions } from "./downloads-model";
 import { OriginState } from "./downloads-origin-model";
@@ -324,7 +324,7 @@ export const DownloadRow = memo(function DownloadRow({
                     ) : null}
                     {!running ? (
                         <span className="shrink-0 text-11 text-muted tabular-nums">
-                            {formatAge(record.endedAt || record.startedAt, now)}
+                            {ago(record.endedAt || record.startedAt, now, "short")}
                         </span>
                     ) : null}
                 </div>
@@ -743,7 +743,7 @@ export function DownloadsList({ onLeave }: { onLeave?: () => void }) {
                             ? t("downloads.day.today")
                             : day.kind === "yesterday"
                               ? t("downloads.day.yesterday")
-                              : new Date(day.time).toLocaleDateString(locale, { day: "numeric", month: "long" })}
+                              : when(day.time, "dayLong", { locale })}
                     </GroupHeading>
                     <ul>{day.items.map(renderRow)}</ul>
                 </section>

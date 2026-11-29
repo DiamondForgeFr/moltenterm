@@ -41,6 +41,7 @@ import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { always, TabActivity } from "../tab-activity";
 import { useTabIdentity } from "../tab-identity-ui";
+import { when } from "../time-format";
 import { pathBaseName, readWorkspaceProject } from "../workspace-project";
 import { readWorktreeLink } from "../worktree-model";
 import { goToAgent, useLinkedAgents, useWorkspaceName, type LinkedAgentRow } from "./agent-info-hooks";
@@ -128,7 +129,7 @@ function FactsSection({ ctx }: { ctx: AgentInfoContext }) {
             <Fact
                 label={t("agentInfo.fact.started")}
                 value={startedAgo(started, Date.now(), locale)}
-                title={started ? new Date(started).toLocaleString(locale) : undefined}
+                title={started ? when(started, "full", { locale }) : undefined}
             />
         </div>
     );

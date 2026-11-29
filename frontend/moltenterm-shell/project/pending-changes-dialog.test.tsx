@@ -55,7 +55,7 @@ describe("the Waiting dialog of a planned station (#1751)", () => {
         const html = dialog(planned);
         expect(html).toContain('data-testid="pending-changes-planned"');
         expect(html).toContain("Planned — milestone v1.1.1, 27 open, nothing on develop yet");
-        expect(html).toContain("Due Oct 16 (milestone v1.1.1)");
+        expect(html).toContain("Due 16 Oct (milestone v1.1.1)");
         expect(html).not.toContain("pending-changes-empty");
     });
 

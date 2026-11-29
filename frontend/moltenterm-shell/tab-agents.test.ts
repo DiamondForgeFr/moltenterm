@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { AgentStateInfo } from "./agent-state-model";
 import { translate } from "./i18n/i18n-core";
-import { tabAgentName, tabAgentRunTime, tabAgentsByRun, tabAgentsTitle } from "./tab-agents";
+import { tabAgentName, tabAgentsByRun, tabAgentsTitle } from "./tab-agents";
 
 const en = (key: string, vars?: Record<string, string | number>) => translate("en", key, vars);
 const fr = (key: string, vars?: Record<string, string | number>) => translate("fr", key, vars);
@@ -87,12 +87,5 @@ describe("the agent a tab names (FR-SHELL-056, #1033)", () => {
         expect(tabAgentsTitle(fr, sorted.slice(1, 2), Now)).toBe(
             `Olivia · Codex\u00a0: ${fr("agent.state.waiting")}, depuis 12 min`
         );
-    });
-
-    it("formats the run time", () => {
-        expect(tabAgentRunTime(en, 30_000)).toBe("less than a minute");
-        expect(tabAgentRunTime(en, 59 * Min)).toBe("59 min");
-        expect(tabAgentRunTime(en, 125 * Min)).toBe("2 h 05");
-        expect(tabAgentRunTime(fr, 30_000)).toBe("moins d'une minute");
     });
 });

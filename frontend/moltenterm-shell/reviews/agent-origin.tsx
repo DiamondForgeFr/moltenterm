@@ -6,6 +6,7 @@
 // rebase #737 on develop".
 
 import { useLocale, useT } from "../i18n/i18n";
+import { when } from "../time-format";
 
 // must match OriginMetaKey and AgentOrigin in pkg/molten/review/agentstart.go, and Origin in
 // pkg/molten/brainstorm/launch.go (kind "brainstorm", its step "setup", "update" or "handoff", #2251)
@@ -65,7 +66,7 @@ export function readOrigin(value: any): AgentOrigin {
 }
 
 export function originTime(at: number, locale?: string): string {
-    return new Date(at).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+    return when(at, "clock", { locale });
 }
 
 export function originText(origin: AgentOrigin, translate: Translate, locale?: string): string {

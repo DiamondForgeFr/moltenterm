@@ -12,14 +12,13 @@ import {
     DurableSession,
     endConfirmText,
     flattenGroups,
-    formatAge,
     groupSessions,
     lastActive,
+    libraryDot,
     middleTruncate,
     moveSelection,
     nextSelection,
     outputText,
-    libraryDot,
     railBadge,
     reasonLabel,
     rowAriaLabel,
@@ -129,29 +128,22 @@ describe("keyboard", () => {
 describe("text", () => {
     it("formats ages", () => {
         const now = 10_000_000;
-        expect(formatAge(0, now)).toBe("");
-        expect(formatAge(now - 2000, now)).toBe("now");
-        expect(formatAge(now - 42_000, now)).toBe("42 s");
-        expect(formatAge(now - 3 * 60_000, now)).toBe("3 min");
-        expect(formatAge(now - (2 * 60 + 14) * 60_000, now)).toBe("2 h 14 min");
-        expect(formatAge(now - 2 * 3600_000, now)).toBe("2 h");
-        expect(formatAge(now - 3 * 86400_000, now + 1000)).toBe("3 d");
-        expect(formatAge(now + 5000, now)).toBe("now");
         expect(outputText(session("x", { lastoutputat: now - 1000 }), now)).toBe("output just now");
         expect(outputText(session("x", { lastoutputat: now - 180_000 }), now)).toBe("output 3 min ago");
+        expect(lastActive(session("x", { startedat: now - 1000 }), now)).toBe("now");
+        expect(lastActive(session("x", { startedat: now - 42_000 }), now)).toBe("42 s ago");
+        expect(lastActive(session("x", { startedat: now - 74 * 60_000 }), now)).toBe("1 h 14 ago");
     });
 
     it("formats ages in the interface language (#665)", () => {
         const now = 10_000_000;
         try {
             I18nModel.getInstance().setLanguageSetting("fr");
-            expect(formatAge(now - 2000, now)).toBe("maintenant");
-            expect(formatAge(now - 3 * 86400_000, now + 1000)).toBe("3 j");
             expect(outputText(session("x", { lastoutputat: now - 1000 }), now)).toBe("sortie à l'instant");
             expect(outputText(session("x", { lastoutputat: now - 180_000 }), now)).toBe("sortie il y a 3 min");
             expect(lastActive(session("x", { startedat: now - 1000 }), now)).toBe("maintenant");
             expect(lastActive(session("x", { startedat: now - 42_000 }), now)).toBe("il y a 42 s");
-            expect(lastActive(session("x", { startedat: now - 74 * 60_000 }), now)).toBe("il y a 1 h 14 min");
+            expect(lastActive(session("x", { startedat: now - 74 * 60_000 }), now)).toBe("il y a 1 h 14");
         } finally {
             I18nModel.getInstance().setLanguageSetting("en");
         }

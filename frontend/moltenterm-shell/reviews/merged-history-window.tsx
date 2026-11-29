@@ -11,12 +11,12 @@ import { useAtomValue } from "jotai";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DialogFrame } from "../dialog-frame";
 import { useLocale, useT, useTCount } from "../i18n/i18n";
-import { dateLocale, formatWhen } from "../mission/time-format";
 import { openWebLink } from "../open-web-link";
 import { useReviewNotes } from "../review/review-notes";
 import { MoltenButton } from "../suite/button";
 import { SearchField, SelectField, TextField } from "../suite/fields";
 import { DominoLoader, LoadingState } from "../suite/suite";
+import { when } from "../time-format";
 import {
     AllKey,
     byDay,
@@ -47,7 +47,7 @@ function formatLongDay(day: string): string {
     if (d == null || Number.isNaN(d.getTime())) {
         return day;
     }
-    return d.toLocaleDateString(dateLocale(), { weekday: "short", day: "numeric", month: "long", year: "numeric" });
+    return when(d, "weekdayDayLongYear");
 }
 
 function formatMonth(month: string): string {
@@ -55,7 +55,7 @@ function formatMonth(month: string): string {
     if (d == null || Number.isNaN(d.getTime())) {
         return month;
     }
-    return d.toLocaleDateString(dateLocale(), { month: "long", year: "numeric" });
+    return when(d, "monthYearLong");
 }
 
 export function MergedHistoryWindow({
@@ -423,7 +423,7 @@ function HistoryRow({ pr, notes, onShowNotes }: { pr: MergedHistoryPr; notes: nu
     const t = useT();
     const ships = shipsLabel(pr);
     const openPr = () => fireAndForget(() => openWebLink(pr.url));
-    const when = formatWhen(pr.mergedat);
+    const mergedWhen = when(pr.mergedat);
     const ticketUrl =
         pr.ticketurl || (pr.ticket && pr.url ? pr.url.replace(/\/pull\/\d+$/, `/issues/${pr.ticket}`) : "");
     return (
@@ -474,8 +474,8 @@ function HistoryRow({ pr, notes, onShowNotes }: { pr: MergedHistoryPr; notes: nu
                         PR #{pr.number} · <code>{pr.branch}</code>
                         {pr.author ? ` · ${pr.author}` : ""} ·{" "}
                         {pr.mergedby
-                            ? t("reviews.history.mergedBy", { when, who: pr.mergedby })
-                            : t("reviews.history.mergedOn", { when })}
+                            ? t("reviews.history.mergedBy", { when: mergedWhen, who: pr.mergedby })
+                            : t("reviews.history.mergedOn", { when: mergedWhen })}
                         {pr.mergemethod === "merge"
                             ? ` · ${t("reviews.history.methodMerge")}`
                             : pr.mergemethod === "linear"

@@ -9,10 +9,11 @@ import { fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useEffect, useState } from "react";
 import { DialogFrame } from "../dialog-frame";
-import { getLocale, useT } from "../i18n/i18n";
+import { useT } from "../i18n/i18n";
 import { readableSubject } from "../mission/versions";
 import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
+import { when } from "../time-format";
 import { groupNotes, restartWarning, TerminalSummary, updateLabel } from "./update-model";
 import { GoldUpdateModel, readTerminals } from "./update-store";
 
@@ -59,7 +60,7 @@ function UpdateDialog() {
             title={t("update.dialog.title")}
             subtitle={t("update.dialog.built", {
                 label: updateLabel(offer),
-                date: new Date(offer.builtAt).toLocaleString(getLocale()),
+                date: when(offer.builtAt),
             })}
             widthClass="w-[520px]"
             onBackdrop={close}

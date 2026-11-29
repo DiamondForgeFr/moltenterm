@@ -24,6 +24,7 @@ import { showPanel } from "../review/review-panels";
 import { StateMark } from "../state-mark";
 import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
+import { duration } from "../time-format";
 import { AgentBar, useMinuteNow } from "./reviews-agent-bar";
 import { RailColours, SentenceClasses, ToneMarks } from "./reviews-card";
 import type { CardTone } from "./reviews-card-model";
@@ -45,7 +46,6 @@ import {
     aheadText,
     boardStatusText,
     branchAgent,
-    durationText,
     stoppedWithoutPr,
     UpcomingBranch,
     upcomingFocusBranch,
@@ -699,7 +699,7 @@ function SessionLine({ item, now, url, marked }: { item: UpcomingItem; now: numb
             : stopped
               ? t("reviewsAgents.upcoming.stoppedLine")
               : agent.subState === "done"
-                ? t("reviewsAgents.subagent.finishedAgo", { duration: durationText(t, now - (agent.since ?? now)) })
+                ? t("reviewsAgents.subagent.finishedAgo", { duration: duration(now - (agent.since ?? now), "coarse") })
                 : agent.subState === "quiet"
                   ? t("reviewsAgents.subagent.state.quiet")
                   : t("reviewsAgents.state.working");

@@ -29,6 +29,7 @@ import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { TabActivity, whileShown } from "../tab-activity";
 import { AiIcon } from "../tab-identity";
+import { duration } from "../time-format";
 import { pathBaseName } from "../workspace-project";
 import { PrSignature, signatureLine } from "./pr-signature";
 import { BatchRuns, queueKey } from "./reviews-batch-client";
@@ -58,7 +59,6 @@ import {
     branchAgent,
     DraftTurn,
     draftTurn,
-    durationText,
     type UpcomingAnswer,
 } from "./reviews-upcoming-model";
 import { securityCardFacts } from "./security-card-model";
@@ -515,7 +515,7 @@ export function RowAgentLine({
                   text: quiet
                       ? t("reviewsAgents.task.inactive", {
                             what: t(`reviewsAgents.task.what.${prTask.kind}`),
-                            duration: durationText(t, now - prTask.at),
+                            duration: duration(now - prTask.at, "coarse"),
                         })
                       : taskStateText(t, prTask, state, live, pr),
                   name: prTask.name,

@@ -30,11 +30,12 @@ import { InlineConfirm } from "../suite/inline-confirm";
 import { PopoverSurface } from "../suite/popover";
 import { DominoLoader } from "../suite/suite";
 import { useTabIdentity } from "../tab-identity-ui";
+import { when } from "../time-format";
 import { showToast } from "../toast-store";
 import { workspaceShownName } from "../workspace-default-name";
 import { logoUrl, pathBaseName, readWorkspaceProject } from "../workspace-project";
 import { readProjectFacts } from "../workspace-project-store";
-import { libraryAddAsk, whenText } from "./library-model";
+import { libraryAddAsk } from "./library-model";
 import { LibraryPrefs } from "./library-prefs";
 import {
     ActiveScope,
@@ -639,9 +640,7 @@ function MaterialFacts({ m, timeOnly, withKind = true }: { m: Material; timeOnly
     const files = materialLinkedFiles(m);
     const originKey = materialOriginKey(m);
     const at = materialAt(m);
-    const time = timeOnly
-        ? new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(new Date(at))
-        : whenText(at, Date.now(), locale);
+    const time = when(at, timeOnly ? "clock" : "moment", { locale });
     const who = originKey ? t(`library.materials.origin.${originKey}`, { agent: m.agent ?? "" }) : (m.agent ?? "");
     const parts: React.ReactNode[] = [
         withKind ? t(`library.materials.kind.${m.kind}`) : null,

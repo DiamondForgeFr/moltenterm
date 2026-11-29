@@ -20,7 +20,7 @@ import { lockAgentName, unlockAgentName } from "../agent-name-locks-store";
 import { AgentStates } from "../agent-state-store";
 import { setAgentSite } from "../browser/browser-agent";
 import { AgentInputs } from "../command-panel/agent-input-store";
-import { getLocale, useT } from "../i18n/i18n";
+import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
 import { MenuPopover } from "../menu/menu-popover";
 import { MoltentermNotifications } from "../notifications-store";
@@ -29,6 +29,7 @@ import { MoltenButton } from "../suite/button";
 import { InlineConfirm } from "../suite/inline-confirm";
 import { TabActivity, whileShown } from "../tab-activity";
 import { termupdateMessage } from "../termupdate/termupdate-text";
+import { when } from "../time-format";
 import {
     addServerHint,
     agentCallName,
@@ -56,13 +57,6 @@ import { AgentLinks } from "./agent-links-store";
 
 const PairsPollMs = 3000;
 
-// The time a state began: the hour today, the date and hour before.
-function clockTime(ms: number, now: number): string {
-    const d = new Date(ms);
-    const sameDay = new Date(now).toDateString() === d.toDateString();
-    const hour = d.toLocaleTimeString(getLocale(), { hour: "2-digit", minute: "2-digit" });
-    return sameDay ? hour : `${d.toLocaleDateString(getLocale(), { day: "numeric", month: "short" })} ${hour}`;
-}
 
 type Confirm = { id: string; question: string; label: string; run: () => Promise<void> };
 
@@ -229,7 +223,7 @@ function LinkRowView({ row, agent, props }: { row: LinkRow; agent: AgentLinkInfo
             <div className="pl-4 text-12 text-secondary" data-testid="agent-links-state">
                 {row.notStarted
                     ? t("agentLinks.state.notstarted")
-                    : t(linkStateKey(link), { time: link.since ? clockTime(link.since, now) : "" })}
+                    : t(linkStateKey(link), { time: when(link.since, "moment", { now }) })}
             </div>
             {versionKey ? (
                 <div className="pl-4 text-11 text-secondary">

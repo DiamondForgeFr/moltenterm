@@ -32,6 +32,7 @@ import { whileShown } from "../tab-activity";
 import { copyText } from "../term-copy/term-copy";
 import { previousLoginBlockIds, TermUpdateOutcome, updateAllSummary } from "../termupdate/termupdate-model";
 import { TermUpdates } from "../termupdate/termupdate-store";
+import { ago } from "../time-format";
 import { showToast } from "../toast-store";
 import { everyInPanel, usePanelBlockId } from "../view360/offcarpet-model";
 import {
@@ -75,7 +76,6 @@ import {
     contextLinks,
     DurableSession,
     flattenGroups,
-    formatAge,
     groupSessions,
     HiddenGroupId,
     lastActive,
@@ -478,7 +478,7 @@ function SessionRow({
     const name = sessionName(session, home);
     const shownName = rowName(session, home);
     const active = lastActive(session, now);
-    const up = formatAge(session.startedat, now);
+    const up = ago(session.startedat, now, "live");
     const from = startedFrom(session);
     const tabIndex = focused ? 0 : -1;
     const showTitle = session.canshow ? t("sessions.view.joinTitle") : reasonTitle(session.reason);

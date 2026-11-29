@@ -6,6 +6,7 @@
 // working on it. A link is drawn only on a certain match, never guessed. Pure, so it is tested without a window.
 
 import type { StateMarkKind } from "../state-mark";
+import { when } from "../time-format";
 import { CompanionSubagent, CompanionTodo, CompanionView } from "./companion-model";
 import type { AgentRow, AgentRowState } from "./companion-recap-model";
 
@@ -214,12 +215,7 @@ export function dueText(due: number, now: number, locale: string): DueText {
         return null;
     }
     const sameYear = new Date(due).getUTCFullYear() === new Date(now).getUTCFullYear();
-    const date = new Date(due).toLocaleDateString(locale, {
-        day: "numeric",
-        month: "short",
-        year: sameYear ? undefined : "numeric",
-        timeZone: "UTC",
-    });
+    const date = when(due, sameYear ? "day" : "dayYear", { locale, timeZone: "UTC" });
     const day = dayOf(due);
     const today = dayOf(now);
     if (day === today) {

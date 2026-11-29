@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { describe, expect, it } from "vitest";
-import { disableInState, forgetTrust, formatTrustDate, trustRecordsOf } from "./molten-trust-store";
+import { disableInState, forgetTrust, trustRecordsOf } from "./molten-trust-store";
 
 // The files as molten writes them (cmd/wsh/cmd/wshcmd-molten-mods.go): two spaces and a final newline.
 const TrustFile = `{
@@ -130,16 +130,4 @@ describe("disableInState", () => {
             expect(disableInState(parsed, "a")).toBeNull();
         }
     );
-});
-
-describe("formatTrustDate", () => {
-    it("writes the date in the language of the interface", () => {
-        expect(formatTrustDate("2026-11-02T10:30:00Z", "en", "UTC")).toBe("Nov 2, 2026");
-        expect(formatTrustDate("2026-11-02T10:30:00Z", "fr", "UTC")).toBe("2 nov. 2026");
-    });
-
-    it("writes nothing for a date it cannot read", () => {
-        expect(formatTrustDate("last week", "en")).toBe("");
-        expect(formatTrustDate("", "en")).toBe("");
-    });
 });

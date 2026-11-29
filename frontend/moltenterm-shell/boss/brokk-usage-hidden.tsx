@@ -9,15 +9,15 @@
 import { cn } from "@/util/util";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useState } from "react";
-import { relativeTime } from "../companion/companion-model";
 import { agentName } from "../companion/companion-task-model";
 import { useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
+import { ago } from "../time-format";
 import type { HiddenUsage, UsageChoice } from "./brokk-usage-model";
 
 function lastUseText(t: ReturnType<typeof useT>, item: HiddenUsage, now: number): string {
     if (item.lastUse > 0) {
-        return t("usageWeek.hidden.lastUse", { ago: relativeTime(item.lastUse, now) });
+        return t("usageWeek.hidden.lastUse", { ago: ago(item.lastUse, now, "compact") });
     }
     return t("usageWeek.hidden.noUse");
 }

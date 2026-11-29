@@ -27,6 +27,19 @@
         "selected": "Selected",
         "clearSearch": "Clear the search"
     },
+    "time": {
+        "justNow": "just now",
+        "now": "now",
+        "never": "never",
+        "ago": "{age} ago",
+        "lessThanMinute": "less than a minute",
+        "second": "{count} s",
+        "minute": "{count} min",
+        "hour": "{count} h",
+        "day": "{count} d",
+        "minutesSeconds": "{minutes} min {seconds}",
+        "hoursMinutes": "{hours} h {minutes}"
+    },
     "i18n": {
         "unknownLanguage": {
             "title": "Unknown interface language \"{value}\"",
@@ -1897,9 +1910,6 @@
                 },
                 "chip": "Your workspace:",
                 "chipNone": "named after the project",
-                "today": "today",
-                "dayAgo": "1 day ago",
-                "daysAgo": "{n} days ago",
                 "whereTitle": "Where to create the project",
                 "findTitle": "Your project's folder",
                 "taken": "A folder named {name} already exists in {where}. Choose another name."
@@ -2060,7 +2070,6 @@
                 "removed": "Removed",
                 "default": "default",
                 "none": "none",
-                "seconds": "{value} s",
                 "field": {
                     "command": "Command",
                     "timeout": "Timeout",
@@ -2117,12 +2126,6 @@
             "open": "Open {page}",
             "openDefault": "Open usage page",
             "button": "Usage"
-        },
-        "time": {
-            "justNow": "just now",
-            "minutesAgo": "{count} min ago",
-            "hoursAgo": "{count} h ago",
-            "daysAgo": "{count} d ago"
         },
         "link": {
             "hook": "linked by the agent's hook",
@@ -2610,8 +2613,6 @@
             "updated": "Updated {ago}",
             "staleRefresh": "It refreshes the next time the agent runs.",
             "staleLine": "Last reading, updated {ago}. {when}",
-            "countDays": "{count} d",
-            "countHours": "{count} h",
             "monthResetInDays": "Monthly reset in {count} days, {when}",
             "monthResetInDay": "Monthly reset in {count} day, {when}",
             "monthResetInHours": "Monthly reset in {count} h, {when}",
@@ -2922,7 +2923,6 @@
             "installed": "Installed version {version}",
             "lastChecked": "Last checked {when}",
             "never": "Never checked",
-            "now": "just now",
             "checkedAgo": "checked {when}",
             "latest": "You have the latest version ({version}) · {checked}",
             "disabled": "This build does not check for updates.",
@@ -4756,11 +4756,6 @@
             "showLabel": "Show {name}",
             "stopLabel": "Stop keeping this computer awake from {name}"
         },
-        "left": {
-            "seconds": "{count} s",
-            "minutes": "{count} min",
-            "hours": "{hours} h {minutes}"
-        },
         "cupIdle": "Not keeping this computer awake",
         "cupHint": "Click: manual on/off · Right-click: options",
         "cupManual": "Manual for “{name}”: {state}",
@@ -5032,7 +5027,6 @@
             "plannedNothing": "Planned, nothing on {trunk} yet.",
             "timeWindow": "Time window",
             "showLastDays": "Show the last {days} days",
-            "daysShort": "{days}d",
             "legend": {
                 "develop": "develop",
                 "main": "main",
@@ -5334,16 +5328,6 @@
                 "on": "on {days}",
                 "at": "{when} at {at}"
             }
-        },
-        "time": {
-            "today": "today",
-            "yesterday": "yesterday",
-            "daysAgo": "{days} days ago",
-            "never": "never",
-            "justNow": "just now",
-            "minAgo": "{count} min ago",
-            "hAgo": "{count} h ago",
-            "dAgo": "{count} d ago"
         },
         "strip": {
             "localCi": "Local CI",
@@ -7454,12 +7438,6 @@
             "logwatch": "log watch"
         },
         "goToTerminal": "Go to the terminal",
-        "age": {
-            "now": "now",
-            "minutes": "{count} min",
-            "hours": "{count} h",
-            "days": "{count} d"
-        },
         "action": {
             "unavailable": "This action is not available in this version.",
             "failed": "The action failed: {error}",
@@ -7585,10 +7563,7 @@
         "agent": {
             "more": "+{count}",
             "line": "{agent}: {state}",
-            "lineFor": "{line}, for {duration}",
-            "underMinute": "less than a minute",
-            "minutes": "{minutes} min",
-            "hours": "{hours} h {minutes}"
+            "lineFor": "{line}, for {duration}"
         },
         "viewName": "{kind} · {place}",
         "viewNameNumbered": "{name} {number}",
@@ -7672,7 +7647,6 @@
         "noPipelineActions": "Run CI, Build local and Release appear once the pipeline is connected.",
         "noCiJobs": "Run CI appears once the pipeline declares CI jobs (ci.jobs).",
         "theTrunk": "the trunk",
-        "justNow": "just now",
         "cards": {
             "moltenterm:group-strip": "Product",
             "moltenterm:next-station": "Next station",
@@ -7752,13 +7726,7 @@
             "releaseTagged": "{channel} · tag pushed",
             "rerunAttempt": "Rerun · attempt {attempt}",
             "seeOnGithub": "See on GitHub",
-            "details": "Details",
-            "duration": {
-                "seconds": "{seconds} s",
-                "minutesSeconds": "{minutes} min {seconds}",
-                "minutes": "{minutes} min",
-                "hoursMinutes": "{hours} h {minutes}"
-            }
+            "details": "Details"
         },
         "agents": {
             "heading": "Agents",
@@ -8314,12 +8282,6 @@
             "idle": "idle",
             "background": "probably active",
             "signed": "signed · probably active"
-        },
-        "duration": {
-            "lessThanMinute": "less than a minute",
-            "minutes": "{count} min",
-            "hours": "{hours} h {minutes}",
-            "days": "{count} d"
         },
         "forSince": "for {duration} · since {since}",
         "lastChange": "last change {duration} ago",
@@ -8930,12 +8892,7 @@
             "byQueue": "by the merge queue",
             "rowAria": "#{number} {title}, show its details",
             "prLink": "PR #{number} ↗",
-            "mergedAt": "merged {when}",
-            "age": {
-                "minutes": "{count} min",
-                "hours": "{count} h",
-                "days": "{count} d"
-            }
+            "mergedAt": "merged {when}"
         },
         "history": {
             "title": "Merged pull requests",
@@ -9837,14 +9794,6 @@
         "workspace": "Workspace",
         "notInPaneTitle": "Not in a pane",
         "notInPane": "not in a pane",
-        "age": {
-            "now": "now",
-            "seconds": "{count} s",
-            "minutes": "{count} min",
-            "hours": "{count} h",
-            "hoursMinutes": "{hours} h {minutes} min",
-            "days": "{count} d"
-        },
         "outputNow": "output just now",
         "outputAgo": "output {age} ago",
         "thisSession": "this session",
@@ -9856,7 +9805,6 @@
         "terminal": "Terminal",
         "shell": "Shell",
         "now": "now",
-        "ago": "{age} ago",
         "local": "local",
         "thisComputer": "This computer",
         "conn": {
@@ -10188,10 +10136,6 @@
             "depthDetailedHint": "Every section: alternatives, other uses in the code, principles with what a violation looks like."
         },
         "briefing": {
-            "justNow": "just now",
-            "minutesAgo": "{count} min ago",
-            "hoursAgo": "{count} h ago",
-            "daysAgo": "{count} days ago",
             "moved": "{when}, on {oid}: the PR moved since"
         },
         "comment": {
@@ -13726,13 +13670,6 @@
             "tb": "TB"
         },
         "speed": "{size}/s",
-        "duration": {
-            "seconds": "{s} s",
-            "minutes": "{m} min",
-            "minutesSeconds": "{m} min {s} s",
-            "hours": "{h} h",
-            "hoursMinutes": "{h} h {m} min"
-        },
         "stats": {
             "ofTotal": "{received} of {total}",
             "received": "{received} received",

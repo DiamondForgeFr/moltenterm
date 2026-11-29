@@ -137,21 +137,6 @@ export function ciRunLabel(run: CiRunRecord, t: (key: string, vars?: Record<stri
     return t("mc.ciLocal.detached", { sha: shortSha(run.sha) });
 }
 
-export function formatCiDuration(ms: number): string {
-    if (!(ms >= 0)) {
-        return "";
-    }
-    const seconds = Math.round(ms / 1000);
-    if (seconds < 60) {
-        return `${seconds}s`;
-    }
-    const minutes = Math.floor(seconds / 60);
-    if (minutes < 60) {
-        return `${minutes}m ${String(seconds % 60).padStart(2, "0")}s`;
-    }
-    return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m`;
-}
-
 export function ciRunDuration(run: Pick<CiRunRecord, "startedat" | "finishedat">, now: number): number {
     return (run.finishedat || now) - run.startedat;
 }

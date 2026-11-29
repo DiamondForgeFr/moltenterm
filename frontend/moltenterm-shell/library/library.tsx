@@ -55,6 +55,7 @@ import { MoltenButton } from "../suite/button";
 import { SearchField } from "../suite/fields";
 import { panelIcon, tabDisplayName } from "../tab-identity";
 import { TabAgentMark, useTabIdentity } from "../tab-identity-ui";
+import { when } from "../time-format";
 import { showToast } from "../toast-store";
 import { PopoverSurface } from "../suite/popover";
 import { colourChoiceCss, colourChoiceForeground, colourStops } from "../workspace-colour";
@@ -80,7 +81,6 @@ import {
     sharedAgentGroups,
     suggestClipboardText,
     visibleLibrarySections,
-    whenText,
     workspaceAgents,
 } from "./library-model";
 import { LibraryPrefs } from "./library-prefs";
@@ -707,11 +707,11 @@ function SentToAiSection({ entries, query }: { entries: WorkspaceRailEntry[]; qu
                             </button>
                         </header>
                         {group.rows.map((row) => {
-                            const when = whenText(row.since, Date.now(), locale);
+                            const since = when(row.since, "moment", { locale });
                             const parts = [
                                 pageHost(row.url),
                                 workspaceNameOf(entries, row.workspaceId),
-                                when ? t("library.ai.since", { when }) : "",
+                                since ? t("library.ai.since", { when: since }) : "",
                             ].filter(Boolean);
                             const origin = row.takenOver
                                 ? t("library.ai.takenOver")
@@ -817,7 +817,7 @@ function PutAwaySection({ entries, query }: { entries: WorkspaceRailEntry[]; que
             {shown.map(({ view, name, workspace, agents }) => {
                 const facts = [
                     workspace,
-                    whenText(view.at, Date.now(), locale),
+                    when(view.at, "moment", { locale }),
                     tc("library.putaway.panels", view.panels?.length ?? 0),
                 ].filter(Boolean);
                 return (

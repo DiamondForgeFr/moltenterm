@@ -6,12 +6,12 @@
 // and why ("CI finished 3 h ago, red on Backend"). It is true by construction: a card with a check running is never
 // idle, and a card where nothing runs never looks busy. Pure, so the sections, the dots and the card read the same truth.
 
-import { t } from "../i18n/i18n";
 import { phrase, type Phrase } from "../i18n/phrase";
+import { duration } from "../time-format";
 import { batchStatePhrase } from "./reviews-batch-agent";
 import type { CardInput, CardStateKind } from "./reviews-card-model";
 import { checkNames, checksOf, type ReviewCheck } from "./reviews-model";
-import { durationText, type AgentBarFacts } from "./reviews-upcoming-model";
+import { type AgentBarFacts } from "./reviews-upcoming-model";
 import { securityFixRef } from "./security-card-model";
 
 // running: something runs on the PR now, so the card shows the dominoes beside the line.
@@ -48,7 +48,7 @@ function endedAt(checks: readonly ReviewCheck[]): number {
 }
 
 function elapsed(now: number, since: number): string {
-    return durationText(t, Math.max(0, now - since));
+    return duration(now - since, "coarse");
 }
 
 function runningLine(input: CardInput, kind: CardStateKind, who: StatusWho, now: number): Phrase {

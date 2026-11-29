@@ -25,6 +25,7 @@ import { useLocale, useT } from "../i18n/i18n";
 import { agentDisplayName, AgentGlyph, WorkingDominoes } from "../sidebar/sidebar-agents";
 import { MoltenButton } from "../suite/button";
 import { TabActivity, whileShown } from "../tab-activity";
+import { when } from "../time-format";
 import { startedAgo, subagentDuration, subagentKindKey, subagentRows, type SubagentRow } from "./agent-info-model";
 import { AgentInfoModel } from "./agent-info-store";
 import { Fact, SectionTitle } from "./agent-info-window";
@@ -178,7 +179,7 @@ export function SubagentInfoWindow({
                             <Fact
                                 label={t("agentInfo.fact.started")}
                                 value={startedAgo(row.started, now, locale)}
-                                title={row.started ? new Date(row.started).toLocaleString(locale) : undefined}
+                                title={row.started ? when(row.started, "full", { locale }) : undefined}
                             />
                         </div>
                         {lastMessage ? (

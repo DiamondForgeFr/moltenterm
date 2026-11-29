@@ -41,12 +41,12 @@ import { startNotificationSettling } from "./notification-settle-start";
 import { startNotificationToasts } from "./notification-toasts";
 import { WorkspaceLabel } from "./notification-workspace";
 import { WorkspaceChip } from "./notification-workspace-chip";
-import { formatAge } from "./notifications-model";
 import { MoltentermNotifications, registerNotificationGesture, startNotificationAutoRead } from "./notifications-store";
 import { showProjectTab } from "./project/project-tab";
 import { canStop, stopWork, WorkItem } from "./running-work";
 import { MoltenButton } from "./suite/button";
 import { DominoLoader } from "./suite/suite";
+import { ago } from "./time-format";
 import { ToastStack } from "./toast-stack";
 import { Toasts } from "./toast-store";
 import { pathParent } from "./workspace-project";
@@ -107,7 +107,7 @@ export function WorkRow({ item, label, now }: { item: WorkItem; label: Workspace
     const [confirming, setConfirming] = useState(false);
     const [error, setError] = useState<string>(null);
     const measured = item.progress >= 0;
-    const elapsed = item.startedat ? formatAge(item.startedat, now) : "";
+    const elapsed = ago(item.startedat, now, "short");
     return (
         <div className="border-b border-border px-3 py-2" data-testid="running-work">
             <div className="flex items-center gap-2">

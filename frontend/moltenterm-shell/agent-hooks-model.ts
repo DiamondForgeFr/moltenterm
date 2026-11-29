@@ -82,7 +82,7 @@ export function hookChangeValue(
     t: (key: string, vars?: any) => string
 ): string {
     if (change.field === "timeout") {
-        return value ? t("agent.hooks.changes.seconds", { value }) : t("agent.hooks.changes.default");
+        return value ? t("time.second", { count: Number(value) }) : t("agent.hooks.changes.default");
     }
     return value || t("agent.hooks.changes.none");
 }

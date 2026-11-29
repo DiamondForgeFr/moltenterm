@@ -20,7 +20,7 @@ import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { GitHubReleaseLink } from "@/util/moltenterm-web-link";
 import { fireAndForget } from "@/util/util";
 import { atom, PrimitiveAtom } from "jotai";
-import { getLocale, t } from "../i18n/i18n";
+import { t } from "../i18n/i18n";
 import {
     addMoltentermNotification,
     registerNotificationGesture,
@@ -29,9 +29,9 @@ import {
 import { openWebLink } from "../open-web-link";
 import { ReleaseNotesModel } from "../releases/release-notes-store";
 import { openSettingsSection } from "../settings/settings-open";
+import { ago } from "../time-format";
 import { showToast } from "../toast-store";
 import {
-    isJustNow,
     notesAsText,
     ReleaseCandidatesSettingKey,
     ReleaseCheck,
@@ -71,11 +71,6 @@ const ReleaseWhatsNewGesture = "release:whatsnew";
 const FirstCheckIdleTimeoutMs = 10_000;
 // One toast for the answers of Check for updates now (the latest version, a failure, a build that does not check).
 const ReleaseCheckToastId = "release:check";
-const RelativeUnits: [Intl.RelativeTimeFormatUnit, number][] = [
-    ["day", 24 * 60 * 60],
-    ["hour", 60 * 60],
-    ["minute", 60],
-];
 
 type ReleaseElectronApi = ElectronApi & {
     moltentermReleaseCheck: (mode?: ReleaseCheckMode) => Promise<ReleaseCheck>;
@@ -118,21 +113,9 @@ export function releaseAvailableKey(tag: string): string {
     return `release:available:${tag}`;
 }
 
-// The age of a check in the interface language: "just now", or "5 minutes ago" (Intl gives the words of the age).
-export function ageWords(checkedat: number, now: number): string {
-    if (isJustNow(checkedat, now)) {
-        return t("update.check.now");
-    }
-    const seconds = Math.round((checkedat - now) / 1000);
-    const format = new Intl.RelativeTimeFormat(getLocale(), { numeric: "auto" });
-    const [unit, size] =
-        RelativeUnits.find(([, s]) => Math.abs(seconds) >= s) ?? RelativeUnits[RelativeUnits.length - 1];
-    return format.format(Math.round(seconds / size), unit);
-}
-
 // "checked just now", "checked 5 minutes ago".
 export function checkedWhen(checkedat: number, now: number): string {
-    return t("update.check.checkedAgo", { when: ageWords(checkedat, now) });
+    return t("update.check.checkedAgo", { when: ago(checkedat, now) });
 }
 
 // Asks emain now, whatever the day's check said, and shows the answer in the app: the release notification when one is

@@ -15,8 +15,8 @@ import { useT, useTCount } from "../i18n/i18n";
 import { serverText } from "../i18n/server-text";
 import { KeepAwakeModel } from "../keepawake-store";
 import { MenuPopover } from "../menu/menu-popover";
-import { durationText, sinceText } from "../reviews/reviews-upcoming-model";
 import { BlockCount } from "../suite/suite";
+import { duration, when } from "../time-format";
 import { BlockTool } from "./companion-block";
 import type { CompanionView } from "./companion-model";
 import {
@@ -289,7 +289,7 @@ export function PermissionsMenu({
                                 data-tip={
                                     p === "tonight"
                                         ? t("companion.permit.menu.until", {
-                                              time: sinceText(tonightEnd(permit.now), permit.now),
+                                              time: when(tonightEnd(permit.now), "moment", { now: permit.now }),
                                           })
                                         : undefined
                                 }
@@ -369,7 +369,7 @@ export function AutonomousChipView({
     const text =
         left == null
             ? t("companion.permit.chip.always")
-            : t("companion.permit.chip.for", { time: durationText(t, left) });
+            : t("companion.permit.chip.for", { time: duration(left, "coarse") });
     return (
         <BlockCount
             className="mt-cdash-auto-chip"
@@ -408,7 +408,7 @@ export function AutonomyLine({ permit }: { permit: HeroPermit }) {
     if (autonomy == null) {
         return null;
     }
-    const since = sinceText(autonomy.since, permit.now);
+    const since = when(autonomy.since, "moment", { now: permit.now });
     const text =
         autonomy.approved > 0
             ? tCount("companion.permit.approved", autonomy.approved, { count: autonomy.approved, time: since })
@@ -455,7 +455,7 @@ function AutonomyList({ id, autonomy }: { id: string; autonomy: PermitAutonomy }
         >
             {approvals.map((a) => (
                 <li key={a.id}>
-                    <span className="mt-cdash-autolist-time">{sinceText(a.at, Date.now())}</span>
+                    <span className="mt-cdash-autolist-time">{when(a.at, "moment")}</span>
                     <span className="mt-cdash-autolist-tool" data-mono="">
                         {a.tool}
                     </span>

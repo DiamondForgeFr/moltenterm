@@ -11,11 +11,12 @@ import { Markdown } from "@/app/element/markdown";
 import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useState } from "react";
-import { getLocale, t, useT } from "../i18n/i18n";
+import { t, useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
 import { SegmentedControl } from "../suite/controls";
 import { TextArea } from "../suite/fields";
 import { DominoLoader } from "../suite/suite";
+import { when } from "../time-format";
 import { ReviewComment, ReviewCommentAction, ReviewCommentKind, ReviewCommentMessage } from "./review-client";
 import {
     canDiscuss,
@@ -107,13 +108,6 @@ export function KindToggle({
             onSelect={onChange}
         />
     );
-}
-
-function formatTime(at: number): string {
-    if (!at) {
-        return "";
-    }
-    return new Date(at).toLocaleString(getLocale(), { dateStyle: "short", timeStyle: "short" });
 }
 
 // CommentCard is one comment with its actions. showFile: the card names its file (the AI panel lists all of them).
@@ -437,7 +431,8 @@ function Discussion({ model, comment }: { model: ReviewTabModel; comment: Review
                     data-testid="review-discussion-message"
                 >
                     <div className="text-10 text-muted">
-                        {msg.by === "agent" ? t("review.cmt.byAgent") : t("review.cmt.byYou")} · {formatTime(msg.at)}
+                        {msg.by === "agent" ? t("review.cmt.byAgent") : t("review.cmt.byYou")} ·{" "}
+                        {when(msg.at, "fullNumeric")}
                     </div>
                     {msg.by === "agent" ? (
                         <div className="min-w-0 text-12">
@@ -506,7 +501,7 @@ function History({ comment }: { comment: ReviewComment }) {
             {(comment.history ?? []).map((e, i) => (
                 <li key={i} className="flex flex-col">
                     <span className="text-muted">
-                        {formatTime(e.at)} · {CommentEventLabels[e.event] ?? e.event}
+                        {when(e.at, "fullNumeric")} · {CommentEventLabels[e.event] ?? e.event}
                         {e.by === "agent" ? " " + t("review.cmt.agentSuffix") : ""}
                         {e.kind === "change" && (e.event === "kind" || i === 0) ? ` · ${CommentKindLabels.change}` : ""}
                     </span>

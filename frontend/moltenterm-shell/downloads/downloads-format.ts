@@ -5,6 +5,7 @@
 // constant: the language changes without a restart.
 
 import { formatNumber, t } from "../i18n/i18n";
+import { duration } from "../time-format";
 import { DownloadRecord, percentOf, secondsLeft } from "./downloads-model";
 
 const Units = ["b", "kb", "mb", "gb", "tb"];
@@ -23,26 +24,6 @@ export function formatSize(bytes: number, decimalBelow = 10): string {
 
 export function formatSpeed(bytesPerSecond: number): string {
     return t("downloads.speed", { size: formatSize(bytesPerSecond, 100) });
-}
-
-// "40 s", "1 min 40 s", "2 h 5 min": never more than two units.
-export function formatDuration(seconds: number): string {
-    const total = Math.max(1, Math.round(seconds));
-    if (total < 60) {
-        return t("downloads.duration.seconds", { s: total });
-    }
-    const minutes = Math.floor(total / 60);
-    if (minutes < 60) {
-        const s = total % 60;
-        return s === 0
-            ? t("downloads.duration.minutes", { m: minutes })
-            : t("downloads.duration.minutesSeconds", { m: minutes, s });
-    }
-    const hours = Math.floor(minutes / 60);
-    const m = minutes % 60;
-    return m === 0
-        ? t("downloads.duration.hours", { h: hours })
-        : t("downloads.duration.hoursMinutes", { h: hours, m });
 }
 
 // The line under a download that runs: "412 Mo sur 1,8 Go · 23 % · 14,2 Mo/s · environ 1 min 40 s restantes". Nothing is
@@ -69,7 +50,7 @@ export function runningStats(record: DownloadRecord): string {
     }
     const left = secondsLeft(record);
     if (left != null) {
-        parts.push(t("downloads.stats.left", { time: formatDuration(left) }));
+        parts.push(t("downloads.stats.left", { time: duration(Math.max(1, Math.round(left)) * 1000) }));
     }
     return parts.join(" · ");
 }

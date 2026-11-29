@@ -21,6 +21,7 @@ import { MoltenButton } from "../suite/button";
 import { TextArea } from "../suite/fields";
 import { DominoLoader } from "../suite/suite";
 import { whileShown } from "../tab-activity";
+import { duration } from "../time-format";
 import { everyInPanel, usePanelBlockId } from "../view360/offcarpet-model";
 import type { ReleaseCiAwait } from "./branch-ci";
 import { openCicdTab } from "./cicd-open";
@@ -108,17 +109,12 @@ function jobStatus(job: ReleaseGhJob): PhaseStatus {
     return job.conclusion === "skipped" ? "todo" : "failed";
 }
 
-function jobDuration(job: ReleaseGhJob, now: number): string {
+function jobTook(job: ReleaseGhJob, now: number): string {
     if (!job.startedAt) {
         return "";
     }
     const end = job.completedAt ? new Date(job.completedAt).getTime() : now;
-    const s = Math.max(0, Math.round((end - new Date(job.startedAt).getTime()) / 1000));
-    if (s < 60) {
-        return `${s}s`;
-    }
-    const m = Math.floor(s / 60);
-    return m >= 10 ? `${m}m` : `${m}m ${String(s % 60).padStart(2, "0")}s`;
+    return duration(end - new Date(job.startedAt).getTime());
 }
 
 function Jobs({ jobs }: { jobs: ReleaseGhJob[] }) {
@@ -146,7 +142,7 @@ function Jobs({ jobs }: { jobs: ReleaseGhJob[] }) {
                             <StatusIcon status={status} small />
                         </span>
                         <span className="min-w-0 flex-1 truncate text-secondary">{job.name}</span>
-                        <span className="text-muted tabular-nums">{jobDuration(job, now)}</span>
+                        <span className="text-muted tabular-nums">{jobTook(job, now)}</span>
                     </li>
                 );
             })}

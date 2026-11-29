@@ -6,6 +6,7 @@
 
 import { AgentStateInfo, agentCallName, agentLabel } from "./agent-state-model";
 import { TFunction } from "./i18n/i18n";
+import { duration } from "./time-format";
 
 export type TabAgentName = {
     name: string;
@@ -38,17 +39,6 @@ export function tabAgentName(sorted: AgentStateInfo[]): TabAgentName {
     return { name: agentCallName(sorted[0]), more: sorted.length - 1 };
 }
 
-export function tabAgentRunTime(t: TFunction, ms: number): string {
-    const minutes = Math.floor(Math.max(0, ms) / 60000);
-    if (minutes < 1) {
-        return t("tabs.agent.underMinute");
-    }
-    if (minutes < 60) {
-        return t("tabs.agent.minutes", { minutes });
-    }
-    return t("tabs.agent.hours", { hours: Math.floor(minutes / 60), minutes: String(minutes % 60).padStart(2, "0") });
-}
-
 const StateNames = ["working", "waiting", "done", "error", "idle"];
 
 function stateLabel(t: TFunction, state: string): string {
@@ -64,7 +54,7 @@ export function tabAgentsTitle(t: TFunction, sorted: AgentStateInfo[], now: numb
             if (!start) {
                 return line;
             }
-            return t("tabs.agent.lineFor", { line, duration: tabAgentRunTime(t, now - start) });
+            return t("tabs.agent.lineFor", { line, duration: duration(now - start, "coarse") });
         })
         .join("\n");
 }

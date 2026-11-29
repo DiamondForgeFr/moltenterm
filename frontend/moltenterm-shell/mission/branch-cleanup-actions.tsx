@@ -10,8 +10,8 @@ import { t, useT, useTCount } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
 import { InlineConfirm } from "../suite/inline-confirm";
 import { DominoLoader } from "../suite/suite";
+import { when } from "../time-format";
 import type { BranchPlan } from "./mission-client";
-import { formatWhen } from "./time-format";
 
 const ConfirmPanel = "my-1 ml-5.5";
 
@@ -53,7 +53,7 @@ export function closedPrReason(b: BranchPlan): string {
     if (!b.closedat || isNaN(new Date(b.closedat).getTime())) {
         return t("mc.branches.keep.closedPrUndated", { pr: b.pr });
     }
-    return t("mc.branches.keep.closedPr", { pr: b.pr, date: formatWhen(b.closedat) });
+    return t("mc.branches.keep.closedPr", { pr: b.pr, date: when(b.closedat) });
 }
 
 // Under a resource branch's row: Move into pr-assets, then its confirmation, which says where the files go and what

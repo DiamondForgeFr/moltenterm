@@ -503,8 +503,8 @@ describe("what stays as it is (#2473, #2106, #2451, #2458)", () => {
         const ring = ringTag(html);
         expect(ring).toContain('data-testid="usage-week-session"');
         expect(ring).toContain('data-percent="15"');
-        expect(ring).toContain('aria-label="Session used: 15 %. Resets in 1 h 20 min (at 13:20)"');
-        expect(ring).toContain('data-tip="Session used: 15 %\nResets in 1 h 20 min (at 13:20)"');
+        expect(ring).toContain('aria-label="Session used: 15 %. Resets in 1 h 20 (at 13:20)"');
+        expect(ring).toContain('data-tip="Session used: 15 %\nResets in 1 h 20 (at 13:20)"');
         // 15 % of a session that is 3 h 40 min gone is far under its pace: the under-use blue.
         expect(ring).toContain("data-tip-accent-colour=");
         // On today's letter: the third letter, Wednesday.

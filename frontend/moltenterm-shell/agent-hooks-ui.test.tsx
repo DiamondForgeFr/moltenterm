@@ -103,7 +103,7 @@ const English: Record<string, string> = {
     "agent.hooks.changes.removed": "Removed",
     "agent.hooks.changes.default": "default",
     "agent.hooks.changes.none": "none",
-    "agent.hooks.changes.seconds": "{value} s",
+    "time.second": "{count} s",
     "agent.hooks.changes.field.command": "Command",
     "agent.hooks.changes.field.timeout": "Timeout",
     "agent.hooks.changes.field.qualifiedversion": "Qualified {name} version",

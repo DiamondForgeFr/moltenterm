@@ -7,6 +7,7 @@
 
 import { agentStateLabel } from "../agent-state-model";
 import { t } from "../i18n/i18n";
+import { ago, LiveNowMs, when } from "../time-format";
 import { workspaceShownName } from "../workspace-default-name";
 import { viewNameText } from "../workspace-views/workspace-views-model";
 
@@ -292,39 +293,8 @@ export function nextSelection(before: string[], after: string[], gone: string): 
     return after[0] ?? null;
 }
 
-const AgeNowSec = 5;
-
-function ageSeconds(fromMs: number, nowMs: number): number {
-    return Math.max(0, Math.floor((nowMs - fromMs) / 1000));
-}
-
 function isNow(fromMs: number, nowMs: number): boolean {
-    return !!fromMs && ageSeconds(fromMs, nowMs) < AgeNowSec;
-}
-
-export function formatAge(fromMs: number, nowMs: number): string {
-    if (!fromMs) {
-        return "";
-    }
-    const sec = ageSeconds(fromMs, nowMs);
-    if (sec < AgeNowSec) {
-        return t("sessions.age.now");
-    }
-    if (sec < 60) {
-        return t("sessions.age.seconds", { count: sec });
-    }
-    const min = Math.floor(sec / 60);
-    if (min < 60) {
-        return t("sessions.age.minutes", { count: min });
-    }
-    const hours = Math.floor(min / 60);
-    if (hours < 24) {
-        const rest = min % 60;
-        return rest === 0
-            ? t("sessions.age.hours", { count: hours })
-            : t("sessions.age.hoursMinutes", { hours, minutes: rest });
-    }
-    return t("sessions.age.days", { count: Math.floor(hours / 24) });
+    return !!fromMs && Math.max(0, nowMs - fromMs) < LiveNowMs;
 }
 
 export function outputText(s: DurableSession, nowMs: number): string {
@@ -334,7 +304,7 @@ export function outputText(s: DurableSession, nowMs: number): string {
     if (isNow(s.lastoutputat, nowMs)) {
         return t("sessions.outputNow");
     }
-    return t("sessions.outputAgo", { age: formatAge(s.lastoutputat, nowMs) });
+    return t("sessions.outputAgo", { age: ago(s.lastoutputat, nowMs, "live") });
 }
 
 export function tildePath(path: string, home: string): string {
@@ -449,7 +419,7 @@ export function lastActive(s: DurableSession, nowMs: number): string {
     if (isNow(at, nowMs)) {
         return t("sessions.now");
     }
-    return t("sessions.ago", { age: formatAge(at, nowMs) });
+    return t("time.ago", { age: ago(at, nowMs, "live") });
 }
 
 export type ConnChip = { label: string; state: SessionConnState; title: string };
@@ -495,7 +465,7 @@ export function endConfirmText(s: DurableSession, home: string, nowMs: number): 
     const folder = displayFolder(s, home);
     // The confirmation names the session by its agent's first name when it has one (#933).
     const what = s.firstname ? t("sessions.namedWhat", { name: s.firstname, what: sessionWhat(s) }) : sessionWhat(s);
-    const up = formatAge(s.startedat, nowMs);
+    const up = ago(s.startedat, nowMs, "live");
     const subtitle = [placeText(s), s.connection || t("sessions.local"), up ? t("sessions.up", { age: up }) : ""]
         .filter((p) => !!p)
         .join(" · ");
@@ -608,7 +578,7 @@ export function rowAriaLabel(s: DurableSession, home: string, nowMs: number, mer
         parts.push(t("sessions.view.prMerged", { pr: mergedPr }));
     }
     if (s.startedat) {
-        parts.push(t("sessions.up", { age: formatAge(s.startedat, nowMs) }));
+        parts.push(t("sessions.up", { age: ago(s.startedat, nowMs, "live") }));
     }
     parts.push(outputText(s, nowMs));
     if (s.reason) {
@@ -724,21 +694,9 @@ export function placeColumn(s: DurableSession, home: string): { label: string; t
     return { label: folder, title: s.folder ?? "", copy: s.folder ?? "" };
 }
 
-function sameDay(a: Date, b: Date): boolean {
-    return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
-}
-
 // When it started: the time today, else the date and the time.
 export function startedAtText(s: DurableSession, nowMs: number, locale?: string): string {
-    if (!s.startedat) {
-        return "";
-    }
-    const at = new Date(s.startedat);
-    const time = at.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
-    if (sameDay(at, new Date(nowMs))) {
-        return time;
-    }
-    return `${at.toLocaleDateString(locale, { day: "numeric", month: "short" })} ${time}`;
+    return when(s.startedat, "moment", { now: nowMs, locale });
 }
 
 // The activity cell's hover: started at, running for, last output.
@@ -747,7 +705,7 @@ export function activityTitle(s: DurableSession, nowMs: number, locale?: string)
     const started = startedAtText(s, nowMs, locale);
     if (started) {
         lines.push(t("sessions.activity.started", { at: started }));
-        lines.push(t("sessions.activity.running", { age: formatAge(s.startedat, nowMs) }));
+        lines.push(t("sessions.activity.running", { age: ago(s.startedat, nowMs, "live") }));
     }
     const output = outputText(s, nowMs);
     if (output) {

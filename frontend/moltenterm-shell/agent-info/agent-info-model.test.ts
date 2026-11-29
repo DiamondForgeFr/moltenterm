@@ -295,10 +295,10 @@ describe("subagentKindKey", () => {
 
 describe("subagentDuration", () => {
     it("says how long it ran, or runs so far", () => {
-        expect(subagentDuration(1000, 46_000, 0, "en")).toBe("45 sec");
+        expect(subagentDuration(1000, 46_000, 0, "en")).toBe("45 s");
         expect(subagentDuration(0, 46_000, 0, "en")).toBe("");
-        expect(subagentDuration(1, 4 * 60_000 + 1, 0, "fr").replace(/\s/g, " ")).toBe("4 min");
-        expect(subagentDuration(1, 0, 80 * 60_000 + 1, "en")).toBe("1 hr 20 min");
+        expect(subagentDuration(1, 4 * 60_000 + 1, 0, "fr")).toBe("4 min 00");
+        expect(subagentDuration(1, 0, 80 * 60_000 + 1, "en")).toBe("1 h 20");
     });
 });
 

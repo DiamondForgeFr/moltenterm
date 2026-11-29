@@ -15,6 +15,7 @@ import { ReviewsModel } from "../reviews/reviews-store";
 import { MoltenButton } from "../suite/button";
 import { DominoLoader, LoadingState } from "../suite/suite";
 import { whileShown } from "../tab-activity";
+import { ago, duration, when } from "../time-format";
 import { everyInPanel, usePanelBlockId } from "../view360/offcarpet-model";
 import {
     BranchCiAnswer,
@@ -42,7 +43,6 @@ import { labelRecord } from "./mission-i18n";
 import { githubStateMessage, MissionGit, MissionGithub, PipelineReport, RunRecord } from "./mission-model";
 import { RecentBuilds } from "./runs-view";
 import { RegistryKind, RegistryRow, tagRegistry } from "./tag-registry";
-import { dateLocale, formatWhen, timeAgo } from "./time-format";
 
 const ClockTickMs = 1000;
 
@@ -52,28 +52,6 @@ export function CheckIcon({ state }: { state: CheckState }) {
 
 function open(url: string) {
     fireAndForget(() => openWebLink(url));
-}
-
-export function formatDuration(ms: number): string {
-    const seconds = Math.max(0, Math.round(ms / 1000));
-    if (seconds < 60) {
-        return `${seconds} s`;
-    }
-    const minutes = Math.floor(seconds / 60);
-    if (minutes < 60) {
-        return `${minutes} min ${String(seconds % 60).padStart(2, "0")}`;
-    }
-    return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")}`;
-}
-
-function localTime(d: Date): string {
-    return d.toLocaleString(dateLocale(), {
-        weekday: "short",
-        day: "numeric",
-        month: "short",
-        hour: "2-digit",
-        minute: "2-digit",
-    });
 }
 
 export function BlockHeader({ title, hint }: { title: string; hint?: string }) {
@@ -138,7 +116,7 @@ export function ScheduledBlock({ github }: { github: MissionGithub }) {
                                 className="flex shrink-0 items-center gap-1"
                             >
                                 <CheckIcon state={runState(last.status, last.conclusion)} />
-                                {t("mc.remote.last", { when: timeAgo(last.createdAt) })}
+                                {t("mc.remote.last", { when: ago(last.createdAt) })}
                             </MoltenButton>
                         </div>
                         <div className="text-12 text-muted">{t("mc.remote.scheduledOnGithub")}</div>
@@ -169,7 +147,7 @@ export function ScheduledBlock({ github }: { github: MissionGithub }) {
                                         className="flex shrink-0 items-center gap-1"
                                     >
                                         <CheckIcon state={runState(last.status, last.conclusion)} />
-                                        {t("mc.remote.last", { when: timeAgo(last.createdAt) })}
+                                        {t("mc.remote.last", { when: ago(last.createdAt) })}
                                     </MoltenButton>
                                 ) : null}
                             </div>
@@ -181,7 +159,7 @@ export function ScheduledBlock({ github }: { github: MissionGithub }) {
                                             key={d.toISOString()}
                                             className="rounded-4 border border-border px-1.5 py-0.5 text-11"
                                         >
-                                            {localTime(d)}
+                                            {when(d, "weekdayDayClock")}
                                         </span>
                                     ))}
                                 </div>
@@ -306,7 +284,7 @@ function RunRow({
                         </span>
                     </div>
                     <div className="truncate text-12 text-muted">
-                        <code>{run.headBranch}</code> · {timeAgo(run.createdAt)} · {run.displayTitle}
+                        <code>{run.headBranch}</code> · {ago(run.createdAt)} · {run.displayTitle}
                     </div>
                     {badge}
                 </div>
@@ -411,30 +389,23 @@ export function ReviewsLine({ github, target, dir }: { github: MissionGithub; ta
     );
 }
 
-function usualText(ms: number): string {
-    if (!ms) {
-        return "";
-    }
-    return ms < 60000 ? `${Math.max(1, Math.round(ms / 1000))} s` : `${Math.round(ms / 60000)} min`;
-}
-
 // A finished run that took 0 ms, or whose times are missing, has an unknown duration (FR-SHELL-100), never "0 s".
 export function finishedRunDuration(t: TFunction, run: WorkflowRun): string {
     const ms = new Date(run.updatedAt).getTime() - new Date(run.createdAt).getTime();
-    return Number.isFinite(ms) && ms > 0 ? formatDuration(ms) : t("mc.remote.unknownDuration");
+    return Number.isFinite(ms) && ms > 0 ? duration(ms) : t("mc.remote.unknownDuration");
 }
 
 function timingText(t: TFunction, elapsed: number, usual: number, active: boolean): string {
     if (elapsed == null) {
         return active ? null : t("mc.remote.unknownDuration");
     }
-    const spent = formatDuration(elapsed);
+    const spent = duration(elapsed);
     if (!usual) {
         return spent;
     }
     return t(active ? "mc.remote.elapsedUsually" : "mc.remote.tookUsually", {
         elapsed: spent,
-        usual: usualText(usual),
+        usual: duration(usual),
     });
 }
 
@@ -717,10 +688,8 @@ function RegistryLine({ row, repoUrl, github }: { row: RegistryRow; repoUrl: str
                 ) : null}
                 <span className="ml-auto flex items-center gap-1.5">
                     {row.date ? (
-                        <span className="text-12 text-muted" title={formatWhen(row.date)}>
-                            {row.kind === "planned"
-                                ? t("mc.registry.due", { when: timeAgo(row.date) })
-                                : timeAgo(row.date)}
+                        <span className="text-12 text-muted" title={when(row.date)}>
+                            {row.kind === "planned" ? t("mc.registry.due", { when: ago(row.date) }) : ago(row.date)}
                         </span>
                     ) : null}
                     {row.notes ? (

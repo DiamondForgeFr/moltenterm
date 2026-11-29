@@ -11,10 +11,11 @@ import { useEffect, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
+import { ago } from "../time-format";
 import { notesAsText, ReleaseOffer } from "./release-feed";
 import { ReleaseInstallError } from "./release-install";
 import { releaseCardView } from "./release-install-view";
-import { ageWords, checkedWhen, openReleasePage, ReleaseUpdateModel } from "./release-update-store";
+import { checkedWhen, openReleasePage, ReleaseUpdateModel } from "./release-update-store";
 import { restartWarning, TerminalSummary } from "./update-model";
 import { readTerminals } from "./update-store";
 
@@ -49,7 +50,7 @@ export function ReleaseUpdateCard() {
                     </span>
                     <span data-testid="release-last-check">
                         {lastChecked > 0
-                            ? t("update.check.lastChecked", { when: ageWords(lastChecked, now) })
+                            ? t("update.check.lastChecked", { when: ago(lastChecked, now) })
                             : t("update.check.never")}
                     </span>
                 </div>

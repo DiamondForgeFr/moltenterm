@@ -126,7 +126,7 @@ describe("plan usage reads", () => {
 
 describe("plan usage rules", () => {
     it("says when each window resets", () => {
-        expect(resetText(now + 2 * Hour + 14 * Min, now)).toBe("Resets in 2 h 14 min");
+        expect(resetText(now + 2 * Hour + 14 * Min, now)).toBe("Resets in 2 h 14");
         expect(resetText(now + 3 * Hour, now)).toBe("Resets in 3 h");
         expect(resetText(now + 45 * Min, now)).toBe("Resets in 45 min");
         expect(resetText(now + 10 * 1000, now)).toBe("Resets in 1 min");
@@ -236,8 +236,8 @@ describe("plan usage section", () => {
         expect(labelsOf(html)).toEqual(["Consumption"]);
         // The 5-hour session is no row (#2473): a ring round today's letter, which says its use and its reset.
         expect(windowsOf(html)).toEqual(["week"]);
-        expect(ringTag(html)).toContain('aria-label="Session used: 24 %. Resets in 2 h 14 min (at 12:14)"');
-        expect(ringTag(html)).toContain('data-tip="Session used: 24 %\nResets in 2 h 14 min (at 12:14)"');
+        expect(ringTag(html)).toContain('aria-label="Session used: 24 %. Resets in 2 h 14 (at 12:14)"');
+        expect(ringTag(html)).toContain('data-tip="Session used: 24 %\nResets in 2 h 14 (at 12:14)"');
         // Its name is as it was, with how far it is from its pace in days at its end (#2532).
         expect(html).toMatch(/aria-label="This week, 82 %, resets Friday, [0-9.]+ d (late|ahead)"/);
         expect(resetOf(html, "week")).toBe("Resets Fri 10:00");
@@ -1283,8 +1283,8 @@ describe("the session ring (#2473)", () => {
         const ring = ringOf(sessionOf(23.5));
         expect(ring.percent).toBe(23.5);
         expect(ring.figure).toBe("24 %");
-        expect(ring.tip).toBe("Session used: 24 %\nResets in 2 h 14 min (at 12:14)");
-        expect(ring.name).toBe("Session used: 24 %. Resets in 2 h 14 min (at 12:14)");
+        expect(ring.tip).toBe("Session used: 24 %\nResets in 2 h 14 (at 12:14)");
+        expect(ring.name).toBe("Session used: 24 %. Resets in 2 h 14 (at 12:14)");
         expect(ringOf(sessionOf(0)).percent).toBe(0);
         expect(ringOf(sessionOf(104)).percent).toBe(100);
         expect(ringOf(sessionOf(104)).figure).toBe("100 %");
@@ -1345,7 +1345,7 @@ describe("the session ring (#2473)", () => {
         try {
             i18n.setLanguageSetting("fr");
             const ring = ringOf(sessionOf(72, { resetsat: now + 108 * Min }));
-            expect(ring.tip).toMatch(/^Session consommée à 72\s%\nRemise à zéro dans 1 h 48 min \(à 11:48\)$/);
+            expect(ring.tip).toMatch(/^Session consommée à 72\s%\nRemise à zéro dans 1 h 48 \(à 11:48\)$/);
             expect(ring.tip).toContain(ring.figure);
         } finally {
             i18n.setLanguageSetting("");
@@ -1364,7 +1364,7 @@ describe("the session ring (#2473)", () => {
         expect(days.filter((d) => d.includes('aria-hidden="true"'))).toHaveLength(6);
         const ring = ringTag(html);
         expect(ring).toContain('role="img" tabindex="0"');
-        expect(ring).toContain('aria-label="Session used: 72 %. Resets in 2 h 14 min (at 12:14)"');
+        expect(ring).toContain('aria-label="Session used: 72 %. Resets in 2 h 14 (at 12:14)"');
         expect(ring).toContain('data-tip-accent="72 %"');
         expect(ring).not.toContain(" title=");
         expect(html).toContain('<span aria-hidden="true">T</span><span class="mt-uw-ring"');
