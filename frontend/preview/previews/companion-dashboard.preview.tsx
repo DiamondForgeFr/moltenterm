@@ -54,6 +54,7 @@ import { I18nModel, useT } from "../../moltenterm-shell/i18n/i18n";
 import { EmptyKeepAwakeState } from "../../moltenterm-shell/keepawake-model";
 import { KeepAwakeModel } from "../../moltenterm-shell/keepawake-store";
 
+import "../../moltenterm-shell/suite/button.css";
 import "../../moltenterm-shell/molten-button.css";
 import "../../moltenterm-shell/moltenterm-shell.css";
 

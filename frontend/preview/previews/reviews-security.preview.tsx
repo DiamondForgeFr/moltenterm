@@ -16,6 +16,7 @@ import { UpcomingAnswers } from "../../moltenterm-shell/reviews/reviews-upcoming
 import { ReviewsList } from "../../moltenterm-shell/reviews/reviews-view";
 import type { SecurityFix } from "../../moltenterm-shell/reviews/security-fix-model";
 
+import "../../moltenterm-shell/suite/button.css";
 import "../../moltenterm-shell/molten-button.css";
 import "../../moltenterm-shell/moltenterm-shell.css";
 

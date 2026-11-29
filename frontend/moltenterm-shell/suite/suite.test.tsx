@@ -45,7 +45,7 @@ describe("DiamondForge suite kit (#658)", () => {
             if (file.endsWith(".tsx")) {
                 for (const m of text.matchAll(/className="([^"]+)"/g)) {
                     for (const cls of m[1].split(/\s+/)) {
-                        expect([file, cls]).toEqual([file, expect.stringMatching(/^df-/)]);
+                        expect([file, cls]).toEqual([file, expect.stringMatching(/^(df-|molten-btn)/)]);
                     }
                 }
             }

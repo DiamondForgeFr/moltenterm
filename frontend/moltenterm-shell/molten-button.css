@@ -1,161 +1,15 @@
 /* Copyright 2026, DiamondForge */
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-/* Molten call-to-action buttons (FR-SHELL-014). Imported from frontend/wave.ts after moltenterm-shell.css: these rules
-   are unlayered and come last, so they win over Wave's button.scss and over Tailwind's utilities at equal specificity.
-   They set colours and effects only, never sizes: padding, radius and font stay the caller's.
+/* Wave's Button on the molten family (FR-SHELL-014, #145). The look of the molten buttons (primary, warning, destructive,
+   secondary, ghost, link, icon, the wave) is the suite kit's: suite/button.css, which an app's own surfaces draw through
+   MoltenButton (suite/button.tsx). This sheet holds only what Wave's own Button needs on top, and is imported after the kit's:
+   Wave's button.scss styles `.wave-button.solid.grey`, the outlined and the ghost variants, with variables of its own. The
+   rules are unlayered, so they win over button.scss at equal specificity.
 
-   Markup: a primary call to action is a button with the class molten-btn and <MoltenWave /> (molten-button.tsx) as its
-   last child; Wave's Button adds both itself (moltenButtonClasses). molten-btn-warning recolours it;
-   molten-btn-destructive turns it calm and hides its wave (FR-SHELL-116). The calm variants (molten-btn-secondary,
-   -outline, -ghost) carry no wave. */
+   The outlined variant exists for the confirming button of a delete only (moltenButtonClasses): a tint on hover. */
 
-/* Each --molten-hi-* stays a plain `color-mix(in srgb, var(--molten-base) N%, rgb(...))`: molten-button.test.ts
-   resolves them on the action colour and keeps the text at 4.5:1 over the rest colour and both highlights
-   (NFR-SHELL-003). The highlights lighten towards warm white and yellow, so the surface reads as molten metal rather
-   than a darkened fill. The base is the fixed action colour (#1319): the same molten button in every workspace. */
-.molten-btn {
-    --molten-base: var(--mt-action);
-    --molten-fg: var(--mt-action-fg);
-    --molten-hi-1: color-mix(in srgb, var(--molten-base) 80%, rgb(255, 246, 222));
-    --molten-hi-2: color-mix(in srgb, var(--molten-base) 70%, rgb(255, 222, 140));
-    isolation: isolate;
-    color: var(--molten-fg);
-    background-color: var(--molten-base);
-    border-color: transparent;
-    transition:
-        transform var(--mt-duration-fast) var(--mt-ease),
-        box-shadow var(--mt-duration-slow) var(--mt-ease),
-        background-color var(--mt-duration-slow) var(--mt-ease);
-}
-
-/* In Tailwind's components layer, so a caller's utilities (absolute, shadow-lg, cursor-*) still win: the wave only
-   needs the button to be positioned, relative or not. */
-@layer components {
-    .molten-btn {
-        position: relative;
-        cursor: pointer;
-    }
-}
-
-.molten-btn-warning {
-    --molten-base: var(--mt-state-warning);
-    --molten-fg: var(--mt-state-warning-fg);
-}
-
-.molten-btn:hover {
-    color: var(--molten-fg);
-    background-color: var(--molten-base);
-    box-shadow: 0 5px 16px -6px color-mix(in srgb, var(--molten-base) 75%, transparent);
-}
-
-.molten-btn:active {
-    transform: scale(0.98);
-    box-shadow: 0 2px 7px -3px color-mix(in srgb, var(--molten-base) 70%, transparent);
-}
-
-/* The wave sits behind the content inside the button's stacking context (isolation above), so text and icons need
-   no wrapper and keep the button's own flex layout. */
-.molten-btn-wave {
-    display: none;
-}
-
-.molten-btn > .molten-btn-wave {
-    display: block;
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    overflow: hidden;
-    border-radius: inherit;
-    pointer-events: none;
-    opacity: 0;
-    transition: opacity var(--mt-duration-slow) var(--mt-ease);
-}
-
-/* Two blobs twice the button's width, nearly round, turning slowly at different speeds: their lower edges roll
-   across the middle of the button like a viscous surface. */
-.molten-btn > .molten-btn-wave::before,
-.molten-btn > .molten-btn-wave::after {
-    content: "";
-    position: absolute;
-    left: 50%;
-    top: 55%;
-    width: 200%;
-    aspect-ratio: 1 / 1;
-    translate: -50% -100%;
-    animation: molten-btn-turn 8s linear infinite paused;
-}
-
-.molten-btn > .molten-btn-wave::before {
-    border-radius: 43%;
-    background-color: var(--molten-hi-1);
-}
-
-.molten-btn > .molten-btn-wave::after {
-    border-radius: 40%;
-    background-color: var(--molten-hi-2);
-    translate: -50% -101.5%;
-    animation-duration: 14s;
-    animation-direction: reverse;
-}
-
-.molten-btn:hover > .molten-btn-wave {
-    opacity: 1;
-}
-
-.molten-btn:hover > .molten-btn-wave::before,
-.molten-btn:hover > .molten-btn-wave::after {
-    animation-play-state: running;
-}
-
-@keyframes molten-btn-turn {
-    to {
-        rotate: 360deg;
-    }
-}
-
-/* A destructive action is calm (FR-SHELL-116, decision 9): blocked-text words inside an ember line, no fill, a tint
-   on hover, and no wave, which only the molten actions keep. The line is an inset shadow, so the button keeps the
-   size of the molten one it replaces. Text 6.6:1 and line 4.2:1 on surface 3, the worst case (moltenterm-shell.test.ts). */
-.molten-btn.molten-btn-destructive {
-    --molten-base: var(--mt-state-blocked);
-    --molten-fg: var(--mt-state-blocked-text);
-    background-color: transparent;
-    box-shadow: inset 0 0 0 1px var(--mt-state-blocked);
-}
-
-.molten-btn.molten-btn-destructive:hover,
-.molten-btn.molten-btn-destructive:active {
-    background-color: color-mix(in srgb, var(--mt-state-blocked) 12%, transparent);
-    box-shadow: inset 0 0 0 1px var(--mt-state-blocked);
-}
-
-.molten-btn.molten-btn-destructive > .molten-btn-wave {
-    display: none;
-}
-
-.molten-btn:disabled,
-.molten-btn[aria-disabled="true"] {
-    cursor: default;
-    opacity: 0.5;
-    transform: none;
-    box-shadow: none;
-}
-
-.molten-btn:disabled > .molten-btn-wave,
-.molten-btn[aria-disabled="true"] > .molten-btn-wave {
-    display: none;
-}
-
-/* Calm variants (DS-SHELL-078): no wave and no fill at rest. Secondary: a hairline around the main text colour, the
-   raised surface and a stronger line on hover; without the line it read as plain text, dimmer than a ghost (#744).
-   Ghost: text or icon only, muted, the main text colour on hover. Outline: only for the confirming button of a delete,
-   a tint on hover. Wave's grey, red and yellow tokens keep their colours on the outline and ghost variants. Wave's
-   grey solid button maps to secondary: the selectors repeat its classes to win over button.scss's
-   `.wave-button.solid.grey`. */
-.molten-btn-secondary,
-.molten-btn-outline,
-.molten-btn-ghost {
+.molten-btn-outline {
     cursor: pointer;
     transition:
         color var(--mt-duration-fast) var(--mt-ease),
@@ -163,21 +17,8 @@
         border-color var(--mt-duration-fast) var(--mt-ease);
 }
 
-/* In the components layer, so a caller's text colour or border utility still wins; Wave's button needs the unlayered
-   rule. The border is set whole: Tailwind's preflight leaves a plain button at width 0. */
-@layer components {
-    .molten-btn-secondary {
-        color: var(--mt-text-main);
-        background-color: transparent;
-        border: 1px solid var(--mt-line-2);
-    }
-
-    .molten-btn-secondary:hover:not(:disabled) {
-        background-color: var(--mt-surface-2);
-        border-color: color-mix(in srgb, var(--mt-neutral-line) 26%, transparent);
-    }
-}
-
+/* Wave's grey solid button maps to secondary: the selectors repeat its classes to win over button.scss's
+   `.wave-button.solid.grey`. */
 .wave-button.molten-btn-secondary.solid {
     color: var(--mt-text-main);
     background-color: transparent;
@@ -193,12 +34,8 @@
     background-color: var(--hover-bg-color);
 }
 
-.molten-btn-outline.molten-tone-accent,
-.molten-btn-ghost.molten-tone-accent {
-    color: var(--mt-action-text);
-}
-
 .molten-btn-outline.molten-tone-accent {
+    color: var(--mt-action-text);
     border-color: color-mix(in srgb, var(--mt-accent) 70%, transparent);
 }
 
@@ -208,33 +45,7 @@
     background-color: color-mix(in srgb, var(--mt-accent) 10%, transparent);
 }
 
-.molten-btn-ghost.molten-tone-accent:hover {
-    color: var(--color-accenthover);
-}
-
-/* One focus ring for every button, the fixed --mt-focus (#1319), offset from the edge. Wave's was 1px green. */
-.molten-btn:focus-visible,
-.molten-btn-secondary:focus-visible,
-.molten-btn-outline:focus-visible,
-.molten-btn-ghost:focus-visible {
+.molten-btn-outline:focus-visible {
     outline: 2px solid var(--mt-focus);
     outline-offset: 2px;
-}
-
-/* Without motion the hover shows the highlight standing still. */
-@media (prefers-reduced-motion: reduce) {
-    .molten-btn,
-    .molten-btn > .molten-btn-wave {
-        transition: none;
-    }
-
-    .molten-btn > .molten-btn-wave::before,
-    .molten-btn > .molten-btn-wave::after {
-        animation: none;
-        rotate: 30deg;
-    }
-
-    .molten-btn:active {
-        transform: none;
-    }
 }

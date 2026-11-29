@@ -8,6 +8,7 @@
 import { AppWindow, Bookmark, KeyRound, ListChecks, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import "../../moltenterm-shell/browser/bookmarks.css";
+import "../../moltenterm-shell/suite/button.css";
 import "../../moltenterm-shell/molten-button.css";
 import "../../moltenterm-shell/moltenterm-shell.css";
 import { BlockRows, CheckRow, SectionBlock } from "../../moltenterm-shell/suite/suite";

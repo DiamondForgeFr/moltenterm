@@ -418,7 +418,9 @@
     --df-weight-semibold: var(--mt-weight-semibold);
 
     --df-duration-fast: var(--mt-duration-fast);
+    --df-duration-slow: var(--mt-duration-slow);
     --df-ease: var(--mt-ease);
+    --df-text-secondary: var(--mt-text-secondary);
 
     /* The suite's form controls (#2644): a field, a switch and a segment are a row tall; a field's text is the UI size,
        a form's 13 px; a sunk field is the sink at 25 % over the surface it sits in (the sink lowers a field into it);
@@ -429,6 +431,21 @@
     --df-field-fill-sunk: color-mix(in srgb, var(--mt-sink) 25%, transparent);
     --df-font-mono: var(--font-mono, ui-monospace, monospace);
     --df-selected-line: var(--mt-selected-line-action);
+
+    /* The kit's button (suite/button.css, #2639): the call to action is the action colour in every workspace, its
+       warning and its calm destructive line come from the state colours, and its focus ring is the fixed focus colour.
+       Its two sizes are the dialog's (the panel radius) and the row's (the control radius), in the type scale. */
+    --df-btn-fill: var(--mt-action);
+    --df-btn-fill-fg: var(--mt-action-fg);
+    --df-btn-warning: var(--mt-state-warning);
+    --df-btn-warning-fg: var(--mt-state-warning-fg);
+    --df-btn-danger: var(--mt-state-blocked);
+    --df-btn-danger-text: var(--mt-state-blocked-text);
+    --df-btn-ink: var(--mt-action-text);
+    --df-btn-ink-hover: var(--mt-action-hover);
+    --df-btn-focus: var(--mt-focus);
+    --df-btn-radius-md: var(--mt-radius-panel);
+    --df-btn-radius-sm: var(--mt-radius-control);
 }
 
 /* The brass icon tile (#2611): the app's one icon tile, written once, here. A block's tile (.df-icon-tile, the
