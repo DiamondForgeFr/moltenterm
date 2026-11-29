@@ -197,7 +197,7 @@ export function TipHost() {
         return null;
     }
     return (
-        <TipSurface element={shown.element} id={id} placement={shown.placement}>
+        <TipSurface element={shown.element} id={id} placement={shown.placement} boundary={shown.boundary}>
             <TipText tip={shown} />
         </TipSurface>
     );

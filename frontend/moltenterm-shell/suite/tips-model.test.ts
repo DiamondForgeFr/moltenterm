@@ -12,6 +12,7 @@ import {
     tipAccentOf,
     tipAdds,
     TipAttr,
+    TipBoundaryAttr,
     tipClaimed,
     TipOwnAttr,
     tipParts,
@@ -109,6 +110,18 @@ describe("which element asks for a tip (#2455, #2642)", () => {
         });
         const odd = page.add(new FakeNode({ [TipAttr]: "Name", [TipPlacementAttr]: "diagonal" }));
         expect(tipTargetOf(odd as any, always)).toEqual({ kind: "text", element: odd, text: "Name" });
+    });
+
+    it("keeps the tip of an element inside the part of the page that asks for it, the panel of the companion", () => {
+        const panel = new FakeNode({ [TipBoundaryAttr]: "" });
+        const inside = panel.add(new FakeNode({ [TipAttr]: "Session history" }));
+        expect(tipTargetOf(inside as any, always)).toEqual({
+            kind: "text",
+            element: inside,
+            text: "Session history",
+            boundary: panel,
+        });
+        expect(tipTargetOf(row as any, always)).not.toHaveProperty("boundary");
     });
 
     it("leaves an element another host draws a popover for, and the tip of the element around it", () => {

@@ -13,7 +13,7 @@ import { useT } from "../i18n/i18n";
 import { DominoLoader } from "../suite/suite";
 import { TipSurface, useTipController } from "../suite/tips";
 import { watchTip } from "../suite/tips-controller";
-import { CloseTipsEvent } from "../suite/tips-model";
+import { CloseTipsEvent, TipBoundaryAttr } from "../suite/tips-model";
 import { ImageAccess, ImageAccessContext, useChipImage, useImagePixels } from "./companion-image-access";
 import { CompanionImageCommand, CompanionRoute } from "./companion-model";
 import {
@@ -95,6 +95,12 @@ function ImagesHost({
             access.load(next.n, next.at).catch(() => {});
         },
     });
+    // The tips of the panel stay inside it, as the companion's always did: the page's edge is for the rest of the app.
+    useEffect(() => {
+        const panel = rootRef.current?.parentElement;
+        panel?.setAttribute(TipBoundaryAttr, "");
+        return () => panel?.removeAttribute(TipBoundaryAttr);
+    }, []);
     useEffect(() => {
         const onClose = () => controller.close();
         const onKey = (e: KeyboardEvent) => {
