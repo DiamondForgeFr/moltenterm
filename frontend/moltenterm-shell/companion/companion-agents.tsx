@@ -10,8 +10,8 @@
 import { CSSProperties, useState } from "react";
 import { jobLine, subagentTaskTitle, waitingWords } from "../activity/job-words";
 import { useT, useTCount } from "../i18n/i18n";
-import { EmptyLine } from "../suite/empty-line";
 import { StateMark } from "../state-mark";
+import { EmptyLine } from "../suite/empty-line";
 import { duration } from "../time-format";
 import { useBlockMore } from "./companion-block";
 import { capList } from "./companion-flow-model";

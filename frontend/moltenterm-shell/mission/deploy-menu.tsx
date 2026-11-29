@@ -8,11 +8,11 @@
 import { useState } from "react";
 import { DialogFrame } from "../dialog-frame";
 import { t, useT } from "../i18n/i18n";
+import { MenuPopover } from "../menu/menu-popover";
 import { MoltenButton } from "../suite/button";
 import { ago } from "../time-format";
 import { RunningDot } from "./action-button";
 import { DeployRevision, DeployTarget, isProductionLike, revisionText } from "./deploy-model";
-import { MenuPopover } from "../menu/menu-popover";
 import { RunStateBadge } from "./runs-view";
 
 // Runs the step at once, or hands the target to the confirmation first.

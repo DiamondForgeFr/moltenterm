@@ -57,7 +57,6 @@ import { AgentLinks } from "./agent-links-store";
 
 const PairsPollMs = 3000;
 
-
 type Confirm = { id: string; question: string; label: string; run: () => Promise<void> };
 
 function ConfirmBox({
