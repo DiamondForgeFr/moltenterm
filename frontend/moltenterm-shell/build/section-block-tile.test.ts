@@ -366,7 +366,8 @@ describe("labels sit on the line, with no notch (#2625)", () => {
 
     it("cuts the line where its items sit, and paints the rule in the line's colour only (#2629)", () => {
         const piece = ruleOf(SuiteCss, ".df-pocket::before").declarations;
-        expect(piece.get("mask-image")).toContain("var(--df-rule-mask");
+        expect(piece.get("clip-path")).toBe("var(--df-rule-clip, none)");
+        expect(piece.has("mask-image")).toBe(false);
         expect(piece.get("background")).toBe("var(--df-rule-color, var(--df-line))");
         expect(ruleOf(SuiteCss, ".df-block[data-line]::before").declarations.get("border-top-color")).toBe("transparent");
         expect(ruleOf(SuiteCss, ".df-block[data-footer]::before").declarations.get("border-bottom-color")).toBe(
@@ -376,15 +377,36 @@ describe("labels sit on the line, with no notch (#2625)", () => {
         expect(ruleOf(CompanionCss, ".mt-cb[data-bottom]::before").declarations.get("border-bottom-color")).toBe(
             "transparent"
         );
-        expect(ruleOf(SuiteCss, ".df-block::before").declarations.get("mask-image")).toBe("var(--df-block-mask, none)");
-        expect(ruleOf(CompanionCss, ".mt-cb::before").declarations.get("mask-image")).toBe("var(--df-block-mask, none)");
+        // A clip path, never a mask image: an image is scaled into the box snapped to the pixel grid, which moves a hole's
+        // edge off the grid and shows a line of the border in the gutter at some widths.
+        for (const [css, selector] of [
+            [SuiteCss, ".df-block::before"],
+            [CompanionCss, ".mt-cb::before"],
+        ] as const) {
+            const declarations = ruleOf(css, selector).declarations;
+            expect(declarations.get("clip-path"), selector).toBe("var(--df-block-clip, none)");
+            expect(declarations.has("mask-image"), selector).toBe(false);
+        }
+    });
+
+    it("keeps the line's items above the turning light, which has the same gutter cut out of it (#2629)", () => {
+        // The light (z-index 1) runs along the border: an item hides it where it sits, as the old head did at z-index 2, and
+        // the rule stays under it. A clip like the surface's stops it short of an item by the gutter.
+        for (const selector of [".df-pocket > *", ".df-pocket > .df-pocket-group > *"]) {
+            expect(ruleLike(SuiteCss, selector).declarations.get("z-index"), selector).toBe("2");
+        }
+        expect(ruleOf(SuiteCss, ".df-pocket::before").declarations.has("z-index")).toBe(false);
+        expect(ruleOf(SuiteCss, ".df-glow").declarations.get("clip-path")).toBe("var(--df-glow-clip, none)");
+        expect(ruleOf(SuiteCss, ".df-pocket-group").declarations.get("display")).toBe("contents");
+        expect(read("frontend/moltenterm-shell/suite/suite.tsx")).toMatch(/setProperty\(\s*"--df-glow-clip"/);
     });
 
     it("measures the gaps in layout pixels, the transform scale divided out, with the tile's clearance at 3 px (#2629)", () => {
         const suiteTsx = read("frontend/moltenterm-shell/suite/suite.tsx");
         const geometry = read("frontend/moltenterm-shell/suite/line-geometry.ts");
         expect(suiteTsx).toContain("measureFrame");
-        expect(suiteTsx).toContain("setProperty(\"--df-block-mask\"");
+        expect(suiteTsx).toMatch(/setProperty\(\s*"--df-block-clip"/);
+        expect(suiteTsx).toMatch(/setProperty\(\s*"--df-rule-clip"/);
         expect(geometry).toContain("snapEdge");
         expect(ruleOf(SuiteCss, ":where(:root)").declarations.get("--df-tile-halo-width")).toBe("3px");
         expect(ruleOf(SuiteCss, ".df-bar").declarations.get("background")).toBe("var(--df-line-fill)");

@@ -7,7 +7,7 @@
 
 import { Check } from "lucide-react";
 import { useId, useLayoutEffect, useRef } from "react";
-import { blockMaskUrl, type Box, type Frame, holeOf, ruleMaskOf } from "./line-geometry";
+import { type Box, type Frame, holeOf, ruleClip, surfaceClip } from "./line-geometry";
 import "./suite.css";
 
 export type SuiteIcon = React.ComponentType<{ className?: string; strokeWidth?: number; "aria-hidden"?: boolean }>;
@@ -71,12 +71,13 @@ function lineBoxes(line: Element): HTMLElement[] {
     );
 }
 
+const px = (v: string) => Number.parseFloat(v) || 0;
+
 // The block's border box in layout pixels, from its computed style (fractional, unlike offsetWidth), and where it sits on
 // the screen: a transform scale is divided out of the screen measures, so every item and the block share one unit.
 function measureFrame(block: HTMLElement): Frame {
     const bb = block.getBoundingClientRect();
     const cs = getComputedStyle(block);
-    const px = (v: string) => Number.parseFloat(v) || 0;
     const sides = (...names: string[]) => names.reduce((sum, name) => sum + px(cs.getPropertyValue(name)), 0);
     const boxed = cs.boxSizing === "border-box";
     const w = boxed
@@ -88,86 +89,111 @@ function measureFrame(block: HTMLElement): Frame {
     return { left: bb.left, top: bb.top, sx: w > 0 ? bb.width / w : 1, sy: h > 0 ? bb.height / h : 1, w, h };
 }
 
-// The boxes of the items on one line, in the frame's coordinates, with the clearance the line gives them.
-function lineItemBoxes(line: HTMLElement, frame: Frame, withTile: boolean, block: HTMLElement): Box[] {
-    const style = getComputedStyle(line);
-    const itemClear = Number.parseFloat(style.getPropertyValue("--df-label-halo-width")) || 4;
-    const tileClear = Number.parseFloat(style.getPropertyValue("--df-tile-halo-width")) || 3;
-    const boxes: Box[] = [];
-    const add = (el: HTMLElement, clear: number) => {
-        const r = el.getBoundingClientRect();
-        if (r.width === 0 && r.height === 0) {
-            return;
-        }
-        const radius = Number.parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
-        const w = r.width / frame.sx;
-        const h = r.height / frame.sy;
-        boxes.push({
-            x: (r.left - frame.left) / frame.sx,
-            y: (r.top - frame.top) / frame.sy,
-            w,
-            h,
-            r: Math.min(radius, w / 2, h / 2),
-            clear,
-        });
+// One item's box in the frame's coordinates, with the clearance the gutter keeps round it; none for an item with no box.
+function boxOf(el: HTMLElement, frame: Frame, clear: number): Box | null {
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 && r.height === 0) {
+        return null;
+    }
+    const w = r.width / frame.sx;
+    const h = r.height / frame.sy;
+    return {
+        x: (r.left - frame.left) / frame.sx,
+        y: (r.top - frame.top) / frame.sy,
+        w,
+        h,
+        r: Math.min(px(getComputedStyle(el).borderTopLeftRadius), w / 2, h / 2),
+        clear,
     };
-    for (const el of lineBoxes(line)) {
-        add(el, itemClear);
-    }
-    if (withTile) {
-        for (const el of Array.from(
-            block.querySelectorAll<HTMLElement>(":scope > .df-icon-tile, :scope > .mt-cb-tile")
-        )) {
-            add(el, tileClear);
-        }
-    }
-    return boxes;
 }
 
-// The gaps a line keeps round its items, as a CSS mask for the line's piece of the block's border (#2629): each item cuts
+const TileSelector = ":scope > .df-icon-tile, :scope > .mt-cb-tile";
+
+function tileBoxes(block: HTMLElement, frame: Frame): Box[] {
+    const clear = px(getComputedStyle(block).getPropertyValue("--df-tile-halo-width")) || 3;
+    return Array.from(block.querySelectorAll<HTMLElement>(TileSelector))
+        .map((el) => boxOf(el, frame, clear))
+        .filter((b) => b != null);
+}
+
+// The boxes of the items on one line, in the frame's coordinates, with the clearance the line gives them.
+function lineItemBoxes(line: HTMLElement, frame: Frame, withTile: boolean, block: HTMLElement): Box[] {
+    const clear = px(getComputedStyle(line).getPropertyValue("--df-label-halo-width")) || 4;
+    const items = lineBoxes(line)
+        .map((el) => boxOf(el, frame, clear))
+        .filter((b) => b != null);
+    return withTile ? [...items, ...tileBoxes(block, frame)] : items;
+}
+
+// The gaps a line keeps round its items, as a clip path for the line's piece of the block's border (#2629): each item cuts
 // the border from its left edge to its right edge, plus its clearance. A gap is a hole in the border only, no colour.
-function lineRuleMask(line: HTMLElement, withTile: boolean): string {
+function lineRuleClip(line: HTMLElement, withTile: boolean): string {
     const block = line.parentElement;
     if (block == null) {
         return "";
     }
     const frame = measureFrame(block);
-    return ruleMaskOf(frame, lineItemBoxes(line, frame, withTile, block), devicePixelRatio);
+    return ruleClip(frame, lineItemBoxes(line, frame, withTile, block), devicePixelRatio);
 }
 
 // The block's surface with a rounded hole round each item on its lines and round its tile (#2629): the surface and its
-// border are cut there, and what is behind the block shows through the gutter. The content is not masked.
-function applyBlockMask(block: HTMLElement | null) {
+// border are cut there, and what is behind the block shows through the gutter. The content is not clipped.
+function applyBlockClip(block: HTMLElement | null) {
     if (block == null) {
         return;
     }
     const frame = measureFrame(block);
-    const style = getComputedStyle(block);
-    const itemClear = Number.parseFloat(style.getPropertyValue("--df-label-halo-width")) || 4;
-    const tileClear = Number.parseFloat(style.getPropertyValue("--df-tile-halo-width")) || 3;
-    const boxes: Box[] = [];
-    for (const line of Array.from(block.querySelectorAll<HTMLElement>(":scope > .df-pocket"))) {
-        boxes.push(...lineItemBoxes(line, frame, false, block).map((b) => ({ ...b, clear: itemClear })));
-    }
-    for (const el of Array.from(block.querySelectorAll<HTMLElement>(":scope > .df-icon-tile, :scope > .mt-cb-tile"))) {
-        const r = el.getBoundingClientRect();
-        const w = r.width / frame.sx;
-        const h = r.height / frame.sy;
-        const radius = Number.parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
-        boxes.push({
-            x: (r.left - frame.left) / frame.sx,
-            y: (r.top - frame.top) / frame.sy,
-            w,
-            h,
-            r: Math.min(radius, w / 2, h / 2),
-            clear: tileClear,
-        });
-    }
-    const holes = boxes.map((b) => holeOf(b, frame, devicePixelRatio));
-    block.style.setProperty("--df-block-mask", blockMaskUrl(frame, holes));
+    const lines = Array.from(block.querySelectorAll<HTMLElement>(":scope > .df-pocket"));
+    const boxes = [...lines.flatMap((line) => lineItemBoxes(line, frame, false, block)), ...tileBoxes(block, frame)];
+    block.style.setProperty(
+        "--df-block-clip",
+        surfaceClip(
+            frame,
+            boxes.map((b) => holeOf(b, frame, devicePixelRatio))
+        )
+    );
+    // The turning light runs inside the border, on the padding box: the same gutter is cut out of it, so it stops short
+    // of an item as the line does, and the items (above it) hide it where they sit.
+    const cs = getComputedStyle(block);
+    const dx = px(cs.borderLeftWidth);
+    const dy = px(cs.borderTopWidth);
+    const inner: Frame = {
+        ...frame,
+        left: frame.left + dx * frame.sx,
+        top: frame.top + dy * frame.sy,
+        w: frame.w - dx - px(cs.borderRightWidth),
+        h: frame.h - dy - px(cs.borderBottomWidth),
+    };
+    block.style.setProperty(
+        "--df-glow-clip",
+        surfaceClip(
+            inner,
+            boxes.map((b) => holeOf({ ...b, x: b.x - dx, y: b.y - dy }, inner, devicePixelRatio))
+        )
+    );
 }
 
-// Measures the line's items and keeps the gaps in --df-rule-mask, again whenever the block or an item changes size.
+// Calls back when the window's device scale changes (the window moves to another screen): the gutter's edges sit on the
+// device-pixel grid, and a size observer does not see a scale change. Returns what stops it.
+function watchScale(onChange: () => void): () => void {
+    if (typeof matchMedia !== "function") {
+        return () => {};
+    }
+    let media: MediaQueryList;
+    const changed = () => {
+        onChange();
+        listen();
+    };
+    const listen = () => {
+        media?.removeEventListener("change", changed);
+        media = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
+        media.addEventListener("change", changed);
+    };
+    listen();
+    return () => media.removeEventListener("change", changed);
+}
+
+// Measures the line's items and keeps the gaps in --df-rule-clip, again whenever the block or an item changes size.
 function useLineRule(ref: React.RefObject<HTMLSpanElement>, withTile: boolean) {
     useLayoutEffect(() => {
         const line = ref.current;
@@ -175,12 +201,13 @@ function useLineRule(ref: React.RefObject<HTMLSpanElement>, withTile: boolean) {
             return;
         }
         const apply = () => {
-            line.style.setProperty("--df-rule-mask", lineRuleMask(line, withTile));
-            applyBlockMask(line.parentElement);
+            line.style.setProperty("--df-rule-clip", lineRuleClip(line, withTile));
+            applyBlockClip(line.parentElement);
         };
         apply();
+        const stopScale = watchScale(apply);
         if (typeof ResizeObserver === "undefined") {
-            return;
+            return stopScale;
         }
         const observer = new ResizeObserver(apply);
         const block = line.parentElement;
@@ -203,6 +230,7 @@ function useLineRule(ref: React.RefObject<HTMLSpanElement>, withTile: boolean) {
         return () => {
             live = false;
             observer.disconnect();
+            stopScale();
         };
     });
 }

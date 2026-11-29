@@ -127,6 +127,8 @@
         border-radius: inherit;
         padding: var(--df-glow-width);
         pointer-events: none;
+        /* A block's line cuts its gutter out of the light as it does out of the border (BlockLine, #2629). */
+        clip-path: var(--df-glow-clip, none);
         opacity: 0;
         transition: opacity var(--df-duration-fade) ease;
         -webkit-mask:
@@ -213,13 +215,10 @@
         border-radius: inherit;
         background: var(--df-surface);
         pointer-events: none;
-        /* The gutter round each item on the line: a hole in the surface and its border, measured by BlockLine (#2629). */
-        -webkit-mask-image: var(--df-block-mask, none);
-        mask-image: var(--df-block-mask, none);
-        -webkit-mask-size: 100% 100%;
-        mask-size: 100% 100%;
-        -webkit-mask-repeat: no-repeat;
-        mask-repeat: no-repeat;
+        /* The gutter round each item on the line: a hole in the surface and its border, measured by BlockLine (#2629). A
+           clip path, not a mask image: an image is scaled into the box snapped to the pixel grid, which moves a hole's
+           edge off the grid and leaves a line of the border in the gutter at some widths. */
+        clip-path: var(--df-block-clip, none);
     }
 
     .df-block[data-untitled] {
@@ -273,9 +272,17 @@
         pointer-events: none;
     }
 
-    .df-pocket > * {
+    /* The items sit above the turning light (z-index 1) that runs along the border, which they hide where they are; the
+       rule they cut stays under it. A group is a wrapper with no box of its own: its children are the line's items. */
+    .df-pocket > *,
+    .df-pocket > .df-pocket-group > * {
         min-width: 0;
         pointer-events: auto;
+        z-index: 2;
+    }
+
+    .df-pocket-group {
+        display: contents;
     }
 
     .df-pocket-bottom {
@@ -284,9 +291,9 @@
     }
 
     /* The line itself: the piece of the block's border on the line, the full width of the block, cut where the items of
-       the line sit. BlockLine measures them and writes their gaps into --df-rule-mask (a mask with real gaps, so what is
-       behind the block shows through; no colour is painted for a gap, #2629). The block draws no border on a side that has
-       a line. */
+       the line sit. BlockLine measures them and writes their gaps into --df-rule-clip (a clip path with real gaps, so what
+       is behind the block shows through; no colour is painted for a gap, #2629). The block draws no border on a side that
+       has a line. */
     .df-pocket::before {
         content: "";
         position: absolute;
@@ -296,8 +303,7 @@
         height: 1px;
         margin-top: -0.5px;
         background: var(--df-rule-color, var(--df-line));
-        -webkit-mask-image: var(--df-rule-mask, linear-gradient(#000, #000));
-        mask-image: var(--df-rule-mask, linear-gradient(#000, #000));
+        clip-path: var(--df-rule-clip, none);
         pointer-events: none;
     }
 

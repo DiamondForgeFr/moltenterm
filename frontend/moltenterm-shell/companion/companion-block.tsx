@@ -182,7 +182,7 @@ export const CompanionBlock = forwardRef<HTMLElement, CompanionBlockProps>(funct
                         }
                         bar={
                             tabs != null ? (
-                                <span className="contents" inert={chrome != null}>
+                                <span className="df-pocket-group" inert={chrome != null}>
                                     {tabs}
                                 </span>
                             ) : toolsShown != null ? (
