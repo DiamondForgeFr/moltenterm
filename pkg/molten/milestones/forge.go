@@ -38,7 +38,7 @@ const (
 var milestonesQuery = fmt.Sprintf(`query($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
     milestones(first: %d, states: OPEN) {
-      nodes { number title url dueOn open: issues(states: OPEN) { totalCount } closed: issues(states: CLOSED) { totalCount } }
+      nodes { number title url createdAt dueOn open: issues(states: OPEN) { totalCount } closed: issues(states: CLOSED) { totalCount } }
     }
   }
 }`, maxMilestones)
@@ -50,12 +50,13 @@ type issueCount struct {
 }
 
 type forgeMilestone struct {
-	Number int        `json:"number"`
-	Title  string     `json:"title"`
-	Url    string     `json:"url"`
-	DueOn  string     `json:"dueOn"`
-	Open   issueCount `json:"open"`
-	Closed issueCount `json:"closed"`
+	Number    int        `json:"number"`
+	Title     string     `json:"title"`
+	Url       string     `json:"url"`
+	CreatedAt string     `json:"createdAt"`
+	DueOn     string     `json:"dueOn"`
+	Open      issueCount `json:"open"`
+	Closed    issueCount `json:"closed"`
 }
 
 type milestonesAnswer struct {
@@ -210,6 +211,7 @@ func readForge(ctx context.Context, gh ghFunc, dir string, selected []int) readR
 			Open:    max(0, fm.Open.TotalCount-epics[fm.Number].open),
 			Closed:  max(0, fm.Closed.TotalCount-epics[fm.Number].closed),
 			Due:     unixMs(parseTime(fm.DueOn)),
+			Created: unixMs(parseTime(fm.CreatedAt)),
 			Tickets: []Ticket{},
 			Loaded:  fm.Open.TotalCount <= 0,
 		}

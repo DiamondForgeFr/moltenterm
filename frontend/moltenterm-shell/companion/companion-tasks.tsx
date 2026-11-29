@@ -10,12 +10,12 @@ import { ContextMenuModel } from "@/app/store/contextmenu";
 import { openLink } from "@/app/store/global";
 import { cn, fireAndForget } from "@/util/util";
 import { ExternalLink, Flag } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { useLocale, useT, useTCount } from "../i18n/i18n";
 import { MoltenWave } from "../molten-button";
 import { boardStatusText } from "../reviews/reviews-upcoming-model";
 import { StateMark, StateMarkKind } from "../state-mark";
-import { DominoLoader, nextToggleIndex, suiteTabId, SuiteTabs } from "../suite/suite";
+import { BlockTabs, DominoLoader, suiteTabId } from "../suite/suite";
 import { CompanionBlock, FootLink, MoreButton } from "./companion-block";
 import { capList } from "./companion-flow-model";
 import {
@@ -29,6 +29,7 @@ import {
 } from "./companion-holds-model";
 import {
     daysLate,
+    DueState,
     dueText,
     heatOf,
     LinkAgent,
@@ -36,6 +37,7 @@ import {
     milestoneProgress,
     milestoneReady,
     milestoneStanding,
+    milestoneState,
     MilestoneTicket,
     splitTabs,
     Standing,
@@ -47,9 +49,10 @@ import {
 // The tickets other agents hold that the group lists, before it says how many more.
 const MaxTakenRows = 8;
 
-// The room the block's label leaves the tabs on its top line: the icon tile and the label gap on the left (25 px), the
-// gutter on the right (24 px) (suite.css, .df-pocket's left and max-width, #2625).
-const PocketRoomPx = 49;
+// The room the block's line leaves the tabs on its right: what the label takes on the left, the tile and the label
+// gap (33 px before the label), the label itself (about 110 px for "Milestones") and the gap after it (suite.css,
+// .df-pocket, #2629).
+const PocketRoomPx = 151;
 // Below this width the block uses the narrow forms: shorter names and counts, a ticket's agent on its first line.
 export const CompactBlockPx = 420;
 
@@ -154,18 +157,10 @@ function standingText(
         : tCount("companion.work.lateLong", days, { count: days });
 }
 
-function StandingMark({ standing, text, size }: { standing: Standing; text?: string; size?: "tab" }) {
-    if (standing === "") {
-        return null;
-    }
-    return (
-        <StateMark
-            popovers
-            kind={standing === "ready" ? "ready" : "blocked"}
-            label={text}
-            className={size === "tab" ? "mt-cwork-tabmark" : undefined}
-        />
-    );
+// The state dot of a milestone (#2629): red late, orange little time left, green on time, a grey ring without a date. It
+// never carries the state alone: the tab's title and the header's words say it too.
+export function MilestoneDot({ state }: { state: DueState }) {
+    return <span className="mt-cwork-dot" data-state={state} aria-hidden="true" data-testid="companion-milestone-dot" />;
 }
 
 export function TasksBlock(props: TasksBlockProps) {
@@ -195,7 +190,7 @@ export function TasksBlock(props: TasksBlockProps) {
     const tabbed = milestones.length > 0 && selected != null;
     const standings = milestones.map((m) => milestoneStanding(m, now));
     const room = tabRoom(
-        milestones.map((m, i) => ({ label: tabLabel(m.title), marked: standings[i] !== "" })),
+        milestones.map((m) => ({ label: tabLabel(m.title), marked: true })),
         width > 0 ? width - PocketRoomPx : Infinity
     );
     const split = tabbed ? splitTabs(milestones, selected.number, room) : { shown: [], more: [] };
@@ -218,7 +213,7 @@ export function TasksBlock(props: TasksBlockProps) {
                   value: String(m.number),
                   label: tabLabel(m.title),
                   title: [m.title, tabState(m)].filter((s) => !!s).join(" · "),
-                  mark: <StandingMark standing={standingOf(m)} text={tabState(m)} size="tab" />,
+                  mark: <MilestoneDot state={milestoneState(m, now)} />,
               })),
               selected: String(selected.number),
               onSelect: (value: string) => onSelect(Number(value)),
@@ -238,7 +233,7 @@ export function TasksBlock(props: TasksBlockProps) {
     return (
         <CompanionBlock
             flowId={flowId}
-            label={tabbed ? undefined : t("companion.tasks")}
+            label={tabbed ? t("companion.work.milestones") : t("companion.tasks")}
             tabs={tabs != null ? <BlockTabs tabs={tabs} /> : undefined}
             icon={<Flag strokeWidth={2} aria-hidden />}
             foot={footer}
@@ -295,66 +290,6 @@ export function TasksBlock(props: TasksBlockProps) {
                 </div>
             ) : null}
         </CompanionBlock>
-    );
-}
-
-// The tabs of the block's label: one tab stop on the selected tab, the arrows and Home / End move and choose (WAI-ARIA
-// tabs with automatic activation, as the suite's blocks have them).
-function BlockTabs({ tabs }: { tabs: SuiteTabs }) {
-    const listRef = useRef<HTMLSpanElement>(null);
-    const selectedIndex = tabs.tabs.findIndex((tab) => tab.value === tabs.selected);
-    const tabStop = selectedIndex < 0 ? 0 : selectedIndex;
-    const onKeyDown = (e: React.KeyboardEvent<HTMLSpanElement>) => {
-        const nodes = Array.from(listRef.current?.querySelectorAll<HTMLElement>('[role="tab"]') ?? []);
-        const next = nextToggleIndex(e.key, nodes.indexOf(document.activeElement as HTMLElement), tabs.tabs.length);
-        if (next < 0) {
-            return;
-        }
-        e.preventDefault();
-        nodes[next]?.focus();
-        tabs.onSelect(tabs.tabs[next].value);
-    };
-    return (
-        <span
-            ref={listRef}
-            role="tablist"
-            aria-label={tabs.label}
-            className="flex min-w-0 items-center gap-1.5"
-            onKeyDown={onKeyDown}
-        >
-            {tabs.tabs.map((tab, i) => (
-                <button
-                    key={tab.value}
-                    type="button"
-                    role="tab"
-                    id={tabs.panelId ? suiteTabId(tabs.panelId, tab.value) : undefined}
-                    aria-selected={tab.value === tabs.selected}
-                    aria-controls={tabs.panelId}
-                    tabIndex={i === tabStop ? 0 : -1}
-                    data-tip={tab.title}
-                    className={cn("mt-cb-chip", tab.value !== tabs.selected && "mt-cb-chip-off")}
-                    onClick={(e) => {
-                        e.stopPropagation();
-                        tabs.onSelect(tab.value);
-                    }}
-                >
-                    <span className="mt-cb-chip-text">{tab.label}</span>
-                    {tab.mark}
-                </button>
-            ))}
-            {tabs.more ? (
-                <button
-                    type="button"
-                    aria-haspopup="menu"
-                    data-tip={tabs.more.title}
-                    className="mt-cb-chip mt-cb-chip-off"
-                    data-mono=""
-                    onClick={tabs.more.onOpen}
-                >
-                    {tabs.more.label}
-                </button>
-            ) : null}
-        </span>
     );
 }
 
@@ -449,7 +384,7 @@ function MilestoneHeader({
                         data-tip={due != null ? t("companion.work.due", { date: due.date }) : undefined}
                         data-testid="companion-milestone-state"
                     >
-                        <StandingMark standing={standing} />
+                        <MilestoneDot state={milestoneState(milestone, now)} />
                         {state}
                     </span>
                 ) : null}

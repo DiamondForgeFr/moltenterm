@@ -21,12 +21,12 @@ export function GlowRing({ on }: { on?: boolean }) {
     return <span className="df-glow" data-on={on ? "" : undefined} aria-hidden />;
 }
 
-// One tab of a block's label (#2416): the pocket holds a chip per tab. mark is a small state shape drawn after the
-// label (a dot, a diamond); it never carries a state alone, so the caller gives the tab a title that says it.
+// One tab of a block's line (#2416, #2629): it sits in the bar on the right of the line. mark is a small state shape
+// drawn before the name (a dot); it never carries a state alone, so the caller gives the tab a title that says it.
 export type SuiteTab = { value: string; label: string; mark?: React.ReactNode; title?: string };
 
-// Tabs in the label pocket, in place of the single chip. The selected tab is the label chip, the others are off chips;
-// "more" is one more off chip at the end, for the tabs that do not fit.
+// Tabs in the block's bar (#2629), beside its label. The chosen tab has the bar's button fill and no liseré; "more" is
+// one more button at the end, for the tabs that do not fit.
 export type SuiteTabs = {
     label: string;
     // The id of the panel the tabs switch: a tab's own id is `${panelId}-tab-${value}` (suiteTabId), for the panel's
@@ -39,13 +39,17 @@ export type SuiteTabs = {
 };
 
 export type SectionBlockProps = Omit<React.HTMLAttributes<HTMLElement>, "title"> & {
-    // The label chip on the top border; a block without one has no pocket.
+    // The label chip on the top line, on the left; a block without one has no label on its line.
     title?: string;
-    // The label as tabs instead of one chip: the block is named by the tab list.
+    // A count pill after the label, on the left of the top line (#2629).
+    count?: React.ReactNode;
+    // Tabs in the bar of the top line, on the right (#2629). With no title, the block is named by the tab list.
     tabs?: SuiteTabs;
+    // Actions in the bar of the top line, on the right, when the block has no tabs.
+    actions?: React.ReactNode;
     icon?: SuiteIcon;
     description?: React.ReactNode;
-    // An action straddling the bottom border, right side.
+    // Actions in the bar of the bottom line, on the right (#2629).
     footer?: React.ReactNode;
     // Lights the turning light around the block.
     glow?: boolean;
@@ -59,9 +63,49 @@ export function suiteTabId(panelId: string, value: string): string {
     return `${panelId}-tab-${value}`;
 }
 
-// The tabs of a block's label: one tab stop on the selected tab, the arrows and Home / End move and choose
-// (WAI-ARIA tabs with automatic activation, the way ToggleGroup moves).
-function BlockTabs({ tabs }: { tabs: SuiteTabs }) {
+// The line of a block (#2629), the one component every block draws its top or bottom line with: start is what the block
+// is (the label chip, a count), bar is what it does (a BlockBar of actions, or BlockTabs), on the right, out to the
+// block's right border. bottom puts the line on the bottom border instead.
+export function BlockLine({
+    start,
+    bar,
+    bottom,
+    className,
+}: {
+    start?: React.ReactNode;
+    bar?: React.ReactNode;
+    bottom?: boolean;
+    className?: string;
+}) {
+    return (
+        <span className={joinClasses("df-pocket", bottom && "df-pocket-bottom", className)}>
+            {start}
+            {bar}
+        </span>
+    );
+}
+
+// The bar of a line: the actions of a block, on the right of its line (#2629). Its buttons are BlockBarButton or carry
+// the df-bar-btn class.
+export function BlockBar({ children, className, ...rest }: React.HTMLAttributes<HTMLSpanElement>) {
+    return (
+        <span {...rest} className={joinClasses("df-bar", className)}>
+            {children}
+        </span>
+    );
+}
+
+// A button of a block's bar: the ghost button of the line, with its fill on hover and while pressed.
+export function BlockBarButton({
+    className,
+    ...rest
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { children?: React.ReactNode }) {
+    return <button type="button" {...rest} className={joinClasses("df-bar-btn", className)} />;
+}
+
+// The tabs of a block's bar: one tab stop on the selected tab, the arrows and Home / End move and choose (WAI-ARIA
+// tabs with automatic activation, the way ToggleGroup moves).
+export function BlockTabs({ tabs }: { tabs: SuiteTabs }) {
     const listRef = useRef<HTMLSpanElement>(null);
     const selectedIndex = tabs.tabs.findIndex((t) => t.value === tabs.selected);
     const tabStop = selectedIndex < 0 ? 0 : selectedIndex;
@@ -76,7 +120,7 @@ function BlockTabs({ tabs }: { tabs: SuiteTabs }) {
         tabs.onSelect(tabs.tabs[next].value);
     };
     return (
-        <span ref={listRef} role="tablist" aria-label={tabs.label} className="df-pocket-tabs" onKeyDown={onKeyDown}>
+        <span ref={listRef} role="tablist" aria-label={tabs.label} className="df-bar df-bar-tabs" onKeyDown={onKeyDown}>
             {tabs.tabs.map((tab, i) => (
                 <button
                     key={tab.value}
@@ -86,20 +130,23 @@ function BlockTabs({ tabs }: { tabs: SuiteTabs }) {
                     aria-selected={tab.value === tabs.selected}
                     aria-controls={tabs.panelId}
                     tabIndex={i === tabStop ? 0 : -1}
-                    title={tab.title}
-                    className={joinClasses("df-chip", "df-chip-tab", tab.value !== tabs.selected && "df-chip-off")}
-                    onClick={() => tabs.onSelect(tab.value)}
+                    data-tip={tab.title}
+                    className="df-bar-btn df-bar-tab"
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        tabs.onSelect(tab.value);
+                    }}
                 >
-                    <span className="df-chip-text">{tab.label}</span>
                     {tab.mark}
+                    <span>{tab.label}</span>
                 </button>
             ))}
             {tabs.more ? (
                 <button
                     type="button"
                     aria-haspopup="menu"
-                    title={tabs.more.title}
-                    className="df-chip df-chip-tab df-chip-off"
+                    data-tip={tabs.more.title}
+                    className="df-bar-btn df-bar-tab"
                     onClick={tabs.more.onOpen}
                 >
                     {tabs.more.label}
@@ -111,7 +158,9 @@ function BlockTabs({ tabs }: { tabs: SuiteTabs }) {
 
 export function SectionBlock({
     title,
+    count,
     tabs,
+    actions,
     icon: Icon,
     description,
     footer,
@@ -124,6 +173,7 @@ export function SectionBlock({
 }: SectionBlockProps) {
     const headingId = useId();
     const named = !!title || tabs != null;
+    const topBar = tabs != null ? <BlockTabs tabs={tabs} /> : actions != null ? <BlockBar>{actions}</BlockBar> : null;
     return (
         <section
             aria-labelledby={title && tabs == null ? headingId : undefined}
@@ -140,24 +190,28 @@ export function SectionBlock({
                     <Icon strokeWidth={2} aria-hidden />
                 </span>
             ) : null}
-            {tabs != null ? (
-                <span className="df-pocket">
-                    <BlockTabs tabs={tabs} />
-                </span>
-            ) : title ? (
-                <span className="df-pocket">
-                    <span className="df-chip">
-                        <h3 id={headingId} className="df-chip-text">
-                            {title}
-                        </h3>
-                    </span>
-                </span>
+            {title || topBar ? (
+                <BlockLine
+                    start={
+                        title ? (
+                            <>
+                                <span className="df-chip">
+                                    <h3 id={headingId} className="df-chip-text">
+                                        {title}
+                                    </h3>
+                                </span>
+                                {count != null ? <span className="df-count">{count}</span> : null}
+                            </>
+                        ) : null
+                    }
+                    bar={topBar}
+                />
             ) : null}
             <div className="df-block-body">
                 {description ? <p className="df-block-desc">{description}</p> : null}
                 {children}
             </div>
-            {footer ? <span className="df-pocket df-pocket-bottom">{footer}</span> : null}
+            {footer ? <BlockLine bottom bar={<BlockBar>{footer}</BlockBar>} /> : null}
         </section>
     );
 }

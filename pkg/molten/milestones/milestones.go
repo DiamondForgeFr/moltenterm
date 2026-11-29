@@ -71,6 +71,9 @@ type Milestone struct {
 	Open   int   `json:"open"`
 	Closed int   `json:"closed"`
 	Due    int64 `json:"due,omitempty"`
+	// Created is the day the milestone was opened, the start of its span: the companion says "little time left" when less
+	// than a fifth of that span is left (#2629). Absent when the forge does not say.
+	Created int64 `json:"created,omitempty"`
 	// Remaining is the number of its open tickets.
 	Remaining int      `json:"remaining"`
 	Tickets   []Ticket `json:"tickets"`

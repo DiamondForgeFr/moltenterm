@@ -2384,6 +2384,7 @@
             "awayNamed": "{name} works on it in another workspace",
             "reading": "Reading the milestone…",
             "tabsLabel": "Tasks by milestone",
+            "milestones": "Milestones",
             "moreTabs": "+{count}",
             "moreTabsTitle": {
                 "one": "{count} more milestone",

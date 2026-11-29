@@ -2384,6 +2384,7 @@
             "awayNamed": "{name} y travaille dans un autre espace de travail",
             "reading": "Lecture du jalon…",
             "tabsLabel": "Tâches par jalon",
+            "milestones": "Jalons",
             "moreTabs": "+{count}",
             "moreTabsTitle": {
                 "one": "{count} autre jalon",

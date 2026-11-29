@@ -48,7 +48,12 @@
     --df-block-pad: 20px;
     --df-block-pad-top: 40px;
     --df-block-content-gap: 16px;
-    --df-pocket-height: 36px;
+    /* The block's line (#2629): the label, the tabs and the actions sit on it, 28 px tall, centred on the 1 px border.
+       Its bar is the same 28 px, and a button in it is 20 px with 3 px all round to the bar's edge. */
+    --df-line-height: 28px;
+    --df-bar-height: 28px;
+    --df-bar-pad: 3px;
+    --df-bar-btn-height: 20px;
     --df-chip-height: 24px;
     --df-chip-pad: 11px;
     --df-chip-tracking: 0.08em;
@@ -56,9 +61,10 @@
        (a little less than half of it hangs out), its icon half its size (--df-text-tile-icon). The three go together. */
     --df-tile-size: 30px;
     --df-tile-offset: -13px;
-    /* The label sits on the block's top line right after the tile, one gap away (#2625); a block without a tile keeps
-       its label at the same place, so the labels of a column of blocks line up. Counted from the padding edge, like the
-       tile. */
+    /* The label sits on the block's top line right after the tile, one gap away (#2625, 8 px; 16 px since #2629); a
+       block without a tile keeps its label at the same place, so the labels of a column of blocks line up. Counted from
+       the padding edge, like the tile. The gap between a label and its count pill stays --df-label-gap. */
+    --df-tile-label-gap: 16px;
     --df-label-gap: 8px;
     /* What sits on a block's line (the label chip, a tab, a pill) is cut out of the line by a halo in the colour of the
        surface that hosts the block, --df-host. A surface that hosts blocks sets it to its own background; unset, there
@@ -235,27 +241,130 @@
         color: var(--df-text-muted);
     }
 
-    /* The label's place on the top line: a row as tall as --df-pocket-height, centred on the 1 px line (half a pixel
-       above the padding edge), its content centred in it. It starts one --df-label-gap after the tile, or where the
-       tile would end on a block without one (--df-pocket-left overrides it). */
+    /* The block's line (#2629): one row across the top line, from the label's place to the block's right border (the
+       outer edge of its 1 px border), centred on the line (half a pixel above the padding edge). The label (or the
+       count) starts it, one --df-tile-label-gap after the tile, or where the tile would end on a block without one
+       (--df-pocket-left overrides it); the bar of actions and tabs takes the right end, margin-left auto. Only what sits
+       on the line takes pointer events: the row is a frame. The same row on the bottom line (.df-pocket-bottom) holds
+       the actions alone, on the right. */
     .df-pocket {
-        --df-pocket-at: var(--df-pocket-left, calc(var(--df-tile-offset) + var(--df-tile-size) + var(--df-label-gap)));
+        --df-pocket-at: var(
+            --df-pocket-left,
+            calc(var(--df-tile-offset) + var(--df-tile-size) + var(--df-tile-label-gap))
+        );
         position: absolute;
-        top: calc(var(--df-pocket-height) / -2 - 0.5px);
+        top: calc(var(--df-line-height) / -2 - 0.5px);
+        right: -1px;
         left: var(--df-pocket-at);
-        display: inline-flex;
+        display: flex;
         align-items: center;
         gap: var(--df-label-gap);
-        height: var(--df-pocket-height);
-        max-width: calc(100% - var(--df-pocket-at) - 24px);
+        height: var(--df-line-height);
+        min-width: 0;
+        pointer-events: none;
     }
 
-    /* The footer's place on the bottom line, on the right, as far from the corner as the label is from the left one. */
+    .df-pocket > * {
+        min-width: 0;
+        pointer-events: auto;
+    }
+
     .df-pocket-bottom {
         top: auto;
-        bottom: calc(var(--df-pocket-height) / -2 - 0.5px);
-        left: auto;
-        right: var(--df-pocket-at);
+        bottom: calc(var(--df-line-height) / -2 - 0.5px);
+    }
+
+    /* The bar of a line: the actions on the right, or the tabs of a block. The bar takes the page's fill (--df-host) with
+       a hairline, and its halo cuts the line around it, as the label chip's does. The 3 px of its padding is the space a
+       button's hover fill keeps from the bar's edge on every side (#2629). */
+    .df-bar {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        flex: none;
+        box-sizing: border-box;
+        height: var(--df-bar-height);
+        max-width: 100%;
+        min-width: 0;
+        margin-left: auto;
+        padding: var(--df-bar-pad);
+        border: 1px solid var(--df-line);
+        border-radius: var(--df-radius-md);
+        background: var(--df-host, var(--df-page));
+        box-shadow: 0 0 0 var(--df-label-halo-width) var(--df-host, transparent);
+        color: var(--df-text-muted);
+        font-size: var(--df-text-meta);
+        white-space: nowrap;
+    }
+
+    .df-bar > * {
+        min-width: 0;
+    }
+
+    /* A button of a bar: the same fill for its hover, its pressed state and the chosen tab (no liseré: a tab in a bar
+       is chosen by its fill alone, the one exception to "Selected = the rounded liseré", DS-SHELL-156). */
+    .df-bar-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        box-sizing: border-box;
+        height: var(--df-bar-btn-height);
+        margin: 0;
+        padding: 0 6px;
+        border: 0;
+        border-radius: var(--df-radius-sm);
+        background: transparent;
+        color: inherit;
+        cursor: pointer;
+        font: inherit;
+        font-size: inherit;
+        white-space: nowrap;
+        transition:
+            color var(--df-duration-fast) ease,
+            background-color var(--df-duration-fast) ease;
+    }
+
+    .df-bar-btn:hover:not(:disabled),
+    .df-bar-btn[aria-pressed="true"],
+    .df-bar-btn[aria-selected="true"] {
+        background: color-mix(in srgb, var(--df-text) 12%, transparent);
+        color: var(--df-text);
+    }
+
+    .df-bar-btn:disabled {
+        cursor: default;
+        opacity: 0.4;
+    }
+
+    .df-bar-btn:focus-visible {
+        outline: 2px solid color-mix(in srgb, var(--df-accent) 40%, transparent);
+        outline-offset: -2px;
+    }
+
+    .df-bar-btn > svg,
+    .df-bar-btn > i {
+        flex: none;
+    }
+
+    /* Two tabs of a bar are told apart by a thin separator, hidden beside the chosen one, whose fill already parts it. */
+    .df-bar-tab {
+        position: relative;
+    }
+
+    .df-bar-tab + .df-bar-tab::before {
+        content: "";
+        position: absolute;
+        left: -2px;
+        top: 4px;
+        bottom: 4px;
+        width: 1px;
+        background: color-mix(in srgb, var(--df-text) 18%, transparent);
+    }
+
+    .df-bar-tab[aria-selected="true"]::before,
+    .df-bar-tab[aria-selected="true"] + .df-bar-tab::before {
+        display: none;
     }
 
     /* The label chip: the active-tab look of Notulia's configuration. */
@@ -303,48 +412,39 @@
         text-overflow: ellipsis;
     }
 
-    /* Tabs on the label's place (#2416): the selected tab is the label chip, the others are off chips, the page's own
-       fill with a hairline and muted text, all on the block's top line (#2625). */
-    .df-pocket-tabs {
+    /* Tabs of a block (#2416, #2629) sit in the bar on the right of the line, not on the label's place: the chosen one
+       takes the bar's button fill, without a liseré, the others are muted text, and each carries its mark (a state dot)
+       before its name, given by the caller. */
+    .df-bar-tabs {
+        flex-wrap: nowrap;
+    }
+
+    .df-bar-tabs > .df-bar-tab {
+        color: var(--df-text-muted);
+    }
+
+    .df-bar-tabs > .df-bar-tab[aria-selected="true"] {
+        color: var(--df-text);
+    }
+
+    .df-bar-tab:focus-visible {
+        outline-offset: -2px;
+    }
+
+    /* A count pill on the label's side of the line: the page's fill, a hairline, cut out of the line by the host's halo. */
+    .df-count {
         display: inline-flex;
         align-items: center;
-        gap: var(--df-label-gap);
-        min-width: 0;
-    }
-
-    .df-chip-tab {
-        margin: 0;
-        font-family: inherit;
-        cursor: pointer;
-    }
-
-    /* The selected tab is the label chip with the app's "selected" line, which the app maps on its :root
-       (--df-tab-selected-line, a box-shadow layer); unset, the chip alone says it. */
-    .df-chip-tab[aria-selected="true"] {
-        box-shadow:
-            0 0 0 var(--df-label-halo-width) var(--df-host, transparent),
-            var(--df-tab-selected-line, 0 0 0 0 transparent),
-            0 2px 6px color-mix(in srgb, black 35%, transparent);
-    }
-
-    .df-chip-tab:focus-visible {
-        outline: 2px solid color-mix(in srgb, var(--df-accent) 40%, transparent);
-        outline-offset: 2px;
-    }
-
-    .df-chip-off {
-        border-color: var(--df-line);
+        flex: none;
+        height: var(--df-chip-height);
+        padding: 0 9px;
+        border: 1px solid var(--df-line);
+        border-radius: 9999px;
         background: var(--df-host, var(--df-page));
         box-shadow: 0 0 0 var(--df-label-halo-width) var(--df-host, transparent);
         color: var(--df-text-muted);
-        transition:
-            color var(--df-duration-fast) ease,
-            border-color var(--df-duration-fast) ease;
-    }
-
-    .df-chip-off:hover {
-        border-color: color-mix(in srgb, var(--df-text-muted) 45%, transparent);
-        color: var(--df-text);
+        font-size: var(--df-text-meta);
+        white-space: nowrap;
     }
 
     /* The block's identity icon in a square on the corner: the app's one icon tile (#2611). It is painted from the

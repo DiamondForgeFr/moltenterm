@@ -634,6 +634,11 @@ export function BookmarkPopover({
                 <SectionBlock
                     icon={AppWindow}
                     title={t("browser.bookmarks.popover.where")}
+                    count={
+                        <span data-testid="bookmark-scope">
+                            {tCount("browser.bookmarks.popover.placesCount", bookmark.places.length)}
+                        </span>
+                    }
                     data-testid="bookmark-popover-places"
                 >
                     <BlockRows>
@@ -667,9 +672,6 @@ export function BookmarkPopover({
                             </button>
                         </div>
                     </BlockRows>
-                    <span className="molten-bm-scope" data-testid="bookmark-scope">
-                        {tCount("browser.bookmarks.popover.placesCount", bookmark.places.length)}
-                    </span>
                 </SectionBlock>
                 <div className="molten-bm-foot">
                     <button
