@@ -277,7 +277,8 @@ describe("DiamondForge suite kit (#658)", () => {
         const fill = css.match(/\.df-block::before \{[^}]*\}/)?.[0] ?? "";
         expect(fill).toContain("background: var(--df-surface);");
         expect(fill).toContain("border: 1px solid var(--df-line);");
-        expect(fill).toContain("mask-image: var(--df-block-mask, none);");
+        expect(fill).toContain("clip-path: var(--df-block-clip, none);");
+        expect(fill).not.toContain("mask-image");
         expect(css).not.toMatch(/--df-notch|\.df-pocket-bottom::before/);
         const pocket = css.match(/\.df-pocket \{[^}]*\}/)?.[0] ?? "";
         expect(pocket).toMatch(

@@ -87,12 +87,7 @@
     border-radius: inherit;
     background: var(--mt-surface-2);
     pointer-events: none;
-    -webkit-mask-image: var(--df-block-mask, none);
-    mask-image: var(--df-block-mask, none);
-    -webkit-mask-size: 100% 100%;
-    mask-size: 100% 100%;
-    -webkit-mask-repeat: no-repeat;
-    mask-repeat: no-repeat;
+    clip-path: var(--df-block-clip, none);
 }
 
 .mt-cb[data-tone="waiting"] {
