@@ -23,10 +23,11 @@ import { useLocale, useT } from "../i18n/i18n";
 import type { ReviewsAnswer } from "../reviews/reviews-model";
 import { SharedReviewsAnswersAtom, SharedUpcomingAnswersAtom } from "../reviews/reviews-state-atoms";
 import type { UpcomingAnswer } from "../reviews/reviews-upcoming-model";
+import { BlockCount } from "../suite/suite";
 import { TabActivity, whileShown } from "../tab-activity";
 import { everyInPanel, panelActivityAtom, usePanelBlockId } from "../view360/offcarpet-model";
 import { AgentsBlockBody } from "./companion-agents";
-import { CompanionBlock, CountChip } from "./companion-block";
+import { CompanionBlock } from "./companion-block";
 import { FlowPlacedEvent, linesOnHover } from "./companion-flow-model";
 import { ArrangeGhost } from "./companion-ghost";
 import { agentsRunKey, classifyTickets, HoldInputs, placedTickets, taskLists } from "./companion-holds-model";
@@ -328,7 +329,7 @@ export function CompanionWork(props: CompanionWorkProps) {
                     flowId="agents"
                     label={t("companion.agents.title")}
                     icon={<Bot strokeWidth={2} aria-hidden />}
-                    chips={running > 0 ? <CountChip>{running}</CountChip> : null}
+                    chips={running > 0 ? <BlockCount mono>{running}</BlockCount> : null}
                     rows=".mt-cwork-sub-row"
                     className="mt-cwork-block"
                     data-testid="companion-agents"

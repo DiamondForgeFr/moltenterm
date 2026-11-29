@@ -256,7 +256,7 @@ button.mt-perm-row:disabled,
     );
 }
 
-.mt-cdash-hero[data-autonomous] .df-pocket .mt-cb-chip:not(.mt-cb-chip-off) {
+.mt-cdash-hero[data-autonomous] .df-pocket .df-chip {
     border-color: var(--mt-state-autonomous-edge);
     background: var(--mt-state-autonomous-wash);
     color: var(--mt-state-autonomous);
@@ -266,19 +266,19 @@ button.mt-perm-row:disabled,
     color: var(--mt-state-autonomous);
 }
 
-/* The header chip: a shield, how long the session runs on its own, and Stop. */
-.mt-cb-chip.mt-cdash-auto-chip {
+/* The header chip: a shield, how long the session runs on its own, and Stop. It is the suite's pill (BlockCount, #2640),
+   squared like a chip, in the autonomous colour. */
+.mt-cdash-auto-chip {
     flex: 0 1 auto;
     gap: 6px;
     min-width: 0;
     padding: 0 3px 0 8px;
     overflow: hidden;
     border-color: var(--mt-state-autonomous-edge);
+    border-radius: var(--mt-radius-control);
     background: var(--mt-state-autonomous-wash);
     color: var(--mt-state-autonomous);
     font-weight: var(--mt-weight-medium);
-    letter-spacing: 0;
-    text-transform: none;
 }
 
 .mt-cdash-auto-chip > svg {
@@ -286,7 +286,7 @@ button.mt-perm-row:disabled,
 }
 
 /* Where the header has no room for it, the chip moves to the body's first row. */
-.mt-cb-chip.mt-cdash-auto-chip[data-where="body"] {
+.mt-cdash-auto-chip[data-where="body"] {
     display: none;
     align-self: flex-start;
 }
@@ -294,11 +294,11 @@ button.mt-perm-row:disabled,
 /* The header holds the label, the chip and the tools (the French chip is the widest: 405 + 313 px of notches) from about
    740 px of block. */
 @container mt-hero (max-width: 740px) {
-    .mt-cb-chip.mt-cdash-auto-chip[data-where="head"] {
+    .mt-cdash-auto-chip[data-where="head"] {
         display: none;
     }
 
-    .mt-cb-chip.mt-cdash-auto-chip[data-where="body"] {
+    .mt-cdash-auto-chip[data-where="body"] {
         display: inline-flex;
         height: 24px;
         overflow: visible;

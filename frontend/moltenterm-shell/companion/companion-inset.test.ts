@@ -188,7 +188,9 @@ describe("the companion's one inset (#2440, #2441)", () => {
     // #2629: the top line is the suite's line (.df-pocket), its label starts one tile label gap (16 px) after the corner
     // tile (30 px, offset -13 px), and it runs to the block's right border, the bar on the right.
     it("pads every block's content on the inset, starts its line after the tile and runs it to the right border", () => {
-        expect(horizontal(dash, ".mt-cb")).toEqual([CompanionInsetPx]);
+        // The block is the suite's (#2640): it pads itself by --df-block-pad, which the companion sets to its inset.
+        expect(ruleFor(suite, ".df-block").decls.get("padding")).toBe("var(--df-block-pad)");
+        expect(lengthOf(ruleFor(dash, ".mt-cb").decls.get("--df-block-pad"), dashScope)).toBe(CompanionInsetPx);
         const line = ruleFor(suite, ".df-pocket").decls;
         expect(line.get("--df-pocket-at")).toContain(
             "calc(var(--df-tile-offset) + var(--df-tile-size) + var(--df-tile-label-gap))"
@@ -239,7 +241,7 @@ describe("the companion's one inset (#2440, #2441)", () => {
         expect(bar.get("position")).toBe("absolute");
         // The label chip stands on the border, half the notch above it and centred in it.
         const notch = lengthOf("var(--df-line-height)", dashScope);
-        const chip = lengthOf(ruleFor(dash, ".mt-cb-chip").decls.get("height"), dashScope);
+        const chip = lengthOf(ruleFor(suite, ".df-chip").decls.get("height"), dashScope);
         const chipTop = FlowGapYPx - notch / 2 + (notch - chip) / 2;
         expect(lengthOf(bar.get("height"), dashScope)).toBeLessThanOrEqual(chipTop);
     });
@@ -294,7 +296,7 @@ describe("the companion's one inset (#2440, #2441)", () => {
         // The line's own piece of the border is cut where its items sit: a clip path, not a notch (#2629).
         expect(ruleFor(suite, ".df-pocket::before").decls.get("clip-path")).toBe("var(--df-rule-clip, none)");
         expect(dashScope.has("--df-host")).toBe(false);
-        expect(ruleFor(dash, ".mt-cb-chip").decls.get("box-shadow")).toBe("var(--mt-cdash-chip-shadow)");
+        expect(ruleFor(dash, ".mt-cb").decls.get("--df-chip-shadow")).toBe("var(--mt-cdash-chip-shadow)");
         expect(ruleFor(suite, ".df-bar").decls.get("background")).toBe("var(--df-line-fill)");
         expect(ruleFor(suite, ".df-bar").decls.get("padding")).toBe("var(--df-bar-pad)");
     });
