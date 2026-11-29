@@ -13,6 +13,7 @@ import { UsageWeekGrid, UsageWeekRow } from "../../moltenterm-shell/usage-week/u
 import { usageWeekLine } from "../../moltenterm-shell/usage-week/usage-week-model";
 
 import "../../moltenterm-shell/library/library.css";
+import "../../moltenterm-shell/suite/button.css";
 import "../../moltenterm-shell/molten-button.css";
 import "../../moltenterm-shell/moltenterm-shell.css";
 

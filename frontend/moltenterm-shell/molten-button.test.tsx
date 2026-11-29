@@ -8,9 +8,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { accentForeground, contrastRatio, mixColor, MoltentermDefaultAccent, parseColor } from "./accent";
 import { moltenButtonClasses } from "./molten-button";
+import { MoltenButton } from "./suite/button";
 
-// Read from disk: vitest stubs stylesheet imports, ?raw included.
-const buttonCss = readFileSync(new URL("./molten-button.css", import.meta.url), "utf8");
+// Read from disk: vitest stubs stylesheet imports, ?raw included. The look is the suite kit's (#2639); Wave's Button
+// needs a few rules on top, in molten-button.css.
+const buttonCss = readFileSync(new URL("./suite/button.css", import.meta.url), "utf8");
+const waveBridgeCss = readFileSync(new URL("./molten-button.css", import.meta.url), "utf8");
 const shellCss = readFileSync(new URL("./moltenterm-shell.css", import.meta.url), "utf8");
 
 type Recipe = { pct: number; base: string };
@@ -47,14 +50,15 @@ function actionToken(token: string): Rgb {
     return parseColor(new RegExp(`${token}: (#[0-9a-f]{6});`).exec(shellCss)?.[1]);
 }
 
-// A variant's --molten-base: a semantic token, plain or darkened (`color-mix(in srgb, var(--token) N%, black)`).
+// The --mt-* token an app maps a kit slot onto, in tokens.css (`--df-btn-warning: var(--mt-state-warning);`).
+function mappedToken(slot: string): string {
+    return new RegExp(`${slot}:\\s*var\\((--mt-[a-z0-9-]+)\\);`).exec(tokensCss)?.[1];
+}
+
+// A variant's --molten-base: a slot of the kit, mapped onto a semantic token.
 function variantBase(selector: string): Rgb {
-    const value = cssValue(selector, "--molten-base");
-    const mixed = /^color-mix\(in srgb, var\((--[a-z-]+)\) (\d+)%, black\)$/.exec(value);
-    if (mixed) {
-        return mixColor(shellToken(mixed[1]), { r: 0, g: 0, b: 0 }, Number(mixed[2]));
-    }
-    return shellToken(/^var\((--[a-z-]+)\)$/.exec(value)?.[1]);
+    const slot = /^var\((--df-[a-z-]+)\)$/.exec(cssValue(selector, "--molten-base"))?.[1];
+    return shellToken(mappedToken(slot));
 }
 
 const Highlights = readHighlights(".molten-btn");
@@ -78,10 +82,16 @@ describe("molten button contrast (NFR-SHELL-003)", () => {
         const fg = actionToken("--mt-action-fg");
 
         it("fills with the action and writes in its text colour, never the workspace colour", () => {
-            expect(cssValue(".molten-btn", "--molten-base")).toBe("var(--mt-action)");
-            expect(cssValue(".molten-btn", "--molten-fg")).toBe("var(--mt-action-fg)");
+            expect(cssValue(".molten-btn", "--molten-base")).toBe("var(--df-btn-fill)");
+            expect(cssValue(".molten-btn", "--molten-fg")).toBe("var(--df-btn-fill-fg)");
+            expect(mappedToken("--df-btn-fill")).toBe("--mt-action");
+            expect(mappedToken("--df-btn-fill-fg")).toBe("--mt-action-fg");
             expect(base).toEqual(parseColor(MoltentermDefaultAccent));
             expect(buttonCss).not.toContain("--mt-place");
+        });
+
+        it("reads only the kit's slots: no app variable in the kit's sheet", () => {
+            expect(/var\(--mt-|--mt-[\w-]+:/.test(buttonCss)).toBe(false);
         });
 
         it.each(surfaces(base, Highlights).map((s) => [s.name, s.rgb]))(
@@ -92,14 +102,15 @@ describe("molten button contrast (NFR-SHELL-003)", () => {
         );
 
         it("draws its focus ring in the fixed --mt-focus", () => {
-            expect(buttonCss).toMatch(/\.molten-btn:focus-visible,[^{]*\{\s*outline: 2px solid var\(--mt-focus\);/);
+            expect(buttonCss).toMatch(/\.molten-btn:focus-visible,[^{]*\{\s*outline: 2px solid var\(--df-btn-focus\);/);
+            expect(mappedToken("--df-btn-focus")).toBe("--mt-focus");
         });
     });
 
     describe.each([[".molten-btn-warning", "#000000"]])("%s", (selector, wantFg) => {
         const base = variantBase(selector);
         // The text colour is a token (FR-SHELL-119): read its value in tokens.css.
-        const fgToken = /^var\((--[a-z0-9-]+)\)$/.exec(cssValue(selector, "--molten-fg"))?.[1];
+        const fgToken = mappedToken(/^var\((--[a-z0-9-]+)\)$/.exec(cssValue(selector, "--molten-fg"))?.[1]);
         const fg = new RegExp(`${fgToken}:\\s*(#[0-9a-f]{6});`).exec(tokensCss)?.[1];
         const highlights = { ...Highlights, ...readHighlights(selector) };
 
@@ -120,8 +131,10 @@ describe("molten button contrast (NFR-SHELL-003)", () => {
     it("makes a destructive button calm: ember line, blocked text, no fill and no wave (FR-SHELL-116)", () => {
         const rest = block(".molten-btn.molten-btn-destructive");
         expect(rest).toMatch(/background-color:\s*transparent;/);
-        expect(rest).toMatch(/box-shadow:\s*inset 0 0 0 1px var\(--mt-state-blocked\);/);
-        expect(rest).toMatch(/--molten-fg:\s*var\(--mt-state-blocked-text\);/);
+        expect(rest).toMatch(/box-shadow:\s*inset 0 0 0 1px var\(--df-btn-danger\);/);
+        expect(rest).toMatch(/--molten-fg:\s*var\(--df-btn-danger-text\);/);
+        expect(mappedToken("--df-btn-danger")).toBe("--mt-state-blocked");
+        expect(mappedToken("--df-btn-danger-text")).toBe("--mt-state-blocked-text");
         expect(block(".molten-btn.molten-btn-destructive > .molten-btn-wave")).toMatch(/display:\s*none;/);
     });
 
@@ -130,26 +143,91 @@ describe("molten button contrast (NFR-SHELL-003)", () => {
     });
 });
 
-// Every rule for a selector, the layered (indented) ones included.
-function rules(selector: string): string[] {
+// Every rule for a selector in a sheet, the layered (indented) ones included.
+function rules(selector: string, css = buttonCss): string[] {
     const re = new RegExp(`\\n\\s*${selector.replace(/[.\-:()]/g, "\\$&")} \\{([^}]*)\\}`, "g");
-    return [...buttonCss.matchAll(re)].map((m) => m[1]);
+    return [...css.matchAll(re)].map((m) => m[1]);
 }
 
 describe("secondary button (#744)", () => {
-    const rest = [".molten-btn-secondary", ".wave-button.molten-btn-secondary.solid"];
+    // The kit's, in its slots; Wave's grey solid button maps to the same look in the app's tokens.
+    const rest: [string, string, string, string, string, string][] = [
+        [
+            ".molten-btn-secondary",
+            buttonCss,
+            "--df-line",
+            "--df-text",
+            "--df-surface",
+            "--df-text",
+        ],
+        [
+            ".wave-button.molten-btn-secondary.solid",
+            waveBridgeCss,
+            "--mt-line-2",
+            "--mt-text-main",
+            "--mt-surface-2",
+            "--mt-neutral-line",
+        ],
+    ];
 
-    it.each(rest)("%s keeps a visible line and the main text at rest", (selector) => {
-        const [decls] = rules(selector);
-        expect(decls).toMatch(/border:\s*1px solid var\(--mt-line-2\);/);
-        expect(decls).toMatch(/color:\s*var\(--mt-text-main\);/);
+    it.each(rest)("%s keeps a visible line and the main text at rest", (selector, css, line, text) => {
+        const [decls] = rules(selector, css);
+        expect(decls).toMatch(new RegExp(`border:\\s*1px solid var\\(${line}\\);`));
+        expect(decls).toMatch(new RegExp(`color:\\s*var\\(${text}\\);`));
         expect(decls).not.toMatch(/border-color:\s*transparent/);
     });
 
-    it.each(rest)("%s changes its fill and line on hover", (selector) => {
-        const [hover] = rules(`${selector}:hover:not(:disabled)`);
-        expect(hover).toMatch(/background-color:\s*var\(--mt-surface-2\);/);
-        expect(hover).toMatch(/border-color:\s*color-mix\(in srgb, var\(--mt-neutral-line\) \d+%, transparent\);/);
+    it.each(rest)("%s changes its fill and line on hover", (selector, css, _line, _text, surface, neutral) => {
+        const [hover] = rules(`${selector}:hover:not(:disabled)`, css);
+        expect(hover).toMatch(new RegExp(`background-color:\\s*var\\(${surface}\\);`));
+        expect(hover).toMatch(
+            new RegExp(`border-color:\\s*color-mix\\(in srgb, var\\(${neutral}\\) \\d+%, transparent\\);`)
+        );
+    });
+});
+
+describe("MoltenButton (#2639)", () => {
+    it("renders each variant on the molten classes, the wave only on the two molten fills", () => {
+        const wave = '<i class="molten-btn-wave" aria-hidden="true"></i>';
+        expect(renderToStaticMarkup(<MoltenButton variant="primary">Go</MoltenButton>)).toBe(
+            `<button class="molten-btn molten-btn-md">Go${wave}</button>`
+        );
+        expect(renderToStaticMarkup(<MoltenButton variant="warning">Go</MoltenButton>)).toBe(
+            `<button class="molten-btn molten-btn-warning molten-btn-md">Go${wave}</button>`
+        );
+        expect(renderToStaticMarkup(<MoltenButton variant="destructive">Go</MoltenButton>)).toBe(
+            '<button class="molten-btn molten-btn-destructive molten-btn-md">Go</button>'
+        );
+        expect(renderToStaticMarkup(<MoltenButton>Go</MoltenButton>)).toBe(
+            '<button class="molten-btn-secondary molten-btn-md">Go</button>'
+        );
+        expect(renderToStaticMarkup(<MoltenButton variant="ghost" size="sm" />)).toBe(
+            '<button class="molten-btn-ghost molten-btn-sm"></button>'
+        );
+        expect(renderToStaticMarkup(<MoltenButton variant="link" tone="accent" />)).toBe(
+            '<button class="molten-btn-link molten-btn-md molten-tone-accent"></button>'
+        );
+        expect(renderToStaticMarkup(<MoltenButton variant="icon" aria-label="Close" />)).toBe(
+            '<button class="molten-btn-icon molten-btn-md" aria-label="Close"></button>'
+        );
+    });
+
+    it("keeps the caller's layout classes after its own and passes the button's attributes through", () => {
+        const html = renderToStaticMarkup(
+            <MoltenButton variant="secondary" size="sm" className="shrink-0 px-3" type="submit" disabled>
+                Save
+            </MoltenButton>
+        );
+        expect(html).toBe(
+            '<button class="molten-btn-secondary molten-btn-sm shrink-0 px-3" type="submit" disabled="">Save</button>'
+        );
+    });
+
+    it("sizes the buttons from the kit's slots, in a layer a utility still wins over", () => {
+        const sizes = rules(".molten-btn-md:not(.molten-btn-link, .molten-btn-icon)")[0];
+        expect(sizes).toMatch(/padding:\s*var\(--df-btn-pad-y-md\) var\(--df-btn-pad-x-md\);/);
+        expect(sizes).toMatch(/border-radius:\s*var\(--df-btn-radius-md\);/);
+        expect(buttonCss).toMatch(/@layer components \{[\s\S]*\.molten-btn-md:not/);
     });
 });
 

@@ -11,6 +11,7 @@ import { ManageContextsDialog } from "../../moltenterm-shell/contexts/manage-con
 import { I18nModel } from "../../moltenterm-shell/i18n/i18n";
 import type { WorkspaceRailEntry } from "../../moltenterm-shell/workspace-rail-model";
 // The shell's own tokens and rules (the app loads them in wave.ts): the action orange, the selected liseré.
+import "../../moltenterm-shell/suite/button.css";
 import "../../moltenterm-shell/molten-button.css";
 import "../../moltenterm-shell/moltenterm-shell.css";
 

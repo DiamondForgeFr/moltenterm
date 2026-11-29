@@ -19,6 +19,7 @@ import { layoutProjectCards, shownProjectCards } from "../../moltenterm-shell/pr
 import { ProjectCardProps } from "../../moltenterm-shell/project/project-context";
 import { ProjectBody } from "../../moltenterm-shell/project/project-view";
 
+import "../../moltenterm-shell/suite/button.css";
 import "../../moltenterm-shell/molten-button.css";
 import "../../moltenterm-shell/moltenterm-shell.css";
 

@@ -599,7 +599,7 @@ describe("action and place (#1319)", () => {
     });
 
     it("keeps the workspace colour off the buttons, the hold-to-confirm and the suite kit", () => {
-        for (const file of ["molten-button.css", "hold-to-confirm.css", "suite/suite.css"]) {
+        for (const file of ["molten-button.css", "suite/button.css", "hold-to-confirm.css", "suite/suite.css"]) {
             const css = readFileSync(new URL(`./${file}`, import.meta.url), "utf8");
             expect(css, file).not.toContain("--mt-place");
         }
