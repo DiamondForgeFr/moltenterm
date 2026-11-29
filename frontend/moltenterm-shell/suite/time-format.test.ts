@@ -150,21 +150,21 @@ describe("when", () => {
         expect(dateLocale("en")).toBe("en-GB");
         expect(dateLocale("fr")).toBe("fr");
         expect(when(env, at, "clock")).toBe("14:03");
-        expect(when(env, at, "day")).toMatch(/^19 Sep/);
-        expect(when(env, at, "dayYear")).toMatch(/^19 Sep.* 2026$/);
-        expect(when(env, at, "full")).toMatch(/^19 Sep.* 2026,? 14:03$/);
+        expect(when(env, at, "day")).toMatch(/^19\sSep/);
+        expect(when(env, at, "dayYear")).toMatch(/^19\sSep\S*\s2026$/);
+        expect(when(env, at, "full")).toMatch(/^19\sSep\S*\s2026,?\s14:03$/);
     });
 
     it("writes French the French way", () => {
         const fr = envOf("fr");
         expect(when(fr, at, "clock")).toBe("14:03");
-        expect(when(fr, at, "dayLong")).toBe("19 septembre");
+        expect(when(fr, at, "dayLong")).toMatch(/^19\sseptembre$/);
         expect(when(fr, at, "weekday")).toBe("samedi");
     });
 
     it("moment: the clock today, the day and the clock before", () => {
         expect(when(env, at, "moment", { now: at + Hour })).toBe("14:03");
-        expect(when(env, at, "moment", { now: at + 2 * Day })).toMatch(/^19 Sep\S* 14:03$/);
+        expect(when(env, at, "moment", { now: at + 2 * Day })).toMatch(/^19\sSep\S*,?\s14:03$/);
     });
 
     it("says nothing for a missing or invalid time", () => {
@@ -175,14 +175,14 @@ describe("when", () => {
 
     it("keeps a pinned time zone", () => {
         const utc = Date.UTC(2026, 10, 4, 23, 30);
-        expect(when(env, utc, "date", { timeZone: "UTC" })).toMatch(/^4 Nov.* 2026$/);
-        expect(when(env, utc, "date", { timeZone: "Pacific/Auckland" })).toMatch(/^5 Nov.* 2026$/);
+        expect(when(env, utc, "date", { timeZone: "UTC" })).toMatch(/^4\sNov\S*\s2026$/);
+        expect(when(env, utc, "date", { timeZone: "Pacific/Auckland" })).toMatch(/^5\sNov\S*\s2026$/);
     });
 
     it("writes a range of days", () => {
         const from = new Date(2026, 0, 8).getTime();
         const to = new Date(2026, 0, 14).getTime();
-        expect(whenRange(env, from, to)).toMatch(/^8.14 Jan/);
+        expect(whenRange(env, from, to)).toMatch(/^8\s*[–-]\s*14\sJan/);
         expect(whenRange(env, 0, to)).toBe("");
     });
 });

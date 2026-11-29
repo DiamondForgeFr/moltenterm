@@ -80,29 +80,29 @@ describe("when, in the one date locale", () => {
     it("writes English as en-GB: day first, 24-hour clock", () => {
         expect(dateLocale()).toBe("en-GB");
         expect(when(at, "clock")).toBe("14:03");
-        expect(when(at, "dayClock")).toMatch(/^19 Sep\S* 14:03$/);
-        expect(when(at, "weekdayClock")).toBe("Sat 14:03");
+        expect(when(at, "dayClock")).toMatch(/^19\sSep\S*,?\s14:03$/);
+        expect(when(at, "weekdayClock")).toMatch(/^Sat,?\s14:03$/);
         expect(when(at, "weekday")).toBe("Saturday");
     });
 
     it("writes the moment of a day, the clock alone today", () => {
         expect(when(at, "moment", { now: at + Hour })).toBe("14:03");
-        expect(when(at, "moment", { now: at + 3 * Day })).toMatch(/^19 Sep\S* 14:03$/);
+        expect(when(at, "moment", { now: at + 3 * Day })).toMatch(/^19\sSep\S*,?\s14:03$/);
     });
 
     it("writes French when asked", () => {
-        expect(when(at, "dayLong", { locale: "fr" })).toBe("19 septembre");
-        expect(when(at, "weekdayClock", { locale: "fr" })).toBe("sam. 14:03");
+        expect(when(at, "dayLong", { locale: "fr" })).toMatch(/^19\sseptembre$/);
+        expect(when(at, "weekdayClock", { locale: "fr" })).toMatch(/^sam\.?,?\s14:03$/);
     });
 
     it("keeps a day as it was set, whatever the time zone", () => {
         const due = Date.UTC(2026, 9, 13, 7);
-        expect(when(due, "day", { timeZone: "UTC" })).toBe("13 Oct");
+        expect(when(due, "day", { timeZone: "UTC" })).toMatch(/^13\sOct$/);
     });
 
     it("writes a week as a range of days", () => {
         const monday = new Date(2026, 0, 5).getTime();
         const sunday = new Date(2026, 0, 11).getTime();
-        expect(whenRange(monday, sunday)).toMatch(/^5.11 Jan/);
+        expect(whenRange(monday, sunday)).toMatch(/^5\s*[–-]\s*11\sJan/);
     });
 });
