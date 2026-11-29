@@ -24,7 +24,7 @@ describe("StatusDot (#2645)", () => {
 
     it("names itself when it has a label, and passes the caller's attributes through", () => {
         const html = renderToStaticMarkup(
-            <StatusDot state="blocked" label="Blocked" className="x" data-testid="d" title="Blocked" />
+            <StatusDot state="blocked" label="Blocked" className="x" data-testid="d" data-tip="Blocked" />
         );
         expect(html).toContain('role="img"');
         expect(html).toContain('aria-label="Blocked"');
@@ -81,12 +81,12 @@ describe("Tag (#2645)", () => {
 
     it("takes an icon before its text and the caller's class and attributes", () => {
         const html = renderToStaticMarkup(
-            <Tag tone="warning" icon={suiteIcon("language")} className="ml-2" title="Draft">
+            <Tag tone="warning" icon={suiteIcon("language")} className="ml-2" data-tip="Draft">
                 draft
             </Tag>
         );
         expect(html).toMatch(
-            /^<span title="Draft" class="df-tag ml-2" data-tone="warning"><svg[^>]*aria-hidden="true"/
+            /^<span data-tip="Draft" class="df-tag ml-2" data-tone="warning"><svg[^>]*aria-hidden="true"/
         );
         expect(html).toMatch(/<\/svg>draft<\/span>$/);
     });
