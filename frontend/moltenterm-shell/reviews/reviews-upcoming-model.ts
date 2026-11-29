@@ -151,6 +151,8 @@ export type AgentBarFacts = {
     effort?: string;
     description?: string;
     subState?: SubagentState;
+    // A finished sub-agent while another sub-agent of the same branch or ticket runs (#2634): history, not the state.
+    superseded?: boolean;
     // When the agent's state last changed, and whether it is in error (#954: a task's agent stopped since the ask).
     stateSince?: number;
     errored?: boolean;
@@ -261,7 +263,9 @@ const SubagentRunningRank = 5;
 // ticket: the branch's own ticket, when the caller knows it (a PR's), else read from the branch name; pr: its PR's
 // number, when it has one. A running sub-agent placed on no branch (a read-only one, without a worktree: #1825) is the
 // branch's when its task names the ticket or the PR and its lead already works on the branch (#2297: a "#N" in a task
-// alone is no evidence; another lead's tasks number other work).
+// alone is no evidence; another lead's tasks number other work). A PR's card also lists the sub-agents placed in a
+// worktree on another branch of its ticket (#2634, FR-SHELL-018): a retry started on its own branch that pushes to the
+// PR's branch is the ticket's work, and a finished sub-agent it replaced is marked superseded.
 export function branchAgents(
     upcoming: UpcomingAnswer,
     states: AgentStatesData,
@@ -274,8 +278,13 @@ export function branchAgents(
     }
     const own = { ticket: ticket || branchTicketNumber(branch), pr: pr ?? 0 };
     const leads = leadsOnBranch(upcoming, branch);
+    const siblings = ticketSiblings(upcoming, branch, own);
     const found: AgentBarFacts[] = [];
     for (const a of upcoming.agents) {
+        if (a.kind === "subagent" && siblingSubagent(a, branch, own, siblings)) {
+            found.push(subagentFacts(a, states));
+            continue;
+        }
         if (
             a.kind === "subagent" &&
             !a.branch &&
@@ -340,10 +349,38 @@ export function branchAgents(
             : f.kind === "subagent" && f.subState === "running"
               ? SubagentRunningRank
               : 0);
+    const anyRunning = found.some((f) => f.kind === "subagent" && f.subState === "running");
     return found
         .map((facts, i) => ({ facts, i }))
         .sort((x, y) => rank(y.facts) - rank(x.facts) || x.i - y.i)
-        .map((x) => x.facts);
+        .map((x) =>
+            anyRunning && x.facts.kind === "subagent" && x.facts.subState === "done"
+                ? { ...x.facts, superseded: true }
+                : x.facts
+        );
+}
+
+// ticketSiblings (#2634): the other branches of a PR's ticket, as wavesrv placed them on the PR (the project's own
+// branch naming) or as their name reads. Empty without a PR: an Upcoming row is one branch, never its ticket.
+function ticketSiblings(upcoming: UpcomingAnswer, branch: string, own: { ticket: number; pr: number }): Set<string> {
+    if (!(own.pr > 0)) {
+        return new Set();
+    }
+    return new Set(prOtherBranches(upcoming, { number: own.pr, branch, ticket: own.ticket }).map((b) => b.branch));
+}
+
+// siblingSubagent (#2634): a sub-agent placed in a worktree on another branch of the PR's ticket, in any state. Its
+// branch names the ticket, so it is the ticket's work whatever branch it pushes to.
+function siblingSubagent(
+    a: BranchAgent,
+    branch: string,
+    own: { ticket: number; pr: number },
+    siblings: Set<string>
+): boolean {
+    if (!(own.pr > 0) || !a.branch || a.branch === branch || !a.worktree) {
+        return false;
+    }
+    return siblings.has(a.branch) || (own.ticket > 0 && branchTicketNumber(a.branch) === own.ticket);
 }
 
 // busyElsewhere (#1796, FR-REV-022): a panel on the branch whose main session is idle and whose working state is only
@@ -368,7 +405,8 @@ export function busyElsewhere(
         return null;
     }
     const own = { ticket, pr: pr ?? 0 };
-    if (subs.some((a) => a.branch === branch || namesWork(a.description, own))) {
+    const sameTicket = (a: BranchAgent) => own.ticket > 0 && !!a.branch && branchTicketNumber(a.branch) === own.ticket;
+    if (subs.some((a) => a.branch === branch || sameTicket(a) || namesWork(a.description, own))) {
         return null;
     }
     if (subs.some((a) => !a.branch && workNamed(a.description) === 0)) {
@@ -595,7 +633,9 @@ export function barTimeText(t: TFunction, facts: AgentBarFacts, now: number): st
     }
     const elapsed = durationText(t, now - facts.since);
     if (facts.kind === "subagent" && facts.subState === "done") {
-        return t("reviewsAgents.subagent.finishedAgo", { duration: elapsed });
+        return t(facts.superseded ? "reviewsAgents.subagent.supersededAgo" : "reviewsAgents.subagent.finishedAgo", {
+            duration: elapsed,
+        });
     }
     if (facts.kind === "background" || facts.kind === "subagent") {
         return t("reviewsAgents.lastChange", { duration: elapsed });

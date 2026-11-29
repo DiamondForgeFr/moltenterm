@@ -185,6 +185,39 @@ func TestEveryLauncherLeavesAWorkingSubagent(t *testing.T) {
 	}
 }
 
+// #2634: Arthur's retry runs in a worktree on another branch of the ticket and pushes to the PR's branch. It works on the
+// PR: every launcher leaves it alone, as one in the PR's own worktree. A sub-agent on another ticket's branch, or in no
+// worktree on a branch of the ticket, is not tied by its branch.
+func TestEveryLauncherLeavesAWorkingSubagentOnAnotherBranchOfTheTicket(t *testing.T) {
+	t.Parallel()
+	retry := func() mission.BranchAgent {
+		a := subagentOn("/w/retry", companion.SubagentRunning)
+		a.Branch = "feature/9-fix-x-retry"
+		a.Worktree = filepath.Join(t.TempDir(), "retry")
+		a.Description = "#9 finish fix x (retry)"
+		return a
+	}
+	for _, start := range []bool{false, true} {
+		f := makeRestartFixture(t)
+		f.arthurRunsIn(f.runs)
+		f.index(retry())
+		res := f.askFinish(f.finishRequest(start))
+		if res.Status != RestartBusy || res.Reason != RestartReasonSubagentBusy || !res.Subagent || res.FirstName != "Arthur" {
+			t.Fatalf("finish start=%v: %+v", start, res)
+		}
+		f.nothingStarted()
+	}
+	f := makeRestartFixture(t)
+	other := retry()
+	other.Branch = "feature/90-other"
+	unplaced := retry()
+	unplaced.Worktree = ""
+	f.index(other, unplaced)
+	if g := f.r.gate(context.Background(), f.request()); len(g.rows) != 0 {
+		t.Fatalf("neither is tied to the PR: %+v", g.rows)
+	}
+}
+
 func (f *restartFixture) arthurRunsIn(runs map[string]molten.AgentRunInfo) {
 	runs["lead-block"] = molten.AgentRunInfo{Agent: molten.AgentIdClaude, Running: true, State: molten.AgentStateIdle, FirstName: "Arthur"}
 }

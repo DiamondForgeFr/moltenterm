@@ -8334,7 +8334,8 @@
                 "quiet": "silencieux",
                 "done": "terminé"
             },
-            "finishedAgo": "terminé il y a {duration}"
+            "finishedAgo": "terminé il y a {duration}",
+            "supersededAgo": "terminé il y a {duration}, remplacé par un sous-agent plus récent"
         },
         "upcoming": {
             "title": "À venir",

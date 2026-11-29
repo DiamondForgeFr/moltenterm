@@ -8334,7 +8334,8 @@
                 "quiet": "quiet",
                 "done": "finished"
             },
-            "finishedAgo": "finished {duration} ago"
+            "finishedAgo": "finished {duration} ago",
+            "supersededAgo": "finished {duration} ago, replaced by a later sub-agent"
         },
         "upcoming": {
             "title": "Upcoming",
