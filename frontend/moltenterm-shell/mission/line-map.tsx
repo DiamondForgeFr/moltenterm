@@ -21,7 +21,7 @@ import { AgentStates } from "../agent-state-store";
 import { t as translate, useLocale, useT } from "../i18n/i18n";
 import { openWebLink } from "../open-web-link";
 import { ciVerdictView } from "../status-bar-model";
-import { DominoLoader } from "../suite/suite";
+import { LoadingState } from "../suite/suite";
 import { filterBranches } from "../widget-options";
 import { branchSourceText } from "./branch-source";
 import { CiBranch } from "./ci-model";
@@ -1265,13 +1265,10 @@ export function LineMap({
                         />
                     </div>
                 ) : (
-                    <div
-                        className={cn("flex w-full items-center justify-center", full && "h-full")}
-                        style={full ? undefined : { height: OverviewHeight }}
-                        aria-busy="true"
-                    >
-                        <DominoLoader size="card" />
-                    </div>
+                    <LoadingState
+                        className={cn("w-full", full && "h-full")}
+                        height={full ? undefined : OverviewHeight}
+                    />
                 )}
             </div>
             {hover && model ? (

@@ -25,6 +25,7 @@ import { MoltentermNotifications } from "../notifications-store";
 import { SidebarModel } from "../sidebar/sidebar-store";
 import { isProjectTab } from "../sidebar/view-pins-model";
 import { ViewPins } from "../sidebar/view-pins-store";
+import { EmptyLine } from "../suite/empty-line";
 import { InlineConfirm } from "../suite/inline-confirm";
 import { PopoverSurface } from "../suite/popover";
 import { DominoLoader } from "../suite/suite";
@@ -1279,7 +1280,9 @@ function ScopeBar({
                             }}
                         >
                             {others.length === 0 ? (
-                                <div className="mt-lib-scope-none">{t("library.materials.scope.noOther")}</div>
+                                <EmptyLine size="sm" pad="md">
+                                    {t("library.materials.scope.noOther")}
+                                </EmptyLine>
                             ) : (
                                 others.map((p) => (
                                     <button

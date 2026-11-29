@@ -12,7 +12,7 @@ import { serverErrorText } from "../i18n/server-text";
 import { openWebLink } from "../open-web-link";
 import { useNewViewHint, usePanelOrigin } from "../panel-cta";
 import { ReviewsModel } from "../reviews/reviews-store";
-import { DominoLoader } from "../suite/suite";
+import { DominoLoader, LoadingState } from "../suite/suite";
 import { whileShown } from "../tab-activity";
 import { everyInPanel, usePanelBlockId } from "../view360/offcarpet-model";
 import {
@@ -100,11 +100,7 @@ export function Notice({ text, busy }: { text: string; busy?: boolean }) {
 
 // The room of the rows to come, with the card-size dominoes in it (DS-SHELL-154: waiting = domino, no skeleton).
 function Placeholder({ rows }: { rows: number }) {
-    return (
-        <div className="flex items-center justify-center p-3" style={{ minHeight: rows * 46 }} aria-busy="true">
-            <DominoLoader size="card" />
-        </div>
-    );
+    return <LoadingState rows={rows} rowHeight={46} inset />;
 }
 
 export function ScheduledBlock({ github }: { github: MissionGithub }) {
@@ -200,11 +196,7 @@ type RunLogView = { text: string; error: string; failedonly?: boolean; truncated
 export function RunLogBlock({ log }: { log: RunLogView }) {
     const t = useT();
     if (log == null) {
-        return (
-            <div className="flex h-16 items-center justify-center rounded-4 bg-hover" aria-busy="true">
-                <DominoLoader size="card" />
-            </div>
-        );
+        return <LoadingState height={64} tinted />;
     }
     if (log.error) {
         return <Problem text={log.error} />;

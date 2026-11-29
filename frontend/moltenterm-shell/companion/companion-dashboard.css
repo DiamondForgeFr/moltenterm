@@ -274,12 +274,6 @@
     opacity: 0.75;
 }
 
-.mt-cb-empty {
-    color: var(--mt-text-3);
-    font-size: var(--mt-text-12);
-    line-height: 18px;
-}
-
 /* ── The hero: the main agent ──────────────────────────────────────────────────────────────────────────────────── */
 
 .mt-cdash-hero {

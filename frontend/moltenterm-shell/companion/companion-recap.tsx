@@ -6,6 +6,7 @@
 
 import { useState } from "react";
 import { useT } from "../i18n/i18n";
+import { EmptyLine } from "../suite/empty-line";
 import { useBlockMore } from "./companion-block";
 import { MessageText } from "./companion-image-chip";
 import type { LinkAgent } from "./companion-milestone-model";
@@ -31,7 +32,7 @@ export function RecentTopicsSection({ view, now }: { view: CompanionView; now: n
                 </div>
             ) : null}
             {rows.length === 0 ? (
-                <div className="mt-cb-empty">{t("companion.topics.empty")}</div>
+                <EmptyLine loose>{t("companion.topics.empty")}</EmptyLine>
             ) : (
                 <ol className="mt-cwork-flush" data-bare={name ? undefined : ""}>
                     {shown.map((row) => (

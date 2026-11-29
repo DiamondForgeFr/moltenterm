@@ -164,4 +164,75 @@
     .df-confirm[data-layout="row"] > .df-confirm-actions {
         display: contents;
     }
+
+    /* ── Info bar ────────────────────────────────────────────────────────────────────────────────────────────────
+       The strip under a page's own bar (info-bar.tsx): a line that wraps when it is narrow, or a stack. */
+    .df-info-bar {
+        display: flex;
+        flex-shrink: 0;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 10px;
+        padding: 6px 8px;
+        border-bottom: 1px solid var(--df-line);
+        font-size: var(--df-text-desc);
+    }
+
+    .df-info-bar[data-layout="stack"] {
+        flex-direction: column;
+        flex-wrap: nowrap;
+        align-items: stretch;
+        row-gap: 6px;
+    }
+
+    .df-info-bar-mark {
+        display: flex;
+        width: 20px;
+        height: 20px;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: center;
+        border-radius: var(--df-radius-md);
+    }
+
+    .df-info-bar-mark[data-tone="accent"] {
+        background: color-mix(in oklab, var(--df-accent) 15%, transparent);
+        color: var(--df-accent);
+    }
+
+    .df-info-bar-mark[data-tone="warning"] {
+        background: color-mix(in oklab, var(--df-warning) 15%, transparent);
+        color: var(--df-warning);
+    }
+
+    /* ── Empty line ──────────────────────────────────────────────────────────────────────────────────────────────
+       The muted line of a list, a block or a menu with no rows (empty-line.tsx). */
+    .df-empty-line {
+        color: var(--df-text-muted);
+        font-size: var(--df-text-desc);
+    }
+
+    .df-empty-line[data-size="sm"] {
+        font-size: var(--df-text-meta);
+    }
+
+    .df-empty-line[data-loose] {
+        line-height: 18px;
+    }
+
+    .df-empty-line[data-pad="sm"] {
+        padding: 4px 6px;
+    }
+
+    .df-empty-line[data-pad="md"] {
+        padding: 6px 8px;
+    }
+
+    .df-empty-line[data-pad="lg"] {
+        padding: 10px 14px;
+    }
+
+    .df-empty-line[data-pad="block"] {
+        padding: 14px var(--df-block-pad);
+    }
 }

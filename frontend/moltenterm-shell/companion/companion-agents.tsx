@@ -10,6 +10,7 @@
 import { CSSProperties, useState } from "react";
 import { jobLine, subagentTaskTitle, waitingWords } from "../activity/job-words";
 import { useT, useTCount } from "../i18n/i18n";
+import { EmptyLine } from "../suite/empty-line";
 import { durationText } from "../reviews/reviews-upcoming-model";
 import { StateMark } from "../state-mark";
 import { useBlockMore } from "./companion-block";
@@ -173,9 +174,9 @@ export function AgentsBlockBody({
     const finished = ended ? finishedSubagents(view) : [];
     if (others.length === 0 && !ended) {
         return (
-            <div className="mt-cb-empty" data-testid="companion-subagents-none">
+            <EmptyLine loose data-testid="companion-subagents-none">
                 {lead ? t("companion.dash.noSubagents", { name: lead }) : t("companion.dash.noSubagentsPlain")}
-            </div>
+            </EmptyLine>
         );
     }
     return (

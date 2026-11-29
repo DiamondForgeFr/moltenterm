@@ -274,12 +274,6 @@
     letter-spacing: 0.02em;
 }
 
-.molten-bm-empty {
-    padding: 10px 14px;
-    color: var(--mt-text-3);
-    font-size: var(--mt-text-12);
-}
-
 .molten-bm-pick {
     display: flex;
     align-items: center;

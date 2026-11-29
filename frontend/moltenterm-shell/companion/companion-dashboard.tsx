@@ -14,6 +14,7 @@ import { fireAndForget } from "@/util/util";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { AgentStateInfo } from "../agent-state-model";
 import { useT } from "../i18n/i18n";
+import { EmptyLine } from "../suite/empty-line";
 import { serverErrorText } from "../i18n/server-text";
 import { BlockCount, DominoLoader } from "../suite/suite";
 import { getHomeDir } from "../tab-identity-ui";
@@ -888,7 +889,7 @@ function AnswerBlock({ target, view }: { target: string; view: CompanionView }) 
             data-testid="companion-answer-block"
         >
             {latest == null ? (
-                <div className="mt-cb-empty">{t("companion.answer.none")}</div>
+                <EmptyLine loose>{t("companion.answer.none")}</EmptyLine>
             ) : (
                 <>
                     {error ? <div className="text-12 text-danger">{error}</div> : null}

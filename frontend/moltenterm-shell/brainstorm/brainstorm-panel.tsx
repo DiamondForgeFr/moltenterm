@@ -16,6 +16,7 @@ import { useAtomValue } from "jotai";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { BossBubbleModel } from "../boss/boss-store";
 import { TFunction, useLocale, useT } from "../i18n/i18n";
+import { EmptyLine } from "../suite/empty-line";
 import { lastChange, othersOf, stateOf, unfinished } from "./brainstorm-model";
 import "./brainstorm-panel.css";
 import { ForgetConfirm } from "./brainstorm-prompts";
@@ -449,9 +450,9 @@ export function BrainstormPanel() {
             </div>
             <ul ref={listRef} className="mt-bsp-list" data-testid="brainstorm-list">
                 {others.length === 0 ? (
-                    <li className="mt-bsp-empty" data-testid="brainstorm-list-empty">
+                    <EmptyLine as="li" size="sm" pad="sm" data-testid="brainstorm-list-empty">
                         {t("boss.brainstorm.panel.none")}
-                    </li>
+                    </EmptyLine>
                 ) : null}
                 {others.map((entry) => (
                     <Row key={entry.slug} entry={entry} />

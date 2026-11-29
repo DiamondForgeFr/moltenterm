@@ -13,6 +13,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { labelled, useT, useTCount, type TFunction } from "../i18n/i18n";
 import { MenuPopover } from "../menu/menu-popover";
 import { MoltenWave } from "../molten-button";
+import { EmptyLine } from "../suite/empty-line";
 import { BlockCount, BlockRows, CheckRow, SectionBlock } from "../suite/suite";
 import { AddressIcon } from "../favicon/favicon-mark";
 import {
@@ -370,9 +371,9 @@ export function Finder({
                 </div>
                 <BlockRows id="bookmark-finder-list" role="listbox">
                     {items.length === 0 ? (
-                        <div className="molten-bm-empty" role="status">
+                        <EmptyLine pad="lg" role="status">
                             {t("browser.bookmarks.finder.empty")}
-                        </div>
+                        </EmptyLine>
                     ) : null}
                     {items.map((item, i) => {
                         const heading = item.group !== lastGroup ? t(`browser.bookmarks.finder.${item.group}`) : null;

@@ -9,6 +9,7 @@
 import { useAtomValue } from "jotai";
 import { useEffect } from "react";
 import { useT } from "../i18n/i18n";
+import { InfoBar, InfoBarMark } from "../suite/info-bar";
 import type { ConnectionModel } from "./connection-store";
 
 export function InsecurePasswordBar({
@@ -39,7 +40,7 @@ export function InsecurePasswordBar({
         return null;
     }
     return (
-        <div
+        <InfoBar
             role="region"
             aria-label={t("browser.connection.password.aria")}
             data-testid="insecure-password-bar"
@@ -50,11 +51,11 @@ export function InsecurePasswordBar({
                 e.stopPropagation();
                 connection.dismissWarning(tabId);
             }}
-            className="molten-browser-insecure-password flex shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-border px-2 py-1.5 text-12"
+            className="molten-browser-insecure-password"
         >
-            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-4 bg-warning/15 text-warning">
+            <InfoBarMark tone="warning">
                 <i className="fa fa-solid fa-lock-open text-11" aria-hidden />
-            </span>
+            </InfoBarMark>
             <div aria-live="polite" className="flex min-w-[150px] flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
                 <span className="shrink-0 text-primary">{t("browser.connection.password.title")}</span>
                 <span className="min-w-0 text-secondary">{t("browser.connection.password.detail")}</span>
@@ -67,6 +68,6 @@ export function InsecurePasswordBar({
             >
                 {t("browser.connection.password.dismiss")}
             </button>
-        </div>
+        </InfoBar>
     );
 }

@@ -10,6 +10,7 @@ import { Button } from "@/app/element/button";
 import { globalStore } from "@/app/store/jotaiStore";
 import { atom, PrimitiveAtom, useAtomValue } from "jotai";
 import { useT } from "../i18n/i18n";
+import { InfoBar } from "../suite/info-bar";
 import {
     SignInBar,
     signInDismiss,
@@ -81,10 +82,7 @@ export function SignInRefusalBar({ signIn, tabId, browserName, onContinue }: Sig
         return null;
     }
     return (
-        <div
-            role="alert"
-            className="molten-browser-signin flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-border px-2 py-1.5 text-12"
-        >
+        <InfoBar role="alert" className="molten-browser-signin">
             <i className="fa fa-solid fa-triangle-exclamation shrink-0 text-[var(--mt-state-warning)]" />
             <span className="min-w-0 flex-1 text-primary">
                 {t("browser.signin.refused", { provider: bar.label })}
@@ -104,6 +102,6 @@ export function SignInRefusalBar({ signIn, tabId, browserName, onContinue }: Sig
                     {t("common.dismiss")}
                 </Button>
             </div>
-        </div>
+        </InfoBar>
     );
 }

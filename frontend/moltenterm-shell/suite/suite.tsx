@@ -505,9 +505,40 @@ export function DominoLoader({ size = "inline", label, className }: DominoLoader
     );
 }
 
+export type LoadingStateProps = {
+    // What loads: the panel's first draw, the large dominoes over this caption. Without one, the state is the room of
+    // rows to come: the card-size dominoes, as tall as `height`, or as `rows` rows of `rowHeight` px.
+    caption?: string;
+    rows?: number;
+    rowHeight?: number;
+    height?: number;
+    // The rows have a margin of their own.
+    inset?: boolean;
+    // The room is a well of its own.
+    tinted?: boolean;
+    className?: string;
+    testId?: string;
+};
+
 // The suite's loading state (#1070): the large dominoes over what loads, filling the room the content will take, so
 // nothing moves when it arrives. Only for a first draw: a refresh keeps the content and shows the inline dominoes.
-export function LoadingState({ caption, className, testId }: { caption: string; className?: string; testId?: string }) {
+// Its rows form (#2646) stands where rows are to come inside a block or a list, with the card-size chain.
+export function LoadingState({ caption, rows, rowHeight, height, inset, tinted, className, testId }: LoadingStateProps) {
+    if (caption == null) {
+        const room = height ?? (rows ?? 0) * (rowHeight ?? 0);
+        return (
+            <div
+                className={joinClasses("df-loading-rows", className)}
+                style={room > 0 ? { minHeight: room } : undefined}
+                data-inset={inset ? "" : undefined}
+                data-tinted={tinted ? "" : undefined}
+                aria-busy="true"
+                data-testid={testId}
+            >
+                <DominoLoader size="card" />
+            </div>
+        );
+    }
     return (
         <div
             className={joinClasses("df-loading-state", className)}

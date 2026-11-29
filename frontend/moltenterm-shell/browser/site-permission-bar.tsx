@@ -10,6 +10,7 @@ import { Button } from "@/app/element/button";
 import { useAtomValue } from "jotai";
 import { useRef } from "react";
 import { useT } from "../i18n/i18n";
+import { InfoBar, InfoBarMark } from "../suite/info-bar";
 import { suiteIcon } from "../suite/suite-icons";
 import { answerTooSoon } from "./browser-agent";
 import {
@@ -55,7 +56,7 @@ export function SitePermissionBar({ permissions, tabId }: { permissions: SitePer
     };
     const Icon = kindIcon(ask.kinds);
     return (
-        <div
+        <InfoBar
             role="region"
             aria-label={t("browser.sitePermission.aria")}
             data-testid="site-permission-bar"
@@ -66,11 +67,11 @@ export function SitePermissionBar({ permissions, tabId }: { permissions: SitePer
                 e.stopPropagation();
                 permissions.answer(ask.requestid, DecisionDismiss);
             }}
-            className="molten-browser-sitepermission flex shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-border px-2 py-1.5 text-12"
+            className="molten-browser-sitepermission"
         >
-            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-4 bg-accent/15 text-accent">
+            <InfoBarMark>
                 <Icon className="h-3.5 w-3.5" strokeWidth={2} aria-hidden={true} />
-            </span>
+            </InfoBarMark>
             <div aria-live="polite" className="flex min-w-[150px] flex-1 items-baseline gap-2 truncate">
                 <span className="max-w-full shrink-0 truncate text-primary">
                     {t("browser.sitePermission.title", { site: ask.site, what: t(sitePermissionWhatKey(ask.kinds)) })}
@@ -94,6 +95,6 @@ export function SitePermissionBar({ permissions, tabId }: { permissions: SitePer
                     {t("browser.sitePermission.allow")}
                 </Button>
             </div>
-        </div>
+        </InfoBar>
     );
 }

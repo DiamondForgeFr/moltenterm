@@ -11,6 +11,7 @@ import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { cn, fireAndForget } from "@/util/util";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
+import { EmptyLine } from "../suite/empty-line";
 import { serverErrorText } from "../i18n/server-text";
 import { DominoLoader } from "../suite/suite";
 import { useBlockMore } from "./companion-block";
@@ -138,9 +139,9 @@ export function FilesSection({
         ) : null;
     const body =
         count === 0 ? (
-            <div className="mt-cb-empty" data-testid="companion-files-section">
+            <EmptyLine loose data-testid="companion-files-section">
                 {t("companion.files.none")}
-            </div>
+            </EmptyLine>
         ) : (
             <div className="flex flex-col gap-2" data-testid="companion-files-section">
                 {filtering ? (
@@ -158,7 +159,7 @@ export function FilesSection({
                     />
                 ) : null}
                 {matched.length === 0 ? (
-                    <div className="mt-cb-empty">{t("companion.files.noMatch")}</div>
+                    <EmptyLine loose>{t("companion.files.noMatch")}</EmptyLine>
                 ) : (
                     <div ref={listRef} className="mt-cwork-flush" data-bare="" data-testid="companion-files">
                         {inside.map(row)}
