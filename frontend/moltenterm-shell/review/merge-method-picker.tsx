@@ -7,7 +7,7 @@
 // says its method is the release's (#2562), and note carries what the sheet adds about release pull requests.
 
 import { useT } from "../i18n/i18n";
-import { SegmentedControl } from "../segmented-control";
+import { SegmentedControl } from "../suite/controls";
 import { ReviewMergeMethod } from "./review-client";
 import { mergeMethodNotes } from "./review-merge";
 

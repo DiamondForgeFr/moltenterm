@@ -326,8 +326,7 @@ export function BlockCount({
 // tabs with automatic activation, the way ToggleGroup moves).
 export function BlockTabs({ tabs }: { tabs: SuiteTabs }) {
     const listRef = useRef<HTMLSpanElement>(null);
-    const selectedIndex = tabs.tabs.findIndex((t) => t.value === tabs.selected);
-    const tabStop = selectedIndex < 0 ? 0 : selectedIndex;
+    const tabStop = toggleTabStop(tabs.tabs.findIndex((t) => t.value === tabs.selected));
     const onKeyDown = (e: React.KeyboardEvent<HTMLSpanElement>) => {
         const nodes = Array.from(listRef.current?.querySelectorAll<HTMLElement>('[role="tab"]') ?? []);
         const next = nextToggleIndex(e.key, nodes.indexOf(document.activeElement as HTMLElement), tabs.tabs.length);
@@ -710,6 +709,11 @@ export function nextToggleIndex(key: string, from: number, count: number): numbe
     }
 }
 
+// The one tab stop of a roving group: the chosen one, else the first (the chosen index is -1 when nothing matches).
+export function toggleTabStop(selectedIndex: number): number {
+    return selectedIndex < 0 ? 0 : selectedIndex;
+}
+
 // The suite's signature (#740): "MoltenTerm 1.0.0 · A DiamondForge product", muted and small, in the app's quiet
 // places (the end of Settings' sidebar, under the version in the version history), never on a work surface. Each app
 // passes its name, its version and its translation of the label.
@@ -752,8 +756,7 @@ export function ToggleGroup<T extends string>({
     className?: string;
 }) {
     const groupRef = useRef<HTMLDivElement>(null);
-    const selectedIndex = options.findIndex((o) => o.value === selected);
-    const tabStop = selectedIndex < 0 ? 0 : selectedIndex;
+    const tabStop = toggleTabStop(options.findIndex((o) => o.value === selected));
     const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
         const radios = Array.from(groupRef.current?.querySelectorAll<HTMLElement>('[role="radio"]') ?? []);
         const next = nextToggleIndex(e.key, radios.indexOf(document.activeElement as HTMLElement), options.length);
