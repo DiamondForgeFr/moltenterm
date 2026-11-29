@@ -23,8 +23,9 @@ const SuiteDir = "frontend/moltenterm-shell/suite/";
 // abbreviation's expansion.
 const NativeTitleTags = new Set(["iframe", "abbr", "webview", "svg", "object", "embed"]);
 
-// The suite's button (#2639) hands every attribute to its <button>, a title included: it is checked as a button.
-const MoltenButtonTag = "MoltenButton";
+// The suite's button (#2639) and Wave's own hand every attribute to their <button>, a title included: they are checked as
+// buttons.
+const ButtonComponents = new Set(["MoltenButton", "Button"]);
 
 // The surfaces that draw a tooltip role of their own, and why each one is not a text tip (the suite's tip says words).
 const TooltipRoleAllowed: Record<string, string> = {
@@ -130,7 +131,7 @@ function scan(): Scan {
                     const tag = node.tagName.getText(source);
                     const title = attributeOf(node, source, "title");
                     const tip = attributeOf(node, source, "data-tip");
-                    if (/^[a-z]/.test(tag) || tag === MoltenButtonTag) {
+                    if (/^[a-z]/.test(tag) || ButtonComponents.has(tag)) {
                         if (tip != null) {
                             result.tips++;
                         }
@@ -141,7 +142,7 @@ function scan(): Scan {
                             result.both.push(at(node, tag));
                         }
                         const named = attributeOf(node, source, "aria-label") ?? attributeOf(node, source, "aria-labelledby");
-                        const button = tag === "button" || tag === "a" || tag === MoltenButtonTag;
+                        const button = tag === "button" || tag === "a" || ButtonComponents.has(tag);
                         const element = ts.isJsxOpeningElement(node) ? (node.parent as ts.JsxElement) : node;
                         if ((tip != null || title != null) && button && named == null && holdsNoText(element, source)) {
                             result.unnamedIconButtons.push(at(node, tag));

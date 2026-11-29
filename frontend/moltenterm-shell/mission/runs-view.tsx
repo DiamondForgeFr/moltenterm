@@ -315,7 +315,10 @@ function BuildHistoryRow({ run }: { run: RunRecord }) {
                     {run.title}
                 </span>
                 {run.commit ? (
-                    <code className="text-11 text-muted" data-tip={t("mc.builds.builtFromCommit", { commit: run.commit })}>
+                    <code
+                        className="text-11 text-muted"
+                        data-tip={t("mc.builds.builtFromCommit", { commit: run.commit })}
+                    >
                         {run.commit.slice(0, 7)}
                     </code>
                 ) : null}

@@ -9,7 +9,9 @@ import { Copy, RefreshCw, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import "../../moltenterm-shell/molten-button.css";
 import "../../moltenterm-shell/moltenterm-shell.css";
+import "../../moltenterm-shell/suite/button.css";
 import { StateMark } from "../../moltenterm-shell/state-mark";
+import { MoltenButton } from "../../moltenterm-shell/suite/button";
 import { SegmentedControl } from "../../moltenterm-shell/suite/controls";
 import { SectionBlock, ToggleGroup } from "../../moltenterm-shell/suite/suite";
 import { InteractiveTip, useInteractiveTip } from "../../moltenterm-shell/suite/tips";
@@ -18,9 +20,6 @@ const query = new URLSearchParams(globalThis.location?.search);
 if (query.get("theme") === "light") {
     globalThis.document?.documentElement.classList.add("mt-light", "df-light");
 }
-
-const IconButton =
-    "flex h-7 w-7 cursor-pointer items-center justify-center rounded-4 border border-border text-secondary hover:bg-hover hover:text-primary";
 
 function LiveChip() {
     const tip = useInteractiveTip({ placement: "bottom-start" });
@@ -52,38 +51,42 @@ export default function TipsPreview() {
             <section className="flex flex-col gap-2">
                 <h3 className="m-0 text-12 font-semibold">An icon alone says what it does</h3>
                 <div className="flex items-center gap-2">
-                    <button type="button" className={IconButton} aria-label="Copy the path" data-tip="Copy the path" data-testid="sample-copy">
+                    <MoltenButton
+                        variant="icon"
+                        aria-label="Copy the path"
+                        data-tip="Copy the path"
+                        data-testid="sample-copy"
+                    >
                         <Copy size={14} aria-hidden />
-                    </button>
-                    <button type="button" className={IconButton} aria-label="Refresh" data-tip="Refresh" data-testid="sample-refresh">
+                    </MoltenButton>
+                    <MoltenButton variant="icon" aria-label="Refresh" data-tip="Refresh" data-testid="sample-refresh">
                         <RefreshCw size={14} aria-hidden />
-                    </button>
-                    <button
-                        type="button"
-                        className={IconButton}
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="icon"
                         aria-label="Clear the list"
                         data-tip="Clear the list"
                         disabled
                         data-testid="sample-disabled"
                     >
                         <Trash2 size={14} aria-hidden />
-                    </button>
-                    <button type="button" className={IconButton} aria-label="Close" data-tip="Close" data-testid="sample-close">
+                    </MoltenButton>
+                    <MoltenButton variant="icon" aria-label="Close" data-tip="Close" data-testid="sample-close">
                         <X size={14} aria-hidden />
-                    </button>
+                    </MoltenButton>
                 </div>
             </section>
 
             <section className="flex flex-col gap-2">
                 <h3 className="m-0 text-12 font-semibold">A text says more, or says what is cut</h3>
-                <button
-                    type="button"
-                    className="molten-btn-secondary w-fit px-3 py-1 text-12"
+                <MoltenButton
+                    variant="secondary"
+                    className="w-fit"
                     data-tip="Open the run on GitHub, in the browser panel"
                     data-testid="sample-more"
                 >
                     Open the run
-                </button>
+                </MoltenButton>
                 <span
                     className="block w-[180px] truncate rounded-4 border border-border px-2 py-1"
                     data-tip="settings/search-index.ts: the settings' full-text index"
@@ -168,15 +171,15 @@ export default function TipsPreview() {
                 </div>
             </section>
 
-            <button
-                type="button"
-                className={`${IconButton} fixed top-14 left-1`}
+            <MoltenButton
+                variant="icon"
+                className="fixed top-14 left-1"
                 aria-label="At the top left corner"
                 data-tip="At the top left corner: the tip shifts to stay in the window, below it"
                 data-testid="sample-corner"
             >
                 <Copy size={14} aria-hidden />
-            </button>
+            </MoltenButton>
         </div>
     );
 }

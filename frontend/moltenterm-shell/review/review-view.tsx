@@ -460,7 +460,9 @@ const FileRow = memo(function FileRow({
             {comments > 0 ? (
                 <span
                     className="flex shrink-0 items-center gap-0.5 text-10 text-muted"
-                    data-tip={comments === 1 ? t("review.comments.one") : t("review.comments.other", { count: comments })}
+                    data-tip={
+                        comments === 1 ? t("review.comments.one") : t("review.comments.other", { count: comments })
+                    }
                     data-testid="review-file-comments"
                 >
                     <i className="fa fa-solid fa-comment text-10" />

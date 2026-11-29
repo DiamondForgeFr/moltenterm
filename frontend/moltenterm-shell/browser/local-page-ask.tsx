@@ -116,7 +116,7 @@ export function LocalPageAsk({ model, tab }: { model: LocalPageAskModel; tab: Br
                 </div>
                 <Button
                     className="ghost grey !h-7 !px-3 !text-12"
-                    title={t("browser.local.declineTitle")}
+                    data-tip={t("browser.local.declineTitle")}
                     onClick={() => model.declineLocalPage(tab.id)}
                     data-testid="browser-local-decline"
                 >

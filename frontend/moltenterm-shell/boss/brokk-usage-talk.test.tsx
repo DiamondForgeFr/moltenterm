@@ -273,7 +273,7 @@ describe("the field to talk to him (FR-BOSS-009, AC9 and AC15)", () => {
     it("is a field that wraps its lines, says its keys, and sends on Enter but not on Shift+Enter", () => {
         const html = render();
         expect(html).toMatch(/<textarea rows="1"[^>]*data-testid="brokk-talk-input"/);
-        expect(html).toContain('title="Enter to send, Shift+Enter for a new line"');
+        expect(html).toContain('data-tip="Enter to send, Shift+Enter for a new line"');
         const source = readFileSync(join(__dirname, "brokk-talk.tsx"), "utf8");
         expect(source).toMatch(/onKeyDown=\{\(e\) => \{\s*if \(!sendsOnKey\(/);
         expect(source).toContain("talkFieldHeight(field.scrollHeight");
@@ -385,7 +385,7 @@ describe("the field to talk to him (FR-BOSS-009, AC9 and AC15)", () => {
         keepDraft("hello");
         const html = render();
         expect(html).toMatch(
-            /data-testid="brokk-talk-foot"><span class="mt-brokk-field-hint" data-testid="brokk-talk-hint"><\/span><button [^>]*type="submit"[^>]*data-testid="brokk-talk-send"[^>]*aria-label="Send" title="Send"/
+            /data-testid="brokk-talk-foot"><span class="mt-brokk-field-hint" data-testid="brokk-talk-hint"><\/span><button [^>]*type="submit"[^>]*data-testid="brokk-talk-send"[^>]*aria-label="Send" data-tip="Send"/
         );
         expect(html).not.toContain("↵ to send");
         expect(html.match(/data-testid="brokk-talk-send"/g)).toHaveLength(1);
@@ -617,12 +617,12 @@ describe("the field to talk to him (FR-BOSS-009, AC9 and AC15)", () => {
             );
             expect(hang).toContain(">Last brainstorm<");
             expect(hang).toContain(
-                'class="mt-brokk-resume-title" title="A pocket ledger for allotment gardeners who share tools"'
+                'class="mt-brokk-resume-title" data-tip="A pocket ledger for allotment gardeners who share tools"'
             );
             expect(hang).toMatch(
                 /class="molten-btn molten-btn-sm mt-brokk-resume-go [^"]*" type="button" data-testid="brokk-talk-resume-go">Resume<i class="molten-btn-wave"/
             );
-            expect(hang).toMatch(/aria-label="Not now" title="Not now" data-testid="brokk-talk-resume-dismiss"/);
+            expect(hang).toMatch(/aria-label="Not now" data-tip="Not now" data-testid="brokk-talk-resume-dismiss"/);
             keepDraft("hello");
             const open = render();
             const convo = open.slice(
@@ -660,7 +660,7 @@ describe("the field to talk to him (FR-BOSS-009, AC9 and AC15)", () => {
             expect(html).toContain('data-testid="brokk-talk-command"');
             expect(html).toContain("/brainstorm [idea]: brainstorm with Brokk");
             expect(html).toContain(
-                'title="Enter to send, Shift+Enter for a new line, /brainstorm [idea] to brainstorm"'
+                'data-tip="Enter to send, Shift+Enter for a new line, /brainstorm [idea] to brainstorm"'
             );
             keepDraft("hello");
             expect(render()).not.toContain("brokk-talk-command");
@@ -668,7 +668,7 @@ describe("the field to talk to him (FR-BOSS-009, AC9 and AC15)", () => {
             keepDraft("/br");
             html = render();
             expect(html).not.toContain("brokk-talk-command");
-            expect(html).toContain('title="Enter to send, Shift+Enter for a new line"');
+            expect(html).toContain('data-tip="Enter to send, Shift+Enter for a new line"');
         } finally {
             gate.allowed = false;
             keepDraft("");

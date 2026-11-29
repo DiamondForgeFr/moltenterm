@@ -257,11 +257,11 @@ describe("the header keeps what the centre offered, as compact icon buttons (FR-
         for (const id of ["notification-mark-all-read", "notification-archive-all", "notification-settings-link"]) {
             const tag = tags(html, id)[0];
             expect(tag, id).toMatch(/aria-label="[^"]+"/);
-            expect(tag, id).toMatch(/title="[^"]+"/);
+            expect(tag, id).toMatch(/data-tip="[^"]+"/);
         }
         expect(tags(html, "notification-archive-all")[0]).toContain('aria-label="Archive all"');
         expect(html).toContain(
-            'title="Archives every card of the list. Archived notifications stay in the Archived list, where you can restore them."'
+            'data-tip="Archives every card of the list. Archived notifications stay in the Archived list, where you can restore them."'
         );
     });
 
@@ -655,7 +655,7 @@ describe("a card that leads somewhere is a call to action (#2195, FR-MC-019 AC17
         const card = done();
         const goTo = tags(card, "notification-goto")[0];
         expect(goTo).toContain("molten-btn-ghost");
-        expect(goTo).toContain('title="Show Bérénice&#x27;s panel"');
+        expect(goTo).toContain('data-tip="Show Bérénice&#x27;s panel"');
         expect(card).toMatch(/data-testid="notification-goto"[^>]*>Go to<i class="fa fa-solid fa-arrow-right text-10"/);
         expect(card.indexOf('data-testid="notification-goto"')).toBeLessThan(
             card.indexOf('data-testid="notification-archive"')
