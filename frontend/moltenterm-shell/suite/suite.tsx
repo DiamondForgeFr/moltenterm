@@ -7,6 +7,7 @@
 
 import { Check } from "lucide-react";
 import { useId, useLayoutEffect, useRef } from "react";
+import { blockMaskUrl, type Box, type Frame, holeOf, ruleMaskOf } from "./line-geometry";
 import "./suite.css";
 
 export type SuiteIcon = React.ComponentType<{ className?: string; strokeWidth?: number; "aria-hidden"?: boolean }>;
@@ -70,120 +71,100 @@ function lineBoxes(line: Element): HTMLElement[] {
     );
 }
 
-// The gaps a line keeps round its items, as a CSS mask for the line's piece of the block's border (#2629). Each item cuts
-// the border from its left edge to its right edge, plus its clearance on each side: --df-label-halo-width (4 px) for a
-// label, a count, a bar or a button, --df-tile-halo-width (3 px) for the tile. The positions are layout offsets, which a
-// transform or a scale does not change. A gap is only a hole in the border: no colour is painted in it.
-function lineRuleMask(line: HTMLElement, withTile: boolean): string {
-    const block = line.parentElement;
-    if (block == null) {
-        return "";
-    }
+// The block's border box in layout pixels, from its computed style (fractional, unlike offsetWidth), and where it sits on
+// the screen: a transform scale is divided out of the screen measures, so every item and the block share one unit.
+function measureFrame(block: HTMLElement): Frame {
+    const bb = block.getBoundingClientRect();
+    const cs = getComputedStyle(block);
+    const px = (v: string) => Number.parseFloat(v) || 0;
+    const sides = (...names: string[]) => names.reduce((sum, name) => sum + px(cs.getPropertyValue(name)), 0);
+    const boxed = cs.boxSizing === "border-box";
+    const w = boxed
+        ? px(cs.width)
+        : px(cs.width) + sides("padding-left", "padding-right", "border-left-width", "border-right-width");
+    const h = boxed
+        ? px(cs.height)
+        : px(cs.height) + sides("padding-top", "padding-bottom", "border-top-width", "border-bottom-width");
+    return { left: bb.left, top: bb.top, sx: w > 0 ? bb.width / w : 1, sy: h > 0 ? bb.height / h : 1, w, h };
+}
+
+// The boxes of the items on one line, in the frame's coordinates, with the clearance the line gives them.
+function lineItemBoxes(line: HTMLElement, frame: Frame, withTile: boolean, block: HTMLElement): Box[] {
     const style = getComputedStyle(line);
     const itemClear = Number.parseFloat(style.getPropertyValue("--df-label-halo-width")) || 4;
     const tileClear = Number.parseFloat(style.getPropertyValue("--df-tile-halo-width")) || 3;
-    // The block's outer edge is one border (clientLeft) left of its padding edge, where the offsets are counted.
-    const inset = block.clientLeft;
-    const gaps: [number, number][] = [];
-    const cut = (el: HTMLElement, left: number, clear: number) => {
-        if (el.offsetWidth === 0 && el.offsetHeight === 0) {
+    const boxes: Box[] = [];
+    const add = (el: HTMLElement, clear: number) => {
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 && r.height === 0) {
             return;
         }
-        gaps.push([left + inset - clear, left + inset + el.offsetWidth + clear]);
+        const radius = Number.parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
+        const w = r.width / frame.sx;
+        const h = r.height / frame.sy;
+        boxes.push({
+            x: (r.left - frame.left) / frame.sx,
+            y: (r.top - frame.top) / frame.sy,
+            w,
+            h,
+            r: Math.min(radius, w / 2, h / 2),
+            clear,
+        });
     };
     for (const el of lineBoxes(line)) {
-        cut(el, line.offsetLeft + el.offsetLeft, itemClear);
+        add(el, itemClear);
     }
     if (withTile) {
         for (const el of Array.from(
             block.querySelectorAll<HTMLElement>(":scope > .df-icon-tile, :scope > .mt-cb-tile")
         )) {
-            cut(el, el.offsetLeft, tileClear);
+            add(el, tileClear);
         }
-    }
-    const width = block.offsetWidth;
-    gaps.sort((x, y) => x[0] - y[0]);
-    const stops: string[] = [];
-    let at = 0;
-    for (const [a, b] of gaps) {
-        const from = Math.max(at, a);
-        if (b <= from) {
-            continue;
-        }
-        stops.push(`#000 ${at}px ${from}px`, `transparent ${from}px ${b}px`);
-        at = b;
-    }
-    stops.push(`#000 ${at}px ${width}px`);
-    return `linear-gradient(to right, ${stops.join(", ")})`;
-}
-
-type ItemBox = { x: number; y: number; w: number; h: number; r: number; clear: number };
-
-function num(style: CSSStyleDeclaration, name: string, fallback: number): number {
-    return Number.parseFloat(style.getPropertyValue(name)) || fallback;
-}
-
-// The boxes of every item on the block's lines and of its tile, in the block's outer coordinates (layout offsets, which a
-// transform does not change). Each box keeps its radius and the clearance the gutter round it keeps (#2629).
-function itemBoxes(block: HTMLElement): ItemBox[] {
-    const style = getComputedStyle(block);
-    const itemClear = num(style, "--df-label-halo-width", 4);
-    const tileClear = num(style, "--df-tile-halo-width", 3);
-    const inset = block.clientLeft;
-    const insetY = block.clientTop;
-    const boxes: ItemBox[] = [];
-    const add = (el: HTMLElement, x: number, y: number, clear: number) => {
-        const w = el.offsetWidth;
-        const h = el.offsetHeight;
-        if (w === 0 && h === 0) {
-            return;
-        }
-        const r = Math.min(Number.parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, w / 2, h / 2);
-        boxes.push({ x, y, w, h, r, clear });
-    };
-    for (const line of Array.from(block.querySelectorAll<HTMLElement>(":scope > .df-pocket"))) {
-        for (const el of lineBoxes(line)) {
-            add(el, inset + line.offsetLeft + el.offsetLeft, insetY + line.offsetTop + el.offsetTop, itemClear);
-        }
-    }
-    for (const el of Array.from(block.querySelectorAll<HTMLElement>(":scope > .df-icon-tile, :scope > .mt-cb-tile"))) {
-        add(el, inset + el.offsetLeft, insetY + el.offsetTop, tileClear);
     }
     return boxes;
 }
 
-// The block's surface with a rounded hole round each of its items (the item's box plus its clearance, its radius plus the
-// clearance), as an alpha mask: the surface and its border are cut there, and what is behind the block shows through
-// the gutter. The content is not masked: the mask only goes on the surface's own pseudo-element (#2629).
-function blockHoleMask(block: HTMLElement): string {
-    const w = block.offsetWidth;
-    const h = block.offsetHeight;
-    if (w === 0 || h === 0) {
+// The gaps a line keeps round its items, as a CSS mask for the line's piece of the block's border (#2629): each item cuts
+// the border from its left edge to its right edge, plus its clearance. A gap is a hole in the border only, no colour.
+function lineRuleMask(line: HTMLElement, withTile: boolean): string {
+    const block = line.parentElement;
+    if (block == null) {
         return "";
     }
-    const d: string[] = [`M0 0H${w}V${h}H0Z`];
-    for (const b of itemBoxes(block)) {
-        const x0 = b.x - b.clear;
-        const y0 = b.y - b.clear;
-        const x1 = b.x + b.w + b.clear;
-        const y1 = b.y + b.h + b.clear;
-        const r = Math.min(b.r + b.clear, (x1 - x0) / 2, (y1 - y0) / 2);
-        d.push(
-            `M${x0 + r} ${y0}H${x1 - r}A${r} ${r} 0 0 1 ${x1} ${y0 + r}V${y1 - r}A${r} ${r} 0 0 1 ${x1 - r} ${y1}` +
-                `H${x0 + r}A${r} ${r} 0 0 1 ${x0} ${y1 - r}V${y0 + r}A${r} ${r} 0 0 1 ${x0 + r} ${y0}Z`
-        );
-    }
-    const svg =
-        `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">` +
-        `<path fill="#000" fill-rule="evenodd" d="${d.join("")}"/></svg>`;
-    return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+    const frame = measureFrame(block);
+    return ruleMaskOf(frame, lineItemBoxes(line, frame, withTile, block), devicePixelRatio);
 }
 
+// The block's surface with a rounded hole round each item on its lines and round its tile (#2629): the surface and its
+// border are cut there, and what is behind the block shows through the gutter. The content is not masked.
 function applyBlockMask(block: HTMLElement | null) {
     if (block == null) {
         return;
     }
-    block.style.setProperty("--df-block-mask", blockHoleMask(block));
+    const frame = measureFrame(block);
+    const style = getComputedStyle(block);
+    const itemClear = Number.parseFloat(style.getPropertyValue("--df-label-halo-width")) || 4;
+    const tileClear = Number.parseFloat(style.getPropertyValue("--df-tile-halo-width")) || 3;
+    const boxes: Box[] = [];
+    for (const line of Array.from(block.querySelectorAll<HTMLElement>(":scope > .df-pocket"))) {
+        boxes.push(...lineItemBoxes(line, frame, false, block).map((b) => ({ ...b, clear: itemClear })));
+    }
+    for (const el of Array.from(block.querySelectorAll<HTMLElement>(":scope > .df-icon-tile, :scope > .mt-cb-tile"))) {
+        const r = el.getBoundingClientRect();
+        const w = r.width / frame.sx;
+        const h = r.height / frame.sy;
+        const radius = Number.parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
+        boxes.push({
+            x: (r.left - frame.left) / frame.sx,
+            y: (r.top - frame.top) / frame.sy,
+            w,
+            h,
+            r: Math.min(radius, w / 2, h / 2),
+            clear: tileClear,
+        });
+    }
+    const holes = boxes.map((b) => holeOf(b, frame, devicePixelRatio));
+    block.style.setProperty("--df-block-mask", blockMaskUrl(frame, holes));
 }
 
 // Measures the line's items and keeps the gaps in --df-rule-mask, again whenever the block or an item changes size.
@@ -213,7 +194,16 @@ function useLineRule(ref: React.RefObject<HTMLSpanElement>, withTile: boolean) {
         for (const el of watched) {
             observer.observe(el);
         }
-        return () => observer.disconnect();
+        let live = true;
+        void document.fonts?.ready.then(() => {
+            if (live) {
+                apply();
+            }
+        });
+        return () => {
+            live = false;
+            observer.disconnect();
+        };
     });
 }
 
@@ -294,8 +284,8 @@ export function BlockTabs({ tabs }: { tabs: SuiteTabs }) {
                         tabs.onSelect(tab.value);
                     }}
                 >
-                    {tab.mark}
                     <span>{tab.label}</span>
+                    {tab.mark}
                 </button>
             ))}
             {tabs.more ? (

@@ -380,11 +380,12 @@ describe("labels sit on the line, with no notch (#2625)", () => {
         expect(ruleOf(CompanionCss, ".mt-cb::before").declarations.get("mask-image")).toBe("var(--df-block-mask, none)");
     });
 
-    it("measures the gaps from layout offsets, never from screen rects, with the tile's clearance at 3 px (#2629)", () => {
+    it("measures the gaps in layout pixels, the transform scale divided out, with the tile's clearance at 3 px (#2629)", () => {
         const suiteTsx = read("frontend/moltenterm-shell/suite/suite.tsx");
-        expect(suiteTsx).not.toContain("getBoundingClientRect");
-        expect(suiteTsx).toContain("offsetLeft");
-        expect(suiteTsx).toContain('setProperty("--df-block-mask"');
+        const geometry = read("frontend/moltenterm-shell/suite/line-geometry.ts");
+        expect(suiteTsx).toContain("measureFrame");
+        expect(suiteTsx).toContain("setProperty(\"--df-block-mask\"");
+        expect(geometry).toContain("snapEdge");
         expect(ruleOf(SuiteCss, ":where(:root)").declarations.get("--df-tile-halo-width")).toBe("3px");
         expect(ruleOf(SuiteCss, ".df-bar").declarations.get("background")).toBe("var(--df-line-fill)");
     });
@@ -448,10 +449,13 @@ describe("the block's line is one component (#2629)", () => {
         const separator = ruleLike(SuiteCss, ".df-bar-tab+.df-bar-tab::before").declarations;
         expect(separator.get("width")).toBe("1px");
         expect(separator.get("background")).toMatch(/^color-mix\(in srgb,\s*var\(--df-text\) 18%,\s*transparent\)$/);
-        expect(ruleLike(SuiteCss, '.df-bar-tab[aria-selected="true"]::before').declarations.get("display")).toBe("none");
-        expect(ruleLike(SuiteCss, '.df-bar-tab[aria-selected="true"]+.df-bar-tab::before').declarations.get("display")).toBe(
-            "none"
-        );
+        // A pipe between every two tabs, the chosen one included: none is hidden (#2629).
+        expect(ruleLike(SuiteCss, ".df-bar-tab+.df-bar-tab::before").declarations.get("left")).toBe("-4px");
+        expect(ruleLike(SuiteCss, ".df-bar-tabs").declarations.get("gap")).toBe("7px");
+        expect(
+            read(SuiteCss).includes('.df-bar-tab[aria-selected="true"]::before'),
+            "no pipe is hidden next to the chosen tab"
+        ).toBe(false);
         for (const r of Scan.rules.filter((rule) => rule.selector.includes("df-bar-tab"))) {
             expect(r.declarations.get("box-shadow") ?? "", `${r.file} ${r.selector}`).not.toMatch(
                 /--df-tab-selected-line|mt-selected-line/
