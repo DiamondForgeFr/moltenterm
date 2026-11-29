@@ -288,33 +288,48 @@ async function checkWidth(page, width, dpr, state) {
             await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
         })()`);
   }
-  const blocks = await page.evaluate(`(${measureInPage.toString()})()`);
-  const viewportWidth = await page.evaluate("document.documentElement.clientWidth");
-  const strips = [];
-  for (const block of blocks) {
-    for (const strip of stripsOf(block, viewportWidth)) {
-      const items = block.items.filter(
-        (it) =>
-          it.x + it.w + 10 > strip.clip.x &&
-          it.x - 10 < strip.clip.x + strip.clip.width &&
-          it.y + it.h + 10 > strip.clip.y &&
-          it.y - 10 < strip.clip.y + strip.clip.height
-      );
-      strips.push({ block, strip, items });
+  // The page is measured, captured as drawn and with the block's paint hidden, then measured again: a page that moved
+  // meanwhile (it keeps settling for a while after a load) gives strips cut from two states, so it is taken again.
+  let strips;
+  let normals;
+  let refs;
+  for (let attempt = 1; ; attempt++) {
+    const blocks = await page.evaluate(`(${measureInPage.toString()})()`);
+    const viewportWidth = await page.evaluate("document.documentElement.clientWidth");
+    strips = [];
+    for (const block of blocks) {
+      for (const strip of stripsOf(block, viewportWidth)) {
+        const items = block.items.filter(
+          (it) =>
+            it.x + it.w + 10 > strip.clip.x &&
+            it.x - 10 < strip.clip.x + strip.clip.width &&
+            it.y + it.h + 10 > strip.clip.y &&
+            it.y - 10 < strip.clip.y + strip.clip.height
+        );
+        strips.push({ block, strip, items });
+      }
     }
+    normals = [];
+    for (const s of strips) {
+      normals.push(await page.capture(s.strip.clip));
+    }
+    await page.evaluate(
+      `(() => { const s = document.createElement("style"); s.id = "mt-sweep-ref"; s.textContent = ${JSON.stringify(HideBlockPaint)}; document.head.appendChild(s); })()`
+    );
+    refs = [];
+    for (const s of strips) {
+      refs.push(await page.capture(s.strip.clip));
+    }
+    await page.evaluate(`document.getElementById("mt-sweep-ref")?.remove()`);
+    const again = await page.evaluate(`(${measureInPage.toString()})()`);
+    if (JSON.stringify(again) === JSON.stringify(blocks)) {
+      break;
+    }
+    if (attempt === 5) {
+      throw new Error(`the page keeps moving at ${width} px (${dpr}x): it never settled`);
+    }
+    await page.settle(400);
   }
-  const normals = [];
-  for (const s of strips) {
-    normals.push(await page.capture(s.strip.clip));
-  }
-  await page.evaluate(
-    `(() => { const s = document.createElement("style"); s.id = "mt-sweep-ref"; s.textContent = ${JSON.stringify(HideBlockPaint)}; document.head.appendChild(s); })()`
-  );
-  const refs = [];
-  for (const s of strips) {
-    refs.push(await page.capture(s.strip.clip));
-  }
-  await page.evaluate(`document.getElementById("mt-sweep-ref")?.remove()`);
 
   const problems = [];
   const gutters = [];

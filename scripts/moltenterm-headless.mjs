@@ -128,26 +128,33 @@ export class Page {
             };
             poll();
         })`);
-    await this.settle();
+    await this.settle(800);
   }
 
-  async settle() {
-    await this.evaluate(`(async () => {
+  // Waits until the blocks' boxes and clips have not changed for quietMs. A page keeps settling for a while after it is
+  // ready (fonts, the layout of what loads), and more slowly when the machine is busy.
+  async settle(quietMs = 150) {
+    await this.evaluate(`(async (quiet) => {
             await document.fonts.ready;
             const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
             const read = () => Array.from(document.querySelectorAll(".df-block, .mt-cb"))
                 .map((b) => { const r = b.getBoundingClientRect();
-                    return [r.x, r.y, r.width, r.height, b.style.getPropertyValue("--df-block-mask").length].join(",") ;}).join("|");
+                    return [r.x, r.y, r.width, r.height, b.style.getPropertyValue("--df-block-clip")].join(",") ;}).join("|");
             let last = "";
-            let same = 0;
-            for (let i = 0; i < 200 && same < 4; i++) {
+            let since = performance.now();
+            const until = since + 20000;
+            while (performance.now() < until) {
                 await frame();
                 await new Promise((r) => setTimeout(r, 25));
                 const now = read();
-                same = now === last ? same + 1 : 0;
-                last = now;
+                if (now !== last) {
+                    last = now;
+                    since = performance.now();
+                } else if (performance.now() - since >= quiet) {
+                    return;
+                }
             }
-        })()`);
+        })(${quietMs})`);
   }
 
   // A PNG of one region, in CSS pixels of the page (an integer origin), as pixels at the page's device scale.
@@ -212,8 +219,15 @@ export async function launchHeadless({ dpr = 1 } = {}) {
     page,
     async close() {
       socket.close();
+      const exited = child.exitCode == null ? new Promise((resolve) => child.once("exit", resolve)) : Promise.resolve();
       child.kill("SIGKILL");
-      rmSync(profile, { recursive: true, force: true });
+      await exited;
+      // The browser may still be writing its profile as it dies: retry, and never fail a run over a temporary folder.
+      try {
+        rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+      } catch {
+        // left for the system's temporary folder cleanup
+      }
     },
   };
 }
