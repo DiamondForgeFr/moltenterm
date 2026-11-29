@@ -38,6 +38,7 @@ import {
 } from "../browser/bookmarks-store";
 import { useT } from "../i18n/i18n";
 import { MoltenWave } from "../molten-button";
+import { SelectField, TextField } from "../suite/fields";
 import { suiteIcon } from "../suite/suite-icons";
 import { PageCard } from "./settings-page";
 
@@ -46,10 +47,7 @@ const SecondaryButton =
     "molten-btn-secondary inline-flex h-row shrink-0 cursor-pointer items-center gap-1.5 rounded-4 px-2 text-12";
 const GhostButton =
     "molten-btn-ghost inline-flex h-row shrink-0 cursor-pointer items-center gap-1.5 rounded-4 px-2 text-12";
-const SelectClass =
-    "h-row max-w-40 shrink-0 cursor-pointer rounded-4 border border-border bg-transparent px-2 text-12 text-secondary outline-none focus:border-accent";
-const InputClass =
-    "h-row min-w-0 flex-1 rounded-4 border border-border bg-transparent px-2 text-12 text-primary outline-none placeholder:text-muted focus:border-accent";
+const PlaceSelectLayout = "max-w-40 shrink-0 text-secondary";
 
 type Report = (problem: BookmarkProblem) => void;
 
@@ -139,12 +137,16 @@ function BookmarkRow({
                     {t("settings.bookmarks.edit")}
                 </button>
                 {folders.length > 0 ? (
-                    <select
-                        className={SelectClass}
+                    <SelectField
+                        className={PlaceSelectLayout}
                         value=""
                         aria-label={t("settings.bookmarks.moveToNamed", { title: bookmark.title })}
                         onChange={(e) =>
-                            run(placeBookmarkAt(bookmark.id, place.ref, { folder: e.target.value === "root" ? "" : e.target.value }))
+                            run(
+                                placeBookmarkAt(bookmark.id, place.ref, {
+                                    folder: e.target.value === "root" ? "" : e.target.value,
+                                })
+                            )
                         }
                     >
                         <option value="" disabled>
@@ -160,11 +162,11 @@ function BookmarkRow({
                                     {f.name}
                                 </option>
                             ))}
-                    </select>
+                    </SelectField>
                 ) : null}
                 {addableTo.length > 0 ? (
-                    <select
-                        className={SelectClass}
+                    <SelectField
+                        className={PlaceSelectLayout}
                         value=""
                         aria-label={t("settings.bookmarks.placeAlsoNamed", { title: bookmark.title })}
                         onChange={(e) => {
@@ -182,7 +184,7 @@ function BookmarkRow({
                                 {placeTitle(t, n.ref, n.name)}
                             </option>
                         ))}
-                    </select>
+                    </SelectField>
                 ) : null}
                 <button
                     type="button"
@@ -269,8 +271,8 @@ function FolderHeader({
         >
             <i className="fa fa-solid fa-folder text-11 text-muted" aria-hidden />
             {renaming ? (
-                <input
-                    className={InputClass}
+                <TextField
+                    className="flex-1"
                     value={name}
                     autoFocus
                     aria-label={t("settings.bookmarks.renameFolderNamed", { name: folder.name })}
@@ -322,7 +324,9 @@ function FolderHeader({
                     }}
                     data-testid={`folder-delete-${folder.id}`}
                 >
-                    {confirming === key ? t("settings.bookmarks.confirmDeleteFolder") : t("settings.bookmarks.deleteFolder")}
+                    {confirming === key
+                        ? t("settings.bookmarks.confirmDeleteFolder")
+                        : t("settings.bookmarks.deleteFolder")}
                 </button>
             </div>
         </div>
@@ -430,8 +434,8 @@ function PlaceBlock({
             </header>
             {creating ? (
                 <div className="flex items-center gap-2 px-5 pb-2">
-                    <input
-                        className={InputClass}
+                    <TextField
+                        className="flex-1"
                         value={folderName}
                         autoFocus
                         placeholder={t("settings.bookmarks.newFolderName")}

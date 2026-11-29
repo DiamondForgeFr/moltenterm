@@ -51,6 +51,7 @@ import { SidebarModel } from "../sidebar/sidebar-store";
 import { ViewGlyph, viewGlyphAtom } from "../sidebar/view-glyph";
 import { GlobalPinMetaKey, isProjectTab, PinMetaKey } from "../sidebar/view-pins-model";
 import { ViewPins } from "../sidebar/view-pins-store";
+import { SearchField } from "../suite/fields";
 import { panelIcon, tabDisplayName } from "../tab-identity";
 import { TabAgentMark, useTabIdentity } from "../tab-identity-ui";
 import { showToast } from "../toast-store";
@@ -1324,13 +1325,14 @@ export function Library({
                         <p>{sub}</p>
                     </div>
                     {info.search ? (
-                        <input
-                            className="mt-lib-search"
-                            type="search"
+                        <SearchField
+                            className="ml-auto w-[min(260px,45%)]"
                             value={query}
                             placeholder={t("library.search")}
                             aria-label={t("library.search")}
                             data-testid="library-search"
+                            clearLabel={t("common.clearSearch")}
+                            onClear={() => setQuery("")}
                             onChange={(e) => setQuery(e.target.value)}
                         />
                     ) : null}

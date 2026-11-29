@@ -535,6 +535,8 @@
 }
 
 .prefers-reduced-motion {
+    /* The suite's slot is resolved on :root: it reads the app's setting again where the setting's class sits. */
+    --df-duration-fast: 0ms;
     --mt-duration-fast: 0ms;
     --mt-duration-base: 0ms;
     --mt-duration-slow: 0ms;

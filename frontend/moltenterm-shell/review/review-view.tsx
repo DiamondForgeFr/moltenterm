@@ -17,6 +17,7 @@ import { MonacoDiffViewer } from "../lazy/monaco-lazy";
 import { MoltenWave } from "../molten-button";
 import { openWebLink } from "../open-web-link";
 import { PrSignature, usePrAgents } from "../reviews/pr-signature";
+import { SegmentedControl } from "../suite/controls";
 import { DominoLoader, LoadingState } from "../suite/suite";
 import { CommentsStrip, SelectionOverlay } from "./review-actions-view";
 import { ReviewFile, ReviewState } from "./review-client";
@@ -177,10 +178,10 @@ function ReviewHeader({ model }: { model: ReviewViewModel }) {
                 </div>
             </div>
             <div className="flex flex-wrap items-center gap-1.5 text-12">
-                <Segmented
+                <SegmentedControl<"full" | "since">
                     label={t("review.view.diff")}
-                    value={mode}
-                    options={[
+                    selected={mode}
+                    segments={[
                         { value: "full", label: t("review.view.allChanges"), title: t("review.view.allChangesTitle") },
                         {
                             value: "since",
@@ -191,18 +192,18 @@ function ReviewHeader({ model }: { model: ReviewViewModel }) {
                             disabled: !hasSince,
                         },
                     ]}
-                    onChange={(v) => fireAndForget(() => model.setMode(v as "full" | "since"))}
-                    testId="review-mode"
+                    onSelect={(v) => fireAndForget(() => model.setMode(v))}
+                    data-testid="review-mode"
                 />
-                <Segmented
+                <SegmentedControl<"split" | "unified">
                     label={t("review.view.layout")}
-                    value={sideBySide ? "split" : "unified"}
-                    options={[
+                    selected={sideBySide ? "split" : "unified"}
+                    segments={[
                         { value: "split", label: t("review.view.sideBySide") },
                         { value: "unified", label: t("review.view.unified") },
                     ]}
-                    onChange={(v) => model.setSideBySide(v === "split")}
-                    testId="review-layout"
+                    onSelect={(v) => model.setSideBySide(v === "split")}
+                    data-testid="review-layout"
                 />
                 <span className="ml-auto text-muted" data-testid="review-viewed-count">
                     {loading ? <DominoLoader className="mr-1.5" /> : null}
@@ -232,50 +233,6 @@ function PublishButton({ model }: { model: ReviewViewModel }) {
             <i className="fa fa-solid fa-paper-plane text-11" />
             {t("review.publish.label", { count: staged })}
         </button>
-    );
-}
-
-type SegmentOption = { value: string; label: string; title?: string; disabled?: boolean };
-
-function Segmented({
-    label,
-    value,
-    options,
-    onChange,
-    testId,
-}: {
-    label: string;
-    value: string;
-    options: SegmentOption[];
-    onChange: (value: string) => void;
-    testId?: string;
-}) {
-    return (
-        <div
-            className="flex overflow-hidden rounded-6 border border-border"
-            role="group"
-            aria-label={label}
-            data-testid={testId}
-        >
-            {options.map((o) => (
-                <button
-                    key={o.value}
-                    type="button"
-                    disabled={o.disabled}
-                    aria-pressed={value === o.value}
-                    title={o.title}
-                    onClick={() => onChange(o.value)}
-                    className={cn(
-                        "h-6 cursor-pointer border-r border-border px-2 text-12 last:border-r-0 disabled:cursor-default disabled:opacity-40",
-                        value === o.value
-                            ? "mt-selected-action bg-hover text-primary"
-                            : "text-secondary hover:text-primary"
-                    )}
-                >
-                    {o.label}
-                </button>
-            ))}
-        </div>
     );
 }
 

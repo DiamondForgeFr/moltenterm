@@ -13,6 +13,7 @@ import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
 import { MoltenWave } from "../molten-button";
 import { nextStation } from "../project/next-station-model";
+import { TextField } from "../suite/fields";
 import { DominoLoader } from "../suite/suite";
 import { ActionRunningClass, ActionSecondaryClass, RunningDot } from "./action-button";
 import { Milestone } from "./github";
@@ -377,14 +378,11 @@ export function ReleaseMenu({
                             {choice === "public" && plan.publicIsDecision ? (
                                 <label className="flex flex-col gap-1 text-11 text-muted">
                                     {t("mc.releaseMenu.firstNumber")}
-                                    <input
+                                    <TextField
+                                        mono
                                         value={version}
                                         onChange={(e) => setVersion(e.target.value.trim())}
                                         aria-invalid={tag == null}
-                                        className={cn(
-                                            "rounded-4 border bg-transparent px-2 py-1 font-mono text-12 text-primary",
-                                            tag == null ? "border-error/60" : "border-border"
-                                        )}
                                     />
                                 </label>
                             ) : null}

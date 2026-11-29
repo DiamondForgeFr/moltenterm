@@ -1050,41 +1050,6 @@ button.mt-cb-setting:focus-visible {
     line-height: 1.35;
 }
 
-/* The switch of the shell's other panels (command-panel.css), with its own name: this stylesheet loads on its own. */
-.mt-cb-switch {
-    position: relative;
-    flex: 0 0 26px;
-    width: 26px;
-    height: 16px;
-    border-radius: 9999px;
-    background: var(--mt-line-2);
-    transition: background-color var(--mt-duration-fast) var(--mt-ease);
-}
-
-.mt-cb-switch::after {
-    content: "";
-    position: absolute;
-    top: 2px;
-    left: 2px;
-    width: 12px;
-    height: 12px;
-    border-radius: 9999px;
-    background: var(--mt-text-main);
-    transition: transform var(--mt-duration-fast) var(--mt-ease);
-}
-
-.mt-cb-switch[data-on] {
-    background: var(--mt-accent);
-}
-
-.mt-cb-switch[data-on]::after {
-    transform: translateX(10px);
-}
-
-.mt-light .mt-cb-switch[data-on]::after {
-    background: var(--mt-surface-2);
-}
-
 /* The plan usage's rows (#2462): a switch per window, in the settings popover under the block's options (separated) or
    alone in the popover of the usage block's rows tool. The switch of the last row that shows stays on and says why. */
 .mt-cb-rows {
@@ -1114,7 +1079,7 @@ button.mt-cb-setting[aria-disabled="true"]:hover {
     background: none;
 }
 
-.mt-cb-setting[aria-disabled="true"] > .mt-cb-switch {
+.mt-cb-setting[aria-disabled="true"] > .df-switch {
     opacity: 0.5;
 }
 
@@ -1128,8 +1093,8 @@ button.mt-cb-setting[aria-disabled="true"]:hover {
     animation: mt-fade-in var(--mt-duration-fade) linear;
 }
 
-/* Reduced motion: nothing jiggles, nothing grows or turns under the hand, the ring stands whole, and the zone, the slot
-   and the switch change without a transition. */
+/* Reduced motion: nothing jiggles, nothing grows or turns under the hand, the ring stands whole, and the zone and the
+   slot change without a transition. The switch is the suite's: its duration slot is 0 under reduced motion. */
 @media (prefers-reduced-motion: reduce) {
     .mt-cdash-flow[data-arranging] > .mt-cb:not([data-dragging]) {
         animation: none;
@@ -1146,9 +1111,7 @@ button.mt-cb-setting[aria-disabled="true"]:hover {
     }
 
     .mt-cdash-zone,
-    .mt-cdash-flow[data-reflowing] > .mt-cdash-slot,
-    .mt-cb-switch,
-    .mt-cb-switch::after {
+    .mt-cdash-flow[data-reflowing] > .mt-cdash-slot {
         transition: none;
     }
 }
@@ -1168,9 +1131,7 @@ button.mt-cb-setting[aria-disabled="true"]:hover {
 }
 
 .prefers-reduced-motion .mt-cdash-zone,
-.prefers-reduced-motion .mt-cdash-flow[data-reflowing] > .mt-cdash-slot,
-.prefers-reduced-motion .mt-cb-switch,
-.prefers-reduced-motion .mt-cb-switch::after {
+.prefers-reduced-motion .mt-cdash-flow[data-reflowing] > .mt-cdash-slot {
     transition: none;
 }
 
@@ -1411,21 +1372,4 @@ button.mt-cb-setting[aria-disabled="true"]:hover {
 .mt-cdash-frow:hover .mt-cdash-fopen,
 .mt-cdash-fopen:focus-visible {
     opacity: 1;
-}
-
-.mt-cdash-filter {
-    width: 100%;
-    box-sizing: border-box;
-    padding: 4px 8px;
-    border: 1px solid var(--mt-line-2);
-    border-radius: var(--mt-radius-control);
-    outline: none;
-    background: transparent;
-    color: var(--mt-text-1);
-    font-family: var(--font-mono, monospace);
-    font-size: var(--mt-text-12);
-}
-
-.mt-cdash-filter:focus {
-    border-color: var(--mt-focus);
 }

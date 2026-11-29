@@ -25,6 +25,7 @@ import {
     ReviewNotes,
     useReviewNotes,
 } from "../review/review-notes";
+import { SearchField, TextField } from "../suite/fields";
 import { openFileInPreview } from "../term-copy/term-copy";
 import { ReviewsFolds, sectionOpen } from "./reviews-order-store";
 import { SectionHeading } from "./reviews-section-heading";
@@ -146,14 +147,15 @@ export function NotesView({
                 testId="reviews-notes-toggle"
             >
                 {total > 0 && open ? (
-                    <input
-                        type="search"
+                    <SearchField
                         value={filter}
                         onChange={(e) => onFilter(e.target.value)}
                         onKeyDown={(e) => e.stopPropagation()}
                         placeholder={t("review.notes.filter")}
                         aria-label={t("review.notes.filter")}
-                        className="h-6 w-56 min-w-0 rounded-4 border border-border bg-transparent px-2 text-12 outline-none focus:border-accent/60"
+                        clearLabel={t("common.clearSearch")}
+                        onClear={() => onFilter("")}
+                        className="h-6 w-56"
                         data-testid="reviews-notes-filter"
                     />
                 ) : null}
@@ -444,7 +446,7 @@ function RenameForm({
     };
     return (
         <div className="flex items-center gap-1.5">
-            <input
+            <TextField
                 autoFocus
                 value={value}
                 onChange={(e) => setValue(e.target.value)}
@@ -459,7 +461,7 @@ function RenameForm({
                 }}
                 aria-label={t("review.notes.titleLabel")}
                 maxLength={200}
-                className="h-6 min-w-0 flex-1 rounded-4 border border-border bg-transparent px-2 text-12 outline-none focus:border-accent/60"
+                className="h-6 flex-1"
                 data-testid="reviews-note-title-input"
             />
             <button

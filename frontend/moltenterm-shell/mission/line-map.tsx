@@ -21,6 +21,7 @@ import { AgentStates } from "../agent-state-store";
 import { t as translate, useLocale, useT } from "../i18n/i18n";
 import { openWebLink } from "../open-web-link";
 import { ciVerdictView } from "../status-bar-model";
+import { SegmentedControl } from "../suite/controls";
 import { LoadingState } from "../suite/suite";
 import { filterBranches } from "../widget-options";
 import { branchSourceText } from "./branch-source";
@@ -751,29 +752,18 @@ function WindowChoice({
 }) {
     const t = useT();
     return (
-        <div
-            className="flex overflow-hidden rounded-4 border border-border"
-            role="group"
-            aria-label={t("mc.lineMap.timeWindow")}
-        >
-            {choices.map((d) => (
-                <button
-                    key={d}
-                    type="button"
-                    onClick={() => onChange(d)}
-                    aria-pressed={d === days}
-                    className={cn(
-                        "cursor-pointer px-1.5 py-0.5 text-11 tabular-nums transition-colors duration-120 ease-mt",
-                        d === days
-                            ? "mt-selected-action bg-hover text-primary"
-                            : "text-muted hover:bg-hover hover:text-secondary"
-                    )}
-                    title={t("mc.lineMap.showLastDays", { days: d })}
-                >
-                    {t("mc.lineMap.daysShort", { days: d })}
-                </button>
-            ))}
-        </div>
+        <SegmentedControl
+            label={t("mc.lineMap.timeWindow")}
+            size="sm"
+            numeric
+            segments={choices.map((d) => ({
+                value: String(d),
+                label: t("mc.lineMap.daysShort", { days: d }),
+                title: t("mc.lineMap.showLastDays", { days: d }),
+            }))}
+            selected={String(days)}
+            onSelect={(value) => onChange(Number(value))}
+        />
     );
 }
 

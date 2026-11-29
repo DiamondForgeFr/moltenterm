@@ -24,7 +24,8 @@
         "open": "Open",
         "confirm": "Confirm",
         "loading": "Loading",
-        "selected": "Selected"
+        "selected": "Selected",
+        "clearSearch": "Clear the search"
     },
     "i18n": {
         "unknownLanguage": {

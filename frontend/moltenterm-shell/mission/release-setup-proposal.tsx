@@ -10,14 +10,13 @@ import { cn, fireAndForget } from "@/util/util";
 import { useRef, useState } from "react";
 import { useT, useTCount } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
+import { TextArea } from "../suite/fields";
 import { DominoLoader } from "../suite/suite";
 import { setupApply, setupPrompt, setupRefine } from "./release-setup-client";
 import type { SetupProposalResult, SetupRefined, SetupStepChange } from "./release-setup-model";
 
 const PlainButton =
     "cursor-pointer rounded-4 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50";
-const InputClass =
-    "w-full resize-y rounded-4 border border-border bg-transparent px-2 py-1.5 text-12 text-primary placeholder:text-muted focus:border-accent/60 focus:outline-none";
 
 function ChangeCard({
     change,
@@ -303,8 +302,8 @@ export function AgentProposal({
             ) : null}
             <label className="flex flex-col gap-1 text-12 text-secondary">
                 {t("mc.setup.proposal.wordsLabel")}
-                <textarea
-                    className={InputClass}
+                <TextArea
+                    className="w-full"
                     rows={2}
                     value={request}
                     onChange={(e) => setRequest(e.target.value)}
@@ -358,8 +357,9 @@ export function AgentProposal({
                         </button>
                         {copied ? <span className="text-11 text-success">{t("mc.setup.proposal.copied")}</span> : null}
                     </div>
-                    <textarea
-                        className={cn(InputClass, "font-mono text-11")}
+                    <TextArea
+                        mono
+                        className="w-full text-11"
                         rows={4}
                         value={pasted}
                         onChange={(e) => setPasted(e.target.value)}

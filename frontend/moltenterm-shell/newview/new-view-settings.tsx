@@ -15,6 +15,7 @@ import { useLocale, useT } from "../i18n/i18n";
 import type { PaletteEntry } from "../palette/palette-model";
 import { formatKeys } from "../shortcuts/format";
 import { newViewFavoriteBindings } from "../shortcuts/registry";
+import { SelectField } from "../suite/fields";
 import { readWorkspaceProject } from "../workspace-project";
 import {
     addFavorite,
@@ -52,8 +53,6 @@ function writeFavorites(ids: string[]) {
     fireAndForget(() => RpcApi.SetConfigCommand(TabRpcClient, { [NewViewFavoritesKey]: ids } as SettingsType));
 }
 
-const SelectClass =
-    "h-row min-w-0 flex-1 cursor-pointer rounded-4 border border-line-strong bg-surface-2 px-2 pr-1 text-12 text-primary outline-none focus:border-accent";
 const IconButton =
     "molten-btn-ghost inline-flex h-row w-row shrink-0 cursor-pointer items-center justify-center rounded-4 text-12 disabled:opacity-40";
 const GhostButton =
@@ -77,11 +76,11 @@ export function NewViewFavorites() {
                     return (
                         <li key={id} className="flex min-w-0 items-center gap-2 text-12" data-favorite={id}>
                             <span className="w-4 shrink-0 text-right text-muted">{i + 1}</span>
-                            <select
+                            <SelectField
                                 aria-label={t("newView.settings.change", { n: i + 1 })}
                                 value={id}
                                 onChange={(e) => writeFavorites(replaceFavorite(ids, i, e.target.value))}
-                                className={SelectClass}
+                                className="flex-1"
                             >
                                 {known ? null : <option value={id}>{t("newView.settings.unknown", { id })}</option>}
                                 {choices
@@ -91,7 +90,7 @@ export function NewViewFavorites() {
                                             {c.label}
                                         </option>
                                     ))}
-                            </select>
+                            </SelectField>
                             <span className="w-12 shrink-0 font-mono text-11 text-muted">{keys[i] ?? ""}</span>
                             <button
                                 type="button"

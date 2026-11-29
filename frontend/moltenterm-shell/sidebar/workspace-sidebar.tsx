@@ -68,6 +68,7 @@ import { DurableSessions } from "../sessions/sessions-store";
 import { openSettingsKey } from "../settings/settings-open";
 import { acceleratorById, formatKeys, formatShortcutById } from "../shortcuts/format";
 import { ChannelClasses, useStatusBarView } from "../status-bar";
+import { TextField } from "../suite/fields";
 import { clearLeave, leaveProgress, prepareLeave, switchLayoutOn } from "../switch-layout/layout-frames";
 import "../tab-bar.css";
 import {
@@ -1668,12 +1669,11 @@ function PinPage({ draft, workspaces }: { draft: PinDraft; workspaces: SidebarWo
             </div>
             <label className="flex flex-col gap-[5px] text-12 text-muted">
                 {t("sidebar.pins.page.name")}
-                <input
+                <TextField
                     ref={inputRef}
-                    type="text"
+                    fill="sunk"
                     value={draft.name}
                     data-testid="sidebar-pin-name"
-                    className="h-8 rounded-6 border border-white/[0.12] bg-black/25 px-2 text-13 text-primary outline-none focus:border-accent"
                     onChange={(e) => setDraft({ name: e.target.value })}
                 />
             </label>

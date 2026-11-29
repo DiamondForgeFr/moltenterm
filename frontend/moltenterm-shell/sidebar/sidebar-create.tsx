@@ -10,6 +10,7 @@ import { cn, fireAndForget } from "@/util/util";
 import { useEffect, useId, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { MoltenWave } from "../molten-button";
+import { TextField } from "../suite/fields";
 import { colourChoiceCss, colourChoiceForeground, colourStops } from "../workspace-colour";
 import { createWorkspace } from "../workspace-create";
 import { colourName } from "../workspace-edit-model";
@@ -21,8 +22,6 @@ import { CreateDraft, logoDefaultColour, pendingLetter, shortRow, typeSuggestion
 import { SidebarModel } from "./sidebar-store";
 import { switchFromSidebar } from "./sidebar-switch";
 
-const FieldClass =
-    "mt-1 w-full min-w-0 rounded-4 border border-white/15 bg-black/25 px-2 py-1.5 text-12 text-primary outline-none placeholder:text-muted focus:border-white/40";
 const LabelClass = "flex flex-col text-11 text-secondary";
 
 // Keys typed in the form stay in it: the window's shortcuts (⌘S, ⌥1…) would act behind it.
@@ -154,9 +153,10 @@ export function CreateWorkspacePage({ draft }: { draft: CreateDraft }) {
             </div>
             <label className={LabelClass}>
                 {t("sidebar.create.name")}
-                <input
+                <TextField
                     ref={nameRef}
-                    className={FieldClass}
+                    fill="sunk"
+                    className="mt-1 w-full"
                     value={draft.name}
                     placeholder={t("sidebar.create.namePlaceholder")}
                     data-testid="sidebar-create-name"
@@ -165,8 +165,9 @@ export function CreateWorkspacePage({ draft }: { draft: CreateDraft }) {
             </label>
             <label className={LabelClass}>
                 {t("sidebar.create.type")}
-                <input
-                    className={FieldClass}
+                <TextField
+                    fill="sunk"
+                    className="mt-1 w-full"
                     value={draft.type}
                     list={listId}
                     placeholder={t("sidebar.create.typePlaceholder")}
@@ -236,9 +237,7 @@ export function CreateWorkspacePage({ draft }: { draft: CreateDraft }) {
                             {row.map((c) => {
                                 const on = c === selected;
                                 const name =
-                                    c === logoColour
-                                        ? t("workspace.colours.logoColour", { colour: c })
-                                        : colourName(c);
+                                    c === logoColour ? t("workspace.colours.logoColour", { colour: c }) : colourName(c);
                                 return (
                                     <button
                                         key={c}

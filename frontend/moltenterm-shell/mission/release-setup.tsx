@@ -19,6 +19,8 @@ import { useLearned } from "../learning/use-learned";
 import { MoltenWave } from "../molten-button";
 import { MotionClass } from "../molten-motion";
 import { usePanelOrigin } from "../panel-cta";
+import { SegmentedControl } from "../suite/controls";
+import { SelectField, TextArea, TextField } from "../suite/fields";
 import { DominoLoader } from "../suite/suite";
 import { analysePipeline, optionsOfAnswers, PointAnswers, sameOptions } from "./release-setup-analyse-model";
 import { BoardSection, useBoardText, useSetupBoard } from "./release-setup-board";
@@ -212,40 +214,34 @@ function ManualForm({
             className="flex flex-col gap-1.5 rounded-4 border border-dashed border-border p-2"
             data-testid="setup-manual-form"
         >
-            <input
+            <TextField
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder={t("mc.setup.manual.titlePlaceholder")}
-                className="rounded-4 border border-border bg-transparent px-2 py-1 text-12 text-primary"
                 data-testid="setup-manual-title"
             />
-            <textarea
+            <TextArea
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 placeholder={t("mc.setup.manual.textPlaceholder")}
                 rows={2}
-                className="rounded-4 border border-border bg-transparent px-2 py-1 font-mono text-11 text-primary"
+                mono
                 data-testid="setup-manual-text"
             />
             <div className="flex flex-wrap items-center gap-2 text-11 text-muted">
                 <label className="flex items-center gap-1">
                     {t("mc.setup.manual.channel")}
-                    <select
-                        value={channel}
-                        onChange={(e) => setChannel(e.target.value as "" | SetupChannel)}
-                        className="cursor-pointer rounded-4 border border-border bg-transparent px-1 py-0.5 text-11 text-primary"
-                    >
+                    <SelectField value={channel} onChange={(e) => setChannel(e.target.value as "" | SetupChannel)}>
                         <option value="">{t("mc.setup.manual.both")}</option>
                         <option value="rc">{t("mc.setup.flow.rc")}</option>
                         <option value="public">{t("mc.setup.flow.public")}</option>
-                    </select>
+                    </SelectField>
                 </label>
                 <label className="flex items-center gap-1">
                     {t("mc.setup.manual.before")}
-                    <select
+                    <SelectField
                         value={before}
                         onChange={(e) => setBefore(e.target.value)}
-                        className="cursor-pointer rounded-4 border border-border bg-transparent px-1 py-0.5 text-11 text-primary"
                         data-testid="setup-manual-before"
                     >
                         <option value="">{t("mc.setup.manual.beforeCut")}</option>
@@ -254,7 +250,7 @@ function ManualForm({
                                 {id}
                             </option>
                         ))}
-                    </select>
+                    </SelectField>
                 </label>
                 <button
                     type="button"
@@ -364,24 +360,15 @@ export function ChoicesStep({
     return (
         <div className="flex flex-col gap-3">
             {!bare && options.channels.length > 1 ? (
-                <div className="flex gap-1" role="tablist">
-                    {options.channels.map((c) => (
-                        <button
-                            key={c}
-                            type="button"
-                            role="tab"
-                            aria-selected={channel === c}
-                            onClick={() => setChannel(c)}
-                            className={cn(
-                                PlainButton,
-                                "py-1 text-11",
-                                channel === c && "mt-selected-action text-primary"
-                            )}
-                        >
-                            {t(`mc.setup.flow.${c}`)}
-                        </button>
-                    ))}
-                </div>
+                <SegmentedControl<SetupChannel>
+                    variant="tabs"
+                    size="sm"
+                    label={t("mc.setup.diagram.label")}
+                    className="self-start"
+                    segments={options.channels.map((c) => ({ value: c, label: t(`mc.setup.flow.${c}`) }))}
+                    selected={channel}
+                    onSelect={setChannel}
+                />
             ) : null}
             {bare ? null : <FlowDiagram model={flowModel(draft, channel, options.tagprefix)} />}
             {bare ? null : <FlowReasons draft={draft} options={options} />}
@@ -424,14 +411,12 @@ export function ChoicesStep({
                     <SectionHead title={t("mc.setup.choices.tags")} marked={marked("tagprefix", "rcformat")} />
                     <label className="flex items-center gap-2 text-12 text-secondary">
                         {t("mc.setup.choices.tagPrefix")}
-                        <input
+                        <TextField
+                            mono
                             value={options.tagprefix}
                             onChange={(e) => onChange({ ...options, tagprefix: e.target.value.trim() })}
                             aria-invalid={!prefixOk}
-                            className={cn(
-                                "w-20 rounded-4 border bg-transparent px-2 py-0.5 font-mono text-12 text-primary",
-                                prefixOk ? "border-border" : "border-error/60"
-                            )}
+                            className="w-20"
                         />
                     </label>
                     <Choices
@@ -446,10 +431,11 @@ export function ChoicesStep({
                     <SectionHead title={t("mc.setup.choices.notes")} marked={marked("notes")} />
                     <label className="flex items-center gap-2 text-12 text-secondary">
                         {t("mc.setup.choices.notesPath")}
-                        <input
+                        <TextField
+                            mono
                             value={options.notespath}
                             onChange={(e) => onChange({ ...options, notespath: e.target.value.trim() })}
-                            className="min-w-0 flex-1 rounded-4 border border-border bg-transparent px-2 py-0.5 font-mono text-12 text-primary"
+                            className="flex-1"
                             data-testid="setup-notes-path"
                         />
                     </label>

@@ -10,6 +10,7 @@ import { DialogFrame } from "../dialog-frame";
 import { useT } from "../i18n/i18n";
 import { errorPhrase, Phrase, useWordPhrase } from "../i18n/phrase";
 import { MoltenWave } from "../molten-button";
+import { TextField } from "../suite/fields";
 import { DominoLoader } from "../suite/suite";
 import { TabActivity } from "../tab-activity";
 import { LaunchAsk, LaunchModel } from "./reviews-launch-client";
@@ -27,7 +28,7 @@ import {
     launchTargetLabel,
     parsePort,
 } from "./reviews-launch-model";
-import { Input, SecondaryButton, SmallButton, StepMark } from "./reviews-launch-parts";
+import { SecondaryButton, SmallButton, StepMark } from "./reviews-launch-parts";
 
 const LogPollMs = 1000;
 
@@ -484,22 +485,24 @@ function LaunchRecipeDialog({
                     <p className="text-11 text-muted">{t("reviews.launch.recipe.prepareHint")}</p>
                     {recipe.prepare.map((step, i) => (
                         <div key={i} className="flex items-center gap-1.5" data-testid="reviews-launch-recipe-step">
-                            <input
-                                className={cn(Input, "w-28")}
+                            <TextField
+                                className="w-28"
                                 value={step.id}
                                 placeholder={t("reviews.launch.recipe.name")}
                                 aria-label={t("reviews.launch.recipe.name")}
                                 onChange={(e) => setStep(i, { id: e.target.value })}
                             />
-                            <input
-                                className={cn(Input, "flex-1 font-mono")}
+                            <TextField
+                                mono
+                                className="flex-1"
                                 value={step.run}
                                 placeholder={t("reviews.launch.recipe.command")}
                                 aria-label={t("reviews.launch.recipe.command")}
                                 onChange={(e) => setStep(i, { run: e.target.value })}
                             />
-                            <input
-                                className={cn(Input, "w-28 font-mono")}
+                            <TextField
+                                mono
+                                className="w-28"
                                 value={step.cwd ?? ""}
                                 placeholder={t("reviews.launch.recipe.folder")}
                                 aria-label={t("reviews.launch.recipe.folder")}
@@ -526,29 +529,32 @@ function LaunchRecipeDialog({
                     <p className="text-11 text-muted">{t("reviews.launch.recipe.serversHint")}</p>
                     {recipe.servers.map((server, i) => (
                         <div key={i} className="flex items-center gap-1.5" data-testid="reviews-launch-recipe-server">
-                            <input
-                                className={cn(Input, "w-24")}
+                            <TextField
+                                className="w-24"
                                 value={server.id}
                                 placeholder={t("reviews.launch.recipe.name")}
                                 aria-label={t("reviews.launch.recipe.name")}
                                 onChange={(e) => setServer(i, { id: e.target.value })}
                             />
-                            <input
-                                className={cn(Input, "flex-1 font-mono")}
+                            <TextField
+                                mono
+                                className="flex-1"
                                 value={server.run}
                                 placeholder={t("reviews.launch.recipe.command")}
                                 aria-label={t("reviews.launch.recipe.command")}
                                 onChange={(e) => setServer(i, { run: e.target.value })}
                             />
-                            <input
-                                className={cn(Input, "w-24 font-mono")}
+                            <TextField
+                                mono
+                                className="w-24"
                                 value={server.cwd ?? ""}
                                 placeholder={t("reviews.launch.recipe.folder")}
                                 aria-label={t("reviews.launch.recipe.folder")}
                                 onChange={(e) => setServer(i, { cwd: e.target.value })}
                             />
-                            <input
-                                className={cn(Input, "w-16 font-mono")}
+                            <TextField
+                                mono
+                                className="w-16"
                                 inputMode="numeric"
                                 value={portTexts[i] ?? ""}
                                 placeholder={t("reviews.launch.recipe.port")}
@@ -586,8 +592,8 @@ function LaunchRecipeDialog({
                 ) : (
                     <label className="flex flex-col gap-1">
                         <span className="font-semibold">{t("reviews.launch.recipe.url")}</span>
-                        <input
-                            className={cn(Input, "font-mono")}
+                        <TextField
+                            mono
                             value={recipe.url ?? ""}
                             placeholder="http://localhost:5173"
                             onChange={(e) => setRecipe({ ...recipe, url: e.target.value })}

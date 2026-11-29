@@ -13,6 +13,7 @@ import { useLocale } from "../i18n/i18n";
 import { serverText } from "../i18n/server-text";
 import { MoltenWave } from "../molten-button";
 import { openWebLink } from "../open-web-link";
+import { TextArea } from "../suite/fields";
 import { DominoLoader } from "../suite/suite";
 import { ReviewComment, ReviewCommentText, ReviewPublishRecord, ReviewState, ReviewSummaryId } from "./review-client";
 import { shortOid } from "./review-model";
@@ -33,8 +34,6 @@ import { ReviewPublishSheet, ReviewTabModel } from "./review-tab-model";
 
 const PlainButton =
     "cursor-pointer rounded-6 border border-border px-2 py-1 text-12 text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50";
-const TextBox =
-    "min-h-[56px] w-full resize-y rounded-6 border border-border bg-surface-1 px-2 py-1.5 text-12 leading-5 text-primary outline-none focus:border-accent disabled:opacity-60";
 
 export function PublishSheet({ model }: { model: ReviewTabModel }) {
     useLocale();
@@ -193,8 +192,8 @@ function EditableText({
     };
     return (
         <div className="flex flex-col gap-1">
-            <textarea
-                className={TextBox}
+            <TextArea
+                className="min-h-[56px] w-full"
                 value={text}
                 placeholder={placeholder}
                 disabled={disabled}

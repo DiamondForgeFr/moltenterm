@@ -99,41 +99,6 @@
     cursor: default;
 }
 
-.molten-cmdpanel-switch {
-    position: relative;
-    flex: 0 0 26px;
-    width: 26px;
-    height: 16px;
-    border-radius: 9999px;
-    background: var(--mt-line-2);
-    transition: background-color var(--mt-duration-fast) var(--mt-ease);
-}
-
-.molten-cmdpanel-switch::after {
-    content: "";
-    position: absolute;
-    top: 2px;
-    left: 2px;
-    width: 12px;
-    height: 12px;
-    border-radius: 9999px;
-    background: var(--mt-text-main);
-    transition: transform var(--mt-duration-fast) var(--mt-ease);
-}
-
-.molten-cmdpanel-switch.is-on {
-    background: var(--mt-accent);
-}
-
-.molten-cmdpanel-switch.is-on::after {
-    transform: translateX(10px);
-}
-
-/* In the light theme (#1341) the main text is dark: on the accent, the knob turns white, 5.76:1 on the action text. */
-.mt-light .molten-cmdpanel-switch.is-on::after {
-    background: var(--mt-surface-2);
-}
-
 .molten-cmdpanel-slider {
     width: 64px;
     height: 16px;
@@ -157,16 +122,6 @@
 
 .molten-cmdpanel-swatch > span:not(:first-child) {
     flex: 0 0 3px;
-}
-
-.molten-cmdpanel-segmented {
-    background: var(--mt-surface-1);
-    box-shadow: inset 0 0 0 1px var(--mt-line-1);
-}
-
-.molten-cmdpanel-segmented .is-active {
-    background: var(--mt-surface-3);
-    box-shadow: var(--mt-selected-line-action), var(--mt-shadow-e1);
 }
 
 .molten-cmdpanel-back,

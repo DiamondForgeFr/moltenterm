@@ -18,6 +18,7 @@ import { faviconsAtom, requestFavicons } from "../favicon/favicon-store";
 import { panelSiteOf, siteNameOf } from "../favicon/site";
 import { faviconGlyphOf, pageOriginsOf } from "../favicon/site-glyph";
 import { useT } from "../i18n/i18n";
+import { TextField } from "../suite/fields";
 import { Popover } from "../suite/popover";
 import { SidebarGlyph } from "./sidebar-icons";
 import { screenGlyphAtom, ViewGlyph } from "./view-glyph";
@@ -65,13 +66,13 @@ function RenameBody({ state }: { state: ViewPopoverState }) {
         <>
             <div className="mt-sb-pop-head">{t("sidebar.views.renameTitle")}</div>
             <div className="px-1.5 pt-0.5 pb-1.5">
-                <input
+                <TextField
                     ref={inputRef}
-                    type="text"
+                    fill="sunk"
                     defaultValue={state.name}
                     aria-label={t("sidebar.views.renameTitle")}
                     data-testid="sidebar-rename-field"
-                    className="h-7 w-full rounded-6 border border-white/[0.12] bg-black/25 px-2 text-13 text-primary outline-none focus:border-accent"
+                    className="w-full"
                     onKeyDown={(e) => {
                         if (e.key === "Enter") {
                             e.preventDefault();

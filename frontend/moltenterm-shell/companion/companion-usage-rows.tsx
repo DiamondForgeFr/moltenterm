@@ -10,6 +10,7 @@ import { cn } from "@/util/util";
 import { useId, useRef, useState } from "react";
 import { useT, useTCount } from "../i18n/i18n";
 import { MenuPopover } from "../menu/menu-popover";
+import { SwitchTrack } from "../suite/controls";
 import { SessionWindowId } from "../usage-week/usage-week-model";
 import { BlockTool } from "./companion-block";
 import type { UsageWindowChoice } from "./companion-gauges-model";
@@ -118,7 +119,7 @@ function RowSwitch({
                     {t("companion.gauges.rows.lastOne")}
                 </span>
             ) : null}
-            <span className="mt-cb-switch" data-on={choice.shown ? "" : undefined} aria-hidden="true" />
+            <SwitchTrack on={choice.shown} />
         </button>
     );
 }

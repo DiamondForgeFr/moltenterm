@@ -11,6 +11,8 @@ import { useAtomValue } from "jotai";
 import { useEffect, useRef, useState } from "react";
 import { TFunction, useT } from "../i18n/i18n";
 import { MoltenWave } from "../molten-button";
+import { SegmentedControl } from "../suite/controls";
+import { TextArea } from "../suite/fields";
 import { DominoLoader } from "../suite/suite";
 import { ReviewCommentKind } from "./review-client";
 import { CommentCard, KindToggle } from "./review-comments-view";
@@ -145,7 +147,7 @@ function CommentBox({
                 <div className="text-11 text-muted">{composer.filereason}</div>
             ) : null}
             <KindToggle value={kind} onChange={setKind} />
-            <textarea
+            <TextArea
                 ref={ref}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
@@ -154,7 +156,8 @@ function CommentBox({
                 placeholder={
                     kind === "change" ? t("review.composer.placeholderChange") : t("review.composer.placeholderComment")
                 }
-                className="w-full resize-y rounded-4 border border-border bg-background px-2 py-1.5 text-12 text-primary outline-none focus:border-accent/60"
+                fill="sunk"
+                className="w-full"
                 data-testid="review-comment-text"
             />
             {composer.error ? <div className="text-11 text-danger">{composer.error}</div> : null}
@@ -293,14 +296,15 @@ export function AskBox({ model }: { model: ReviewTabModel }) {
             ) : (
                 <div className="text-11 text-muted">{t("review.ask.wholePr")}</div>
             )}
-            <textarea
+            <TextArea
                 ref={ref}
                 value={question}
                 onChange={(e) => setQuestion(e.target.value)}
                 onKeyDown={onKeyDown}
                 rows={3}
                 placeholder={t("review.ask.placeholder")}
-                className="w-full resize-y rounded-4 border border-border bg-background px-2 py-1.5 text-12 text-primary outline-none focus:border-accent/60"
+                fill="sunk"
+                className="w-full"
                 data-testid="review-ask-question"
             />
             <div className="flex items-center gap-1.5">
@@ -333,31 +337,20 @@ function DepthToggle({ model }: { model: ReviewTabModel }) {
     const t = useT();
     const depth = useAtomValue(model.depthAtom);
     return (
-        <div
-            className="ml-auto flex items-center rounded-6 border border-border p-0.5 text-11 font-normal"
-            role="radiogroup"
-            aria-label={t("review.ask.depthGroup")}
-            title={t("review.ask.depthHint")}
+        <SegmentedControl<ReviewDepth>
+            label={t("review.ask.depthGroup")}
+            size="sm"
+            className="ml-auto"
             data-testid="review-depth"
-        >
-            {DepthOptions.map((o) => (
-                <button
-                    key={o.depth}
-                    type="button"
-                    role="radio"
-                    aria-checked={depth === o.depth}
-                    className={cn(
-                        "cursor-pointer rounded-4 px-1.5 py-0.5 transition-colors duration-120 ease-mt",
-                        depth === o.depth ? "mt-selected-action bg-hover text-primary" : "text-muted hover:text-primary"
-                    )}
-                    onClick={() => globalStore.set(model.depthAtom, o.depth)}
-                    title={`${t(o.hint)} ${t("review.ask.depthHint")}`}
-                    data-testid={`review-depth-${o.depth}`}
-                >
-                    {t(o.label)}
-                </button>
-            ))}
-        </div>
+            segments={DepthOptions.map((o) => ({
+                value: o.depth,
+                label: t(o.label),
+                title: `${t(o.hint)} ${t("review.ask.depthHint")}`,
+                testId: `review-depth-${o.depth}`,
+            }))}
+            selected={depth}
+            onSelect={(next) => globalStore.set(model.depthAtom, next)}
+        />
     );
 }
 

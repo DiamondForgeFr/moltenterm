@@ -41,7 +41,7 @@ describe("the Opacity field (FR-SHELL-091, TC-SHELL-209)", () => {
         expect(html).toContain('value="80"');
         expect(html).toContain('aria-valuetext="80 percent"');
         expect(html).toMatch(
-            /role="switch" aria-checked="false"[^>]*class="[^"]*cursor-pointer[^"]*"[^>]*>.*Blur what is behind/
+            /role="switch" aria-checked="false"[^>]*class="[^"]*df-switch-btn[^"]*"[^>]*><span class="df-switch"[^>]*><\/span>Blur what is behind/
         );
         expect(html).toContain('aria-label="Apply to"');
         expect(html).toMatch(/aria-checked="true"[^>]*>This workspace</);

@@ -9,6 +9,7 @@ import { isMacOS } from "@/util/platformutil";
 import { useMemo, useState } from "react";
 import { DialogFrame } from "../dialog-frame";
 import { t as translate, useLocale, useT } from "../i18n/i18n";
+import { SearchField } from "../suite/fields";
 import { keyCaps } from "./format";
 import { platformShortcuts, Shortcut, shortcutCategoryLabel, shortcutDisplayLabel } from "./registry";
 import { closeShortcutsSheet, ShortcutsSheetModalName } from "./shortcuts-keys";
@@ -116,15 +117,15 @@ export function MoltentermShortcutsSheet() {
                 </button>
             }
         >
-            <input
-                type="text"
+            <SearchField
+                size="lg"
                 value={query}
                 autoFocus
                 spellCheck={false}
                 placeholder={t("shortcuts.sheet.searchPlaceholder")}
                 aria-label={t("shortcuts.sheet.searchAria")}
                 onChange={(e) => setQuery(e.target.value)}
-                className="w-full rounded-4 border border-border bg-transparent px-2.5 py-1.5 text-13 leading-5 text-primary outline-none placeholder:text-muted focus:border-accent"
+                className="w-full"
             />
             {sections.length === 0 ? (
                 <div className="py-2 text-muted">{t("shortcuts.sheet.noMatch", { query })}</div>

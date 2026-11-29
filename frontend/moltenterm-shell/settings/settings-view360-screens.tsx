@@ -8,11 +8,10 @@
 import { cn } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useT } from "../i18n/i18n";
+import { SelectField } from "../suite/fields";
 import { ScreenModel } from "../view360/screen-store";
 import { screenRows, ThresholdChoices } from "../view360/screen-threshold";
 
-const SelectClass =
-    "h-row min-w-0 cursor-pointer rounded-4 border border-line-strong bg-surface-2 px-2 pr-1 text-12 text-primary outline-none focus:border-accent";
 const GhostButton =
     "molten-btn-ghost inline-flex h-row shrink-0 cursor-pointer items-center gap-1.5 rounded-4 px-2 text-12";
 
@@ -57,7 +56,7 @@ export function View360Screens() {
                                     <span className="shrink-0 text-11 text-muted">{t("view360.screens.default")}</span>
                                 ) : null}
                                 <span className="ml-auto shrink-0 text-muted">{t("view360.screens.beyond")}</span>
-                                <select
+                                <SelectField
                                     aria-label={t("view360.screens.selectLabel", { size })}
                                     value={String(row.columns)}
                                     onChange={(e) =>
@@ -68,14 +67,14 @@ export function View360Screens() {
                                             scalefactor: row.scalefactor,
                                         })
                                     }
-                                    className={cn(SelectClass, "shrink-0")}
+                                    className="shrink-0"
                                 >
                                     {choices.map((count) => (
                                         <option key={count} value={String(count)}>
                                             {t("view360.screens.columns", { count })}
                                         </option>
                                     ))}
-                                </select>
+                                </SelectField>
                                 <button
                                     type="button"
                                     className={cn(GhostButton, row.isDefault && "invisible")}

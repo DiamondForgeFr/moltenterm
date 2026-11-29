@@ -11,6 +11,7 @@ import { useId } from "react";
 import { useT } from "./i18n/i18n";
 import { coffeeOf, KeepAwakeState } from "./keepawake-model";
 import { KeepAwakeModel } from "./keepawake-store";
+import { Switch } from "./suite/controls";
 
 function ModeRow({
     label,
@@ -36,26 +37,13 @@ function ModeRow({
                     {hint}
                 </span>
             </span>
-            <button
-                type="button"
-                role="switch"
-                aria-checked={on}
+            <Switch
+                on={on}
                 aria-label={label}
                 aria-describedby={hintId}
                 data-testid={`keepawake-switch-${mode}`}
-                className={cn(
-                    "relative h-4 w-7 shrink-0 cursor-pointer rounded-full border transition-colors duration-120 ease-mt",
-                    on ? "border-accent bg-accent/80" : "border-border bg-surface-2"
-                )}
-                onClick={onToggle}
-            >
-                <span
-                    className={cn(
-                        "absolute top-[1px] h-3 w-3 rounded-full bg-primary transition-[left] duration-120 ease-mt",
-                        on ? "left-[13px]" : "left-[1px]"
-                    )}
-                />
-            </button>
+                onChange={() => onToggle()}
+            />
         </div>
     );
 }

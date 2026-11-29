@@ -11,6 +11,7 @@ import { useAtomValue } from "jotai";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { t, tCount, useT, useTCount } from "../i18n/i18n";
 import { formatShortcutById } from "../shortcuts/format";
+import { SegmentedControl } from "../suite/controls";
 import { PopoverSurface, usePopover } from "../suite/popover";
 import { CarpetGroup, GroupAll, GroupPages, type GroupPin } from "./carpet-group";
 import { ReadableCarpetColumnPx } from "./carpet-model";
@@ -369,26 +370,28 @@ export function PlacesChooser({ view360, state }: ChooserProps) {
                     <div className="mt-places-label" id="mt-places-group-label">
                         {t("view360.places.groupLabel")}
                     </div>
-                    <div className="mt-places-seg" role="group" aria-labelledby="mt-places-group-label">
-                        {(
+                    <SegmentedControl<CarpetGroup>
+                        label={t("view360.places.groupLabel")}
+                        size="sm"
+                        className="mt-places-seg w-full [&>button]:flex-1"
+                        segments={(
                             [
                                 [GroupAll, "view360.places.groupAll", choices.allCount],
                                 [GroupPages, "view360.places.groupPages", choices.pagesCount],
                             ] as const
-                        ).map(([g, key, count]) => (
-                            <button
-                                key={g}
-                                type="button"
-                                className={cn("mt-places-seg-choice cursor-pointer", group === g && "is-on")}
-                                aria-pressed={group === g}
-                                data-testid={`mt-places-group-${g}`}
-                                onClick={() => setGroup(g)}
-                            >
-                                {t(key)}
-                                <em>{count}</em>
-                            </button>
-                        ))}
-                    </div>
+                        ).map(([g, key, count]) => ({
+                            value: g,
+                            label: (
+                                <>
+                                    {t(key)}
+                                    <em>{count}</em>
+                                </>
+                            ),
+                            testId: `mt-places-group-${g}`,
+                        }))}
+                        selected={group}
+                        onSelect={setGroup}
+                    />
                 </>
             )}
             <div className="mt-places-label" id="mt-places-label">

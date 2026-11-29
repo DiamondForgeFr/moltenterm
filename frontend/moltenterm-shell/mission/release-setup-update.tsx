@@ -11,6 +11,7 @@ import { cn, fireAndForget } from "@/util/util";
 import { ReactNode, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
+import { SegmentedControl } from "../suite/controls";
 import { setupCheck } from "./release-setup-client";
 import { FlowDiagram } from "./release-setup-diagram";
 import {
@@ -386,26 +387,18 @@ export function UpdateStep({
             <div className="flex flex-col gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                     <span className={ChipClass}>{t("mc.setup.update.declared")}</span>
-                    <div className="flex gap-1" role="tablist">
-                        {(["public", "rc"] as SetupChannel[]).map((c) => (
-                            <button
-                                key={c}
-                                type="button"
-                                role="tab"
-                                aria-selected={channel === c}
-                                onClick={() => setChannel(c)}
-                                className={cn(
-                                    "cursor-pointer rounded-4 border px-3 py-1 text-11",
-                                    channel === c
-                                        ? "mt-selected-action border-border text-primary"
-                                        : "border-border text-secondary"
-                                )}
-                                data-testid={`update-channel-${c}`}
-                            >
-                                {t(`mc.setup.flow.${c}`)}
-                            </button>
-                        ))}
-                    </div>
+                    <SegmentedControl<SetupChannel>
+                        variant="tabs"
+                        size="sm"
+                        label={t("mc.setup.diagram.label")}
+                        segments={(["public", "rc"] as SetupChannel[]).map((c) => ({
+                            value: c,
+                            label: t(`mc.setup.flow.${c}`),
+                            testId: `update-channel-${c}`,
+                        }))}
+                        selected={channel}
+                        onSelect={setChannel}
+                    />
                 </div>
                 <FlowDiagram model={updateFlowModel(draft, check, channel, choices)} />
             </div>

@@ -38,6 +38,7 @@ import {
 } from "./sidebar/workspace-projects";
 import { projectDraftProblem, projectTypeSuggestions } from "./sidebar/workspace-projects-edit";
 import { editWorkspaceProject, removeWorkspaceProject } from "./sidebar/workspace-projects-edit-store";
+import { TextField } from "./suite/fields";
 import { DominoLoader, ToggleGroup, ToggleOption } from "./suite/suite";
 import { projectSheetBlocks } from "./workspace-edit-model";
 import { LogoField, ResultLine, SheetSection, useProjectLogos } from "./workspace-edit-sheet";
@@ -53,8 +54,6 @@ import {
 } from "./workspace-project-store";
 
 const FieldLabelClass = "mb-1 flex text-12 text-secondary";
-const InputClass =
-    "w-full min-w-0 rounded-4 border border-border bg-transparent px-2 py-1.5 text-13 leading-5 text-primary outline-none placeholder:text-muted focus:border-accent";
 const SecondaryButtonClass =
     "shrink-0 cursor-pointer rounded-4 border border-border px-3 py-1.5 text-12 text-secondary transition-colors duration-120 ease-mt hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-60";
 const FocusRingClass =
@@ -196,7 +195,8 @@ function RepositoryBlock({
                             value={project.repo ?? ""}
                             onChange={chooseRepo}
                             labelClassName={FieldLabelClass}
-                            selectClassName={cn(InputClass, "cursor-pointer")}
+                            selectClassName="w-full"
+                            selectLook={{ size: "lg" }}
                             hintClassName="mt-1 text-12 text-muted"
                         />
                     </div>
@@ -252,16 +252,16 @@ function DetailsBlock({ ws, project }: { ws: Workspace; project: WorkspaceProjec
                     <label htmlFor={typeId} className={FieldLabelClass}>
                         {t("sidebar.project.type")}
                     </label>
-                    <input
+                    <TextField
                         id={typeId}
-                        type="text"
+                        size="lg"
                         list={listId}
                         value={shownType}
                         placeholder={t("sidebar.project.typePlaceholder")}
                         onChange={(e) => setType(e.target.value)}
                         onBlur={commit}
                         onKeyDown={onKeyDown}
-                        className={InputClass}
+                        className="w-full"
                     />
                     <datalist id={listId}>
                         {projectTypeSuggestions(t("sidebar.project.typeSuggestions")).map((s) => (
@@ -273,16 +273,17 @@ function DetailsBlock({ ws, project }: { ws: Workspace; project: WorkspaceProjec
                     <label htmlFor={branchId} className={FieldLabelClass}>
                         {t("sidebar.project.branch")}
                     </label>
-                    <input
+                    <TextField
                         id={branchId}
-                        type="text"
+                        size="lg"
+                        mono
                         spellCheck={false}
                         value={shownBranch}
                         placeholder={t("sidebar.project.branchPlaceholder")}
                         onChange={(e) => setBranch(e.target.value)}
                         onBlur={commit}
                         onKeyDown={onKeyDown}
-                        className={cn(InputClass, "font-mono text-12")}
+                        className="w-full text-12"
                     />
                 </div>
                 {error ? (

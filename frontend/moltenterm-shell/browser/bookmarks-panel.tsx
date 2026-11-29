@@ -22,6 +22,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { MoltenWave } from "../molten-button";
 import { EmptyLine } from "../suite/empty-line";
+import { SearchField, TextField } from "../suite/fields";
 import { BookmarkPopover } from "./bookmark-popover";
 import type { PopoverRequest } from "./bookmark-popover-model";
 import { BookmarkMark, HighlightedName, PlaceMarker } from "./bookmark-parts";
@@ -164,9 +165,8 @@ function FolderItem({
         return (
             <div className="molten-bm-item" data-testid="bookmarks-rename-folder">
                 <Folder className="molten-bm-marker" aria-hidden />
-                <input
+                <TextField
                     autoFocus
-                    className="molten-bm-input"
                     value={name}
                     aria-label={t("browser.bookmarks.menu.renameFolder")}
                     onChange={(e) => setName(e.target.value)}
@@ -331,9 +331,8 @@ function NewFolderInput({ onCreate, onCancel }: { onCreate: (name: string) => vo
     return (
         <div className="molten-bm-item" data-testid="bookmarks-new-folder">
             <Folder className="molten-bm-marker" aria-hidden />
-            <input
+            <TextField
                 autoFocus
-                className="molten-bm-input"
                 value={name}
                 placeholder={t("browser.bookmarks.folder.newName")}
                 aria-label={t("browser.bookmarks.folder.newName")}
@@ -728,9 +727,9 @@ export function BookmarksPanel({ host, page, start }: { host: BookmarksPanelHost
                 </button>
                 <div ref={pathRef} className="molten-bm-top-line">
                     {searching ? (
-                        <input
+                        <SearchField
                             autoFocus
-                            className="molten-bm-search-field"
+                            className="w-full"
                             value={typed}
                             placeholder={t("browser.bookmarks.panel.searchPlaceholder")}
                             aria-label={t("browser.bookmarks.panel.searchPlaceholder")}

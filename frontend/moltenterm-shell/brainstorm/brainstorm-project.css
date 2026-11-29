@@ -149,26 +149,6 @@
     color: var(--mt-text-1);
 }
 
-.mt-bsj-input,
-.mt-bsj-select {
-    min-width: 0;
-    padding: 3px 6px;
-    border: 1px solid var(--mt-line-2);
-    border-radius: var(--mt-radius-control);
-    background: var(--mt-surface-0);
-    font: inherit;
-    font-size: var(--mt-text-12);
-    color: var(--mt-text-1);
-}
-
-.mt-bsj-input {
-    font-family: var(--font-mono);
-}
-
-.mt-bsj-input.is-bad {
-    border-color: var(--mt-state-error);
-}
-
 .mt-bsj-facts {
     display: flex;
     flex-direction: column;

@@ -15,6 +15,7 @@ import { useEffect, useId } from "react";
 import { BossBubbleModel } from "../boss/boss-store";
 import { TFunction, useT } from "../i18n/i18n";
 import { MoltenWave } from "../molten-button";
+import { SelectField, TextField } from "../suite/fields";
 import { DominoLoader } from "../suite/suite";
 import type { BrainstormState } from "./brainstorm-boot";
 import type { ProjectBrief } from "./brainstorm-brief-model";
@@ -63,9 +64,8 @@ function WorkspaceField({
                 <label className="mt-bsj-key" htmlFor={id}>
                     {t("boss.brainstorm.project.workspace")}
                 </label>
-                <select
+                <SelectField
                     id={id}
-                    className="mt-bsj-select cursor-pointer"
                     value={choiceValue(choice)}
                     disabled={disabled}
                     data-testid="brainstorm-project-workspace"
@@ -81,7 +81,7 @@ function WorkspaceField({
                             {ws.name}
                         </option>
                     ))}
-                </select>
+                </SelectField>
             </div>
             {replaced !== "" ? (
                 <p className="mt-bsj-note mt-bsj-replaces" data-testid="brainstorm-project-replaces">
@@ -210,9 +210,9 @@ function Ready({
                 <label className="mt-bsj-key" htmlFor={nameId}>
                     {t("boss.brainstorm.project.name")}
                 </label>
-                <input
+                <TextField
                     id={nameId}
-                    className={cn("mt-bsj-input", badName && "is-bad")}
+                    mono
                     value={value}
                     maxLength={64}
                     disabled={busy}

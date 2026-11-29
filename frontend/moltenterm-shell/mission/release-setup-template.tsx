@@ -9,6 +9,7 @@ import { cn, fireAndForget } from "@/util/util";
 import { useState } from "react";
 import { TFunction, useLocale, useT, useTCount } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
+import { SelectField, TextField } from "../suite/fields";
 import { setupSaveTemplate } from "./release-setup-client";
 import { BlockClass, ChipClass } from "./release-setup-detect";
 import { FlowDiagram } from "./release-setup-diagram";
@@ -26,8 +27,7 @@ import {
     TextOf,
 } from "./release-setup-template-model";
 
-const InputClass =
-    "w-full max-w-96 rounded-4 border border-border bg-transparent px-2 py-1 text-12 text-primary focus:border-accent/60 focus:outline-none";
+const FieldWidth = "w-full max-w-96";
 
 function formatDay(ms: number, locale: string): string {
     try {
@@ -213,20 +213,20 @@ export function TemplateStep({
                     <p className="text-12 text-secondary">{t("mc.setup.template.saveIntro")}</p>
                     <label className="flex flex-col gap-1 text-12 text-secondary">
                         <span>{t("mc.setup.template.name")}</span>
-                        <input
+                        <TextField
                             value={form.name}
                             maxLength={80}
                             onChange={(e) => form.setName(e.target.value)}
-                            className={InputClass}
+                            className={FieldWidth}
                             data-testid="setup-template-name"
                         />
                     </label>
                     <label className="flex flex-col gap-1 text-12 text-secondary">
                         <span>{t("mc.setup.template.forType")}</span>
-                        <select
+                        <SelectField
                             value={form.type}
                             onChange={(e) => form.setType(e.target.value as SetupAppType)}
-                            className={cn(InputClass, "cursor-pointer")}
+                            className={FieldWidth}
                             data-testid="setup-template-type"
                         >
                             {AppTypes.filter((type) => type !== "web").map((type) => (
@@ -234,7 +234,7 @@ export function TemplateStep({
                                     {t(`mc.setup.appType.${type}`)}
                                 </option>
                             ))}
-                        </select>
+                        </SelectField>
                     </label>
                     <div className="flex flex-col gap-1.5">
                         <span className="text-12 text-secondary">{t("mc.setup.template.kept")}</span>

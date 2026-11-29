@@ -45,6 +45,8 @@ import { NotificationSubjectsCard } from "../notification-settings";
 import { platformShortcuts } from "../shortcuts/registry";
 import { filterShortcuts } from "../shortcuts/shortcuts-search";
 import { ShortcutSections } from "../shortcuts/shortcuts-sheet";
+import { Switch } from "../suite/controls";
+import { SearchField, SelectField, TextField } from "../suite/fields";
 import { InlineConfirm } from "../suite/inline-confirm";
 import { SuiteSignature } from "../suite/suite";
 import { suiteIcon } from "../suite/suite-icons";
@@ -133,8 +135,6 @@ const PlaceholderKeyFor: Partial<Record<string, string>> = { number: "settings.a
 // The select filled with the interface languages (settingsmeta.OptionsLanguages).
 const LanguagesOptions = "languages";
 
-const InputClass =
-    "h-row max-w-full min-w-0 rounded-4 border border-line-strong bg-transparent px-2 text-12 text-primary outline-none placeholder:text-muted focus:border-accent";
 const GhostButton =
     "molten-btn-ghost inline-flex h-row shrink-0 cursor-pointer items-center gap-1.5 rounded-4 px-2 text-12";
 // A labelled action of a row (Open →, Edit in JSON, Add a language): the calm button, which keeps its outline at rest.
@@ -196,18 +196,7 @@ function useClientMeta(): Record<string, any> {
 }
 
 function Toggle({ entry, on, onSet }: { entry: SettingEntry; on: boolean; onSet: (v: unknown) => void }) {
-    return (
-        <button
-            type="button"
-            role="switch"
-            aria-checked={on}
-            aria-label={entry.label}
-            onClick={() => onSet(!on)}
-            className="inline-flex h-row cursor-pointer items-center rounded-4 px-1"
-        >
-            <span className={cn("molten-cmdpanel-switch", on && "is-on")} aria-hidden />
-        </button>
-    );
+    return <Switch on={on} onChange={onSet} aria-label={entry.label} />;
 }
 
 const NoClientAtom = jotai.atom(null) as jotai.Atom<Client>;
@@ -310,11 +299,11 @@ function Select({
         list.unshift({ value: current, label: current });
     }
     return (
-        <select
+        <SelectField
             aria-label={entry.label}
             value={current}
             onChange={(e) => onSet(e.target.value === "" ? null : e.target.value)}
-            className={cn(InputClass, "max-w-56 cursor-pointer bg-surface-2 pr-1")}
+            className="max-w-56"
         >
             {entry.unsetLabel != null || current === "" ? (
                 <option value="">{entry.unsetLabel ?? t("settings.default")}</option>
@@ -324,17 +313,18 @@ function Select({
                     {o.label}
                 </option>
             ))}
-        </select>
+        </SelectField>
     );
 }
 
 // A text field commits on Enter or when it loses focus; Escape puts the saved value back.
-function TextField({
+function SettingTextField({
     entry,
     value,
     onSet,
     parse,
     className,
+    mono,
     placeholder,
     maxLength,
 }: {
@@ -343,6 +333,7 @@ function TextField({
     onSet: (v: unknown) => void;
     parse?: (raw: string) => unknown;
     className?: string;
+    mono?: boolean;
     placeholder?: string;
     maxLength?: number;
 }) {
@@ -366,8 +357,8 @@ function TextField({
         onSet(next);
     };
     return (
-        <input
-            type="text"
+        <TextField
+            mono={mono}
             aria-label={entry.label}
             value={draft}
             spellCheck={false}
@@ -385,7 +376,7 @@ function TextField({
                     setDraft(saved);
                 }
             }}
-            className={cn(InputClass, className)}
+            className={className}
         />
     );
 }
@@ -394,7 +385,7 @@ function NumberField({ entry, value, onSet }: { entry: SettingEntry; value: unkn
     const t = useT();
     return (
         <span className="inline-flex items-center gap-1.5">
-            <TextField
+            <SettingTextField
                 entry={entry}
                 value={value}
                 onSet={onSet}
@@ -521,7 +512,7 @@ function Control({
             return <SettingsSlider entry={entry} value={shown} onSet={onSet} flush={flushSlider} />;
         case "text":
             return (
-                <TextField
+                <SettingTextField
                     entry={entry}
                     value={value}
                     onSet={onSet}
@@ -532,11 +523,12 @@ function Control({
             );
         case "path":
             return (
-                <TextField
+                <SettingTextField
                     entry={entry}
                     value={value}
                     onSet={onSet}
-                    className="w-64 font-mono text-11"
+                    mono
+                    className="w-64 text-11"
                     placeholder={t("settings.notSet")}
                 />
             );
@@ -1120,27 +1112,21 @@ export function SettingsScreen({ blockId, files, onOpenFile, model, initialSecti
                 </nav>
                 <div ref={contentRef} className="@container/page min-w-0 flex-1 overflow-y-auto">
                     <PageFill width={width}>
-                        <div className="relative">
-                            <i
-                                className="fa fa-solid fa-magnifying-glass pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-11 text-muted"
-                                aria-hidden
-                            />
-                            <input
-                                ref={searchRef}
-                                type="text"
-                                role="combobox"
-                                aria-expanded={searching}
-                                aria-controls={`molten-settings-results-${blockId}`}
-                                aria-activedescendant={activeId}
-                                aria-label={t("settings.search.label")}
-                                placeholder={t("settings.search.label")}
-                                value={query}
-                                spellCheck={false}
-                                onChange={(e) => setQuery(e.target.value)}
-                                onKeyDown={onSearchKey}
-                                className={cn(InputClass, "h-row-lg w-full pl-7 text-13")}
-                            />
-                        </div>
+                        <SearchField
+                            ref={searchRef}
+                            size="lg"
+                            role="combobox"
+                            aria-expanded={searching}
+                            aria-controls={`molten-settings-results-${blockId}`}
+                            aria-activedescendant={activeId}
+                            aria-label={t("settings.search.label")}
+                            placeholder={t("settings.search.label")}
+                            value={query}
+                            spellCheck={false}
+                            onChange={(e) => setQuery(e.target.value)}
+                            onKeyDown={onSearchKey}
+                            className="h-row-lg w-full"
+                        />
                         {searching ? (
                             results.length === 0 ? (
                                 <EmptyState

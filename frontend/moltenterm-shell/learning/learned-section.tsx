@@ -10,6 +10,7 @@ import { cn, fireAndForget } from "@/util/util";
 import { useState } from "react";
 import { TFunction, useLocale, useT, useTCount } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
+import { SelectField, TextField } from "../suite/fields";
 import { learningEdit, learningForget, learningReset } from "./learning-client";
 import {
     ByAgent,
@@ -32,8 +33,6 @@ const SecondaryButton =
 const GhostButton =
     "molten-btn-ghost inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-4 px-2 py-0.5 text-12";
 const DangerButton = "molten-btn molten-btn-destructive cursor-pointer rounded-6 px-3 py-1.5 text-12";
-const InputClass =
-    "h-7 max-w-full min-w-0 rounded-4 border border-line-strong bg-transparent px-2 text-12 text-primary outline-none placeholder:text-muted focus:border-accent";
 
 export function workflowName(workflow: string, t: TFunction): string {
     const info = workflowInfo(workflow);
@@ -123,11 +122,10 @@ function ItemRow({
                     <div className="flex flex-wrap items-center gap-2">
                         <span className="text-12 text-secondary">{itemTitle(workflow, item, t)}</span>
                         {choices.length > 0 ? (
-                            <select
+                            <SelectField
                                 aria-label={sentence}
                                 value={draft}
                                 onChange={(e) => setDraft(e.target.value)}
-                                className={cn(InputClass, "cursor-pointer bg-surface-2 pr-1")}
                                 data-testid="learning-edit-field"
                             >
                                 {choices.some((c) => c.value === draft) ? null : <option value={draft}>{draft}</option>}
@@ -136,9 +134,9 @@ function ItemRow({
                                         {c.label}
                                     </option>
                                 ))}
-                            </select>
+                            </SelectField>
                         ) : (
-                            <input
+                            <TextField
                                 aria-label={sentence}
                                 value={draft}
                                 maxLength={200}
@@ -147,7 +145,7 @@ function ItemRow({
                                     if (e.key === "Enter") save();
                                     if (e.key === "Escape") setEditing(false);
                                 }}
-                                className={cn(InputClass, "w-48")}
+                                className="w-48"
                                 data-testid="learning-edit-field"
                             />
                         )}

@@ -10,6 +10,7 @@ import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
 import { MoltenWave } from "../molten-button";
 import { openWebLink } from "../open-web-link";
+import { SelectField, TextField } from "../suite/fields";
 import { DominoLoader } from "../suite/suite";
 import { DiffView } from "./release-setup";
 import { setupPrState, setupTickets } from "./release-setup-client";
@@ -180,10 +181,10 @@ function TicketPicker({
     }, [dir, plan.ongithub]);
     if (!plan.ongithub) {
         return (
-            <input
+            <TextField
                 type="number"
                 min={1}
-                className="w-28 rounded-4 border border-border bg-transparent px-2 py-1 text-12"
+                className="w-28"
                 value={choice.ticket > 0 ? String(choice.ticket) : ""}
                 placeholder={t("mc.setup.pr.ticketNumber")}
                 disabled={disabled}
@@ -194,8 +195,7 @@ function TicketPicker({
     }
     return (
         <div className="flex min-w-0 flex-col gap-1.5">
-            <select
-                className="max-w-full cursor-pointer rounded-4 border border-border bg-panel px-2 py-1 text-12"
+            <SelectField
                 value={choice.ticket > 0 ? String(choice.ticket) : "new"}
                 disabled={disabled || tickets == null}
                 onChange={(e) =>
@@ -213,7 +213,7 @@ function TicketPicker({
                         #{ticket.number} · {ticket.title}
                     </option>
                 ))}
-            </select>
+            </SelectField>
             {tickets == null ? (
                 <span className="text-11 text-muted">
                     <DominoLoader className="mr-1" />
@@ -222,9 +222,7 @@ function TicketPicker({
             ) : null}
             {error ? <span className="text-11 text-warning">{error}</span> : null}
             {choice.ticket > 0 ? null : (
-                <input
-                    type="text"
-                    className="rounded-4 border border-border bg-transparent px-2 py-1 text-12"
+                <TextField
                     value={choice.title}
                     placeholder={plan.tickettitle}
                     aria-label={t("mc.setup.pr.ticketTitle")}

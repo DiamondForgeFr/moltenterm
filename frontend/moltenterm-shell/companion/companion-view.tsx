@@ -22,6 +22,7 @@ import { EmptyState, EmptyStateAction } from "../empty-state";
 import { I18nModel, t as translate, useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
 import { MoltenWave } from "../molten-button";
+import { TextField } from "../suite/fields";
 import { DominoLoader } from "../suite/suite";
 import { always, TabActivity, whileShown } from "../tab-activity";
 import { everyInPanel, usePanelBlockId } from "../view360/offcarpet-model";
@@ -587,9 +588,6 @@ function showStartMenu(
     ContextMenuModel.getInstance().showContextMenu(items, event);
 }
 
-const CommandInputClass =
-    "w-full min-w-0 rounded-4 border border-border bg-transparent px-2 py-1.5 font-mono text-12 leading-5 text-primary outline-none placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--mt-focus-ring)";
-
 // Any agent CLI can be named by its command; it is typed into the terminal as the developer wrote it.
 function CustomCommandForm({
     busy,
@@ -621,9 +619,9 @@ function CustomCommandForm({
             <label htmlFor={inputId} className="text-12 text-secondary">
                 {t("companion.otherCommandLabel")}
             </label>
-            <input
+            <TextField
                 id={inputId}
-                type="text"
+                mono
                 autoFocus
                 spellCheck={false}
                 value={text}
@@ -635,7 +633,7 @@ function CustomCommandForm({
                         onCancel();
                     }
                 }}
-                className={CommandInputClass}
+                className="w-full"
             />
             <div className="flex items-center justify-end gap-2">
                 <button

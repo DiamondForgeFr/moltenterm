@@ -14,6 +14,7 @@ import { useLocale, useT, useTCount } from "../i18n/i18n";
 import { dateLocale, formatWhen } from "../mission/time-format";
 import { openWebLink } from "../open-web-link";
 import { useReviewNotes } from "../review/review-notes";
+import { SearchField, SelectField, TextField } from "../suite/fields";
 import { DominoLoader, LoadingState } from "../suite/suite";
 import {
     AllKey,
@@ -39,8 +40,6 @@ const ShipsClasses = {
     success: "border-success/40 bg-success/10 text-success",
     neutral: "border-border bg-hover text-muted",
 };
-const FieldClass =
-    "h-7 rounded-4 border border-border bg-surface-1 px-2 text-12 text-primary outline-none focus:border-accent";
 
 function formatLongDay(day: string): string {
     const d = /^\d{4}-\d{2}-\d{2}$/.test(day) ? new Date(`${day}T12:00:00`) : null;
@@ -228,21 +227,22 @@ export function MergedHistoryWindow({
         >
             <div className="-mx-4 -my-3 flex h-[min(72vh,640px)] min-h-0 flex-col" data-testid="merged-history">
                 <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2">
-                    <input
-                        type="search"
+                    <SearchField
                         value={filters.text}
                         onChange={(e) => setFilter({ text: e.target.value })}
                         placeholder={t("reviews.history.search")}
                         aria-label={t("reviews.history.search")}
-                        className={cn(FieldClass, "min-w-[220px] flex-1")}
+                        clearLabel={t("common.clearSearch")}
+                        onClear={() => setFilter({ text: "" })}
+                        className="min-w-[220px] flex-1"
                         data-testid="merged-history-search"
                         autoFocus
                     />
-                    <select
+                    <SelectField
                         value={filters.milestone}
                         onChange={(e) => setFilter({ milestone: e.target.value })}
                         aria-label={t("reviews.history.milestone")}
-                        className={cn(FieldClass, "max-w-[160px] cursor-pointer")}
+                        className="max-w-[160px]"
                         data-testid="merged-history-milestone"
                     >
                         <option value="">{t("reviews.history.anyMilestone")}</option>
@@ -251,12 +251,12 @@ export function MergedHistoryWindow({
                                 {m}
                             </option>
                         ))}
-                    </select>
-                    <select
+                    </SelectField>
+                    <SelectField
                         value={filters.person}
                         onChange={(e) => setFilter({ person: e.target.value })}
                         aria-label={t("reviews.history.person")}
-                        className={cn(FieldClass, "max-w-[180px] cursor-pointer")}
+                        className="max-w-[180px]"
                         data-testid="merged-history-person"
                     >
                         <option value="">{t("reviews.history.anyPerson")}</option>
@@ -265,24 +265,24 @@ export function MergedHistoryWindow({
                                 {p}
                             </option>
                         ))}
-                    </select>
+                    </SelectField>
                     <label className="flex items-center gap-1 text-11 text-muted">
                         {t("reviews.history.from")}
-                        <input
+                        <TextField
                             type="date"
                             value={filters.from}
                             onChange={(e) => setFilter({ from: e.target.value })}
-                            className={cn(FieldClass, "cursor-pointer")}
+                            className="cursor-pointer"
                             data-testid="merged-history-from"
                         />
                     </label>
                     <label className="flex items-center gap-1 text-11 text-muted">
                         {t("reviews.history.to")}
-                        <input
+                        <TextField
                             type="date"
                             value={filters.to}
                             onChange={(e) => setFilter({ to: e.target.value })}
-                            className={cn(FieldClass, "cursor-pointer")}
+                            className="cursor-pointer"
                             data-testid="merged-history-to"
                         />
                     </label>
