@@ -29,6 +29,8 @@
 // (scrolls the page's scroller by that much, a fraction too), --out <dir> (failing strips are written there as PNG),
 // --stop <n> (stop after n failing widths), --quiet. Exit code 1 when any width fails.
 
+/* global console, process, document, getComputedStyle */
+
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PNG } from "pngjs";
