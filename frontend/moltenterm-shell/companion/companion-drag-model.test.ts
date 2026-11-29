@@ -129,9 +129,10 @@ describe("the long press that picks a block up (#2459)", () => {
 
     it("fills the ring round the icon for exactly as long as the press needs", () => {
         const css = readFileSync(resolve(__dirname, "companion-dashboard.css"), "utf8");
-        const rule = /\.mt-cb-tile\[data-pressing\]::after\s*\{[^}]*animation:\s*mt-press-fill\s+(\d+)ms\s+linear/.exec(
-            css
-        );
+        const rule =
+            /\.mt-cb > \.df-icon-tile\[data-pressing\]::after\s*\{[^}]*animation:\s*mt-press-fill\s+(\d+)ms\s+linear/.exec(
+                css
+            );
         expect(rule?.[1]).toBe(String(LongPressMs));
         // The ring is set by the press alone: the attribute it reads is the one the press puts on the tile.
         const dashboard = readFileSync(resolve(__dirname, "companion-dashboard.tsx"), "utf8");

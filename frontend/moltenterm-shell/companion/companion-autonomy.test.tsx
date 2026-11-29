@@ -375,7 +375,7 @@ describe("the main agent block while its session runs on its own (#2474)", () =>
     it("turns steel blue: the block, its chip in the header, the count of what it approved", () => {
         const html = hero(permit({ autonomy: { ...hour(), approved: 7 } }));
         expect(html).toMatch(/<section[^>]*data-autonomous=""[^>]*>/);
-        expect(html).toMatch(/<section[^>]*class="mt-cb mt-cdash-hero"/);
+        expect(html).toMatch(/<section[^>]*class="df-block mt-cb mt-cdash-hero"/);
         expect(html).toContain("Autonomous · 52 min left");
         expect(html).toContain("7 permissions approved automatically since");
         const chip = html.indexOf('data-testid="companion-autonomous-chip"');

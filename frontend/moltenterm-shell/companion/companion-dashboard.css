@@ -61,51 +61,30 @@
 
 /* ── The block ─────────────────────────────────────────────────────────────────────────────────────────────────── */
 
+/* The companion's block is the suite's block (CompanionBlock, companion-block.tsx, #2640): its surface and outline, its
+   brass tile, its label chip, its count pill and its line are written once, in suite.css, and a change there reaches the
+   companion with every other surface. What is written here is the companion's own, laid on top of it: its inset and the
+   room its line makes (slots the suite reads), the column the body and the foot stand in, the container its rows
+   measure, the tone of a block that waits, and the flow's, the cap's, the arranging mode's and the grip's rules below. */
 .mt-cb {
-    position: relative;
+    --df-block-pad: var(--mt-companion-inset);
+    --df-block-pad-top: 28px;
+    --df-chip-pad: 10px;
+    --df-chip-edge: var(--mt-cdash-chip-edge);
+    --df-chip-shadow: var(--mt-cdash-chip-shadow);
     display: flex;
     flex-direction: column;
-    box-sizing: border-box;
     min-width: 0;
-    padding: 28px var(--mt-companion-inset) var(--mt-companion-inset);
-    /* The frame keeps its place in the layout; its surface and outline are drawn by ::before, so the gutter round each
-       item on a line can cut them without masking the block's content (#2629). */
-    border: 1px solid transparent;
-    border-radius: var(--mt-radius-control);
-    background: transparent;
-    color: var(--mt-text-1);
+    /* The flow places a block, and a block of the band has no gap of its own. */
+    margin: 0;
     container-type: inline-size;
-    isolation: isolate;
 }
 
-.mt-cb::before {
-    content: "";
-    position: absolute;
-    inset: -1px;
-    z-index: -1;
-    border: 1px solid var(--mt-line-2);
-    border-radius: inherit;
-    background: var(--mt-surface-2);
-    pointer-events: none;
-    clip-path: var(--df-block-clip, none);
-}
-
+/* A block that waits for the developer draws its outline, its line and its label's outline in the waiting colour. */
 .mt-cb[data-tone="waiting"] {
     --mt-cb-edge: color-mix(in srgb, var(--mt-state-waiting) 60%, transparent);
     --df-rule-color: var(--mt-cb-edge);
-}
-
-.mt-cb[data-tone="waiting"]::before {
-    border-color: var(--mt-cb-edge);
-}
-
-/* A side with a line draws no border of its own: the line is cut where its items sit (suite.css, .df-pocket::before). */
-.mt-cb[data-line]::before {
-    border-top-color: transparent;
-}
-
-.mt-cb[data-bottom]::before {
-    border-bottom-color: transparent;
+    --df-chip-edge: var(--mt-cb-edge);
 }
 
 /* A ghost keeps its dashed outline on its own frame: it draws no surface of its own. */
@@ -117,110 +96,23 @@
     border-color: var(--mt-line-2);
 }
 
-/* The top line (the label, the count, the tabs and the tools) is the suite's line, .df-pocket, and its bar, .df-bar
-   (#2629): the one component every block draws its line with (suite/suite.tsx, BlockLine). The label truncates before
-   it reaches the bar. */
-
-/* The block's icon tile on its top-left corner (#2625), the suite's size, offset and halo. */
-.mt-cb-tile {
-    position: absolute;
+/* A block's icon is where a long press picks it up (below): it stays above what sits on the line. The companion's tile
+   has always painted its gradient from the padding box, which shows the gradient's far end on the 1 px ring (the suite's
+   from the border box): kept, so that the move to the suite's tile moves no pixel of the companion (#2640). */
+.mt-cb > .df-icon-tile {
     z-index: 3;
-    top: var(--df-tile-offset);
-    left: var(--df-tile-offset);
-    display: grid;
-    place-items: center;
-    width: var(--df-tile-size);
-    height: var(--df-tile-size);
-    box-sizing: border-box;
-    /* The app's one icon tile (#2611): the brass of the slots in tokens.css, the same as a section block's tile. */
-    border: 1px solid var(--df-tile-edge);
-    border-radius: var(--df-tile-radius);
-    background: linear-gradient(to bottom right, var(--df-tile-from), var(--df-tile-to));
-    box-shadow: 0 6px 8px -6px color-mix(in srgb, var(--df-tile-from) 25%, transparent);
-    color: var(--df-tile-fg);
-    font-size: var(--df-text-tile-icon);
-}
-
-.mt-cb-tile > svg {
-    width: 1em;
-    height: 1em;
-}
-
-.mt-cb-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-    height: 24px;
-    box-sizing: border-box;
-    margin: 0;
-    padding: 0 10px;
-    border: 1px solid var(--mt-cdash-chip-edge);
-    border-radius: var(--mt-radius-control);
-    background: linear-gradient(
-        to bottom,
-        var(--mt-cdash-chip-fill),
-        color-mix(in srgb, var(--mt-cdash-chip-fill) 85%, var(--mt-surface-2))
-    );
-    box-shadow: var(--mt-cdash-chip-shadow);
-    color: var(--mt-text-1);
-    font-family: inherit;
-    font-size: var(--mt-text-11);
-    font-weight: var(--mt-weight-semibold);
-    letter-spacing: 0.08em;
-    line-height: 1;
-    text-transform: uppercase;
-    white-space: nowrap;
-}
-
-.mt-cb-chip > .mt-cb-chip-text,
-.mt-cb-chip > h2,
-.mt-cb-chip > h3 {
-    min-width: 0;
-    margin: 0;
-    overflow: hidden;
-    font: inherit;
-    text-overflow: ellipsis;
+    background-origin: padding-box;
 }
 
 /* A label keeps a few letters before the bar takes the room. */
-.df-pocket .mt-cb-chip:not(.mt-cb-chip-off) {
-    flex: 0 1 auto;
+.mt-cb .df-pocket .df-chip {
     min-width: 6em;
 }
 
-.mt-cb[data-tone="waiting"] .mt-cb-chip:not(.mt-cb-chip-off) {
-    border-color: var(--mt-cb-edge);
+/* A count sits on a line box of its own font size, as the chips do: kept, so that no pixel of the companion moves. */
+.mt-cb .df-count {
+    line-height: 1;
 }
-
-button.mt-cb-chip {
-    cursor: pointer;
-}
-
-/* An off chip: a count, another tab, "+N". */
-.mt-cb-chip-off {
-    flex: none;
-    padding: 0 7px;
-    border-color: var(--mt-line-2);
-    background: var(--df-line-fill);
-    box-shadow: none;
-    color: var(--mt-text-3);
-    font-weight: var(--mt-weight-medium);
-}
-
-/* A count is a pill (#2625). */
-.mt-cb-chip-off[data-mono] {
-    padding: 0 9px;
-    border-radius: 9999px;
-    font-family: var(--font-mono, monospace);
-    letter-spacing: 0;
-    text-transform: none;
-}
-
-button.mt-cb-chip-off:hover {
-    color: var(--mt-text-1);
-}
-
 /* The companion's tools are the suite's bar buttons (.df-bar-btn, #2629): the 14 px icons and the companion's own
    colours come from the surface. */
 .mt-cb-tool {
@@ -237,7 +129,6 @@ button.mt-cb-chip-off:hover {
     color: var(--success-color);
 }
 
-.mt-cb-chip:focus-visible,
 .mt-cb-foot-link:focus-visible {
     outline: 2px solid var(--mt-focus);
     outline-offset: 1px;
@@ -933,7 +824,7 @@ button.mt-cb-chip-off:hover {
 
 /* A block's icon is where a long press picks it up: a finger that rests on it is no scroll, and the system's menu and
    selection stay out of the press. */
-.mt-cdash-flow:not([data-arranging]) .mt-cb-tile {
+.mt-cdash-flow:not([data-arranging]) .mt-cb > .df-icon-tile {
     -webkit-touch-callout: none;
     touch-action: none;
     user-select: none;
@@ -1072,7 +963,7 @@ button.mt-cb-chip-off:hover {
     initial-value: 0%;
 }
 
-.mt-cb-tile[data-pressing]::after {
+.mt-cb > .df-icon-tile[data-pressing]::after {
     content: "";
     position: absolute;
     inset: -5px;
@@ -1253,7 +1144,7 @@ button.mt-cb-setting[aria-disabled="true"]:hover {
         scale: none;
     }
 
-    .mt-cb-tile[data-pressing]::after {
+    .mt-cb > .df-icon-tile[data-pressing]::after {
         --mt-press: 100%;
         animation: none;
     }
@@ -1275,7 +1166,7 @@ button.mt-cb-setting[aria-disabled="true"]:hover {
     scale: none;
 }
 
-.prefers-reduced-motion .mt-cb-tile[data-pressing]::after {
+.prefers-reduced-motion .mt-cb > .df-icon-tile[data-pressing]::after {
     --mt-press: 100%;
     animation: none;
 }

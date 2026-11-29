@@ -16,6 +16,7 @@ import { serverText } from "../i18n/server-text";
 import { KeepAwakeModel } from "../keepawake-store";
 import { MenuPopover } from "../mission/menu-popover";
 import { durationText, sinceText } from "../reviews/reviews-upcoming-model";
+import { BlockCount } from "../suite/suite";
 import { BlockTool } from "./companion-block";
 import type { CompanionView } from "./companion-model";
 import {
@@ -370,8 +371,8 @@ export function AutonomousChipView({
             ? t("companion.permit.chip.always")
             : t("companion.permit.chip.for", { time: durationText(t, left) });
     return (
-        <span
-            className="mt-cb-chip mt-cb-chip-off mt-cdash-auto-chip"
+        <BlockCount
+            className="mt-cdash-auto-chip"
             data-where={where}
             data-testid={where === "head" ? "companion-autonomous-chip" : "companion-autonomous-chip-body"}
         >
@@ -392,7 +393,7 @@ export function AutonomousChipView({
             >
                 {t("companion.permit.chip.stop")}
             </button>
-        </span>
+        </BlockCount>
     );
 }
 

@@ -4,8 +4,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { I18nModel } from "../i18n/i18n";
+import { BlockCount } from "../suite/suite";
 import { setSectionUnfolded } from "./companion-arrange-model";
-import { BlockCapBar, CompanionBlock } from "./companion-block";
+import { BlockCapBar, BlockTool, CompanionBlock } from "./companion-block";
 import { BlockCapContext, makeBlockCapValue } from "./companion-block-cap";
 import { DefaultCompanionLayout } from "./companion-layout";
 
@@ -65,6 +66,48 @@ describe("the bar at the foot of a block taller than its cap (#2477)", () => {
         expect(bar({ describedBy: undefined })).not.toContain("aria-describedby");
         expect(bar({ inert: true })).toContain('inert=""');
         expect(bar()).not.toContain("inert");
+    });
+});
+
+describe("the companion's block is the suite's block (#2640)", () => {
+    const html = renderToStaticMarkup(
+        <CompanionBlock
+            flowId="files"
+            label="Files changed"
+            icon={<i data-icon="" />}
+            chips={<BlockCount mono>29</BlockCount>}
+            tools={
+                <BlockTool label="Search" onClick={noop}>
+                    s
+                </BlockTool>
+            }
+        >
+            <div>rows</div>
+        </CompanionBlock>
+    );
+
+    it("is drawn on the suite's block, its tile, its label chip and its count, with the companion's own class on top", () => {
+        expect(html).toMatch(/^<section[^>]* class="df-block mt-cb"/);
+        expect(html).toContain('<span class="df-icon-tile" aria-hidden="true"><i data-icon=""></i></span>');
+        expect(html).toContain('<span class="df-chip"><h3 id=');
+        expect(html).toContain('class="df-chip-text">Files changed</h3>');
+        expect(html).toContain('<span class="df-count" data-mono="">29</span>');
+    });
+
+    it("keeps the line and its bar the suite's, and draws none of the copied recipes", () => {
+        expect(html).toContain('<span class="df-pocket">');
+        expect(html).toContain('<span class="df-bar">');
+        expect(html).not.toMatch(/mt-cb-tile|mt-cb-chip/);
+    });
+
+    it("names the main agent's block with an h2, every other block with an h3", () => {
+        const hero = renderToStaticMarkup(
+            <CompanionBlock heading="h2" label="Main agent">
+                <div>hero</div>
+            </CompanionBlock>
+        );
+        expect(hero).toContain('class="df-chip-text">Main agent</h2>');
+        expect(html).toContain("</h3>");
     });
 });
 

@@ -15,7 +15,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import type { AgentStateInfo } from "../agent-state-model";
 import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
-import { DominoLoader } from "../suite/suite";
+import { BlockCount, DominoLoader } from "../suite/suite";
 import { getHomeDir } from "../tab-identity-ui";
 import { mainName } from "./companion-agents";
 import { ArrangeBar, ArrangeNote, useArrangeChrome } from "./companion-arrange-chrome";
@@ -23,7 +23,7 @@ import { ArrangeContext } from "./companion-arrange-context";
 import { flowEntries, resetLayout, SectionNameKeys } from "./companion-arrange-model";
 import { useArrangeSession } from "./companion-arrange-session";
 import { usePermitControl } from "./companion-autonomy";
-import { BlockTool, CompanionBlock, CopyTool, CountChip, FootLink } from "./companion-block";
+import { BlockTool, CompanionBlock, CopyTool, FootLink } from "./companion-block";
 import { BlockCapContext, makeBlockCapValue } from "./companion-block-cap";
 import { Pickup, SectionIdSet, useBlockDrag, ZoneState } from "./companion-block-drag";
 import "./companion-dashboard.css";
@@ -456,6 +456,8 @@ function Flow({
     );
 }
 
+const TileSelector = ".mt-cb > .df-icon-tile";
+
 // A press on the icon of a block, held for LongPressMs nearly where it began, picks the block up (#2459): it hands the
 // arranging mode the block and the pointer, which goes on dragging it without lifting. A shorter press, or one that
 // moves, does nothing, and a click on the icon is the click it always was. One press at a time, the primary pointer's.
@@ -466,7 +468,7 @@ function useLongPressPickUp(onPickUp: (pickup: Pickup) => void): React.HTMLAttri
     useEffect(() => () => stop.current?.(), []);
     return {
         onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
-            const tile = (e.target as Element).closest?.(".mt-cb-tile") as HTMLElement;
+            const tile = (e.target as Element).closest?.(TileSelector) as HTMLElement;
             const block = tile?.closest<HTMLElement>("[data-flow-id]");
             const id = block?.dataset.flowId;
             if (block == null || !SectionIdSet.has(id) || !startsPress(e.nativeEvent)) {
@@ -536,7 +538,7 @@ function useLongPressPickUp(onPickUp: (pickup: Pickup) => void): React.HTMLAttri
         },
         // A long press on a touch screen or a pen opens the system's menu, over the block it picks up.
         onContextMenu: (e: React.MouseEvent<HTMLElement>) => {
-            if ((e.target as Element).closest?.(".mt-cb-tile") != null) {
+            if ((e.target as Element).closest?.(TileSelector) != null) {
                 e.preventDefault();
             }
         },
@@ -599,7 +601,7 @@ function DashboardFlow(
                 flowId="topics"
                 label={t("companion.topics.title")}
                 icon={SectionTiles.topics}
-                chips={(view.topics?.length ?? 0) > 0 ? <CountChip>{view.topics.length}</CountChip> : null}
+                chips={(view.topics?.length ?? 0) > 0 ? <BlockCount mono>{view.topics.length}</BlockCount> : null}
                 rows=".mt-cdash-topic"
                 data-testid="companion-topics-block"
             >
@@ -646,7 +648,7 @@ function DashboardFlow(
                         flowId="files"
                         label={t("companion.files.title")}
                         icon={SectionTiles.files}
-                        chips={count > 0 ? <CountChip>{count}</CountChip> : null}
+                        chips={count > 0 ? <BlockCount mono>{count}</BlockCount> : null}
                         tools={tools}
                         rows=".mt-cdash-file"
                     >

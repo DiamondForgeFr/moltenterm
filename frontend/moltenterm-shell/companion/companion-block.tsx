@@ -1,10 +1,12 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The one block every section of the companion is drawn in (FR-SHELL-018, #2441, companion-dashboard.css): a brass icon
-// tile on its top-left corner, then on its top line (#2625) the label chip or tabs and count pills, its tools on their
-// own bar on the right, its content, and its one link as its last row. Display only. While the dashboard is
-// arranged (#2467) a block of the flow wears the arranging controls on its top border in place of its tools, and its
+// The one block every section of the companion is drawn in (FR-SHELL-018, #2441, companion-dashboard.css): the suite's
+// block (suite/suite.tsx, #2640), a brass icon tile on its top-left corner, then on its top line (#2625) the label chip
+// or tabs and count pills, its tools on their own bar on the right, its content, and its one link as its last row. The
+// block, its tile, its chip, its count and its line are the suite's components and CSS; what is the companion's own is
+// laid on top of them: the flow's place, the cap, the arranging controls and the grip. Display only. While the dashboard
+// is arranged (#2467) a block of the flow wears the arranging controls on its top border in place of its tools, and its
 // content is held still under them (companion-arrange-context.ts). A block of the flow stops at 500 px (#2477): past it
 // its body is clipped and faded, and a bar at its foot unfolds it (companion-block-cap.ts).
 
@@ -21,7 +23,7 @@ import {
     useState,
 } from "react";
 import { useT } from "../i18n/i18n";
-import { BlockBar, BlockBarButton, BlockLine } from "../suite/suite";
+import { BlockBar, BlockBarButton, BlockChip, BlockLine, BlockTile } from "../suite/suite";
 import { ArrangeContext } from "./companion-arrange-context";
 import {
     BlockCapContext,
@@ -119,7 +121,6 @@ export const CompanionBlock = forwardRef<HTMLElement, CompanionBlockProps>(funct
     ref
 ) {
     const headingId = useId();
-    const Heading = heading;
     const arrange = useContext(ArrangeContext);
     const chrome = flowId != null ? arrange?.chromeOf(flowId) : null;
     const gripShown = chrome != null ? chrome.grip : grip;
@@ -149,7 +150,7 @@ export const CompanionBlock = forwardRef<HTMLElement, CompanionBlockProps>(funct
                 aria-labelledby={named ? headingId : undefined}
                 {...rest}
                 {...chrome?.attrs}
-                className={cn("mt-cb", className)}
+                className={cn("df-block mt-cb", className)}
                 data-flow-id={flowId}
                 data-tone={tone}
                 data-foot={foot ? "" : undefined}
@@ -160,21 +161,17 @@ export const CompanionBlock = forwardRef<HTMLElement, CompanionBlockProps>(funct
                         ? ""
                         : undefined
                 }
-                data-bottom={bottomLine ? "" : undefined}
+                data-footer={bottomLine ? "" : undefined}
             >
-                {icon != null ? (
-                    <span className="mt-cb-tile" aria-hidden="true">
-                        {icon}
-                    </span>
-                ) : null}
+                {icon != null ? <BlockTile>{icon}</BlockTile> : null}
                 {label != null || tabs != null || chips != null || gripShown != null || toolsShown != null ? (
                     <BlockLine
                         start={
                             <>
                                 {label != null ? (
-                                    <span className="mt-cb-chip">
-                                        <Heading id={headingId}>{label}</Heading>
-                                    </span>
+                                    <BlockChip id={headingId} heading={heading}>
+                                        {label}
+                                    </BlockChip>
                                 ) : null}
                                 {chips}
                                 {gripShown != null ? <span className="mt-cb-grip-slot">{gripShown}</span> : null}
@@ -264,14 +261,6 @@ export function BlockCapBar({
                 </BlockBar>
             }
         />
-    );
-}
-
-export function CountChip({ children, tip }: { children: React.ReactNode; tip?: string }) {
-    return (
-        <span className="mt-cb-chip mt-cb-chip-off" data-mono="" data-tip={tip}>
-            {children}
-        </span>
     );
 }
 
