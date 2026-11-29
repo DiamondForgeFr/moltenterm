@@ -5,8 +5,8 @@ import { readFileSync } from "fs";
 import { join } from "path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { SegmentedControl } from "../segmented-control";
 import { StateMark } from "../state-mark";
+import { SegmentedControl } from "./controls";
 import { ToggleGroup } from "./suite";
 import { InteractiveTip, TipHost, TipText } from "./tips";
 

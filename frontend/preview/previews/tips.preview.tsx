@@ -10,7 +10,7 @@ import { useState } from "react";
 import "../../moltenterm-shell/molten-button.css";
 import "../../moltenterm-shell/moltenterm-shell.css";
 import { StateMark } from "../../moltenterm-shell/state-mark";
-import { SegmentedControl } from "../../moltenterm-shell/segmented-control";
+import { SegmentedControl } from "../../moltenterm-shell/suite/controls";
 import { SectionBlock, ToggleGroup } from "../../moltenterm-shell/suite/suite";
 import { InteractiveTip, useInteractiveTip } from "../../moltenterm-shell/suite/tips";
 
