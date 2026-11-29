@@ -36,6 +36,7 @@ import { makeFirstClickGuard } from "../moltenterm-shell/first-click-guard"; // 
 import { t } from "../moltenterm-shell/i18n/i18n"; // MOLTENTERM-PATCH (#2155)
 import { MenuHost } from "../moltenterm-shell/menu/menu-host"; // MOLTENTERM-PATCH (#371)
 import { PanelDropZones } from "../moltenterm-shell/split/drop-zones-overlay"; // MOLTENTERM-PATCH (#414)
+import { TipHost } from "../moltenterm-shell/suite/tips"; // MOLTENTERM-PATCH (#2642)
 import { TabViewGuard } from "../moltenterm-shell/tab-view-guard"; // MOLTENTERM-PATCH (#447)
 import { WindowLookApplier } from "../moltenterm-shell/window-look"; // MOLTENTERM-PATCH (#1281)
 import { AppBackground } from "./app-bg";
@@ -63,6 +64,8 @@ const App = ({ onFirstRender }: { onFirstRender: () => void }) => {
                     {/* MOLTENTERM-PATCH (#401): the command panel's layer, under the menus' (FR-SHELL-047) */}
                     <CommandPanelHost />
                     <MenuHost />
+                    {/* MOLTENTERM-PATCH (#2642): the one host of every data-tip of the window (FR-SHELL-018) */}
+                    <TipHost />
                 </TabModelContext.Provider>
             </WaveEnvContext.Provider>
         </Provider>

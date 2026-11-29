@@ -26,7 +26,7 @@ import {
 } from "./companion-drag-model";
 import { layoutIdOf } from "./companion-flow-model";
 import { CompanionLayout, CompanionSectionId, CompanionSectionIds, usageOf } from "./companion-layout";
-import { CloseTipsEvent } from "./companion-tips-model";
+import { CloseTipsEvent } from "../suite/tips-model";
 
 // What a long press on a block's icon hands to the arranging mode (#2459): the block it picked up, the pointer that holds
 // it, where that pointer is, and where on the block it took hold. `released` says the pointer went up before the mode

@@ -4,27 +4,13 @@
 // How much an agent has been tried with MoltenTerm (FR-AGC-004, #2167): the chip on the agent's card, whose tooltip says
 // what the level means and offers Report a problem. The chip is a button so that the keyboard reaches it: hovering or
 // focusing it opens the tooltip, and Tab goes on to its link. Showing it reads data only; the link opens a page in the
-// browser panel when the user clicks it, nothing else.
+// browser panel when the user clicks it, nothing else. The tooltip is the suite's interactive tip (#2642), in the look of
+// every other tip.
 
 import { fireAndForget } from "@/util/util";
-import {
-    autoUpdate,
-    flip,
-    FloatingFocusManager,
-    FloatingPortal,
-    offset,
-    safePolygon,
-    shift,
-    useDismiss,
-    useFocus,
-    useHover,
-    useInteractions,
-    useRole,
-} from "@floating-ui/react";
-import { useState } from "react";
-import { useFloatingInPlace } from "../floating-in-place";
 import { useT } from "../i18n/i18n";
 import { openWebLink } from "../open-web-link";
+import { InteractiveTip, useInteractiveTip } from "../suite/tips";
 import { reportProblemUrl, triedLevelKey, triedMeaningKey, type AgentTried } from "./agent-tried-model";
 import "./agent-tried.css";
 
@@ -114,19 +100,7 @@ export function TriedChip({
     className?: string;
 }) {
     const t = useT();
-    const [open, setOpen] = useState(false);
-    const { refs, floatingStyles, context } = useFloatingInPlace({
-        open,
-        onOpenChange: setOpen,
-        placement: "bottom-start",
-        middleware: [offset(6), flip(), shift({ padding: 8 })],
-        whileElementsMounted: autoUpdate,
-    });
-    const hover = useHover(context, { move: false, delay: { open: 150, close: 80 }, handleClose: safePolygon() });
-    const focus = useFocus(context);
-    const dismiss = useDismiss(context);
-    const role = useRole(context, { role: "tooltip" });
-    const { getReferenceProps, getFloatingProps } = useInteractions([hover, focus, dismiss, role]);
+    const tip = useInteractiveTip({ placement: "bottom-start" });
     if (tried == null) {
         return null;
     }
@@ -134,13 +108,13 @@ export function TriedChip({
     return (
         <>
             <button
-                ref={refs.setReference}
+                ref={tip.setReference}
                 type="button"
                 className={className ? `mt-tried ${className}` : "mt-tried"}
                 data-level={tried.level}
                 data-testid={testId}
                 aria-label={t("agentTried.chipLabel", { level, name })}
-                {...getReferenceProps()}
+                {...tip.getReferenceProps()}
             >
                 <span className="mt-tried-pips" aria-hidden>
                     <i />
@@ -149,21 +123,9 @@ export function TriedChip({
                 </span>
                 {level}
             </button>
-            {open ? (
-                <FloatingPortal>
-                    <FloatingFocusManager context={context} modal={false} initialFocus={-1} returnFocus={false}>
-                        <div
-                            ref={refs.setFloating}
-                            style={floatingStyles}
-                            className="mt-tried-tip"
-                            data-testid={`${testId}-tip`}
-                            {...getFloatingProps()}
-                        >
-                            <TriedTipBody name={name} tried={tried} testId={testId} />
-                        </div>
-                    </FloatingFocusManager>
-                </FloatingPortal>
-            ) : null}
+            <InteractiveTip tip={tip} testId={`${testId}-tip`}>
+                <TriedTipBody name={name} tried={tried} testId={testId} />
+            </InteractiveTip>
         </>
     );
 }

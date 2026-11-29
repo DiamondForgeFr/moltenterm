@@ -17,7 +17,6 @@ import { BlockOption, optionsOf, optionValue, PrefDefaults } from "./companion-b
 import type { CompanionPrefs } from "./companion-files-model";
 import type { UsageWindowChoice } from "./companion-gauges-model";
 import type { CompanionSectionId, SectionPlacement } from "./companion-layout";
-import { TipScopeAttr } from "./companion-tips-model";
 import { UsageRowsChoice } from "./companion-usage-rows";
 
 // The plan usage's rows (#2462): the windows its provider reports, each with whether its row shows in the draft, and the
@@ -85,7 +84,6 @@ export function SettingsBody({
     return (
         <div
             className="mt-cb-settings-body"
-            {...{ [TipScopeAttr]: "" }}
             data-testid="companion-settings"
             onKeyDown={(e) => {
                 if (e.key !== "Escape") {
@@ -137,7 +135,6 @@ function SettingRow({
                 <span className="mt-cb-setting-label">{t(option.labelKey)}</span>
                 <fieldset disabled={disabled} className="m-0 min-w-0 border-0 p-0 disabled:opacity-40">
                     <SegmentedControl<"full" | "minimal">
-                        popovers
                         label={t("companion.arrange.form", { name })}
                         segments={[
                             {

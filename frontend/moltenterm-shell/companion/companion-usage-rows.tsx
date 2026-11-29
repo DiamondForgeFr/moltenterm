@@ -14,7 +14,6 @@ import { SwitchTrack } from "../suite/controls";
 import { SessionWindowId } from "../usage-week/usage-week-model";
 import { BlockTool } from "./companion-block";
 import type { UsageWindowChoice } from "./companion-gauges-model";
-import { TipScopeAttr } from "./companion-tips-model";
 import { hiddenCount, onlyShown } from "./companion-usage-rows-model";
 
 // What a switch announces: the session draws a ring, not a row, so it says "ring".
@@ -172,7 +171,6 @@ export function UsageRowsTool({
                 >
                     <div
                         className="mt-cb-settings-body"
-                        {...{ [TipScopeAttr]: "" }}
                         data-testid="companion-usage-rows-popover"
                         onKeyDown={(e) => {
                             if (e.key !== "Escape") {

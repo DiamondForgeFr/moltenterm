@@ -177,7 +177,7 @@ import { EmptyKeepAwakeState } from "../keepawake-model";
 import { KeepAwakeModel } from "../keepawake-store";
 import { menuOpenedByKeyboard } from "../menu/menu-model";
 import { MoltentermNotifications } from "../notifications-store";
-import { openRowMenu } from "../usage-week/usage-week";
+import { openRowMenu, WeekControls } from "../usage-week/usage-week";
 import { CardTestId } from "./boss-card-model";
 import { BossBubbleModel } from "./boss-store";
 import { ToHandleItem } from "./boss-to-handle-model";
@@ -1464,8 +1464,8 @@ describe("the block under the square (AC17 and AC20)", () => {
         });
     });
 
-    // The tests run without a DOM: the popover itself (a floating portal) is checked through its source and its style.
-    it("names each agent's logo in a small popover on hover", () => {
+    // The tests run without a DOM: the tip itself is the suite's, drawn by the host of the app for any data-tip.
+    it("names each agent's logo in the suite's tip on hover", () => {
         globalStore.set(UsageReadingsAtom, { claude: reading("claude", 40), codex: reading("codex", 20) });
         const html = render();
         const logos = [...html.matchAll(/<(?:span|button) [^>]*data-testid="usage-week-logo"[^>]*>/g)].map((m) => m[0]);
@@ -1473,21 +1473,32 @@ describe("the block under the square (AC17 and AC20)", () => {
             "Claude, This week",
             "Codex, This week",
         ]);
+        expect(logos.map((tag) => /data-tip="([^"]*)"/.exec(tag)?.[1])).toEqual([
+            "Claude, This week",
+            "Codex, This week",
+        ]);
         expect(logos.every((tag) => !tag.includes("title="))).toBe(true);
         expect(attr(html, "brokk-usage", "title")).toBeUndefined();
         const grid = readFileSync(join(__dirname, "../usage-week/usage-week.tsx"), "utf8");
-        expect(grid).toContain("useHover(context, { delay: { open: NameDelayMs, close: 0 } })");
-        expect(grid).toContain("onOpenChange: setOpen,");
-        expect(grid).toMatch(/<FloatingPortal>\s*<span[^>]*className="mt-uw-name"/);
+        expect(grid).not.toMatch(/floating-ui|useHover|FloatingPortal/);
         const block = readFileSync(join(__dirname, "brokk-usage-block.tsx"), "utf8");
         expect(block).toContain("const name = agentName(provider);");
-        const css = readFileSync(join(__dirname, "../usage-week/usage-week.css"), "utf8").replace(
-            /\/\*[\s\S]*?\*\//g,
-            ""
+        const css = readFileSync(join(__dirname, "../usage-week/usage-week.css"), "utf8");
+        expect(css).not.toContain(".mt-uw-name");
+    });
+
+    it("says the week buttons of a monthly row in the same tip, which Brokk's window shows too", () => {
+        const week = renderToStaticMarkup(
+            <WeekControls
+                caption={{ count: "5 weeks", short: "Wk 2/5", range: "8-14 Jan" }}
+                index={1}
+                count={5}
+                onMove={() => {}}
+            />
         );
-        expect(css).toMatch(
-            /\.mt-uw-name \{[^}]*border: 1px solid var\(--mt-line-2\);[^}]*background: var\(--mt-surface-2\);\s*color: var\(--mt-text-1\);[^}]*pointer-events: none;/
-        );
+        expect(week).toMatch(/<button[^>]*aria-label="[^"]+"[^>]*data-tip="[^"]+"[^>]*data-testid="usage-week-prev"/);
+        expect(week).toMatch(/<button[^>]*aria-label="[^"]+"[^>]*data-tip="[^"]+"[^>]*data-testid="usage-week-next"/);
+        expect(week).not.toContain(" title=");
     });
 
     it("names each row for a screen reader, with no tooltip", () => {

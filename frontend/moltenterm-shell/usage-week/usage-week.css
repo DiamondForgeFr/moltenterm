@@ -176,19 +176,6 @@ button.mt-uw-logo:focus-visible {
     outline-offset: 1px;
 }
 
-/* The agent's name next to its logo: a small popover in the app's look, in a portal above the floating surfaces. */
-.mt-uw-name {
-    z-index: 1000;
-    padding: 2px 8px;
-    border: 1px solid var(--mt-line-2);
-    border-radius: var(--mt-radius-control);
-    background: var(--mt-surface-2);
-    color: var(--mt-text-1);
-    font-size: var(--mt-text-12);
-    white-space: nowrap;
-    pointer-events: none;
-}
-
 .mt-uw-cell {
     position: relative;
     height: var(--mt-uw-block-h);

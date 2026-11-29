@@ -34,7 +34,6 @@ import {
 } from "./companion-permit-model";
 import { PermitModel, usePermitState, usePermitWatch, useTick } from "./companion-permit-store";
 import "./companion-permit.css";
-import { TipScopeAttr } from "./companion-tips-model";
 
 // Claude Code and Codex: the agents whose hook MoltenTerm answers. Kimi's is observation-only (FR-SHELL-064).
 const AnsweredAgents = new Set(["claude", "codex"]);
@@ -247,7 +246,6 @@ export function PermissionsMenu({
             className="mt-cb-settings-body mt-perm-menu"
             role="group"
             aria-labelledby={titleId}
-            {...{ [TipScopeAttr]: "" }}
             data-testid="companion-permit-menu"
             onKeyDown={(e) => {
                 if (e.key !== "Escape") {

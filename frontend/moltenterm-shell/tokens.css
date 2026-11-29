@@ -446,6 +446,15 @@
     --df-btn-focus: var(--mt-focus);
     --df-btn-radius-md: var(--mt-radius-panel);
     --df-btn-radius-sm: var(--mt-radius-control);
+
+    /* The suite's tips (suite/tips.css, #2642): the popover look of the command surfaces, the one every data-tip shows in. */
+    --df-tip-bg: var(--mt-surface-3);
+    --df-tip-fg: var(--mt-text-1);
+    --df-tip-line: var(--mt-line-2);
+    --df-tip-shadow: var(--mt-shadow-command);
+    --df-text-tip: var(--mt-text-12);
+    --df-duration-tip: var(--mt-duration-fade);
+    --df-tip-ease: var(--mt-ease);
 }
 
 /* The brass icon tile (#2611): the app's one icon tile, written once, here. A block's tile (.df-icon-tile, the
@@ -522,6 +531,10 @@
 /* MoltenTerm's own reduced-motion setting (the app root's class) stills the turning light like the system's. */
 .prefers-reduced-motion .df-glow::before {
     animation: none !important;
+}
+
+.prefers-reduced-motion .df-tip {
+    animation: df-tip-fade var(--df-duration-tip) linear;
 }
 
 /* The one scrim of a modal (DS-SHELL-096): dialog-frame.tsx exports it as ScrimClass, Wave's modal backdrop reads the

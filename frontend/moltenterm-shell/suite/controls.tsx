@@ -69,8 +69,6 @@ export type SegmentedControlProps<T extends string> = {
     size?: "md" | "sm";
     // Digits that line up, for a count of days.
     numeric?: boolean;
-    // The segments' titles are said by a panel's popovers (data-tip, as the companion's) instead of the system tooltip.
-    popovers?: boolean;
     // A click does not take the focus: a segment in a surface whose typing must stay where it is (a command panel's input).
     keepFocus?: boolean;
     className?: string;
@@ -96,7 +94,6 @@ export function SegmentedControl<T extends string>({
     variant = "radio",
     size = "md",
     numeric,
-    popovers,
     keepFocus,
     className,
     "data-testid": testId,
@@ -137,8 +134,7 @@ export function SegmentedControl<T extends string>({
                         aria-checked={tabs ? undefined : chosen}
                         aria-selected={tabs ? chosen : undefined}
                         disabled={segment.disabled}
-                        title={popovers ? undefined : segment.title}
-                        data-tip={popovers ? segment.title : undefined}
+                        data-tip={segment.title}
                         data-testid={segment.testId}
                         {...segment.data}
                         tabIndex={!segment.disabled && segment.value === tabStop ? 0 : -1}

@@ -983,8 +983,8 @@
     }
 }
 
-/* The settings of a block (#2459): a compact popover of the companion's popover look (companion-tips.css), portalled out
-   of the pane, so it stands on the shell's tokens alone. */
+/* The settings of a block (#2459): a compact popover of the suite's tip look (suite/tips.css), portalled out of the
+   pane, so it stands on the shell's tokens alone. */
 .mt-cb-settings {
     box-sizing: border-box;
     width: 250px;
@@ -995,7 +995,7 @@
     box-shadow: var(--mt-shadow-command);
     color: var(--mt-text-1);
     font-size: var(--mt-text-12);
-    animation: mt-tip-rise var(--mt-duration-fade) var(--mt-ease);
+    animation: df-tip-rise var(--mt-duration-fade) var(--mt-ease);
 }
 
 .mt-cb-settings-body {
