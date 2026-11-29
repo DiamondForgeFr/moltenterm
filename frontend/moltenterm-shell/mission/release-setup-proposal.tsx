@@ -10,13 +10,11 @@ import { cn, fireAndForget } from "@/util/util";
 import { useRef, useState } from "react";
 import { useT, useTCount } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
+import { MoltenButton } from "../suite/button";
 import { TextArea } from "../suite/fields";
 import { DominoLoader } from "../suite/suite";
 import { setupApply, setupPrompt, setupRefine } from "./release-setup-client";
 import type { SetupProposalResult, SetupRefined, SetupStepChange } from "./release-setup-model";
-
-const PlainButton =
-    "cursor-pointer rounded-4 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50";
 
 function ChangeCard({
     change,
@@ -61,13 +59,9 @@ function ChangeCard({
                     <span className="text-11 text-muted">{t(`mc.setup.update.group.${change.channel}`)}</span>
                 ) : null}
                 <span className="min-w-0 flex-1 text-12 text-primary">{title}</span>
-                <button
-                    type="button"
-                    className="cursor-pointer text-11 text-muted hover:text-primary"
-                    onClick={() => setOpen(!open)}
-                >
+                <MoltenButton variant="link" size="sm" type="button" onClick={() => setOpen(!open)}>
                     {open ? t("mc.setup.update.hide") : t("mc.setup.update.show")}
-                </button>
+                </MoltenButton>
             </div>
             {change.after || change.before ? (
                 <p className="text-11 text-muted">
@@ -135,9 +129,14 @@ export function ProposalCards({
                     </span>
                 ) : null}
                 {applying ? <DominoLoader /> : null}
-                <button type="button" className={cn(PlainButton, "ml-auto py-1 text-11")} onClick={onDrop}>
+                <MoltenButton
+                    variant="secondary"
+                    type="button"
+                    className="ml-auto rounded-4 py-1 text-11"
+                    onClick={onDrop}
+                >
                     {t("mc.setup.proposal.drop")}
-                </button>
+                </MoltenButton>
             </div>
             {refined.changes.length > 0 ? (
                 <ul className="flex flex-col gap-1.5">
@@ -313,10 +312,11 @@ export function AgentProposal({
             </label>
             {noAgent ? null : (
                 <div className="flex flex-wrap items-center gap-2">
-                    <button
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
                         disabled={asking}
-                        className={cn(PlainButton, "inline-flex items-center py-1 text-11")}
+                        className="inline-flex items-center rounded-4 py-1 text-11"
                         onClick={() => ask()}
                         data-testid="setup-refine"
                         title={t("mc.setup.review.refineTitle")}
@@ -331,16 +331,18 @@ export function AgentProposal({
                             : agent?.name
                               ? t("mc.setup.proposal.askAgent", { agent: agent.name })
                               : t("mc.setup.proposal.ask")}
-                    </button>
+                    </MoltenButton>
                     <span className="text-11 text-muted">{t("mc.setup.proposal.askNote")}</span>
-                    <button
+                    <MoltenButton
+                        variant="link"
+                        size="sm"
                         type="button"
-                        className="ml-auto cursor-pointer text-11 text-muted hover:text-primary"
+                        className="ml-auto"
                         onClick={() => setOther(!other)}
                         data-testid="setup-other-agent"
                     >
                         {other ? t("mc.setup.proposal.otherHide") : t("mc.setup.proposal.otherShow")}
-                    </button>
+                    </MoltenButton>
                 </div>
             )}
             {error ? (
@@ -352,9 +354,14 @@ export function AgentProposal({
                 <div className="flex flex-col gap-1.5 border-t border-border pt-2" data-testid="setup-paste">
                     <p className="text-11 text-secondary">{t("mc.setup.proposal.otherText")}</p>
                     <div className="flex items-center gap-2">
-                        <button type="button" className={cn(PlainButton, "py-1 text-11")} onClick={copy}>
+                        <MoltenButton
+                            variant="secondary"
+                            type="button"
+                            className="rounded-4 py-1 text-11"
+                            onClick={copy}
+                        >
                             {t("mc.setup.proposal.copy")}
-                        </button>
+                        </MoltenButton>
                         {copied ? <span className="text-11 text-success">{t("mc.setup.proposal.copied")}</span> : null}
                     </div>
                     <TextArea
@@ -367,15 +374,16 @@ export function AgentProposal({
                         data-testid="setup-pasted"
                     />
                     <div>
-                        <button
+                        <MoltenButton
+                            variant="secondary"
                             type="button"
                             disabled={asking || pasted.trim() === ""}
-                            className={cn(PlainButton, "py-1 text-11")}
+                            className="rounded-4 py-1 text-11"
                             onClick={() => ask(pasted)}
                             data-testid="setup-read-pasted"
                         >
                             {t("mc.setup.proposal.read")}
-                        </button>
+                        </MoltenButton>
                     </div>
                 </div>
             ) : null}

@@ -9,6 +9,7 @@
 import { cn } from "@/util/util";
 import { useEffect, useRef } from "react";
 import { useT } from "../i18n/i18n";
+import { MoltenButton } from "../suite/button";
 import { InlineConfirm } from "../suite/inline-confirm";
 import { DominoLoader } from "../suite/suite";
 
@@ -47,8 +48,9 @@ export function RowAction({
     disabled?: boolean;
 }) {
     return (
-        <button
+        <MoltenButton
             ref={buttonRef}
+            variant="icon"
             type="button"
             disabled={disabled}
             onClick={(e) => {
@@ -58,15 +60,13 @@ export function RowAction({
             aria-label={label}
             aria-pressed={pressed}
             aria-expanded={expanded}
+            active={pressed || expanded}
             title={label}
-            className={cn(
-                "molten-btn-ghost flex h-6 w-6 cursor-pointer items-center justify-center rounded-6 text-icon-14 hover:bg-surface-2 hover:text-primary disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent",
-                pressed || expanded ? "text-primary" : "text-muted"
-            )}
+            className="text-icon-14"
             data-testid={testId}
         >
             <i className={cn("fa", icon)} aria-hidden />
-        </button>
+        </MoltenButton>
     );
 }
 
@@ -101,18 +101,20 @@ export function RerunConfirm({
             data-testid="ci-rerun-confirm"
             actions={
                 <>
-                    <button
+                    <MoltenButton
                         ref={cancelRef}
+                        variant="secondary"
                         type="button"
-                        className="molten-btn-secondary h-6 cursor-pointer rounded-6 px-2 text-12"
+                        className="h-6 px-2 py-0"
                         onClick={onCancel}
                         disabled={busy}
                     >
                         {t("common.cancel")}
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
-                        className="molten-btn-secondary inline-flex h-6 cursor-pointer items-center rounded-6 px-2 text-12 font-medium text-primary disabled:cursor-default"
+                        className="inline-flex h-6 items-center px-2 py-0 font-medium"
                         onClick={onConfirm}
                         disabled={busy}
                         aria-busy={busy}
@@ -120,7 +122,7 @@ export function RerunConfirm({
                     >
                         {busy ? <DominoLoader className="mr-1.5" /> : null}
                         {busy ? t("mc.common.starting") : confirmLabel}
-                    </button>
+                    </MoltenButton>
                 </>
             }
             footer={

@@ -11,6 +11,7 @@ import { cn, fireAndForget } from "@/util/util";
 import { ReactNode, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
+import { MoltenButton } from "../suite/button";
 import { SegmentedControl } from "../suite/controls";
 import { setupCheck } from "./release-setup-client";
 import { FlowDiagram } from "./release-setup-diagram";
@@ -217,13 +218,9 @@ function ChangeRow({
                         {taken ? t("mc.setup.update.yoursReplaced") : t("mc.setup.update.yoursKept")}
                     </span>
                 ) : null}
-                <button
-                    type="button"
-                    className="cursor-pointer text-11 text-muted hover:text-primary"
-                    onClick={() => setOpen(!open)}
-                >
+                <MoltenButton variant="link" size="sm" type="button" onClick={() => setOpen(!open)}>
                     {open ? t("mc.setup.update.hide") : t("mc.setup.update.show")}
-                </button>
+                </MoltenButton>
             </div>
             {change.local ? (
                 <p className="text-11 text-muted">{t(`mc.setup.update.local.${change.kind}`)}</p>

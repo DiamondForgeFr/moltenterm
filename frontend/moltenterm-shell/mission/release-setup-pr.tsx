@@ -8,8 +8,8 @@ import { cn, fireAndForget } from "@/util/util";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
-import { MoltenWave } from "../molten-button";
 import { openWebLink } from "../open-web-link";
+import { MoltenButton } from "../suite/button";
 import { SelectField, TextField } from "../suite/fields";
 import { DominoLoader } from "../suite/suite";
 import { DiffView } from "./release-setup";
@@ -117,23 +117,20 @@ export function UncommittedNotice({
             ) : null}
             <div className="flex flex-wrap gap-3">
                 {plan.conflict && !plan.included ? null : (
-                    <button
+                    <MoltenButton
+                        variant="link"
+                        size="sm"
                         type="button"
-                        className="cursor-pointer text-11 text-primary underline-offset-2 hover:underline"
                         onClick={() => onInclude(!plan.included)}
                         data-testid="setup-include-local"
                     >
                         {plan.included ? t("mc.setup.pr.leaveOut") : t("mc.setup.pr.include")}
-                    </button>
+                    </MoltenButton>
                 )}
                 {plan.local != null ? (
-                    <button
-                        type="button"
-                        className="cursor-pointer text-11 text-muted hover:text-primary"
-                        onClick={() => setOpen(!open)}
-                    >
+                    <MoltenButton variant="link" size="sm" type="button" onClick={() => setOpen(!open)}>
                         {open ? t("mc.setup.pr.hideChanges") : t("mc.setup.pr.seeChanges")}
-                    </button>
+                    </MoltenButton>
                 ) : null}
             </div>
             {open && plan.local != null ? <DiffView before={current} after={plan.local} /> : null}
@@ -292,14 +289,16 @@ function Outcome({ job, onAgain }: { job: SetupPrJob; onAgain: () => void }) {
                 ) : null}
                 {code === "moved" || code === "localChanged" || code === "updateChanged" ? (
                     <div>
-                        <button
+                        <MoltenButton
+                            variant="primary"
+                            size="sm"
                             type="button"
-                            className="molten-btn cursor-pointer rounded-6 px-3 py-1 text-11"
+                            className="rounded-6 px-3 py-1"
                             onClick={onAgain}
                             data-testid="setup-pr-again"
                         >
                             {t("mc.setup.pr.prepareAgain")}
-                        </button>
+                        </MoltenButton>
                     </div>
                 ) : null}
             </div>
@@ -309,9 +308,11 @@ function Outcome({ job, onAgain }: { job: SetupPrJob; onAgain: () => void }) {
         return (
             <div className="flex flex-wrap items-center gap-2 text-12 text-secondary" data-testid="setup-pr-patch">
                 <span>{copied ? t("mc.setup.pr.copied") : t("mc.setup.pr.patchReady")}</span>
-                <button
+                <MoltenButton
+                    variant="secondary"
+                    size="sm"
                     type="button"
-                    className="cursor-pointer rounded-4 border border-border px-2 py-1 text-11 text-secondary hover:bg-hover hover:text-primary"
+                    className="py-1"
                     onClick={() =>
                         fireAndForget(async () => {
                             await navigator.clipboard.writeText(job.patch ?? "");
@@ -320,7 +321,7 @@ function Outcome({ job, onAgain }: { job: SetupPrJob; onAgain: () => void }) {
                     }
                 >
                     {t("mc.setup.pr.copyAgain")}
-                </button>
+                </MoltenButton>
             </div>
         );
     }
@@ -512,38 +513,34 @@ export function PrFooterButtons({
     if (job?.finished && job.failure == null && job.mode === "pr") {
         return null;
     }
-    const primary =
-        "molten-btn inline-flex cursor-pointer items-center rounded-6 px-3 py-1.5 text-12 disabled:cursor-default disabled:opacity-50";
-    const plain =
-        "cursor-pointer rounded-4 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50";
     const github = plan?.ongithub;
     return (
         <>
-            <button
+            <MoltenButton
                 key="patch"
+                variant={github ? "secondary" : "primary"}
                 type="button"
-                className={github ? plain : primary}
+                className={github ? "rounded-4" : "inline-flex items-center"}
                 disabled={!canPatch || busy}
                 onClick={() => onOpen("patch")}
                 data-testid="setup-copy-patch"
             >
                 {busy && job?.mode === "patch" ? <DominoLoader className="mr-1.5" /> : null}
                 {t("mc.setup.pr.copyPatch")}
-                {github ? null : <MoltenWave />}
-            </button>
+            </MoltenButton>
             {github ? (
-                <button
+                <MoltenButton
                     key="write"
+                    variant="primary"
                     type="button"
-                    className={primary}
+                    className="inline-flex items-center"
                     disabled={!canOpen || busy}
                     onClick={() => onOpen("pr")}
                     data-testid="setup-write"
                 >
                     {busy && job?.mode !== "patch" ? <DominoLoader className="mr-1.5" /> : null}
                     {t("mc.setup.pr.open")}
-                    <MoltenWave />
-                </button>
+                </MoltenButton>
             ) : null}
         </>
     );

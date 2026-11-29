@@ -13,19 +13,17 @@ import { useRestoreFocus } from "../busy-close";
 import { DialogFrame } from "../dialog-frame";
 import { t, tCount, useT, useTCount } from "../i18n/i18n";
 import { serverErrorText, serverText, ServerText } from "../i18n/server-text";
-import { MoltenWave } from "../molten-button";
 import { showPanel } from "../review/review-panels";
 import { DurableSession, sessionName } from "../sessions/sessions-model";
 import { DurableSessions } from "../sessions/sessions-store";
+import { MoltenButton } from "../suite/button";
 import { InlineConfirm } from "../suite/inline-confirm";
 import { DominoLoader } from "../suite/suite";
 import { viewNameText } from "../workspace-views/workspace-views-model";
 import type { WorktreeTerminal } from "../worktree-model";
-import { ActionSecondaryClass } from "./action-button";
 import {
     ClosedBranchActions,
     closedPrReason,
-    PlainButton,
     ResourceBranchActions,
     resourceReason,
     tidyFolders,
@@ -256,23 +254,25 @@ export function HeldBranchActions({
                 data-testid="close-and-clean-confirm"
                 actions={
                     <>
-                        <button
+                        <MoltenButton
+                            variant="secondary"
                             type="button"
                             disabled={busy}
                             onClick={() => setConfirming(false)}
-                            className={PlainButton}
+                            className="px-2 py-1"
                         >
                             {t("common.cancel")}
-                        </button>
-                        <button
+                        </MoltenButton>
+                        <MoltenButton
+                            variant="destructive"
                             type="button"
                             disabled={busy}
                             onClick={onCloseAndClean}
-                            className="flex cursor-pointer items-center gap-1.5 rounded-6 border border-error/60 bg-error/15 px-3 py-1 text-12 text-primary transition-colors duration-120 ease-mt hover:bg-error/25 disabled:cursor-default disabled:opacity-50"
+                            className="flex items-center gap-1.5 py-1"
                         >
                             {busy ? <DominoLoader /> : <i className="fa fa-solid fa-power-off text-11" />}
                             {t("mc.branches.closeAndCleanConfirm")}
-                        </button>
+                        </MoltenButton>
                     </>
                 }
             >
@@ -285,22 +285,30 @@ export function HeldBranchActions({
     return (
         <div className="mb-1 ml-5.5 flex flex-wrap items-center gap-1.5" data-testid="held-branch-actions">
             {holders.map((h) => (
-                <button key={h.blockid} type="button" disabled={busy} onClick={() => onShow(h)} className={PlainButton}>
+                <MoltenButton
+                    key={h.blockid}
+                    variant="secondary"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => onShow(h)}
+                    className="px-2 py-1"
+                >
                     {holders.length === 1
                         ? t("mc.branches.showSession")
                         : t("mc.branches.showNamed", { session: h.name })}
-                </button>
+                </MoltenButton>
             ))}
             {/* Another tool's worktree is checked in the list once its sessions are closed, never closed and cleaned here (#1028). */}
             {branch.tool === "moltenterm" ? (
-                <button
+                <MoltenButton
+                    variant="secondary"
                     type="button"
                     disabled={busy}
                     onClick={() => setConfirming(true)}
-                    className={cn(PlainButton, "text-danger hover:text-danger")}
+                    className="px-2 py-1 text-danger"
                 >
                     {tCount("mc.branches.closeAndClean", holders.length)}
-                </button>
+                </MoltenButton>
             ) : null}
         </div>
     );
@@ -590,22 +598,27 @@ export function BranchCleanupDialog({
             onBackdrop={onClose}
             buttons={
                 <>
-                    <button ref={closeRef} type="button" onClick={onClose} className={PlainButton}>
+                    <MoltenButton
+                        ref={closeRef}
+                        variant="secondary"
+                        type="button"
+                        onClick={onClose}
+                        className="px-2 py-1"
+                    >
                         {result || nothingToDelete ? t("common.close") : t("common.cancel")}
-                    </button>
+                    </MoltenButton>
                     {/* No button with nothing to delete: a disabled red "Delete 0 branches" still looks clickable. */}
                     {!result && going.length > 0 ? (
-                        <button
+                        <MoltenButton
+                            variant="destructive"
                             type="button"
                             disabled={busy}
                             onClick={clean}
-                            className={cn(
-                                "flex cursor-pointer items-center gap-1.5 rounded-6 border border-error/60 bg-error/15 px-3 py-1 text-12 text-primary transition-colors duration-120 ease-mt hover:bg-error/25 disabled:cursor-default disabled:opacity-50"
-                            )}
+                            className="flex items-center gap-1.5 py-1"
                         >
                             {busy ? <DominoLoader /> : <i className="fa fa-solid fa-trash-can text-11" />}
                             {tCount("mc.branches.delete", going.length)}
-                        </button>
+                        </MoltenButton>
                     ) : null}
                 </>
             }
@@ -810,19 +823,25 @@ function AutoDeleteOffer({
         <div className="flex flex-col gap-2 rounded-6 border border-border px-3 py-2" data-testid="autodelete-offer">
             <div className="text-12 text-secondary">{t("mc.branches.autoDeleteOffer")}</div>
             <div className="flex justify-end gap-2">
-                <button type="button" disabled={busy} onClick={() => onAnswer(false)} className={PlainButton}>
+                <MoltenButton
+                    variant="secondary"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => onAnswer(false)}
+                    className="px-2 py-1"
+                >
                     {t("mc.branches.notNow")}
-                </button>
-                <button
+                </MoltenButton>
+                <MoltenButton
+                    variant="primary"
                     type="button"
                     disabled={busy}
                     onClick={() => onAnswer(true)}
-                    className="molten-btn cursor-pointer rounded-6 px-3 py-1 text-12 disabled:cursor-default disabled:opacity-60"
+                    className="py-1"
                 >
                     {busy ? <DominoLoader className="mr-1" /> : null}
                     {t("mc.branches.turnOn")}
-                    <MoltenWave />
-                </button>
+                </MoltenButton>
             </div>
         </div>
     );
@@ -833,10 +852,15 @@ export function BranchCleanupButton({ dir, onCleaned }: { dir: string; onCleaned
     const [open, setOpen] = useState(false);
     return (
         <>
-            <button type="button" onClick={() => setOpen(true)} className={ActionSecondaryClass}>
+            <MoltenButton
+                variant="secondary"
+                type="button"
+                onClick={() => setOpen(true)}
+                className="flex items-center gap-2 whitespace-nowrap"
+            >
                 <i className="fa fa-solid fa-broom text-11" />
                 {t("mc.branches.title")}
-            </button>
+            </MoltenButton>
             {open ? <BranchCleanupDialog dir={dir} onClose={() => setOpen(false)} onCleaned={onCleaned} /> : null}
         </>
     );

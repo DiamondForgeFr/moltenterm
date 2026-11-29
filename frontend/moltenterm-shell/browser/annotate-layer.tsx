@@ -21,6 +21,7 @@ import { useT } from "../i18n/i18n";
 import { ReviewsModel } from "../reviews/reviews-store";
 import { upcomingGet } from "../reviews/reviews-upcoming-client";
 import { useWorkspaceReviews } from "../reviews/reviews-workspace";
+import { MoltenButton } from "../suite/button";
 import { TextArea } from "../suite/fields";
 import { readWorkspaceProject } from "../workspace-project";
 import { captureComments, type Captured } from "./annotate-capture";
@@ -135,16 +136,17 @@ export function CommentField({
                 <span className="min-w-0 flex-1 truncate text-11 font-medium text-secondary">
                     {t("browser.annotate.field.title", { n })}
                 </span>
-                <button
+                <MoltenButton
                     type="button"
-                    className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-4 text-muted hover:bg-hover hover:text-primary"
+                    variant="icon"
+                    className="rounded-4"
                     title={t("browser.annotate.field.erase")}
                     aria-label={t("browser.annotate.field.erase")}
                     onClick={onErase}
                     data-testid="browser-annotate-erase"
                 >
                     <i className="fa fa-solid fa-trash-can text-11" aria-hidden />
-                </button>
+                </MoltenButton>
             </div>
             <TextArea
                 ref={ref}

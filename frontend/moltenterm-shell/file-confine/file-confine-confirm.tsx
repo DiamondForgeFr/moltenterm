@@ -6,7 +6,7 @@ import { useAtomValue } from "jotai";
 import { useId, useLayoutEffect, useRef } from "react";
 import { DialogFrameClass } from "../dialog-frame";
 import { useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 import { PaneOverlay } from "../suite/pane-overlay";
 import { pathBaseName } from "../workspace-project";
 import { FileConfineGate, fileConfineKey, FileConfinePending, pendingFolder } from "./file-confine";
@@ -72,22 +72,21 @@ export function FileConfineConfirm({ gate }: { gate: FileConfineGate }) {
                 <p className="break-all text-secondary">{where}</p>
                 {who && <p className="text-secondary">{who}</p>}
                 <div className="mt-2 flex flex-wrap justify-end gap-2">
-                    <button
+                    <MoltenButton
                         ref={stayRef}
                         type="button"
-                        className="cursor-pointer rounded-6 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary"
+                        variant="secondary"
                         onClick={() => fireAndForget(() => gate.stay())}
                     >
                         {t("fileConfine.stay")}
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
                         type="button"
-                        className="molten-btn cursor-pointer rounded-6 px-3 py-1.5 text-12"
+                        variant="primary"
                         onClick={() => fireAndForget(() => gate.openOutside())}
                     >
                         {open}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 </div>
             </div>
         </PaneOverlay>

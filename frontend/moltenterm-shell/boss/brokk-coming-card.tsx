@@ -12,6 +12,7 @@ import { useState } from "react";
 import { writeSettings } from "../command-panel/bindings";
 import { useT } from "../i18n/i18n";
 import type { SettingEntry } from "../settings/settings-catalog";
+import { MoltenButton } from "../suite/button";
 import { Switch } from "../suite/controls";
 import { SelectField, TextField } from "../suite/fields";
 import { BrokkHubModel } from "./brokk-hub-store";
@@ -239,14 +240,15 @@ export function BrokkComingCard({ entries, settings }: { entries: SettingEntry[]
             </p>
             <div className="flex items-center gap-3 pt-2" data-testid="brokk-coming-example-row">
                 <p className="min-w-0 flex-1 text-11 text-muted">{t("boss.coming.example.hint")}</p>
-                <button
+                <MoltenButton
                     type="button"
+                    variant="secondary"
                     data-testid="brokk-coming-example"
                     onClick={showExample}
-                    className="inline-flex h-row shrink-0 cursor-pointer items-center rounded-4 border border-line-strong px-3 text-12 text-primary hover:bg-hover"
+                    className="inline-flex h-row shrink-0 items-center rounded-4 py-0"
                 >
                     {t("boss.coming.example.button")}
-                </button>
+                </MoltenButton>
             </div>
         </div>
     );

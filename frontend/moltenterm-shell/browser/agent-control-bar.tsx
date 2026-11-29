@@ -12,6 +12,7 @@ import { cn } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useEffect, useState } from "react";
 import { useT } from "../i18n/i18n";
+import { MoltenButton } from "../suite/button";
 import { InfoBar } from "../suite/info-bar";
 import { ActionCueMs, activeCue, BrowserAgentModel, controlBarView, permissionBarView } from "./browser-agent";
 
@@ -61,14 +62,14 @@ export function AgentControlBar({ agents, tabId }: { agents: BrowserAgentModel; 
                             {b.label}
                         </Button>
                     ) : (
-                        <button
+                        <MoltenButton
                             key={b.action}
                             type="button"
                             onClick={() => agents.control(tabId, b.action)}
-                            className="h-6 cursor-pointer rounded-6 border border-border px-2.5 text-primary hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--mt-focus-ring)"
+                            className="h-6 px-2.5 py-0"
                         >
                             {b.label}
-                        </button>
+                        </MoltenButton>
                     )
                 )}
             </div>

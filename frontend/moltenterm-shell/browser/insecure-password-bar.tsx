@@ -9,6 +9,7 @@
 import { useAtomValue } from "jotai";
 import { useEffect } from "react";
 import { useT } from "../i18n/i18n";
+import { MoltenButton } from "../suite/button";
 import { InfoBar, InfoBarMark } from "../suite/info-bar";
 import type { ConnectionModel } from "./connection-store";
 
@@ -60,14 +61,15 @@ export function InsecurePasswordBar({
                 <span className="shrink-0 text-primary">{t("browser.connection.password.title")}</span>
                 <span className="min-w-0 text-secondary">{t("browser.connection.password.detail")}</span>
             </div>
-            <button
+            <MoltenButton
                 type="button"
+                size="sm"
                 data-testid="insecure-password-dismiss"
                 onClick={() => connection.dismissWarning(tabId)}
-                className="h-6 shrink-0 cursor-pointer rounded-4 border border-border px-2.5 text-primary hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--mt-focus-ring)"
+                className="h-6 shrink-0 px-2.5 text-12"
             >
                 {t("browser.connection.password.dismiss")}
-            </button>
+            </MoltenButton>
         </InfoBar>
     );
 }

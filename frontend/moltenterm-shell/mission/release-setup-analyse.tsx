@@ -8,6 +8,7 @@
 import { cn } from "@/util/util";
 import { useState } from "react";
 import { useT, useTCount } from "../i18n/i18n";
+import { MoltenButton } from "../suite/button";
 import { SegmentedControl } from "../suite/controls";
 import {
     AnalysisPoint,
@@ -25,8 +26,6 @@ import type { SetupSurvey } from "./release-setup-stepper";
 
 const BlockClass = "flex min-w-0 flex-col gap-2 rounded-6 border border-border p-3";
 const ChipClass = "self-start rounded-4 border border-border px-1.5 py-0.5 text-10 tracking-wide text-muted uppercase";
-const SmallButton =
-    "cursor-pointer rounded-4 border border-border px-2 py-0.5 text-11 text-secondary hover:bg-hover hover:text-primary";
 
 function usePointText() {
     const t = useT();
@@ -181,42 +180,42 @@ function PointRow({
                 ) : null}
                 {point.confirm ? (
                     point.choices.map((c) => (
-                        <button
+                        <MoltenButton
                             key={c.id}
+                            variant="secondary"
+                            size="sm"
                             type="button"
                             disabled={!c.allowed}
                             onClick={() => onAnswer(c.id)}
-                            className={cn(
-                                SmallButton,
-                                answered === c.id && "border-accent/60 text-primary",
-                                !c.allowed && "cursor-default opacity-50"
-                            )}
+                            className={answered === c.id ? "mt-selected-action" : undefined}
                             data-testid={`setup-answer-${point.key}-${c.id}`}
                         >
                             {choiceLabel(point, draft, c.id)}
-                        </button>
+                        </MoltenButton>
                     ))
                 ) : (
                     <>
                         {answered == null ? (
-                            <button
+                            <MoltenButton
+                                variant="secondary"
+                                size="sm"
                                 type="button"
                                 onClick={() => onAnswer(point.selected)}
-                                className={SmallButton}
                                 data-testid={`setup-correct-${point.key}`}
                             >
                                 {t("mc.setup.analyse.correct")}
-                            </button>
+                            </MoltenButton>
                         ) : null}
                         {point.choices.length > 1 ? (
-                            <button
+                            <MoltenButton
+                                variant="secondary"
+                                size="sm"
                                 type="button"
                                 onClick={onSelect}
-                                className={SmallButton}
                                 data-testid={`setup-adjust-${point.key}`}
                             >
                                 {t("mc.setup.analyse.adjust")}
-                            </button>
+                            </MoltenButton>
                         ) : null}
                     </>
                 )}

@@ -11,19 +11,11 @@ import { orderProviders, preferredProviderId } from "../agent-info/providers-in-
 import { ProviderUseAtom } from "../agent-info/providers-in-use-use";
 import { DialogFrame } from "../dialog-frame";
 import { useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
 import { AgentMode } from "../review/review-client";
+import { MoltenButton } from "../suite/button";
 import { SegmentedControl } from "../suite/controls";
 import { nextToggleIndex, RadioDot } from "../suite/suite";
-import {
-    agentTabName,
-    answerAgentChoice,
-    ChoiceKeys,
-    DefaultMode,
-    PendingChoice,
-    pickedAgent,
-    PlainButton,
-} from "./agent-choice";
+import { agentTabName, answerAgentChoice, ChoiceKeys, DefaultMode, PendingChoice, pickedAgent } from "./agent-choice";
 
 export function AgentChoiceDialog({ pending }: { pending: PendingChoice }) {
     const t = useT();
@@ -100,24 +92,25 @@ export function AgentChoiceDialog({ pending }: { pending: PendingChoice }) {
             trapFocus
             buttons={
                 <>
-                    <button
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
-                        className={PlainButton}
+                        className="rounded-4 py-1"
                         onClick={() => pending.answer(null)}
                         data-testid="agent-choice-cancel"
                     >
                         {t("common.cancel")}
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="primary"
                         type="button"
-                        className="molten-btn cursor-pointer rounded-4 px-3 py-1 text-12 disabled:cursor-default"
+                        className="rounded-4 py-1"
                         onClick={validate}
                         disabled={!agent}
                         data-testid="agent-choice-validate"
                     >
                         {t("agentChoice.validate")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 </>
             }
         >

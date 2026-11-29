@@ -10,7 +10,7 @@ import { agentTakesModes } from "../command-panel/agent-commands";
 import { DialogFrame } from "../dialog-frame";
 import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 import { SegmentedControl } from "../suite/controls";
 import { DominoLoader } from "../suite/suite";
 import { workspaceShownName } from "../workspace-default-name";
@@ -44,12 +44,6 @@ import {
     updateConfirmText,
 } from "./sessions-model";
 
-const DangerButton = "molten-btn molten-btn-destructive cursor-pointer rounded-6 px-3 py-1.5 text-12";
-const PlainButton =
-    "cursor-pointer rounded-6 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary";
-
-const PrimaryButton = "molten-btn cursor-pointer rounded-6 px-3 py-1.5 text-12";
-
 function DialogButtons({
     confirm,
     busy,
@@ -74,20 +68,19 @@ function DialogButtons({
     }, []);
     return (
         <>
-            <button ref={keepRef} type="button" className={PlainButton} onClick={onKeep} disabled={busy}>
+            <MoltenButton ref={keepRef} type="button" onClick={onKeep} disabled={busy}>
                 {keepLabel ?? t("sessions.dialog.keepIt")}
-            </button>
-            <button
+            </MoltenButton>
+            <MoltenButton
                 type="button"
-                className={destructive ? DangerButton : PrimaryButton}
+                variant={destructive ? "destructive" : "primary"}
                 onClick={onConfirm}
                 disabled={busy}
                 aria-busy={busy}
             >
                 {busy ? <DominoLoader className="mr-1.5" /> : null}
                 {busy ? (busyLabel ?? t("sessions.bulk.end.running")) : confirm}
-                <MoltenWave />
-            </button>
+            </MoltenButton>
         </>
     );
 }
@@ -362,9 +355,9 @@ function ResultsButtons({ onClose }: { onClose: () => void }) {
         ref.current?.focus();
     }, []);
     return (
-        <button ref={ref} type="button" className={PlainButton} onClick={onClose}>
+        <MoltenButton ref={ref} type="button" onClick={onClose}>
             {t("common.close")}
-        </button>
+        </MoltenButton>
     );
 }
 

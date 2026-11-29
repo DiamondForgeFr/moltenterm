@@ -8,13 +8,14 @@ import { atoms, getSettingsKeyAtom } from "@/app/store/global";
 import { RpcApi } from "@/app/store/wshclientapi";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { isMacOS } from "@/util/platformutil";
-import { cn, fireAndForget } from "@/util/util";
+import { fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useMemo } from "react";
 import { useLocale, useT } from "../i18n/i18n";
 import type { PaletteEntry } from "../palette/palette-model";
 import { formatKeys } from "../shortcuts/format";
 import { newViewFavoriteBindings } from "../shortcuts/registry";
+import { MoltenButton } from "../suite/button";
 import { SelectField } from "../suite/fields";
 import { readWorkspaceProject } from "../workspace-project";
 import {
@@ -53,11 +54,6 @@ function writeFavorites(ids: string[]) {
     fireAndForget(() => RpcApi.SetConfigCommand(TabRpcClient, { [NewViewFavoritesKey]: ids } as SettingsType));
 }
 
-const IconButton =
-    "molten-btn-ghost inline-flex h-row w-row shrink-0 cursor-pointer items-center justify-center rounded-4 text-12 disabled:opacity-40";
-const GhostButton =
-    "molten-btn-ghost inline-flex h-row shrink-0 cursor-pointer items-center gap-1.5 rounded-4 px-2 text-12";
-
 export function NewViewFavorites() {
     const t = useT();
     const choices = useNewViewChoices();
@@ -92,51 +88,56 @@ export function NewViewFavorites() {
                                     ))}
                             </SelectField>
                             <span className="w-12 shrink-0 font-mono text-11 text-muted">{keys[i] ?? ""}</span>
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className={IconButton}
+                                variant="icon"
+                                className="h-row w-row rounded-4 text-12"
                                 title={t("newView.settings.moveUp")}
                                 aria-label={t("newView.settings.moveUp")}
                                 disabled={i === 0}
                                 onClick={() => writeFavorites(moveFavorite(ids, i, -1))}
                             >
                                 <i className="fa-solid fa-arrow-up" />
-                            </button>
-                            <button
+                            </MoltenButton>
+                            <MoltenButton
                                 type="button"
-                                className={IconButton}
+                                variant="icon"
+                                className="h-row w-row rounded-4 text-12"
                                 title={t("newView.settings.moveDown")}
                                 aria-label={t("newView.settings.moveDown")}
                                 disabled={i === ids.length - 1}
                                 onClick={() => writeFavorites(moveFavorite(ids, i, 1))}
                             >
                                 <i className="fa-solid fa-arrow-down" />
-                            </button>
-                            <button
+                            </MoltenButton>
+                            <MoltenButton
                                 type="button"
-                                className={IconButton}
+                                variant="icon"
+                                className="h-row w-row rounded-4 text-12"
                                 title={t("newView.settings.remove")}
                                 aria-label={t("newView.settings.remove")}
                                 disabled={ids.length <= MinFavorites}
                                 onClick={() => writeFavorites(removeFavorite(ids, i))}
                             >
                                 <i className="fa-solid fa-xmark" />
-                            </button>
+                            </MoltenButton>
                         </li>
                     );
                 })}
             </ul>
             {ids.length < MaxFavorites && unused.length > 0 ? (
                 <div>
-                    <button
+                    <MoltenButton
                         type="button"
-                        className={cn(GhostButton)}
+                        variant="ghost"
+                        size="sm"
+                        className="inline-flex h-row shrink-0 items-center gap-1.5 text-12"
                         data-testid="settings-new-view-add"
                         onClick={() => writeFavorites(addFavorite(ids, unused[0].id))}
                     >
                         <i className="fa-solid fa-plus" />
                         {t("newView.settings.add")}
-                    </button>
+                    </MoltenButton>
                 </div>
             ) : null}
         </div>

@@ -12,6 +12,7 @@ import { serverErrorText } from "../i18n/server-text";
 import { openWebLink } from "../open-web-link";
 import { useNewViewHint, usePanelOrigin } from "../panel-cta";
 import { ReviewsModel } from "../reviews/reviews-store";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader, LoadingState } from "../suite/suite";
 import { whileShown } from "../tab-activity";
 import { everyInPanel, usePanelBlockId } from "../view360/offcarpet-model";
@@ -130,14 +131,15 @@ export function ScheduledBlock({ github }: { github: MissionGithub }) {
                                 <i className="fa fa-solid fa-calendar-days text-11 text-muted" />
                                 <span className="truncate">{last.workflowName}</span>
                             </span>
-                            <button
+                            <MoltenButton
+                                variant="link"
                                 type="button"
                                 onClick={() => open(last.url)}
-                                className="flex shrink-0 cursor-pointer items-center gap-1 text-12 text-muted hover:text-primary"
+                                className="flex shrink-0 items-center gap-1"
                             >
                                 <CheckIcon state={runState(last.status, last.conclusion)} />
                                 {t("mc.remote.last", { when: timeAgo(last.createdAt) })}
-                            </button>
+                            </MoltenButton>
                         </div>
                         <div className="text-12 text-muted">{t("mc.remote.scheduledOnGithub")}</div>
                     </div>
@@ -160,14 +162,15 @@ export function ScheduledBlock({ github }: { github: MissionGithub }) {
                                     <code className="text-11 font-normal text-muted">{wf.file}</code>
                                 </span>
                                 {last ? (
-                                    <button
+                                    <MoltenButton
+                                        variant="link"
                                         type="button"
                                         onClick={() => open(last.url)}
-                                        className="flex shrink-0 cursor-pointer items-center gap-1 text-12 text-muted hover:text-primary"
+                                        className="flex shrink-0 items-center gap-1"
                                     >
                                         <CheckIcon state={runState(last.status, last.conclusion)} />
                                         {t("mc.remote.last", { when: timeAgo(last.createdAt) })}
-                                    </button>
+                                    </MoltenButton>
                                 ) : null}
                             </div>
                             <div className="text-12 text-muted">{wf.crons.map((c) => describeCron(c)).join(" · ")}</div>
@@ -387,12 +390,13 @@ export function ReviewsLine({ github, target, dir }: { github: MissionGithub; ta
     }
     const count = waitingReviewCount(github.prs, target);
     return (
-        <button
+        <MoltenButton
+            variant="secondary"
             type="button"
             onClick={(e) =>
                 fireAndForget(() => ReviewsModel.getInstance().openReviews(dir, undefined, undefined, origin(e)))
             }
-            className="flex cursor-pointer items-center gap-2 self-start rounded-6 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary"
+            className="flex items-center gap-2 self-start"
             title={hint(t("mc.remote.toReviewsTitle"))}
             data-testid="ci-remote-reviews-line"
             data-count={count}
@@ -403,7 +407,7 @@ export function ReviewsLine({ github, target, dir }: { github: MissionGithub; ta
                 <i className="fa fa-solid fa-arrow-right text-11" />
                 {t("mc.remote.toReviews")}
             </span>
-        </button>
+        </MoltenButton>
     );
 }
 
@@ -656,9 +660,6 @@ const KindIcons: Record<RegistryKind, string> = {
     public: "fa-box text-accent",
 };
 
-const RowButton =
-    "flex shrink-0 cursor-pointer items-center gap-1 rounded-6 border border-border px-1.5 py-0.5 text-11 text-secondary hover:bg-hover hover:text-primary";
-
 function RegistryLine({ row, repoUrl, github }: { row: RegistryRow; repoUrl: string; github: MissionGithub }) {
     const t = useT();
     const [notes, setNotes] = useState(false);
@@ -723,19 +724,23 @@ function RegistryLine({ row, repoUrl, github }: { row: RegistryRow; repoUrl: str
                         </span>
                     ) : null}
                     {row.notes ? (
-                        <button
+                        <MoltenButton
+                            variant="secondary"
+                            size="sm"
                             type="button"
-                            className={RowButton}
+                            className="flex shrink-0 items-center gap-1 rounded-6 px-1.5"
                             aria-expanded={notes}
                             onClick={() => setNotes(!notes)}
                         >
                             {notes ? t("mc.registry.hideNotes") : t("mc.registry.notes")}
-                        </button>
+                        </MoltenButton>
                     ) : null}
                     {link ? (
-                        <button
+                        <MoltenButton
+                            variant="secondary"
+                            size="sm"
                             type="button"
-                            className={RowButton}
+                            className="flex shrink-0 items-center gap-1 rounded-6 px-1.5"
                             onClick={() => open(link)}
                             title={
                                 row.kind === "planned" ? t("mc.registry.openMilestone") : t("mc.registry.openRelease")
@@ -743,7 +748,7 @@ function RegistryLine({ row, repoUrl, github }: { row: RegistryRow; repoUrl: str
                         >
                             <i className="fa fa-solid fa-arrow-up-right-from-square text-11" />
                             {t("common.open")}
-                        </button>
+                        </MoltenButton>
                     ) : null}
                 </span>
             </div>

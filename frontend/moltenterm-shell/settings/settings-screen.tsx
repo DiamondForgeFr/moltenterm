@@ -38,13 +38,13 @@ import { languageName } from "../i18n/i18n-core";
 import { AutomaticSetting } from "../keepawake-model";
 import { KeepAwakeDetails } from "../keepawake-ui";
 import { LogsCard } from "../logs/logs-settings";
-import { MoltenWave } from "../molten-button";
 import { NewViewOpenKey } from "../newview/new-view-model";
 import { NewViewChoicesOptions, NewViewFavorites, useNewViewChoices } from "../newview/new-view-settings";
 import { NotificationSubjectsCard } from "../notification-settings";
 import { platformShortcuts } from "../shortcuts/registry";
 import { filterShortcuts } from "../shortcuts/shortcuts-search";
 import { ShortcutSections } from "../shortcuts/shortcuts-sheet";
+import { MoltenButton } from "../suite/button";
 import { Switch } from "../suite/controls";
 import { SearchField, SelectField, TextField } from "../suite/fields";
 import { InlineConfirm } from "../suite/inline-confirm";
@@ -134,12 +134,6 @@ const PlaceholderKeyFor: Partial<Record<string, string>> = { number: "settings.a
 
 // The select filled with the interface languages (settingsmeta.OptionsLanguages).
 const LanguagesOptions = "languages";
-
-const GhostButton =
-    "molten-btn-ghost inline-flex h-row shrink-0 cursor-pointer items-center gap-1.5 rounded-4 px-2 text-12";
-// A labelled action of a row (Open →, Edit in JSON, Add a language): the calm button, which keeps its outline at rest.
-const SecondaryButton =
-    "molten-btn-secondary inline-flex h-row shrink-0 cursor-pointer items-center gap-1.5 rounded-4 px-2 text-12";
 
 // The section each screen was last on, so a remount (a tab switch) keeps it.
 const LastSection = new Map<string, SettingsSectionId>();
@@ -251,17 +245,21 @@ function ConfirmedToggle({
                     className="max-w-[420px] text-secondary"
                     actions={
                         <>
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className="cursor-pointer rounded-4 px-2 py-1 text-12 text-secondary hover:bg-hover"
+                                variant="ghost"
+                                size="sm"
+                                className="py-1 text-12"
                                 onClick={() => setAsking(false)}
                             >
                                 {t(`${base}.confirmCancel`)}
-                            </button>
-                            <button
+                            </MoltenButton>
+                            <MoltenButton
                                 type="button"
+                                variant="warning"
+                                size="sm"
                                 data-testid="settings-confirm-on-yes"
-                                className="molten-btn molten-btn-warning cursor-pointer rounded-4 px-2 py-1 text-12"
+                                className="py-1 text-12"
                                 onClick={() => {
                                     setAsking(false);
                                     writeConsent(entry.key, true);
@@ -269,8 +267,7 @@ function ConfirmedToggle({
                                 }}
                             >
                                 {t(`${base}.confirmOn`)}
-                                <MoltenWave />
-                            </button>
+                            </MoltenButton>
                         </>
                     }
                 >
@@ -442,10 +439,17 @@ function AddLanguageButton() {
         });
     };
     return (
-        <button type="button" className={SecondaryButton} title={t("language.addHint")} onClick={onClick}>
+        <MoltenButton
+            type="button"
+            variant="secondary"
+            size="sm"
+            className="inline-flex h-row shrink-0 items-center gap-1.5 text-12"
+            title={t("language.addHint")}
+            onClick={onClick}
+        >
             <i className={cn("fa-solid", copied ? "fa-check" : "fa-language")} />
             {copied ? t("language.addCopied") : t("language.add")}
-        </button>
+        </MoltenButton>
     );
 }
 
@@ -542,9 +546,15 @@ function Control({
             return (
                 <span className="inline-flex items-center gap-2">
                     <span className="text-12 text-muted">{jsonSummary(value, t)}</span>
-                    <button type="button" className={SecondaryButton} onClick={onOpenJson}>
+                    <MoltenButton
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        className="inline-flex h-row shrink-0 items-center gap-1.5 text-12"
+                        onClick={onOpenJson}
+                    >
                         {t("settings.editInJson")}
-                    </button>
+                    </MoltenButton>
                 </span>
             );
     }
@@ -565,14 +575,16 @@ function WorkspaceSheetCard({ name }: { name: string }) {
                 <div className="min-w-0 flex-1 basis-60 text-12 text-muted">
                     {t("settings.workspaceSheet.text", { name })}
                 </div>
-                <button
+                <MoltenButton
                     type="button"
-                    className={cn(SecondaryButton, "ml-auto")}
+                    variant="secondary"
+                    size="sm"
+                    className="ml-auto inline-flex h-row shrink-0 items-center gap-1.5 text-12"
                     onClick={(e) => openCurrentWorkspaceEditor(e.currentTarget)}
                 >
                     {t("settings.workspaceSheet.open")}
                     <i className="fa fa-solid fa-chevron-right text-10" aria-hidden />
-                </button>
+                </MoltenButton>
             </div>
         </PageCard>
     );
@@ -618,15 +630,17 @@ const SettingRow = memo(({ entry, rowId, value, overriddenIn, themes, highlighte
         }
     };
     const reset = changed ? (
-        <button
+        <MoltenButton
             type="button"
-            className={cn(GhostButton, "px-1.5")}
+            variant="ghost"
+            size="sm"
+            className="inline-flex h-row shrink-0 items-center gap-1.5 px-1.5 text-12"
             aria-label={t("settings.reset.label", { label: entry.label })}
             title={t("settings.reset.title")}
             onClick={() => fireAndForget(() => set(null))}
         >
             <i className="fa fa-solid fa-rotate-left text-icon-14" aria-hidden />
-        </button>
+        </MoltenButton>
     ) : null;
     return (
         <div
@@ -657,9 +671,15 @@ const SettingRow = memo(({ entry, rowId, value, overriddenIn, themes, highlighte
                         <div role="alert" className="text-12 text-danger">
                             {error}
                             {state.failed ? (
-                                <button type="button" className={GhostButton} onClick={writer.retry}>
+                                <MoltenButton
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    className="inline-flex h-row shrink-0 items-center gap-1.5 text-12"
+                                    onClick={writer.retry}
+                                >
                                     {t("settings.retry")}
-                                </button>
+                                </MoltenButton>
                             ) : null}
                         </div>
                     ) : null}
@@ -722,10 +742,16 @@ function FileRows({ files, onOpenFile }: { files: SettingsFile[]; onOpenFile: (p
                                     : (f.description ?? "")}
                             </div>
                         </div>
-                        <button type="button" className={SecondaryButton} onClick={() => onOpenFile(f.path)}>
+                        <MoltenButton
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            className="inline-flex h-row shrink-0 items-center gap-1.5 text-12"
+                            onClick={() => onOpenFile(f.path)}
+                        >
                             {t("common.open")}
                             <i className="fa fa-solid fa-arrow-right text-11" aria-hidden />
-                        </button>
+                        </MoltenButton>
                     </div>
                 ))}
         </PageCard>

@@ -14,9 +14,9 @@ import { CompanionWork } from "../../moltenterm-shell/companion/companion-work";
 import { I18nModel } from "../../moltenterm-shell/i18n/i18n";
 
 import "../../moltenterm-shell/companion/companion-dashboard.css";
-import "../../moltenterm-shell/suite/button.css";
 import "../../moltenterm-shell/molten-button.css";
 import "../../moltenterm-shell/moltenterm-shell.css";
+import "../../moltenterm-shell/suite/button.css";
 
 const Min = 60 * 1000;
 const Day = 24 * 60 * Min;

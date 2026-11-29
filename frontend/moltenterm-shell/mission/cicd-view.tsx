@@ -15,6 +15,7 @@ import { openMoltentermView } from "../open-view";
 import { useNewViewHint, usePanelOrigin } from "../panel-cta";
 import { githubBase } from "../project/next-station-model";
 import { MoltentermProjectView } from "../project/project-model";
+import { MoltenButton } from "../suite/button";
 import { SegmentedControl } from "../suite/controls";
 import { cicdRuns, CicdRunsKey } from "../widget-options";
 import { pathBaseName } from "../workspace-project";
@@ -97,15 +98,16 @@ function ProjectLink() {
     const origin = usePanelOrigin();
     const hint = useNewViewHint();
     return (
-        <button
+        <MoltenButton
+            variant="ghost"
             type="button"
             onClick={(e) => fireAndForget(() => openMoltentermView(MoltentermProjectView, origin(e)))}
-            className="flex cursor-pointer items-center gap-1.5 rounded-6 px-2 py-1 text-12 text-secondary hover:bg-hover hover:text-primary"
+            className="flex items-center gap-1.5 px-2 py-1"
             title={hint(t("mc.cicd.projectLinkTitle"))}
         >
             <i className="fa fa-solid fa-diagram-project text-11" />
             {t("mc.cicd.project")}
-        </button>
+        </MoltenButton>
     );
 }
 

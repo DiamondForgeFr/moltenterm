@@ -14,6 +14,7 @@ import { useLocale, useT, useTCount } from "../i18n/i18n";
 import { dateLocale, formatWhen } from "../mission/time-format";
 import { openWebLink } from "../open-web-link";
 import { useReviewNotes } from "../review/review-notes";
+import { MoltenButton } from "../suite/button";
 import { SearchField, SelectField, TextField } from "../suite/fields";
 import { DominoLoader, LoadingState } from "../suite/suite";
 import {
@@ -192,16 +193,17 @@ export function MergedHistoryWindow({
             buttons={
                 <>
                     <div className="mr-auto flex min-w-0 items-center gap-3">
-                        <button
+                        <MoltenButton
+                            variant="secondary"
                             type="button"
                             onClick={() => setRefreshAt(Date.now())}
                             disabled={answer?.loading}
-                            className="shrink-0 cursor-pointer rounded-4 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary disabled:opacity-50"
+                            className="shrink-0 rounded-4"
                             data-testid="merged-history-refresh"
                         >
                             <i className="fa fa-solid fa-rotate mr-1.5" aria-hidden />
                             {t("reviews.history.refresh")}
-                        </button>
+                        </MoltenButton>
                         {status && !firstRead ? (
                             <span
                                 className={cn("min-w-0 truncate text-11", failure ? "text-warning" : "text-muted")}
@@ -215,13 +217,9 @@ export function MergedHistoryWindow({
                             </span>
                         ) : null}
                     </div>
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        className="cursor-pointer rounded-4 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary"
-                    >
+                    <MoltenButton variant="secondary" type="button" onClick={onClose} className="rounded-4">
                         {t("common.close")}
-                    </button>
+                    </MoltenButton>
                 </>
             }
         >
@@ -287,14 +285,15 @@ export function MergedHistoryWindow({
                         />
                     </label>
                     {hasFilters(filters) ? (
-                        <button
+                        <MoltenButton
+                            variant="link"
+                            tone="accent"
                             type="button"
                             onClick={() => setFilters(NoFilters)}
-                            className="cursor-pointer text-12 text-accent hover:underline"
                             data-testid="merged-history-clear"
                         >
                             {t("reviews.history.clear")}
-                        </button>
+                        </MoltenButton>
                     ) : null}
                 </div>
                 {firstRead ? (
@@ -399,17 +398,18 @@ export function MergedHistoryWindow({
                                 </section>
                             ))}
                             {prs.length > shown ? (
-                                <button
+                                <MoltenButton
+                                    variant="secondary"
                                     type="button"
                                     onClick={() => setShown((n) => n + HistoryPageSize)}
-                                    className="w-full cursor-pointer rounded-4 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary"
+                                    className="w-full rounded-4"
                                     data-testid="merged-history-more"
                                 >
                                     {t("reviews.history.showMore", {
                                         count: Math.min(HistoryPageSize, prs.length - shown),
                                         left: prs.length - shown,
                                     })}
-                                </button>
+                                </MoltenButton>
                             ) : null}
                         </div>
                     </div>

@@ -16,8 +16,8 @@ import { useAtomValue } from "jotai";
 import { useId, useMemo, useState } from "react";
 import { DialogFrame } from "../dialog-frame";
 import { useT, useTCount } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
 import { BlockTag } from "../settings/settings-scope";
+import { MoltenButton } from "../suite/button";
 import { SelectField, TextArea, TextField } from "../suite/fields";
 import { BlockRows, SectionBlock } from "../suite/suite";
 import { suiteIcon, SuiteIconName } from "../suite/suite-icons";
@@ -60,12 +60,6 @@ import { DrawAnotherButton, ShapeGrid } from "./shape-picker";
 
 const NewId = "new";
 
-const PlainButton =
-    "cursor-pointer rounded-4 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary";
-const DangerButton =
-    "cursor-pointer rounded-4 border border-error/60 px-3 py-1.5 text-12 text-danger hover:border-error hover:bg-error/10";
-const GhostButton =
-    "cursor-pointer rounded-4 px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary disabled:cursor-default";
 // A row of a block: its title at the left, its control at the right; flush with the block's edges (BlockRows).
 const RowClass = "flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3";
 const RowTitleClass = "shrink-0 text-12 font-semibold text-primary";
@@ -137,17 +131,18 @@ function DeleteContextDialog({
             onEscape={onCancel}
             buttons={
                 <>
-                    <button type="button" className={PlainButton} onClick={onCancel} autoFocus>
+                    <MoltenButton variant="secondary" type="button" className="rounded-4" onClick={onCancel} autoFocus>
                         {t("common.cancel")}
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="destructive"
                         type="button"
-                        className={DangerButton}
+                        className="rounded-4"
                         data-testid="context-delete-confirm"
                         onClick={() => onConfirm(target)}
                     >
                         {t("contexts.delete.confirm")}
-                    </button>
+                    </MoltenButton>
                 </>
             }
         >
@@ -323,19 +318,25 @@ export function ManageContextsDialog({ entries, onClose }: { entries: WorkspaceR
                                 {error ?? problemText}
                             </p>
                         ) : null}
-                        <button type="button" className={PlainButton} onClick={onClose} data-testid="context-cancel">
-                            {t("common.cancel")}
-                        </button>
-                        <button
+                        <MoltenButton
+                            variant="secondary"
                             type="button"
-                            className="molten-btn cursor-pointer rounded-4 px-3 py-1.5 text-12 disabled:cursor-default disabled:opacity-50"
+                            className="rounded-4"
+                            onClick={onClose}
+                            data-testid="context-cancel"
+                        >
+                            {t("common.cancel")}
+                        </MoltenButton>
+                        <MoltenButton
+                            variant="primary"
+                            type="button"
+                            className="rounded-4"
                             data-testid="context-save"
                             disabled={busy || problem != null || !changed}
                             onClick={save}
                         >
                             {creating ? t("contexts.manage.create") : t("contexts.manage.save")}
-                            <MoltenWave />
-                        </button>
+                        </MoltenButton>
                     </>
                 }
             >
@@ -547,23 +548,25 @@ export function ManageContextsDialog({ entries, onClose }: { entries: WorkspaceR
                                         {draft.folder || t("contexts.manage.folderNone")}
                                     </div>
                                     <div className="flex shrink-0 gap-1.5">
-                                        <button
+                                        <MoltenButton
+                                            variant="secondary"
                                             type="button"
-                                            className={PlainButton}
+                                            className="rounded-4"
                                             data-testid="context-folder-choose"
                                             onClick={chooseFolder}
                                         >
                                             {t("contexts.manage.folderChoose")}
-                                        </button>
-                                        <button
+                                        </MoltenButton>
+                                        <MoltenButton
+                                            variant="ghost"
                                             type="button"
-                                            className={cn(GhostButton, !draft.folder && "invisible")}
+                                            className={cn("rounded-4", !draft.folder && "invisible")}
                                             data-testid="context-folder-remove"
                                             disabled={!draft.folder}
                                             onClick={() => edit({ folder: "" })}
                                         >
                                             {t("contexts.manage.folderRemove")}
-                                        </button>
+                                        </MoltenButton>
                                     </div>
                                 </div>
                             </BlockRows>
@@ -584,15 +587,16 @@ export function ManageContextsDialog({ entries, onClose }: { entries: WorkspaceR
                                                 {t("contexts.manage.deleteHint")}
                                             </span>
                                         </div>
-                                        <button
+                                        <MoltenButton
+                                            variant="destructive"
                                             type="button"
-                                            className={cn(DangerButton, "shrink-0")}
+                                            className="shrink-0 rounded-4"
                                             data-testid="context-delete"
                                             disabled={busy}
                                             onClick={() => setDeleting(true)}
                                         >
                                             {t("contexts.manage.delete")}
-                                        </button>
+                                        </MoltenButton>
                                     </div>
                                 </BlockRows>
                             </ContextBlock>

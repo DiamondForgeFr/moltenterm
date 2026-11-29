@@ -10,6 +10,7 @@ import { cn, fireAndForget } from "@/util/util";
 import { useState } from "react";
 import { TFunction, useLocale, useT, useTCount } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
+import { MoltenButton } from "../suite/button";
 import { SelectField, TextField } from "../suite/fields";
 import { learningEdit, learningForget, learningReset } from "./learning-client";
 import {
@@ -27,12 +28,6 @@ import {
     workflowInfo,
 } from "./learning-model";
 import { useLearned } from "./use-learned";
-
-const SecondaryButton =
-    "molten-btn-secondary inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-4 px-2 py-0.5 text-12";
-const GhostButton =
-    "molten-btn-ghost inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-4 px-2 py-0.5 text-12";
-const DangerButton = "molten-btn molten-btn-destructive cursor-pointer rounded-6 px-3 py-1.5 text-12";
 
 export function workflowName(workflow: string, t: TFunction): string {
     const info = workflowInfo(workflow);
@@ -160,25 +155,35 @@ function ItemRow({
             <div className="flex shrink-0 items-center gap-1.5">
                 {editing ? (
                     <>
-                        <button
+                        <MoltenButton
                             type="button"
-                            className={SecondaryButton}
+                            variant="secondary"
+                            size="sm"
+                            className="inline-flex shrink-0 items-center gap-1.5 text-12"
                             onClick={save}
                             disabled={draft.trim() === ""}
                             data-testid="learning-save"
                         >
                             {t("learning.save")}
-                        </button>
-                        <button type="button" className={GhostButton} onClick={() => setEditing(false)}>
+                        </MoltenButton>
+                        <MoltenButton
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="inline-flex shrink-0 items-center gap-1.5 text-12"
+                            onClick={() => setEditing(false)}
+                        >
                             {t("learning.cancel")}
-                        </button>
+                        </MoltenButton>
                     </>
                 ) : (
                     <>
                         {editable ? (
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className={GhostButton}
+                                variant="ghost"
+                                size="sm"
+                                className="inline-flex shrink-0 items-center gap-1.5 text-12"
                                 onClick={() => {
                                     setDraft(item.value ?? "");
                                     setEditing(true);
@@ -186,11 +191,18 @@ function ItemRow({
                                 data-testid="learning-edit"
                             >
                                 {t("learning.edit")}
-                            </button>
+                            </MoltenButton>
                         ) : null}
-                        <button type="button" className={GhostButton} onClick={forget} data-testid="learning-forget">
+                        <MoltenButton
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="inline-flex shrink-0 items-center gap-1.5 text-12"
+                            onClick={forget}
+                            data-testid="learning-forget"
+                        >
                             {t("learning.forget")}
-                        </button>
+                        </MoltenButton>
                     </>
                 )}
             </div>
@@ -248,27 +260,35 @@ export function LearnedWorkflowBody({
                         <span className="min-w-0 flex-1 basis-60 text-12 text-secondary" role="alert">
                             {tCount("learning.reset.confirm", items.length)}
                         </span>
-                        <button
+                        <MoltenButton
                             type="button"
-                            className={DangerButton}
+                            variant="destructive"
                             onClick={reset}
                             data-testid="learning-reset-confirm"
                         >
                             {t("learning.reset.yes")}
-                        </button>
-                        <button type="button" className={GhostButton} onClick={() => setConfirming(false)}>
+                        </MoltenButton>
+                        <MoltenButton
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="inline-flex shrink-0 items-center gap-1.5 text-12"
+                            onClick={() => setConfirming(false)}
+                        >
                             {t("learning.cancel")}
-                        </button>
+                        </MoltenButton>
                     </>
                 ) : (
-                    <button
+                    <MoltenButton
                         type="button"
-                        className={SecondaryButton}
+                        variant="secondary"
+                        size="sm"
+                        className="inline-flex shrink-0 items-center gap-1.5 text-12"
                         onClick={() => setConfirming(true)}
                         data-testid="learning-reset"
                     >
                         {t("learning.reset.button")}
-                    </button>
+                    </MoltenButton>
                 )}
             </div>
         </div>

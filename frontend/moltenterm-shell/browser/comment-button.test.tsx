@@ -52,7 +52,7 @@ describe("the Comment button", () => {
         expect(draw(session)).toContain('aria-pressed="false"');
         session.start("tab-1", Tab.url);
         expect(draw(session)).toContain('aria-pressed="true"');
-        expect(draw(session)).toContain("bg-hover text-primary");
+        expect(draw(session)).toContain("molten-btn-active");
         expect(draw(session, { ...Tab, id: "tab-2" })).toContain('aria-pressed="false"');
     });
 

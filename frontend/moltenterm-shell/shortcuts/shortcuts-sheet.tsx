@@ -9,14 +9,12 @@ import { isMacOS } from "@/util/platformutil";
 import { useMemo, useState } from "react";
 import { DialogFrame } from "../dialog-frame";
 import { t as translate, useLocale, useT } from "../i18n/i18n";
+import { MoltenButton } from "../suite/button";
 import { SearchField } from "../suite/fields";
 import { keyCaps } from "./format";
 import { platformShortcuts, Shortcut, shortcutCategoryLabel, shortcutDisplayLabel } from "./registry";
 import { closeShortcutsSheet, ShortcutsSheetModalName } from "./shortcuts-keys";
 import { filterShortcuts } from "./shortcuts-search";
-
-const PlainButton =
-    "cursor-pointer rounded-6 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary";
 
 function Caps({ keys, mac }: { keys: string; mac: boolean }) {
     return (
@@ -112,9 +110,9 @@ export function MoltentermShortcutsSheet() {
             trapFocus={true}
             onBackdrop={close}
             buttons={
-                <button type="button" className={PlainButton} onClick={close}>
+                <MoltenButton type="button" onClick={close}>
                     {t("common.close")}
-                </button>
+                </MoltenButton>
             }
         >
             <SearchField

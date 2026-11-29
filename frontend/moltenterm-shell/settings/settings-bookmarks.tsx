@@ -37,16 +37,11 @@ import {
     unplaceBookmarkAt,
 } from "../browser/bookmarks-store";
 import { useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 import { SelectField, TextField } from "../suite/fields";
 import { suiteIcon } from "../suite/suite-icons";
 import { PageCard } from "./settings-page";
 
-const AddButton = "molten-btn inline-flex h-row shrink-0 cursor-pointer items-center gap-1.5 rounded-4 px-3 text-12";
-const SecondaryButton =
-    "molten-btn-secondary inline-flex h-row shrink-0 cursor-pointer items-center gap-1.5 rounded-4 px-2 text-12";
-const GhostButton =
-    "molten-btn-ghost inline-flex h-row shrink-0 cursor-pointer items-center gap-1.5 rounded-4 px-2 text-12";
 const PlaceSelectLayout = "max-w-40 shrink-0 text-secondary";
 
 type Report = (problem: BookmarkProblem) => void;
@@ -128,14 +123,16 @@ function BookmarkRow({
                 ) : null}
             </div>
             <div className="flex max-w-full flex-wrap items-center gap-1.5">
-                <button
+                <MoltenButton
                     type="button"
-                    className={SecondaryButton}
+                    variant="secondary"
+                    size="sm"
+                    className="inline-flex h-row shrink-0 items-center gap-1.5 text-12"
                     aria-label={t("settings.bookmarks.editNamed", { title: bookmark.title })}
                     onClick={() => onEdit(bookmark)}
                 >
                     {t("settings.bookmarks.edit")}
-                </button>
+                </MoltenButton>
                 {folders.length > 0 ? (
                     <SelectField
                         className={PlaceSelectLayout}
@@ -186,9 +183,14 @@ function BookmarkRow({
                         ))}
                     </SelectField>
                 ) : null}
-                <button
+                <MoltenButton
                     type="button"
-                    className={cn(GhostButton, confirming === removeKey && "text-danger")}
+                    variant="ghost"
+                    size="sm"
+                    className={cn(
+                        "inline-flex h-row shrink-0 items-center gap-1.5 text-12",
+                        confirming === removeKey && "text-danger"
+                    )}
                     aria-label={t(shared ? "settings.bookmarks.removeNamed" : "settings.bookmarks.deleteNamed", {
                         title: bookmark.title,
                     })}
@@ -206,11 +208,16 @@ function BookmarkRow({
                     {confirming === removeKey
                         ? t("settings.bookmarks.confirmDelete")
                         : t(shared ? "settings.bookmarks.remove" : "settings.bookmarks.delete")}
-                </button>
+                </MoltenButton>
                 {shared ? (
-                    <button
+                    <MoltenButton
                         type="button"
-                        className={cn(GhostButton, confirming === everywhereKey && "text-danger")}
+                        variant="ghost"
+                        size="sm"
+                        className={cn(
+                            "inline-flex h-row shrink-0 items-center gap-1.5 text-12",
+                            confirming === everywhereKey && "text-danger"
+                        )}
                         aria-label={t("settings.bookmarks.deleteNamed", { title: bookmark.title })}
                         title={t("settings.bookmarks.deleteEverywhereTitle", {
                             places: bookmark.places
@@ -231,7 +238,7 @@ function BookmarkRow({
                         {confirming === everywhereKey
                             ? t("settings.bookmarks.confirmDelete")
                             : t("settings.bookmarks.deleteEverywhere")}
-                    </button>
+                    </MoltenButton>
                 ) : null}
             </div>
         </div>
@@ -293,13 +300,21 @@ function FolderHeader({
             )}
             <div className="flex max-w-full flex-wrap items-center gap-1.5">
                 {renaming ? (
-                    <button type="button" className={SecondaryButton} onClick={save}>
-                        {t("settings.bookmarks.save")}
-                    </button>
-                ) : (
-                    <button
+                    <MoltenButton
                         type="button"
-                        className={SecondaryButton}
+                        variant="secondary"
+                        size="sm"
+                        className="inline-flex h-row shrink-0 items-center gap-1.5 text-12"
+                        onClick={save}
+                    >
+                        {t("settings.bookmarks.save")}
+                    </MoltenButton>
+                ) : (
+                    <MoltenButton
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        className="inline-flex h-row shrink-0 items-center gap-1.5 text-12"
                         aria-label={t("settings.bookmarks.renameFolderNamed", { name: folder.name })}
                         onClick={() => {
                             setName(folder.name);
@@ -307,11 +322,16 @@ function FolderHeader({
                         }}
                     >
                         {t("settings.bookmarks.renameFolder")}
-                    </button>
+                    </MoltenButton>
                 )}
-                <button
+                <MoltenButton
                     type="button"
-                    className={cn(GhostButton, confirming === key && "text-danger")}
+                    variant="ghost"
+                    size="sm"
+                    className={cn(
+                        "inline-flex h-row shrink-0 items-center gap-1.5 text-12",
+                        confirming === key && "text-danger"
+                    )}
                     title={t("settings.bookmarks.deleteFolderTitle", { name: folder.name })}
                     onBlur={() => confirming === key && onConfirm("")}
                     onClick={() => {
@@ -327,7 +347,7 @@ function FolderHeader({
                     {confirming === key
                         ? t("settings.bookmarks.confirmDeleteFolder")
                         : t("settings.bookmarks.deleteFolder")}
-                </button>
+                </MoltenButton>
             </div>
         </div>
     );
@@ -402,9 +422,11 @@ function PlaceBlock({
                 <h3 className="min-w-0 truncate text-13 font-semibold text-primary">{title}</h3>
                 {current ? <span className="text-11 text-muted">{t("settings.bookmarks.currentProject")}</span> : null}
                 <div className="ml-auto flex shrink-0 items-center gap-1.5">
-                    <button
+                    <MoltenButton
                         type="button"
-                        className={SecondaryButton}
+                        variant="secondary"
+                        size="sm"
+                        className="inline-flex h-row shrink-0 items-center gap-1.5 text-12"
                         onClick={() => {
                             setProblem(null);
                             setCreating(true);
@@ -412,10 +434,12 @@ function PlaceBlock({
                     >
                         <i className="fa fa-solid fa-folder-plus text-11" aria-hidden />
                         {t("settings.bookmarks.newFolder")}
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
                         type="button"
-                        className={AddButton}
+                        variant="primary"
+                        size="sm"
+                        className="inline-flex h-row shrink-0 items-center gap-1.5 px-3 text-12"
                         onClick={() =>
                             ask({
                                 ref: place.ref,
@@ -428,8 +452,7 @@ function PlaceBlock({
                     >
                         <i className="fa fa-solid fa-plus text-11" aria-hidden />
                         {t("settings.bookmarks.add")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 </div>
             </header>
             {creating ? (
@@ -452,9 +475,15 @@ function PlaceBlock({
                         }}
                         data-testid={`folder-new-${place.key}`}
                     />
-                    <button type="button" className={SecondaryButton} onClick={create}>
+                    <MoltenButton
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        className="inline-flex h-row shrink-0 items-center gap-1.5 text-12"
+                        onClick={create}
+                    >
                         {t("settings.bookmarks.createFolder")}
-                    </button>
+                    </MoltenButton>
                 </div>
             ) : null}
             {problem != null ? (

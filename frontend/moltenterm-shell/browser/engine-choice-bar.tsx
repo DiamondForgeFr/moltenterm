@@ -14,6 +14,7 @@ import { cn } from "@/util/util";
 import { atom, PrimitiveAtom, useAtomValue } from "jotai";
 import { useEffect } from "react";
 import { useT } from "../i18n/i18n";
+import { MoltenButton } from "../suite/button";
 import { InfoBar } from "../suite/info-bar";
 import { browserIconClass, BrowserList, InstalledBrowser } from "./browser-engine";
 import { choiceBarVisible, choiceBrowsers, choiceOnNavigate, EngineChoice, makeEngineChoice } from "./link-choice";
@@ -174,15 +175,16 @@ export function EngineChoiceBar({ choices, tabId, list, onStay, onHandOff, onDis
                     />
                     {t("browser.choice.remember", { site: choice.site })}
                 </label>
-                <button
+                <MoltenButton
                     type="button"
+                    variant="ghost"
                     aria-label={t("common.dismiss")}
                     title={t("browser.choice.dismissTitle")}
                     onClick={onDismiss}
-                    className="cursor-pointer rounded-6 px-1 text-secondary hover:bg-hover hover:text-primary"
+                    className="px-1 py-0"
                 >
                     <i className="fa fa-solid fa-xmark text-11" />
-                </button>
+                </MoltenButton>
             </div>
         </InfoBar>
     );

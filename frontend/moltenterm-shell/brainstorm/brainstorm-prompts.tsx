@@ -12,15 +12,13 @@ import { globalStore } from "@/app/store/jotaiStore";
 import { useAtomValue } from "jotai";
 import { useState } from "react";
 import { useLocale, useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 import { InlineConfirm } from "../suite/inline-confirm";
 import { lastChange, unfinished } from "./brainstorm-model";
 import { ResumeCard } from "./brainstorm-resume-card";
 import { BrainstormModel, BrainstormSummary } from "./brainstorm-store";
 
 const Card = "flex flex-col gap-1.5 rounded-4 border border-border p-2 text-12";
-const Primary = "molten-btn cursor-pointer rounded-4 px-2 py-0.5 text-11";
-const Secondary = "cursor-pointer rounded-4 border border-border px-2 py-0.5 text-11 text-primary hover:bg-hover";
 
 // The question before a forget, in his talk window and in the widget: the title, its last change, what becomes of the
 // folder, and the two answers. Where the system has no trash, or wavesrv has not said yet that it has one, it says the
@@ -46,25 +44,26 @@ export function ForgetConfirm({
             data-testid="brainstorm-forget"
             actions={
                 <>
-                    <button
+                    <MoltenButton
                         type="button"
+                        variant="destructive"
+                        size="sm"
                         disabled={busy}
-                        className="molten-btn molten-btn-destructive cursor-pointer rounded-4 px-2 py-0.5 text-11"
                         data-testid="brainstorm-forget-confirm"
                         onClick={onConfirm}
                     >
                         {t(canTrash ? "boss.brainstorm.forget.confirm" : "boss.brainstorm.forget.confirmRemove")}
-                        <MoltenWave />
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
                         type="button"
+                        variant="secondary"
+                        size="sm"
                         disabled={busy}
-                        className={Secondary}
                         data-testid="brainstorm-forget-cancel"
                         onClick={onCancel}
                     >
                         {t("boss.brainstorm.forget.cancel")}
-                    </button>
+                    </MoltenButton>
                 </>
             }
         >
@@ -123,11 +122,12 @@ export function BrainstormPrompts({ name }: { name: string }) {
                 <span className="text-secondary">{t("boss.brainstorm.picker.ask", { name })}</span>
                 <span className="inline-flex flex-wrap gap-1.5">
                     {prompt.recent.map((entry, i) => (
-                        <button
+                        <MoltenButton
                             key={entry.slug}
                             type="button"
+                            variant={i === 0 ? "primary" : "secondary"}
+                            size="sm"
                             disabled={busy}
-                            className={i === 0 ? Primary : Secondary}
                             data-testid="brainstorm-picker-resume"
                             data-slug={entry.slug}
                             title={t("boss.brainstorm.lastChange", { when: lastChange(entry.updated, locale) })}
@@ -139,27 +139,28 @@ export function BrainstormPrompts({ name }: { name: string }) {
                                     · {t("boss.brainstorm.state.open")}
                                 </span>
                             ) : null}
-                            {i === 0 ? <MoltenWave /> : null}
-                        </button>
+                        </MoltenButton>
                     ))}
-                    <button
+                    <MoltenButton
                         type="button"
+                        variant="secondary"
+                        size="sm"
                         disabled={busy}
-                        className={Secondary}
                         data-testid="brainstorm-picker-new"
                         onClick={run(() => model.newIdea())}
                     >
                         {t("boss.brainstorm.newIdea")}
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
                         type="button"
+                        variant="secondary"
+                        size="sm"
                         disabled={busy}
-                        className={Secondary}
                         data-testid="brainstorm-picker-all"
                         onClick={() => model.showAll()}
                     >
                         {t("boss.brainstorm.picker.all", { count: prompt.total })}
-                    </button>
+                    </MoltenButton>
                 </span>
             </div>
         );
@@ -196,25 +197,26 @@ export function BrainstormPrompts({ name }: { name: string }) {
                 {t("boss.brainstorm.lastChange", { when: lastChange(match.updated, locale) })}
             </span>
             <span className="inline-flex flex-wrap justify-end gap-1.5">
-                <button
+                <MoltenButton
                     type="button"
+                    variant="primary"
+                    size="sm"
                     disabled={busy}
-                    className={Primary}
                     data-testid="brainstorm-prompt-resume"
                     onClick={run(() => model.load(match.slug))}
                 >
                     {t("boss.brainstorm.resumeAction")}
-                    <MoltenWave />
-                </button>
-                <button
+                </MoltenButton>
+                <MoltenButton
                     type="button"
+                    variant="secondary"
+                    size="sm"
                     disabled={busy}
-                    className={Secondary}
                     data-testid="brainstorm-prompt-fresh"
                     onClick={run(() => model.startFresh(prompt.idea))}
                 >
                     {t("boss.brainstorm.duplicate.fresh")}
-                </button>
+                </MoltenButton>
             </span>
         </div>
     );

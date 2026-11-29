@@ -6,10 +6,9 @@
 // with what sets it apart, and offers two ways out: Back to safety (the primary action, which takes the focus) and
 // Continue to the domain, remembered for it. It is a warning, never a block. Nothing was requested from the site.
 
-import { cn } from "@/util/util";
 import { useEffect, useRef } from "react";
 import { useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 import { PaneOverlay } from "../suite/pane-overlay";
 import { describeDifference, DifferenceScript, unicodeHost, type LookalikeHold } from "./lookalike";
 
@@ -87,28 +86,26 @@ export function LookalikePage({
                         </p>
                     ) : null}
                     <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
-                        <button
+                        <MoltenButton
                             ref={backRef}
                             type="button"
+                            variant="primary"
                             data-testid="lookalike-back"
                             onClick={onBack}
-                            className="molten-btn inline-flex h-row cursor-pointer items-center gap-1.5 rounded-6 px-3 text-12 font-medium"
+                            className="inline-flex h-row items-center gap-1.5 py-0 font-medium"
                         >
                             {t("browser.lookalike.back")}
-                            <MoltenWave />
-                        </button>
-                        <button
+                        </MoltenButton>
+                        <MoltenButton
                             type="button"
                             data-testid="lookalike-continue"
                             title={t("browser.lookalike.continueTitle")}
                             aria-label={continueLabel}
                             onClick={onContinue}
-                            className={cn(
-                                "molten-btn-secondary inline-flex h-row max-w-full cursor-pointer items-center gap-1.5 rounded-6 px-3 text-12"
-                            )}
+                            className="inline-flex h-row max-w-full items-center gap-1.5 py-0"
                         >
                             <span className="min-w-0 truncate">{continueLabel}</span>
-                        </button>
+                        </MoltenButton>
                     </div>
                     <p className="mt-2 text-11 leading-4 text-muted">{t("browser.lookalike.basis")}</p>
                 </div>

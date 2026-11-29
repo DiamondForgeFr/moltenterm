@@ -25,6 +25,7 @@ import {
     ReviewNotes,
     useReviewNotes,
 } from "../review/review-notes";
+import { MoltenButton } from "../suite/button";
 import { SearchField, TextField } from "../suite/fields";
 import { openFileInPreview } from "../term-copy/term-copy";
 import { ReviewsFolds, sectionOpen } from "./reviews-order-store";
@@ -379,43 +380,51 @@ function NoteBody({
             ) : null}
             <div className="flex items-center gap-1.5 text-11">
                 {!renaming ? (
-                    <button
+                    <MoltenButton
+                        variant="secondary"
+                        size="sm"
                         type="button"
-                        className="cursor-pointer rounded-4 border border-border px-1.5 py-0.5 text-secondary hover:bg-hover hover:text-primary"
+                        className="px-1.5"
                         onClick={() => setRenaming(true)}
                         data-testid="reviews-note-rename"
                     >
                         {t("review.notes.rename")}
-                    </button>
+                    </MoltenButton>
                 ) : null}
                 {confirmDelete ? (
                     <>
                         <span className="text-muted">{t("review.notes.deleteConfirm")}</span>
-                        <button
+                        <MoltenButton
+                            variant="destructive"
+                            size="sm"
                             type="button"
-                            className="molten-btn molten-btn-destructive cursor-pointer rounded-4 px-1.5 py-0.5 text-11"
+                            className="px-1.5"
                             onClick={() => run(() => deleteReviewNote(repo, note.id))}
                             data-testid="reviews-note-delete-confirm"
                         >
                             {t("review.notes.delete")}
-                        </button>
-                        <button
+                        </MoltenButton>
+                        <MoltenButton
+                            variant="ghost"
+                            size="sm"
                             type="button"
-                            className="cursor-pointer px-1.5 py-0.5 text-secondary hover:text-primary"
+                            className="px-1.5"
                             onClick={() => setConfirmDelete(false)}
                         >
                             {t("review.notes.cancel")}
-                        </button>
+                        </MoltenButton>
                     </>
                 ) : (
-                    <button
+                    <MoltenButton
+                        variant="secondary"
+                        size="sm"
                         type="button"
-                        className="cursor-pointer rounded-4 border border-border px-1.5 py-0.5 text-secondary hover:border-error/50 hover:text-danger"
+                        className="px-1.5 hover:text-danger"
                         onClick={() => setConfirmDelete(true)}
                         data-testid="reviews-note-delete"
                     >
                         {t("review.notes.delete")}
-                    </button>
+                    </MoltenButton>
                 )}
                 {note.agent ? (
                     <span className="ml-auto truncate text-muted">
@@ -464,22 +473,19 @@ function RenameForm({
                 className="h-6 flex-1"
                 data-testid="reviews-note-title-input"
             />
-            <button
+            <MoltenButton
+                variant="primary"
+                size="sm"
                 type="button"
-                className="molten-btn cursor-pointer rounded-4 px-2 py-0.5 text-11"
                 onClick={save}
                 disabled={value.trim() === ""}
                 data-testid="reviews-note-title-save"
             >
                 {t("review.notes.save")}
-            </button>
-            <button
-                type="button"
-                className="cursor-pointer px-1.5 py-0.5 text-11 text-secondary hover:text-primary"
-                onClick={onCancel}
-            >
+            </MoltenButton>
+            <MoltenButton variant="ghost" size="sm" type="button" className="px-1.5" onClick={onCancel}>
                 {t("review.notes.cancel")}
-            </button>
+            </MoltenButton>
         </div>
     );
 }
@@ -495,14 +501,16 @@ function NoteRef({ text, onOpen }: { text: string; onOpen: (link: FileLink) => v
 function CodeLink({ text, onOpen }: { text: string; onOpen: () => void }) {
     const t = useT();
     return (
-        <button
+        <MoltenButton
+            variant="link"
+            size="sm"
             type="button"
-            className="w-fit cursor-pointer text-left font-mono text-11 break-all text-secondary hover:text-primary hover:underline"
+            className="w-fit text-left font-mono break-all"
             onClick={onOpen}
             title={t("review.notes.openLine")}
             data-testid="reviews-note-coderef"
         >
             {text}
-        </button>
+        </MoltenButton>
     );
 }
