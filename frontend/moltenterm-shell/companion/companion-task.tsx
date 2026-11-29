@@ -18,9 +18,10 @@ import { useEffect, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { EmptyLine } from "../suite/empty-line";
 import { serverErrorText } from "../i18n/server-text";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 import { whileShown } from "../tab-activity";
 import { everyInPanel, usePanelBlockId } from "../view360/offcarpet-model";
+import { BlockTool } from "./companion-block";
 import { ArrangeGhost } from "./companion-ghost";
 import { CompanionView, relativeTime, sessionRelation } from "./companion-model";
 import { SectionTitle } from "./companion-section";
@@ -38,9 +39,6 @@ import {
 
 const RpcTimeoutMs = 5000;
 const RefreshMs = 15000;
-const PlainButton =
-    "cursor-pointer rounded-6 border border-border px-2 py-1 text-11 text-secondary hover:bg-hover hover:text-primary";
-const DangerButton = "molten-btn molten-btn-destructive cursor-pointer rounded-6 px-2 py-1 text-11";
 
 function taskCall<T>(command: string, data: any): Promise<T> {
     return TabRpcClient.wshRpcCall(command, data, { route: TaskRoute, timeout: RpcTimeoutMs });
@@ -323,31 +321,60 @@ export function WorkspaceTaskCard({
                 <div className="mt-1 flex flex-col gap-1.5 rounded-4 border border-border p-2">
                     <div className="text-secondary">{t("companion.task.confirmClear")}</div>
                     <div className="flex gap-2">
-                        <button type="button" className={DangerButton} onClick={onClear}>
+                        <MoltenButton
+                            type="button"
+                            variant="destructive"
+                            size="sm"
+                            className="rounded-6 py-1"
+                            onClick={onClear}
+                        >
                             {t("companion.task.newTask")}
-                            <MoltenWave />
-                        </button>
-                        <button type="button" className={PlainButton} onClick={onCancelClear}>
+                        </MoltenButton>
+                        <MoltenButton
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            className="rounded-6 py-1"
+                            onClick={onCancelClear}
+                        >
                             {t("common.cancel")}
-                        </button>
+                        </MoltenButton>
                     </div>
                 </div>
             ) : (
                 <div className="mt-1 flex gap-2">
                     {view.exists ? (
-                        <button type="button" className={PlainButton} onClick={onOpen}>
+                        <MoltenButton
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            className="rounded-6 py-1"
+                            onClick={onOpen}
+                        >
                             {t("common.open")}
-                        </button>
+                        </MoltenButton>
                     ) : null}
                     {framed ? null : (
-                        <button type="button" className={PlainButton} onClick={onEdit}>
+                        <MoltenButton
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            className="rounded-6 py-1"
+                            onClick={onEdit}
+                        >
                             {t("companion.task.edit")}
-                        </button>
+                        </MoltenButton>
                     )}
                     {!framed && canClear ? (
-                        <button type="button" className={PlainButton} onClick={onAskClear}>
+                        <MoltenButton
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            className="rounded-6 py-1"
+                            onClick={onAskClear}
+                        >
                             {t("companion.task.clear")}
-                        </button>
+                        </MoltenButton>
                     ) : null}
                 </div>
             )}
@@ -360,27 +387,13 @@ export function WorkspaceTaskCard({
             body,
             tools: (
                 <>
-                    <button
-                        type="button"
-                        className="mt-cb-tool"
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            onEdit();
-                        }}
-                    >
+                    <BlockTool label={t("companion.task.edit")} onClick={onEdit}>
                         {t("companion.task.edit")}
-                    </button>
+                    </BlockTool>
                     {canClear && !confirming ? (
-                        <button
-                            type="button"
-                            className="mt-cb-tool"
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                onAskClear();
-                            }}
-                        >
+                        <BlockTool label={t("companion.task.clear")} onClick={onAskClear}>
                             {t("companion.task.clear")}
-                        </button>
+                        </BlockTool>
                     ) : null}
                 </>
             ),

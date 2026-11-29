@@ -37,6 +37,7 @@ import { usePaneStatus } from "../pane-status";
 import { AgentAvatar, agentDisplayName, agentDoing, AgentGlyph, WorkingDominoes } from "../sidebar/sidebar-agents";
 import { agentRowLook } from "../sidebar/sidebar-agents-model";
 import type { PaneState } from "../status-bar-model";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { always, TabActivity } from "../tab-activity";
 import { useTabIdentity } from "../tab-identity-ui";
@@ -57,9 +58,6 @@ import {
 import { AgentWorks } from "./agent-works";
 import { SubagentsSection } from "./subagents-section";
 
-export const PlainButton =
-    "cursor-pointer rounded-6 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary";
-const AccentButton = "molten-btn cursor-pointer rounded-6 px-3 py-1.5 text-12";
 export const SectionTitle = "mt-3.5 mb-1.5 text-11 font-semibold tracking-[0.07em] text-muted uppercase";
 const Line = "flex w-full items-center gap-2 rounded-6 px-2 py-1.5 text-left text-12 text-secondary";
 const LineButton = cn(Line, "cursor-pointer hover:bg-white/[0.06] hover:text-primary");
@@ -669,22 +667,23 @@ export function AgentInfoWindow({ blockId, onClose }: { blockId: string; onClose
             onEscape={onClose}
             buttons={
                 <>
-                    <button
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
-                        className={cn(PlainButton, "mr-auto")}
+                        className="mr-auto"
                         aria-expanded={connectionsOpen}
                         data-testid="agent-info-connections"
                         onClick={() => setConnectionsOpen(!connectionsOpen)}
                     >
                         {t("agentInfo.connections")}
-                    </button>
-                    <button type="button" className={PlainButton} data-testid="agent-info-close" onClick={onClose}>
+                    </MoltenButton>
+                    <MoltenButton variant="secondary" type="button" data-testid="agent-info-close" onClick={onClose}>
                         {t("agentInfo.close")}
-                    </button>
+                    </MoltenButton>
                     {live != null && info.tabid !== activeTabId ? (
-                        <button
+                        <MoltenButton
+                            variant="primary"
                             type="button"
-                            className={AccentButton}
                             data-testid="agent-info-goto"
                             onClick={() => {
                                 onClose();
@@ -692,7 +691,7 @@ export function AgentInfoWindow({ blockId, onClose }: { blockId: string; onClose
                             }}
                         >
                             {t("agentInfo.goToView")}
-                        </button>
+                        </MoltenButton>
                     ) : null}
                 </>
             }

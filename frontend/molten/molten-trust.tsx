@@ -13,8 +13,8 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { DialogFrame } from "../moltenterm-shell/dialog-frame";
 import { t, TFunction, useT } from "../moltenterm-shell/i18n/i18n";
-import { MoltenWave } from "../moltenterm-shell/molten-button";
 import { tildePath } from "../moltenterm-shell/sessions/sessions-model";
+import { MoltenButton } from "../moltenterm-shell/suite/button";
 import { BlockRows, SectionBlock } from "../moltenterm-shell/suite/suite";
 import { suiteIcon } from "../moltenterm-shell/suite/suite-icons";
 import { MoltenAgentPart } from "./molten-manifest";
@@ -174,11 +174,6 @@ export class MoltenTrustModel {
 
 const FocusRing =
     "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--mt-focus-ring)";
-const DeclineButton = cn(
-    "cursor-pointer rounded-4 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary",
-    FocusRing
-);
-const TrustButton = cn("molten-btn cursor-pointer rounded-4 px-4 py-1.5 text-12", FocusRing);
 const ChipClass = "rounded-4 border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-11 text-secondary";
 
 function Identity({ req }: { req: MoltenTrustRequest }) {
@@ -288,13 +283,15 @@ export function MoltenTrustDetails({ req, defaultOpen }: { req: MoltenTrustReque
                         <span className="font-mono break-all text-secondary select-text" title={req.path}>
                             {tildePath(req.path, homeFolder())}
                         </span>
-                        <button
+                        <MoltenButton
+                            variant="link"
+                            tone="accent"
+                            size="sm"
                             type="button"
-                            className={cn("cursor-pointer text-accent hover:underline", FocusRing)}
                             onClick={() => getApi().revealNativePath(req.path)}
                         >
                             {t("molten.trust.showInFolder")}
-                        </button>
+                        </MoltenButton>
                     </dd>
                     {part != null ? (
                         <>
@@ -339,24 +336,25 @@ function TrustPrompt({
             onEscape={() => onAnswer("declined")}
             buttons={
                 <>
-                    <button
+                    <MoltenButton
                         ref={declineRef}
+                        variant="secondary"
                         type="button"
-                        className={DeclineButton}
+                        className="rounded-4"
                         data-answer="declined"
                         onClick={() => onAnswer("declined")}
                     >
                         {t("molten.trust.cancel")}
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="primary"
                         type="button"
-                        className={TrustButton}
+                        className="rounded-4 px-4"
                         data-answer="trusted"
                         onClick={() => onAnswer("trusted")}
                     >
                         {wording.okLabel}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 </>
             }
         >

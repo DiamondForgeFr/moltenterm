@@ -34,10 +34,10 @@
    Overlays    (FR-SHELL-054, DS-SHELL-096) a modal, which blocks the app until answered, dims it with the scrim of
                dialog-frame.tsx (ScrimClass: black at 55 %, no blur, #1009); a command surface has no scrim, only
                shadow-command.
-   Buttons     molten-btn + <MoltenWave /> for the one primary action of a surface; molten-btn-secondary (a line-2
-               hairline, main text, transparent; surface-2 and a stronger line on hover); molten-btn-ghost (text or icon only, muted, primary text on hover);
-               molten-btn-outline only for the confirming button of a delete; molten-btn-destructive. See
-               molten-button.css.
+   Buttons     MoltenButton (suite/button.tsx, #2639) for every button: primary (the one call to action of a surface, with
+               its wave); secondary (a line-2 hairline, main text, transparent; surface-2 and a stronger line on hover);
+               ghost (text or icon only, muted, primary text on hover); link; icon; warning; destructive. The kit's
+               --df-btn-* slots below map its fill, its state colours and its focus ring. See suite/button.css.
    Motion      duration-120 (hover, press) · duration-180 (open, fold) · duration-240 (panels, toasts), always with
                ease-mt; in CSS var(--mt-duration-fast|base|slow) and var(--mt-ease). Every token duration is 0 under
                reduced motion. Loops (pulses, the heat glow) keep their own cycle, at most 1.6 s (var(--mt-duration-loop)),

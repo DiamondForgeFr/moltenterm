@@ -11,7 +11,7 @@ import { atom, PrimitiveAtom, useAtomValue } from "jotai";
 import { useEffect, useRef } from "react";
 import { DialogFrame } from "../dialog-frame";
 import { useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 
 export type LeadResumeAnswer = "resume" | "new";
 
@@ -26,9 +26,6 @@ export type LeadResumeRequest = {
 };
 
 export type PendingLeadResume = LeadResumeRequest & { answer: (choice: LeadResumeAnswer) => void };
-
-const PlainButton =
-    "cursor-pointer rounded-4 border border-border px-3 py-1 text-12 text-secondary hover:bg-hover hover:text-primary";
 
 export class LeadResumeModel {
     private static instance: LeadResumeModel = null;
@@ -88,32 +85,34 @@ export function LeadResumeDialog({ pending }: { pending: PendingLeadResume }) {
             trapFocus
             buttons={
                 <>
-                    <button
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
-                        className={PlainButton}
+                        className="rounded-4 py-1"
                         onClick={() => pending.answer(null)}
                         data-testid="lead-resume-cancel"
                     >
                         {t("common.cancel")}
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
-                        className={PlainButton}
+                        className="rounded-4 py-1"
                         onClick={() => pending.answer("new")}
                         data-testid="lead-resume-new"
                     >
                         {t("reviews.lead.dialog.newAgent")}
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="primary"
                         ref={resumeRef}
                         type="button"
-                        className="molten-btn cursor-pointer rounded-4 px-3 py-1 text-12"
+                        className="rounded-4 py-1"
                         onClick={() => pending.answer("resume")}
                         data-testid="lead-resume-start"
                     >
                         {t("reviews.lead.dialog.resume", vars)}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 </>
             }
         >

@@ -16,7 +16,8 @@ import { useWordPhrase } from "../i18n/phrase";
 import { dateLocale } from "../mission/time-format";
 import { openWebLink } from "../open-web-link";
 import { showPanel } from "../review/review-panels";
-import { agentActionTitle, CardPrimaryButton, CardStateLine, MoreButton, RailColours } from "./reviews-card";
+import { MoltenButton } from "../suite/button";
+import { agentActionTitle, CardPrimaryButton, CardStateLine, RailColours } from "./reviews-card";
 import { leftoverOwnerCard, LeftoverTurnRow, ownerName } from "./reviews-leftover-owner-model";
 import { LeftoversModel } from "./reviews-leftovers-client";
 import { leftoverKey, leftoverState } from "./reviews-leftovers-model";
@@ -124,17 +125,18 @@ export function LeftoverOwnerCard({
                         busy={false}
                         onRun={() => fireAndForget(() => showPanel(card.primary.blockId))}
                     />
-                    <button
+                    <MoltenButton
+                        variant="icon"
                         type="button"
                         onClick={openMenu}
                         aria-haspopup="menu"
                         aria-label={t("reviewsAgents.leftovers.moreTitle", { number: leftover.pr })}
                         title={t("reviews.card.more")}
-                        className={MoreButton}
+                        className="h-[26px] w-[26px]"
                         data-testid="reviews-leftover-more"
                     >
                         <i className="fa fa-solid fa-ellipsis text-12" aria-hidden />
-                    </button>
+                    </MoltenButton>
                 </div>
             </div>
             {state.error ? (

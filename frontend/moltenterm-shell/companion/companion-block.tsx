@@ -277,6 +277,8 @@ export function BlockTool({
     marker,
     tip,
     opens,
+    expanded,
+    busy,
 }: {
     label: string;
     onClick: (e: React.MouseEvent<HTMLButtonElement>) => void;
@@ -292,6 +294,10 @@ export function BlockTool({
     tip?: string;
     // The tool opens a dialog (#2459): it says so, and whether it is open.
     opens?: { open: boolean };
+    // The tool folds and unfolds what its block shows, with no dialog: it says whether that is unfolded.
+    expanded?: boolean;
+    // What the tool does is under way.
+    busy?: boolean;
 }) {
     return (
         <button
@@ -303,7 +309,8 @@ export function BlockTool({
             disabled={disabled}
             aria-pressed={opens == null ? pressed : undefined}
             aria-haspopup={opens != null ? "dialog" : undefined}
-            aria-expanded={opens != null ? opens.open : undefined}
+            aria-expanded={opens != null ? opens.open : expanded}
+            aria-busy={busy || undefined}
             onClick={(e) => {
                 e.stopPropagation();
                 onClick(e);

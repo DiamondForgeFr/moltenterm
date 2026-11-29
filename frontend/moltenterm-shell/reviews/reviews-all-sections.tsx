@@ -16,6 +16,7 @@ import { useT } from "../i18n/i18n";
 import { useWordPhrase } from "../i18n/phrase";
 import { serverText } from "../i18n/server-text";
 import { reviewProjectCommands } from "../mission/trust-approval";
+import { MoltenButton } from "../suite/button";
 import { openProjectSheet } from "../workspace-edit";
 import {
     allLeftovers,
@@ -326,27 +327,31 @@ export function AllProblemLines({ problems, marks }: { problems: ProjectProblem[
                             <>
                                 <span>{t("reviews.projects.noFolderTitle", { project: facts.label })}</span>
                                 <span aria-hidden>·</span>
-                                <button
+                                <MoltenButton
+                                    variant="link"
+                                    tone="accent"
                                     type="button"
                                     onClick={() => openProjectSheet(problem.project.id)}
-                                    className="cursor-pointer text-accent hover:underline"
+                                    className="leading-5"
                                     data-testid="reviews-all-give-folder"
                                 >
                                     {t("reviews.projects.giveFolder")}
-                                </button>
+                                </MoltenButton>
                             </>
                         ) : problem.kind === "trust" ? (
                             <>
                                 <span>{t("reviews.projects.trustTitle", { project: facts.label })}</span>
                                 <span aria-hidden>·</span>
-                                <button
+                                <MoltenButton
+                                    variant="link"
+                                    tone="accent"
                                     type="button"
                                     onClick={() => fireAndForget(() => reviewProjectCommands(problem.dir))}
-                                    className="cursor-pointer text-accent hover:underline"
+                                    className="leading-5"
                                     data-testid="reviews-all-trust"
                                 >
                                     {t("reviewsAgents.trustReview")}
-                                </button>
+                                </MoltenButton>
                             </>
                         ) : (
                             <>

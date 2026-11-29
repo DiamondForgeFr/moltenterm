@@ -780,7 +780,7 @@ function UsageBlock({
                 tools={
                     minimal ? (
                         <>
-                            <UsageButton view={view} className="mt-cb-tool" />
+                            <UsageButton view={view} />
                             {tools}
                         </>
                     ) : (
@@ -870,9 +870,9 @@ function AnswerBlock({ target, view }: { target: string; view: CompanionView }) 
                     <i className="fa fa-solid fa-chevron-right" aria-hidden="true" />
                 </BlockTool>
                 {pinned != null ? (
-                    <button type="button" className="mt-cb-tool" onClick={() => setPinned(null)}>
+                    <BlockTool label={t("companion.answer.latestButton")} onClick={() => setPinned(null)}>
                         {t("companion.answer.latestButton")}
-                    </button>
+                    </BlockTool>
                 ) : null}
                 <CopyTool
                     label={t("companion.answer.copy")}

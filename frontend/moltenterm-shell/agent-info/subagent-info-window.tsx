@@ -23,10 +23,11 @@ import {
 import { DialogFrame } from "../dialog-frame";
 import { useLocale, useT } from "../i18n/i18n";
 import { agentDisplayName, AgentGlyph, WorkingDominoes } from "../sidebar/sidebar-agents";
+import { MoltenButton } from "../suite/button";
 import { TabActivity, whileShown } from "../tab-activity";
 import { startedAgo, subagentDuration, subagentKindKey, subagentRows, type SubagentRow } from "./agent-info-model";
 import { AgentInfoModel } from "./agent-info-store";
-import { Fact, PlainButton, SectionTitle } from "./agent-info-window";
+import { Fact, SectionTitle } from "./agent-info-window";
 
 const DetailTimeoutMs = 5000;
 const TickMs = 15000;
@@ -121,18 +122,19 @@ export function SubagentInfoWindow({
             buttons={
                 <>
                     {parent != null ? (
-                        <button
+                        <MoltenButton
+                            variant="secondary"
                             type="button"
-                            className={cn(PlainButton, "mr-auto")}
+                            className="mr-auto"
                             data-testid="subagent-info-parent"
                             onClick={() => AgentInfoModel.getInstance().open(blockId)}
                         >
                             {t("agentInfo.everything", { name: parentName })}
-                        </button>
+                        </MoltenButton>
                     ) : null}
-                    <button type="button" className={PlainButton} data-testid="subagent-info-close" onClick={onClose}>
+                    <MoltenButton variant="secondary" type="button" data-testid="subagent-info-close" onClick={onClose}>
                         {t("agentInfo.close")}
-                    </button>
+                    </MoltenButton>
                 </>
             }
         >
@@ -188,9 +190,10 @@ export function SubagentInfoWindow({
                             </section>
                         ) : null}
                         {transcript ? (
-                            <button
+                            <MoltenButton
+                                variant="ghost"
                                 type="button"
-                                className="mt-3 inline-flex cursor-pointer items-center gap-1.5 self-start rounded-6 px-2 py-1 text-12 text-secondary hover:bg-hover hover:text-primary"
+                                className="mt-3 inline-flex items-center gap-1.5 self-start px-2 py-1"
                                 title={transcript}
                                 data-testid="subagent-info-transcript"
                                 onClick={() => {
@@ -200,7 +203,7 @@ export function SubagentInfoWindow({
                             >
                                 {t("agentInfo.sub.transcript")}
                                 <AgentGlyph name="arrow" size={12} />
-                            </button>
+                            </MoltenButton>
                         ) : null}
                     </>
                 )}

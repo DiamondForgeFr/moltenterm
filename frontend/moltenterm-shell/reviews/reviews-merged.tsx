@@ -15,6 +15,7 @@ import { TFunction, useT, useTCount } from "../i18n/i18n";
 import { formatWhen } from "../mission/time-format";
 import { openWebLink } from "../open-web-link";
 import { useReviewNotes } from "../review/review-notes";
+import { MoltenButton } from "../suite/button";
 import { LaunchBackButton } from "./reviews-launch";
 import { ticketLinkUrl } from "./reviews-links-model";
 import { MergedDays, MergedOpenPref, notesByPr, ReviewMergedPr } from "./reviews-merged-model";
@@ -28,8 +29,6 @@ import { MergedGroup, MergedGroupRows, mergedGroups, mergedTitle, mergedWho } fr
 export const MergedHistoryWindow = lazy(() =>
     import("./merged-history-window").then((m) => ({ default: m.MergedHistoryWindow }))
 );
-
-const LinkButton = "shrink-0 cursor-pointer text-11 leading-4 font-normal text-accent hover:underline";
 
 // "12 min", "3 h", "2 d": a merged row's age.
 export function mergedAge(t: TFunction, iso: string, now: number): string {
@@ -80,17 +79,19 @@ export function MergedSection({
                 testId="reviews-merged-toggle"
             >
                 {/* On the heading line, collapsed or not (#1070): a link under the list went unseen. */}
-                <button
+                <MoltenButton
+                    variant="secondary"
+                    size="sm"
                     type="button"
                     onClick={() => setHistory("")}
                     onKeyDown={(e) => e.stopPropagation()}
-                    className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-4 border border-border px-2 py-0.5 text-12 leading-5 font-normal text-secondary hover:bg-hover hover:text-primary"
+                    className="flex shrink-0 items-center gap-1.5 text-12 leading-5 font-normal"
                     title={t("reviews.merged.allTitle", { target: answer.target })}
                     data-testid="reviews-merged-all"
                 >
                     <i className="fa fa-solid fa-clock-rotate-left text-11 text-accent" aria-hidden />
                     {t("reviews.merged.all")}
-                </button>
+                </MoltenButton>
             </SectionHeading>
             {open && answer.mergederror ? (
                 <p className="text-11 text-muted" title={answer.mergederror}>
@@ -191,16 +192,19 @@ export function MergedGroupView({
                 <span className="shrink-0 text-muted tabular-nums">{group.prs.length}</span>
                 <span className="flex-1" />
                 {link ? (
-                    <button
+                    <MoltenButton
+                        variant="link"
+                        tone="accent"
+                        size="sm"
                         type="button"
                         onClick={onHistory}
                         onKeyDown={stopKeys}
-                        className={LinkButton}
+                        className="shrink-0 leading-4 font-normal"
                         title={t("reviews.merged.group.historyTitle")}
                         data-testid="reviews-merged-group-link"
                     >
                         {link}
-                    </button>
+                    </MoltenButton>
                 ) : null}
             </div>
             {rows.map((pr) => (
@@ -219,15 +223,18 @@ export function MergedGroupView({
                 <div className="flex items-center gap-2 border-b border-border px-3 py-1 text-11 leading-4 text-muted">
                     <span>{tCount("reviews.merged.more", more)}</span>
                     <span className="flex-1" />
-                    <button
+                    <MoltenButton
+                        variant="link"
+                        tone="accent"
+                        size="sm"
                         type="button"
                         onClick={onHistory}
                         onKeyDown={stopKeys}
-                        className={LinkButton}
+                        className="shrink-0 leading-4 font-normal"
                         data-testid="reviews-merged-show-all"
                     >
                         {t("reviews.merged.showAll")}
-                    </button>
+                    </MoltenButton>
                 </div>
             ) : null}
         </div>
@@ -342,23 +349,33 @@ function MergedRow({
                     className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border bg-black/10 px-3 py-1.5 pl-8 text-11 leading-4 text-muted"
                     data-testid="reviews-merged-detail"
                 >
-                    <button
+                    <MoltenButton
+                        variant="link"
+                        tone="accent"
+                        size="sm"
                         type="button"
                         onClick={() => fireAndForget(() => openWebLink(pr.url))}
-                        className={LinkButton}
+                        className="shrink-0 leading-4 font-normal"
                         title={t("reviews.merged.openTitle", { number: pr.number })}
                     >
                         {t("reviews.merged.prLink", { number: pr.number })}
-                    </button>
+                    </MoltenButton>
                     <code className="min-w-0 truncate">{pr.branch}</code>
                     {sig?.agent || sig?.effort ? (
                         <span>{[sig.agent, sig.effort].filter(Boolean).join(" · ")}</span>
                     ) : null}
                     <span>{t("reviews.merged.mergedAt", { when: formatWhen(pr.mergedat) })}</span>
                     {notes > 0 ? (
-                        <button type="button" onClick={onShowNotes} className={LinkButton}>
+                        <MoltenButton
+                            variant="link"
+                            tone="accent"
+                            size="sm"
+                            type="button"
+                            onClick={onShowNotes}
+                            className="shrink-0 leading-4 font-normal"
+                        >
                             {notes === 1 ? t("reviews.merged.notesOne") : t("reviews.merged.notes", { count: notes })}
-                        </button>
+                        </MoltenButton>
                     ) : null}
                     <LaunchBackButton dir={dir} number={pr.number} trunk={trunk} />
                 </div>

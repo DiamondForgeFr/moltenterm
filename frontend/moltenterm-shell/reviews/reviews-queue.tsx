@@ -12,7 +12,7 @@ import { cn } from "@/util/util";
 import { useLayoutEffect, useRef } from "react";
 import { useT, useTCount } from "../i18n/i18n";
 import { useWordPhrase } from "../i18n/phrase";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { QueuedAsk, ReviewsAskQueue } from "./reviews-ask-queue";
 import { ForecastStatusLine } from "./reviews-forecast";
@@ -29,9 +29,6 @@ import {
     QueueMinSteps,
     shownNumber,
 } from "./reviews-queue-model";
-
-const SmallButton =
-    "flex shrink-0 cursor-pointer items-center rounded-4 border border-border px-2 py-0.5 text-11 leading-4 text-secondary hover:bg-hover hover:text-primary";
 
 function stop(e: React.SyntheticEvent) {
     e.stopPropagation();
@@ -235,15 +232,15 @@ export function MergeQueueBlock({
                             {tc("reviews.queue.scopeNote", scope.others, { count: scope.others })}
                         </span>
                     ) : null}
-                    <button
+                    <MoltenButton
+                        variant={calm ? "secondary" : "primary"}
                         type="button"
                         onClick={onMerge}
                         title={t("reviews.queue.mergeTitle")}
-                        className={
-                            calm
-                                ? "flex h-[26px] shrink-0 cursor-pointer items-center gap-1.5 rounded-6 border border-border px-2.5 text-12 whitespace-nowrap text-primary hover:bg-hover"
-                                : "molten-btn flex h-[26px] shrink-0 cursor-pointer items-center gap-1.5 rounded-6 px-2.5 text-12"
-                        }
+                        className={cn(
+                            "flex h-[26px] shrink-0 items-center gap-1.5 px-2.5 py-0",
+                            calm && "whitespace-nowrap"
+                        )}
                         data-testid="reviews-queue-merge"
                         data-scoped={scope != null ? "true" : undefined}
                     >
@@ -258,8 +255,7 @@ export function MergeQueueBlock({
                             : chosen === 1
                               ? t("reviews.queue.mergeOne")
                               : t("reviews.queue.mergeCount", { count: chosen })}
-                        {calm ? null : <MoltenWave />}
-                    </button>
+                    </MoltenButton>
                 </div>
             ) : free && chosen < QueueMinSteps ? (
                 <div className="text-right text-11 text-muted" data-testid="reviews-queue-choose">
@@ -319,30 +315,41 @@ export function AfterMergeLine({
             <span className="min-w-0 flex-1">{word(afterMergeText(after))}</span>
             {after.needs.length > 0 ? (
                 <>
-                    <button
+                    <MoltenButton
+                        variant="secondary"
+                        size="sm"
                         type="button"
                         onClick={onHandOver}
                         aria-busy={busy || undefined}
                         title={t("reviews.queue.after.handOverTitle")}
-                        className={SmallButton}
+                        className="flex shrink-0 items-center leading-4"
                         data-testid="reviews-after-merge-handover"
                     >
                         {busy ? <DominoLoader /> : null}
                         {t("reviews.queue.after.handOver")}
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="secondary"
+                        size="sm"
                         type="button"
                         onClick={onClose}
-                        className={SmallButton}
+                        className="flex shrink-0 items-center leading-4"
                         data-testid="reviews-after-merge-later"
                     >
                         {t("reviews.queue.after.later")}
-                    </button>
+                    </MoltenButton>
                 </>
             ) : (
-                <button type="button" onClick={onClose} className={SmallButton} data-testid="reviews-after-merge-later">
+                <MoltenButton
+                    variant="secondary"
+                    size="sm"
+                    type="button"
+                    onClick={onClose}
+                    className="flex shrink-0 items-center leading-4"
+                    data-testid="reviews-after-merge-later"
+                >
                     {t("reviews.queue.after.close")}
-                </button>
+                </MoltenButton>
             )}
         </div>
     );
@@ -380,14 +387,16 @@ export function QueuedAskLine({ ask }: { ask: QueuedAsk }) {
             {ask.sending ? <DominoLoader /> : <i className="fa fa-regular fa-clock text-11" aria-hidden />}
             <span className="min-w-0">{text}</span>
             {!ask.sending ? (
-                <button
+                <MoltenButton
+                    variant="secondary"
+                    size="sm"
                     type="button"
                     onClick={() => queue.cancel(ask.dir, ask.pr.number)}
-                    className={SmallButton}
+                    className="flex shrink-0 items-center leading-4"
                     data-testid="reviews-queued-ask-cancel"
                 >
                     {ask.failed != null ? t("reviews.queue.ask.dismiss") : t("reviews.queue.ask.cancel")}
-                </button>
+                </MoltenButton>
             ) : null}
         </div>
     );

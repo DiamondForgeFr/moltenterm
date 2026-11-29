@@ -17,8 +17,8 @@ import { DialogFrame } from "../dialog-frame";
 import { EmptyState, EmptyStateDetails } from "../empty-state";
 import { t, useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
-import { MoltenWave } from "../molten-button";
 import { useFolderRepositories } from "../project-repository";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { whileShown } from "../tab-activity";
 import { everyInPanel, usePanelBlockId } from "../view360/offcarpet-model";
@@ -68,9 +68,6 @@ function linkProject(workspace: Workspace) {
     });
 }
 
-const PlainButton =
-    "cursor-pointer rounded-6 border border-border px-2 py-1 text-12 text-secondary transition-colors duration-120 ease-mt hover:bg-hover hover:text-primary";
-
 export function CopyButton({ text, label }: { text: string; label: string }) {
     const t = useT();
     const [copied, setCopied] = useState(false);
@@ -81,10 +78,10 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
             setTimeout(() => setCopied(false), 1500);
         });
     return (
-        <button type="button" onClick={copy} className={PlainButton}>
+        <MoltenButton variant="secondary" type="button" onClick={copy} className="px-2 py-1">
             <i className={cn("fa fa-solid mr-1.5", copied ? "fa-check" : "fa-copy")} />
             {copied ? t("mc.frame.copied") : label}
-        </button>
+        </MoltenButton>
     );
 }
 
@@ -158,10 +155,15 @@ export function PipelineBanner({ dir, report }: { dir: string; report: PipelineR
                         text="/molten-pipeline"
                         label={t("mc.frame.copyCommand", { command: "/molten-pipeline" })}
                     />
-                    <button type="button" onClick={() => openProjectTerminal(dir)} className={PlainButton}>
+                    <MoltenButton
+                        variant="secondary"
+                        type="button"
+                        onClick={() => openProjectTerminal(dir)}
+                        className="px-2 py-1"
+                    >
                         <i className="fa fa-solid fa-terminal mr-1.5" />
                         {t("mc.frame.openTerminal")}
-                    </button>
+                    </MoltenButton>
                 </div>
             )}
         </div>
@@ -211,19 +213,19 @@ export function MissionHeader({
                         ? t("mc.frame.refreshing")
                         : t("mc.frame.updated", { when: formatAge(at, now) })}
                 </span>
-                <button
+                <MoltenButton
+                    variant="icon"
                     type="button"
                     aria-label={t("mc.frame.refresh")}
                     title={t("mc.frame.refreshTitle")}
                     onClick={onRefresh}
-                    className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-6 text-secondary hover:bg-hover hover:text-primary"
                 >
                     {snapshot?.refreshing ? (
                         <DominoLoader className="mt-dominos-icon" />
                     ) : (
                         <i className="fa fa-solid fa-rotate text-11" />
                     )}
-                </button>
+                </MoltenButton>
                 {trailing}
             </div>
         </div>
@@ -409,18 +411,20 @@ function GitInitDialog({ dir, onCancel, onDone }: { dir: string; onCancel: () =>
             trapFocus
             buttons={
                 <>
-                    <button
+                    <MoltenButton
                         ref={cancelRef}
+                        variant="secondary"
                         type="button"
-                        className="molten-btn-secondary h-row cursor-pointer rounded-6 px-3 text-12"
+                        className="h-row py-0"
                         onClick={onCancel}
                         disabled={busy}
                     >
                         {t("mc.frame.notNow")}
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="primary"
                         type="button"
-                        className="molten-btn inline-flex h-row cursor-pointer items-center rounded-6 px-3 text-12 font-medium disabled:cursor-default"
+                        className="inline-flex h-row items-center py-0 font-medium"
                         onClick={confirm}
                         disabled={busy}
                         aria-busy={busy}
@@ -428,8 +432,7 @@ function GitInitDialog({ dir, onCancel, onDone }: { dir: string; onCancel: () =>
                     >
                         {busy ? <DominoLoader className="mr-1.5" /> : null}
                         {busy ? t("mc.frame.initializing") : t("mc.frame.initGit")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 </>
             }
         >

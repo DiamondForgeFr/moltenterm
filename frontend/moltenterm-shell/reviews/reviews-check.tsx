@@ -11,15 +11,12 @@
 import { fireAndForget } from "@/util/util";
 import { useState } from "react";
 import { useT, useTCount } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import type { ReviewPr } from "./reviews-model";
 import type { ScopeLabel } from "./reviews-owners-model";
 import { ReviewsModel } from "./reviews-store";
 import { CheckReport, checkReportText } from "./reviews-task-model";
-
-const PlainButton =
-    "flex shrink-0 cursor-pointer items-center gap-1.5 rounded-4 border border-border px-1.5 py-0.5 text-11 leading-4 font-normal text-secondary hover:bg-hover hover:text-primary";
 
 export type CheckAgents = {
     busy: boolean;
@@ -65,18 +62,20 @@ export function CheckAgentsButton({ check, scope, count }: { check: CheckAgents;
             ? tc("reviews.check.buttonScoped", count ?? 0, { count: count ?? 0, names: scope.names.join(", ") })
             : t("reviews.check.button");
     return (
-        <button
+        <MoltenButton
+            variant="secondary"
+            size="sm"
             type="button"
             onClick={check.check}
             onKeyDown={(e) => e.stopPropagation()}
             aria-busy={check.busy || undefined}
-            className={PlainButton}
+            className="flex shrink-0 items-center gap-1.5 px-1.5 leading-4 font-normal"
             title={t("reviews.check.buttonTitle")}
             data-testid="reviews-check-button"
         >
             {check.busy ? <DominoLoader /> : <i className="fa fa-solid fa-list-check text-10" aria-hidden />}
             {check.busy ? t("reviews.check.checking") : label}
-        </button>
+        </MoltenButton>
     );
 }
 
@@ -101,18 +100,25 @@ export function CheckAgentsReport({ check }: { check: CheckAgents }) {
                     <span className="min-w-0 grow">
                         {t("reviews.check.offers", { list: offers.map((pr) => `#${pr.number}`).join(", ") })}
                     </span>
-                    <button
+                    <MoltenButton
+                        variant="primary"
+                        size="sm"
                         type="button"
                         onClick={check.start}
-                        className="molten-btn cursor-pointer rounded-4 px-2 py-0.5 text-11"
                         data-testid="reviews-check-start"
                     >
                         {tCount("reviews.check.start", offers.length)}
-                        <MoltenWave />
-                    </button>
-                    <button type="button" onClick={check.skip} className={PlainButton} data-testid="reviews-check-skip">
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="secondary"
+                        size="sm"
+                        type="button"
+                        onClick={check.skip}
+                        className="flex shrink-0 items-center gap-1.5 px-1.5 leading-4 font-normal"
+                        data-testid="reviews-check-skip"
+                    >
                         {t("reviews.check.notNow")}
-                    </button>
+                    </MoltenButton>
                 </div>
             ) : null}
         </div>

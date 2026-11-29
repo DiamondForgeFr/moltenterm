@@ -12,10 +12,8 @@ import { useState } from "react";
 import { relativeTime } from "../companion/companion-model";
 import { agentName } from "../companion/companion-task-model";
 import { useT } from "../i18n/i18n";
+import { MoltenButton } from "../suite/button";
 import type { HiddenUsage, UsageChoice } from "./brokk-usage-model";
-
-const ChoiceButtonClasses =
-    "shrink-0 cursor-pointer rounded-4 px-1.5 py-0.5 text-11 text-secondary hover:bg-hover hover:text-primary";
 
 function lastUseText(t: ReturnType<typeof useT>, item: HiddenUsage, now: number): string {
     if (item.lastUse > 0) {
@@ -60,25 +58,29 @@ export function UsageHiddenList({
                         <span className="min-w-0 flex-1 truncate text-muted" data-testid="brokk-usage-hidden-last">
                             {lastUseText(t, item, now)}
                         </span>
-                        <button
+                        <MoltenButton
                             type="button"
-                            className={ChoiceButtonClasses}
+                            variant="ghost"
+                            size="sm"
+                            className="shrink-0 px-1.5"
                             aria-label={t("usageWeek.hidden.for", { action: t("usageWeek.hidden.alwaysShow"), name })}
                             data-testid="brokk-usage-hidden-show"
                             onClick={() => onChoose(item.provider, "show")}
                         >
                             {t("usageWeek.hidden.alwaysShow")}
-                        </button>
+                        </MoltenButton>
                         {item.reason === "chosen" ? (
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className={ChoiceButtonClasses}
+                                variant="ghost"
+                                size="sm"
+                                className="shrink-0 px-1.5"
                                 aria-label={t("usageWeek.hidden.for", { action: t("usageWeek.hidden.auto"), name })}
                                 data-testid="brokk-usage-hidden-auto"
                                 onClick={() => onChoose(item.provider, "auto")}
                             >
                                 {t("usageWeek.hidden.auto")}
-                            </button>
+                            </MoltenButton>
                         ) : null}
                     </li>
                 );

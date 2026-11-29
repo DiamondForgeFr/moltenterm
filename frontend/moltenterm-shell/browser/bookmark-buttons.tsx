@@ -12,6 +12,7 @@ import { useAtomValue, type PrimitiveAtom } from "jotai";
 import { Bookmark as BookmarkIcon, BookMarked } from "lucide-react";
 import { lazy, Suspense } from "react";
 import { useT } from "../i18n/i18n";
+import { MoltenButton } from "../suite/button";
 import { bookmarkablePage, pageState } from "./bookmarks";
 import type { PopoverRequest } from "./bookmark-popover-model";
 import { useBookmarkStore, useHere } from "./bookmark-world";
@@ -23,9 +24,6 @@ const BookmarkPopover = lazy(() => import("./bookmark-popover").then((m) => ({ d
 // loads later leaves Lucide's 24 px until it does (#2560).
 const RowIconSize = 14;
 const RowIconStroke = 2;
-
-const RowButton =
-    "flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-6 text-secondary hover:bg-hover hover:text-primary disabled:pointer-events-none disabled:opacity-40";
 
 export function BookmarkAddButton({
     tabId,
@@ -46,8 +44,9 @@ export function BookmarkAddButton({
     const saved = state.kind === "here";
     const label = t(saved ? "browser.bookmarks.add.edit" : "browser.bookmarks.add.add");
     return (
-        <button
+        <MoltenButton
             type="button"
+            variant="icon"
             aria-label={label}
             title={page === "" ? t("browser.bookmarks.add.none") : label}
             disabled={page === ""}
@@ -55,7 +54,7 @@ export function BookmarkAddButton({
             data-testid="browser-bookmark-add"
             data-saved={saved ? "true" : "false"}
             data-state={state.kind}
-            className={cn(RowButton, className)}
+            className={cn("disabled:pointer-events-none", className)}
         >
             <BookmarkIcon
                 className={cn("molten-bm-add-icon", saved && "is-saved")}
@@ -64,7 +63,7 @@ export function BookmarkAddButton({
                 fill={saved ? "currentColor" : "none"}
                 aria-hidden
             />
-        </button>
+        </MoltenButton>
     );
 }
 
@@ -80,14 +79,15 @@ export function BookmarksPanelButton({
     const t = useT();
     const label = t("browser.bookmarks.button");
     return (
-        <button
+        <MoltenButton
             type="button"
+            variant="icon"
             aria-label={label}
             title={label}
             aria-pressed={open}
             onClick={onClick}
             data-testid="browser-bookmarks-button"
-            className={cn(RowButton, "molten-bm-book", className)}
+            className={cn("molten-bm-book", className)}
         >
             <BookMarked
                 className="molten-bm-book-icon"
@@ -95,7 +95,7 @@ export function BookmarksPanelButton({
                 strokeWidth={RowIconStroke}
                 aria-hidden
             />
-        </button>
+        </MoltenButton>
     );
 }
 

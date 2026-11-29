@@ -9,6 +9,7 @@
 import { cn, makeIconClass } from "@/util/util";
 import { ReactNode } from "react";
 import { useT } from "../i18n/i18n";
+import { MoltenButton } from "../suite/button";
 
 export const PanelHeadAttr = "data-panel-head";
 export const PanelContentAttr = "data-panel-content";
@@ -32,13 +33,10 @@ export function HeaderIconButton({
     onClick: () => void;
 }) {
     return (
-        <button
+        <MoltenButton
             type="button"
-            className={cn(
-                "flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-6 text-11 text-secondary",
-                "hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50",
-                pressed && "bg-[var(--mt-action-wash)] text-[var(--mt-action-text)]"
-            )}
+            variant="icon"
+            className={cn("text-11", pressed && "bg-[var(--mt-action-wash)] text-[var(--mt-action-text)]")}
             title={title ?? label}
             aria-label={label}
             aria-pressed={pressed}
@@ -47,7 +45,7 @@ export function HeaderIconButton({
             onClick={onClick}
         >
             <i className={makeIconClass(icon, true)} aria-hidden />
-        </button>
+        </MoltenButton>
     );
 }
 

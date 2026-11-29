@@ -14,7 +14,7 @@ import { useLocale, useT } from "../i18n/i18n";
 import { RunningDot } from "../mission/action-button";
 import { StripDependency, StripMember, stripMembers, StripTone, SyncArgs } from "../mission/group-strip-model";
 import { startDependencySync } from "../mission/group-sync";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 import { workspaceShownName } from "../workspace-default-name";
 import { ProjectCardProps } from "./project-context";
 
@@ -144,9 +144,10 @@ function DependencyFlag({
             ) : null}
             {dep.sync ? (
                 <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                    <button
+                    <MoltenButton
                         type="button"
-                        className="molten-btn flex cursor-pointer items-center gap-1.5 rounded-6 px-2.5 py-1 text-12 font-medium disabled:cursor-default disabled:opacity-50"
+                        variant="primary"
+                        className="flex items-center gap-1.5 px-2.5 py-1 font-medium"
                         disabled={status?.running || dep.syncing}
                         onClick={() => onSync(dep.sync)}
                         title={
@@ -162,8 +163,7 @@ function DependencyFlag({
                             <i className="fa fa-solid fa-rotate text-11" />
                         )}
                         {t("project.group.sync")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                     {status?.error ? (
                         <span className="text-11 text-danger">{status.error}</span>
                     ) : dep.syncNote ? (

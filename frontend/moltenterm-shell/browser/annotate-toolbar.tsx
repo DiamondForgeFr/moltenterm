@@ -10,7 +10,7 @@ import { cn } from "@/util/util";
 import { List, MousePointer2, Pause, Pencil, Play, SquareDashed, Trash2, X } from "lucide-react";
 import type { ComponentType } from "react";
 import { useT, useTCount } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import "./annotate-entry.css";
 import { excerptOf, MaxZones, sameAddress, type Zone } from "./annotate-model";
@@ -41,9 +41,6 @@ export function NumberBadge({ n }: { n: number }) {
         </span>
     );
 }
-
-const IconButton =
-    "flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-4 text-secondary hover:bg-hover hover:text-primary";
 
 // What the toolbar asks of the developer in place of its tools: to keep or drop the comments of a page that was left, or
 // whether to lose every comment on leaving.
@@ -128,44 +125,44 @@ export function CommentToolbar(props: CommentToolbarProps) {
                             })}
                         </span>
                         <span className="px-1 text-11 text-muted">{t("browser.annotate.ask.note")}</span>
-                        <button
+                        <MoltenButton
                             type="button"
-                            className="molten-btn cursor-pointer rounded-4 px-3 py-1.5 text-12"
+                            variant="primary"
+                            className="rounded-4"
                             onClick={props.onKeepPage}
                             data-testid="browser-annotate-ask-keep"
                         >
                             {t("browser.annotate.ask.keep")}
-                            <MoltenWave />
-                        </button>
-                        <button
+                        </MoltenButton>
+                        <MoltenButton
                             type="button"
-                            className="cursor-pointer rounded-4 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary"
+                            className="rounded-4"
                             onClick={props.onDiscardPage}
                             data-testid="browser-annotate-ask-discard"
                         >
                             {t("browser.annotate.ask.discard")}
-                        </button>
+                        </MoltenButton>
                     </>
                 ) : props.leaveAsk ? (
                     <>
                         <span className="px-1 text-primary">{tc("browser.annotate.tray.leaveAsk", count)}</span>
-                        <button
+                        <MoltenButton
                             type="button"
-                            className="molten-btn molten-btn-destructive cursor-pointer rounded-4 px-3 py-1.5 text-12"
+                            variant="destructive"
+                            className="rounded-4"
                             onClick={props.onDiscard}
                             data-testid="browser-annotate-discard"
                         >
                             {t("browser.annotate.tray.discard")}
-                            <MoltenWave />
-                        </button>
-                        <button
+                        </MoltenButton>
+                        <MoltenButton
                             type="button"
-                            className="cursor-pointer rounded-4 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary"
+                            className="rounded-4"
                             onClick={props.onKeep}
                             data-testid="browser-annotate-keep"
                         >
                             {t("browser.annotate.tray.keep")}
-                        </button>
+                        </MoltenButton>
                     </>
                 ) : (
                     <>
@@ -178,12 +175,14 @@ export function CommentToolbar(props: CommentToolbarProps) {
                                 const Icon = ToolIcons[kind];
                                 const on = kind === tool && !paused;
                                 return (
-                                    <button
+                                    <MoltenButton
                                         key={kind}
                                         type="button"
+                                        variant="icon"
+                                        active={on}
                                         className={cn(
-                                            IconButton,
-                                            on && "mt-selected-action bg-hover text-primary",
+                                            "h-7 w-7 rounded-4",
+                                            on && "mt-selected-action",
                                             on && entering && "mt-comment-tool-flash"
                                         )}
                                         title={t(`browser.annotate.tool.${kind}`)}
@@ -193,14 +192,16 @@ export function CommentToolbar(props: CommentToolbarProps) {
                                         data-testid={`browser-annotate-tool-${kind}`}
                                     >
                                         <Icon size={15} strokeWidth={2} aria-hidden />
-                                    </button>
+                                    </MoltenButton>
                                 );
                             })}
                         </div>
                         <span className="h-4 w-px bg-border" aria-hidden />
-                        <button
+                        <MoltenButton
                             type="button"
-                            className={cn(IconButton, paused && "bg-hover text-primary")}
+                            variant="icon"
+                            active={paused}
+                            className="h-7 w-7 rounded-4"
                             title={paused ? t("browser.annotate.resume") : t("browser.annotate.pause")}
                             aria-label={paused ? t("browser.annotate.resume") : t("browser.annotate.pause")}
                             aria-pressed={paused}
@@ -212,7 +213,7 @@ export function CommentToolbar(props: CommentToolbarProps) {
                             ) : (
                                 <Pause size={15} strokeWidth={2} aria-hidden />
                             )}
-                        </button>
+                        </MoltenButton>
                         <span className="h-4 w-px bg-border" aria-hidden />
                         <button
                             type="button"
@@ -237,9 +238,10 @@ export function CommentToolbar(props: CommentToolbarProps) {
                             </span>
                         ) : null}
                         {count > 0 ? (
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className="inline-flex h-7 shrink-0 cursor-pointer items-center justify-center rounded-4 px-1.5 text-12 text-secondary hover:bg-hover hover:text-primary @[560px]:px-2"
+                                variant="ghost"
+                                className="inline-flex h-7 shrink-0 items-center justify-center rounded-4 px-1.5 @[560px]:px-2"
                                 title={t("browser.annotate.tray.clear")}
                                 aria-label={t("browser.annotate.tray.clear")}
                                 onClick={props.onClear}
@@ -247,29 +249,30 @@ export function CommentToolbar(props: CommentToolbarProps) {
                             >
                                 <Trash2 size={14} strokeWidth={2} aria-hidden className="@[560px]:hidden" />
                                 <span className="hidden @[560px]:inline">{t("browser.annotate.tray.clear")}</span>
-                            </button>
+                            </MoltenButton>
                         ) : null}
                         {count > 0 ? (
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className="molten-btn cursor-pointer rounded-4 px-3 py-1.5 text-12"
+                                variant="primary"
+                                className="rounded-4"
                                 onClick={props.onReview}
                                 data-testid="browser-annotate-review"
                             >
                                 {t("browser.annotate.tray.review")}
-                                <MoltenWave />
-                            </button>
+                            </MoltenButton>
                         ) : null}
-                        <button
+                        <MoltenButton
                             type="button"
-                            className={IconButton}
+                            variant="icon"
+                            className="h-7 w-7 rounded-4"
                             title={t("browser.annotate.close")}
                             aria-label={t("browser.annotate.close")}
                             onClick={props.onClose}
                             data-testid="browser-annotate-close"
                         >
                             <X size={15} strokeWidth={2} aria-hidden />
-                        </button>
+                        </MoltenButton>
                     </>
                 )}
             </div>
@@ -287,14 +290,14 @@ export function CaptureBar({ done, total, onCancel }: { done: number; total: num
             data-testid="browser-annotate-capturing"
         >
             <DominoLoader label={t("browser.annotate.review.capturing", { done, total })} />
-            <button
+            <MoltenButton
                 type="button"
-                className="cursor-pointer rounded-4 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary"
+                className="rounded-4"
                 onClick={onCancel}
                 data-testid="browser-annotate-capture-cancel"
             >
                 {t("browser.annotate.review.cancel")}
-            </button>
+            </MoltenButton>
         </div>
     );
 }
@@ -399,26 +402,28 @@ export function CommentList({
                                         ) : null}
                                     </span>
                                 </button>
-                                <button
+                                <MoltenButton
                                     type="button"
-                                    className={IconButton}
+                                    variant="icon"
+                                    className="h-7 w-7 rounded-4"
                                     title={t("browser.annotate.list.edit")}
                                     aria-label={t("browser.annotate.list.edit")}
                                     onClick={() => onEdit(zone.id)}
                                     data-testid="browser-annotate-list-edit"
                                 >
                                     <Pencil size={13} strokeWidth={2} aria-hidden />
-                                </button>
-                                <button
+                                </MoltenButton>
+                                <MoltenButton
                                     type="button"
-                                    className={IconButton}
+                                    variant="icon"
+                                    className="h-7 w-7 rounded-4"
                                     title={t("browser.annotate.list.erase")}
                                     aria-label={t("browser.annotate.list.erase")}
                                     onClick={() => onErase(zone.id)}
                                     data-testid="browser-annotate-list-erase"
                                 >
                                     <Trash2 size={13} strokeWidth={2} aria-hidden />
-                                </button>
+                                </MoltenButton>
                             </li>
                         );
                     })}

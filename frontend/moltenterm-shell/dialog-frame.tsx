@@ -10,6 +10,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { captureModalInvoker, containModalFocus, modalOwnsKeys, topModal } from "./modal-focus";
 import { ScrimClass } from "./modal-open";
+import { MoltenButton } from "./suite/button";
 import { GlowRing } from "./suite/suite";
 
 // The overlay rule and its scrim live in modal-open.ts, which the global keys read without loading React.
@@ -166,16 +167,17 @@ export function DialogFrame({
                     {closeButton != null ? (
                         <div className="flex items-start justify-between gap-3">
                             <div className="min-w-0">{heading}</div>
-                            <button
+                            <MoltenButton
+                                variant="icon"
                                 type="button"
                                 aria-label={closeButton.label}
                                 title={closeButton.label}
                                 data-testid={closeButton.testId}
-                                className="-mt-0.5 -mr-1 flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-4 text-secondary hover:bg-hover hover:text-primary"
+                                className="-mt-0.5 -mr-1 rounded-4"
                                 onClick={closeButton.onClick}
                             >
                                 <X className="h-4 w-4" aria-hidden />
-                            </button>
+                            </MoltenButton>
                         </div>
                     ) : (
                         heading

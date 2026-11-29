@@ -216,11 +216,11 @@ describe("the Usage tab (FR-BOSS-009, AC9; FR-BOSS-006)", () => {
                 expect(chosen).toContain("Hidden by you");
                 expect(chosen).toContain('aria-label="Always show: Agent claude"');
                 expect(chosen).toContain('aria-label="Show automatically: Agent claude"');
-                expect(chosen.match(/<button type="button"/g)).toHaveLength(2);
+                expect(chosen.match(/<button [^>]*type="button"/g)).toHaveLength(2);
                 expect(unused).toContain('data-provider="old"');
                 expect(unused).toContain('aria-label="Always show: Agent old"');
                 expect(unused).not.toContain("Show automatically");
-                expect(unused.match(/<button type="button"/g)).toHaveLength(1);
+                expect(unused.match(/<button [^>]*type="button"/g)).toHaveLength(1);
             } finally {
                 globalStore.set(hide, undefined);
             }
@@ -265,7 +265,7 @@ describe("the field to talk to him (FR-BOSS-009, AC9 and AC15)", () => {
         expect(html).toMatch(
             /data-testid="brokk-talk-send"[^>]*><i class="[^"]*fa-paper-plane[^"]*" aria-hidden="true"><\/i>Send</
         );
-        expect(html).toMatch(/<button type="submit" disabled=""/);
+        expect(html).toMatch(/<button [^>]*type="submit" disabled=""/);
         expect(html).not.toContain('data-testid="brokk-talk-note"');
     });
 
@@ -284,10 +284,11 @@ describe("the field to talk to him (FR-BOSS-009, AC9 and AC15)", () => {
 
     it("wears the Molten call to action", () => {
         expect(render()).toMatch(
-            /class="molten-btn mt-brokk-send [^"]*"[^>]*><i [^>]*><\/i>Send<i class="molten-btn-wave"/
+            /class="molten-btn molten-btn-sm mt-brokk-send [^"]*"[^>]*><i [^>]*><\/i>Send<i class="molten-btn-wave"/
         );
         const source = readFileSync(join(__dirname, "brokk-talk.tsx"), "utf8");
-        expect(source).toContain("<MoltenWave />");
+        expect(source).toContain('variant="primary"');
+        expect(source).not.toContain("<MoltenWave />");
     });
 
     // #2303: with nothing to send, the molten fill at half opacity read as a flat brown pill. It is calm instead, and the
@@ -304,7 +305,7 @@ describe("the field to talk to him (FR-BOSS-009, AC9 and AC15)", () => {
         expect(css).not.toContain("not-allowed");
         keepDraft("hello");
         expect(render()).toMatch(
-            /<button type="submit" data-testid="brokk-talk-send"[^>]* class="molten-btn mt-brokk-send /
+            /<button class="molten-btn molten-btn-sm mt-brokk-send [^"]*" type="submit" data-testid="brokk-talk-send"/
         );
     });
 
@@ -380,11 +381,11 @@ describe("the field to talk to him (FR-BOSS-009, AC9 and AC15)", () => {
     it("is a compact composer in the open window, with Send at the end of its row of controls", () => {
         const folded = render();
         expect(folded).not.toContain('data-testid="brokk-talk-foot"');
-        expect(folded).toMatch(/data-testid="brokk-talk-input"[^>]*><\/textarea><button type="submit"/);
+        expect(folded).toMatch(/data-testid="brokk-talk-input"[^>]*><\/textarea><button [^>]*type="submit"/);
         keepDraft("hello");
         const html = render();
         expect(html).toMatch(
-            /data-testid="brokk-talk-foot"><span class="mt-brokk-field-hint" data-testid="brokk-talk-hint"><\/span><button type="submit"[^>]*data-testid="brokk-talk-send"[^>]*aria-label="Send" title="Send"/
+            /data-testid="brokk-talk-foot"><span class="mt-brokk-field-hint" data-testid="brokk-talk-hint"><\/span><button [^>]*type="submit"[^>]*data-testid="brokk-talk-send"[^>]*aria-label="Send" title="Send"/
         );
         expect(html).not.toContain("↵ to send");
         expect(html.match(/data-testid="brokk-talk-send"/g)).toHaveLength(1);
@@ -619,7 +620,7 @@ describe("the field to talk to him (FR-BOSS-009, AC9 and AC15)", () => {
                 'class="mt-brokk-resume-title" title="A pocket ledger for allotment gardeners who share tools"'
             );
             expect(hang).toMatch(
-                /class="molten-btn mt-brokk-resume-go [^"]*" data-testid="brokk-talk-resume-go">Resume<i class="molten-btn-wave"/
+                /class="molten-btn molten-btn-sm mt-brokk-resume-go [^"]*" type="button" data-testid="brokk-talk-resume-go">Resume<i class="molten-btn-wave"/
             );
             expect(hang).toMatch(/aria-label="Not now" title="Not now" data-testid="brokk-talk-resume-dismiss"/);
             keepDraft("hello");
@@ -888,7 +889,7 @@ describe("the field to talk to him (FR-BOSS-009, AC9 and AC15)", () => {
             try {
                 expect(renderCards()).toMatch(/data-testid="brokk-question-send"[^>]*>Send the answers</);
                 expect(renderCards()).toMatch(
-                    /<button type="button" disabled=""[^>]*data-testid="brokk-question-send"/
+                    /<button [^>]*type="button" disabled=""[^>]*data-testid="brokk-question-send"/
                 );
             } finally {
                 globalStore.set(session.permissionAtom, null);

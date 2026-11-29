@@ -17,6 +17,7 @@ import { currentBuildIdentity, readBuildInfo } from "../build/current-build";
 import { DialogFrame } from "../dialog-frame";
 import { getLocale, useT } from "../i18n/i18n";
 import { readableSubject } from "../mission/versions";
+import { MoltenButton } from "../suite/button";
 import { SuiteSignature } from "../suite/suite";
 import { BuildChanges, BundledReleaseNotes } from "./release-notes-bundle";
 import { entryFor, groupBuildChanges, groupReleases, ReleaseNoteEntry, visibleEntries } from "./release-notes-catalog";
@@ -273,13 +274,9 @@ export function ReleaseNotesWindow() {
             trapFocus={true}
             onBackdrop={() => model.close()}
             buttons={
-                <button
-                    type="button"
-                    onClick={() => model.close()}
-                    className="cursor-pointer rounded-6 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary"
-                >
+                <MoltenButton type="button" variant="secondary" onClick={() => model.close()}>
                     {t("common.close")}
-                </button>
+                </MoltenButton>
             }
         >
             <div className="-mx-4 -my-3 flex h-[min(62vh,520px)] min-h-0" data-testid="release-notes-window">

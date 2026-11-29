@@ -13,6 +13,7 @@ import { useAtomValue } from "jotai";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { labelled, useT } from "./i18n/i18n";
 import { InlineCodeText, plainInlineText } from "./inline-code";
+import { MoltenButton } from "./suite/button";
 import { DominoLoader } from "./suite/suite";
 import {
     bellOrder,
@@ -32,10 +33,8 @@ import "./toast.css";
 
 // The labels wrap inside their buttons and the buttons wrap to a new row: a fixed height let a two-line French label
 // spill out of its button (#1403).
-const ActionClass =
-    "min-h-6 max-w-full cursor-pointer rounded-6 px-2 py-0.5 text-left text-12 leading-4 whitespace-normal [overflow-wrap:anywhere] disabled:opacity-60";
-const FirstActionClass = cn(ActionClass, "molten-btn-secondary bg-line font-medium text-primary");
-const OtherActionClass = cn(ActionClass, "molten-btn-ghost text-secondary hover:text-primary");
+const ActionLayoutClass =
+    "min-h-6 max-w-full rounded-6 text-left text-12 leading-4 whitespace-normal [overflow-wrap:anywhere]";
 const FlightFallbackMs = 600;
 const DefaultFrameGapPx = 8;
 
@@ -197,31 +196,34 @@ function ToastItem({ toast, bellRef }: { toast: Toast; bellRef?: React.RefObject
                 {toast.actions.length > 0 ? (
                     <div className="mt-2 -ml-1 flex flex-wrap items-center gap-1">
                         {toast.actions.map((action, i) => (
-                            <button
+                            <MoltenButton
                                 key={action.id}
+                                variant={i === 0 ? "secondary" : "ghost"}
+                                size="sm"
                                 type="button"
                                 disabled={running != null}
                                 onClick={() => run(action.id, action.run)}
-                                className={i === 0 ? FirstActionClass : OtherActionClass}
+                                className={cn(ActionLayoutClass, i === 0 && "bg-line font-medium")}
                             >
                                 {running === action.id ? <DominoLoader className="mr-1.5" /> : null}
                                 {running === action.id
                                     ? t("notif.center.running")
                                     : ((shown as ToastText).actionLabels?.[action.id] ?? action.label)}
-                            </button>
+                            </MoltenButton>
                         ))}
                     </div>
                 ) : null}
             </div>
-            <button
+            <MoltenButton
+                variant="icon"
                 type="button"
                 aria-label={t("common.dismiss")}
                 title={t("common.dismiss")}
                 onClick={() => model.dismiss(toast.id, "user", toast)}
-                className="molten-btn-ghost -mt-0.5 flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-6 text-muted hover:text-primary"
+                className="-mt-0.5"
             >
                 <i aria-hidden className="fa fa-solid fa-xmark text-icon-14" />
-            </button>
+            </MoltenButton>
         </div>
     );
 }
@@ -344,13 +346,15 @@ export function ToastStack({
                 <ToastItem key={`${toast.id}:${toast.revision}`} toast={toast} bellRef={bellRef} />
             ))}
             {collapsed > 0 && stack.length > 0 ? (
-                <button
+                <MoltenButton
+                    variant="ghost"
+                    size="sm"
                     type="button"
                     onClick={onOpenCenter}
-                    className="molten-btn-ghost pointer-events-auto cursor-pointer self-start rounded-6 px-2 py-0.5 text-11 text-muted hover:text-primary"
+                    className="pointer-events-auto self-start rounded-6"
                 >
                     {t("notif.toast.moreInCenter", { count: collapsed })}
-                </button>
+                </MoltenButton>
             ) : null}
         </div>
     );

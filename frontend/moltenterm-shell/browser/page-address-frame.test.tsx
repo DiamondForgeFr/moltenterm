@@ -73,7 +73,11 @@ describe("the page address and its Copy link button (FR-SHELL-051, #2322)", () =
 
     it("reserves the slot while the button is hidden and reveals it by opacity only", () => {
         const classes = classesOf(openingTag(render(Idle), "browser-address-copy"));
-        expect(classes).toEqual(expect.arrayContaining(["shrink-0", "w-6", "h-6", "opacity-0", "pointer-events-none"]));
+        // The kit's md icon button is a 24 px square that never shrinks (suite/button.css): the slot is its box.
+        expect(classes).toEqual(
+            expect.arrayContaining(["molten-btn-icon", "molten-btn-md", "opacity-0", "pointer-events-none"])
+        );
+        expect(classes).not.toContain("w-auto");
         expect(classes).not.toEqual(expect.arrayContaining(["hidden"]));
         expect(classes.filter((c) => c.startsWith("group-hover:"))).toEqual([
             "group-hover:pointer-events-auto",
@@ -90,7 +94,7 @@ describe("the page address and its Copy link button (FR-SHELL-051, #2322)", () =
         const html = render(Idle);
         expect(wrapperClasses(html)).toEqual(expect.arrayContaining(["min-w-0", "shrink"]));
         const slot = classesOf(openingTag(html, "browser-address-copy"));
-        expect(slot).toContain("shrink-0");
+        expect(slot).toContain("molten-btn-icon");
         expect(slot.some((c) => /^(flex-1|grow|flex-auto)$/.test(c))).toBe(false);
     });
 
@@ -105,7 +109,7 @@ describe("the page address and its Copy link button (FR-SHELL-051, #2322)", () =
         const tag = openingTag(copied, "browser-address-copy");
         expect(tag).toContain('data-copied="true"');
         expect(tag).toContain('aria-label="Link copied"');
-        expect(classesOf(tag)).toEqual(expect.arrayContaining(["opacity-100", "min-w-6"]));
+        expect(classesOf(tag)).toEqual(expect.arrayContaining(["opacity-100", "min-w-6", "w-auto"]));
         expect(copied).toContain("fa-check");
         expect(copied).toContain("<span>Link copied</span>");
         expect(copied).toContain('role="status"');

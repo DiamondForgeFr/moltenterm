@@ -135,7 +135,7 @@ describe("Settings > Mods: trust (FR-MORPH-004, #1880)", () => {
         expect(html.match(/data-action="revoke-trust"/g)).toHaveLength(1);
         const button = rowOf(html, "clock").match(/<button[^>]*data-action="revoke-trust"[^>]*>([^<]*)<\/button>/);
         expect(button[1]).toBe("Revoke trust");
-        expect(button[0]).toContain("border-border");
+        expect(button[0]).toContain("molten-btn-secondary");
         expect(button[0]).not.toMatch(/danger|destructive|red/);
     });
 

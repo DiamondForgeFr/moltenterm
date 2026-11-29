@@ -7,7 +7,7 @@
 import { cn, fireAndForget } from "@/util/util";
 import { useState } from "react";
 import { useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 import { BlockHeader } from "./cicd-panels";
 import { useConfirmedDeploy } from "./deploy-menu";
 import { deployRevision, deployTarget } from "./deploy-model";
@@ -18,9 +18,6 @@ import { timeAgo } from "./time-format";
 
 // must match PipelineSections in pkg/molten/pipeline.go
 export type PipelineSection = "timeline" | "cilocal" | "ciremote" | "cd";
-
-const PlainButton =
-    "cursor-pointer rounded-6 border border-border px-2 py-1 text-12 text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50";
 
 function LastLines({ run, full }: { run: RunRecord; full: boolean }) {
     const log = useRunLog(run);
@@ -73,34 +70,34 @@ function StepRow({
     };
     const logButtons = last ? (
         <>
-            <button type="button" className={PlainButton} onClick={() => setLogMode(full ? "hidden" : "full")}>
+            <MoltenButton
+                variant="secondary"
+                type="button"
+                className="px-2 py-1"
+                onClick={() => setLogMode(full ? "hidden" : "full")}
+            >
                 {full ? t("mc.run.less") : t("mc.run.log")}
-            </button>
+            </MoltenButton>
             {showLog && !full ? (
-                <button type="button" className={PlainButton} onClick={hide}>
+                <MoltenButton variant="secondary" type="button" className="px-2 py-1" onClick={hide}>
                     {t("mc.run.hide")}
-                </button>
+                </MoltenButton>
             ) : null}
         </>
     ) : null;
     const runButton = running ? (
-        <button
+        <MoltenButton
+            variant="secondary"
             type="button"
-            className={PlainButton}
+            className="px-2 py-1"
             onClick={() => fireAndForget(() => missionCancel(last.dir, last.id))}
         >
             {t("common.cancel")}
-        </button>
+        </MoltenButton>
     ) : (
-        <button
-            type="button"
-            disabled={busy}
-            onClick={onRun}
-            className="molten-btn cursor-pointer rounded-6 px-2 py-1 text-12 disabled:cursor-default disabled:opacity-50"
-        >
+        <MoltenButton variant="primary" type="button" disabled={busy} onClick={onRun} className="px-2 py-1">
             {t("mc.run.run")}
-            <MoltenWave />
-        </button>
+        </MoltenButton>
     );
     if (stacked) {
         return (
@@ -188,9 +185,9 @@ export function AdapterSteps({
                 ))}
             </div>
             {error ? (
-                <button type="button" onClick={clearError} className="cursor-pointer text-left text-12 text-danger">
+                <MoltenButton variant="link" type="button" onClick={clearError} className="text-left text-danger">
                     {error}
-                </button>
+                </MoltenButton>
             ) : null}
             {prompt}
             {dialog}

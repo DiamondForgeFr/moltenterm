@@ -70,7 +70,7 @@ describe("companion usage action", () => {
         expect(html).toMatch(/^<button type="button"/);
         expect(html).toContain('data-tip="Open Claude usage"');
         expect(html).toContain('aria-label="Open Claude usage"');
-        expect(html).toContain("cursor-pointer");
+        expect(html).toContain("mt-cb-tool");
         expect(html).toContain(">Usage<");
         expect(renderToStaticMarkup(<UsageButton view={{ ...claude, usage: undefined }} />)).toBe("");
     });

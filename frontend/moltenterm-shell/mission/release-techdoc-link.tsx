@@ -11,6 +11,7 @@ import type { PanelOrigin } from "../app-panel-model";
 import { useT } from "../i18n/i18n";
 import { openWebLink } from "../open-web-link";
 import { usePanelOrigin } from "../panel-cta";
+import { MoltenButton } from "../suite/button";
 import type { SetupTechDocLink } from "./release-setup-model";
 
 // The file opens beside the panel the menu is in, in the same view (#1844, FR-SHELL-139 AC13).
@@ -31,18 +32,21 @@ export function TechDocLinkButton({ doc, onOpen }: { doc: SetupTechDocLink; onOp
         return null;
     }
     return (
-        <button
+        <MoltenButton
+            variant="link"
+            tone="accent"
+            size="sm"
             type="button"
             onClick={(e) => {
                 onOpen();
                 openTechDoc(doc, origin(e));
             }}
-            className="flex cursor-pointer items-center gap-1.5 px-1 text-left text-11 text-accent hover:underline"
+            className="flex items-center gap-1.5 px-1 text-left"
             data-testid="release-techdoc-link"
             title={t("mc.setup.techdoc.linkHint")}
         >
             <i className="fa fa-solid fa-book text-11" />
             {t("mc.setup.techdoc.link")}
-        </button>
+        </MoltenButton>
     );
 }

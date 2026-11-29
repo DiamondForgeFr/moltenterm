@@ -10,14 +10,14 @@ import { fireAndForget } from "@/util/util";
 import { useState } from "react";
 import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
-import { MoltenWave } from "../molten-button";
 import { openWebLink } from "../open-web-link";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { BuildManifest, BuildPhaseDef } from "./builds-model";
 import { missionCancel, missionClose, missionVerifyHere } from "./mission-client";
 import { RunRecord } from "./mission-model";
 import { usePendingLock } from "./pending-action";
-import { LogToggle, RowButtonClass, RowCtaClass, RunLogArea, RunRow } from "./run-row";
+import { LogToggle, RunLogArea, RunRow } from "./run-row";
 import { buildBandRow } from "./run-row-model";
 import { useRunLog } from "./runs-view";
 
@@ -70,19 +70,21 @@ export function BuildRunRow({
                 <>
                     <LogToggle open={open} onToggle={() => setLogOpen(!open)} />
                     {run.verify?.url ? (
-                        <button
+                        <MoltenButton
+                            variant="secondary"
                             type="button"
                             onClick={() => fireAndForget(() => openWebLink(run.verify.url))}
                             title={row.verification}
-                            className={RowButtonClass}
+                            className="inline-flex items-center gap-1.5 rounded-4"
                             data-testid="build-run-github"
                         >
                             {t("project.band.seeOnGithub")}
                             <i className="fa fa-solid fa-arrow-up-right-from-square text-11" aria-hidden />
-                        </button>
+                        </MoltenButton>
                     ) : null}
                     {run.state === "running" && run.verify?.by === "waiting" ? (
-                        <button
+                        <MoltenButton
+                            variant="secondary"
                             type="button"
                             disabled={locked}
                             aria-busy={lock.pending === "verifyhere"}
@@ -92,15 +94,16 @@ export function BuildRunRow({
                                     return true;
                                 })
                             }
-                            className={RowButtonClass}
+                            className="inline-flex items-center gap-1.5 rounded-4"
                             data-testid="build-run-verify-here"
                         >
                             {lock.pending === "verifyhere" ? <DominoLoader /> : null}
                             {t("mc.builds.verify.here")}
-                        </button>
+                        </MoltenButton>
                     ) : null}
                     {run.state === "running" ? (
-                        <button
+                        <MoltenButton
+                            variant="secondary"
                             type="button"
                             disabled={locked}
                             aria-busy={lock.pending === "cancel"}
@@ -110,21 +113,27 @@ export function BuildRunRow({
                                     return true;
                                 })
                             }
-                            className={RowButtonClass}
+                            className="inline-flex items-center gap-1.5 rounded-4"
                             data-testid="build-run-cancel"
                         >
                             {lock.pending === "cancel" ? <DominoLoader /> : null}
                             {lock.pending === "cancel" ? t("mc.run.cancelling") : t("common.cancel")}
-                        </button>
+                        </MoltenButton>
                     ) : null}
                     {stopped && onRetry ? (
-                        <button type="button" onClick={onRetry} className={RowCtaClass} data-testid="build-run-retry">
+                        <MoltenButton
+                            variant="primary"
+                            type="button"
+                            onClick={onRetry}
+                            className="inline-flex items-center gap-1.5 rounded-4"
+                            data-testid="build-run-retry"
+                        >
                             {t("mc.run.retry")}
-                            <MoltenWave />
-                        </button>
+                        </MoltenButton>
                     ) : null}
                     {stopped ? (
-                        <button
+                        <MoltenButton
+                            variant="secondary"
                             type="button"
                             disabled={locked}
                             aria-busy={lock.pending === "close"}
@@ -133,12 +142,12 @@ export function BuildRunRow({
                                     await missionClose(run.dir, run.id);
                                 })
                             }
-                            className={RowButtonClass}
+                            className="inline-flex items-center gap-1.5 rounded-4"
                             data-testid="build-run-close"
                         >
                             {lock.pending === "close" ? <DominoLoader /> : null}
                             {lock.pending === "close" ? t("mc.run.closing") : t("common.close")}
-                        </button>
+                        </MoltenButton>
                     ) : null}
                 </>
             }

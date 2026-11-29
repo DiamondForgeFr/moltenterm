@@ -6,6 +6,7 @@
 
 import { cn } from "@/util/util";
 import { useT, useTCount } from "../i18n/i18n";
+import { MoltenButton } from "../suite/button";
 import {
     dismissedLabel,
     diverged,
@@ -256,14 +257,16 @@ export function LabelsSection({
                                 )}
                             </span>
                         </label>
-                        <button
+                        <MoltenButton
+                            variant="secondary"
+                            size="sm"
                             type="button"
-                            className="shrink-0 cursor-pointer rounded-4 border border-border px-1.5 py-0.5 text-11 text-muted hover:text-primary"
+                            className="shrink-0 px-1.5"
                             onClick={() => onChange(dismissedLabel(options, l, !dismissed))}
                             data-testid="setup-label-dismiss"
                         >
                             {dismissed ? t("mc.setup.choices.notLabelUndo") : t("mc.setup.choices.notLabel")}
-                        </button>
+                        </MoltenButton>
                     </div>
                 );
             })}

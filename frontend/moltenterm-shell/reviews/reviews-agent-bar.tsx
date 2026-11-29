@@ -19,13 +19,13 @@ import { atom, PrimitiveAtom, useAtomValue } from "jotai";
 import { useEffect, useMemo, useState } from "react";
 import type { AgentStatesData } from "../agent-state-model";
 import { AgentStates } from "../agent-state-store";
-import { BarButton, GoToButton } from "../go-to-button";
+import { GoToButton } from "../go-to-button";
 import { TFunction, useT } from "../i18n/i18n";
 import { Phrase, useWordPhrase } from "../i18n/phrase";
 import { serverText } from "../i18n/server-text";
 import { reviewProjectCommands, useTrustAsk } from "../mission/trust-approval";
-import { MoltenWave } from "../molten-button";
 import { showPanel } from "../review/review-panels";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { TabActivity, whileShown } from "../tab-activity";
 import { AiIcon } from "../tab-identity";
@@ -363,20 +363,21 @@ export function AgentBar({
             ) : null}
             <div className="ml-auto flex min-w-0 shrink-0 items-center gap-1">
                 {trustDir ? (
-                    <button
+                    <MoltenButton
+                        variant="primary"
+                        size="sm"
                         type="button"
                         onClick={(e) => {
                             e.stopPropagation();
                             fireAndForget(() => reviewProjectCommands(trustDir));
                         }}
                         onKeyDown={stop}
-                        className="molten-btn h-5 cursor-pointer rounded-4 px-1.5 text-11"
+                        className="h-5 px-1.5 py-0"
                         title={t("reviewsAgents.trustReviewTitle", { name, project: pathBaseName(trustDir) })}
                         data-testid="reviews-agent-trust"
                     >
                         {t("reviewsAgents.trustReview")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 ) : null}
                 {actions}
                 {(!background || signedBackground) && facts.blockId ? (
@@ -394,11 +395,13 @@ export function AgentBar({
                     />
                 ) : null}
                 {background && facts.parentBlockId ? (
-                    <button
+                    <MoltenButton
+                        variant="ghost"
+                        size="sm"
                         type="button"
                         onClick={(e) => goTo(e, facts.parentBlockId)}
                         onKeyDown={stop}
-                        className={cn(BarButton, "min-w-0 shrink")}
+                        className="flex h-5 min-w-0 shrink items-center gap-1.5 border border-transparent px-1.5"
                         title={t("reviewsAgents.parentTitle", { name: facts.parentName || t("reviewsAgents.agent") })}
                         data-testid="reviews-agent-parent"
                     >
@@ -406,7 +409,7 @@ export function AgentBar({
                             {t("reviewsAgents.parent", { name: facts.parentName || t("reviewsAgents.agent") })}
                         </span>
                         <i className="fa fa-solid fa-arrow-right text-10" aria-hidden />
-                    </button>
+                    </MoltenButton>
                 ) : null}
             </div>
         </div>
@@ -561,37 +564,42 @@ export function RowAgentLine({
                     <span className="truncate text-secondary" data-testid="reviews-agent-stop-confirm">
                         {t("reviewsAgents.stop.confirm", { name: agent.name || prTask?.name || "" })}
                     </span>
-                    <button
+                    <MoltenButton
+                        variant="destructive"
+                        size="sm"
                         type="button"
                         onClick={click(() => run("stop", () => onStop(blockId)))}
                         onKeyDown={stop}
-                        className="molten-btn molten-btn-destructive h-5 cursor-pointer rounded-4 px-1.5 text-11"
+                        className="h-5 px-1.5 py-0"
                         data-testid="reviews-agent-stop-yes"
                     >
                         {busy === "stop" ? <DominoLoader /> : null}
                         {t("reviewsAgents.stop.button")}
-                        <MoltenWave />
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="ghost"
+                        size="sm"
                         type="button"
                         onClick={click(() => setConfirmStop(null))}
                         onKeyDown={stop}
-                        className={BarButton}
+                        className="flex h-5 shrink-0 items-center gap-1.5 border border-transparent px-1.5"
                         data-testid="reviews-agent-stop-no"
                     >
                         {t("reviewsAgents.stop.cancel")}
-                    </button>
+                    </MoltenButton>
                 </>
             );
         }
         return (
             <>
-                <button
+                <MoltenButton
+                    variant="ghost"
+                    size="sm"
                     type="button"
                     onClick={click(() => run("work", () => onOpenWork(blockId)))}
                     onKeyDown={stop}
                     aria-busy={busy === "work" || undefined}
-                    className={BarButton}
+                    className="flex h-5 shrink-0 items-center gap-1.5 border border-transparent px-1.5"
                     title={t("reviewsAgents.work.title", { number: pr.number, name: agent.name })}
                     data-testid="reviews-agent-work"
                 >
@@ -601,18 +609,20 @@ export function RowAgentLine({
                         <i className="fa fa-solid fa-table-columns text-10" aria-hidden />
                     )}
                     {t("reviewsAgents.work.button")}
-                </button>
-                <button
+                </MoltenButton>
+                <MoltenButton
+                    variant="ghost"
+                    size="sm"
                     type="button"
                     onClick={click(() => setConfirmStop(blockId))}
                     onKeyDown={stop}
-                    className={BarButton}
+                    className="flex h-5 shrink-0 items-center gap-1.5 border border-transparent px-1.5"
                     title={t("reviewsAgents.stop.title", { name: agent.name })}
                     data-testid="reviews-agent-stop"
                 >
                     <i className="fa fa-solid fa-stop text-10" aria-hidden />
                     {t("reviewsAgents.stop.button")}
-                </button>
+                </MoltenButton>
             </>
         );
     };

@@ -9,6 +9,7 @@ import { useAtomValue } from "jotai";
 import { useLayoutEffect, useState } from "react";
 import { useT } from "./i18n/i18n";
 import { RailConnectModel, railConnectHint } from "./rail-connect";
+import { MoltenButton } from "./suite/button";
 
 type Place = { top: number; left: number };
 
@@ -60,13 +61,15 @@ export function RailConnectBanner({ navRef, name }: { navRef: React.RefObject<HT
             />
             <span className="min-w-0">{text}</span>
             {target != null ? (
-                <button
+                <MoltenButton
+                    variant="ghost"
+                    size="sm"
                     type="button"
-                    className="molten-btn-ghost pointer-events-auto cursor-pointer rounded-6 px-2 py-0.5 text-12"
+                    className="pointer-events-auto rounded-6 text-12"
                     onClick={() => model.end()}
                 >
                     {t("common.cancel")}
-                </button>
+                </MoltenButton>
             ) : null}
         </div>
     );

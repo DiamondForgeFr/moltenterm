@@ -39,7 +39,7 @@ describe("the Comment button", () => {
         expect(html).toMatch(/title="Comment on this page \([^)]+\)"/);
         expect(html).not.toContain(">Comment<");
         expect(html).toContain('data-testid="browser-annotate-button"');
-        expect(html).toContain("cursor-pointer");
+        expect(html).toMatch(/class="molten-btn-icon molten-btn-md[ "]/);
     });
 
     it("names the shortcut with the glyphs of the platform, never a platform", () => {

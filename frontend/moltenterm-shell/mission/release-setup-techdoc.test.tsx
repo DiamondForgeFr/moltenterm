@@ -99,7 +99,7 @@ describe("pipeline technical documentation (FR-MC-043)", () => {
             />
         );
         expect(html).toContain("How this project ships");
-        expect(html).toContain("cursor-pointer");
+        expect(html).toMatch(/<button class="[^"]*\bmolten-btn-link\b/);
         // The file opens beside the panel the menu is in (#1844), the call naming that panel.
         const origin = { blockId: "block-project", newView: false };
         openTechDoc({ backend: "repository", path: "/p/.molten/release-pipeline.md" }, origin);

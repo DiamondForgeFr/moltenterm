@@ -8,16 +8,12 @@
 import { useState } from "react";
 import { DialogFrame } from "../dialog-frame";
 import { t, useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
-import { ActionRunningClass, ActionSecondaryClass, RunningDot } from "./action-button";
+import { MoltenButton } from "../suite/button";
+import { RunningDot } from "./action-button";
 import { DeployRevision, DeployTarget, isProductionLike, revisionText } from "./deploy-model";
 import { MenuPopover } from "../menu/menu-popover";
 import { RunStateBadge } from "./runs-view";
 import { timeAgo } from "./time-format";
-
-const PlainButton =
-    "cursor-pointer rounded-6 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary";
-const ConfirmButton = "molten-btn molten-btn-warning cursor-pointer rounded-6 px-3 py-1.5 text-12";
 
 // Runs the step at once, or hands the target to the confirmation first.
 export function requestDeploy(
@@ -75,13 +71,12 @@ function DeployConfirm({
             trapFocus
             buttons={
                 <>
-                    <button type="button" className={PlainButton} onClick={onCancel} autoFocus>
+                    <MoltenButton variant="secondary" type="button" onClick={onCancel} autoFocus>
                         {t("common.cancel")}
-                    </button>
-                    <button type="button" className={ConfirmButton} onClick={onDeploy}>
+                    </MoltenButton>
+                    <MoltenButton variant="warning" type="button" onClick={onDeploy}>
                         {t("mc.deploy.deployTo", { env: target.environment })}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 </>
             }
         >
@@ -146,43 +141,51 @@ export function DeployMenuView({
     const running = targets.find((target) => target.last?.state === "running");
     if (running != null) {
         return (
-            <button type="button" onClick={onShowRun} className={ActionRunningClass} data-testid="deploy-to">
+            <MoltenButton
+                variant="secondary"
+                type="button"
+                onClick={onShowRun}
+                className="flex items-center gap-2 whitespace-nowrap"
+                data-testid="deploy-to"
+            >
                 <RunningDot />
                 {t("mc.deploy.deploying", { env: running.environment })}
-            </button>
+            </MoltenButton>
         );
     }
     const busyTitle = busy ? t("mc.deploy.busy") : undefined;
     if (targets.length === 1) {
         const target = targets[0];
         return (
-            <button
+            <MoltenButton
+                variant="secondary"
                 type="button"
                 disabled={busy}
                 onClick={() => onChoose(target)}
-                className={ActionSecondaryClass}
+                className="flex items-center gap-2 whitespace-nowrap"
                 title={busyTitle ?? target.title}
                 data-testid="deploy-to"
             >
                 <i className="fa fa-solid fa-cloud-arrow-up text-11" />
                 {t("mc.deploy.deployTo", { env: target.environment })}
-            </button>
+            </MoltenButton>
         );
     }
     return (
         <div ref={setAnchor} className="relative">
-            <button
+            <MoltenButton
+                variant="secondary"
                 type="button"
                 disabled={busy}
                 onClick={() => setOpen(!open)}
                 aria-expanded={open}
-                className={ActionSecondaryClass}
+                className="flex items-center gap-2 whitespace-nowrap"
                 title={busyTitle}
                 data-testid="deploy-to"
             >
                 <i className="fa fa-solid fa-cloud-arrow-up text-11" />
                 {t("mc.deploy.deployToMenu")}
-            </button>
+            </MoltenButton>
             {open ? (
                 <MenuPopover
                     anchor={anchor}
@@ -191,14 +194,15 @@ export function DeployMenuView({
                     ariaLabel={t("mc.deploy.deployToLabel")}
                 >
                     {targets.map((target) => (
-                        <button
+                        <MoltenButton
                             key={target.stepId}
+                            variant="secondary"
                             type="button"
                             onClick={() => {
                                 setOpen(false);
                                 onChoose(target);
                             }}
-                            className="flex w-full cursor-pointer flex-col gap-0.5 rounded-6 border border-border px-3 py-2 text-left transition-colors duration-120 ease-mt hover:border-secondary/40 hover:bg-hover"
+                            className="flex w-full flex-col gap-0.5 py-2 text-left"
                             data-testid={`deploy-to-${target.environment}`}
                         >
                             <span className="flex items-center gap-2">
@@ -213,7 +217,7 @@ export function DeployMenuView({
                                 {target.title}
                             </span>
                             <LastDeploy target={target} />
-                        </button>
+                        </MoltenButton>
                     ))}
                 </MenuPopover>
             ) : null}

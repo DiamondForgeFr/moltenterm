@@ -7,10 +7,7 @@
 
 import { DialogFrame } from "./dialog-frame";
 import { useT } from "./i18n/i18n";
-import { MoltenWave } from "./molten-button";
-
-const PlainButton =
-    "cursor-pointer rounded-6 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary";
+import { MoltenButton } from "./suite/button";
 
 export function FolderOutsideDialog({
     contextName,
@@ -33,24 +30,18 @@ export function FolderOutsideDialog({
             onEscape={onCancel}
             buttons={
                 <>
-                    <button
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
-                        className={PlainButton}
                         data-testid="folder-outside-another"
                         onClick={onChooseAnother}
                         autoFocus
                     >
                         {t("workspace.project.chooseAnother")}
-                    </button>
-                    <button
-                        type="button"
-                        className="molten-btn cursor-pointer rounded-6 px-3 py-1.5 text-12"
-                        data-testid="folder-outside-use"
-                        onClick={onUse}
-                    >
+                    </MoltenButton>
+                    <MoltenButton variant="primary" type="button" data-testid="folder-outside-use" onClick={onUse}>
                         {t("workspace.project.useFolder")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 </>
             }
         >

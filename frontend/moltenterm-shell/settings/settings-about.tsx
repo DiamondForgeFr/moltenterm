@@ -14,12 +14,12 @@ import { currentBuildIdentity } from "../build/current-build";
 import { useT } from "../i18n/i18n";
 import { openWebLink } from "../open-web-link";
 import { ReleaseNotesModel } from "../releases/release-notes-store";
+import { MoltenButton } from "../suite/button";
 import { suiteIcon } from "../suite/suite-icons";
 import { ReleaseUpdateCard } from "../update/release-update-card";
 import { PageCard } from "./settings-page";
 
 const WaveTerminalRepoUrl = "https://github.com/wavetermdev/waveterm";
-const LinkClass = "cursor-pointer text-accent hover:underline";
 
 // Two blocks, so the page's flow gives each its own gap: a fragment would be one child of the flow.
 export function AboutBuildCard() {
@@ -30,14 +30,16 @@ export function AboutBuildCard() {
     return (
         <PageCard title={name} label={name} hint={t("about.tagline")} icon={suiteIcon("identity")} scope="app">
             <div className="flex flex-col gap-1 px-5 py-3 text-12" data-testid="about-build">
-                <button
+                <MoltenButton
                     type="button"
+                    variant="link"
+                    tone="accent"
                     onClick={() => ReleaseNotesModel.getInstance().open()}
                     title={t("about.releaseNotes")}
-                    className={`${LinkClass} self-start text-13 font-medium`}
+                    className="self-start text-13 font-medium"
                 >
                     {t("about.version", { version: identity.version || t("about.unknownVersion") })}
-                </button>
+                </MoltenButton>
                 <span className="text-muted">{identity.buildLine}</span>
                 {identity.commitLine ? (
                     <span className="font-mono text-11 text-muted">{identity.commitLine}</span>
@@ -45,23 +47,30 @@ export function AboutBuildCard() {
                 <span className="mt-1 text-muted">{t("about.basedOn", { wave: identity.waveBase })}</span>
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 text-12">
-                <button type="button" onClick={() => ReleaseNotesModel.getInstance().open()} className={LinkClass}>
-                    {t("about.releaseNotes")}
-                </button>
-                <button
+                <MoltenButton
                     type="button"
+                    variant="link"
+                    tone="accent"
+                    onClick={() => ReleaseNotesModel.getInstance().open()}
+                >
+                    {t("about.releaseNotes")}
+                </MoltenButton>
+                <MoltenButton
+                    type="button"
+                    variant="link"
+                    tone="accent"
                     onClick={() => fireAndForget(() => openWebLink(MoltentermRepoUrl))}
-                    className={LinkClass}
                 >
                     GitHub
-                </button>
-                <button
+                </MoltenButton>
+                <MoltenButton
                     type="button"
+                    variant="link"
+                    tone="accent"
                     onClick={() => fireAndForget(() => openWebLink(WaveTerminalRepoUrl))}
-                    className={LinkClass}
                 >
                     Wave Terminal
-                </button>
+                </MoltenButton>
             </div>
             <div className="px-5 py-3 text-11 text-muted">
                 {t("about.copyright", { year: new Date().getFullYear() })}

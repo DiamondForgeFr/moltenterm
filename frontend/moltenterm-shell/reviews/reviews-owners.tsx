@@ -11,6 +11,7 @@ import { useAtomValue } from "jotai";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
 import { useT, useTCount } from "../i18n/i18n";
+import { MoltenButton } from "../suite/button";
 import type { OwnersFilter } from "./reviews-owners-filter";
 import { ownersNamesFitting } from "./reviews-owners-fit";
 import { MinNamesShown, OwnerFacts, ownersFilterFacts } from "./reviews-owners-model";
@@ -182,19 +183,21 @@ export function LeadGroupHeader({
             {unowned ? <span className="truncate text-12 text-muted">· {t("reviews.owners.noAgentHint")}</span> : null}
             <span className="grow" />
             {onFilter != null ? (
-                <button
+                <MoltenButton
+                    variant="secondary"
                     type="button"
-                    className="h-6 cursor-pointer rounded-full border border-border px-2.5 text-12 text-secondary hover:bg-hover hover:text-primary"
+                    className="h-6 rounded-full px-2.5 py-0"
                     onClick={onFilter}
                     data-testid="reviews-owners-group-filter"
                 >
                     {t("reviews.owners.filterOn", { name: lead })}
-                </button>
+                </MoltenButton>
             ) : null}
             {onToggle != null ? (
-                <button
+                <MoltenButton
+                    variant="icon"
                     type="button"
-                    className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-4 text-muted hover:bg-hover hover:text-primary"
+                    className="rounded-4"
                     aria-expanded={open}
                     aria-label={name}
                     onClick={onToggle}
@@ -204,7 +207,7 @@ export function LeadGroupHeader({
                         className={cn("fa fa-solid text-10", open ? "fa-chevron-down" : "fa-chevron-right")}
                         aria-hidden
                     />
-                </button>
+                </MoltenButton>
             ) : null}
         </div>
     );
@@ -247,31 +250,34 @@ export function OthersWaitLine({
                     {elsewhere.map((e, i) => (
                         <span key={e.projectId}>
                             {i > 0 ? ", " : ""}
-                            <button
+                            <MoltenButton
+                                variant="link"
                                 type="button"
-                                className="cursor-pointer text-muted hover:text-primary hover:underline"
+                                className="text-13 leading-[inherit]"
                                 title={t("reviews.owners.openProject", { project: e.label })}
                                 onClick={() => onOpenProject?.(e.projectId)}
                                 data-testid="reviews-owners-waits-project"
                                 data-project={e.projectId}
                             >
                                 {t("reviews.owners.inProject", { count: e.count, project: e.label })}
-                            </button>
+                            </MoltenButton>
                         </span>
                     ))}
                 </span>
             ) : null}
             <span className="grow" />
             {local > 0 ? (
-                <button
+                <MoltenButton
+                    variant="link"
+                    tone="accent"
                     type="button"
-                    className="cursor-pointer text-accent hover:underline"
+                    className="text-13 leading-[inherit]"
                     onClick={onToggle}
                     aria-pressed={revealed}
                     data-testid="reviews-owners-waits-toggle"
                 >
                     {revealed ? t("reviews.owners.waitsHide") : t("reviews.owners.waitsShow")}
-                </button>
+                </MoltenButton>
             ) : null}
         </div>
     );

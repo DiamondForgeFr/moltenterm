@@ -7,6 +7,7 @@ import { openLink } from "@/app/store/global";
 import { cn, fireAndForget } from "@/util/util";
 import { useEffect, useState } from "react";
 import { useT } from "../moltenterm-shell/i18n/i18n";
+import { MoltenButton } from "../moltenterm-shell/suite/button";
 
 const CopiedMs = 2000;
 
@@ -84,14 +85,10 @@ export function CopyLine({ text, testId }: { text: string; testId?: string }) {
             >
                 {text}
             </code>
-            <button
-                type="button"
-                onClick={copy}
-                className="molten-btn-secondary shrink-0 cursor-pointer rounded-6 px-2 py-1 text-12"
-            >
+            <MoltenButton variant="secondary" type="button" onClick={copy} className="shrink-0 px-2 py-1">
                 <i className={cn("fa-solid mr-1.5", copied ? "fa-check" : "fa-copy")} aria-hidden />
                 {t(copied ? "onboarding.copied" : "onboarding.copy")}
-            </button>
+            </MoltenButton>
         </div>
     );
 }

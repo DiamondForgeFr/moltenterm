@@ -37,6 +37,7 @@ import { usePaneStatus } from "../pane-status";
 import { useBatchRun } from "../reviews/reviews-batch-client";
 import { formatShortcutById } from "../shortcuts/format";
 import { blockFolder, makePaneView } from "../status-bar-model";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { useWorkingBeat } from "../working-beat";
 import {
@@ -104,9 +105,6 @@ function Dot({ tone, className }: { tone: CardTone; className?: string }) {
     }
     return <span className={cn("inline-block h-2 w-2 shrink-0 rounded-full", ToneDot[tone], className)} aria-hidden />;
 }
-
-const LineActionClass =
-    "shrink-0 cursor-pointer text-12 text-accent underline-offset-2 hover:underline disabled:cursor-default disabled:opacity-50";
 
 // One flat line of the Now card: a mark, what it is, how it stands, and the action that follows from it (Rebuild).
 function StatusLine({ line, testId, actions }: { line: NowLine; testId: string; actions?: React.ReactNode }) {
@@ -274,14 +272,16 @@ function AgentSubagents({
             ))}
             {subs.hidden > 0 || (expanded && subs.rows.length > MaxSubagentsShown) ? (
                 <li>
-                    <button
+                    <MoltenButton
                         type="button"
+                        variant="link"
+                        size="sm"
                         onClick={onToggle}
-                        className="cursor-pointer pt-0.5 text-11 text-muted hover:text-primary"
+                        className="pt-0.5"
                         data-testid="project-subagents-more"
                     >
                         {expanded ? t("project.agents.subagentsLess") : subs.moreLabel}
-                    </button>
+                    </MoltenButton>
                 </li>
             ) : null}
         </ul>
@@ -342,24 +342,28 @@ export function NowCard({ project, pipeline, runs, ci, startBuild, snapshot, rel
                     actions={
                         <>
                             {folder ? (
-                                <button
+                                <MoltenButton
                                     type="button"
+                                    variant="link"
+                                    tone="accent"
                                     onClick={() => showBuildInFolder(lastBuild)}
-                                    className={LineActionClass}
+                                    className="shrink-0"
                                     data-testid="project-now-build-folder"
                                 >
                                     {t("mc.builds.showInFolder")}
-                                </button>
+                                </MoltenButton>
                             ) : null}
                             {rebuildable ? (
-                                <button
+                                <MoltenButton
                                     type="button"
+                                    variant="link"
+                                    tone="accent"
                                     onClick={() => fireAndForget(() => startBuild(lastBuild.stepid))}
-                                    className={LineActionClass}
+                                    className="shrink-0"
                                     data-testid="project-now-build-rebuild"
                                 >
                                     {t("project.now.rebuild")}
-                                </button>
+                                </MoltenButton>
                             ) : null}
                         </>
                     }
@@ -411,17 +415,18 @@ export function StepsHint({ project, projectName, pipeline }: ProjectCardProps) 
     return (
         <p className="flex flex-wrap items-baseline gap-x-2 px-1 text-12 text-muted" data-testid="project-steps-hint">
             <span>{t("project.steps.none", { section: OverviewSection })}</span>
-            <button
+            <MoltenButton
                 type="button"
+                variant="link"
+                tone="accent"
                 onClick={() => {
                     setError(null);
                     openSetupTab(project.dir, projectName, undefined, setError);
                 }}
-                className="cursor-pointer text-accent underline-offset-2 hover:underline"
                 data-testid="project-steps-add"
             >
                 {t("project.steps.add")}
-            </button>
+            </MoltenButton>
             <span>{t("project.steps.comesBack")}</span>
             {error ? <span className="text-danger">{error}</span> : null}
         </p>

@@ -264,7 +264,8 @@ describe("the trust dialog", () => {
         const trust = buttons.slice(buttons.indexOf('data-answer="trusted"'));
         expect(trust).toMatch(/^data-answer="trusted"[^>]*>[^<]*<i class="molten-btn-wave"/);
         expect(buttons).toMatch(/class="molten-btn [^"]*"[^>]*data-answer="trusted"/);
-        expect(buttons).toMatch(/class="(?![^"]*molten-btn)[^"]*"[^>]*data-answer="declined"/);
+        expect(buttons).toMatch(/class="molten-btn-secondary [^"]*"[^>]*data-answer="declined"/);
+        expect(buttons).not.toMatch(/class="molten-btn [^"]*"[^>]*data-answer="declined"/);
     });
 
     it("answers declined on Escape and on the refusal, and trusted only on the call to action", async () => {

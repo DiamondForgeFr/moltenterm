@@ -15,7 +15,7 @@ import { getLayoutModelForStaticTab } from "@/layout/index";
 import { cn, fireAndForget } from "@/util/util";
 import { atom, PrimitiveAtom, useAtomValue } from "jotai";
 import { useEffect, useState } from "react";
-import { BusyCloseHost, DangerButton as BusyDangerButton, RunningList } from "./busy-close";
+import { BusyCloseHost, RunningList } from "./busy-close";
 import { listenMainBusyAsks } from "./busy-close-main";
 import { BusyCloseAction, RunningItem } from "./busy-close-model";
 import {
@@ -29,11 +29,11 @@ import {
 import { DialogFrame } from "./dialog-frame";
 import { t as translate, useT } from "./i18n/i18n";
 import { serverErrorText, serverText } from "./i18n/server-text";
-import { MoltenWave } from "./molten-button";
 import { registerNotificationGesture } from "./notifications-store";
 import { recordingTabClose } from "./reopen/reopen-store";
 import { closeUntilGone, PinnedClosePlan } from "./sidebar/pinned-close-model";
 import { pinnedClosePlanOf, showSurvivor } from "./sidebar/view-pins-store";
+import { MoltenButton } from "./suite/button";
 import { DominoLoader } from "./suite/suite";
 import { viewDisplayName } from "./tab-identity-ui";
 import {
@@ -51,11 +51,6 @@ import {
     worktreeRisk,
 } from "./worktree-model";
 import { removeWorktree, resolveKeptWorktreeNotice, worktreePlan } from "./worktree-store";
-
-const AccentButton = "molten-btn cursor-pointer rounded-6 px-3 py-1.5 text-12";
-const PlainButton =
-    "cursor-pointer rounded-6 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary";
-const DangerButton = BusyDangerButton;
 
 function pathName(path: string): string {
     return (
@@ -625,70 +620,66 @@ export function WorktreeCloseDialog({ request, onDone }: { request: CloseRequest
     const buttons = (
         <>
             {step === "done" ? (
-                <button type="button" autoFocus className={AccentButton} onClick={() => finish(true)}>
+                <MoltenButton variant="primary" type="button" autoFocus onClick={() => finish(true)}>
                     {standalone ? t("common.close") : t("worktree.close.closeTerminal")}
-                    <MoltenWave />
-                </button>
+                </MoltenButton>
             ) : null}
             {step === "confirm" ? (
                 <>
-                    <button type="button" className={PlainButton} onClick={() => setStep("plan")}>
+                    <MoltenButton variant="secondary" type="button" onClick={() => setStep("plan")}>
                         {t("worktree.close.back")}
-                    </button>
-                    <button type="button" className={DangerButton} onClick={() => remove(true)}>
+                    </MoltenButton>
+                    <MoltenButton variant="destructive" type="button" onClick={() => remove(true)}>
                         {t("worktree.close.removeAnyway")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 </>
             ) : null}
             {(step === "plan" || step === "working") && (plan != null || error != null) ? (
                 <>
                     {standalone ? null : (
-                        <button
+                        <MoltenButton
+                            variant="secondary"
                             type="button"
                             disabled={step === "working"}
                             autoFocus={busy}
-                            className={PlainButton}
                             onClick={() => finish(false)}
                         >
                             {t("common.cancel")}
-                        </button>
+                        </MoltenButton>
                     )}
                     {/* While something runs, both answers stop it: Cancel takes the focus and they read as destructive. */}
-                    <button
+                    <MoltenButton
+                        variant={
+                            busy
+                                ? "destructive"
+                                : !standalone && view?.defaultChoice === "remove"
+                                  ? "secondary"
+                                  : "primary"
+                        }
                         type="button"
                         disabled={step === "working"}
                         autoFocus={!busy && (standalone || view?.defaultChoice !== "remove")}
-                        className={
-                            busy
-                                ? DangerButton
-                                : !standalone && view?.defaultChoice === "remove"
-                                  ? PlainButton
-                                  : AccentButton
-                        }
                         onClick={() => finish(true)}
                     >
                         {t("worktree.close.keep")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                     {view?.canRemove ? (
-                        <button
+                        <MoltenButton
+                            variant={
+                                busy
+                                    ? "destructive"
+                                    : !standalone && view.defaultChoice === "remove"
+                                      ? "primary"
+                                      : "secondary"
+                            }
                             type="button"
                             disabled={step === "working"}
                             autoFocus={!busy && !standalone && view.defaultChoice === "remove"}
-                            className={
-                                busy
-                                    ? DangerButton
-                                    : !standalone && view.defaultChoice === "remove"
-                                      ? AccentButton
-                                      : PlainButton
-                            }
                             onClick={onRemove}
                         >
                             {step === "working" ? <DominoLoader className="mr-1.5" /> : null}
                             {step === "working" ? t("worktree.close.removing") : t("worktree.close.remove")}
-                            <MoltenWave />
-                        </button>
+                        </MoltenButton>
                     ) : null}
                 </>
             ) : null}
@@ -899,36 +890,34 @@ export function TabCloseDialog({ request, onDone }: { request: TabCloseRequest; 
     const buttons =
         step === "confirm" ? (
             <>
-                <button type="button" className={PlainButton} onClick={() => setStep("plan")}>
+                <MoltenButton variant="secondary" type="button" onClick={() => setStep("plan")}>
                     {t("worktree.close.back")}
-                </button>
-                <button type="button" className={DangerButton} onClick={runRemovals}>
+                </MoltenButton>
+                <MoltenButton variant="destructive" type="button" onClick={runRemovals}>
                     {t("worktree.tab.removeAnywayAndClose")}
-                    <MoltenWave />
-                </button>
+                </MoltenButton>
             </>
         ) : (
             <>
-                <button
+                <MoltenButton
+                    variant="secondary"
                     type="button"
                     autoFocus={busy}
                     disabled={step === "working"}
-                    className={PlainButton}
                     onClick={() => answer("cancel")}
                 >
                     {t("common.cancel")}
-                </button>
-                <button
+                </MoltenButton>
+                <MoltenButton
+                    variant={remove.length > 0 || busy ? "destructive" : "primary"}
                     type="button"
                     autoFocus={!busy}
                     disabled={step === "working" || loading}
-                    className={remove.length > 0 || busy ? DangerButton : AccentButton}
                     onClick={onClose}
                 >
                     {step === "working" ? <DominoLoader className="mr-1.5" /> : null}
                     {step === "working" ? t("worktree.close.removing") : closeLabel}
-                    <MoltenWave />
-                </button>
+                </MoltenButton>
             </>
         );
     return (

@@ -11,7 +11,7 @@
 import { useAtomValue } from "jotai";
 import { memo, useId, useState } from "react";
 import { useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 import { storesOnCarpet } from "./carpet-places";
 import { ScreenModel } from "./screen-store";
 import { screenSaveOffered } from "./screen-threshold";
@@ -21,8 +21,6 @@ import type { View360Model } from "./view360-model";
 import type { OfferState, ScreenOffer } from "./view360-offer";
 import { PlaceCount } from "./view360-places-chooser";
 import "./view360.css";
-
-const AccentButton = "molten-btn cursor-pointer rounded-6 px-3 py-1.5 text-12";
 
 // A press on the card does not move the focus from the panel that has it: the terminal keeps typing.
 export function keepFocus(e: { preventDefault: () => void }): void {
@@ -128,15 +126,14 @@ export function ScreenSaveOffer({ view360, offer }: ScreenProps) {
                 >
                     {t("view360.offer.notNow")}
                 </button>
-                <button
+                <MoltenButton
                     type="button"
-                    className={AccentButton}
+                    variant="primary"
                     data-testid="mt-offer-save"
                     onClick={() => view360.answerScreenOffer(true)}
                 >
                     {t("view360.offer.save")}
-                    <MoltenWave />
-                </button>
+                </MoltenButton>
             </div>
         </section>
     );

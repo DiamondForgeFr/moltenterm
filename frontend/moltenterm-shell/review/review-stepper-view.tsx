@@ -11,8 +11,8 @@ import { cn, fireAndForget } from "@/util/util";
 import { useState } from "react";
 import { useT } from "../i18n/i18n";
 import { useWordPhrase } from "../i18n/phrase";
-import { MoltenWave } from "../molten-button";
 import type { RebaseOutcome } from "../reviews/reviews-model";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { ReviewCleanupPr, ReviewCleanupStepResult } from "./review-cleanup";
 import { showPanel } from "./review-panels";
@@ -35,9 +35,6 @@ const RowTones: Record<StepState, string> = {
     needs: "text-warning",
     failed: "text-danger",
 };
-
-const PlainButton =
-    "cursor-pointer rounded-4 border border-border px-2 py-1 text-12 text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50";
 
 function StateIcon({ state, small }: { state: StepState; small?: boolean }) {
     const size = small ? "text-10" : "text-11";
@@ -89,17 +86,17 @@ function StartAgentButton({ pr, onStart }: { pr: ReviewCleanupPr; onStart: Start
         <div className="mt-1 flex flex-col gap-1">
             {outcome?.kind !== "asked" ? (
                 <div>
-                    <button
+                    <MoltenButton
+                        variant="primary"
                         type="button"
-                        className="molten-btn cursor-pointer rounded-4 px-2 py-1 text-12 disabled:cursor-default disabled:opacity-50"
+                        className="rounded-4 px-2 py-1"
                         disabled={starting}
                         onClick={start}
                         data-testid="validate-others-start"
                     >
                         {starting ? <DominoLoader className="mr-1.5" /> : null}
                         {starting ? t("review.validate.others.starting") : t("review.validate.others.start")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 </div>
             ) : null}
             {outcome ? (
@@ -128,13 +125,15 @@ function Row({ row, onStartAgent }: { row: StepRow; onStartAgent?: StartAgentFn 
                 <div className="flex items-center gap-2">
                     <span className={cn(row.state === "skipped" ? "text-secondary" : "text-primary")}>{row.label}</span>
                     {row.url ? (
-                        <button
+                        <MoltenButton
+                            variant="link"
+                            tone="accent"
+                            size="sm"
                             type="button"
-                            className="cursor-pointer text-11 text-accent hover:underline"
                             onClick={() => fireAndForget(() => openLink(row.url))}
                         >
                             {t("review.validate.others.open")}
-                        </button>
+                        </MoltenButton>
                     ) : null}
                 </div>
                 {row.lines.map((line, i) => (
@@ -168,26 +167,28 @@ function LeftoverStepButtons({ step, actions }: { step: ReviewCleanupStepResult;
     return (
         <div className="mt-2 flex flex-wrap items-center gap-2" data-testid={`validate-leftover-${step.id}`}>
             {actions.onRemoveLeftover != null ? (
-                <button
+                <MoltenButton
+                    variant="secondary"
                     type="button"
-                    className={PlainButton}
+                    className="rounded-4 px-2 py-1"
                     disabled={actions.busy}
                     onClick={() => actions.onRemoveLeftover(step)}
                     data-testid={`validate-remove-leftover-${step.id}`}
                 >
                     {t("review.validate.removeAgain")}
-                </button>
+                </MoltenButton>
             ) : null}
-            <button
+            <MoltenButton
+                variant="secondary"
                 type="button"
-                className={PlainButton}
+                className="rounded-4 px-2 py-1"
                 title={step.path}
                 onClick={() => getApi().openNativePath(step.path)}
                 data-testid={`validate-show-leftover-${step.id}`}
             >
                 <i className="fa fa-solid fa-folder-open mr-1 text-11" />
                 {t("review.validate.showLeftover")}
-            </button>
+            </MoltenButton>
         </div>
     );
 }
@@ -207,34 +208,36 @@ function KeptStepButtons({ step, actions }: { step: ReviewCleanupStepResult; act
     return (
         <div className="mt-2 flex flex-wrap items-center gap-2" data-testid={`validate-kept-${step.id}`}>
             {canRemoveKept(step) && actions.onRemove != null ? (
-                <button
+                <MoltenButton
+                    variant="destructive"
                     type="button"
-                    className="molten-btn molten-btn-destructive cursor-pointer rounded-4 px-3 py-1.5 text-12 disabled:cursor-default disabled:opacity-50"
+                    className="rounded-4"
                     disabled={actions.busy}
                     onClick={() => actions.onRemove(step)}
                     data-testid={`validate-remove-${step.id}`}
                 >
                     {keptButtonLabel(t, step)}
-                    <MoltenWave />
-                </button>
+                </MoltenButton>
             ) : null}
             {panels.map((p) => (
-                <button
+                <MoltenButton
                     key={p.blockid}
+                    variant="secondary"
                     type="button"
-                    className={PlainButton}
+                    className="rounded-4 px-2 py-1"
                     onClick={() => fireAndForget(() => showPanel(p.blockid))}
                     data-testid="validate-show-panel"
                 >
                     {panels.length === 1
                         ? t("review.validate.panels.show")
                         : t("review.validate.panels.showNamed", { panel: panelName(t, p) })}
-                </button>
+                </MoltenButton>
             ))}
             {step.path ? (
-                <button
+                <MoltenButton
+                    variant="secondary"
                     type="button"
-                    className={PlainButton}
+                    className="rounded-4 px-2 py-1"
                     title={step.path}
                     onClick={() => getApi().openNativePath(step.path)}
                     data-testid={`validate-show-${step.id}`}
@@ -243,7 +246,7 @@ function KeptStepButtons({ step, actions }: { step: ReviewCleanupStepResult; act
                     {step.id === "review-worktree"
                         ? t("review.validate.showReviewFolder")
                         : t("review.validate.showFolder")}
-                </button>
+                </MoltenButton>
             ) : null}
         </div>
     );
@@ -318,14 +321,17 @@ function StepItem({
                     <div key={i} className="break-words text-secondary">
                         {line}
                         {i === 0 && step.collapsed ? (
-                            <button
+                            <MoltenButton
+                                variant="link"
+                                tone="accent"
+                                size="sm"
                                 type="button"
-                                className="ml-2 cursor-pointer text-11 text-accent hover:underline"
+                                className="ml-2"
                                 onClick={() => setOpen(!open)}
                                 data-testid="validate-checks-toggle"
                             >
                                 {open ? t("review.validate.checks.hide") : t("review.validate.checks.show")}
-                            </button>
+                            </MoltenButton>
                         ) : null}
                     </div>
                 ))}

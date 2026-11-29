@@ -26,12 +26,11 @@ import { useState } from "react";
 import { codingAgentName } from "../coding-agent/coding-agent";
 import { getLocale, t as translate, useLocale, useT, useTCount, type TFunction } from "../i18n/i18n";
 import { useWordPhrase, type Phrase } from "../i18n/phrase";
-import { MoltenWave } from "../molten-button";
 import { openWebLink } from "../open-web-link";
 import { showPanel } from "../review/review-panels";
 import { StateMark, type StateMarkKind } from "../state-mark";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
-import { CalmButton, MoltenButton } from "./reviews-card";
 import { isLocalCheck, type ReviewPr, type ReviewsAnswer } from "./reviews-model";
 import type { SecurityAdvisory } from "./reviews-security-model";
 import { durationText } from "./reviews-upcoming-model";
@@ -47,9 +46,6 @@ import {
     type SecurityUnblockRow,
     type SecurityUnblockSummary,
 } from "./security-fix-panel-model";
-
-const GhostButton =
-    "flex h-[26px] shrink-0 cursor-pointer items-center gap-1.5 rounded-6 border border-transparent px-2.5 text-12 whitespace-nowrap text-secondary hover:bg-hover hover:text-primary";
 
 // A small control keeps its drawn size and gets a hit area of at least 24 px around it.
 const HitArea = "relative before:absolute before:-inset-x-1 before:-inset-y-1 before:content-['']";
@@ -377,34 +373,32 @@ function AgentBar({
             {fix.startedat > 0 ? <span>· {durationText(t, Math.max(0, now - fix.startedat))}</span> : null}
             <span className="ml-auto flex items-center gap-1">
                 {fix.blockid && fix.state === "working" ? (
-                    <button
+                    <MoltenButton
+                        variant="ghost"
+                        size="sm"
                         type="button"
                         onClick={onGo}
-                        className={cn(
-                            "inline-flex h-5 cursor-pointer items-center gap-1 rounded-4 px-1.5 text-11 text-secondary hover:bg-hover hover:text-primary",
-                            HitArea
-                        )}
+                        className={cn("inline-flex h-5 items-center gap-1 px-1.5 py-0", HitArea)}
                         data-testid="reviews-security-fix-go"
                     >
                         {t("reviews.securityFix.go")}
                         <ArrowRight size={12} strokeWidth={2} aria-hidden />
-                    </button>
+                    </MoltenButton>
                 ) : null}
                 {stoppable && fix.state === "working" ? (
-                    <button
+                    <MoltenButton
+                        variant="ghost"
+                        size="sm"
                         type="button"
                         onClick={onStop}
                         aria-busy={stopping || undefined}
                         title={t("reviews.securityFix.stopTitle")}
-                        className={cn(
-                            "inline-flex h-5 cursor-pointer items-center gap-1 rounded-4 px-1.5 text-11 text-secondary hover:bg-hover hover:text-primary",
-                            HitArea
-                        )}
+                        className={cn("inline-flex h-5 items-center gap-1 px-1.5 py-0", HitArea)}
                         data-testid="reviews-security-fix-stop"
                     >
                         <CircleStop size={12} strokeWidth={2} aria-hidden />
                         {t("reviews.securityFix.stop")}
-                    </button>
+                    </MoltenButton>
                 ) : null}
             </span>
         </div>
@@ -469,19 +463,19 @@ export function SecurityFixBlock({
     const stop = () => run("stop", () => stopSecurityFixOf(dir, fix.fingerprint));
     const goToTerminal = () => fireAndForget(() => showPanel(fix.blockid));
     const primary = (id: string, label: string, title: string | undefined, onClick: () => void) => (
-        <button
+        <MoltenButton
+            variant={filled ? "primary" : "secondary"}
             type="button"
             onClick={onClick}
             aria-busy={busy === id || undefined}
             title={title}
-            className={cn(filled ? MoltenButton : CalmButton)}
+            className={cn("flex h-[26px] shrink-0 items-center gap-1.5 px-2.5 py-0", !filled && "whitespace-nowrap")}
             data-testid={`reviews-security-fix-${id}`}
             data-molten={filled || undefined}
         >
             {busy === id ? <DominoLoader /> : null}
             {label}
-            {filled ? <MoltenWave /> : null}
-        </button>
+        </MoltenButton>
     );
     const ticket =
         fix?.ticket != null && fix.ticket > 0 ? (
@@ -585,16 +579,16 @@ export function SecurityFixBlock({
                     </span>
                 ) : null}
                 {step === "merged" ? (
-                    <button
+                    <MoltenButton
+                        variant="icon"
                         type="button"
                         onClick={onDismiss}
                         aria-label={t("reviews.securityFix.merged.hide")}
                         title={t("reviews.securityFix.merged.hide")}
-                        className="grid h-6 w-6 shrink-0 cursor-pointer place-items-center rounded-6 text-secondary hover:bg-hover hover:text-primary"
                         data-testid="reviews-security-fix-hide"
                     >
                         <X size={12} strokeWidth={2} aria-hidden />
-                    </button>
+                    </MoltenButton>
                 ) : null}
             </div>
             {showTable ? (
@@ -637,26 +631,28 @@ export function SecurityFixBlock({
                             () => launch("launch", firstAsk ? "ask" : undefined)
                         )}
                         {firstAsk ? (
-                            <button
+                            <MoltenButton
+                                variant="secondary"
                                 type="button"
                                 onClick={() => launch("always", "always")}
                                 aria-busy={busy === "always" || undefined}
                                 title={t("reviews.securityFix.ask.alwaysTitle")}
-                                className={CalmButton}
+                                className="flex h-[26px] shrink-0 items-center gap-1.5 px-2.5 py-0 whitespace-nowrap"
                                 data-testid="reviews-security-fix-always"
                             >
                                 {busy === "always" ? <DominoLoader /> : null}
                                 {t("reviews.securityFix.ask.always")}
-                            </button>
+                            </MoltenButton>
                         ) : null}
-                        <button
+                        <MoltenButton
+                            variant="ghost"
                             type="button"
                             onClick={onLater}
-                            className={GhostButton}
+                            className="flex h-[26px] shrink-0 items-center gap-1.5 border border-transparent px-2.5 py-0 whitespace-nowrap"
                             data-testid="reviews-security-fix-later"
                         >
                             {t("reviews.securityFix.ask.later")}
-                        </button>
+                        </MoltenButton>
                     </>
                 ) : null}
                 {step === "ready" && fix != null ? (
@@ -670,25 +666,27 @@ export function SecurityFixBlock({
                               )
                             : null}
                         {pr != null ? (
-                            <button
+                            <MoltenButton
+                                variant="secondary"
                                 type="button"
                                 onClick={() => onAssistedReview(pr)}
-                                className={CalmButton}
+                                className="flex h-[26px] shrink-0 items-center gap-1.5 px-2.5 py-0 whitespace-nowrap"
                                 data-testid="reviews-security-fix-review"
                             >
                                 {t("reviews.securityFix.ready.assistedReview")}
-                            </button>
+                            </MoltenButton>
                         ) : null}
                         {fix.prurl ? (
-                            <button
+                            <MoltenButton
+                                variant="ghost"
                                 type="button"
                                 onClick={() => fireAndForget(() => openWebLink(fix.prurl))}
-                                className={GhostButton}
+                                className="flex h-[26px] shrink-0 items-center gap-1.5 border border-transparent px-2.5 py-0 whitespace-nowrap"
                                 data-testid="reviews-security-fix-github"
                             >
                                 <ExternalLink size={12} strokeWidth={2} aria-hidden />
                                 {t("reviews.securityFix.ready.github")}
-                            </button>
+                            </MoltenButton>
                         ) : null}
                     </>
                 ) : null}
@@ -703,44 +701,47 @@ export function SecurityFixBlock({
                               )
                             : null}
                         {fix.blockid && view.draftAgain && fix.pr > 0 ? (
-                            <button
+                            <MoltenButton
+                                variant="secondary"
                                 type="button"
                                 onClick={goToTerminal}
-                                className={CalmButton}
+                                className="flex h-[26px] shrink-0 items-center gap-1.5 px-2.5 py-0 whitespace-nowrap"
                                 data-testid="reviews-security-fix-go"
                             >
                                 {t("reviews.securityFix.needsYou.go")}
-                            </button>
+                            </MoltenButton>
                         ) : fix.blockid ? (
                             primary("go", t("reviews.securityFix.needsYou.go"), undefined, goToTerminal)
                         ) : null}
                         {stoppable ? (
-                            <button
+                            <MoltenButton
+                                variant="ghost"
                                 type="button"
                                 onClick={stop}
                                 aria-busy={busy === "stop" || undefined}
                                 title={t("reviews.securityFix.stopTitle")}
-                                className={GhostButton}
+                                className="flex h-[26px] shrink-0 items-center gap-1.5 border border-transparent px-2.5 py-0 whitespace-nowrap"
                                 data-testid="reviews-security-fix-stop"
                             >
                                 <CircleStop size={12} strokeWidth={2} aria-hidden />
                                 {t("reviews.securityFix.stop")}
-                            </button>
+                            </MoltenButton>
                         ) : null}
                     </>
                 ) : null}
                 {step === "waiting" && stoppable ? (
-                    <button
+                    <MoltenButton
+                        variant="ghost"
                         type="button"
                         onClick={stop}
                         aria-busy={busy === "stop" || undefined}
                         title={t("reviews.securityFix.stopTitle")}
-                        className={GhostButton}
+                        className="flex h-[26px] shrink-0 items-center gap-1.5 border border-transparent px-2.5 py-0 whitespace-nowrap"
                         data-testid="reviews-security-fix-stop"
                     >
                         <CircleStop size={12} strokeWidth={2} aria-hidden />
                         {t("reviews.securityFix.stop")}
-                    </button>
+                    </MoltenButton>
                 ) : null}
                 {step === "stopped" || step === "failed"
                     ? primary(

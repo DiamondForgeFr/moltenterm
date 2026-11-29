@@ -7,7 +7,7 @@
 
 import { cn } from "@/util/util";
 import { useT } from "./i18n/i18n";
-import { MoltenWave } from "./molten-button";
+import { MoltenButton } from "./suite/button";
 import { DominoLoader } from "./suite/suite";
 
 export type EmptyStateAction = {
@@ -46,16 +46,12 @@ export type EmptyStateProps = {
     testId?: string;
 };
 
-const PrimaryClass =
-    "molten-btn inline-flex h-row cursor-pointer items-center gap-1.5 rounded-6 px-3 text-12 font-medium disabled:opacity-60";
-const SecondaryClass =
-    "molten-btn-secondary inline-flex h-row cursor-pointer items-center gap-1.5 rounded-6 px-3 text-12 disabled:opacity-60";
-
 function ActionButton({ action, primary }: { action: EmptyStateAction; primary: boolean }) {
     return (
-        <button
+        <MoltenButton
+            variant={primary ? "primary" : "secondary"}
             type="button"
-            className={primary ? PrimaryClass : SecondaryClass}
+            className={cn("inline-flex h-row items-center gap-1.5", primary && "font-medium")}
             onClick={action.onClick}
             disabled={action.disabled || action.busy}
             aria-busy={action.busy || undefined}
@@ -66,8 +62,7 @@ function ActionButton({ action, primary }: { action: EmptyStateAction; primary: 
             {action.busy ? <DominoLoader /> : null}
             {action.busy && action.busyLabel ? action.busyLabel : action.label}
             {action.menu ? <i className="fa fa-solid fa-chevron-down text-11" aria-hidden /> : null}
-            {primary ? <MoltenWave /> : null}
-        </button>
+        </MoltenButton>
     );
 }
 

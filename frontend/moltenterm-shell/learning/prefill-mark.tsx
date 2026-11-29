@@ -7,6 +7,7 @@
 import { cn } from "@/util/util";
 import { useState } from "react";
 import { useT } from "../i18n/i18n";
+import { MoltenButton } from "../suite/button";
 
 // 'd'après vos choix précédents': beside a field the learning filled in. It goes when the developer changes the field.
 export function PrefillMark({ className }: { className?: string }) {
@@ -50,14 +51,16 @@ export function FoldedStep({
         >
             <span className="min-w-0 flex-1 truncate text-secondary">{title}</span>
             <span className="shrink-0 text-11">{t("learning.folded.hint")}</span>
-            <button
+            <MoltenButton
                 type="button"
-                className="molten-btn-ghost shrink-0 cursor-pointer rounded-4 px-2 py-0.5 text-12"
+                variant="ghost"
+                size="sm"
+                className="shrink-0 text-12"
                 aria-expanded={false}
                 onClick={() => setOpen(true)}
             >
                 {t("learning.folded.show")}
-            </button>
+            </MoltenButton>
         </div>
     );
 }

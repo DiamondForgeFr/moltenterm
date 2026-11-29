@@ -10,8 +10,8 @@ import { fireAndForget } from "@/util/util";
 import { useState } from "react";
 import { useT } from "../i18n/i18n";
 import { serverErrorText, serverText } from "../i18n/server-text";
-import { MoltenWave } from "../molten-button";
 import type { AgentMode, ReviewRestartResult } from "../review/review-client";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { useCardLock } from "./pending-action";
 import type { FailedRun, Phase } from "./release-run";
@@ -20,9 +20,6 @@ export type ReleaseResolveActions = {
     rerunRuns: (runs: FailedRun[]) => Promise<void>;
     resolve: (phase: Phase, mode: AgentMode) => Promise<{ result: ReviewRestartResult; tab: string }>;
 };
-
-const SmallButton =
-    "flex shrink-0 cursor-pointer items-center gap-1.5 rounded-6 border border-border px-2 py-1 text-12 text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50";
 
 type Busy = "" | "rerun" | AgentMode;
 
@@ -105,9 +102,10 @@ export function ReleaseFailureActions({ phase, actions }: { phase: Phase; action
         <div className="mt-3 flex flex-col gap-2" data-testid="release-run-resolve">
             <div className="flex flex-wrap justify-end gap-2">
                 {rerunnable ? (
-                    <button
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
-                        className={SmallButton}
+                        className="flex shrink-0 items-center gap-1.5 px-2 py-1"
                         disabled={locked}
                         aria-expanded={confirming}
                         title={t("mc.releaseRun.resolve.rerunTitle", { names })}
@@ -116,11 +114,12 @@ export function ReleaseFailureActions({ phase, actions }: { phase: Phase; action
                     >
                         {busy === "rerun" ? <DominoLoader /> : <i className="fa fa-solid fa-rotate-right text-11" />}
                         {busy === "rerun" ? t("mc.releaseRun.resolve.rerunning") : t("mc.releaseRun.resolve.rerun")}
-                    </button>
+                    </MoltenButton>
                 ) : null}
-                <button
+                <MoltenButton
+                    variant="secondary"
                     type="button"
-                    className={SmallButton}
+                    className="flex shrink-0 items-center gap-1.5 px-2 py-1"
                     disabled={locked}
                     title={t("mc.releaseRun.resolve.analyzeTitle", { step: failure.step })}
                     onClick={() => start("background")}
@@ -132,10 +131,11 @@ export function ReleaseFailureActions({ phase, actions }: { phase: Phase; action
                         <i className="fa fa-solid fa-screwdriver-wrench text-11" />
                     )}
                     {busy === "background" ? t("mc.releaseRun.resolve.asking") : t("mc.releaseRun.resolve.analyze")}
-                </button>
-                <button
+                </MoltenButton>
+                <MoltenButton
+                    variant="secondary"
                     type="button"
-                    className={SmallButton}
+                    className="flex shrink-0 items-center gap-1.5 px-2 py-1"
                     disabled={locked}
                     title={t("mc.releaseRun.resolve.togetherTitle", { step: failure.step })}
                     onClick={() => start("together")}
@@ -143,7 +143,7 @@ export function ReleaseFailureActions({ phase, actions }: { phase: Phase; action
                 >
                     {busy === "together" ? <DominoLoader /> : <i className="fa fa-solid fa-terminal text-11" />}
                     {busy === "together" ? t("mc.releaseRun.resolve.asking") : t("mc.releaseRun.resolve.together")}
-                </button>
+                </MoltenButton>
             </div>
             {confirming ? (
                 <div
@@ -152,17 +152,19 @@ export function ReleaseFailureActions({ phase, actions }: { phase: Phase; action
                     data-testid="release-run-rerun-confirm"
                 >
                     <span className="min-w-0 flex-1">{t("mc.releaseRun.resolve.rerunConfirm", { names })}</span>
-                    <button
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
-                        className="cursor-pointer rounded-6 border border-border px-2 py-1 text-12 text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50"
+                        className="px-2 py-1"
                         disabled={locked}
                         onClick={() => setConfirming(false)}
                     >
                         {t("common.cancel")}
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="primary"
                         type="button"
-                        className="molten-btn flex cursor-pointer items-center gap-1.5 rounded-6 px-2.5 py-1 text-12 disabled:cursor-default disabled:opacity-50"
+                        className="flex items-center gap-1.5 px-2.5 py-1"
                         disabled={locked}
                         aria-busy={busy === "rerun"}
                         onClick={rerun}
@@ -170,8 +172,7 @@ export function ReleaseFailureActions({ phase, actions }: { phase: Phase; action
                     >
                         {busy === "rerun" ? <DominoLoader /> : null}
                         {busy === "rerun" ? t("mc.releaseRun.resolve.rerunning") : t("mc.releaseRun.resolve.rerunYes")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 </div>
             ) : null}
             {worded ? (

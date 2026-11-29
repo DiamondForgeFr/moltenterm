@@ -39,7 +39,9 @@ because its identity is the most finished: `src/index.css` (`.glow-ring`, the ra
 - **Its fonts and type scale.** Rows use 12 px and descriptions 12 px (`--mt-text-*`); Notulia uses 14 px. The kit
   reads them through `--df-text-*`.
 - **Its warm neutrals** (`--mt-surface-*`, `--mt-line-*`, `--mt-text-*`), the terminal's dark theme, and the
-  `molten-btn` call to action with its wave. The kit has no button of its own: each app keeps its call to action.
+  molten call to action with its wave. The kit's button (`MoltenButton`, `button.tsx` and `button.css`, #2639) draws every
+  button of the suite from the `--df-btn-*` slots: an app maps its fill, its state colours and its focus ring, and its
+  theme changes the look.
 - **Its density.** Rows of 28/32 px elsewhere in the shell, and the terminal stays black.
 - **Its motion tokens.** The kit's durations map onto `--mt-duration-*`, so MoltenTerm's reduced-motion setting stops
   the kit as well.
@@ -111,7 +113,7 @@ pipeline setup's agent board (#1163); later screens adopt the same module, never
 
 ## Extraction plan
 
-1. **Moves to the kit as is:** `suite.css`, `suite.tsx`, `suite-icons.ts` and this document. They import only React,
+1. **Moves to the kit as is:** `suite.css`, `suite.tsx`, `button.css`, `button.tsx`, `suite-icons.ts` and this document. They import only React,
    `lucide-react` and each other; `suite.test.tsx` fails on any other import, on a Tailwind class inside the kit, and
    on an app variable (`--mt-*`). The package would be published as `@diamondforge/ui` (name to settle) with
    `lucide-react` as a peer dependency pinned to the suite's version (0.563.0 today).

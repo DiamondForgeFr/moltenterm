@@ -30,9 +30,9 @@ import {
 import { ResumeCard } from "../brainstorm/brainstorm-resume-card";
 import { useBrainstormAllowed } from "../build/use-feature-on";
 import { useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
 import { showPane } from "../sessions/pane-focus";
 import { openSettingsSection } from "../settings/settings-open";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { BossBubbleModel } from "./boss-store";
 import { ExchangeView } from "./brokk-exchange";
@@ -352,25 +352,28 @@ export function BrokkTalk({
                 {t(noteKey, { name, agent: state.agentName })}
             </span>
             {wayOut != null ? (
-                <button
+                <MoltenButton
                     type="button"
+                    variant="secondary"
+                    size="sm"
+                    className="px-1.5"
                     data-testid="brokk-talk-wayout"
                     data-way={wayOut}
                     onClick={() => takeWayOut(wayOut)}
-                    className="cursor-pointer rounded-4 border border-border px-1.5 py-0.5 text-11 text-primary hover:bg-hover"
                 >
                     {t(talkWayOutKey(wayOut), { name })}
-                </button>
+                </MoltenButton>
             ) : null}
             {terminalAside ? (
-                <button
+                <MoltenButton
                     type="button"
+                    variant="link"
+                    size="sm"
                     data-testid="brokk-talk-terminal"
                     onClick={() => takeWayOut("openTerminal")}
-                    className="cursor-pointer text-11 text-muted underline-offset-2 hover:text-secondary hover:underline"
                 >
                     {t("boss.panel.talk.openTerminal", { name })}
-                </button>
+                </MoltenButton>
             ) : null}
         </div>
     ) : null;
@@ -427,18 +430,19 @@ export function BrokkTalk({
     // not a dimmed orange (AC91a, #2303, brokk-group.css).
     const sendable = openAsk != null ? text.trim() !== "" && !answering : canSend(text, state);
     const sendButton = (
-        <button
+        <MoltenButton
             type="submit"
+            variant="primary"
+            size="sm"
             disabled={!sendable}
             data-testid="brokk-talk-send"
             aria-label={t("boss.panel.talk.send")}
             title={t("boss.panel.talk.send")}
-            className="molten-btn mt-brokk-send inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-6 px-2.5 py-0.5 text-11 font-medium"
+            className="mt-brokk-send inline-flex shrink-0 items-center gap-1.5 rounded-6 px-2.5 font-medium"
         >
             <i className={makeIconClass("paper-plane", false)} aria-hidden />
             {open ? null : t("boss.panel.talk.send")}
-            <MoltenWave />
-        </button>
+        </MoltenButton>
     );
     const fieldRow = (
         <div className="mt-brokk-field-row">
@@ -519,14 +523,16 @@ export function BrokkTalk({
                                         <DominoLoader className="mr-1.5" />
                                         {t("boss.panel.talk.queuedRow", { name })}
                                     </span>
-                                    <button
+                                    <MoltenButton
                                         type="button"
+                                        variant="secondary"
+                                        size="sm"
+                                        className="px-1.5"
                                         data-testid="brokk-queued-cancel"
                                         onClick={() => session.cancelQueued()}
-                                        className="cursor-pointer rounded-4 border border-border px-1.5 py-0.5 text-11 text-primary hover:bg-hover"
                                     >
                                         {t("boss.panel.talk.cancelQueued")}
-                                    </button>
+                                    </MoltenButton>
                                 </div>
                             </div>
                         ) : null}

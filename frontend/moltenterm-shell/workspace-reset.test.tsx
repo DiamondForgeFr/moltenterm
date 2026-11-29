@@ -89,9 +89,9 @@ describe("the reset and delete dialog (FR-SHELL-095)", () => {
 
     it("has a calm destructive button without the molten wave (#1318)", async () => {
         const html = await dialogFor(askDeleteWorkspace);
-        expect(html).not.toContain("molten-btn");
+        expect(html).not.toContain("molten-btn-wave");
         expect(html).not.toContain("molten-wave");
-        expect(html).toMatch(/<button[^>]*class="[^"]*border-error[^"]*"[^>]*data-action="delete"/);
+        expect(html).toMatch(/<button[^>]*class="[^"]*molten-btn-destructive[^"]*"[^>]*data-action="delete"/);
     });
 
     it("asks to reset the last workspace when a stale menu still offers Delete", async () => {

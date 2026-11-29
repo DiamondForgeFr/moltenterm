@@ -154,7 +154,9 @@ describe("workspace edit sheet (FR-SHELL-030-AC5…AC8)", () => {
             "Danger zone": [],
         });
         expect(html).toMatch(/data-project="p1"[\s\S]*Desktop[\s\S]*\/code\/client-a/);
-        expect(html).toMatch(/data-action="project-sheet" class="[^"]*cursor-pointer[^"]*">Set up the project ›/);
+        expect(html).toMatch(
+            /<button class="molten-btn-secondary[^"]*" type="button" data-action="project-sheet">Set up the project ›/
+        );
         expect(html).toMatch(/role="switch" aria-checked="true"[^>]*data-action="use-project-logo"/);
         expect(html).toContain("Use the project&#x27;s logo");
         expect(html).not.toContain('data-image-kind="project"');
@@ -244,7 +246,7 @@ describe("workspace edit sheet (FR-SHELL-030-AC5…AC8)", () => {
     });
 
     it("closes with Done, a molten call to action", () => {
-        expect(sheet(true)).toMatch(/<button type="button" class="molten-btn cursor-pointer[^"]*">Done/);
+        expect(sheet(true)).toMatch(/<button class="molten-btn molten-btn-md[^"]*" type="button">Done/);
     });
 
     it("shows nothing until the workspace is known", () => {

@@ -9,7 +9,7 @@
 
 import { useLayoutEffect, useRef } from "react";
 import { useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 import type { ArrangeValue, BlockChrome } from "./companion-arrange-context";
 import { handleTarget, moveRanked, positionOf, rankedIds, SectionNameKeys } from "./companion-arrange-model";
 import type { ArrangeSession } from "./companion-arrange-session";
@@ -260,9 +260,11 @@ export function ArrangeBar({
                 <span ref={titleRef} tabIndex={-1} className="mt-cdash-arrbar-hint outline-none" data-tip={hint}>
                     {hint}
                 </span>
-                <button
+                <MoltenButton
                     type="button"
-                    className="mt-cdash-arrbar-btn molten-btn-ghost aria-disabled:cursor-default aria-disabled:opacity-40"
+                    variant="ghost"
+                    size="sm"
+                    className="mt-cdash-arrbar-btn aria-disabled:cursor-default aria-disabled:opacity-40"
                     aria-disabled={isDefault}
                     onClick={() => {
                         if (!isDefault) {
@@ -272,16 +274,17 @@ export function ArrangeBar({
                     data-testid="companion-arrange-reset"
                 >
                     {t("companion.arrange.reset")}
-                </button>
-                <button
+                </MoltenButton>
+                <MoltenButton
                     type="button"
-                    className="mt-cdash-arrbar-btn molten-btn font-medium"
+                    variant="primary"
+                    size="sm"
+                    className="mt-cdash-arrbar-btn font-medium"
                     onClick={onDone}
                     data-testid="companion-arrange-done"
                 >
                     {t("companion.arrange.done")}
-                    <MoltenWave />
-                </button>
+                </MoltenButton>
             </div>
         </div>
     );

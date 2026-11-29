@@ -7,6 +7,7 @@
 import { cn } from "@/util/util";
 import { useId, useState } from "react";
 import { useLocale, useT } from "../i18n/i18n";
+import { MoltenButton } from "../suite/button";
 import { useFeatureMatrix } from "./agent-features-model";
 import { TriedLine } from "./agent-tried";
 import { agentTried } from "./agent-tried-model";
@@ -87,16 +88,18 @@ export function AgentWorks({
             <GroupLine labelKey="agentWorks.follows" items={works.follows} />
             <GroupLine labelKey="agentWorks.uses" items={works.uses} />
             <GroupLine labelKey="agentWorks.notYet" items={works.missing} muted />
-            <button
+            <MoltenButton
+                variant="link"
+                size="sm"
                 type="button"
-                className="mt-0.5 w-fit cursor-pointer border-0 bg-transparent p-0 text-left text-11 text-muted underline-offset-2 hover:text-secondary hover:underline"
+                className="mt-0.5 w-fit text-left"
                 aria-expanded={open}
                 aria-controls={detailsId}
                 onClick={() => setOpen(!open)}
                 data-testid="agent-works-toggle"
             >
                 {t(open ? "agentWorks.hideDetails" : "agentWorks.details")}
-            </button>
+            </MoltenButton>
             {open ? (
                 <ul id={detailsId} className="mt-1 flex flex-col gap-1" data-testid="agent-works-details">
                     {works.details.map((d) => (

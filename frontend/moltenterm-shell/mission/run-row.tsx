@@ -9,6 +9,7 @@ import { cn, fireAndForget } from "@/util/util";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { StateMark } from "../state-mark";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { logTail } from "./mission-model";
 import type { PhaseStatus } from "./release-run";
@@ -30,14 +31,6 @@ const PhaseFill: Record<PhaseStatus, string> = {
     done: "bg-[var(--mt-state-ready)]",
     failed: "bg-[var(--mt-state-blocked)]",
 };
-
-// The calm button of a row: Log, Cancel, See on GitHub, Show in folder, Close.
-export const RowButtonClass =
-    "inline-flex cursor-pointer items-center gap-1.5 rounded-4 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50";
-
-// The button of a row that is the thing to do now (Retry, the release's next step): the molten call to action.
-export const RowCtaClass =
-    "molten-btn inline-flex cursor-pointer items-center gap-1.5 rounded-4 px-3 py-1.5 text-12 disabled:cursor-default disabled:opacity-50";
 
 // Under a row, the unfolded area starts under the run's name, after the mark.
 export const RowInsetClass = "mr-4 ml-[38px]";
@@ -279,10 +272,6 @@ function toneStatus(tone: RowTone): PhaseStatus {
     return tone === "working" ? "running" : tone === "waiting" ? "waiting" : "failed";
 }
 
-// A button-like link under an unfolded area: Whole log, Copy.
-const LogLinkClass =
-    "cursor-pointer text-12 text-secondary underline-offset-2 hover:text-primary hover:underline disabled:cursor-default disabled:opacity-50";
-
 // The last lines of a run's log as they come, in a dark area without a frame under the run's row, with the whole log
 // and a copy of it a click away.
 export function RunLogArea({ log, testId }: { log: string; testId?: string }) {
@@ -332,18 +321,18 @@ export function RunLogArea({ log, testId }: { log: string; testId?: string }) {
             </div>
             <div className="flex items-center gap-4 text-12 text-muted">
                 <span className="min-w-0 flex-1 truncate">{whole ? "" : t("project.band.logFollows")}</span>
-                <button
+                <MoltenButton
+                    variant="link"
                     type="button"
                     onClick={() => setWhole(!whole)}
-                    className={LogLinkClass}
                     aria-pressed={whole}
                     data-testid="run-row-log-whole"
                 >
                     {whole ? t("mc.run.less") : t("mc.run.wholeLog")}
-                </button>
-                <button type="button" onClick={copy} className={LogLinkClass} data-testid="run-row-log-copy">
+                </MoltenButton>
+                <MoltenButton variant="link" type="button" onClick={copy} data-testid="run-row-log-copy">
                     {copied ? t("mc.frame.copied") : t("project.band.copyLog")}
-                </button>
+                </MoltenButton>
             </div>
         </div>
     );
@@ -353,15 +342,17 @@ export function RunLogArea({ log, testId }: { log: string; testId?: string }) {
 export function LogToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {
     const t = useT();
     return (
-        <button
+        <MoltenButton
+            variant="secondary"
             type="button"
             onClick={onToggle}
             aria-expanded={open}
-            className={cn(RowButtonClass, open && "bg-hover text-primary")}
+            active={open}
+            className="inline-flex items-center gap-1.5 rounded-4"
             data-testid="run-row-log-toggle"
         >
             {t("mc.run.log")}
             <i className={cn("fa fa-solid text-11", open ? "fa-chevron-up" : "fa-chevron-down")} aria-hidden />
-        </button>
+        </MoltenButton>
     );
 }

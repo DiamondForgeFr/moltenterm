@@ -14,10 +14,10 @@ import { DialogFrame } from "../dialog-frame";
 import { useLocale, useT, useTCount } from "../i18n/i18n";
 import { errorPhrase, Phrase, useWordPhrase } from "../i18n/phrase";
 import { topModal } from "../modal-focus";
-import { MoltenWave } from "../molten-button";
 import { MergeMethodPicker } from "../review/merge-method-picker";
 import { ReviewMergeMethod, ReviewMergeMethods, reviewMergeMethods } from "../review/review-client";
 import { showPanel } from "../review/review-panels";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { BatchRuns } from "./reviews-batch-client";
 import {
@@ -43,9 +43,6 @@ import {
     methodText,
     ShownIds,
 } from "./reviews-batch-model";
-
-const PlainButton =
-    "flex shrink-0 cursor-pointer items-center gap-1.5 rounded-4 border border-border px-2 py-0.5 text-11 leading-5 text-secondary hover:bg-hover hover:text-primary";
 
 const MarkTones: Record<string, string> = {
     success: "border-success/40 bg-success/10 text-success",
@@ -121,9 +118,11 @@ export function BatchStopLine({
                     {help.sentence}
                 </span>
                 {help.action != null ? (
-                    <button
+                    <MoltenButton
+                        variant="secondary"
+                        size="sm"
                         type="button"
-                        className={PlainButton}
+                        className="flex shrink-0 items-center gap-1.5 leading-5"
                         aria-busy={busy || undefined}
                         onClick={(e) => {
                             e.stopPropagation();
@@ -138,12 +137,14 @@ export function BatchStopLine({
                     >
                         {busy ? <DominoLoader /> : null}
                         {t(`reviews.batch.stop.${help.action}`)}
-                    </button>
+                    </MoltenButton>
                 ) : null}
                 {help.outage ? (
-                    <button
+                    <MoltenButton
+                        variant="ghost"
+                        size="sm"
                         type="button"
-                        className={cn(PlainButton, "border-transparent")}
+                        className="flex shrink-0 items-center gap-1.5 border border-transparent leading-5"
                         onClick={(e) => {
                             e.stopPropagation();
                             onOpenLink(GithubStatusUrl);
@@ -154,12 +155,14 @@ export function BatchStopLine({
                     >
                         {t("reviews.batch.stop.status")}
                         <i className="fa fa-solid fa-arrow-up-right-from-square text-10" aria-hidden />
-                    </button>
+                    </MoltenButton>
                 ) : null}
                 {help.detail ? (
-                    <button
+                    <MoltenButton
+                        variant="ghost"
+                        size="sm"
                         type="button"
-                        className={cn(PlainButton, "border-transparent")}
+                        className="flex shrink-0 items-center gap-1.5 border border-transparent leading-5"
                         aria-expanded={open}
                         onClick={(e) => {
                             e.stopPropagation();
@@ -169,7 +172,7 @@ export function BatchStopLine({
                         data-testid="reviews-batch-stop-details"
                     >
                         {open ? t("reviews.batch.stop.hideDetails") : t("reviews.batch.stop.details")}
-                    </button>
+                    </MoltenButton>
                 ) : null}
             </div>
             {open && help.detail ? (
@@ -276,18 +279,20 @@ export function BatchConfirmDialog({
             trapFocus
             buttons={
                 <>
-                    <button
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
-                        className="cursor-pointer rounded-4 border border-border px-3 py-1 text-12 text-secondary hover:bg-hover hover:text-primary"
+                        className="rounded-4 py-1"
                         onClick={onCancel}
                         data-testid="reviews-batch-confirm-cancel"
                     >
                         {t("common.cancel")}
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="primary"
                         ref={startRef}
                         type="button"
-                        className="molten-btn cursor-pointer rounded-4 px-3 py-1 text-12"
+                        className="rounded-4 py-1"
                         aria-busy={starting || undefined}
                         aria-disabled={method == null || undefined}
                         onClick={start}
@@ -295,8 +300,7 @@ export function BatchConfirmDialog({
                     >
                         {starting ? <DominoLoader /> : null}
                         {t("reviews.batch.confirm.start")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 </>
             }
         >
@@ -435,9 +439,11 @@ export function BatchBanner({ run, ids }: { run: BatchRun; ids?: ShownIds }) {
                     {batchHeadline(run, agent?.firstname, ids)}
                 </span>
                 {run.blockid && (active || run.kept || agent != null) ? (
-                    <button
+                    <MoltenButton
+                        variant="secondary"
+                        size="sm"
                         type="button"
-                        className={PlainButton}
+                        className="flex shrink-0 items-center gap-1.5 leading-5"
                         onClick={() => fireAndForget(() => showPanel(run.blockid))}
                         onKeyDown={stop}
                         title={t("reviews.batch.goToTitle", {
@@ -447,12 +453,14 @@ export function BatchBanner({ run, ids }: { run: BatchRun; ids?: ShownIds }) {
                     >
                         {t("reviews.batch.goTo")}
                         <i className="fa fa-solid fa-arrow-right text-10" aria-hidden />
-                    </button>
+                    </MoltenButton>
                 ) : null}
                 {active ? (
-                    <button
+                    <MoltenButton
+                        variant="secondary"
+                        size="sm"
                         type="button"
-                        className={PlainButton}
+                        className="flex shrink-0 items-center gap-1.5 leading-5"
                         aria-disabled={run.cancelasked || undefined}
                         onClick={() => !run.cancelasked && act("cancel", () => model.cancel(run))}
                         title={t(cancel.title)}
@@ -460,18 +468,20 @@ export function BatchBanner({ run, ids }: { run: BatchRun; ids?: ShownIds }) {
                     >
                         {busy === "cancel" ? <DominoLoader /> : null}
                         {run.cancelasked ? t("reviews.batch.cancelling") : t(cancel.label)}
-                    </button>
+                    </MoltenButton>
                 ) : (
-                    <button
+                    <MoltenButton
+                        variant="ghost"
+                        size="sm"
                         type="button"
-                        className={cn(PlainButton, "border-transparent px-1")}
+                        className="flex shrink-0 items-center gap-1.5 border border-transparent px-1 leading-5"
                         onClick={() => act("dismiss", () => model.dismiss(run))}
                         aria-label={t("reviews.batch.dismiss")}
                         title={t("reviews.batch.dismiss")}
                         data-testid="reviews-batch-dismiss"
                     >
                         <i className="fa fa-solid fa-xmark text-11" aria-hidden />
-                    </button>
+                    </MoltenButton>
                 )}
             </div>
             <div className="text-11 text-secondary" data-testid="reviews-batch-title">
@@ -503,9 +513,11 @@ export function BatchBanner({ run, ids }: { run: BatchRun; ids?: ShownIds }) {
                                     {it === current ? batchStepText(run, it, agent?.firstname) : mark?.label}
                                 </span>
                                 {canWithdraw(it) ? (
-                                    <button
+                                    <MoltenButton
+                                        variant="secondary"
+                                        size="sm"
                                         type="button"
-                                        className={PlainButton}
+                                        className="flex shrink-0 items-center gap-1.5 leading-5"
                                         onClick={() =>
                                             act(`withdraw:${it.number}`, () => model.withdraw(run, it.number))
                                         }
@@ -515,7 +527,7 @@ export function BatchBanner({ run, ids }: { run: BatchRun; ids?: ShownIds }) {
                                     >
                                         {busy === `withdraw:${it.number}` ? <DominoLoader /> : null}
                                         {t("reviews.batch.withdraw")}
-                                    </button>
+                                    </MoltenButton>
                                 ) : null}
                             </li>
                         );
@@ -555,9 +567,11 @@ export function BatchPointer({ run, ids }: { run: BatchRun; ids?: ShownIds }) {
                 {" · "}
                 {t("reviews.batch.pointer.ended")}
             </span>
-            <button
+            <MoltenButton
+                variant="secondary"
+                size="sm"
                 type="button"
-                className={PlainButton}
+                className="flex shrink-0 items-center gap-1.5 leading-5"
                 onClick={() => fireAndForget(() => showPanel(run.blockid))}
                 onKeyDown={stop}
                 title={t("reviews.batch.goToTitle", { name })}
@@ -565,7 +579,7 @@ export function BatchPointer({ run, ids }: { run: BatchRun; ids?: ShownIds }) {
             >
                 {t("reviews.batch.goTo")}
                 <i className="fa fa-solid fa-arrow-right text-10" aria-hidden />
-            </button>
+            </MoltenButton>
         </div>
     );
 }

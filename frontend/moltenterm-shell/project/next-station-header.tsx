@@ -9,15 +9,15 @@
 import { cn, fireAndForget } from "@/util/util";
 import { useMemo, useState } from "react";
 import { useLocale, useT, useTCount } from "../i18n/i18n";
-import { ActionPrimaryClass, RunningDot } from "../mission/action-button";
+import { RunningDot } from "../mission/action-button";
 import { BranchCleanupButton } from "../mission/branch-cleanup";
 import { BuildLocalMenu } from "../mission/build-local-menu";
 import { DeployMenu } from "../mission/deploy-menu";
 import { deployRevision, deployTargets, stepRunning } from "../mission/deploy-model";
 import { latestRun } from "../mission/mission-model";
 import { ReleaseMenu, ReleaseSetupEntry } from "../mission/release-menu";
-import { MoltenWave } from "../molten-button";
 import { openWebLink } from "../open-web-link";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { WorkspaceIcon } from "../workspace-icon";
 import { WorkspaceIconSource, workspaceIconSource } from "../workspace-icon-model";
@@ -246,30 +246,30 @@ export function NextStationHeader({
                     data-testid="project-actions"
                 >
                     {target.running ? (
-                        <button
+                        <MoltenButton
+                            variant="primary"
                             type="button"
-                            className={ActionPrimaryClass}
+                            className="flex items-center gap-2 font-medium whitespace-nowrap"
                             onClick={showRuns}
                             title={t("project.runCi.runningTitle", { branch: target.branch })}
                         >
                             <RunningDot className="text-current" />
                             {t("project.runCi.running", { branch: target.branch })}
-                            <MoltenWave />
-                        </button>
+                        </MoltenButton>
                     ) : !hasCiJobs ? null : (
                         // Hidden rather than disabled without CI jobs: a disabled primary button still reads as the
                         // main action (#745); the hint below and the pipeline banner say what brings it.
-                        <button
+                        <MoltenButton
+                            variant="primary"
                             type="button"
-                            className={ActionPrimaryClass}
+                            className="flex items-center gap-2 font-medium whitespace-nowrap"
                             disabled={target.disabled != null}
                             onClick={() => runCi(target.branch)}
                             title={target.disabled ?? t("project.runCi.title", { branch: target.branch })}
                         >
                             <i className="fa fa-solid fa-play text-11" />
                             {t("project.runCi.button", { branch: target.branch || trunk })}
-                            <MoltenWave />
-                        </button>
+                        </MoltenButton>
                     )}
                     {pipeline ? (
                         <BuildLocalMenu

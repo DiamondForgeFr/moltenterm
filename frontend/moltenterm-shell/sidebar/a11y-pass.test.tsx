@@ -58,7 +58,8 @@ describe("targets of 24 px (WCAG 2.5.8)", () => {
     it("gives Clear, a row's pin and a row's close 24 px", () => {
         const html = render(["tab-x"]);
         expect(openingTag(html, "sidebar-temporary-clear")).toMatch(/class="[^"]*\bmin-h-6\b/);
-        expect(openingTag(html, "sidebar-pin-view")).toMatch(/class="[^"]*\bh-6 w-6\b/);
+        // The kit's md icon button is 24 px square (suite/button.css, --df-btn-icon-md).
+        expect(openingTag(html, "sidebar-pin-view")).toMatch(/class="[^"]*\bmolten-btn-icon molten-btn-md\b/);
         expect(openingTag(html, "tab-close")).toMatch(/class="[^"]*\bh-6 w-6\b/);
     });
 

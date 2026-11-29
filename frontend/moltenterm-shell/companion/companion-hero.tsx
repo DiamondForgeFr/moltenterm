@@ -130,14 +130,9 @@ export function CompanionHero(props: CompanionHeroProps) {
                 <>
                     {props.permit != null ? <PermissionsTool permit={props.permit} /> : null}
                     {props.integrationDetails ? (
-                        <IntegratedBadge
-                            onOpen={props.onIntegration}
-                            short
-                            persistent={props.persistentIntegration}
-                            className="mt-cb-tool"
-                        />
+                        <IntegratedBadge onOpen={props.onIntegration} short persistent={props.persistentIntegration} />
                     ) : null}
-                    {usageShown ? null : <UsageButton view={view} className="mt-cb-tool" />}
+                    {usageShown ? null : <UsageButton view={view} />}
                     {attached?.tools}
                     <BlockTool
                         label={t("companion.bar.history")}

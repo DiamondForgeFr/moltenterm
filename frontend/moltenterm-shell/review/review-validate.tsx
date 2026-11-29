@@ -11,7 +11,6 @@ import { useAtomValue } from "jotai";
 import { useEffect } from "react";
 import { DialogFrame } from "../dialog-frame";
 import { useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
 import { useBatchRun } from "../reviews/reviews-batch-client";
 import {
     BatchItem,
@@ -22,6 +21,7 @@ import {
     queueItem,
 } from "../reviews/reviews-batch-model";
 import { ReviewsModel } from "../reviews/reviews-store";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { MergeMethodPicker } from "./merge-method-picker";
 import { cleanupLeftovers, cleanupNeedsConfirmation, ReviewCleanupResult } from "./review-cleanup";
@@ -52,9 +52,6 @@ import { DraftActions } from "./review-tab-draft";
 import { ReviewTabModel } from "./review-tab-model";
 import { ReviewValidateModel } from "./review-validate-model";
 
-const PlainButton =
-    "cursor-pointer rounded-4 border border-border px-2 py-1 text-12 text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50";
-
 export function ValidateButton({ model }: { model: ReviewTabModel }) {
     const t = useT();
     const state = useAtomValue(model.stateAtom);
@@ -64,17 +61,17 @@ export function ValidateButton({ model }: { model: ReviewTabModel }) {
         return <DraftActions model={model} />;
     }
     return (
-        <button
+        <MoltenButton
+            variant="primary"
             type="button"
-            className="molten-btn flex h-6 cursor-pointer items-center gap-1.5 rounded-6 px-2 text-12"
+            className="flex h-6 items-center gap-1.5 px-2 py-0"
             onClick={() => fireAndForget(() => model.openValidate())}
             title={t("review.validate.buttonTitle")}
             data-testid="review-validate"
         >
             {running ? <DominoLoader /> : <i className="fa fa-solid fa-code-merge text-11" />}
             {running ? t("review.merge.state.merging") : t("review.validate.button")}
-            <MoltenWave />
-        </button>
+        </MoltenButton>
     );
 }
 
@@ -284,79 +281,98 @@ function SheetButtons({
         return (
             <>
                 {canWithdraw(queued) ? (
-                    <button
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
-                        className={PlainButton}
+                        className="rounded-4 px-2 py-1"
                         onClick={() => fireAndForget(() => model.withdraw())}
                         title={t("reviews.batch.withdrawTitle", { number: queued.number })}
                         data-testid="validate-withdraw"
                     >
                         {t("reviews.batch.withdraw")}
-                    </button>
+                    </MoltenButton>
                 ) : null}
-                <button type="button" className={PlainButton} onClick={() => model.closeValidate()}>
+                <MoltenButton
+                    variant="secondary"
+                    type="button"
+                    className="rounded-4 px-2 py-1"
+                    onClick={() => model.closeValidate()}
+                >
                     {t("common.close")}
-                </button>
+                </MoltenButton>
             </>
         );
     }
     if (record != null && record.state === "refused" && record.refused === "headmoved") {
         return (
             <>
-                <button type="button" className={PlainButton} onClick={() => model.closeValidate()}>
-                    {t("common.close")}
-                </button>
-                <button
+                <MoltenButton
+                    variant="secondary"
                     type="button"
-                    className="molten-btn cursor-pointer rounded-4 px-3 py-1 text-12"
+                    className="rounded-4 px-2 py-1"
+                    onClick={() => model.closeValidate()}
+                >
+                    {t("common.close")}
+                </MoltenButton>
+                <MoltenButton
+                    variant="primary"
+                    type="button"
+                    className="rounded-4 py-1"
                     onClick={() => fireAndForget(() => model.reviewNewCommits())}
                     data-testid="validate-review-new"
                 >
                     {t("review.validate.reviewNewCommits")}
-                    <MoltenWave />
-                </button>
+                </MoltenButton>
             </>
         );
     }
     const footer = mergedFooter(record, cleanup);
     if (footer != null) {
-        return <MergedFooterButtons model={model} footer={footer} plainClass={PlainButton} />;
+        return <MergedFooterButtons model={model} footer={footer} />;
     }
     if (record != null) {
         const ended = !mergeRunning(record);
         return (
             <>
                 {canCancelMerge(record) ? (
-                    <button
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
-                        className={PlainButton}
+                        className="rounded-4 px-2 py-1"
                         onClick={() => fireAndForget(() => model.cancelMerge())}
                         data-testid="validate-cancel"
                     >
                         {t("review.validate.stopWaiting")}
-                    </button>
+                    </MoltenButton>
                 ) : null}
                 {ended && record.state !== "merged" ? (
-                    <button
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
-                        className={PlainButton}
+                        className="rounded-4 px-2 py-1"
                         onClick={() => fireAndForget(() => model.openValidate())}
                         data-testid="validate-again"
                     >
                         {t("review.validate.again")}
-                    </button>
+                    </MoltenButton>
                 ) : null}
-                <button type="button" className={PlainButton} onClick={() => model.closeValidate()}>
+                <MoltenButton
+                    variant="secondary"
+                    type="button"
+                    className="rounded-4 px-2 py-1"
+                    onClick={() => model.closeValidate()}
+                >
                     {t("common.close")}
-                </button>
+                </MoltenButton>
             </>
         );
     }
     return (
         <>
-            <button
+            <MoltenButton
+                variant="secondary"
                 type="button"
-                className={cn(PlainButton, "mr-auto")}
+                className="mr-auto rounded-4 px-2 py-1"
                 disabled={loading}
                 onClick={() => fireAndForget(() => model.loadPlan())}
                 title={t("review.validate.recheckTitle")}
@@ -364,13 +380,19 @@ function SheetButtons({
             >
                 <i className="fa fa-solid fa-rotate mr-1 text-11" />
                 {t("review.validate.recheck")}
-            </button>
-            <button type="button" className={PlainButton} onClick={() => model.closeValidate()}>
-                {asks ? t("reviews.card.confirm.waitForRun") : t("common.cancel")}
-            </button>
-            <button
+            </MoltenButton>
+            <MoltenButton
+                variant="secondary"
                 type="button"
-                className="molten-btn flex cursor-pointer items-center gap-1.5 rounded-4 px-3 py-1 text-12 disabled:cursor-default disabled:opacity-50"
+                className="rounded-4 px-2 py-1"
+                onClick={() => model.closeValidate()}
+            >
+                {asks ? t("reviews.card.confirm.waitForRun") : t("common.cancel")}
+            </MoltenButton>
+            <MoltenButton
+                variant="primary"
+                type="button"
+                className="flex items-center gap-1.5 rounded-4 py-1"
                 disabled={!enabled}
                 title={
                     !enabled
@@ -384,8 +406,7 @@ function SheetButtons({
             >
                 <i className="fa fa-solid fa-code-merge text-11" />
                 {asks ? t("reviews.card.confirm.mergeAnyway") : mergeButtonLabel(plan, method)}
-                <MoltenWave />
-            </button>
+            </MoltenButton>
         </>
     );
 }

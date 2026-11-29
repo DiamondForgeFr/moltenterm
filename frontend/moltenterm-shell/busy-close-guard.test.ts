@@ -45,7 +45,7 @@ vi.mock("./worktree-store", () => ({
     resolveKeptWorktreeNotice: vi.fn(),
     worktreePlan: vi.fn(() => new Promise(() => {})),
 }));
-vi.mock("./busy-close", () => ({ BusyCloseHost: () => null, DangerButton: "danger", RunningList: () => null }));
+vi.mock("./busy-close", () => ({ BusyCloseHost: () => null, RunningList: () => null }));
 vi.mock("./busy-close-store", () => ({
     busyCloseEnabled: () => app.enabled,
     busyDialogOpen: () => false,
