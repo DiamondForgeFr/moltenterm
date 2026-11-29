@@ -190,10 +190,12 @@ describe("the companion's one inset (#2440, #2441)", () => {
     it("pads every block's content on the inset, starts its line after the tile and runs it to the right border", () => {
         expect(horizontal(dash, ".mt-cb")).toEqual([CompanionInsetPx]);
         const line = ruleFor(suite, ".df-pocket").decls;
-        expect(line.get("--df-pocket-at")).toContain("calc(var(--df-tile-offset) + var(--df-tile-size) + var(--df-tile-label-gap))");
-        expect(lengthOf("calc(var(--df-tile-offset) + var(--df-tile-size) + var(--df-tile-label-gap))", dashScope)).toBe(
-            -13 + 30 + 16
+        expect(line.get("--df-pocket-at")).toContain(
+            "calc(var(--df-tile-offset) + var(--df-tile-size) + var(--df-tile-label-gap))"
         );
+        expect(
+            lengthOf("calc(var(--df-tile-offset) + var(--df-tile-size) + var(--df-tile-label-gap))", dashScope)
+        ).toBe(-13 + 30 + 16);
         expect(line.get("right")).toBe("-1px");
         expect(lengthOf("var(--df-block-pad)", dashScope)).toBe(CompanionInsetPx);
     });
@@ -205,7 +207,6 @@ describe("the companion's one inset (#2440, #2441)", () => {
             [work, ".mt-cwork-sub-row"],
             [dash, ".mt-cdash-topic"],
             [dash, ".mt-cdash-frow"],
-            [dash, ".mt-cb-more"],
             [dash, ".mt-cb-foot"],
             [dash, ".mt-cdash-hero-usage"],
         ] as const) {

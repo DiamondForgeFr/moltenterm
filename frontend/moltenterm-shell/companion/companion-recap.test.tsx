@@ -283,7 +283,7 @@ describe("agents at work", () => {
         );
         expect(html).not.toContain('data-testid="companion-plan"');
         expect(html).toMatch(/aria-label="Hooked up by MoltenTerm"[^>]*data-testid="companion-integrated"/);
-        expect(html).toMatch(/fa-plug[^<]*<\/i>Hooked up<\/button>/);
+        expect(html).toMatch(/fa-plug[^<]*<\/i><span>Hooked up<\/span><\/button>/);
     });
 });
 
@@ -374,15 +374,16 @@ describe("changed files", () => {
             <FilesSection target="t1" companionId="c1" files={many} folder="/w" frame={(p) => <>{p.body}</>} />
         );
         expect(html.match(/data-testid="companion-file"/g)).toHaveLength(FilesShown);
-        expect(html).toContain("Show all (9 in the project)");
+        // The "Show all · N more" line is the block's bottom line, drawn by the block (#2629): screenshots cover it.
+        expect(html).not.toContain('data-testid="companion-files-all"');
     });
 });
 
 describe("recent topics in their block (#2441)", () => {
-    it("shows four topics, then Show N more", () => {
+    it("shows four topics, the rest behind the block's Show all line (#2629)", () => {
         const topics = Array.from({ length: 6 }, (_, i) => ({ text: `Topic ${i}`, last: now - i * Min }));
         const html = renderToStaticMarkup(<RecentTopicsSection view={{ ...view, topics }} now={now} />);
         expect(html.match(/data-testid="companion-topic"/g)).toHaveLength(4);
-        expect(html).toContain("Show 2 more");
+        expect(html).not.toContain('data-testid="companion-topics-more"');
     });
 });

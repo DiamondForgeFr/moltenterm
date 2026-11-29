@@ -297,13 +297,17 @@
         white-space: nowrap;
     }
 
+    /* A bar holds its buttons whole: the label side gives way first, a button never shrinks under its text (#2629). */
     .df-bar > * {
-        min-width: 0;
+        flex: none;
     }
 
     /* A button of a bar: the same fill for its hover, its pressed state and the chosen tab (no liseré: a tab in a bar
        is chosen by its fill alone, the one exception to "Selected = the rounded liseré", DS-SHELL-156). */
-    .df-bar-btn {
+    /* The companion's tools are bar buttons whether they carry the class or not (#2629): a tool drawn as a plain button
+       in a bar takes the same size, fill and gap as the others. Other buttons in a footer keep their own look. */
+    .df-bar-btn,
+    .df-bar > button.mt-cb-tool {
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -325,6 +329,7 @@
             background-color var(--df-duration-fast) ease;
     }
 
+    .df-bar > button.mt-cb-tool:hover:not(:disabled),
     .df-bar-btn:hover:not(:disabled),
     .df-bar-btn[aria-pressed="true"],
     .df-bar-btn[aria-selected="true"] {

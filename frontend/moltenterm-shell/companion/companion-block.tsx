@@ -9,7 +9,17 @@
 // its body is clipped and faded, and a bar at its foot unfolds it (companion-block-cap.ts).
 
 import { cn, makeIconClass } from "@/util/util";
-import { forwardRef, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+    createContext,
+    forwardRef,
+    useCallback,
+    useContext,
+    useEffect,
+    useId,
+    useLayoutEffect,
+    useRef,
+    useState,
+} from "react";
 import { useT } from "../i18n/i18n";
 import { BlockBar, BlockBarButton, BlockLine } from "../suite/suite";
 import { ArrangeContext } from "./companion-arrange-context";
@@ -87,6 +97,23 @@ function useBlockCap(
     };
 }
 
+// A list of the block that holds some rows back ("Show all · N more", "Show less" once open) is one bottom line of the
+// block (#2629): the list registers its hidden rows and its fold here, and the block draws the line on its bottom
+// border, on the right, as it draws its cap. The list keeps its own fold; the block only shows it.
+export type BlockMore = { hidden: number; open: boolean; onToggle: () => void; testId?: string };
+
+const BlockMoreContext = createContext<((more: BlockMore | null) => void) | null>(null);
+
+export function useBlockMore(hidden: number, open: boolean, onToggle: () => void, testId?: string) {
+    const register = useContext(BlockMoreContext);
+    const toggle = useRef(onToggle);
+    toggle.current = onToggle;
+    useLayoutEffect(() => {
+        register?.({ hidden, open, onToggle: () => toggle.current(), testId });
+    }, [register, hidden, open, testId]);
+    useLayoutEffect(() => () => register?.(null), [register]);
+}
+
 export const CompanionBlock = forwardRef<HTMLElement, CompanionBlockProps>(function CompanionBlock(
     { flowId, icon, label, tabs, chips, grip, tools, foot, tone, heading = "h3", rows, className, children, ...rest },
     ref
@@ -100,6 +127,7 @@ export const CompanionBlock = forwardRef<HTMLElement, CompanionBlockProps>(funct
     const sectionRef = useRef<HTMLElement>(null);
     const bodyRef = useRef<HTMLDivElement>(null);
     const cap = useBlockCap(flowId, rows, sectionRef, bodyRef);
+    const [listMore, setListMore] = useState<BlockMore>(null);
     const named = label != null && rest["aria-label"] == null;
     const setSection = useCallback(
         (el: HTMLElement) => {
@@ -113,65 +141,76 @@ export const CompanionBlock = forwardRef<HTMLElement, CompanionBlockProps>(funct
         [ref]
     );
     return (
-        <section
-            ref={setSection}
-            aria-labelledby={named ? headingId : undefined}
-            {...rest}
-            {...chrome?.attrs}
-            className={cn("mt-cb", className)}
-            data-flow-id={flowId}
-            data-tone={tone}
-            data-foot={foot ? "" : undefined}
-            data-capped={cap.state.capped ? "" : undefined}
-            data-open={cap.state.open ? "" : undefined}
-        >
-            {icon != null ? (
-                <span className="mt-cb-tile" aria-hidden="true">
-                    {icon}
-                </span>
-            ) : null}
-            {label != null || tabs != null || chips != null || gripShown != null || toolsShown != null ? (
-                <BlockLine
-                    start={
-                        <>
-                            {label != null ? (
-                                <span className="mt-cb-chip">
-                                    <Heading id={headingId}>{label}</Heading>
+        <BlockMoreContext.Provider value={setListMore}>
+            <section
+                ref={setSection}
+                aria-labelledby={named ? headingId : undefined}
+                {...rest}
+                {...chrome?.attrs}
+                className={cn("mt-cb", className)}
+                data-flow-id={flowId}
+                data-tone={tone}
+                data-foot={foot ? "" : undefined}
+                data-capped={cap.state.capped ? "" : undefined}
+                data-open={cap.state.open ? "" : undefined}
+            >
+                {icon != null ? (
+                    <span className="mt-cb-tile" aria-hidden="true">
+                        {icon}
+                    </span>
+                ) : null}
+                {label != null || tabs != null || chips != null || gripShown != null || toolsShown != null ? (
+                    <BlockLine
+                        start={
+                            <>
+                                {label != null ? (
+                                    <span className="mt-cb-chip">
+                                        <Heading id={headingId}>{label}</Heading>
+                                    </span>
+                                ) : null}
+                                {chips}
+                                {gripShown != null ? <span className="mt-cb-grip-slot">{gripShown}</span> : null}
+                            </>
+                        }
+                        bar={
+                            tabs != null ? (
+                                <span className="contents" inert={chrome != null}>
+                                    {tabs}
                                 </span>
-                            ) : null}
-                            {chips}
-                            {gripShown != null ? <span className="mt-cb-grip-slot">{gripShown}</span> : null}
-                        </>
-                    }
-                    bar={
-                        tabs != null ? (
-                            <span className="contents" inert={chrome != null}>
-                                {tabs}
-                            </span>
-                        ) : toolsShown != null ? (
-                            <BlockBar>{toolsShown}</BlockBar>
-                        ) : null
-                    }
-                />
-            ) : null}
-            <div ref={bodyRef} className="mt-cb-body" inert={chrome != null}>
-                {children}
-            </div>
-            {foot ? (
-                <div className="mt-cb-foot" inert={chrome != null}>
-                    {foot}
+                            ) : toolsShown != null ? (
+                                <BlockBar>{toolsShown}</BlockBar>
+                            ) : null
+                        }
+                    />
+                ) : null}
+                <div ref={bodyRef} className="mt-cb-body" inert={chrome != null}>
+                    {children}
                 </div>
-            ) : null}
-            {cap.measure.tall ? (
-                <BlockCapBar
-                    open={cap.unfolded}
-                    hidden={cap.measure.hidden}
-                    describedBy={named ? headingId : undefined}
-                    inert={chrome != null}
-                    onToggle={cap.toggle}
-                />
-            ) : null}
-        </section>
+                {foot ? (
+                    <div className="mt-cb-foot" inert={chrome != null}>
+                        {foot}
+                    </div>
+                ) : null}
+                {cap.measure.tall ? (
+                    <BlockCapBar
+                        open={cap.unfolded}
+                        hidden={cap.measure.hidden}
+                        describedBy={named ? headingId : undefined}
+                        inert={chrome != null}
+                        onToggle={cap.toggle}
+                    />
+                ) : listMore != null && (listMore.hidden > 0 || listMore.open) ? (
+                    <BlockCapBar
+                        open={listMore.open}
+                        hidden={listMore.hidden}
+                        describedBy={named ? headingId : undefined}
+                        inert={chrome != null}
+                        onToggle={listMore.onToggle}
+                        testId={listMore.testId}
+                    />
+                ) : null}
+            </section>
+        </BlockMoreContext.Provider>
     );
 });
 
@@ -184,12 +223,14 @@ export function BlockCapBar({
     describedBy,
     inert,
     onToggle,
+    testId,
 }: {
     open: boolean;
     hidden: number;
     describedBy?: string;
     inert?: boolean;
     onToggle: () => void;
+    testId?: string;
 }) {
     const t = useT();
     const foot = capFoot(open, hidden);
@@ -207,7 +248,7 @@ export function BlockCapBar({
                             e.stopPropagation();
                             onToggle();
                         }}
-                        data-testid="companion-block-cap"
+                        data-testid={testId ?? "companion-block-cap"}
                     >
                         <span>{t(foot.labelKey, { count: foot.count })}</span>
                         <i className={`fa fa-solid fa-chevron-${foot.chevron}`} aria-hidden="true" />
@@ -318,41 +359,6 @@ export function FootLink({
         <button type="button" className="mt-cb-foot-link" onClick={onClick} data-testid={testId}>
             {children}
             <i className="fa fa-solid fa-arrow-up-right-from-square" aria-hidden="true" />
-        </button>
-    );
-}
-
-// "And N more" under a capped list, "Show less" once it is open.
-export function MoreButton({
-    more,
-    open,
-    onToggle,
-    label,
-    lessLabel,
-    testId,
-}: {
-    more: number;
-    open: boolean;
-    onToggle: () => void;
-    label: string;
-    lessLabel: string;
-    testId?: string;
-}) {
-    if (more <= 0 && !open) {
-        return null;
-    }
-    return (
-        <button
-            type="button"
-            className="mt-cb-more"
-            aria-expanded={open}
-            onClick={(e) => {
-                e.stopPropagation();
-                onToggle();
-            }}
-            data-testid={testId}
-        >
-            {open ? lessLabel : label}
         </button>
     );
 }

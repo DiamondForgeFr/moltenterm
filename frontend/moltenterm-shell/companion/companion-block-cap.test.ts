@@ -640,12 +640,14 @@ describe("the cap in the stylesheet (#2477)", () => {
         const line = rule(".df-pocket-bottom");
         expect(line.get("bottom")).toBe("calc(var(--df-line-height) / -2 - 0.5px)");
         expect(rule(".df-bar").get("margin-left")).toBe("auto");
-        expect(rule(".df-bar-btn").get("cursor")).toBe("pointer");
+        expect(rule(".df-bar-btn, .df-bar > button.mt-cb-tool").get("cursor")).toBe("pointer");
     });
 
     it("animates no height, and gives the bar's colour a token duration, which is nothing under reduced motion", () => {
         expect(Transitions.filter((t) => /height/.test(t.value))).toEqual([]);
-        const bar = Transitions.filter((t) => t.selector === ".df-bar-btn");
+        const bar = Transitions.filter(
+            (t) => t.selector.replace(/\s+/g, " ").trim() === ".df-bar-btn, .df-bar > button.mt-cb-tool"
+        );
         expect(bar).toHaveLength(1);
         expect(bar[0].value).toContain("background-color var(--df-duration-fast)");
     });

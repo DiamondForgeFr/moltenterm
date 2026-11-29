@@ -54,7 +54,7 @@ export function IntegratedBadge({
                 data-testid="companion-integrated"
             >
                 <i className="fa fa-solid fa-plug text-11" aria-hidden />
-                {t(persistent ? "companion.integration.persistentShort" : "companion.integration.short")}
+                <span>{t(persistent ? "companion.integration.persistentShort" : "companion.integration.short")}</span>
             </button>
         );
     }
