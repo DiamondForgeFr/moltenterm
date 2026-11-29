@@ -565,7 +565,11 @@ describe("what the dashboard gives its blocks (#2477)", () => {
 
 // A browser lays the stylesheet out; here it is read, so that a rule that makes 500 px a size, or stretches a short block,
 // or animates a height shows as a different number.
-const Css = readFileSync(join(__dirname, "companion-dashboard.css"), "utf8");
+// The bottom line and its bar are the suite's (#2629), read beside the dashboard's own rules.
+const Css = [
+    readFileSync(join(__dirname, "companion-dashboard.css"), "utf8"),
+    readFileSync(join(__dirname, "..", "suite", "suite.css"), "utf8"),
+].join("\n");
 const Rules = new Map<string, Map<string, string>>();
 postcss.parse(Css).walkRules((rule) => {
     const key = rule.selector.replace(/\s+/g, " ").trim();
@@ -594,7 +598,8 @@ describe("the cap in the stylesheet (#2477)", () => {
         const dash = rule(".mt-cdash");
         expect(dash.get("--mt-cb-cap")).toBe(`${BlockCapPx}px`);
         expect(dash.get("--mt-cb-fade")).toBe(`${BlockFadePx}px`);
-        expect(dash.get("--mt-cb-bar")).toBe(`${BlockBarPx}px`);
+        // The bar is the suite's bottom line now, on the border, and no band of its own takes room (#2629).
+        expect(dash.has("--mt-cb-bar")).toBe(false);
     });
 
     it("is a maximum: only a block measured tall and folded is clamped, and no block has a height of its own", () => {
@@ -631,18 +636,17 @@ describe("the cap in the stylesheet (#2477)", () => {
         expect(rule(".mt-cb-body").has("mask-image")).toBe(false);
     });
 
-    it("makes the bar a full-width button of 34 px on the block's bottom edge", () => {
-        const bar = rule(".mt-cb-cap");
-        expect(bar.get("height")).toBe("var(--mt-cb-bar)");
-        expect(bar.get("margin")).toBe("0 calc(var(--mt-companion-inset) * -1) calc(var(--mt-companion-inset) * -1)");
-        expect(bar.get("cursor")).toBe("pointer");
-        expect(rule(".mt-cb-cap:focus-visible").get("outline")).toContain("var(--mt-focus)");
+    it("puts the bar on the block's bottom line, on the right, as the suite's bottom line (#2629)", () => {
+        const line = rule(".df-pocket-bottom");
+        expect(line.get("bottom")).toBe("calc(var(--df-line-height) / -2 - 0.5px)");
+        expect(rule(".df-bar").get("margin-left")).toBe("auto");
+        expect(rule(".df-bar-btn").get("cursor")).toBe("pointer");
     });
 
     it("animates no height, and gives the bar's colour a token duration, which is nothing under reduced motion", () => {
         expect(Transitions.filter((t) => /height/.test(t.value))).toEqual([]);
-        const bar = Transitions.filter((t) => t.selector === ".mt-cb-cap");
+        const bar = Transitions.filter((t) => t.selector === ".df-bar-btn");
         expect(bar).toHaveLength(1);
-        expect(bar[0].value).toContain("background-color var(--mt-duration-fast)");
+        expect(bar[0].value).toContain("background-color var(--df-duration-fast)");
     });
 });

@@ -129,6 +129,14 @@ function ruleOf(file: string, selector: string): Rule {
     return rule;
 }
 
+// The rule of a selector whatever the spacing of its combinators: the generator's choice, not the stylesheet's.
+function ruleLike(file: string, selector: string): Rule {
+    const bare = (text: string) => text.replace(/\s+/g, "");
+    const rule = rulesOf(file, read(file)).find((r) => bare(r.selector) === bare(selector));
+    expect(rule, `${selector} has no rule in ${file}`).toBeDefined();
+    return rule;
+}
+
 // Read while the file is collected: collection has no timeout, and a loaded machine stretches a whole-tree scan past a
 // test's 5 s (#2274). The tests only read the results.
 function scan() {
@@ -346,16 +354,65 @@ describe("labels sit on the line, with no notch (#2625)", () => {
         }
     });
 
-    it("starts the label one gap after the tile, the suite's block and the companion's alike", () => {
-        const after = "calc(var(--df-tile-offset) + var(--df-tile-size) + var(--df-label-gap))";
+    it("starts the label one tile label gap after the tile, the suite's block and the companion's alike (#2629)", () => {
+        const after = "calc(var(--df-tile-offset) + var(--df-tile-size) + var(--df-tile-label-gap))";
         expect(ruleOf(SuiteCss, ".df-pocket").declarations.get("--df-pocket-at")).toContain(after);
-        expect(ruleOf(CompanionCss, ".mt-cb-head").declarations.get("left")).toBe(after);
+        expect(ruleOf(SuiteCss, ":where(:root)").declarations.get("--df-tile-label-gap")).toBe("16px");
     });
 
     it("haloes what sits on the line in the host's colour", () => {
         expect(ruleOf(SuiteCss, ".df-chip").declarations.get("box-shadow")).toContain("var(--df-host");
-        expect(ruleOf(SuiteCss, ".df-chip-off").declarations.get("box-shadow")).toContain("var(--df-host");
+        expect(ruleOf(SuiteCss, ".df-bar").declarations.get("box-shadow")).toContain("var(--df-host");
         expect(ruleOf(TokensCss, ".df-icon-tile").declarations.get("--df-tile-ring")).toBe("0 0 0 3px var(--df-host)");
         expect(ruleOf(CompanionCss, ".mt-cdash").declarations.get("--mt-cdash-halo")).toBe("0 0 0 4px var(--df-host)");
+    });
+});
+
+// The block's line is one component (#2629): the suite's BlockLine, its bar and its tabs, drawn by every block, the
+// companion's included. A block that puts an action on the left, or draws a line of its own, fails here.
+describe("the block's line is one component (#2629)", () => {
+    const SourceFiles = sourceFiles(/\.tsx?$/).map((file) => ({ file, text: read(file) }));
+    // The line's old markup, which no block may draw again: the companion's head and notches, its own tools and cap
+    // bands, and the label-place tabs of the suite (a tab sits in the bar now).
+    const OldLine = /\b(?:mt-cb-head|mt-cb-notch|mt-cb-tools|df-pocket-tabs|df-chip-tab|df-chip-off)\b/;
+
+    it("draws no line of its own: no stylesheet or component names the old line's markup", () => {
+        const css = [SuiteCss, CompanionCss, TokensCss].map((f) => read(f)).join("\n");
+        expect(css.match(new RegExp(OldLine.source, "g")) ?? []).toEqual([]);
+        expect(SourceFiles.filter((s) => OldLine.test(s.text)).map((s) => s.file)).toEqual([]);
+    });
+
+    it("keeps the bar on the right of the line: margin-left auto, out to the block's right border", () => {
+        expect(ruleOf(SuiteCss, ".df-bar").declarations.get("margin-left")).toBe("auto");
+        expect(ruleOf(SuiteCss, ".df-pocket").declarations.get("right")).toBe("-1px");
+        expect(ruleOf(SuiteCss, ".df-pocket").declarations.has("padding")).toBe(false);
+    });
+
+    it("sets the bar's button 3 px from the bar's edge on every side, with a 20 px button in a 28 px bar", () => {
+        const root = ruleOf(SuiteCss, ":where(:root)").declarations;
+        expect([root.get("--df-bar-height"), root.get("--df-bar-pad"), root.get("--df-bar-btn-height")]).toEqual([
+            "28px",
+            "3px",
+            "20px",
+        ]);
+        expect(ruleOf(SuiteCss, ".df-bar").declarations.get("padding")).toBe("var(--df-bar-pad)");
+    });
+
+    it("gives a tab in a bar the button fill and no liseré, and a thin separator between two neighbours", () => {
+        const selected = ruleOf(SuiteCss, '.df-bar-btn[aria-selected="true"]');
+        expect(selected.declarations.get("background")).toMatch(/^color-mix\(in srgb,\s*var\(--df-text\) 12%,\s*transparent\)$/);
+        expect(selected.declarations.has("box-shadow")).toBe(false);
+        const separator = ruleLike(SuiteCss, ".df-bar-tab+.df-bar-tab::before").declarations;
+        expect(separator.get("width")).toBe("1px");
+        expect(separator.get("background")).toMatch(/^color-mix\(in srgb,\s*var\(--df-text\) 18%,\s*transparent\)$/);
+        expect(ruleLike(SuiteCss, '.df-bar-tab[aria-selected="true"]::before').declarations.get("display")).toBe("none");
+        expect(ruleLike(SuiteCss, '.df-bar-tab[aria-selected="true"]+.df-bar-tab::before').declarations.get("display")).toBe(
+            "none"
+        );
+        for (const r of Scan.rules.filter((rule) => rule.selector.includes("df-bar-tab"))) {
+            expect(r.declarations.get("box-shadow") ?? "", `${r.file} ${r.selector}`).not.toMatch(
+                /--df-tab-selected-line|mt-selected-line/
+            );
+        }
     });
 });

@@ -262,7 +262,9 @@ describe("where a dragged block lands in the list (#2459)", () => {
             { id: "c", height: 40 },
             { id: "d", height: 120 },
         ];
-        for (let y = -20; y < 700; y += 7) {
+        // A grid that stays off the ties: where two slots are within half a pixel, the dragged block's own slot keeps it
+        // (the sticky tie-break of dropIndexAt), which is the one place the answer may depend on where it is.
+        for (let y = -20; y < 700; y += 3) {
             const center = { x: 200, y };
             const seen = new Set<number>();
             for (let from = 0; from < tall.length; from++) {

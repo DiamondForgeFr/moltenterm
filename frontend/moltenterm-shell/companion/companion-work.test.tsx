@@ -352,7 +352,7 @@ describe("one tab per open milestone (#2416)", () => {
 
     function tabsOf(html: string): { label: string; selected: boolean }[] {
         return [...html.matchAll(/<button[^>]*role="tab"[^>]*aria-selected="(true|false)"[^>]*>(.*?)<\/button>/g)].map(
-            (m) => ({ label: /class="mt-cb-chip-text">([^<]*)</.exec(m[2])?.[1] ?? "", selected: m[1] === "true" })
+            (m) => ({ label: /<span>([^<]*)<\/span>/.exec(m[2])?.[1] ?? "", selected: m[1] === "true" })
         );
     }
 
@@ -375,13 +375,11 @@ describe("one tab per open milestone (#2416)", () => {
         expect(html).toContain("See the 36 tickets");
         expect(html).not.toContain('data-testid="companion-milestone-ticket"');
         expect(html).not.toContain("Ticket 201 title");
-        // The ready tab wears its dot; the other tab wears none.
-        const tabList = html.slice(
-            html.indexOf('role="tablist"'),
-            html.indexOf("</span></span>", html.indexOf("v1.4.0"))
-        );
-        expect(tabList.match(/data-state="ready"/g)).toHaveLength(1);
-        expect(tabList.indexOf('data-state="ready"')).toBeLessThan(tabList.indexOf("v1.4.0"));
+        // The ready tab wears its state dot, on time (#2629); the other tab wears its own, before its name.
+        const tabButtons = [...html.matchAll(/<button[^>]*role="tab"[^>]*>(.*?)<\/button>/g)].map((m) => m[1]);
+        expect(tabButtons).toHaveLength(2);
+        expect(tabButtons[0]).toContain('data-state="ok"');
+        expect(tabButtons[1]).toMatch(/data-state="(late|soon|ok|none)"/);
     });
 
     it("keeps the tab, the count and the placeholder when the finished milestone is the only one", () => {
@@ -432,14 +430,14 @@ describe("one tab per open milestone (#2416)", () => {
         const wide = markup(view, late, 1400);
         expect(wide).toContain('data-standing="late"');
         expect(wide).toContain("21 days late");
-        expect(wide).toContain('data-state="blocked"');
+        expect(wide).toContain('data-state="late"');
         expect(wide).not.toContain('data-testid="companion-milestone-due"');
         expect(markup(view, late, 380)).toContain("21 d late");
         expect(inFrench(() => markup(view, late, 1400))).toContain("En retard de 21 jours");
         expect(inFrench(() => markup(view, late, 380))).toContain("21 j de retard");
         const ready = markup(view, shopTabs, 1400);
         expect(ready).toContain("Due Nov 27");
-        expect(ready).not.toContain('data-state="blocked"');
+        expect(ready).not.toContain('data-state="late"');
     });
 
     it("reads in French: the ready badge, the placeholder and its actions", () => {
@@ -480,7 +478,7 @@ describe("one tab per open milestone (#2416)", () => {
         expect(shown).toBeGreaterThanOrEqual(1);
         expect(shown).toBeLessThan(4);
         expect(stacked).toContain(`>+${4 - shown}<`);
-        expect(tabsOf(markup(view, { dir: "/w", state: "ok", milestones: list }, 380))).toHaveLength(4);
+        expect(tabsOf(markup(view, { dir: "/w", state: "ok", milestones: list }, 520))).toHaveLength(4);
         const wide = markup(view, { dir: "/w", state: "ok", milestones: list }, 1400);
         expect(tabsOf(wide)).toHaveLength(4);
         expect(wide).not.toContain(">+");
@@ -553,10 +551,11 @@ describe("the tabs' model (#2416)", () => {
         expect(tabRoom(tabs(2), 400)).toBe(2);
         expect(tabRoom(tabs(4), 1000)).toBe(4);
         expect(tabRoom(tabs(6), 1000)).toBe(4);
-        // Four tabs of this size need about 264 px. A width short of that keeps the ones that fit beside a +N chip.
+        // Four tabs of this size need about 190 px (a state dot and a name each, #2629). A width short of that keeps the ones
+        // that fit beside a +N chip.
         expect(tabRoom(tabs(4), 330)).toBe(4);
-        expect(tabRoom(tabs(4), 250)).toBe(3);
-        expect(tabRoom(tabs(4), 200)).toBe(2);
+        expect(tabRoom(tabs(4), 190)).toBe(4);
+        expect(tabRoom(tabs(4), 160)).toBe(2);
         expect(tabRoom(tabs(3), 10)).toBe(1);
         expect(tabRoom([], 300)).toBe(0);
         expect(tabRoom([{ label: "1.0.0", marked: true }], 80)).toBe(1);

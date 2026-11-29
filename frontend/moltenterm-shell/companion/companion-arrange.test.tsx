@@ -531,7 +531,7 @@ describe("the plan usage, minimal and attached (#2450)", () => {
 
     it("keeps the usage page and the refresh among the main agent's tools when attached", () => {
         const hero = heroOf(shown(attachedLayout));
-        const tools = hero.slice(hero.indexOf('data-side="tools"'), hero.indexOf('data-testid="companion-hero-usage"'));
+        const tools = hero.slice(hero.indexOf('class="df-bar"'), hero.indexOf('data-testid="companion-hero-usage"'));
         expect(tools).toContain('aria-label="Open Claude usage"');
         expect(tools).toContain('data-testid="companion-usage"');
         expect(tools).toContain('aria-label="Refresh plan usage"');

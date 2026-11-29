@@ -185,12 +185,16 @@ describe("the companion's one inset (#2440, #2441)", () => {
         expect(InlineTokens.map(([file]) => file)).toEqual([]);
     });
 
-    // #2625: the label row starts one label gap after the corner tile (30 px, offset -13 px), the suite's place.
-    it("pads every block's content on the inset, starts its label row after the tile and ends it on the inset", () => {
+    // #2629: the top line is the suite's line (.df-pocket), its label starts one tile label gap (16 px) after the corner
+    // tile (30 px, offset -13 px), and it runs to the block's right border, the bar on the right.
+    it("pads every block's content on the inset, starts its line after the tile and runs it to the right border", () => {
         expect(horizontal(dash, ".mt-cb")).toEqual([CompanionInsetPx]);
-        const head = ruleFor(dash, ".mt-cb-head");
-        expect(lengthOf(head.decls.get("left"), dashScope)).toBe(-13 + 30 + 8);
-        expect(lengthOf(head.decls.get("right"), dashScope)).toBe(CompanionInsetPx);
+        const line = ruleFor(suite, ".df-pocket").decls;
+        expect(line.get("--df-pocket-at")).toContain("calc(var(--df-tile-offset) + var(--df-tile-size) + var(--df-tile-label-gap))");
+        expect(lengthOf("calc(var(--df-tile-offset) + var(--df-tile-size) + var(--df-tile-label-gap))", dashScope)).toBe(
+            -13 + 30 + 16
+        );
+        expect(line.get("right")).toBe("-1px");
         expect(lengthOf("var(--df-block-pad)", dashScope)).toBe(CompanionInsetPx);
     });
 
@@ -212,7 +216,7 @@ describe("the companion's one inset (#2440, #2441)", () => {
     it("keeps one 24 px gutter, the flow's: the companion's edges, between columns, and above each block's label", () => {
         expect(lengthOf("var(--mt-cdash-gutter)", dashScope)).toBe(FlowGutterPx);
         expect(lengthOf("var(--mt-cdash-gap-y)", dashScope)).toBe(FlowGapYPx);
-        expect(lengthOf("var(--mt-cdash-notch)", dashScope) / 2).toBe(FlowNotchRisePx);
+        expect(lengthOf("var(--df-line-height)", dashScope) / 2).toBe(FlowNotchRisePx);
         expect(FlowGapYPx - FlowNotchRisePx).toBe(FlowGutterPx);
         for (const selector of [".mt-cdash-hero", ".mt-cdash-flow"]) {
             const margin = ruleFor(dash, selector).decls.get("margin").split(/\s+/);
@@ -233,7 +237,7 @@ describe("the companion's one inset (#2440, #2441)", () => {
         const bar = ruleFor(dash, ".mt-cdash-arrbar-in").decls;
         expect(bar.get("position")).toBe("absolute");
         // The label chip stands on the border, half the notch above it and centred in it.
-        const notch = lengthOf("var(--mt-cdash-notch)", dashScope);
+        const notch = lengthOf("var(--df-line-height)", dashScope);
         const chip = lengthOf(ruleFor(dash, ".mt-cb-chip").decls.get("height"), dashScope);
         const chipTop = FlowGapYPx - notch / 2 + (notch - chip) / 2;
         expect(lengthOf(bar.get("height"), dashScope)).toBeLessThanOrEqual(chipTop);
@@ -280,19 +284,17 @@ describe("the companion's one inset (#2440, #2441)", () => {
         expect(scroller[1].split(/\s+/).filter((c) => /^(p|pb|py)-/.test(c))).toEqual([]);
     });
 
-    // #2625: no notch any more. What sits on the line is 8 px apart and cut out of the line by the page's halo.
-    it("keeps one 8 px gap on the top line, draws no notch and haloes what sits on the line in the page", () => {
-        const notch = ruleFor(dash, ".mt-cb-notch");
-        const gap = lengthOf("var(--mt-cdash-notch-gap)", dashScope);
-        expect(gap).toBe(8);
-        expect(lengthOf(notch.decls.get("gap"), dashScope)).toBe(gap);
-        expect(horizontal(dash, ".mt-cb-notch")).toEqual([]);
-        expect(notch.decls.has("background")).toBe(false);
-        expect(dash.some((r) => r.selector.includes(".mt-cb-notch::before"))).toBe(false);
+    // #2625: no notch any more. What sits on the line is cut out of the line by the page's halo, and the bar is the
+    // suite's (#2629): a count and a label keep their 8 px gap, the bar its 3 px.
+    it("keeps the 8 px gap between what sits on the line, draws no notch and haloes what sits on the line in the page", () => {
+        expect(lengthOf("var(--df-label-gap)", dashScope)).toBe(8);
+        const line = ruleFor(suite, ".df-pocket").decls;
+        expect(line.has("background")).toBe(false);
+        expect(suite.some((r) => r.selector.includes(".df-pocket::before"))).toBe(false);
         expect(dashScope.get("--df-host")).toBe("var(--mt-cdash-page)");
-        for (const selector of [".mt-cb-chip", ".mt-cb-chip-off", ".mt-cb-tools"]) {
-            expect(ruleFor(dash, selector).decls.get("box-shadow"), selector).toMatch(/^var\(--mt-cdash-halo\)/);
-        }
+        expect(ruleFor(dash, ".mt-cb-chip").decls.get("box-shadow")).toMatch(/^var\(--mt-cdash-halo\)/);
+        expect(ruleFor(suite, ".df-bar").decls.get("box-shadow")).toContain("var(--df-host");
+        expect(ruleFor(suite, ".df-bar").decls.get("padding")).toBe("var(--df-bar-pad)");
     });
 
     it("leaves no section or style with an inset of its own", () => {

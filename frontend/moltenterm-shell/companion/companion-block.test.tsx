@@ -27,7 +27,8 @@ const bar = (props: Partial<Parameters<typeof BlockCapBar>[0]> = {}) =>
 describe("the bar at the foot of a block taller than its cap (#2477)", () => {
     it("is a real button that says how many the block hides and unfolds it", () => {
         const html = bar({ hidden: 18 });
-        expect(html).toMatch(/^<button type="button" class="mt-cb-cap"/);
+        expect(html).toMatch(/^<span class="df-pocket df-pocket-bottom mt-cb-cap"><span class="df-bar"><button /);
+        expect(html).toContain('class="df-bar-btn"');
         expect(html).toContain('aria-expanded="false"');
         expect(html).toContain("Show all · 18 more");
         expect(html).toContain("fa-chevron-down");
