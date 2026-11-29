@@ -28,8 +28,8 @@ export function ScopeLine({ scope, className }: { scope: SettingsScopeKind; clas
                 className
             )}
         >
-            <i className={`fa fa-solid fa-${ScopeIcons[scope]} text-10`} aria-hidden />
-            <span>{t(`settings.scope.${scope}`)}</span>
+            <i className={`fa fa-solid fa-${ScopeIcons[scope]} shrink-0 text-10`} aria-hidden />
+            <span className="min-w-0 truncate">{t(`settings.scope.${scope}`)}</span>
         </span>
     );
 }
@@ -41,13 +41,13 @@ export function BlockScopeTag({ scope }: { scope: SettingsScopeKind }) {
     return (
         <ScopeLine
             scope={scope}
-            className="h-5 max-w-[50%] rounded-full border border-(--df-line) bg-(--df-line-fill) px-2 whitespace-nowrap"
+            className="h-5 max-w-[50%] overflow-hidden rounded-full border border-(--df-line) bg-(--df-line-fill) px-2 whitespace-nowrap"
         />
     );
 }
 
 const BlockTagClass =
-    "flex h-5 max-w-[55%] items-center gap-1.5 rounded-full border border-(--df-line) bg-(--df-line-fill) px-2 text-11 leading-4 whitespace-nowrap text-muted";
+    "flex h-5 max-w-[55%] items-center gap-1.5 overflow-hidden rounded-full border border-(--df-line) bg-(--df-line-fill) px-2 text-11 leading-4 whitespace-nowrap text-muted";
 
 // What a block stands for, on its line after its label: the emblem chosen, "optional", how many are ticked. It is the
 // scope tag's pill (BlockScopeTag) with any content, passed as the block's count (#2629).
