@@ -43,7 +43,6 @@ import {
     triggerWords,
 } from "./ci-jobs-model";
 import { CiStatus } from "./ci-model";
-import { BlockHeader, Notice, Problem } from "./cicd-panels";
 import { BlockHeader } from "./cicd-panels";
 import { MissionRouteId, useCiState } from "./mission-client";
 import { MissionSnapshot } from "./mission-model";

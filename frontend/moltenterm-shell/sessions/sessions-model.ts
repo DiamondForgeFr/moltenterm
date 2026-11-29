@@ -7,8 +7,8 @@
 
 import { agentStateLabel } from "../agent-state-model";
 import { t } from "../i18n/i18n";
-import { ago, LiveNowMs, when } from "../time-format";
 import type { StateMarkKind } from "../state-mark";
+import { ago, LiveNowMs, when } from "../time-format";
 import { workspaceShownName } from "../workspace-default-name";
 import { viewNameText } from "../workspace-views/workspace-views-model";
 
