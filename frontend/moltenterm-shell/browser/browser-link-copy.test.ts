@@ -91,7 +91,7 @@ describe("the 360 chooser's dismissal (#1544)", () => {
     const source = readFileSync(resolve(__dirname, "../view360/view360-places-chooser.tsx"), "utf8");
 
     it("uses the shared floating primitive and the dismissal of the app's other popovers", () => {
-        expect(source).toContain("useFloatingInPlace(");
+        expect(source).toContain("usePopover(");
         expect(source).toContain("useDismiss(");
         expect(source).not.toContain('addEventListener("mousedown"');
     });

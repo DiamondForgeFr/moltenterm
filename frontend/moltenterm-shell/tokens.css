@@ -380,6 +380,7 @@
     --df-accent-fg: var(--mt-action-fg);
     --df-danger: var(--mt-state-error);
     --df-danger-fg: #ffffff;
+    --df-warning: var(--mt-state-warning);
     --df-page: var(--mt-surface-3);
     --df-surface: var(--mt-surface-2);
     --df-line: var(--mt-line-2);
@@ -391,6 +392,17 @@
     --df-radius-sm: var(--mt-radius-control);
     --df-radius-md: var(--mt-radius-control);
     --df-radius-lg: var(--mt-radius-control);
+    --df-radius-panel: var(--mt-radius-panel);
+
+    /* The suite's surfaces (suite/suite-surfaces.css, #2646): the elevation of a floating card (a hint, a card of
+       actions, a card as heavy as a dialog), a pane's own ground, the deeper ground under a dimmed pane and the scrim.
+       The layers (--df-z-*) keep the kit's defaults, which are MoltenTerm's. */
+    --df-shadow-raised: var(--mt-shadow-e2);
+    --df-shadow-popover: var(--mt-shadow-command);
+    --df-shadow-dialog: var(--mt-shadow-e3);
+    --df-pane: var(--mt-surface-1);
+    --df-pane-deep: var(--mt-surface-0, #000);
+    --df-scrim: var(--mt-scrim);
     /* A block's icon tile is a tile: the panel radius (#2625). */
     --df-tile-radius: var(--mt-radius-panel);
     /* The selected tab of a block's label carries the action liseré (#2625, DS-SHELL-156). */

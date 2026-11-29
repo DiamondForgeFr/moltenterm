@@ -7,23 +7,10 @@
 // The card draws each line's rail and state mark with the cards' own components, from their own tone tables.
 
 import { cn } from "@/util/util";
-import {
-    autoUpdate,
-    flip,
-    FloatingPortal,
-    offset,
-    safePolygon,
-    shift,
-    useClick,
-    useDismiss,
-    useFocus,
-    useHover,
-    useInteractions,
-    useRole,
-} from "@floating-ui/react";
+import { safePolygon, useClick, useDismiss, useFocus, useHover, useInteractions, useRole } from "@floating-ui/react";
 import { useEffect, useRef, useState } from "react";
-import { useFloatingInPlace } from "../floating-in-place";
 import { useT } from "../i18n/i18n";
+import { PopoverSurface, usePopover, type PopoverSurfaceProps } from "../suite/popover";
 import { StateMark } from "../state-mark";
 import { RailColours, SentenceClasses, ToneMarks } from "./reviews-card";
 import {
@@ -35,13 +22,18 @@ import {
     LegendState,
 } from "./reviews-legend-model";
 
-// The card's content, apart from the floating surface so that it renders without a window in tests.
-export function LegendCard() {
+// The card, apart from its place so that it renders without a window in tests: given the popover that places it, it is
+// the floating surface itself.
+export function LegendCard(props: Omit<PopoverSurfaceProps, "className" | "children">) {
     const t = useT();
     const entries = legendEntries(RailColours, ToneMarks);
     return (
-        <div
-            className="flex w-[300px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-4 border border-border bg-surface-3 shadow-e3"
+        <PopoverSurface
+            portal={false}
+            layer="hint"
+            elevation="dialog"
+            {...props}
+            className="flex w-[300px] max-w-[calc(100vw-16px)] flex-col overflow-hidden"
             data-testid="reviews-legend"
         >
             <div className="flex flex-col gap-0.5 border-b border-border px-3.5 py-2">
@@ -77,7 +69,7 @@ export function LegendCard() {
                     </li>
                 ))}
             </ul>
-        </div>
+        </PopoverSurface>
     );
 }
 
@@ -85,16 +77,18 @@ export function LegendButton() {
     const t = useT();
     const [state, setState] = useState<LegendState>(LegendClosed);
     const returnFocus = useRef(false);
-    const { refs, floatingStyles, context } = useFloatingInPlace({
+    const popover = usePopover({
         open: state.open,
         onOpenChange: (open, _event, reason) => {
             returnFocus.current = legendReturnsFocus(open, reason);
             setState((prev) => legendChange(prev, open, reason));
         },
         placement: "bottom-end",
-        middleware: [offset(6), flip(), shift({ padding: 8 })],
-        whileElementsMounted: autoUpdate,
+        gap: 6,
+        flip: true,
+        edge: 8,
     });
+    const { refs, context } = popover;
     const hover = useHover(context, { move: false, delay: LegendHoverDelay, handleClose: safePolygon() });
     const focus = useFocus(context);
     const click = useClick(context);
@@ -121,13 +115,7 @@ export function LegendButton() {
             >
                 <i className="fa fa-regular fa-circle-question text-11" />
             </button>
-            {state.open ? (
-                <FloatingPortal>
-                    <div ref={refs.setFloating} style={floatingStyles} className="z-[1000]" {...getFloatingProps()}>
-                        <LegendCard />
-                    </div>
-                </FloatingPortal>
-            ) : null}
+            {state.open ? <LegendCard handle={popover} portal {...getFloatingProps()} /> : null}
         </>
     );
 }

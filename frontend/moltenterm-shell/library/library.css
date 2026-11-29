@@ -144,11 +144,6 @@
     flex-direction: column;
     gap: 8px;
     padding: 10px;
-    border-radius: var(--mt-radius-panel);
-    background: color-mix(in srgb, var(--mt-iron, rgb(20 17 16)) 92%, var(--mt-tone-ink, white));
-    box-shadow:
-        var(--mt-shadow-command),
-        inset 0 0 0 1px color-mix(in srgb, var(--mt-veil) 10%, transparent);
 }
 
 .mt-lib-pop p {
@@ -658,11 +653,6 @@
     gap: 1px;
     padding: 4px;
     overflow-y: auto;
-    border-radius: var(--mt-radius-panel);
-    background: var(--mt-surface-2);
-    box-shadow:
-        var(--mt-shadow-command),
-        inset 0 0 0 1px var(--mt-line-2);
 }
 
 .mt-lib-scope-opt {
@@ -867,14 +857,7 @@
 }
 
 .mt-lib-mat-ask {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
     margin: 2px 0 6px 64px;
-    padding: 8px 10px;
-    border-radius: var(--mt-radius-panel);
-    background: color-mix(in srgb, var(--mt-veil) 5%, transparent);
-    box-shadow: inset 0 0 0 1px var(--mt-line-2);
 }
 
 /* Material cards on a wide section (#1546, DS-MAT-010). The kind and the state take state and neutral tokens: the

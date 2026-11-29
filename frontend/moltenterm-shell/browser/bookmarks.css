@@ -348,17 +348,7 @@
    its layers (the annotate layer and toolbars stop at z-index 40), and the page keeps its size under it, so the webview
    never reflows when it opens or closes. A light scrim, the one Brokk's group lays over the work area, veils the strip
    of the page left in sight and closes the drawer on a press. */
-.molten-bm-drawer {
-    position: absolute;
-    inset: 0;
-    z-index: 50;
-    overflow: hidden;
-}
-
 .molten-bm-scrim {
-    position: absolute;
-    inset: 0;
-    background: color-mix(in srgb, var(--mt-scrim) 45%, transparent);
     animation: molten-bm-scrim-in var(--mt-duration-show) linear;
 }
 

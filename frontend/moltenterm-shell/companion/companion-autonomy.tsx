@@ -14,7 +14,7 @@ import type { TFunction } from "../i18n/i18n";
 import { useT, useTCount } from "../i18n/i18n";
 import { serverText } from "../i18n/server-text";
 import { KeepAwakeModel } from "../keepawake-store";
-import { MenuPopover } from "../mission/menu-popover";
+import { MenuPopover } from "../menu/menu-popover";
 import { durationText, sinceText } from "../reviews/reviews-upcoming-model";
 import { BlockCount } from "../suite/suite";
 import { BlockTool } from "./companion-block";

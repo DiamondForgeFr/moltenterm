@@ -9,7 +9,7 @@
 import { cn } from "@/util/util";
 import { useId, useRef, useState } from "react";
 import { useT, useTCount } from "../i18n/i18n";
-import { MenuPopover } from "../mission/menu-popover";
+import { MenuPopover } from "../menu/menu-popover";
 import { SessionWindowId } from "../usage-week/usage-week-model";
 import { BlockTool } from "./companion-block";
 import type { UsageWindowChoice } from "./companion-gauges-model";

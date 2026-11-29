@@ -11,12 +11,14 @@ import { globalStore } from "@/app/store/jotaiStore";
 import { cn, fireAndForget, makeIconClass } from "@/util/util";
 import * as jotai from "jotai";
 import { useAtomValue } from "jotai";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { VirtualElement } from "@floating-ui/react";
+import { useEffect, useMemo, useRef } from "react";
 import { FaviconMark } from "../favicon/favicon-mark";
 import { faviconsAtom, requestFavicons } from "../favicon/favicon-store";
 import { panelSiteOf, siteNameOf } from "../favicon/site";
 import { faviconGlyphOf, pageOriginsOf } from "../favicon/site-glyph";
 import { useT } from "../i18n/i18n";
+import { Popover } from "../suite/popover";
 import { SidebarGlyph } from "./sidebar-icons";
 import { screenGlyphAtom, ViewGlyph } from "./view-glyph";
 import { configPaneMetas, siteIconChoice, ViewIconChoices, type GlyphFavicon } from "./view-menu-model";
@@ -193,17 +195,10 @@ function IconBody({ state }: { state: ViewPopoverState }) {
 export function ViewPopoverHost() {
     const state = useAtomValue(viewPopoverAtom);
     const boxRef = useRef<HTMLDivElement>(null);
-    const [pos, setPos] = useState<{ left: number; top: number }>(null);
-    useLayoutEffect(() => {
-        if (state == null || boxRef.current == null) {
-            setPos(null);
-            return;
-        }
-        const box = boxRef.current.getBoundingClientRect();
-        const left = Math.max(EdgeGap, Math.min(state.x, window.innerWidth - box.width - EdgeGap));
-        const top = Math.max(EdgeGap, Math.min(state.y, window.innerHeight - box.height - EdgeGap));
-        setPos({ left, top });
-    }, [state]);
+    const x = state?.x ?? 0;
+    const y = state?.y ?? 0;
+    // Placed where the menu was opened, kept inside the window.
+    const anchor = useMemo<VirtualElement>(() => ({ getBoundingClientRect: () => new DOMRect(x, y, 0, 0) }), [x, y]);
     useEffect(() => {
         if (state == null) {
             return;
@@ -231,19 +226,22 @@ export function ViewPopoverHost() {
         return null;
     }
     return (
-        <div
-            ref={boxRef}
+        <Popover
+            anchor={anchor}
+            strategy="fixed"
+            gap={0}
+            edge={EdgeGap}
+            slide
+            layer="hint"
+            dismiss={false}
+            portal={false}
+            elementRef={boxRef}
             role="dialog"
-            className="mt-sb-pop fixed z-[1000] rounded-4 py-1"
-            style={{
-                width: PopoverWidth[state.kind],
-                left: pos?.left ?? state.x,
-                top: pos?.top ?? state.y,
-                visibility: pos == null ? "hidden" : "visible",
-            }}
+            className="py-1"
+            style={{ width: PopoverWidth[state.kind] }}
             data-testid={`sidebar-${state.kind}-popover`}
         >
             {state.kind === "rename" ? <RenameBody state={state} /> : <IconBody state={state} />}
-        </div>
+        </Popover>
     );
 }

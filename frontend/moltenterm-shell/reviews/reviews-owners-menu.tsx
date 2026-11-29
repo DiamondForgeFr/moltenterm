@@ -6,9 +6,11 @@
 // wait for an answer, and, while a filter is on, what it hides and the way back to everything.
 
 import { cn } from "@/util/util";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import type { VirtualElement } from "@floating-ui/react";
+import { useEffect, useMemo, useRef } from "react";
 import { useT, useTCount } from "../i18n/i18n";
 import { MoltenWave } from "../molten-button";
+import { Popover } from "../suite/popover";
 import type { OwnerCount } from "./reviews-owners";
 import { OwnersMenuAnchor, OwnersTriggerSelector } from "./reviews-owners-filter";
 import { foldName } from "./reviews-owners-model";
@@ -91,16 +93,11 @@ export function OwnersMenu({
             document.removeEventListener("keydown", key);
         };
     }, [onClose]);
-    // Right edge on the button's, kept inside the window; placed before the first paint.
-    useLayoutEffect(() => {
-        const el = ref.current;
-        if (el == null) {
-            return;
-        }
-        const left = Math.min(anchor.right - el.offsetWidth, window.innerWidth - el.offsetWidth - EdgeMarginPx);
-        el.style.left = `${Math.max(EdgeMarginPx, left)}px`;
-        el.style.top = `${anchor.bottom + BelowButtonPx}px`;
-    });
+    // Right edge on the button's, kept inside the window.
+    const place = useMemo<VirtualElement>(
+        () => ({ getBoundingClientRect: () => new DOMRect(anchor.right, anchor.bottom, 0, 0) }),
+        [anchor.right, anchor.bottom]
+    );
     const followed = new Set(view.scope.agents.map(foldName));
     const followedOnly = view.scope.agents.filter((a) => !owners.some((o) => foldName(o.name) === foldName(a)));
     const rows: OwnerCount[] = [...owners, ...followedOnly.map((name) => ({ name, count: 0, subs: 0 }))];
@@ -115,11 +112,19 @@ export function OwnersMenu({
         }
     };
     return (
-        <div
-            ref={ref}
+        <Popover
+            anchor={place}
+            placement="bottom-end"
+            strategy="fixed"
+            gap={BelowButtonPx}
+            edge={EdgeMarginPx}
+            layer="hint"
+            dismiss={false}
+            portal={false}
+            elementRef={ref}
             role="menu"
             aria-label={label}
-            className="fixed z-[1000] flex max-h-[70vh] min-w-[220px] max-w-[calc(100vw-16px)] flex-col overflow-auto rounded-4 border border-border bg-panel p-1 shadow-lg"
+            className="flex max-h-[70vh] min-w-[220px] max-w-[calc(100vw-16px)] flex-col overflow-auto p-1"
             data-testid="reviews-owners-menu"
         >
             {rows.length === 0 ? (
@@ -183,6 +188,6 @@ export function OwnersMenu({
                     ))}
                 </div>
             ) : null}
-        </div>
+        </Popover>
     );
 }

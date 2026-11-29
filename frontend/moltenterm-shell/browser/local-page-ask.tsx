@@ -8,6 +8,7 @@
 import { Button } from "@/app/element/button";
 import { EmptyState } from "../empty-state";
 import { useT } from "../i18n/i18n";
+import { PaneOverlay } from "../suite/pane-overlay";
 import type { BrowserTab } from "./browser-model";
 import {
     canRememberLocalPage,
@@ -54,12 +55,14 @@ export function LocalPageAsk({ model, tab }: { model: LocalPageAskModel; tab: Br
     const isData = page.kind === LocalData;
     const title = t(isData ? "browser.local.dataTitle" : "browser.local.fileTitle");
     return (
-        <div
+        <PaneOverlay
+            tone="page"
+            level={1}
             role="group"
             aria-label={title}
             data-testid="browser-local-ask"
             data-kind={page.kind}
-            className="molten-browser-local absolute inset-0 z-[1] overflow-auto bg-surface-1"
+            className="molten-browser-local overflow-auto"
         >
             <EmptyState
                 icon="shield-halved"
@@ -120,6 +123,6 @@ export function LocalPageAsk({ model, tab }: { model: LocalPageAskModel; tab: Br
                     {t("browser.local.decline")}
                 </Button>
             </EmptyState>
-        </div>
+        </PaneOverlay>
     );
 }

@@ -30,7 +30,7 @@ vi.mock("../contexts/context-store", () => ({
     getContexts: () => current.contexts,
 }));
 vi.mock("../workspace-sources", () => ({ subscribeWorkspaceSources: () => () => {} }));
-vi.mock("../mission/menu-popover", () => ({
+vi.mock("../menu/menu-popover", () => ({
     MenuPopover: ({ children, className, role, ariaLabel }: any) => (
         <div className={className} role={role} aria-label={ariaLabel} data-testid="menu-popover">
             {children}
@@ -335,7 +335,9 @@ describe("the bookmarks panel (mockup 3)", () => {
     it("opens as a drawer over the page: the scrim, then the same manager, which can take the focus (#2612)", () => {
         setWorld(world());
         const out = render(<BookmarksDrawer host={host} page={page} />);
-        expect(out).toMatch(/^<div class="molten-bm-drawer" data-testid="bookmarks-drawer">/);
+        expect(out).toMatch(
+            /^<div data-testid="bookmarks-drawer" class="df-pane-overlay molten-bm-drawer overflow-hidden" data-tone="clear" style="z-index:50">/
+        );
         const scrim = out.indexOf('data-testid="bookmarks-scrim"');
         const manager = out.indexOf('data-testid="bookmarks-panel"');
         expect(scrim).toBeGreaterThan(-1);

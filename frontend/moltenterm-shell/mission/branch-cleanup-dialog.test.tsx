@@ -112,6 +112,7 @@ describe("a merged branch held by a session (#932)", () => {
                 buttons.push(node);
             }
             walk(node.props?.children);
+            walk(node.props?.actions);
         };
         walk(tree);
         return { html, buttons };

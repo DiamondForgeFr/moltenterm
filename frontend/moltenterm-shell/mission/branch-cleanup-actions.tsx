@@ -8,6 +8,7 @@
 
 import { cn } from "@/util/util";
 import { t, useT, useTCount } from "../i18n/i18n";
+import { InlineConfirm } from "../suite/inline-confirm";
 import { DominoLoader } from "../suite/suite";
 import type { BranchPlan } from "./mission-client";
 import { formatWhen } from "./time-format";
@@ -18,7 +19,7 @@ export const PlainButton =
 const ConfirmButton =
     "flex cursor-pointer items-center gap-1.5 rounded-6 border border-error/60 bg-error/15 px-3 py-1 text-12 text-primary transition-colors duration-120 ease-mt hover:bg-error/25 disabled:cursor-default disabled:opacity-50";
 
-const ConfirmPanel = "my-1 ml-5.5 flex flex-col gap-2 rounded-6 border border-error/40 bg-error/10 px-3 py-2";
+const ConfirmPanel = "my-1 ml-5.5";
 
 // The folders of pr-assets a resource branch's files go to, as the confirmation names them: pr-assets/2389/.
 export function tidyFolders(b: BranchPlan): string {
@@ -83,11 +84,27 @@ export function ResourceBranchActions({
     }
     if (confirming) {
         return (
-            <div
-                role="alertdialog"
-                aria-label={t("mc.branches.tidy.title", { branch: branch.name })}
+            <InlineConfirm
+                tone="danger"
+                label={t("mc.branches.tidy.title", { branch: branch.name })}
                 className={ConfirmPanel}
                 data-testid="tidy-confirm"
+                actions={
+                    <>
+                        <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => setConfirming(false)}
+                            className={PlainButton}
+                        >
+                            {t("common.cancel")}
+                        </button>
+                        <button type="button" disabled={busy} onClick={onTidy} className={ConfirmButton}>
+                            {busy ? <DominoLoader /> : <i className="fa fa-solid fa-box-archive text-11" />}
+                            {t("mc.branches.tidy.button")}
+                        </button>
+                    </>
+                }
             >
                 <div className="text-12 text-primary">
                     {tCount("mc.branches.tidy.confirm", branch.resourcefiles ?? 0, {
@@ -95,16 +112,7 @@ export function ResourceBranchActions({
                         folders: tidyFolders(branch),
                     })}
                 </div>
-                <div className="flex justify-end gap-2">
-                    <button type="button" disabled={busy} onClick={() => setConfirming(false)} className={PlainButton}>
-                        {t("common.cancel")}
-                    </button>
-                    <button type="button" disabled={busy} onClick={onTidy} className={ConfirmButton}>
-                        {busy ? <DominoLoader /> : <i className="fa fa-solid fa-box-archive text-11" />}
-                        {t("mc.branches.tidy.button")}
-                    </button>
-                </div>
-            </div>
+            </InlineConfirm>
         );
     }
     return (
@@ -141,11 +149,27 @@ export function ClosedBranchActions({
         const commits = branch.commits ?? [];
         const count = branch.commitcount || commits.length || 1;
         return (
-            <div
-                role="alertdialog"
-                aria-label={t("mc.branches.discard.title", { branch: branch.name })}
+            <InlineConfirm
+                tone="danger"
+                label={t("mc.branches.discard.title", { branch: branch.name })}
                 className={ConfirmPanel}
                 data-testid="discard-confirm"
+                actions={
+                    <>
+                        <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => setConfirming(false)}
+                            className={PlainButton}
+                        >
+                            {t("common.cancel")}
+                        </button>
+                        <button type="button" disabled={busy} onClick={onDiscard} className={ConfirmButton}>
+                            {busy ? <DominoLoader /> : <i className="fa fa-solid fa-trash-can text-11" />}
+                            {t("mc.branches.discard.button")}
+                        </button>
+                    </>
+                }
             >
                 <div className="text-12 text-primary">
                     {tCount("mc.branches.discard.confirm", count, { branch: branch.name, pr: branch.pr })}
@@ -169,16 +193,7 @@ export function ClosedBranchActions({
                     </div>
                 ) : null}
                 <div className="text-12 text-muted">{t("mc.branches.discard.restore", { pr: branch.pr })}</div>
-                <div className="flex justify-end gap-2">
-                    <button type="button" disabled={busy} onClick={() => setConfirming(false)} className={PlainButton}>
-                        {t("common.cancel")}
-                    </button>
-                    <button type="button" disabled={busy} onClick={onDiscard} className={ConfirmButton}>
-                        {busy ? <DominoLoader /> : <i className="fa fa-solid fa-trash-can text-11" />}
-                        {t("mc.branches.discard.button")}
-                    </button>
-                </div>
-            </div>
+            </InlineConfirm>
         );
     }
     return (

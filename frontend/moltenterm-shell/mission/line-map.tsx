@@ -60,7 +60,7 @@ import {
     motionAttrs,
 } from "./line-map-motion";
 import { useLineMapDays, useLocalBuilds } from "./line-map-store";
-import { MenuPopover } from "./menu-popover";
+import { MenuPopover } from "../menu/menu-popover";
 import { MissionSnapshot } from "./mission-model";
 import { openSetupTab } from "./pipeline-tab-open";
 import { ReleaseSession } from "./release-model";

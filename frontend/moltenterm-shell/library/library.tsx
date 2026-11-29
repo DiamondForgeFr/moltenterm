@@ -54,6 +54,7 @@ import { ViewPins } from "../sidebar/view-pins-store";
 import { panelIcon, tabDisplayName } from "../tab-identity";
 import { TabAgentMark, useTabIdentity } from "../tab-identity-ui";
 import { showToast } from "../toast-store";
+import { PopoverSurface } from "../suite/popover";
 import { colourChoiceCss, colourChoiceForeground, colourStops } from "../workspace-colour";
 import { workspaceShownName } from "../workspace-default-name";
 import { readWorkspaceProject } from "../workspace-project";
@@ -1109,7 +1110,8 @@ function SuggestPopover({ onClose }: { onClose: () => void }) {
         return () => document.removeEventListener("mousedown", away, true);
     }, [onClose]);
     return (
-        <div
+        <PopoverSurface
+            portal={false}
             ref={ref}
             className="mt-lib-pop"
             role="dialog"
@@ -1137,7 +1139,7 @@ function SuggestPopover({ onClose }: { onClose: () => void }) {
                 <SidebarGlyph name="link" size={13} />
                 {t("library.suggest.copy")}
             </button>
-        </div>
+        </PopoverSurface>
     );
 }
 

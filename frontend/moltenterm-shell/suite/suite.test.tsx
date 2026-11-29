@@ -33,13 +33,13 @@ function kitSources(): { file: string; text: string }[] {
 }
 
 describe("DiamondForge suite kit (#658)", () => {
-    it("stays extractable: no import but React, Lucide and its own files, no Tailwind class, no app variable", () => {
+    it("stays extractable: no import but React, Lucide, floating-ui and its own files, no Tailwind class, no app variable", () => {
         for (const { file, text } of kitSources()) {
             const imports = [...text.matchAll(/(?:from|import)\s+"([^"]+)"/g)].map((m) => m[1]);
             for (const spec of imports) {
                 expect([file, spec]).toEqual([
                     file,
-                    expect.stringMatching(/^(react|lucide-react|\.\/[\w-]+(\.css)?)$/),
+                    expect.stringMatching(/^(react|lucide-react|@floating-ui\/react|\.\/[\w-]+(\.css)?)$/),
                 ]);
             }
             if (file.endsWith(".tsx")) {

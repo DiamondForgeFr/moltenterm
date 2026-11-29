@@ -7,6 +7,7 @@
 import { useAtomValue } from "jotai";
 import { useT } from "../i18n/i18n";
 import { MarkReadyButton, MarkReadyConfirm, useMarkReady } from "../reviews/reviews-mark-ready";
+import { PopoverSurface } from "../suite/popover";
 import { ReviewTabModel } from "./review-tab-model";
 
 export function DraftActions({ model }: { model: ReviewTabModel }) {
@@ -27,10 +28,13 @@ export function DraftActions({ model }: { model: ReviewTabModel }) {
             <div className="relative">
                 <MarkReadyButton state={state} className="h-6 px-2" />
                 {state.phase === "idle" ? null : (
-                    <MarkReadyConfirm
-                        state={state}
-                        className="absolute top-full right-0 z-10 mt-1.5 w-96 rounded-4 border border-line-strong bg-surface-3 p-2.5 shadow-e2"
-                    />
+                    <PopoverSurface
+                        portal={false}
+                        elevation="raised"
+                        className="absolute top-full right-0 z-10 mt-1.5 w-96 p-2.5"
+                    >
+                        <MarkReadyConfirm state={state} />
+                    </PopoverSurface>
                 )}
             </div>
             <button

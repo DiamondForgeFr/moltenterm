@@ -9,15 +9,14 @@
 // holds the detail open, and a click on a row goes to that item's place. The drawing is in activity-icon.css.
 
 import { cn, fireAndForget, makeIconClass } from "@/util/util";
-import { autoUpdate, FloatingPortal, offset, shift } from "@floating-ui/react";
 import { Activity } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MachineLoad } from "../agent-state-model";
-import { useFloatingInPlace } from "../floating-in-place";
 import { useT, useTCount } from "../i18n/i18n";
 import { serverText } from "../i18n/server-text";
 import { useMinuteNow } from "../reviews/reviews-agent-bar";
 import { durationText } from "../reviews/reviews-upcoming-model";
+import { Popover } from "../suite/popover";
 import { DominoLoader } from "../suite/suite";
 import "./activity-icon.css";
 import { showsLoadWarning, useMachineLoad } from "./activity-load";
@@ -218,40 +217,29 @@ function ActivityPopover({
     );
     // Asked only while the popover shows: it unmounts with it.
     const load = useMachineLoad();
-    const { refs, floatingStyles } = useFloatingInPlace({
-        open: true,
-        placement: "bottom-end",
-        elements: { reference: anchor },
-        middleware: [offset(6), shift({ padding: 8 })],
-        whileElementsMounted: autoUpdate,
-    });
     return (
-        <FloatingPortal>
-            <div
-                ref={(el) => {
-                    refs.setFloating(el);
-                    floatingRef.current = el;
-                }}
-                style={floatingStyles}
-                className="z-[1000]"
-                data-testid="activity-popover"
-                onPointerEnter={onEnter}
-                onPointerLeave={onLeave}
-                onKeyDown={(e) => {
-                    if (e.key === "Escape") {
-                        onClose();
-                    }
-                }}
-            >
-                <div
-                    className="mt-sb-pop mt-act-pop flex flex-col rounded-4 px-3.5 py-3"
-                    role="dialog"
-                    aria-label={activityPopoverTitle(summary, t)}
-                >
-                    <ActivityPopoverBody summary={summary} words={words} onGo={(row) => onGo(row.target)} load={load} />
-                </div>
-            </div>
-        </FloatingPortal>
+        <Popover
+            anchor={anchor}
+            placement="bottom-end"
+            gap={6}
+            edge={8}
+            layer="hint"
+            dismiss={false}
+            elementRef={floatingRef}
+            className="mt-act-pop flex flex-col px-3.5 py-3"
+            role="dialog"
+            aria-label={activityPopoverTitle(summary, t)}
+            data-testid="activity-popover"
+            onPointerEnter={onEnter}
+            onPointerLeave={onLeave}
+            onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                    onClose();
+                }
+            }}
+        >
+            <ActivityPopoverBody summary={summary} words={words} onGo={(row) => onGo(row.target)} load={load} />
+        </Popover>
     );
 }
 

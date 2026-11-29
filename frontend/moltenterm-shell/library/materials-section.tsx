@@ -25,6 +25,8 @@ import { MoltentermNotifications } from "../notifications-store";
 import { SidebarModel } from "../sidebar/sidebar-store";
 import { isProjectTab } from "../sidebar/view-pins-model";
 import { ViewPins } from "../sidebar/view-pins-store";
+import { InlineConfirm } from "../suite/inline-confirm";
+import { PopoverSurface } from "../suite/popover";
 import { DominoLoader } from "../suite/suite";
 import { useTabIdentity } from "../tab-identity-ui";
 import { showToast } from "../toast-store";
@@ -1030,53 +1032,51 @@ function WhereAsk({ m, plan, onCancel }: { m: Material; plan: MaterialOpen; onCa
         firstRef.current?.focus();
     }, []);
     return (
-        <div
-            className="mt-lib-mat-ask"
+        <InlineConfirm
             role="group"
+            label={t("library.materials.where")}
+            className="mt-lib-mat-ask gap-1.5"
+            actionsAlign="start"
             data-lib-escape="local"
             data-testid="library-material-ask"
-            onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    onCancel();
-                }
-            }}
+            onEscape={onCancel}
+            actions={
+                <>
+                    <button
+                        ref={firstRef}
+                        type="button"
+                        className="mt-lib-btn"
+                        data-testid="library-material-ask-here"
+                        onClick={() => {
+                            recordPlace(m, {
+                                workspaceid: workspace?.oid,
+                                workspace: workspace?.name,
+                                tabid: tabId,
+                                view: identity.name,
+                            });
+                            fireAndForget(() => openHere(plan));
+                        }}
+                    >
+                        {t("library.materials.inView", { view: viewName })}
+                    </button>
+                    <button
+                        type="button"
+                        className="mt-lib-btn"
+                        data-testid="library-material-ask-newview"
+                        onClick={() => openInNewView(plan)}
+                    >
+                        {t("library.panels.inNewView")}
+                    </button>
+                    <button type="button" className="mt-lib-link" onClick={onCancel}>
+                        {t("common.cancel")}
+                    </button>
+                </>
+            }
         >
             <div className="text-11 text-secondary">
                 {askKey ? t(askKey, { view: viewName }) : t("library.materials.where")}
             </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                    ref={firstRef}
-                    type="button"
-                    className="mt-lib-btn"
-                    data-testid="library-material-ask-here"
-                    onClick={() => {
-                        recordPlace(m, {
-                            workspaceid: workspace?.oid,
-                            workspace: workspace?.name,
-                            tabid: tabId,
-                            view: identity.name,
-                        });
-                        fireAndForget(() => openHere(plan));
-                    }}
-                >
-                    {t("library.materials.inView", { view: viewName })}
-                </button>
-                <button
-                    type="button"
-                    className="mt-lib-btn"
-                    data-testid="library-material-ask-newview"
-                    onClick={() => openInNewView(plan)}
-                >
-                    {t("library.panels.inNewView")}
-                </button>
-                <button type="button" className="mt-lib-link" onClick={onCancel}>
-                    {t("common.cancel")}
-                </button>
-            </div>
-        </div>
+        </InlineConfirm>
     );
 }
 
@@ -1087,38 +1087,34 @@ function DeleteAsk({ m, onCancel, onConfirm }: { m: Material; onCancel: () => vo
         ref.current?.focus();
     }, []);
     return (
-        <div
-            className="mt-lib-mat-ask"
-            role="alertdialog"
-            aria-label={t("library.materials.deleteTitle", { title: m.title })}
+        <InlineConfirm
+            label={t("library.materials.deleteTitle", { title: m.title })}
+            className="mt-lib-mat-ask gap-1.5"
+            actionsAlign="start"
             data-lib-escape="local"
             data-testid="library-material-delete"
-            onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    onCancel();
-                }
-            }}
+            onEscape={onCancel}
+            actions={
+                <>
+                    <button type="button" className="mt-lib-link" onClick={onCancel}>
+                        {t("common.cancel")}
+                    </button>
+                    <button
+                        ref={ref}
+                        type="button"
+                        className="molten-btn cursor-pointer rounded-4 px-2.5 py-1 text-12"
+                        data-testid="library-material-delete-confirm"
+                        onClick={onConfirm}
+                    >
+                        {t("library.materials.deleteCopy")}
+                        <MoltenWave />
+                    </button>
+                </>
+            }
         >
             <div className="text-12 text-primary">{t("library.materials.deleteTitle", { title: m.title })}</div>
             <div className="text-11 text-secondary">{t("library.materials.deleteText")}</div>
-            <div className="flex flex-wrap items-center gap-1.5">
-                <button type="button" className="mt-lib-link" onClick={onCancel}>
-                    {t("common.cancel")}
-                </button>
-                <button
-                    ref={ref}
-                    type="button"
-                    className="molten-btn cursor-pointer rounded-4 px-2.5 py-1 text-12"
-                    data-testid="library-material-delete-confirm"
-                    onClick={onConfirm}
-                >
-                    {t("library.materials.deleteCopy")}
-                    <MoltenWave />
-                </button>
-            </div>
-        </div>
+        </InlineConfirm>
     );
 }
 
@@ -1267,7 +1263,8 @@ function ScopeBar({
                         <i className={makeIconClass("chevron-down", true)} aria-hidden />
                     </button>
                     {picking ? (
-                        <div
+                        <PopoverSurface
+                            portal={false}
                             className="mt-lib-scope-menu"
                             role="listbox"
                             aria-label={t("library.materials.scope.pick")}
@@ -1304,7 +1301,7 @@ function ScopeBar({
                                     </button>
                                 ))
                             )}
-                        </div>
+                        </PopoverSurface>
                     ) : null}
                 </div>
                 <ScopeChip

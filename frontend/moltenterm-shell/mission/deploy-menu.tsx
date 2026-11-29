@@ -11,7 +11,7 @@ import { t, useT } from "../i18n/i18n";
 import { MoltenWave } from "../molten-button";
 import { ActionRunningClass, ActionSecondaryClass, RunningDot } from "./action-button";
 import { DeployRevision, DeployTarget, isProductionLike, revisionText } from "./deploy-model";
-import { MenuPopover } from "./menu-popover";
+import { MenuPopover } from "../menu/menu-popover";
 import { RunStateBadge } from "./runs-view";
 import { timeAgo } from "./time-format";
 

@@ -80,6 +80,7 @@ function renderButtons<P>(Component: (props: P) => React.ReactElement, props: P)
             buttons.push(node);
         }
         walk(node.props?.children);
+        walk(node.props?.actions);
     };
     walk(tree);
     return { html, buttons };

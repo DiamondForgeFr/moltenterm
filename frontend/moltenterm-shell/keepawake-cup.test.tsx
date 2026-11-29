@@ -14,7 +14,7 @@ vi.mock("@/app/store/global", async () => {
 vi.mock("@/util/platformutil", () => ({ PLATFORM: "darwin" }));
 vi.mock("./settings/settings-open", () => ({ openSettingsKey: vi.fn() }));
 vi.mock("./review/review-panels", () => ({ showPanel: vi.fn() }));
-vi.mock("./mission/menu-popover", () => ({
+vi.mock("./menu/menu-popover", () => ({
     MenuPopover: ({ children }: { children: React.ReactNode }) => <div data-testid="menu-popover">{children}</div>,
 }));
 vi.mock("./keepawake-store", async () => {

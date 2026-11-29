@@ -26,7 +26,7 @@ import {
 import { KeepAwakeModes } from "./keepawake-modes";
 import { KeepAwakeModel } from "./keepawake-store";
 import { useNow, usePlatform } from "./keepawake-ui";
-import { MenuPopover } from "./mission/menu-popover";
+import { MenuPopover } from "./menu/menu-popover";
 import { showPanel } from "./review/review-panels";
 import { openSettingsKey } from "./settings/settings-open";
 import { workspaceShownName } from "./workspace-default-name";

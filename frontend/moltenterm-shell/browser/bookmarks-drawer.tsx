@@ -7,6 +7,7 @@
 // closes. It loads with the manager, never with the window (NFR-PERF-003).
 
 import { useLayoutEffect, useRef } from "react";
+import { PaneOverlay } from "../suite/pane-overlay";
 import { BookmarksPanel, type BookmarksPanelHost, type PanelStart, type ShownPage } from "./bookmarks-panel";
 
 export const BookButtonSelector = '[data-testid="browser-bookmarks-button"]';
@@ -61,10 +62,23 @@ export function DrawerFrame({
     children: React.ReactNode;
 }) {
     return (
-        <div ref={drawerRef} className="molten-bm-drawer" data-testid="bookmarks-drawer" onKeyDown={onKeyDown}>
-            <div className="molten-bm-scrim" data-testid="bookmarks-scrim" aria-hidden onClick={onClose} />
+        <PaneOverlay
+            ref={drawerRef}
+            tone="clear"
+            level={50}
+            className="molten-bm-drawer overflow-hidden"
+            data-testid="bookmarks-drawer"
+            onKeyDown={onKeyDown}
+        >
+            <PaneOverlay
+                tone="veil"
+                className="molten-bm-scrim"
+                data-testid="bookmarks-scrim"
+                aria-hidden
+                onClick={onClose}
+            />
             {children}
-        </div>
+        </PaneOverlay>
     );
 }
 

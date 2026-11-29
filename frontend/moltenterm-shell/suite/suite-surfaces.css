@@ -1,0 +1,167 @@
+/* Copyright 2026, DiamondForge */
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/* The suite's surfaces (#2646): the popover card, the pane overlay, the inline confirm, the panel bars and the small
+   states every panel of an app draws the same way. Like suite.css it is plain CSS over the --df-* slots: no Tailwind,
+   no app variable. An app maps the slots below on its own :root (MoltenTerm: tokens.css); only the theme changes the
+   look, never a surface. The defaults are declared under :where() so any app rule wins whatever the import order. */
+
+@layer theme, base, components, utilities;
+
+:where(:root) {
+    --df-warning: oklch(0.8 0.15 85);
+
+    /* The elevations of a floating card: a hint, a card of actions, a card as heavy as a dialog. */
+    --df-shadow-raised: 0 6px 20px -4px oklch(0 0 0 / 50%);
+    --df-shadow-popover: 0 16px 40px oklch(0 0 0 / 50%);
+    --df-shadow-dialog: 0 16px 40px -8px oklch(0 0 0 / 60%);
+
+    /* The layers of a floating card: above the panes and under the dialogs (popover), beside what it describes (hint),
+       in a toolbar (flyout). */
+    --df-z-popover: 9500;
+    --df-z-hint: 1000;
+    --df-z-flyout: 50;
+
+    --df-radius-panel: 6px;
+
+    /* A pane's own ground (what a page that covers it is drawn on), the deeper ground under a dimmed pane, and the
+       scrim that dims a window or a pane. */
+    --df-pane: oklch(0.155 0.005 270);
+    --df-pane-deep: oklch(0.1 0.005 270);
+    --df-scrim: oklch(0 0 0 / 55%);
+}
+
+@layer components {
+    /* ── Popover ─────────────────────────────────────────────────────────────────────────────────────────────────
+       The card of everything that floats at its anchor (popover.tsx). The padding and the width are the caller's. */
+    .df-popover {
+        z-index: var(--df-z-popover);
+        border: 1px solid var(--df-line);
+        border-radius: var(--df-radius-md);
+        background: var(--df-page);
+        color: var(--df-text);
+        box-shadow: var(--df-shadow-popover);
+    }
+
+    .df-popover[data-elevation="raised"] {
+        box-shadow: var(--df-shadow-raised);
+    }
+
+    .df-popover[data-elevation="dialog"] {
+        box-shadow: var(--df-shadow-dialog);
+    }
+
+    .df-popover[data-layer="hint"] {
+        z-index: var(--df-z-hint);
+    }
+
+    .df-popover[data-layer="flyout"] {
+        z-index: var(--df-z-flyout);
+    }
+
+    /* ── Pane overlay ────────────────────────────────────────────────────────────────────────────────────────────
+       A layer over one pane (pane-overlay.tsx): the pane's host is positioned, the layer fills it. page covers it with
+       its own ground (an error page, a start page), dim dims it under a card, veil lightly veils what stays in sight. */
+    .df-pane-overlay {
+        position: absolute;
+        inset: 0;
+    }
+
+    .df-pane-overlay[data-tone="page"] {
+        background: var(--df-pane);
+    }
+
+    .df-pane-overlay[data-tone="dim"] {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        background: color-mix(in srgb, var(--df-pane-deep) 70%, transparent);
+    }
+
+    .df-pane-overlay[data-tone="veil"] {
+        background: color-mix(in srgb, var(--df-scrim) 45%, transparent);
+    }
+
+    /* ── Inline confirm ──────────────────────────────────────────────────────────────────────────────────────────
+       A question asked in place (inline-confirm.tsx): the card that holds the question and its answers. row sets the
+       answers on the question's line, stack under it; a card with a lead mark stands at its left. */
+    .df-confirm {
+        display: flex;
+        box-sizing: border-box;
+        border: 1px solid var(--df-line);
+        border-radius: var(--df-radius-md);
+        font-size: var(--df-text-desc);
+    }
+
+    .df-confirm[data-layout="row"] {
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 8px;
+    }
+
+    .df-confirm[data-layout="stack"] {
+        flex-direction: column;
+        gap: 8px;
+        padding: 8px 12px;
+    }
+
+    .df-confirm[data-lead] {
+        flex-direction: row;
+        flex-wrap: nowrap;
+        align-items: flex-start;
+        gap: 8px;
+        padding: 8px 10px;
+    }
+
+    .df-confirm[data-tone="neutral"]:not([data-lead]) {
+        padding: 8px;
+    }
+
+    .df-confirm[data-tone="warning"],
+    .df-confirm[data-tone="danger"] {
+        border-radius: var(--df-radius-panel);
+    }
+
+    .df-confirm[data-tone="warning"] {
+        border-color: color-mix(in oklab, var(--df-warning) 40%, transparent);
+        background: color-mix(in oklab, var(--df-warning) 10%, transparent);
+    }
+
+    .df-confirm[data-tone="danger"] {
+        border-color: color-mix(in oklab, var(--df-danger) 40%, transparent);
+        background: color-mix(in oklab, var(--df-danger) 10%, transparent);
+    }
+
+    .df-confirm-body,
+    .df-confirm-main {
+        min-width: 0;
+    }
+
+    .df-confirm-body {
+        flex: 1 1 auto;
+    }
+
+    .df-confirm-main {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .df-confirm-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .df-confirm-actions[data-align="end"] {
+        justify-content: flex-end;
+    }
+
+    /* The answers of a row are items of the row itself, so each one wraps on its own. */
+    .df-confirm[data-layout="row"] > .df-confirm-actions {
+        display: contents;
+    }
+}

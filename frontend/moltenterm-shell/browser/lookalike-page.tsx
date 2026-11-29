@@ -10,6 +10,7 @@ import { cn } from "@/util/util";
 import { useEffect, useRef } from "react";
 import { useT } from "../i18n/i18n";
 import { MoltenWave } from "../molten-button";
+import { PaneOverlay } from "../suite/pane-overlay";
 import { describeDifference, DifferenceScript, unicodeHost, type LookalikeHold } from "./lookalike";
 
 // What sets the domain being opened apart from the one it imitates, in a few words.
@@ -45,8 +46,10 @@ export function LookalikePage({
     const difference = useDifferenceText(hold);
     const continueLabel = t("browser.lookalike.continue", { domain: hold.host });
     return (
-        <div
-            className="molten-browser-lookalike absolute inset-0 z-[2] overflow-y-auto bg-surface-1"
+        <PaneOverlay
+            tone="page"
+            level={2}
+            className="molten-browser-lookalike overflow-y-auto"
             role="alertdialog"
             aria-label={t("browser.lookalike.aria")}
             data-testid="browser-lookalike-page"
@@ -110,6 +113,6 @@ export function LookalikePage({
                     <p className="mt-2 text-11 leading-4 text-muted">{t("browser.lookalike.basis")}</p>
                 </div>
             </div>
-        </div>
+        </PaneOverlay>
     );
 }

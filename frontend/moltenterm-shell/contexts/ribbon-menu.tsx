@@ -7,11 +7,11 @@
 // sidebar's ribbon and downward from the collapsed one. The arrows, Home and End move through it, Escape closes it and
 // gives the focus back to the ribbon.
 
-import { autoUpdate, FloatingPortal, offset, shift, type Placement } from "@floating-ui/react";
 import { cn } from "@/util/util";
+import type { Placement } from "@floating-ui/react";
 import { useEffect, useState } from "react";
-import { useFloatingInPlace } from "../floating-in-place";
 import { useT, useTCount } from "../i18n/i18n";
+import { Popover } from "../suite/popover";
 import type { ContextRibbon } from "./context-model";
 import { RibbonFace } from "./ribbon";
 import { hintText, menuKeyTarget, ribbonPaint } from "./ribbon-model";
@@ -79,24 +79,18 @@ export function RibbonMenu({
     // The menu is drawn in a portal that mounts after this component does: its element is state, so the effects below
     // run once it exists.
     const [menu, setMenu] = useState<HTMLDivElement>(null);
-    const { refs, floatingStyles, isPositioned } = useFloatingInPlace({
-        open: true,
-        placement,
-        elements: { reference: anchor },
-        middleware: [offset(6), shift({ padding: 8 })],
-        whileElementsMounted: autoUpdate,
-    });
+    const [placed, setPlaced] = useState(false);
 
     // The menu opens on the row of the window's own context; the second page, and a return to the first, start on a row.
     // A surface that is not visible yet takes no focus: it is placed first.
     useEffect(() => {
-        if (!isPositioned) {
+        if (!placed) {
             return;
         }
         const rows = menuItems(menu);
         const own = mode === "choose" ? rows.find((r) => r.getAttribute("aria-checked") === "true") : null;
         (own ?? rows[0])?.focus();
-    }, [menu, mode, isPositioned]);
+    }, [menu, mode, placed]);
 
     useEffect(() => {
         const onPointerDown = (e: PointerEvent) => {
@@ -133,61 +127,65 @@ export function RibbonMenu({
 
     const opensWindow = mode === "window";
     return (
-        <FloatingPortal>
-            <div ref={refs.setFloating} style={floatingStyles} className="z-[1000]" data-testid="context-ribbon-menu">
-                <div
-                    ref={setMenu}
-                    role="menu"
-                    aria-label={t(opensWindow ? "contexts.menu.windowLabel" : "contexts.menu.label")}
-                    className="mt-sb-pop mt-ribbon-menu rounded-4 py-1.5"
-                    onKeyDown={onKeyDown}
+        <Popover
+            anchor={anchor}
+            placement={placement}
+            gap={6}
+            edge={8}
+            layer="hint"
+            dismiss={false}
+            elementRef={setMenu}
+            onPlaced={setPlaced}
+            role="menu"
+            aria-label={t(opensWindow ? "contexts.menu.windowLabel" : "contexts.menu.label")}
+            className="mt-ribbon-menu py-1.5"
+            data-testid="context-ribbon-menu"
+            onKeyDown={onKeyDown}
+        >
+            {opensWindow ? <div className="mt-sb-pop-head">{t("contexts.menu.windowHeading")}</div> : null}
+            {ribbons.map((ribbon) => (
+                <RibbonRow
+                    key={ribbon.context.id}
+                    ribbon={ribbon}
+                    mode={mode}
+                    onPick={opensWindow ? onOpenInWindow : onChoose}
+                />
+            ))}
+            <div className="mt-ribbon-rule" role="separator" />
+            {opensWindow ? (
+                <button
+                    type="button"
+                    role="menuitem"
+                    className="mt-ribbon-action"
+                    data-ribbon-item
+                    onClick={() => setMode("choose")}
                 >
-                    {opensWindow ? <div className="mt-sb-pop-head">{t("contexts.menu.windowHeading")}</div> : null}
-                    {ribbons.map((ribbon) => (
-                        <RibbonRow
-                            key={ribbon.context.id}
-                            ribbon={ribbon}
-                            mode={mode}
-                            onPick={opensWindow ? onOpenInWindow : onChoose}
-                        />
-                    ))}
-                    <div className="mt-ribbon-rule" role="separator" />
-                    {opensWindow ? (
-                        <button
-                            type="button"
-                            role="menuitem"
-                            className="mt-ribbon-action"
-                            data-ribbon-item
-                            onClick={() => setMode("choose")}
-                        >
-                            {t("contexts.menu.back")}
-                        </button>
-                    ) : (
-                        <>
-                            <button
-                                type="button"
-                                role="menuitem"
-                                className="mt-ribbon-action"
-                                data-ribbon-item
-                                data-testid="context-new-window"
-                                onClick={() => setMode("window")}
-                            >
-                                {t("contexts.menu.newWindow")}
-                            </button>
-                            <button
-                                type="button"
-                                role="menuitem"
-                                className="mt-ribbon-action"
-                                data-ribbon-item
-                                data-testid="context-manage"
-                                onClick={onManage}
-                            >
-                                {t("contexts.menu.manage")}
-                            </button>
-                        </>
-                    )}
-                </div>
-            </div>
-        </FloatingPortal>
+                    {t("contexts.menu.back")}
+                </button>
+            ) : (
+                <>
+                    <button
+                        type="button"
+                        role="menuitem"
+                        className="mt-ribbon-action"
+                        data-ribbon-item
+                        data-testid="context-new-window"
+                        onClick={() => setMode("window")}
+                    >
+                        {t("contexts.menu.newWindow")}
+                    </button>
+                    <button
+                        type="button"
+                        role="menuitem"
+                        className="mt-ribbon-action"
+                        data-ribbon-item
+                        data-testid="context-manage"
+                        onClick={onManage}
+                    >
+                        {t("contexts.menu.manage")}
+                    </button>
+                </>
+            )}
+        </Popover>
     );
 }

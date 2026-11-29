@@ -11,10 +11,8 @@ import { atoms } from "@/app/store/global";
 import { useWaveEnv } from "@/app/waveenv/waveenv";
 import { AppsFloatingWindow, WidgetsEnv } from "@/app/workspace/widgets";
 import { cn, fireAndForget, makeIconClass } from "@/util/util";
-import { autoUpdate, FloatingPortal, offset, shift, useDismiss, useInteractions } from "@floating-ui/react";
 import { useAtomValue } from "jotai";
 import { useState } from "react";
-import { useFloatingInPlace } from "./floating-in-place";
 import { useLocale, useT } from "./i18n/i18n";
 import { makeViewInActiveTabAtom, toggleMoltentermView } from "./open-view";
 import { railCustomWidgets, railWidgetTooltip, splitRailWidgets } from "./rail-tools-model";
@@ -26,6 +24,7 @@ import { useWorkspaceReviewCounts } from "./reviews/reviews-workspace";
 import { MoltentermSessionsView, RailBadge } from "./sessions/sessions-model";
 import { DurableSessions } from "./sessions/sessions-store";
 import { openSettings } from "./settings/settings-open";
+import { Popover } from "./suite/popover";
 import { MoltentermTipsView } from "./tips/tips-view";
 import { readWorkspaceProject } from "./workspace-project";
 
@@ -105,42 +104,34 @@ function OverflowFlyout({
     onClose: () => void;
     env: WidgetsEnv;
 }) {
-    const { refs, floatingStyles, context } = useFloatingInPlace({
-        open: true,
-        onOpenChange: onClose,
-        placement: FlyoutPlacement,
-        middleware: [offset(6), shift({ padding: 12 })],
-        whileElementsMounted: autoUpdate,
-        elements: { reference },
-    });
-    const { getFloatingProps } = useInteractions([useDismiss(context)]);
     return (
-        <FloatingPortal>
-            <div
-                ref={refs.setFloating}
-                style={floatingStyles}
-                {...getFloatingProps()}
-                className="z-50 max-h-[60vh] overflow-y-auto rounded-4 border border-border bg-surface-3 p-1 shadow-command"
-            >
-                {widgets.map((widget, idx) => (
-                    <button
-                        key={idx}
-                        type="button"
-                        title={widget.description || undefined}
-                        onClick={() => {
-                            onClose();
-                            openWidget(env, widget);
-                        }}
-                        className="flex w-full cursor-pointer items-center gap-2.5 rounded-6 px-2.5 py-1.5 text-left text-13 leading-5 text-secondary transition-colors duration-120 ease-mt hover:bg-hoverbg hover:text-primary"
-                    >
-                        <span className="flex w-5 justify-center">
-                            <WidgetIcon widget={widget} />
-                        </span>
-                        <span className="whitespace-nowrap">{widget.label || railWidgetTooltip(widget)}</span>
-                    </button>
-                ))}
-            </div>
-        </FloatingPortal>
+        <Popover
+            anchor={reference}
+            onClose={onClose}
+            placement={FlyoutPlacement}
+            gap={6}
+            edge={12}
+            layer="flyout"
+            className="max-h-[60vh] overflow-y-auto p-1"
+        >
+            {widgets.map((widget, idx) => (
+                <button
+                    key={idx}
+                    type="button"
+                    title={widget.description || undefined}
+                    onClick={() => {
+                        onClose();
+                        openWidget(env, widget);
+                    }}
+                    className="flex w-full cursor-pointer items-center gap-2.5 rounded-6 px-2.5 py-1.5 text-left text-13 leading-5 text-secondary transition-colors duration-120 ease-mt hover:bg-hoverbg hover:text-primary"
+                >
+                    <span className="flex w-5 justify-center">
+                        <WidgetIcon widget={widget} />
+                    </span>
+                    <span className="whitespace-nowrap">{widget.label || railWidgetTooltip(widget)}</span>
+                </button>
+            ))}
+        </Popover>
     );
 }
 

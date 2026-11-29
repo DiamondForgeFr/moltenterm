@@ -9,6 +9,7 @@
 import { cn } from "@/util/util";
 import { useEffect, useRef } from "react";
 import { useT } from "../i18n/i18n";
+import { InlineConfirm } from "../suite/inline-confirm";
 import { DominoLoader } from "../suite/suite";
 
 export const RowActionsClass =
@@ -91,44 +92,46 @@ export function RerunConfirm({
         cancelRef.current?.focus();
     }, []);
     return (
-        <div
-            role="alertdialog"
-            aria-label={question}
-            className="mx-3 mb-2 flex flex-wrap items-center gap-2 rounded-6 border border-warning/40 bg-warning/10 px-2 py-1.5"
-            onKeyDown={(e) => {
-                if (e.key === "Escape" && !busy) {
-                    e.stopPropagation();
-                    onCancel();
-                }
-            }}
+        <InlineConfirm
+            tone="warning"
+            layout="row"
+            label={question}
+            className="mx-3 mb-2"
+            onEscape={busy ? undefined : onCancel}
             data-testid="ci-rerun-confirm"
+            actions={
+                <>
+                    <button
+                        ref={cancelRef}
+                        type="button"
+                        className="molten-btn-secondary h-6 cursor-pointer rounded-6 px-2 text-12"
+                        onClick={onCancel}
+                        disabled={busy}
+                    >
+                        {t("common.cancel")}
+                    </button>
+                    <button
+                        type="button"
+                        className="molten-btn-secondary inline-flex h-6 cursor-pointer items-center rounded-6 px-2 text-12 font-medium text-primary disabled:cursor-default"
+                        onClick={onConfirm}
+                        disabled={busy}
+                        aria-busy={busy}
+                        data-testid="ci-rerun-confirm-go"
+                    >
+                        {busy ? <DominoLoader className="mr-1.5" /> : null}
+                        {busy ? t("mc.common.starting") : confirmLabel}
+                    </button>
+                </>
+            }
+            footer={
+                error ? (
+                    <span className="basis-full text-12 text-danger" role="alert">
+                        {error}
+                    </span>
+                ) : null
+            }
         >
-            <span className="min-w-0 flex-1 text-12 text-primary">{question}</span>
-            <button
-                ref={cancelRef}
-                type="button"
-                className="molten-btn-secondary h-6 cursor-pointer rounded-6 px-2 text-12"
-                onClick={onCancel}
-                disabled={busy}
-            >
-                {t("common.cancel")}
-            </button>
-            <button
-                type="button"
-                className="molten-btn-secondary inline-flex h-6 cursor-pointer items-center rounded-6 px-2 text-12 font-medium text-primary disabled:cursor-default"
-                onClick={onConfirm}
-                disabled={busy}
-                aria-busy={busy}
-                data-testid="ci-rerun-confirm-go"
-            >
-                {busy ? <DominoLoader className="mr-1.5" /> : null}
-                {busy ? t("mc.common.starting") : confirmLabel}
-            </button>
-            {error ? (
-                <span className="basis-full text-12 text-danger" role="alert">
-                    {error}
-                </span>
-            ) : null}
-        </div>
+            <span className="text-primary">{question}</span>
+        </InlineConfirm>
     );
 }

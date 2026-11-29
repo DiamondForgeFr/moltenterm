@@ -6,13 +6,12 @@
 // button, the words and the rules stay in view360-places.tsx.
 
 import { cn } from "@/util/util";
-import { autoUpdate, flip, offset, shift, useDismiss, useInteractions, type VirtualElement } from "@floating-ui/react";
+import { useDismiss, useInteractions, type VirtualElement } from "@floating-ui/react";
 import { useAtomValue } from "jotai";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { createPortal } from "react-dom";
-import { useFloatingInPlace } from "../floating-in-place";
 import { t, tCount, useT, useTCount } from "../i18n/i18n";
 import { formatShortcutById } from "../shortcuts/format";
+import { PopoverSurface, usePopover } from "../suite/popover";
 import { CarpetGroup, GroupAll, GroupPages, type GroupPin } from "./carpet-group";
 import { ReadableCarpetColumnPx } from "./carpet-model";
 import { PlaceOption } from "./carpet-places";
@@ -240,7 +239,7 @@ export function PlacesChooser({ view360, state }: ChooserProps) {
     const names = useAtomValue(namesAtom);
     const [pinnedCount] = useState(() => view360.pinnedColumnCount());
     const placement = active ? placements[blockId] : "carpet";
-    const { refs, floatingStyles, context, isPositioned } = useFloatingInPlace({
+    const popover = usePopover({
         open: true,
         onOpenChange: (open, _event, reason) => {
             if (open) {
@@ -251,10 +250,12 @@ export function PlacesChooser({ view360, state }: ChooserProps) {
         },
         placement: "bottom-end",
         strategy: "fixed",
-        elements: { reference: state.button },
-        whileElementsMounted: autoUpdate,
-        middleware: [offset(4), flip({ padding: EdgeGapPx }), shift({ padding: EdgeGapPx })],
+        anchor: state.button,
+        gap: 4,
+        flip: { padding: EdgeGapPx },
+        edge: EdgeGapPx,
     });
+    const { refs, context, isPositioned } = popover;
     const boxRef = refs.floating;
     useEffect(() => {
         if (state.button == null) {
@@ -343,10 +344,11 @@ export function PlacesChooser({ view360, state }: ChooserProps) {
     const planLines = groupPlanLines(choices.plan, (id) => names[id] || t("view360.places.fallbackPanel"), agent);
     const offeredKeys = options.filter((o) => o.offered).map((o) => String(o.n));
     const pinShortcut = formatShortcutById("pin-panel");
-    const style: CSSProperties = { ...floatingStyles, width: ChooserWidthPx };
-    return createPortal(
-        <div
-            ref={refs.setFloating}
+    const style: CSSProperties = { width: ChooserWidthPx };
+    return (
+        <PopoverSurface
+            handle={popover}
+            layer="hint"
             role="dialog"
             tabIndex={-1}
             aria-label={t("view360.places.title")}
@@ -479,7 +481,6 @@ export function PlacesChooser({ view360, state }: ChooserProps) {
                     <span className="mt-places-kbd">{t("view360.places.escape")}</span>
                 </span>
             </div>
-        </div>,
-        document.body
+        </PopoverSurface>
     );
 }
