@@ -216,7 +216,7 @@ describe("workspace edit sheet (FR-SHELL-030-AC5…AC8)", () => {
 
     it("holds a labelled name field and a preview of the rail badge at its real size", () => {
         const html = sheet(true);
-        expect(html).toMatch(/<label for="([^"]+)"[^>]*>Name<\/label><input id="\1"/);
+        expect(html).toMatch(/<label for="([^"]+)"[^>]*>Name<\/label><input type="text" id="\1"/);
         expect(html).toContain('value="Client A"');
         expect(html).toContain('aria-invalid="false"');
         expect(html).toMatch(/data-role="rail-preview" class="[^"]*\bh-9 w-9\b[^"]*text-icon-16/);
