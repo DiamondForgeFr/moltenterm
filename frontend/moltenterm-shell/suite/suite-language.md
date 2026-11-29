@@ -68,6 +68,18 @@ Unset, the kit falls back to `--df-accent`, as Notulia does. The terminal stays 
   for a side, `data-tip-own` leaves an element's popover to another host. A tip names nothing: an icon-only button
   also takes an `aria-label`. A tip that holds a link or a button is `useInteractiveTip` + `InteractiveTip`. The look
   reads `--df-tip-*`, `--df-text-tip` and `--df-duration-tip`, which an app maps on its `:root`.
+- Small labels (`labels.tsx` over `labels.css`, #2645), each drawn once and read by every surface:
+  - `StatusDot` is the heat scale's mark, one shape per state (a diamond blocked, a turning arc running, a filled dot
+    ready, a hollow dot draft or off, a haloed dot waiting), 8 px at least. Straw (warning) is never a dot. MoltenTerm's
+    `StateMark` is this dot with the working beat on its arc; a call site picks the state by its meaning.
+  - `CountBadge` is the count on an icon's corner (the rail), in a state's colour, with a bare-dot form.
+  - `Tag` is a short static label: 18 px, the control radius, 11 px medium, no capitals, an optional icon. Tones:
+    neutral, accent (an action's outcome only: orange marks actions), success, warning, danger.
+  - `Callout` is a banner in a tone (danger, warning, info), with an icon, a `busy` form (the inline dominoes), a
+    `compact` size and a `plain` text colour for long content; a short message takes the tone's colour.
+  - The count pill is `.df-count` (`BlockCount`, 24 px, tabular digits); a block's tag is that pill with its content.
+  - The state colours and the secondary text are slots (`--df-state-*`, `--df-text-secondary`, `--df-accent-text`,
+    `--df-accent-wash`, `--df-badge-ring`) that an app maps once on its `:root`, like the rest of the kit.
 - Icons: `suiteIcon("language")` and the other concepts in `suite-icons.ts`. Use named imports from `lucide-react`
   only.
 - Time (`time-format.ts`, #2643): `ago(env, at, now, style)`, `when(env, at, style)`, `duration(env, ms, style)`, `unit` and
