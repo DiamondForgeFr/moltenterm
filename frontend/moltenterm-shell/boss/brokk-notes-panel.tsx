@@ -766,7 +766,7 @@ export function NotificationsPanel({
                 )}
             </div>
             {actions.problem ? (
-                <Callout tone="danger" compact role="status" title={actions.problem} className="shrink-0">
+                <Callout tone="danger" compact role="status" data-tip={actions.problem} className="shrink-0">
                     <span className="block truncate">{actions.problem}</span>
                 </Callout>
             ) : null}

@@ -113,7 +113,7 @@ function DependencyFlag({
                                         #{ticket}
                                     </span>
                                 ))}
-                                <span className="min-w-0 truncate" title={c.subject}>
+                                <span className="min-w-0 truncate" data-tip={c.subject}>
                                     {c.subject}
                                 </span>
                             </li>
