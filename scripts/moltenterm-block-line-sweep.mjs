@@ -27,6 +27,7 @@
 // `node_modules/.bin/vite preview --config frontend/preview/vite.config.ts --outDir <dir> --port 7130`):
 //   node scripts/moltenterm-block-line-sweep.mjs --surface companion --base http://localhost:7130 --from 320 --to 900 --dpr 1,2
 //   node scripts/moltenterm-block-line-sweep.mjs --surface settings --section appearance --theme light --step 7
+//   node scripts/moltenterm-block-line-sweep.mjs --surface companion --query "arrange=1&usage=attached" (the edit mode, #2666)
 // Options: --base <url> (http://localhost:7129), --step <px> (1), --widths <px,px> (instead of the range), --reload,
 // --theme dark|light, --glow (keeps the turning light in), --height <px> (the page's height, 5200) with --scroll <px>
 // (scrolls the page's scroller by that much, a fraction too), --out <dir> (failing strips are written there as PNG),
@@ -82,10 +83,12 @@ const Height = Number(Args.height ?? 5200);
 // --reload loads the page afresh at each width instead of resizing the one page, which is the other way a block meets a
 // width: its first layout, not a change of size.
 const Reload = Args.reload === true;
+// More of the preview's own parameters for the companion, such as the edit mode: --query "arrange=1&usage=attached".
+const Query = typeof Args.query === "string" ? `&${Args.query.replace(/^&/, "")}` : "";
 
 const Surfaces = {
   companion: {
-    url: (width) => `${Base}/?preview=companion-dashboard&theme=${Theme}&w=${width}`,
+    url: (width) => `${Base}/?preview=companion-dashboard&theme=${Theme}&w=${width}${Query}`,
     ready: '[data-testid="companion-frame"] .mt-cb',
     viewport: [1000, Height],
     async resize(page, width) {

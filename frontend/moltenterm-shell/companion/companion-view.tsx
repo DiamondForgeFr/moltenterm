@@ -426,9 +426,11 @@ function CompanionPanelBody({ model }: ViewComponentProps<CompanionViewModel>) {
         );
         return withUsage ? <WithUsage usage={usage}>{empty}</WithUsage> : empty;
     }
+    // The Arrange button is not drawn while the mode lasts (the hero's bar holds the mode's own, #2666): the focus goes back
+    // to it once it is drawn again.
     const leaveArranging = () => {
         setArranging(false);
-        queueMicrotask(() => arrangeButton.current?.focus());
+        requestAnimationFrame(() => arrangeButton.current?.focus());
     };
     return (
         <div className="flex h-full min-h-0 w-full flex-col overflow-y-auto" data-testid="companion-scroll">

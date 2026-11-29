@@ -230,20 +230,31 @@ describe("the companion's one inset (#2440, #2441)", () => {
         }
     });
 
-    // The arranging mode's help (#2467) is laid over the top gutter and takes no room: the blocks stand where they stood.
-    it("lays the arranging bar over the top gutter, in a wrapper of no height, above the label chip", () => {
-        const wrapper = ruleFor(dash, ".mt-cdash-arrbar").decls;
-        expect(wrapper.get("position")).toBe("sticky");
-        expect(wrapper.get("top")).toBe("0");
-        expect(wrapper.get("height")).toBe("0");
-        expect(wrapper.has("margin")).toBe(false);
-        const bar = ruleFor(dash, ".mt-cdash-arrbar-in").decls;
-        expect(bar.get("position")).toBe("absolute");
-        // The label chip stands on the border, half the notch above it and centred in it.
-        const notch = lengthOf("var(--df-line-height)", dashScope);
-        const chip = lengthOf(ruleFor(suite, ".df-chip").decls.get("height"), dashScope);
-        const chipTop = FlowGapYPx - notch / 2 + (notch - chip) / 2;
-        expect(lengthOf(bar.get("height"), dashScope)).toBeLessThanOrEqual(chipTop);
+    // The arranging mode takes no room (#2467, #2666): its controls are the blocks' own lines (the main agent's bar holds
+    // the mode's, the tile is the handle), so the blocks stand where they stood; the one row that makes room is the
+    // attached usage's, 16 px more for its line, and only while arranging.
+    it("adds no bar of its own over the top gutter: the mode's controls are on the blocks' own lines", () => {
+        expect(
+            dash.filter((r) => /mt-cdash-arrbar|mt-cb-grip/.test(r.selector)).map((r) => oneLine(r.selector))
+        ).toEqual([]);
+    });
+
+    it("gives the attached usage's row 16 px of room for its line while arranging, and centres its bar on the hairline", () => {
+        const base = lengthOf(
+            ruleFor(dash, ".mt-cdash-hero-usage")
+                .decls.get("padding")
+                .split(/\s+(?![^(]*\))/)[0],
+            dashScope
+        );
+        const arranged = lengthOf(
+            ruleFor(dash, ".mt-cdash-hero-usage[data-arranged]").decls.get("padding-top"),
+            dashScope
+        );
+        expect(arranged - base).toBe(16);
+        const chrome = ruleFor(dash, ".mt-cdash-attached-chrome").decls;
+        const bar = lengthOf("var(--df-bar-height)", dashScope);
+        expect(lengthOf(chrome.get("height"), dashScope)).toBe(bar);
+        expect(lengthOf(chrome.get("top"), dashScope)).toBe(-bar / 2);
     });
 
     it("runs the usage attached to the main agent to the block's edges, under a hairline, on the inset (#2450)", () => {

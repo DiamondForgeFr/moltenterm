@@ -270,11 +270,12 @@ export function BlockBar({ children, className, ...rest }: React.HTMLAttributes<
     );
 }
 
-// A button of a block's bar: the ghost button of the line, with its fill on hover and while pressed.
+// A button of a block's bar: the ghost button of the line, with its fill on hover and while pressed. It takes a ref, as
+// any button does (React 19: a ref is a prop).
 export function BlockBarButton({
     className,
     ...rest
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & { children?: React.ReactNode }) {
+}: React.ComponentPropsWithRef<"button"> & { children?: React.ReactNode }) {
     return <button type="button" {...rest} className={joinClasses("df-bar-btn", className)} />;
 }
 

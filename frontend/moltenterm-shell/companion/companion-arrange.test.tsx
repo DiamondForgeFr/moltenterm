@@ -264,27 +264,39 @@ describe("arranging keeps the dashboard as it is (#2467)", () => {
         expect(html.match(/data-flow-id="usage"/g)).toHaveLength(1);
     });
 
-    it("offers the way back to the defaults and Done in a slim bar, and names the mode", () => {
+    it("puts what the mode says and does in the main agent's own bar, in place of its tools (#2666)", () => {
         const html = markup(setSectionHidden(DefaultCompanionLayout, "files", true));
-        expect(html).toContain('data-testid="companion-arrange-reset"');
-        expect(html).toContain('data-testid="companion-arrange-done"');
-        expect(html).toContain('aria-label="Arrange the companion"');
-        expect(html).toContain("Drag a block to move it");
+        const hero = html.slice(
+            html.indexOf('data-testid="companion-session-bar"'),
+            html.indexOf('data-testid="companion-flow"')
+        );
+        expect(hero).toContain('data-testid="companion-arrange-reset"');
+        expect(hero).toContain('data-testid="companion-arrange-done"');
+        expect(hero).toContain('aria-label="Arrange the companion"');
+        expect(hero).toContain(">Drag the blocks<");
+        expect(hero).toContain("Drag a block to move it");
+        expect(hero).toContain(">Reset<");
+        expect(hero).toContain('data-tip="Saves the layout for every companion"');
         expect(html).toContain('aria-live="polite"');
-        // The bar is the first thing of the companion, before the main agent's block, and holds no block of its own.
-        expect(html.indexOf("mt-cdash-arrbar")).toBeLessThan(html.indexOf('data-testid="companion-session-bar"'));
-        expect(
-            html.slice(html.indexOf("mt-cdash-arrbar"), html.indexOf('data-testid="companion-session-bar"'))
-        ).not.toContain("data-flow-id");
-        // The hero's Arrange tool says the mode is on.
-        expect(html).toMatch(/aria-pressed="true"[^>]*data-testid="companion-arrange-open"/);
+        // Nothing is laid over the dashboard: no bar of its own comes before the main agent's block, and the hero's own
+        // tools give way to the mode's.
+        expect(html.slice(0, html.indexOf('data-testid="companion-session-bar"'))).not.toContain("arrbar");
+        expect(html).not.toContain("mt-cdash-arrbar");
+        expect(hero).not.toContain('data-testid="companion-history-open"');
+        expect(hero).not.toContain('data-testid="companion-arrange-open"');
+        // Reset waits while the layout is the default.
         expect(markup(DefaultCompanionLayout)).toMatch(
             /aria-disabled="true"[^>]*data-testid="companion-arrange-reset"/
         );
-        expect(markup(DefaultCompanionLayout, { arranging: false })).not.toContain("companion-arrange-done");
+        expect(html).toMatch(/aria-disabled="false"[^>]*data-testid="companion-arrange-reset"/);
+        // Outside the mode the hero keeps its own tools, Arrange among them, and none of the mode's.
+        const normal = markup(DefaultCompanionLayout, { arranging: false });
+        expect(normal).not.toContain("companion-arrange-done");
+        expect(normal).toContain('data-testid="companion-arrange-open"');
+        expect(normal).toContain('data-testid="companion-history-open"');
     });
 
-    it("holds the main agent's block still too, its plan included, with its own tools in use", () => {
+    it("holds the main agent's block still too, its plan included", () => {
         const withPlan: CompanionView = {
             ...view,
             todos: [{ text: "Write the tests", status: "in_progress" } as any],
@@ -296,7 +308,67 @@ describe("arranging keeps the dashboard as it is (#2467)", () => {
         );
         expect(hero).toMatch(/class="mt-cdash-hero-grid" data-plan="" inert=""/);
         expect(hero).toContain("Plan");
-        expect(hero).toContain('data-testid="companion-history-open"');
+    });
+
+    it("makes the tile the block's handle, with no pill and no round button, and a bar for the block's controls", () => {
+        const html = markup(DefaultCompanionLayout);
+        for (const id of ["agents", "topics", "answer", "files", "permission"]) {
+            const b = block(html, id);
+            // The tile is held: it says so, shows a grip, and the keyboard's button lies over it, after it.
+            expect(b, id).toMatch(/<span data-handle="" class="df-icon-tile"/);
+            expect(b, id).toContain("fa-grip-vertical");
+            expect(b.indexOf('class="mt-cb-handle"'), id).toBeGreaterThan(b.indexOf('class="df-icon-tile"'));
+            // The eye, full width and the gear are the buttons of one bar, the suite's, on the right of the line.
+            const bar = b.slice(b.indexOf('class="df-bar"'), b.indexOf('class="mt-cb-body"'));
+            expect(bar, id).toContain('data-arrange="show"');
+            expect(bar, id).toContain('data-arrange="wide"');
+            expect(bar, id).toContain('data-arrange="settings"');
+            expect(bar.match(/class="df-bar-btn mt-cb-tool"/g), id).toHaveLength(3);
+        }
+        expect(html).not.toContain("fa-ellipsis");
+        expect(html).not.toContain("mt-cb-grip");
+        // Outside the mode the tile is only an icon.
+        expect(markup(DefaultCompanionLayout, { arranging: false })).not.toContain("data-handle");
+    });
+
+    it("gives the milestone block the controls of the mode in place of its tabs, which stay inert outside it", () => {
+        const milestone = (number: number, title: string) => ({
+            number,
+            title,
+            open: 1,
+            closed: 0,
+            remaining: 1,
+            loaded: true,
+            tickets: [{ number: 300 + number, title: `Ticket ${number}` }],
+        });
+        const milestones = {
+            dir: "/w",
+            state: "ok" as const,
+            milestones: [milestone(1, "1.4.0"), milestone(2, "1.5.0")],
+        };
+        const normal = markup(DefaultCompanionLayout, { arranging: false, fixtures: { milestones } });
+        expect(normal).toContain('role="tablist"');
+        const html = markup(DefaultCompanionLayout, { fixtures: { milestones } });
+        const tasks = block(html, "tasks");
+        expect(tasks).not.toContain('role="tablist"');
+        expect(tasks).not.toContain('data-ghost="when"');
+        expect(tasks).toContain('data-testid="companion-arrange-handle"');
+        expect(tasks).toContain('data-testid="companion-arrange-switch"');
+        expect(tasks).toContain('data-testid="companion-arrange-wide"');
+        expect(tasks).toContain('data-testid="companion-arrange-settings"');
+        expect(tasks).toContain('aria-label="Show Tasks"');
+    });
+
+    it("shows the eye by its icon, a hidden block's included, and presses only full width and the open gear", () => {
+        const html = markup(setSectionHidden(DefaultCompanionLayout, "topics", true));
+        // The eye of a shown block is pressed (assistive technology reads it) and drawn open; a hidden one, crossed out.
+        expect(block(html, "files")).toMatch(/aria-pressed="true"[^>]*data-testid="companion-arrange-switch"/);
+        expect(block(html, "files")).toContain('class="fa fa-solid fa-eye"');
+        expect(block(html, "topics")).toMatch(/aria-pressed="false"[^>]*data-testid="companion-arrange-switch"/);
+        expect(block(html, "topics")).toContain('class="fa fa-solid fa-eye-slash"');
+        // Full width is pressed only on the block that spans the columns.
+        expect(block(html, "permission")).toMatch(/aria-pressed="true"[^>]*data-testid="companion-arrange-wide"/);
+        expect(block(html, "files")).toMatch(/aria-pressed="false"[^>]*data-testid="companion-arrange-wide"/);
     });
 
     it("reads in French", () => {
@@ -306,6 +378,9 @@ describe("arranging keeps the dashboard as it is (#2467)", () => {
             const html = markup(DefaultCompanionLayout);
             expect(html).toContain("Agent principal");
             expect(html).toContain("Rétablir par défaut");
+            expect(html).toContain(">Glissez les blocs<");
+            expect(html).toContain(">Rétablir<");
+            expect(html).toContain("Enregistre la disposition pour tous les compagnons");
             expect(html).toContain("Pleine largeur pour");
             expect(html).toContain("Réglages de");
             expect(html).toContain("position 5 sur 8");
@@ -708,7 +783,7 @@ describe("the plan usage, minimal and attached (#2450)", () => {
         }
     });
 
-    it("keeps the attached usage in the main agent's block while arranging, once, with its rows and a handle to detach it", () => {
+    it("keeps the attached usage in the main agent's block while arranging, once, with its rows, a tag and a bar to detach it", () => {
         const normal = shown(attachedLayout);
         const html = shown(attachedLayout, { arranging: true });
         const hero = heroOf(html);
@@ -718,13 +793,19 @@ describe("the plan usage, minimal and attached (#2450)", () => {
         expect(labelsOf(html)).toEqual(["Consumption", "Fable"]);
         expect(flowIds(html)).not.toContain("usage");
         expect(html).not.toContain('data-testid="companion-usage-block"');
-        // Held still, under its own controls: the handle that detaches it, the eye and the gear.
+        // Held still, under its own controls (#2666): a tag on the left that says what the row is, and a bar on the right
+        // with Detach (named in full for assistive technology, in a word on the screen), the eye and the gear.
         expect(row).toMatch(/class="mt-cdash-hero-usage-body" inert=""/);
         expect(row).toContain('data-testid="companion-attached-controls"');
-        expect(row).toContain('aria-label="Detach Plan usage from the main agent"');
-        expect(row).toContain('data-testid="companion-arrange-detach"');
-        expect(row).toContain('aria-label="Show Plan usage"');
-        expect(row).toContain('aria-label="Settings of Plan usage"');
+        expect(row).toContain('data-arranged=""');
+        expect(row).toMatch(/class="mt-cdash-tag"[^>]*>.*Usage · attached/);
+        const bar = row.slice(row.indexOf('class="df-bar"'), row.indexOf('class="mt-cdash-hero-usage-body"'));
+        expect(bar).toContain('aria-label="Detach Plan usage from the main agent"');
+        expect(bar).toContain('data-testid="companion-arrange-detach"');
+        expect(bar).toContain("<span>Detach</span>");
+        expect(bar).toContain('aria-label="Show Plan usage"');
+        expect(bar).toContain('aria-label="Settings of Plan usage"');
+        expect(bar.match(/class="df-bar-btn mt-cb-tool"/g)).toHaveLength(3);
         // It has no rank, so it has neither a handle to move it nor a full width to set.
         expect(row).not.toContain("companion-arrange-handle");
         expect(row).not.toContain("companion-arrange-wide");
@@ -767,6 +848,8 @@ describe("the plan usage, minimal and attached (#2450)", () => {
             i18n.setLanguageSetting("fr");
             const arranging = heroOf(shown(attachedLayout, { arranging: true }));
             expect(arranging).toContain("Détacher Utilisation de l&#x27;abonnement de l&#x27;agent principal");
+            expect(arranging).toContain("<span>Détacher</span>");
+            expect(arranging).toContain("Utilisation · attachée");
             const settings = settingsOf("usage", attachedLayout);
             expect(settings).toContain("Rattacher à l&#x27;agent principal");
             expect(settings).toContain("Forme d&#x27;Utilisation");

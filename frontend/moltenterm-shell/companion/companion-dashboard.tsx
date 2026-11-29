@@ -19,7 +19,7 @@ import { serverErrorText } from "../i18n/server-text";
 import { BlockCount, DominoLoader } from "../suite/suite";
 import { getHomeDir } from "../tab-identity-ui";
 import { mainName } from "./companion-agents";
-import { ArrangeBar, ArrangeNote, useArrangeChrome } from "./companion-arrange-chrome";
+import { ArrangeModeBar, ArrangeNote, useArrangeChrome } from "./companion-arrange-chrome";
 import { ArrangeContext } from "./companion-arrange-context";
 import { flowEntries, resetLayout, SectionNameKeys } from "./companion-arrange-model";
 import { useArrangeSession } from "./companion-arrange-session";
@@ -178,6 +178,19 @@ export function CompanionDashboard(props: CompanionDashboardProps) {
             {...props}
             permit={permit}
             onLeaveArranging={session.leave}
+            arrangeBar={
+                arranging ? (
+                    <ArrangeModeBar
+                        layout={layout}
+                        titleRef={titleRef}
+                        onReset={() => {
+                            session.setDraft(resetLayout());
+                            session.announce(t("companion.arrange.resetDone"));
+                        }}
+                        onDone={session.leave}
+                    />
+                ) : null
+            }
             usageBlockShown={usage.shown && !attached}
             usage={parts}
             attachedControls={chrome.attached}
@@ -226,17 +239,6 @@ export function CompanionDashboard(props: CompanionDashboardProps) {
                             : undefined
                     }
                 >
-                    {arranging ? (
-                        <ArrangeBar
-                            layout={layout}
-                            titleRef={titleRef}
-                            onReset={() => {
-                                session.setDraft(resetLayout());
-                                session.announce(t("companion.arrange.resetDone"));
-                            }}
-                            onDone={session.leave}
-                        />
-                    ) : null}
                     {attached ? (
                         <UsageSource
                             view={props.view}
