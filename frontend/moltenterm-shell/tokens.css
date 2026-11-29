@@ -455,6 +455,25 @@
     --df-text-tip: var(--mt-text-12);
     --df-duration-tip: var(--mt-duration-fade);
     --df-tip-ease: var(--mt-ease);
+
+    /* The small labels (suite/labels.css, #2645): the heat scale of this file is the suite's state marks and fills, the
+       status dot, the count badge, the tag and the callout all read these slots and no --mt-* name. A badge's ring is
+       the colour of the rail it sits on. Orange is the action: the accent as text and wash only for an action's tag. */
+    --df-state-blocked: var(--mt-state-blocked);
+    --df-state-blocked-text: var(--mt-state-blocked-text);
+    --df-state-running: var(--mt-state-running);
+    --df-state-ready: var(--mt-state-ready);
+    --df-state-draft: var(--mt-state-draft);
+    --df-state-waiting: var(--mt-state-waiting);
+    --df-state-warning: var(--mt-state-warning);
+    --df-state-info: var(--mt-state-info);
+    --df-state-fg: var(--mt-state-fg);
+    --df-state-blocked-fg: var(--mt-state-blocked-fg);
+    --df-state-running-fg: var(--mt-state-running-fg);
+    --df-text-secondary: var(--mt-text-2);
+    --df-accent-text: var(--mt-action-text);
+    --df-accent-wash: var(--mt-action-wash);
+    --df-badge-ring: var(--mt-surface-0);
 }
 
 /* The brass icon tile (#2611): the app's one icon tile, written once, here. A block's tile (.df-icon-tile, the

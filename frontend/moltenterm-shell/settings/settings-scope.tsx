@@ -8,6 +8,7 @@
 
 import { cn } from "@/util/util";
 import { useT, useTCount } from "../i18n/i18n";
+import { BlockCount } from "../suite/suite";
 
 export type SettingsScopeKind = "app" | "workspace" | "project";
 
@@ -35,27 +36,28 @@ export function ScopeLine({ scope, className }: { scope: SettingsScopeKind; clas
 }
 
 // The scope on a suite block's top line, after its label: passed as the block's count (#2629), so it costs the block no
-// height and sits on the left of the line with the other counts. A pill on the line has no fill of its own: the line is
-// cut where it sits (suite.css).
+// height and sits on the left of the line with the other counts. It is the suite's one count pill (BlockCount, #2645),
+// which has no fill of its own: the line is cut where it sits (suite.css).
 export function BlockScopeTag({ scope }: { scope: SettingsScopeKind }) {
+    const t = useT();
     return (
-        <ScopeLine
-            scope={scope}
-            className="h-5 max-w-[50%] overflow-hidden rounded-full border border-(--df-line) bg-(--df-line-fill) px-2 whitespace-nowrap"
-        />
+        <BlockCount
+            data-scope={scope}
+            className={cn("max-w-[50%] overflow-hidden", scope !== "app" && "text-(--mt-place)")}
+        >
+            <i className={`fa fa-solid fa-${ScopeIcons[scope]} shrink-0 text-10`} aria-hidden />
+            <span className="min-w-0 truncate">{t(`settings.scope.${scope}`)}</span>
+        </BlockCount>
     );
 }
 
-const BlockTagClass =
-    "flex h-5 max-w-[55%] items-center gap-1.5 overflow-hidden rounded-full border border-(--df-line) bg-(--df-line-fill) px-2 text-11 leading-4 whitespace-nowrap text-muted";
-
 // What a block stands for, on its line after its label: the emblem chosen, "optional", how many are ticked. It is the
-// scope tag's pill (BlockScopeTag) with any content, passed as the block's count (#2629).
+// suite's count pill with any content, passed as the block's count (#2629, #2645).
 export function BlockTag({ children, className, ...rest }: React.HTMLAttributes<HTMLSpanElement>) {
     return (
-        <span {...rest} className={cn(BlockTagClass, className)}>
+        <BlockCount {...rest} className={cn("max-w-[55%] overflow-hidden", className)}>
             {children}
-        </span>
+        </BlockCount>
     );
 }
 

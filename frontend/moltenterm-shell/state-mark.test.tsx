@@ -8,9 +8,10 @@ import { cardState, CardStateKinds, type CardTone } from "./reviews/reviews-card
 import { StateMark, StateMarkKinds } from "./state-mark";
 
 describe("StateMark (FR-SHELL-116)", () => {
-    it.each(StateMarkKinds)("draws %s with its own shape class", (kind) => {
+    it.each(StateMarkKinds)("draws %s as the suite's status dot, with its own shape", (kind) => {
         const html = renderToStaticMarkup(<StateMark kind={kind} />);
-        expect(html).toContain(`class="mt-state-mark is-${kind}`);
+        expect(html).toContain('class="df-status-dot');
+        expect(html).toContain(`data-state="${kind}"`);
         expect(html).toContain('aria-hidden="true"');
     });
 

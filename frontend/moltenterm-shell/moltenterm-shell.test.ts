@@ -36,6 +36,7 @@ const ActionFg = shellToken("--mt-action-fg");
 // Design tokens v2 (FR-SHELL-044, DS-SHELL-077) and the cast-iron neutrals (FR-SHELL-115) of tokens.css.
 const tokensCss = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
 const tokensRoot = /\n:root \{([^}]*)\}/.exec(tokensCss)[1];
+const labelsCss = readFileSync(new URL("./suite/labels.css", import.meta.url), "utf8");
 
 function token(name: string): Rgb {
     return parseColor(new RegExp(`${name}: (#[0-9a-f]{6});`).exec(tokensRoot)?.[1]);
@@ -250,22 +251,29 @@ describe("states by heat (FR-SHELL-116)", () => {
     });
 
     it("gives each state its shape, so greyscale keeps them apart (WCAG 1.4.1)", () => {
-        const mark = (kind: string) => new RegExp(`\\n\\.mt-state-mark\\.is-${kind} \\{([^}]*)\\}`).exec(shellCss)?.[1];
+        const mark = (kind: string) =>
+            new RegExp(`\\n\\s*\\.df-status-dot\\[data-state="${kind}"\\] \\{([^}]*)\\}`).exec(labelsCss)?.[1];
         expect(mark("blocked")).toMatch(/transform: rotate\(45deg\)/);
-        expect(mark("running")).toMatch(/border: [^;]+ solid var\(--mt-state-running\);/);
-        expect(mark("running")).toMatch(/border-right-color: color-mix\(in srgb, var\(--mt-state-running\) 25%/);
-        expect(mark("ready")).toContain("background: var(--mt-state-ready);");
-        expect(mark("draft")).toContain("border: 1.5px solid var(--mt-state-draft);");
+        expect(mark("running")).toMatch(/border: [^;]+ solid var\(--df-state-running\);/);
+        expect(mark("running")).toMatch(/border-right-color: color-mix\(in srgb, var\(--df-state-running\) 25%/);
+        expect(mark("ready")).toContain("background: var(--df-state-ready);");
+        expect(mark("draft")).toContain("border: 1.5px solid var(--df-state-draft);");
         expect(mark("draft")).not.toContain("background");
-        expect(mark("waiting")).toContain("background: var(--mt-state-waiting);");
+        expect(mark("waiting")).toContain("background: var(--df-state-waiting);");
         expect(mark("waiting")).toMatch(/box-shadow: 0 0 0 2px/);
+    });
+
+    it("maps the suite's state slots onto the heat scale, once, in tokens.css (#2645)", () => {
+        for (const state of ["blocked", "blocked-text", "running", "ready", "draft", "waiting", "warning", "info"]) {
+            expect(tokensCss, state).toContain(`--df-state-${state}: var(--mt-state-${state});`);
+        }
     });
 
     it("turns the running arc on the shared beat only, never with an animation of its own (#473)", () => {
         const source = readFileSync(new URL("./state-mark.tsx", import.meta.url), "utf8");
         expect(source).toContain('running && "mt-beat-turn"');
         expect(source).toContain("useWorkingBeat(running)");
-        expect(/\n\.mt-state-mark[^{]*\{[^}]*animation/.test(shellCss)).toBe(false);
+        expect(/\n\s*\.df-status-dot[^{]*\{[^}]*animation/.test(labelsCss)).toBe(false);
     });
 
     it("draws the project charts in the fixed steel blue, not the action or a state", () => {

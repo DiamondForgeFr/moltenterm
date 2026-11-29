@@ -8,10 +8,8 @@
 // readers.
 
 import { cn } from "@/util/util";
+import { CountBadge } from "../suite/labels";
 import { railCountText, ReviewCounts } from "./reviews-model";
-
-const Badge =
-    "absolute min-w-[14px] rounded-full px-[3px] text-center text-11 leading-[14px] font-semibold ring-2 ring-[var(--color-background)]";
 
 // The icon is 36 px wide and a badge 14, 19 or 26 px for 1, 2 or 3 characters, with a 2 px ring: two badges of one
 // row fit side by side up to 3 characters together, 4 with a lone 1-character badge. Beyond that the drafts badge,
@@ -54,39 +52,24 @@ export function ReviewsRailBadges({ counts }: { counts: ReviewCounts }) {
     return (
         <>
             {toreview > 0 ? (
-                <span
-                    className={cn(
-                        Badge,
-                        "molten-reviews-toreview top-0 right-0 bg-[var(--mt-state-waiting)] text-[var(--mt-state-fg)]"
-                    )}
-                    aria-hidden="true"
-                >
+                <CountBadge state="waiting" className="molten-reviews-toreview top-0 right-0" aria-hidden="true">
                     {railCountText(toreview)}
-                </span>
+                </CountBadge>
             ) : null}
             {mergeable > 0 ? (
-                <span
-                    className={cn(
-                        Badge,
-                        "molten-reviews-mergeable bottom-0 right-0 bg-success text-[var(--mt-state-fg)]"
-                    )}
-                    aria-hidden="true"
-                >
+                <CountBadge state="ready" className="molten-reviews-mergeable bottom-0 right-0" aria-hidden="true">
                     {railCountText(mergeable)}
-                </span>
+                </CountBadge>
             ) : null}
             {drafts != null ? (
-                <span
-                    className={cn(
-                        Badge,
-                        "molten-reviews-drafts left-0 bg-muted text-[var(--mt-state-fg)]",
-                        drafts.top ? "top-0" : "bottom-0",
-                        drafts.dot && "h-2 w-2 min-w-0 p-0"
-                    )}
+                <CountBadge
+                    state="draft"
+                    dot={drafts.dot}
+                    className={cn("molten-reviews-drafts left-0", drafts.top ? "top-0" : "bottom-0")}
                     aria-hidden="true"
                 >
                     {drafts.text}
-                </span>
+                </CountBadge>
             ) : null}
         </>
     );

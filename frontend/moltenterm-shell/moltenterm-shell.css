@@ -567,45 +567,12 @@
     animation: none;
 }
 
-/* The state marks (FR-SHELL-116, state-mark.tsx): each state has its shape, so the states stay apart without their
-   colour (WCAG 1.4.1, greyscale): blocked a diamond, running a 270° arc (its last quarter faint, so the ring still
-   reads), ready a filled dot, draft a hollow dot, waiting on you a dot with a halo. The arc turns a quarter on each
-   working beat (mt-beat-turn, #473: no animation of its own) and stands still without it (reduced motion, the view
-   not active): a three-quarter ring, still apart from a filled action. --mt-mark sets the size. */
-.mt-state-mark {
-    --mt-mark: 8px;
-    display: inline-block;
-    flex-shrink: 0;
-    width: var(--mt-mark);
-    height: var(--mt-mark);
-    box-sizing: border-box;
-    border-radius: 9999px;
-}
-
-.mt-state-mark.is-blocked {
-    border-radius: 0;
-    transform: rotate(45deg) scale(0.82);
-    background: var(--mt-state-blocked);
-}
-
-.mt-state-mark.is-running {
-    border: max(1.5px, calc(var(--mt-mark) / 4)) solid var(--mt-state-running);
-    border-right-color: color-mix(in srgb, var(--mt-state-running) 25%, transparent);
-}
-
-.mt-state-mark.is-ready {
-    background: var(--mt-state-ready);
-}
-
-.mt-state-mark.is-draft {
-    border: 1.5px solid var(--mt-state-draft);
-}
-
-.mt-state-mark.is-waiting {
-    background: var(--mt-state-waiting);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--mt-state-waiting) 30%, transparent);
-}
-
+/* The state marks (FR-SHELL-116, state-mark.tsx) are the suite's StatusDot (suite/labels.css, #2645): each state has its
+   shape, so the states stay apart without their colour (WCAG 1.4.1, greyscale): blocked a diamond, running a 270° arc
+   (its last quarter faint, so the ring still reads), ready a filled dot, draft a hollow dot, waiting on you a dot with a
+   halo. The arc turns a quarter on each working beat (mt-beat-turn, #473: no animation of its own) and stands still
+   without it (reduced motion, the view not active): a three-quarter ring, still apart from a filled action.
+   --df-status-dot-size sets the size, 8 px at least. */
 @keyframes mt-heat-cool {
     from {
         opacity: 0.8;

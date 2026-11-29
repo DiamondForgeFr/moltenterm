@@ -308,16 +308,11 @@ export function BlockChip({
     );
 }
 
-// A count pill on the label's side of a block's line, after the label chip (#2640): a number, a place count, a scope.
-// mono reads a count of numbers in the mono face.
-export function BlockCount({
-    mono,
-    className,
-    children,
-    ...rest
-}: React.HTMLAttributes<HTMLSpanElement> & { mono?: boolean }) {
+// The count pill on the label's side of a block's line, after the label chip (#2640): a number, a place count, a scope,
+// what the block stands for. The one pill of the kind, 24 px (#2645): a tag on a line is this pill with its own content.
+export function BlockCount({ className, children, ...rest }: React.HTMLAttributes<HTMLSpanElement>) {
     return (
-        <span {...rest} className={joinClasses("df-count", className)} data-mono={mono ? "" : undefined}>
+        <span {...rest} className={joinClasses("df-count", className)}>
             {children}
         </span>
     );

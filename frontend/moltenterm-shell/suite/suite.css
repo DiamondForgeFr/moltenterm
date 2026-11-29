@@ -482,11 +482,15 @@
         outline-offset: -2px;
     }
 
-    /* A count pill on the label's side of the line: a hairline frame, cut out of the line where it sits (#2629). */
+    /* The one count pill, on the label's side of the line: a hairline frame, cut out of the line where it sits (#2629).
+       24 px, the label chip's height, whatever it counts or says (#2645): BlockCount draws it, and a block's tag (a scope,
+       what a block stands for) is the same pill. */
     .df-count {
         display: inline-flex;
         align-items: center;
+        gap: 6px;
         flex: none;
+        box-sizing: border-box;
         height: var(--df-chip-height);
         padding: 0 9px;
         border: 1px solid var(--df-line);
@@ -494,13 +498,8 @@
         background: var(--df-line-fill);
         color: var(--df-text-muted);
         font-size: var(--df-text-meta);
+        font-variant-numeric: tabular-nums;
         white-space: nowrap;
-    }
-
-    /* A count of numbers reads in the mono face (BlockCount, mono). */
-    .df-count[data-mono] {
-        font-family: var(--df-font-mono);
-        font-weight: var(--df-weight-medium);
     }
 
     /* The block's identity icon in a square on the corner: the app's one icon tile (#2611). It is painted from the

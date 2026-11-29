@@ -65,11 +65,11 @@ describe("DiamondForge suite kit (#658)", () => {
         expect(renderToStaticMarkup(<BlockCount>3 places</BlockCount>)).toBe('<span class="df-count">3 places</span>');
         expect(
             renderToStaticMarkup(
-                <BlockCount mono data-testid="n" className="y">
+                <BlockCount data-testid="n" className="y">
                     7
                 </BlockCount>
             )
-        ).toBe('<span data-testid="n" class="df-count y" data-mono="">7</span>');
+        ).toBe('<span data-testid="n" class="df-count y">7</span>');
     });
 
     it("draws a SectionBlock's tile and chip with the same components (#2640)", () => {
@@ -81,11 +81,12 @@ describe("DiamondForge suite kit (#658)", () => {
         expect(html).toContain('<span class="df-count">2</span>');
     });
 
-    it("reads the count's mono face and the chip's outline and shadow from slots, never from an app's variable (#2640)", () => {
+    it("draws the count pill at the label chip's height, in tabular digits, and the chip's outline and shadow from slots (#2640, #2645)", () => {
         const css = readFileSync(join(KitDir, "suite.css"), "utf8");
-        expect(css).toContain("--df-font-mono:");
-        const count = css.match(/\.df-count\[data-mono\] \{[^}]*\}/)?.[0] ?? "";
-        expect(count).toContain("font-family: var(--df-font-mono);");
+        const count = (css.match(/\.df-count \{[^}]*\}/)?.[0] ?? "").replace(/\s+/g, " ");
+        expect(count).toContain("height: var(--df-chip-height);");
+        expect(count).toContain("font-variant-numeric: tabular-nums;");
+        expect(css).not.toContain("data-mono");
         const chip = (css.match(/\.df-chip \{[^}]*\}/)?.[0] ?? "").replace(/\s+/g, " ");
         expect(chip).toContain(
             "border: 1px solid var(--df-chip-edge, color-mix(in srgb, var(--df-accent) 60%, transparent));"
