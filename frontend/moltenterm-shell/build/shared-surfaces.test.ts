@@ -32,14 +32,11 @@ const Kit = `${Shell}/suite/`;
 const Components = sources(/\.tsx?$/).filter((s) => !s.path.startsWith(Kit));
 const Stylesheets = sources(/\.css$/).filter((s) => !s.path.startsWith(Kit));
 
-// What may name a floating-ui hook or portal itself: the context menu's own tree, the command surface (its look is the
-// palette's, DS-SHELL-096) and the tooltips, which the tooltip host takes over (#2642).
+// What may name a floating-ui hook or portal itself: the context menu's own tree and the command surface (its look is
+// the palette's, DS-SHELL-096). The tooltips are the suite's (suite/tips.tsx, #2642).
 export const PlacesItself: Record<string, string> = {
     [`${Shell}/menu/menu-surface.tsx`]: "the context menu's own tree of submenus",
     [`${Shell}/command-panel/command-panel.tsx`]: "a command surface: the palette's look, not a card",
-    [`${Shell}/companion/companion-tips.tsx`]: "the tooltips' host (#2642)",
-    [`${Shell}/agent-info/agent-tried.tsx`]: "a tooltip (#2642)",
-    [`${Shell}/usage-week/usage-week.tsx`]: "a tooltip (#2642)",
 };
 
 // What may portal a card itself: the same, minus the command surface, which is not portalled.
@@ -64,8 +61,6 @@ export const OtherSurfaces: Record<string, string> = {
 export const OtherSurfaceRules: Record<string, string> = {
     [`${Shell}/moltenterm-shell.css`]: "the rail's tray, anchored by CSS (rail-tray.test.tsx pins its recipe)",
     [`${Shell}/menu/menu.css`]: "the context menu itself",
-    [`${Shell}/companion/companion-tips.css`]: "the tooltips' host (#2642)",
-    [`${Shell}/agent-info/agent-tried.css`]: "a tooltip (#2642)",
     [`${Shell}/sidebar/sidebar.css`]: "the top field's results, which carry their own shadow and entrance (#1187)",
     [`${Shell}/split/drop-zones.css`]: "the drop zones of a split",
     [`${Shell}/sidebar/view-list-drag.css`]: "the view being dragged",
