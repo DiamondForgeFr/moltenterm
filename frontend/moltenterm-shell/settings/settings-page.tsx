@@ -154,6 +154,7 @@ export function PageCard({
     return (
         <SectionBlock
             title={title}
+            count={scope != null ? <BlockScopeTag scope={scope} /> : null}
             aria-label={title ? undefined : label}
             icon={icon}
             description={hint}
@@ -163,7 +164,6 @@ export function PageCard({
             className={className}
         >
             <BlockRows>{children}</BlockRows>
-            {scope != null ? <BlockScopeTag scope={scope} /> : null}
         </SectionBlock>
     );
 }

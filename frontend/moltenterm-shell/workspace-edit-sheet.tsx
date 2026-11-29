@@ -109,6 +109,7 @@ export function SheetSection({
     return (
         <SectionBlock
             title={title}
+            count={<BlockScopeTag scope={scope} />}
             icon={suiteIcon(concept)}
             tone={tone}
             data-section={title}
@@ -116,7 +117,6 @@ export function SheetSection({
             className="min-w-0"
         >
             {children}
-            <BlockScopeTag scope={scope} />
         </SectionBlock>
     );
 }

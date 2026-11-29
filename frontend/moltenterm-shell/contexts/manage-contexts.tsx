@@ -79,6 +79,7 @@ const BlocksGridClass = "grid min-w-0 flex-1 gap-x-6 [grid-template-columns:repe
 
 function ContextBlock({
     title,
+    count,
     concept,
     block,
     tone,
@@ -88,6 +89,7 @@ function ContextBlock({
     ...rest
 }: {
     title: string;
+    count?: React.ReactNode;
     concept: SuiteIconName;
     block: string;
     tone?: "danger";
@@ -99,6 +101,7 @@ function ContextBlock({
         <SectionBlock
             {...rest}
             title={title}
+            count={count}
             icon={suiteIcon(concept)}
             tone={tone}
             description={description}
@@ -379,7 +382,12 @@ export function ManageContextsDialog({ entries, onClose }: { entries: WorkspaceR
                             save();
                         }}
                     >
-                        <ContextBlock title={t("contexts.manage.identity")} concept="identity" block="identity">
+                        <ContextBlock
+                            title={t("contexts.manage.identity")}
+                            count={<BlockTag>{t("contexts.manage.scopeContext")}</BlockTag>}
+                            concept="identity"
+                            block="identity"
+                        >
                             <BlockRows>
                                 <div className="flex items-center gap-4 px-5 py-3">
                                     <label htmlFor={nameId} className={RowTitleClass}>
@@ -411,17 +419,22 @@ export function ManageContextsDialog({ entries, onClose }: { entries: WorkspaceR
                                     />
                                 </div>
                             </BlockRows>
-                            <BlockTag>{t("contexts.manage.scopeContext")}</BlockTag>
                         </ContextBlock>
 
-                        <ContextBlock title={t("contexts.manage.emblem")} concept="emblem" block="emblem">
+                        <ContextBlock
+                            title={t("contexts.manage.emblem")}
+                            count={
+                                <BlockTag title={t("contexts.emblem.current", { name: draft.emblem })}>
+                                    <Emblem name={draft.emblem} size={12} />
+                                    <span className="min-w-0 truncate" data-testid="context-emblem-name">
+                                        {draft.emblem}
+                                    </span>
+                                </BlockTag>
+                            }
+                            concept="emblem"
+                            block="emblem"
+                        >
                             <EmblemPicker value={draft.emblem} onChange={(emblem) => edit({ emblem })} />
-                            <BlockTag title={t("contexts.emblem.current", { name: draft.emblem })}>
-                                <Emblem name={draft.emblem} size={12} />
-                                <span className="min-w-0 truncate" data-testid="context-emblem-name">
-                                    {draft.emblem}
-                                </span>
-                            </BlockTag>
                         </ContextBlock>
 
                         <ContextBlock
@@ -429,6 +442,20 @@ export function ManageContextsDialog({ entries, onClose }: { entries: WorkspaceR
                             concept="ribbon"
                             block="ribbon"
                             description={t("contexts.manage.ribbonHint")}
+                            count={
+                                <span
+                                    className="flex max-w-[60%] items-center"
+                                    data-testid="context-ribbon-preview"
+                                >
+                                    <RibbonFace
+                                        emblem={draft.emblem}
+                                        name={draft.name.trim() || t("contexts.manage.newName")}
+                                        paint={paint}
+                                        ink={ink}
+                                        shape={draft.shape}
+                                    />
+                                </span>
+                            }
                             data-testid="context-shape-column"
                         >
                             <ShapeGrid value={draft.shape} paint={paint} onChange={(shape) => edit({ shape })} />
@@ -443,22 +470,20 @@ export function ManageContextsDialog({ entries, onClose }: { entries: WorkspaceR
                                     />
                                 </div>
                             </BlockRows>
-                            <span
-                                className="absolute top-0 right-5 flex max-w-[60%] -translate-y-1/2"
-                                data-testid="context-ribbon-preview"
-                            >
-                                <RibbonFace
-                                    emblem={draft.emblem}
-                                    name={draft.name.trim() || t("contexts.manage.newName")}
-                                    paint={paint}
-                                    ink={ink}
-                                    shape={draft.shape}
-                                />
-                            </span>
                         </ContextBlock>
 
                         <ContextBlock
                             title={t("contexts.manage.workspaces")}
+                            count={
+                                rows.length > 0 ? (
+                                    <BlockTag data-testid="context-workspaces-count">
+                                        {t("contexts.manage.workspacesCount", {
+                                            checked: draft.checked.length,
+                                            total: rows.length,
+                                        })}
+                                    </BlockTag>
+                                ) : null
+                            }
                             concept="workspace"
                             block="workspaces"
                             description={t("contexts.manage.workspacesHint")}
@@ -502,18 +527,11 @@ export function ManageContextsDialog({ entries, onClose }: { entries: WorkspaceR
                                     })}
                                 </BlockRows>
                             )}
-                            {rows.length > 0 ? (
-                                <BlockTag data-testid="context-workspaces-count">
-                                    {t("contexts.manage.workspacesCount", {
-                                        checked: draft.checked.length,
-                                        total: rows.length,
-                                    })}
-                                </BlockTag>
-                            ) : null}
                         </ContextBlock>
 
                         <ContextBlock
                             title={t("contexts.manage.folder")}
+                            count={<BlockTag>{t("contexts.manage.folderOptional")}</BlockTag>}
                             concept="folder"
                             block="folder"
                             description={t("contexts.manage.folderHint")}
@@ -553,7 +571,6 @@ export function ManageContextsDialog({ entries, onClose }: { entries: WorkspaceR
                                     </div>
                                 </div>
                             </BlockRows>
-                            <BlockTag>{t("contexts.manage.folderOptional")}</BlockTag>
                         </ContextBlock>
 
                         {deletable ? (

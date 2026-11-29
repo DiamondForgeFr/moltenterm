@@ -70,6 +70,14 @@ export function RunningBandView({
     return (
         <SectionBlock
             title={t("project.band.title")}
+            count={
+                <BlockTag title={t("project.band.hint")} data-testid="project-band-pill">
+                    <span className="tabular-nums" data-testid="project-band-count">
+                        {count}
+                    </span>
+                    <span className="hidden @min-[42rem]:inline">· {t("project.band.scope")}</span>
+                </BlockTag>
+            }
             icon={Hammer}
             className={cn(ProjectBlockClass, BandHeatClass)}
             data-testid="project-band"
@@ -108,12 +116,6 @@ export function RunningBandView({
                     );
                 })}
             </BlockRows>
-            <BlockTag title={t("project.band.hint")} data-testid="project-band-pill">
-                <span className="tabular-nums" data-testid="project-band-count">
-                    {count}
-                </span>
-                <span className="hidden @min-[42rem]:inline">· {t("project.band.scope")}</span>
-            </BlockTag>
         </SectionBlock>
     );
 }
