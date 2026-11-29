@@ -167,8 +167,8 @@ func (s *service) sessions(ctx context.Context, wsIds []string) []AutoApproveSes
 		if !found || !want[info.WorkspaceId] {
 			continue
 		}
-		report, hasReport := attention.AgentIntegration(run.BlockId)
-		approved, reason, text := SessionApprovalText(run.Agent, info.Remote, report, hasReport, s.hooks.ran(run.Agent))
+		report, hasReport := s.integration(run.BlockId)
+		approved, reason, text := SessionApprovalText(run.Agent, info.Remote, report, hasReport, s.lostReport(run.BlockId, hasReport), s.hooks.ran(run.Agent))
 		if info.Review {
 			approved, reason, text = false, ReasonReviewSession, uimsg.Make("keepawake.session.review")
 		}

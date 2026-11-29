@@ -173,17 +173,17 @@ func (s *service) watch(ctx context.Context, blockId string) GateWatchResult {
 		return result
 	}
 	report, hasReport := s.integration(blockId)
-	result.Available, result.Reason, result.ReasonText = s.autonomyAvailable(info, run.Agent, report, hasReport)
+	result.Available, result.Reason, result.ReasonText = s.autonomyAvailable(info, blockId, run.Agent, report, hasReport)
 	result.Holds = result.Available && report.CanHoldApprovals()
 	return result
 }
 
 // autonomyAvailable says whether a terminal's agent session can be set to approve its own requests, and why not.
-func (s *service) autonomyAvailable(info BlockInfo, agent string, report molten.AgentIntegrationReport, hasReport bool) (bool, string, *uimsg.Text) {
+func (s *service) autonomyAvailable(info BlockInfo, blockId string, agent string, report molten.AgentIntegrationReport, hasReport bool) (bool, string, *uimsg.Text) {
 	if info.Review {
 		return false, ReasonReviewSession, uimsg.Make("keepawake.session.review")
 	}
-	return SessionApprovalText(agent, info.Remote, report, hasReport, s.hooks.ran(agent))
+	return SessionApprovalText(agent, info.Remote, report, hasReport, s.lostReport(blockId, hasReport), s.hooks.ran(agent))
 }
 
 // setAutonomy sets what a session's requests get, after checking that its terminal's agent can be answered, that it is
@@ -199,7 +199,7 @@ func (s *service) setAutonomy(ctx context.Context, req GateModeRequest) GateMode
 		return GateModeResult{Status: ModeUnavailable, Reason: "no agent runs in this terminal", ReasonText: uimsg.Make("keepawake.gate.noagent")}
 	}
 	report, hasReport := s.integration(req.BlockId)
-	if ok, reason, text := s.autonomyAvailable(info, run.Agent, report, hasReport); !ok {
+	if ok, reason, text := s.autonomyAvailable(info, req.BlockId, run.Agent, report, hasReport); !ok {
 		return GateModeResult{Status: ModeUnavailable, Reason: reason, ReasonText: text}
 	}
 	ref, known := runRefOf(run, true)

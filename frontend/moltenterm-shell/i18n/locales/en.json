@@ -11812,6 +11812,7 @@
                 "remote": "it runs on a remote host",
                 "unsupported": "MoltenTerm cannot answer {agent}'s prompts",
                 "nolauncher": "it was started outside MoltenTerm's launcher",
+                "restarted": "MoltenTerm restarted since this agent started: restart it from MoltenTerm to get these choices back",
                 "codexuntrusted": "approved once you trust MoltenTerm's hook: type /hooks in the agent and trust molten agent permission",
                 "tooold": "it was started before coffee approvals existed: restart it from MoltenTerm",
                 "review": "a review session is read-only: its requests always ask you"

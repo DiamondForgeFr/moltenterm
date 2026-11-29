@@ -21,6 +21,9 @@ func (a *agentStates) setSessionId(blockId string, agent string, sessionId strin
 		return
 	}
 	rec.sessionId = sessionId
+	if a.onSession != nil {
+		a.onSession(blockId, rec.runRecord())
+	}
 }
 
 // noteSession keeps the session id a hook's report carries, only from the block's own local terminal and only for the

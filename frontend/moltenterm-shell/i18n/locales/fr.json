@@ -11812,6 +11812,7 @@
                 "remote": "il tourne sur un hôte distant",
                 "unsupported": "MoltenTerm ne peut pas répondre aux demandes de {agent}",
                 "nolauncher": "il a été lancé hors du lanceur de MoltenTerm",
+                "restarted": "MoltenTerm a redémarré depuis le lancement de cet agent : relancez-le depuis MoltenTerm pour retrouver ces choix",
                 "codexuntrusted": "approuvé une fois le hook de MoltenTerm approuvé : tapez /hooks dans l'agent et approuvez molten agent permission",
                 "tooold": "il a été lancé avant l'existence des approbations du café : relancez-le depuis MoltenTerm",
                 "review": "une session de revue est en lecture seule : ses demandes vous sont toujours posées"

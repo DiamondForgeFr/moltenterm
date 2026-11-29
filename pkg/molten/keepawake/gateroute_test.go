@@ -477,6 +477,30 @@ func TestWatchSaysWhatTheSessionCanDo(t *testing.T) {
 	}
 }
 
+// #2663: a run with no report says why: MoltenTerm restarted since it started, or it was started outside the launcher.
+func TestWatchTellsALostReportFromNoLauncher(t *testing.T) {
+	g := makeGateService(t)
+	ctx := context.Background()
+	lost := map[string]bool{}
+	g.s.reportLost = func(id string) bool { return lost[id] }
+	delete(g.reports, "block-1")
+	if got := g.s.watch(ctx, "block-1"); got.Available || got.ReasonText == nil || got.ReasonText.Code != "keepawake.session.nolauncher" {
+		t.Fatalf("started outside the launcher: %+v", got)
+	}
+	lost["block-1"] = true
+	got := g.s.watch(ctx, "block-1")
+	if got.Available || got.ReasonText == nil || got.ReasonText.Code != "keepawake.session.restarted" || got.Reason != ReasonRestarted {
+		t.Fatalf("lost to a restart: %+v", got)
+	}
+	if set := g.s.setAutonomy(ctx, GateModeRequest{BlockId: "block-1", SessionId: gateSession, Mode: ModeAlways}); set.Status != ModeUnavailable || set.ReasonText == nil || set.ReasonText.Code != "keepawake.session.restarted" {
+		t.Fatalf("setting a mode: %+v", set)
+	}
+	g.reports["block-1"] = claudeReport("block-1")
+	if got := g.s.watch(ctx, "block-1"); !got.Available {
+		t.Fatalf("a report found again wins: %+v", got)
+	}
+}
+
 func TestAgentMovedFollowsTheAgentsState(t *testing.T) {
 	g := makeGateService(t)
 	at := int64(1_000_000)

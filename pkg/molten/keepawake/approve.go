@@ -224,15 +224,20 @@ const ReasonCodexHookUntrusted = "approved once you trust MoltenTerm's hook: typ
 // ReasonReviewSession: a review session's requests are never answered (FR-REV-004 AC3, #505 R1).
 const ReasonReviewSession = "a review session is read-only: its requests always ask you"
 
+// ReasonRestarted: the run outlived a restart of MoltenTerm and its launcher report could not be found again (#2663).
+const ReasonRestarted = "MoltenTerm restarted since this agent started: restart it from MoltenTerm to get these choices back"
+
 // SessionApproval says whether a terminal's agent gets its prompts answered while a coffee holds, and why not.
-// hookRan: the agent's hook reached wavesrv since it started, so the agent runs it (Codex runs it only once trusted).
-func SessionApproval(agent string, remote bool, report molten.AgentIntegrationReport, hasReport bool, hookRan bool) (bool, string) {
-	approved, reason, _ := SessionApprovalText(agent, remote, report, hasReport, hookRan)
+// reportLost: without a report, the run started before MoltenTerm restarted and lost it (it was not started outside the
+// launcher). hookRan: the agent's hook reached wavesrv since it started, so the agent runs it (Codex runs it only once
+// trusted).
+func SessionApproval(agent string, remote bool, report molten.AgentIntegrationReport, hasReport bool, reportLost bool, hookRan bool) (bool, string) {
+	approved, reason, _ := SessionApprovalText(agent, remote, report, hasReport, reportLost, hookRan)
 	return approved, reason
 }
 
 // SessionApprovalText is SessionApproval with its reason's code for the windows (#656).
-func SessionApprovalText(agent string, remote bool, report molten.AgentIntegrationReport, hasReport bool, hookRan bool) (bool, string, *uimsg.Text) {
+func SessionApprovalText(agent string, remote bool, report molten.AgentIntegrationReport, hasReport bool, reportLost bool, hookRan bool) (bool, string, *uimsg.Text) {
 	name := molten.AgentDisplayName(agent)
 	if remote {
 		return false, "it runs on a remote host", uimsg.Make("keepawake.session.remote")
@@ -241,6 +246,9 @@ func SessionApprovalText(agent string, remote bool, report molten.AgentIntegrati
 	case molten.AgentIdClaude, molten.AgentIdCodex:
 	default:
 		return false, "MoltenTerm cannot answer " + name + "'s prompts", uimsg.Make("keepawake.session.unsupported", "agent", name)
+	}
+	if !hasReport && reportLost {
+		return false, ReasonRestarted, uimsg.Make("keepawake.session.restarted")
 	}
 	if !hasReport {
 		return false, "it was started outside MoltenTerm's launcher", uimsg.Make("keepawake.session.nolauncher")

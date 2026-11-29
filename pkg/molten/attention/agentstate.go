@@ -202,8 +202,11 @@ type agentStates struct {
 	// integratedRun: the run got its state hooks from MoltenTerm's launcher (agentintegration.go); called with the
 	// lock held, so it must not call back into agentStates.
 	integratedRun func(blockId string, run agentRunRecord) bool
-	wake          chan struct{}
-	now           func() time.Time
+	// onSession: told, with the lock held, when a run names its session, which ties the launcher's report to the run
+	// after a restart (agentintegrationstore.go, #2663); it must not call back into agentStates.
+	onSession func(blockId string, run agentRunRecord)
+	wake      chan struct{}
+	now       func() time.Time
 	// Injected: wavesrv's object store and event bus, replaced in tests.
 	locate func(blockId string) (string, string, error)
 	// ownBlock: whether the block is Brokk's own session, which no list of agents shows (FR-BOSS-009, AC26).
@@ -270,7 +273,10 @@ func makeDefaultAgentStates() *agentStates {
 		go rememberHookedAgent(agent)
 	}
 	a.onRunEnd = func(blockId string) {
-		defaultIntegrationReports.forget(blockId)
+		defaultIntegrationReports.runEnded(blockId)
+	}
+	a.onSession = func(blockId string, run agentRunRecord) {
+		defaultIntegrationReports.current(blockId, run, true)
 	}
 	a.onNamed = func(blockId string, name string) {
 		go rememberAgentName(a, blockId)
@@ -565,7 +571,7 @@ func (a *agentStates) report(req molten.AgentStateRequest) (*AttentionSignal, st
 		}
 		// Hooks MoltenTerm's launcher added for this run are not the user's: remembering them would hide the hook
 		// setup offer once the integration is off (FR-SHELL-040-AC5).
-		if a.integratedRun == nil || !a.integratedRun(req.BlockId, agentRunRecord{agent: rec.agent, running: rec.running, pid: rec.pid, started: rec.started, source: rec.source}) {
+		if a.integratedRun == nil || !a.integratedRun(req.BlockId, rec.runRecord()) {
 			a.agentHookedLocked(rec.agent)
 		}
 	}
@@ -1059,6 +1065,7 @@ var startOnce sync.Once
 // StartAgentStates starts the publisher; wavesrv calls it once at startup.
 func StartAgentStates() {
 	startOnce.Do(func() {
+		loadIntegrationReports()
 		defaultAgentStates.ensureNames()
 		go defaultAgentStates.run()
 		go defaultAgentStates.runSettle()
