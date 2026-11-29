@@ -200,13 +200,16 @@ function leaksIn(normal, ref, clip, dpr, items) {
 
 // The distance from a point to the gutter's own shape round an item, as the block cuts it (line-geometry.ts, holeOf): the
 // item's rounded box grown by its clearance, except that a corner of the grown box beyond the block's edge stays square
-// (the side border is cut straight through there). Negative inside the gutter's shape.
-function holeDistance(px, py, it, block) {
+// (the side border is cut straight through there). The grown box's edges are snapped outward to the device-pixel grid
+// before they are compared with the block's, as holeOf does. Negative inside the gutter's shape.
+function holeDistance(px, py, it, block, dpr) {
   const right = px > it.x + it.w / 2;
   const below = py > it.y + it.h / 2;
+  const up = (v) => Math.ceil(v * dpr - 1e-6) / dpr;
+  const down = (v) => Math.floor(v * dpr + 1e-6) / dpr;
   const beyond =
-    (right ? it.x + it.w + it.clear >= block.x + block.w : it.x - it.clear <= block.x) ||
-    (below ? it.y + it.h + it.clear >= block.y + block.h : it.y - it.clear <= block.y);
+    (right ? up(it.x + it.w + it.clear) >= block.x + block.w : down(it.x - it.clear) <= block.x) ||
+    (below ? up(it.y + it.h + it.clear) >= block.y + block.h : down(it.y - it.clear) <= block.y);
   if (!beyond) {
     return distance(px, py, it) - it.clear;
   }
@@ -235,7 +238,7 @@ function overcutsIn(normal, ref, uncut, clip, dpr, items, block) {
         if (x < block.x || x > block.x + block.w || y < block.y || y > block.y + block.h) {
           continue;
         }
-        if (items.some((other) => holeDistance(x, y, other, block) <= slack)) {
+        if (items.some((other) => holeDistance(x, y, other, block, dpr) <= slack)) {
           continue;
         }
         if (differs(uncut, ref, i, j) && !differs(normal, ref, i, j)) {
