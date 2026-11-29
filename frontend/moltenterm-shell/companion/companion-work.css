@@ -192,11 +192,6 @@
     justify-content: center;
     width: 12px;
     height: 17px;
-    --mt-mark: 12px;
-}
-
-.mt-cwork-mark[data-free] {
-    --mt-mark: 9px;
 }
 
 .mt-cwork-id {
@@ -302,39 +297,6 @@
 
 .mt-cwork-state[data-standing="ready"] {
     color: var(--mt-state-ready);
-}
-
-.mt-cwork-state .mt-state-mark {
-    --mt-mark: 7px;
-}
-
-/* The state dot of a milestone (#2629): on its tab and before its header's words. Late is the blocked red, little time
-   left the running orange, on time the ready green, and no date a grey ring; the heat scale's colours, never new ones. */
-.mt-cwork-dot {
-    display: inline-block;
-    flex: none;
-    width: 8px;
-    height: 8px;
-    border-radius: 9999px;
-    background: var(--mt-state-draft);
-}
-
-.mt-cwork-dot[data-state="late"] {
-    background: var(--mt-state-blocked);
-}
-
-.mt-cwork-dot[data-state="soon"] {
-    background: var(--mt-state-running);
-}
-
-.mt-cwork-dot[data-state="ok"] {
-    background: var(--mt-state-ready);
-}
-
-.mt-cwork-dot[data-state="none"] {
-    background: transparent;
-    border: 1.5px solid var(--mt-state-draft);
-    box-sizing: border-box;
 }
 
 /* The strip under the bar: a square per open ticket (this agent's incandescent, another's iron, free hollow) and the
@@ -488,9 +450,9 @@
     outline-offset: 1px;
 }
 
-.mt-cwork-mark[data-other] .mt-state-mark.is-running {
-    border-color: var(--mt-state-draft);
-    border-right-color: color-mix(in srgb, var(--mt-state-draft) 25%, transparent);
+.mt-cwork-mark[data-other] .df-status-dot[data-state="running"] {
+    border-color: var(--df-state-draft);
+    border-right-color: color-mix(in srgb, var(--df-state-draft) 25%, transparent);
 }
 
 .mt-cwork-title {

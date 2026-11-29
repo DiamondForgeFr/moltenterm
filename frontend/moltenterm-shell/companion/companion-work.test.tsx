@@ -378,8 +378,8 @@ describe("one tab per open milestone (#2416)", () => {
         // The ready tab wears its state dot, on time (#2629); the other tab wears its own, before its name.
         const tabButtons = [...html.matchAll(/<button[^>]*role="tab"[^>]*>(.*?)<\/button>/g)].map((m) => m[1]);
         expect(tabButtons).toHaveLength(2);
-        expect(tabButtons[0]).toContain('data-state="ok"');
-        expect(tabButtons[1]).toMatch(/data-state="(late|soon|ok|none)"/);
+        expect(tabButtons[0]).toContain('data-state="ready"');
+        expect(tabButtons[1]).toMatch(/data-state="(blocked|running|ready|draft)"/);
     });
 
     it("keeps the tab, the count and the placeholder when the finished milestone is the only one", () => {
@@ -430,14 +430,14 @@ describe("one tab per open milestone (#2416)", () => {
         const wide = markup(view, late, 1400);
         expect(wide).toContain('data-standing="late"');
         expect(wide).toContain("21 days late");
-        expect(wide).toContain('data-state="late"');
+        expect(wide).toContain('data-state="blocked"');
         expect(wide).not.toContain('data-testid="companion-milestone-due"');
         expect(markup(view, late, 380)).toContain("21 d late");
         expect(inFrench(() => markup(view, late, 1400))).toContain("En retard de 21 jours");
         expect(inFrench(() => markup(view, late, 380))).toContain("21 j de retard");
         const ready = markup(view, shopTabs, 1400);
         expect(ready).toContain("Due 27 Nov");
-        expect(ready).not.toContain('data-state="late"');
+        expect(ready).not.toContain('data-state="blocked"');
     });
 
     it("reads in French: the ready badge, the placeholder and its actions", () => {
@@ -896,10 +896,10 @@ describe("who works on what (#2418)", () => {
         const html = openBlock(idleSetup());
         expect(html.match(/data-testid="companion-idle-ticket"/g)).toHaveLength(4);
         // The group's title says In progress: only another column has its chip.
-        expect(html).not.toContain('data-testid="companion-taken-status">In progress<');
-        expect(html).toContain('data-testid="companion-taken-status">AI testing<');
+        expect(html).not.toMatch(/data-testid="companion-taken-status"[^>]*>In progress</);
+        expect(html).toMatch(/data-testid="companion-taken-status" class="df-tag"[^>]*>AI testing</);
         expect(html).toContain('data-testid="companion-taken-pr">PR #91<');
-        expect(html).toContain('data-testid="companion-taken-branch">On a branch<');
+        expect(html).toMatch(/data-testid="companion-taken-branch" class="df-tag"[^>]*>On a branch</);
         expect(html).not.toContain('data-testid="companion-taken-owner"');
         expect(html).toContain('aria-label="Open ticket #8" data-testid="companion-idle-open"');
         expect(html.match(/data-full="" data-testid="companion-idle-title"/g)).toHaveLength(4);
@@ -929,8 +929,8 @@ describe("who works on what (#2418)", () => {
             holds: { upcoming: upcomingOf([panelOn(Remy, "feature/5-x")]), states: EveryLead },
         });
         expect(ticketRows(html)).not.toContain(5);
-        expect(html).toContain(
-            'data-tip="Rémy · Codex works on it in another workspace" data-testid="companion-taken-away">In another workspace<'
+        expect(html).toMatch(
+            /data-tip="Rémy · Codex works on it in another workspace" data-testid="companion-taken-away" class="df-tag"[^>]*>In another workspace</
         );
     });
 
@@ -1251,7 +1251,7 @@ describe("the sub-agents that wait on their own work (#2502)", () => {
         ).toHaveLength(2);
         const html = markup(view(waitingSubs), withMilestone, 900);
         expect(html).toContain('data-testid="companion-agents"');
-        expect(html).toMatch(/data-mono="">3</);
+        expect(html).toMatch(/class="df-count">3</);
     });
 
     it("shows the same agent on its ticket in the milestone block, linked, while its lead's turn is over", () => {

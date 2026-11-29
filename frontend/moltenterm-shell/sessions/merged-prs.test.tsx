@@ -50,7 +50,7 @@ describe("the merged PR mark of the Sessions list (#932)", () => {
         const html = renderToStaticMarkup(<MergedPrMark session={ci} pr={891} />);
         expect(html).toContain("PR #891 merged");
         expect(html).toContain("fa-code-merge");
-        expect(html).toContain("rounded-4 border");
+        expect(html).toContain('class="df-tag" data-tone="success"');
         expect(html).toContain("The pull request #891 of fix/890-dialog is merged");
         expect(renderToStaticMarkup(<MergedPrMark session={plain} pr={0} />)).toBe("");
     });

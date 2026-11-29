@@ -15,9 +15,9 @@ import { AgentNameLockMark } from "../agent-name-lock-mark";
 import {
     agentCallName,
     agentLabel,
-    AgentStateDotClasses,
     AgentStateInfo,
     agentStateLabel,
+    agentStateMark,
     agentStateTitle,
     stateWithSubagents,
 } from "../agent-state-model";
@@ -36,10 +36,10 @@ import { MoltentermNotifications } from "../notifications-store";
 import { usePaneStatus } from "../pane-status";
 import { useBatchRun } from "../reviews/reviews-batch-client";
 import { formatShortcutById } from "../shortcuts/format";
+import { StateMark, StateMarkKind } from "../state-mark";
 import { blockFolder, makePaneView } from "../status-bar-model";
 import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
-import { useWorkingBeat } from "../working-beat";
 import {
     buildNowLine,
     CardTone,
@@ -62,11 +62,10 @@ import { useNow } from "./use-now";
 
 const MaxAgentsShown = 5;
 
-const ToneDot: Record<CardTone, string> = {
-    running: "bg-[var(--mt-state-working)]",
-    success: "bg-success",
-    failure: "bg-error",
-    neutral: "bg-muted",
+const ToneMarks: Record<Exclude<CardTone, "running">, StateMarkKind> = {
+    success: "ready",
+    failure: "blocked",
+    neutral: "draft",
 };
 
 const ToneText: Record<CardTone, string> = {
@@ -103,7 +102,7 @@ function Dot({ tone, className }: { tone: CardTone; className?: string }) {
     if (tone === "running") {
         return <DominoLoader className={cn("mt-dominos-icon text-[var(--mt-state-working)]", className)} />;
     }
-    return <span className={cn("inline-block h-2 w-2 shrink-0 rounded-full", ToneDot[tone], className)} aria-hidden />;
+    return <StateMark kind={ToneMarks[tone]} className={className} />;
 }
 
 // One flat line of the Now card: a mark, what it is, how it stands, and the action that follows from it (Rebuild).
@@ -151,7 +150,6 @@ function AgentLine({ info: reported, dir }: { info: AgentStateInfo; dir: string 
     // A lead idle or done while its sub-agents work is working in the background, as the Integration panel and the
     // activity indicator say, and not finished (#2294).
     const info = stateWithSubagents(reported, subs.rows.length + subs.hidden);
-    useWorkingBeat(info.state === "working");
     const [block] = useWaveObjectValue<Block>(makeORef("block", info.blockid));
     const meta = block?.meta;
     const folder = blockFolder({ view: meta?.view, connection: meta?.connection, "cmd:cwd": meta?.["cmd:cwd"] });
@@ -180,14 +178,7 @@ function AgentLine({ info: reported, dir }: { info: AgentStateInfo; dir: string 
                 data-testid="project-agent"
             >
                 <span className="flex min-w-0 items-center gap-2.5">
-                    <span
-                        className={cn(
-                            "inline-block h-2 w-2 shrink-0 rounded-full",
-                            AgentStateDotClasses[info.state] ?? AgentStateDotClasses.idle,
-                            info.state === "working" && "mt-beat-turn"
-                        )}
-                        aria-hidden
-                    />
+                    <StateMark kind={agentStateMark(info.state)} />
                     <span className="min-w-0 flex-1 truncate text-primary">{agentLabel(info)}</span>
                     {info.namelockedfor ? (
                         <AgentNameLockMark name={info.firstname} folder={info.namelockedfor} />
@@ -259,10 +250,7 @@ function AgentSubagents({
                         className="-mx-1 flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-6 px-1 py-0.5 text-left text-12 hover:bg-hover"
                         data-testid="project-subagent"
                     >
-                        <span
-                            className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--mt-state-working)]"
-                            aria-hidden
-                        />
+                        <StateMark kind="running" />
                         <span className="min-w-0 flex-1 truncate text-primary">{row.name}</span>
                         <span className="max-w-[55%] shrink-0 truncate text-[var(--mt-state-working)]">
                             {row.stateLabel}

@@ -27,6 +27,8 @@ import { serverErrorText } from "../i18n/server-text";
 import { openWebLink } from "../open-web-link";
 import { sessionRowDragProps } from "../split/drop-zones";
 import { MoltenButton } from "../suite/button";
+import { StateMark } from "../state-mark";
+import { Tag, type TagTone } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { whileShown } from "../tab-activity";
 import { copyText } from "../term-copy/term-copy";
@@ -73,6 +75,7 @@ import {
     canUpdate,
     cleanupResultText,
     connChip,
+    ConnStateMarks,
     contextLinks,
     DurableSession,
     flattenGroups,
@@ -120,12 +123,6 @@ const ActionsCell =
 const RowGrid = "col-span-full grid grid-cols-subgrid items-center";
 
 const CheckboxClass = "molten-check";
-
-const ConnDotClasses: Record<string, string> = {
-    connected: "bg-success",
-    reconnecting: "bg-warning animate-pulse",
-    disconnected: "bg-error",
-};
 
 export class SessionsViewModel implements ViewModel {
     viewType = MoltentermSessionsView;
@@ -176,13 +173,10 @@ function ConnectionChip({ session }: { session: DurableSession }) {
         return null;
     }
     return (
-        <span
-            className="inline-flex max-w-[10rem] min-w-0 shrink items-center gap-1 rounded-4 border border-border px-1.5 text-11 leading-[16px] text-secondary"
-            data-tip={chip.title}
-        >
-            <span className={cn("inline-block h-1.5 w-1.5 shrink-0 rounded-full", ConnDotClasses[chip.state])} />
+        <Tag className="max-w-[10rem] min-w-0 shrink" data-tip={chip.title}>
+            <StateMark kind={ConnStateMarks[chip.state]} />
             <span className="truncate">{chip.label}</span>
-        </span>
+        </Tag>
     );
 }
 
@@ -223,22 +217,18 @@ function KindChip({ session }: { session: DurableSession }) {
         );
     }
     return (
-        <span
-            className="inline-flex shrink-0 items-center gap-1 rounded-4 bg-accent/15 px-1.5 text-11 leading-[16px] whitespace-nowrap text-accent"
-            data-tip={t("sessions.kindTitle.started", { action: label })}
-            data-testid="session-kind-started"
-        >
+        <Tag data-tip={t("sessions.kindTitle.started", { action: label })} data-testid="session-kind-started">
             <i className={cn(makeIconClass("wand-magic-sparkles", true), "text-10")} aria-hidden="true" />
             {label}
-        </span>
+        </Tag>
     );
 }
 
-const PrStateClasses: Record<string, string> = {
-    open: "bg-success/15 text-success",
-    draft: "bg-surface-2 text-secondary",
-    merged: "bg-accent/15 text-accent",
-    closed: "bg-error/15 text-danger",
+const PrStateTones: Record<string, TagTone> = {
+    open: "success",
+    draft: "neutral",
+    merged: "neutral",
+    closed: "danger",
 };
 
 function ContextLinks({ session }: { session: DurableSession }) {
@@ -256,11 +246,7 @@ function ContextLinks({ session }: { session: DurableSession }) {
                             <i className={cn(makeIconClass("code-pull-request", true), "text-10")} aria-hidden="true" />
                         ) : null}
                         <span>{link.label}</span>
-                        {link.state ? (
-                            <span className={cn("rounded-4 px-1 leading-[14px]", PrStateClasses[link.state])}>
-                                {prStateLabel(link.state)}
-                            </span>
-                        ) : null}
+                        {link.state ? <Tag tone={PrStateTones[link.state]}>{prStateLabel(link.state)}</Tag> : null}
                     </>
                 );
                 const className =
@@ -385,13 +371,13 @@ function VersionChip({ mark, lostNetwork }: { mark: VersionMark; lostNetwork: bo
         return null;
     }
     return (
-        <span
-            className="shrink-0 rounded-4 bg-warning/15 px-1 text-11 whitespace-nowrap text-warning"
+        <Tag
+            tone="warning"
             data-tip={lostNetwork ? t("sessions.view.noNetworkTitle") : t("sessions.view.outdatedTitle")}
             data-testid="session-outdated"
         >
             {lostNetwork ? t("sessions.view.noNetwork") : t("sessions.view.outdated")}
-        </span>
+        </Tag>
     );
 }
 
@@ -539,17 +525,12 @@ function SessionRow({
                         </span>
                         <KindChip session={session} />
                         {session.reason ? (
-                            <span
-                                className={cn(
-                                    "shrink-0 rounded-4 px-1 text-11 whitespace-nowrap",
-                                    session.reason === "ending"
-                                        ? "bg-error/15 text-primary"
-                                        : "bg-warning/15 text-warning"
-                                )}
+                            <Tag
+                                tone={session.reason === "ending" ? "danger" : "warning"}
                                 data-tip={reasonTitle(session.reason)}
                             >
                                 {reasonLabel(session.reason)}
-                            </span>
+                            </Tag>
                         ) : null}
                         <VersionChip mark={version} lostNetwork={lostNetwork} />
                         <WorktreeMark session={session} />
@@ -722,14 +703,8 @@ function GroupHeader({
                     />
                 )}
                 <span className="truncate text-12 font-semibold text-primary">{group.title}</span>
-                <span className="shrink-0 rounded-4 bg-surface-2 px-1.5 text-11 leading-[16px] text-secondary">
-                    {group.sessions.length}
-                </span>
-                {group.current ? (
-                    <span className="shrink-0 rounded-4 bg-accent/15 px-1.5 text-11 leading-[16px] text-accent">
-                        {t("sessions.view.thisWorkspace")}
-                    </span>
-                ) : null}
+                <Tag>{group.sessions.length}</Tag>
+                {group.current ? <Tag>{t("sessions.view.thisWorkspace")}</Tag> : null}
                 {hidden && endable > 0 ? (
                     <MoltenButton
                         type="button"

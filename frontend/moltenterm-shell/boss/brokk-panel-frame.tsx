@@ -98,18 +98,6 @@ export function PanelFrame({
     );
 }
 
-// The line a panel ends with when a button failed.
-export function PanelProblem({ problem }: { problem: string }) {
-    if (!problem) {
-        return null;
-    }
-    return (
-        <div className="shrink-0 truncate px-3 py-1 text-11 text-danger" role="status" data-tip={problem}>
-            {problem}
-        </div>
-    );
-}
-
 export function EmptyLine({ text, testId }: { text: string; testId: string }) {
     return (
         <div className="py-3 text-12 text-muted" data-testid={testId}>

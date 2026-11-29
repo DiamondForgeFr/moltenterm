@@ -16,6 +16,7 @@ import { ReactNode, useEffect, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
 import { EmptyLine } from "../suite/empty-line";
+import { Tag } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { whileShown } from "../tab-activity";
 import { UsageWeekGrid, UsageWeekRow } from "../usage-week/usage-week";
@@ -741,12 +742,9 @@ function MinimalGauges({ view }: { view: Extract<GaugesView, { kind: "enabled" }
 function ExperimentalSourceBadge() {
     const t = useT();
     return (
-        <span
-            className="rounded-4 border border-warning/50 px-1 text-11 font-medium tracking-wide text-warning"
-            data-tip={t("companion.gauges.experimentalSourceTitle")}
-        >
+        <Tag tone="warning" data-tip={t("companion.gauges.experimentalSourceTitle")}>
             {experimentalLabel()}
-        </span>
+        </Tag>
     );
 }
 
@@ -855,12 +853,9 @@ export function ExperimentalRow({
 function ExperimentalBadge() {
     const t = useT();
     return (
-        <span
-            className="rounded-4 border border-warning/50 px-1 text-11 font-medium tracking-wide text-warning uppercase"
-            data-tip={t("companion.gauges.experimentalTitle")}
-        >
+        <Tag tone="warning" data-tip={t("companion.gauges.experimentalTitle")}>
             {t("companion.gauges.experimental")}
-        </span>
+        </Tag>
     );
 }
 

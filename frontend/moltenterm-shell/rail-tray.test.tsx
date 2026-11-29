@@ -71,12 +71,20 @@ describe("the tray (FR-SHELL-045-AC2, DS-SHELL-080)", () => {
         expect(html).toContain("molten-rail-tray-coffee");
     });
 
-    it("draws a 6 px state dot after the name, named", () => {
-        const html = renderTray({ dot: { className: "bg-primary", label: "2 unread" } });
+    it("draws a 6 px unread dot after the name, named", () => {
+        const html = renderTray({ dot: { label: "2 unread" } });
         expect(html).toMatch(
             /Client A<\/span><span class="molten-rail-tray-dot h-1.5 w-1.5 shrink-0 rounded-full bg-primary" role="img" aria-label="2 unread">/
         );
         expect(renderTray()).not.toContain("molten-rail-tray-dot");
+    });
+
+    it("draws an agent waiting on you as the heat scale's waiting mark, named", () => {
+        const html = renderTray({ dot: { state: "waiting", label: "Waiting on you" } });
+        expect(html).toMatch(
+            /Client A<\/span><span [^>]*class="df-status-dot molten-rail-tray-dot"[^>]*data-state="waiting"/
+        );
+        expect(html).toContain('aria-label="Waiting on you"');
     });
 
     it("draws a group's count after its name, and no Edit", () => {

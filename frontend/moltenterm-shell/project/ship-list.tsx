@@ -11,14 +11,13 @@ import { useT, useTCount } from "../i18n/i18n";
 import { openWebLink } from "../open-web-link";
 import { MoltenButton } from "../suite/button";
 import { when } from "../time-format";
+import { Tag, type TagTone } from "../suite/labels";
 import { OrphansKey, ShipFlag, ShipGroup } from "./ship-list-model";
 
-const Chip =
-    "inline-flex shrink-0 items-center gap-1 rounded-4 border px-1.5 py-0.5 text-11 leading-4 whitespace-nowrap";
-const KindChip = {
-    feat: "border-accent/40 bg-accent/10 text-accent",
-    fix: "border-success/40 bg-success/10 text-success",
-    other: "border-border bg-hover text-secondary",
+const KindTones: Record<ShipGroup["kind"], TagTone> = {
+    feat: "neutral",
+    fix: "success",
+    other: "neutral",
 };
 const KnownTypes = new Set([
     "feat",
@@ -176,13 +175,11 @@ function GroupRow({ group, depth }: { group: ShipGroup; depth: number }) {
                         />
                     )}
                     {group.header ? null : (
-                        <span className={cn(Chip, KindChip[group.kind])} data-testid="ship-type">
+                        <Tag tone={KindTones[group.kind]} data-testid="ship-type">
                             {orphans && !group.type ? typeLabel("other") : typeLabel(group.type)}
-                        </span>
+                        </Tag>
                     )}
-                    {group.tickettype ? (
-                        <span className={cn(Chip, "border-border text-muted")}>{group.tickettype}</span>
-                    ) : null}
+                    {group.tickettype ? <Tag>{group.tickettype}</Tag> : null}
                     {group.ticket > 0 ? <span className="shrink-0 text-accent">#{group.ticket}</span> : null}
                     <span
                         className={cn("min-w-0 truncate", group.header ? "font-semibold text-primary" : "text-primary")}

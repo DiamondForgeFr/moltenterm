@@ -21,6 +21,7 @@ import { RowBoundary, WorkRow } from "../notification-center";
 import { MaxRenderedRows, notificationSourceLabel, NotificationSubject, subjectOf } from "../notification-rules";
 import { openNotificationSettings } from "../notification-settings";
 import { WorkspaceLabel, workspaceLabel } from "../notification-workspace";
+import { WorkspaceChip } from "../notification-workspace-chip";
 import {
     archivedEntries,
     displayActions,
@@ -34,6 +35,7 @@ import {
 import { MoltentermNotifications } from "../notifications-store";
 import { useRunningWork } from "../running-work";
 import { MoltenButton } from "../suite/button";
+import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { ago } from "../time-format";
 import { toneOf } from "../toast-model";
@@ -48,8 +50,8 @@ import {
     rowSourceId,
     sourceBesideWorkspace,
 } from "./brokk-notes-model";
-import { EmptyLine, HeaderIconButton, PanelFrame, PanelProblem } from "./brokk-panel-frame";
-import { goToWorkspace, labelOfRow, WorkspaceTag } from "./brokk-workspace-tag";
+import { EmptyLine, HeaderIconButton, PanelFrame } from "./brokk-panel-frame";
+import { goToWorkspace, labelOfRow } from "./brokk-workspace-tag";
 import { BrokkActions } from "./use-brokk-actions";
 
 // The ordered rows of the two lists carry the same testids as the centre's and the card's rows, so a surface that knows
@@ -498,7 +500,7 @@ function NoteRowView({
         >
             <div className="mt-brokk-rh">
                 <PriorityMark priority={row.priority} />
-                <WorkspaceTag label={label} onGo={() => goToWorkspace(label)} />
+                <WorkspaceChip dot label={label} onGo={() => goToWorkspace(label)} />
                 {source !== "" ? (
                     <span className="mt-brokk-src" data-testid="notification-source">
                         {source}
@@ -763,7 +765,11 @@ export function NotificationsPanel({
                     </>
                 )}
             </div>
-            <PanelProblem problem={actions.problem} />
+            {actions.problem ? (
+                <Callout tone="danger" compact role="status" title={actions.problem} className="shrink-0">
+                    <span className="block truncate">{actions.problem}</span>
+                </Callout>
+            ) : null}
         </PanelFrame>
     );
 }

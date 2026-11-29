@@ -329,7 +329,7 @@ export function CompanionWork(props: CompanionWorkProps) {
                     flowId="agents"
                     label={t("companion.agents.title")}
                     icon={<Bot strokeWidth={2} aria-hidden />}
-                    chips={running > 0 ? <BlockCount mono>{running}</BlockCount> : null}
+                    chips={running > 0 ? <BlockCount>{running}</BlockCount> : null}
                     rows=".mt-cwork-sub-row"
                     className="mt-cwork-block"
                     data-testid="companion-agents"
