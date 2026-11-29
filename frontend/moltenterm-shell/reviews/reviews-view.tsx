@@ -26,6 +26,7 @@ import { MissionSnapshot } from "../mission/mission-model";
 import type { ReviewMergeMethod } from "../review/review-client";
 import { ValidateSheet } from "../review/review-validate";
 import { projectRepoDir, readProjects } from "../sidebar/workspace-projects";
+import { Callout } from "../suite/labels";
 import { LoadingState } from "../suite/suite";
 import { useCardContext } from "./reviews-agent-bar";
 import { ReviewsAskQueue } from "./reviews-ask-queue";
@@ -832,7 +833,9 @@ function ReviewsList({
                 targets={relations.partners.map((p) => p.number)}
                 edgeText={edgeText}
             />
-            {answer.prserror ? <Problem text={t("reviews.prsError", { error: answer.prserror })} /> : null}
+            {answer.prserror ? (
+                <Callout tone="danger">{t("reviews.prsError", { error: answer.prserror })}</Callout>
+            ) : null}
             <LaunchBar dir={dir} mergedNumbers={mergedNumbers} trunk={answer.target} />
             <LaunchDialogs trunk={answer.target} />
             {answer.reportserror ? (
@@ -970,8 +973,4 @@ function ReviewsList({
             <ProjectTail dir={dir} answer={answer} blockId={blockId} names={view.names} defaultOpen={bottomOpen} />
         </div>
     );
-}
-
-function Problem({ text }: { text: string }) {
-    return <div className="rounded-4 border border-error/40 bg-error/10 px-3 py-2 text-12 text-danger">{text}</div>;
 }

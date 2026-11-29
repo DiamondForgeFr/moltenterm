@@ -25,8 +25,10 @@ import { SidebarModel } from "../sidebar/sidebar-store";
 import { isProjectTab } from "../sidebar/view-pins-model";
 import { ViewPins } from "../sidebar/view-pins-store";
 import { MoltenButton } from "../suite/button";
+import { StateMark } from "../state-mark";
 import { EmptyLine } from "../suite/empty-line";
 import { InlineConfirm } from "../suite/inline-confirm";
+import { Tag } from "../suite/labels";
 import { PopoverSurface } from "../suite/popover";
 import { DominoLoader } from "../suite/suite";
 import { useTabIdentity } from "../tab-identity-ui";
@@ -596,9 +598,9 @@ function OpenInPill({ m, tabId }: { m: Material; tabId: string }) {
     const place = useLivePlace(m, tabId);
     const name = place.view || t("library.panels.thisView");
     return (
-        <span className="mt-lib-mat-form is-live" data-testid="library-material-open-in">
+        <Tag tone="success" data-testid="library-material-open-in">
             {t("library.materials.openIn", { view: name })}
-        </span>
+        </Tag>
     );
 }
 
@@ -612,7 +614,7 @@ function PlaceText({ m, live }: { m: Material; live: { workspace: string; view: 
             data-testid="library-material-place"
             data-place={place.key.split(".").pop()}
         >
-            {place.live ? <span className="mt-lib-card-dot" aria-hidden /> : null}
+            {place.live ? <StateMark kind="ready" /> : null}
             <span className="min-w-0 truncate">{t(place.key, place.vars)}</span>
         </span>
     );
@@ -832,13 +834,14 @@ function MaterialCard({
                     {t(`library.materials.kind.${m.kind}`)}
                 </span>
                 {chip ? (
-                    <span
-                        className={cn("mt-lib-mat-form mt-lib-card-state", chip.warn && "is-warn")}
+                    <Tag
+                        tone={chip.warn ? "warning" : "neutral"}
+                        className="mt-lib-card-state"
                         data-testid="library-material-form"
                     >
                         {chip.key === "linkCopy" ? <i className={makeIconClass("cloud", true)} aria-hidden /> : null}
                         {formLabel(t, chip, m, locale)}
-                    </span>
+                    </Tag>
                 ) : null}
                 {projectLabel != null ? <ProjectChip name={projectLabel} className="mt-lib-card-proj-vis" /> : null}
                 {!renaming ? (
@@ -975,10 +978,10 @@ function MaterialRow({
             {open ? (
                 <OpenInPill m={m} tabId={open.tabId} />
             ) : (
-                <span className={cn("mt-lib-mat-form", form.warn && "is-warn")} data-testid="library-material-form">
+                <Tag tone={form.warn ? "warning" : "neutral"} data-testid="library-material-form">
                     {form.key === "linkCopy" ? <i className={makeIconClass("cloud", true)} aria-hidden /> : null}
                     {formText}
-                </span>
+                </Tag>
             )}
             {!renaming && !asked && (open != null || plan != null) ? (
                 <MoltenButton
@@ -1401,11 +1404,7 @@ function MaterialDetail({
                 )}
                 <div className="mt-lib-detail-chips">
                     {projectName ? <ProjectChip name={projectName} /> : null}
-                    {chip ? (
-                        <span className={cn("mt-lib-mat-form", chip.warn && "is-warn")}>
-                            {formLabel(t, chip, m, locale)}
-                        </span>
-                    ) : null}
+                    {chip ? <Tag tone={chip.warn ? "warning" : "neutral"}>{formLabel(t, chip, m, locale)}</Tag> : null}
                 </div>
                 <MaterialPlaceLine m={m} open={open} />
                 <span className="mt-lib-card-origin is-wrap">

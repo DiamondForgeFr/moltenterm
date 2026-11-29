@@ -12,6 +12,7 @@ import { useT } from "../i18n/i18n";
 import { LearningDefaults } from "../learning/learning-model";
 import { FoldedStep, PrefillMark } from "../learning/prefill-mark";
 import { MoltenButton } from "../suite/button";
+import { Tag } from "../suite/labels";
 import { DominoLoader, OptionList, OptionRow, SectionBlock, SuiteIcon } from "../suite/suite";
 import { suiteIcon, SuiteIconName } from "../suite/suite-icons";
 import type { DesignActions } from "./morph-design-actions";
@@ -315,12 +316,9 @@ function Chips({ title, items, testId }: { title: string; items: string[]; testI
         <div className="flex flex-wrap items-center gap-1.5" data-testid={testId}>
             <span className="text-11 font-medium tracking-wide text-muted uppercase">{title}</span>
             {items.map((item) => (
-                <span
-                    key={item}
-                    className="rounded-4 border border-border px-1.5 py-0.5 font-mono text-11 text-primary"
-                >
+                <Tag key={item} className="font-mono">
                     {item}
-                </span>
+                </Tag>
             ))}
         </div>
     );
@@ -336,9 +334,7 @@ function PreviewBody({ design }: StepProps) {
             {shown ? (
                 <div className="flex flex-col gap-2">
                     <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded-4 border border-border px-1.5 py-0.5 text-10 font-medium tracking-wide text-secondary uppercase">
-                            {t("morphDesign.preview.draft")}
-                        </span>
+                        <Tag>{t("morphDesign.preview.draft")}</Tag>
                         <span className="text-12 text-muted" data-testid="morph-preview-data">
                             {t(draft.state === "real" ? "morphDesign.preview.real" : "morphDesign.preview.sample")}
                         </span>

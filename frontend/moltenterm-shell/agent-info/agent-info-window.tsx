@@ -36,8 +36,10 @@ import { useLocale, useT, useTCount } from "../i18n/i18n";
 import { usePaneStatus } from "../pane-status";
 import { AgentAvatar, agentDisplayName, agentDoing, AgentGlyph, WorkingDominoes } from "../sidebar/sidebar-agents";
 import { agentRowLook } from "../sidebar/sidebar-agents-model";
+import { StateMark, type StateMarkKind } from "../state-mark";
 import type { PaneState } from "../status-bar-model";
 import { MoltenButton } from "../suite/button";
+import { Tag } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { always, TabActivity } from "../tab-activity";
 import { useTabIdentity } from "../tab-identity-ui";
@@ -62,8 +64,6 @@ import { SubagentsSection } from "./subagents-section";
 export const SectionTitle = "mt-3.5 mb-1.5 text-11 font-semibold tracking-[0.07em] text-muted uppercase";
 const Line = "flex w-full items-center gap-2 rounded-6 px-2 py-1.5 text-left text-12 text-secondary";
 const LineButton = cn(Line, "cursor-pointer hover:bg-white/[0.06] hover:text-primary");
-const Chip =
-    "inline-flex h-5 items-center gap-1 rounded-full bg-white/[0.07] px-[7px] font-mono text-11 text-secondary";
 const PagesPollMs = 5000;
 const PageCallTimeoutMs = 3000;
 
@@ -190,18 +190,18 @@ function LinkedSection({ ctx }: { ctx: AgentInfoContext }) {
     );
 }
 
-const McpDot: Record<string, string> = {
-    connected: "bg-success",
-    reconnecting: "bg-warning",
-    broken: "bg-error",
-    stopped: "bg-secondary",
-    legacy: "bg-success",
+const McpMarks: Record<string, StateMarkKind> = {
+    connected: "ready",
+    reconnecting: "running",
+    broken: "blocked",
+    stopped: "draft",
+    legacy: "ready",
 };
 
-const ConfigDot: Record<string, string> = {
-    configured: "bg-secondary",
-    needsapproval: "bg-warning",
-    off: "bg-white/20",
+const ConfigMarks: Record<string, StateMarkKind> = {
+    configured: "draft",
+    needsapproval: "waiting",
+    off: "draft",
 };
 
 type ToolkitLoad = { status: "loading" | "ready" | "failed"; toolkit?: AgentToolkit };
@@ -274,12 +274,7 @@ function ServerLine({ row }: { row: ServerRow }) {
         row.state === "needsapproval" || row.state === "off" ? t(`agentInfo.toolkit.stateShort.${row.state}`) : "";
     return (
         <div className={Line} data-tip={stateText} data-testid="agent-info-server">
-            <span
-                className={cn(
-                    "h-[6px] w-[6px] shrink-0 rounded-full",
-                    (live ? McpDot : ConfigDot)[row.state] ?? "bg-secondary"
-                )}
-            />
+            <StateMark kind={(live ? McpMarks : ConfigMarks)[row.state] ?? "draft"} />
             <span
                 className={cn(
                     "min-w-0 truncate font-mono text-11",
@@ -323,16 +318,16 @@ function SkillLine({ skill }: { skill: ToolkitSkill }) {
 function PluginChip({ plugin }: { plugin: ToolkitPlugin }) {
     const t = useT();
     return (
-        <span
-            className={cn(Chip, !plugin.enabled && "opacity-60")}
+        <Tag
+            className={cn("font-mono", !plugin.enabled && "opacity-60")}
             data-tip={[plugin.source, t(plugin.enabled ? "agentInfo.toolkit.pluginOn" : "agentInfo.toolkit.pluginOff")]
                 .filter(Boolean)
                 .join(" · ")}
             data-testid="agent-info-plugin"
         >
-            <span className={cn("h-[5px] w-[5px] rounded-full", plugin.enabled ? "bg-success" : "bg-white/20")} />
+            <StateMark kind={plugin.enabled ? "ready" : "draft"} />
             {plugin.name}
-        </span>
+        </Tag>
     );
 }
 
@@ -438,10 +433,10 @@ function CommandsSection({ ctx }: { ctx: AgentInfoContext }) {
             <h5 className={SectionTitle}>{t("agentInfo.commands")}</h5>
             <div className="flex flex-wrap gap-1">
                 {rows.map((c) => (
-                    <span key={c.name} className={Chip} data-tip={tc("agentInfo.commandCount", c.count)}>
+                    <Tag key={c.name} className="font-mono" data-tip={tc("agentInfo.commandCount", c.count)}>
                         {c.name}
                         {c.count > 1 ? <span className="text-muted">{c.count}</span> : null}
-                    </span>
+                    </Tag>
                 ))}
             </div>
         </section>

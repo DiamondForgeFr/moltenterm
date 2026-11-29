@@ -40,25 +40,6 @@
     background: var(--molten-review-state);
 }
 
-.molten-review-badge-draft {
-    color: var(--color-warning);
-    background: color-mix(in srgb, var(--color-warning) 15%, transparent);
-}
-.molten-review-badge-staged,
-.molten-review-badge-translated {
-    color: var(--color-accent);
-    background: color-mix(in srgb, var(--color-accent) 15%, transparent);
-}
-.molten-review-badge-published {
-    color: var(--color-success);
-    background: color-mix(in srgb, var(--color-success) 15%, transparent);
-}
-.molten-review-badge-proposed,
-.molten-review-badge-dropped {
-    color: var(--color-secondary);
-    background: color-mix(in srgb, var(--color-secondary) 15%, transparent);
-}
-
 /* The agent's answers to the developer's questions (FR-REV-006): a four-point spark in the gutter, apart from the
    comments' tabs, on the first line of the lines they are about. */
 .molten-review-answer::before {

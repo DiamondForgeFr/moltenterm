@@ -7,11 +7,12 @@
 
 import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
-import { AgentStateDotClasses } from "../agent-state-model";
+import { agentStateMark } from "../agent-state-model";
 import { AgentStates } from "../agent-state-store";
 import { DialogFrame } from "../dialog-frame";
 import { useLocale, useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
+import { StateMark } from "../state-mark";
 import { DominoLoader } from "../suite/suite";
 import { shortOid } from "./review-model";
 import {
@@ -144,12 +145,7 @@ export function RestartStatus({ model }: { model: ReviewTabModel }) {
             {line ? (
                 <span className="flex min-w-0 items-center gap-1.5" data-state={agent?.state ?? "none"}>
                     {agent ? (
-                        <span
-                            className={cn(
-                                "inline-block h-2 w-2 shrink-0 rounded-full",
-                                AgentStateDotClasses[agent.state ?? "idle"]
-                            )}
-                        />
+                        <StateMark kind={agentStateMark(agent.state ?? "idle")} />
                     ) : (
                         <i className="fa fa-solid fa-arrow-rotate-right text-11 text-muted" />
                     )}

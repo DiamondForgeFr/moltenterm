@@ -12,30 +12,10 @@ import { useEffect, useMemo, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
 import { TextArea, TextField } from "../suite/fields";
+import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { suiteIcon } from "../suite/suite-icons";
 import { PageCard, PageRowClass } from "./settings-page";
-
-function Notice({ text, tone }: { text: string; tone: "error" | "warning" }) {
-    return (
-        <div
-            role="alert"
-            className={cn(
-                "flex items-center gap-2 rounded-4 border px-3 py-2 text-12",
-                tone === "error" ? "border-error/40 text-danger" : "border-warning/40 text-warning"
-            )}
-        >
-            <i
-                className={cn(
-                    "fa fa-solid text-icon-14",
-                    tone === "error" ? "fa-circle-exclamation" : "fa-triangle-exclamation"
-                )}
-                aria-hidden
-            />
-            <span>{text}</span>
-        </div>
-    );
-}
 
 function AddSecret({ model, busy }: { model: WaveConfigViewModel; busy: boolean }) {
     const t = useT();
@@ -233,7 +213,9 @@ export function SecretsSection({ model }: { model: WaveConfigViewModel }) {
     if (backendError) {
         return (
             <div className="pt-6">
-                <Notice text={backendError} tone="warning" />
+                <Callout tone="warning" role="alert">
+                    {backendError}
+                </Callout>
             </div>
         );
     }
@@ -241,7 +223,9 @@ export function SecretsSection({ model }: { model: WaveConfigViewModel }) {
         <div className="flex flex-col" data-testid="settings-secrets">
             {error ? (
                 <div className="pt-4">
-                    <Notice text={error} tone="error" />
+                    <Callout tone="danger" role="alert">
+                        {error}
+                    </Callout>
                 </div>
             ) : null}
             {adding ? <AddSecret model={model} busy={busy} /> : null}

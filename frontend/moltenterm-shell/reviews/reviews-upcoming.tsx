@@ -23,6 +23,7 @@ import { resumeUpcoming } from "../review/review-client";
 import { showPanel } from "../review/review-panels";
 import { StateMark } from "../state-mark";
 import { MoltenButton } from "../suite/button";
+import { Tag } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { duration } from "../time-format";
 import { AgentBar, useMinuteNow } from "./reviews-agent-bar";
@@ -631,9 +632,7 @@ function SessionCard({
                                 : t("reviewsAgents.upcoming.session.titleUnknown")}
                         </span>
                         {mark}
-                        <span className="shrink-0 rounded-4 border border-border px-1 text-10 leading-[14px] font-semibold tracking-[0.06em] text-muted uppercase">
-                            {tCount("reviewsAgents.upcoming.session.agents", entry.items.length)}
-                        </span>
+                        <Tag>{tCount("reviewsAgents.upcoming.session.agents", entry.items.length)}</Tag>
                     </div>
                     <StateLine state={{ tone, sentence }} />
                     {resume.note != null ? (

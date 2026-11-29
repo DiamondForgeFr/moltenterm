@@ -30,6 +30,7 @@ import { openWebLink } from "../open-web-link";
 import { showPanel } from "../review/review-panels";
 import { StateMark, type StateMarkKind } from "../state-mark";
 import { MoltenButton } from "../suite/button";
+import { Tag } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { duration, when } from "../time-format";
 import { isLocalCheck, type ReviewPr, type ReviewsAnswer } from "./reviews-model";
@@ -566,13 +567,9 @@ export function SecurityFixBlock({
                     </div>
                 </div>
                 {fix?.auto && (step === "working" || step === "needsyou" || step === "waiting") ? (
-                    <span
-                        className="inline-flex shrink-0 items-center gap-1 rounded-4 border border-[color-mix(in_srgb,var(--mt-state-running)_40%,transparent)] px-1.5 text-11 leading-4 text-[var(--mt-state-running)]"
-                        data-tip={t("reviews.securityFix.autoTitle")}
-                        data-testid="reviews-security-fix-auto"
-                    >
+                    <Tag data-tip={t("reviews.securityFix.autoTitle")} data-testid="reviews-security-fix-auto">
                         {t("reviews.securityFix.auto", { time: when(fix.startedat, "clock") })}
-                    </span>
+                    </Tag>
                 ) : null}
                 {step === "merged" ? (
                     <MoltenButton

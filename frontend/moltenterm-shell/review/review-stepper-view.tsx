@@ -13,6 +13,7 @@ import { useT } from "../i18n/i18n";
 import { useWordPhrase } from "../i18n/phrase";
 import type { RebaseOutcome } from "../reviews/reviews-model";
 import { MoltenButton } from "../suite/button";
+import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { ReviewCleanupPr, ReviewCleanupStepResult } from "./review-cleanup";
 import { showPanel } from "./review-panels";
@@ -58,9 +59,9 @@ function ErrorText({ error }: { error: string }) {
         return null;
     }
     return (
-        <pre className="mt-1 max-h-24 overflow-auto rounded-4 border border-error/30 bg-error/5 px-2 py-1 font-mono text-11 whitespace-pre-wrap break-words text-danger">
-            {error}
-        </pre>
+        <Callout tone="danger" compact className="mt-1">
+            <pre className="max-h-24 overflow-auto font-mono whitespace-pre-wrap break-words">{error}</pre>
+        </Callout>
     );
 }
 

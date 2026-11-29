@@ -8,6 +8,7 @@ import { cn } from "@/util/util";
 import { useId, useState } from "react";
 import { useLocale, useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
+import { StateMark } from "../state-mark";
 import { useFeatureMatrix } from "./agent-features-model";
 import { TriedLine } from "./agent-tried";
 import { agentTried } from "./agent-tried-model";
@@ -35,10 +36,9 @@ function GroupLine({ labelKey, items, muted }: { labelKey: string; items: WorksI
 
 function DetailLine({ detail }: { detail: WorksDetail }) {
     const t = useT();
-    const dot = detail.level === "works" ? "bg-success" : detail.level === "partly" ? "bg-warning" : "bg-white/[0.25]";
     return (
         <li className="flex items-start gap-1.5" data-testid="agent-works-detail" data-level={detail.level}>
-            <span className={cn("mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full", dot)} aria-hidden />
+            <StateMark kind={detail.level === "works" ? "ready" : "draft"} className="mt-1" />
             <span className="min-w-0">
                 <span className="inline-block text-primary first-letter:uppercase">
                     {t(`agentWorks.feature.${detail.feature}`)}

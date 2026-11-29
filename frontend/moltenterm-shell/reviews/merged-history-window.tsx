@@ -15,6 +15,7 @@ import { openWebLink } from "../open-web-link";
 import { useReviewNotes } from "../review/review-notes";
 import { MoltenButton } from "../suite/button";
 import { SearchField, SelectField, TextField } from "../suite/fields";
+import { Tag } from "../suite/labels";
 import { DominoLoader, LoadingState } from "../suite/suite";
 import { when } from "../time-format";
 import {
@@ -37,10 +38,6 @@ import { PrSignature } from "./pr-signature";
 import { notesByPr, shipsLabel } from "./reviews-merged-model";
 
 const Chip = "inline-flex items-center gap-1 rounded-4 border px-1.5 py-0.5 text-11 leading-4 whitespace-nowrap";
-const ShipsClasses = {
-    success: "border-success/40 bg-success/10 text-success",
-    neutral: "border-border bg-hover text-muted",
-};
 
 function formatLongDay(day: string): string {
     const d = /^\d{4}-\d{2}-\d{2}$/.test(day) ? new Date(`${day}T12:00:00`) : null;
@@ -456,17 +453,12 @@ function HistoryRow({ pr, notes, onShowNotes }: { pr: MergedHistoryPr; notes: nu
                                     {t("reviews.history.ticketLine", { number: pr.ticket, title: pr.tickettitle })}
                                 </span>
                             ) : null}
-                            {pr.tickettype ? (
-                                <span className={cn(Chip, "border-border text-muted")}>{pr.tickettype}</span>
-                            ) : null}
+                            {pr.tickettype ? <Tag>{pr.tickettype}</Tag> : null}
                             {pr.milestone ? (
-                                <span
-                                    className={cn(Chip, "border-border text-muted")}
-                                    data-tip={t("reviews.history.milestoneTitle", { name: pr.milestone })}
-                                >
+                                <Tag data-tip={t("reviews.history.milestoneTitle", { name: pr.milestone })}>
                                     <i className="fa fa-solid fa-flag text-10" aria-hidden />
                                     {pr.milestone}
-                                </span>
+                                </Tag>
                             ) : null}
                         </div>
                     ) : null}
@@ -489,8 +481,8 @@ function HistoryRow({ pr, notes, onShowNotes }: { pr: MergedHistoryPr; notes: nu
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
                     {ships ? (
-                        <span
-                            className={cn(Chip, ShipsClasses[ships.tone])}
+                        <Tag
+                            tone={ships.tone === "success" ? "success" : "neutral"}
                             data-tip={ships.title}
                             data-testid="merged-history-ships"
                         >
@@ -499,7 +491,7 @@ function HistoryRow({ pr, notes, onShowNotes }: { pr: MergedHistoryPr; notes: nu
                                 aria-hidden
                             />
                             {ships.label}
-                        </span>
+                        </Tag>
                     ) : null}
                     {ticketUrl ? (
                         <button

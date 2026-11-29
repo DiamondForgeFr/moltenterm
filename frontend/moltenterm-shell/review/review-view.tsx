@@ -18,6 +18,7 @@ import { openWebLink } from "../open-web-link";
 import { PrSignature, usePrAgents } from "../reviews/pr-signature";
 import { MoltenButton } from "../suite/button";
 import { SegmentedControl } from "../suite/controls";
+import { Callout, Tag } from "../suite/labels";
 import { DominoLoader, LoadingState } from "../suite/suite";
 import { CommentsStrip, SelectionOverlay } from "./review-actions-view";
 import { ReviewFile, ReviewState } from "./review-client";
@@ -279,12 +280,9 @@ function FilesPanel({ model }: { model: ReviewViewModel }) {
             data-testid="review-files"
         >
             {error ? (
-                <div
-                    className="m-2 rounded-4 border border-error/40 bg-error/10 px-2 py-1.5 text-12 text-danger"
-                    data-tip={error}
-                >
+                <Callout tone="danger" compact className="m-2" data-tip={error}>
                     {t("review.view.readFailed", { error })}
-                </div>
+                </Callout>
             ) : null}
             {result == null && loading ? (
                 <div className="px-3 py-2 text-12 text-muted">
@@ -454,9 +452,7 @@ const FileRow = memo(function FileRow({
                     <span className="ml-1 text-11 text-muted">← {file.oldpath.split("/").pop()}</span>
                 ) : null}
             </span>
-            {tag ? (
-                <span className="shrink-0 rounded-4 border border-border px-1 text-10 text-muted">{tag}</span>
-            ) : null}
+            {tag ? <Tag>{tag}</Tag> : null}
             {comments > 0 ? (
                 <span
                     className="flex shrink-0 items-center gap-0.5 text-10 text-muted"

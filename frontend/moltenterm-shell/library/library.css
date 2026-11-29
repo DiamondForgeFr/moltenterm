@@ -726,31 +726,6 @@
     font-size: var(--mt-text-11);
 }
 
-/* The form is a state, never the action orange. */
-.mt-lib-mat-form {
-    display: inline-flex;
-    flex-shrink: 0;
-    align-items: center;
-    gap: 4px;
-    height: 18px;
-    padding: 0 6px;
-    border-radius: var(--mt-radius-panel);
-    background: color-mix(in srgb, var(--mt-veil) 7%, transparent);
-    color: var(--mt-text-3);
-    font-size: var(--mt-text-11);
-    white-space: nowrap;
-}
-
-.mt-lib-mat-form.is-live {
-    background: color-mix(in srgb, var(--mt-state-ready) 18%, transparent);
-    color: var(--mt-state-ready);
-}
-
-.mt-lib-mat-form.is-warn {
-    background: color-mix(in srgb, var(--mt-state-running) 16%, transparent);
-    color: var(--mt-state-running);
-}
-
 /* The selected row carries the one orange button and the menu; the others show the menu on hover. */
 .mt-lib-mat-go,
 .mt-lib-mat-more {
@@ -946,15 +921,12 @@
     --mt-kind: var(--mt-state-blocked);
 }
 
+/* The form's tag over the thumbnail: the tag's tint laid over a solid surface, so the picture never shows through. */
 .mt-lib-card-state {
     position: absolute;
     top: 9px;
     right: 8px;
-    background: color-mix(in srgb, var(--mt-veil) 10%, var(--mt-surface-2));
-}
-
-.mt-lib-card-state.is-warn {
-    background: color-mix(in srgb, var(--mt-state-running) 18%, var(--mt-surface-2));
+    background: linear-gradient(var(--df-tag-fill), var(--df-tag-fill)), var(--mt-surface-2);
 }
 
 /* The one action and the menu at the foot of the visual, on hover, focus or selection. */
@@ -1024,14 +996,6 @@
 
 .mt-lib-card-place.is-live {
     color: var(--mt-text-1);
-}
-
-.mt-lib-card-dot {
-    flex: none;
-    width: 6px;
-    height: 6px;
-    border-radius: 9999px;
-    background: var(--mt-state-ready);
 }
 
 .mt-lib-card-origin {
@@ -1724,27 +1688,7 @@
     font-size: var(--mt-text-11);
 }
 
-.mt-lib-agstate::before {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--mt-state-draft);
-    content: "";
-}
-
-.mt-lib-agstate[data-state="signedin"]::before {
-    background: var(--mt-state-ready);
-}
-
-.mt-lib-agstate[data-state="signinunseen"]::before {
-    background: var(--mt-state-info);
-}
-
 /* An install or uninstall that runs shows the app's working dominoes (#1712) in place of the state dot. */
-.mt-lib-agstate[data-state="running"]::before {
-    display: none;
-}
-
 .mt-lib-agstate[data-state="running"] .df-domino-loader,
 .mt-lib-agdom {
     color: var(--mt-state-running);

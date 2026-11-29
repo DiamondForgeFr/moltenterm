@@ -18,6 +18,7 @@ import { MergeMethodPicker } from "../review/merge-method-picker";
 import { ReviewMergeMethod, ReviewMergeMethods, reviewMergeMethods } from "../review/review-client";
 import { showPanel } from "../review/review-panels";
 import { MoltenButton } from "../suite/button";
+import { Tag, type TagTone } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { BatchRuns } from "./reviews-batch-client";
 import {
@@ -44,11 +45,11 @@ import {
     ShownIds,
 } from "./reviews-batch-model";
 
-const MarkTones: Record<string, string> = {
-    success: "border-success/40 bg-success/10 text-success",
-    failure: "border-error/40 bg-error/10 text-danger",
-    pending: "border-warning/40 bg-warning/10 text-warning",
-    neutral: "border-border bg-hover text-muted",
+const MarkTones: Record<string, TagTone> = {
+    success: "success",
+    failure: "danger",
+    pending: "warning",
+    neutral: "neutral",
 };
 
 function stop(e: React.SyntheticEvent) {
@@ -60,17 +61,10 @@ export function BatchRowChip({ mark }: { mark: BatchRowMark }) {
         return null;
     }
     return (
-        <span
-            className={cn(
-                "inline-flex items-center gap-1 rounded-4 border px-1.5 py-0.5 text-11 leading-4 whitespace-nowrap",
-                MarkTones[mark.tone]
-            )}
-            data-tip={mark.title}
-            data-testid="reviews-batch-mark"
-        >
+        <Tag tone={MarkTones[mark.tone] ?? "neutral"} data-tip={mark.title} data-testid="reviews-batch-mark">
             {mark.current ? <DominoLoader /> : <i className="fa fa-solid fa-layer-group text-10" aria-hidden />}
             {mark.label}
-        </span>
+        </Tag>
     );
 }
 

@@ -21,6 +21,7 @@ import {
     SearchEnginePresets,
 } from "../browser/search-engine-model";
 import { useT } from "../i18n/i18n";
+import { Tag } from "../suite/labels";
 import { OptionList, RadioDot } from "../suite/suite";
 
 function chooseEngine(template: string) {
@@ -65,12 +66,9 @@ function EngineRow({ id, letters, name, line, recommended, selected, onSelect }:
             <span className="df-option-label">
                 {name}
                 {recommended ? (
-                    <span
-                        className="ml-2 rounded-4 bg-accent/10 px-1.5 py-0.5 text-11 font-medium text-accent"
-                        data-testid="search-engine-recommended"
-                    >
+                    <Tag tone="accent" className="ml-2" data-testid="search-engine-recommended">
                         {t("settings.searchEngine.recommended")}
-                    </span>
+                    </Tag>
                 ) : null}
                 <span className="df-option-meta">{line}</span>
             </span>

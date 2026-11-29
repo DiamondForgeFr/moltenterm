@@ -10,6 +10,7 @@ import { useAtomValue } from "jotai";
 import { useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
 import { SelectField } from "../suite/fields";
+import { Tag } from "../suite/labels";
 import { ScreenModel } from "../view360/screen-store";
 import { screenRows, ThresholdChoices } from "../view360/screen-threshold";
 
@@ -45,11 +46,7 @@ export function View360Screens() {
                                         ? ` · ${t("view360.screens.scale", { scale: row.scalefactor })}`
                                         : ""}
                                 </span>
-                                {row.current ? (
-                                    <span className="shrink-0 rounded-4 border border-line-strong px-1.5 text-11 text-secondary">
-                                        {t("view360.screens.current")}
-                                    </span>
-                                ) : null}
+                                {row.current ? <Tag>{t("view360.screens.current")}</Tag> : null}
                                 {row.isDefault ? (
                                     <span className="shrink-0 text-11 text-muted">{t("view360.screens.default")}</span>
                                 ) : null}

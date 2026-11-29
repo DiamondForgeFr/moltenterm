@@ -5,6 +5,7 @@
 // comment as thumbnails, and its links as chips.
 
 import { useT } from "../i18n/i18n";
+import { Tag } from "../suite/labels";
 import type { ZoneLink, ZoneRef } from "./annotate-model";
 
 // The reference images attached to a comment, as small thumbnails, each with its remove.
@@ -48,14 +49,11 @@ export function LinkChips({ links }: { links: ZoneLink[] }) {
     return (
         <ul className="flex flex-wrap gap-1.5" data-testid="browser-annotate-links">
             {links.map((link) => (
-                <li
-                    key={link.href}
-                    data-tip={link.href}
-                    className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-4 border border-border bg-surface-2 px-1.5 py-0.5 text-11 text-secondary"
-                    data-testid="browser-annotate-link"
-                >
-                    <i className="fa fa-solid fa-link shrink-0 text-10 text-muted" aria-hidden />
-                    <span className="truncate">{link.host}</span>
+                <li key={link.href} className="max-w-full min-w-0 list-none">
+                    <Tag data-tip={link.href} className="max-w-full min-w-0 shrink" data-testid="browser-annotate-link">
+                        <i className="fa fa-solid fa-link shrink-0 text-10 text-muted" aria-hidden />
+                        <span className="truncate">{link.host}</span>
+                    </Tag>
                 </li>
             ))}
         </ul>

@@ -12,6 +12,7 @@ import { memo, useEffect, useRef, useState } from "react";
 import { useLocale, useT, useTCount } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
 import { InlineConfirm } from "../suite/inline-confirm";
+import { Tag } from "../suite/labels";
 import { TabActivity, whileShown } from "../tab-activity";
 import { ago, when } from "../time-format";
 import { formatSize, reasonText, runningStats } from "./downloads-format";
@@ -314,14 +315,7 @@ export const DownloadRow = memo(function DownloadRow({
                     >
                         {record.name}
                     </span>
-                    {stateChip ? (
-                        <span
-                            className="shrink-0 rounded-4 border border-border px-1.5 text-11 leading-4 text-secondary"
-                            data-testid="download-chip"
-                        >
-                            {stateChip}
-                        </span>
-                    ) : null}
+                    {stateChip ? <Tag data-testid="download-chip">{stateChip}</Tag> : null}
                     {!running ? (
                         <span className="shrink-0 text-11 text-muted tabular-nums">
                             {ago(record.endedAt || record.startedAt, now, "short")}
@@ -331,31 +325,22 @@ export const DownloadRow = memo(function DownloadRow({
                 <OriginLine record={record} origin={origin} onFollow={follow} />
                 <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-11 text-muted">
                     {record.agent ? (
-                        <span
-                            className="inline-flex items-center gap-1 rounded-4 border border-[var(--mt-state-running)] px-1.5 leading-4 text-[var(--mt-state-running)]"
-                            data-testid="download-agent"
-                        >
+                        <Tag data-testid="download-agent">
                             <i className={cn(makeIconClass("robot", true), "text-10")} aria-hidden />
                             {t("downloads.row.startedBy", { name: record.agent })}
-                        </span>
+                        </Tag>
                     ) : null}
                     {record.state === "completed" && record.total > 0 ? <span>{formatSize(record.total)}</span> : null}
                     {record.executable && record.state === "completed" ? (
-                        <span
-                            className="inline-flex items-center gap-1 rounded-4 border border-warning/45 px-1.5 leading-4 text-warning"
-                            data-testid="download-program"
-                        >
+                        <Tag tone="warning" data-testid="download-program">
                             <i className={cn(makeIconClass("triangle-exclamation", true), "text-10")} aria-hidden />
                             {t("downloads.row.program")}
-                        </span>
+                        </Tag>
                     ) : null}
                     {record.missing ? (
-                        <span
-                            className="rounded-4 border border-dashed border-border px-1.5 leading-4"
-                            data-testid="download-missing"
-                        >
+                        <Tag className="border-dashed" data-testid="download-missing">
                             {t("downloads.row.missing")}
-                        </span>
+                        </Tag>
                     ) : null}
                 </div>
                 {running || (record.state === "interrupted" && percentOf(record) != null) ? (

@@ -16,6 +16,7 @@ import { useAtomValue } from "jotai";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { BossBubbleModel } from "../boss/boss-store";
 import { TFunction, useLocale, useT } from "../i18n/i18n";
+import { StateMark } from "../state-mark";
 import { EmptyLine } from "../suite/empty-line";
 import { when } from "../time-format";
 import { lastChange, othersOf, stateOf, unfinished } from "./brainstorm-model";
@@ -51,6 +52,8 @@ export function savedLine(
     }
     return { text: t("boss.brainstorm.saved.at", { time: when(savedAt, "clock", { locale }) }), tone: "ok" };
 }
+
+const SavedMarks = { ok: "ready", waiting: "draft", failed: "blocked" } as const;
 
 function RenameField({ summary, onDone }: { summary: BrainstormSummary; onDone: () => void }) {
     const t = useT();
@@ -171,11 +174,13 @@ function ForkQuestion() {
 }
 
 // The state a row says (AC25): in progress, with the ember of what is still warm, or finished.
-function StateMark({ entry }: { entry: BrainstormSummary }) {
+function EntryState({ entry }: { entry: BrainstormSummary }) {
     const t = useT();
     const state = stateOf(entry);
+    const open = unfinished(entry);
     return (
-        <span className="mt-bsp-mark" data-state={unfinished(entry) ? "open" : "done"} data-testid="brainstorm-mark">
+        <span className="mt-bsp-mark" data-state={open ? "open" : "done"} data-testid="brainstorm-mark">
+            <StateMark kind={open ? "running" : "draft"} />
             {t(`boss.brainstorm.state.${state}`)}
         </span>
     );
@@ -273,7 +278,7 @@ function Row({ entry }: { entry: BrainstormSummary }) {
                     </span>
                 )}
                 <span className="mt-bsp-row-meta">
-                    <StateMark entry={entry} />
+                    <EntryState entry={entry} />
                     <span>{t("boss.brainstorm.lastChange", { when: lastChange(entry.updated, locale) })}</span>
                 </span>
             </div>
@@ -368,7 +373,7 @@ function Current({ state }: { state: BrainstormState }) {
                 </div>
             )}
             <div className="mt-bsp-saved" data-tone={saved.tone} data-testid="brainstorm-saved-line">
-                <span className="mt-bsp-saved-dot" aria-hidden />
+                <StateMark kind={SavedMarks[saved.tone]} />
                 <span className="mt-bsp-saved-text">{saved.text}</span>
                 {brainstorm != null ? (
                     <span className="mt-bsp-folder" data-tip={brainstorm.dir} data-testid="brainstorm-saved-folder">
