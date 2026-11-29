@@ -386,14 +386,15 @@ export const DownloadRow = memo(function DownloadRow({
                                 >
                                     {t("downloads.confirm.cancel")}
                                 </MoltenButton>
-                                <button
+                                <MoltenButton
                                     type="button"
-                                    className="cursor-pointer rounded-6 border border-warning/60 px-2 py-0.5 text-12 text-warning hover:bg-warning/10"
+                                    variant="warning"
+                                    className="px-2 py-0.5"
                                     data-testid="download-confirm-open"
                                     onClick={openAnyway}
                                 >
                                     {t("downloads.confirm.open")}
-                                </button>
+                                </MoltenButton>
                             </>
                         }
                     >

@@ -22,8 +22,8 @@ import {
 import { BusyCloseRequest, BusyCloseRequestAtom } from "./busy-close-store";
 import { DialogFrame } from "./dialog-frame";
 import { useT, useTCount } from "./i18n/i18n";
-import { MoltenButton } from "./suite/button";
 import { StateMark } from "./state-mark";
+import { MoltenButton } from "./suite/button";
 import { workspaceShownName } from "./workspace-default-name";
 
 function RunningRow({ item }: { item: RunningItem }) {

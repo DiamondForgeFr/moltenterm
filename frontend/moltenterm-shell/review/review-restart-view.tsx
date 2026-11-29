@@ -11,8 +11,8 @@ import { agentStateMark } from "../agent-state-model";
 import { AgentStates } from "../agent-state-store";
 import { DialogFrame } from "../dialog-frame";
 import { useLocale, useT } from "../i18n/i18n";
-import { MoltenButton } from "../suite/button";
 import { StateMark } from "../state-mark";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { shortOid } from "./review-model";
 import {

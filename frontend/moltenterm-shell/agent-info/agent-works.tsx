@@ -7,8 +7,8 @@
 import { cn } from "@/util/util";
 import { useId, useState } from "react";
 import { useLocale, useT } from "../i18n/i18n";
-import { MoltenButton } from "../suite/button";
 import { StateMark } from "../state-mark";
+import { MoltenButton } from "../suite/button";
 import { useFeatureMatrix } from "./agent-features-model";
 import { TriedLine } from "./agent-tried";
 import { agentTried } from "./agent-tried-model";

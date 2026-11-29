@@ -6,7 +6,7 @@
 // review's diff follows the ticks. Any agentic CLI works: the project's agent when MoltenTerm has a read-only form of it,
 // any other one through "Copy the request" and "Paste its answer". Nothing is written by any of it.
 
-import { cn, fireAndForget } from "@/util/util";
+import { fireAndForget } from "@/util/util";
 import { useRef, useState } from "react";
 import { useT, useTCount } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
