@@ -46,8 +46,9 @@ svg.i{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2;stroke
 /* A milestone always shows its state: late (red), on time (green), little time left (orange), no date (grey). */
 /* Tabs in a bar: a thin separator between two tabs, except next to the chosen one, whose fill already parts it. */
 .tabs>span{position:relative}
-.tabs>span+span::before{content:"";position:absolute;left:-2px;top:6px;bottom:6px;width:1px;background:color-mix(in srgb,var(--fg) 18%,transparent)}
-.tabs>.on::before,.tabs>.on+span::before{display:none}
+.tools.tabs{gap:7px !important}
+.tabs>span{text-transform:uppercase;letter-spacing:.08em;font-size:11px;font-weight:600}
+.tabs>span+span::before{content:"";position:absolute;left:-4px;top:6px;bottom:6px;width:1px;background:color-mix(in srgb,var(--fg) 18%,transparent)}
 /* A capped block (#2477): its "show all" is an action, so it sits on the block's bottom line, on the right, in the
    same bar as the tools; the last rows fade under it, and the bottom padding leaves room for the bar's half. */
 .blk.capped{padding-bottom:16px}
@@ -239,7 +240,7 @@ svg.i{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2;stroke
       <!-- Jalons -->
       <section class="blk">
         <span class="tile"><svg class="i"><use href="#flag"/></svg></span>
-        <div class="head"><span class="chip">Jalons</span><span class="sp"></span><span class="tools tabs"><span class="on"><i class="ms late" title="En retard"></i>1.0.0</span><span><i class="ms ok" title="Dans les temps"></i>1.1.0</span><span><i class="ms none" title="Sans date"></i>Later</span></span></div>
+        <div class="head"><span class="chip">Jalons</span><span class="sp"></span><span class="tools tabs"><span class="on">1.0.0<i class="ms late" title="En retard"></i></span><span>1.1.0<i class="ms ok" title="Dans les temps"></i></span><span>Later<i class="ms none" title="Sans date"></i></span></span></div>
         <div style="padding:6px 16px 10px;display:flex;align-items:baseline;gap:10px"><span class="big">1.0.0</span><span class="red" style="display:inline-flex;align-items:center;gap:6px"><i class="ms late"></i>29 j de retard</span><span class="sp"></span><span style="color:var(--mute);font-size:13px">1146/1147</span></div>
         <div class="prog"></div>
         <div class="row" style="border-top:0"><span style="width:14px;height:14px;border:1.5px solid var(--faint);border-radius:4px"></span><span style="color:var(--mute)">1 à prendre</span></div>
