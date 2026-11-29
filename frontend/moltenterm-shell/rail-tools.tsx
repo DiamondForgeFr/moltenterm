@@ -24,6 +24,7 @@ import { useWorkspaceReviewCounts } from "./reviews/reviews-workspace";
 import { MoltentermSessionsView, RailBadge } from "./sessions/sessions-model";
 import { DurableSessions } from "./sessions/sessions-store";
 import { openSettings } from "./settings/settings-open";
+import { CountBadge, type StatusDotState } from "./suite/labels";
 import { Popover } from "./suite/popover";
 import { MoltentermTipsView } from "./tips/tips-view";
 import { readWorkspaceProject } from "./workspace-project";
@@ -135,10 +136,10 @@ function OverflowFlyout({
     );
 }
 
-const BadgeToneClasses: Record<RailBadge["tone"], string> = {
-    waiting: "bg-[var(--mt-state-waiting)] text-[var(--mt-state-fg)]",
-    error: "bg-error text-[var(--mt-state-blocked-fg)]",
-    accent: "bg-[var(--mt-state-running)] text-[var(--mt-state-running-fg)]",
+const BadgeStates: Record<RailBadge["tone"], StatusDotState> = {
+    waiting: "waiting",
+    error: "blocked",
+    accent: "running",
 };
 
 // The Sessions view (FR-SHELL-020), with the number of agents running in durable sessions, coloured by the most urgent
@@ -156,15 +157,9 @@ function SessionsToolButton({ onHover }: { onHover: RailHover }) {
         >
             <i className={makeIconClass("layer-group", true)} />
             {badge.count > 0 ? (
-                <span
-                    className={cn(
-                        "absolute top-0.5 right-0.5 min-w-[14px] rounded-full px-[3px] text-center text-11 leading-[14px] font-semibold ring-2 ring-[var(--color-background)]",
-                        BadgeToneClasses[badge.tone]
-                    )}
-                    aria-hidden="true"
-                >
+                <CountBadge state={BadgeStates[badge.tone]} className="top-0.5 right-0.5" aria-hidden="true">
                     {badge.count > 99 ? "99+" : badge.count}
-                </span>
+                </CountBadge>
             ) : null}
         </ToolButton>
     );
@@ -315,8 +310,10 @@ export function RailTools({ onHover }: { onHover: RailHover }) {
                 open={() => openSettings()}
             >
                 {hasConfigErrors ? (
-                    <span
-                        className="absolute top-1 right-1.5 h-2 w-2 rounded-full bg-error ring-2 ring-[var(--color-background)]"
+                    <CountBadge
+                        state="blocked"
+                        dot
+                        className="top-1 right-1.5"
                         aria-label={t("rail.tools.configErrors")}
                     />
                 ) : null}

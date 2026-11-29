@@ -4,25 +4,18 @@
 // What a workflow view shows of its learning (FR-LRN-002): the mark on an answer prefilled from the developer's earlier
 // choices, and a step the developer always skips, folded to one calm row and never removed.
 
-import { cn } from "@/util/util";
 import { useState } from "react";
 import { useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
+import { Tag } from "../suite/labels";
 
 // 'd'après vos choix précédents': beside a field the learning filled in. It goes when the developer changes the field.
 export function PrefillMark({ className }: { className?: string }) {
     const t = useT();
     return (
-        <span
-            className={cn(
-                "inline-flex shrink-0 items-center rounded-4 border border-border px-1.5 py-0.5 text-10 text-muted",
-                className
-            )}
-            data-tip={t("learning.prefill.title")}
-            data-testid="learning-prefill-mark"
-        >
+        <Tag className={className} data-tip={t("learning.prefill.title")} data-testid="learning-prefill-mark">
             {t("learning.prefill.mark")}
-        </span>
+        </Tag>
     );
 }
 

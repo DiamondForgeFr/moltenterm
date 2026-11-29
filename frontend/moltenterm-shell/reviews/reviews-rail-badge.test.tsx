@@ -19,8 +19,8 @@ describe("ReviewsRailBadges (#688 AC4, #775)", () => {
     it("draws the count to review on top and the mergeable count at the bottom in the success colour", () => {
         const html = renderToStaticMarkup(<ReviewsRailBadges counts={{ toreview: 5, mergeable: 4, drafts: 0 }} />);
         expect(badges(html)).toEqual({ toreview: "5", mergeable: "4" });
-        expect(html).toMatch(/molten-reviews-toreview[^"]*top-0/);
-        expect(html).toMatch(/molten-reviews-mergeable[^"]*bottom-0[^"]*bg-success/);
+        expect(html).toMatch(/molten-reviews-toreview[^"]*top-0[^>]*data-state="waiting"/);
+        expect(html).toMatch(/molten-reviews-mergeable[^"]*bottom-0[^>]*data-state="ready"/);
         expect(html).not.toMatch(/animate-/);
         expect(html.match(/aria-hidden="true"/g)).toHaveLength(2);
     });
@@ -61,8 +61,8 @@ describe("ReviewsRailBadges (#688 AC4, #775)", () => {
         const html = renderToStaticMarkup(<ReviewsRailBadges counts={{ toreview: 2, mergeable: 1, drafts: 3 }} />);
         expect(drafts(html)).toBe("3");
         expect(badges(html)).toEqual({ toreview: "2", mergeable: "1" });
-        expect(html).toMatch(/molten-reviews-drafts left-0 bg-muted[^"]*bottom-0/);
-        expect(html).toMatch(/class="[^"]*ring-2[^"]*molten-reviews-drafts/);
+        expect(html).toMatch(/molten-reviews-drafts left-0 bottom-0"[^>]*data-state="draft"/);
+        expect(html).toMatch(/class="df-count-badge molten-reviews-drafts/);
         expect(html).not.toMatch(/molten-reviews-drafts[^"]*right-0/);
         expect(html).toMatch(/molten-reviews-toreview[^"]*right-0/);
         expect(html).toMatch(/molten-reviews-mergeable[^"]*right-0/);
@@ -93,7 +93,7 @@ describe("ReviewsRailBadges (#688 AC4, #775)", () => {
         expect(at(12, 15, 40)).toEqual({ text: "", top: false, dot: true });
         expect(at(120, 150, 3)).toEqual({ text: "", top: false, dot: true });
         const html = renderToStaticMarkup(<ReviewsRailBadges counts={{ toreview: 120, mergeable: 150, drafts: 3 }} />);
-        expect(html).toMatch(/class="[^"]*molten-reviews-drafts[^"]*bottom-0[^"]*h-2 w-2 min-w-0 p-0"[^>]*><\/span>/);
+        expect(html).toMatch(/class="[^"]*molten-reviews-drafts[^"]*bottom-0"[^>]*data-dot=""[^>]*><\/span>/);
         expect(renderToStaticMarkup(<ReviewsRailBadges counts={{ toreview: 2, mergeable: 11, drafts: 14 }} />)).toMatch(
             /molten-reviews-drafts[^"]*top-0[^"]*"[^>]*>14</
         );
