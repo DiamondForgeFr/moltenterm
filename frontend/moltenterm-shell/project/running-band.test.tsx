@@ -183,7 +183,8 @@ describe("the In progress band (AC-1, #2188)", () => {
         expect(html).toContain('class="df-block-rows"');
         const pill = html.slice(html.indexOf('data-testid="project-band-pill"'));
         expect(pill.slice(0, pill.indexOf("</span></span>"))).toMatch(/>2<\/span><span[^>]*>· what is running now$/);
-        expect(tagOf(html, "project-band-pill")).toContain("absolute");
+        expect(tagOf(html, "project-band-pill")).not.toContain("absolute");
+        expect(html.indexOf('data-testid="project-band-pill"')).toBeLessThan(html.indexOf('class="df-block-rows"'));
     });
 
     it("leaves room above itself for the tile and the chip that hang over its border", () => {

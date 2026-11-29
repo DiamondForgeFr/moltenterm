@@ -37,22 +37,21 @@ export function ScopeLine({ scope, className }: { scope: SettingsScopeKind; clas
 // A pill on a block's line (#2625): the host's fill, cut out of the line by the host's halo, as the label chip.
 const OnLineClass = "bg-(--df-host) shadow-[0_0_0_var(--df-label-halo-width)_var(--df-host)]";
 
-// The scope on a suite block's top border, at the right: a block's last child, so it costs the block no height and the
-// suite's first-child spacing rules still see the block's own content. Positioned against the block (.df-block is
-// relative, its body is not).
+// The scope on a suite block's top line, after its label: passed as the block's count (#2629), so it costs the block no
+// height and sits on the left of the line with the other counts.
 export function BlockScopeTag({ scope }: { scope: SettingsScopeKind }) {
     return (
         <ScopeLine
             scope={scope}
-            className={`absolute top-0 right-5 h-5 max-w-[50%] -translate-y-1/2 rounded-full border border-(--df-line) ${OnLineClass} px-2 whitespace-nowrap`}
+            className={`h-5 max-w-[50%] rounded-full border border-(--df-line) ${OnLineClass} px-2 whitespace-nowrap`}
         />
     );
 }
 
-const BlockTagClass = `absolute top-0 right-5 flex h-5 max-w-[55%] -translate-y-1/2 items-center gap-1.5 rounded-full border border-(--df-line) ${OnLineClass} px-2 text-11 leading-4 whitespace-nowrap text-muted`;
+const BlockTagClass = `flex h-5 max-w-[55%] items-center gap-1.5 rounded-full border border-(--df-line) ${OnLineClass} px-2 text-11 leading-4 whitespace-nowrap text-muted`;
 
-// What a block stands for, where the scope tag would sit: the emblem chosen, "optional", how many are ticked. It is the
-// scope tag's pill (BlockScopeTag) with any content, a block's last child like it.
+// What a block stands for, on its line after its label: the emblem chosen, "optional", how many are ticked. It is the
+// scope tag's pill (BlockScopeTag) with any content, passed as the block's count (#2629).
 export function BlockTag({ children, className, ...rest }: React.HTMLAttributes<HTMLSpanElement>) {
     return (
         <span {...rest} className={cn(BlockTagClass, className)}>

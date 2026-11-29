@@ -635,7 +635,7 @@ export function BookmarkPopover({
                     icon={AppWindow}
                     title={t("browser.bookmarks.popover.where")}
                     count={
-                        <span data-testid="bookmark-scope">
+                        <span className="df-count" data-testid="bookmark-scope">
                             {tCount("browser.bookmarks.popover.placesCount", bookmark.places.length)}
                         </span>
                     }

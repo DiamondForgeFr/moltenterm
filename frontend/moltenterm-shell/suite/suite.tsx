@@ -200,7 +200,7 @@ export function SectionBlock({
                                         {title}
                                     </h3>
                                 </span>
-                                {count != null ? <span className="df-count">{count}</span> : null}
+                                {count}
                             </>
                         ) : null
                     }
