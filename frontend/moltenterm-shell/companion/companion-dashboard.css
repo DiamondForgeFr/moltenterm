@@ -72,6 +72,8 @@
     --df-chip-pad: 10px;
     --df-chip-edge: var(--mt-cdash-chip-edge);
     --df-chip-shadow: var(--mt-cdash-chip-shadow);
+    /* The chip's fill is opaque, so it needs no surface laid under it: nothing then blends at its rounded corners. */
+    --df-chip-under: transparent;
     display: flex;
     flex-direction: column;
     min-width: 0;
