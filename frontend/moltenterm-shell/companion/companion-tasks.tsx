@@ -16,7 +16,7 @@ import { MoltenWave } from "../molten-button";
 import { boardStatusText } from "../reviews/reviews-upcoming-model";
 import { StateMark, StateMarkKind } from "../state-mark";
 import { BlockTabs, DominoLoader, suiteTabId } from "../suite/suite";
-import { CompanionBlock, FootLink, MoreButton } from "./companion-block";
+import { CompanionBlock, FootLink, useBlockMore } from "./companion-block";
 import { capList } from "./companion-flow-model";
 import {
     HeldTicket,
@@ -160,7 +160,9 @@ function standingText(
 // The state dot of a milestone (#2629): red late, orange little time left, green on time, a grey ring without a date. It
 // never carries the state alone: the tab's title and the header's words say it too.
 export function MilestoneDot({ state }: { state: DueState }) {
-    return <span className="mt-cwork-dot" data-state={state} aria-hidden="true" data-testid="companion-milestone-dot" />;
+    return (
+        <span className="mt-cwork-dot" data-state={state} aria-hidden="true" data-testid="companion-milestone-dot" />
+    );
 }
 
 export function TasksBlock(props: TasksBlockProps) {
@@ -490,6 +492,10 @@ function MilestoneBody({
     const t = useT();
     const tCount = useTCount();
     const [mineOpen, setMineOpen] = useState(false);
+    // Every ticket in progress here, eight at a time (#2441); the free ones fill what is left of the rows.
+    const allMine = lists.mine?.length > 0 ? lists.mine : lists.rows.filter((row) => links.has(row.number));
+    const mine = capList(allMine, mineOpen);
+    useBlockMore(mine.more, mineOpen, () => setMineOpen(!mineOpen), "companion-milestone-mine-more");
     if (milestoneReady(milestone)) {
         return <ReadyPlaceholder milestone={milestone} />;
     }
@@ -508,9 +514,6 @@ function MilestoneBody({
             </div>
         );
     }
-    // Every ticket in progress here, eight at a time (#2441); the free ones fill what is left of the rows.
-    const allMine = lists.mine?.length > 0 ? lists.mine : lists.rows.filter((row) => links.has(row.number));
-    const mine = capList(allMine, mineOpen);
     const free = lists.rows.filter((row) => !links.has(row.number));
     return (
         <>
@@ -528,14 +531,6 @@ function MilestoneBody({
                             />
                         ))}
                     </ol>
-                    <MoreButton
-                        more={mine.more}
-                        open={mineOpen}
-                        onToggle={() => setMineOpen(!mineOpen)}
-                        label={tCount("companion.dash.andMore", mine.more, { count: mine.more })}
-                        lessLabel={t("companion.dash.showLess")}
-                        testId="companion-milestone-mine-more"
-                    />
                 </section>
             ) : null}
             {free.length > 0 ? (

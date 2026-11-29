@@ -13,7 +13,7 @@ import { useEffect, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
 import { DominoLoader } from "../suite/suite";
-import { MoreButton } from "./companion-block";
+import { useBlockMore } from "./companion-block";
 import { fileGroups, filterFiles, ShownFile } from "./companion-files-model";
 import {
     CompanionDiff,
@@ -74,6 +74,12 @@ export function FilesSection({
     const groups = fileGroups(matched, folder, home ?? "");
     const capped = !all && !query && groups.inside.length > FilesShown + 1;
     const inside = capped ? groups.inside.slice(0, FilesShown) : groups.inside;
+    useBlockMore(
+        groups.inside.length > FilesShown + 1 && !query ? groups.inside.length - inside.length : 0,
+        all,
+        () => setAll(!all),
+        "companion-files-all"
+    );
     useEffect(() => {
         if (filtering) {
             inputRef.current?.focus();
@@ -156,16 +162,6 @@ export function FilesSection({
                 ) : (
                     <div ref={listRef} className="mt-cwork-flush" data-bare="" data-testid="companion-files">
                         {inside.map(row)}
-                        {groups.inside.length > FilesShown + 1 && !query ? (
-                            <MoreButton
-                                more={groups.inside.length - inside.length}
-                                open={all}
-                                onToggle={() => setAll(!all)}
-                                label={t("companion.dash.filesAll", { count: groups.inside.length })}
-                                lessLabel={t("companion.dash.showLess")}
-                                testId="companion-files-all"
-                            />
-                        ) : null}
                         {groups.outside.length > 0 ? (
                             <section data-testid="companion-files-outside">
                                 <div className="mt-cwork-sec mt-cdash-sec-top">

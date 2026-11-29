@@ -12,7 +12,7 @@ import { jobLine, subagentTaskTitle, waitingWords } from "../activity/job-words"
 import { useT, useTCount } from "../i18n/i18n";
 import { durationText } from "../reviews/reviews-upcoming-model";
 import { StateMark } from "../state-mark";
-import { MoreButton } from "./companion-block";
+import { useBlockMore } from "./companion-block";
 import { capList } from "./companion-flow-model";
 import { agentEnd, certainTicket, heatOf, subagentTicket, subagentTickets } from "./companion-milestone-model";
 import { CompanionSubagent, CompanionView } from "./companion-model";
@@ -169,6 +169,7 @@ export function AgentsBlockBody({
     const tickets = subagentTickets(view?.subagents, placed);
     const others = rows.filter((r) => !r.main);
     const list = capList(others, open);
+    useBlockMore(list.more, open, () => setOpen(!open), "companion-subagents-more");
     const finished = ended ? finishedSubagents(view) : [];
     if (others.length === 0 && !ended) {
         return (
@@ -201,14 +202,6 @@ export function AgentsBlockBody({
                             />
                         ))}
                     </ul>
-                    <MoreButton
-                        more={list.more}
-                        open={open}
-                        onToggle={() => setOpen(!open)}
-                        label={tCount("companion.dash.andMore", list.more, { count: list.more })}
-                        lessLabel={t("companion.dash.showLess")}
-                        testId="companion-subagents-more"
-                    />
                 </section>
             ) : null}
             {ended ? (

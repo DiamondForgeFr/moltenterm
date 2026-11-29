@@ -5,8 +5,8 @@
 // prompt with the facts of its work, the latest four, the rest under "Show N more". Display only, from the transcript.
 
 import { useState } from "react";
-import { useT, useTCount } from "../i18n/i18n";
-import { MoreButton } from "./companion-block";
+import { useT } from "../i18n/i18n";
+import { useBlockMore } from "./companion-block";
 import { MessageText } from "./companion-image-chip";
 import type { LinkAgent } from "./companion-milestone-model";
 import { CompanionView } from "./companion-model";
@@ -17,12 +17,12 @@ export const TopicsShown = 4;
 
 export function RecentTopicsSection({ view, now }: { view: CompanionView; now: number }) {
     const t = useT();
-    const tCount = useTCount();
     const [open, setOpen] = useState(false);
     const rows = topicRows(view.topics, now);
     const name = view.session?.name;
     const shown = open ? rows : rows.slice(0, TopicsShown);
     const more = rows.length - shown.length;
+    useBlockMore(more, open, () => setOpen(!open), "companion-topics-more");
     return (
         <div className="flex flex-col gap-1.5" data-testid="companion-topics">
             {name ? (
@@ -46,18 +46,6 @@ export function RecentTopicsSection({ view, now }: { view: CompanionView; now: n
                             </span>
                         </li>
                     ))}
-                    {more > 0 || (open && rows.length > TopicsShown) ? (
-                        <li>
-                            <MoreButton
-                                more={more}
-                                open={open}
-                                onToggle={() => setOpen(!open)}
-                                label={tCount("companion.dash.showMore", more, { count: more })}
-                                lessLabel={t("companion.dash.showLess")}
-                                testId="companion-topics-more"
-                            />
-                        </li>
-                    ) : null}
                 </ol>
             )}
         </div>

@@ -638,8 +638,8 @@ describe("the linked pair in the flow (#2441)", () => {
         const html = markup({ ...companionView("claude", "Claude Code"), subagents: many }, withMilestone, 900);
         expect(html).not.toContain('data-testid="companion-agent-main"');
         expect(html.match(/data-testid="companion-subagent"/g)).toHaveLength(ListCap);
-        expect(html).toContain('data-testid="companion-subagents-more"');
-        expect(html).toContain("and 3 more");
+        // The "Show all · N more" line is the block's bottom line, drawn by the block (#2629): screenshots cover it.
+        expect(html).not.toContain("and 3 more");
     });
 
     it("says so when the main agent has no sub-agent yet", () => {

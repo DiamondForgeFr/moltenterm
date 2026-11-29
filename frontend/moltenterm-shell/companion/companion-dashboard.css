@@ -352,30 +352,6 @@ button.mt-cb-chip-off:hover {
     line-height: 18px;
 }
 
-/* "And N more", "Show less": a quiet line that grows or shrinks its list. */
-.mt-cb-more {
-    display: block;
-    width: 100%;
-    margin: 0;
-    padding: 8px var(--mt-companion-inset);
-    border: 0;
-    border-top: 1px solid var(--mt-cdash-hair);
-    background: none;
-    color: var(--mt-text-3);
-    cursor: pointer;
-    font-family: inherit;
-    font-size: var(--mt-text-11);
-    text-align: left;
-}
-
-.mt-cwork-flush > * > .mt-cb-more:only-child {
-    border-top: 0;
-}
-
-.mt-cb-more:hover {
-    color: var(--mt-text-1);
-}
-
 /* ── The hero: the main agent ──────────────────────────────────────────────────────────────────────────────────── */
 
 .mt-cdash-hero {
