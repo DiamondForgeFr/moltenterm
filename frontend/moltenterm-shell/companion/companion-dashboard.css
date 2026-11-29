@@ -576,163 +576,165 @@
     animation: none;
 }
 
-/* ── The arranging bar ─────────────────────────────────────────────────────────────────────────────────────────── */
+/* ── The arranging mode's controls ─────────────────────────────────────────────────────────────────────────────── */
 
-/* The help of the arranging mode (#2467): a slim bar laid over the top gutter of the companion, in a zero-height sticky
-   wrapper, so that it takes none of the dashboard's room (every block stands where it stood) and stays in view while the
-   companion scrolls. Above the blocks, and below the popovers. */
-.mt-cdash-arrbar {
-    position: sticky;
-    z-index: 40;
-    top: 0;
-    flex: none;
-    height: 0;
-}
-
-.mt-cdash-arrbar-in {
-    position: absolute;
-    inset: 0 0 auto;
-    display: flex;
+/* The mode's own bar (#2666): the main agent's bar while arranging. Its name gives way first (an ellipsis, then only its
+   icon under 470 px, its tip says it whole), Reset keeps its icon and its word, Done is the molten action. */
+.df-bar .mt-arr-mode {
+    display: inline-flex;
+    flex: 0 1 auto;
     align-items: center;
-    gap: 8px;
-    height: 24px;
-    box-sizing: border-box;
-    padding: 0 var(--mt-cdash-gutter);
-    border-bottom: 1px solid var(--mt-line-2);
-    background: color-mix(in srgb, var(--mt-cdash-page) 94%, transparent);
-    box-shadow: 0 2px 8px -4px color-mix(in srgb, var(--mt-sink) 55%, transparent);
-    backdrop-filter: blur(6px);
-}
-
-.mt-cdash-arrbar-icon {
-    flex: none;
-    color: var(--mt-text-3);
-    font-size: var(--mt-text-11);
-}
-
-/* The hint gives way first: it is cut with an ellipsis, and its popover says it whole. */
-.mt-cdash-arrbar-hint {
-    flex: 1 1 0;
+    gap: 6px;
     min-width: 0;
     overflow: hidden;
-    color: var(--mt-text-2);
-    font-size: var(--mt-text-11);
+    padding: 0 8px 0 6px;
+    color: var(--mt-text-3);
+    outline: none;
+}
+
+.mt-arr-mode-text {
+    overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
 }
 
-.mt-cdash-arrbar-btn {
-    display: inline-flex;
+@container (max-width: 470px) {
+    .mt-arr-mode-text {
+        display: none;
+    }
+}
+
+.df-bar .mt-arr-reset,
+.df-bar .mt-arr-done {
     flex: none;
-    align-items: center;
-    gap: 6px;
-    height: 22px;
-    box-sizing: border-box;
-    margin: 0;
+}
+
+.df-bar .mt-arr-reset[aria-disabled="true"] {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.df-bar .mt-arr-reset[aria-disabled="true"]:hover {
+    background: transparent;
+    color: inherit;
+}
+
+.df-bar .mt-arr-done {
+    height: var(--df-bar-btn-height);
     padding: 0 10px;
-    border-radius: var(--mt-radius-control);
-    cursor: pointer;
-    font-family: inherit;
-    font-size: var(--mt-text-11);
-    white-space: nowrap;
+    border-radius: var(--df-radius-sm);
+    font-weight: var(--mt-weight-semibold);
 }
 
-.mt-cdash-arrbar-btn.molten-btn-ghost {
-    border: 1px solid var(--mt-line-2);
+/* The bar of a block says a state with its icon where it can: the eye is open or crossed out, with no fill (a fill on
+   every block's eye would make a full button of each bar). The pressed fill is the suite's, for full width when it is on
+   and for the gear while its settings are open. */
+.df-bar > .mt-cb-tool[data-arrange="show"][aria-pressed="true"]:not(:hover) {
+    background: transparent;
+    color: var(--mt-text-2);
 }
 
-/* The handle of a block while arranging (#2459): a small pill on the top border, between the label and the buttons. It
-   takes the keyboard (the arrows, Home and End) and the pointer alike; the block as a whole is what the pointer carries. */
-.mt-cb-grip-slot {
+.df-bar > .mt-cb-tool[data-arrange="show"][aria-pressed="false"] {
+    color: var(--mt-text-3);
+}
+
+.df-bar > .mt-cb-tool[data-arrange="settings"][aria-expanded="true"] {
+    background: color-mix(in srgb, var(--df-text) 12%, transparent);
+    color: var(--df-text);
+}
+
+/* The tile is the block's handle: the pointer's (a press on the block takes hold of it, as the whole block does) and, laid
+   over it, the keyboard's button. At rest the tile says it is held with two columns of dots in its corner; the grab cursor
+   and the grip in place of its icon come on hover, on focus and in the hand. */
+.mt-cb > .df-icon-tile[data-handle] {
+    cursor: grab;
+}
+
+.mt-cb > .df-icon-tile[data-handle] > :not(.mt-cb-handle-grip) {
+    transition: opacity var(--mt-duration-fast) var(--mt-ease);
+}
+
+.mt-cb > .df-icon-tile[data-handle] > .mt-cb-handle-grip {
+    position: absolute;
+    inset: 0;
     display: flex;
-    flex: 1 1 0;
-    justify-content: center;
-    min-width: 0;
-    pointer-events: none;
-}
-
-.mt-cb-grip {
-    display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 34px;
-    height: 18px;
+    opacity: 0;
+    transition: opacity var(--mt-duration-fast) var(--mt-ease);
+}
+
+.mt-cb:is(:hover, [data-dragging], :has(> .mt-cb-handle:focus-visible))
+    > .df-icon-tile[data-handle]
+    > :not(.mt-cb-handle-grip) {
+    opacity: 0;
+}
+
+.mt-cb:is(:hover, [data-dragging], :has(> .mt-cb-handle:focus-visible))
+    > .df-icon-tile[data-handle]
+    > .mt-cb-handle-grip {
+    opacity: 1;
+}
+
+.mt-cb > .df-icon-tile[data-handle]::after {
+    content: "";
+    position: absolute;
+    right: 3px;
+    bottom: 3px;
+    width: 5px;
+    height: 7px;
+    background-image: radial-gradient(circle, currentColor 0.8px, transparent 1.1px);
+    background-size: 2.5px 2.5px;
+    opacity: 0.75;
+}
+
+.mt-cb:is(:hover, [data-dragging]) > .df-icon-tile[data-handle]::after {
+    display: none;
+}
+
+.mt-cb-handle {
+    position: absolute;
+    z-index: 4;
+    top: var(--df-tile-offset);
+    left: var(--df-tile-offset);
+    width: var(--df-tile-size);
+    height: var(--df-tile-size);
     margin: 0;
-    padding: 0 8px;
-    border: 1px solid var(--mt-line-2);
-    border-radius: 9999px;
-    background: var(--mt-surface-3);
-    color: var(--mt-text-3);
-    cursor: grab;
-    font-size: var(--mt-text-11);
-    pointer-events: auto;
-    transition: color var(--mt-duration-fast) var(--mt-ease);
-}
-
-.mt-cb-grip:hover {
-    color: var(--mt-text-1);
-}
-
-.mt-cb-grip:focus-visible {
-    outline: 2px solid var(--mt-focus);
-    outline-offset: 1px;
-}
-
-/* The block's three buttons while arranging, hide, full width and settings, as round buttons on its top border; the usage
-   attached to the main agent wears the same on its row's hairline (#2467). */
-.mt-cdash-flow[data-arranging] .df-pocket > .df-bar {
-    height: 26px;
-    gap: 6px;
     padding: 0;
-    overflow: visible;
     border: 0;
-    background: none;
-    box-shadow: none;
+    border-radius: var(--df-tile-radius, var(--df-radius-lg));
+    background: transparent;
+    cursor: grab;
+    touch-action: none;
 }
 
-/* Only the tools of the head: a tool in a block's content (a file's, the usage's rows) is content, and keeps its size. */
-.mt-cdash-flow[data-arranging] .df-pocket .mt-cb-tool,
-.mt-cdash-attached-chrome .mt-cb-tool {
-    width: 26px;
-    min-width: 26px;
-    height: 26px;
-    padding: 0;
-    border: 1px solid var(--mt-line-2);
-    border-radius: 9999px;
-    background: var(--mt-surface-3);
-    box-shadow: 0 1px 3px color-mix(in srgb, var(--mt-sink) 45%, transparent);
-    font-size: var(--mt-text-11);
+.mt-cb-handle:focus-visible {
+    outline: 2px solid var(--mt-focus);
+    outline-offset: 2px;
 }
 
-.mt-cdash-flow[data-arranging] .df-pocket .mt-cb-tool[aria-pressed="false"],
-.mt-cdash-attached-chrome .mt-cb-tool[aria-pressed="false"] {
-    color: var(--mt-text-3);
+.mt-cdash-flow > .mt-cb[data-dragging] > .mt-cb-handle {
+    cursor: grabbing;
 }
 
-.mt-cdash-flow[data-arranging] .df-pocket .mt-cb-tool[data-arrange="wide"][aria-pressed="true"],
-.mt-cdash-flow[data-arranging] .df-pocket .mt-cb-tool[aria-expanded="true"],
-.mt-cdash-attached-chrome .mt-cb-tool[aria-expanded="true"] {
-    border-color: var(--mt-action-text);
-    color: var(--mt-action-text);
-}
-
-/* The usage attached to the main agent while arranging (#2467): its handle, eye and gear sit on its row's hairline, over
-   the row, so that the main agent's block keeps its size. */
+/* The usage attached to the main agent while arranging (#2467, #2666): its row makes 16 px of room for its line, so that
+   what sits on it covers none of the row's content. A tag on the left says what the row is; its bar, on the right, ends on
+   the block's border like a block's bar (the same 3 px of room round each button), and both are cut out of the row's
+   hairline by the block's own surface, the row being inside the block and not on the page. */
 .mt-cdash-hero-usage[data-arranged] {
     position: relative;
+    padding-top: 24px;
 }
 
 .mt-cdash-attached-chrome {
     position: absolute;
     z-index: 2;
-    top: -13px;
-    right: var(--mt-companion-inset);
+    top: calc(var(--df-bar-height) / -2);
+    right: -1px;
     left: var(--mt-companion-inset);
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    height: 26px;
+    height: var(--df-bar-height);
     pointer-events: none;
 }
 
@@ -740,14 +742,26 @@
     pointer-events: auto;
 }
 
-.mt-cdash-attached-tools {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
+.mt-cdash-attached-chrome > .mt-cdash-tag {
+    gap: 5px;
+    background: var(--df-surface);
+    box-shadow:
+        -4px 0 0 0 var(--df-surface),
+        4px 0 0 0 var(--df-surface);
+    font-weight: var(--mt-weight-medium);
 }
 
-.mt-cdash-attached-chrome .mt-cb-grip {
-    height: 20px;
+.mt-cdash-attached-chrome > .mt-cdash-tag > i {
+    color: var(--mt-text-3);
+}
+
+.mt-cdash-attached-chrome > .df-bar {
+    background: var(--df-surface);
+    box-shadow: -4px 0 0 0 var(--df-surface);
+}
+
+.mt-cdash-attached-chrome .df-bar-btn > span {
+    font-size: var(--mt-text-11);
 }
 
 /* ── The flow ──────────────────────────────────────────────────────────────────────────────────────────────────── */

@@ -5,10 +5,11 @@
 // block (suite/suite.tsx, #2640), a brass icon tile on its top-left corner, then on its top line (#2625) the label chip
 // or tabs and count pills, its tools on their own bar on the right, its content, and its one link as its last row. The
 // block, its tile, its chip, its count and its line are the suite's components and CSS; what is the companion's own is
-// laid on top of them: the flow's place, the cap, the arranging controls and the grip. Display only. While the dashboard
-// is arranged (#2467) a block of the flow wears the arranging controls on its top border in place of its tools, and its
-// content is held still under them (companion-arrange-context.ts). A block of the flow stops at 500 px (#2477): past it
-// its body is clipped and faded, and a bar at its foot unfolds it (companion-block-cap.ts).
+// laid on top of them: the flow's place, the cap and the arranging controls. Display only. While the dashboard is arranged
+// (#2467) a block of the flow wears the arranging controls in place of its tools (and of its tabs), in its bar, its tile
+// is its handle (#2666), and its content is held still under them (companion-arrange-context.ts). A block of the flow
+// stops at 500 px (#2477): past it its body is clipped and faded, and a bar at its foot unfolds it
+// (companion-block-cap.ts).
 
 import { cn, makeIconClass } from "@/util/util";
 import {
@@ -44,8 +45,6 @@ export type CompanionBlockProps = {
     tabs?: React.ReactNode;
     // Off chips after the label: a count, "Hidden".
     chips?: React.ReactNode;
-    // A handle between the label and the tools, while arranging (#2459): it stands in the room those two leave.
-    grip?: React.ReactNode;
     tools?: React.ReactNode;
     foot?: React.ReactNode;
     tone?: "waiting";
@@ -117,14 +116,14 @@ export function useBlockMore(hidden: number, open: boolean, onToggle: () => void
 }
 
 export const CompanionBlock = forwardRef<HTMLElement, CompanionBlockProps>(function CompanionBlock(
-    { flowId, icon, label, tabs, chips, grip, tools, foot, tone, heading = "h3", rows, className, children, ...rest },
+    { flowId, icon, label, tabs, chips, tools, foot, tone, heading = "h3", rows, className, children, ...rest },
     ref
 ) {
     const headingId = useId();
     const arrange = useContext(ArrangeContext);
     const chrome = flowId != null ? arrange?.chromeOf(flowId) : null;
-    const gripShown = chrome != null ? chrome.grip : grip;
     const toolsShown = chrome != null ? chrome.tools : tools;
+    const tabsShown = chrome != null ? null : tabs;
     const sectionRef = useRef<HTMLElement>(null);
     const bodyRef = useRef<HTMLDivElement>(null);
     const cap = useBlockCap(flowId, rows, sectionRef, bodyRef);
@@ -156,15 +155,19 @@ export const CompanionBlock = forwardRef<HTMLElement, CompanionBlockProps>(funct
                 data-foot={foot ? "" : undefined}
                 data-capped={cap.state.capped ? "" : undefined}
                 data-open={cap.state.open ? "" : undefined}
-                data-line={
-                    label != null || tabs != null || chips != null || gripShown != null || toolsShown != null
-                        ? ""
-                        : undefined
-                }
+                data-line={label != null || tabs != null || chips != null || toolsShown != null ? "" : undefined}
                 data-footer={bottomLine ? "" : undefined}
             >
-                {icon != null ? <BlockTile>{icon}</BlockTile> : null}
-                {label != null || tabs != null || chips != null || gripShown != null || toolsShown != null ? (
+                {icon != null ? (
+                    <BlockTile data-handle={chrome?.handle != null ? "" : undefined}>
+                        {icon}
+                        {chrome?.handle != null ? (
+                            <i className="fa fa-solid fa-grip-vertical mt-cb-handle-grip" aria-hidden="true" />
+                        ) : null}
+                    </BlockTile>
+                ) : null}
+                {icon != null ? (chrome?.handle ?? null) : null}
+                {label != null || tabs != null || chips != null || toolsShown != null ? (
                     <BlockLine
                         start={
                             <>
@@ -174,14 +177,11 @@ export const CompanionBlock = forwardRef<HTMLElement, CompanionBlockProps>(funct
                                     </BlockChip>
                                 ) : null}
                                 {chips}
-                                {gripShown != null ? <span className="mt-cb-grip-slot">{gripShown}</span> : null}
                             </>
                         }
                         bar={
-                            tabs != null ? (
-                                <span className="df-pocket-group" inert={chrome != null}>
-                                    {tabs}
-                                </span>
+                            tabsShown != null ? (
+                                <span className="df-pocket-group">{tabsShown}</span>
                             ) : toolsShown != null ? (
                                 <BlockBar>{toolsShown}</BlockBar>
                             ) : null
@@ -264,10 +264,12 @@ export function BlockCapBar({
     );
 }
 
-// A ghost tool of the tools chip: an icon (or a short text) with its name for assistive technology and the popover.
+// A tool of the block's bar: the suite's bar button, an icon (or a short text) with its name for assistive technology and
+// the popover.
 export function BlockTool({
     label,
     onClick,
+    onPointerDown,
     disabled,
     pressed,
     children,
@@ -282,6 +284,8 @@ export function BlockTool({
 }: {
     label: string;
     onClick: (e: React.MouseEvent<HTMLButtonElement>) => void;
+    // The pointer went down on it: the arranging mode's "Detach" is dragged out before it is clicked (#2666).
+    onPointerDown?: (e: React.PointerEvent<HTMLButtonElement>) => void;
     disabled?: boolean;
     pressed?: boolean;
     children: React.ReactNode;
@@ -300,10 +304,9 @@ export function BlockTool({
     busy?: boolean;
 }) {
     return (
-        <button
+        <BlockBarButton
             ref={buttonRef}
-            type="button"
-            className={cn("df-bar-btn mt-cb-tool", className)}
+            className={cn("mt-cb-tool", className)}
             aria-label={label}
             data-tip={tip ?? label}
             disabled={disabled}
@@ -311,6 +314,7 @@ export function BlockTool({
             aria-haspopup={opens != null ? "dialog" : undefined}
             aria-expanded={opens != null ? opens.open : expanded}
             aria-busy={busy || undefined}
+            onPointerDown={onPointerDown}
             onClick={(e) => {
                 e.stopPropagation();
                 onClick(e);
@@ -319,7 +323,7 @@ export function BlockTool({
             data-arrange={marker}
         >
             {children}
-        </button>
+        </BlockBarButton>
     );
 }
 

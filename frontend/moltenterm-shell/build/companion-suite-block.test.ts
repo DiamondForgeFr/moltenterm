@@ -188,7 +188,7 @@ describe("CompanionBlock is drawn on the suite's components (#2640)", () => {
         expect(code).toMatch(/import \{[^}]*\bBlockChip\b[^}]*\} from "\.\.\/suite\/suite"/);
         expect(code).toMatch(/import \{[^}]*\bBlockLine\b[^}]*\} from "\.\.\/suite\/suite"/);
         expect(code).toContain('cn("df-block mt-cb", className)');
-        expect(code).toContain("<BlockTile>");
+        expect(code).toMatch(/<BlockTile[\s>]/);
         expect(code).toContain("<BlockChip ");
     });
 

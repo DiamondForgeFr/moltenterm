@@ -47,6 +47,8 @@ export type CompanionHeroProps = {
     onArrange: () => void;
     onLeaveArranging: () => void;
     arrangeRef?: React.RefObject<HTMLButtonElement>;
+    // What the arranging mode says and does (#2666): while arranging, the hero's bar holds it in place of the hero's tools.
+    arrangeBar?: React.ReactNode;
     integrationDetails: boolean;
     persistentIntegration: boolean;
     onIntegration: () => void;
@@ -59,8 +61,9 @@ export type CompanionHeroProps = {
     usage?: UsageFrameParts;
     // The place to drop the usage block on while arranging (#2459); absent otherwise.
     attachZone?: AttachZone;
-    // While arranging (#2467) the attached usage keeps its row, held still, with its own controls: the handle that detaches
-    // it, the eye and the gear. A usage with no reading draws nothing outside the mode; in it, a line says when it shows.
+    // While arranging (#2467) the attached usage keeps its row, held still, with its own controls: a tag that says what the
+    // row is, and a bar with Detach, the eye and the gear (#2666). A usage with no reading draws nothing outside the mode;
+    // in it, a line says when it shows.
     attachedControls?: React.ReactNode;
     // The main agent's permissions (#2474): the Permissions control, and while its session runs on its own the steel blue
     // light, the chip that stops it and the count of what it approved. Absent for an agent MoltenTerm cannot answer.
@@ -127,36 +130,44 @@ export function CompanionHero(props: CompanionHeroProps) {
             data-testid="companion-session-bar"
             chips={props.permit?.autonomy != null ? <AutonomousChip permit={props.permit} /> : null}
             tools={
-                <>
-                    {props.permit != null ? <PermissionsTool permit={props.permit} /> : null}
-                    {props.integrationDetails ? (
-                        <IntegratedBadge onOpen={props.onIntegration} short persistent={props.persistentIntegration} />
-                    ) : null}
-                    {usageShown ? null : <UsageButton view={view} />}
-                    {attached?.tools}
-                    <BlockTool
-                        label={t("companion.bar.history")}
-                        tip={historyTitle}
-                        onClick={props.onHistory}
-                        testId="companion-history-open"
-                    >
-                        <i className="fa fa-solid fa-clock-rotate-left" aria-hidden="true" />
-                        {earlier > 0 ? (
-                            <span className="tabular-nums" data-testid="companion-earlier-count">
-                                {earlier}
-                            </span>
+                arranging && props.arrangeBar != null ? (
+                    props.arrangeBar
+                ) : (
+                    <>
+                        {props.permit != null ? <PermissionsTool permit={props.permit} /> : null}
+                        {props.integrationDetails ? (
+                            <IntegratedBadge
+                                onOpen={props.onIntegration}
+                                short
+                                persistent={props.persistentIntegration}
+                            />
                         ) : null}
-                    </BlockTool>
-                    <BlockTool
-                        label={t("companion.arrange.open")}
-                        onClick={arranging ? props.onLeaveArranging : props.onArrange}
-                        pressed={arranging}
-                        buttonRef={props.arrangeRef}
-                        testId="companion-arrange-open"
-                    >
-                        <i className="fa fa-solid fa-table-columns" aria-hidden="true" />
-                    </BlockTool>
-                </>
+                        {usageShown ? null : <UsageButton view={view} />}
+                        {attached?.tools}
+                        <BlockTool
+                            label={t("companion.bar.history")}
+                            tip={historyTitle}
+                            onClick={props.onHistory}
+                            testId="companion-history-open"
+                        >
+                            <i className="fa fa-solid fa-clock-rotate-left" aria-hidden="true" />
+                            {earlier > 0 ? (
+                                <span className="tabular-nums" data-testid="companion-earlier-count">
+                                    {earlier}
+                                </span>
+                            ) : null}
+                        </BlockTool>
+                        <BlockTool
+                            label={t("companion.arrange.open")}
+                            onClick={arranging ? props.onLeaveArranging : props.onArrange}
+                            pressed={arranging}
+                            buttonRef={props.arrangeRef}
+                            testId="companion-arrange-open"
+                        >
+                            <i className="fa fa-solid fa-table-columns" aria-hidden="true" />
+                        </BlockTool>
+                    </>
+                )
             }
         >
             <GlowRing on={agent === "running"} />

@@ -1,15 +1,17 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The controls the arranging mode lays over the dashboard (FR-SHELL-018, #2459, #2467): on each block's top border the
-// handle (the keyboard's, and the pointer's), the eye, full width and the settings gear; on the usage attached to the main
-// agent the handle that detaches it with the eye and the gear; the slim bar that holds the help, Reset to default and Done.
-// The blocks themselves are the dashboard's own, with their real content: these controls are all the mode adds, and none
-// of them changes a block's size. Loaded with the arranging mode, out of the startup bundle.
+// The controls the arranging mode lays over the dashboard (FR-SHELL-018, #2459, #2467, #2666): on each block the handle
+// (the keyboard's button, laid over the block's tile, which is the pointer's handle too) and, in the block's bar, the eye,
+// full width and the settings gear; on the usage attached to the main agent a tag that says what the row is, and a bar with
+// Detach, the eye and the gear; in the main agent's own bar, in place of its tools, what the mode says and does: its name,
+// Reset and Done. The blocks themselves are the dashboard's own, with their real content: these controls are all the mode
+// adds, and none of them changes a block's size. Loaded with the arranging mode, out of the startup bundle.
 
 import { useLayoutEffect, useRef } from "react";
 import { useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
+import { BlockBar, BlockBarButton } from "../suite/suite";
 import type { ArrangeValue, BlockChrome } from "./companion-arrange-context";
 import { handleTarget, moveRanked, positionOf, rankedIds, SectionNameKeys } from "./companion-arrange-model";
 import type { ArrangeSession } from "./companion-arrange-session";
@@ -163,17 +165,17 @@ export function useArrangeChrome(o: ArrangeChromeOptions): ArrangeChrome {
         }
         if (!shown) {
             attrs["data-hidden"] = "";
-            return { grip: null, tools: eye(p.id, false), attrs };
+            return { handle: null, tools: eye(p.id, false), attrs };
         }
         const ranked = rankedIds(layout);
         const { position, total } = positionOf(layout, p.id);
         const full = p.span === "full";
         return {
             attrs,
-            grip: (
+            handle: (
                 <button
                     type="button"
-                    className="mt-cb-grip"
+                    className="mt-cb-handle"
                     data-arrange="handle"
                     aria-label={t("companion.arrange.handleAt", { name, position, total })}
                     data-tip={t("companion.arrange.handleHelp")}
@@ -186,9 +188,7 @@ export function useArrangeChrome(o: ArrangeChromeOptions): ArrangeChrome {
                         move(p.id, to, "handle");
                     }}
                     data-testid="companion-arrange-handle"
-                >
-                    <i className="fa-solid fa-ellipsis" aria-hidden="true" />
-                </button>
+                />
             ),
             tools: (
                 <>
@@ -207,8 +207,9 @@ export function useArrangeChrome(o: ArrangeChromeOptions): ArrangeChrome {
             ),
         };
     };
-    // The usage attached to the main agent is in its block, not in the flow: it has no rank, so it takes the handle
-    // that detaches it, the eye and the gear, without full width.
+    // The usage attached to the main agent is in its block, not in the flow: it has no rank, so it has no handle to move
+    // it and no full width. A tag on the left of its row's line says what the row is; its bar, on the right, holds Detach
+    // (a click, or a drag that lifts it out), the eye and the gear.
     const attached = usageOf(layout).attached ? (
         <div
             className="mt-cdash-attached-chrome"
@@ -216,30 +217,34 @@ export function useArrangeChrome(o: ArrangeChromeOptions): ArrangeChrome {
             aria-label={t("companion.arrange.attachedControls")}
             data-testid="companion-attached-controls"
         >
-            <button
-                type="button"
-                className="mt-cb-grip"
-                data-arrange="detach"
-                aria-label={t("companion.arrange.detach", { name: nameOf("usage") })}
-                data-tip={t("companion.arrange.detachHelp")}
-                onPointerDown={o.onDetachDown}
-                onClick={() => change("usage", optionOf("usage", "attached"), false)}
-                data-testid="companion-arrange-detach"
-            >
-                <i className="fa-solid fa-link-slash" aria-hidden="true" />
-            </button>
-            <span className="mt-cdash-attached-tools">
+            <span className="mt-cdash-tag" data-tip={t("companion.arrange.attachedTagHelp")}>
+                <i className="fa fa-solid fa-paperclip" aria-hidden="true" />
+                {t("companion.arrange.attachedTag")}
+            </span>
+            <BlockBar>
+                <BlockTool
+                    label={t("companion.arrange.detach", { name: nameOf("usage") })}
+                    tip={t("companion.arrange.detachHelp")}
+                    marker="detach"
+                    onPointerDown={o.onDetachDown}
+                    onClick={() => change("usage", optionOf("usage", "attached"), false)}
+                    testId="companion-arrange-detach"
+                >
+                    <i className="fa-solid fa-link-slash" aria-hidden="true" />
+                    <span>{t("companion.arrange.detachShort")}</span>
+                </BlockTool>
                 {eye("usage", true)}
                 {gear("usage")}
-            </span>
+            </BlockBar>
         </div>
     ) : null;
     return { value: { chromeOf }, attached };
 }
 
-// The help of the mode, as a slim bar laid over the top of the companion: it takes none of the dashboard's room, so that
-// the blocks stand where they stood, and it stays in view while the companion scrolls (#2467).
-export function ArrangeBar({
+// What the mode says and does, in the main agent's own bar in place of its tools while the dashboard is arranged (#2666):
+// its name, with its sentence in the tip and the focus the mode takes when it opens, Reset (only when the layout is not
+// the default) and Done, the molten action. Nothing is laid over the dashboard: the bar is the block's own line.
+export function ArrangeModeBar({
     layout,
     onReset,
     onDone,
@@ -252,41 +257,44 @@ export function ArrangeBar({
 }) {
     const t = useT();
     const isDefault = isDefaultLayout(layout);
-    const hint = t("companion.arrange.hint");
     return (
-        <div className="mt-cdash-arrbar" data-testid="companion-arrange">
-            <div className="mt-cdash-arrbar-in" role="region" aria-label={t("companion.arrange.title")}>
-                <i className="fa fa-solid fa-table-columns mt-cdash-arrbar-icon" aria-hidden="true" />
-                <span ref={titleRef} tabIndex={-1} className="mt-cdash-arrbar-hint outline-none" data-tip={hint}>
-                    {hint}
-                </span>
-                <MoltenButton
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="mt-cdash-arrbar-btn aria-disabled:cursor-default aria-disabled:opacity-40"
-                    aria-disabled={isDefault}
-                    onClick={() => {
-                        if (!isDefault) {
-                            onReset();
-                        }
-                    }}
-                    data-testid="companion-arrange-reset"
-                >
-                    {t("companion.arrange.reset")}
-                </MoltenButton>
-                <MoltenButton
-                    type="button"
-                    variant="primary"
-                    size="sm"
-                    className="mt-cdash-arrbar-btn font-medium"
-                    onClick={onDone}
-                    data-testid="companion-arrange-done"
-                >
-                    {t("companion.arrange.done")}
-                </MoltenButton>
-            </div>
-        </div>
+        <span
+            role="group"
+            aria-label={t("companion.arrange.title")}
+            className="contents"
+            data-testid="companion-arrange"
+        >
+            <span ref={titleRef} tabIndex={-1} className="mt-arr-mode" data-tip={t("companion.arrange.hint")}>
+                <i className="fa fa-solid fa-table-columns" aria-hidden="true" />
+                <span className="mt-arr-mode-text">{t("companion.arrange.mode")}</span>
+            </span>
+            <BlockBarButton
+                className="mt-arr-reset"
+                aria-label={t("companion.arrange.reset")}
+                aria-disabled={isDefault}
+                data-tip={t("companion.arrange.reset")}
+                onClick={() => {
+                    if (!isDefault) {
+                        onReset();
+                    }
+                }}
+                data-testid="companion-arrange-reset"
+            >
+                <i className="fa fa-solid fa-rotate-left" aria-hidden="true" />
+                <span>{t("companion.arrange.resetShort")}</span>
+            </BlockBarButton>
+            <MoltenButton
+                type="button"
+                variant="primary"
+                size="sm"
+                className="mt-arr-done"
+                data-tip={t("companion.arrange.doneHelp")}
+                onClick={onDone}
+                data-testid="companion-arrange-done"
+            >
+                {t("companion.arrange.done")}
+            </MoltenButton>
+        </span>
     );
 }
 

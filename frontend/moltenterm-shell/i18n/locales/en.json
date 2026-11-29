@@ -2286,6 +2286,7 @@
             "open": "Arrange the companion",
             "title": "Arrange the companion",
             "hint": "Drag a block to move it, the others make room. Done saves it for every companion.",
+            "mode": "Drag the blocks",
             "when": {
                 "permission": "Shown when the agent asks for a permission",
                 "tasks": "Shown when the project has an open milestone",
@@ -2294,8 +2295,11 @@
             },
             "hiddenBody": "Hidden. The eye puts it back at its rank.",
             "detach": "Detach {name} from the main agent",
+            "detachShort": "Detach",
             "detachHelp": "A click puts it back in the list at its rank, or drag it to where it should go.",
             "attachedControls": "Controls of the plan usage attached to the main agent",
+            "attachedTag": "Usage · attached",
+            "attachedTagHelp": "The plan usage is attached to the main agent's block",
             "handleAt": "Move {name}, position {position} of {total}",
             "handleHelp": "The up and down arrows move it, Home and End take it to the ends.",
             "settings": "Settings of {name}",
@@ -2345,8 +2349,10 @@
                 "setOff": "{name}: {option} off."
             },
             "reset": "Reset to default",
+            "resetShort": "Reset",
             "resetDone": "Default layout restored.",
-            "done": "Done"
+            "done": "Done",
+            "doneHelp": "Saves the layout for every companion"
         },
         "work": {
             "milestone": "Milestone {title}",

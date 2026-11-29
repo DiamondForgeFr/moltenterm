@@ -354,7 +354,7 @@ describe("labels sit on the line, with no notch (#2625)", () => {
         ]) {
             expect(tile.get(property), `.df-icon-tile ${property}`).toBe(value);
         }
-        expect(read("frontend/moltenterm-shell/companion/companion-block.tsx")).toContain("<BlockTile>");
+        expect(read("frontend/moltenterm-shell/companion/companion-block.tsx")).toMatch(/<BlockTile[\s>]/);
     });
 
     it("starts the label one tile label gap after the tile, the suite's block and the companion's alike (#2629)", () => {
