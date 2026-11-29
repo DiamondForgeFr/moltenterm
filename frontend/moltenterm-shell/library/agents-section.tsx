@@ -20,8 +20,8 @@ import { useT } from "../i18n/i18n";
 import { serverText } from "../i18n/server-text";
 import { hasProviderMark, ProviderMark } from "../provider-marks/provider-mark";
 import { SidebarGlyph } from "../sidebar/sidebar-icons";
-import { MoltenButton } from "../suite/button";
 import { StateMark } from "../state-mark";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { ChoosePath, LibraryChooseLook } from "./agents-choose";
 import {

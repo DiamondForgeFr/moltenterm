@@ -12,8 +12,8 @@ import { cn } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { escapeBelongsElsewhere } from "./rail-connect";
 import { RailTrayModel, revealDelta, trayArrowIndex } from "./rail-tray-model";
-import { MoltenButton } from "./suite/button";
 import { StateMark, type StateMarkKind } from "./state-mark";
+import { MoltenButton } from "./suite/button";
 
 // The rail's own scroll that brings a keyboard tray's item in: no reason to fold.
 const RevealScrollMs = 300;
