@@ -372,15 +372,28 @@ describe("labels sit on the line, with no notch (#2625)", () => {
         expect(ruleOf(SuiteCss, ".df-block[data-footer]::before").declarations.get("border-bottom-color")).toBe(
             "transparent"
         );
-        expect(ruleOf(CompanionCss, ".mt-cb[data-line]").declarations.get("border-top-color")).toBe("transparent");
-        expect(ruleOf(CompanionCss, ".mt-cb[data-bottom]").declarations.get("border-bottom-color")).toBe("transparent");
+        expect(ruleOf(CompanionCss, ".mt-cb[data-line]::before").declarations.get("border-top-color")).toBe("transparent");
+        expect(ruleOf(CompanionCss, ".mt-cb[data-bottom]::before").declarations.get("border-bottom-color")).toBe(
+            "transparent"
+        );
+        expect(ruleOf(SuiteCss, ".df-block::before").declarations.get("mask-image")).toBe("var(--df-block-mask, none)");
+        expect(ruleOf(CompanionCss, ".mt-cb::before").declarations.get("mask-image")).toBe("var(--df-block-mask, none)");
+    });
+
+    it("measures the gaps from layout offsets, never from screen rects, with the tile's clearance at 3 px (#2629)", () => {
+        const suiteTsx = read("frontend/moltenterm-shell/suite/suite.tsx");
+        expect(suiteTsx).not.toContain("getBoundingClientRect");
+        expect(suiteTsx).toContain("offsetLeft");
+        expect(suiteTsx).toContain('setProperty("--df-block-mask"');
+        expect(ruleOf(SuiteCss, ":where(:root)").declarations.get("--df-tile-halo-width")).toBe("3px");
+        expect(ruleOf(SuiteCss, ".df-bar").declarations.get("background")).toBe("var(--df-line-fill)");
     });
 
     it("paints no halo in a host colour round the chip, the bar, the count or the tile (#2629)", () => {
         expect(ruleOf(SuiteCss, ".df-chip").declarations.get("box-shadow")).not.toContain("--df-host");
-        expect(ruleOf(SuiteCss, ".df-bar").declarations.get("background")).toBe("transparent");
+        expect(ruleOf(SuiteCss, ".df-bar").declarations.get("background")).toBe("var(--df-line-fill)");
         expect(ruleOf(SuiteCss, ".df-bar").declarations.has("box-shadow")).toBe(false);
-        expect(ruleOf(SuiteCss, ".df-count").declarations.get("background")).toBe("transparent");
+        expect(ruleOf(SuiteCss, ".df-count").declarations.get("background")).toBe("var(--df-line-fill)");
         expect(ruleOf(TokensCss, ".df-icon-tile").declarations.get("--df-tile-ring")).toBe("0 0 0 0 transparent");
         expect(ruleOf(CompanionCss, ".mt-cb-chip").declarations.get("box-shadow")).toBe("var(--mt-cdash-chip-shadow)");
     });

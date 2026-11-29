@@ -252,7 +252,7 @@ describe("DiamondForge suite kit (#658)", () => {
             "box-shadow: 0 2px 6px color-mix(in srgb, black 35%, transparent);"
         );
         const bar = css.match(/\.df-bar \{[^}]*\}/)?.[0] ?? "";
-        expect(bar).toContain("background: transparent;");
+        expect(bar).toContain("background: var(--df-line-fill);");
         expect(bar).not.toContain("box-shadow");
         // The chosen tab of a bar is its fill, and no liseré (#2629): the one exception to the selected line.
         expect(css).not.toContain("--df-tab-selected-line");
@@ -277,7 +277,7 @@ describe("DiamondForge suite kit (#658)", () => {
         const fill = css.match(/\.df-block::before \{[^}]*\}/)?.[0] ?? "";
         expect(fill).toContain("background: var(--df-surface);");
         expect(fill).toContain("border: 1px solid var(--df-line);");
-        expect(fill).not.toContain("mask");
+        expect(fill).toContain("mask-image: var(--df-block-mask, none);");
         expect(css).not.toMatch(/--df-notch|\.df-pocket-bottom::before/);
         const pocket = css.match(/\.df-pocket \{[^}]*\}/)?.[0] ?? "";
         expect(pocket).toMatch(

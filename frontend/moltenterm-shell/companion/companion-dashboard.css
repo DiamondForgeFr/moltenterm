@@ -68,26 +68,58 @@
     box-sizing: border-box;
     min-width: 0;
     padding: 28px var(--mt-companion-inset) var(--mt-companion-inset);
-    border: 1px solid var(--mt-line-2);
+    /* The frame keeps its place in the layout; its surface and outline are drawn by ::before, so the gutter round each
+       item on a line can cut them without masking the block's content (#2629). */
+    border: 1px solid transparent;
     border-radius: var(--mt-radius-control);
-    background: var(--mt-surface-2);
+    background: transparent;
     color: var(--mt-text-1);
     container-type: inline-size;
+    isolation: isolate;
+}
+
+.mt-cb::before {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    z-index: -1;
+    border: 1px solid var(--mt-line-2);
+    border-radius: inherit;
+    background: var(--mt-surface-2);
+    pointer-events: none;
+    -webkit-mask-image: var(--df-block-mask, none);
+    mask-image: var(--df-block-mask, none);
+    -webkit-mask-size: 100% 100%;
+    mask-size: 100% 100%;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
 }
 
 .mt-cb[data-tone="waiting"] {
     --mt-cb-edge: color-mix(in srgb, var(--mt-state-waiting) 60%, transparent);
-    border-color: var(--mt-cb-edge);
     --df-rule-color: var(--mt-cb-edge);
 }
 
+.mt-cb[data-tone="waiting"]::before {
+    border-color: var(--mt-cb-edge);
+}
+
 /* A side with a line draws no border of its own: the line is cut where its items sit (suite.css, .df-pocket::before). */
-.mt-cb[data-line] {
+.mt-cb[data-line]::before {
     border-top-color: transparent;
 }
 
-.mt-cb[data-bottom] {
+.mt-cb[data-bottom]::before {
     border-bottom-color: transparent;
+}
+
+/* A ghost keeps its dashed outline on its own frame: it draws no surface of its own. */
+.mt-cb-ghost::before {
+    display: none;
+}
+
+.mt-cb-ghost {
+    border-color: var(--mt-line-2);
 }
 
 /* The top line (the label, the count, the tabs and the tools) is the suite's line, .df-pocket, and its bar, .df-bar
@@ -175,7 +207,7 @@ button.mt-cb-chip {
     flex: none;
     padding: 0 7px;
     border-color: var(--mt-line-2);
-    background: transparent;
+    background: var(--df-line-fill);
     box-shadow: none;
     color: var(--mt-text-3);
     font-weight: var(--mt-weight-medium);

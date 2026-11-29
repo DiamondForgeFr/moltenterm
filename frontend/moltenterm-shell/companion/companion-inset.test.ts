@@ -295,7 +295,7 @@ describe("the companion's one inset (#2440, #2441)", () => {
         expect(ruleFor(suite, ".df-pocket::before").decls.get("mask-image")).toContain("var(--df-rule-mask");
         expect(dashScope.has("--df-host")).toBe(false);
         expect(ruleFor(dash, ".mt-cb-chip").decls.get("box-shadow")).toBe("var(--mt-cdash-chip-shadow)");
-        expect(ruleFor(suite, ".df-bar").decls.get("background")).toBe("transparent");
+        expect(ruleFor(suite, ".df-bar").decls.get("background")).toBe("var(--df-line-fill)");
         expect(ruleFor(suite, ".df-bar").decls.get("padding")).toBe("var(--df-bar-pad)");
     });
 
