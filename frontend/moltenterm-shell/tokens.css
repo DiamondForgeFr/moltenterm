@@ -451,6 +451,12 @@
     --df-accent-fg: var(--mt-text-main);
 }
 
+/* What sits on a block's line (a bar, a count pill) has the page's surface as its fill: the panel of the validated
+   mockup, the same token in both themes. Nothing behind the block shows through it (suite.css, --df-line-fill, #2629). */
+:root {
+    --df-line-fill: var(--mt-surface-1);
+}
+
 /* No halo is painted around a block's items: the line is cut where they sit, with what is behind the block showing
    through (suite.css, .df-pocket::before, #2629). The tile has no ring, and keeps its own drop shadow. */
 .df-icon-tile {

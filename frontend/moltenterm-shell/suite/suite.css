@@ -70,6 +70,10 @@
        this width on each side, measured by BlockLine. No colour is painted for the gap: what is behind the block shows
        through it, so a block needs no colour of its host (#2629). */
     --df-label-halo-width: 4px;
+    /* The clearance the line keeps round the tile (3 px), and the opaque fill of what sits on the line (a bar, a count
+       pill): the page's surface, a real token and never a host's colour, which MoltenTerm maps in tokens.css (#2629). */
+    --df-tile-halo-width: 3px;
+    --df-line-fill: var(--df-page);
     /* How far a block's icon tile hangs out of the block's border box on the left and on top: the offset is counted
        from the padding edge, one border inside. A surface that hosts blocks pads itself by this plus its own breathing
        room, so no tile bites into its edge (#2611). */
@@ -209,6 +213,13 @@
         border-radius: inherit;
         background: var(--df-surface);
         pointer-events: none;
+        /* The gutter round each item on the line: a hole in the surface and its border, measured by BlockLine (#2629). */
+        -webkit-mask-image: var(--df-block-mask, none);
+        mask-image: var(--df-block-mask, none);
+        -webkit-mask-size: 100% 100%;
+        mask-size: 100% 100%;
+        -webkit-mask-repeat: no-repeat;
+        mask-repeat: no-repeat;
     }
 
     .df-block[data-untitled] {
@@ -298,9 +309,9 @@
         border-bottom-color: transparent;
     }
 
-    /* The bar of a line: the actions on the right, or the tabs of a block. It is a hairline frame with no fill of its own,
-       so what is behind the block shows through it; the line is cut where the bar sits (.df-pocket::before, #2629). The
-       3 px of its padding is the space a button's hover fill keeps from the bar's edge on every side. */
+    /* The bar of a line: the actions on the right, or the tabs of a block. It is a hairline frame on the line's own opaque
+       fill, so nothing behind the block shows through it; the line is cut where the bar sits (.df-pocket::before, #2629).
+       The 3 px of its padding is the space a button's hover fill keeps from the bar's edge on every side. */
     .df-bar {
         display: inline-flex;
         align-items: center;
@@ -314,7 +325,7 @@
         padding: var(--df-bar-pad);
         border: 1px solid var(--df-line);
         border-radius: var(--df-radius-md);
-        background: transparent;
+        background: var(--df-line-fill);
         color: var(--df-text-muted);
         font-size: var(--df-text-meta);
         white-space: nowrap;
@@ -466,7 +477,7 @@
         padding: 0 9px;
         border: 1px solid var(--df-line);
         border-radius: 9999px;
-        background: transparent;
+        background: var(--df-line-fill);
         color: var(--df-text-muted);
         font-size: var(--df-text-meta);
         white-space: nowrap;
