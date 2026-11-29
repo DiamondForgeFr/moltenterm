@@ -1,0 +1,623 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Petites étiquettes #2645</title>
+<style>
+/* ---------- Page chrome (the mockup's own frame, not the app) ---------- */
+:root {
+    --doc-bg: #0e0c0a;
+    --doc-fg: #f2ede6;
+    --doc-muted: #a0968b;
+    --doc-line: rgba(242, 237, 230, 0.14);
+    --doc-card: #141210;
+    --doc-accent: #ff9442;
+}
+* { box-sizing: border-box; }
+body {
+    margin: 0;
+    background: var(--doc-bg);
+    color: var(--doc-fg);
+    font: 14px/1.5 "IBM Plex Sans", "Inter", system-ui, sans-serif;
+}
+.page { max-width: 1240px; margin: 0 auto; padding: 28px 24px 48px; }
+h1 { font-size: 22px; margin: 0 0 6px; }
+h2 { font-size: 17px; margin: 0 0 4px; }
+.lede { color: var(--doc-muted); margin: 0 0 14px; max-width: 900px; }
+.lede b, .cap b { color: var(--doc-fg); }
+.doc-card { background: var(--doc-card); border: 1px solid var(--doc-line); border-radius: 8px; padding: 18px 18px 20px; margin-top: 22px; }
+.cap { color: var(--doc-muted); margin: 0 0 14px; max-width: 980px; font-size: 13px; }
+.cap ul { margin: 6px 0 0; padding-left: 18px; }
+.chg { color: var(--doc-accent); font-weight: 600; }
+.grid { display: grid; grid-template-columns: 64px 1fr 1fr; gap: 10px; align-items: stretch; }
+.gh { font-size: 12px; font-weight: 600; color: var(--doc-muted); text-transform: uppercase; letter-spacing: .06em; padding: 0 2px; }
+.gh.after { color: var(--doc-accent); }
+.rowlabel { font-size: 12px; color: var(--doc-muted); writing-mode: vertical-rl; transform: rotate(180deg); text-align: center; align-self: center; }
+.frame { border-radius: 6px; overflow: hidden; border: 1px solid var(--doc-line); }
+.note { font-size: 11px; color: var(--doc-muted); margin: 8px 0 2px; }
+.captures { display: flex; flex-wrap: wrap; gap: 14px; }
+.captures figure { margin: 0; }
+.captures img { display: block; border: 1px solid var(--doc-line); border-radius: 4px; height: 44px; width: auto; }
+.captures img.tall { height: 210px; }
+.captures figcaption { font-size: 11px; color: var(--doc-muted); margin-top: 4px; }
+table.dec { border-collapse: collapse; width: 100%; font-size: 13px; }
+table.dec td, table.dec th { border-top: 1px solid var(--doc-line); padding: 8px 10px; vertical-align: top; text-align: left; }
+table.dec th { color: var(--doc-muted); font-weight: 600; font-size: 12px; }
+.reco { color: #4cc38a; font-weight: 600; }
+body.only .doc-card:not(.shown), body.only header.top { display: none; }
+body.only .doc-card.shown { margin-top: 0; }
+
+/* ---------- App tokens, copied from frontend/moltenterm-shell/tokens.css and moltenterm-shell.css ---------- */
+.th-dark {
+    --s0: #141210; --s1: #1a1815; --s2: #23201c; --s3: #2b2723;
+    --t1: #f2ede6; --t2: #c3bbb1; --t3: #a0968b;
+    --l1: rgba(242, 237, 230, 0.08); --l2: rgba(242, 237, 230, 0.14);
+    --blocked: #ee4f6b; --blocked-text: #ff8a9a; --running: #ffb547; --ready: #4cc38a;
+    --draft: #8e8780; --waiting: #b59cf5; --warning: #e8d46a; --info: #7faee6;
+    --state-fg: #000000; --blocked-fg: #f7f7f7; --running-fg: #000000;
+    --action: #ff7c0d; --action-text: #ff9442; --action-wash: rgba(255, 124, 13, 0.12); --action-fg: #1c0f04;
+    --accent: var(--action); /* Tailwind accent = --mt-accent: the action in dark */
+    --veil: #f7f7f7;
+}
+.th-light {
+    --s0: #efeae3; --s1: #f8f5f0; --s2: #ffffff; --s3: #ffffff;
+    --t1: #1f1a15; --t2: #4d453d; --t3: #6b6158;
+    --l1: rgba(31, 26, 21, 0.09); --l2: rgba(31, 26, 21, 0.16);
+    --blocked: #b42e4a; --blocked-text: #b42e4a; --running: #b86e00; --ready: #1e7f52;
+    --draft: #77706a; --waiting: #6e52c8; --warning: #765a00; --info: #2f66b0;
+    --state-fg: #ffffff; --blocked-fg: #ffffff; --running-fg: #000000;
+    --action: #ff7c0d; --action-text: #a84a00; --action-wash: rgba(255, 124, 13, 0.14); --action-fg: #1c0f04;
+    --accent: var(--action-text); /* light: the accent drawn as text, border or wash is the action text */
+    --veil: #1f1a15;
+}
+.th-dark, .th-light {
+    /* Wave's names as moltenterm-shell.css maps them today */
+    --w-success: var(--ready); --w-warning: var(--warning); --w-error: var(--blocked); --w-danger: var(--blocked-text);
+    --w-border: var(--l2); --w-hover: color-mix(in srgb, var(--t1) 10%, transparent);
+    --line-fill: var(--s1);
+    background: var(--s0);
+    color: var(--t1);
+    font: 12px/16px "IBM Plex Sans", "Inter", system-ui, sans-serif;
+    padding: 14px;
+    height: 100%;
+}
+.panel { background: var(--s1); border: 1px solid var(--l1); border-radius: 6px; padding: 10px 12px; }
+.panel + .panel { margin-top: 10px; }
+.ann { font-size: 10px; letter-spacing: .04em; color: var(--t3); text-transform: uppercase; margin: 0 0 6px; opacity: .85; border-left: 2px dashed var(--l2); padding-left: 6px; }
+.row { display: flex; align-items: center; gap: 8px; min-height: 24px; }
+.row + .row { border-top: 1px solid var(--l1); }
+.grow { flex: 1; min-width: 0; }
+.mono { font-family: "IBM Plex Mono", ui-monospace, Menlo, monospace; }
+.t2 { color: var(--t2); } .t3 { color: var(--t3); }
+.ic { width: 1em; height: 1em; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.icf { width: 1em; height: 1em; flex-shrink: 0; fill: currentColor; }
+
+/* ---------- BEFORE: today's recipes, rebuilt from the JSX classes ---------- */
+.b-dot6 { display: inline-block; width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+.b-dot8 { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.bg-success { background: var(--w-success); }
+.bg-warning { background: var(--w-warning); }
+.bg-error { background: var(--w-error); }
+.bg-muted { background: var(--t3); }
+.bg-secondary { background: var(--t2); }
+.bg-white20 { background: color-mix(in srgb, var(--veil) 20%, transparent); }
+.pulse { opacity: .55; }
+/* sessions-view.tsx ConnectionChip */
+.b-connchip { display: inline-flex; align-items: center; gap: 4px; max-width: 10rem; border: 1px solid var(--w-border); border-radius: 4px; padding: 0 6px; font-size: 11px; line-height: 16px; color: var(--t2); }
+/* overview-cards.tsx dominoes (DS-SHELL-154) */
+.dom { display: inline-flex; gap: 1px; align-items: center; height: 10px; flex-shrink: 0; }
+.dom i { display: block; width: 2px; height: 9px; background: var(--running); border-radius: 1px; }
+.dom i:nth-child(1) { transform: rotate(-60deg); } .dom i:nth-child(2) { transform: rotate(-45deg); }
+.dom i:nth-child(3) { transform: rotate(-20deg); }
+.dom.act i { background: var(--action); }
+
+/* count pills today */
+.blk { position: relative; border: 1px solid var(--l2); border-radius: 4px; height: 40px; margin: 18px 4px 4px 16px; }
+.blk-top { position: absolute; top: -15px; left: -14px; right: 8px; display: flex; align-items: center; gap: 8px; }
+.tile { width: 30px; height: 30px; border-radius: 6px; display: grid; place-items: center; font-size: 15px; flex-shrink: 0;
+    border: 1px solid color-mix(in srgb, var(--running) 45%, transparent);
+    background: linear-gradient(to bottom right, color-mix(in srgb, var(--running) 26%, var(--s3)), color-mix(in srgb, var(--running) 12%, var(--s2)));
+    color: color-mix(in srgb, var(--running) 80%, var(--t1)); box-shadow: 0 0 0 3px var(--s1); }
+.chip { height: 24px; display: inline-flex; align-items: center; padding: 0 11px; border-radius: 4px; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+    background: color-mix(in srgb, var(--t1) 16%, var(--s2)); color: var(--t1); box-shadow: 0 0 0 4px var(--s1), 0 1px 3px rgba(0,0,0,.35); white-space: nowrap; }
+.b-dfcount { display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border: 1px solid var(--l2); border-radius: 9999px; background: var(--line-fill); color: var(--t3); font-size: 11px; white-space: nowrap; box-shadow: 0 0 0 4px var(--s1); }
+.b-blocktag { display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 8px; border: 1px solid var(--l2); border-radius: 9999px; background: var(--line-fill); color: var(--t3); font-size: 11px; line-height: 16px; white-space: nowrap; box-shadow: 0 0 0 4px var(--s1); }
+.b-chipoff { display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border: 1px solid var(--l2); border-radius: 9999px; background: var(--line-fill); color: var(--t3); font-size: 11px; font-weight: 500; font-family: "IBM Plex Mono", ui-monospace, Menlo, monospace; box-shadow: 0 0 0 4px var(--s1); }
+
+/* rail badges today (rail-tools.tsx, reviews-rail-badge.tsx) */
+.rail { display: flex; gap: 14px; padding: 8px; background: var(--s0); border-radius: 6px; width: max-content; }
+.railbtn { position: relative; width: 36px; height: 36px; border-radius: 6px; display: grid; place-items: center; font-size: 16px; color: var(--t2); background: color-mix(in srgb, var(--t1) 6%, transparent); }
+.badge { position: absolute; min-width: 14px; border-radius: 9999px; padding: 0 3px; text-align: center; font-size: 11px; line-height: 14px; font-weight: 600; box-shadow: 0 0 0 2px var(--s0); }
+.tr { top: 2px; right: 2px; } .br { bottom: 0; right: 0; } .bl { bottom: 0; left: 0; } .t0r0 { top: 0; right: 0; }
+.bdg-waiting { background: var(--waiting); color: var(--state-fg); }
+.bdg-error { background: var(--w-error); color: var(--blocked-fg); }
+.bdg-running { background: var(--running); color: var(--running-fg); }
+.bdg-success { background: var(--w-success); color: var(--state-fg); }
+.bdg-muted { background: var(--t3); color: var(--state-fg); }
+.bdg-draft { background: var(--draft); color: var(--state-fg); }
+.bdg-blocked { background: var(--blocked); color: var(--blocked-fg); }
+.badge.bdg-dot, .cb.bdg-dot { min-width: 0; width: 8px; height: 8px; padding: 0; }
+.raillabels { display: flex; gap: 14px; padding: 0 8px; font-size: 10px; color: var(--t3); }
+.raillabels span { width: 36px; text-align: center; }
+
+/* inline chips today (release-setup*.tsx, cicd-panels.tsx, companion) */
+.bc { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.r4 { border-radius: 4px; } .rf { border-radius: 9999px; }
+.bd { border: 1px solid var(--w-border); }
+.bd-success { border: 1px solid color-mix(in srgb, var(--w-success) 50%, transparent); color: var(--w-success); }
+.bd-success60 { border: 1px solid color-mix(in srgb, var(--w-success) 60%, transparent); color: var(--w-success); }
+.bd-warning { border: 1px solid color-mix(in srgb, var(--w-warning) 50%, transparent); color: var(--w-warning); }
+.bd-warning60 { border: 1px solid color-mix(in srgb, var(--w-warning) 60%, transparent); color: var(--w-warning); }
+.bd-error { border: 1px solid color-mix(in srgb, var(--w-error) 50%, transparent); color: var(--w-danger); }
+.bd-accent { border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); color: var(--accent); }
+.bd-accent60 { border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent); color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
+.bg-accent20 { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--t1); }
+.px1 { padding: 0 4px; } .px15 { padding: 0 6px; } .px2 { padding: 0 8px; } .py05 { padding-top: 2px; padding-bottom: 2px; }
+.f10 { font-size: 10px; } .f11 { font-size: 11px; } .lh4 { line-height: 16px; } .lh5 { line-height: 20px; }
+.up { text-transform: uppercase; letter-spacing: .025em; }
+.b-exp { border: 1px solid color-mix(in srgb, var(--warning) 70%, transparent); color: var(--warning); border-radius: 4px; padding: 0 5px; font-size: 11px; font-weight: 600; letter-spacing: .04em; line-height: 16px; }
+
+/* banners today */
+.b-problem { border-radius: 4px; border: 1px solid color-mix(in srgb, var(--w-error) 40%, transparent); background: color-mix(in srgb, var(--w-error) 10%, transparent); padding: 8px 12px; font-size: 12px; color: var(--w-danger); }
+.b-notice { border-radius: 4px; border: 1px solid var(--w-border); background: var(--w-hover); padding: 8px 12px; font-size: 12px; color: var(--t2); display: flex; align-items: center; gap: 6px; }
+.b-snotice { display: flex; align-items: center; gap: 8px; border-radius: 4px; border: 1px solid; padding: 8px 12px; font-size: 12px; }
+.b-snotice.err { border-color: color-mix(in srgb, var(--w-error) 40%, transparent); color: var(--w-danger); }
+.b-snotice.warn { border-color: color-mix(in srgb, var(--w-warning) 40%, transparent); color: var(--w-warning); }
+.b-snotice svg { font-size: 14px; }
+.b-errline { border-radius: 4px; border: 1px solid color-mix(in srgb, var(--w-error) 40%, transparent); background: color-mix(in srgb, var(--w-error) 10%, transparent); padding: 6px 8px; color: var(--w-danger); font-size: 12px; }
+.b-panelproblem { padding: 4px 12px; font-size: 11px; color: var(--w-danger); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-top: 1px solid var(--l1); }
+.b-tint-warn { border-radius: 4px; border: 1px solid color-mix(in srgb, var(--w-warning) 40%, transparent); background: color-mix(in srgb, var(--w-warning) 10%, transparent); padding: 6px 10px; font-size: 11px; color: var(--t2); }
+.b-tint-accent { border-radius: 4px; border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); background: color-mix(in srgb, var(--accent) 10%, transparent); padding: 6px 10px; font-size: 11px; color: var(--t2); }
+.stack > * + * { margin-top: 8px; }
+
+/* ---------- AFTER: the shared pieces ---------- */
+/* StatusDot = the heat scale's state mark (.mt-state-mark), one shape per state */
+.sd { display: inline-block; flex-shrink: 0; width: 8px; height: 8px; border-radius: 50%; box-sizing: border-box; }
+.sd.ready { background: var(--ready); }
+.sd.blocked { border-radius: 0; transform: rotate(45deg) scale(.82); background: var(--blocked); }
+.sd.running { border: 2px solid var(--running); border-right-color: color-mix(in srgb, var(--running) 25%, transparent); }
+.sd.draft { border: 1.5px solid var(--draft); }
+.sd.waiting { background: var(--waiting); box-shadow: 0 0 0 2px color-mix(in srgb, var(--waiting) 30%, transparent); }
+.sd.big { width: 12px; height: 12px; }
+.sd.big.running { border-width: 3px; }
+
+/* .df-count: the one count pill (BlockTag and the companion's off chip build on it) */
+.dfc { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border: 1px solid var(--l2); border-radius: 9999px; background: var(--line-fill); color: var(--t3); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; box-shadow: 0 0 0 4px var(--s1); }
+
+/* Tag */
+.tag { display: inline-flex; align-items: center; gap: 4px; height: 18px; padding: 0 6px; border: 1px solid var(--tg-edge); border-radius: 4px; background: var(--tg-fill); color: var(--tg-fg); font-size: 11px; font-weight: 500; line-height: 1; white-space: nowrap; }
+.tag .ic { font-size: 11px; }
+.tag.neutral { --tg-edge: var(--l2); --tg-fill: transparent; --tg-fg: var(--t2); }
+.tag.accent { --tg-edge: color-mix(in srgb, var(--action) 50%, transparent); --tg-fill: var(--action-wash); --tg-fg: var(--action-text); }
+.tag.success { --tg-edge: color-mix(in srgb, var(--ready) 45%, transparent); --tg-fill: color-mix(in srgb, var(--ready) 10%, transparent); --tg-fg: var(--ready); }
+.tag.warning { --tg-edge: color-mix(in srgb, var(--warning) 45%, transparent); --tg-fill: color-mix(in srgb, var(--warning) 10%, transparent); --tg-fg: var(--warning); }
+.tag.danger { --tg-edge: color-mix(in srgb, var(--blocked) 45%, transparent); --tg-fill: color-mix(in srgb, var(--blocked) 10%, transparent); --tg-fg: var(--blocked-text); }
+
+/* CountBadge */
+.cb { position: absolute; min-width: 14px; border-radius: 9999px; padding: 0 3px; text-align: center; font-size: 11px; line-height: 14px; font-weight: 600; box-shadow: 0 0 0 2px var(--s0); font-variant-numeric: tabular-nums; }
+
+/* Callout */
+.co { display: flex; align-items: flex-start; gap: 8px; border: 1px solid var(--co-edge); background: var(--co-fill); border-radius: 4px; padding: 8px 12px; font-size: 12px; line-height: 16px; color: var(--co-fg); }
+.co > .ic { font-size: 14px; color: var(--co-icon); margin-top: 1px; }
+.co > .dom { margin-top: 3px; }
+.co.compact { padding: 5px 8px; font-size: 11px; gap: 6px; }
+.co.compact > .ic { font-size: 12px; margin-top: 2px; }
+.co.danger { --co-edge: color-mix(in srgb, var(--blocked) 40%, transparent); --co-fill: color-mix(in srgb, var(--blocked) 8%, transparent); --co-fg: var(--blocked-text); --co-icon: var(--blocked); }
+.co.warning { --co-edge: color-mix(in srgb, var(--warning) 40%, transparent); --co-fill: color-mix(in srgb, var(--warning) 8%, transparent); --co-fg: var(--warning); --co-icon: var(--warning); }
+.co.info { --co-edge: var(--l2); --co-fill: color-mix(in srgb, var(--t1) 5%, transparent); --co-fg: var(--t2); --co-icon: var(--info); }
+
+/* legend */
+.lg { width: 100%; border-collapse: collapse; font-size: 12px; }
+.lg td, .lg th { padding: 6px 8px; border-top: 1px solid var(--l1); text-align: left; vertical-align: middle; }
+.lg th { color: var(--t3); font-weight: 600; font-size: 11px; border-top: 0; }
+.sw { display: inline-flex; align-items: center; gap: 6px; }
+.hex { font-family: "IBM Plex Mono", ui-monospace, Menlo, monospace; font-size: 10px; color: var(--t3); white-space: nowrap; }
+.arrow { color: var(--t3); padding: 0 4px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></symbol>
+    <symbol id="i-pr" viewBox="0 0 24 24"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M6 9v12"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M10.27 21a2 2 0 0 0 3.46 0"/><path d="M3.26 15.33A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.67C19.41 13.96 18 12.5 18 8A6 6 0 0 0 6 8c0 4.5-1.41 5.96-2.74 7.33"/></symbol>
+    <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></symbol>
+    <symbol id="i-hammer" viewBox="0 0 24 24"><path d="m15 12-8.5 8.5a2.12 2.12 0 0 1-3-3L12 9"/><path d="M17.64 15 22 10.64"/><path d="m20.91 11.7-1.25-1.25c-.6-.6-.93-1.4-.93-2.25v-.86L16.01 4.6a5.56 5.56 0 0 0-3.94-1.64H9l.92.82A6.18 6.18 0 0 1 12 8.4v1.56l2 2h2.47l2.26 1.91"/></symbol>
+    <symbol id="i-bot" viewBox="0 0 24 24"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></symbol>
+    <symbol id="i-pick" viewBox="0 0 24 24"><path d="m14 13-8.38 8.38a1 1 0 0 1-3-3L11 10"/><path d="m16 16 6-6"/><path d="m21.5 10.5-8-8"/><path d="m8 8 6-6"/><path d="m8.5 7.5 8 8"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></symbol>
+    <symbol id="i-triangle" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
+    <!-- Font Awesome's filled glyphs, as the settings Notice draws them today -->
+    <symbol id="fa-circle-ex" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11"/><rect x="10.6" y="5.5" width="2.8" height="8.5" rx="1.2" fill="var(--s1)"/><circle cx="12" cy="17.6" r="1.6" fill="var(--s1)"/></symbol>
+    <symbol id="fa-tri-ex" viewBox="0 0 24 24"><path d="M12 1.5c.8 0 1.5.4 1.9 1.1l9.6 16.6c.8 1.4-.2 3.3-1.9 3.3H2.4c-1.7 0-2.7-1.9-1.9-3.3L10.1 2.6c.4-.7 1.1-1.1 1.9-1.1z"/><rect x="10.7" y="7.5" width="2.6" height="7.5" rx="1.1" fill="var(--s1)"/><circle cx="12" cy="18.1" r="1.5" fill="var(--s1)"/></symbol>
+  </defs>
+</svg>
+
+<div class="page">
+<header class="top">
+  <h1>#2645 — Petites étiquettes : avant / après</h1>
+  <p class="lede">Section 7 de l'audit (#2638). Cinq pièces partagées remplacent les copies : <b>la pastille de compte</b> (<code>.df-count</code>), <b>CountBadge</b> pour le rail, <b>Tag</b> à tonalités, <b>StatusDot</b> sur l'échelle de chaleur, et <b>Callout</b> pour les bandeaux. Chaque famille montre l'existant (reconstruit depuis le JSX et le CSS, ou capturé sur le serveur de preview) à gauche, la proposition à droite, en sombre puis en clair. Données inventées.</p>
+  <p class="lede"><span class="chg">Le changement visible principal</span> est celui des points d'état : aujourd'hui ils sont tous ronds et pleins, et leurs gris varient d'un écran à l'autre. Demain chaque point prend la forme et la couleur de son état sur l'échelle de chaleur : losange braise pour bloqué, arc incandescent pour « en cours », rond creux couleur fonte pour l'inactif, rond violet auréolé pour « attend une action de vous ». Le jaune paille (avertissement) n'est plus jamais un point. Les autres familles bougent peu : elles s'unifient surtout.</p>
+</header>
+
+<!-- ============ LEGEND ============ -->
+<section class="doc-card" id="legend">
+  <h2>Légende : tonalité → couleur de chaleur</h2>
+  <p class="cap">Correspondance proposée pour <b>StatusDot</b>. Les couleurs viennent de <code>tokens.css</code> (<code>--mt-state-*</code>), valeurs sombre puis claire. La colonne « Avant » donne la classe Wave utilisée aujourd'hui. <code>bg-success</code> et <code>bg-error</code> sont déjà des alias de <code>ready</code> et <code>blocked</code> (<code>moltenterm-shell.css</code>) : leur couleur ne change pas, seule la forme change. Ce qui change vraiment : <b>warning</b> (paille → violet « attend ») et <b>neutral</b> (quatre gris pleins → un rond creux).</p>
+  <div class="grid" style="grid-template-columns: 1fr 1fr;">
+    <div class="gh">Sombre</div><div class="gh">Clair</div>
+    <div class="frame"><div class="th-dark" data-legend></div></div>
+    <div class="frame"><div class="th-light" data-legend></div></div>
+  </div>
+  <template id="legend-tpl">
+    <div class="panel">
+      <table class="lg">
+        <tr><th>Tonalité</th><th>Avant (Wave)</th><th></th><th>Après : état de chaleur</th><th>Forme</th></tr>
+        <tr><td>success</td><td><span class="sw"><span class="b-dot8 bg-success"></span><span class="hex">bg-success</span></span></td><td class="arrow">→</td><td><span class="sw"><span class="sd big ready"></span>ready <span class="hex">--mt-state-ready</span></span></td><td class="t3">rond plein (inchangé)</td></tr>
+        <tr><td>danger</td><td><span class="sw"><span class="b-dot8 bg-error"></span><span class="hex">bg-error</span></span></td><td class="arrow">→</td><td><span class="sw"><span class="sd big blocked"></span>blocked <span class="hex">--mt-state-blocked</span></span></td><td class="t3">losange</td></tr>
+        <tr><td>accent</td><td><span class="sw"><span class="b-dot8" style="background:var(--action)"></span><span class="hex">bg-accent</span></span></td><td class="arrow">→</td><td><span class="sw"><span class="sd big running"></span>running <span class="hex">--mt-state-running</span></span></td><td class="t3">arc qui tourne</td></tr>
+        <tr><td><b>warning</b></td><td><span class="sw"><span class="b-dot8 bg-warning"></span><span class="hex">bg-warning</span></span></td><td class="arrow">→</td><td><span class="sw"><span class="sd big waiting"></span>waiting <span class="hex">--mt-state-waiting</span></span></td><td class="t3">rond auréolé</td></tr>
+        <tr><td><b>neutral</b></td><td><span class="sw"><span class="b-dot8 bg-muted"></span><span class="b-dot8 bg-secondary"></span><span class="b-dot8 bg-white20"></span><span class="hex">muted / secondary / white/20</span></span></td><td class="arrow">→</td><td><span class="sw"><span class="sd big draft"></span>draft <span class="hex">--mt-state-draft</span></span></td><td class="t3">rond creux</td></tr>
+        <tr><td class="t3">(Tag, Callout)</td><td><span class="sw"><span class="b-dot8 bg-warning"></span><span class="hex">--mt-state-warning</span></span></td><td class="arrow">→</td><td colspan="2"><span class="tag warning"><svg class="ic"><use href="#i-triangle"/></svg>paille : Tag et Callout seulement, avec des mots</span></td></tr>
+      </table>
+    </div>
+  </template>
+</section>
+
+<!-- ============ CAPTURES ============ -->
+<section class="doc-card" id="captures">
+  <h2>Captures réelles (serveur de preview, thème sombre)</h2>
+  <p class="cap">Ce que les familles donnent aujourd'hui, pris sur <code>frontend/preview/</code> (project-view et companion-dashboard). Les surfaces sans preview (Sessions, Brokk, fenêtre agent, rail, CI/CD, configuration de release, Reviews, réglages, publication de revue) sont reconstruites plus bas depuis leur JSX.</p>
+  <div class="captures">
+    <figure><img src="mockup-2645-capture-blocktag.png" alt="BlockTag du bandeau En cours"><figcaption>BlockTag, 20 px (Projet)</figcaption></figure>
+    <figure><img src="mockup-2645-capture-chipoff.png" alt="Pastille de compte du compagnon"><figcaption>mt-cb-chip-off, 24 px, mono (compagnon)</figcaption></figure>
+    <figure><img src="mockup-2645-capture-tag.png" alt="Étiquette EXPERIMENTAL"><figcaption>Chip en ligne (compagnon)</figcaption></figure>
+    <figure><img class="tall" src="mockup-2645-capture-now-dots.png" alt="Carte Now et ses points"><figcaption>Points de tonalité de la carte Now (Projet)</figcaption></figure>
+  </div>
+</section>
+
+<!-- ============ DOTS ============ -->
+<section class="doc-card family" id="dots">
+  <h2>1. Points d'état → <code>StatusDot</code></h2>
+  <div class="cap">Aujourd'hui, 21 fichiers dessinent leur point à la main, et <code>ConnDotClasses</code> existe deux fois (Sessions, Brokk). Demain, un seul <code>StatusDot</code> reprend la marque d'état (<code>.mt-state-mark</code>) : une forme par état, 8 px.
+    <ul>
+      <li><span class="chg">Reconnexion</span> : point paille qui pulse → arc incandescent (en cours).</li>
+      <li><span class="chg">Déconnecté, cassé, échec</span> : même braise, mais en losange.</li>
+      <li><span class="chg">Arrêté, désactivé, configuré, pas lancé</span> : trois gris pleins différents → un seul rond creux couleur fonte.</li>
+      <li><span class="chg">« À approuver »</span> (MCP) : le point était paille alors que son texte est déjà violet. Il devient violet auréolé, comme son texte.</li>
+      <li>« Connecté » ne change pas. Ce qui tourne garde les dominos (DS-SHELL-154).</li>
+    </ul>
+  </div>
+  <div class="grid" data-grid></div>
+  <template data-part="before">
+    <div class="panel">
+      <div class="ann">Sessions — puce de connexion (sessions-view.tsx)</div>
+      <div class="row"><span class="grow">reviewer · fix/2612-example</span><span class="b-connchip"><span class="b-dot6 bg-success"></span>dev-box</span></div>
+      <div class="row"><span class="grow">lead · feature/815-filter</span><span class="b-connchip"><span class="b-dot6 bg-warning pulse"></span>atelier-02</span></div>
+      <div class="row"><span class="grow">nightly · develop</span><span class="b-connchip"><span class="b-dot6 bg-error"></span>ci-runner</span></div>
+    </div>
+    <div class="panel">
+      <div class="ann">Brokk — lignes de session (brokk-rows-panels.tsx)</div>
+      <div class="row"><span class="b-dot6 bg-success"></span><span class="t2">dev-box</span><span class="t3">· 2 sessions</span></div>
+      <div class="row"><span class="b-dot6 bg-warning"></span><span class="t2">atelier-02</span><span class="t3">· 1 session</span></div>
+      <div class="row"><span class="b-dot6 bg-error"></span><span class="t2">ci-runner</span><span class="t3">· 1 session</span></div>
+    </div>
+    <div class="panel">
+      <div class="ann">Fenêtre agent — MCP et config (agent-info-window.tsx)</div>
+      <div class="row"><span class="b-dot6 bg-success"></span><span class="mono f11">github</span><span class="f11 t3 grow">molten · stdio</span></div>
+      <div class="row"><span class="b-dot6 bg-warning"></span><span class="mono f11">filesystem</span><span class="f11 t3 grow">molten · stdio</span></div>
+      <div class="row"><span class="b-dot6 bg-error"></span><span class="mono f11">sentry</span><span class="f11 t3 grow">molten · http</span></div>
+      <div class="row"><span class="b-dot6 bg-secondary"></span><span class="mono f11">linear</span><span class="f11 t3 grow">molten · http</span></div>
+      <div class="row"><span class="b-dot6 bg-secondary"></span><span class="mono f11">context7</span><span class="f11 t3 grow">project · http</span></div>
+      <div class="row"><span class="b-dot6 bg-warning"></span><span class="mono f11">playwright</span><span class="f11 t3 grow">user · stdio</span><span class="f11" style="color:var(--waiting)">needs approval</span></div>
+      <div class="row"><span class="b-dot6 bg-white20"></span><span class="mono f11 t3">figma</span><span class="f11 t3 grow">plugin · http</span><span class="f11 t3">off</span></div>
+    </div>
+    <div class="panel">
+      <div class="ann">Projet — carte Now (overview-cards.tsx)</div>
+      <div class="row"><span class="b-dot8 bg-muted"></span><span class="grow">CI on develop</span><span class="t3">not run</span></div>
+      <div class="row"><span class="dom"><i></i><i></i><i></i><i></i></span><span class="grow">Gold</span><span style="color:var(--running)">running, see above</span></div>
+      <div class="row"><span class="b-dot8 bg-success"></span><span class="grow">Nightly</span><span style="color:var(--w-success)">passed 2 h ago</span></div>
+      <div class="row"><span class="b-dot8 bg-error"></span><span class="grow">Release v1.4.0-3</span><span style="color:var(--w-danger)">build failed</span></div>
+    </div>
+  </template>
+  <template data-part="after">
+    <div class="panel">
+      <div class="ann">Sessions — &lt;StatusDot&gt; dans la puce</div>
+      <div class="row"><span class="grow">reviewer · fix/2612-example</span><span class="b-connchip"><span class="sd ready"></span>dev-box</span></div>
+      <div class="row"><span class="grow">lead · feature/815-filter</span><span class="b-connchip"><span class="sd running"></span>atelier-02</span></div>
+      <div class="row"><span class="grow">nightly · develop</span><span class="b-connchip"><span class="sd blocked"></span>ci-runner</span></div>
+    </div>
+    <div class="panel">
+      <div class="ann">Brokk — même table, plus de copie</div>
+      <div class="row"><span class="sd ready"></span><span class="t2">dev-box</span><span class="t3">· 2 sessions</span></div>
+      <div class="row"><span class="sd running"></span><span class="t2">atelier-02</span><span class="t3">· 1 session</span></div>
+      <div class="row"><span class="sd blocked"></span><span class="t2">ci-runner</span><span class="t3">· 1 session</span></div>
+    </div>
+    <div class="panel">
+      <div class="ann">Fenêtre agent — MCP et config</div>
+      <div class="row"><span class="sd ready"></span><span class="mono f11">github</span><span class="f11 t3 grow">molten · stdio</span></div>
+      <div class="row"><span class="sd running"></span><span class="mono f11">filesystem</span><span class="f11 t3 grow">molten · stdio</span></div>
+      <div class="row"><span class="sd blocked"></span><span class="mono f11">sentry</span><span class="f11 t3 grow">molten · http</span></div>
+      <div class="row"><span class="sd draft"></span><span class="mono f11">linear</span><span class="f11 t3 grow">molten · http</span></div>
+      <div class="row"><span class="sd draft"></span><span class="mono f11">context7</span><span class="f11 t3 grow">project · http</span></div>
+      <div class="row"><span class="sd waiting"></span><span class="mono f11">playwright</span><span class="f11 t3 grow">user · stdio</span><span class="f11" style="color:var(--waiting)">needs approval</span></div>
+      <div class="row"><span class="sd draft"></span><span class="mono f11 t3">figma</span><span class="f11 t3 grow">plugin · http</span><span class="f11 t3">off</span></div>
+    </div>
+    <div class="panel">
+      <div class="ann">Projet — carte Now</div>
+      <div class="row"><span class="sd draft"></span><span class="grow">CI on develop</span><span class="t3">not run</span></div>
+      <div class="row"><span class="dom"><i></i><i></i><i></i><i></i></span><span class="grow">Gold</span><span style="color:var(--running)">running, see above</span></div>
+      <div class="row"><span class="sd ready"></span><span class="grow">Nightly</span><span style="color:var(--ready)">passed 2 h ago</span></div>
+      <div class="row"><span class="sd blocked"></span><span class="grow">Release v1.4.0-3</span><span style="color:var(--blocked-text)">build failed</span></div>
+    </div>
+  </template>
+</section>
+
+<!-- ============ COUNTS ============ -->
+<section class="doc-card family" id="counts">
+  <h2>2. Pastille de compte → une seule <code>.df-count</code></h2>
+  <p class="cap">La même pastille est écrite trois fois : <code>.df-count</code> (24 px), <code>BlockTag</code> (20 px) et <code>.mt-cb-chip-off</code> (24 px, chiffres en mono). Demain, <code>BlockTag</code> et la puce « off » du compagnon reposent sur <code>.df-count</code>. <span class="chg">Le BlockTag gagne 4 px</span> pour avoir la hauteur de l'étiquette posée à côté, et le compte du compagnon passe du mono aux chiffres tabulaires de l'interface. Couleurs, bord et halo ne changent pas.</p>
+  <div class="grid" data-grid></div>
+  <template data-part="before">
+    <div class="panel" style="padding-top:6px">
+      <div class="ann">Bloc de section — .df-count (suite.css)</div>
+      <div class="blk"><div class="blk-top"><span class="tile"><svg class="ic"><use href="#i-bookmark"/></svg></span><span class="chip">Bookmarks</span><span class="b-dfcount">this workspace</span></div></div>
+      <div class="ann" style="margin-top:14px">Projet, bande « En cours » — BlockTag (settings-scope.tsx)</div>
+      <div class="blk"><div class="blk-top"><span class="tile"><svg class="ic"><use href="#i-pick"/></svg></span><span class="chip" style="color:var(--running)">In progress</span><span class="b-blocktag">2 <span>· what is running now</span></span></div></div>
+      <div class="ann" style="margin-top:14px">Compagnon — .mt-cb-chip-off[data-mono]</div>
+      <div class="blk"><div class="blk-top"><span class="tile"><svg class="ic"><use href="#i-bot"/></svg></span><span class="chip">Agents at work</span><span class="b-chipoff">2</span></div></div>
+    </div>
+  </template>
+  <template data-part="after">
+    <div class="panel" style="padding-top:6px">
+      <div class="ann">Bloc de section — .df-count</div>
+      <div class="blk"><div class="blk-top"><span class="tile"><svg class="ic"><use href="#i-bookmark"/></svg></span><span class="chip">Bookmarks</span><span class="dfc">this workspace</span></div></div>
+      <div class="ann" style="margin-top:14px">Projet — BlockTag = .df-count</div>
+      <div class="blk"><div class="blk-top"><span class="tile"><svg class="ic"><use href="#i-pick"/></svg></span><span class="chip" style="color:var(--running)">In progress</span><span class="dfc">2 <span>· what is running now</span></span></div></div>
+      <div class="ann" style="margin-top:14px">Compagnon — puce « off » = .df-count</div>
+      <div class="blk"><div class="blk-top"><span class="tile"><svg class="ic"><use href="#i-bot"/></svg></span><span class="chip">Agents at work</span><span class="dfc">2</span></div></div>
+    </div>
+  </template>
+</section>
+
+<!-- ============ RAIL BADGES ============ -->
+<section class="doc-card family" id="badges">
+  <h2>3. Badges du rail → <code>CountBadge</code></h2>
+  <p class="cap">Le badge des Sessions (<code>rail-tools.tsx</code>) et ceux des Reviews (<code>reviews-rail-badge.tsx</code>) ont la même recette, écrite deux fois. Demain, un seul <code>CountBadge</code> prend un état de chaleur (waiting, blocked, running, ready, draft) et un mode « point seul ». <span class="chg">Seul changement visible</span> : le badge des brouillons passe du gris texte-3 au gris <code>draft</code> de l'échelle, très proche.</p>
+  <div class="grid" data-grid></div>
+  <template data-part="before">
+    <div class="panel">
+      <div class="ann">Rail — 36 px, badge 14 px, anneau 2 px</div>
+      <div class="rail">
+        <span class="railbtn"><svg class="ic"><use href="#i-layers"/></svg><span class="badge tr bdg-waiting">3</span></span>
+        <span class="railbtn"><svg class="ic"><use href="#i-layers"/></svg><span class="badge tr bdg-error">1</span></span>
+        <span class="railbtn"><svg class="ic"><use href="#i-layers"/></svg><span class="badge tr bdg-running">2</span></span>
+        <span class="railbtn"><svg class="ic"><use href="#i-pr"/></svg><span class="badge t0r0 bdg-waiting">2</span><span class="badge br bdg-success">1</span><span class="badge bl bdg-muted">4</span></span>
+        <span class="railbtn"><svg class="ic"><use href="#i-bell"/></svg><span class="badge bdg-error bdg-dot" style="top:4px;right:6px"></span></span>
+      </div>
+      <div class="raillabels"><span>waiting</span><span>error</span><span>accent</span><span>reviews</span><span>point</span></div>
+    </div>
+  </template>
+  <template data-part="after">
+    <div class="panel">
+      <div class="ann">Rail — &lt;CountBadge state=…&gt;</div>
+      <div class="rail">
+        <span class="railbtn"><svg class="ic"><use href="#i-layers"/></svg><span class="cb tr bdg-waiting">3</span></span>
+        <span class="railbtn"><svg class="ic"><use href="#i-layers"/></svg><span class="cb tr bdg-blocked">1</span></span>
+        <span class="railbtn"><svg class="ic"><use href="#i-layers"/></svg><span class="cb tr bdg-running">2</span></span>
+        <span class="railbtn"><svg class="ic"><use href="#i-pr"/></svg><span class="cb t0r0 bdg-waiting">2</span><span class="cb br bdg-success">1</span><span class="cb bl bdg-draft">4</span></span>
+        <span class="railbtn"><svg class="ic"><use href="#i-bell"/></svg><span class="cb bdg-blocked bdg-dot" style="top:4px;right:6px"></span></span>
+      </div>
+      <div class="raillabels"><span>waiting</span><span>blocked</span><span>running</span><span>reviews</span><span>dot</span></div>
+    </div>
+  </template>
+</section>
+
+<!-- ============ TAGS ============ -->
+<section class="doc-card family" id="tags">
+  <h2>4. Chips en ligne → <code>Tag</code> à tonalités</h2>
+  <div class="cap">Il y a 32 chips écrites en ligne et 9 composants locaux (Chip, Badge, Pill). On y trouve deux rayons (4 px et rond), trois paddings, deux tailles (10 et 11 px), parfois des majuscules, avec ou sans fond. Demain, un seul <code>Tag</code> les remplace : 18 px, rayon contrôle de 4 px (le rond est réservé aux points et aux pastilles), 11 px medium, sans majuscules, une icône optionnelle. Cinq tonalités : neutral, accent, success, warning, danger.
+    <ul>
+      <li><span class="chg">Ce qui se voit</span> : toutes les chips ont la même forme. « DETECTED » et « EXPERIMENTAL » perdent leurs majuscules. Les tonalités prennent un léger voile de leur couleur.</li>
+      <li>« removed » passe du texte rouge Wave au texte braise de l'échelle.</li>
+    </ul>
+  </div>
+  <div class="grid" data-grid></div>
+  <template data-part="before">
+    <div class="panel">
+      <div class="ann">CI/CD — registre des versions (cicd-panels.tsx)</div>
+      <div class="row" style="gap:6px;flex-wrap:wrap">
+        <span class="mono" style="font-size:13px;font-weight:500">v1.4.0</span>
+        <span class="bc r4 bd px1 f11 t3">release</span>
+        <span class="bc r4 px1 f11 bg-accent20">latest</span>
+        <span class="bc r4 bd px1 f11 t2"><svg class="ic t3" style="font-size:11px"><use href="#i-hammer"/></svg>built macOS</span>
+      </div>
+      <div class="row" style="gap:6px;flex-wrap:wrap">
+        <span class="mono t2" style="font-size:13px;font-weight:500">v1.5.0-1</span>
+        <span class="bc r4 bd px1 f11 t3">candidate</span>
+        <span class="bc r4 bd-warning px1 f11">draft</span>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="ann">Configuration de release (release-setup-*.tsx)</div>
+      <div class="row" style="gap:6px;flex-wrap:wrap">
+        <span class="bc rf bd-success px15 f11 lh4">added</span>
+        <span class="bc rf bd-warning px15 f11 lh4">changed</span>
+        <span class="bc rf bd-error px15 f11 lh4">removed</span>
+        <span class="bc rf bd t3 px15 f10 lh4">3 more</span>
+      </div>
+      <div class="row" style="gap:6px;flex-wrap:wrap">
+        <span class="bc r4 bd px15 py05 f10 t3 up">detected</span>
+        <span class="bc r4 bd-accent px15 f10">npm</span>
+        <span class="bc r4 bd-accent px15 f11 lh5">prepared</span>
+        <span class="bc rf bd-accent60 px2 f11 lh5">recommended</span>
+      </div>
+      <div class="row" style="gap:6px;flex-wrap:wrap">
+        <span class="bc rf bd-warning60 px15 f10 lh4">needs a token</span>
+        <span class="bc rf bd-success60 px15 f10 lh4">ready</span>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="ann">Compagnon — usage du forfait</div>
+      <div class="row"><span class="b-exp">EXPERIMENTAL</span><span class="t2 f11">From the status line</span></div>
+    </div>
+  </template>
+  <template data-part="after">
+    <div class="panel">
+      <div class="ann">CI/CD — &lt;Tag tone=…&gt;</div>
+      <div class="row" style="gap:6px;flex-wrap:wrap">
+        <span class="mono" style="font-size:13px;font-weight:500">v1.4.0</span>
+        <span class="tag neutral">release</span>
+        <span class="tag accent">latest</span>
+        <span class="tag neutral"><svg class="ic"><use href="#i-hammer"/></svg>built macOS</span>
+      </div>
+      <div class="row" style="gap:6px;flex-wrap:wrap">
+        <span class="mono t2" style="font-size:13px;font-weight:500">v1.5.0-1</span>
+        <span class="tag neutral">candidate</span>
+        <span class="tag warning">draft</span>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="ann">Configuration de release</div>
+      <div class="row" style="gap:6px;flex-wrap:wrap">
+        <span class="tag success">added</span>
+        <span class="tag warning">changed</span>
+        <span class="tag danger">removed</span>
+        <span class="tag neutral">3 more</span>
+      </div>
+      <div class="row" style="gap:6px;flex-wrap:wrap">
+        <span class="tag neutral">Detected</span>
+        <span class="tag accent">npm</span>
+        <span class="tag accent">prepared</span>
+        <span class="tag accent">recommended</span>
+      </div>
+      <div class="row" style="gap:6px;flex-wrap:wrap">
+        <span class="tag warning">needs a token</span>
+        <span class="tag success">ready</span>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="ann">Compagnon</div>
+      <div class="row"><span class="tag warning">Experimental</span><span class="t2 f11">From the status line</span></div>
+    </div>
+  </template>
+</section>
+
+<!-- ============ CALLOUTS ============ -->
+<section class="doc-card family" id="callouts">
+  <h2>5. Bandeaux → <code>Callout</code></h2>
+  <div class="cap"><code>Problem</code> existe deux fois à l'identique (CI/CD, Reviews). On trouve aussi <code>Notice</code> (CI/CD) et un autre <code>Notice</code> dans les réglages, avec icône mais sans fond, <code>ErrorLine</code> (publication de revue), <code>PanelProblem</code> (Brokk, ligne rouge sans cadre) et une quarantaine de boîtes teintées à la main, dont certaines en orange alors qu'elles ne déclenchent aucune action. Demain, un seul <code>Callout</code> : danger, warning, info, plus un mode « occupé » (dominos à la place de l'icône) et une taille compacte.
+    <ul>
+      <li><span class="chg">Chaque bandeau prend une icône</span> : cercle pour danger, triangle pour warning, « i » bleu trempe pour info.</li>
+      <li>La boîte orange (« notes de version ») devient info : l'orange reste réservé aux actions.</li>
+      <li>La boîte paille garde sa couleur mais gagne le triangle.</li>
+      <li>Le texte des boîtes teintées passe du gris à la couleur de la tonalité.</li>
+    </ul>
+  </div>
+  <div class="grid" data-grid></div>
+  <template data-part="before">
+    <div class="panel stack">
+      <div class="ann">CI/CD et Reviews — Problem, Notice</div>
+      <div class="b-problem">GitHub did not answer: the workflow runs could not be read (HTTP 502).</div>
+      <div class="b-notice"><span class="dom act"><i></i><i></i><i></i><i></i></span>Reading the workflow runs…</div>
+      <div class="b-notice">No workflow on this repository yet.</div>
+    </div>
+    <div class="panel stack">
+      <div class="ann">Réglages — Notice (settings-secrets.tsx)</div>
+      <div class="b-snotice err"><svg class="icf"><use href="#fa-circle-ex"/></svg><span>The system keychain refused the secret.</span></div>
+      <div class="b-snotice warn"><svg class="icf"><use href="#fa-tri-ex"/></svg><span>This secret is stored in clear in the project file.</span></div>
+    </div>
+    <div class="panel stack">
+      <div class="ann">Publication de revue — ErrorLine · Brokk — PanelProblem</div>
+      <div class="b-errline">Publishing failed: the pull request was closed meanwhile.</div>
+      <div style="margin:0 -12px -10px"><div class="b-panelproblem">Could not end the session: it no longer answers.</div></div>
+    </div>
+    <div class="panel stack">
+      <div class="ann">Boîtes teintées à la main (release-setup-proposal / -describe)</div>
+      <div class="b-tint-warn">2 steps need a token before they can run.</div>
+      <div class="b-tint-accent">The release notes are drafted from the merged pull requests.</div>
+    </div>
+  </template>
+  <template data-part="after">
+    <div class="panel stack">
+      <div class="ann">CI/CD et Reviews — &lt;Callout&gt;</div>
+      <div class="co danger"><svg class="ic"><use href="#i-alert"/></svg><span>GitHub did not answer: the workflow runs could not be read (HTTP 502).</span></div>
+      <div class="co info"><span class="dom act"><i></i><i></i><i></i><i></i></span><span>Reading the workflow runs…</span></div>
+      <div class="co info"><svg class="ic"><use href="#i-info"/></svg><span>No workflow on this repository yet.</span></div>
+    </div>
+    <div class="panel stack">
+      <div class="ann">Réglages — &lt;Callout&gt;</div>
+      <div class="co danger"><svg class="ic"><use href="#i-alert"/></svg><span>The system keychain refused the secret.</span></div>
+      <div class="co warning"><svg class="ic"><use href="#i-triangle"/></svg><span>This secret is stored in clear in the project file.</span></div>
+    </div>
+    <div class="panel stack">
+      <div class="ann">Publication de revue · Brokk — &lt;Callout compact&gt;</div>
+      <div class="co danger compact"><svg class="ic"><use href="#i-alert"/></svg><span>Publishing failed: the pull request was closed meanwhile.</span></div>
+      <div class="co danger compact"><svg class="ic"><use href="#i-alert"/></svg><span>Could not end the session: it no longer answers.</span></div>
+    </div>
+    <div class="panel stack">
+      <div class="ann">Boîtes teintées → &lt;Callout&gt;</div>
+      <div class="co warning"><svg class="ic"><use href="#i-triangle"/></svg><span>2 steps need a token before they can run.</span></div>
+      <div class="co info"><svg class="ic"><use href="#i-info"/></svg><span>The release notes are drafted from the merged pull requests.</span></div>
+    </div>
+  </template>
+</section>
+
+<!-- ============ DECISIONS ============ -->
+<section class="doc-card" id="decisions">
+  <h2>À trancher avant de construire</h2>
+  <table class="dec">
+    <tr><th style="width:28%">Question</th><th>Options</th><th style="width:30%">Recommandation</th></tr>
+    <tr><td>1. Quel état de chaleur pour la tonalité <b>warning</b> d'un point ?</td><td>a) <b>waiting</b> (violet auréolé) : « attend une action de vous ».<br>b) <b>running</b> (arc) : « transitoire, en cours ».<br>c) garder la paille (contraire à FR-SHELL-116 : la paille n'est jamais un point).</td><td><span class="reco">a)</span>, et chaque appel choisit l'état selon le sens : reconnexion → running, à approuver → waiting. La page dessine ce choix.</td></tr>
+    <tr><td>2. Le StatusDot prend-il les formes de la marque d'état (losange, arc, creux, auréole) ou reste-t-il un rond ?</td><td>a) les formes (comme <code>StateMark</code>, WCAG 1.4.1 : jamais la couleur seule).<br>b) un rond plein, seulement recoloré.</td><td><span class="reco">a)</span>, à 8 px minimum. À 6 px, l'arc et le losange ne se lisent plus. Les points de 6 px (Sessions, Brokk, fenêtre agent) passent donc à 8 px.</td></tr>
+    <tr><td>3. Appels ambigus : <code>agent-works</code> « partly », <code>test-context</code> et <code>version-card</code> « dirty » (fichiers non commités).</td><td>« partly » : draft (creux) avec le mot, ou waiting.<br>« dirty » : waiting (point seul dans le bouton) ou un <b>Tag warning</b> avec ses mots là où il y a la place.</td><td>« partly » → draft. « dirty » → Tag warning dans la carte version, waiting dans le bouton compact.</td></tr>
+    <tr><td>4. La tonalité <b>accent</b> de Tag (orange) sur des chips qui ne sont pas des actions (« latest », « prepared », « recommended »).</td><td>a) garder l'orange (voile d'action), comme aujourd'hui.<br>b) les passer en neutral ou success : l'orange est réservé aux actions.</td><td>b) pour « latest » et « prepared ». a) reste possible pour « recommended », qui pousse un choix. La page montre a) partout pour comparer.</td></tr>
+    <tr><td>5. Hauteur de la pastille de compte.</td><td>24 px (comme l'étiquette du bloc) ou 20 px (BlockTag actuel).</td><td><span class="reco">24 px</span>, aligné sur <code>--df-chip-height</code>.</td></tr>
+    <tr><td>6. Texte d'un Callout warning ou danger : couleur de la tonalité, ou texte principal avec seulement l'icône et le bord colorés ?</td><td>a) couleur de la tonalité (comme le Notice des réglages aujourd'hui).<br>b) texte principal.</td><td>a) pour les messages courts, ce que la page montre.</td></tr>
+  </table>
+  <p class="note">Hors champ de cette page : la fusion de <code>WorkspaceTag</code> dans <code>WorkspaceChip</code> (même dessin, aucun changement visible). Les icônes sont des Lucide dessinées en ligne. Le « avant » garde les glyphes Font Awesome du Notice des réglages.</p>
+</section>
+</div>
+
+<script>
+(function () {
+    var params = new URLSearchParams(location.search);
+    var only = params.get("only");
+    var legendTpl = document.getElementById("legend-tpl");
+    document.querySelectorAll("[data-legend]").forEach(function (el) {
+        el.appendChild(legendTpl.content.cloneNode(true));
+    });
+    document.querySelectorAll("section.family").forEach(function (sec) {
+        var grid = sec.querySelector("[data-grid]");
+        var before = sec.querySelector('template[data-part="before"]');
+        var after = sec.querySelector('template[data-part="after"]');
+        grid.insertAdjacentHTML("beforeend", '<div></div><div class="gh">Avant — aujourd\'hui</div><div class="gh after">Après — proposé</div>');
+        [["th-dark", "Sombre"], ["th-light", "Clair"]].forEach(function (th) {
+            var label = document.createElement("div");
+            label.className = "rowlabel";
+            label.textContent = th[1];
+            grid.appendChild(label);
+            [before, after].forEach(function (tpl) {
+                var frame = document.createElement("div");
+                frame.className = "frame";
+                var inner = document.createElement("div");
+                inner.className = th[0];
+                inner.appendChild(tpl.content.cloneNode(true));
+                frame.appendChild(inner);
+                grid.appendChild(frame);
+            });
+        });
+    });
+    if (only) {
+        document.body.classList.add("only");
+        var target = document.getElementById(only);
+        if (target) {
+            target.classList.add("shown");
+        }
+    }
+})();
+</script>
+</body>
+</html>
