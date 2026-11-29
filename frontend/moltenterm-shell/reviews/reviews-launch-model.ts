@@ -14,6 +14,9 @@ export type LaunchTargetKind = "pr" | "branch" | "trunk";
 export type LaunchStateKind = "" | "starting" | "running" | "failed" | "stopped";
 export type LaunchStepState = "pending" | "running" | "done" | "failed" | "stopped";
 export type LaunchStepKind = "checkout" | "prepare" | "server";
+// must match the PipelineLaunchKind… constants in pkg/molten/pipeline.go: a web page opens in a browser panel, an app
+// starts as a temporary instance (#2631); "" when the project does not tell, and the recipe dialog asks.
+export type LaunchKind = "" | "web" | "app";
 
 // must match LaunchTarget in pkg/molten/mission/launch.go
 export type LaunchTarget = {
@@ -45,6 +48,8 @@ export type LaunchState = {
     dir: string;
     id: string;
     target: LaunchTarget;
+    kind?: LaunchKind;
+    appdir?: string;
     servedir: string;
     worktree?: boolean;
     commit?: string;
@@ -63,6 +68,7 @@ export type LaunchState = {
 export type LaunchRecipeStep = { id: string; title?: string; run: string; cwd?: string };
 export type LaunchRecipeServer = { id: string; title?: string; run: string; cwd?: string; port?: number };
 export type LaunchRecipe = {
+    kind?: LaunchKind;
     where?: "main" | "worktree";
     prepare: LaunchRecipeStep[];
     servers: LaunchRecipeServer[];
@@ -179,7 +185,9 @@ export function launchStatusText(t: TFunction, state: LaunchState, trunk?: strin
                 : t("reviews.launch.status.starting", { target });
         }
         case "running":
-            return t("reviews.launch.status.running", { target });
+            return state.kind === "app"
+                ? t("reviews.launch.status.runningApp", { target })
+                : t("reviews.launch.status.running", { target });
         case "failed": {
             const failed = launchFailedStep(state);
             return failed
@@ -261,6 +269,9 @@ export function launchPlanLines(t: TFunction, plan: LaunchPlan, target: LaunchTa
             text: t("reviews.launch.plan.servers", { servers: servers.join(", ") }),
             tone: "muted",
         });
+        if (recipe.kind === "app") {
+            lines.push({ key: "app", text: t("reviews.launch.plan.app"), tone: "muted" });
+        }
         const url = launchRecipeUrl(recipe);
         if (url) {
             lines.push({ key: "url", text: t("reviews.launch.plan.opens", { url }), tone: "muted" });
@@ -269,7 +280,11 @@ export function launchPlanLines(t: TFunction, plan: LaunchPlan, target: LaunchTa
     return lines;
 }
 
+// The page a web launch opens; an app opens none.
 export function launchRecipeUrl(recipe: LaunchRecipe): string {
+    if (recipe?.kind === "app") {
+        return "";
+    }
     if (recipe?.url) {
         return recipe.url;
     }
@@ -278,25 +293,37 @@ export function launchRecipeUrl(recipe: LaunchRecipe): string {
 }
 
 export function emptyLaunchRecipe(): LaunchRecipe {
-    return { where: "main", prepare: [], servers: [{ id: "", run: "", port: undefined }], url: "" };
+    return { kind: "", where: "main", prepare: [], servers: [{ id: "", run: "", port: undefined }], url: "" };
 }
 
-// The recipe the dialog starts from: the saved one, else the project's proposal, else an empty form.
+// The recipe the dialog starts from: the saved one, else the project's proposal, else an empty form. A saved recipe
+// from before the kind was asked takes the proposal's kind, else none: the dialog asks it (#2631).
 export function launchRecipeDraft(answer: LaunchRecipeAnswer): LaunchRecipe {
     const source = answer?.saved ?? answer?.proposal;
     if (source == null) {
         return emptyLaunchRecipe();
     }
+    const servers = (source.servers ?? []).map((s) => ({ ...s }));
     return {
+        kind: source.kind || answer?.proposal?.kind || "",
         where: source.where || "main",
         prepare: (source.prepare ?? []).map((s) => ({ ...s })),
-        servers: (source.servers ?? []).map((s) => ({ ...s })),
+        servers: servers.length > 0 ? servers : [{ id: "", run: "", port: undefined }],
         url: source.url ?? "",
     };
 }
 
+// Launch asks for the recipe before anything runs when none is confirmed, or when the confirmed one does not say what
+// the version is.
+export function launchRecipeNeeded(answer: LaunchRecipeAnswer): boolean {
+    return answer?.saved == null || (answer.saved.kind !== "web" && answer.saved.kind !== "app");
+}
+
 // The recipe dialog's first problem, worded, or "" when it can be saved; wavesrv checks the same.
 export function launchRecipeProblem(t: TFunction, recipe: LaunchRecipe): string {
+    if (recipe.kind !== "web" && recipe.kind !== "app") {
+        return t("reviews.launch.recipe.problem.kind");
+    }
     const servers = recipe.servers.filter((s) => s.run.trim() !== "");
     if (servers.length === 0) {
         return t("reviews.launch.recipe.problem.noServer");
@@ -321,7 +348,7 @@ export function launchRecipeProblem(t: TFunction, recipe: LaunchRecipe): string 
             return t("reviews.launch.recipe.problem.folder", { folder: cwd });
         }
     }
-    const url = (recipe.url ?? "").trim();
+    const url = recipe.kind === "app" ? "" : (recipe.url ?? "").trim();
     if (url && !/^https?:\/\//.test(url)) {
         return t("reviews.launch.recipe.problem.url");
     }
@@ -337,10 +364,16 @@ export function parsePort(text: string): number {
     return Number.isFinite(port) ? port : NaN;
 }
 
-// The browser opens once per launch, and only for a launch this window started: a launch seen from another window,
-// or after a restart, opens nothing (no surprise in the interface).
+// The browser panel opens once per web launch, and only for a launch this window started: a launch seen from another
+// window, or after a restart, opens nothing (no surprise in the interface). An app is its own window: no page opens.
 export function launchUrlToOpen(state: LaunchState, asked: ReadonlySet<string>, opened: ReadonlySet<string>): string {
-    if (state?.state !== "running" || !state.url || !asked.has(state.id) || opened.has(state.id)) {
+    if (
+        state?.state !== "running" ||
+        state.kind === "app" ||
+        !state.url ||
+        !asked.has(state.id) ||
+        opened.has(state.id)
+    ) {
         return "";
     }
     return state.url;

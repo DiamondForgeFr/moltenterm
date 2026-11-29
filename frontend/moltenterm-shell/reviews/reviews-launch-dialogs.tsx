@@ -19,6 +19,7 @@ import {
     LaunchRecipe,
     LaunchRecipeAnswer,
     launchRecipeDraft,
+    launchRecipeNeeded,
     launchRecipeProblem,
     LaunchState,
     LaunchStep,
@@ -157,7 +158,7 @@ export function LaunchAskDialogs({ ask, trunk }: { ask: LaunchAsk; trunk: string
             try {
                 const answer = await model.recipe(ask.dir);
                 setRecipeAnswer(answer);
-                if (ask.recipeOnly || answer.saved == null) {
+                if (ask.recipeOnly || launchRecipeNeeded(answer)) {
                     setPhase("recipe");
                     return;
                 }
@@ -440,6 +441,26 @@ function LaunchRecipeDialog({
         >
             <div className="flex flex-col gap-3 text-12" data-testid="reviews-launch-recipe-form">
                 <p className="text-11 leading-4 text-muted">{t("reviews.launch.recipe.intro")}</p>
+                <fieldset className="flex flex-col gap-1" data-testid="reviews-launch-recipe-kind">
+                    <legend className="mb-1 font-semibold">{t("reviews.launch.recipe.kind")}</legend>
+                    {(["web", "app"] as const).map((kind) => (
+                        <label key={kind} className="flex cursor-pointer items-start gap-2">
+                            <input
+                                type="radio"
+                                name="reviews-launch-recipe-kind"
+                                className="mt-1 cursor-pointer"
+                                checked={recipe.kind === kind}
+                                onChange={() => setRecipe({ ...recipe, kind })}
+                                data-kind={kind}
+                            />
+                            <span>
+                                {kind === "web"
+                                    ? t("reviews.launch.recipe.kindWeb")
+                                    : t("reviews.launch.recipe.kindApp")}
+                            </span>
+                        </label>
+                    ))}
+                </fieldset>
                 <fieldset className="flex flex-col gap-1">
                     <legend className="mb-1 font-semibold">{t("reviews.launch.recipe.where")}</legend>
                     {(["main", "worktree"] as const).map((where) => (
@@ -558,17 +579,23 @@ function LaunchRecipeDialog({
                         {t("reviews.launch.recipe.addServer")}
                     </button>
                 </section>
-                <label className="flex flex-col gap-1">
-                    <span className="font-semibold">{t("reviews.launch.recipe.url")}</span>
-                    <input
-                        className={cn(Input, "font-mono")}
-                        value={recipe.url ?? ""}
-                        placeholder="http://localhost:5173"
-                        onChange={(e) => setRecipe({ ...recipe, url: e.target.value })}
-                        data-testid="reviews-launch-recipe-url"
-                    />
-                    <span className="text-11 text-muted">{t("reviews.launch.recipe.urlHint")}</span>
-                </label>
+                {recipe.kind === "app" ? (
+                    <p className="text-11 leading-4 text-muted" data-testid="reviews-launch-recipe-app">
+                        {t("reviews.launch.recipe.appHint", { variable: "$MOLTEN_LAUNCH_APP_DIR" })}
+                    </p>
+                ) : (
+                    <label className="flex flex-col gap-1">
+                        <span className="font-semibold">{t("reviews.launch.recipe.url")}</span>
+                        <input
+                            className={cn(Input, "font-mono")}
+                            value={recipe.url ?? ""}
+                            placeholder="http://localhost:5173"
+                            onChange={(e) => setRecipe({ ...recipe, url: e.target.value })}
+                            data-testid="reviews-launch-recipe-url"
+                        />
+                        <span className="text-11 text-muted">{t("reviews.launch.recipe.urlHint")}</span>
+                    </label>
+                )}
                 {shownError ? (
                     <p className="text-danger" role="alert" data-testid="reviews-launch-recipe-error">
                         {shownError}

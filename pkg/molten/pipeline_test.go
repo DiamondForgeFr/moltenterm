@@ -198,6 +198,19 @@ func TestValidatePipelineLaunch(t *testing.T) {
 	if !hasMessage(report.Errors, "launch.servers is empty") {
 		t.Errorf("empty servers: %v", report.Errors)
 	}
+	// #2631: a kind alone tells what the project is; an app opens no page.
+	report = validateWith(t, map[string]string{".molten/project.json": `{"schema": 1, "name": "x", "launch": {"kind": "app"}}`})
+	if !report.Valid || report.Pipeline.Launch.Kind != PipelineLaunchKindApp {
+		t.Errorf("a kind alone: %v", report.Errors)
+	}
+	report = validateWith(t, map[string]string{".molten/project.json": `{"schema": 1, "name": "x", "launch": {"kind": "desktop", "servers": [{"id": "a", "run": "true"}]}}`})
+	if !hasMessage(report.Errors, `launch.kind must be "web" or "app"`) {
+		t.Errorf("unknown kind: %v", report.Errors)
+	}
+	report = validateWith(t, map[string]string{".molten/project.json": `{"schema": 1, "name": "x", "launch": {"kind": "app", "url": "http://localhost:5173", "servers": [{"id": "a", "run": "true"}]}}`})
+	if !hasMessage(report.Errors, "launch.url is for a web launch") {
+		t.Errorf("an app with a URL: %v", report.Errors)
+	}
 }
 
 func TestValidatePipelineUnknownFieldAndBrokenJson(t *testing.T) {

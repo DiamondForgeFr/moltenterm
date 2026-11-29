@@ -8587,7 +8587,7 @@
         },
         "launch": {
             "button": "Launch",
-            "buttonTitle": "Launch {target} on this computer and open it in the browser",
+            "buttonTitle": "Launch {target} on this computer: a web version opens in a Web page panel, an app in a throw-away instance",
             "runningHere": "Running here",
             "startingHere": "Starting here",
             "open": "Open",
@@ -8612,6 +8612,7 @@
                 "starting": "Starting {target}…",
                 "startingStep": "Starting {target}: {step}…",
                 "running": "{target} is running here",
+                "runningApp": "{target} runs in a throw-away instance of the app",
                 "failed": "{target} could not start",
                 "failedStep": "{target}: {step} failed",
                 "stopped": "{target} stopped"
@@ -8639,7 +8640,8 @@
                 "switchFresh": "Checks out {target} in {folder}, detached at its head.",
                 "prepare": "Then runs: {steps}.",
                 "servers": "Starts: {servers}.",
-                "opens": "Opens {url} in the browser once ready."
+                "opens": "Opens {url} in a Web page panel once ready.",
+                "app": "Starts the app as a throw-away instance with its own data folder, apart from your own data. Stop, or closing the app, ends it and removes the folder."
             },
             "recipe": {
                 "title": "Launch recipe",
@@ -8650,6 +8652,10 @@
                 "fromDetected": "Detected from the project's package.json scripts. Check it, then save.",
                 "fromNothing": "MoltenTerm could not tell how to start this project: fill in its servers.",
                 "intro": "Launch runs these commands on this computer, in order, in the folder served. MoltenTerm keeps this recipe for this project and writes nothing in the repository.",
+                "kind": "What the version is",
+                "kindWeb": "A web page: it opens in a Web page panel of MoltenTerm",
+                "kindApp": "An app (desktop, Electron…): it starts as a throw-away instance with its own data folder",
+                "appHint": "The app gets a throw-away data folder in {variable}: point it there (for an Electron app, --user-data-dir). Stop, or closing the app, ends it and removes the folder.",
                 "where": "Where the version is served",
                 "whereMain": "The main checkout, detached at the version's head",
                 "whereWorktree": "The branch's worktree when it has one (left as it is), else the main checkout",
@@ -8665,9 +8671,10 @@
                 "addServer": "Add a server",
                 "remove": "Remove",
                 "url": "Page to open",
-                "urlHint": "Opened in the browser once every server is ready; empty: the first server's port.",
+                "urlHint": "Opened in a Web page panel once every server is ready; empty: the first server's port.",
                 "saveContinue": "Save and continue",
                 "problem": {
+                    "kind": "Say whether this version is a web page or an app.",
                     "noServer": "Add at least one server with its command.",
                     "port": "{port} is not a port (1 to 65535).",
                     "portTwice": "Port {port} is used twice.",
@@ -11300,6 +11307,8 @@
                 "lost": "A server of the version stopped while MoltenTerm was closed.",
                 "gitFailed": "git failed: {detail}",
                 "noRecipe": "This project has no confirmed launch recipe yet.",
+                "noKind": "Say in the launch recipe whether this version is a web page or an app.",
+                "appDirFailed": "The app's throw-away data folder could not be made: {detail}",
                 "dirty": "Uncommitted changes in the checkout ({count}): confirm setting them aside first.",
                 "portsBusy": "Other processes listen on port {ports}: confirm stopping them first.",
                 "noTrunk": "The project's trunk is unknown.",

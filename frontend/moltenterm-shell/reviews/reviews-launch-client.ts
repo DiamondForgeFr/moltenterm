@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // The Reviews view's side of Launch (FR-REV-031): the calls to wavesrv, the launch of each project as wavesrv
-// publishes it, and the dialogs' request. Nothing here polls: the state comes with molten:mission:launch.
+// publishes it, and the dialogs' request. Nothing here polls: the state comes with molten:mission:launch. A web
+// version's page opens in a browser panel and nothing here reaches the system browser; an app version is its own
+// window, started by wavesrv, and opens no page (#2631).
 
 import { globalStore } from "@/app/store/jotaiStore";
 import { waveEventSubscribeSingle } from "@/app/store/wps";
@@ -10,7 +12,7 @@ import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { fireAndForget } from "@/util/util";
 import { atom, PrimitiveAtom, useAtomValue } from "jotai";
 import { useEffect } from "react";
-import { openInBrowserPanel, openLaunchInBrowserPanel } from "../browser/browser-routing";
+import { openInAppBrowserPanel, openLaunchInBrowserPanel } from "../browser/browser-routing";
 import { launchServesTarget, localAppTarget, targetKey } from "../browser/test-context-model";
 import { MissionRouteId } from "../mission/mission-client";
 import { LogChunk } from "../mission/mission-model";
@@ -128,12 +130,12 @@ export class LaunchModel {
         this.store(state, dir);
     }
 
-    // Opens the version's page again, on the developer's click.
+    // Opens the version's page again, on the developer's click: in a browser panel, never the installed browser (#2631).
     open(state: LaunchState) {
-        if (!state?.url) {
+        if (!state?.url || state.kind === "app") {
             return;
         }
-        fireAndForget(() => openInBrowserPanel(state.url));
+        fireAndForget(() => openInAppBrowserPanel(state.url));
     }
 
     log(dir: string, step: string, from: number): Promise<LogChunk> {

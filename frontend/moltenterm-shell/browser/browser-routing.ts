@@ -75,17 +75,24 @@ export function openInBrowserPanel(url: string): Promise<void> {
     return withFocusHandoff(() => openInBrowserPanelNow(url));
 }
 
-async function openInBrowserPanelNow(url: string): Promise<void> {
+// A page that must stay in MoltenTerm (a launched version, #2631): it opens in a browser panel whatever engine its site
+// is set to, and never reaches the installed browser.
+export function openInAppBrowserPanel(url: string): Promise<void> {
+    return withFocusHandoff(() => openInBrowserPanelNow(url, true));
+}
+
+async function openInBrowserPanelNow(url: string, stayInApp?: boolean): Promise<void> {
     const tab = currentTab();
     const targetId = pickBrowserPanel(browserPanelsOfTab(tab), tab?.meta?.[BrowserRecentMetaKey]);
     const model = targetId ? browserPanelModel(targetId) : null;
-    const { route, notice } = await routeToInstalledBrowser(url);
+    const { route, notice } = stayInApp ? { route: null, notice: null } : await routeToInstalledBrowser(url);
     if (route != null && route.engine !== EngineApp) {
         // The page is in the installed browser; no panel opens just for it.
         return;
     }
-    // A page sent back by a browser that could not take it had an engine already: it never asks.
-    const askSite = route == null ? linkChoiceSite(url) : null;
+    // A page sent back by a browser that could not take it had an engine already: it never asks. Neither does a page
+    // that stays here: the choice it would offer is the installed browser.
+    const askSite = route == null && !stayInApp ? linkChoiceSite(url) : null;
     if (model != null) {
         model.openUrlInNewTab(url, askSite, notice);
         return;
@@ -96,7 +103,8 @@ async function openInBrowserPanelNow(url: string): Promise<void> {
 }
 
 // A launched version's page (FR-REV-031, #1005): the tab of this window tab that already shows a page the launch
-// serves loads it instead of a second tab; with none, it opens as any link does.
+// serves loads it instead of a second tab; with none, it opens in a browser panel, never in the installed browser
+// (#2631): the version is reviewed beside its pull request.
 export function openLaunchInBrowserPanel(url: string, serves: (tabUrl: string) => boolean): Promise<void> {
     return withFocusHandoff(async () => {
         const tab = currentTab();
@@ -109,7 +117,7 @@ export function openLaunchInBrowserPanel(url: string, serves: (tabUrl: string) =
         }
         const found = servingTabOf(panels, tab?.meta?.[BrowserRecentMetaKey], serves);
         if (found == null) {
-            await openInBrowserPanelNow(url);
+            await openInBrowserPanelNow(url, true);
             return;
         }
         browserPanelModel(found.blockId).showUrlInTab(found.tabId, url);

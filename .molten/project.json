@@ -14,17 +14,7 @@
                 "keys": [["version"], ["packages", "", "version"]]
             }
         ],
-        "notesagent": [
-            "claude",
-            "-p",
-            "--disallowed-tools",
-            "Bash",
-            "Edit",
-            "Write",
-            "Read",
-            "WebFetch",
-            "WebSearch"
-        ]
+        "notesagent": ["claude", "-p", "--disallowed-tools", "Bash", "Edit", "Write", "Read", "WebFetch", "WebSearch"]
     },
     "ci": {
         "prepare": { "run": "npm install --no-audit --no-fund" },
@@ -63,6 +53,22 @@
             "report": { "artifact": "dependency-security-*", "file": "report.json", "format": "moltenterm" },
             "dependencyfiles": ["security/dependencies.json"]
         }
+    },
+    "launch": {
+        "kind": "app",
+        "where": "worktree",
+        "prepare": [
+            { "id": "install", "title": "Install dependencies", "run": "npm install --no-audit --no-fund" },
+            { "id": "backend", "title": "Build wavesrv and wsh", "run": "task build:backend" },
+            { "id": "frontend", "title": "Build the app", "run": "npm run build:dev" }
+        ],
+        "servers": [
+            {
+                "id": "app",
+                "title": "Temporary MoltenTerm",
+                "run": "MOLTENTERM_DATA_HOME=\"$MOLTEN_LAUNCH_APP_DIR/data\" MOLTENTERM_CONFIG_HOME=\"$MOLTEN_LAUNCH_APP_DIR/config\" MOLTENTERM_HOME=\"$MOLTEN_LAUNCH_APP_DIR/no-legacy-home\" MOLTENTERM_SKIP_ONBOARDING=1 WAVETERM_NOCONFIRMQUIT=1 exec ./node_modules/.bin/electron . --user-data-dir=\"$MOLTEN_LAUNCH_APP_DIR/electron\""
+            }
+        ]
     },
     "builds": [
         {

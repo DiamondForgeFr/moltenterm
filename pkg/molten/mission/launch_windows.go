@@ -5,6 +5,9 @@
 
 package mission
 
+// Windows has no pkill: an app instance's processes end with its server's process tree (stopRunGroup).
+func killProcessesNaming(dir string) {}
+
 func processGroupOf(pid int) int {
 	return 0
 }
