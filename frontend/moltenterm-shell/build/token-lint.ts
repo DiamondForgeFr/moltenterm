@@ -183,7 +183,7 @@ const TimeRe = /^-?\d*\.?\d+m?s$/;
 // The DiamondForge suite kit (suite/suite.css, #658) reads its own --df-* slots, which tokens.css maps onto the
 // --mt-* scale: a kit size, weight or duration is a token too.
 function badFontSize(value: string): boolean {
-    return !/^(?:var\(--mt-(?:text|icon)-\d+\)|var\(--df-text-[a-z-]+\)|inherit|initial|unset|100%|1em)(?:\s*!important)?$/.test(
+    return !/^(?:var\(--mt-(?:text|icon)-\d+\)|var\(--df-(?:btn-)?text-[a-z-]+\)|inherit|initial|unset|100%|1em)(?:\s*!important)?$/.test(
         value
     );
 }
@@ -195,10 +195,10 @@ function badWeight(value: string): boolean {
 
 const TokenDurationVar = /^var\(--(?:mt|df)-duration-/;
 
-// A radius reads the two tokens, the suite kit's slots (which tokens.css maps onto the control radius, and the tile's
-// onto the panel radius, #2625) or the panel radius Wave's blocks read; any other variable could hold a third value.
+// A radius reads the two tokens, the suite kit's slots (which tokens.css maps onto the control radius, the tile's and the
+// button's medium size onto the panel radius, #2625, #2639) or the panel radius Wave's blocks read; any other variable could hold a third value.
 const RadiusVar =
-    /^var\(--(?:mt-radius-(?:control|panel)|radius-[46]|df-radius-(?:sm|md|lg|panel)|df-tile-radius|mt-panel-radius|block-border-radius|modal-border-radius)\b/;
+    /^var\(--(?:mt-radius-(?:control|panel)|radius-[46]|df-radius-(?:sm|md|lg|panel)|df-btn-radius-(?:sm|md)|df-tile-radius|mt-panel-radius|block-border-radius|modal-border-radius)\b/;
 
 function badRadius(value: string): string {
     const v = value.replace(/\s*!important$/, "");

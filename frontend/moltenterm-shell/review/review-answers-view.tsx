@@ -107,7 +107,7 @@ function QueuedRow({
                 variant="icon"
                 size="sm"
                 type="button"
-                className="hover:text-danger"
+                className="hover:text-error"
                 onClick={onRemove}
                 title={t("review.answers.removeQuestion")}
                 aria-label={t("review.answers.removeQuestion")}
