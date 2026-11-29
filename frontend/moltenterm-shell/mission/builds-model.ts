@@ -4,8 +4,9 @@
 // What the Build local menu says (FR-MC-012): mirrors BuildsFacts in pkg/molten/mission/builds.go. Kept apart from the
 // components so the wording can be tested without the app.
 
-import { getLocale, t, tCount } from "../i18n/i18n";
+import { t, tCount } from "../i18n/i18n";
 import { ServerText, serverText } from "../i18n/server-text";
+import { ago } from "../time-format";
 import { CiVerdictStatus } from "./ci-model";
 import type { BuildVerify } from "./mission-model";
 
@@ -38,28 +39,11 @@ export type BuildsFacts = {
     builds: BuildFacts[];
 };
 
-export function relativeAge(iso: string, now: number): string {
-    const then = Date.parse(iso);
-    if (!(then > 0)) {
-        return "";
-    }
-    const rtf = new Intl.RelativeTimeFormat(getLocale(), { numeric: "auto" });
-    const minutes = Math.round((then - now) / 60_000);
-    if (Math.abs(minutes) < 60) {
-        return rtf.format(minutes, "minute");
-    }
-    const hours = Math.round(minutes / 60);
-    if (Math.abs(hours) < 48) {
-        return rtf.format(hours, "hour");
-    }
-    return rtf.format(Math.round(hours / 24), "day");
-}
-
 export function lastBuildLine(last: BuildManifest, now: number): string {
     if (last == null) {
         return t("mc.builds.neverBuilt");
     }
-    const age = last.builtAt ? relativeAge(last.builtAt, now) : "";
+    const age = last.builtAt ? ago(last.builtAt, now) : "";
     const commit = last.commit.slice(0, 7);
     return age ? t("mc.builds.lastAge", { age, commit }) : t("mc.builds.last", { commit });
 }

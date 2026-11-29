@@ -15,9 +15,9 @@ import type { MachineLoad } from "../agent-state-model";
 import { useT, useTCount } from "../i18n/i18n";
 import { serverText } from "../i18n/server-text";
 import { useMinuteNow } from "../reviews/reviews-agent-bar";
-import { durationText } from "../reviews/reviews-upcoming-model";
 import { Popover } from "../suite/popover";
 import { DominoLoader } from "../suite/suite";
+import { duration } from "../time-format";
 import "./activity-icon.css";
 import { showsLoadWarning, useMachineLoad } from "./activity-load";
 import {
@@ -212,7 +212,7 @@ function ActivityPopover({
     }, [focusFirst]);
     // Every age of the popover reads as the sub-agents' and the companion's do: "7 min", "1 h 02".
     const words = useMemo<ActivityWords>(
-        () => ({ t, tc, now, age: (startedat, at) => durationText(t, at - startedat), server: serverText }),
+        () => ({ t, tc, now, age: (startedat, at) => duration(at - startedat, "coarse"), server: serverText }),
         [t, tc, now]
     );
     // Asked only while the popover shows: it unmounts with it.

@@ -14,7 +14,8 @@ import {
     stateWithSubagents,
 } from "../agent-state-model";
 import { t } from "../i18n/i18n";
-import { CompanionSubagent, CompanionTopic, CompanionView, relativeTime } from "./companion-model";
+import { ago } from "../time-format";
+import { CompanionSubagent, CompanionTopic, CompanionView } from "./companion-model";
 import { modelDisplayName, ProportionHint, proportionHint } from "./companion-proportion";
 
 // The branch naming of the workflow (feature/{N}-…, fix/{N}-…): the number is the ticket.
@@ -42,7 +43,7 @@ export function topicRows(topics: CompanionTopic[], now: number): TopicRow[] {
                   })
                 : "",
             ...(topic.prs ?? []).map((pr) => `PR #${pr.number}`),
-            relativeTime(topic.last || topic.at, now),
+            ago(topic.last || topic.at, now, "compact"),
         ].filter((s) => !!s);
         return {
             key: `${topic.at ?? 0}:${i}`,
@@ -189,7 +190,7 @@ function stillRunning(sub: CompanionSubagent, view: CompanionView, agentState: A
 
 // A sub-agent's model and effort: its own, else its parent's, marked inherited (#601).
 export function subagentRow(sub: CompanionSubagent, now: number, parent?: ModelEffort): AgentRow {
-    const started = relativeTime(sub.started, now);
+    const started = ago(sub.started, now, "compact");
     const what = [
         sub.kind,
         sub.background ? t("companion.agents.background") : "",

@@ -261,25 +261,6 @@ export function githubStateMessage(github: MissionGithub): string {
     return null;
 }
 
-export function formatAge(at: number, now: number): string {
-    if (!at) {
-        return t("mc.time.never");
-    }
-    const seconds = Math.max(0, Math.round((now - at) / 1000));
-    if (seconds < 45) {
-        return t("mc.time.justNow");
-    }
-    const minutes = Math.round(seconds / 60);
-    if (minutes < 60) {
-        return t("mc.time.minAgo", { count: minutes });
-    }
-    const hours = Math.round(minutes / 60);
-    if (hours < 24) {
-        return t("mc.time.hAgo", { count: hours });
-    }
-    return t("mc.time.dAgo", { count: Math.round(hours / 24) });
-}
-
 // The open pull requests by branch, so a limb of the tree can show its PR.
 export function prsByBranch(prs: readonly PullRequest[]): Map<string, { number: number; url: string }> {
     return new Map((prs ?? []).map((pr) => [pr.headRefName, { number: pr.number, url: pr.url }]));
@@ -473,17 +454,4 @@ export function runLogVisible(run: RunRecord, mode: RunLogMode, stale?: boolean)
         return true;
     }
     return run.state !== "success" && !run.closed && !stale;
-}
-
-export function formatElapsed(ms: number): string {
-    const seconds = Math.max(0, Math.round(ms / 1000));
-    const minutes = Math.floor(seconds / 60);
-    if (minutes === 0) {
-        return `${seconds} s`;
-    }
-    const hours = Math.floor(minutes / 60);
-    if (hours === 0) {
-        return `${minutes} min ${String(seconds % 60).padStart(2, "0")}`;
-    }
-    return `${hours} h ${String(minutes % 60).padStart(2, "0")}`;
 }

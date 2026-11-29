@@ -12,6 +12,7 @@ import { TFunction, useLocale, useT, useTCount } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
 import { MoltenButton } from "../suite/button";
 import { SelectField, TextField } from "../suite/fields";
+import { when } from "../time-format";
 import { learningEdit, learningForget, learningReset } from "./learning-client";
 import {
     ByAgent,
@@ -50,9 +51,7 @@ export function itemMeta(
         parts.push(t("learning.meta.run", { run: item.source.run }));
     }
     if (item.source?.at > 0) {
-        parts.push(
-            new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" }).format(item.source.at)
-        );
+        parts.push(when(item.source.at, "dayYear", { locale }));
     }
     return parts.join(" · ");
 }

@@ -8,9 +8,10 @@
 // (NFR-MC-004).
 
 import { cn } from "@/util/util";
-import { t, useT } from "../i18n/i18n";
-import { formatWhen, NextReleaseView, ReleaseBar, ReleasesView, ReleaseView } from "../project/overview-cards-model";
+import { useT } from "../i18n/i18n";
+import { NextReleaseView, ReleaseBar, ReleasesView, ReleaseView } from "../project/overview-cards-model";
 import { LoadingState } from "../suite/suite";
+import { ago, when } from "../time-format";
 
 const BarClasses: Record<ReleaseBar["key"], string> = {
     feat: "bg-[var(--mt-chart-features)]",
@@ -21,11 +22,6 @@ const BarClasses: Record<ReleaseBar["key"], string> = {
 // The label column is as wide as the longest label in any language, so every bar starts at the same x; the 50% cap
 // keeps room for the bars on a narrow card, where a longer label truncates instead of running under its bar.
 export const BarGridColumns = "grid-cols-[fit-content(50%)_minmax(0,1fr)_auto]";
-
-export function daysSince(iso: string, now = Date.now()): string {
-    const days = Math.round((now - new Date(iso).getTime()) / 86_400_000);
-    return days <= 0 ? t("mc.time.today") : days === 1 ? t("mc.time.yesterday") : t("mc.time.daysAgo", { days });
-}
 
 function Bar({ bar, index }: { bar: ReleaseBar; index: number }) {
     return (
@@ -104,8 +100,8 @@ function ReleaseTitle({ release }: { release: ReleaseView }) {
                 {release.tag}
             </span>
             {release.date ? (
-                <span className="shrink-0 text-12 text-muted" title={formatWhen(release.date)}>
-                    {daysSince(release.date)}
+                <span className="shrink-0 text-12 text-muted" title={when(release.date)}>
+                    {ago(release.date, Date.now(), "day")}
                 </span>
             ) : null}
         </div>

@@ -71,12 +71,3 @@ export function disableInState(parsed: unknown, id: string): string | null {
     }
     return fileText(next);
 }
-
-// "4 Nov 2026" in the interface language; the zone is the machine's unless a test pins it.
-export function formatTrustDate(iso: string, locale: string, timeZone?: string): string {
-    const when = new Date(iso);
-    if (Number.isNaN(when.getTime())) {
-        return "";
-    }
-    return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone }).format(when);
-}

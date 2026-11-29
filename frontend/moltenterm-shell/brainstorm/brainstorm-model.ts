@@ -7,6 +7,7 @@
 
 import type { AgentStatesData } from "../agent-state-model";
 import type { MoltentermNotification } from "../notifications-model";
+import { when } from "../time-format";
 import type { BrainstormPrompt, BrainstormSummary } from "./brainstorm-boot";
 import {
     BlockQuestions,
@@ -68,14 +69,7 @@ export function pickerOf(list: BrainstormSummary[], lastSlug = ""): BrainstormPr
 
 // When a brainstorm last changed, as the widget and the questions say it: the day and the time.
 export function lastChange(at: number, locale: string): string {
-    if (!at) {
-        return "";
-    }
-    try {
-        return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(at));
-    } catch {
-        return new Date(at).toLocaleString();
-    }
+    return when(at, "full", { locale });
 }
 
 // The brainstorms the panel lists beside the open one, in the order of resumeOrder (#2285).

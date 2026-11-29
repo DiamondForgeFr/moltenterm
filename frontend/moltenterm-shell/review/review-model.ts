@@ -5,6 +5,7 @@
 // diff editor's language. Kept apart from the view so they can be tested.
 
 import { t } from "../i18n/i18n";
+import { ago } from "../time-format";
 import type { ReviewCollapsed, ReviewFile, ReviewFileStatus, ReviewState } from "./review-client";
 
 // must match ReviewView in pkg/molten/review/tab.go
@@ -367,17 +368,9 @@ export function parseFileLink(href: string): FileLink {
 
 // briefingAge says when the briefing was written and whether the PR moved since.
 export function briefingNote(briefing: { at: number; headoid?: string }, shownHead: string, now: number): string {
-    const minutes = Math.max(0, Math.round((now - briefing.at) / 60_000));
-    const when =
-        minutes < 1
-            ? t("review.briefing.justNow")
-            : minutes < 60
-              ? t("review.briefing.minutesAgo", { count: minutes })
-              : minutes < 48 * 60
-                ? t("review.briefing.hoursAgo", { count: Math.round(minutes / 60) })
-                : t("review.briefing.daysAgo", { count: Math.round(minutes / 1440) });
+    const age = ago(briefing.at, now, "compact");
     if (briefing.headoid && shownHead && briefing.headoid !== shownHead) {
-        return t("review.briefing.moved", { when, oid: shortOid(briefing.headoid) });
+        return t("review.briefing.moved", { when: age, oid: shortOid(briefing.headoid) });
     }
-    return when;
+    return age;
 }

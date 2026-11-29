@@ -6,8 +6,9 @@
 
 import type { AgentHookOffer } from "../agent-hooks-model";
 import type { BackgroundJob } from "../agent-state-model";
-import { getLocale, t } from "../i18n/i18n";
+import { t } from "../i18n/i18n";
 import { ServerText, serverText } from "../i18n/server-text";
+import { when } from "../time-format";
 import { imageLinks } from "./companion-tips-model";
 
 // must match pkg/molten/agentcompanion.go
@@ -498,25 +499,6 @@ export function todoCounts(todos: CompanionTodo[]): { done: number; total: numbe
     return { done: list.filter((t) => t.status === "completed").length, total: list.length };
 }
 
-export function relativeTime(at: number, now: number): string {
-    if (!at) {
-        return "";
-    }
-    const s = Math.max(0, Math.round((now - at) / 1000));
-    if (s < 60) {
-        return t("companion.time.justNow");
-    }
-    const m = Math.round(s / 60);
-    if (m < 60) {
-        return t("companion.time.minutesAgo", { count: m });
-    }
-    const h = Math.round(m / 60);
-    if (h < 24) {
-        return t("companion.time.hoursAgo", { count: h });
-    }
-    return t("companion.time.daysAgo", { count: Math.round(h / 24) });
-}
-
 // How the session was linked, as the session bar says it.
 export function linkLabel(session: CompanionSession): string {
     switch (session?.linkedby) {
@@ -546,22 +528,12 @@ export function guessHint(session: CompanionSession): string {
     return t("companion.guess.recent");
 }
 
-function clockTime(at: number): string {
-    return new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
-}
-
 // When a session started: the time today, else the date and time.
 export function startedLabel(at: number, now: number): string {
     if (!at) {
         return "";
     }
-    const day = new Date(at);
-    if (day.toDateString() === new Date(now).toDateString()) {
-        return t("companion.started", { time: clockTime(at) });
-    }
-    return t("companion.started", {
-        time: `${day.toLocaleDateString(getLocale(), { day: "numeric", month: "short" })} ${clockTime(at)}`,
-    });
+    return t("companion.started", { time: when(at, "moment", { now }) });
 }
 
 // The linked session's name, as in the history: its first real prompt, else its first command (FR-SHELL-039).
@@ -598,7 +570,7 @@ export function candidateTitle(c: CompanionCandidate): string {
     if (!c.started) {
         return c.command;
     }
-    return `${c.command} · ${clockTime(c.started)}`;
+    return `${c.command} · ${when(c.started, "clock")}`;
 }
 
 const FenceOpenRegex = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;

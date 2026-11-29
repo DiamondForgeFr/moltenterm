@@ -15,7 +15,6 @@ const m = vi.hoisted(() => ({
 }));
 
 vi.mock("./activity-store", () => ({ useActivity: () => null }));
-vi.mock("../notifications-model", () => ({ formatAge: () => "" }));
 vi.mock("../reviews/reviews-agent-bar", () => ({ useMinuteNow: () => 0 }));
 vi.mock("../agent-info/agent-info-hooks", () => ({
     goToAgent: async (info: { blockid: string }) => void m.went.push(`agent:${info.blockid}`),

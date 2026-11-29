@@ -11,9 +11,10 @@ import { RpcApi } from "@/app/store/wshclientapi";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
-import { getLocale, useT } from "../i18n/i18n";
+import { useT } from "../i18n/i18n";
 import { MenuPopover } from "../menu/menu-popover";
 import { MoltenButton } from "../suite/button";
+import { when } from "../time-format";
 import type { CertificateSummary, ConnectionState } from "./connection-security";
 import {
     connectionGlyph,
@@ -61,7 +62,7 @@ function expiryText(t: ReturnType<typeof useT>, certificate: CertificateSummary)
     if (!(certificate?.validUntil > 0)) {
         return "";
     }
-    const date = new Date(certificate.validUntil * 1000).toLocaleDateString(getLocale(), { dateStyle: "long" });
+    const date = when(certificate.validUntil * 1000, "dateLong");
     return t("browser.connection.popover.expires", { date });
 }
 

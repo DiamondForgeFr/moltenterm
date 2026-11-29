@@ -6,6 +6,7 @@
 // the rules can be tested without the app.
 
 import { t } from "../i18n/i18n";
+import { duration } from "../time-format";
 import { BuildManifest, BuildPhaseDef, buildRunView } from "./builds-model";
 import type { CiJobRecord, CiStatus } from "./ci-model";
 import { RunRecord } from "./mission-model";
@@ -248,7 +249,7 @@ export function ciJobPhases(jobs: readonly CiJobRecord[], now: number): RowPhase
             status,
             fill: running ? IndeterminateFill : status === "todo" ? 0 : 1,
             current: running || status === "failed",
-            progress: running && job.startedat > 0 ? durationText(now - job.startedat) : "",
+            progress: running && job.startedat > 0 ? duration(now - job.startedat) : "",
             says: saysOf(status),
         };
     });
@@ -271,23 +272,4 @@ export function workBandRow(
         endedat: 0,
         estimateMs: 0,
     };
-}
-
-// "3 min 12", "18 min", "45 s": the time of a run, for a row.
-export function durationText(ms: number): string {
-    const seconds = Math.max(0, Math.floor(ms / 1000));
-    if (seconds < 60) {
-        return t("project.band.duration.seconds", { seconds });
-    }
-    const minutes = Math.floor(seconds / 60);
-    if (minutes < 10) {
-        return t("project.band.duration.minutesSeconds", { minutes, seconds: String(seconds % 60).padStart(2, "0") });
-    }
-    if (minutes < 60) {
-        return t("project.band.duration.minutes", { minutes });
-    }
-    return t("project.band.duration.hoursMinutes", {
-        hours: Math.floor(minutes / 60),
-        minutes: String(minutes % 60).padStart(2, "0"),
-    });
 }

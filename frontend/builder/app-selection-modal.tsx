@@ -7,10 +7,10 @@ import { RpcApi } from "@/app/store/wshclientapi";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { atoms, getApi } from "@/store/global";
 import * as WOS from "@/store/wos";
-import { formatRelativeTime } from "@/util/util";
 import { useEffect, useState } from "react";
 import { MoltenWave } from "../moltenterm-shell/molten-button"; // MOLTENTERM-PATCH (#145)
 import { DominoLoader } from "../moltenterm-shell/suite/suite"; // MOLTENTERM-PATCH (#1714)
+import { ago } from "../moltenterm-shell/time-format"; // MOLTENTERM-PATCH (#2643)
 
 const MaxAppNameLength = 50;
 const AppNameRegex = /^[a-zA-Z0-9_-]+$/;
@@ -216,7 +216,7 @@ export function AppSelectionModal() {
                                         <div className="flex flex-col">
                                             <span>{getAppDisplayName(appInfo.appid)}</span>
                                             <span className="text-[11px] text-muted mt-0.5">
-                                                Last updated: {formatRelativeTime(appInfo.modtime)}
+                                                Last updated: {ago(appInfo.modtime, Date.now(), "compact")}
                                             </span>
                                         </div>
                                     </div>

@@ -12,7 +12,6 @@ import { useAtomValue } from "jotai";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { errorPhrase, Phrase, useWordPhrase } from "../i18n/phrase";
-import { timeAgo } from "../mission/time-format";
 import { citedLine } from "../review/review-answers";
 import { FileLink, parseFileLink } from "../review/review-model";
 import {
@@ -28,6 +27,7 @@ import {
 import { MoltenButton } from "../suite/button";
 import { SearchField, TextField } from "../suite/fields";
 import { openFileInPreview } from "../term-copy/term-copy";
+import { ago } from "../time-format";
 import { ReviewsFolds, sectionOpen } from "./reviews-order-store";
 import { SectionHeading } from "./reviews-section-heading";
 
@@ -235,7 +235,7 @@ function NoteRow({
                     <span>
                         PR #{note.pr?.number}
                         {note.pr?.title ? ` · ${note.pr.title}` : ""} ·{" "}
-                        {t("review.notes.keptWhen", { when: timeAgo(new Date(note.keptat).toISOString()) })}
+                        {t("review.notes.keptWhen", { when: ago(note.keptat) })}
                     </span>
                     {principles.map((p) => (
                         <span key={p} className="rounded-4 bg-accent/10 px-1 text-10 text-accent">

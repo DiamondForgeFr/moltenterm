@@ -37,6 +37,7 @@ import { MoltenButton } from "./suite/button";
 import { Switch } from "./suite/controls";
 import { SelectField } from "./suite/fields";
 import { TabActivity, whileShown } from "./tab-activity";
+import { unit, when } from "./time-format";
 import { workspaceShownName } from "./workspace-default-name";
 
 const TickMs = 1000;
@@ -105,7 +106,7 @@ function SessionRow({ session, now }: { session: KeepAwakeSession; now: number }
                         {describeAttempt(attempt)}
                         {attempt.parentname ? ` · ${t("keepawake.from", { name: attempt.parentname })}` : ""}
                     </span>
-                    <span className="shrink-0 tabular-nums">{formatSince(attempt.since, now)}</span>
+                    <span className="shrink-0 tabular-nums">{attemptSince(attempt.since, now)}</span>
                     <span
                         className={cn(
                             "shrink-0",
@@ -120,19 +121,15 @@ function SessionRow({ session, now }: { session: KeepAwakeSession; now: number }
     );
 }
 
-function formatClock(at: number): string {
-    return new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-}
-
-function formatSince(since: number, now: number): string {
+function attemptSince(since: number, now: number): string {
     const minutes = Math.floor(Math.max(0, now - since) / 60000);
     if (minutes < 1) {
         return translate("keepawake.sinceNow");
     }
     if (minutes < 60) {
-        return `${minutes} min`;
+        return unit(minutes, "minute");
     }
-    return formatClock(since);
+    return when(since, "clock");
 }
 
 // The Manual switch of the workspace the window shows: the sidebar's workspace menu no longer carries it, and it is
@@ -203,7 +200,7 @@ export function KeepAwakeDetails() {
                                     {workspaceShownName(coffee.workspacename, t) || t("keepawake.workspace")}
                                 </span>
                                 <span className="truncate text-11 text-muted">
-                                    {t("keepawake.since", { time: formatClock(coffee.since) })} · {coffeeCondition()}
+                                    {t("keepawake.since", { time: when(coffee.since, "clock") })} · {coffeeCondition()}
                                 </span>
                                 {coffeeReason(coffee) ? (
                                     <span className="truncate text-11 text-secondary" title={coffeeReason(coffee)}>
@@ -294,7 +291,7 @@ export function CoffeeApprovals({ state, coffee }: { state: KeepAwakeState; coff
             {approvals.slice(0, MaxListedApprovals).map((a) => (
                 <span key={a.id} className="flex min-w-0 flex-col text-11" title={approvalTitle(a)}>
                     <span className="flex min-w-0 items-baseline gap-1.5">
-                        <span className="shrink-0 text-muted">{formatClock(a.at)}</span>
+                        <span className="shrink-0 text-muted">{when(a.at, "clock")}</span>
                         <span className={cn("shrink-0", a.outcome === "approved" ? "text-secondary" : "text-primary")}>
                             {a.outcome === "approved" ? t("keepawake.approved") : t("keepawake.askedYou")}
                         </span>

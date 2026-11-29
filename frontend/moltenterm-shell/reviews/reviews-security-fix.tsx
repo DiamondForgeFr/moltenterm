@@ -24,16 +24,16 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { codingAgentName } from "../coding-agent/coding-agent";
-import { getLocale, t as translate, useLocale, useT, useTCount, type TFunction } from "../i18n/i18n";
+import { t as translate, useLocale, useT, useTCount, type TFunction } from "../i18n/i18n";
 import { useWordPhrase, type Phrase } from "../i18n/phrase";
 import { openWebLink } from "../open-web-link";
 import { showPanel } from "../review/review-panels";
 import { StateMark, type StateMarkKind } from "../state-mark";
 import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
+import { duration, when } from "../time-format";
 import { isLocalCheck, type ReviewPr, type ReviewsAnswer } from "./reviews-model";
 import type { SecurityAdvisory } from "./reviews-security-model";
-import { durationText } from "./reviews-upcoming-model";
 import { launchSecurityFix, stopSecurityFixOf } from "./security-fix-block-actions";
 import { isSecurityFixStoppable, type SecurityFix } from "./security-fix-model";
 import {
@@ -255,10 +255,6 @@ function mergedSub(t: TFunction, summary: SecurityUnblockSummary, trunk: string)
     return t("reviews.securityFix.merged.sub", { trunk });
 }
 
-function whenText(ms: number): string {
-    return new Intl.DateTimeFormat(getLocale(), { hour: "2-digit", minute: "2-digit" }).format(new Date(ms));
-}
-
 // What a pull request that was blocked is doing now, one row of the fourth step.
 function unblockText(t: TFunction, row: SecurityUnblockRow, trunk: string): string {
     const progress = t(`reviews.securityFix.after.progress.${row.progress}`, { trunk });
@@ -370,7 +366,7 @@ function AgentBar({
                 ) : null}
                 {status}
             </span>
-            {fix.startedat > 0 ? <span>· {durationText(t, Math.max(0, now - fix.startedat))}</span> : null}
+            {fix.startedat > 0 ? <span>· {duration(now - fix.startedat, "coarse")}</span> : null}
             <span className="ml-auto flex items-center gap-1">
                 {fix.blockid && fix.state === "working" ? (
                     <MoltenButton
@@ -575,7 +571,7 @@ export function SecurityFixBlock({
                         title={t("reviews.securityFix.autoTitle")}
                         data-testid="reviews-security-fix-auto"
                     >
-                        {t("reviews.securityFix.auto", { time: whenText(fix.startedat) })}
+                        {t("reviews.securityFix.auto", { time: when(fix.startedat, "clock") })}
                     </span>
                 ) : null}
                 {step === "merged" ? (

@@ -2,16 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { describe, expect, it } from "vitest";
-import {
-    branchCi,
-    branchMark,
-    ciRunLabel,
-    CiRunRecord,
-    defaultCiJob,
-    formatCiDuration,
-    parseAnsi,
-    upsertCiRun,
-} from "./ci-model";
+import { branchCi, branchMark, ciRunLabel, CiRunRecord, defaultCiJob, parseAnsi, upsertCiRun } from "./ci-model";
 
 function run(id: string, startedat: number, extra: Partial<CiRunRecord> = {}): CiRunRecord {
     return { id, dir: "/p", sha: "abcdef0123", tree: "t", startedat, status: "success", jobs: [], ...extra };
@@ -49,13 +40,10 @@ describe("local CI model (FR-MC-011)", () => {
         expect(defaultCiJob(run("a", 1, { jobs, error: "worktree" }), null)).toBe("prepare");
     });
 
-    it("marks branches and formats durations", () => {
+    it("marks branches", () => {
         expect(branchMark("success")).toBe(" ✓");
         expect(branchMark("failure")).toBe(" ✗");
         expect(branchMark("missing")).toBe("");
-        expect(formatCiDuration(42_000)).toBe("42s");
-        expect(formatCiDuration(125_000)).toBe("2m 05s");
-        expect(formatCiDuration(3_720_000)).toBe("1h 02m");
     });
 
     it("reads a branch's CI by the Now card's rule: running, else its commit's last run, else the verdict (#238)", () => {

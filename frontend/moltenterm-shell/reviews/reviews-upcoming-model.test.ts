@@ -16,7 +16,6 @@ import {
     branchAgent,
     DraftActiveMs,
     draftTurn,
-    durationText,
     prOtherBranches,
     UpcomingAnswer,
     upcomingFocusBranch,
@@ -338,10 +337,6 @@ describe("draftTurn (#712 AC3, #954)", () => {
 
 describe("the bar's time line", () => {
     it("says how long and since when, at minute granularity", () => {
-        expect(durationText(t, 30_000)).toBe("less than a minute");
-        expect(durationText(t, 12 * 60_000 + 59_000)).toBe("12 min");
-        expect(durationText(t, 125 * 60_000)).toBe("2 h 05");
-        expect(durationText(t, 50 * 3_600_000)).toBe("2 d");
         const since = new Date(2026, 9, 15, 20, 41).getTime();
         expect(barTimeText(t, { kind: "panel", name: "V", state: "working", since }, Now)).toBe(
             "for 12 min · since 20:41"

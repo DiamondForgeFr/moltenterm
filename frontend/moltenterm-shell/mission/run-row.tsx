@@ -11,9 +11,10 @@ import { useT } from "../i18n/i18n";
 import { StateMark } from "../state-mark";
 import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
+import { duration } from "../time-format";
 import { logTail } from "./mission-model";
 import type { PhaseStatus } from "./release-run";
-import { BandRow, durationText, RowPhase, RowTone, saysOf } from "./run-row-model";
+import { BandRow, RowPhase, RowTone, saysOf } from "./run-row-model";
 
 const TailLines = 10;
 
@@ -145,11 +146,11 @@ export function RowTime({ row, now }: { row: BandRow; now: number }) {
     }
     return (
         <span className="text-13 whitespace-nowrap text-primary tabular-nums" data-testid="run-row-time">
-            {durationText((row.endedat > 0 ? row.endedat : now) - row.startedat)}
+            {duration((row.endedat > 0 ? row.endedat : now) - row.startedat)}
             {row.estimateMs > 0 ? (
                 <span className="text-muted">
                     {" "}
-                    {t("project.band.ofEstimate", { estimate: durationText(row.estimateMs) })}
+                    {t("project.band.ofEstimate", { estimate: duration(row.estimateMs) })}
                 </span>
             ) : null}
         </span>

@@ -154,7 +154,7 @@ describe("one row shape for a weekly and a monthly row (AC114)", () => {
         const claude = tags.find((tag) => tag.includes('data-provider="claude"')) ?? "";
         const kimi = tags.find((tag) => tag.includes('data-provider="kimi"')) ?? "";
         expect(claude).toMatch(/aria-label="Claude Code, 27 %, resets Tuesday, [0-9.]+ d (late|ahead)"/);
-        expect(kimi).toMatch(/aria-label="Kimi Code, 2 %, resets Thursday, Week 2 of 5, [^",]*8[^",]*14, 9 d late"/);
+        expect(kimi).toMatch(/aria-label="Kimi Code, 2 %, resets Thursday, Week 2 of 5, [^",]*8[^",]*14[^",]*, 9 d late"/);
         // A weekly row with nothing but text is an image; a monthly one holds buttons, so it is a group.
         expect(claude).toContain('role="img"');
         expect(kimi).toContain('role="group"');

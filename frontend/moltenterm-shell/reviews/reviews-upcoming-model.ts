@@ -12,7 +12,7 @@ import { branchTicketNumber } from "../agent-work-model";
 import { TFunction } from "../i18n/i18n";
 import { phrase, serverPhrase, type Phrase } from "../i18n/phrase";
 import type { ServerText } from "../i18n/server-text";
-import { dateLocale } from "../mission/time-format";
+import { duration, when } from "../time-format";
 import type { LeftoverOwner } from "./reviews-leftover-owner-model";
 import type { ReviewsAnswer } from "./reviews-model";
 
@@ -587,51 +587,13 @@ export function draftTurn(
     return { owner: "developer", kind: "yours", status: draft?.status };
 }
 
-const ClockFormats = new Map<string, Intl.DateTimeFormat>();
-
-function clockFormat(): Intl.DateTimeFormat {
-    const locale = dateLocale();
-    let f = ClockFormats.get(locale);
-    if (f == null) {
-        f = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" });
-        ClockFormats.set(locale, f);
-    }
-    return f;
-}
-
-// "12 min", "2 h 05", "3 d": how long, at minute granularity.
-export function durationText(t: TFunction, ms: number): string {
-    const minutes = Math.max(0, Math.floor(ms / 60_000));
-    if (minutes < 1) {
-        return t("reviewsAgents.duration.lessThanMinute");
-    }
-    if (minutes < 60) {
-        return t("reviewsAgents.duration.minutes", { count: minutes });
-    }
-    const hours = Math.floor(minutes / 60);
-    if (hours < 24) {
-        return t("reviewsAgents.duration.hours", { hours, minutes: String(minutes % 60).padStart(2, "0") });
-    }
-    return t("reviewsAgents.duration.days", { count: Math.floor(hours / 24) });
-}
-
-// When: the clock time today, the day and time before.
-export function sinceText(since: number, now: number): string {
-    const date = new Date(since);
-    const clock = clockFormat().format(date);
-    if (new Date(now).toDateString() === date.toDateString()) {
-        return clock;
-    }
-    return `${new Intl.DateTimeFormat(dateLocale(), { day: "numeric", month: "short" }).format(date)} ${clock}`;
-}
-
 // The bar's time line: "for 12 min · since 20:41", or for a background agent "last change 3 min ago".
 export function barTimeText(t: TFunction, facts: AgentBarFacts, now: number): string {
     // A lead only passing through the branch has no time on it (#1841).
     if (facts == null || !facts.since || facts.visiting) {
         return "";
     }
-    const elapsed = durationText(t, now - facts.since);
+    const elapsed = duration(now - facts.since, "coarse");
     if (facts.kind === "subagent" && facts.subState === "done") {
         return t(facts.superseded ? "reviewsAgents.subagent.supersededAgo" : "reviewsAgents.subagent.finishedAgo", {
             duration: elapsed,
@@ -640,7 +602,7 @@ export function barTimeText(t: TFunction, facts: AgentBarFacts, now: number): st
     if (facts.kind === "background" || facts.kind === "subagent") {
         return t("reviewsAgents.lastChange", { duration: elapsed });
     }
-    return t("reviewsAgents.forSince", { duration: elapsed, since: sinceText(facts.since, now) });
+    return t("reviewsAgents.forSince", { duration: elapsed, since: when(facts.since, "moment", { now }) });
 }
 
 // barPlaceText: what a panel's line says instead of its state when its state is not work on this branch: a lead busy

@@ -63,6 +63,13 @@ Unset, the kit falls back to `--df-accent`, as Notulia does. The terminal stays 
   the version history, never in the status bar or the tab bar).
 - Icons: `suiteIcon("language")` and the other concepts in `suite-icons.ts`. Use named imports from `lucide-react`
   only.
+- Time (`time-format.ts`, #2643): `ago(env, at, now, style)`, `when(env, at, style)`, `duration(env, ms, style)`, `unit` and
+  `dayAge` write every age ("5 min ago"), moment ("19 Sept, 14:03") and length of time ("3 min 05"). They are pure and import
+  nothing: `env` is `{ locale, t }`, the language and the app's translate function, and the words are the `time.*` keys
+  (`time.justNow`, `time.now`, `time.ago`, `time.second`, `time.minute`, `time.hour`, `time.day`, `time.minutesSeconds`,
+  `time.hoursMinutes`, `time.lessThanMinute`) that the app's dictionaries carry. Dates are written in one locale, English
+  as en-GB. MoltenTerm wires its own language in `../time-format.ts`, which is what its surfaces import;
+  `build/time-format.test.ts` fails on a surface that formats a date or a duration itself.
 - The mapping of the `--df-*` slots lives in `../tokens.css`. The token lint (`build/token-lint.ts`) accepts
   `var(--df-text-*)`, `var(--df-weight-*)` and `var(--df-duration-*)`. The build's radius snap (`build/cap-radius.ts`, onto the two radii of FR-SHELL-118)
   leaves `--df-radius-*` alone, and tokens.css maps all three onto the 4 px control radius.
@@ -113,7 +120,7 @@ pipeline setup's agent board (#1163); later screens adopt the same module, never
 
 ## Extraction plan
 
-1. **Moves to the kit as is:** `suite.css`, `suite.tsx`, `button.css`, `button.tsx`, `suite-icons.ts` and this document. They import only React,
+1. **Moves to the kit as is:** `suite.css`, `suite.tsx`, `button.css`, `button.tsx`, `suite-icons.ts`, `time-format.ts` and this document. They import only React,
    `lucide-react` and each other; `suite.test.tsx` fails on any other import, on a Tailwind class inside the kit, and
    on an app variable (`--mt-*`). The package would be published as `@diamondforge/ui` (name to settle) with
    `lucide-react` as a peer dependency pinned to the suite's version (0.563.0 today).

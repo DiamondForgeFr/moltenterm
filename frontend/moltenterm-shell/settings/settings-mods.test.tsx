@@ -6,8 +6,8 @@ import { Provider } from "jotai";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { MoltenHost, MoltenModStatus } from "../../molten/molten-host";
-import { formatTrustDate } from "../../molten/molten-trust-store";
 import { translate } from "../i18n/i18n-core";
+import { when } from "../time-format";
 import { formatModUsage, ModsSection, modTrustText } from "./settings-mods";
 import { ModsRevokeModel } from "./settings-mods-model";
 
@@ -108,7 +108,7 @@ describe("Settings > Mods: trust (FR-MORPH-004, #1880)", () => {
             userMod("ghost", { state: "untrusted", trusted: false }),
         ]);
         const html = render();
-        expect(rowOf(html, "clock")).toContain(`Trusted on ${formatTrustDate(trustedAt, "en")}`);
+        expect(rowOf(html, "clock")).toContain(`Trusted on ${when(trustedAt, "date", { locale: "en" })}`);
         expect(rowOf(html, "clock")).toContain('data-mod-trust="trusted"');
         expect(rowOf(html, "ghost")).toContain("Not trusted. Enabling it asks for your agreement first.");
         expect(rowOf(html, "ghost")).toContain('data-mod-trust="untrusted"');

@@ -7,7 +7,7 @@
 import { AgentStateInfo } from "../agent-state-model";
 import { CompanionView } from "../companion/companion-model";
 import { AgentRow, agentsView } from "../companion/companion-recap-model";
-import { getLocale, t, tCount } from "../i18n/i18n";
+import { t, tCount } from "../i18n/i18n";
 import { branchCi, CiState, CiStatusLabels } from "../mission/ci-model";
 import { GithubRelease, Milestone, milestoneKey, releaseNotesText } from "../mission/github";
 import {
@@ -21,6 +21,7 @@ import {
 } from "../mission/mission-model";
 import type { ReleaseRun } from "../mission/release-run";
 import { ReleaseState } from "../mission/versions";
+import { ago, duration, when } from "../time-format";
 
 const TypeRegex = /^([a-z]+)(\([^)]*\))?!?:/;
 const NotesExcerptChars = 220;
@@ -215,41 +216,6 @@ export function releasesView(state: ReleaseState, tagPrefix = "v"): ReleasesView
     };
 }
 
-export function agoText(at: number, now = Date.now()): string {
-    if (!at) {
-        return "";
-    }
-    const minutes = Math.round((now - at) / 60_000);
-    if (minutes < 1) {
-        return t("project.justNow");
-    }
-    const rtf = new Intl.RelativeTimeFormat(getLocale(), { numeric: "auto" });
-    if (minutes < 60) {
-        return rtf.format(-minutes, "minute");
-    }
-    const hours = Math.round(minutes / 60);
-    if (hours < 48) {
-        return rtf.format(-hours, "hour");
-    }
-    return rtf.format(-Math.round(hours / 24), "day");
-}
-
-export function formatWhen(iso: string): string {
-    return new Date(iso).toLocaleString(getLocale() === "en" ? "en-GB" : getLocale(), {
-        dateStyle: "medium",
-        timeStyle: "short",
-    });
-}
-
-export function clockElapsed(ms: number): string {
-    const seconds = Math.max(0, Math.floor(ms / 1000));
-    const h = Math.floor(seconds / 3600);
-    const m = Math.floor((seconds % 3600) / 60);
-    const s = seconds % 60;
-    const mmss = `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-    return h > 0 ? `${h}:${mmss}` : mmss;
-}
-
 function ciTone(status: string): CardTone {
     if (status === "running" || status === "queued") {
         return "running";
@@ -285,7 +251,7 @@ export function trunkCiLine(ci: CiState, trunk: string, now = Date.now()): NowLi
     // The status bar reads the CI's verdict on the checked-out code: a run of an older trunk commit says nothing about
     // the trunk as it is now, so the line follows the trunk's head (#234). CI/CD's branch marks read the same rule.
     const lastText = last
-        ? [CiStatusLabels[last.status] ?? last.status, agoText(last.finishedat || last.startedat, now)]
+        ? [CiStatusLabels[last.status] ?? last.status, ago(last.finishedat || last.startedat, now)]
               .filter((s) => s)
               .join(" · ")
         : "";
@@ -336,8 +302,8 @@ export function lastBuildLine(build: RunRecord, now = Date.now()): NowLine {
     const state = RunStateLabels[build.state] ?? build.state;
     const text =
         build.state === "running"
-            ? `${state} · ${clockElapsed(now - build.startedat)}`
-            : [state, agoText(build.finishedat || build.startedat, now)].filter((s) => s).join(" · ");
+            ? `${state} · ${duration(now - build.startedat, "clock")}`
+            : [state, ago(build.finishedat || build.startedat, now)].filter((s) => s).join(" · ");
     return {
         label,
         text,
@@ -402,24 +368,24 @@ export function releaseNowLine(
     const label = t("project.now.release", { tag: latest.name });
     const release = (releases ?? []).find((r) => r.tagName === latest.name);
     if (release != null && !release.isDraft) {
-        const when = release.publishedAt || latest.date;
-        const ago = agoText(Date.parse(when), now);
+        const at = release.publishedAt || latest.date;
+        const age = ago(at, now);
         return {
             label,
-            text: ago ? t("project.now.published", { ago }) : t("project.now.publishedUndated"),
+            text: age ? t("project.now.published", { ago: age }) : t("project.now.publishedUndated"),
             tone: "success",
-            title: formatWhen(when),
+            title: when(at),
         };
     }
     if (release != null) {
-        return { label, text: t("project.now.draftRelease"), tone: "neutral", title: formatWhen(latest.date) };
+        return { label, text: t("project.now.draftRelease"), tone: "neutral", title: when(latest.date) };
     }
-    const ago = agoText(Date.parse(latest.date), now);
+    const age = ago(latest.date, now);
     return {
         label,
-        text: ago ? t("project.now.tagPushed", { ago }) : t("project.now.tagPushedUndated"),
+        text: age ? t("project.now.tagPushed", { ago: age }) : t("project.now.tagPushedUndated"),
         tone: "neutral",
-        title: formatWhen(latest.date),
+        title: when(latest.date),
     };
 }
 

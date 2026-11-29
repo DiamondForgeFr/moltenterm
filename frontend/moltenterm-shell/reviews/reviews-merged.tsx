@@ -12,10 +12,10 @@ import { useAtomValue } from "jotai";
 import { lazy, Suspense, useMemo, useState } from "react";
 import { modelDisplayName } from "../companion/companion-proportion";
 import { TFunction, useT, useTCount } from "../i18n/i18n";
-import { formatWhen } from "../mission/time-format";
 import { openWebLink } from "../open-web-link";
 import { useReviewNotes } from "../review/review-notes";
 import { MoltenButton } from "../suite/button";
+import { ago, when } from "../time-format";
 import { LaunchBackButton } from "./reviews-launch";
 import { ticketLinkUrl } from "./reviews-links-model";
 import { MergedDays, MergedOpenPref, notesByPr, ReviewMergedPr } from "./reviews-merged-model";
@@ -29,23 +29,6 @@ import { MergedGroup, MergedGroupRows, mergedGroups, mergedTitle, mergedWho } fr
 export const MergedHistoryWindow = lazy(() =>
     import("./merged-history-window").then((m) => ({ default: m.MergedHistoryWindow }))
 );
-
-// "12 min", "3 h", "2 d": a merged row's age.
-export function mergedAge(t: TFunction, iso: string, now: number): string {
-    const ms = Math.max(0, now - new Date(iso).getTime());
-    if (Number.isNaN(ms)) {
-        return "";
-    }
-    const minutes = Math.floor(ms / 60_000);
-    if (minutes < 60) {
-        return t("reviews.merged.age.minutes", { count: Math.max(1, minutes) });
-    }
-    const hours = Math.floor(minutes / 60);
-    if (hours < 24) {
-        return t("reviews.merged.age.hours", { count: hours });
-    }
-    return t("reviews.merged.age.days", { count: Math.floor(hours / 24) });
-}
 
 export function MergedSection({
     answer,
@@ -338,10 +321,10 @@ function MergedRow({
                 </span>
                 <span
                     className="w-10 shrink-0 text-right text-11 text-muted tabular-nums"
-                    title={t("reviews.merged.mergedAtTitle", { when: formatWhen(pr.mergedat) })}
+                    title={t("reviews.merged.mergedAtTitle", { when: when(pr.mergedat) })}
                     data-testid="reviews-merged-when"
                 >
-                    {mergedAge(t, pr.mergedat, Date.now())}
+                    {ago(pr.mergedat, Date.now(), "short")}
                 </span>
             </div>
             {open ? (
@@ -364,7 +347,7 @@ function MergedRow({
                     {sig?.agent || sig?.effort ? (
                         <span>{[sig.agent, sig.effort].filter(Boolean).join(" · ")}</span>
                     ) : null}
-                    <span>{t("reviews.merged.mergedAt", { when: formatWhen(pr.mergedat) })}</span>
+                    <span>{t("reviews.merged.mergedAt", { when: when(pr.mergedat) })}</span>
                     {notes > 0 ? (
                         <MoltenButton
                             variant="link"

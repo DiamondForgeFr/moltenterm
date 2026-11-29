@@ -4,7 +4,8 @@
 // The plan usage gauges of the agent companion (FR-SHELL-027, DS-SHELL-030): what wavesrv reads of an agent's plan
 // limits (pkg/molten/usage) and the pure rules of their section. Pure, so they are tested without a window.
 
-import { getLocale, t } from "../i18n/i18n";
+import { t } from "../i18n/i18n";
+import { ago, duration, unit, when } from "../time-format";
 import {
     isWeekWindow,
     lineDayFiguresText,
@@ -15,7 +16,6 @@ import {
     UsageWeekLine,
     usageWeekLine,
 } from "../usage-week/usage-week-model";
-import { relativeTime } from "./companion-model";
 
 // must match pkg/molten/usage/usage.go and pkg/molten/companion/usage.go
 // sessionworth: what a full session is worth in percent of this window, measured by MoltenTerm from a session it saw
@@ -216,19 +216,8 @@ export function gaugePercent(percent: number): string {
     return t("companion.gauges.percentUsed", { percent: Math.round(percent * 10) / 10 });
 }
 
-function weekdayName(d: Date): string {
-    return d.toLocaleDateString(getLocale(), { weekday: "short" });
-}
-
-function monthName(d: Date): string {
-    return d.toLocaleDateString(getLocale(), { month: "short" });
-}
-
 const HourMs = 3600 * 1000;
-
-function clockTime(d: Date): string {
-    return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-}
+const MinuteMs = 60 * 1000;
 
 // "Resets in 2 h 14 min" under 24 h; beyond, the weekday and time, with the date when the weekday alone could mean
 // this week's or next week's.
@@ -241,15 +230,9 @@ export function resetShortText(resetsAt: number, now: number): string {
     return resetWords(resetsAt, now, true);
 }
 
-// The time left as a count: "45 min", "3 h", "2 h 14 min".
+// The time left as a count, rounded up so it never reads 0 before the reset: "45 min", "3 h", "2 h 14".
 function delayWords(ms: number): string {
-    const mins = Math.ceil(ms / 60000);
-    if (mins < 60) {
-        return `${mins} min`;
-    }
-    const h = Math.floor(mins / 60);
-    const m = mins % 60;
-    return m === 0 ? `${h} h` : `${h} h ${m} min`;
+    return duration(Math.ceil(ms / MinuteMs) * MinuteMs, "coarse");
 }
 
 function resetWords(resetsAt: number, now: number, short: boolean): string {
@@ -262,11 +245,10 @@ function resetWords(resetsAt: number, now: number, short: boolean): string {
     if (ms < 24 * HourMs) {
         return inDelay(delayWords(ms));
     }
-    const d = new Date(resetsAt);
     if (ms < 6 * 24 * HourMs) {
-        return at(`${weekdayName(d)} ${clockTime(d)}`);
+        return at(when(resetsAt, "weekdayClock"));
     }
-    return at(`${weekdayName(d)} ${d.getDate()} ${monthName(d)}, ${clockTime(d)}`);
+    return at(when(resetsAt, "weekdayDayClock"));
 }
 
 const WindowLabelNames: Record<string, string> = {
@@ -334,21 +316,20 @@ export function monthCountdown(resetsAt: number, now: number): { text: string; t
     if (!resetsAt || ms <= 0) {
         return null;
     }
-    const d = new Date(resetsAt);
-    const when = `${weekdayName(d)} ${d.getDate()} ${monthName(d)}, ${clockTime(d)}`;
+    const resetWhen = when(resetsAt, "weekdayDayClock");
     if (ms < DayMs) {
         const count = Math.max(1, Math.ceil(ms / HourMs));
         return {
-            text: t("companion.gauges.countHours", { count }),
-            title: t("companion.gauges.monthResetInHours", { count, when }),
+            text: unit(count, "hour"),
+            title: t("companion.gauges.monthResetInHours", { count, when: resetWhen }),
         };
     }
     const count = Math.floor(ms / DayMs);
     return {
-        text: t("companion.gauges.countDays", { count }),
+        text: unit(count, "day"),
         title: t(count === 1 ? "companion.gauges.monthResetInDay" : "companion.gauges.monthResetInDays", {
             count,
-            when,
+            when: resetWhen,
         }),
     };
 }
@@ -390,7 +371,7 @@ function sessionResetText(resetsAt: number, now: number): string {
     }
     return t("companion.gauges.sessionRing.resets", {
         delay: delayWords(ms),
-        time: clockTime(new Date(resetsAt)),
+        time: when(resetsAt, "clock"),
     });
 }
 
@@ -566,7 +547,7 @@ export function gaugesView(info: CompanionUsageInfo, now: number): GaugesView {
         return { kind: "unavailable", reason: usageReasonText("expired", info.agent) };
     }
     const at = info.snapshot?.readat;
-    const age = at ? t("companion.gauges.updated", { ago: relativeTime(at, now) }) : "";
+    const age = at ? t("companion.gauges.updated", { ago: ago(at, now, "compact") }) : "";
     return {
         kind: "enabled",
         agent: info.agent,
@@ -585,7 +566,7 @@ export function staleText(stale: string, agent: string, readAt: number, now: num
         return "";
     }
     const when = t(agent === "kimi" ? "companion.gauges.kimi.staleRefresh" : "companion.gauges.staleRefresh");
-    return readAt > 0 ? t("companion.gauges.staleLine", { ago: relativeTime(readAt, now), when }) : when;
+    return readAt > 0 ? t("companion.gauges.staleLine", { ago: ago(readAt, now, "compact"), when }) : when;
 }
 
 // must match usageStaleAfter in pkg/molten/companion/usage.go

@@ -24,6 +24,7 @@ import { ciVerdictView } from "../status-bar-model";
 import { MoltenButton } from "../suite/button";
 import { SegmentedControl } from "../suite/controls";
 import { LoadingState } from "../suite/suite";
+import { ago, unit, when } from "../time-format";
 import { filterBranches } from "../widget-options";
 import { branchSourceText } from "./branch-source";
 import { CiBranch } from "./ci-model";
@@ -66,7 +67,6 @@ import { MenuPopover } from "../menu/menu-popover";
 import { MissionSnapshot } from "./mission-model";
 import { openSetupTab } from "./pipeline-tab-open";
 import { ReleaseSession } from "./release-model";
-import { formatDay, formatWhen, timeAgo } from "./time-format";
 import { readableSubject } from "./versions";
 
 const HideDelay = 160;
@@ -258,7 +258,7 @@ function itemLabel(item: MapItem, model: LineMapModel, setup: boolean): string {
             return translate("mc.lineMap.label.station", {
                 name: item.station.name,
                 kind: item.station.kind === "rc" ? translate("mc.lineMap.rc") : translate("mc.lineMap.publicRelease"),
-                day: formatDay(item.station.at),
+                day: when(item.station.at, "day"),
             });
         case "branch":
             return translate("mc.lineMap.label.branch", {
@@ -287,7 +287,7 @@ function itemLabel(item: MapItem, model: LineMapModel, setup: boolean): string {
                 ? translate("mc.lineMap.label.setUpRelease", { tag: model.terminus.tag })
                 : translate("mc.lineMap.label.terminus");
         case "day":
-            return translate("mc.lineMap.label.day", { count: item.commits.length, day: formatDay(item.day) });
+            return translate("mc.lineMap.label.day", { count: item.commits.length, day: when(item.day, "day") });
         case "hidden":
             return translate("mc.lineMap.label.hidden", { count: item.branches.length });
     }
@@ -302,7 +302,7 @@ function DayDetail({ day, commits, model }: { day: number; commits: readonly Lin
     return (
         <>
             <div className="font-semibold text-primary">
-                {formatDay(day)}
+                {when(day, "day")}
                 <span className="ml-1.5 font-normal text-muted">
                     ·{" "}
                     {t(commits.length === 1 ? "mc.lineMap.commitOn" : "mc.lineMap.commitsOn", {
@@ -416,9 +416,7 @@ function StationDetail({ s }: { s: LineMapStation }) {
                     · {s.kind === "rc" ? t("mc.lineMap.rc") : t("mc.lineMap.publicRelease")}
                 </span>
             </div>
-            <div className="text-secondary">
-                {t("mc.lineMap.tagged", { when: formatWhen(s.date), ago: timeAgo(s.date) })}
-            </div>
+            <div className="text-secondary">{t("mc.lineMap.tagged", { when: when(s.date), ago: ago(s.date) })}</div>
             {s.source ? (
                 <div className="flex min-w-0 items-baseline gap-1.5 text-secondary">
                     <span className="shrink-0 text-muted">{t("mc.lineMap.fromDevelop")}</span>
@@ -479,12 +477,10 @@ function BranchDetail({ b }: { b: GeometryBranch["branch"] }) {
             <div className="text-secondary">
                 {b.state === "open"
                     ? t("mc.lineMap.aheadOfDevelop", { count })
-                    : t("mc.lineMap.mergedAt", { count, when: formatWhen(new Date(b.merge).toISOString()) })}
+                    : t("mc.lineMap.mergedAt", { count, when: when(b.merge) })}
             </div>
             <div className="text-muted">
-                {b.forkKnown
-                    ? t("mc.lineMap.leftDevelop", { when: formatWhen(new Date(b.fork).toISOString()) })
-                    : t("mc.lineMap.forkUnknown")}
+                {b.forkKnown ? t("mc.lineMap.leftDevelop", { when: when(b.fork) }) : t("mc.lineMap.forkUnknown")}
             </div>
             {b.worktree ? <WorktreeLine worktree={b.worktree} /> : null}
             {b.pr ? (
@@ -546,7 +542,7 @@ function BuildDetail({ m, model }: { m: BuildMarker; model: LineMapModel }) {
             </div>
             {manifest.builtAt ? (
                 <div className="text-secondary">
-                    {t("mc.lineMap.builtAt", { when: formatWhen(manifest.builtAt), ago: timeAgo(manifest.builtAt) })}
+                    {t("mc.lineMap.builtAt", { when: when(manifest.builtAt), ago: ago(manifest.builtAt) })}
                 </div>
             ) : null}
             {where ? (
@@ -594,7 +590,7 @@ export function Detail({
                         <Subject subject={item.commit.subject} />
                     </div>
                     <div className="text-secondary">
-                        {t("mc.lineMap.onTrunk", { trunk: model.trunk, when: formatWhen(item.commit.date) })}
+                        {t("mc.lineMap.onTrunk", { trunk: model.trunk, when: when(item.commit.date) })}
                     </div>
                     <Hint url={commitUrl(model, item.commit.sha)} what={t("mc.lineMap.what.commit")} />
                 </>
@@ -618,9 +614,7 @@ export function Detail({
                         </div>
                     ) : null}
                     {model.head ? (
-                        <div className="text-muted">
-                            {t("mc.lineMap.lastCommit", { when: timeAgo(model.head.date) })}
-                        </div>
+                        <div className="text-muted">{t("mc.lineMap.lastCommit", { when: ago(model.head.date) })}</div>
                     ) : null}
                     <div className="text-secondary">
                         {t("mc.lineMap.localCi", { verdict: verdict ? verdict.label : t("mc.lineMap.notKnownYet") })}
@@ -657,7 +651,7 @@ export function Detail({
                             >
                                 {s.name}
                             </span>
-                            <span className="text-muted">{formatDay(s.at)}</span>
+                            <span className="text-muted">{when(s.at, "day")}</span>
                         </div>
                     ))}
                     {model.earlier.length > EarlierListed ? (
@@ -712,7 +706,6 @@ export function QuietWindow({
     onWiden: () => void;
 }) {
     const t = useT();
-    const when = new Date(lastActivity).toISOString();
     return (
         <div
             className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-4 border border-border px-3 py-1.5 text-12"
@@ -720,7 +713,7 @@ export function QuietWindow({
             data-testid="line-map-quiet"
         >
             <span className="min-w-0 flex-1 text-secondary">
-                {t("mc.lineMap.quiet", { days, when: formatWhen(when), ago: timeAgo(when) })}
+                {t("mc.lineMap.quiet", { days, when: when(lastActivity), ago: ago(lastActivity) })}
                 {wider ? null : (
                     <span className="text-muted" data-testid="line-map-quiet-older">
                         {" "}
@@ -761,7 +754,7 @@ function WindowChoice({
             numeric
             segments={choices.map((d) => ({
                 value: String(d),
-                label: t("mc.lineMap.daysShort", { days: d }),
+                label: unit(d, "day"),
                 title: t("mc.lineMap.showLastDays", { days: d }),
             }))}
             selected={String(days)}

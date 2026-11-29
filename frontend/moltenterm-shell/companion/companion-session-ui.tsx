@@ -8,7 +8,8 @@ import { cn } from "@/util/util";
 import { useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
-import { candidateTitle, CompanionCandidate, historyGroups, relativeTime } from "./companion-model";
+import { ago } from "../time-format";
+import { candidateTitle, CompanionCandidate, historyGroups } from "./companion-model";
 
 export function SessionHistoryList({
     sessions,
@@ -102,8 +103,8 @@ function HistoryItem({ c, now, onPick }: { c: CompanionCandidate; now: number; o
             </span>
             <span className="text-11 text-muted">
                 {[
-                    c.started ? t("companion.history.startedAgo", { ago: relativeTime(c.started, now) }) : "",
-                    c.modified ? t("companion.history.updatedAgo", { ago: relativeTime(c.modified, now) }) : "",
+                    c.started ? t("companion.history.startedAgo", { ago: ago(c.started, now, "compact") }) : "",
+                    c.modified ? t("companion.history.updatedAgo", { ago: ago(c.modified, now, "compact") }) : "",
                     c.elsewhere ? t("companion.history.elsewhere") : "",
                 ]
                     .filter((s) => !!s)

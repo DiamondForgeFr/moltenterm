@@ -27,11 +27,11 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { CSSProperties, ReactNode, useState } from "react";
 import { AiIcon } from "../ai-icon";
 import { usageReasonText } from "../companion/companion-gauges-model";
-import { relativeTime } from "../companion/companion-model";
 import { useFloatingInPlace } from "../floating-in-place";
 import { useLocale, useT } from "../i18n/i18n";
 import { anchoredMenuEvent, buttonMenuAnchor } from "../menu/menu-anchor";
 import { hasProviderMark, ProviderMark } from "../provider-marks/provider-mark";
+import { ago } from "../time-format";
 import {
     currentWeekIndex,
     DayCell,
@@ -577,7 +577,7 @@ export function UsageWeekGrid({
                     );
                 }
                 const day = resetDay(line.resetsAt, locale);
-                const age = row.old || row.stale ? relativeTime(row.readAt, now) : "";
+                const age = row.old || row.stale ? ago(row.readAt, now, "compact") : "";
                 const percent = percentText(line);
                 const pager = line.plain ? null : rowWeeks(line, now, picks[row.key]);
                 const caption = pager ? weekCaption(pager.weeks, pager.index) : undefined;

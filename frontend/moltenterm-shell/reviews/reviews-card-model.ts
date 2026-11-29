@@ -8,8 +8,8 @@
 // #1876: the sections are by what the developer must do (FR-REV-001 AC16) and the card carries one true status line
 // (reviews-status-model.ts): what runs now, or "Nothing runs" and why.
 
-import { getLocale } from "../i18n/i18n";
 import { phrase, type Phrase } from "../i18n/phrase";
+import { when } from "../time-format";
 import { batchStatePhrase } from "./reviews-batch-agent";
 import type { BatchItem, BatchRun, GroupHold } from "./reviews-batch-model";
 import { blockedReasons, checkNames, checksOf, LeadFacts, ReviewDependency, ReviewPr } from "./reviews-model";
@@ -461,11 +461,6 @@ function pickKind(input: CardInput, waiting: AgentBarFacts, working: AgentBarFac
         return "draft-ready";
     }
     return "ready";
-}
-
-// When a local CI check was last heard of, in the interface's language.
-function stoppedWhen(ms: number): string {
-    return new Intl.DateTimeFormat(getLocale(), { dateStyle: "medium", timeStyle: "short" }).format(new Date(ms));
 }
 
 function taskWhat(task: PrTask): Phrase {
@@ -1001,7 +996,7 @@ export function cardState(input: CardInput): CardState {
             sentence = phrase("reviews.card.state.ciStopped");
             why =
                 at > 0
-                    ? phrase("reviews.card.why.ciStopped", { when: stoppedWhen(at), names: checkNames(stopped) })
+                    ? phrase("reviews.card.why.ciStopped", { when: when(at), names: checkNames(stopped) })
                     : phrase("reviews.card.why.ciStoppedUnknown", { names: checkNames(stopped) });
             primary = action("run-ci", "reviews.card.action.runCi");
             menu = [AssistedReview(), mergeAction(input, null), Github()];
@@ -1015,7 +1010,7 @@ export function cardState(input: CardInput): CardState {
             why =
                 posted > 0
                     ? phrase("reviews.card.why.ciElsewhere", {
-                          when: stoppedWhen(posted),
+                          when: when(posted),
                           names: checkNames(elsewhere),
                       })
                     : phrase("reviews.card.why.ciElsewhereUnknown", { names: checkNames(elsewhere) });

@@ -434,7 +434,7 @@ describe("the plan usage lines (AC7, FR-SHELL-027)", () => {
             new Map(),
             Now
         );
-        expect(lines.map((l) => [l.label, l.resets])).toEqual([["5-hour", "in 2 h 14 min"]]);
+        expect(lines.map((l) => [l.label, l.resets])).toEqual([["5-hour", "in 2 h 14"]]);
     });
 
     it("rides on the peek with the agents' names from their states", () => {

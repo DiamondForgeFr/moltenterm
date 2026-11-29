@@ -573,19 +573,3 @@ export function rowKeyAction(
     }
     return row.hasOrigin && (key === "Enter" || key === " ") ? "open" : null;
 }
-
-export function formatAge(time: number, now: number): string {
-    const seconds = Math.max(0, Math.round((now - time) / 1000));
-    if (seconds < 60) {
-        return t("notif.age.now");
-    }
-    const minutes = Math.round(seconds / 60);
-    if (minutes < 60) {
-        return t("notif.age.minutes", { count: minutes });
-    }
-    const hours = Math.round(minutes / 60);
-    if (hours < 24) {
-        return t("notif.age.hours", { count: hours });
-    }
-    return t("notif.age.days", { count: Math.round(hours / 24) });
-}

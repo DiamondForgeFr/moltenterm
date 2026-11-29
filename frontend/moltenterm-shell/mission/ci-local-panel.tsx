@@ -13,6 +13,7 @@ import { MoltenButton } from "../suite/button";
 import { SelectField } from "../suite/fields";
 import { DominoLoader } from "../suite/suite";
 import { whileShown } from "../tab-activity";
+import { duration, when } from "../time-format";
 import { everyInPanel, usePanelBlockId } from "../view360/offcarpet-model";
 import { LocalCiIcon } from "./ci-icon";
 import {
@@ -25,7 +26,6 @@ import {
     CiRunRecord,
     CiStatus,
     defaultCiJob,
-    formatCiDuration,
     parseAnsi,
     shortSha,
 } from "./ci-model";
@@ -34,22 +34,12 @@ import { BlockHeader, Notice, Problem } from "./cicd-panels";
 import { ciCancel, ciLog, ciRun, missionTrust, useCiState } from "./mission-client";
 import { UntrustedInfo } from "./mission-model";
 import { TrustPrompt } from "./runs-view";
-import { dateLocale } from "./time-format";
 
 const LogPollMs = 1500;
 const MaxLogChars = 512 * 1024;
 
 function StatusIcon({ status }: { status: CiStatus }) {
     return <LocalCiIcon status={status} />;
-}
-
-function formatRunDate(ms: number): string {
-    return new Date(ms).toLocaleString(dateLocale(), {
-        day: "numeric",
-        month: "short",
-        hour: "2-digit",
-        minute: "2-digit",
-    });
 }
 
 // A job's log, read from where the last read stopped, every 1.5 s while the job runs.
@@ -141,7 +131,7 @@ function JobChip({
     now: number;
     onSelect: () => void;
 }) {
-    const duration = job.startedat ? formatCiDuration((job.finishedat || now) - job.startedat) : "";
+    const took = job.startedat ? duration((job.finishedat || now) - job.startedat) : "";
     return (
         <button
             type="button"
@@ -153,7 +143,7 @@ function JobChip({
         >
             <StatusIcon status={job.status} />
             {job.title || job.name}
-            {duration ? <span className="text-muted">{duration}</span> : null}
+            {took ? <span className="text-muted">{took}</span> : null}
         </button>
     );
 }
@@ -184,8 +174,8 @@ function RunDetail({
                     {run.branch || !run.detached ? ` @ ${shortSha(run.sha)}` : null}
                 </div>
                 <div className="text-11 text-muted">
-                    {formatRunDate(run.startedat)} · {formatCiDuration(ciRunDuration(run, now))} ·{" "}
-                    {t("mc.ciLocal.tree")} {shortSha(run.tree)} · {run.id}
+                    {when(run.startedat, "dayClock")} · {duration(ciRunDuration(run, now))} · {t("mc.ciLocal.tree")}{" "}
+                    {shortSha(run.tree)} · {run.id}
                 </div>
             </div>
             {run.error ? <Problem text={serverText(run.errortext, run.error)} /> : null}
@@ -277,12 +267,10 @@ function RunRow({
                     <span className="min-w-0 flex-1">
                         <span className="flex items-center justify-between gap-2">
                             <span className="truncate text-13 leading-5">{branch}</span>
-                            <span className="shrink-0 text-11 text-muted">
-                                {formatCiDuration(ciRunDuration(run, now))}
-                            </span>
+                            <span className="shrink-0 text-11 text-muted">{duration(ciRunDuration(run, now))}</span>
                         </span>
                         <span className="block truncate text-11 text-muted">
-                            {shortSha(run.sha)} · {formatRunDate(run.startedat)} · {jobs}
+                            {shortSha(run.sha)} · {when(run.startedat, "dayClock")} · {jobs}
                         </span>
                     </span>
                 </button>

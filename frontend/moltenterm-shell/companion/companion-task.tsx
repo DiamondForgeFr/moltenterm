@@ -20,10 +20,11 @@ import { EmptyLine } from "../suite/empty-line";
 import { serverErrorText } from "../i18n/server-text";
 import { MoltenButton } from "../suite/button";
 import { whileShown } from "../tab-activity";
+import { ago, when } from "../time-format";
 import { everyInPanel, usePanelBlockId } from "../view360/offcarpet-model";
 import { BlockTool } from "./companion-block";
 import { ArrangeGhost } from "./companion-ghost";
-import { CompanionView, relativeTime, sessionRelation } from "./companion-model";
+import { CompanionView, sessionRelation } from "./companion-model";
 import { SectionTitle } from "./companion-section";
 import {
     newerTask,
@@ -236,10 +237,10 @@ export function WorkspaceTaskCard({
 }: WorkspaceTaskCardProps) {
     const t = useT();
     const summary = taskSummary(view);
-    const updated = relativeTime(view.updated, now);
+    const updated = ago(view.updated, now, "compact");
     const framed = frame != null;
     const updatedNode = updated ? (
-        <span className="text-11 text-muted" data-tip={new Date(view.updated).toLocaleString()}>
+        <span className="text-11 text-muted" data-tip={when(view.updated)}>
             {t("companion.history.updatedAgo", { ago: updated })}
         </span>
     ) : null;

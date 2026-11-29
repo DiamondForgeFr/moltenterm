@@ -269,7 +269,7 @@ describe("the milestone block", () => {
         const html = markup(companionView("claude", "Claude Code"), withMilestone, 900);
         expect(html).toContain(">1.0.0<");
         expect(html).toContain('data-testid="companion-milestone-progress">12/24<');
-        expect(html).toContain("Due Nov 22");
+        expect(html).toContain("Due 22 Nov");
         expect(html.match(/data-testid="companion-milestone-ticket"/g)).toHaveLength(MaxMilestoneRows);
         expect(html).toContain("Le total du panier ne s&#x27;affichera plus deux fois.");
         expect(html).toContain('data-tip="Ticket title: Ticket 41 title"');
@@ -338,9 +338,9 @@ describe("the milestone block", () => {
 
     it("counts its progress and words its due date", () => {
         expect(milestoneProgress(milestone(3))).toEqual({ closed: 12, total: 15, ratio: 0.8 });
-        expect(dueText(Date.UTC(2026, 10, 19, 8), now, "en")).toEqual({ kind: "today", date: "Nov 19" });
+        expect(dueText(Date.UTC(2026, 10, 19, 8), now, "en")).toEqual({ kind: "today", date: "19 Nov" });
         expect(dueText(Date.UTC(2026, 10, 10, 8), now, "en")?.kind).toBe("overdue");
-        expect(dueText(Date.UTC(2027, 0, 10, 8), now, "en")).toEqual({ kind: "due", date: "Jan 10, 2027" });
+        expect(dueText(Date.UTC(2027, 0, 10, 8), now, "en")).toEqual({ kind: "due", date: "10 Jan 2027" });
         expect(dueText(0, now, "en")).toBeNull();
     });
 });
@@ -402,7 +402,7 @@ describe("one tab per open milestone (#2416)", () => {
         expect(html).toContain("Ticket 201 title");
         expect(html).toContain("Ticket 203 title");
         expect(html).toContain('<span class="text-primary">1</span> / 4 done');
-        expect(html).toContain("Due Dec 18");
+        expect(html).toContain("Due 18 Dec");
         expect(html).not.toContain("Prepare the release");
         // A choice that is no open milestone any more (its release closed it) falls to the oldest tab.
         expect(tabsOf(markup(view, shopTabs, 1400, undefined, 99)).map((t) => t.selected)).toEqual([true, false]);
@@ -436,7 +436,7 @@ describe("one tab per open milestone (#2416)", () => {
         expect(inFrench(() => markup(view, late, 1400))).toContain("En retard de 21 jours");
         expect(inFrench(() => markup(view, late, 380))).toContain("21 j de retard");
         const ready = markup(view, shopTabs, 1400);
-        expect(ready).toContain("Due Nov 27");
+        expect(ready).toContain("Due 27 Nov");
         expect(ready).not.toContain('data-state="late"');
     });
 
@@ -948,7 +948,7 @@ describe("who works on what (#2418)", () => {
         expect(html).toContain('<span class="mt-cwork-sub-id">#1</span>work on the ticket');
         expect(html).toContain("sf-fix · Opus 5.5 · background · 20 min");
         expect(html).toContain("sf-build · Opus 5.5 · background · 40 min");
-        expect(html).toContain("sf-build · Opus 5.5 · background · 1 h 00");
+        expect(html).toContain("sf-build · Opus 5.5 · background · 1 h");
         expect(html).toContain('<span class="mt-cwork-sub-state" data-state="running">running</span>');
         // A line leaves each task for the sub-agent building it.
         expect(html).toContain('data-testid="companion-work-links"');

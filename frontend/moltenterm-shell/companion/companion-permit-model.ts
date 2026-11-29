@@ -9,6 +9,7 @@
 
 import type { ServerText } from "../i18n/server-text";
 import type { KeepAwakeApproval, KeepAwakeState } from "../keepawake-model";
+import { duration } from "../time-format";
 import type { CompanionView } from "./companion-model";
 
 // must match pkg/molten/keepawake/gate.go
@@ -240,8 +241,7 @@ export function folderName(cwd: string): string {
 
 // "1:52": the time left for the developer's answer, never negative.
 export function countdownText(deadline: number, now: number): string {
-    const seconds = Math.max(0, Math.ceil((deadline - now) / 1000));
-    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+    return duration(Math.max(0, Math.ceil((deadline - now) / 1000)) * 1000, "clock");
 }
 
 // A request the developer can answer here: held, and with time left.

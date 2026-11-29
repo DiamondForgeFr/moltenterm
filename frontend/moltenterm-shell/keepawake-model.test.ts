@@ -194,7 +194,7 @@ describe("keep-awake model", () => {
 
     it("says how long a hold still lasts, rounded up", () => {
         expect(formatTimeLeft(45_000, 0)).toBe("45 s");
-        expect(formatTimeLeft(61_000, 0)).toBe("2 min");
+        expect(formatTimeLeft(61_000, 0)).toBe("1 min 01");
         expect(formatTimeLeft(9_600_000, 0)).toBe("2 h 40");
         expect(formatTimeLeft(3_660_000, 0)).toBe("1 h 01");
         expect(formatTimeLeft(0, 5_000)).toBe("0 s");

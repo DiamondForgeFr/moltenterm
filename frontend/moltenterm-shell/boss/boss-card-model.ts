@@ -16,7 +16,6 @@ import {
     displayFolder,
     DurableSession,
     DurableSessionsData,
-    formatAge,
     groupSessions,
     HiddenGroupId,
     modelText,
@@ -24,6 +23,7 @@ import {
     rowName,
     SessionConnState,
 } from "../sessions/sessions-model";
+import { ago } from "../time-format";
 
 export const CardTestId = "boss-card";
 // Marks the bubble and the pennant: a press on them is the toggle's, never an outside press.
@@ -116,7 +116,7 @@ export function cardRow(s: DurableSession, depth: number, home: string, nowMs: n
         // A shell named after its folder says its project once.
         project: project === name ? "" : project,
         branch: sessionBranch(s),
-        up: formatAge(s.startedat, nowMs),
+        up: ago(s.startedat, nowMs, "live"),
         host: s.connection ?? "",
         hostState: conn.state,
         hostTitle: conn.title,

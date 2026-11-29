@@ -21,6 +21,7 @@ import { useFolderRepositories } from "../project-repository";
 import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { whileShown } from "../tab-activity";
+import { ago } from "../time-format";
 import { everyInPanel, usePanelBlockId } from "../view360/offcarpet-model";
 import { openProjectSheet } from "../workspace-edit";
 import { pathBaseName, readWorkspaceProject, repositoryLabel } from "../workspace-project";
@@ -28,7 +29,7 @@ import { chooseMoltentermPath, linkWorkspaceProject, ProjectFacts, readProjectFa
 import { trunkRead } from "./branch-source";
 import { FolderEntry, gitProblem, sortFolderEntries } from "./git-problem";
 import { missionGitInit, useMissionSnapshot } from "./mission-client";
-import { formatAge, MissionSnapshot, pipelineInvocations, PipelineReport, pipelineStage } from "./mission-model";
+import { MissionSnapshot, pipelineInvocations, PipelineReport, pipelineStage } from "./mission-model";
 import { useMissionScope } from "./mission-scope";
 import { GitPanel, GitPanelNameKey, useNotRepoCarrier } from "./not-repo-carrier";
 
@@ -211,7 +212,7 @@ export function MissionHeader({
                 <span className="text-11 text-muted">
                     {snapshot?.refreshing
                         ? t("mc.frame.refreshing")
-                        : t("mc.frame.updated", { when: formatAge(at, now) })}
+                        : t("mc.frame.updated", { when: ago(at, now, "compact") || t("time.never") })}
                 </span>
                 <MoltenButton
                     variant="icon"

@@ -15,10 +15,11 @@ import { BuildIdentity, isReleaseChannel } from "../build/build-identity";
 import type { MoltentermBuildChange } from "../build/build-info";
 import { currentBuildIdentity, readBuildInfo } from "../build/current-build";
 import { DialogFrame } from "../dialog-frame";
-import { getLocale, useT } from "../i18n/i18n";
+import { useT } from "../i18n/i18n";
 import { readableSubject } from "../mission/versions";
 import { MoltenButton } from "../suite/button";
 import { SuiteSignature } from "../suite/suite";
+import { when } from "../time-format";
 import { BuildChanges, BundledReleaseNotes } from "./release-notes-bundle";
 import { entryFor, groupBuildChanges, groupReleases, ReleaseNoteEntry, visibleEntries } from "./release-notes-catalog";
 import { ReleaseNotesModel } from "./release-notes-store";
@@ -91,9 +92,7 @@ function Badge({ children, tone }: { children: React.ReactNode; tone?: "accent" 
 
 function formatDate(date: string): string {
     const d = /^\d{4}-\d{2}-\d{2}$/.test(date ?? "") ? new Date(`${date}T12:00:00Z`) : null;
-    return d == null || Number.isNaN(d.getTime())
-        ? ""
-        : d.toLocaleDateString(getLocale(), { day: "numeric", month: "long", year: "numeric" });
+    return d == null ? "" : when(d, "dayLongYear");
 }
 
 function ChangeList({ title, changes }: { title: string; changes: MoltentermBuildChange[] }) {
@@ -135,9 +134,7 @@ function ThisBuildPane({ identity }: { identity: BuildIdentity }) {
                 <div className="mt-0.5 text-12 text-secondary">{identity.buildLine}</div>
                 {identity.commitLine ? <div className="font-mono text-11 text-muted">{identity.commitLine}</div> : null}
                 {build?.builtAt ? (
-                    <div className="text-11 text-muted">
-                        {t("releases.built", { date: new Date(build.builtAt).toLocaleString(getLocale()) })}
-                    </div>
+                    <div className="text-11 text-muted">{t("releases.built", { date: when(build.builtAt) })}</div>
                 ) : null}
             </header>
             {total === 0 ? (

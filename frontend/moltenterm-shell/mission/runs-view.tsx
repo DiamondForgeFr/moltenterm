@@ -15,12 +15,12 @@ import { serverErrorText } from "../i18n/server-text";
 import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { whileShown } from "../tab-activity";
+import { ago } from "../time-format";
 import { everyInPanel, usePanelBlockId } from "../view360/offcarpet-model";
 import { pathParent } from "../workspace-project";
 import { BuildManifest } from "./builds-model";
 import { missionBuilds, missionLog, missionRun, missionTrust } from "./mission-client";
 import { logTail, RunRecord, RunState, RunStateLabels, UntrustedInfo } from "./mission-model";
-import { timeAgo } from "./time-format";
 
 const StateClasses: Record<RunState, string> = {
     running: "bg-accent/20 text-primary",
@@ -319,7 +319,7 @@ function BuildHistoryRow({ run }: { run: RunRecord }) {
                         {run.commit.slice(0, 7)}
                     </code>
                 ) : null}
-                <span className="text-12 text-muted">{timeAgo(new Date(run.startedat).toISOString())}</span>
+                <span className="text-12 text-muted">{ago(run.startedat)}</span>
                 <ArtifactActions run={run} />
                 <MoltenButton
                     variant="secondary"

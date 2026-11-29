@@ -8,9 +8,7 @@ import {
     dueForCheck,
     feedReleasesOf,
     GithubRelease,
-    isJustNow,
     isNewerRelease,
-    JustNowMs,
     notesAsText,
     pickReleaseOffer,
     ReleaseCheck,
@@ -253,13 +251,5 @@ describe("Check for updates now (#1806)", () => {
             version: "1.0.0-7",
             checkedat: 9,
         });
-    });
-
-    it("reads 'just now' for a check of the last minute, and a check made in the future too", () => {
-        const at = 1_000_000;
-        expect(isJustNow(at, at + JustNowMs - 1)).toBe(true);
-        expect(isJustNow(at, at + JustNowMs)).toBe(false);
-        expect(isJustNow(at, at - 5_000)).toBe(true);
-        expect(isJustNow(0, 1)).toBe(false);
     });
 });

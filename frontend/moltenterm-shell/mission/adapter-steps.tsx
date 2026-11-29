@@ -8,13 +8,13 @@ import { cn, fireAndForget } from "@/util/util";
 import { useState } from "react";
 import { useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
+import { ago } from "../time-format";
 import { BlockHeader } from "./cicd-panels";
 import { useConfirmedDeploy } from "./deploy-menu";
 import { deployRevision, deployTarget } from "./deploy-model";
 import { missionCancel, missionClose } from "./mission-client";
 import { logTail, MissionGit, PipelineDef, RunLogMode, runLogVisible, RunRecord, runStale } from "./mission-model";
 import { RunStateBadge, useRunLog, useStartRun } from "./runs-view";
-import { timeAgo } from "./time-format";
 
 // must match PipelineSections in pkg/molten/pipeline.go
 export type PipelineSection = "timeline" | "cilocal" | "ciremote" | "cd";
@@ -61,7 +61,7 @@ function StepRow({
     const running = last?.state === "running";
     const full = logMode === "full";
     const showLog = runLogVisible(last, logMode, runStale(last, runs, Date.now()));
-    const when = last ? timeAgo(new Date(last.startedat).toISOString()) : "";
+    const when = last ? ago(last.startedat) : "";
     const hide = () => {
         setLogMode("hidden");
         if (last.state !== "running") {

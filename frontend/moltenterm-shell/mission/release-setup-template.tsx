@@ -11,6 +11,7 @@ import { TFunction, useLocale, useT, useTCount } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
 import { MoltenButton } from "../suite/button";
 import { SelectField, TextField } from "../suite/fields";
+import { when } from "../time-format";
 import { setupSaveTemplate } from "./release-setup-client";
 import { BlockClass, ChipClass } from "./release-setup-detect";
 import { FlowDiagram } from "./release-setup-diagram";
@@ -29,16 +30,6 @@ import {
 } from "./release-setup-template-model";
 
 const FieldWidth = "w-full max-w-96";
-
-function formatDay(ms: number, locale: string): string {
-    try {
-        return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" }).format(
-            new Date(ms)
-        );
-    } catch {
-        return new Date(ms).toISOString().slice(0, 10);
-    }
-}
 
 function textOf(t: TFunction, tCount: (key: string, count: number, vars?: any) => string, text: TextOf): string {
     if (text.key === "mc.setup.template.publishes") {
@@ -310,7 +301,7 @@ export function TemplateStep({
                         <li>
                             {t("mc.setup.template.fromLine", {
                                 project: projectName,
-                                date: formatDay(Date.now(), locale),
+                                date: when(Date.now(), "dayYear", { locale }),
                             })}
                         </li>
                     </ul>
@@ -434,7 +425,7 @@ export function TemplateChoices({
                                 <span className="text-11 text-muted">
                                     {t("mc.setup.template.savedFrom", {
                                         project: tpl.from,
-                                        date: formatDay(tpl.savedat, locale),
+                                        date: when(tpl.savedat, "dayYear", { locale }),
                                     })}
                                 </span>
                             </span>

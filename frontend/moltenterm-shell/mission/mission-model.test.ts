@@ -3,8 +3,6 @@
 
 import { describe, expect, it } from "vitest";
 import {
-    formatAge,
-    formatElapsed,
     githubStateMessage,
     jobsByLane,
     latestRun,
@@ -53,11 +51,7 @@ describe("helpers", () => {
         expect(githubStateMessage(null)).toBeNull();
     });
 
-    it("formats ages and maps pull requests by branch", () => {
-        const now = Date.parse("2026-10-02T12:00:00Z");
-        expect(formatAge(0, now)).toBe("never");
-        expect(formatAge(now - 10_000, now)).toBe("just now");
-        expect(formatAge(now - 5 * 60_000, now)).toBe("5 min ago");
+    it("maps pull requests by branch", () => {
         expect(prsByBranch([{ headRefName: "feature/31-x", number: 67, url: "u" } as any]).get("feature/31-x")).toEqual(
             { number: 67, url: "u" }
         );
@@ -101,7 +95,10 @@ describe("runs", () => {
 
     it("shows the last lines without colours and preserves ordinary exit text", () => {
         expect(logTail("\x1b[32mok\x1b[0m\n\nstep 2\r\nexit=0\nexit=1\n", 5)).toEqual([
-            "ok", "step 2", "exit=0", "exit=1",
+            "ok",
+            "step 2",
+            "exit=0",
+            "exit=1",
         ]);
         expect(logTail("a\nb\nc", 2)).toEqual(["b", "c"]);
     });
@@ -136,11 +133,5 @@ describe("runs", () => {
         expect(runStale({ ...failed, state: "running" as const }, [later], 6000)).toBe(false);
         expect(runLogVisible(failed, "auto", true)).toBe(false);
         expect(runLogVisible(failed, "full", true)).toBe(true);
-    });
-
-    it("formats elapsed times", () => {
-        expect(formatElapsed(42_000)).toBe("42 s");
-        expect(formatElapsed(125_000)).toBe("2 min 05");
-        expect(formatElapsed(3_725_000)).toBe("1 h 02");
     });
 });

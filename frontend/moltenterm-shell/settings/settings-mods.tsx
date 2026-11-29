@@ -18,13 +18,13 @@ import {
     MoltenModUsage,
 } from "../../molten/molten-budget";
 import { MoltenHost, MoltenModStatus } from "../../molten/molten-host";
-import { formatTrustDate } from "../../molten/molten-trust-store";
 import { EmptyState } from "../empty-state";
 import { formatNumber, getLocale, TFunction, t as translateNow, useLocale, useT } from "../i18n/i18n";
 import { translateCount } from "../i18n/i18n-core";
 import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { suiteIcon } from "../suite/suite-icons";
+import { when } from "../time-format";
 import { ModRevokeNote, ModRevokeRow, ModsRevokeModel } from "./settings-mods-model";
 import { PageCard } from "./settings-page";
 
@@ -75,7 +75,7 @@ export function modTrustText(
     if (!mod.trusted) {
         return t("settings.mods.trust.notTrusted");
     }
-    const date = mod.trustedat ? formatTrustDate(mod.trustedat, locale, timeZone) : "";
+    const date = when(mod.trustedat, "date", { locale, timeZone });
     return date ? t("settings.mods.trust.trustedOn", { date }) : t("settings.mods.trust.trusted");
 }
 

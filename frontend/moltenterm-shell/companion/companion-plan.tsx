@@ -9,11 +9,11 @@
 import { cn } from "@/util/util";
 import { useState, type CSSProperties } from "react";
 import { getLocale, useT, useTCount } from "../i18n/i18n";
-import { durationText } from "../reviews/reviews-upcoming-model";
 import { StateMark, StateMarkKind } from "../state-mark";
+import { ago, duration, when } from "../time-format";
 import { heatOf, LinkAgent, todoEnd } from "./companion-milestone-model";
 import type { CompanionTodo } from "./companion-model";
-import { relativeTime, todoCounts } from "./companion-model";
+import { todoCounts } from "./companion-model";
 import { planStrip, planView, railStop, type PlanRow } from "./companion-plan-model";
 import "./companion-plan.css";
 import { endAttrs, EndMarks, LinkChip } from "./companion-tasks";
@@ -53,10 +53,10 @@ export function PlanSection({
     const locale = getLocale();
     const linkMarks = marks ?? NoMarks;
     const current = todos.find((todo) => todo.status === "in_progress");
-    const updated = updatedAt ? t("companion.plan.updated", { time: relativeTime(updatedAt, now) }) : "";
+    const updated = updatedAt ? t("companion.plan.updated", { time: ago(updatedAt, now, "compact") }) : "";
     const time = current
         ? current.at > 0
-            ? t("companion.plan.inProgressFor", { duration: durationText(t, now - current.at) })
+            ? t("companion.plan.inProgressFor", { duration: duration(now - current.at, "coarse") })
             : t("companion.plan.inProgress")
         : updated;
     const doneCount = todos.filter((todo) => todo.status === "completed").length;
@@ -134,10 +134,10 @@ function PlanStep({
     const heat = agent != null ? heatOf(agent.state) : (StepHeat[todo.status] ?? "draft");
     const meta =
         kind === "done" && at > 0
-            ? new Date(at).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })
+            ? when(at, "clock", { locale })
             : kind === "current" && at > 0
               ? // The plan's head already says "in progress": the step gives its duration only (#2441).
-                durationText(t, now - at)
+                duration(now - at, "coarse")
               : "";
     return (
         <li
