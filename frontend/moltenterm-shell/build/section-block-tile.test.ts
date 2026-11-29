@@ -1,11 +1,11 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The app's one icon tile (#2611, "Section blocks" in AGENTS.md): a section block's icon tile (.df-icon-tile), the
-// companion's (.mt-cb-tile) and a page header's (.mt-icon-tile) are brass, each painted from the four --df-tile-* slots
-// that tokens.css writes once, in both themes. The guard reads the sources: a stylesheet that recolours a tile on its
-// own fails, so does a second copy of the recipe, and so does a component that draws a tile of its own. An exception
-// goes in the allow-lists below with its reason.
+// The app's one icon tile (#2611, "Section blocks" in AGENTS.md): a block's icon tile (.df-icon-tile, the companion's
+// included since #2640) and a page header's (.mt-icon-tile) are brass, each painted from the four --df-tile-* slots that
+// tokens.css writes once, in both themes. The guard reads the sources: a stylesheet that recolours a tile on its own
+// fails, so does a second copy of the recipe, and so does a component that draws a tile of its own. An exception goes in
+// the allow-lists below with its reason.
 
 import { generate, parse, walk } from "css-tree";
 import { readdirSync, readFileSync } from "fs";
@@ -20,12 +20,11 @@ const CompanionCss = "frontend/moltenterm-shell/companion/companion-dashboard.cs
 export const TileSlots = ["--df-tile-edge", "--df-tile-from", "--df-tile-to", "--df-tile-fg"];
 
 // The tile classes. Each is painted by exactly one rule, listed in PaintRules, from the slots.
-export const TileClasses = ["df-icon-tile", "mt-cb-tile", "mt-icon-tile"];
+export const TileClasses = ["df-icon-tile", "mt-icon-tile"];
 
 // file → the selector of its tile's paint rule.
 export const PaintRules: [string, string][] = [
     [SuiteCss, ".df-icon-tile"],
-    [CompanionCss, ".mt-cb-tile"],
     [TokensCss, ".mt-icon-tile"],
 ];
 
@@ -36,11 +35,7 @@ const Recolours =
 
 // Class → the files that may name it in markup (draw it, or look it up), each with its reason.
 export const MarkupOwners: Record<string, Record<string, string>> = {
-    "df-icon-tile": { "frontend/moltenterm-shell/suite/suite.tsx": "SectionBlock draws it" },
-    "mt-cb-tile": {
-        "frontend/moltenterm-shell/companion/companion-block.tsx": "the companion's block header draws it",
-        "frontend/moltenterm-shell/companion/companion-dashboard.tsx": "reads where a long press lands, draws nothing",
-    },
+    "df-icon-tile": { "frontend/moltenterm-shell/suite/suite.tsx": "BlockTile draws it, for SectionBlock and CompanionBlock" },
     "mt-icon-tile": { "frontend/moltenterm-shell/settings/settings-page.tsx": "PageHeader's icon" },
 };
 
@@ -260,12 +255,14 @@ describe("no stylesheet recolours a tile on its own", () => {
         [".df-block .df-icon-tile { background: red; }", 1],
         [".df-block .df-icon-tile svg { color: red; }", 1],
         [".df-chip, .df-icon-tile { --df-accent: grey; }", 1],
-        [".mt-cb-tile { border-color: red; }", 1],
+        [".mt-icon-tile { border-color: red; }", 1],
+        [".mt-cb > .df-icon-tile { background: red; }", 1],
         [".df-block > .df-icon-tile { --df-tile-from: red; }", 1],
         [".df-block:has(> .df-icon-tile) { background: red; }", 0],
         [".df-icon-tile { --df-tile-ring: 0 0 0 0 transparent; }", 0],
         [".df-icon-tile > svg { width: 1em; }", 0],
-        [".mt-cb-tile[data-pressing]::after { background: red; }", 0],
+        [".mt-cb > .df-icon-tile { z-index: 3; }", 0],
+        [".mt-cb > .df-icon-tile[data-pressing]::after { background: red; }", 0],
     ])("reads %s as %i recolouring rule(s)", (css, count) => {
         expect(recoloured(rulesOf("x.css", css))).toHaveLength(count);
     });
@@ -325,7 +322,8 @@ describe("surfaces that host blocks leave room for the tiles", () => {
 });
 
 // #2625, the mockup validated on the ticket: the chip and everything else sit on the block's line, cut out of it by a
-// halo of the host's background, and the line is never notched. The tile is 30 px at -13 px, the companion's included.
+// halo of the host's background, and the line is never notched. The tile is 30 px at -13 px, the companion's included
+// (it is the suite's tile since #2640: companion-suite-block.test.ts).
 describe("labels sit on the line, with no notch (#2625)", () => {
     // A notch is a mask cut out of a block's fill, a pocket's U frame or a frame drawn round the chips of a notch.
     const Notches = Scan.rules.filter(
@@ -339,14 +337,14 @@ describe("labels sit on the line, with no notch (#2625)", () => {
         expect(Notches.map((r) => `${r.file}: ${r.selector}`)).toEqual([]);
     });
 
-    it("sizes the one tile 30 px at -13 px with a 15 px icon, and the companion's tile reads the same slots", () => {
+    it("sizes the one tile 30 px at -13 px with a 15 px icon, and the companion's block draws that tile", () => {
         const root = ruleOf(SuiteCss, ":where(:root)").declarations;
         expect([root.get("--df-tile-size"), root.get("--df-tile-offset"), root.get("--df-text-tile-icon")]).toEqual([
             "30px",
             "-13px",
             "15px",
         ]);
-        const companion = ruleOf(CompanionCss, ".mt-cb-tile").declarations;
+        const tile = ruleOf(SuiteCss, ".df-icon-tile").declarations;
         for (const [property, value] of [
             ["width", "var(--df-tile-size)"],
             ["height", "var(--df-tile-size)"],
@@ -354,8 +352,9 @@ describe("labels sit on the line, with no notch (#2625)", () => {
             ["left", "var(--df-tile-offset)"],
             ["font-size", "var(--df-text-tile-icon)"],
         ]) {
-            expect(companion.get(property), `.mt-cb-tile ${property}`).toBe(value);
+            expect(tile.get(property), `.df-icon-tile ${property}`).toBe(value);
         }
+        expect(read("frontend/moltenterm-shell/companion/companion-block.tsx")).toContain("<BlockTile>");
     });
 
     it("starts the label one tile label gap after the tile, the suite's block and the companion's alike (#2629)", () => {
@@ -373,20 +372,15 @@ describe("labels sit on the line, with no notch (#2625)", () => {
         expect(ruleOf(SuiteCss, ".df-block[data-footer]::before").declarations.get("border-bottom-color")).toBe(
             "transparent"
         );
-        expect(ruleOf(CompanionCss, ".mt-cb[data-line]::before").declarations.get("border-top-color")).toBe("transparent");
-        expect(ruleOf(CompanionCss, ".mt-cb[data-bottom]::before").declarations.get("border-bottom-color")).toBe(
-            "transparent"
+        // The block's outline and its line take one colour, which a block that waits sets through the slot (#2640).
+        expect(ruleOf(SuiteCss, ".df-block::before").declarations.get("border")).toBe(
+            "1px solid var(--df-rule-color, var(--df-line))"
         );
         // A clip path, never a mask image: an image is scaled into the box snapped to the pixel grid, which moves a hole's
         // edge off the grid and shows a line of the border in the gutter at some widths.
-        for (const [css, selector] of [
-            [SuiteCss, ".df-block::before"],
-            [CompanionCss, ".mt-cb::before"],
-        ] as const) {
-            const declarations = ruleOf(css, selector).declarations;
-            expect(declarations.get("clip-path"), selector).toBe("var(--df-block-clip, none)");
-            expect(declarations.has("mask-image"), selector).toBe(false);
-        }
+        const declarations = ruleOf(SuiteCss, ".df-block::before").declarations;
+        expect(declarations.get("clip-path")).toBe("var(--df-block-clip, none)");
+        expect(declarations.has("mask-image")).toBe(false);
     });
 
     it("keeps the line's items above the turning light, which has the same gutter cut out of it (#2629)", () => {
@@ -418,7 +412,7 @@ describe("labels sit on the line, with no notch (#2625)", () => {
         expect(ruleOf(SuiteCss, ".df-bar").declarations.has("box-shadow")).toBe(false);
         expect(ruleOf(SuiteCss, ".df-count").declarations.get("background")).toBe("var(--df-line-fill)");
         expect(ruleOf(TokensCss, ".df-icon-tile").declarations.get("--df-tile-ring")).toBe("0 0 0 0 transparent");
-        expect(ruleOf(CompanionCss, ".mt-cb-chip").declarations.get("box-shadow")).toBe("var(--mt-cdash-chip-shadow)");
+        expect(ruleOf(CompanionCss, ".mt-cb").declarations.get("--df-chip-shadow")).toBe("var(--mt-cdash-chip-shadow)");
     });
 
     it("names no host colour in any stylesheet's shadow or fill, nor in any component (#2629)", () => {

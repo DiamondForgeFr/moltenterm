@@ -140,7 +140,7 @@ function measureInPage() {
         add(el, 4, line.classList.contains("df-pocket-bottom") ? "bottom" : "line");
       }
     }
-    for (const el of block.querySelectorAll(":scope > .df-icon-tile, :scope > .mt-cb-tile")) {
+    for (const el of block.querySelectorAll(":scope > .df-icon-tile")) {
       add(el, 3, "tile");
     }
     const chip = block.querySelector(":scope > .df-pocket .df-chip-text, :scope > .df-pocket [class*='chip']");
