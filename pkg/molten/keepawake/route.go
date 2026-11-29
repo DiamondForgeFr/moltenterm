@@ -76,7 +76,9 @@ type service struct {
 	gate *Gate
 	// What the agent states know of a terminal's run: the launcher's report and the run itself; tests give fakes.
 	integration func(blockId string) (molten.AgentIntegrationReport, bool)
-	agentRun    func(blockId string) (molten.AgentRunInfo, bool)
+	// reportLost: the run has no report because MoltenTerm restarted since it started (#2663); nil: never.
+	reportLost func(blockId string) bool
+	agentRun   func(blockId string) (molten.AgentRunInfo, bool)
 	// Tests run an approval's naming and logging in place, and give the names; nil: off the answer's path, from the store.
 	runApproval func(fn func())
 	namesOf     func(ctx context.Context, blockId string) (string, string, string)
@@ -84,6 +86,11 @@ type service struct {
 	// give both.
 	now   func() time.Time
 	procs func() *proctree.Table
+}
+
+// lostReport tells, for a run with no report, whether MoltenTerm's restart lost it.
+func (s *service) lostReport(blockId string, hasReport bool) bool {
+	return !hasReport && s.reportLost != nil && s.reportLost(blockId)
 }
 
 func (s *service) clock() time.Time {
@@ -314,6 +321,7 @@ func makeService(hooks Hooks) *service {
 		tabs:       makeTtlCache[string](),
 
 		integration: attention.AgentIntegration,
+		reportLost:  attention.AgentReportLost,
 		agentRun:    attention.AgentRun,
 	}
 	s.procs = readProcs
