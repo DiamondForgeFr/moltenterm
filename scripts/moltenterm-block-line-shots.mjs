@@ -194,14 +194,14 @@ async function picture(page, rect, viewport) {
 }
 
 const AppParts = {
-  tile: ".mt-cb-tile, .df-icon-tile",
-  chip: ".mt-cb-chip, .df-chip",
+  tile: ".df-icon-tile",
+  chip: ".df-chip",
   bar: ".df-bar",
   tabs: ".df-bar-tabs",
 };
 const MockupParts = { tile: ".tile", chip: ".chip", bar: ".tools" };
 const AppBlock = ".mt-cb, .df-block";
-const AppLabel = ".mt-cb-chip, .df-chip";
+const AppLabel = ".df-chip";
 
 async function openApp(browser, url, viewport) {
   await settled(browser.page, url, viewport);
