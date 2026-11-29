@@ -13,7 +13,7 @@ import { DialogFrame } from "../dialog-frame";
 import { useT } from "../i18n/i18n";
 import { MoltenWave } from "../molten-button";
 import { AgentMode } from "../review/review-client";
-import { SegmentedControl } from "../segmented-control";
+import { SegmentedControl } from "../suite/controls";
 import { nextToggleIndex, RadioDot } from "../suite/suite";
 import {
     agentTabName,

@@ -368,6 +368,7 @@
     --color-white: #f7f7f7;
     --color-black: #000000;
     --df-accent-ink: initial;
+    --df-switch-knob-on: initial;
 }
 
 /* MoltenTerm's slots of the DiamondForge suite kit (suite/suite.css, #658, suite/suite-language.md). The
@@ -417,6 +418,17 @@
     --df-weight-semibold: var(--mt-weight-semibold);
 
     --df-duration-fast: var(--mt-duration-fast);
+    --df-ease: var(--mt-ease);
+
+    /* The suite's form controls (#2644): a field, a switch and a segment are a row tall; a field's text is the UI size,
+       a form's 13 px; a sunk field is the sink at 25 % over the surface it sits in (the sink lowers a field into it);
+       the chosen segment carries the action liseré. */
+    --df-control-height: var(--mt-row-28);
+    --df-text-field: var(--mt-text-12);
+    --df-text-field-lg: var(--mt-text-13);
+    --df-field-fill-sunk: color-mix(in srgb, var(--mt-sink) 25%, transparent);
+    --df-font-mono: var(--font-mono, ui-monospace, monospace);
+    --df-selected-line: var(--mt-selected-line-action);
 }
 
 /* The brass icon tile (#2611): the app's one icon tile, written once, here. A block's tile (.df-icon-tile, the
@@ -453,6 +465,8 @@
    orange stays a fill and is never text in light. */
 :root.mt-light {
     --df-accent-ink: var(--mt-action-text);
+    /* The main text is dark in light: on the accent the switch's knob turns white (5.76:1 on the action text). */
+    --df-switch-knob-on: var(--mt-surface-2);
 }
 
 /* Orange marks actions only (#1319, #1435): the kit paints a block's label chip and the "Selected" mark with the accent,

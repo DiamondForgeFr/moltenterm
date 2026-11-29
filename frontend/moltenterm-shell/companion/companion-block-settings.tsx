@@ -11,7 +11,7 @@
 import { useId, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { MenuPopover } from "../menu/menu-popover";
-import { SegmentedControl } from "../segmented-control";
+import { SegmentedControl } from "../suite/controls";
 import { BlockTool } from "./companion-block";
 import { BlockOption, optionsOf, optionValue, PrefDefaults } from "./companion-block-options";
 import type { CompanionPrefs } from "./companion-files-model";

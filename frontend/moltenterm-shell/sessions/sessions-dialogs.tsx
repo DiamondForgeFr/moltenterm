@@ -11,7 +11,7 @@ import { DialogFrame } from "../dialog-frame";
 import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
 import { MoltenWave } from "../molten-button";
-import { SegmentedControl } from "../segmented-control";
+import { SegmentedControl } from "../suite/controls";
 import { DominoLoader } from "../suite/suite";
 import { workspaceShownName } from "../workspace-default-name";
 import {

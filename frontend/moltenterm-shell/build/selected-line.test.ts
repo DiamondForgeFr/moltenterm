@@ -62,7 +62,6 @@ export const ClassSurfaces: [string, string[]][] = [
     ["frontend/moltenterm-shell/mission/release-setup-analyse.tsx", ["mt-selected-action"]],
     ["frontend/moltenterm-shell/mission/release-setup-update.tsx", ["mt-selected-action"]],
     ["frontend/moltenterm-shell/mission/line-map.tsx", ["mt-selected-action"]],
-    ["frontend/moltenterm-shell/segmented-control.tsx", ["mt-selected-action"]],
     ["frontend/moltenterm-shell/notification-settings.tsx", ["mt-selected-action"]],
     ["frontend/moltenterm-shell/settings/settings-site-lists.tsx", ["mt-selected-action"]],
     ["frontend/moltenterm-shell/review/review-view.tsx", ["mt-selected-action"]],
@@ -139,6 +138,16 @@ describe("every selected tab-like surface takes the shared line", () => {
         const sidebar = read("frontend/moltenterm-shell/sidebar/workspace-sidebar.tsx");
         expect(sidebarCss).not.toContain("mt-sb-tile-place");
         expect(sidebar).not.toContain("mt-sb-tile-place");
+    });
+});
+
+// The suite's segmented control (#2644) is the one track of segments: its chosen segment takes the app's selected line
+// through the --df-selected-line slot, which tokens.css maps onto the action liseré. No other surface draws a segment.
+describe("the suite's segmented control carries the selected liseré (#2644)", () => {
+    it("reads the app's selected line, which tokens.css maps onto the action's", () => {
+        const controls = read("frontend/moltenterm-shell/suite/controls.css");
+        expect(controls).toMatch(/\.df-seg-btn\[aria-selected="true"\] \{[^}]*box-shadow: var\(--df-selected-line, none\);/);
+        expect(read("frontend/moltenterm-shell/tokens.css")).toContain("--df-selected-line: var(--mt-selected-line-action);");
     });
 });
 
