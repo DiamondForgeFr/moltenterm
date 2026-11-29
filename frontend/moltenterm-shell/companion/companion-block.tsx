@@ -128,6 +128,8 @@ export const CompanionBlock = forwardRef<HTMLElement, CompanionBlockProps>(funct
     const bodyRef = useRef<HTMLDivElement>(null);
     const cap = useBlockCap(flowId, rows, sectionRef, bodyRef);
     const [listMore, setListMore] = useState<BlockMore>(null);
+    const listShown = listMore != null && (listMore.hidden > 0 || listMore.open);
+    const bottomLine = cap.measure.tall || listShown;
     const named = label != null && rest["aria-label"] == null;
     const setSection = useCallback(
         (el: HTMLElement) => {
@@ -153,6 +155,12 @@ export const CompanionBlock = forwardRef<HTMLElement, CompanionBlockProps>(funct
                 data-foot={foot ? "" : undefined}
                 data-capped={cap.state.capped ? "" : undefined}
                 data-open={cap.state.open ? "" : undefined}
+                data-line={
+                    label != null || tabs != null || chips != null || gripShown != null || toolsShown != null
+                        ? ""
+                        : undefined
+                }
+                data-bottom={bottomLine ? "" : undefined}
             >
                 {icon != null ? (
                     <span className="mt-cb-tile" aria-hidden="true">
@@ -199,7 +207,7 @@ export const CompanionBlock = forwardRef<HTMLElement, CompanionBlockProps>(funct
                         inert={chrome != null}
                         onToggle={cap.toggle}
                     />
-                ) : listMore != null && (listMore.hidden > 0 || listMore.open) ? (
+                ) : listShown ? (
                     <BlockCapBar
                         open={listMore.open}
                         hidden={listMore.hidden}

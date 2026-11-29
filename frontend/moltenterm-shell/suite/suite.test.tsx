@@ -241,31 +241,29 @@ describe("DiamondForge suite kit (#658)", () => {
         expect(chip.match(/background:[^;]*;/)?.[0]).not.toContain("transparent");
     });
 
-    // #2625: what sits on the line is cut out of it by a halo of the host's colour (--df-host), never a guessed one:
-    // unset, there is no halo (#1591). The chip adds a soft shadow, as in the validated mockup.
-    it("haloes the chip, the tabs and the tile in the host's colour, and none when the host says nothing (#2625)", () => {
+    // #2629: nothing is painted round what sits on the line in a colour of its host. The line is cut where the items sit
+    // (BlockLine's measured mask), so what is behind the block shows through; the chip keeps only its soft shadow.
+    it("paints no halo in a host colour: the chip, the bar and the tile have no ring of their own (#2629)", () => {
         const css = readFileSync(join(KitDir, "suite.css"), "utf8");
         expect(css).toContain("--df-label-halo-width: 4px;");
-        const halo = "0 0 0 var(--df-label-halo-width) var(--df-host, transparent)";
+        expect(css).not.toContain("var(--df-host");
         const chip = css.match(/\.df-chip \{[^}]*\}/)?.[0] ?? "";
         expect(chip.replace(/\s+/g, " ")).toContain(
-            `box-shadow: ${halo}, 0 2px 6px color-mix(in srgb, black 35%, transparent);`
+            "box-shadow: 0 2px 6px color-mix(in srgb, black 35%, transparent);"
         );
         const bar = css.match(/\.df-bar \{[^}]*\}/)?.[0] ?? "";
-        expect(bar).toContain(`box-shadow: ${halo};`);
-        expect(css.match(/--df-host/g).length).toBeGreaterThanOrEqual(4);
+        expect(bar).toContain("background: transparent;");
+        expect(bar).not.toContain("box-shadow");
         // The chosen tab of a bar is its fill, and no liseré (#2629): the one exception to the selected line.
         expect(css).not.toContain("--df-tab-selected-line");
         const selected = css.match(/\.df-bar-btn:hover:not\(:disabled\),[\s\S]*?\{[^}]*\}/)?.[0] ?? "";
         expect(selected).toContain('.df-bar-btn[aria-selected="true"]');
         expect(selected).toContain("background: color-mix(in srgb, var(--df-text) 12%, transparent);");
         const tile = css.match(/\.df-icon-tile \{[^}]*\}/)?.[0] ?? "";
-        expect(tile.match(/box-shadow:([^;]*);/)[1]).toContain("var(--df-tile-ring, 0 0 0 2px var(--df-page))");
+        expect(tile.match(/box-shadow:([^;]*);/)[1]).toContain("var(--df-tile-ring, 0 0 0 0 transparent)");
         const tokens = readFileSync(join(KitDir, "..", "tokens.css"), "utf8");
-        expect(tokens).toMatch(/\.df-icon-tile \{\s*--df-tile-ring: 0 0 0 3px var\(--df-host\);\s*\}/);
-        expect(tokens).toMatch(
-            /:root,\s*\.mt-light \[data-mt-dark-surface\] \{\s*--df-host: var\(--mt-surface-1\);\s*\}/
-        );
+        expect(tokens).toMatch(/\.df-icon-tile \{\s*--df-tile-ring: 0 0 0 0 transparent;\s*\}/);
+        expect(tokens).not.toContain("--df-host");
         expect(tokens).toContain("--df-tab-selected-line: var(--mt-selected-line-action);");
     });
 
@@ -280,9 +278,11 @@ describe("DiamondForge suite kit (#658)", () => {
         expect(fill).toContain("background: var(--df-surface);");
         expect(fill).toContain("border: 1px solid var(--df-line);");
         expect(fill).not.toContain("mask");
-        expect(css).not.toMatch(/--df-notch|\.df-pocket::before|\.df-pocket-bottom::before/);
+        expect(css).not.toMatch(/--df-notch|\.df-pocket-bottom::before/);
         const pocket = css.match(/\.df-pocket \{[^}]*\}/)?.[0] ?? "";
-        expect(pocket).toMatch(/calc\(var\(--df-tile-offset\) \+ var\(--df-tile-size\) \+ var\(--df-tile-label-gap\)\)/);
+        expect(pocket).toMatch(
+            /calc\(var\(--df-tile-offset\) \+ var\(--df-tile-size\) \+ var\(--df-tile-label-gap\)\)/
+        );
         expect(pocket).toContain("top: calc(var(--df-line-height) / -2 - 0.5px);");
         expect(pocket).toContain("right: -1px;");
         expect(pocket).not.toContain("padding");

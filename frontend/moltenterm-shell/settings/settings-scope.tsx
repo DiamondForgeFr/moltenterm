@@ -34,21 +34,20 @@ export function ScopeLine({ scope, className }: { scope: SettingsScopeKind; clas
     );
 }
 
-// A pill on a block's line (#2625): the host's fill, cut out of the line by the host's halo, as the label chip.
-const OnLineClass = "bg-(--df-host) shadow-[0_0_0_var(--df-label-halo-width)_var(--df-host)]";
-
 // The scope on a suite block's top line, after its label: passed as the block's count (#2629), so it costs the block no
-// height and sits on the left of the line with the other counts.
+// height and sits on the left of the line with the other counts. A pill on the line has no fill of its own: the line is
+// cut where it sits (suite.css).
 export function BlockScopeTag({ scope }: { scope: SettingsScopeKind }) {
     return (
         <ScopeLine
             scope={scope}
-            className={`h-5 max-w-[50%] rounded-full border border-(--df-line) ${OnLineClass} px-2 whitespace-nowrap`}
+            className="h-5 max-w-[50%] rounded-full border border-(--df-line) px-2 whitespace-nowrap"
         />
     );
 }
 
-const BlockTagClass = `flex h-5 max-w-[55%] items-center gap-1.5 rounded-full border border-(--df-line) ${OnLineClass} px-2 text-11 leading-4 whitespace-nowrap text-muted`;
+const BlockTagClass =
+    "flex h-5 max-w-[55%] items-center gap-1.5 rounded-full border border-(--df-line) px-2 text-11 leading-4 whitespace-nowrap text-muted";
 
 // What a block stands for, on its line after its label: the emblem chosen, "optional", how many are ticked. It is the
 // scope tag's pill (BlockScopeTag) with any content, passed as the block's count (#2629).

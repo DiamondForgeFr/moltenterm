@@ -451,18 +451,10 @@
     --df-accent-fg: var(--mt-text-main);
 }
 
-/* The surface that hosts the blocks (#2625): what sits on a block's line (the tile, the label chip, a tab, a pill, a
-   toolbar) is cut out of the line by a halo of this colour. Panels, popovers and the companion are surface-1; a dialog's
-   body, surface-3, says so itself (dialog-frame.tsx). Declared again on a dark panel of the light theme, since a custom
-   property resolves where it is declared. */
-:root,
-.mt-light [data-mt-dark-surface] {
-    --df-host: var(--mt-surface-1);
-}
-
-/* The tile's halo is 3 px of the host (#2625); the label's is 4 px (suite.css, --df-label-halo). */
+/* No halo is painted around a block's items: the line is cut where they sit, with what is behind the block showing
+   through (suite.css, .df-pocket::before, #2629). The tile has no ring, and keeps its own drop shadow. */
 .df-icon-tile {
-    --df-tile-ring: 0 0 0 3px var(--df-host);
+    --df-tile-ring: 0 0 0 0 transparent;
 }
 
 /* An icon tile that is not a block's corner tile (a settings page's header icon): the same brass, from the same slots,
