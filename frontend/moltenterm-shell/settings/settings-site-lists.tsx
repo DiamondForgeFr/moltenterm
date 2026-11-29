@@ -15,6 +15,8 @@ import { CertificateNone } from "../browser/client-certificate";
 import { DecisionAllow, DecisionBlock, SitePermissionStore } from "../browser/site-permission";
 import { writeSettings } from "../command-panel/bindings";
 import { useT } from "../i18n/i18n";
+import { SegmentedControl } from "../suite/controls";
+import { SelectField } from "../suite/fields";
 import {
     AgentFrameConsentsKey,
     AgentSitesKey,
@@ -50,40 +52,6 @@ function useWrite(key: string): [string, (next: unknown) => void] {
         });
     };
     return [errorKey, write];
-}
-
-function Segmented({
-    label,
-    value,
-    choices,
-    onChoose,
-}: {
-    label: string;
-    value: string;
-    choices: { value: string; label: string }[];
-    onChoose: (v: string) => void;
-}) {
-    return (
-        <div role="radiogroup" aria-label={label} className="flex shrink-0 rounded-4 border border-line-strong p-0.5">
-            {choices.map((c) => (
-                <button
-                    key={c.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={value === c.value}
-                    onClick={() => onChoose(c.value)}
-                    className={cn(
-                        "cursor-pointer rounded-4 px-2 py-0.5 text-12 transition-colors duration-120 ease-mt",
-                        value === c.value
-                            ? "mt-selected-action bg-surface-2 text-primary"
-                            : "text-muted hover:text-primary"
-                    )}
-                >
-                    {c.label}
-                </button>
-            ))}
-        </div>
-    );
 }
 
 function RemoveSite({ site, onRemove }: { site: string; onRemove: () => void }) {
@@ -158,18 +126,18 @@ function EngineSites({ entryKey, label, value, onOpenJson }: ListProps) {
                         <span className={SiteClass} title={site}>
                             {site}
                         </span>
-                        <select
+                        <SelectField
                             aria-label={t("settings.sites.engineFor", { site })}
                             value={current}
                             onChange={(e) => write(withSiteValue(map, site, e.target.value))}
-                            className="h-row max-w-48 min-w-0 cursor-pointer rounded-4 border border-line-strong bg-surface-2 px-2 pr-1 text-12 text-primary outline-none focus:border-accent"
+                            className="max-w-48"
                         >
                             {options.map((id) => (
                                 <option key={id} value={id}>
                                     {engineName(id, list)}
                                 </option>
                             ))}
-                        </select>
+                        </SelectField>
                         <RemoveSite site={site} onRemove={() => write(withoutSite(map, site))} />
                     </li>
                 );
@@ -191,11 +159,11 @@ function AgentSites({ entryKey, label, value, onOpenJson }: ListProps) {
                     <span className={SiteClass} title={site}>
                         {site}
                     </span>
-                    <Segmented
+                    <SegmentedControl
                         label={t("settings.sites.agentsOn", { site })}
-                        value={(decision ?? "").trim().toLowerCase()}
-                        choices={choices}
-                        onChoose={(d) => write(withSiteValue(map, site, d))}
+                        selected={(decision ?? "").trim().toLowerCase()}
+                        segments={choices}
+                        onSelect={(d) => write(withSiteValue(map, site, d))}
                     />
                     <RemoveSite site={site} onRemove={() => write(withoutSite(map, site))} />
                 </li>
@@ -225,11 +193,11 @@ function PermissionSites({ entryKey, label, value, onOpenJson }: ListProps) {
                         return (
                             <div key={kind} className="flex min-w-0 items-center gap-3 pl-3" data-kind={kind}>
                                 <span className="min-w-0 flex-1 truncate text-12 text-secondary">{kindLabel}</span>
-                                <Segmented
+                                <SegmentedControl
                                     label={t("settings.sites.kindOn", { what: kindLabel, site })}
-                                    value={(decisions[kind] ?? "").trim().toLowerCase()}
-                                    choices={choices}
-                                    onChoose={(d) => write(withSiteKind(store, site, kind, d))}
+                                    selected={(decisions[kind] ?? "").trim().toLowerCase()}
+                                    segments={choices}
+                                    onSelect={(d) => write(withSiteKind(store, site, kind, d))}
                                 />
                                 <button
                                     type="button"

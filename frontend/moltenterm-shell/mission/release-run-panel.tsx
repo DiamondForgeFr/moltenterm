@@ -18,6 +18,7 @@ import { openWebLink } from "../open-web-link";
 import { useNewViewHint, usePanelOrigin } from "../panel-cta";
 import { askReleaseResolve } from "../review/review-client";
 import { showStartedAgent } from "../reviews/agent-choice";
+import { TextArea } from "../suite/fields";
 import { DominoLoader } from "../suite/suite";
 import { whileShown } from "../tab-activity";
 import { everyInPanel, usePanelBlockId } from "../view360/offcarpet-model";
@@ -527,11 +528,7 @@ function NotesEditor({
     return (
         <div className="mt-3 flex flex-col gap-2">
             <div className="text-11 text-muted">{t("mc.releaseRun.publicNotes")}</div>
-            <textarea
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                className="min-h-48 rounded-4 border border-border bg-transparent p-2 font-mono text-12 text-primary"
-            />
+            <TextArea mono value={text} onChange={(e) => setText(e.target.value)} className="min-h-48" />
             <div className="flex justify-end gap-2">
                 {rewrite ? (
                     <button

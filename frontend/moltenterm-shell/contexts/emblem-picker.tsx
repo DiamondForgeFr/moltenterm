@@ -8,6 +8,7 @@
 import { cn } from "@/util/util";
 import { useMemo, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
+import { SearchField } from "../suite/fields";
 import { Emblem } from "./emblem";
 import { EmblemCatalog } from "./emblem-catalog";
 import { EmblemKeywords } from "./emblem-keywords";
@@ -36,13 +37,14 @@ export function EmblemPicker({ value, onChange }: { value: string; onChange: (na
 
     return (
         <div className="flex flex-col gap-2" data-testid="emblem-picker">
-            <input
-                type="search"
+            <SearchField
+                fill="sunk"
                 value={query}
                 aria-label={t("contexts.emblem.search")}
                 placeholder={t("contexts.emblem.searchPlaceholder")}
                 data-testid="emblem-search"
-                className="h-8 rounded-4 border border-border bg-black/25 px-2 text-12 text-primary outline-none placeholder:text-muted focus:border-accent"
+                clearLabel={t("common.clearSearch")}
+                onClear={() => setQuery("")}
                 onChange={(e) => setQuery(e.target.value)}
             />
             {matches.shown.length === 0 ? (

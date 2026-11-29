@@ -16,6 +16,7 @@ import { BossBubbleModel } from "../boss/boss-store";
 import { tCount, useLocale, useT } from "../i18n/i18n";
 import { MoltenWave } from "../molten-button";
 import { originTime } from "../reviews/agent-origin";
+import { SelectField, TextArea } from "../suite/fields";
 import { DominoLoader } from "../suite/suite";
 import type { BrainstormState } from "./brainstorm-boot";
 import {
@@ -473,9 +474,8 @@ function HandoffReady({ name }: { name: string }) {
                 <label className="mt-bsj-key" htmlFor={agentId}>
                     {t("boss.brainstorm.handoff.agent")}
                 </label>
-                <select
+                <SelectField
                     id={agentId}
-                    className="mt-bsj-select cursor-pointer"
                     value={preview.agent ?? ""}
                     disabled={busy || agents.length === 0}
                     data-testid="brainstorm-handoff-agent"
@@ -487,7 +487,7 @@ function HandoffReady({ name }: { name: string }) {
                             {a.name}
                         </option>
                     ))}
-                </select>
+                </SelectField>
             </div>
             <div className="mt-bsj-line">
                 <span className="mt-bsj-key">{t("boss.brainstorm.handoff.workspace")}</span>
@@ -511,9 +511,10 @@ function HandoffReady({ name }: { name: string }) {
                         </button>
                     ) : null}
                 </div>
-                <textarea
+                <TextArea
                     id={briefId}
-                    className="mt-bsj-input mt-bsl-textarea"
+                    mono
+                    className="mt-bsl-textarea"
                     value={brief}
                     rows={9}
                     maxLength={MaxHandoffBrief}

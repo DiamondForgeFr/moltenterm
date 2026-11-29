@@ -13,6 +13,8 @@ import { useAtomValue } from "jotai";
 import { useState } from "react";
 import { getLocale, t, useT } from "../i18n/i18n";
 import { MoltenWave } from "../molten-button";
+import { SegmentedControl } from "../suite/controls";
+import { TextArea } from "../suite/fields";
 import { DominoLoader } from "../suite/suite";
 import { ReviewComment, ReviewCommentAction, ReviewCommentKind, ReviewCommentMessage } from "./review-client";
 import {
@@ -33,8 +35,6 @@ import "./review.css";
 
 const SmallButton =
     "flex h-6 cursor-pointer items-center gap-1.5 rounded-6 border border-border px-2 text-11 whitespace-nowrap text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50";
-const TextArea =
-    "w-full resize-y rounded-4 border border-border bg-background px-2 py-1 text-12 text-primary outline-none focus:border-accent/60";
 
 // The developer's actions, by name (stage, drop...).
 const ActionLabels: Record<ReviewCommentAction, string> = {
@@ -94,32 +94,21 @@ export function KindToggle({
 }) {
     const t = useT();
     return (
-        <div
-            className="flex w-fit overflow-hidden rounded-6 border border-border"
-            role="group"
-            aria-label={t("review.cmt.kind")}
+        <SegmentedControl<ReviewCommentKind>
+            label={t("review.cmt.kind")}
+            size="sm"
+            className="self-start"
             data-testid="review-comment-kind"
-        >
-            {(["comment", "change"] as ReviewCommentKind[]).map((kind) => (
-                <button
-                    key={kind}
-                    type="button"
-                    disabled={disabled}
-                    aria-pressed={value === kind}
-                    title={KindTitles[kind]}
-                    onClick={() => onChange(kind)}
-                    data-kind={kind}
-                    className={cn(
-                        "h-6 cursor-pointer border-r border-border px-2 text-11 last:border-r-0 disabled:cursor-default",
-                        value === kind
-                            ? "mt-selected-action bg-hover text-primary"
-                            : "text-secondary hover:text-primary"
-                    )}
-                >
-                    {CommentKindLabels[kind]}
-                </button>
-            ))}
-        </div>
+            segments={(["comment", "change"] as ReviewCommentKind[]).map((kind) => ({
+                value: kind,
+                label: CommentKindLabels[kind],
+                title: KindTitles[kind],
+                disabled,
+                data: { "data-kind": kind },
+            }))}
+            selected={value}
+            onSelect={onChange}
+        />
     );
 }
 
@@ -226,11 +215,12 @@ export function CommentCard({
             {editing ? (
                 <div className="flex flex-col gap-1">
                     <KindToggle value={kind} onChange={setKind} />
-                    <textarea
+                    <TextArea
                         value={text}
                         onChange={(e) => setText(e.target.value)}
                         rows={3}
-                        className={TextArea}
+                        fill="sunk"
+                        className="w-full"
                         data-testid="review-comment-edit-text"
                     />
                     <div className="flex justify-end gap-1.5">
@@ -366,13 +356,14 @@ function DiscussBox({ model, comment }: { model: ReviewTabModel; comment: Review
     };
     return (
         <div className="flex flex-col gap-1 rounded-4 border border-border p-1.5" data-testid="review-discuss-box">
-            <textarea
+            <TextArea
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 onKeyDown={onKeyDown}
                 rows={2}
                 placeholder={t("review.cmt.messagePlaceholder")}
-                className={TextArea}
+                fill="sunk"
+                className="w-full"
                 data-testid="review-discuss-message"
             />
             <div className="flex items-center gap-1.5">

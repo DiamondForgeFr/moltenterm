@@ -18,6 +18,7 @@ import { DialogFrame } from "../dialog-frame";
 import { useT, useTCount } from "../i18n/i18n";
 import { MoltenWave } from "../molten-button";
 import { BlockTag } from "../settings/settings-scope";
+import { SelectField, TextArea, TextField } from "../suite/fields";
 import { BlockRows, SectionBlock } from "../suite/suite";
 import { suiteIcon, SuiteIconName } from "../suite/suite-icons";
 import { colourStops } from "../workspace-colour";
@@ -65,10 +66,6 @@ const DangerButton =
     "cursor-pointer rounded-4 border border-error/60 px-3 py-1.5 text-12 text-danger hover:border-error hover:bg-error/10";
 const GhostButton =
     "cursor-pointer rounded-4 px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary disabled:cursor-default";
-const FieldClass =
-    "h-8 w-full min-w-0 rounded-4 border border-border bg-black/25 px-2 text-12 text-primary outline-none placeholder:text-muted focus:border-accent";
-const TextAreaClass =
-    "min-h-[4.5rem] w-full min-w-0 resize-y rounded-4 border border-border bg-black/25 px-2 py-1.5 text-12 leading-5 text-primary outline-none placeholder:text-muted focus:border-accent";
 // A row of a block: its title at the left, its control at the right; flush with the block's edges (BlockRows).
 const RowClass = "flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3";
 const RowTitleClass = "shrink-0 text-12 font-semibold text-primary";
@@ -160,10 +157,11 @@ function DeleteContextDialog({
                     <label htmlFor={selectId} className="text-11 text-secondary">
                         {t("contexts.delete.target")}
                     </label>
-                    <select
+                    <SelectField
                         id={selectId}
+                        fill="sunk"
                         value={target}
-                        className={cn(FieldClass, "cursor-pointer")}
+                        className="w-full"
                         onChange={(e) => setTarget(e.target.value)}
                     >
                         {targets.map((c) => (
@@ -171,7 +169,7 @@ function DeleteContextDialog({
                                 {c.name}
                             </option>
                         ))}
-                    </select>
+                    </SelectField>
                 </div>
             ) : null}
         </DialogFrame>
@@ -393,14 +391,14 @@ export function ManageContextsDialog({ entries, onClose }: { entries: WorkspaceR
                                     <label htmlFor={nameId} className={RowTitleClass}>
                                         {t("contexts.manage.name")}
                                     </label>
-                                    <input
+                                    <TextField
                                         id={nameId}
-                                        type="text"
+                                        fill="sunk"
                                         value={draft.name}
                                         placeholder={t("contexts.manage.namePlaceholder")}
                                         data-testid="context-name"
                                         autoFocus
-                                        className={cn(FieldClass, "ml-auto max-w-[19rem] flex-1")}
+                                        className="ml-auto max-w-[19rem] flex-1"
                                         onChange={(e) => edit({ name: clampName(e.target.value) })}
                                     />
                                 </div>
@@ -408,13 +406,14 @@ export function ManageContextsDialog({ entries, onClose }: { entries: WorkspaceR
                                     <label htmlFor={descriptionId} className={RowTitleClass}>
                                         {t("contexts.manage.description")}
                                     </label>
-                                    <textarea
+                                    <TextArea
                                         id={descriptionId}
                                         rows={3}
+                                        fill="sunk"
                                         value={draft.description}
                                         placeholder={t("contexts.manage.descriptionPlaceholder")}
                                         data-testid="context-description"
-                                        className={TextAreaClass}
+                                        className="min-h-[4.5rem] w-full"
                                         onChange={(e) => edit({ description: clampDescription(e.target.value) })}
                                     />
                                 </div>
@@ -443,10 +442,7 @@ export function ManageContextsDialog({ entries, onClose }: { entries: WorkspaceR
                             block="ribbon"
                             description={t("contexts.manage.ribbonHint")}
                             count={
-                                <span
-                                    className="flex max-w-[60%] items-center"
-                                    data-testid="context-ribbon-preview"
-                                >
+                                <span className="flex max-w-[60%] items-center" data-testid="context-ribbon-preview">
                                     <RibbonFace
                                         emblem={draft.emblem}
                                         name={draft.name.trim() || t("contexts.manage.newName")}

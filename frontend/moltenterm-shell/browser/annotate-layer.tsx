@@ -21,6 +21,7 @@ import { useT } from "../i18n/i18n";
 import { ReviewsModel } from "../reviews/reviews-store";
 import { upcomingGet } from "../reviews/reviews-upcoming-client";
 import { useWorkspaceReviews } from "../reviews/reviews-workspace";
+import { TextArea } from "../suite/fields";
 import { readWorkspaceProject } from "../workspace-project";
 import { captureComments, type Captured } from "./annotate-capture";
 import { GuestLink, readBox, readPlaced } from "./annotate-guest-link";
@@ -145,14 +146,14 @@ export function CommentField({
                     <i className="fa fa-solid fa-trash-can text-11" aria-hidden />
                 </button>
             </div>
-            <textarea
+            <TextArea
                 ref={ref}
                 rows={3}
                 value={zone.comment}
                 maxLength={MaxCommentChars}
                 placeholder={t("browser.annotate.field.placeholder")}
                 aria-label={t("browser.annotate.field.title", { n })}
-                className="w-full resize-none rounded-4 border border-border bg-surface-2 px-2 py-1.5 text-12 leading-4 text-primary outline-none focus:border-[var(--mt-action)]"
+                className="w-full resize-none bg-surface-2"
                 data-testid="browser-annotate-comment"
                 onChange={(e) => onChange(e.target.value)}
                 onPaste={(e) => fieldPaste(e, onAttach)}

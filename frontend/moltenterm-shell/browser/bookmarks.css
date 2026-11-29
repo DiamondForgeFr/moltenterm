@@ -158,29 +158,12 @@
     gap: 2px;
 }
 
-.molten-bm-input {
-    min-width: 0;
-    padding: 5px 9px;
-    border: 1px solid var(--mt-line-control);
-    border-radius: var(--mt-radius-control);
-    background: var(--mt-surface-2);
-    color: var(--mt-text-1);
-    font: inherit;
-    outline: none;
-}
-
-.molten-bm-input:focus {
-    border-color: var(--mt-action);
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--mt-action) 55%, transparent);
-}
-
 .molten-bm-name {
     width: 12.5rem;
 }
 
 .molten-bm-note {
     width: 100%;
-    resize: vertical;
 }
 
 .molten-bm-small {
@@ -238,33 +221,10 @@
     font-size: var(--mt-text-12);
 }
 
-/* The place finder (2 ter). */
+/* The place finder (2 ter): the suite's search field, the first thing in its block like a row, so it climbs back over
+   the room the pocket's chip leaves. */
 .molten-bm-search {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    /* The first thing in its block, like a row: it climbs back over the room the pocket's chip leaves. */
     margin: calc(var(--df-block-pad) - var(--df-block-pad-top) + 10px) 12px 10px;
-    padding: 6px 9px;
-    border: 1px solid var(--mt-action);
-    border-radius: var(--mt-radius-control);
-    background: var(--mt-surface-2);
-    color: var(--mt-text-3);
-}
-
-.molten-bm-search > svg {
-    width: 13px;
-    height: 13px;
-    flex-shrink: 0;
-}
-
-.molten-bm-search-input {
-    min-width: 0;
-    flex: 1;
-    background: transparent;
-    color: var(--mt-text-1);
-    font: inherit;
-    outline: none;
 }
 
 .molten-bm-heading {
@@ -471,18 +431,6 @@
     height: 10px;
     flex-shrink: 0;
     color: var(--mt-text-3);
-}
-
-.molten-bm-search-field {
-    width: 100%;
-    min-width: 0;
-    padding: 4px 9px;
-    border: 1px solid var(--mt-action);
-    border-radius: var(--mt-radius-control);
-    background: var(--mt-surface-2);
-    color: var(--mt-text-1);
-    font: inherit;
-    outline: none;
 }
 
 .molten-bm-body {

@@ -23,6 +23,7 @@ import { ProductCoffeeDrop } from "./keepawake-ui";
 import { productGridEntries, productIconEntry, RailProductUnit, UnitMoves, worstLabel } from "./rail-groups";
 import { RailTray, showRailMenu, useRailTrayHost } from "./rail-tray";
 import { railGroupMenu, railMoreLabel } from "./rail-tray-model";
+import { TextField } from "./suite/fields";
 import { Popover } from "./suite/popover";
 import { RailBadgeClass, WorkspaceIcon } from "./workspace-icon";
 import { workspaceIconSource } from "./workspace-icon-model";
@@ -91,7 +92,7 @@ function RenameField({
             onPlaced={setPlaced}
             className="p-1"
         >
-            <input
+            <TextField
                 ref={inputRef}
                 aria-label={t("rail.group.nameLabel")}
                 value={value}
@@ -108,7 +109,7 @@ function RenameField({
                     }
                 }}
                 onBlur={onCancel}
-                className="w-44 rounded-4 border border-border bg-transparent px-2 py-1 text-12 text-primary outline-none focus:border-accent"
+                className="w-44"
             />
         </Popover>
     );

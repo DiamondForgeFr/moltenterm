@@ -11,14 +11,11 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { useEffect, useMemo, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { MoltenWave } from "../molten-button";
+import { TextArea, TextField } from "../suite/fields";
 import { DominoLoader } from "../suite/suite";
 import { suiteIcon } from "../suite/suite-icons";
 import { PageCard, PageRowClass } from "./settings-page";
 
-const InputClass =
-    "h-row rounded-4 border border-line-strong bg-transparent px-2 text-12 text-primary outline-none placeholder:text-muted focus:border-accent";
-const ValueClass =
-    "min-h-[96px] w-full rounded-4 border border-line-strong bg-transparent px-2 py-1.5 font-mono text-12 text-primary outline-none placeholder:text-muted focus:border-accent";
 const SecondaryButton = "molten-btn-secondary cursor-pointer rounded-4 px-3 py-1.5 text-12 disabled:opacity-50";
 const PrimaryButton = "molten-btn cursor-pointer rounded-4 px-3 py-1.5 text-12 font-medium disabled:opacity-50";
 
@@ -65,26 +62,26 @@ function AddSecret({ model, busy }: { model: WaveConfigViewModel; busy: boolean 
             >
                 <label className="flex flex-col gap-1 text-12 text-secondary">
                     {t("settings.secrets.name")}
-                    <input
+                    <TextField
                         autoFocus
-                        type="text"
+                        mono
                         value={name}
                         spellCheck={false}
                         disabled={busy}
                         placeholder="GITHUB_TOKEN"
                         onChange={(e) => setName(e.target.value)}
-                        className={cn(InputClass, "font-mono")}
                         data-testid="secret-new-name"
                     />
                 </label>
                 <label className="flex flex-col gap-1 text-12 text-secondary">
                     {t("settings.secrets.value")}
-                    <textarea
+                    <TextArea
+                        mono
                         value={value}
                         spellCheck={false}
                         disabled={busy}
                         onChange={(e) => setValue(e.target.value)}
-                        className={ValueClass}
+                        className="min-h-[96px] w-full"
                     />
                 </label>
                 <div className="flex justify-end gap-2">
@@ -127,16 +124,17 @@ function SecretDetail({ model, name, busy }: { model: WaveConfigViewModel; name:
                     if (event.key === "Escape") model.closeSecretView();
                 }}
             >
-                <textarea
+                <TextArea
                     ref={(ref) => {
                         model.secretValueRef = ref;
                     }}
+                    mono
                     value={value}
                     spellCheck={false}
                     disabled={busy}
                     placeholder={shown ? "" : t("settings.secrets.detail.placeholder")}
                     onChange={(e) => model.editSecretValue(e.target.value)}
-                    className={ValueClass}
+                    className="min-h-[96px] w-full"
                     data-testid="secret-value"
                 />
                 {!shown ? (

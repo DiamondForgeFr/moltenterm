@@ -11,15 +11,9 @@ import { DialogFrame } from "../dialog-frame";
 import { AddressIcon } from "../favicon/favicon-mark";
 import { useT } from "../i18n/i18n";
 import { MoltenWave } from "../molten-button";
+import { SelectField, TextArea, TextField } from "../suite/fields";
 import { useBookmarkStore } from "./bookmark-world";
-import {
-    bookmarkAddress,
-    BookmarkLimits,
-    BookmarkProblem,
-    foldersAt,
-    PlaceRef,
-    problemMessage,
-} from "./bookmarks";
+import { bookmarkAddress, BookmarkLimits, BookmarkProblem, foldersAt, PlaceRef, problemMessage } from "./bookmarks";
 import { addBookmarkAt, editBookmark } from "./bookmarks-store";
 
 export type BookmarkDialogRequest = {
@@ -33,8 +27,6 @@ export type BookmarkDialogRequest = {
 
 const NewFolderValue = "\u0000new";
 
-const InputClass =
-    "w-full min-w-0 rounded-4 border border-border bg-transparent px-2 py-1.5 text-13 leading-5 text-primary outline-none placeholder:text-muted focus:border-accent";
 const LabelClass = "mb-1 flex text-12 text-secondary";
 const HintClass = "mt-1 text-11 leading-4 text-muted";
 const AccentButton = "molten-btn cursor-pointer rounded-6 px-3 py-1.5 text-12";
@@ -53,7 +45,9 @@ export function BookmarkDialog({ request, onClose }: { request: BookmarkDialogRe
     const [url, setUrl] = useState(request.initial.url);
     const [title, setTitle] = useState(request.initial.title.slice(0, BookmarkLimits.title));
     const [description, setDescription] = useState(request.initial.description);
-    const [folder, setFolder] = useState(folders.some((f) => f.id === request.initial.folder) ? request.initial.folder : "");
+    const [folder, setFolder] = useState(
+        folders.some((f) => f.id === request.initial.folder) ? request.initial.folder : ""
+    );
     const [newFolder, setNewFolder] = useState("");
     const [problem, setProblem] = useState<BookmarkProblem>(null);
     const [busy, setBusy] = useState(false);
@@ -90,7 +84,9 @@ export function BookmarkDialog({ request, onClose }: { request: BookmarkDialogRe
             role="bookmark-dialog"
             title={t(TitleKeys[request.mode])}
             subtitle={
-                editing ? t("browser.bookmarks.dialog.subtitleEdit") : t("browser.bookmarks.dialog.subtitle", { place: request.placeName })
+                editing
+                    ? t("browser.bookmarks.dialog.subtitleEdit")
+                    : t("browser.bookmarks.dialog.subtitle", { place: request.placeName })
             }
             subtitleClass="text-12"
             widthClass="w-[520px]"
@@ -119,8 +115,9 @@ export function BookmarkDialog({ request, onClose }: { request: BookmarkDialogRe
                     <span className="flex w-4 shrink-0 justify-center text-icon-16" data-testid="bookmark-address-icon">
                         <AddressIcon address={typed} />
                     </span>
-                    <input
-                        className={`${InputClass} min-w-0 flex-1`}
+                    <TextField
+                        size="lg"
+                        className="min-w-0 flex-1"
                         value={url}
                         spellCheck={false}
                         maxLength={BookmarkLimits.url + 1}
@@ -132,8 +129,9 @@ export function BookmarkDialog({ request, onClose }: { request: BookmarkDialogRe
             </label>
             <label className="block">
                 <span className={LabelClass}>{t("browser.bookmarks.dialog.title")}</span>
-                <input
-                    className={InputClass}
+                <TextField
+                    size="lg"
+                    className="w-full"
                     value={title}
                     autoFocus
                     maxLength={BookmarkLimits.title + 1}
@@ -144,8 +142,9 @@ export function BookmarkDialog({ request, onClose }: { request: BookmarkDialogRe
             </label>
             <label className="block">
                 <span className={LabelClass}>{t("browser.bookmarks.dialog.description")}</span>
-                <textarea
-                    className={`${InputClass} resize-y`}
+                <TextArea
+                    size="lg"
+                    className="w-full"
                     rows={3}
                     value={description}
                     maxLength={BookmarkLimits.description + 1}
@@ -159,8 +158,9 @@ export function BookmarkDialog({ request, onClose }: { request: BookmarkDialogRe
                 <>
                     <label className="block">
                         <span className={LabelClass}>{t("browser.bookmarks.dialog.folder")}</span>
-                        <select
-                            className={InputClass}
+                        <SelectField
+                            size="lg"
+                            className="w-full"
                             value={folder}
                             onChange={(e) => setFolder(e.target.value)}
                             data-testid="bookmark-folder"
@@ -172,11 +172,12 @@ export function BookmarkDialog({ request, onClose }: { request: BookmarkDialogRe
                                 </option>
                             ))}
                             <option value={NewFolderValue}>{t("browser.bookmarks.folder.new")}</option>
-                        </select>
+                        </SelectField>
                     </label>
                     {folder === NewFolderValue ? (
-                        <input
-                            className={InputClass}
+                        <TextField
+                            size="lg"
+                            className="w-full"
                             value={newFolder}
                             autoFocus
                             maxLength={BookmarkLimits.folderName + 1}

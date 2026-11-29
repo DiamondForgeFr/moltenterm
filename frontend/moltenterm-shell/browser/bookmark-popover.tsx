@@ -14,6 +14,7 @@ import { labelled, useT, useTCount, type TFunction } from "../i18n/i18n";
 import { MenuPopover } from "../menu/menu-popover";
 import { MoltenWave } from "../molten-button";
 import { EmptyLine } from "../suite/empty-line";
+import { SearchField, TextArea, TextField } from "../suite/fields";
 import { BlockCount, BlockRows, CheckRow, SectionBlock } from "../suite/suite";
 import { AddressIcon } from "../favicon/favicon-mark";
 import {
@@ -156,8 +157,7 @@ function NewFolderRow({ onCreate, onCancel }: { onCreate: (name: string) => void
     const [name, setName] = useState("");
     return (
         <div className="molten-bm-row-line">
-            <input
-                className="molten-bm-input"
+            <TextField
                 value={name}
                 autoFocus
                 maxLength={BookmarkLimits.folderName + 1}
@@ -213,8 +213,8 @@ function NameRow({ bookmark, onProblem }: { bookmark: Bookmark; onProblem: (prob
                 </span>
                 <span className="df-check-label">{t("browser.bookmarks.popover.name")}</span>
             </span>
-            <input
-                className="molten-bm-input molten-bm-name"
+            <TextField
+                className="molten-bm-name"
                 value={name}
                 maxLength={BookmarkLimits.title + 1}
                 aria-label={t("browser.bookmarks.popover.name")}
@@ -278,8 +278,8 @@ function NoteRow({ bookmark, onProblem }: { bookmark: Bookmark; onProblem: (prob
     return (
         <div className="molten-bm-row-block" data-testid="bookmark-note-row">
             <span className="df-check-label">{t("browser.bookmarks.popover.note")}</span>
-            <textarea
-                className="molten-bm-input molten-bm-note"
+            <TextArea
+                className="molten-bm-note"
                 rows={3}
                 value={note}
                 autoFocus={bookmark.description === ""}
@@ -341,34 +341,31 @@ export function Finder({
     return (
         <>
             <SectionBlock icon={Search} title={t("browser.bookmarks.finder.title")} data-testid="bookmark-finder">
-                <div className="molten-bm-search">
-                    <Search aria-hidden />
-                    <input
-                        autoFocus
-                        className="molten-bm-search-input"
-                        value={typed}
-                        placeholder={t("browser.bookmarks.finder.search")}
-                        aria-label={t("browser.bookmarks.finder.search")}
-                        role="combobox"
-                        aria-expanded
-                        aria-controls="bookmark-finder-list"
-                        aria-activedescendant={items[index] != null ? `bookmark-finder-${items[index].node.key}` : undefined}
-                        data-testid="bookmark-finder-input"
-                        onChange={(e) => setTyped(e.target.value)}
-                        onKeyDown={(e) => {
-                            if (e.key === "Enter") {
-                                e.preventDefault();
-                                choose(index);
-                                return;
-                            }
-                            const next = nextFinderIndex(e.key, index, items.length);
-                            if (next >= 0) {
-                                e.preventDefault();
-                                setIndex(next);
-                            }
-                        }}
-                    />
-                </div>
+                <SearchField
+                    autoFocus
+                    className="molten-bm-search"
+                    value={typed}
+                    placeholder={t("browser.bookmarks.finder.search")}
+                    aria-label={t("browser.bookmarks.finder.search")}
+                    role="combobox"
+                    aria-expanded
+                    aria-controls="bookmark-finder-list"
+                    aria-activedescendant={items[index] != null ? `bookmark-finder-${items[index].node.key}` : undefined}
+                    data-testid="bookmark-finder-input"
+                    onChange={(e) => setTyped(e.target.value)}
+                    onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                            e.preventDefault();
+                            choose(index);
+                            return;
+                        }
+                        const next = nextFinderIndex(e.key, index, items.length);
+                        if (next >= 0) {
+                            e.preventDefault();
+                            setIndex(next);
+                        }
+                    }}
+                />
                 <BlockRows id="bookmark-finder-list" role="listbox">
                     {items.length === 0 ? (
                         <EmptyLine pad="lg" role="status">

@@ -10,8 +10,6 @@ export const SecondaryButton =
     "flex shrink-0 cursor-pointer items-center gap-1.5 rounded-6 border border-border px-2 py-1 text-12 text-secondary hover:bg-hover hover:text-primary";
 export const SmallButton =
     "flex shrink-0 cursor-pointer items-center gap-1 rounded-4 border border-border px-1.5 py-0.5 text-11 leading-4 text-secondary hover:bg-hover hover:text-primary";
-export const Input =
-    "min-w-0 rounded-4 border border-border bg-transparent px-1.5 py-1 text-12 text-primary outline-none focus:border-accent";
 
 const StepIcon: Record<string, string> = {
     pending: "fa-circle text-muted",

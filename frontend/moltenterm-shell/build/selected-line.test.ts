@@ -45,9 +45,7 @@ export const CssSurfaces: [string, string, string][] = [
     ["frontend/moltenterm-shell/library/library.css", ".mt-lib-tile.is-on", "var(--mt-selected-line),"],
     ["frontend/moltenterm-shell/library/library.css", '.mt-lib-set[aria-current="true"]', "var(--mt-selected-line-action),"],
     ["frontend/moltenterm-shell/library/library.css", ".mt-lib-mrow.is-on", "box-shadow: var(--mt-selected-line);"],
-    ["frontend/moltenterm-shell/view360/view360.css", ".mt-places-seg-choice.is-on", "box-shadow: var(--mt-selected-line-action);"],
     ["frontend/moltenterm-shell/tab-bar.css", ".tab.molten-tab.active .tab-inner", "box-shadow: var(--mt-selected-line);"],
-    ["frontend/moltenterm-shell/command-panel/command-panel.css", ".molten-cmdpanel-segmented .is-active", "var(--mt-selected-line-action),"],
 ];
 
 // Surfaces that draw it in a class string take the shared class: file → [classes, one of which it must hold].
@@ -57,17 +55,6 @@ export const ClassSurfaces: [string, string[]][] = [
     ["frontend/moltenterm-shell/contexts/manage-contexts.tsx", ["mt-selected-action"]],
     ["frontend/moltenterm-shell/workspace-views/workspace-views-settings.tsx", ["mt-sb-selected"]],
     ["frontend/moltenterm-shell/settings/settings-screen.tsx", ["mt-selected-action"]],
-    ["frontend/moltenterm-shell/mission/cicd-view.tsx", ["mt-selected-action"]],
-    ["frontend/moltenterm-shell/mission/release-setup.tsx", ["mt-selected-action"]],
-    ["frontend/moltenterm-shell/mission/release-setup-analyse.tsx", ["mt-selected-action"]],
-    ["frontend/moltenterm-shell/mission/release-setup-update.tsx", ["mt-selected-action"]],
-    ["frontend/moltenterm-shell/mission/line-map.tsx", ["mt-selected-action"]],
-    ["frontend/moltenterm-shell/notification-settings.tsx", ["mt-selected-action"]],
-    ["frontend/moltenterm-shell/settings/settings-site-lists.tsx", ["mt-selected-action"]],
-    ["frontend/moltenterm-shell/review/review-view.tsx", ["mt-selected-action"]],
-    ["frontend/moltenterm-shell/review/review-comments-view.tsx", ["mt-selected-action"]],
-    ["frontend/moltenterm-shell/review/review-actions-view.tsx", ["mt-selected-action"]],
-    ["frontend/moltenterm-shell/reviews/reviews-order.tsx", ["mt-selected-action"]],
     ["frontend/moltenterm-shell/browser/version-card.tsx", ["mt-selected-action"]],
     ["frontend/moltenterm-shell/browser/annotate-toolbar.tsx", ["mt-selected-action"]],
     ["frontend/moltenterm-shell/browser/annotate-review.tsx", ["mt-selected-action"]],

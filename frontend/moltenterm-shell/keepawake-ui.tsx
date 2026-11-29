@@ -33,6 +33,8 @@ import {
     sessionWhere,
 } from "./keepawake-model";
 import { KeepAwakeModel } from "./keepawake-store";
+import { Switch } from "./suite/controls";
+import { SelectField } from "./suite/fields";
 import { TabActivity, whileShown } from "./tab-activity";
 import { workspaceShownName } from "./workspace-default-name";
 
@@ -83,9 +85,9 @@ function SessionRow({ session, now }: { session: KeepAwakeSession; now: number }
         <li className="flex flex-col gap-0.5 rounded-6 px-2 py-1.5 hover:bg-hover">
             <div className="flex items-center gap-2">
                 <span className="min-w-0 flex-1 truncate text-primary">{session.label}</span>
-                <select
+                <SelectField
                     aria-label={t("keepawake.sessionPolicy", { name: session.label })}
-                    className="cursor-pointer rounded-6 border border-border bg-transparent px-1 text-11 text-secondary"
+                    className="h-6 px-1 text-11 text-secondary"
                     value={value}
                     onChange={(e) =>
                         fireAndForget(() => model.setOverride(session.blockid, e.target.value as "allow" | "letsleep"))
@@ -94,7 +96,7 @@ function SessionRow({ session, now }: { session: KeepAwakeSession; now: number }
                     <option value="">{t("keepawake.override.follow")}</option>
                     <option value="allow">{t("keepawake.override.allow")}</option>
                     <option value="letsleep">{t("keepawake.override.letSleep")}</option>
-                </select>
+                </SelectField>
             </div>
             {session.attempts.map((attempt) => (
                 <div key={attempt.id} className="flex items-center gap-2 text-11 text-muted">
@@ -145,24 +147,19 @@ function WorkspaceCoffeeRow({ workspaceId, name }: { workspaceId: string; name: 
                 <div className="truncate text-12 font-medium text-primary">{label}</div>
                 <div className="text-12 text-muted">{t("keepawake.mode.manualHint", { name })}</div>
             </div>
-            <button
-                type="button"
-                role="switch"
-                aria-checked={on}
+            <Switch
+                on={on}
                 aria-label={label}
-                onClick={() =>
+                onChange={(next) =>
                     fireAndForget(async () => {
                         try {
-                            await KeepAwakeModel.getInstance().setCoffee(workspaceId, !on);
+                            await KeepAwakeModel.getInstance().setCoffee(workspaceId, next);
                         } catch (err) {
                             console.log("keep-awake coffee:", err);
                         }
                     })
                 }
-                className="inline-flex h-row shrink-0 cursor-pointer items-center rounded-4 px-1"
-            >
-                <span className={cn("molten-cmdpanel-switch", on && "is-on")} aria-hidden />
-            </button>
+            />
         </div>
     );
 }

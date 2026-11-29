@@ -24,7 +24,8 @@
         "open": "Ouvrir",
         "confirm": "Confirmer",
         "loading": "Chargement",
-        "selected": "Sélectionné"
+        "selected": "Sélectionné",
+        "clearSearch": "Effacer la recherche"
     },
     "i18n": {
         "unknownLanguage": {

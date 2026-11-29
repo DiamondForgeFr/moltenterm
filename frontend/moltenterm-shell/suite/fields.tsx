@@ -66,7 +66,7 @@ export function SelectField({ size, fill, className, children, ...rest }: Select
 }
 
 export type SearchFieldProps = Omit<React.ComponentPropsWithRef<"input">, "size" | "type" | "className"> &
-    Pick<FieldLook, "fill" | "mono"> & {
+    FieldLook & {
         // The field's frame: a width, a margin.
         className?: string;
         icon?: SuiteIcon;
@@ -78,6 +78,7 @@ export type SearchFieldProps = Omit<React.ComponentPropsWithRef<"input">, "size"
 // A text field with a magnifier before it, and a clear button after it while it holds text. The whole frame takes the
 // click and focuses the input.
 export function SearchField({
+    size,
     fill,
     mono,
     className,
@@ -91,7 +92,7 @@ export function SearchField({
     return (
         <div
             className={joinClasses("df-search", className)}
-            {...lookAttrs({ fill, mono })}
+            {...lookAttrs({ size, fill, mono })}
             onMouseDown={(e) => {
                 if (e.target === e.currentTarget || (e.target as Element).closest("svg") != null) {
                     e.preventDefault();

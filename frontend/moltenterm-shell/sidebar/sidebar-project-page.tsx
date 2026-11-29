@@ -6,12 +6,13 @@
 // (nothing is written in the project's folder).
 
 import { atoms } from "@/app/store/global";
-import { cn, fireAndForget } from "@/util/util";
+import { fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useEffect, useId, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { MoltenWave } from "../molten-button";
 import { RepositoryField } from "../project-repository";
+import { TextField } from "../suite/fields";
 import { workspaceShownName } from "../workspace-default-name";
 import { checkAbsolutePath } from "../workspace-project";
 import { chooseMoltentermPath } from "../workspace-project-store";
@@ -20,8 +21,6 @@ import { ProjectDraft, projectLabel, readProjects } from "./workspace-projects";
 import { projectDraftProblem, projectTypeSuggestions } from "./workspace-projects-edit";
 import { addWorkspaceProject, editWorkspaceProject, removeWorkspaceProject } from "./workspace-projects-edit-store";
 
-const FieldClass =
-    "mt-1 w-full min-w-0 rounded-4 border border-white/15 bg-black/25 px-2 py-1.5 text-12 text-primary outline-none placeholder:text-muted focus:border-white/40";
 const LabelClass = "flex flex-col text-11 text-secondary";
 const SecondaryButton =
     "cursor-pointer rounded-6 border border-white/15 px-3 py-1.5 text-12 text-secondary transition-colors duration-120 ease-mt hover:bg-hover hover:text-primary";
@@ -140,9 +139,10 @@ export function ProjectPageView({ page }: { page: ProjectPage }) {
             {editing ? null : <p className="m-0 text-11 leading-4 text-muted">{t("sidebar.project.lede")}</p>}
             <label className={LabelClass}>
                 {t("sidebar.project.type")}
-                <input
+                <TextField
                     ref={typeRef}
-                    className={FieldClass}
+                    fill="sunk"
+                    className="mt-1 w-full"
                     value={draft.type}
                     list={listId}
                     placeholder={t("sidebar.project.typePlaceholder")}
@@ -158,8 +158,10 @@ export function ProjectPageView({ page }: { page: ProjectPage }) {
             <label className={LabelClass}>
                 {t("sidebar.project.folder")}
                 <span className="mt-1 flex min-w-0 items-center gap-1">
-                    <input
-                        className={cn(FieldClass, "mt-0 flex-1 font-mono text-11")}
+                    <TextField
+                        fill="sunk"
+                        mono
+                        className="flex-1 text-11"
                         value={draft.dir}
                         placeholder={t("sidebar.project.folderPlaceholder")}
                         spellCheck={false}
@@ -183,14 +185,17 @@ export function ProjectPageView({ page }: { page: ProjectPage }) {
                     value={draft.repo ?? ""}
                     onChange={(repo) => change({ repo })}
                     labelClassName={LabelClass}
-                    selectClassName={cn(FieldClass, "cursor-pointer")}
+                    selectClassName="mt-1 w-full"
+                    selectLook={{ fill: "sunk" }}
                     hintClassName="mt-1 text-11 leading-4 text-muted"
                 />
             ) : null}
             <label className={LabelClass}>
                 {t("sidebar.project.branch")}
-                <input
-                    className={cn(FieldClass, "font-mono text-11")}
+                <TextField
+                    fill="sunk"
+                    mono
+                    className="mt-1 w-full text-11"
                     value={draft.branch}
                     placeholder={t("sidebar.project.branchPlaceholder")}
                     spellCheck={false}

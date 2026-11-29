@@ -28,6 +28,8 @@ import {
     readProjects,
     WorkspaceProjectEntry,
 } from "./sidebar/workspace-projects";
+import { Switch } from "./suite/controls";
+import { TextField } from "./suite/fields";
 import { DominoLoader, SectionBlock, ToggleGroup, ToggleOption } from "./suite/suite";
 import { suiteIcon, SuiteIconName } from "./suite/suite-icons";
 import { OpacityField, useLookScope } from "./window-look-field";
@@ -513,18 +515,15 @@ export function UseProjectLogoField({ ws, logo }: { ws: Workspace; logo: string 
     return (
         <div className="flex min-w-0 flex-col gap-1.5" data-field="useProjectLogo">
             <div className="flex flex-wrap items-center gap-2">
-                <button
-                    type="button"
-                    role="switch"
-                    aria-checked={inUse}
+                <Switch
+                    on={inUse}
                     disabled={change.busy}
-                    onClick={toggle}
+                    onChange={() => toggle()}
                     data-action="use-project-logo"
-                    className="inline-flex cursor-pointer items-center gap-2 rounded-4 px-1 text-12 text-secondary disabled:cursor-default disabled:opacity-60"
+                    className="text-12 text-secondary"
                 >
-                    <span className={cn("molten-cmdpanel-switch", inUse && "is-on")} aria-hidden />
                     {t("workspace.edit.useProjectLogo")}
-                </button>
+                </Switch>
                 <span
                     aria-hidden
                     className="flex h-6 w-6 items-center justify-center overflow-hidden rounded-4 border border-border"
@@ -723,19 +722,16 @@ function IdentityPart({ ws, nameRef }: { ws: Workspace; nameRef: React.RefObject
                     <label htmlFor={nameId} className={cn(FieldLabelClass, "flex")}>
                         {t("workspace.edit.name")}
                     </label>
-                    <input
+                    <TextField
                         id={nameId}
                         ref={nameRef}
-                        type="text"
+                        size="lg"
                         value={name}
                         spellCheck={false}
                         aria-invalid={invalid}
                         aria-describedby={errorId}
                         onChange={(e) => onName(e.target.value)}
-                        className={cn(
-                            "w-full min-w-0 rounded-4 border bg-transparent px-2 py-1.5 text-13 leading-5 text-primary outline-none focus:border-accent",
-                            invalid ? "border-error focus:border-error" : "border-border"
-                        )}
+                        className="w-full"
                     />
                     <div id={errorId} aria-live="polite" className="mt-1 min-h-4 text-12 text-danger">
                         {invalid ? emptyNameError() : ""}
@@ -1107,9 +1103,9 @@ function CustomColour({ custom, base, onSelect }: { custom: string; base: string
                 <label htmlFor={hexId} className="sr-only">
                     {t("workspace.edit.hexColour")}
                 </label>
-                <input
+                <TextField
                     id={hexId}
-                    type="text"
+                    mono
                     spellCheck={false}
                     maxLength={7}
                     placeholder="#RRGGBB"
@@ -1121,7 +1117,7 @@ function CustomColour({ custom, base, onSelect }: { custom: string; base: string
                             commit();
                         }
                     }}
-                    className="w-24 min-w-0 rounded-4 border border-border bg-transparent px-2 py-1 font-mono text-12 text-primary outline-none focus:border-accent"
+                    className="w-24"
                 />
             </div>
         </div>

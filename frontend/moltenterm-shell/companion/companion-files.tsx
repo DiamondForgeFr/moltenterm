@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { EmptyLine } from "../suite/empty-line";
 import { serverErrorText } from "../i18n/server-text";
+import { SearchField } from "../suite/fields";
 import { DominoLoader } from "../suite/suite";
 import { useBlockMore } from "./companion-block";
 import { fileGroups, filterFiles, ShownFile } from "./companion-files-model";
@@ -145,16 +146,17 @@ export function FilesSection({
         ) : (
             <div className="flex flex-col gap-2" data-testid="companion-files-section">
                 {filtering ? (
-                    <input
+                    <SearchField
                         ref={inputRef}
-                        type="search"
+                        mono
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
                         onKeyDown={onKeyDown}
                         placeholder={t("companion.files.filter")}
                         aria-label={t("companion.files.filterLabel")}
                         spellCheck={false}
-                        className="mt-cdash-filter"
+                        clearLabel={t("common.clearSearch")}
+                        onClear={() => setQuery("")}
                         data-testid="companion-files-filter"
                     />
                 ) : null}

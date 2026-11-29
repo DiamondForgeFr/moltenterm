@@ -15,6 +15,7 @@ import { openMoltentermView } from "../open-view";
 import { useNewViewHint, usePanelOrigin } from "../panel-cta";
 import { githubBase } from "../project/next-station-model";
 import { MoltentermProjectView } from "../project/project-model";
+import { SegmentedControl } from "../suite/controls";
 import { cicdRuns, CicdRunsKey } from "../widget-options";
 import { pathBaseName } from "../workspace-project";
 import { AdapterSteps } from "./adapter-steps";
@@ -171,26 +172,17 @@ function CicdContent({
         <>
             <MissionHeader project={project} snapshot={snapshot} onRefresh={refresh}>
                 <ProjectLink />
-                <div role="tablist" className="flex items-center gap-0.5 rounded-4 border border-border p-0.5">
-                    {Tabs.map((entry) => (
-                        <button
-                            key={entry.id}
-                            type="button"
-                            role="tab"
-                            aria-selected={tab === entry.id}
-                            onClick={() => setTab(entry.id)}
-                            className={cn(
-                                "flex cursor-pointer items-center gap-1.5 rounded-6 px-2 py-0.5 text-12 whitespace-nowrap transition-colors duration-120 ease-mt",
-                                tab === entry.id
-                                    ? "mt-selected-action bg-hover text-primary"
-                                    : "text-muted hover:text-primary"
-                            )}
-                        >
-                            <i className={cn("fa fa-solid text-11", `fa-${entry.icon}`)} />
-                            {t(entry.labelKey)}
-                        </button>
-                    ))}
-                </div>
+                <SegmentedControl
+                    variant="tabs"
+                    label={t("mc.cicd.frameTitle")}
+                    segments={Tabs.map((entry) => ({
+                        value: entry.id,
+                        label: t(entry.labelKey),
+                        mark: <i className={cn("fa fa-solid text-11", `fa-${entry.icon}`)} aria-hidden />,
+                    }))}
+                    selected={tab}
+                    onSelect={setTab}
+                />
             </MissionHeader>
             <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-auto p-3">
                 {tab === "local" ? (

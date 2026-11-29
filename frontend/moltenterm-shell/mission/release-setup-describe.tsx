@@ -10,6 +10,7 @@ import { cn } from "@/util/util";
 import { ReactNode, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { PrefillMark } from "../learning/prefill-mark";
+import { SelectField, TextArea } from "../suite/fields";
 import { DominoLoader } from "../suite/suite";
 import {
     branchChoices,
@@ -29,8 +30,7 @@ import type { SetupAppType } from "./release-setup-stepper";
 import { TemplateChoices } from "./release-setup-template";
 import { orderedFits, SetupTemplateFit } from "./release-setup-template-model";
 
-const SelectClass =
-    "w-full max-w-80 cursor-pointer rounded-4 border border-border bg-transparent px-2 py-1 text-12 text-primary focus:border-accent/60 focus:outline-none";
+const SelectWidth = "w-full max-w-80";
 const SameBranch = "\u0000same";
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -219,10 +219,10 @@ export function DescribeStep({
                         testId="setup-from-model"
                     />
                     {from === "model" && models?.length > 0 ? (
-                        <select
+                        <SelectField
                             value={chosenModel?.dir ?? ""}
                             onChange={(e) => startModel(models.find((m) => m.dir === e.target.value))}
-                            className={cn(SelectClass, "ml-5")}
+                            className={cn(SelectWidth, "ml-5")}
                             aria-label={t("mc.setup.describe.model")}
                             data-testid="setup-model-select"
                         >
@@ -231,7 +231,7 @@ export function DescribeStep({
                                     {t("mc.setup.describe.modelOption", { name: m.name, ref: m.ref })}
                                 </option>
                             ))}
-                        </select>
+                        </SelectField>
                     ) : null}
                 </div>
                 <Option
@@ -247,7 +247,7 @@ export function DescribeStep({
                     <span className={ChipClass}>{t("mc.setup.describe.yourTitle")}</span>
                     <p className="text-12 text-secondary">{t("mc.setup.describe.yourIntro")}</p>
                     <Field label={t("mc.setup.describe.trunk")}>
-                        <select
+                        <SelectField
                             value={options.trunk ?? ""}
                             onChange={(e) =>
                                 onChange({
@@ -256,7 +256,7 @@ export function DescribeStep({
                                     release: same ? e.target.value : options.release,
                                 })
                             }
-                            className={SelectClass}
+                            className={SelectWidth}
                             data-testid="setup-describe-trunk"
                         >
                             {branches.map((b) => (
@@ -264,10 +264,10 @@ export function DescribeStep({
                                     {b}
                                 </option>
                             ))}
-                        </select>
+                        </SelectField>
                     </Field>
                     <Field label={t("mc.setup.describe.release")}>
-                        <select
+                        <SelectField
                             value={same ? SameBranch : (options.release ?? "")}
                             onChange={(e) =>
                                 onChange({
@@ -275,7 +275,7 @@ export function DescribeStep({
                                     release: e.target.value === SameBranch ? options.trunk : e.target.value,
                                 })
                             }
-                            className={SelectClass}
+                            className={SelectWidth}
                             data-testid="setup-describe-release"
                         >
                             <option value={SameBranch}>
@@ -288,7 +288,7 @@ export function DescribeStep({
                                         {b}
                                     </option>
                                 ))}
-                        </select>
+                        </SelectField>
                     </Field>
                     <div className="flex flex-col gap-1.5">
                         <span className="text-12 text-secondary">{t("mc.setup.describe.where")}</span>
@@ -334,12 +334,12 @@ export function DescribeStep({
                         ))}
                     </div>
                     <Field label={t("mc.setup.describe.anything")}>
-                        <textarea
+                        <TextArea
                             value={words}
                             onChange={(e) => onWords(e.target.value)}
                             rows={3}
                             placeholder={t("mc.setup.describe.anythingPlaceholder")}
-                            className="w-full resize-y rounded-4 border border-border bg-transparent px-2 py-1.5 text-12 text-primary placeholder:text-muted focus:border-accent/60 focus:outline-none"
+                            className="w-full"
                             autoFocus={from === "words"}
                             data-testid="setup-describe-words"
                         />

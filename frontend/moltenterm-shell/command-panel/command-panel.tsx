@@ -26,6 +26,7 @@ import { formatShortcutById } from "../shortcuts/format";
 import { addPanelBeside, besideIcon, besideLabel, besideSides } from "../split/add-beside";
 import { SplitPlaceIcon } from "../split/split-menu";
 import { enterSplitPlacement } from "../split/split-place";
+import { SegmentedControl, SwitchTrack } from "../suite/controls";
 import { DominoLoader } from "../suite/suite";
 import { subscribeWindowWorkspaceChange } from "../tab-workspace";
 import type { PanelPlacement } from "../view360/view360-model";
@@ -283,10 +284,6 @@ function ResetButton({ label, onReset }: { label: string; onReset: () => void })
     );
 }
 
-function Switch({ on }: { on: boolean }) {
-    return <span className={cn("molten-cmdpanel-switch", on && "is-on")} aria-hidden />;
-}
-
 type RowProps = {
     row: PanelRow;
     index: number;
@@ -417,7 +414,7 @@ function RowAside({
                 <>
                     {badge}
                     {reset}
-                    <Switch on={on} />
+                    <SwitchTrack on={on} />
                 </>
             );
         }
@@ -651,28 +648,14 @@ function PageHeader({ page, ctx, scope, onBack, onScope, onReset }: PageHeaderPr
             {scoped.length > 1 && (
                 <div className="flex items-center gap-2 px-1.5 pt-0.5 pb-1">
                     <span className="text-11 text-muted">{t("cmdpanel.page.appliesTo")}</span>
-                    <div
-                        className="molten-cmdpanel-segmented flex rounded-6 p-0.5"
-                        role="radiogroup"
-                        aria-label={t("cmdpanel.page.scope")}
-                    >
-                        {scoped.map((b) => (
-                            <button
-                                key={b.scope}
-                                type="button"
-                                role="radio"
-                                aria-checked={binding?.scope === b.scope}
-                                className={cn(
-                                    "h-6 cursor-pointer rounded-4 px-2 text-11",
-                                    binding?.scope === b.scope ? "is-active text-primary" : "text-secondary"
-                                )}
-                                onMouseDown={(e) => e.preventDefault()}
-                                onClick={() => onScope(b.scope)}
-                            >
-                                {scopeLabel(b.scope, ctx.kindLabel)}
-                            </button>
-                        ))}
-                    </div>
+                    <SegmentedControl<PanelScopeId>
+                        label={t("cmdpanel.page.scope")}
+                        segments={scoped.map((b) => ({ value: b.scope, label: scopeLabel(b.scope, ctx.kindLabel) }))}
+                        selected={binding?.scope}
+                        onSelect={onScope}
+                        size="sm"
+                        keepFocus
+                    />
                 </div>
             )}
         </div>

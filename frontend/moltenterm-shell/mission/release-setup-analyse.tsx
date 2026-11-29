@@ -8,6 +8,7 @@
 import { cn } from "@/util/util";
 import { useState } from "react";
 import { useT, useTCount } from "../i18n/i18n";
+import { SegmentedControl } from "../suite/controls";
 import {
     AnalysisPoint,
     answerOf,
@@ -258,29 +259,23 @@ export function AnalyseStep({
     return (
         <div className="flex flex-col gap-3" data-testid="setup-analyse">
             {saas ? null : (
-                <div className="flex gap-1" role="tablist">
-                    {(["public", "rc"] as SetupChannel[]).map((c) => (
-                        <button
-                            key={c}
-                            type="button"
-                            role="tab"
-                            aria-selected={shown === c}
-                            disabled={c === "rc" && !rcShown}
-                            onClick={() => setChannel(c)}
-                            className={cn(
-                                "cursor-pointer rounded-4 border px-3 py-1 text-11 disabled:cursor-default disabled:opacity-50",
-                                shown === c
-                                    ? "mt-selected-action border-border text-primary"
-                                    : "border-border text-secondary"
-                            )}
-                            data-testid={`setup-analyse-channel-${c}`}
-                        >
-                            {c === "rc" && !rcShown
+                <SegmentedControl<SetupChannel>
+                    variant="tabs"
+                    size="sm"
+                    label={t("mc.setup.diagram.label")}
+                    className="self-start"
+                    segments={(["public", "rc"] as SetupChannel[]).map((c) => ({
+                        value: c,
+                        label:
+                            c === "rc" && !rcShown
                                 ? t(rcFound ? "mc.setup.analyse.rcNone" : "mc.setup.analyse.rcNoneFound")
-                                : t(`mc.setup.flow.${c}`)}
-                        </button>
-                    ))}
-                </div>
+                                : t(`mc.setup.flow.${c}`),
+                        disabled: c === "rc" && !rcShown,
+                        testId: `setup-analyse-channel-${c}`,
+                    }))}
+                    selected={shown}
+                    onSelect={setChannel}
+                />
             )}
             <FlowDiagram model={model} selected={selected} onSelect={setSelected} />
             <div className="grid grid-cols-1 gap-3 @min-[56rem]:grid-cols-[3fr_2fr]">

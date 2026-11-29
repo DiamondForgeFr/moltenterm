@@ -16,6 +16,7 @@ import { writeSettings } from "../command-panel/bindings";
 import { useT } from "../i18n/i18n";
 import { PageCard } from "../settings/settings-page";
 import { ViewGlyph } from "../sidebar/view-glyph";
+import { TextField } from "../suite/fields";
 import { suiteIcon } from "../suite/suite-icons";
 import { usePointerReorder } from "./template-drag";
 import {
@@ -65,8 +66,6 @@ function resetTemplate() {
     fireAndForget(() => writeSettings({ [NewWorkspaceViewsKey]: null }));
 }
 
-const InputClass =
-    "h-row min-w-0 flex-1 rounded-4 border border-line-strong bg-transparent px-2 text-12 font-medium text-primary outline-none focus:border-accent";
 const GhostButton =
     "molten-btn-ghost inline-flex h-row shrink-0 cursor-pointer items-center gap-1.5 rounded-4 px-2 text-12 disabled:opacity-40";
 const TileGrid = "grid grid-cols-[repeat(auto-fill,minmax(112px,1fr))] gap-1.5";
@@ -245,12 +244,11 @@ function ViewDetails({ views, i, onRemoved }: { views: TemplateView[]; i: number
     return (
         <div className="flex flex-col gap-2 rounded-4 border border-line px-3 py-2.5" data-template-details={i}>
             <div className="flex min-w-0 items-center gap-2">
-                <input
+                <TextField
                     key={`${i}:${name}`}
-                    type="text"
                     defaultValue={name}
                     aria-label={t("workspaceViews.settings.name", { n: i + 1 })}
-                    className={InputClass}
+                    className="flex-1 font-medium"
                     onBlur={(e) => commit(e.currentTarget.value)}
                     onKeyDown={(e) => {
                         if (e.key === "Enter") {

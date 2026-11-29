@@ -10,6 +10,7 @@ import { useT } from "../i18n/i18n";
 import { serverErrorText, serverText } from "../i18n/server-text";
 import { MoltenWave } from "../molten-button";
 import { openWebLink } from "../open-web-link";
+import { SelectField } from "../suite/fields";
 import { DominoLoader } from "../suite/suite";
 import { whileShown } from "../tab-activity";
 import { everyInPanel, usePanelBlockId } from "../view360/offcarpet-model";
@@ -401,11 +402,11 @@ export function LocalCiRunner({ dir, projectName, github }: { dir: string; proje
         <section className="flex flex-col gap-2">
             <BlockHeader title={t("mc.cicd.localCi")} hint={t("mc.ciLocal.hint")} />
             <div className="flex flex-wrap items-center gap-2">
-                <select
+                <SelectField
                     value={branch ?? ""}
                     onChange={(e) => setBranch(e.target.value)}
                     aria-label={t("mc.ciLocal.branch")}
-                    className="max-w-[260px] cursor-pointer rounded-6 border border-border bg-transparent px-1.5 py-1 text-12 text-secondary"
+                    className="max-w-[260px] text-secondary"
                 >
                     {branches.length === 0 ? <option value="">HEAD</option> : null}
                     {branches.map((b) => (
@@ -414,7 +415,7 @@ export function LocalCiRunner({ dir, projectName, github }: { dir: string; proje
                             {branchMark(branchCi(state, b.name).status)}
                         </option>
                     ))}
-                </select>
+                </SelectField>
                 <label className="flex cursor-pointer items-center gap-1.5 text-12 text-secondary">
                     <input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} />
                     {t("mc.ciLocal.runAll")}
