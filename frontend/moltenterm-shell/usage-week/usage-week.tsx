@@ -22,12 +22,10 @@
 // controls', so the blocks of every row have the same width.
 
 import { cn, makeIconClass } from "@/util/util";
-import { autoUpdate, flip, FloatingPortal, offset, shift, useHover, useInteractions } from "@floating-ui/react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { CSSProperties, ReactNode, useState } from "react";
 import { AiIcon } from "../ai-icon";
 import { usageReasonText } from "../companion/companion-gauges-model";
-import { useFloatingInPlace } from "../floating-in-place";
 import { useLocale, useT } from "../i18n/i18n";
 import { anchoredMenuEvent, buttonMenuAnchor } from "../menu/menu-anchor";
 import { hasProviderMark, ProviderMark } from "../provider-marks/provider-mark";
@@ -102,9 +100,6 @@ export type UsageWeekRow = {
 // accessible name. The surface words them: the grid only draws.
 export type UsageWeekSession = { percent: number; colour: string; tip: string; figure: string; name: string };
 
-// How long the pointer rests on a logo before its name shows.
-const NameDelayMs = 300;
-
 // The slot of a logo in px (the logo's cell is 18 px wide and high): the mark fits it, as Claude's always did.
 const LogoSlot = 17;
 
@@ -115,11 +110,11 @@ export function openRowMenu(e: React.MouseEvent): React.MouseEvent {
 }
 
 // The agents that have a mark in the shared set of provider marks (#2542) show their provider's own mark; the others show
-// the AI icon. A small popover names the agent, since not everyone knows every provider's logo: after a short rest of the pointer, or
-// at once when the keyboard reaches the logo. It floats in a portal, so it never moves the layout and no scrolling block
-// clips it. The logo is not clickable on its own. A row with a menu (#2341) makes its logo the button that opens it,
-// so the menu is reached from the keyboard too: Tab to the logo, then Enter or Space, the Menu key or Shift+F10 (which
-// the menu host turns into the row's own context menu); a pointer still opens it with the right button on the row.
+// the AI icon. A tip names the agent, since not everyone knows every provider's logo: the suite's (data-tip), after a
+// short rest of the pointer, or at once when the keyboard reaches the logo. The logo is not clickable on its own. A row
+// with a menu (#2341) makes its logo the button that opens it, so the menu is reached from the keyboard too: Tab to the
+// logo, then Enter or Space, the Menu key or Shift+F10 (which the menu host turns into the row's own context menu); a
+// pointer still opens it with the right button on the row.
 function AgentLogo({
     agent,
     name,
@@ -134,65 +129,31 @@ function AgentLogo({
     const t = useT();
     const displayName = windowLabel ? t("usageWeek.providerWindow", { name, window: windowLabel }) : name;
     const marked = hasProviderMark(agent);
-    const [open, setOpen] = useState(false);
-    const { refs, floatingStyles, context } = useFloatingInPlace({
-        open,
-        onOpenChange: setOpen,
-        placement: "left",
-        middleware: [offset(8), flip(), shift({ padding: 8 })],
-        whileElementsMounted: autoUpdate,
-    });
-    const hover = useHover(context, { delay: { open: NameDelayMs, close: 0 } });
-    const { getReferenceProps, getFloatingProps } = useInteractions([hover]);
     const logo = {
-        ref: refs.setReference,
         className: "mt-uw-logo",
         "data-testid": "usage-week-logo",
         "data-logo": marked ? agent : "ai",
         "data-name": displayName,
+        "data-tip": displayName,
     };
     const icon = marked ? (
         <ProviderMark agent={agent} slot={LogoSlot} />
     ) : (
         <i className={makeIconClass(AiIcon, true)} />
     );
+    if (onMenu == null) {
+        return <span {...logo}>{icon}</span>;
+    }
     return (
-        <>
-            {onMenu == null ? (
-                <span {...logo} {...getReferenceProps()}>
-                    {icon}
-                </span>
-            ) : (
-                <button
-                    type="button"
-                    aria-haspopup="menu"
-                    aria-label={t("usageWeek.choice.open", { name })}
-                    {...logo}
-                    {...getReferenceProps({
-                        onClick: (e) => onMenu(openRowMenu(e)),
-                        // The name shows when the keyboard reaches the logo, as it does when the pointer rests on it.
-                        onFocus: (e) => setOpen(e.currentTarget.matches(":focus-visible")),
-                        onBlur: () => setOpen(false),
-                    })}
-                >
-                    {icon}
-                </button>
-            )}
-            {open ? (
-                <FloatingPortal>
-                    <span
-                        ref={refs.setFloating}
-                        className="mt-uw-name"
-                        style={floatingStyles}
-                        aria-hidden
-                        data-testid="usage-week-name"
-                        {...getFloatingProps()}
-                    >
-                        {displayName}
-                    </span>
-                </FloatingPortal>
-            ) : null}
-        </>
+        <button
+            type="button"
+            aria-haspopup="menu"
+            aria-label={t("usageWeek.choice.open", { name })}
+            {...logo}
+            onClick={(e) => onMenu(openRowMenu(e))}
+        >
+            {icon}
+        </button>
     );
 }
 
@@ -305,7 +266,7 @@ function LegendSwatch({ legend, colours }: { legend: LegendKey; colours: ReturnT
     );
 }
 
-export function UsageWeekLegend({ popovers }: { popovers?: boolean }) {
+export function UsageWeekLegend() {
     const t = useT();
     const colours = legendColours();
     return (
@@ -316,13 +277,7 @@ export function UsageWeekLegend({ popovers }: { popovers?: boolean }) {
             data-testid="usage-week-legend"
         >
             {LegendKeys.map((key) => (
-                <span
-                    key={key}
-                    className="mt-uw-key"
-                    title={popovers ? undefined : t(`usageWeek.legend.title.${key}`)}
-                    data-tip={popovers ? t(`usageWeek.legend.title.${key}`) : undefined}
-                    data-key={key}
-                >
+                <span key={key} className="mt-uw-key" data-tip={t(`usageWeek.legend.title.${key}`)} data-key={key}>
                     <LegendSwatch legend={key} colours={colours} />
                     {t(`usageWeek.legend.${key}`)}
                 </span>
@@ -407,7 +362,7 @@ function RowLine({ context, note }: { context: ReactNode; note: PaceNote | null 
 // The session ring (#2473): a thin circle round today's letter, its track the neutral line, its fill running clockwise
 // from 12 o'clock (usage-week.css) by the share used, in the pace colour of the rows. It stands on the letter without
 // taking any room of its own. Focusable, so its popover is not for the pointer alone, and named by the same words.
-function SessionRing({ session, popovers }: { session: UsageWeekSession; popovers?: boolean }) {
+function SessionRing({ session }: { session: UsageWeekSession }) {
     const fill = Math.min(100, Math.max(0, session.percent));
     return (
         <span
@@ -415,10 +370,9 @@ function SessionRing({ session, popovers }: { session: UsageWeekSession; popover
             role="img"
             tabIndex={0}
             aria-label={session.name}
-            title={popovers ? undefined : session.tip}
-            data-tip={popovers ? session.tip : undefined}
-            data-tip-accent={popovers ? session.figure : undefined}
-            data-tip-accent-colour={popovers ? session.colour : undefined}
+            data-tip={session.tip}
+            data-tip-accent={session.figure}
+            data-tip-accent-colour={session.colour}
             style={{ "--mt-uw-ring-colour": session.colour } as CSSProperties}
             data-percent={Math.round(fill * 10) / 10}
             data-testid="usage-week-session"
@@ -438,18 +392,16 @@ function SessionRing({ session, popovers }: { session: UsageWeekSession; popover
     );
 }
 
-// The reset time as a small icon (#2458), in place of a line of words under the row: the companion's popover says it
-// on hover and on keyboard focus, and the icon is named by the same words. Focusable, so the popover is not for the
-// pointer alone.
-function ResetIcon({ text, popovers }: { text: string; popovers?: boolean }) {
+// The reset time as a small icon (#2458), in place of a line of words under the row: its tip says it on hover and on
+// keyboard focus, and the icon is named by the same words. Focusable, so the tip is not for the pointer alone.
+function ResetIcon({ text }: { text: string }) {
     return (
         <span
             className="mt-uw-reset"
             role="img"
             tabIndex={0}
             aria-label={text}
-            title={popovers ? undefined : text}
-            data-tip={popovers ? text : undefined}
+            data-tip={text}
             data-testid="usage-week-reset"
         >
             <i className="fa fa-solid fa-rotate-left" aria-hidden="true" />
@@ -485,7 +437,6 @@ export function UsageWeekGrid({
     legend,
     dayFigures,
     minimal,
-    popovers,
     session,
     initialWeeks,
 }: {
@@ -496,9 +447,6 @@ export function UsageWeekGrid({
     minimal?: boolean;
     // The session window as a ring round today's letter (#2473); none without a session window to show.
     session?: UsageWeekSession;
-    // The titles of the rows and of the legend are said by a panel's popovers (data-tip, the companion's) instead of the
-    // system tooltip.
-    popovers?: boolean;
     // The week (0 for the first) each monthly row opens on, by row key, in place of the week holding today (#2532): the
     // preview server's way of showing each week, and the tests'.
     initialWeeks?: Record<string, number>;
@@ -534,7 +482,7 @@ export function UsageWeekGrid({
                         {ringed ? (
                             <>
                                 <span aria-hidden>{t(`usageWeek.day.${key}`)}</span>
-                                <SessionRing session={session} popovers={popovers} />
+                                <SessionRing session={session} />
                             </>
                         ) : (
                             t(`usageWeek.day.${key}`)
@@ -561,8 +509,7 @@ export function UsageWeekGrid({
                             className="mt-uw-row"
                             role={row.onContextMenu ? "group" : "img"}
                             aria-label={label}
-                            title={popovers ? undefined : row.title}
-                            data-tip={popovers ? row.title : undefined}
+                            data-tip={row.title}
                             data-testid="usage-week-row"
                             data-provider={row.agent}
                             data-window={row.window}
@@ -636,8 +583,7 @@ export function UsageWeekGrid({
                         className="mt-uw-row"
                         role={row.onContextMenu || hasReset || pager ? "group" : "img"}
                         aria-label={parts.join(", ")}
-                        title={popovers ? undefined : row.title}
-                        data-tip={popovers ? row.title : undefined}
+                        data-tip={row.title}
                         style={{ "--mt-uw-pace": paceColour(line.pace, line.unused) } as CSSProperties}
                         data-pace={paceKind(line)}
                         data-old={row.old ? "true" : undefined}
@@ -681,12 +627,11 @@ export function UsageWeekGrid({
                         )}
                         {row.chip || hasReset ? (
                             <span className="mt-uw-pct-chipped">
-                                {hasReset ? <ResetIcon text={row.reset} popovers={popovers} /> : null}
+                                {hasReset ? <ResetIcon text={row.reset} /> : null}
                                 {row.chip ? (
                                     <span
                                         className="mt-uw-chip"
-                                        title={popovers ? undefined : row.chip.title}
-                                        data-tip={popovers ? row.chip.title : undefined}
+                                        data-tip={row.chip.title}
                                         data-testid="usage-week-chip"
                                     >
                                         {row.chip.text}
@@ -707,7 +652,7 @@ export function UsageWeekGrid({
                     </span>
                 );
             })}
-            {legend && !minimal ? <UsageWeekLegend popovers={popovers} /> : null}
+            {legend && !minimal ? <UsageWeekLegend /> : null}
         </span>
     );
 }

@@ -784,7 +784,7 @@ export function ToggleGroup<T extends string>({
                         type="button"
                         role="radio"
                         aria-checked={o.value === selected}
-                        title={o.title}
+                        data-tip={o.title}
                         tabIndex={i === tabStop ? 0 : -1}
                         className="df-toggle"
                         onClick={() => onSelect(o.value)}

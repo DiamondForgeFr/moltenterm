@@ -8,11 +8,13 @@
 import { ImageIcon } from "lucide-react";
 import { Fragment } from "react";
 import { useT } from "../i18n/i18n";
+import { TipOwnAttr } from "../suite/tips-model";
 import { ImageAtAttr, ImageAttr, messageParts, pastedImageNumber } from "./companion-tips-model";
 
 export function ImageChip({ n, at }: { n: number; at?: number }) {
     const t = useT();
-    const data = { [ImageAttr]: n, [ImageAtAttr]: at > 0 ? at : undefined };
+    // The image's popover is this host's: the words of a tip around the chip are not said from it.
+    const data = { [ImageAttr]: n, [ImageAtAttr]: at > 0 ? at : undefined, [TipOwnAttr]: "" };
     return (
         <button type="button" className="mt-cdash-imgchip" data-testid="companion-image-chip" {...data}>
             <ImageIcon size={11} strokeWidth={2} aria-hidden />

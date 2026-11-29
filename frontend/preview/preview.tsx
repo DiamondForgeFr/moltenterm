@@ -12,6 +12,7 @@ import { loadFonts } from "@/util/fontutil";
 import { Provider } from "jotai";
 import React, { lazy, Suspense, useRef } from "react";
 import { createRoot } from "react-dom/client";
+import { TipHost } from "../moltenterm-shell/suite/tips"; // MOLTENTERM-PATCH (#2642)
 import { makeMockWaveEnv, PreviewClientId, PreviewTabId, PreviewWindowId } from "./mock/mockwaveenv";
 import { installPreviewElectronApi } from "./mock/preview-electron-api";
 import { PreviewContextMenu } from "./preview-contextmenu";
@@ -101,6 +102,8 @@ function PreviewRoot() {
                 <TabModelContext.Provider value={getTabModelByTabId(PreviewTabId, waveEnvRef.current)}>
                     <PreviewApp />
                     <PreviewContextMenu />
+                    {/* MOLTENTERM-PATCH (#2642): the one host of every data-tip, as in the app */}
+                    <TipHost />
                 </TabModelContext.Provider>
             </WaveEnvContext.Provider>
         </Provider>

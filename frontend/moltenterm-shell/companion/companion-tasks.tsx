@@ -691,7 +691,7 @@ function TakenGroup({ taken, open, onToggle }: { taken: TaskLists["taken"]; open
                             data-hold={hold.kind}
                         >
                             <span className="mt-cwork-mark" data-other="">
-                                <StateMark popovers kind="running" label={t("companion.work.takenElsewhere")} />
+                                <StateMark kind="running" label={t("companion.work.takenElsewhere")} />
                             </span>
                             <button
                                 type="button"
@@ -910,11 +910,7 @@ function TicketRow({
     const title = ticket.sentence ? t("companion.work.ticketTitle", { title: ticket.title }) : ticket.title;
     const mark = (
         <span className="mt-cwork-mark" data-free={working ? undefined : ""}>
-            <StateMark
-                popovers
-                kind={heat}
-                label={working ? t("companion.work.inProgress") : t("companion.work.open")}
-            />
+            <StateMark kind={heat} label={working ? t("companion.work.inProgress") : t("companion.work.open")} />
         </span>
     );
     const id = (

@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 import type { AgentStateInfo } from "../agent-state-model";
+import { TipOwnAttr, tipTargetOf } from "../suite/tips-model";
 import { setSectionHidden } from "./companion-arrange-model";
 import { CompanionDashboard, CompanionDashboardProps } from "./companion-dashboard";
 import { ImageAccessContext } from "./companion-image-access";
@@ -16,7 +17,6 @@ import { companionMarkdown, CompanionView } from "./companion-model";
 import { topicRows } from "./companion-recap-model";
 import { ImageTip, ImageTipView } from "./companion-tips";
 import {
-    contentsRect,
     hasImagePlaceholder,
     ImageAtAttr,
     ImageAttr,
@@ -25,15 +25,8 @@ import {
     ImageCacheBytes,
     imageLinks,
     imageSource,
+    imageTargetOf,
     messageParts,
-    TipAccentAttr,
-    TipAccentColourAttr,
-    tipAccentOf,
-    tipAdds,
-    tipParts,
-    tipRepeats,
-    TipScopeAttr,
-    tipTargetOf,
 } from "./companion-tips-model";
 
 vi.mock("@/app/store/global", async () => {
@@ -246,6 +239,10 @@ describe("the chips of pasted images (#2455)", () => {
         expect(renderToStaticMarkup(<MessageText text="plain" />)).toBe("plain");
     });
 
+    it("claims its own popover, so a tip around the chip is not said from it", () => {
+        expect(renderToStaticMarkup(<ImageChip n={9} />)).toContain(`${TipOwnAttr}=""`);
+    });
+
     it("shows the chips in the hero's subject, the recent topics and the answer", () => {
         const html = markup(DefaultCompanionLayout);
         const subject = html.slice(html.indexOf('data-testid="companion-session-title"'));
@@ -278,42 +275,18 @@ describe("the chips of pasted images (#2455)", () => {
     });
 });
 
-// ── Which element asks for a popover, and what it says ───────────────────────────────────────────────────────────────
+// ── Which chip asks for an image's popover ────────────────────────────────────────────────────────────────────────────
 
-// Just enough of an element for the lookup: attributes, a parent, its text, the room its text has and the attribute
-// selectors it asks for.
+// Just enough of an element for the lookup: attributes, a parent, and the attribute selectors it asks for.
 class FakeNode {
     parent: FakeNode = null;
-    kids: FakeNode[] = [];
-    constructor(
-        public attrs: Record<string, string> = {},
-        public text = "",
-        // What the box holds and what it shows: a text cut by an ellipsis or a line count holds more than it shows.
-        public box = { scrollWidth: 100, clientWidth: 100, scrollHeight: 20, clientHeight: 20 },
-        public srOnly = false
-    ) {}
+    constructor(public attrs: Record<string, string> = {}) {}
     add(kid: FakeNode): FakeNode {
         kid.parent = this;
-        this.kids.push(kid);
         return kid;
-    }
-    get scrollWidth() {
-        return this.box.scrollWidth;
-    }
-    get clientWidth() {
-        return this.box.clientWidth;
-    }
-    get scrollHeight() {
-        return this.box.scrollHeight;
-    }
-    get clientHeight() {
-        return this.box.clientHeight;
     }
     get parentElement() {
         return this.parent;
-    }
-    get textContent(): string {
-        return this.text + this.kids.map((k) => k.textContent).join("");
     }
     getAttribute(name: string): string {
         return this.attrs[name] ?? null;
@@ -326,23 +299,6 @@ class FakeNode {
         }
         return false;
     }
-    private all(): FakeNode[] {
-        return this.kids.flatMap((k) => [k, ...k.all()]);
-    }
-    querySelectorAll(selector: string): FakeNode[] {
-        return selector === ".sr-only" ? this.all().filter((n) => n.srOnly) : this.all();
-    }
-    querySelector(selector: string): FakeNode {
-        return this.querySelectorAll(selector)[0] ?? null;
-    }
-    cloneNode(): FakeNode {
-        const copy = new FakeNode({ ...this.attrs }, this.text, { ...this.box }, this.srOnly);
-        this.kids.forEach((k) => copy.add(k.cloneNode()));
-        return copy;
-    }
-    remove() {
-        this.parent.kids = this.parent.kids.filter((k) => k !== this);
-    }
     private matches(selector: string): boolean {
         return selector.split(",").some((part) => {
             const attr = /^\[([\w-]+)\]$/.exec(part.trim());
@@ -354,217 +310,34 @@ class FakeNode {
     }
 }
 
-const Cut = { scrollWidth: 240, clientWidth: 120, scrollHeight: 20, clientHeight: 20 };
-const Clamped = { scrollWidth: 120, clientWidth: 120, scrollHeight: 51, clientHeight: 34 };
-
-describe("which element asks for a popover (#2455)", () => {
-    const always = () => true;
+describe("which chip asks for an image's popover (#2455)", () => {
     const panel = new FakeNode();
-    const row = panel.add(new FakeNode({ "data-tip": "Branch: feature/1" }, "Fix the total"));
+    const row = panel.add(new FakeNode({ "data-tip": "Branch: feature/1" }));
     const word = row.add(new FakeNode());
-    const chip = row.add(new FakeNode({ [ImageAttr]: "4", [ImageAtAttr]: "1700" }, "Image #4"));
-    const outside = new FakeNode({ "data-tip": "elsewhere" });
+    const chip = row.add(new FakeNode({ [ImageAttr]: "4", [ImageAtAttr]: "1700", [TipOwnAttr]: "" }));
+    const outside = new FakeNode({ [ImageAttr]: "9" });
 
-    it("reads the nearest element above the pointer", () => {
-        expect(tipTargetOf(word as any, panel as any, always)).toEqual({
-            kind: "text",
-            element: row,
-            text: "Branch: feature/1",
-        });
-        expect(tipTargetOf(row as any, panel as any, always)?.kind).toBe("text");
-    });
-
-    it("prefers a chip inside a row to the row's own text, and reads its message's time", () => {
-        expect(tipTargetOf(chip as any, panel as any, always)).toEqual({
-            kind: "image",
-            element: chip,
-            n: 4,
-            at: 1700,
-        });
+    it("reads the chip at or above the pointer, and the time of its message", () => {
+        expect(imageTargetOf(chip as any, panel as any)).toEqual({ kind: "image", element: chip, n: 4, at: 1700 });
+        expect(imageTargetOf(word as any, panel as any)).toBeNull();
     });
 
     it("reads the time of a chip from the nearest block that names one", () => {
         const answer = panel.add(new FakeNode({ [ImageAtAttr]: "555" }));
         const inList = answer.add(new FakeNode({ [ImageAttr]: "12" }));
-        expect(tipTargetOf(inList as any, panel as any, always)).toEqual({
-            kind: "image",
-            element: inList,
-            n: 12,
-            at: 555,
-        });
+        expect(imageTargetOf(inList as any, panel as any)).toEqual({ kind: "image", element: inList, n: 12, at: 555 });
     });
 
-    it("asks for nothing outside the panel, over text without a popover or without a target", () => {
-        expect(tipTargetOf(outside as any, panel as any, always)).toBeNull();
-        expect(tipTargetOf(panel as any, panel as any, always)).toBeNull();
-        expect(tipTargetOf(null, panel as any, always)).toBeNull();
-        const empty = panel.add(new FakeNode({ "data-tip": "" }));
-        expect(tipTargetOf(empty as any, panel as any, always)).toBeNull();
+    it("asks for nothing outside the panel, for a chip with no number or without a target", () => {
+        expect(imageTargetOf(outside as any, panel as any)).toBeNull();
+        expect(imageTargetOf(null, panel as any)).toBeNull();
+        expect(imageTargetOf(panel.add(new FakeNode({ [ImageAttr]: "" })) as any, panel as any)).toBeNull();
     });
 
-    it("serves an element of a popover portalled out of the panel only where the part it sits in is marked (#2462)", () => {
-        const marked = new FakeNode({ [TipScopeAttr]: "" });
-        const inside = marked.add(new FakeNode({ "data-tip": "At least one row stays shown" }, "Week"));
-        expect(tipTargetOf(inside as any, panel as any, always)).toEqual({
-            kind: "text",
-            element: inside,
-            text: "At least one row stays shown",
-        });
-        const unmarked = new FakeNode();
-        const beside = unmarked.add(new FakeNode({ "data-tip": "At least one row stays shown" }, "Week"));
-        expect(tipTargetOf(beside as any, panel as any, always)).toBeNull();
-    });
-
-    it("passes over a popover that adds nothing and asks the element above that has one", () => {
-        const list = new FakeNode();
-        const group = list.add(new FakeNode({ "data-tip": "The whole group, with its branch" }, "Group"));
-        const title = group.add(new FakeNode({ "data-tip": "Search the settings" }, "Search the settings"));
-        expect(tipTargetOf(title as any, list as any)).toEqual({
-            kind: "text",
-            element: group,
-            text: "The whole group, with its branch",
-        });
-        const alone = new FakeNode();
-        const lone = alone.add(new FakeNode({ "data-tip": "Search the settings" }, "Search the settings"));
-        expect(tipTargetOf(lone as any, alone as any)).toBeNull();
-    });
-
-    it("carries the figure an element asks to colour, with its colour (#2473)", () => {
-        const ring = panel.add(
-            new FakeNode({
-                "data-tip": "Session used: 72 %\nResets in 1 h 48 min (at 15:20)",
-                [TipAccentAttr]: "72 %",
-                [TipAccentColourAttr]: "var(--color-warning)",
-            })
-        );
-        expect(tipTargetOf(ring as any, panel as any, always)).toEqual({
-            kind: "text",
-            element: ring,
-            text: "Session used: 72 %\nResets in 1 h 48 min (at 15:20)",
-            accent: { text: "72 %", colour: "var(--color-warning)" },
-        });
-        // Neither half alone is an accent.
-        const half = panel.add(new FakeNode({ "data-tip": "A text", [TipAccentAttr]: "A" }));
-        expect(tipTargetOf(half as any, panel as any, always)).toEqual({ kind: "text", element: half, text: "A text" });
-        expect(tipAccentOf(half as any)).toBeUndefined();
-    });
-
-    it("cuts the text in what comes before the accent, the accent and what follows it", () => {
-        const accent = { text: "72 %", colour: "red" };
-        expect(tipParts("Session used: 72 %\nResets in 1 h", accent)).toEqual([
-            "Session used: ",
-            "72 %",
-            "\nResets in 1 h",
-        ]);
-        expect(tipParts("72 % and 72 %", accent)).toEqual(["", "72 %", " and 72 %"]);
-        expect(tipParts("Session used", accent)).toEqual(["Session used"]);
-        expect(tipParts("Session used", undefined)).toEqual(["Session used"]);
-    });
-});
-
-// A row of the usage grid is display: contents: its own rectangle is empty and at the page's corner (#2458).
-describe("the box a popover stands on", () => {
-    type Box = { left: number; top: number; right: number; bottom: number };
-    class FakeBox {
-        children: FakeBox[] = [];
-        constructor(
-            public display: string,
-            private box: Box = null
-        ) {}
-        add(child: FakeBox): FakeBox {
-            this.children.push(child);
-            return child;
-        }
-        getBoundingClientRect() {
-            const b = this.box ?? { left: 0, top: 0, right: 0, bottom: 0 };
-            return { ...b, x: b.left, y: b.top, width: b.right - b.left, height: b.bottom - b.top };
-        }
-    }
-    const displayOf = (e: unknown) => (e as FakeBox).display;
-
-    it("is the union of the boxes of what a display: contents element holds, nested ones too", () => {
-        const row = new FakeBox("contents");
-        row.add(new FakeBox("block", { left: 40, top: 100, right: 140, bottom: 113 }));
-        row.add(new FakeBox("block", { left: 144, top: 102, right: 300, bottom: 108 }));
-        const group = row.add(new FakeBox("contents"));
-        group.add(new FakeBox("flex", { left: 304, top: 98, right: 360, bottom: 116 }));
-        row.add(new FakeBox("block", { left: 144, top: 118, right: 300, bottom: 130 }));
-        expect(contentsRect(row as any, displayOf)).toEqual({
-            x: 40,
-            y: 98,
-            width: 320,
-            height: 32,
-            top: 98,
-            right: 360,
-            bottom: 130,
-            left: 40,
-        });
-    });
-
-    it("leaves out what has no box and says there is none when nothing holds one", () => {
-        const row = new FakeBox("contents");
-        row.add(new FakeBox("block"));
-        expect(contentsRect(row as any, displayOf)).toBeNull();
-        row.add(new FakeBox("block", { left: 5, top: 6, right: 25, bottom: 16 }));
-        expect(contentsRect(row as any, displayOf)).toMatchObject({ left: 5, top: 6, width: 20, height: 10 });
-    });
-
-    it("is used by the popover's surface for such an element only", () => {
-        const source = readFileSync(join(__dirname, "companion-tips.tsx"), "utf8");
-        expect(source).toContain('getComputedStyle(element).display !== "contents"');
-        expect(source).toContain("refs.setPositionReference(placement)");
-    });
-});
-
-describe("a popover opens only when it adds something (#2455)", () => {
-    it("compares the lines of the popover with what the element shows", () => {
-        expect(tipRepeats("Imported settings keep their order", "Imported settings keep their order")).toBe(true);
-        expect(tipRepeats("#824Imported settings", "#824 Imported settings")).toBe(true);
-        expect(tipRepeats("Redo it like Image #1: now", "Redo it like [Image #1]: now")).toBe(true);
-        expect(tipRepeats("Imported settings", "Ticket title: Imported settings")).toBe(false);
-        expect(tipRepeats("Week 63 %", "This week: 62.8 % used\nResets Fri 10:00")).toBe(false);
-        expect(tipRepeats("Fix the total · 2 files", "Fix the total\nBranch: feature/41")).toBe(false);
-        expect(tipRepeats("", "Refresh")).toBe(false);
-        expect(tipRepeats("anything", "")).toBe(false);
-    });
-
-    it("gives no popover to a row title shown in full with nothing more to say", () => {
-        const row = new FakeNode(
-            { "data-tip": "Imported settings keep their order" },
-            "Imported settings keep their order"
-        );
-        expect(tipAdds(row as any, "Imported settings keep their order")).toBe(false);
-    });
-
-    it("gives one to a title that is cut: by an ellipsis, by a clamped line count or inside the element", () => {
-        const cutRow = new FakeNode({}, "Imported settings keep their order", Cut);
-        expect(tipAdds(cutRow as any, "Imported settings keep their order")).toBe(true);
-        const clamped = new FakeNode({}, "A long prompt that takes three lines", Clamped);
-        expect(tipAdds(clamped as any, "A long prompt that takes three lines")).toBe(true);
-        const li = new FakeNode();
-        li.add(new FakeNode({}, "A long prompt", Clamped));
-        li.add(new FakeNode({}, " · 2 files"));
-        expect(tipAdds(li as any, "A long prompt")).toBe(true);
-    });
-
-    it("gives one that says more than the element shows", () => {
-        const row = new FakeNode({}, "Imported settings keep their order");
-        expect(tipAdds(row as any, "Ticket title: Imported settings keep their order")).toBe(true);
-        const week = new FakeNode({}, "Week 63 %");
-        expect(tipAdds(week as any, "This week: 62.8 % used\nResets Fri 10:00\nPer day: Mon 0 %")).toBe(true);
-        const path = new FakeNode({}, "settings/search-index.ts");
-        expect(tipAdds(path as any, "/work/lantern/src/settings/search-index.ts")).toBe(true);
-    });
-
-    it("gives one to an icon alone: the name of its action", () => {
-        const tool = new FakeNode({}, "");
-        expect(tipAdds(tool as any, "Copy the answer as markdown")).toBe(true);
-    });
-
-    it("does not count what only a screen reader gets as shown", () => {
-        const note = new FakeNode({}, "Plan usage: Kimi");
-        note.add(new FakeNode({}, ": Behind another provider, so not this agent's usage", undefined, true));
-        expect(tipAdds(note as any, "Behind another provider, so not this agent's usage")).toBe(true);
+    it("is not said as a tip of the row around it: the suite's host leaves the chip to this one", () => {
+        const always = () => true;
+        expect(tipTargetOf(chip as any, always)).toBeNull();
+        expect(tipTargetOf(word as any, always)).toMatchObject({ kind: "text", element: row });
     });
 });
 

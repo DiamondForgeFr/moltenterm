@@ -160,7 +160,6 @@ function Panel({ c }: { c: Case }) {
             </h3>
             <div className="rounded border border-border bg-panel px-3 py-2.5" style={{ width: Width }}>
                 <UsageWeekGrid
-                    popovers
                     rows={rows}
                     session={BrokkRows ? undefined : view.session}
                     now={c.now}

@@ -497,7 +497,6 @@ export function PlanUsageBody({
             />
             <div className="mt-1.5" data-testid="companion-gauges">
                 <UsageWeekGrid
-                    popovers
                     rows={view.rows.map((row) => weekRow(view, row, ""))}
                     session={view.session}
                     now={view.now}
@@ -673,7 +672,6 @@ function FramedUsage({
                 </div>
                 <div data-testid="companion-gauges">
                     <UsageWeekGrid
-                        popovers
                         rows={view.rows.map((row) => weekRow(view, row, ""))}
                         session={view.session}
                         now={view.now}
@@ -719,7 +717,6 @@ function MinimalGauges({ view }: { view: Extract<GaugesView, { kind: "enabled" }
             <div data-testid="companion-gauges">
                 {view.rows.length > 0 || view.session != null ? (
                     <UsageWeekGrid
-                        popovers
                         rows={view.rows.map((row) => weekRow(view, row, about))}
                         session={view.session}
                         now={view.now}
@@ -959,7 +956,6 @@ function CompactGauges({ view, onDetails }: { view: Extract<GaugesView, { kind: 
                 ) : null}
                 {rows.length > 0 || view.session != null ? (
                     <UsageWeekGrid
-                        popovers
                         rows={rows.map((row) => weekRow(view, row, about))}
                         session={view.session}
                         now={view.now}

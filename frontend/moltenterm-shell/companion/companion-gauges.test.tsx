@@ -1163,7 +1163,7 @@ describe("the minimal week grid (#2450)", () => {
         },
         { key: "month", agent: "claude", name: "This month", window: "month", label: "Month", line: line(3, 4) },
     ];
-    const html = (props: { minimal?: boolean; legend?: boolean; dayFigures?: boolean; popovers?: boolean }) =>
+    const html = (props: { minimal?: boolean; legend?: boolean; dayFigures?: boolean }) =>
         renderToStaticMarkup(<UsageWeekGrid rows={rows} now={now} {...props} />);
 
     it("tells the figure of each day as a sentence, Monday first, from the blocks' own fills", () => {
@@ -1224,13 +1224,14 @@ describe("the minimal week grid (#2450)", () => {
         expect(rowTag(minimal, "month")).toContain("per day: Mon 0 %, Tue 0 %, Wed 0 %, Thu 0 %, Fri 21 %, Sat 0 %");
         // The full grid draws the figures under its blocks, so a row's name does not repeat them.
         expect(rowTag(html({ dayFigures: true }), "week")).not.toContain("per day");
-        // The surface's own tooltip is kept.
-        expect(rowTag(minimal, "week")).toContain('title="tip"');
+        // The surface's own tip is kept, in the suite's tip.
+        expect(rowTag(minimal, "week")).toContain('data-tip="tip"');
+        expect(rowTag(minimal, "week")).not.toContain("title=");
     });
 
     it("draws a reset icon before the percent when the surface gives a row its reset, and only then", () => {
         const withReset = rows.map((row) => ({ ...row, reset: "Resets Fri 10:00" }));
-        const markup = renderToStaticMarkup(<UsageWeekGrid rows={withReset} now={now} minimal dayFigures popovers />);
+        const markup = renderToStaticMarkup(<UsageWeekGrid rows={withReset} now={now} minimal dayFigures />);
         expect(markup.match(/data-testid="usage-week-reset"/g)).toHaveLength(2);
         expect(rowTag(markup, "week")).toContain('role="group"');
         expect(rowTag(html({ minimal: true }), "week")).toContain('role="img"');
@@ -1238,20 +1239,19 @@ describe("the minimal week grid (#2450)", () => {
         // Brokk's grid gives no reset: it keeps its rows as they are.
         const brokk = readFileSync(join(__dirname, "../boss/brokk-usage-block.tsx"), "utf8");
         expect(brokk).not.toContain("reset:");
-        // Without the companion's popovers the icon says its words as the system tooltip.
-        const system = renderToStaticMarkup(<UsageWeekGrid rows={withReset} now={now} />);
-        expect(system).toContain('title="Resets Fri 10:00"');
-        expect(system).not.toContain('data-tip="Resets');
+        // The icon says its words in the suite's tip, on every surface that draws the grid.
+        expect(markup).toContain('data-tip="Resets Fri 10:00"');
+        expect(markup).not.toContain(" title=");
     });
 
-    it("says a row's title and the legend's in a panel's popover when it asks (#2455)", () => {
-        const popovers = html({ minimal: true, legend: true, popovers: true });
-        expect(rowTag(popovers, "week")).toContain('data-tip="tip"');
-        expect(popovers).not.toContain(" title=");
-        const full = html({ legend: true, dayFigures: true, popovers: true });
+    it("says a row's title and the legend's in the suite's tip, on every surface (#2455, #2642)", () => {
+        const minimal = html({ minimal: true, legend: true });
+        expect(rowTag(minimal, "week")).toContain('data-tip="tip"');
+        expect(minimal).not.toContain(" title=");
+        const full = html({ legend: true, dayFigures: true });
         expect(full).not.toContain(" title=");
         expect(full).toContain('data-tip="');
-        expect(html({ legend: true })).toContain(" title=");
+        expect(html({ legend: true })).not.toContain(" title=");
     });
 });
 
@@ -1382,11 +1382,13 @@ describe("the session ring (#2473)", () => {
         expect(days.filter((d) => d.includes('data-today="true"'))).toHaveLength(1);
     });
 
-    it("says the ring's words as the system tooltip when the surface has no popovers", () => {
+    it("says the ring's words in the suite's tip, the figure in the colour it asks for", () => {
         const session = { percent: 40, colour: "red", tip: "a\nb", figure: "a", name: "a. b" };
         const html = renderToStaticMarkup(<UsageWeekGrid rows={[]} now={now} session={session} />);
-        expect(ringTag(html)).toContain('title="a\nb"');
-        expect(ringTag(html)).not.toContain("data-tip");
+        expect(ringTag(html)).toContain('data-tip="a\nb"');
+        expect(ringTag(html)).toContain('data-tip-accent="a"');
+        expect(ringTag(html)).toContain('data-tip-accent-colour="red"');
+        expect(ringTag(html)).not.toContain("title=");
         expect(html).toContain('data-percent="40"');
     });
 });
