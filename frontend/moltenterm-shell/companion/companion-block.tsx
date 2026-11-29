@@ -11,6 +11,7 @@
 import { cn, makeIconClass } from "@/util/util";
 import { forwardRef, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
+import { BlockBar, BlockBarButton, BlockLine } from "../suite/suite";
 import { ArrangeContext } from "./companion-arrange-context";
 import {
     BlockCapContext,
@@ -99,7 +100,7 @@ export const CompanionBlock = forwardRef<HTMLElement, CompanionBlockProps>(funct
     const sectionRef = useRef<HTMLElement>(null);
     const bodyRef = useRef<HTMLDivElement>(null);
     const cap = useBlockCap(flowId, rows, sectionRef, bodyRef);
-    const named = label != null && tabs == null && rest["aria-label"] == null;
+    const named = label != null && rest["aria-label"] == null;
     const setSection = useCallback(
         (el: HTMLElement) => {
             sectionRef.current = el;
@@ -129,26 +130,30 @@ export const CompanionBlock = forwardRef<HTMLElement, CompanionBlockProps>(funct
                     {icon}
                 </span>
             ) : null}
-            <div className="mt-cb-head">
-                <span className="mt-cb-notch" data-side="label">
-                    {tabs != null ? (
-                        <span className="contents" inert={chrome != null}>
-                            {tabs}
-                        </span>
-                    ) : label != null ? (
-                        <span className="mt-cb-chip">
-                            <Heading id={headingId}>{label}</Heading>
-                        </span>
-                    ) : null}
-                    {chips}
-                </span>
-                {gripShown != null ? <span className="mt-cb-grip-slot">{gripShown}</span> : null}
-                {toolsShown != null ? (
-                    <span className="mt-cb-notch" data-side="tools">
-                        <span className="mt-cb-tools">{toolsShown}</span>
-                    </span>
-                ) : null}
-            </div>
+            {label != null || tabs != null || chips != null || gripShown != null || toolsShown != null ? (
+                <BlockLine
+                    start={
+                        <>
+                            {label != null ? (
+                                <span className="mt-cb-chip">
+                                    <Heading id={headingId}>{label}</Heading>
+                                </span>
+                            ) : null}
+                            {chips}
+                            {gripShown != null ? <span className="mt-cb-grip-slot">{gripShown}</span> : null}
+                        </>
+                    }
+                    bar={
+                        tabs != null ? (
+                            <span className="contents" inert={chrome != null}>
+                                {tabs}
+                            </span>
+                        ) : toolsShown != null ? (
+                            <BlockBar>{toolsShown}</BlockBar>
+                        ) : null
+                    }
+                />
+            ) : null}
             <div ref={bodyRef} className="mt-cb-body" inert={chrome != null}>
                 {children}
             </div>
@@ -189,21 +194,27 @@ export function BlockCapBar({
     const t = useT();
     const foot = capFoot(open, hidden);
     return (
-        <button
-            type="button"
+        <BlockLine
+            bottom
             className="mt-cb-cap"
-            aria-expanded={open}
-            aria-describedby={describedBy}
-            inert={inert}
-            onClick={(e) => {
-                e.stopPropagation();
-                onToggle();
-            }}
-            data-testid="companion-block-cap"
-        >
-            <span>{t(foot.labelKey, { count: foot.count })}</span>
-            <i className={`fa fa-solid fa-chevron-${foot.chevron}`} aria-hidden="true" />
-        </button>
+            bar={
+                <BlockBar>
+                    <BlockBarButton
+                        aria-expanded={open}
+                        aria-describedby={describedBy}
+                        inert={inert}
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            onToggle();
+                        }}
+                        data-testid="companion-block-cap"
+                    >
+                        <span>{t(foot.labelKey, { count: foot.count })}</span>
+                        <i className={`fa fa-solid fa-chevron-${foot.chevron}`} aria-hidden="true" />
+                    </BlockBarButton>
+                </BlockBar>
+            }
+        />
     );
 }
 
@@ -248,7 +259,7 @@ export function BlockTool({
         <button
             ref={buttonRef}
             type="button"
-            className={cn("mt-cb-tool", className)}
+            className={cn("df-bar-btn mt-cb-tool", className)}
             aria-label={label}
             data-tip={tip ?? label}
             disabled={disabled}

@@ -32,6 +32,8 @@ export type MilestoneInfo = {
     open: number;
     closed: number;
     due?: number;
+    // The day it was opened (ms): the start of its span, for "little time left" (#2629). Absent when the forge says none.
+    created?: number;
     remaining: number;
     tickets: MilestoneTicket[];
     // Its tickets were read: one with no open issue has none to read, one past the first tabs is read once selected.
@@ -100,10 +102,10 @@ export function splitTabs(list: MilestoneInfo[], selected: number, room: number)
 // semibold with its tracking, and the small shape of a late or ready milestone. A row that does not fit whole leaves
 // room for the "+N" chip. The tab row never wraps.
 const TabLabelMax = 14;
-const TabCharPx = 7.9;
-const TabChipPx = 22;
+const TabCharPx = 6.8;
+const TabChipPx = 12;
 const TabMarkPx = 13;
-const TabGapPx = 6;
+const TabGapPx = 2;
 const TabMorePx = 38;
 
 export function tabLabel(title: string): string {
@@ -153,9 +155,43 @@ export function daysLate(due: number, now: number): number {
     if (!(due > 0)) {
         return 0;
     }
-    const day = Date.parse(dayOf(due));
-    const today = Date.parse(dayOf(now));
-    return Math.max(0, Math.round((today - day) / 86400000));
+    return Math.max(0, dayCount(now, due));
+}
+
+// Whole days from the day of `from` to the day of `to` (UTC): positive when `to` is later.
+function dayCount(to: number, from: number): number {
+    return Math.round((Date.parse(dayOf(to)) - Date.parse(dayOf(from))) / 86400000);
+}
+
+// The state of a milestone's due date, shown by a dot on its tab and before its header (#2629): late (past its due date
+// with work left), little time left (at most SoonDays days left, and less than SoonShare of its span), on time, or with
+// no due date. A milestone with nothing left to do is on time, whatever its date; with no start in the forge, seven
+// days alone say that time is short.
+export const SoonDays = 7;
+export const SoonShare = 0.2;
+export type DueState = "late" | "soon" | "ok" | "none";
+
+export function milestoneState(m: MilestoneInfo, now: number): DueState {
+    if (m == null) {
+        return "none";
+    }
+    if (milestoneReady(m) || (m.open ?? 0) <= 0) {
+        return "ok";
+    }
+    if (!(m.due > 0)) {
+        return "none";
+    }
+    const left = dayCount(m.due, now);
+    if (left < 0) {
+        return "late";
+    }
+    if (left > SoonDays) {
+        return "ok";
+    }
+    if (!(m.created > 0) || m.due <= m.created) {
+        return "soon";
+    }
+    return left < dayCount(m.due, m.created) * SoonShare ? "soon" : "ok";
 }
 
 export type MilestonesSignal = { dir: string; rev: number };

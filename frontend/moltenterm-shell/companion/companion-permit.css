@@ -256,7 +256,7 @@ button.mt-perm-row:disabled,
     );
 }
 
-.mt-cdash-hero[data-autonomous] .mt-cb-notch[data-side="label"] .mt-cb-chip:not(.mt-cb-chip-off) {
+.mt-cdash-hero[data-autonomous] .df-pocket .mt-cb-chip:not(.mt-cb-chip-off) {
     border-color: var(--mt-state-autonomous-edge);
     background: var(--mt-state-autonomous-wash);
     color: var(--mt-state-autonomous);
