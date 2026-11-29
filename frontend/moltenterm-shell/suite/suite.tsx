@@ -107,7 +107,7 @@ function boxOf(el: HTMLElement, frame: Frame, clear: number): Box | null {
     };
 }
 
-const TileSelector = ":scope > .df-icon-tile, :scope > .mt-cb-tile";
+const TileSelector = ":scope > .df-icon-tile";
 
 function tileBoxes(block: HTMLElement, frame: Frame): Box[] {
     const clear = px(getComputedStyle(block).getPropertyValue("--df-tile-halo-width")) || 3;
@@ -215,7 +215,7 @@ function useLineRule(ref: React.RefObject<HTMLSpanElement>, withTile: boolean) {
         if (block != null) {
             observer.observe(block);
             if (withTile) {
-                watched.push(...Array.from(block.querySelectorAll(":scope > .df-icon-tile, :scope > .mt-cb-tile")));
+                watched.push(...Array.from(block.querySelectorAll(TileSelector)));
             }
         }
         for (const el of watched) {
@@ -276,6 +276,50 @@ export function BlockBarButton({
     ...rest
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & { children?: React.ReactNode }) {
     return <button type="button" {...rest} className={joinClasses("df-bar-btn", className)} />;
+}
+
+// The block's identity icon on its top-left corner (#2611): the one icon tile, brass in MoltenTerm. It is the block's own
+// child, which BlockLine measures to cut the gutter round it. Display only.
+export function BlockTile({ children, className, ...rest }: React.HTMLAttributes<HTMLSpanElement>) {
+    return (
+        <span {...rest} className={joinClasses("df-icon-tile", className)} aria-hidden>
+            {children}
+        </span>
+    );
+}
+
+// The label chip of a block's line: the block's name, in capitals. heading is the level of the name, one per section.
+export function BlockChip({
+    id,
+    heading: Heading = "h3",
+    children,
+}: {
+    id?: string;
+    heading?: "h2" | "h3";
+    children: React.ReactNode;
+}) {
+    return (
+        <span className="df-chip">
+            <Heading id={id} className="df-chip-text">
+                {children}
+            </Heading>
+        </span>
+    );
+}
+
+// A count pill on the label's side of a block's line, after the label chip (#2640): a number, a place count, a scope.
+// mono reads a count of numbers in the mono face.
+export function BlockCount({
+    mono,
+    className,
+    children,
+    ...rest
+}: React.HTMLAttributes<HTMLSpanElement> & { mono?: boolean }) {
+    return (
+        <span {...rest} className={joinClasses("df-count", className)} data-mono={mono ? "" : undefined}>
+            {children}
+        </span>
+    );
 }
 
 // The tabs of a block's bar: one tab stop on the selected tab, the arrows and Home / End move and choose (WAI-ARIA
@@ -362,20 +406,16 @@ export function SectionBlock({
         >
             <GlowRing on={glow} />
             {Icon ? (
-                <span className="df-icon-tile" aria-hidden>
+                <BlockTile>
                     <Icon strokeWidth={2} aria-hidden />
-                </span>
+                </BlockTile>
             ) : null}
             {title || topBar ? (
                 <BlockLine
                     start={
                         title ? (
                             <>
-                                <span className="df-chip">
-                                    <h3 id={headingId} className="df-chip-text">
-                                        {title}
-                                    </h3>
-                                </span>
+                                <BlockChip id={headingId}>{title}</BlockChip>
                                 {count}
                             </>
                         ) : null
