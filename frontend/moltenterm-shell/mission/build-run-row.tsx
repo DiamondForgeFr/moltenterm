@@ -74,7 +74,7 @@ export function BuildRunRow({
                             variant="secondary"
                             type="button"
                             onClick={() => fireAndForget(() => openWebLink(run.verify.url))}
-                            title={row.verification}
+                            data-tip={row.verification}
                             className="inline-flex items-center gap-1.5 rounded-4"
                             data-testid="build-run-github"
                         >

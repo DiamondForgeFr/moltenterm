@@ -103,7 +103,7 @@ function ProjectLink() {
             type="button"
             onClick={(e) => fireAndForget(() => openMoltentermView(MoltentermProjectView, origin(e)))}
             className="flex items-center gap-1.5 px-2 py-1"
-            title={hint(t("mc.cicd.projectLinkTitle"))}
+            data-tip={hint(t("mc.cicd.projectLinkTitle"))}
         >
             <i className="fa fa-solid fa-diagram-project text-11" />
             {t("mc.cicd.project")}

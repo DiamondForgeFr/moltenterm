@@ -58,7 +58,7 @@ export function ShapeGrid({
                         role="radio"
                         aria-checked={shape.id === value}
                         aria-label={name}
-                        title={name}
+                        data-tip={name}
                         data-shape={shape.id}
                         tabIndex={shape.id === value ? 0 : -1}
                         className={cn(

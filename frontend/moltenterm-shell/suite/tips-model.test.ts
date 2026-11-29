@@ -258,9 +258,14 @@ describe("the element a tip describes (#2642)", () => {
         expect(button.getAttribute("aria-describedby")).toBeNull();
     });
 
+    it("opens on a focus the keyboard made, not on a click into a field that takes text", () => {
+        const focus = (matches: (selector: string) => boolean) => ({ matches }) as any;
+        expect(focusVisible(focus((s) => s === ":focus-visible"))).toBe(true);
+        expect(focusVisible(focus(() => false))).toBe(false);
+        expect(focusVisible(focus(() => true))).toBe(false);
+    });
+
     it("counts a focus as visible when the browser cannot say", () => {
-        expect(focusVisible({ matches: () => false } as any)).toBe(false);
-        expect(focusVisible({ matches: () => true } as any)).toBe(true);
         expect(
             focusVisible({
                 matches: () => {

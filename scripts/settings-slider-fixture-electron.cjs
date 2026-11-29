@@ -9,7 +9,7 @@ if (process.platform === "darwin") app.setActivationPolicy("accessory");
 const fixture = "globalThis.settingsSliderFixture";
 const slider = 'document.querySelector(\'[data-setting="window:opacity"] input[type="range"]\')';
 const nav = (name) =>
-    `Array.from(document.querySelectorAll('nav button')).find(b => b.title === ${JSON.stringify(name)})`;
+    `Array.from(document.querySelectorAll('nav button')).find(b => b.getAttribute('data-tip') === ${JSON.stringify(name)})`;
 const value = (next) =>
     `(() => { const el = ${slider}; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, '${next}'); el.dispatchEvent(new Event('input', {bubbles:true})); el.dispatchEvent(new Event('change', {bubbles:true})); })()`;
 

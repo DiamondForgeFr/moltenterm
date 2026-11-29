@@ -116,7 +116,7 @@ export function SubagentsPill({ count }: { count: number }) {
             className="mt-sb-agent-subs"
             role="status"
             aria-label={label}
-            title={label}
+            data-tip={label}
             data-testid="sidebar-agent-subs-pill"
         >
             <span aria-hidden>{count}</span>
@@ -134,7 +134,7 @@ export function ServiceMark({ label }: { label: string }) {
             className="mt-sb-agent-svc"
             role="img"
             aria-label={label}
-            title={t("sidebar.agents.serviceTitle")}
+            data-tip={t("sidebar.agents.serviceTitle")}
             data-testid="sidebar-agent-service"
         >
             <Plug size={13} strokeWidth={1.8} aria-hidden="true" />
@@ -232,7 +232,7 @@ export function SubagentLeaf({
             ref={ref}
             type="button"
             className={cn("mt-sb-leaf", `is-sub-${row.state}`)}
-            title={title}
+            data-tip={title}
             data-testid="sidebar-agent-sub"
             data-state={row.state}
             onClick={onOpen}
@@ -283,7 +283,7 @@ function SubagentsGroup({ info, companion }: { info: AgentStateInfo; companion: 
                 onClick={() => model.toggleSection(info.blockid, "subs")}
             >
                 <SidebarGlyph name="chev" size={10} />
-                <span title={t("agentInfo.subagents")}>{t("agentInfo.subagents")}</span>
+                <span data-tip={t("agentInfo.subagents")}>{t("agentInfo.subagents")}</span>
                 {groups.working > 0 && agentRowLook(info) !== "working" ? (
                     <WorkingDominoes label={agentStateLabel("working")} />
                 ) : null}
@@ -352,7 +352,7 @@ function ServicesGroup({ info, shut }: { info: AgentStateInfo; shut: boolean }) 
                       <div
                           key={i}
                           className="mt-sb-leaf is-static is-svc"
-                          title={t("sidebar.agents.serviceTitle")}
+                          data-tip={t("sidebar.agents.serviceTitle")}
                           data-testid="sidebar-agent-service-leaf"
                       >
                           <Plug size={13} strokeWidth={1.8} aria-hidden="true" className="shrink-0" />
@@ -410,7 +410,7 @@ export function LinkedLeaf({
             ref={ref}
             type="button"
             className={cn("mt-sb-leaf", !reachable && "is-static")}
-            title={reachable ? `${title}\n${t("agentInfo.link.goTo", { name: row.name })}` : title}
+            data-tip={reachable ? `${title}\n${t("agentInfo.link.goTo", { name: row.name })}` : title}
             aria-disabled={!reachable || undefined}
             data-testid="sidebar-agent-link"
             onClick={() => reachable && fireAndForget(() => goToAgent(row.info))}
@@ -515,7 +515,7 @@ export function AgentNameLine({
             {lock}
             <span
                 className={cn("mt-sb-agent-proj", label.outside && "is-outside")}
-                title={title}
+                data-tip={title}
                 data-testid="sidebar-agent-project"
                 data-outside={label.outside ? "true" : undefined}
             >
@@ -680,7 +680,7 @@ function AgentBlock({
                     order.drop === "after" && "is-drop-after"
                 )}
                 aria-current={active ? "page" : undefined}
-                title={[
+                data-tip={[
                     t("sidebar.agents.goTo", { name }),
                     `${agentStateLabel(info.state)}${doing !== agentStateLabel(info.state) ? ` · ${doing}` : ""}`,
                     serviceLine !== "" ? t("sidebar.agents.serviceTitle") : "",
@@ -712,7 +712,7 @@ function AgentBlock({
                     type="button"
                     className="mt-sb-tw"
                     aria-label={toggleLabel}
-                    title={toggleLabel}
+                    data-tip={toggleLabel}
                     aria-expanded={open}
                     data-testid="sidebar-agent-twisty"
                     onClick={(e) => {

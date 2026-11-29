@@ -145,7 +145,7 @@ export function EngineChoiceBar({ choices, tabId, list, onStay, onHandOff, onDis
                     <button
                         type="button"
                         onClick={() => onHandOff(choice, first)}
-                        title={t("browser.choice.handOffTitle", { browser: first.name })}
+                        data-tip={t("browser.choice.handOffTitle", { browser: first.name })}
                         className={cn(
                             "flex h-full cursor-pointer items-center gap-1.5 px-2 hover:bg-hover hover:text-primary",
                             others.length > 0 ? "rounded-l-4" : "rounded-4"
@@ -158,7 +158,7 @@ export function EngineChoiceBar({ choices, tabId, list, onStay, onHandOff, onDis
                         <button
                             type="button"
                             aria-label={t("browser.choice.otherBrowsers")}
-                            title={t("browser.choice.otherBrowsers")}
+                            data-tip={t("browser.choice.otherBrowsers")}
                             onClick={showOthers}
                             className="flex h-full cursor-pointer items-center rounded-r-6 border-l border-border px-1.5 hover:bg-hover hover:text-primary"
                         >
@@ -179,7 +179,7 @@ export function EngineChoiceBar({ choices, tabId, list, onStay, onHandOff, onDis
                     type="button"
                     variant="ghost"
                     aria-label={t("common.dismiss")}
-                    title={t("browser.choice.dismissTitle")}
+                    data-tip={t("browser.choice.dismissTitle")}
                     onClick={onDismiss}
                     className="px-1 py-0"
                 >

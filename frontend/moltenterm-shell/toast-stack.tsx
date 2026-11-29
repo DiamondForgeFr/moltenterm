@@ -107,14 +107,14 @@ function ToastItem({ toast, bellRef }: { toast: Toast; bellRef?: React.RefObject
         <>
             <div
                 className="line-clamp-2 text-12 font-semibold text-primary [overflow-wrap:anywhere]"
-                title={plainInlineText(shown.title)}
+                data-tip={plainInlineText(shown.title)}
             >
                 <InlineCodeText text={shown.title} />
             </div>
             {shown.message ? (
                 <div
                     className="mt-0.5 line-clamp-3 text-12 text-secondary [overflow-wrap:anywhere]"
-                    title={plainInlineText(shown.message)}
+                    data-tip={plainInlineText(shown.message)}
                 >
                     <InlineCodeText text={shown.message} />
                 </div>
@@ -218,7 +218,7 @@ function ToastItem({ toast, bellRef }: { toast: Toast; bellRef?: React.RefObject
                 variant="icon"
                 type="button"
                 aria-label={t("common.dismiss")}
-                title={t("common.dismiss")}
+                data-tip={t("common.dismiss")}
                 onClick={() => model.dismiss(toast.id, "user", toast)}
                 className="-mt-0.5"
             >

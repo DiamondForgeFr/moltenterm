@@ -86,7 +86,7 @@ describe("Manage contexts", () => {
         h.contexts = [{ ...h.contexts[0], folder: "/clients/sefers" }];
         const html = dialog();
         expect(html).toMatch(/data-testid="context-folder"[^>]*>[\s\S]*\/clients\/sefers/);
-        expect(html).toContain('title="/clients/sefers"');
+        expect(html).toContain('data-tip="/clients/sefers"');
         expect(html).not.toMatch(/class="[^"]*\binvisible\b[^"]*"[^>]*data-testid="context-folder-remove"/);
         expect(html).not.toMatch(/data-testid="context-folder-remove"[^>]*disabled/);
         expect(html).toMatch(/data-testid="context-folder-remove"[^>]*>Remove</);

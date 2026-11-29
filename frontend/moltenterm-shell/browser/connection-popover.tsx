@@ -160,7 +160,7 @@ export function ConnectionInfo({ view, address, state, hold, onClearData, onClos
                         />
                         <h4
                             className="font-semibold text-primary"
-                            title={
+                            data-tip={
                                 certificate?.fingerprint
                                     ? `${t("browser.connection.popover.fingerprint")}: ${certificate.fingerprint}`
                                     : undefined

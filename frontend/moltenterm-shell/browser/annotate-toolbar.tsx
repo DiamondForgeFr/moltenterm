@@ -185,7 +185,7 @@ export function CommentToolbar(props: CommentToolbarProps) {
                                             on && "mt-selected-action",
                                             on && entering && "mt-comment-tool-flash"
                                         )}
-                                        title={t(`browser.annotate.tool.${kind}`)}
+                                        data-tip={t(`browser.annotate.tool.${kind}`)}
                                         aria-label={t(`browser.annotate.tool.${kind}`)}
                                         aria-pressed={on}
                                         onClick={() => props.onTool(kind)}
@@ -202,7 +202,7 @@ export function CommentToolbar(props: CommentToolbarProps) {
                             variant="icon"
                             active={paused}
                             className="h-7 w-7 rounded-4"
-                            title={paused ? t("browser.annotate.resume") : t("browser.annotate.pause")}
+                            data-tip={paused ? t("browser.annotate.resume") : t("browser.annotate.pause")}
                             aria-label={paused ? t("browser.annotate.resume") : t("browser.annotate.pause")}
                             aria-pressed={paused}
                             onClick={props.onPause}
@@ -221,7 +221,7 @@ export function CommentToolbar(props: CommentToolbarProps) {
                                 "inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-4 px-2 font-medium text-primary hover:bg-hover",
                                 props.listOpen && "bg-hover"
                             )}
-                            title={t("browser.annotate.list.toggle")}
+                            data-tip={t("browser.annotate.list.toggle")}
                             aria-label={t("browser.annotate.list.toggle")}
                             aria-expanded={props.listOpen}
                             onClick={props.onList}
@@ -242,7 +242,7 @@ export function CommentToolbar(props: CommentToolbarProps) {
                                 type="button"
                                 variant="ghost"
                                 className="inline-flex h-7 shrink-0 items-center justify-center rounded-4 px-1.5 @[560px]:px-2"
-                                title={t("browser.annotate.tray.clear")}
+                                data-tip={t("browser.annotate.tray.clear")}
                                 aria-label={t("browser.annotate.tray.clear")}
                                 onClick={props.onClear}
                                 data-testid="browser-annotate-clear"
@@ -266,7 +266,7 @@ export function CommentToolbar(props: CommentToolbarProps) {
                             type="button"
                             variant="icon"
                             className="h-7 w-7 rounded-4"
-                            title={t("browser.annotate.close")}
+                            data-tip={t("browser.annotate.close")}
                             aria-label={t("browser.annotate.close")}
                             onClick={props.onClose}
                             data-testid="browser-annotate-close"
@@ -363,7 +363,7 @@ export function CommentList({
                                     type="button"
                                     className="flex min-w-0 flex-1 cursor-pointer items-start gap-2 rounded-4 px-1 py-1 text-left hover:bg-hover disabled:cursor-default"
                                     disabled={!here}
-                                    title={t("browser.annotate.list.go")}
+                                    data-tip={t("browser.annotate.list.go")}
                                     onClick={() => onGo(zone.id)}
                                     data-testid="browser-annotate-list-go"
                                 >
@@ -406,7 +406,7 @@ export function CommentList({
                                     type="button"
                                     variant="icon"
                                     className="h-7 w-7 rounded-4"
-                                    title={t("browser.annotate.list.edit")}
+                                    data-tip={t("browser.annotate.list.edit")}
                                     aria-label={t("browser.annotate.list.edit")}
                                     onClick={() => onEdit(zone.id)}
                                     data-testid="browser-annotate-list-edit"
@@ -417,7 +417,7 @@ export function CommentList({
                                     type="button"
                                     variant="icon"
                                     className="h-7 w-7 rounded-4"
-                                    title={t("browser.annotate.list.erase")}
+                                    data-tip={t("browser.annotate.list.erase")}
                                     aria-label={t("browser.annotate.list.erase")}
                                     onClick={() => onErase(zone.id)}
                                     data-testid="browser-annotate-list-erase"

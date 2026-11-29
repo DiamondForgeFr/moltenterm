@@ -127,7 +127,7 @@ export function ProjectScene({
                             <span
                                 className="mt-pb-field"
                                 data-mono=""
-                                title={draft.location}
+                                data-tip={draft.location}
                                 data-testid="pour-project-in"
                             >
                                 {shownPath(draft.location, home)}

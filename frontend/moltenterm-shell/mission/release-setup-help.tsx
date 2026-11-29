@@ -73,7 +73,7 @@ export function QuestionButton({ step, ...props }: { step: HelpStep } & Partial<
             type="button"
             onClick={ask}
             disabled={!scope.dir || status === "asking"}
-            title={t("mc.setup.help.questionTitle")}
+            data-tip={t("mc.setup.help.questionTitle")}
             data-testid="setup-question-button"
         >
             {t("mc.setup.help.question")}

@@ -492,7 +492,7 @@ function RecoverStatus({ state, onDismiss }: { state: RecoverState; onDismiss: (
         <div
             className="mt-lib-mat-recover"
             role="status"
-            title={state.failed ?? undefined}
+            data-tip={state.failed ?? undefined}
             data-testid="library-materials-recover-status"
             data-state={state.running ? "running" : state.failed != null ? "failed" : "done"}
         >
@@ -758,7 +758,7 @@ function ProjectChip({ name, className }: { name: string; className?: string }) 
     return (
         <span
             className={cn("mt-lib-card-proj", className)}
-            title={t("library.materials.projectChip", { name })}
+            data-tip={t("library.materials.projectChip", { name })}
             data-testid="library-material-project"
         >
             {name}
@@ -803,7 +803,7 @@ function MaterialCard({
             aria-selected={selected}
             aria-label={title}
             className={cn("mt-lib-card", selected && "is-sel")}
-            title={m.link || m.copypath || m.original || m.title}
+            data-tip={m.link || m.copypath || m.original || m.title}
             data-testid="library-material"
             data-material-id={m.id}
             data-kind={m.kind}
@@ -861,7 +861,7 @@ function MaterialCard({
                         <button
                             type="button"
                             className="mt-lib-mat-more"
-                            title={t("library.materials.actions")}
+                            data-tip={t("library.materials.actions")}
                             aria-label={t("library.materials.actions")}
                             tabIndex={selected ? 0 : -1}
                             data-testid="library-material-more"
@@ -885,7 +885,7 @@ function MaterialCard({
                         {m.pinned ? (
                             <i
                                 className={cn(makeIconClass("thumbtack", true), "mt-lib-mat-pin")}
-                                title={t("library.materials.pinned")}
+                                data-tip={t("library.materials.pinned")}
                                 aria-label={t("library.materials.pinned")}
                             />
                         ) : null}
@@ -937,7 +937,7 @@ function MaterialRow({
             tabIndex={selected ? 0 : -1}
             aria-selected={selected}
             className={cn("mt-lib-mat", selected && "is-sel")}
-            title={m.link || m.copypath || m.original || m.title}
+            data-tip={m.link || m.copypath || m.original || m.title}
             data-testid="library-material"
             data-material-id={m.id}
             onClick={onSelect}
@@ -968,7 +968,7 @@ function MaterialRow({
             {m.pinned ? (
                 <i
                     className={cn(makeIconClass("thumbtack", true), "mt-lib-mat-pin")}
-                    title={t("library.materials.pinned")}
+                    data-tip={t("library.materials.pinned")}
                     aria-label={t("library.materials.pinned")}
                 />
             ) : null}
@@ -999,7 +999,7 @@ function MaterialRow({
                 <button
                     type="button"
                     className="mt-lib-mat-more"
-                    title={t("library.materials.actions")}
+                    data-tip={t("library.materials.actions")}
                     aria-label={t("library.materials.actions")}
                     tabIndex={selected ? 0 : -1}
                     data-testid="library-material-more"
@@ -1290,7 +1290,7 @@ function ScopeBar({
                                         role="option"
                                         aria-selected={scope.kind === "project" && scope.key === p.key}
                                         className="mt-lib-scope-opt cursor-pointer"
-                                        title={p.folder}
+                                        data-tip={p.folder}
                                         data-testid="library-materials-scope-option"
                                         data-project={p.key}
                                         onClick={() => {
@@ -1383,7 +1383,7 @@ function MaterialDetail({
                 <button
                     type="button"
                     className="mt-lib-detail-close cursor-pointer"
-                    title={t("library.materials.detail.close")}
+                    data-tip={t("library.materials.detail.close")}
                     aria-label={t("library.materials.detail.close")}
                     data-testid="library-detail-close"
                     onClick={onClose}
@@ -1694,7 +1694,7 @@ export function MaterialsSection({ view, failed, query }: { view: MaterialsView;
                     <button
                         type="button"
                         className="mt-lib-mat-menu cursor-pointer"
-                        title={t("library.materials.sectionMenu")}
+                        data-tip={t("library.materials.sectionMenu")}
                         aria-label={t("library.materials.sectionMenu")}
                         data-testid="library-materials-menu"
                         onClick={(e) => showSectionMenu(e, recover.running, runRecover)}

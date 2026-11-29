@@ -106,7 +106,7 @@ export function MergeQueueBlock({
                 {cost ? (
                     <span
                         className="text-11 text-muted"
-                        title={t("reviews.queue.cost.title")}
+                        data-tip={t("reviews.queue.cost.title")}
                         data-testid="reviews-queue-cost"
                     >
                         {cost}
@@ -163,7 +163,7 @@ export function MergeQueueBlock({
                                 <button
                                     type="button"
                                     onClick={() => !s.merged && onStep(s.number)}
-                                    title={title}
+                                    data-tip={title}
                                     aria-label={title}
                                     className={cn(
                                         "inline-flex cursor-pointer items-center gap-1 pr-1.5 hover:text-primary",
@@ -208,7 +208,7 @@ export function MergeQueueBlock({
                                 <button
                                     type="button"
                                     onClick={() => onStep(n)}
-                                    title={title}
+                                    data-tip={title}
                                     aria-label={title}
                                     className="inline-flex cursor-pointer items-center pr-1.5 hover:text-primary"
                                     data-testid="reviews-queue-step-go"
@@ -236,7 +236,7 @@ export function MergeQueueBlock({
                         variant={calm ? "secondary" : "primary"}
                         type="button"
                         onClick={onMerge}
-                        title={t("reviews.queue.mergeTitle")}
+                        data-tip={t("reviews.queue.mergeTitle")}
                         className={cn(
                             "flex h-[26px] shrink-0 items-center gap-1.5 px-2.5 py-0",
                             calm && "whitespace-nowrap"
@@ -274,7 +274,7 @@ function StepCheck({ checked, label, onToggle }: { checked: boolean; label: stri
             role="checkbox"
             aria-checked={checked}
             aria-label={label}
-            title={label}
+            data-tip={label}
             onClick={onToggle}
             className="inline-flex cursor-pointer items-center self-stretch rounded-l-4 px-1 text-10 hover:bg-hover hover:text-primary"
             data-testid="reviews-queue-step-check"
@@ -321,7 +321,7 @@ export function AfterMergeLine({
                         type="button"
                         onClick={onHandOver}
                         aria-busy={busy || undefined}
-                        title={t("reviews.queue.after.handOverTitle")}
+                        data-tip={t("reviews.queue.after.handOverTitle")}
                         className="flex shrink-0 items-center leading-4"
                         data-testid="reviews-after-merge-handover"
                     >

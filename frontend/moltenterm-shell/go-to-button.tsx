@@ -37,7 +37,7 @@ export function GoToButton({
             }}
             onKeyDown={stop}
             className={cn("flex h-5 shrink-0 items-center gap-1.5 border border-transparent px-1.5", className)}
-            title={title}
+            data-tip={title}
             data-testid={testId}
         >
             {t("reviewsAgents.goTo")}

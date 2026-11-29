@@ -121,14 +121,14 @@ export function ProjectPageView({ page }: { page: ProjectPage }) {
             }}
         >
             <div className="flex items-center gap-2">
-                <h3 className="m-0 min-w-0 flex-1 truncate text-13 font-semibold text-primary" title={title}>
+                <h3 className="m-0 min-w-0 flex-1 truncate text-13 font-semibold text-primary" data-tip={title}>
                     {title}
                 </h3>
                 <MoltenButton
                     type="button"
                     variant="icon"
                     aria-label={t("sidebar.project.cancel")}
-                    title={t("sidebar.project.cancel")}
+                    data-tip={t("sidebar.project.cancel")}
                     onClick={() => model.closeProjectPage()}
                 >
                     <i className="fa fa-solid fa-xmark text-11" aria-hidden />
@@ -171,7 +171,7 @@ export function ProjectPageView({ page }: { page: ProjectPage }) {
                         variant="icon"
                         className="h-7 w-7"
                         aria-label={t("sidebar.project.chooseFolder")}
-                        title={t("sidebar.project.chooseFolder")}
+                        data-tip={t("sidebar.project.chooseFolder")}
                         onClick={chooseFolder}
                     >
                         <i className="fa fa-solid fa-folder-open text-11" aria-hidden />
@@ -220,7 +220,7 @@ export function ProjectPageView({ page }: { page: ProjectPage }) {
                     type="button"
                     disabled={busy}
                     className="cursor-pointer self-start rounded-6 px-1 py-1 text-11 text-muted transition-colors duration-120 ease-mt hover:text-danger"
-                    title={t("sidebar.project.removeTitle")}
+                    data-tip={t("sidebar.project.removeTitle")}
                     data-testid="sidebar-project-remove"
                     onClick={() => run(() => removeWorkspaceProject(page.id))}
                 >

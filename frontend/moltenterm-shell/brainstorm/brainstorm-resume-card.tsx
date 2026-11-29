@@ -48,7 +48,7 @@ export function ResumeCard({
                     disabled={busy}
                     className="mt-brokk-resume-dismiss cursor-pointer"
                     aria-label={dismiss}
-                    title={dismiss}
+                    data-tip={dismiss}
                     data-testid={testIds.dismiss}
                     onClick={onDismiss}
                 >
@@ -56,7 +56,7 @@ export function ResumeCard({
                 </button>
             </div>
             <div className="mt-brokk-resume-main">
-                <span className="mt-brokk-resume-title" title={title} data-testid="brainstorm-resume-title">
+                <span className="mt-brokk-resume-title" data-tip={title} data-testid="brainstorm-resume-title">
                     {title}
                 </span>
                 <MoltenButton

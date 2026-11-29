@@ -118,7 +118,7 @@ function OverflowFlyout({
                 <button
                     key={idx}
                     type="button"
-                    title={widget.description || undefined}
+                    data-tip={widget.description || undefined}
                     onClick={() => {
                         onClose();
                         openWidget(env, widget);

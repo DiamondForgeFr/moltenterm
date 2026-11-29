@@ -319,7 +319,7 @@ export function AgentProposal({
                         className="inline-flex items-center rounded-4 py-1 text-11"
                         onClick={() => ask()}
                         data-testid="setup-refine"
-                        title={t("mc.setup.review.refineTitle")}
+                        data-tip={t("mc.setup.review.refineTitle")}
                     >
                         {asking && !other ? (
                             <DominoLoader className="mr-1.5" />

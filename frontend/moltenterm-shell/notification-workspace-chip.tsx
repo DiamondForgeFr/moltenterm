@@ -44,7 +44,7 @@ export function WorkspaceChip({ label, onGo }: { label: WorkspaceLabel; onGo: ()
             <span
                 className="flex min-w-0 max-w-[60%] items-center gap-1 text-secondary"
                 data-testid="workspace-chip"
-                title={text}
+                data-tip={text}
             >
                 {content}
             </span>
@@ -53,7 +53,7 @@ export function WorkspaceChip({ label, onGo }: { label: WorkspaceLabel; onGo: ()
     return (
         <button
             type="button"
-            title={label.current ? text : t("notif.workspace.goTo", { name: text })}
+            data-tip={label.current ? text : t("notif.workspace.goTo", { name: text })}
             aria-label={t(label.current ? "notif.workspace.label" : "notif.workspace.goToLabel", { name: text })}
             data-testid="workspace-chip"
             data-current={label.current ? "true" : undefined}

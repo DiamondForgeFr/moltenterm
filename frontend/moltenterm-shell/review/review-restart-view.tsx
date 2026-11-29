@@ -45,7 +45,7 @@ export function RestartButton({ model }: { model: ReviewTabModel }) {
             className="flex h-6 items-center gap-1.5 px-2 py-0 whitespace-nowrap"
             disabled={last == null || restarting}
             onClick={() => fireAndForget(() => model.restartWork())}
-            title={restartButtonTitle(last)}
+            data-tip={restartButtonTitle(last)}
             data-testid="review-restart"
         >
             {restarting ? <DominoLoader /> : <i className="fa fa-solid fa-arrow-rotate-right text-11" />}
@@ -156,7 +156,7 @@ export function RestartStatus({ model }: { model: ReviewTabModel }) {
                     <span className="truncate text-secondary">
                         {line}
                         {last.round.restartworktree ? (
-                            <span className="text-muted" title={last.round.restartworktree}>
+                            <span className="text-muted" data-tip={last.round.restartworktree}>
                                 {" "}
                                 {RestartText.inWorktree(folderName(last.round.restartworktree))}
                             </span>

@@ -179,7 +179,7 @@ function PrLinks({ numbers, onGo }: { numbers: readonly number[]; onGo: (number:
                     key={number}
                     type="button"
                     onClick={() => onGo(number)}
-                    title={t("reviews.securityFix.goToCard", { number })}
+                    data-tip={t("reviews.securityFix.goToCard", { number })}
                     className={cn(
                         "inline-flex cursor-pointer items-center rounded-4 border border-[var(--mt-line-2)] px-[5px] text-11 leading-4 text-primary hover:bg-hover",
                         HitArea
@@ -305,7 +305,7 @@ function UnblockRow({ row, trunk, onGo }: { row: SecurityUnblockRow; trunk: stri
             <button
                 type="button"
                 onClick={() => onGo(row.pr)}
-                title={t("reviews.securityFix.goToCard", { number: row.pr })}
+                data-tip={t("reviews.securityFix.goToCard", { number: row.pr })}
                 className={cn("min-w-[44px] cursor-pointer text-left text-primary hover:underline", HitArea)}
             >
                 #{row.pr}
@@ -388,7 +388,7 @@ function AgentBar({
                         type="button"
                         onClick={onStop}
                         aria-busy={stopping || undefined}
-                        title={t("reviews.securityFix.stopTitle")}
+                        data-tip={t("reviews.securityFix.stopTitle")}
                         className={cn("inline-flex h-5 items-center gap-1 px-1.5 py-0", HitArea)}
                         data-testid="reviews-security-fix-stop"
                     >
@@ -464,7 +464,7 @@ export function SecurityFixBlock({
             type="button"
             onClick={onClick}
             aria-busy={busy === id || undefined}
-            title={title}
+            data-tip={title}
             className={cn("flex h-[26px] shrink-0 items-center gap-1.5 px-2.5 py-0", !filled && "whitespace-nowrap")}
             data-testid={`reviews-security-fix-${id}`}
             data-molten={filled || undefined}
@@ -568,7 +568,7 @@ export function SecurityFixBlock({
                 {fix?.auto && (step === "working" || step === "needsyou" || step === "waiting") ? (
                     <span
                         className="inline-flex shrink-0 items-center gap-1 rounded-4 border border-[color-mix(in_srgb,var(--mt-state-running)_40%,transparent)] px-1.5 text-11 leading-4 text-[var(--mt-state-running)]"
-                        title={t("reviews.securityFix.autoTitle")}
+                        data-tip={t("reviews.securityFix.autoTitle")}
                         data-testid="reviews-security-fix-auto"
                     >
                         {t("reviews.securityFix.auto", { time: when(fix.startedat, "clock") })}
@@ -580,7 +580,7 @@ export function SecurityFixBlock({
                         type="button"
                         onClick={onDismiss}
                         aria-label={t("reviews.securityFix.merged.hide")}
-                        title={t("reviews.securityFix.merged.hide")}
+                        data-tip={t("reviews.securityFix.merged.hide")}
                         data-testid="reviews-security-fix-hide"
                     >
                         <X size={12} strokeWidth={2} aria-hidden />
@@ -632,7 +632,7 @@ export function SecurityFixBlock({
                                 type="button"
                                 onClick={() => launch("always", "always")}
                                 aria-busy={busy === "always" || undefined}
-                                title={t("reviews.securityFix.ask.alwaysTitle")}
+                                data-tip={t("reviews.securityFix.ask.alwaysTitle")}
                                 className="flex h-[26px] shrink-0 items-center gap-1.5 px-2.5 py-0 whitespace-nowrap"
                                 data-testid="reviews-security-fix-always"
                             >
@@ -715,7 +715,7 @@ export function SecurityFixBlock({
                                 type="button"
                                 onClick={stop}
                                 aria-busy={busy === "stop" || undefined}
-                                title={t("reviews.securityFix.stopTitle")}
+                                data-tip={t("reviews.securityFix.stopTitle")}
                                 className="flex h-[26px] shrink-0 items-center gap-1.5 border border-transparent px-2.5 py-0 whitespace-nowrap"
                                 data-testid="reviews-security-fix-stop"
                             >
@@ -731,7 +731,7 @@ export function SecurityFixBlock({
                         type="button"
                         onClick={stop}
                         aria-busy={busy === "stop" || undefined}
-                        title={t("reviews.securityFix.stopTitle")}
+                        data-tip={t("reviews.securityFix.stopTitle")}
                         className="flex h-[26px] shrink-0 items-center gap-1.5 border border-transparent px-2.5 py-0 whitespace-nowrap"
                         data-testid="reviews-security-fix-stop"
                     >

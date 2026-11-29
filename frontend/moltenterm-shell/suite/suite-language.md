@@ -61,6 +61,13 @@ Unset, the kit falls back to `--df-accent`, as Notulia does. The terminal stays 
   `GlowRing`, `SuiteSignature` (the "MoltenTerm 1.0.0 · A DiamondForge product" line, #740: the app passes its name,
   version and translated label; it sits only in quiet places, the end of Settings' sidebar and under the version in
   the version history, never in the status bar or the tab bar).
+- Tips (`tips.tsx`, `tips-controller.ts`, `tips-model.ts`, `tips.css`, #2642): an element says its hover words with
+  `data-tip`, never a native `title`, and one `TipHost` mounted once at the root of the window draws them (a pause on
+  hover, sooner on keyboard focus, `aria-describedby` while open, Escape; only when the tip adds something to what the
+  element shows). `data-tip-accent` and `data-tip-accent-colour` colour a figure of the words, `data-tip-placement` asks
+  for a side, `data-tip-own` leaves an element's popover to another host. A tip names nothing: an icon-only button
+  also takes an `aria-label`. A tip that holds a link or a button is `useInteractiveTip` + `InteractiveTip`. The look
+  reads `--df-tip-*`, `--df-text-tip` and `--df-duration-tip`, which an app maps on its `:root`.
 - Icons: `suiteIcon("language")` and the other concepts in `suite-icons.ts`. Use named imports from `lucide-react`
   only.
 - Time (`time-format.ts`, #2643): `ago(env, at, now, style)`, `when(env, at, style)`, `duration(env, ms, style)`, `unit` and

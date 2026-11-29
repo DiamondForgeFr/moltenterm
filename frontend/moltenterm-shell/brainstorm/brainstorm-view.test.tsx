@@ -116,7 +116,7 @@ describe("the brainstorm panel (FR-BOSS-010 AC9, AC10, AC23, AC25, #2285)", () =
         expect(html).toContain("kids-video/");
         expect(html).toContain('data-testid="brainstorm-new"');
         expect(html).toMatch(/data-testid="brainstorm-leave"[^>]*>[^]*?Leave the brainstorm<\/button>/);
-        expect(html).toContain('title="Escape outside a field leaves the brainstorm too"');
+        expect(html).toContain('data-tip="Escape outside a field leaves the brainstorm too"');
         const current = html.slice(0, html.indexOf('class="mt-bsp-others"'));
         for (const action of ["rename", "show", "delete"]) {
             expect(current).toContain(`data-testid="brainstorm-row-${action}"`);
@@ -313,11 +313,11 @@ describe("the questions in his talk window (AC10a to AC10d, #2248)", () => {
             /^<div role="group" aria-label="Brokk offers to resume a brainstorm" class="mt-brokk-resume" data-testid="brainstorm-offer">/
         );
         expect(html).toContain(">Reopen this brainstorm?<");
-        expect(html).toContain('class="mt-brokk-resume-title" title="Forge notes"');
+        expect(html).toContain('class="mt-brokk-resume-title" data-tip="Forge notes"');
         expect(html).toMatch(
             /class="molten-btn [^"]*" type="button" data-testid="brainstorm-prompt-resume">Resume<i class="molten-btn-wave"/
         );
-        expect(html).toMatch(/aria-label="Not now" title="Not now" data-testid="brainstorm-prompt-later"/);
+        expect(html).toMatch(/aria-label="Not now" data-tip="Not now" data-testid="brainstorm-prompt-later"/);
         expect(html).toContain('class="mt-brokk-resume-detail">Last change ');
     });
 

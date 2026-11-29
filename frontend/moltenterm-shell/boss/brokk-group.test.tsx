@@ -636,13 +636,13 @@ describe("the rail (AC17)", () => {
         expect(on).toMatch(/data-on=""[^>]*data-tone="action"[^>]*data-steam="rise"/);
         expect(on).not.toContain("mt-brokk-dot");
         expect(attr(html, "brokk-rail-keepawake", "aria-label")).toBe("Keep awake, on");
-        expect(attr(html, "brokk-rail-keepawake", "title")).toBe("Keep awake, on");
+        expect(attr(html, "brokk-rail-keepawake", "data-tip")).toBe("Keep awake, on");
         const i18n = I18nModel.getInstance();
         try {
             globalStore.set(i18n.languageSettingAtom, "fr");
             expect(attr(render(), "brokk-rail-keepawake", "aria-label")).toBe("Garder éveillé, activé");
             globalStore.set(keep.stateAtom, EmptyKeepAwakeState);
-            expect(attr(render(), "brokk-rail-keepawake", "title")).toBe("Garder éveillé, désactivé");
+            expect(attr(render(), "brokk-rail-keepawake", "data-tip")).toBe("Garder éveillé, désactivé");
         } finally {
             globalStore.set(i18n.languageSettingAtom, "");
         }

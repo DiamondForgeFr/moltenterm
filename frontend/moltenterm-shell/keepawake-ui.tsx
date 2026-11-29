@@ -102,7 +102,7 @@ function SessionRow({ session, now }: { session: KeepAwakeSession; now: number }
             </div>
             {session.attempts.map((attempt) => (
                 <div key={attempt.id} className="flex items-center gap-2 text-11 text-muted">
-                    <span className="min-w-0 flex-1 truncate font-mono" title={describeAttempt(attempt)}>
+                    <span className="min-w-0 flex-1 truncate font-mono" data-tip={describeAttempt(attempt)}>
                         {describeAttempt(attempt)}
                         {attempt.parentname ? ` · ${t("keepawake.from", { name: attempt.parentname })}` : ""}
                     </span>
@@ -203,7 +203,7 @@ export function KeepAwakeDetails() {
                                     {t("keepawake.since", { time: when(coffee.since, "clock") })} · {coffeeCondition()}
                                 </span>
                                 {coffeeReason(coffee) ? (
-                                    <span className="truncate text-11 text-secondary" title={coffeeReason(coffee)}>
+                                    <span className="truncate text-11 text-secondary" data-tip={coffeeReason(coffee)}>
                                         {coffeeReason(coffee)}
                                     </span>
                                 ) : null}
@@ -289,7 +289,7 @@ export function CoffeeApprovals({ state, coffee }: { state: KeepAwakeState; coff
             ))}
             {summary ? <span className="text-11 text-secondary">{summary}</span> : null}
             {approvals.slice(0, MaxListedApprovals).map((a) => (
-                <span key={a.id} className="flex min-w-0 flex-col text-11" title={approvalTitle(a)}>
+                <span key={a.id} className="flex min-w-0 flex-col text-11" data-tip={approvalTitle(a)}>
                     <span className="flex min-w-0 items-baseline gap-1.5">
                         <span className="shrink-0 text-muted">{when(a.at, "clock")}</span>
                         <span className={cn("shrink-0", a.outcome === "approved" ? "text-secondary" : "text-primary")}>

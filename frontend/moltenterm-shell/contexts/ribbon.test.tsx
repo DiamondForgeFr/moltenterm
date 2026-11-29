@@ -33,7 +33,7 @@ describe("the ribbon (FR-SHELL-159)", () => {
         expect(html).toContain('aria-haspopup="menu"');
         expect(html).toContain('aria-expanded="false"');
         expect(html).toContain('aria-label="Context DiamondForge: choose another"');
-        expect(html).toContain('title="DiamondForge: choose a context"');
+        expect(html).toContain('data-tip="DiamondForge: choose a context"');
         expect(html).toContain('data-testid="context-ribbon"');
     });
 

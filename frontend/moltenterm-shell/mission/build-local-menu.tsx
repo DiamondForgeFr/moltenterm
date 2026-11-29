@@ -159,7 +159,7 @@ export function BuildLocalMenu({
                                 <MoltenButton
                                     variant="icon"
                                     type="button"
-                                    title={t("mc.builds.showInFolder")}
+                                    data-tip={t("mc.builds.showInFolder")}
                                     aria-label={t("mc.builds.showBuildInFolder", {
                                         build: buildCardTitle(projectName, build),
                                     })}

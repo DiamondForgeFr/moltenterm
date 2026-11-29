@@ -438,7 +438,7 @@ export function TemplateChoices({
                                           ? "border-success/50 text-success"
                                           : "border-warning/50 text-warning"
                                 )}
-                                title={t("mc.setup.template.fitTitle", { met: fit.met, total: fit.total })}
+                                data-tip={t("mc.setup.template.fitTitle", { met: fit.met, total: fit.total })}
                                 data-testid="setup-template-fit"
                             >
                                 {t("mc.setup.template.fit", { met: fit.met, total: fit.total })}

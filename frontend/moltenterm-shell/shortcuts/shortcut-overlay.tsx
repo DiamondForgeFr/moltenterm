@@ -85,7 +85,7 @@ function CapItem({ item, delay, ctl }: { item: OverlayCapItem; delay: number; ct
                 type="button"
                 className="mt-sco-in mt-sco-cap cursor-pointer"
                 style={{ animationDelay: `${delay}ms` }}
-                title={item.label}
+                data-tip={item.label}
                 aria-label={item.label}
                 data-testid="shortcut-overlay-cap"
                 data-shortcut={item.shortcutId}

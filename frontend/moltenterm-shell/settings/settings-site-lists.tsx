@@ -59,7 +59,7 @@ function RemoveSite({ site, onRemove }: { site: string; onRemove: () => void }) 
             variant="icon"
             className="h-row w-row rounded-4 text-12"
             aria-label={label}
-            title={label}
+            data-tip={label}
             onClick={onRemove}
         >
             <i className="fa fa-solid fa-xmark" aria-hidden />
@@ -132,7 +132,7 @@ function EngineSites({ entryKey, label, value, onOpenJson }: ListProps) {
                 const options = engines.includes(current) || current === "" ? engines : [current, ...engines];
                 return (
                     <li key={site} className={RowClass} data-site={site}>
-                        <span className={SiteClass} title={site}>
+                        <span className={SiteClass} data-tip={site}>
                             {site}
                         </span>
                         <SelectField
@@ -165,7 +165,7 @@ function AgentSites({ entryKey, label, value, onOpenJson }: ListProps) {
         <ListFrame label={label} count={rows.length} errorKey={errorKey} onOpenJson={onOpenJson}>
             {rows.map(({ site, value: decision }) => (
                 <li key={site} className={RowClass} data-site={site}>
-                    <span className={SiteClass} title={site}>
+                    <span className={SiteClass} data-tip={site}>
                         {site}
                     </span>
                     <SegmentedControl
@@ -192,7 +192,7 @@ function PermissionSites({ entryKey, label, value, onOpenJson }: ListProps) {
             {rows.map(({ site, value: decisions }) => (
                 <li key={site} className="flex flex-col gap-1 px-3 py-1.5" data-site={site}>
                     <div className="flex min-w-0 items-center gap-3">
-                        <span className={SiteClass} title={site}>
+                        <span className={SiteClass} data-tip={site}>
                             {site}
                         </span>
                         <RemoveSite site={site} onRemove={() => write(withoutSite(store, site))} />
@@ -213,7 +213,7 @@ function PermissionSites({ entryKey, label, value, onOpenJson }: ListProps) {
                                     variant="icon"
                                     className="h-row w-row rounded-4 text-12"
                                     aria-label={t("settings.sites.forget", { what: kindLabel, site })}
-                                    title={t("settings.sites.forget", { what: kindLabel, site })}
+                                    data-tip={t("settings.sites.forget", { what: kindLabel, site })}
                                     onClick={() => write(withSiteKind(store, site, kind, null))}
                                 >
                                     <i className="fa fa-solid fa-rotate-left text-11" aria-hidden />
@@ -238,10 +238,10 @@ function CertificateSites({ entryKey, label, value, onOpenJson }: ListProps) {
         <ListFrame label={label} count={rows.length} errorKey={errorKey} onOpenJson={onOpenJson}>
             {rows.map(({ site, value: choice }) => (
                 <li key={site} className={RowClass} data-site={site}>
-                    <span className={SiteClass} title={site}>
+                    <span className={SiteClass} data-tip={site}>
                         {site}
                     </span>
-                    <span className="shrink-0 text-12 text-secondary" title={choice === CertificateNone ? "" : choice}>
+                    <span className="shrink-0 text-12 text-secondary" data-tip={choice === CertificateNone ? "" : choice}>
                         {choice === CertificateNone
                             ? t("settings.sites.certificate.none")
                             : t("settings.sites.certificate.picked")}
@@ -251,7 +251,7 @@ function CertificateSites({ entryKey, label, value, onOpenJson }: ListProps) {
                         variant="icon"
                         className="h-row w-row rounded-4 text-12"
                         aria-label={t("settings.sites.certificate.forget", { site })}
-                        title={t("settings.sites.certificate.forget", { site })}
+                        data-tip={t("settings.sites.certificate.forget", { site })}
                         onClick={() => write(withoutSite(map, site))}
                     >
                         <i className="fa fa-solid fa-rotate-left text-11" aria-hidden />

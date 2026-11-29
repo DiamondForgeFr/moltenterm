@@ -148,7 +148,7 @@ function TranslateLine({
                 type="button"
                 className="px-2 py-1"
                 disabled={sheet.translate.status === "asking"}
-                title={PublishText.translateAgainTitle}
+                data-tip={PublishText.translateAgainTitle}
                 onClick={() => fireAndForget(() => model.requestTranslation(missing === 0))}
                 data-testid="publish-translate-again"
             >
@@ -326,7 +326,7 @@ function CommentRow({
                         comment.kind === "change" ? "fa-pen-to-square text-warning" : "fa-comment text-muted"
                     )}
                 />
-                <span className="truncate font-mono text-primary" title={comment.anchor.path}>
+                <span className="truncate font-mono text-primary" data-tip={comment.anchor.path}>
                     {comment.anchor.path}
                 </span>
                 <span className="font-mono text-muted">{linesLabel(comment)}</span>
@@ -448,7 +448,7 @@ function SheetButtons({
                     type="button"
                     className="px-2 py-1"
                     disabled={!canPost(state, lang, true, busy)}
-                    title={PublishText.postAsWrittenTitle}
+                    data-tip={PublishText.postAsWrittenTitle}
                     onClick={() => fireAndForget(() => model.postReview(true))}
                     data-testid="publish-as-written"
                 >
@@ -460,7 +460,7 @@ function SheetButtons({
                 type="button"
                 className="flex items-center gap-1.5 py-1"
                 disabled={!canPost(state, lang, false, busy) || !hasSomethingToPublish(state)}
-                title={
+                data-tip={
                     missing > 0
                         ? PublishText.missing(missing, sheet.language?.name ?? "")
                         : again

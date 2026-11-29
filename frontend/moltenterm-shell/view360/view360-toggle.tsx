@@ -157,7 +157,7 @@ function ToggleButton({ view360 }: { view360: View360Model }) {
             <button
                 type="button"
                 className={cn("mt-v360-toggle cursor-pointer", on && "is-on", single && "is-disabled")}
-                title={toggleTitle(decision, single, threshold)}
+                data-tip={toggleTitle(decision, single, threshold)}
                 aria-pressed={on}
                 aria-disabled={single}
                 data-testid="mt-v360-toggle"

@@ -25,7 +25,7 @@ export function AgentNameLockMark({ name, folder, className }: { name: string; f
         <i
             role="img"
             className={cn(makeIconClass("lock", false), "shrink-0 text-11 text-secondary", className)}
-            title={title}
+            data-tip={title}
             aria-label={title}
             data-testid="agent-name-lock"
         />

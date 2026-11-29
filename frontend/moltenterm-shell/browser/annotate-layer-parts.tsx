@@ -26,7 +26,7 @@ export function RefThumbs({ refs, onRemove }: { refs: ZoneRef[]; onRemove?: (ref
                         <button
                             type="button"
                             className="absolute -top-1.5 -right-1.5 flex h-4 w-4 cursor-pointer items-center justify-center rounded-full border border-border bg-surface-3 text-muted hover:text-primary"
-                            title={t("browser.annotate.ref.remove")}
+                            data-tip={t("browser.annotate.ref.remove")}
                             aria-label={t("browser.annotate.ref.remove")}
                             onClick={() => onRemove(r.id)}
                             data-testid="browser-annotate-ref-remove"
@@ -50,7 +50,7 @@ export function LinkChips({ links }: { links: ZoneLink[] }) {
             {links.map((link) => (
                 <li
                     key={link.href}
-                    title={link.href}
+                    data-tip={link.href}
                     className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-4 border border-border bg-surface-2 px-1.5 py-0.5 text-11 text-secondary"
                     data-testid="browser-annotate-link"
                 >

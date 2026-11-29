@@ -66,7 +66,7 @@ function MemberHeader({ entry, onSwitch }: { entry: StripMember; onSwitch: (work
             type="button"
             onClick={() => onSwitch(entry.target)}
             className="group/member flex min-w-0 cursor-pointer items-center gap-2 text-left"
-            title={
+            data-tip={
                 workspace?.name
                     ? t("project.group.switchNamed", { name: workspaceShownName(workspace.name, t) })
                     : t("project.group.switch")
@@ -98,7 +98,7 @@ function DependencyFlag({
         >
             <div className="flex items-center gap-2 font-semibold text-warning">
                 <i className="fa fa-solid fa-triangle-exclamation text-11" />
-                <span className="min-w-0 truncate" title={dep.title}>
+                <span className="min-w-0 truncate" data-tip={dep.title}>
                     {dep.title}
                 </span>
             </div>
@@ -120,7 +120,7 @@ function DependencyFlag({
                                     #{ticket}
                                 </span>
                             ))}
-                            <span className="min-w-0 truncate" title={c.subject}>
+                            <span className="min-w-0 truncate" data-tip={c.subject}>
                                 {c.subject}
                             </span>
                         </li>
@@ -150,7 +150,7 @@ function DependencyFlag({
                         className="flex items-center gap-1.5 px-2.5 py-1 font-medium"
                         disabled={status?.running || dep.syncing}
                         onClick={() => onSync(dep.sync)}
-                        title={
+                        data-tip={
                             dep.branch
                                 ? t("project.group.syncTitleBranch", { source: dep.source, branch: dep.branch })
                                 : t("project.group.syncTitle", { source: dep.source })
@@ -216,7 +216,7 @@ function MemberEntry({
                             <dt className="text-muted">{fact.label}</dt>
                             <dd
                                 className={cn("flex min-w-0 items-center gap-1.5", ToneText[fact.tone])}
-                                title={fact.title}
+                                data-tip={fact.title}
                             >
                                 <Dot tone={fact.tone} />
                                 <span className="truncate">{fact.value}</span>
@@ -234,7 +234,7 @@ function MemberEntry({
                 />
             ))}
             {entry.unresolved.length > 0 ? (
-                <div className="text-11 text-muted" title={t("project.group.unresolvedTitle")}>
+                <div className="text-11 text-muted" data-tip={t("project.group.unresolvedTitle")}>
                     {entry.unresolved.join(" · ")}
                 </div>
             ) : null}

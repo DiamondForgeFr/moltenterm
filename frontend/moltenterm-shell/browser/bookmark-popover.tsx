@@ -101,7 +101,7 @@ function FolderButton({
             className="molten-bm-fold"
             aria-haspopup="menu"
             aria-label={label}
-            title={label}
+            data-tip={label}
             data-testid="bookmark-folder"
             onClick={(e) => showFolderMenu(e, t, folders, current, onPick, onNew)}
         >

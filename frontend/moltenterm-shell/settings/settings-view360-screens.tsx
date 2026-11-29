@@ -81,7 +81,7 @@ export function View360Screens() {
                                         "inline-flex h-row shrink-0 items-center gap-1.5 text-12",
                                         row.isDefault && "invisible"
                                     )}
-                                    title={t("view360.screens.forgetTitle")}
+                                    data-tip={t("view360.screens.forgetTitle")}
                                     aria-hidden={row.isDefault}
                                     tabIndex={row.isDefault ? -1 : 0}
                                     onClick={() => model.forget(row.key)}

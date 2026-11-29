@@ -268,7 +268,7 @@ function Row({ entry }: { entry: BrainstormSummary }) {
                 {mode === "rename" ? (
                     <RenameField summary={entry} onDone={() => setMode("idle")} />
                 ) : (
-                    <span className="mt-bsp-row-title" title={entry.title}>
+                    <span className="mt-bsp-row-title" data-tip={entry.title}>
                         {entry.title}
                     </span>
                 )}
@@ -282,7 +282,7 @@ function Row({ entry }: { entry: BrainstormSummary }) {
                     type="button"
                     className="mt-bsp-resume cursor-pointer"
                     data-testid="brainstorm-row-load"
-                    title={t("boss.brainstorm.panel.resumeOne", { title: entry.title })}
+                    data-tip={t("boss.brainstorm.panel.resumeOne", { title: entry.title })}
                     onClick={() => void model.load(entry.slug)}
                 >
                     {t("boss.brainstorm.resumeAction")}
@@ -309,7 +309,7 @@ function MoreButton({
             type="button"
             className="mt-bsp-more cursor-pointer"
             aria-label={t("boss.brainstorm.panel.more", { title: entry.title })}
-            title={t("boss.brainstorm.panel.more", { title: entry.title })}
+            data-tip={t("boss.brainstorm.panel.more", { title: entry.title })}
             aria-haspopup="menu"
             data-testid="brainstorm-row-more"
             onClick={(e) =>
@@ -353,7 +353,7 @@ function Current({ state }: { state: BrainstormState }) {
                     type="button"
                     className="mt-bsp-leave cursor-pointer"
                     data-testid="brainstorm-leave"
-                    title={t("boss.brainstorm.leaveHint")}
+                    data-tip={t("boss.brainstorm.leaveHint")}
                     onClick={leaveBrainstorm}
                 >
                     <i className={makeIconClass("arrow-right-from-bracket", false)} aria-hidden />
@@ -363,7 +363,7 @@ function Current({ state }: { state: BrainstormState }) {
             {mode === "rename" && brainstorm != null ? (
                 <RenameField summary={brainstorm} onDone={() => setMode("idle")} />
             ) : (
-                <div className="mt-bsp-title" title={brainstorm?.title} data-testid="brainstorm-title">
+                <div className="mt-bsp-title" data-tip={brainstorm?.title} data-testid="brainstorm-title">
                     {brainstorm?.title || t("boss.brainstorm.panel.untitled")}
                 </div>
             )}
@@ -371,7 +371,7 @@ function Current({ state }: { state: BrainstormState }) {
                 <span className="mt-bsp-saved-dot" aria-hidden />
                 <span className="mt-bsp-saved-text">{saved.text}</span>
                 {brainstorm != null ? (
-                    <span className="mt-bsp-folder" title={brainstorm.dir} data-testid="brainstorm-saved-folder">
+                    <span className="mt-bsp-folder" data-tip={brainstorm.dir} data-testid="brainstorm-saved-folder">
                         {brainstorm.slug}/
                     </span>
                 ) : null}

@@ -199,7 +199,7 @@ describe("the detail by group", () => {
         expect(html).toContain("Flore");
         expect(html).toContain("fixing #2233");
         expect(html).toContain("3s");
-        expect(html).toContain('title="activity.open.agent"');
+        expect(html).toContain('data-tip="activity.open.agent"');
         expect(html).not.toContain("activity.popover.none");
     });
 
@@ -242,7 +242,7 @@ describe("the detail by group", () => {
         expect(html).toContain("activity.sub.working");
         expect(html).toContain('data-waiting=""');
         expect(html).toContain("activity.row.subagents:2");
-        expect(html).toContain('title="activity.open.agent"');
+        expect(html).toContain('data-tip="activity.open.agent"');
         expect(html).toContain(
             'aria-label="#2496 Tree scans, 3s, activity.sub.waiting.tests, activity.job.vitest, activity.sub.since{&quot;age&quot;:&quot;2s&quot;}"'
         );
@@ -352,7 +352,7 @@ describe("an agent that waits for the developer (#2294)", () => {
         expect(html).toContain("text-[var(--mt-state-waiting)]");
         expect(html).toContain("activity.row.asks{&quot;name&quot;:&quot;Flore&quot;}");
         expect(html).toContain(" · Cadrage");
-        expect(html).toContain('title="activity.open.waiting"');
+        expect(html).toContain('data-tip="activity.open.waiting"');
         expect(html).not.toContain("activity.popover.none");
     });
 

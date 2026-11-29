@@ -91,7 +91,7 @@ export function Fact({ label, value, title }: { label: string; value: string; ti
         return null;
     }
     return (
-        <div className="min-w-0 rounded-6 bg-white/[0.05] px-[11px] py-[9px]" title={title ?? value}>
+        <div className="min-w-0 rounded-6 bg-white/[0.05] px-[11px] py-[9px]" data-tip={title ?? value}>
             <small className="block text-11 text-muted">{label}</small>
             <b className="block truncate text-12 font-semibold text-primary">{value}</b>
         </div>
@@ -162,7 +162,7 @@ function LinkedLine({ row, ctx }: { row: LinkedAgentRow; ctx: AgentInfoContext }
         <button
             type="button"
             className={LineButton}
-            title={t("agentInfo.link.goTo", { name: row.name })}
+            data-tip={t("agentInfo.link.goTo", { name: row.name })}
             data-testid="agent-info-link"
             onClick={() => {
                 ctx.close();
@@ -273,7 +273,7 @@ function ServerLine({ row }: { row: ServerRow }) {
     const short =
         row.state === "needsapproval" || row.state === "off" ? t(`agentInfo.toolkit.stateShort.${row.state}`) : "";
     return (
-        <div className={Line} title={stateText} data-testid="agent-info-server">
+        <div className={Line} data-tip={stateText} data-testid="agent-info-server">
             <span
                 className={cn(
                     "h-[6px] w-[6px] shrink-0 rounded-full",
@@ -308,7 +308,11 @@ function ServerLine({ row }: { row: ServerRow }) {
 function SkillLine({ skill }: { skill: ToolkitSkill }) {
     const t = useT();
     return (
-        <div className={cn(Line, "items-start")} title={skill.description || skill.name} data-testid="agent-info-skill">
+        <div
+            className={cn(Line, "items-start")}
+            data-tip={skill.description || skill.name}
+            data-testid="agent-info-skill"
+        >
             <span className="min-w-0 shrink-0 font-mono text-11 text-primary">{skill.name}</span>
             <span className="min-w-0 flex-1 truncate text-11 text-muted">{skill.description}</span>
             <span className="shrink-0 text-11 text-muted">{originLabel(t, skill.scope, skill.plugin)}</span>
@@ -321,7 +325,7 @@ function PluginChip({ plugin }: { plugin: ToolkitPlugin }) {
     return (
         <span
             className={cn(Chip, !plugin.enabled && "opacity-60")}
-            title={[plugin.source, t(plugin.enabled ? "agentInfo.toolkit.pluginOn" : "agentInfo.toolkit.pluginOff")]
+            data-tip={[plugin.source, t(plugin.enabled ? "agentInfo.toolkit.pluginOn" : "agentInfo.toolkit.pluginOff")]
                 .filter(Boolean)
                 .join(" · ")}
             data-testid="agent-info-plugin"
@@ -434,7 +438,7 @@ function CommandsSection({ ctx }: { ctx: AgentInfoContext }) {
             <h5 className={SectionTitle}>{t("agentInfo.commands")}</h5>
             <div className="flex flex-wrap gap-1">
                 {rows.map((c) => (
-                    <span key={c.name} className={Chip} title={tc("agentInfo.commandCount", c.count)}>
+                    <span key={c.name} className={Chip} data-tip={tc("agentInfo.commandCount", c.count)}>
                         {c.name}
                         {c.count > 1 ? <span className="text-muted">{c.count}</span> : null}
                     </span>
@@ -515,7 +519,7 @@ function PagesSection({ ctx }: { ctx: AgentInfoContext }) {
                     key={`${p.panelBlockId}:${p.browserTabId}`}
                     type="button"
                     className={LineButton}
-                    title={p.url}
+                    data-tip={p.url}
                     onClick={() => {
                         ctx.close();
                         fireAndForget(async () => {

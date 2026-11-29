@@ -18,7 +18,7 @@ describe("a call to action that opens a panel beside its own", () => {
     it("Release run: the card's link to the CI it waits on", () => {
         const html = renderToStaticMarkup(<ShowCiButton />);
         expect(html).toContain('data-testid="release-run-show-ci"');
-        expect(html).toContain(`title="See it in CI/CD ${Hint}"`);
+        expect(html).toContain(`data-tip="See it in CI/CD ${Hint}"`);
     });
 
     it("Project: the header's CI/CD button", () => {

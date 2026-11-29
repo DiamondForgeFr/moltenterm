@@ -43,7 +43,7 @@ export function ConnectionButton({
             <button
                 type="button"
                 aria-label={label}
-                title={label}
+                data-tip={label}
                 aria-haspopup="dialog"
                 aria-expanded={anchor != null}
                 data-testid="browser-connection"

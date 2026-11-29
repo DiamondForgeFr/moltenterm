@@ -25,7 +25,7 @@ export function DownloadsFolderCard() {
                     <div className="text-12 font-medium text-primary">{t("downloads.settings.folderLabel")}</div>
                     <div
                         className="truncate font-mono text-11 text-muted"
-                        title={snapshot.folder}
+                        data-tip={snapshot.folder}
                         data-testid="downloads-folder-path"
                     >
                         {snapshot.folder || t("downloads.settings.folderUnknown")}

@@ -190,7 +190,7 @@ export function CreateWorkspacePage({ draft }: { draft: CreateDraft }) {
                     <div className="mt-1 flex min-w-0 items-center gap-1">
                         <span
                             className="min-w-0 flex-1 truncate font-mono text-11 text-primary"
-                            title={draft.folder}
+                            data-tip={draft.folder}
                             data-testid="sidebar-create-folder-path"
                         >
                             {draft.folder}
@@ -209,7 +209,7 @@ export function CreateWorkspacePage({ draft }: { draft: CreateDraft }) {
                             variant="icon"
                             className="h-7 w-7"
                             aria-label={t("sidebar.create.clearFolder")}
-                            title={t("sidebar.create.clearFolder")}
+                            data-tip={t("sidebar.create.clearFolder")}
                             onClick={() => model.updateDraft({ folder: "" })}
                         >
                             <i className="fa fa-solid fa-xmark text-11" aria-hidden />
@@ -247,7 +247,7 @@ export function CreateWorkspacePage({ draft }: { draft: CreateDraft }) {
                                         role="radio"
                                         aria-checked={on}
                                         aria-label={name}
-                                        title={name}
+                                        data-tip={name}
                                         data-colour={c}
                                         className={cn(
                                             "h-5 w-5 cursor-pointer rounded-full border-0 p-0 transition-shadow duration-120 ease-mt",

@@ -81,7 +81,7 @@ function GroupDetail({ group }: { group: ShipGroup }) {
                                 size="sm"
                                 className="inline-flex shrink-0 items-center gap-1 px-1.5 leading-4 whitespace-nowrap"
                                 onClick={() => open(pr.url)}
-                                title={t("project.ship.detail.openPrTitle", { number: pr.number })}
+                                data-tip={t("project.ship.detail.openPrTitle", { number: pr.number })}
                                 data-testid="ship-open-pr"
                             >
                                 <i className="fa fa-solid fa-code-pull-request text-10" aria-hidden />
@@ -99,7 +99,7 @@ function GroupDetail({ group }: { group: ShipGroup }) {
                         size="sm"
                         className="inline-flex shrink-0 items-center gap-1 px-1.5 leading-4 whitespace-nowrap"
                         onClick={() => open(group.url)}
-                        title={t("project.ship.detail.openTicketTitle", { number: group.ticket })}
+                        data-tip={t("project.ship.detail.openTicketTitle", { number: group.ticket })}
                         data-testid="ship-open-ticket"
                     >
                         <i className="fa fa-solid fa-ticket text-10" aria-hidden />
@@ -116,7 +116,7 @@ function GroupDetail({ group }: { group: ShipGroup }) {
                         {group.commits.map((c) => (
                             <li key={c.sha} className="flex min-w-0 items-baseline gap-2 text-secondary">
                                 <code className="shrink-0 text-11 text-muted">{c.sha.slice(0, 7)}</code>
-                                <span className="truncate" title={c.subject}>
+                                <span className="truncate" data-tip={c.subject}>
                                     {c.subject}
                                 </span>
                             </li>
@@ -149,7 +149,7 @@ function GroupRow({ group, depth }: { group: ShipGroup; depth: number }) {
                 role={group.header ? undefined : "button"}
                 tabIndex={group.header ? undefined : 0}
                 aria-expanded={group.header ? undefined : expanded}
-                title={group.header ? undefined : expanded ? t("project.ship.hide") : t("project.ship.show")}
+                data-tip={group.header ? undefined : expanded ? t("project.ship.hide") : t("project.ship.show")}
                 onClick={toggle}
                 onKeyDown={(e) => {
                     if ((e.key !== "Enter" && e.key !== " ") || e.target !== e.currentTarget) {

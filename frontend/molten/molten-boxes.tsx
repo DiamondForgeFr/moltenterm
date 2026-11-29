@@ -66,7 +66,7 @@ function BoxActionButton({ action }: { action: MoltenBoxAction }) {
             size="sm"
             tone={feedback != null ? "accent" : undefined}
             type="button"
-            title={action.label}
+            data-tip={action.label}
             aria-label={action.label}
             className="flex items-center gap-1 rounded text-sm"
             onClick={onClick}
@@ -103,7 +103,7 @@ function MoltenBox({ host, box }: { host: MoltenHost; box: MoltenBoxEntry }) {
                     variant="ghost"
                     size="sm"
                     type="button"
-                    title={t("molten.box.closeTitle")}
+                    data-tip={t("molten.box.closeTitle")}
                     aria-label={t("common.close")}
                     className="rounded text-sm"
                     onClick={() => host.dismissBox(box.id)}

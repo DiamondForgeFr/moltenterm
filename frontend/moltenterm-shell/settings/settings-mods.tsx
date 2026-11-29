@@ -52,7 +52,7 @@ function Pill({ children, className, title }: { children: React.ReactNode; class
     return (
         <span
             className={cn("inline-flex h-5 shrink-0 items-center rounded-full px-2 text-11", className)}
-            title={title}
+            data-tip={title}
         >
             {children}
         </span>
@@ -144,7 +144,7 @@ const ModRow = memo(({ mod, revoke }: { mod: MoltenModStatus; revoke: ModRevokeR
             {mod.error ? <div className="text-12 text-danger">{mod.error}</div> : null}
             {trustText ? (
                 <div className="flex min-w-0 items-center gap-2" data-mod-trust={mod.trusted ? "trusted" : "untrusted"}>
-                    <span className="min-w-0 truncate text-11 text-muted" title={trustText}>
+                    <span className="min-w-0 truncate text-11 text-muted" data-tip={trustText}>
                         {trustText}
                     </span>
                     {mod.trusted ? (
@@ -154,7 +154,7 @@ const ModRow = memo(({ mod, revoke }: { mod: MoltenModStatus; revoke: ModRevokeR
                             size="sm"
                             className="inline-flex shrink-0 items-center"
                             disabled={revoke.busy}
-                            title={t("settings.mods.trust.revokeTitle")}
+                            data-tip={t("settings.mods.trust.revokeTitle")}
                             data-action="revoke-trust"
                             onClick={() => fireAndForget(() => ModsRevokeModel.getInstance().revoke(mod.id))}
                         >

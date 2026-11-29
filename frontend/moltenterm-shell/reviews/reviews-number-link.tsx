@@ -43,7 +43,7 @@ export function NumberLink({
     const t = useT();
     if (!url) {
         return (
-            <span className={className} title={title || undefined} data-testid={testId}>
+            <span className={className} data-tip={title || undefined} data-testid={testId}>
                 {children}
             </span>
         );
@@ -54,7 +54,7 @@ export function NumberLink({
             type="button"
             {...numberLinkHandlers(url)}
             aria-label={label}
-            title={title || label}
+            data-tip={title || label}
             className={cn(
                 "cursor-pointer whitespace-nowrap hover:text-primary hover:underline focus-visible:text-primary focus-visible:underline",
                 className

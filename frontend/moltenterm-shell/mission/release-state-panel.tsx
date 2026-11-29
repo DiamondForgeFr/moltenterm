@@ -26,7 +26,7 @@ export const BarGridColumns = "grid-cols-[fit-content(50%)_minmax(0,1fr)_auto]";
 function Bar({ bar, index }: { bar: ReleaseBar; index: number }) {
     return (
         <div className="col-span-3 grid grid-cols-subgrid items-center text-13" data-testid={`release-bar-${bar.key}`}>
-            <span className="min-w-0 truncate text-secondary" title={bar.label}>
+            <span className="min-w-0 truncate text-secondary" data-tip={bar.label}>
                 {bar.label}
             </span>
             <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-hover">
@@ -70,7 +70,7 @@ export function NextPublicRelease({ view }: { view: NextReleaseView }) {
                 {milestone ? (
                     <div
                         className="flex items-center gap-2 text-12 text-secondary"
-                        title={t("mc.release.milestoneCounts", { closed: milestone.closed, open: milestone.open })}
+                        data-tip={t("mc.release.milestoneCounts", { closed: milestone.closed, open: milestone.open })}
                     >
                         <span className="max-w-[45%] shrink-0 truncate">
                             {t("mc.release.milestone", { title: milestone.title })}
@@ -100,7 +100,7 @@ function ReleaseTitle({ release }: { release: ReleaseView }) {
                 {release.tag}
             </span>
             {release.date ? (
-                <span className="shrink-0 text-12 text-muted" title={when(release.date)}>
+                <span className="shrink-0 text-12 text-muted" data-tip={when(release.date)}>
                     {ago(release.date, Date.now(), "day")}
                 </span>
             ) : null}

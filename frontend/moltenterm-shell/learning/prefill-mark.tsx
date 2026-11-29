@@ -18,7 +18,7 @@ export function PrefillMark({ className }: { className?: string }) {
                 "inline-flex shrink-0 items-center rounded-4 border border-border px-1.5 py-0.5 text-10 text-muted",
                 className
             )}
-            title={t("learning.prefill.title")}
+            data-tip={t("learning.prefill.title")}
             data-testid="learning-prefill-mark"
         >
             {t("learning.prefill.mark")}

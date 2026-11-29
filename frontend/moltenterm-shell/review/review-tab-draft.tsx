@@ -19,7 +19,7 @@ export function DraftActions({ model }: { model: ReviewTabModel }) {
         <>
             <span
                 className="inline-flex h-6 items-center gap-1 rounded-4 border border-border bg-hover px-1.5 text-11 whitespace-nowrap text-muted"
-                title={t("reviews.ready.draftChipTitle")}
+                data-tip={t("reviews.ready.draftChipTitle")}
                 data-testid="review-draft"
             >
                 <i className="fa fa-solid fa-pen-ruler text-11" />
@@ -41,7 +41,7 @@ export function DraftActions({ model }: { model: ReviewTabModel }) {
                 type="button"
                 aria-disabled
                 className="flex h-6 cursor-default items-center gap-1.5 rounded-6 border border-border px-2 text-12 text-muted opacity-60"
-                title={reason}
+                data-tip={reason}
                 aria-label={`${t("review.validate.button")}: ${reason}`}
                 data-testid="review-validate"
             >

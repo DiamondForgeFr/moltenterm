@@ -68,7 +68,7 @@ describe("the header's wiring (#1544)", () => {
 
     it("lets the address button shrink and truncate first in a narrow panel", () => {
         const address = view.slice(view.indexOf("function PageAddress("), view.indexOf("function BrowserNavBar("));
-        expect(address).toMatch(/className="flex h-6 min-w-0 flex-1 [^"]*"\s+title=/);
+        expect(address).toMatch(/className="flex h-6 min-w-0 flex-1 [^"]*"\s+data-tip=/);
         expect(address).toContain('className="min-w-0 truncate font-mono text-11"');
     });
 

@@ -171,7 +171,7 @@ export function TestContextChip({
             <MoltenButton
                 type="button"
                 size="sm"
-                title={view.title}
+                data-tip={view.title}
                 aria-label={view.title}
                 aria-expanded={anchor != null}
                 onClick={(e) => setAnchor(anchor == null ? e.currentTarget : null)}

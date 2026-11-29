@@ -26,7 +26,7 @@ export function PageAddressFrame({ children, copy }: { children: ReactNode; copy
                         type="button"
                         variant="icon"
                         aria-label={copy.copied ? copy.copiedLabel : copy.copyLabel}
-                        title={copy.copied ? copy.copiedLabel : copy.copyLabel}
+                        data-tip={copy.copied ? copy.copiedLabel : copy.copyLabel}
                         data-testid="browser-address-copy"
                         data-copied={copy.copied ? "true" : "false"}
                         onClick={copy.onCopy}

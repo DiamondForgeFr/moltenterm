@@ -96,14 +96,14 @@ describe("keep-awake cup (FR-SHELL-103, #1408)", () => {
         });
         const html = item();
         expect(html).toContain(
-            'title="This computer stays awake\nAutomatic (Léa: working)\n• Automatic · until the work ends'
+            'data-tip="This computer stays awake\nAutomatic (Léa: working)\n• Automatic · until the work ends'
         );
         expect(html).toContain("Manual for “Alpha”: off\nAutomatic: on");
         expect(html).toContain('aria-pressed="false"');
         setState({ hold: true, coffees: [{ workspaceid: "ws1", workspacename: "Alpha", since: 1, working: true }] });
-        expect(item()).toContain('title="This computer stays awake\nManual (Alpha)');
+        expect(item()).toContain('data-tip="This computer stays awake\nManual (Alpha)');
         setState({});
-        expect(item()).toContain('title="Not keeping this computer awake\nAutomatic and manual are off.');
+        expect(item()).toContain('data-tip="Not keeping this computer awake\nAutomatic and manual are off.');
     });
 
     it("does not show on when only something else holds: the icon is not coloured, a click turns coffee on", () => {

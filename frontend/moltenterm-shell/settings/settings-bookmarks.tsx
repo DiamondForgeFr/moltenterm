@@ -102,7 +102,7 @@ function BookmarkRow({
             data-testid={`bookmark-row-${bookmark.id}`}
         >
             <div className="min-w-0 flex-1 basis-56">
-                <div className="flex min-w-0 items-center gap-2 text-13 text-primary" title={bookmark.title}>
+                <div className="flex min-w-0 items-center gap-2 text-13 text-primary" data-tip={bookmark.title}>
                     <span className="flex w-4 shrink-0 justify-center text-icon-14" data-testid="bookmark-row-icon">
                         <BookmarkMark bookmark={bookmark} />
                     </span>
@@ -113,7 +113,7 @@ function BookmarkRow({
                         </span>
                     ) : null}
                 </div>
-                <div className="truncate font-mono text-11 text-muted" title={bookmark.url}>
+                <div className="truncate font-mono text-11 text-muted" data-tip={bookmark.url}>
                     {bookmark.url}
                 </div>
                 {bookmark.description !== "" ? (
@@ -219,7 +219,7 @@ function BookmarkRow({
                             confirming === everywhereKey && "text-danger"
                         )}
                         aria-label={t("settings.bookmarks.deleteNamed", { title: bookmark.title })}
-                        title={t("settings.bookmarks.deleteEverywhereTitle", {
+                        data-tip={t("settings.bookmarks.deleteEverywhereTitle", {
                             places: bookmark.places
                                 .map((p) => placeTitle(t, p, nodeOf(catalog, p)?.name ?? ""))
                                 .join(", "),
@@ -332,7 +332,7 @@ function FolderHeader({
                         "inline-flex h-row shrink-0 items-center gap-1.5 text-12",
                         confirming === key && "text-danger"
                     )}
-                    title={t("settings.bookmarks.deleteFolderTitle", { name: folder.name })}
+                    data-tip={t("settings.bookmarks.deleteFolderTitle", { name: folder.name })}
                     onBlur={() => confirming === key && onConfirm("")}
                     onClick={() => {
                         if (confirming !== key) {

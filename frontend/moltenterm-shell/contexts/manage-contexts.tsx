@@ -542,7 +542,7 @@ export function ManageContextsDialog({ entries, onClose }: { entries: WorkspaceR
                                             "min-w-0 flex-1 truncate text-12",
                                             draft.folder ? "font-mono text-primary" : "text-muted"
                                         )}
-                                        title={draft.folder || undefined}
+                                        data-tip={draft.folder || undefined}
                                         data-testid="context-folder"
                                     >
                                         {draft.folder || t("contexts.manage.folderNone")}

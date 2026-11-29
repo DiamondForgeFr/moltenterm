@@ -93,7 +93,7 @@ function GoTo({ row, actions }: { row: CardRow; actions: BrokkActions }) {
             size="sm"
             className="rounded-6 whitespace-nowrap"
             disabled={busy || !row.canShow}
-            title={row.canShow ? undefined : row.blockedTitle}
+            data-tip={row.canShow ? undefined : row.blockedTitle}
             aria-label={aria}
             data-testid="boss-card-go"
             data-go
@@ -112,7 +112,7 @@ function HostChip({ row }: { row: CardRow }) {
     return (
         <span
             className="inline-flex max-w-[10rem] min-w-0 items-center gap-1 rounded-4 border border-border px-1.5 leading-[16px]"
-            title={row.hostTitle}
+            data-tip={row.hostTitle}
             data-testid="boss-card-host"
         >
             <span

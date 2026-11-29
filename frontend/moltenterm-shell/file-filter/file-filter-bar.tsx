@@ -46,7 +46,7 @@ export function FileFilterBar({ search, filter, truncated, onClear }: FileFilter
             <button
                 type="button"
                 aria-label={t("fileFilter.clear")}
-                title={t("fileFilter.clear")}
+                data-tip={t("fileFilter.clear")}
                 className={cn(
                     "ml-auto flex shrink-0 cursor-pointer items-center justify-center rounded-4 border-none bg-transparent p-0.5 text-inherit",
                     "hover:bg-hoverbg focus:bg-hoverbg"

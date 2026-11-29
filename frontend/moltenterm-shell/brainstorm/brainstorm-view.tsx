@@ -71,7 +71,7 @@ function FollowChip({ name }: { name: string }) {
             type="button"
             className="mt-bs-follow cursor-pointer"
             data-testid="brainstorm-follow"
-            title={t("boss.brainstorm.followTitle", { name })}
+            data-tip={t("boss.brainstorm.followTitle", { name })}
             onClick={followBrokk}
         >
             <span
@@ -113,7 +113,7 @@ function Header({ state }: { state: BrainstormState }) {
                     type="button"
                     className="mt-bs-leave mt-bs-recentre cursor-pointer"
                     data-testid="brainstorm-recentre"
-                    title={t("boss.brainstorm.recentreTitle")}
+                    data-tip={t("boss.brainstorm.recentreTitle")}
                     onClick={recentreBrainstorm}
                 >
                     <i className={makeIconClass("crosshairs", false)} aria-hidden />

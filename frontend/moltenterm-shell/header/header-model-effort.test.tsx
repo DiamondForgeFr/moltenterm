@@ -53,10 +53,10 @@ describe("header model and effort (#573)", () => {
     it("draws the model and the effort as two buttons with their own titles", () => {
         const html = render(claude);
         expect(html).toMatch(
-            /<button[^>]*title="Model: Opus 5.5 \(claude-opus-5-5\)\nClick to change the model"[^>]*data-testid="molten-header-model"[^>]*>Opus 5.5<\/button>/
+            /<button[^>]*data-tip="Model: Opus 5.5 \(claude-opus-5-5\)\nClick to change the model"[^>]*data-testid="molten-header-model"[^>]*>Opus 5.5<\/button>/
         );
         expect(html).toMatch(
-            /<button[^>]*title="Effort: medium\nClick to change the effort level"[^>]*data-testid="molten-header-effort"[^>]*>medium<\/button>/
+            /<button[^>]*data-tip="Effort: medium\nClick to change the effort level"[^>]*data-testid="molten-header-effort"[^>]*>medium<\/button>/
         );
         expect(html.match(/<button type="button"/g)).toHaveLength(2);
     });
@@ -120,7 +120,7 @@ describe("a model the sign-in cannot use (#2076)", () => {
             />
         );
         expect(html).toMatch(
-            /<button[^>]*class="[^"]*text-warning[^"]*"[^>]*data-unavailable="true"[^>]*title="gpt-6-astra is not available with this sign-in: choose another model\nClick to choose another model"[^>]*data-testid="molten-header-model"/
+            /<button[^>]*class="[^"]*text-warning[^"]*"[^>]*data-unavailable="true"[^>]*data-tip="gpt-6-astra is not available with this sign-in: choose another model\nClick to choose another model"[^>]*data-testid="molten-header-model"/
         );
         expect(render({ ...lea, modelunavailable: false })).not.toContain("text-warning");
     });

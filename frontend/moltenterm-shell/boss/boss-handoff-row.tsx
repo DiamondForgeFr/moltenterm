@@ -64,7 +64,7 @@ function HandoffButton({
             size="sm"
             className={cn("rounded-6 whitespace-nowrap", variant === "primary" && "px-2.5", refuse && "text-danger")}
             disabled={busy || action.disabled}
-            title={title}
+            data-tip={title}
             aria-expanded={expanded}
             aria-controls={expanded == null ? undefined : briefId(item)}
             data-testid="boss-card-todo-action"

@@ -110,7 +110,7 @@ describe("the toolbar (FR-BRW-017 AC24)", () => {
         expect(html).toContain('class="hidden @[560px]:inline">3 comments<');
         expect(html).toContain('class="@[560px]:hidden">3<');
         expect(html).toMatch(/aria-label="Clear all"[^>]*data-testid="browser-annotate-clear"/);
-        expect(html).toContain('title="Clear all"');
+        expect(html).toContain('data-tip="Clear all"');
     });
 
     it("keeps the call to action alone orange: Review and send is the one molten button", () => {
@@ -291,7 +291,7 @@ describe("a comment and its field", () => {
         expect(html.match(/data-testid="browser-annotate-link"/g)).toHaveLength(2);
         expect(html).toContain("www.example.test");
         expect(html).toContain("localhost:3000");
-        expect(html).toContain('title="https://www.example.test/inspiration/a?b=1"');
+        expect(html).toContain('data-tip="https://www.example.test/inspiration/a?b=1"');
         expect(html).toContain(
             "Like https://www.example.test/inspiration/a?b=1 and http://localhost:3000/x</textarea>"
         );

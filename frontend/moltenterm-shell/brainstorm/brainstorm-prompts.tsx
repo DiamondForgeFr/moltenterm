@@ -130,7 +130,7 @@ export function BrainstormPrompts({ name }: { name: string }) {
                             disabled={busy}
                             data-testid="brainstorm-picker-resume"
                             data-slug={entry.slug}
-                            title={t("boss.brainstorm.lastChange", { when: lastChange(entry.updated, locale) })}
+                            data-tip={t("boss.brainstorm.lastChange", { when: lastChange(entry.updated, locale) })}
                             onClick={run(() => model.load(entry.slug))}
                         >
                             {t("boss.brainstorm.picker.resume", { title: entry.title })}

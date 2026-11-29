@@ -127,7 +127,7 @@ function AiPanel({ review }: { review: ReviewTabModel }) {
             </section>
             <AnswersSection model={review} />
             <CommentsPanel model={review} />
-            <div className="mt-auto text-11 text-muted" title={worktree.worktree?.worktree ?? worktree.error}>
+            <div className="mt-auto text-11 text-muted" data-tip={worktree.worktree?.worktree ?? worktree.error}>
                 {worktree.state !== "ready" && worktree.state !== "failed" ? <DominoLoader className="mr-1.5" /> : null}
                 {worktree.state === "ready"
                     ? worktree.worktree.kind === "agent"
@@ -171,7 +171,7 @@ function BriefingCard({ review, ai }: { review: ReviewTabModel; ai: ReviewAiStat
             className="flex h-6 w-fit items-center gap-1.5 px-2 py-0 whitespace-nowrap"
             disabled={ask.status === "asking" || ai.status === "starting"}
             onClick={() => fireAndForget(() => review.askBriefing())}
-            title={t("review.ai.askTitle")}
+            data-tip={t("review.ai.askTitle")}
             data-testid="review-briefing-ask"
         >
             <i className="fa fa-solid fa-rotate text-11" />

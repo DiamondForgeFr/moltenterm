@@ -99,7 +99,7 @@ export function LookalikePage({
                         <MoltenButton
                             type="button"
                             data-testid="lookalike-continue"
-                            title={t("browser.lookalike.continueTitle")}
+                            data-tip={t("browser.lookalike.continueTitle")}
                             aria-label={continueLabel}
                             onClick={onContinue}
                             className="inline-flex h-row max-w-full items-center gap-1.5 py-0"

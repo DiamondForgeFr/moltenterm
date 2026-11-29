@@ -45,7 +45,7 @@ export function CommentButton({
             aria-label={count > 0 ? `${label}, ${tc("browser.annotate.tray.zones", count)}` : label}
             aria-pressed={on}
             aria-disabled={!usable}
-            title={usable ? t("browser.annotate.buttonTitle", { shortcut }) : t("browser.annotate.buttonOff")}
+            data-tip={usable ? t("browser.annotate.buttonTitle", { shortcut }) : t("browser.annotate.buttonOff")}
             onClick={() => {
                 if (!usable) {
                     return;

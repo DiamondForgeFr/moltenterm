@@ -116,7 +116,7 @@ export function PendingChangesDialog({
                 {list.gitOnly || loading ? (
                     <div
                         className="border-b border-border px-4 py-1.5 text-11 text-muted"
-                        title={list.gitOnly ? (askError ?? answer?.error ?? undefined) : undefined}
+                        data-tip={list.gitOnly ? (askError ?? answer?.error ?? undefined) : undefined}
                         data-testid="pending-changes-status"
                     >
                         {loading ? <DominoLoader className="mr-1.5 text-accent" /> : null}

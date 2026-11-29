@@ -728,7 +728,7 @@ export class BrainstormScene {
             const grip = this.host.gripLabel?.(entry.node.text) ?? "";
             if (entry.gripEl != null && entry.gripEl.getAttribute("aria-label") !== grip) {
                 entry.gripEl.setAttribute("aria-label", grip);
-                entry.gripEl.title = grip;
+                entry.gripEl.setAttribute("data-tip", grip);
             }
         }
         this.wake();

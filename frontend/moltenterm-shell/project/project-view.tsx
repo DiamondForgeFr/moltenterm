@@ -210,7 +210,7 @@ export function CicdHeaderButton() {
             variant="ghost"
             onClick={(e) => fireAndForget(() => openMoltentermView(MoltentermCicdView, origin(e)))}
             className="flex items-center gap-1.5 px-2 py-1"
-            title={hint(t("project.openCicdTitle"))}
+            data-tip={hint(t("project.openCicdTitle"))}
             data-testid="project-open-cicd"
         >
             <i className="fa fa-solid fa-list-check text-11" />
@@ -337,7 +337,7 @@ function ProjectContent({
                     onClick={(e) => openProjectSheet(undefined, e.currentTarget, project.workspace?.oid)}
                     className="flex items-center gap-1.5 px-2 py-1"
                     data-action="project-sheet"
-                    title={t("projectSheet.openTitle")}
+                    data-tip={t("projectSheet.openTitle")}
                 >
                     {t("projectSheet.open")}
                 </MoltenButton>

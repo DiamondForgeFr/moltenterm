@@ -63,7 +63,7 @@ export function Pill({
             <button
                 type="button"
                 className={classes}
-                title={title}
+                data-tip={title}
                 onMouseDown={stop}
                 onClick={(e) => {
                     e.stopPropagation();
@@ -79,7 +79,7 @@ export function Pill({
     return (
         <span
             className={classes}
-            title={title}
+            data-tip={title}
             data-testid={testId}
             data-tone={tone}
             role={tone === "neutral" ? undefined : "status"}
@@ -90,7 +90,7 @@ export function Pill({
                     type="button"
                     className="molten-pill-action"
                     aria-label={actionLabel ?? action}
-                    title={actionLabel ?? action}
+                    data-tip={actionLabel ?? action}
                     onMouseDown={stop}
                     onClick={(e) => {
                         e.stopPropagation();

@@ -641,7 +641,7 @@ function RemoveButton({ onClick }: { onClick: () => void }) {
             onClick={onClick}
             className="rounded-4"
             aria-label={t("reviews.launch.recipe.remove")}
-            title={t("reviews.launch.recipe.remove")}
+            data-tip={t("reviews.launch.recipe.remove")}
         >
             <i className="fa fa-solid fa-xmark text-11" aria-hidden />
         </MoltenButton>

@@ -56,7 +56,7 @@ function Eyebrow({ step, icon, text, folded }: { step: LaunchStep; icon: string;
                 className="mt-bsj-fold cursor-pointer"
                 aria-expanded={!folded}
                 aria-label={t(folded ? "boss.brainstorm.launch.unfold" : "boss.brainstorm.launch.fold")}
-                title={t(folded ? "boss.brainstorm.launch.unfold" : "boss.brainstorm.launch.fold")}
+                data-tip={t(folded ? "boss.brainstorm.launch.unfold" : "boss.brainstorm.launch.fold")}
                 data-testid={`brainstorm-${step}-fold`}
                 onClick={() => model.toggleFold(step)}
             >
@@ -132,7 +132,7 @@ function Launched({ id, launch, text }: { id: "setup" | "update" | "handoff"; la
                     type="button"
                     variant="primary"
                     className="rounded-4"
-                    title={t("boss.brainstorm.launch.goTitle")}
+                    data-tip={t("boss.brainstorm.launch.goTitle")}
                     data-testid={`brainstorm-${id}-goto`}
                     onClick={() => void model.goTo(launch)}
                 >
@@ -148,7 +148,7 @@ function Command({ step, command }: { step: LaunchStep; command: string }) {
     return (
         <div className="mt-bsj-line">
             <span className="mt-bsj-key">{t("boss.brainstorm.setup.command")}</span>
-            <code className="mt-bsj-path mt-bsl-command" title={command} data-testid={`brainstorm-${step}-command`}>
+            <code className="mt-bsj-path mt-bsl-command" data-tip={command} data-testid={`brainstorm-${step}-command`}>
                 {command}
             </code>
         </div>
@@ -326,7 +326,7 @@ function Managed({ preview, workspace }: { preview: SetupPreview; workspace: str
                             type="button"
                             variant="primary"
                             className="mt-bsj-create rounded-4"
-                            title={t("boss.brainstorm.setup.startTitle")}
+                            data-tip={t("boss.brainstorm.setup.startTitle")}
                             disabled={!canSetup(preview, "", busy, dryRun)}
                             data-testid="brainstorm-setup-start"
                             onClick={() => void model.startSetup(t("boss.brainstorm.setup.tabName"))}
@@ -418,7 +418,7 @@ function SetupReady({ name }: { name: string }) {
                     type="button"
                     variant="primary"
                     className="mt-bsj-create rounded-4"
-                    title={t("boss.brainstorm.setup.startTitle")}
+                    data-tip={t("boss.brainstorm.setup.startTitle")}
                     disabled={!canSetup(preview, profile, busy)}
                     data-testid="brainstorm-setup-start"
                     onClick={() => void model.startSetup(t("boss.brainstorm.setup.tabName"))}
@@ -560,7 +560,7 @@ function HandoffReady({ name }: { name: string }) {
                     type="button"
                     variant="primary"
                     className="mt-bsj-create rounded-4"
-                    title={t("boss.brainstorm.handoff.startTitle")}
+                    data-tip={t("boss.brainstorm.handoff.startTitle")}
                     disabled={!canHandoff(preview, brief, busy)}
                     data-testid="brainstorm-handoff-start"
                     onClick={() => void model.startHandoff(t("boss.brainstorm.handoff.tabName"))}

@@ -106,7 +106,7 @@ function StepRow({
                 data-testid={`adapter-step-${step.id}`}
             >
                 <div className="flex min-w-0 items-center gap-2">
-                    <span className="min-w-0 flex-1 truncate text-13 text-primary" title={step.title}>
+                    <span className="min-w-0 flex-1 truncate text-13 text-primary" data-tip={step.title}>
                         {step.title}
                     </span>
                     {last ? <RunStateBadge state={last.state} /> : null}

@@ -193,7 +193,7 @@ export function FolderRow({
             aria-haspopup="dialog"
             aria-expanded={open}
             aria-current={active ? "true" : undefined}
-            title={name}
+            data-tip={name}
             data-testid="sidebar-folder-row"
             data-folder-id={folder.id}
             data-fo-target={ringed ? "true" : undefined}
@@ -285,7 +285,7 @@ function FolderCell({
             )}
             aria-current={active ? "page" : undefined}
             aria-label={identity.name}
-            title={identity.name}
+            data-tip={identity.name}
             data-testid="sidebar-folder-cell"
             data-tab-id={tabId}
             data-cell-index={index}

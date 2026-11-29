@@ -74,7 +74,7 @@ function ActivitySubButton({
         <button
             type="button"
             className="mt-act-sub"
-            title={words.t(sub.whereKey)}
+            data-tip={words.t(sub.whereKey)}
             aria-label={name}
             data-testid="activity-sub"
             data-waiting={sub.waits ? "" : undefined}
@@ -141,7 +141,7 @@ export function ActivityPopoverBody({
                             <button
                                 type="button"
                                 className="-mx-1.5 flex cursor-pointer items-baseline justify-between gap-2.5 rounded-4 px-1.5 py-[3px] text-left text-12 text-primary transition-colors duration-120 ease-mt hover:bg-hover"
-                                title={row.whereKey ? words.t(row.whereKey) : undefined}
+                                data-tip={row.whereKey ? words.t(row.whereKey) : undefined}
                                 data-testid="activity-row"
                                 onClick={() => onGo(row)}
                             >

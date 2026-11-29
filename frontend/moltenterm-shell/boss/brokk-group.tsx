@@ -845,7 +845,7 @@ export function BrokkGroup({ frame, shown }: { frame: GroupFrame; shown: boolean
                         type="button"
                         className="mt-brokk-sq-menu"
                         aria-label={t("boss.panel.menu", { name })}
-                        title={t("boss.panel.menu", { name })}
+                        data-tip={t("boss.panel.menu", { name })}
                         aria-haspopup="menu"
                         data-testid="brokk-panel-menu"
                         onClick={showMenu}
@@ -901,7 +901,7 @@ export function BrokkGroup({ frame, shown }: { frame: GroupFrame; shown: boolean
                                 aria-selected={on}
                                 aria-controls="brokk-panel"
                                 aria-label={railLabel(id)}
-                                title={railLabel(id)}
+                                data-tip={railLabel(id)}
                                 tabIndex={on || (active == null && id === RailPanels[0]) ? 0 : -1}
                                 data-rail-id={id}
                                 data-testid={`brokk-rail-${id}`}

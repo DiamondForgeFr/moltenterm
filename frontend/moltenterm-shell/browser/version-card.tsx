@@ -332,7 +332,7 @@ function WhereYouAre({ data }: { data: VersionCardData }) {
                 {data.agents.length > 0 ? (
                     <span
                         className="inline-flex items-center gap-1"
-                        title={t("browser.testContext.agentTitle")}
+                        data-tip={t("browser.testContext.agentTitle")}
                         data-testid="browser-version-agents"
                     >
                         <i className="fa fa-solid fa-robot text-10 text-muted" aria-hidden />
@@ -377,7 +377,7 @@ function PrSection({ data, onOpenReviews, onOpenPr, onAnnotate }: VersionCardVie
             data-testid="browser-version-pr"
         >
             {pr != null ? (
-                <div className="flex min-w-0 items-baseline gap-1.5 leading-4" title={pr.title}>
+                <div className="flex min-w-0 items-baseline gap-1.5 leading-4" data-tip={pr.title}>
                     <span className="shrink-0 font-medium text-primary">#{pr.number}</span>
                     <span
                         className={cn(
@@ -408,7 +408,7 @@ function PrSection({ data, onOpenReviews, onOpenPr, onAnnotate }: VersionCardVie
                             variant="primary"
                             className="rounded-4"
                             data-testid="browser-test-context-reviews"
-                            title={hint(t("browser.testContext.openInReviews"))}
+                            data-tip={hint(t("browser.testContext.openInReviews"))}
                             onClick={(e) => onOpenReviews(e, target)}
                         >
                             {t("browser.testContext.openInReviews")}
@@ -423,7 +423,7 @@ function PrSection({ data, onOpenReviews, onOpenPr, onAnnotate }: VersionCardVie
                         <MoltenButton
                             type="button"
                             className="inline-flex items-center gap-1.5 rounded-4"
-                            title={t("browser.annotate.buttonTitle", { shortcut: annotateShortcut })}
+                            data-tip={t("browser.annotate.buttonTitle", { shortcut: annotateShortcut })}
                             onClick={onAnnotate}
                             data-testid="browser-version-annotate"
                         >
@@ -506,7 +506,7 @@ function VersionRow({
                 {line.dirty ? (
                     <span
                         className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--mt-state-warning)]"
-                        title={t("browser.testContext.uncommitted")}
+                        data-tip={t("browser.testContext.uncommitted")}
                         aria-label={t("browser.testContext.uncommitted")}
                         role="img"
                     />
@@ -531,7 +531,7 @@ function VersionRow({
                     <button
                         type="button"
                         className="min-w-0 flex-1 cursor-pointer rounded-4 px-2 py-1.5 text-left hover:bg-hover"
-                        title={t("browser.testContext.versions.openTitle", { branch: line.branch, port })}
+                        data-tip={t("browser.testContext.versions.openTitle", { branch: line.branch, port })}
                         onClick={() => onSwitch(line)}
                         data-testid="browser-version-open"
                     >
@@ -546,7 +546,7 @@ function VersionRow({
                         type="button"
                         variant="icon"
                         className="rounded-4"
-                        title={t("browser.testContext.stop.button")}
+                        data-tip={t("browser.testContext.stop.button")}
                         aria-label={t("browser.testContext.stop.buttonFor", { branch: line.branch })}
                         aria-expanded={asking}
                         disabled={busy}
@@ -646,7 +646,7 @@ function Details({ rows }: { rows: DetailRow[] }) {
                     <dt className="text-muted">{row.label}</dt>
                     <dd
                         className="min-w-0 font-mono [overflow-wrap:anywhere] text-primary"
-                        title={row.title ?? row.value}
+                        data-tip={row.title ?? row.value}
                     >
                         {row.value}
                     </dd>

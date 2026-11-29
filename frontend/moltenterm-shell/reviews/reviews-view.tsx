@@ -291,7 +291,7 @@ function ReviewsContent({
                 {answer?.target ? (
                     <span
                         className="text-11 text-muted"
-                        title={t("reviews.intoTitle", { target: answer.target, from: answer.targetfrom })}
+                        data-tip={t("reviews.intoTitle", { target: answer.target, from: answer.targetfrom })}
                     >
                         {t("reviews.into")} <code>{answer.target}</code>
                     </span>
@@ -836,7 +836,7 @@ function ReviewsList({
             <LaunchBar dir={dir} mergedNumbers={mergedNumbers} trunk={answer.target} />
             <LaunchDialogs trunk={answer.target} />
             {answer.reportserror ? (
-                <div className="text-11 text-muted" title={answer.reportserror}>
+                <div className="text-11 text-muted" data-tip={answer.reportserror}>
                     {t("reviews.reportsError")}
                 </div>
             ) : null}

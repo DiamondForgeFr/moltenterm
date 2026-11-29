@@ -79,7 +79,7 @@ function PaneSection({ pane, ws, tree }: { pane: PaneView; ws: Workspace; tree: 
     const openView = (view: string) => fireAndForget(() => openMoltentermView(view));
     return (
         <span className="flex min-w-0 items-center gap-2">
-            <span className="flex min-w-0 items-center gap-1" title={pane.projectTitle}>
+            <span className="flex min-w-0 items-center gap-1" data-tip={pane.projectTitle}>
                 {pane.linked ? (
                     <WorkspaceIcon source={linkedIconSource(ws, pane.projectLogo)} className="text-11" />
                 ) : (
@@ -92,7 +92,7 @@ function PaneSection({ pane, ws, tree }: { pane: PaneView; ws: Workspace; tree: 
                 <button
                     type="button"
                     className={ItemButton}
-                    title={pane.branchTitle}
+                    data-tip={pane.branchTitle}
                     onClick={() => fireAndForget(openProjectOverview)}
                 >
                     <i className="fa fa-solid fa-code-branch text-11" />
@@ -105,7 +105,7 @@ function PaneSection({ pane, ws, tree }: { pane: PaneView; ws: Workspace; tree: 
                 <button
                     type="button"
                     className={ItemButton}
-                    title={t("status.ci.title", { label: pane.ci.label })}
+                    data-tip={t("status.ci.title", { label: pane.ci.label })}
                     onClick={() => openView(MoltentermCicdView)}
                 >
                     {pane.ci.status === "running" ? (
@@ -120,7 +120,7 @@ function PaneSection({ pane, ws, tree }: { pane: PaneView; ws: Workspace; tree: 
                 <button
                     type="button"
                     className={ItemButton}
-                    title={t(pane.pr.draft ? "status.pr.draft" : "status.pr.open", { title: pane.pr.title })}
+                    data-tip={t(pane.pr.draft ? "status.pr.draft" : "status.pr.open", { title: pane.pr.title })}
                     onClick={() => fireAndForget(() => openWebLink(pane.pr.url))}
                 >
                     <i className="fa fa-solid fa-code-pull-request text-11" />#{pane.pr.number}
@@ -190,7 +190,7 @@ export function StatusBar() {
                 <ReleaseUpdateHost />
                 <button
                     type="button"
-                    title={`${view.tooltip}\n\n${t("status.build.releaseNotes")}`}
+                    data-tip={`${view.tooltip}\n\n${t("status.build.releaseNotes")}`}
                     aria-label={t("status.build.badgeLabel", { badge: view.badge })}
                     data-testid="build-badge"
                     onClick={() => ReleaseNotesModel.getInstance().open()}

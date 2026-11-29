@@ -238,7 +238,7 @@ export function UpcomingView({
                 <p
                     className="rounded-4 border border-border px-3 py-3 text-13 leading-5 text-muted"
                     data-testid="reviews-upcoming-empty"
-                    title={emptyTitle || undefined}
+                    data-tip={emptyTitle || undefined}
                 >
                     {t("reviewsAgents.upcoming.none")}
                 </p>
@@ -275,7 +275,7 @@ export function UpcomingView({
                 </div>
             )}
             {open && ticketsError ? (
-                <div className="text-11 text-muted" title={ticketsErrorTitle}>
+                <div className="text-11 text-muted" data-tip={ticketsErrorTitle}>
                     {t("reviewsAgents.upcoming.ticketsError")}
                 </div>
             ) : null}
@@ -444,7 +444,7 @@ function UpcomingRow({
                 "relative flex cursor-pointer flex-col gap-1 border-b border-border py-2.5 pr-3 pl-[15px] outline-none last:border-b-0 hover:bg-hover focus-visible:bg-hover",
                 marked && "bg-hover/60 ring-2 ring-accent/70 ring-inset"
             )}
-            title={panel ? t("reviewsAgents.upcoming.openAgent") : t("reviewsAgents.upcoming.openTicket")}
+            data-tip={panel ? t("reviewsAgents.upcoming.openAgent") : t("reviewsAgents.upcoming.openTicket")}
             data-testid="reviews-upcoming-row"
         >
             <span
@@ -465,7 +465,7 @@ function UpcomingRow({
                             #{branch.ticket}
                         </NumberLink>
                         {mark}
-                        <span className="min-w-0 truncate" title={branch.branch}>
+                        <span className="min-w-0 truncate" data-tip={branch.branch}>
                             {branch.title || branch.branch}
                         </span>
                     </div>
@@ -480,7 +480,7 @@ function UpcomingRow({
                         {afterText ? <span data-testid="reviews-upcoming-after">{afterText}</span> : null}
                         {branch.remote && !state.saysStatus ? <span>{t("reviewsAgents.upcoming.remote")}</span> : null}
                         {branch.status && !state.saysStatus ? (
-                            <span title={t("reviewsAgents.upcoming.statusTitle")} data-testid="reviews-upcoming-status">
+                            <span data-tip={t("reviewsAgents.upcoming.statusTitle")} data-testid="reviews-upcoming-status">
                                 {boardStatusText(t, branch.status)}
                             </span>
                         ) : null}
@@ -498,7 +498,7 @@ function UpcomingRow({
                             }}
                             onKeyDown={stop}
                             disabled={primary.run === runResume && resume.busy}
-                            title={
+                            data-tip={
                                 primary.run === runResume
                                     ? t("reviewsAgents.upcoming.resume.title", {
                                           name: agent?.parentName || t("reviewsAgents.subagent.name"),
@@ -522,7 +522,7 @@ function UpcomingRow({
                         onKeyDown={stop}
                         aria-haspopup="menu"
                         aria-label={t("reviewsAgents.upcoming.moreTitle", { ticket: branch.ticket })}
-                        title={t("reviews.card.more")}
+                        data-tip={t("reviews.card.more")}
                         className="h-[26px] w-[26px]"
                         data-testid="reviews-upcoming-more"
                     >
@@ -615,7 +615,7 @@ function SessionCard({
                 goThere();
             }}
             className="relative flex cursor-pointer flex-col gap-1 border-b border-border py-2.5 pr-3 pl-[15px] outline-none last:border-b-0 hover:bg-hover focus-visible:bg-hover"
-            title={t("reviewsAgents.upcoming.openAgent")}
+            data-tip={t("reviewsAgents.upcoming.openAgent")}
             data-testid="reviews-upcoming-session"
         >
             <span className="absolute inset-y-0 left-0 w-[3px]" style={{ background: RailColours[tone] }} aria-hidden />
@@ -665,7 +665,7 @@ function SessionCard({
                         onKeyDown={stop}
                         aria-haspopup="menu"
                         aria-label={t("reviews.card.more")}
-                        title={t("reviews.card.more")}
+                        data-tip={t("reviews.card.more")}
                         className="h-[26px] w-[26px]"
                         data-testid="reviews-upcoming-more"
                     >
@@ -725,7 +725,7 @@ function SessionLine({ item, now, url, marked }: { item: UpcomingItem; now: numb
                 url && "cursor-pointer hover:text-secondary",
                 marked && "ring-2 ring-accent/70 ring-inset"
             )}
-            title={url ? t("reviewsAgents.upcoming.openTicket") : undefined}
+            data-tip={url ? t("reviewsAgents.upcoming.openTicket") : undefined}
             data-testid="reviews-upcoming-session-line"
         >
             <NumberLink

@@ -85,7 +85,7 @@ export function CiIcon({ state, label, className }: { state: CiIconState; label?
                 className={cn("inline-flex shrink-0 items-center", CiIconClasses.running, className)}
                 role="img"
                 aria-label={text}
-                title={text}
+                data-tip={text}
                 data-state={state}
             >
                 <DominoLoader className="mt-dominos-icon" />
@@ -101,7 +101,7 @@ export function CiIcon({ state, label, className }: { state: CiIconState; label?
             )}
             role="img"
             aria-label={text}
-            title={text}
+            data-tip={text}
             data-state={state}
         />
     );

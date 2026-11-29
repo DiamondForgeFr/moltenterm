@@ -228,7 +228,11 @@ function NodeItem({
             </span>
             <span className="molten-bm-item-name">{item.node.name}</span>
             {item.here ? (
-                <span className="molten-bm-here" title={t("browser.bookmarks.panel.here")} data-testid="bookmarks-here" />
+                <span
+                    className="molten-bm-here"
+                    data-tip={t("browser.bookmarks.panel.here")}
+                    data-testid="bookmarks-here"
+                />
             ) : null}
             <ChevronRight className="molten-bm-chevron" aria-hidden />
         </button>
@@ -252,7 +256,7 @@ function BookmarkItem({
             draggable
             className="molten-bm-item"
             data-testid="bookmarks-bookmark"
-            title={b.description || b.url}
+            data-tip={b.description || b.url}
             onClick={() => actions.open(b)}
             onContextMenu={(e) => actions.rowMenu(e, b, column)}
             onDragStart={(e) => {
@@ -263,7 +267,10 @@ function BookmarkItem({
             <BookmarkMark bookmark={b} />
             <span className="molten-bm-item-name">{b.title}</span>
             {b.places.length > 1 ? (
-                <span className="molten-bm-count" title={t("browser.bookmarks.panel.shared", { count: b.places.length })}>
+                <span
+                    className="molten-bm-count"
+                    data-tip={t("browser.bookmarks.panel.shared", { count: b.places.length })}
+                >
                     {b.places.length}
                 </span>
             ) : null}
@@ -395,7 +402,7 @@ export function Path({
                     data-testid="bookmarks-crumb-more"
                     aria-haspopup="menu"
                     aria-label={t("browser.bookmarks.panel.hidden")}
-                    title={t("browser.bookmarks.panel.hidden")}
+                    data-tip={t("browser.bookmarks.panel.hidden")}
                     onClick={(e) =>
                         ContextMenuModel.getInstance().showContextMenu(
                             hidden.map((h): ContextMenuItem => ({ label: h.name, click: () => onGo(h.selection) })),
@@ -447,7 +454,7 @@ function SearchResults({
                     type="button"
                     className="molten-bm-item molten-bm-hit"
                     data-testid="bookmarks-hit"
-                    title={hit.bookmark.description || hit.bookmark.url}
+                    data-tip={hit.bookmark.description || hit.bookmark.url}
                     onClick={() => onOpen(hit.bookmark)}
                     onContextMenu={(e) => onMenu(e, hit.bookmark)}
                 >
@@ -719,7 +726,7 @@ export function BookmarksPanel({ host, page, start }: { host: BookmarksPanelHost
                     type="button"
                     className="molten-bm-tool"
                     aria-label={t("browser.bookmarks.panel.back")}
-                    title={t("browser.bookmarks.panel.back")}
+                    data-tip={t("browser.bookmarks.panel.back")}
                     data-testid="bookmarks-back"
                     onClick={() => (searching ? stopSearch() : setSelection(selectionUp(selection)))}
                 >
@@ -751,7 +758,7 @@ export function BookmarksPanel({ host, page, start }: { host: BookmarksPanelHost
                     type="button"
                     className="molten-bm-tool molten-bm-tool-bordered"
                     aria-label={t("browser.bookmarks.panel.search")}
-                    title={t("browser.bookmarks.panel.search")}
+                    data-tip={t("browser.bookmarks.panel.search")}
                     aria-pressed={searching}
                     data-testid="bookmarks-search-button"
                     onClick={() => (searching ? stopSearch() : startSearch())}
@@ -762,7 +769,7 @@ export function BookmarksPanel({ host, page, start }: { host: BookmarksPanelHost
                     type="button"
                     className="molten-bm-tool"
                     aria-label={t("browser.bookmarks.panel.close")}
-                    title={t("browser.bookmarks.panel.close")}
+                    data-tip={t("browser.bookmarks.panel.close")}
                     data-testid="bookmarks-close"
                     onClick={host.close}
                 >
@@ -823,7 +830,7 @@ export function BookmarksPanel({ host, page, start }: { host: BookmarksPanelHost
                     size="sm"
                     className="molten-bm-small"
                     disabled={searching || pageUrl === ""}
-                    title={pageUrl === "" ? t("browser.bookmarks.panel.addPageNone") : undefined}
+                    data-tip={pageUrl === "" ? t("browser.bookmarks.panel.addPageNone") : undefined}
                     data-testid="bookmarks-add-page"
                     onClick={() => {
                         setProblem(null);

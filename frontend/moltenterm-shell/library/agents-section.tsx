@@ -771,7 +771,7 @@ export function AgentsSection() {
                     type="button"
                     className="mt-lib-btn"
                     data-testid="library-agents-help"
-                    title={t("library.agents.helpChooseTitle")}
+                    data-tip={t("library.agents.helpChooseTitle")}
                     aria-expanded={choose != null}
                     onClick={() => model.startChoose()}
                 >

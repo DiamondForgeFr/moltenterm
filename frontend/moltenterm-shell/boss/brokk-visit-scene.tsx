@@ -280,7 +280,7 @@ export function BrokkVisitSceneView({
                     data-testid="brokk-scene-hit"
                     aria-label={label}
                     aria-describedby={line ? lineId : undefined}
-                    title={label}
+                    data-tip={label}
                     tabIndex={tabIndex}
                     onClick={actions.fold}
                 />

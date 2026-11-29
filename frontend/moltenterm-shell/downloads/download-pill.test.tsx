@@ -72,7 +72,7 @@ describe("the pill of the panel that started a download (FR-MC-019 AC9, #1992)",
         const html = render("panel-1", [record()]);
         expect(html).toContain('data-testid="download-pill"');
         expect(html).toContain('aria-label="Downloading: debian.iso"');
-        expect(html).toContain('title="Downloading: debian.iso"');
+        expect(html).toContain('data-tip="Downloading: debian.iso"');
         expect(html).toContain("31%");
         expect(html).toContain("<svg");
     });

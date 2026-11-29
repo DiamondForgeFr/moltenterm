@@ -66,7 +66,7 @@ export function ValidateButton({ model }: { model: ReviewTabModel }) {
             type="button"
             className="flex h-6 items-center gap-1.5 px-2 py-0"
             onClick={() => fireAndForget(() => model.openValidate())}
-            title={t("review.validate.buttonTitle")}
+            data-tip={t("review.validate.buttonTitle")}
             data-testid="review-validate"
         >
             {running ? <DominoLoader /> : <i className="fa fa-solid fa-code-merge text-11" />}
@@ -286,7 +286,7 @@ function SheetButtons({
                         type="button"
                         className="rounded-4 px-2 py-1"
                         onClick={() => fireAndForget(() => model.withdraw())}
-                        title={t("reviews.batch.withdrawTitle", { number: queued.number })}
+                        data-tip={t("reviews.batch.withdrawTitle", { number: queued.number })}
                         data-testid="validate-withdraw"
                     >
                         {t("reviews.batch.withdraw")}
@@ -375,7 +375,7 @@ function SheetButtons({
                 className="mr-auto rounded-4 px-2 py-1"
                 disabled={loading}
                 onClick={() => fireAndForget(() => model.loadPlan())}
-                title={t("review.validate.recheckTitle")}
+                data-tip={t("review.validate.recheckTitle")}
                 data-testid="validate-recheck"
             >
                 <i className="fa fa-solid fa-rotate mr-1 text-11" />
@@ -394,7 +394,7 @@ function SheetButtons({
                 type="button"
                 className="flex items-center gap-1.5 rounded-4 py-1"
                 disabled={!enabled}
-                title={
+                data-tip={
                     !enabled
                         ? disabledReason
                         : queuesOnClick(plan)

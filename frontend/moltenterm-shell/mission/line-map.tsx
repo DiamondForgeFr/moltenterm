@@ -451,7 +451,7 @@ function WorktreeLine({ worktree }: { worktree: string }) {
     const panes = useAtomValue(AgentPanesAtom);
     const hover = worktreeHover(worktree, panes);
     return (
-        <div className="break-all text-muted" title={worktree} data-testid="line-map-worktree">
+        <div className="break-all text-muted" data-tip={worktree} data-testid="line-map-worktree">
             {hover.agent
                 ? t("mc.lineMap.worktreeAgent", { folder: hover.folder, name: hover.agent })
                 : t("mc.lineMap.worktree", { folder: hover.folder })}
@@ -850,7 +850,7 @@ function LegendButton() {
                 aria-expanded={open}
                 aria-haspopup="dialog"
                 className="flex h-6 items-center gap-1.5 rounded-6"
-                title={t("mc.lineMap.legendTitle")}
+                data-tip={t("mc.lineMap.legendTitle")}
                 data-testid="line-map-legend-button"
             >
                 <i className="fa fa-solid fa-circle-info text-11" aria-hidden />
@@ -903,7 +903,7 @@ function LineLabels({ model, geo, width }: { model: LineMapModel; geo: LineMapGe
                         l.trunk ? "text-[var(--mt-chart-1)]" : "text-secondary"
                     )}
                     style={{ top: l.y - 8 }}
-                    title={l.name}
+                    data-tip={l.name}
                     data-testid={`line-map-label-${l.trunk ? "trunk" : "release"}`}
                 >
                     {l.name}
@@ -948,7 +948,7 @@ export function ReplayButton({ reduced, onReplay }: { reduced: boolean; onReplay
             type="button"
             onClick={onReplay}
             className="flex items-center gap-1.5 rounded-6"
-            title={t("mc.lineMap.replayTitle")}
+            data-tip={t("mc.lineMap.replayTitle")}
             data-testid="line-map-replay"
         >
             <i className="fa fa-solid fa-rotate-left text-11" />
@@ -1211,7 +1211,7 @@ export function LineMap({
                         type="button"
                         onClick={onFullSize}
                         className="flex items-center gap-1.5 rounded-6"
-                        title={t(full ? "mc.lineMap.exitFullSizeTitle" : "mc.lineMap.fullSizeTitle")}
+                        data-tip={t(full ? "mc.lineMap.exitFullSizeTitle" : "mc.lineMap.fullSizeTitle")}
                         aria-pressed={full}
                         data-testid="line-map-fullsize"
                     >

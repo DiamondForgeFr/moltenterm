@@ -24,7 +24,7 @@ export function ReleaseUpdateButton() {
             type="button"
             data-testid="release-update"
             onClick={() => model.openUpdate(offer)}
-            title={t(installs ? "update.release.buttonTitleInstall" : "update.release.buttonTitle", {
+            data-tip={t(installs ? "update.release.buttonTitleInstall" : "update.release.buttonTitle", {
                 version: offer.version,
             })}
             className="flex cursor-pointer items-center gap-1 rounded-6 border border-accent/60 px-1.5 leading-[16px] text-primary hover:bg-accent/15"

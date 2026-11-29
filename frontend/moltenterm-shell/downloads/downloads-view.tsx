@@ -92,7 +92,7 @@ function OriginLine({
                 data-origin="files"
             >
                 <i className={cn(makeIconClass("folder", true), "text-10")} aria-hidden />
-                <span className="min-w-0 truncate" data-testid="download-origin-text" title={record.pageTitle}>
+                <span className="min-w-0 truncate" data-testid="download-origin-text" data-tip={record.pageTitle}>
                     {t("downloads.origin.files", { connection: record.host })}
                 </span>
             </div>
@@ -139,7 +139,7 @@ function OriginLine({
             <span
                 className="min-w-0 break-words"
                 data-testid="download-origin-text"
-                title={record.pageUrl || record.url}
+                data-tip={record.pageUrl || record.url}
             >
                 {text}
             </span>
@@ -171,7 +171,7 @@ function OriginLine({
                             variant="ghost"
                             className="inline-flex min-w-0 items-center px-2 py-0.5 whitespace-nowrap"
                             data-testid="download-reopen"
-                            title={t("downloads.origin.reopenTitle", { workspace: origin.workspaceName })}
+                            data-tip={t("downloads.origin.reopenTitle", { workspace: origin.workspaceName })}
                             onClick={() => onFollow("reopen")}
                         >
                             <i
@@ -309,7 +309,7 @@ export const DownloadRow = memo(function DownloadRow({
                             "min-w-0 flex-1 truncate font-medium",
                             (record.missing || failed) && "text-secondary"
                         )}
-                        title={record.name}
+                        data-tip={record.name}
                         data-testid="download-name"
                     >
                         {record.name}
@@ -502,7 +502,7 @@ export const DownloadRow = memo(function DownloadRow({
                             <MoltenButton
                                 type="button"
                                 variant="icon"
-                                title={copied ? t("downloads.action.copied") : t("downloads.action.copyLink")}
+                                data-tip={copied ? t("downloads.action.copied") : t("downloads.action.copyLink")}
                                 aria-label={t("downloads.action.copyLink")}
                                 data-testid="download-copy"
                                 onClick={copy}
@@ -514,7 +514,7 @@ export const DownloadRow = memo(function DownloadRow({
                             <MoltenButton
                                 type="button"
                                 variant="icon"
-                                title={t("downloads.action.remove")}
+                                data-tip={t("downloads.action.remove")}
                                 aria-label={t("downloads.action.remove")}
                                 data-testid="download-remove"
                                 onClick={() => act("remove")}

@@ -36,7 +36,7 @@ describe("the Comment button", () => {
         const html = draw(new AnnotateSession());
         expect(html).toContain("lucide-message-square-plus");
         expect(html).toContain('aria-label="Comment"');
-        expect(html).toMatch(/title="Comment on this page \([^)]+\)"/);
+        expect(html).toMatch(/data-tip="Comment on this page \([^)]+\)"/);
         expect(html).not.toContain(">Comment<");
         expect(html).toContain('data-testid="browser-annotate-button"');
         expect(html).toMatch(/class="molten-btn-icon molten-btn-md[ "]/);
@@ -79,7 +79,7 @@ describe("the Comment button", () => {
             const html = draw(new AnnotateSession(), tab);
             expect(html).toContain("opacity-40");
             expect(html).toContain('aria-disabled="true"');
-            expect(html).toContain('title="Comments work on web pages only"');
+            expect(html).toContain('data-tip="Comments work on web pages only"');
         }
         expect(draw(new AnnotateSession())).toContain('aria-disabled="false"');
     });

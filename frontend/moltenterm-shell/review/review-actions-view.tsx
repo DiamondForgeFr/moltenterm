@@ -58,7 +58,7 @@ export function SelectionOverlay({ model }: { model: ReviewTabModel }) {
                 className="flex h-6 items-center gap-1.5 px-2 py-0 whitespace-nowrap"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => model.askSelection()}
-                title={t("review.select.askTitle", { lines: linesLabel(selection.anchor), key: `${AltKey}A` })}
+                data-tip={t("review.select.askTitle", { lines: linesLabel(selection.anchor), key: `${AltKey}A` })}
                 data-testid="review-ask"
             >
                 <i className="fa fa-solid fa-sparkles text-11 text-accent" />
@@ -71,7 +71,7 @@ export function SelectionOverlay({ model }: { model: ReviewTabModel }) {
                 className="flex h-6 items-center gap-1.5 px-2 py-0 whitespace-nowrap"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => model.openComposer()}
-                title={
+                data-tip={
                     selection.linecomment
                         ? t("review.select.commentTitle", { lines: linesLabel(selection.anchor), key: `${AltKey}C` })
                         : `${selection.filereason} (${AltKey}C)`
@@ -277,7 +277,7 @@ export function AskBox({ model }: { model: ReviewTabModel }) {
                     <div className="flex items-center gap-1.5">
                         <span
                             className="min-w-0 flex-1 truncate font-mono text-11"
-                            title={anchorLabel(ask.anchor)}
+                            data-tip={anchorLabel(ask.anchor)}
                             data-testid="review-ask-anchor"
                         >
                             {anchorLabel(ask.anchor)}
@@ -287,7 +287,7 @@ export function AskBox({ model }: { model: ReviewTabModel }) {
                             size="sm"
                             type="button"
                             onClick={() => model.clearAskSelection()}
-                            title={t("review.ask.wholePrTitle")}
+                            data-tip={t("review.ask.wholePrTitle")}
                             aria-label={t("review.ask.removeSelection")}
                         >
                             <i className="fa fa-solid fa-xmark text-11" />

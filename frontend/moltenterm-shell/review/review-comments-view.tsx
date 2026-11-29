@@ -175,7 +175,7 @@ export function CommentCard({
                 {comment.kind === "change" ? (
                     <span
                         className="shrink-0 rounded-4 border border-accent/50 px-1 text-10 text-accent"
-                        title={KindTitles.change}
+                        data-tip={KindTitles.change}
                     >
                         {CommentKindLabels.change}
                     </span>
@@ -190,7 +190,7 @@ export function CommentCard({
                     className="min-w-0 cursor-pointer truncate text-left text-muted hover:text-primary disabled:cursor-default disabled:hover:text-muted"
                     onClick={() => model.revealComment(comment)}
                     disabled={comment.outdated}
-                    title={comment.outdated ? t("review.comment.outdatedTitle") : t("review.comment.showLines")}
+                    data-tip={comment.outdated ? t("review.comment.outdatedTitle") : t("review.comment.showLines")}
                 >
                     {comment.subject === "file" ? t("review.comment.fileLevelQuoting", { lines: where }) : where}
                 </button>
@@ -263,7 +263,7 @@ export function CommentCard({
                                     action === "drop" && "hover:text-danger"
                                 )}
                                 disabled={busy}
-                                title={ActionTitles[action]}
+                                data-tip={ActionTitles[action]}
                                 onClick={() => run(() => model.commentAction(comment, action))}
                                 data-testid={`review-comment-${action}`}
                             >
@@ -278,7 +278,7 @@ export function CommentCard({
                             type="button"
                             className="flex h-6 items-center gap-1.5 rounded-6 py-0 whitespace-nowrap"
                             onClick={startEdit}
-                            title={t("review.cmt.editTitle")}
+                            data-tip={t("review.cmt.editTitle")}
                             data-testid="review-comment-edit"
                         >
                             <i className="fa fa-solid fa-pen text-10" />
@@ -296,7 +296,7 @@ export function CommentCard({
                             )}
                             onClick={() => setDiscussing(!discussing)}
                             aria-expanded={discussing}
-                            title={t("review.cmt.discussTitle")}
+                            data-tip={t("review.cmt.discussTitle")}
                             data-testid="review-comment-discuss"
                         >
                             <i className="fa fa-solid fa-sparkles text-10 text-accent" />

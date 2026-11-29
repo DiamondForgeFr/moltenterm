@@ -31,7 +31,7 @@ export function AgentStateDot({ info, className }: { info: AgentStateInfo; class
             )}
             role="img"
             aria-label={agentStateTitle(info)}
-            title={agentStateTitle(info)}
+            data-tip={agentStateTitle(info)}
         />
     );
 }

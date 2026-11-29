@@ -119,7 +119,7 @@ export function RowPhases({
                                 aria-current={phase.current ? "step" : undefined}
                                 aria-pressed={picked === phase.id}
                                 aria-label={`${phase.label}: ${phase.says}`}
-                                title={`${phase.label}: ${phase.says}`}
+                                data-tip={`${phase.label}: ${phase.says}`}
                                 data-status={phase.status}
                                 data-testid={testIdPrefix ? `${testIdPrefix}${phase.id}` : undefined}
                                 className="block w-full min-w-0 cursor-pointer rounded-4 text-left hover:bg-hover"
@@ -127,7 +127,7 @@ export function RowPhases({
                                 {body}
                             </button>
                         ) : (
-                            <span title={`${phase.label}: ${phase.says}`}>
+                            <span data-tip={`${phase.label}: ${phase.says}`}>
                                 <span className="sr-only">{`${phase.label}: ${phase.says}`}</span>
                                 {body}
                             </span>
@@ -165,7 +165,7 @@ function RowNote({ text, tone, testId }: { text: string; tone: RowTone; testId?:
     return (
         <p
             className={cn("mt-1.5 min-w-0 truncate text-12", tone === "failed" ? "text-danger" : "text-muted")}
-            title={text}
+            data-tip={text}
             data-testid={testId ?? "run-row-note"}
         >
             {text}
@@ -208,7 +208,7 @@ export function RunRow({
                 <div className="flex min-w-0 items-center gap-2.5">
                     <span
                         className="flex w-3 shrink-0 items-center justify-center"
-                        title={saysOf(toneStatus(row.tone))}
+                        data-tip={saysOf(toneStatus(row.tone))}
                     >
                         <RowMark tone={row.tone} />
                     </span>
@@ -217,7 +217,7 @@ export function RunRow({
                             {row.name}
                         </span>
                         {row.context ? (
-                            <span className="truncate text-12 text-muted" title={row.context}>
+                            <span className="truncate text-12 text-muted" data-tip={row.context}>
                                 {row.context}
                             </span>
                         ) : null}

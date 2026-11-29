@@ -2445,7 +2445,7 @@ function AgentTabMarker({ model, agentTabs, tabId }: { model: BrowserViewModel; 
             <i
                 role="img"
                 aria-label={asking.title}
-                title={asking.title}
+                data-tip={asking.title}
                 className="fa fa-solid fa-circle-question shrink-0 text-11 text-[var(--mt-state-waiting)]"
             />
         );
@@ -2456,7 +2456,7 @@ function AgentTabMarker({ model, agentTabs, tabId }: { model: BrowserViewModel; 
             <i
                 role="img"
                 aria-label={asking.title}
-                title={asking.title}
+                data-tip={asking.title}
                 className="fa fa-solid fa-circle-question shrink-0 text-11 text-[var(--mt-state-waiting)]"
             />
         );
@@ -2465,7 +2465,7 @@ function AgentTabMarker({ model, agentTabs, tabId }: { model: BrowserViewModel; 
         <i
             role="img"
             aria-label={view.title}
-            title={view.title}
+            data-tip={view.title}
             className={cn(
                 "fa fa-solid fa-robot shrink-0 text-11",
                 view.takenOver ? "text-secondary" : "text-[var(--mt-state-running)]"
@@ -2485,7 +2485,7 @@ function SharedTabBadge({ model, agentTab, tabId }: { model: BrowserViewModel; a
                 <i
                     role="img"
                     aria-label={asking.title}
-                    title={asking.title}
+                    data-tip={asking.title}
                     className="fa fa-solid fa-circle-question shrink-0 text-11 text-[var(--mt-state-waiting)]"
                 />
             ) : null}
@@ -2637,7 +2637,7 @@ function PageAddress({ model, tab }: { model: BrowserViewModel; tab: BrowserTab 
                 type="button"
                 variant="ghost"
                 className="flex h-6 min-w-0 flex-1 items-center gap-1.5 px-1.5 py-0"
-                title={`${shownUrl || host}\n${t("browser.address.title", { keys })}`}
+                data-tip={`${shownUrl || host}\n${t("browser.address.title", { keys })}`}
                 aria-label={t("browser.address.label", { address: shownUrl || host })}
                 data-testid="browser-address"
                 onClick={() => {
@@ -2707,7 +2707,7 @@ function BrowserNavBar({ model, state }: { model: BrowserViewModel; state: Brows
             type="button"
             variant="icon"
             aria-label={label}
-            title={title}
+            data-tip={title}
             onClick={run}
             disabled={!!active?.engine}
             className={cn("disabled:pointer-events-none", className)}
@@ -2839,7 +2839,7 @@ function BrowserNavBar({ model, state }: { model: BrowserViewModel; state: Brows
                 type="button"
                 variant="icon"
                 aria-label={t("browser.nav.more")}
-                title={t("browser.nav.more")}
+                data-tip={t("browser.nav.more")}
                 data-testid="browser-more"
                 onClick={(e) => model.showOverflowMenu(e, active, contentBoxWidth(rowRef.current))}
                 className="molten-fold-more"
@@ -2922,7 +2922,7 @@ function ShareButton({ model, tab }: { model: BrowserViewModel; tab: BrowserTab 
             type="button"
             aria-label={label}
             aria-disabled={reason ? true : undefined}
-            title={t("browser.share.buttonTitle", { action: reason || label, state })}
+            data-tip={t("browser.share.buttonTitle", { action: reason || label, state })}
             onMouseEnter={() => model.agents.refreshSessions()}
             onClick={(e) => {
                 if (!reason) {
@@ -2963,7 +2963,7 @@ function EngineButton({ model, tab }: { model: BrowserViewModel; tab: BrowserTab
         <div className="molten-browser-engine flex h-6 min-w-0 shrink items-center rounded-4 border border-border text-12 text-secondary">
             <button
                 type="button"
-                title={
+                data-tip={
                     tab.engine
                         ? t("browser.engine.showHereTitle")
                         : t("browser.choice.handOffTitle", { browser: chosen.name })
@@ -2983,7 +2983,7 @@ function EngineButton({ model, tab }: { model: BrowserViewModel; tab: BrowserTab
             <button
                 type="button"
                 aria-label={t("browser.engine.options")}
-                title={
+                data-tip={
                     always
                         ? t("browser.engine.alwaysOpens", {
                               site: routed.site,
@@ -3007,7 +3007,7 @@ function AgentSiteButton({ model, tab }: { model: BrowserViewModel; tab: Browser
         <MoltenButton
             type="button"
             aria-label={t("browser.engine.agentSitePermission")}
-            title={t("browser.engine.agentSitePermission")}
+            data-tip={t("browser.engine.agentSitePermission")}
             onClick={(e) => model.showAgentSiteMenu(e, tab)}
             className="molten-browser-engine flex h-6 shrink-0 items-center gap-1 px-1.5 py-0"
         >
@@ -3096,7 +3096,7 @@ function HandoffPage({ model, tab }: { model: BrowserViewModel; tab: BrowserTab 
                 <i className={cn(browserIconClass(tab.engine), "text-icon-20 text-accent")} />
                 <div className="text-13 leading-5 text-primary">{t("browser.tabs.openedIn", { browser: name })}</div>
                 {tab.title ? <div className="max-w-full truncate text-12 text-primary">{tab.title}</div> : null}
-                <div className="max-w-full truncate text-12 text-secondary" title={tab.url}>
+                <div className="max-w-full truncate text-12 text-secondary" data-tip={tab.url}>
                     {tab.url}
                 </div>
                 <div className="text-12 text-muted">

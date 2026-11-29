@@ -168,7 +168,7 @@ function MarkerTiles({ marker, state }: { marker: ProgressMarker; state: Progres
                                     "grid h-5 w-5 place-items-center rounded-4 transition-colors duration-240",
                                     PartTone[part.state]
                                 )}
-                                title={t(part.labelKey)}
+                                data-tip={t(part.labelKey)}
                                 data-state={part.state}
                                 data-testid={`progress-part-${part.id}`}
                             >
@@ -197,7 +197,7 @@ function Connector({ filled, count, countKey }: { filled: boolean; count?: numbe
             {count > 0 ? (
                 <span
                     className="ml-1.5 rounded-full bg-accent px-1.5 font-mono text-10 leading-4 font-semibold text-(--mt-accent-fg)"
-                    title={countKey ? t(countKey, { count }) : undefined}
+                    data-tip={countKey ? t(countKey, { count }) : undefined}
                     data-testid="progress-count"
                 >
                     {count}

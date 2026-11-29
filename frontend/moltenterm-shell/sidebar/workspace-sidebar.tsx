@@ -466,7 +466,7 @@ function AppMenuButton() {
             className="relative h-7 w-7"
             style={NoDrag}
             aria-label={t("sidebar.appMenu")}
-            title={t("sidebar.appMenu")}
+            data-tip={t("sidebar.appMenu")}
             onClick={() => getApi().showWorkspaceAppMenu(ws?.oid)}
         >
             <i className="fa fa-solid fa-ellipsis text-icon-14" aria-hidden />
@@ -486,7 +486,7 @@ function ToggleButton() {
             className="relative h-7 w-7"
             style={NoDrag}
             aria-label={label}
-            title={label}
+            data-tip={label}
             data-testid="sidebar-toggle"
             data-mt-shortcut="toggle-sidebar"
             onClick={() => SidebarModel.getInstance().toggleHidden()}
@@ -746,7 +746,7 @@ function WorkspaceHeader({ workspaces }: { workspaces: SidebarWorkspaces }) {
             ) : null}
             <span
                 className="max-w-[60%] shrink-0 truncate text-12 font-semibold tracking-[0.08em] text-primary uppercase"
-                title={name}
+                data-tip={name}
                 data-testid="sidebar-workspace-name"
             >
                 {name}
@@ -755,7 +755,7 @@ function WorkspaceHeader({ workspaces }: { workspaces: SidebarWorkspaces }) {
                 <button
                     type="button"
                     className="mt-sb-type inline-flex h-[22px] min-w-0 shrink cursor-pointer items-center gap-[3px] overflow-hidden rounded-6 px-1.5 text-12 whitespace-nowrap text-muted transition-colors duration-120 ease-mt"
-                    title={
+                    data-tip={
                         (projects.length > 1
                             ? t("sidebar.project.typeTitleMany", { type, count: projects.length })
                             : t("sidebar.project.typeTitleOne", { type })) + (activityTitle ? `\n${activityTitle}` : "")
@@ -776,7 +776,7 @@ function WorkspaceHeader({ workspaces }: { workspaces: SidebarWorkspaces }) {
                 variant="icon"
                 className="mt-sb-hover-ctl ml-auto"
                 aria-label={t("sidebar.header.menu", { name })}
-                title={t("sidebar.header.menu", { name })}
+                data-tip={t("sidebar.header.menu", { name })}
                 aria-expanded={menuOpen}
                 data-testid="sidebar-workspace-menu"
                 onClick={(e) => openMenu(e.currentTarget)}
@@ -871,7 +871,7 @@ function Tile({ tabId, active, counts }: { tabId: string; active: boolean; count
             )}
             aria-current={active ? "page" : undefined}
             aria-label={label}
-            title={title}
+            data-tip={title}
             data-testid="sidebar-tile"
             data-tab-id={tabId}
             data-modified={modified ? "true" : undefined}
@@ -926,7 +926,7 @@ function Tile({ tabId, active, counts }: { tabId: string; active: boolean; count
                         role="button"
                         tabIndex={0}
                         className="mt-sb-revert"
-                        title={t("sidebar.pins.revertTitle")}
+                        data-tip={t("sidebar.pins.revertTitle")}
                         aria-label={t("sidebar.pins.revertTitle")}
                         data-testid="sidebar-revert"
                         onMouseDown={(e) => e.stopPropagation()}
@@ -1093,7 +1093,7 @@ function ViewRow({
                 dragging && "mt-sb-dragged"
             )}
             aria-current={active ? "page" : undefined}
-            title={renaming ? undefined : title || undefined}
+            data-tip={renaming ? undefined : title || undefined}
             data-testid="sidebar-view-row"
             data-tab-id={tabId}
             data-fo-target={ringed ? "true" : undefined}
@@ -1153,7 +1153,7 @@ function ViewRow({
                     type="button"
                     variant="icon"
                     className="rounded-4"
-                    title={t("sidebar.pins.pinTitle")}
+                    data-tip={t("sidebar.pins.pinTitle")}
                     aria-label={t("sidebar.pins.pinTitle")}
                     data-testid="sidebar-pin-view"
                     onClick={(e) => {
@@ -1177,7 +1177,7 @@ function ViewCloseButton({ onClose }: { onClose: () => void }) {
         <button
             type="button"
             className="molten-hold molten-hold-close relative flex h-6 w-6 cursor-pointer items-center justify-center p-0"
-            title={t("dialog.closeTab.button")}
+            data-tip={t("dialog.closeTab.button")}
             aria-label={t("dialog.closeTab.button")}
             data-testid="tab-close"
             onClick={(e) => {
@@ -1314,7 +1314,7 @@ export function TemporaryViews({
                     type="button"
                     className="mt-sb-tv-clear flex min-h-6 min-w-6 cursor-pointer items-center gap-0.5 rounded-4 px-1.5 text-11 text-muted hover:text-primary"
                     data-testid="sidebar-temporary-clear"
-                    title={t("sidebar.temporary.closeAllTitle")}
+                    data-tip={t("sidebar.temporary.closeAllTitle")}
                     disabled={!closable}
                     tabIndex={closable ? 0 : -1}
                     onClick={() => fireAndForget(() => clearTemporary())}
@@ -1552,7 +1552,7 @@ function TopRowBlock({
             )}
             aria-label={summary ? `${pin.name}, ${summary}` : pin.name}
             aria-current={active ? "page" : undefined}
-            title={title}
+            data-tip={title}
             style={{ flex: iconOnlyFixed && !showsName ? `0 0 ${TopRowIconWidth}px` : "1 1 0" }}
             data-testid="sidebar-top-block"
             data-fit={fit}
@@ -1660,7 +1660,7 @@ function PinPage({ draft, workspaces }: { draft: PinDraft; workspaces: SidebarWo
                     variant="icon"
                     className="ml-auto"
                     aria-label={t("sidebar.pins.page.cancel")}
-                    title={t("sidebar.pins.page.cancel")}
+                    data-tip={t("sidebar.pins.page.cancel")}
                     onClick={cancel}
                 >
                     <SidebarGlyph name="x" size={14} />
@@ -1732,7 +1732,7 @@ function StatusLine({ entries }: { entries: WorkspaceRailEntry[] }) {
                 <ReleaseUpdateHost />
                 <button
                     type="button"
-                    title={`${view.tooltip}\n\n${t("status.build.releaseNotes")}`}
+                    data-tip={`${view.tooltip}\n\n${t("status.build.releaseNotes")}`}
                     aria-label={t("status.build.badgeLabel", { badge: view.badge })}
                     data-testid="build-badge"
                     onClick={() => ReleaseNotesModel.getInstance().open()}
@@ -2061,7 +2061,7 @@ function WorkspaceDots({ workspaces }: { workspaces: SidebarWorkspaces }) {
             ref={rowRef}
             role="tablist"
             aria-label={t("rail.workspaces")}
-            title={t("rail.letterHint")}
+            data-tip={t("rail.letterHint")}
             className={cn(
                 "mt-sb-dots flex min-w-0 flex-1 items-center gap-0.5",
                 many ? "is-many" : "justify-center overflow-hidden"
@@ -2074,7 +2074,7 @@ function WorkspaceDots({ workspaces }: { workspaces: SidebarWorkspaces }) {
             {letter != null ? (
                 <span
                     data-testid="sidebar-letter-chip"
-                    title={t("rail.letterChip", { letter: letter.toUpperCase() })}
+                    data-tip={t("rail.letterChip", { letter: letter.toUpperCase() })}
                     className="shrink-0 rounded-4 border border-line px-1.5 text-11 leading-5 font-semibold text-primary"
                 >
                     {letter.toUpperCase()}
@@ -2113,7 +2113,7 @@ function PendingDot({ draft }: { draft: CreateDraft }) {
             role="tab"
             aria-selected
             aria-label={label}
-            title={label}
+            data-tip={label}
             data-testid="sidebar-pending-dot"
             className="mt-sb-dot is-on is-new relative flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center border-0 bg-transparent p-0"
             onClick={() => document.querySelector<HTMLInputElement>("[data-testid='sidebar-create-name']")?.focus()}
@@ -2154,7 +2154,7 @@ function LibraryButton() {
                 variant="icon"
                 className="relative h-7 w-7"
                 aria-label={label}
-                title={label}
+                data-tip={label}
                 aria-haspopup="dialog"
                 aria-expanded={open}
                 data-testid="sidebar-library"
@@ -2220,7 +2220,7 @@ function PlusButton({ workspaces }: { workspaces: SidebarWorkspaces }) {
             variant="icon"
             className="relative h-7 w-7 mt-sb-plus"
             aria-label={label}
-            title={label}
+            data-tip={label}
             aria-expanded={open}
             data-testid="sidebar-plus"
             onClick={onClick}
@@ -2244,7 +2244,7 @@ function WidthGrip({ width }: { width: number }) {
             aria-valuemax={SidebarMaxWidth}
             aria-valuenow={width}
             tabIndex={0}
-            title={t("sidebar.gripTitle", { width: SidebarDefaultWidth })}
+            data-tip={t("sidebar.gripTitle", { width: SidebarDefaultWidth })}
             data-testid="sidebar-grip"
             className={cn("mt-sb-grip", on && "is-on")}
             onPointerDown={(e) => {
@@ -2539,7 +2539,7 @@ export function OtherProjectZones({ projects, current }: { projects: WorkspacePr
                         <div
                             key={project.id}
                             className={cn("mt-sb-zone mt-sb-pv-project is-target is-panel", over && "is-over")}
-                            title={t("sidebar.panelView.zoneLabel")}
+                            data-tip={t("sidebar.panelView.zoneLabel")}
                             aria-label={caption}
                             data-testid="sidebar-project-zone"
                             data-cap={caption}

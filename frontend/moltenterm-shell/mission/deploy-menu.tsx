@@ -163,7 +163,7 @@ export function DeployMenuView({
                 disabled={busy}
                 onClick={() => onChoose(target)}
                 className="flex items-center gap-2 whitespace-nowrap"
-                title={busyTitle ?? target.title}
+                data-tip={busyTitle ?? target.title}
                 data-testid="deploy-to"
             >
                 <i className="fa fa-solid fa-cloud-arrow-up text-11" />
@@ -180,7 +180,7 @@ export function DeployMenuView({
                 onClick={() => setOpen(!open)}
                 aria-expanded={open}
                 className="flex items-center gap-2 whitespace-nowrap"
-                title={busyTitle}
+                data-tip={busyTitle}
                 data-testid="deploy-to"
             >
                 <i className="fa fa-solid fa-cloud-arrow-up text-11" />
@@ -208,12 +208,12 @@ export function DeployMenuView({
                             <span className="flex items-center gap-2">
                                 <span className="text-13 leading-5 font-medium text-primary">{target.environment}</span>
                                 {target.confirm ? (
-                                    <span className="text-11 text-warning" title={confirmReason(target)}>
+                                    <span className="text-11 text-warning" data-tip={confirmReason(target)}>
                                         {t("mc.deploy.asksFirst")}
                                     </span>
                                 ) : null}
                             </span>
-                            <span className="truncate text-11 text-secondary" title={target.title}>
+                            <span className="truncate text-11 text-secondary" data-tip={target.title}>
                                 {target.title}
                             </span>
                             <LastDeploy target={target} />

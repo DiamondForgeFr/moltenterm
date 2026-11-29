@@ -35,7 +35,7 @@ export function AboutBuildCard() {
                     variant="link"
                     tone="accent"
                     onClick={() => ReleaseNotesModel.getInstance().open()}
-                    title={t("about.releaseNotes")}
+                    data-tip={t("about.releaseNotes")}
                     className="self-start text-13 font-medium"
                 >
                     {t("about.version", { version: identity.version || t("about.unknownVersion") })}

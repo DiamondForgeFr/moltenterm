@@ -91,7 +91,7 @@ export function ReleaseRunPanel({
                                 variant="secondary"
                                 type="button"
                                 onClick={() => fireAndForget(() => openWebLink(link.url))}
-                                title={link.label}
+                                data-tip={link.label}
                                 className="inline-flex items-center gap-1.5 rounded-4"
                                 data-testid="release-run-github"
                             >

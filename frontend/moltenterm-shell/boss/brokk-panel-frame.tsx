@@ -37,7 +37,7 @@ export function HeaderIconButton({
             type="button"
             variant="icon"
             className={cn("text-11", pressed && "bg-[var(--mt-action-wash)] text-[var(--mt-action-text)]")}
-            title={title ?? label}
+            data-tip={title ?? label}
             aria-label={label}
             aria-pressed={pressed}
             disabled={disabled}
@@ -104,7 +104,7 @@ export function PanelProblem({ problem }: { problem: string }) {
         return null;
     }
     return (
-        <div className="shrink-0 truncate px-3 py-1 text-11 text-danger" role="status" title={problem}>
+        <div className="shrink-0 truncate px-3 py-1 text-11 text-danger" role="status" data-tip={problem}>
             {problem}
         </div>
     );

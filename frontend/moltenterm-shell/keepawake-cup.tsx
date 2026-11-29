@@ -66,11 +66,11 @@ export function HoldRow({ hold, onClose }: { hold: KeepAwakeHold; onClose: () =>
                 aria-hidden
             />
             <span className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate text-primary" title={hold.label}>
+                <span className="truncate text-primary" data-tip={hold.label}>
                     {hold.label}
                 </span>
                 {hold.detail ? (
-                    <span className="line-clamp-2 text-11 text-muted" title={hold.detail}>
+                    <span className="line-clamp-2 text-11 text-muted" data-tip={hold.detail}>
                         {hold.detail}
                     </span>
                 ) : null}
@@ -226,7 +226,7 @@ export function KeepAwakeStatusItem({ variant = "status" }: { variant?: "status"
                 aria-label={t("keepawake.manualFor", { name })}
                 aria-pressed={on}
                 aria-haspopup="dialog"
-                title={title}
+                data-tip={title}
                 data-testid="keepawake-item"
                 data-lit={active ? "" : undefined}
                 onClick={toggle}

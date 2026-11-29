@@ -157,7 +157,7 @@ function RepositoryBlock({
                             {project.dir ? (facts?.name ?? pathBaseName(project.dir)) : t("projectSheet.noFolder")}
                         </div>
                         {project.dir ? (
-                            <div className="truncate font-mono text-11 text-muted" title={project.dir}>
+                            <div className="truncate font-mono text-11 text-muted" data-tip={project.dir}>
                                 {project.dir}
                             </div>
                         ) : null}
@@ -176,7 +176,7 @@ function RepositoryBlock({
                         type="button"
                         onClick={leave}
                         data-action={`project-${exit}`}
-                        title={exit === "remove" ? t("sidebar.project.removeTitle") : undefined}
+                        data-tip={exit === "remove" ? t("sidebar.project.removeTitle") : undefined}
                         className="shrink-0 rounded-4"
                     >
                         {exit === "remove" ? t("sidebar.project.remove") : t("workspace.project.unlink")}
