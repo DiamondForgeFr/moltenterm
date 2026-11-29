@@ -9,9 +9,10 @@
    wants, the type sizes and durations. --df-accent-ink, unset by default, is the accent where it is drawn as a line
    or text on the page (a radio, "Selected", a chosen toggle) rather than as a fill: an app whose accent is too light
    to read as text on its page sets it (MoltenTerm's light theme, #1341). It is read with the accent as fallback and
-   never given a default here, so a subtree that sets --df-accent alone still recolours it. The label chip's outline and
-   drop shadow follow the same rule (--df-chip-edge, --df-chip-shadow, #2640): a surface may set them, and unset the
-   outline is the chip's own accent at 60 % and the shadow a soft black. The defaults below are Notulia's dark values, declared under :where() so any
+   never given a default here, so a subtree that sets --df-accent alone still recolours it. The label chip's outline,
+   drop shadow and underlay follow the same rule (--df-chip-edge, --df-chip-shadow, --df-chip-under, #2640): a surface
+   may set them, and unset the outline is the chip's own accent at 60 %, the shadow a soft black and the underlay the
+   block's surface. The defaults below are Notulia's dark values, declared under :where() so any
    app rule wins whatever the import order. The dimensions are Notulia's (SettingsFieldset, OptionRow, .glow-ring). */
 
 /* Tailwind's layer order, declared again so the kit's components sit above any base reset and below utilities,
@@ -427,7 +428,7 @@
            the chip, as in Notulia's blocks. */
         background:
             linear-gradient(to bottom, var(--df-accent), color-mix(in srgb, var(--df-accent) 85%, var(--df-surface))),
-            var(--df-surface);
+            var(--df-chip-under, var(--df-surface));
         /* Sitting on the line (#2625): the line is cut around it (.df-pocket::before, #2629), and a soft shadow lifts it. */
         box-shadow: var(--df-chip-shadow, 0 2px 6px color-mix(in srgb, black 35%, transparent));
         color: var(--df-accent-fg);
