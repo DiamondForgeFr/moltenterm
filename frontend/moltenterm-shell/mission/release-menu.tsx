@@ -14,6 +14,7 @@ import { serverErrorText } from "../i18n/server-text";
 import { nextStation } from "../project/next-station-model";
 import { MoltenButton } from "../suite/button";
 import { TextField } from "../suite/fields";
+import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { RunningDot } from "./action-button";
 import { Milestone } from "./github";
@@ -403,9 +404,9 @@ export function ReleaseMenu({
                                 <MilestoneNote warning={milestone.warning} error={milestone.error} />
                             ) : null}
                             {choice ? (
-                                <div className="rounded-4 border border-border bg-hover/40 p-2 text-11 text-muted">
+                                <Callout compact plain>
                                     {releaseNote(steps)}
-                                </div>
+                                </Callout>
                             ) : null}
                             {drift ? (
                                 <PipelineDriftNote drift={drift} busy={busy} onStart={() => launch(true)} />
@@ -514,36 +515,32 @@ function PlannedConfirm({
 }) {
     const t = useT();
     return (
-        <div
-            className="flex flex-col gap-2 rounded-4 border border-warning/50 bg-warning/10 p-2 text-11 text-primary"
-            data-testid="release-planned-confirm"
-        >
-            <div className="flex items-start gap-1.5">
-                <i className="fa fa-solid fa-triangle-exclamation mt-[2px] text-11 text-warning" />
-                <span>{text}</span>
+        <Callout tone="warning" compact plain data-testid="release-planned-confirm">
+            <div className="flex flex-col gap-2">
+                <span className="text-primary">{text}</span>
+                <div className="flex justify-end gap-2">
+                    <MoltenButton
+                        variant="ghost"
+                        type="button"
+                        onClick={onBack}
+                        className="px-2 py-1"
+                        data-testid="release-planned-back"
+                    >
+                        {t("mc.releaseMenu.plannedBack")}
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="secondary"
+                        type="button"
+                        disabled={busy}
+                        onClick={onStart}
+                        className="px-2 py-1"
+                        data-testid="release-planned-start"
+                    >
+                        {t("mc.releaseMenu.start", { tag })}
+                    </MoltenButton>
+                </div>
             </div>
-            <div className="flex justify-end gap-2">
-                <MoltenButton
-                    variant="ghost"
-                    type="button"
-                    onClick={onBack}
-                    className="px-2 py-1"
-                    data-testid="release-planned-back"
-                >
-                    {t("mc.releaseMenu.plannedBack")}
-                </MoltenButton>
-                <MoltenButton
-                    variant="secondary"
-                    type="button"
-                    disabled={busy}
-                    onClick={onStart}
-                    className="px-2 py-1"
-                    data-testid="release-planned-start"
-                >
-                    {t("mc.releaseMenu.start", { tag })}
-                </MoltenButton>
-            </div>
-        </div>
+        </Callout>
     );
 }
 
@@ -623,31 +620,27 @@ export function ReleaseSetupEntry({ dir, projectName }: { dir: string; projectNa
 function PipelineDriftNote({ drift, busy, onStart }: { drift: PipelineDrift; busy: boolean; onStart: () => void }) {
     const t = useT();
     return (
-        <div
-            className="flex flex-col gap-2 rounded-4 border border-warning/50 bg-warning/10 p-2 text-11 text-primary"
-            data-testid="release-pipeline-drift"
-        >
-            <div className="flex items-start gap-1.5">
-                <i className="fa fa-solid fa-triangle-exclamation mt-[2px] text-11 text-warning" />
-                <span className="flex flex-col gap-1">
+        <Callout tone="warning" compact plain data-testid="release-pipeline-drift">
+            <div className="flex flex-col gap-2">
+                <span className="flex flex-col gap-1 text-primary">
                     {drift.uncommitted ? <span>{t("mc.releaseMenu.driftUncommitted")}</span> : null}
                     {drift.base ? <span>{t("mc.releaseMenu.driftBase", { base: drift.base })}</span> : null}
                     <span className="text-muted">{t("mc.releaseMenu.driftHint")}</span>
                 </span>
+                <div className="flex justify-end">
+                    <MoltenButton
+                        variant="secondary"
+                        type="button"
+                        disabled={busy}
+                        onClick={onStart}
+                        className="px-2 py-1"
+                        data-testid="release-start-anyway"
+                    >
+                        {t("mc.releaseMenu.startAnyway")}
+                    </MoltenButton>
+                </div>
             </div>
-            <div className="flex justify-end">
-                <MoltenButton
-                    variant="secondary"
-                    type="button"
-                    disabled={busy}
-                    onClick={onStart}
-                    className="px-2 py-1"
-                    data-testid="release-start-anyway"
-                >
-                    {t("mc.releaseMenu.startAnyway")}
-                </MoltenButton>
-            </div>
-        </div>
+        </Callout>
     );
 }
 
@@ -657,30 +650,22 @@ function MilestoneNote({ warning, error }: { warning: MilestoneWarning; error: s
         return <div className="text-11 text-muted">{t("mc.releaseMenu.milestoneError", { error })}</div>;
     }
     return (
-        <div
-            className={cn(
-                "flex flex-col gap-1 rounded-4 border p-2 text-11",
-                warning.warn ? "border-warning/50 bg-warning/10 text-primary" : "border-border text-muted"
-            )}
-        >
-            <div className="flex items-start gap-1.5">
-                {warning.warn ? (
-                    <i className="fa fa-solid fa-triangle-exclamation mt-[2px] text-11 text-warning" />
+        <Callout tone={warning.warn ? "warning" : "info"} compact plain>
+            <div className="flex flex-col gap-1">
+                <span className={warning.warn ? "text-primary" : undefined}>{warning.text}</span>
+                {warning.issues.length ? (
+                    <ul className="flex flex-col gap-0.5">
+                        {warning.issues.map((issue) => (
+                            <li key={issue.number} className="truncate text-muted">
+                                #{issue.number} {issue.title}
+                            </li>
+                        ))}
+                        {warning.more ? (
+                            <li className="text-muted">{t("mc.releaseMenu.andMore", { count: warning.more })}</li>
+                        ) : null}
+                    </ul>
                 ) : null}
-                <span>{warning.text}</span>
             </div>
-            {warning.issues.length ? (
-                <ul className="flex flex-col gap-0.5 pl-4">
-                    {warning.issues.map((issue) => (
-                        <li key={issue.number} className="truncate text-muted">
-                            #{issue.number} {issue.title}
-                        </li>
-                    ))}
-                    {warning.more ? (
-                        <li className="text-muted">{t("mc.releaseMenu.andMore", { count: warning.more })}</li>
-                    ) : null}
-                </ul>
-            ) : null}
-        </div>
+        </Callout>
     );
 }

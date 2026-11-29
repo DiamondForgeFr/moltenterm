@@ -6,6 +6,7 @@
 // holds the local builds with their logs and the full tag registry. Summaries and actions live in Project (DS-MC-012).
 
 import { cn, fireAndForget } from "@/util/util";
+import { Hammer } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { TFunction, useT, useTCount } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
@@ -13,7 +14,8 @@ import { openWebLink } from "../open-web-link";
 import { useNewViewHint, usePanelOrigin } from "../panel-cta";
 import { ReviewsModel } from "../reviews/reviews-store";
 import { MoltenButton } from "../suite/button";
-import { DominoLoader, LoadingState } from "../suite/suite";
+import { Callout, Tag } from "../suite/labels";
+import { LoadingState } from "../suite/suite";
 import { whileShown } from "../tab-activity";
 import { ago, duration, when } from "../time-format";
 import { everyInPanel, usePanelBlockId } from "../view360/offcarpet-model";
@@ -60,20 +62,6 @@ export function BlockHeader({ title, hint }: { title: string; hint?: string }) {
             {title}
             {hint ? <span className="ml-2 text-12 font-normal text-muted">{hint}</span> : null}
         </h2>
-    );
-}
-
-export function Problem({ text }: { text: string }) {
-    return <div className="rounded-4 border border-error/40 bg-error/10 px-3 py-2 text-12 text-danger">{text}</div>;
-}
-
-// busy: the notice says what loads or runs, after the inline dominoes (DS-SHELL-154).
-export function Notice({ text, busy }: { text: string; busy?: boolean }) {
-    return (
-        <div className="rounded-4 border border-border bg-hover px-3 py-2 text-12 text-secondary">
-            {busy ? <DominoLoader className="mr-1.5" /> : null}
-            {text}
-        </div>
     );
 }
 
@@ -155,12 +143,7 @@ export function ScheduledBlock({ github }: { github: MissionGithub }) {
                             {next.length > 0 ? (
                                 <div className="flex flex-wrap gap-1.5">
                                     {next.map((d) => (
-                                        <span
-                                            key={d.toISOString()}
-                                            className="rounded-4 border border-border px-1.5 py-0.5 text-11"
-                                        >
-                                            {when(d, "weekdayDayClock")}
-                                        </span>
+                                        <Tag key={d.toISOString()}>{when(d, "weekdayDayClock")}</Tag>
                                     ))}
                                 </div>
                             ) : null}
@@ -180,7 +163,7 @@ export function RunLogBlock({ log }: { log: RunLogView }) {
         return <LoadingState height={64} tinted />;
     }
     if (log.error) {
-        return <Problem text={log.error} />;
+        return <Callout tone="danger">{log.error}</Callout>;
     }
     return (
         <>
@@ -275,9 +258,7 @@ function RunRow({
                     <div className="flex items-center gap-2">
                         <span className="min-w-0 flex-1 truncate text-13 leading-5">
                             <span className="font-medium">{run.workflowName}</span>
-                            <span className="ml-2 rounded-4 border border-border px-1 text-11 text-muted">
-                                {eventLabel(run.event)}
-                            </span>
+                            <Tag className="ml-2">{eventLabel(run.event)}</Tag>
                         </span>
                         <span className="shrink-0 text-12 text-muted">
                             {timing ?? (active ? CiIconLabels[icon] : finishedRunDuration(t, run))}
@@ -343,7 +324,7 @@ function RecentRunsBlock({ github, dir, onRefresh }: { github: MissionGithub; di
     return (
         <section className="flex flex-col gap-2">
             <BlockHeader title={t("mc.remote.recentTitle")} hint={t("mc.remote.recentHint")} />
-            {github?.errors?.runs ? <Problem text={github.errors.runs} /> : null}
+            {github?.errors?.runs ? <Callout tone="danger">{github.errors.runs}</Callout> : null}
             <div className="overflow-hidden rounded-4 border border-border">
                 {github == null ? <Placeholder rows={4} /> : null}
                 {github != null && (runs ?? []).length === 0 && !github.errors?.runs ? (
@@ -421,7 +402,7 @@ function BranchJobs({ run, now }: { run: BranchCiRun; now: number }) {
     if (run.jobserror) {
         return (
             <div className="px-3 pb-2">
-                <Problem text={run.jobserror} />
+                <Callout tone="danger">{run.jobserror}</Callout>
             </div>
         );
     }
@@ -533,7 +514,7 @@ export function BranchesCiList({
     return (
         <section className="flex flex-col gap-2" data-testid="ci-branches">
             <BlockHeader title={t("mc.remote.branchesTitle")} hint={t("mc.remote.branchesHint")} />
-            {error ? <Problem text={serverErrorText(error)} /> : null}
+            {error ? <Callout tone="danger">{serverErrorText(error)}</Callout> : null}
             {(answer == null || !answer.state) && !error ? (
                 <div className="overflow-hidden rounded-4 border border-border">
                     <Placeholder rows={2} />
@@ -550,14 +531,12 @@ export function BranchesCiList({
                         <i className="fa fa-solid fa-code-branch text-11 text-muted" />
                         <code className="text-12 font-medium">{branch.branch}</code>
                         {branch.roles.map((role) => (
-                            <span key={role} className="rounded-4 border border-border px-1 text-11 text-muted">
-                                {t(`mc.remote.role.${role}`)}
-                            </span>
+                            <Tag key={role}>{t(`mc.remote.role.${role}`)}</Tag>
                         ))}
                     </div>
                     {branch.error ? (
                         <div className="p-3">
-                            <Problem text={branch.error} />
+                            <Callout tone="danger">{branch.error}</Callout>
                         </div>
                     ) : null}
                     {!branch.error && branch.runs.length === 0 ? (
@@ -608,7 +587,7 @@ export function RemoteCiTab({
 }) {
     const stateMessage = githubStateMessage(github);
     if (stateMessage) {
-        return <Notice text={stateMessage} />;
+        return <Callout>{stateMessage}</Callout>;
     }
     return (
         <div className="flex flex-col gap-5">
@@ -657,27 +636,16 @@ function RegistryLine({ row, repoUrl, github }: { row: RegistryRow; repoUrl: str
                 >
                     {row.tag}
                 </span>
-                <span className="rounded-4 border border-border px-1 text-11 text-muted">{KindLabels[row.kind]}</span>
-                {row.github?.latest ? (
-                    <span className="rounded-4 bg-accent/20 px-1 text-11 text-primary">{t("mc.registry.latest")}</span>
-                ) : null}
-                {row.github?.draft ? (
-                    <span className="rounded-4 border border-warning/50 px-1 text-11 text-warning">
-                        {t("mc.registry.draft")}
-                    </span>
-                ) : null}
+                <Tag>{KindLabels[row.kind]}</Tag>
+                {row.github?.latest ? <Tag tone="success">{t("mc.registry.latest")}</Tag> : null}
+                {row.github?.draft ? <Tag tone="warning">{t("mc.registry.draft")}</Tag> : null}
                 {row.kind !== "planned" && !row.github && github?.state === "ok" ? (
                     <span className="text-11 text-muted">{t("mc.registry.tagOnly")}</span>
                 ) : null}
                 {row.builds.map((b) => (
-                    <span
-                        key={b}
-                        className="flex items-center gap-1 rounded-4 border border-border px-1 text-11 text-secondary"
-                        data-tip={t("mc.registry.builtTitle", { build: b })}
-                    >
-                        <i className="fa fa-solid fa-hammer text-11 text-muted" />
+                    <Tag key={b} icon={Hammer} data-tip={t("mc.registry.builtTitle", { build: b })}>
                         {t("mc.registry.built", { build: b })}
-                    </span>
+                    </Tag>
                 ))}
                 {row.milestone ? (
                     <span className="text-11 text-muted" data-tip={row.milestone.title}>
@@ -750,7 +718,7 @@ export function CdTab({
             <section className="flex flex-col gap-2">
                 <BlockHeader title={t("mc.registry.localBuilds")} hint={t("mc.registry.localBuildsHint")} />
                 {builds.length === 0 ? (
-                    <Notice text={t("mc.registry.noBuildDeclared")} />
+                    <Callout>{t("mc.registry.noBuildDeclared")}</Callout>
                 ) : (
                     <div className="overflow-hidden rounded-4 border border-border">
                         <RecentBuilds runs={runs} />
@@ -759,7 +727,7 @@ export function CdTab({
             </section>
             <section className="flex flex-col gap-2">
                 <BlockHeader title={t("mc.registry.title")} hint={t("mc.registry.hint")} />
-                {githubStateMessage(github) ? <Notice text={githubStateMessage(github)} /> : null}
+                {githubStateMessage(github) ? <Callout>{githubStateMessage(github)}</Callout> : null}
                 <div className="overflow-hidden rounded-4 border border-border">
                     {registry.length === 0 ? (
                         <p className="p-3 text-13 leading-5 text-muted">{t("mc.registry.noTag")}</p>

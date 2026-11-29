@@ -11,6 +11,7 @@ import { useEffect, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
 import { MoltenButton } from "../suite/button";
+import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { RunningDot } from "./action-button";
 import { buildCardTitle, BuildFacts, BuildsFacts, ciLine, lastBuildLine } from "./builds-model";
@@ -171,10 +172,9 @@ export function BuildLocalMenu({
                             ) : null}
                         </div>
                     ))}
-                    <div className="flex items-start gap-1.5 rounded-4 border border-border bg-hover/40 p-2 text-11 text-muted">
-                        {fetching ? <DominoLoader className="mt-0.5" label={t("common.loading")} /> : null}
-                        <span>{t("mc.builds.builtFrom", { trunk: facts?.trunk || t("mc.builds.theTrunk") })}</span>
-                    </div>
+                    <Callout compact plain busy={fetching} busyLabel={t("common.loading")}>
+                        {t("mc.builds.builtFrom", { trunk: facts?.trunk || t("mc.builds.theTrunk") })}
+                    </Callout>
                     <MoltenButton variant="primary" type="button" disabled={!chosen || busy} onClick={launch}>
                         {busy ? <DominoLoader className="mr-1.5" /> : null}
                         {chosen ? t("mc.builds.buildOne", { title: chosen.title || chosen.id }) : t("mc.builds.choose")}

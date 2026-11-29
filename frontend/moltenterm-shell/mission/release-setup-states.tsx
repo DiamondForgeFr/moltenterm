@@ -5,55 +5,38 @@
 // happened, what still works and the next action; a soft problem (GitHub not reachable) lets the developer go on with
 // less information, and only what the system refuses blocks.
 
-import { cn } from "@/util/util";
 import { ReactNode } from "react";
 import { useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
+import { Callout } from "../suite/labels";
 import type { SetupDraft } from "./release-setup-model";
 import type { GhProblem, SetupSurvey } from "./release-setup-stepper";
 
 const PipelineFile = ".molten/project.json";
 
-const ToneClass = {
-    info: "border-border bg-hover",
-    warn: "border-warning/40 bg-warning/10",
-    bad: "border-error/40 bg-error/10",
-};
-
-const IconClass = {
-    info: "text-muted",
-    warn: "text-warning",
-    bad: "text-danger",
-};
+const CalloutTones = { info: "info", warn: "warning", bad: "danger" } as const;
 
 export function StateCard({
     tone,
-    icon,
     title,
     children,
     actions,
     testId,
 }: {
     tone: "info" | "warn" | "bad";
-    icon: string;
     title: string;
     children?: ReactNode;
     actions?: ReactNode;
     testId?: string;
 }) {
     return (
-        <div
-            className={cn("flex items-start gap-2.5 rounded-6 border px-3 py-2", ToneClass[tone])}
-            role={tone === "bad" ? "alert" : "status"}
-            data-testid={testId}
-        >
-            <i className={cn("fa fa-solid mt-0.5 text-12", icon, IconClass[tone])} />
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <Callout tone={CalloutTones[tone]} plain role={tone === "bad" ? "alert" : "status"} data-testid={testId}>
+            <div className="flex flex-col gap-1">
                 <span className="text-12 font-medium text-primary">{title}</span>
                 {children}
                 {actions ? <div className="mt-0.5 flex flex-wrap items-center gap-1.5">{actions}</div> : null}
             </div>
-        </div>
+        </Callout>
     );
 }
 
@@ -116,7 +99,6 @@ export function SurveyStates({
             {survey.pipeline === "invalid" ? (
                 <StateCard
                     tone="bad"
-                    icon="fa-circle-exclamation"
                     title={t("mc.setup.state.invalid.title", { path: PipelineFile })}
                     testId="setup-state-invalid"
                     actions={
@@ -148,7 +130,6 @@ export function SurveyStates({
             {survey.empty && survey.pipeline !== "invalid" ? (
                 <StateCard
                     tone="info"
-                    icon="fa-magnifying-glass"
                     title={t("mc.setup.state.empty.title")}
                     testId="setup-state-empty"
                     actions={
@@ -182,7 +163,6 @@ export function SurveyStates({
             {survey.git === false ? (
                 <StateCard
                     tone="warn"
-                    icon="fa-code-branch"
                     title={t("mc.setup.state.noGit.title")}
                     testId="setup-state-nogit"
                     actions={readAgain}
@@ -190,19 +170,13 @@ export function SurveyStates({
                     <span className="text-11 text-secondary">{t("mc.setup.state.noGit.sub")}</span>
                 </StateCard>
             ) : survey.remote === false ? (
-                <StateCard
-                    tone="warn"
-                    icon="fa-code-branch"
-                    title={t("mc.setup.state.noRemote.title")}
-                    testId="setup-state-noremote"
-                >
+                <StateCard tone="warn" title={t("mc.setup.state.noRemote.title")} testId="setup-state-noremote">
                     <span className="text-11 text-secondary">{t("mc.setup.state.noRemote.sub")}</span>
                 </StateCard>
             ) : null}
             {gh != null ? (
                 <StateCard
                     tone="warn"
-                    icon="fa-triangle-exclamation"
                     title={t("mc.setup.state.github.title")}
                     testId="setup-state-github"
                     actions={

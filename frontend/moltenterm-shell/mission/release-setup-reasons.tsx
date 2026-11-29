@@ -7,6 +7,7 @@
 import { cn } from "@/util/util";
 import { useT, useTCount } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
+import { Callout } from "../suite/labels";
 import {
     dismissedLabel,
     diverged,
@@ -135,20 +136,16 @@ export function FlowReasons({ draft, options }: { draft: SetupDraft; options: Se
     }
     const warn = requiresPr(draft.facts.protection) || diverged(draft.facts.divergence);
     return (
-        <div
-            className={cn(
-                "flex flex-col gap-1 rounded-6 border px-3 py-2 text-12 text-secondary",
-                warn ? "border-warning/40 bg-warning/5" : "border-border"
-            )}
-            data-testid="setup-why"
-        >
-            <div className="text-12 text-primary">{t("mc.setup.why.title")}</div>
-            {protection != null ? <p data-testid="setup-why-protection">{protection}</p> : null}
-            {divergence.length > 0 ? <p data-testid="setup-why-divergence">{divergence.join(" ")}</p> : null}
-            {others.map((line) => (
-                <p key={line}>{line}</p>
-            ))}
-        </div>
+        <Callout tone={warn ? "warning" : "info"} plain data-testid="setup-why">
+            <div className="flex flex-col gap-1">
+                <div className="text-12 text-primary">{t("mc.setup.why.title")}</div>
+                {protection != null ? <p data-testid="setup-why-protection">{protection}</p> : null}
+                {divergence.length > 0 ? <p data-testid="setup-why-divergence">{divergence.join(" ")}</p> : null}
+                {others.map((line) => (
+                    <p key={line}>{line}</p>
+                ))}
+            </div>
+        </Callout>
     );
 }
 

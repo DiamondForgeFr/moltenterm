@@ -17,13 +17,14 @@ import { githubBase } from "../project/next-station-model";
 import { MoltentermProjectView } from "../project/project-model";
 import { MoltenButton } from "../suite/button";
 import { SegmentedControl } from "../suite/controls";
+import { Callout } from "../suite/labels";
 import { cicdRuns, CicdRunsKey } from "../widget-options";
 import { pathBaseName } from "../workspace-project";
 import { AdapterSteps } from "./adapter-steps";
 import { CiJobsTab } from "./ci-jobs-panel";
 import { LocalCiRunner } from "./ci-local-panel";
 import { CicdTabRequestAtom, CicdViewType } from "./cicd-open";
-import { BlockHeader, CdTab, Notice, RemoteCiTab } from "./cicd-panels";
+import { BlockHeader, CdTab, RemoteCiTab } from "./cicd-panels";
 import { useMissionRuns } from "./mission-client";
 import { ActiveProject, MissionFrame, MissionHeader, PipelineBanner } from "./mission-frame";
 import { tAtom } from "./mission-i18n";
@@ -71,12 +72,12 @@ function LocalCiTab({ project, report, github }: { project: ActiveProject; repor
             {pipeline == null ? (
                 <section className="flex flex-col gap-2">
                     <BlockHeader title={t("mc.cicd.localCi")} hint={t("mc.cicd.localCiHint")} />
-                    <Notice text={t("mc.cicd.connectFirst")} />
+                    <Callout>{t("mc.cicd.connectFirst")}</Callout>
                 </section>
             ) : (pipeline.ci?.jobs ?? []).length === 0 ? (
                 <section className="flex flex-col gap-2">
                     <BlockHeader title={t("mc.cicd.localCi")} hint={t("mc.cicd.localCiHint")} />
-                    <Notice text={t("mc.cicd.noJob")} />
+                    <Callout>{t("mc.cicd.noJob")}</Callout>
                 </section>
             ) : (
                 <LocalCiRunner dir={project.dir} projectName={projectName} github={github} />

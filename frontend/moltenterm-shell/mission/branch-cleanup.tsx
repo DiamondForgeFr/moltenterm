@@ -8,6 +8,7 @@
 import { getApi } from "@/app/store/global";
 import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
+import { Check } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useRestoreFocus } from "../busy-close";
 import { DialogFrame } from "../dialog-frame";
@@ -18,6 +19,7 @@ import { DurableSession, sessionName } from "../sessions/sessions-model";
 import { DurableSessions } from "../sessions/sessions-store";
 import { MoltenButton } from "../suite/button";
 import { InlineConfirm } from "../suite/inline-confirm";
+import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { viewNameText } from "../workspace-views/workspace-views-model";
 import type { WorktreeTerminal } from "../worktree-model";
@@ -625,9 +627,9 @@ export function BranchCleanupDialog({
         >
             <div data-testid="branch-cleanup">
                 {error ? (
-                    <div className="mb-2 rounded-4 border border-error/40 bg-error/10 px-2 py-1.5 text-danger">
+                    <Callout tone="danger" className="mb-2">
                         {error}
-                    </div>
+                    </Callout>
                 ) : null}
                 {plan == null && error == null ? (
                     <div className="flex items-center gap-2 text-muted">
@@ -649,17 +651,15 @@ export function BranchCleanupDialog({
                 ) : plan ? (
                     <div className="flex flex-col gap-4">
                         {closedLines ? (
-                            <div
-                                className="flex flex-col gap-0.5 rounded-6 border border-border px-3 py-2 text-12"
-                                role="status"
-                                data-testid="close-and-clean-result"
-                            >
-                                {closedLines.map((line, i) => (
-                                    <p key={i} className={i === 0 ? "text-primary" : "text-muted"}>
-                                        {line}
-                                    </p>
-                                ))}
-                            </div>
+                            <Callout plain role="status" data-testid="close-and-clean-result">
+                                <div className="flex flex-col gap-0.5">
+                                    {closedLines.map((line, i) => (
+                                        <p key={i} className={i === 0 ? "text-primary" : "text-muted"}>
+                                            {line}
+                                        </p>
+                                    ))}
+                                </div>
+                            </Callout>
                         ) : null}
                         {plan.autodeleteoffer && offerAnswer !== "later" ? (
                             <AutoDeleteOffer done={offerAnswer === "on"} busy={offerBusy} onAnswer={answerOffer} />
@@ -810,40 +810,38 @@ function AutoDeleteOffer({
     const t = useT();
     if (done) {
         return (
-            <div
-                className="rounded-6 border border-border px-3 py-2 text-12 text-secondary"
-                data-testid="autodelete-offer"
-            >
-                <i className="fa fa-solid fa-check mr-1.5 text-11 text-success" />
+            <Callout plain icon={Check} data-testid="autodelete-offer">
                 {t("mc.branches.autoDeleteDone")}
-            </div>
+            </Callout>
         );
     }
     return (
-        <div className="flex flex-col gap-2 rounded-6 border border-border px-3 py-2" data-testid="autodelete-offer">
-            <div className="text-12 text-secondary">{t("mc.branches.autoDeleteOffer")}</div>
-            <div className="flex justify-end gap-2">
-                <MoltenButton
-                    variant="secondary"
-                    type="button"
-                    disabled={busy}
-                    onClick={() => onAnswer(false)}
-                    className="px-2 py-1"
-                >
-                    {t("mc.branches.notNow")}
-                </MoltenButton>
-                <MoltenButton
-                    variant="primary"
-                    type="button"
-                    disabled={busy}
-                    onClick={() => onAnswer(true)}
-                    className="py-1"
-                >
-                    {busy ? <DominoLoader className="mr-1" /> : null}
-                    {t("mc.branches.turnOn")}
-                </MoltenButton>
+        <Callout plain data-testid="autodelete-offer">
+            <div className="flex flex-col gap-2">
+                <div>{t("mc.branches.autoDeleteOffer")}</div>
+                <div className="flex justify-end gap-2">
+                    <MoltenButton
+                        variant="secondary"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => onAnswer(false)}
+                        className="px-2 py-1"
+                    >
+                        {t("mc.branches.notNow")}
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="primary"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => onAnswer(true)}
+                        className="py-1"
+                    >
+                        {busy ? <DominoLoader className="mr-1" /> : null}
+                        {t("mc.branches.turnOn")}
+                    </MoltenButton>
+                </div>
             </div>
-        </div>
+        </Callout>
     );
 }
 

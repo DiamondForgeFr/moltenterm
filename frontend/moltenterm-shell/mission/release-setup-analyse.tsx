@@ -10,6 +10,7 @@ import { useState } from "react";
 import { useT, useTCount } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
 import { SegmentedControl } from "../suite/controls";
+import { Tag } from "../suite/labels";
 import {
     AnalysisPoint,
     answerOf,
@@ -96,11 +97,7 @@ function ChoiceOption({
                     </span>
                 ))}
             </span>
-            {asRead ? (
-                <span className="shrink-0 rounded-4 border border-accent/50 px-1.5 text-10 text-accent">
-                    {t("mc.setup.analyse.asRead")}
-                </span>
-            ) : null}
+            {asRead ? <Tag>{t("mc.setup.analyse.asRead")}</Tag> : null}
         </button>
     );
 }
@@ -170,13 +167,9 @@ function PointRow({
             </div>
             <div className="flex flex-wrap items-center gap-1.5 pl-7">
                 {pending ? (
-                    <span className="rounded-full border border-warning/60 px-1.5 text-10 leading-4 text-warning">
-                        {t("mc.setup.analyse.toConfirm")}
-                    </span>
+                    <Tag tone="warning">{t("mc.setup.analyse.toConfirm")}</Tag>
                 ) : answered != null && !adjusted ? (
-                    <span className="rounded-full border border-success/60 px-1.5 text-10 leading-4 text-success">
-                        {t("mc.setup.analyse.confirmed")}
-                    </span>
+                    <Tag tone="success">{t("mc.setup.analyse.confirmed")}</Tag>
                 ) : null}
                 {point.confirm ? (
                     point.choices.map((c) => (

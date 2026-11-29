@@ -12,6 +12,7 @@ import { useT, useTCount } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
 import { MoltenButton } from "../suite/button";
 import { TextArea } from "../suite/fields";
+import { Callout, Tag } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { setupApply, setupPrompt, setupRefine } from "./release-setup-client";
 import type { SetupProposalResult, SetupRefined, SetupStepChange } from "./release-setup-model";
@@ -45,16 +46,9 @@ function ChangeCard({
                     aria-label={t("mc.setup.proposal.take", { title })}
                     data-testid={`proposal-take-${change.key}`}
                 />
-                <span
-                    className={cn(
-                        "rounded-full border px-1.5 text-11 leading-4",
-                        change.op === "add" && "border-success/50 text-success",
-                        change.op === "remove" && "border-error/50 text-danger",
-                        (change.op === "change" || change.op === "versions") && "border-accent/50 text-accent"
-                    )}
-                >
+                <Tag tone={change.op === "add" ? "success" : change.op === "remove" ? "danger" : "warning"}>
                     {t(`mc.setup.proposal.op.${change.op}`)}
-                </span>
+                </Tag>
                 {change.channel ? (
                     <span className="text-11 text-muted">{t(`mc.setup.update.group.${change.channel}`)}</span>
                 ) : null}
@@ -117,9 +111,7 @@ export function ProposalCards({
     return (
         <div className="flex flex-col gap-2 rounded-6 border border-accent/40 p-3" data-testid="setup-proposal">
             <div className="flex flex-wrap items-center gap-2 text-12">
-                <span className="rounded-full border border-accent/60 bg-accent/15 px-2 text-11 leading-5 text-accent">
-                    {t("mc.setup.proposal.pill")}
-                </span>
+                <Tag tone="accent">{t("mc.setup.proposal.pill")}</Tag>
                 <span className="text-secondary">
                     {count === 0 ? t(`${prefix}.none`, { agent: by }) : tCount(`${prefix}.count`, count, { agent: by })}
                 </span>
@@ -152,19 +144,21 @@ export function ProposalCards({
                 </ul>
             ) : null}
             {refined.rejected.length > 0 ? (
-                <details className="rounded-4 border border-warning/40 bg-warning/10 px-2.5 py-1.5 text-11 text-secondary">
-                    <summary className="cursor-pointer text-12 text-warning" data-testid="setup-proposal-rejected">
-                        {tCount("mc.setup.proposal.rejectedTitle", refined.rejected.length)}
-                    </summary>
-                    <ul className="mt-1 flex flex-col gap-1">
-                        {refined.rejected.map((r, i) => (
-                            <li key={i} className="flex flex-col gap-0.5">
-                                <span>{t(`mc.setup.proposal.rejected.${r.code}`, { detail: r.detail ?? "" })}</span>
-                                <span className="font-mono text-muted wrap-anywhere">{r.text}</span>
-                            </li>
-                        ))}
-                    </ul>
-                </details>
+                <Callout tone="warning" compact plain>
+                    <details>
+                        <summary className="cursor-pointer text-12 text-warning" data-testid="setup-proposal-rejected">
+                            {tCount("mc.setup.proposal.rejectedTitle", refined.rejected.length)}
+                        </summary>
+                        <ul className="mt-1 flex flex-col gap-1">
+                            {refined.rejected.map((r, i) => (
+                                <li key={i} className="flex flex-col gap-0.5">
+                                    <span>{t(`mc.setup.proposal.rejected.${r.code}`, { detail: r.detail ?? "" })}</span>
+                                    <span className="font-mono text-muted wrap-anywhere">{r.text}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    </details>
+                </Callout>
             ) : null}
         </div>
     );
@@ -287,17 +281,16 @@ export function AgentProposal({
     return (
         <div className="flex flex-col gap-2 rounded-6 border border-border p-3" data-testid="setup-ask">
             {noAgent ? (
-                <div
-                    className="flex flex-col gap-0.5 rounded-4 border border-warning/40 bg-warning/10 px-2.5 py-1.5 text-12"
-                    data-testid="setup-no-agent"
-                >
-                    <span className="font-medium text-primary">{t("mc.setup.state.noAgent.title")}</span>
-                    <span className="text-11 text-secondary">
-                        {agent.missing
-                            ? t("mc.setup.state.noAgent.missing", { agent: agent.missing })
-                            : t("mc.setup.state.noAgent.sub")}
-                    </span>
-                </div>
+                <Callout tone="warning" plain data-testid="setup-no-agent">
+                    <div className="flex flex-col gap-0.5">
+                        <span className="font-medium text-primary">{t("mc.setup.state.noAgent.title")}</span>
+                        <span className="text-11 text-secondary">
+                            {agent.missing
+                                ? t("mc.setup.state.noAgent.missing", { agent: agent.missing })
+                                : t("mc.setup.state.noAgent.sub")}
+                        </span>
+                    </div>
+                </Callout>
             ) : null}
             <label className="flex flex-col gap-1 text-12 text-secondary">
                 {t("mc.setup.proposal.wordsLabel")}

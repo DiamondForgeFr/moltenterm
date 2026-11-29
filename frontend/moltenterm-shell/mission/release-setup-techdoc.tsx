@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
 import { openWebLink } from "../open-web-link";
+import { Callout, Tag } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { DiffView } from "./release-setup";
 import { setupTechDoc } from "./release-setup-client";
@@ -106,9 +107,7 @@ export function TechDocChanges({ dir, text, kind }: { dir: string; text: string;
             <div className="flex flex-wrap items-center gap-2">
                 <span className="text-12 font-medium text-primary">{t("mc.setup.techdoc.title")}</span>
                 {plan?.proposed ? (
-                    <span className="rounded-4 border border-border px-1.5 text-11 text-muted">
-                        {plan.current ? t("mc.setup.techdoc.updated") : t("mc.setup.techdoc.new")}
-                    </span>
+                    <Tag>{plan.current ? t("mc.setup.techdoc.updated") : t("mc.setup.techdoc.new")}</Tag>
                 ) : null}
                 {plan?.proposed ? (
                     <span className="font-mono text-11 text-muted" data-testid="setup-techdoc-counts">
@@ -149,11 +148,13 @@ export function TechDocChanges({ dir, text, kind }: { dir: string; text: string;
                 </div>
             ) : null}
             {plan?.warnings?.length > 0 ? (
-                <ul className="flex flex-col gap-0.5 rounded-4 border border-warning/40 bg-warning/10 px-3 py-1.5 text-11 text-secondary">
-                    {plan.warnings.map((w) => (
-                        <li key={w}>{plan.proposed ? t("mc.setup.techdoc.fallback", { reason: w }) : w}</li>
-                    ))}
-                </ul>
+                <Callout tone="warning" compact plain>
+                    <ul className="flex flex-col gap-0.5">
+                        {plan.warnings.map((w) => (
+                            <li key={w}>{plan.proposed ? t("mc.setup.techdoc.fallback", { reason: w }) : w}</li>
+                        ))}
+                    </ul>
+                </Callout>
             ) : null}
             {plan?.proposed ? (
                 <details>

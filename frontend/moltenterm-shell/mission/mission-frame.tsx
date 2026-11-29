@@ -19,6 +19,7 @@ import { t, useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
 import { useFolderRepositories } from "../project-repository";
 import { MoltenButton } from "../suite/button";
+import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { whileShown } from "../tab-activity";
 import { ago } from "../time-format";
@@ -104,70 +105,61 @@ export function PipelineBanner({ dir, report }: { dir: string; report: PipelineR
     const invalid = stage === "invalid" || newer != null;
     const problems = newer ?? report.errors;
     return (
-        <div
-            className={cn(
-                "flex items-start gap-3 rounded-4 border px-3 py-2",
-                invalid ? "border-warning/40 bg-warning/10" : "border-accent/40 bg-accent/10"
-            )}
-        >
-            <i
-                className={cn(
-                    "fa fa-solid mt-0.5",
-                    invalid ? "fa-triangle-exclamation text-warning" : "fa-wand-magic-sparkles text-accent"
-                )}
-            />
-            <div className="min-w-0 flex-1 text-12">
-                <div className="font-semibold text-primary">
-                    {invalid ? t("mc.frame.pipelineProblems") : t("mc.frame.connectPipeline")}
-                </div>
-                {newer ? <div className="mt-0.5 text-secondary">{t("mc.frame.newerFields")}</div> : null}
-                {invalid ? (
-                    <ul className="mt-1 flex flex-col gap-0.5 font-mono text-11 text-secondary">
-                        {problems.slice(0, 5).map((e) => (
-                            <li key={e}>• {e}</li>
-                        ))}
-                        {problems.length > 5 ? (
-                            <li>… {t("mc.releaseMenu.andMore", { count: problems.length - 5 })}</li>
-                        ) : null}
-                    </ul>
-                ) : (
-                    <div className="mt-0.5 text-secondary">{t("mc.frame.connectBody")}</div>
-                )}
-                {newer ? null : (
-                    <>
-                        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-11 text-muted">
-                            {pipelineInvocations(matrix).map((i) => (
-                                <span key={i.invocation}>
-                                    {i.agent}: <code className="text-secondary">{i.invocation}</code>
-                                </span>
+        <Callout tone={invalid ? "warning" : "info"} plain>
+            <div className="flex items-start gap-3">
+                <div className="min-w-0 flex-1 text-12">
+                    <div className="font-semibold text-primary">
+                        {invalid ? t("mc.frame.pipelineProblems") : t("mc.frame.connectPipeline")}
+                    </div>
+                    {newer ? <div className="mt-0.5 text-secondary">{t("mc.frame.newerFields")}</div> : null}
+                    {invalid ? (
+                        <ul className="mt-1 flex flex-col gap-0.5 font-mono text-11 text-secondary">
+                            {problems.slice(0, 5).map((e) => (
+                                <li key={e}>• {e}</li>
                             ))}
-                        </div>
-                        <div className="mt-1 text-11 text-muted">
-                            {t("mc.frame.notFoundBefore")} <code>molten agent install &lt;agent&gt;</code>{" "}
-                            {t("mc.frame.notFoundAfter")}
-                            {invalid ? " " + t("mc.frame.checkAgain") : ""}
-                        </div>
-                    </>
+                            {problems.length > 5 ? (
+                                <li>… {t("mc.releaseMenu.andMore", { count: problems.length - 5 })}</li>
+                            ) : null}
+                        </ul>
+                    ) : (
+                        <div className="mt-0.5 text-secondary">{t("mc.frame.connectBody")}</div>
+                    )}
+                    {newer ? null : (
+                        <>
+                            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-11 text-muted">
+                                {pipelineInvocations(matrix).map((i) => (
+                                    <span key={i.invocation}>
+                                        {i.agent}: <code className="text-secondary">{i.invocation}</code>
+                                    </span>
+                                ))}
+                            </div>
+                            <div className="mt-1 text-11 text-muted">
+                                {t("mc.frame.notFoundBefore")} <code>molten agent install &lt;agent&gt;</code>{" "}
+                                {t("mc.frame.notFoundAfter")}
+                                {invalid ? " " + t("mc.frame.checkAgain") : ""}
+                            </div>
+                        </>
+                    )}
+                </div>
+                {newer ? null : (
+                    <div className="flex shrink-0 flex-col items-end gap-1.5">
+                        <CopyButton
+                            text="/molten-pipeline"
+                            label={t("mc.frame.copyCommand", { command: "/molten-pipeline" })}
+                        />
+                        <MoltenButton
+                            variant="secondary"
+                            type="button"
+                            onClick={() => openProjectTerminal(dir)}
+                            className="px-2 py-1"
+                        >
+                            <i className="fa fa-solid fa-terminal mr-1.5" />
+                            {t("mc.frame.openTerminal")}
+                        </MoltenButton>
+                    </div>
                 )}
             </div>
-            {newer ? null : (
-                <div className="flex shrink-0 flex-col items-end gap-1.5">
-                    <CopyButton
-                        text="/molten-pipeline"
-                        label={t("mc.frame.copyCommand", { command: "/molten-pipeline" })}
-                    />
-                    <MoltenButton
-                        variant="secondary"
-                        type="button"
-                        onClick={() => openProjectTerminal(dir)}
-                        className="px-2 py-1"
-                    >
-                        <i className="fa fa-solid fa-terminal mr-1.5" />
-                        {t("mc.frame.openTerminal")}
-                    </MoltenButton>
-                </div>
-            )}
-        </div>
+        </Callout>
     );
 }
 

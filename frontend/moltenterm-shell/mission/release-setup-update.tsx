@@ -8,11 +8,13 @@
 // request through Update; the folder opened is never written (#1098).
 
 import { cn, fireAndForget } from "@/util/util";
+import { Check } from "lucide-react";
 import { ReactNode, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
 import { MoltenButton } from "../suite/button";
 import { SegmentedControl } from "../suite/controls";
+import { Callout, Tag } from "../suite/labels";
 import { setupCheck } from "./release-setup-client";
 import { FlowDiagram } from "./release-setup-diagram";
 import {
@@ -202,21 +204,12 @@ function ChangeRow({
                 >
                     {number}
                 </span>
-                <span
-                    className={cn(
-                        "rounded-full border px-1.5 text-11 leading-4",
-                        change.kind === "added" && "border-success/50 text-success",
-                        change.kind === "removed" && "border-error/50 text-danger",
-                        (change.kind === "changed" || change.kind === "versions") && "border-warning/50 text-warning"
-                    )}
-                >
+                <Tag tone={change.kind === "added" ? "success" : change.kind === "removed" ? "danger" : "warning"}>
                     {t(`mc.setup.update.kind.${change.kind}`)}
-                </span>
+                </Tag>
                 <span className="min-w-0 flex-1 text-12 text-primary wrap-anywhere">{title}</span>
                 {change.customised ? (
-                    <span className="rounded-full border border-border px-1.5 text-10 leading-4 text-muted">
-                        {taken ? t("mc.setup.update.yoursReplaced") : t("mc.setup.update.yoursKept")}
-                    </span>
+                    <Tag>{taken ? t("mc.setup.update.yoursReplaced") : t("mc.setup.update.yoursKept")}</Tag>
                 ) : null}
                 <MoltenButton variant="link" size="sm" type="button" onClick={() => setOpen(!open)}>
                     {open ? t("mc.setup.update.hide") : t("mc.setup.update.show")}
@@ -328,34 +321,29 @@ function UpdateHeadline({ check }: { check: SetupCheck }) {
             : t("mc.setup.update.noRecord");
     if (check.state !== "update") {
         return (
-            <div
-                className="flex flex-col gap-1 rounded-6 border border-success/40 bg-success/10 px-3 py-2"
-                data-testid="update-uptodate"
-            >
-                <div className="flex items-center gap-2 text-12 font-medium text-primary">
-                    <i className="fa fa-solid fa-check text-11 text-success" />
-                    {t("mc.setup.update.upToDateTitle")}
+            <Callout plain icon={Check} data-testid="update-uptodate">
+                <div className="flex flex-col gap-1">
+                    <div className="text-12 font-medium text-primary">{t("mc.setup.update.upToDateTitle")}</div>
+                    <p className="text-12 text-secondary">
+                        {t("mc.setup.update.upToDateHint", { template: check.template })}
+                    </p>
+                    <p className="text-11 text-muted">{setUpBy}</p>
                 </div>
-                <p className="text-12 text-secondary">
-                    {t("mc.setup.update.upToDateHint", { template: check.template })}
-                </p>
-                <p className="text-11 text-muted">{setUpBy}</p>
-            </div>
+            </Callout>
         );
     }
     return (
-        <div
-            className="flex flex-col gap-1 rounded-6 border border-accent/40 bg-accent/10 px-3 py-2"
-            data-testid="update-reasons"
-        >
-            <div className="text-12 font-medium text-primary">{t("mc.setup.update.why")}</div>
-            <ul className="flex list-disc flex-col gap-1 pl-4 text-12 text-secondary">
-                {check.reasons.map((r) => (
-                    <li key={`${r.code}:${r.detail ?? ""}`}>{setupReasonText(t, r)}</li>
-                ))}
-            </ul>
-            <p className="text-11 text-muted">{setUpBy}</p>
-        </div>
+        <Callout plain data-testid="update-reasons">
+            <div className="flex flex-col gap-1">
+                <div className="text-12 font-medium text-primary">{t("mc.setup.update.why")}</div>
+                <ul className="flex list-disc flex-col gap-1 pl-4 text-12 text-secondary">
+                    {check.reasons.map((r) => (
+                        <li key={`${r.code}:${r.detail ?? ""}`}>{setupReasonText(t, r)}</li>
+                    ))}
+                </ul>
+                <p className="text-11 text-muted">{setUpBy}</p>
+            </div>
+        </Callout>
     );
 }
 
@@ -401,12 +389,9 @@ export function UpdateStep({
             </div>
             <UpdateChanges check={check} choices={choices} disabled={disabled} onChoose={onChoose} />
             {check.errors.length > 0 ? (
-                <p
-                    className="rounded-4 border border-error/40 bg-error/10 px-2 py-1.5 text-12 text-danger"
-                    role="alert"
-                >
+                <Callout tone="danger" role="alert">
                     {t("mc.setup.update.invalid", { errors: check.errors.join("; ") })}
-                </p>
+                </Callout>
             ) : null}
             {children ? (
                 <details className="rounded-6 border border-border px-3 py-2" data-testid="update-all-choices">

@@ -13,6 +13,7 @@ import { DialogFrame } from "../dialog-frame";
 import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
 import { MoltenButton } from "../suite/button";
+import { Tag, type TagTone } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { whileShown } from "../tab-activity";
 import { ago } from "../time-format";
@@ -22,12 +23,12 @@ import { BuildManifest } from "./builds-model";
 import { missionBuilds, missionLog, missionRun, missionTrust } from "./mission-client";
 import { logTail, RunRecord, RunState, RunStateLabels, UntrustedInfo } from "./mission-model";
 
-const StateClasses: Record<RunState, string> = {
-    running: "bg-accent/20 text-primary",
-    success: "bg-success/20 text-success",
-    failure: "bg-error/20 text-primary",
-    cancelled: "bg-hover text-muted",
-    lost: "bg-warning/20 text-warning",
+const StateTones: Record<RunState, TagTone> = {
+    running: "neutral",
+    success: "success",
+    failure: "danger",
+    cancelled: "neutral",
+    lost: "warning",
 };
 
 export function TrustPrompt({
@@ -106,9 +107,7 @@ export function TrustPrompt({
                 {info.commands.map((c) => (
                     <div key={`${c.kind}:${c.id}`} className="border-b border-border py-1.5 last:border-b-0">
                         <div className="text-12">
-                            <span className="mr-1.5 rounded-4 bg-hover px-1 text-11 text-muted uppercase">
-                                {c.kind}
-                            </span>
+                            <Tag className="mr-1.5">{c.kind}</Tag>
                             {c.title || c.id}
                         </div>
                         <code className="block text-11 break-all text-secondary">
@@ -249,10 +248,10 @@ export function useRunLog(run: RunRecord): string {
 
 export function RunStateBadge({ state }: { state: RunState }) {
     return (
-        <span className={cn("rounded-4 px-1.5 py-0.5 text-11 font-medium", StateClasses[state])}>
-            {state === "running" ? <DominoLoader className="mr-1 text-accent" /> : null}
+        <Tag tone={StateTones[state]}>
+            {state === "running" ? <DominoLoader className="text-accent" /> : null}
             {RunStateLabels[state] ?? state}
-        </span>
+        </Tag>
     );
 }
 

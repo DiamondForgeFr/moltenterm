@@ -10,11 +10,12 @@
 import { cn, fireAndForget } from "@/util/util";
 import { ReactNode, useEffect, useMemo, useState } from "react";
 import { useT, useTCount } from "../i18n/i18n";
+import { serverErrorText } from "../i18n/server-text";
 import { openWebLink } from "../open-web-link";
 import { MoltenButton } from "../suite/button";
+import { Callout, Tag } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { DiffView } from "./release-setup";
-import { serverErrorText } from "../i18n/server-text";
 import { setupPrReady, setupPrStatus } from "./release-setup-client";
 import { FlowDiagram } from "./release-setup-diagram";
 import {
@@ -51,7 +52,6 @@ import { FlowReasons } from "./release-setup-reasons";
 import { techDocFile, useTechDocPlan } from "./release-setup-techdoc";
 
 const BlockClass = "flex min-w-0 flex-col gap-2 rounded-6 border border-border p-3";
-const ChipClass = "self-start rounded-4 border border-accent/50 px-1.5 text-11 leading-5 text-accent";
 const FollowMs = 15000;
 
 // The versions fields the list names in words; any other one shows its key.
@@ -66,20 +66,11 @@ const KnownFields = new Set([
     "steps",
 ]);
 
+const KindTones = { added: "success", changed: "warning", removed: "danger" } as const;
+
 function KindPill({ kind }: { kind: "added" | "changed" | "removed" }) {
     const t = useT();
-    return (
-        <span
-            className={cn(
-                "shrink-0 rounded-full border px-1.5 text-11 leading-4",
-                kind === "added" && "border-success/50 text-success",
-                kind === "changed" && "border-warning/50 text-warning",
-                kind === "removed" && "border-error/50 text-danger"
-            )}
-        >
-            {t(`mc.setup.prepared.kind.${kind}`)}
-        </span>
-    );
+    return <Tag tone={KindTones[kind]}>{t(`mc.setup.prepared.kind.${kind}`)}</Tag>;
 }
 
 function BeforeAfter({ before, after }: { before?: string; after?: string }) {
@@ -314,27 +305,18 @@ function PipelineFileCard({
                 <code className="font-mono text-12 text-primary">{file.path}</code>
                 <StatusPill status={file.status} />
                 {counts.added > 0 ? (
-                    <span className="rounded-full border border-success/50 px-1.5 text-11 leading-4 text-success">
-                        {tCount("mc.setup.prepared.countAdded", counts.added)}
-                    </span>
+                    <Tag tone="success">{tCount("mc.setup.prepared.countAdded", counts.added)}</Tag>
                 ) : null}
                 {counts.changed > 0 ? (
-                    <span className="rounded-full border border-warning/50 px-1.5 text-11 leading-4 text-warning">
-                        {tCount("mc.setup.prepared.countChanged", counts.changed)}
-                    </span>
+                    <Tag tone="warning">{tCount("mc.setup.prepared.countChanged", counts.changed)}</Tag>
                 ) : null}
                 {counts.removed > 0 ? (
-                    <span className="rounded-full border border-error/50 px-1.5 text-11 leading-4 text-danger">
-                        {tCount("mc.setup.prepared.countRemoved", counts.removed)}
-                    </span>
+                    <Tag tone="danger">{tCount("mc.setup.prepared.countRemoved", counts.removed)}</Tag>
                 ) : null}
                 {diff?.untouched.length > 0 ? (
-                    <span
-                        className="rounded-full border border-border px-1.5 text-11 leading-4 text-muted"
-                        data-testid="prepared-untouched"
-                    >
+                    <Tag data-testid="prepared-untouched">
                         {t("mc.setup.prepared.untouched", { keys: diff.untouched.join(", ") })}
-                    </span>
+                    </Tag>
                 ) : null}
                 <MoltenButton
                     variant="secondary"
@@ -410,16 +392,7 @@ function PipelineFileCard({
 
 function StatusPill({ status }: { status: PreparedFile["status"] }) {
     const t = useT();
-    return (
-        <span
-            className={cn(
-                "rounded-full border px-1.5 text-11 leading-4",
-                status === "new" ? "border-success/50 text-success" : "border-warning/50 text-warning"
-            )}
-        >
-            {t(`mc.setup.prepared.status.${status}`)}
-        </span>
-    );
+    return <Tag tone={status === "new" ? "success" : "warning"}>{t(`mc.setup.prepared.status.${status}`)}</Tag>;
 }
 
 function OtherFileCard({ file }: { file: PreparedFile }) {
@@ -467,7 +440,9 @@ function CommandsBlock({ current, proposed }: { current: string; proposed: strin
     const commands = useMemo(() => newCommands(current, proposed), [current, proposed]);
     return (
         <div className={BlockClass} data-testid="prepared-commands">
-            <span className={ChipClass}>{t("mc.setup.prepared.commandsTitle")}</span>
+            <Tag tone="accent" className="self-start">
+                {t("mc.setup.prepared.commandsTitle")}
+            </Tag>
             <p className="text-11 text-muted">{t("mc.setup.prepared.commandsDesc")}</p>
             {commands.length === 0 ? (
                 <p className="text-11 text-secondary">{t("mc.setup.prepared.commandsNone")}</p>
@@ -579,7 +554,9 @@ export function PrFollow({
             data-state={status?.state ?? ""}
             data-checks={status?.checks ?? ""}
         >
-            <span className={ChipClass}>{t("mc.setup.prepared.followTitle", { number })}</span>
+            <Tag tone="accent" className="self-start">
+                {t("mc.setup.prepared.followTitle", { number })}
+            </Tag>
             <p className={cn("text-12", tone)} data-testid="prepared-follow-line">
                 {status == null ? <DominoLoader className="mr-1.5" /> : null}
                 {status == null
@@ -741,7 +718,9 @@ export function PreparedStep({
             : t("mc.setup.review.byMoltenTerm");
     const block = (title: string, desc: string, children: ReactNode, testId?: string) => (
         <div className={BlockClass} data-testid={testId}>
-            <span className={ChipClass}>{title}</span>
+            <Tag tone="accent" className="self-start">
+                {title}
+            </Tag>
             <p className="text-11 text-muted">{desc}</p>
             {children}
         </div>
@@ -793,21 +772,22 @@ export function PreparedStep({
                                 ) : null}
                             </div>
                             {errors.length > 0 ? (
-                                <ul
-                                    className="flex flex-col gap-0.5 rounded-4 border border-error/40 bg-error/10 px-3 py-1.5 text-11 text-danger"
-                                    role="alert"
-                                >
-                                    {errors.map((e) => (
-                                        <li key={e}>{e}</li>
-                                    ))}
-                                </ul>
+                                <Callout tone="danger" compact role="alert">
+                                    <ul className="flex flex-col gap-0.5">
+                                        {errors.map((e) => (
+                                            <li key={e}>{e}</li>
+                                        ))}
+                                    </ul>
+                                </Callout>
                             ) : null}
                             {warnings.length > 0 ? (
-                                <ul className="flex flex-col gap-0.5 rounded-4 border border-warning/40 bg-warning/10 px-3 py-1.5 text-11 text-secondary">
-                                    {warnings.map((w) => (
-                                        <li key={w}>{w}</li>
-                                    ))}
-                                </ul>
+                                <Callout tone="warning" compact plain>
+                                    <ul className="flex flex-col gap-0.5">
+                                        {warnings.map((w) => (
+                                            <li key={w}>{w}</li>
+                                        ))}
+                                    </ul>
+                                </Callout>
                             ) : null}
                             <div className="flex flex-col gap-1" data-testid="prepared-agent">
                                 <span className="text-12 font-medium text-primary">
