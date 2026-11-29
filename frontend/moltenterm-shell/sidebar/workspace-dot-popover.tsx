@@ -5,9 +5,8 @@
 // attention and its jump key. It never takes the focus or a click: the dot keeps both, and its aria-label says the
 // same.
 
-import { autoUpdate, FloatingPortal, offset, shift } from "@floating-ui/react";
-import { useFloatingInPlace } from "../floating-in-place";
 import { useT } from "../i18n/i18n";
+import { Popover } from "../suite/popover";
 import { DotPopoverProject } from "./workspace-dot-popover-model";
 
 export type WorkspaceDotCardProps = {
@@ -72,26 +71,19 @@ export function WorkspaceDotCard({ name, stops, project, attention, keys }: Work
 }
 
 export function WorkspaceDotPopover({ anchor, ...card }: WorkspaceDotCardProps & { anchor: HTMLElement }) {
-    const { refs, floatingStyles } = useFloatingInPlace({
-        open: true,
-        placement: "top",
-        elements: { reference: anchor },
-        middleware: [offset(8), shift({ padding: 8 })],
-        whileElementsMounted: autoUpdate,
-    });
     return (
-        <FloatingPortal>
-            <div
-                ref={refs.setFloating}
-                style={floatingStyles}
-                className="pointer-events-none z-[1000]"
-                aria-hidden
-                data-testid="sidebar-dot-popover"
-            >
-                <div className="mt-sb-pop mt-sb-dot-pop rounded-4 px-2.5 py-1.5">
-                    <WorkspaceDotCard {...card} />
-                </div>
-            </div>
-        </FloatingPortal>
+        <Popover
+            anchor={anchor}
+            placement="top"
+            gap={8}
+            edge={8}
+            layer="hint"
+            dismiss={false}
+            className="mt-sb-dot-pop pointer-events-none px-2.5 py-1.5"
+            aria-hidden
+            data-testid="sidebar-dot-popover"
+        >
+            <WorkspaceDotCard {...card} />
+        </Popover>
     );
 }

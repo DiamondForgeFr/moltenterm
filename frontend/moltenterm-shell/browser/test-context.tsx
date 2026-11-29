@@ -13,7 +13,7 @@ import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
-import { MenuPopover } from "../mission/menu-popover";
+import { MenuPopover } from "../menu/menu-popover";
 import { MissionRouteId, MissionUpdateEvent } from "../mission/mission-client";
 import { MissionPaneEvent } from "../pane-status";
 import { LaunchEvent } from "../reviews/reviews-launch-client";

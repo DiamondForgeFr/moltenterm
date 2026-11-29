@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { BookButtonSelector, DrawerFrame, drawerKeyCloses, returnFocus } from "./bookmarks-drawer";
 import { PageStripPx } from "./bookmarks-panel";
@@ -59,8 +60,16 @@ describe("the bookmarks drawer leaves the page its size (#2612)", () => {
     });
 
     it("takes the drawer and its panel out of the row's flow, so opening or closing it never resizes the page", () => {
-        expect(rule(".molten-bm-drawer")).toMatchObject({ position: "absolute", inset: "0" });
-        expect(rule(".molten-bm-scrim")).toMatchObject({ position: "absolute", inset: "0" });
+        // The drawer and its scrim are pane overlays (#2646): the suite's one rule lays them over the row.
+        const overlay = readFileSync(join(process.cwd(), "frontend/moltenterm-shell/suite/suite-surfaces.css"), "utf8");
+        expect(overlay).toMatch(/\.df-pane-overlay\s*\{\s*position: absolute;\s*inset: 0;/);
+        const html = renderToStaticMarkup(
+            <DrawerFrame onClose={() => {}} onKeyDown={() => {}}>
+                x
+            </DrawerFrame>
+        );
+        expect(html).toContain('class="df-pane-overlay molten-bm-drawer overflow-hidden"');
+        expect(html).toContain('class="df-pane-overlay molten-bm-scrim"');
         expect(rule(".molten-bm-drawer > .molten-bm-panel")).toMatchObject({
             position: "absolute",
             top: "0",
@@ -68,7 +77,7 @@ describe("the bookmarks drawer leaves the page its size (#2612)", () => {
             bottom: "0",
         });
         // Above the page's own layers: the annotate layer and its toolbars stop at z-index 40.
-        expect(Number(rule(".molten-bm-drawer")["z-index"])).toBeGreaterThan(40);
+        expect(Number(/<div[^>]*molten-bm-drawer[^>]*style="z-index:(\d+)"/.exec(html)?.[1])).toBeGreaterThan(40);
     });
 
     it("keeps a strip of the page in sight, by CSS and while dragging", () => {

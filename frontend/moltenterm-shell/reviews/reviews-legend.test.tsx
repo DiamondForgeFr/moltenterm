@@ -159,7 +159,7 @@ describe("the card (AC1)", () => {
     });
 
     it("sits on a low-cornered surface of the theme, with no colour of its own", () => {
-        expect(html).toMatch(/class="[^"]*\brounded-4\b[^"]*\bbg-surface-3\b/);
+        expect(html).toMatch(/class="df-popover\b/);
         expect(html).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/);
         expect(html).not.toContain("cursor-help");
     });

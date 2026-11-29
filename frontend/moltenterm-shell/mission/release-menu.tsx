@@ -16,7 +16,7 @@ import { nextStation } from "../project/next-station-model";
 import { DominoLoader } from "../suite/suite";
 import { ActionRunningClass, ActionSecondaryClass, RunningDot } from "./action-button";
 import { Milestone } from "./github";
-import { MenuPopover } from "./menu-popover";
+import { MenuPopover } from "../menu/menu-popover";
 import { missionRefresh, missionTrust, PipelineDrift, releaseMilestone, releaseStart } from "./mission-client";
 import { PipelineReleaseStep, toTreeData, UntrustedInfo } from "./mission-model";
 import { openSetupTab } from "./pipeline-tab-open";

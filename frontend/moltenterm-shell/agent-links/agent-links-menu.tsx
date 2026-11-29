@@ -22,7 +22,8 @@ import { setAgentSite } from "../browser/browser-agent";
 import { AgentInputs } from "../command-panel/agent-input-store";
 import { getLocale, useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
-import { MenuPopover } from "../mission/menu-popover";
+import { MenuPopover } from "../menu/menu-popover";
+import { InlineConfirm } from "../suite/inline-confirm";
 import { MoltenWave } from "../molten-button";
 import { MoltentermNotifications } from "../notifications-store";
 import { SidebarModel } from "../sidebar/sidebar-store";
@@ -86,33 +87,33 @@ function ConfirmBox({
         cancelRef.current?.focus();
     }, []);
     return (
-        <div
-            role="alertdialog"
-            aria-label={confirm.question}
-            className="mt-1 flex flex-wrap items-center gap-2 rounded-6 border border-warning/40 bg-warning/10 px-2 py-1.5"
-            onKeyDown={(e) => {
-                if (e.key === "Escape" && !busy) {
-                    e.stopPropagation();
-                    onCancel();
-                }
-            }}
+        <InlineConfirm
+            tone="warning"
+            layout="row"
+            label={confirm.question}
+            className="mt-1"
+            onEscape={busy ? undefined : onCancel}
             data-testid="agent-links-confirm"
+            actions={
+                <>
+                    <button ref={cancelRef} type="button" className={SecondaryClass} onClick={onCancel} disabled={busy}>
+                        {t("common.cancel")}
+                    </button>
+                    <button
+                        type="button"
+                        className={PrimaryClass}
+                        onClick={onConfirm}
+                        disabled={busy}
+                        data-testid="agent-links-confirm-go"
+                    >
+                        {confirm.label}
+                        <MoltenWave />
+                    </button>
+                </>
+            }
         >
-            <span className="min-w-0 flex-1 text-12 text-primary">{confirm.question}</span>
-            <button ref={cancelRef} type="button" className={SecondaryClass} onClick={onCancel} disabled={busy}>
-                {t("common.cancel")}
-            </button>
-            <button
-                type="button"
-                className={PrimaryClass}
-                onClick={onConfirm}
-                disabled={busy}
-                data-testid="agent-links-confirm-go"
-            >
-                {confirm.label}
-                <MoltenWave />
-            </button>
-        </div>
+            <span className="text-primary">{confirm.question}</span>
+        </InlineConfirm>
     );
 }
 

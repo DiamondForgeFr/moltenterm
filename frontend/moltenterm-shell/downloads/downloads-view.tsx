@@ -11,6 +11,7 @@ import { useAtomValue } from "jotai";
 import { memo, useEffect, useRef, useState } from "react";
 import { useLocale, useT, useTCount } from "../i18n/i18n";
 import { formatAge } from "../notifications-model";
+import { InlineConfirm } from "../suite/inline-confirm";
 import { TabActivity, whileShown } from "../tab-activity";
 import { formatSize, reasonText, runningStats } from "./downloads-format";
 import { DownloadRecord, extensionOf, groupDownloads, isActive, percentOf, rowActions } from "./downloads-model";
@@ -379,28 +380,21 @@ export const DownloadRow = memo(function DownloadRow({
                     </div>
                 ) : null}
                 {confirming ? (
-                    <div
-                        role="alertdialog"
-                        aria-label={t("downloads.confirm.aria")}
+                    <InlineConfirm
+                        tone="warning"
+                        label={t("downloads.confirm.aria")}
                         data-testid="download-confirm"
-                        className="mt-2 flex gap-2 rounded-4 border border-warning/50 bg-warning/5 px-2.5 py-2 text-12 text-secondary"
-                        onKeyDown={(e) => {
-                            if (e.key === "Escape") {
-                                e.stopPropagation();
-                                onConfirming(false);
-                            }
-                        }}
-                    >
-                        <i
-                            className={cn(makeIconClass("triangle-exclamation", true), "mt-0.5 text-warning")}
-                            aria-hidden
-                        />
-                        <div className="min-w-0">
-                            <div className="font-semibold text-primary">
-                                {t("downloads.confirm.title", { name: record.name })}
-                            </div>
-                            <div>{t("downloads.confirm.body", { site: record.host })}</div>
-                            <div className="mt-2 flex items-center gap-1.5">
+                        className="mt-2 text-secondary"
+                        actionsAlign="start"
+                        onEscape={() => onConfirming(false)}
+                        lead={
+                            <i
+                                className={cn(makeIconClass("triangle-exclamation", true), "mt-0.5 text-warning")}
+                                aria-hidden
+                            />
+                        }
+                        actions={
+                            <>
                                 <button
                                     type="button"
                                     autoFocus
@@ -418,9 +412,16 @@ export const DownloadRow = memo(function DownloadRow({
                                 >
                                     {t("downloads.confirm.open")}
                                 </button>
+                            </>
+                        }
+                    >
+                        <div>
+                            <div className="font-semibold text-primary">
+                                {t("downloads.confirm.title", { name: record.name })}
                             </div>
+                            <div>{t("downloads.confirm.body", { site: record.host })}</div>
                         </div>
-                    </div>
+                    </InlineConfirm>
                 ) : (
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                         {actions.pause ? (

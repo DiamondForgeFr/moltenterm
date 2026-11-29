@@ -17,6 +17,7 @@ import { MoltenWave } from "../molten-button";
 import { showPanel } from "../review/review-panels";
 import { DurableSession, sessionName } from "../sessions/sessions-model";
 import { DurableSessions } from "../sessions/sessions-store";
+import { InlineConfirm } from "../suite/inline-confirm";
 import { DominoLoader } from "../suite/suite";
 import { viewNameText } from "../workspace-views/workspace-views-model";
 import type { WorktreeTerminal } from "../worktree-model";
@@ -248,30 +249,37 @@ export function HeldBranchActions({
     const sessions = holdersText(holders);
     if (confirming) {
         return (
-            <div
-                role="alertdialog"
-                aria-label={tCount("mc.branches.closeTitle", holders.length, { sessions })}
-                className="my-1 ml-5.5 flex flex-col gap-2 rounded-6 border border-error/40 bg-error/10 px-3 py-2"
+            <InlineConfirm
+                tone="danger"
+                label={tCount("mc.branches.closeTitle", holders.length, { sessions })}
+                className="my-1 ml-5.5"
                 data-testid="close-and-clean-confirm"
+                actions={
+                    <>
+                        <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => setConfirming(false)}
+                            className={PlainButton}
+                        >
+                            {t("common.cancel")}
+                        </button>
+                        <button
+                            type="button"
+                            disabled={busy}
+                            onClick={onCloseAndClean}
+                            className="flex cursor-pointer items-center gap-1.5 rounded-6 border border-error/60 bg-error/15 px-3 py-1 text-12 text-primary transition-colors duration-120 ease-mt hover:bg-error/25 disabled:cursor-default disabled:opacity-50"
+                        >
+                            {busy ? <DominoLoader /> : <i className="fa fa-solid fa-power-off text-11" />}
+                            {t("mc.branches.closeAndCleanConfirm")}
+                        </button>
+                    </>
+                }
             >
                 <div className="text-12 text-primary">
                     {tCount("mc.branches.closeConfirm", holders.length, { sessions, branch: branch.name })}
                 </div>
-                <div className="flex justify-end gap-2">
-                    <button type="button" disabled={busy} onClick={() => setConfirming(false)} className={PlainButton}>
-                        {t("common.cancel")}
-                    </button>
-                    <button
-                        type="button"
-                        disabled={busy}
-                        onClick={onCloseAndClean}
-                        className="flex cursor-pointer items-center gap-1.5 rounded-6 border border-error/60 bg-error/15 px-3 py-1 text-12 text-primary transition-colors duration-120 ease-mt hover:bg-error/25 disabled:cursor-default disabled:opacity-50"
-                    >
-                        {busy ? <DominoLoader /> : <i className="fa fa-solid fa-power-off text-11" />}
-                        {t("mc.branches.closeAndCleanConfirm")}
-                    </button>
-                </div>
-            </div>
+            </InlineConfirm>
         );
     }
     return (

@@ -11,7 +11,7 @@ import { cn, fireAndForget } from "@/util/util";
 import { AppWindow, Bookmark as BookmarkIcon, ChevronDown, MapPin, Plus, Search, Trash2 } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { labelled, useT, useTCount, type TFunction } from "../i18n/i18n";
-import { MenuPopover } from "../mission/menu-popover";
+import { MenuPopover } from "../menu/menu-popover";
 import { MoltenWave } from "../molten-button";
 import { BlockCount, BlockRows, CheckRow, SectionBlock } from "../suite/suite";
 import { AddressIcon } from "../favicon/favicon-mark";

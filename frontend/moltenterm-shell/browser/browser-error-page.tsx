@@ -5,6 +5,7 @@
 
 import { EmptyState } from "../empty-state";
 import { useT } from "../i18n/i18n";
+import { PaneOverlay } from "../suite/pane-overlay";
 import { errorPageView, LoadError, LoadErrorClass } from "./browser-error";
 
 const Icons: Record<LoadErrorClass, string> = {
@@ -30,7 +31,7 @@ export function BrowserErrorPage({
     const t = useT();
     const view = errorPageView(error);
     return (
-        <div className="molten-browser-error absolute inset-0 z-[1] bg-surface-1" data-errorclass={view.errorClass}>
+        <PaneOverlay tone="page" level={1} className="molten-browser-error" data-errorclass={view.errorClass}>
             <EmptyState
                 icon={Icons[view.errorClass]}
                 title={view.title}
@@ -53,6 +54,6 @@ export function BrowserErrorPage({
                 details={view.details}
                 testId="browser-error-page"
             />
-        </div>
+        </PaneOverlay>
     );
 }

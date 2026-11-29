@@ -13,6 +13,7 @@ import { useAtomValue } from "jotai";
 import { useState } from "react";
 import { useLocale, useT } from "../i18n/i18n";
 import { MoltenWave } from "../molten-button";
+import { InlineConfirm } from "../suite/inline-confirm";
 import { lastChange, unfinished } from "./brainstorm-model";
 import { ResumeCard } from "./brainstorm-resume-card";
 import { BrainstormModel, BrainstormSummary } from "./brainstorm-store";
@@ -39,11 +40,33 @@ export function ForgetConfirm({
     const locale = useLocale();
     const canTrash = useAtomValue(BrainstormModel.getInstance().stateAtom, { store: globalStore })?.cantrash === true;
     return (
-        <div
-            role="alertdialog"
-            aria-label={t("boss.brainstorm.forget.label")}
-            className={Card}
+        <InlineConfirm
+            label={t("boss.brainstorm.forget.label")}
+            className="gap-1.5"
             data-testid="brainstorm-forget"
+            actions={
+                <>
+                    <button
+                        type="button"
+                        disabled={busy}
+                        className="molten-btn molten-btn-destructive cursor-pointer rounded-4 px-2 py-0.5 text-11"
+                        data-testid="brainstorm-forget-confirm"
+                        onClick={onConfirm}
+                    >
+                        {t(canTrash ? "boss.brainstorm.forget.confirm" : "boss.brainstorm.forget.confirmRemove")}
+                        <MoltenWave />
+                    </button>
+                    <button
+                        type="button"
+                        disabled={busy}
+                        className={Secondary}
+                        data-testid="brainstorm-forget-cancel"
+                        onClick={onCancel}
+                    >
+                        {t("boss.brainstorm.forget.cancel")}
+                    </button>
+                </>
+            }
         >
             <span className="text-primary">{t("boss.brainstorm.forget.ask", { title: summary.title })}</span>
             <span
@@ -55,28 +78,7 @@ export function ForgetConfirm({
                     when: lastChange(summary.updated, locale),
                 })}
             </span>
-            <span className="inline-flex flex-wrap justify-end gap-1.5">
-                <button
-                    type="button"
-                    disabled={busy}
-                    className="molten-btn molten-btn-destructive cursor-pointer rounded-4 px-2 py-0.5 text-11"
-                    data-testid="brainstorm-forget-confirm"
-                    onClick={onConfirm}
-                >
-                    {t(canTrash ? "boss.brainstorm.forget.confirm" : "boss.brainstorm.forget.confirmRemove")}
-                    <MoltenWave />
-                </button>
-                <button
-                    type="button"
-                    disabled={busy}
-                    className={Secondary}
-                    data-testid="brainstorm-forget-cancel"
-                    onClick={onCancel}
-                >
-                    {t("boss.brainstorm.forget.cancel")}
-                </button>
-            </span>
-        </div>
+        </InlineConfirm>
     );
 }
 

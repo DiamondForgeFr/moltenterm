@@ -14,7 +14,7 @@ import { MoltenWave } from "../molten-button";
 import { DominoLoader } from "../suite/suite";
 import { ActionRunningClass, ActionSecondaryClass, RunningDot } from "./action-button";
 import { buildCardTitle, BuildFacts, BuildsFacts, ciLine, lastBuildLine } from "./builds-model";
-import { MenuPopover } from "./menu-popover";
+import { MenuPopover } from "../menu/menu-popover";
 import { missionBuilds } from "./mission-client";
 import { RunRecord } from "./mission-model";
 

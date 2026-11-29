@@ -12,7 +12,7 @@ import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { getLocale, useT } from "../i18n/i18n";
-import { MenuPopover } from "../mission/menu-popover";
+import { MenuPopover } from "../menu/menu-popover";
 import type { CertificateSummary, ConnectionState } from "./connection-security";
 import {
     connectionGlyph,

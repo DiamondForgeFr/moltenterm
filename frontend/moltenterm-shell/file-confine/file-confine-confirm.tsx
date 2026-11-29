@@ -7,6 +7,7 @@ import { useId, useLayoutEffect, useRef } from "react";
 import { DialogFrameClass } from "../dialog-frame";
 import { useT } from "../i18n/i18n";
 import { MoltenWave } from "../molten-button";
+import { PaneOverlay } from "../suite/pane-overlay";
 import { pathBaseName } from "../workspace-project";
 import { FileConfineGate, fileConfineKey, FileConfinePending, pendingFolder } from "./file-confine";
 
@@ -58,10 +59,7 @@ export function FileConfineConfirm({ gate }: { gate: FileConfineGate }) {
         fireAndForget(() => gate.stay());
     };
     return (
-        <div
-            className="absolute inset-0 z-10 flex items-center justify-center bg-[color-mix(in_srgb,var(--mt-surface-0,#000)_70%,transparent)] p-4"
-            data-testid="file-confine-confirm"
-        >
+        <PaneOverlay tone="dim" level={10} data-testid="file-confine-confirm">
             <div
                 role="alertdialog"
                 aria-labelledby={titleId}
@@ -92,6 +90,6 @@ export function FileConfineConfirm({ gate }: { gate: FileConfineGate }) {
                     </button>
                 </div>
             </div>
-        </div>
+        </PaneOverlay>
     );
 }

@@ -14,7 +14,7 @@
 import { makeORef, useWaveObjectValue } from "@/app/store/wos";
 import { cn } from "@/util/util";
 import { atom, useAtomValue } from "jotai";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { mostUrgentAgentState } from "./agent-state-model";
 import { AgentStates } from "./agent-state-store";
 import { AgentStateDot } from "./agent-state-ui";
@@ -23,6 +23,7 @@ import { ProductCoffeeDrop } from "./keepawake-ui";
 import { productGridEntries, productIconEntry, RailProductUnit, UnitMoves, worstLabel } from "./rail-groups";
 import { RailTray, showRailMenu, useRailTrayHost } from "./rail-tray";
 import { railGroupMenu, railMoreLabel } from "./rail-tray-model";
+import { Popover } from "./suite/popover";
 import { RailBadgeClass, WorkspaceIcon } from "./workspace-icon";
 import { workspaceIconSource } from "./workspace-icon-model";
 import { RailMove } from "./workspace-order";
@@ -68,16 +69,9 @@ function RenameField({
 }) {
     const t = useT();
     const [value, setValue] = useState(initial);
-    const [place, setPlace] = useState<{ top: number; left: number }>(null);
+    const [placed, setPlaced] = useState(false);
     const inputRef = useRef<HTMLInputElement>(null);
-    useLayoutEffect(() => {
-        const rect = anchor.current?.getBoundingClientRect();
-        if (rect != null) {
-            setPlace({ top: rect.top + rect.height / 2, left: rect.right + 8 });
-        }
-    }, [anchor]);
     // Focused once placed: a hidden field cannot take the focus.
-    const placed = place != null;
     useEffect(() => {
         if (!placed) {
             return;
@@ -86,9 +80,16 @@ function RenameField({
         inputRef.current?.select();
     }, [placed]);
     return (
-        <div
-            className="fixed z-[9500] -translate-y-1/2 rounded-4 border border-border bg-surface-3 p-1 shadow-command"
-            style={{ top: place?.top ?? 0, left: place?.left ?? 0, visibility: place == null ? "hidden" : undefined }}
+        <Popover
+            anchor={anchor.current}
+            placement="right"
+            strategy="fixed"
+            gap={8}
+            edge={false}
+            dismiss={false}
+            portal={false}
+            onPlaced={setPlaced}
+            className="p-1"
         >
             <input
                 ref={inputRef}
@@ -109,7 +110,7 @@ function RenameField({
                 onBlur={onCancel}
                 className="w-44 rounded-4 border border-border bg-transparent px-2 py-1 text-12 text-primary outline-none focus:border-accent"
             />
-        </div>
+        </Popover>
     );
 }
 

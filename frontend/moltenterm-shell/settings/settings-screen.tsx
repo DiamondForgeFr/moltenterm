@@ -45,6 +45,7 @@ import { NotificationSubjectsCard } from "../notification-settings";
 import { platformShortcuts } from "../shortcuts/registry";
 import { filterShortcuts } from "../shortcuts/shortcuts-search";
 import { ShortcutSections } from "../shortcuts/shortcuts-sheet";
+import { InlineConfirm } from "../suite/inline-confirm";
 import { SuiteSignature } from "../suite/suite";
 import { suiteIcon } from "../suite/suite-icons";
 import { TipsCards } from "../tips/tips-view";
@@ -255,36 +256,37 @@ function ConfirmedToggle({
                 }}
             />
             {asking ? (
-                <span
-                    role="alertdialog"
-                    aria-label={entry.label}
+                <InlineConfirm
+                    label={entry.label}
                     data-testid="settings-confirm-on"
-                    className="flex max-w-[420px] flex-col gap-2 rounded-4 border border-border p-2 text-12 text-secondary"
+                    className="max-w-[420px] text-secondary"
+                    actions={
+                        <>
+                            <button
+                                type="button"
+                                className="cursor-pointer rounded-4 px-2 py-1 text-12 text-secondary hover:bg-hover"
+                                onClick={() => setAsking(false)}
+                            >
+                                {t(`${base}.confirmCancel`)}
+                            </button>
+                            <button
+                                type="button"
+                                data-testid="settings-confirm-on-yes"
+                                className="molten-btn molten-btn-warning cursor-pointer rounded-4 px-2 py-1 text-12"
+                                onClick={() => {
+                                    setAsking(false);
+                                    writeConsent(entry.key, true);
+                                    onSet(true);
+                                }}
+                            >
+                                {t(`${base}.confirmOn`)}
+                                <MoltenWave />
+                            </button>
+                        </>
+                    }
                 >
                     <span>{t(`${base}.confirm`)}</span>
-                    <span className="inline-flex justify-end gap-2">
-                        <button
-                            type="button"
-                            className="cursor-pointer rounded-4 px-2 py-1 text-12 text-secondary hover:bg-hover"
-                            onClick={() => setAsking(false)}
-                        >
-                            {t(`${base}.confirmCancel`)}
-                        </button>
-                        <button
-                            type="button"
-                            data-testid="settings-confirm-on-yes"
-                            className="molten-btn molten-btn-warning cursor-pointer rounded-4 px-2 py-1 text-12"
-                            onClick={() => {
-                                setAsking(false);
-                                writeConsent(entry.key, true);
-                                onSet(true);
-                            }}
-                        >
-                            {t(`${base}.confirmOn`)}
-                            <MoltenWave />
-                        </button>
-                    </span>
-                </span>
+                </InlineConfirm>
             ) : null}
         </span>
     );
