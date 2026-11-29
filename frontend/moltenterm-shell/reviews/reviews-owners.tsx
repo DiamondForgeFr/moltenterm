@@ -12,6 +12,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
 import { useT, useTCount } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
+import { Tag } from "../suite/labels";
 import type { OwnersFilter } from "./reviews-owners-filter";
 import { ownersNamesFitting } from "./reviews-owners-fit";
 import { MinNamesShown, OwnerFacts, ownersFilterFacts } from "./reviews-owners-model";
@@ -126,25 +127,21 @@ export function OwnerChip({ owner, byHand }: { owner: OwnerFacts; byHand?: boole
     const t = useT();
     if (owner == null) {
         return byHand ? (
-            <span
-                className="shrink-0 rounded-full border border-dashed border-border px-2 text-11 leading-4 whitespace-nowrap text-muted"
+            <Tag
+                className="border-dashed [--df-tag-fg:var(--df-text-muted)]"
                 data-tip={t("reviews.owners.byHandTitle")}
                 data-testid="reviews-owner-chip"
                 data-owner=""
             >
                 {t("reviews.owners.byHand")}
-            </span>
+            </Tag>
         ) : null;
     }
     const text = owner.lead ? t("reviews.owners.subOf", { name: owner.name, lead: owner.lead }) : owner.name;
     return (
-        <span
-            className="shrink-0 rounded-full border border-border px-2 text-11 leading-4 whitespace-nowrap text-secondary"
-            data-testid="reviews-owner-chip"
-            data-owner={owner.name}
-        >
+        <Tag data-testid="reviews-owner-chip" data-owner={owner.name}>
             {text}
-        </span>
+        </Tag>
     );
 }
 

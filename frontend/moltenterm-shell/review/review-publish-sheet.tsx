@@ -14,6 +14,7 @@ import { serverText } from "../i18n/server-text";
 import { openWebLink } from "../open-web-link";
 import { MoltenButton } from "../suite/button";
 import { TextArea } from "../suite/fields";
+import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { ReviewComment, ReviewCommentText, ReviewPublishRecord, ReviewState, ReviewSummaryId } from "./review-client";
 import { shortOid } from "./review-model";
@@ -56,8 +57,16 @@ export function PublishSheet({ model }: { model: ReviewTabModel }) {
             trapFocus
             buttons={<SheetButtons model={model} sheet={sheet} state={state} record={record} />}
         >
-            {sheet.error ? <ErrorLine text={sheet.error} testid="publish-error" /> : null}
-            {sheet.languageError ? <ErrorLine text={sheet.languageError} testid="publish-language-error" /> : null}
+            {sheet.error ? (
+                <Callout tone="danger" compact data-testid="publish-error">
+                    {sheet.error}
+                </Callout>
+            ) : null}
+            {sheet.languageError ? (
+                <Callout tone="danger" compact data-testid="publish-language-error">
+                    {sheet.languageError}
+                </Callout>
+            ) : null}
             {record != null || sheet.posting ? (
                 <PublishOutcome record={record} posting={sheet.posting} state={state} />
             ) : null}
@@ -88,14 +97,6 @@ export function PublishSheet({ model }: { model: ReviewTabModel }) {
                 </>
             ) : null}
         </DialogFrame>
-    );
-}
-
-function ErrorLine({ text, testid }: { text: string; testid: string }) {
-    return (
-        <div className="rounded-4 border border-error/40 bg-error/10 px-2 py-1.5 text-danger" data-testid={testid}>
-            {text}
-        </div>
     );
 }
 

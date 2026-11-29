@@ -7,7 +7,7 @@
 // agent ask first, nothing is approved without a click.
 
 import { getSettingsKeyAtom } from "@/app/store/global";
-import { cn, fireAndForget } from "@/util/util";
+import { fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { answerAgentHandoff } from "../agent-handoff";
@@ -27,6 +27,8 @@ import { MoltentermNotifications } from "../notifications-store";
 import { SidebarModel } from "../sidebar/sidebar-store";
 import { MoltenButton } from "../suite/button";
 import { InlineConfirm } from "../suite/inline-confirm";
+import { StateMark, type StateMarkKind } from "../state-mark";
+import { Callout } from "../suite/labels";
 import { TabActivity, whileShown } from "../tab-activity";
 import { termupdateMessage } from "../termupdate/termupdate-text";
 import { when } from "../time-format";
@@ -112,36 +114,21 @@ function ConfirmBox({
     );
 }
 
-function StateDot({ tone }: { tone: "ok" | "warn" | "error" | "muted" }) {
-    return (
-        <span
-            aria-hidden="true"
-            className={cn(
-                "inline-block h-2 w-2 shrink-0 rounded-full",
-                tone === "ok" && "bg-success",
-                tone === "warn" && "bg-warning",
-                tone === "error" && "bg-error",
-                tone === "muted" && "bg-secondary"
-            )}
-        />
-    );
-}
-
-function rowTone(row: LinkRow): "ok" | "warn" | "error" | "muted" {
+function rowMark(row: LinkRow): StateMarkKind {
     if (row.notStarted) {
-        return "muted";
+        return "draft";
     }
     switch (row.link.state) {
         case "connected":
-            return row.link.outdated && row.link.updateblocked ? "warn" : "ok";
+            return row.link.outdated && row.link.updateblocked ? "waiting" : "ready";
         case "reconnecting":
-            return "warn";
+            return "running";
         case "broken":
-            return "error";
+            return "blocked";
         case "legacy":
-            return "warn";
+            return "waiting";
     }
-    return "muted";
+    return "draft";
 }
 
 type MenuProps = {
@@ -204,7 +191,7 @@ function LinkRowView({ row, agent, props }: { row: LinkRow; agent: AgentLinkInfo
     return (
         <div className="py-1" data-testid="agent-links-link" data-state={row.notStarted ? "notstarted" : link.state}>
             <div className="flex min-w-0 items-center gap-2">
-                <StateDot tone={rowTone(row)} />
+                <StateMark kind={rowMark(row)} />
                 <span className="min-w-0 flex-1 truncate font-mono text-12 text-primary">{link.server}</span>
                 {actions.map((action) => (
                     <MoltenButton
@@ -361,7 +348,7 @@ function PendingRow({ entry, props }: { entry: PendingEntry; props: MenuProps })
             MoltentermNotifications.getInstance().resolve(`agenthandoff:${entry.requestid}`);
         });
     return (
-        <div className="rounded-6 border border-accent/40 bg-accent/10 px-2 py-1.5" data-testid="agent-links-pending">
+        <Callout tone="info" plain compact data-testid="agent-links-pending">
             <div className="text-12 text-primary">
                 {entry.from
                     ? t("agentLinks.pending.title", { from: entry.from, to: entry.to })
@@ -398,7 +385,7 @@ function PendingRow({ entry, props }: { entry: PendingEntry; props: MenuProps })
                     {t("agentLinks.pending.block")}
                 </MoltenButton>
             </div>
-        </div>
+        </Callout>
     );
 }
 
@@ -718,13 +705,7 @@ export const AgentLinksHeaderButton = memo(({ blockId, termHeader }: { blockId: 
             >
                 <i className="fa fa-solid fa-plug" />
                 {badge ? (
-                    <span
-                        aria-hidden="true"
-                        className={cn(
-                            "absolute top-0 right-0 h-1.5 w-1.5 rounded-full",
-                            badge === "broken" ? "bg-error" : "bg-accent"
-                        )}
-                    />
+                    <StateMark kind={badge === "broken" ? "blocked" : "waiting"} className="absolute top-0 right-0" />
                 ) : null}
             </button>
             {open && buttonRef.current ? (

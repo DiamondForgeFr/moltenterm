@@ -14,6 +14,7 @@ import { useEffect, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
 import { InfoBar } from "../suite/info-bar";
+import { Tag } from "../suite/labels";
 import { ActionCueMs, activeCue, BrowserAgentModel, controlBarView, permissionBarView } from "./browser-agent";
 
 export function AgentControlBar({ agents, tabId }: { agents: BrowserAgentModel; tabId: string }) {
@@ -44,12 +45,9 @@ export function AgentControlBar({ agents, tabId }: { agents: BrowserAgentModel; 
                 ) : null}
             </div>
             {view.viewport ? (
-                <span
-                    data-tip={t("browser.agent.viewportTitle")}
-                    className="shrink-0 rounded-4 border border-border px-1.5 py-px font-mono text-11 text-secondary"
-                >
+                <Tag data-tip={t("browser.agent.viewportTitle")} className="font-mono">
                     {view.viewport}
-                </span>
+                </Tag>
             ) : null}
             <div className="flex shrink-0 items-center gap-2">
                 {view.buttons.map((b) =>

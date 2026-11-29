@@ -11,6 +11,7 @@ import { useT } from "../i18n/i18n";
 import { errorPhrase, Phrase, useWordPhrase } from "../i18n/phrase";
 import { MoltenButton } from "../suite/button";
 import { TextField } from "../suite/fields";
+import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { TabActivity } from "../tab-activity";
 import { LaunchAsk, LaunchModel } from "./reviews-launch-client";
@@ -338,20 +339,19 @@ function LaunchConfirmDialog({
                 ))}
             </ul>
             {dirty ? (
-                <div
-                    className="flex flex-col gap-1.5 rounded-4 border border-warning/50 px-2.5 py-2"
-                    data-testid="reviews-launch-dirty"
-                >
-                    <p className="text-12 leading-5 text-warning">
-                        {t("reviews.launch.confirm.dirty", { count: plan.dirtycount })}
-                    </p>
-                    <ul className="max-h-28 overflow-auto font-mono text-11 text-secondary">
-                        {plan.dirty.map((file) => (
-                            <li key={file}>{file}</li>
-                        ))}
-                    </ul>
-                    <p className="text-11 leading-4 text-muted">{t("reviews.launch.confirm.dirtyStash")}</p>
-                </div>
+                <Callout tone="warning" plain data-testid="reviews-launch-dirty">
+                    <div className="flex flex-col gap-1.5">
+                        <p className="text-12 leading-5 text-warning">
+                            {t("reviews.launch.confirm.dirty", { count: plan.dirtycount })}
+                        </p>
+                        <ul className="max-h-28 overflow-auto font-mono text-11 text-secondary">
+                            {plan.dirty.map((file) => (
+                                <li key={file}>{file}</li>
+                            ))}
+                        </ul>
+                        <p className="text-11 leading-4 text-muted">{t("reviews.launch.confirm.dirtyStash")}</p>
+                    </div>
+                </Callout>
             ) : null}
             {error != null ? (
                 <p className="text-12 text-danger" role="alert" data-testid="reviews-launch-confirm-error">

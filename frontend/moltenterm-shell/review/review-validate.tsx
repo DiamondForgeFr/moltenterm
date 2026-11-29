@@ -22,6 +22,7 @@ import {
 } from "../reviews/reviews-batch-model";
 import { ReviewsModel } from "../reviews/reviews-store";
 import { MoltenButton } from "../suite/button";
+import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { MergeMethodPicker } from "./merge-method-picker";
 import { cleanupLeftovers, cleanupNeedsConfirmation, ReviewCleanupResult } from "./review-cleanup";
@@ -145,12 +146,9 @@ export function ValidateSheet({ model }: { model: ReviewValidateModel }) {
         >
             <div className="flex flex-col gap-3 pt-4" data-testid="validate-plan">
                 {v.error ? (
-                    <div
-                        className="rounded-4 border border-error/40 bg-error/10 px-2 py-1.5 break-words text-danger"
-                        data-testid="validate-error"
-                    >
+                    <Callout tone="danger" compact className="break-words" data-testid="validate-error">
                         {validateErrorText(v.error)}
-                    </div>
+                    </Callout>
                 ) : null}
                 <ValidateStepper
                     steps={steps}
@@ -206,31 +204,19 @@ export function ValidateSheet({ model }: { model: ReviewValidateModel }) {
                     }
                 />
                 {repair ? (
-                    <div
-                        className="rounded-4 border border-warning/40 bg-warning/10 px-2 py-1.5 text-secondary"
-                        role="status"
-                        data-testid="validate-release-repair"
-                    >
+                    <Callout tone="warning" compact plain role="status" data-testid="validate-release-repair">
                         {repair}
-                    </div>
+                    </Callout>
                 ) : null}
                 {held != null ? (
-                    <div
-                        className="rounded-4 border border-warning/40 bg-warning/10 px-2 py-1.5 text-secondary"
-                        data-testid="validate-group-held"
-                        data-hold={held}
-                    >
+                    <Callout tone="warning" compact plain data-testid="validate-group-held" data-hold={held}>
                         {t(held === "in" ? "reviews.validate.inGroup" : "reviews.validate.groupRunning", {
                             base: baseref,
                         })}
-                    </div>
+                    </Callout>
                 ) : null}
                 {queued != null ? (
-                    <div
-                        className="rounded-4 border border-accent/40 bg-accent/5 px-2 py-1.5 text-secondary"
-                        data-testid="validate-queued"
-                        data-state={queued.state}
-                    >
+                    <Callout tone="info" compact plain data-testid="validate-queued" data-state={queued.state}>
                         <span className="font-medium text-primary">
                             {t("review.validate.queued", {
                                 base: baseref,
@@ -238,7 +224,7 @@ export function ValidateSheet({ model }: { model: ReviewValidateModel }) {
                             })}
                         </span>{" "}
                         {batchStepText(queueRun, queued)}
-                    </div>
+                    </Callout>
                 ) : record == null && queuesOnClick(plan) ? (
                     <div className="text-secondary" data-testid="validate-whengreen">
                         {t("review.validate.whenGreenNote", { number: pr.number, base: baseref })}

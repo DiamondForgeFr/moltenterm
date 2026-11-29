@@ -26,6 +26,7 @@ import {
 } from "../review/review-notes";
 import { MoltenButton } from "../suite/button";
 import { SearchField, TextField } from "../suite/fields";
+import { Tag } from "../suite/labels";
 import { openFileInPreview } from "../term-copy/term-copy";
 import { ago } from "../time-format";
 import { ReviewsFolds, sectionOpen } from "./reviews-order-store";
@@ -238,9 +239,7 @@ function NoteRow({
                         {t("review.notes.keptWhen", { when: ago(note.keptat) })}
                     </span>
                     {principles.map((p) => (
-                        <span key={p} className="rounded-4 bg-accent/10 px-1 text-10 text-accent">
-                            {p}
-                        </span>
+                        <Tag key={p}>{p}</Tag>
                     ))}
                 </span>
             </div>

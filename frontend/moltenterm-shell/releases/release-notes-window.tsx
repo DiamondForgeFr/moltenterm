@@ -18,6 +18,7 @@ import { DialogFrame } from "../dialog-frame";
 import { useT } from "../i18n/i18n";
 import { readableSubject } from "../mission/versions";
 import { MoltenButton } from "../suite/button";
+import { Tag } from "../suite/labels";
 import { SuiteSignature } from "../suite/suite";
 import { when } from "../time-format";
 import { BuildChanges, BundledReleaseNotes } from "./release-notes-bundle";
@@ -75,19 +76,6 @@ export function makeReleaseHistory(
         }
     }
     return { rows, selectable: rows.filter((r) => r.kind !== "upcoming").map((r) => r.key) };
-}
-
-function Badge({ children, tone }: { children: React.ReactNode; tone?: "accent" | "muted" }) {
-    return (
-        <span
-            className={cn(
-                "shrink-0 rounded-4 border px-1 text-11 leading-4 font-medium",
-                tone === "accent" ? "border-accent/60 text-accent" : "border-border text-muted"
-            )}
-        >
-            {children}
-        </span>
-    );
 }
 
 function formatDate(date: string): string {
@@ -320,7 +308,7 @@ export function ReleaseNotesWindow() {
                                         {row.kind === "build" ? (
                                             <>
                                                 <span>{t("releases.thisBuild")}</span>
-                                                <Badge tone="accent">{t("releases.installed")}</Badge>
+                                                <Tag tone="success">{t("releases.installed")}</Tag>
                                             </>
                                         ) : (
                                             <>
@@ -328,11 +316,11 @@ export function ReleaseNotesWindow() {
                                                     {row.entry.version}
                                                 </span>
                                                 {row.offered ? (
-                                                    <Badge tone="accent">{t("releases.offered")}</Badge>
+                                                    <Tag tone="accent">{t("releases.offered")}</Tag>
                                                 ) : installed(row.entry) ? (
-                                                    <Badge tone="accent">{t("releases.installed")}</Badge>
+                                                    <Tag tone="success">{t("releases.installed")}</Tag>
                                                 ) : row.entry.prerelease ? (
-                                                    <Badge>{t("releases.candidateBadge")}</Badge>
+                                                    <Tag>{t("releases.candidateBadge")}</Tag>
                                                 ) : null}
                                             </>
                                         )}

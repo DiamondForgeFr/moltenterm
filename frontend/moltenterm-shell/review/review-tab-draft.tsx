@@ -7,6 +7,7 @@
 import { useAtomValue } from "jotai";
 import { useT } from "../i18n/i18n";
 import { MarkReadyButton, MarkReadyConfirm, useMarkReady } from "../reviews/reviews-mark-ready";
+import { Tag } from "../suite/labels";
 import { PopoverSurface } from "../suite/popover";
 import { ReviewTabModel } from "./review-tab-model";
 
@@ -17,14 +18,10 @@ export function DraftActions({ model }: { model: ReviewTabModel }) {
     const reason = t("reviews.validate.draft");
     return (
         <>
-            <span
-                className="inline-flex h-6 items-center gap-1 rounded-4 border border-border bg-hover px-1.5 text-11 whitespace-nowrap text-muted"
-                data-tip={t("reviews.ready.draftChipTitle")}
-                data-testid="review-draft"
-            >
-                <i className="fa fa-solid fa-pen-ruler text-11" />
+            <Tag data-tip={t("reviews.ready.draftChipTitle")} data-testid="review-draft">
+                <i className="fa fa-solid fa-pen-ruler text-10" />
                 {t("reviews.ready.draftChip")}
-            </span>
+            </Tag>
             <div className="relative">
                 <MarkReadyButton state={state} className="h-6 px-2" />
                 {state.phase === "idle" ? null : (

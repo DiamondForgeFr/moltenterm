@@ -145,8 +145,12 @@ describe("the brainstorm panel (FR-BOSS-010 AC9, AC10, AC23, AC25, #2285)", () =
             "garden",
             "family-budget",
         ]);
-        expect(rows[0]).toMatch(/data-state="open"[^>]*>in progress</);
-        expect(rows[2]).toMatch(/data-state="done"[^>]*>finished</);
+        expect(rows[0]).toMatch(
+            /data-state="open"[^>]*><span class="df-status-dot[^"]*"[^>]*data-state="running"><\/span>in progress</
+        );
+        expect(rows[2]).toMatch(
+            /data-state="done"[^>]*><span class="df-status-dot[^"]*"[^>]*data-state="draft"><\/span>finished</
+        );
         for (const row of rows) {
             expect(row).toContain('data-testid="brainstorm-row-load"');
             expect(row).toMatch(/aria-haspopup="menu" data-testid="brainstorm-row-more"/);

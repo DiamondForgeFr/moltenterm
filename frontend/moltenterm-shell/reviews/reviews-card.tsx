@@ -22,6 +22,7 @@ import { usePanelOrigin } from "../panel-cta";
 import { showPanel } from "../review/review-panels";
 import { StateMark, type StateMarkKind } from "../state-mark";
 import { MoltenButton } from "../suite/button";
+import { Tag } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { RowAgentLine, useCardContext, useHeadStillFails } from "./reviews-agent-bar";
 import type { QueuedAsk } from "./reviews-ask-queue";
@@ -544,21 +545,14 @@ export function ReviewRow({
                             {head.title}
                         </span>
                         {pr.draft ? (
-                            <span
-                                className="shrink-0 rounded-4 border border-border px-1 text-10 leading-[14px] font-semibold tracking-[0.06em] text-muted uppercase"
-                                data-tip={t("reviews.card.draftTagTitle")}
-                                data-testid="reviews-draft-tag"
-                            >
+                            <Tag data-tip={t("reviews.card.draftTagTitle")} data-testid="reviews-draft-tag">
                                 {t("reviews.card.draftTag")}
-                            </span>
+                            </Tag>
                         ) : null}
                         {relationTag ? (
-                            <span
-                                className="inline-flex shrink-0 items-center gap-1 rounded-4 border border-[color-mix(in_srgb,var(--mt-state-warning)_45%,transparent)] px-1.5 text-11 leading-4 font-normal whitespace-nowrap text-[var(--mt-state-warning)]"
-                                data-testid="reviews-conflict-tag"
-                            >
+                            <Tag tone="warning" data-testid="reviews-conflict-tag">
                                 {relationTag}
-                            </span>
+                            </Tag>
                         ) : null}
                         {card.tags.map((tag) => (
                             <SecurityTag key={tag.id} tag={tag} />
@@ -853,19 +847,14 @@ function SecurityTag({ tag }: { tag: CardTag }) {
     const word = useWordPhrase();
     const Icon = tag.id === "unblocks" ? LockOpen : ShieldAlert;
     return (
-        <span
-            className={cn(
-                "inline-flex shrink-0 items-center gap-1 rounded-4 border px-1.5 text-11 leading-4 font-medium whitespace-nowrap",
-                tag.tone === "good"
-                    ? "border-[color-mix(in_srgb,var(--mt-state-ready)_45%,transparent)] text-[var(--mt-state-ready)]"
-                    : "border-[color-mix(in_srgb,var(--mt-state-blocked)_45%,transparent)] text-[var(--mt-state-blocked-text)]"
-            )}
+        <Tag
+            tone={tag.tone === "good" ? "success" : "danger"}
+            icon={Icon}
             data-tip={word(tag.title) || undefined}
             data-testid={`reviews-tag-${tag.id}`}
         >
-            <Icon size={12} className="shrink-0" strokeWidth={2} aria-hidden />
             {word(tag.text)}
-        </span>
+        </Tag>
     );
 }
 

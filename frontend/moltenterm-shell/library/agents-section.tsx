@@ -21,6 +21,7 @@ import { serverText } from "../i18n/server-text";
 import { hasProviderMark, ProviderMark } from "../provider-marks/provider-mark";
 import { SidebarGlyph } from "../sidebar/sidebar-icons";
 import { MoltenButton } from "../suite/button";
+import { StateMark } from "../state-mark";
 import { DominoLoader } from "../suite/suite";
 import { ChoosePath, LibraryChooseLook } from "./agents-choose";
 import {
@@ -59,6 +60,7 @@ function StatusChip({ card }: { card: PourAgentCard }) {
     const kind = agentStatusKind(card);
     return (
         <span className="mt-lib-agstate" data-state={kind} data-testid="library-agent-status">
+            <StateMark kind={kind === "signedin" ? "ready" : "draft"} />
             {t(`library.agents.status.${kind}`)}
         </span>
     );

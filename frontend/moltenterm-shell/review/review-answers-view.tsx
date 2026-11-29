@@ -13,6 +13,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
 import { MoltenButton } from "../suite/button";
+import { Tag } from "../suite/labels";
 import { AnswerGroup, citedLine, groupAnswers, PrAnswersKey } from "./review-answers";
 import { ReviewExplanation } from "./review-client";
 import { parseFileLink } from "./review-model";
@@ -95,11 +96,7 @@ function QueuedRow({
                     <span className="min-w-0 truncate font-mono text-11 text-muted">
                         {question.anchor ? anchorLabel(question.anchor) : t("review.answers.wholePr")}
                     </span>
-                    {question.depth === "detailed" ? (
-                        <span className="shrink-0 rounded-4 border border-border px-1 text-10 text-muted">
-                            {t("review.answers.depthDetailed")}
-                        </span>
-                    ) : null}
+                    {question.depth === "detailed" ? <Tag>{t("review.answers.depthDetailed")}</Tag> : null}
                 </span>
                 <span className="line-clamp-2 whitespace-pre-wrap">{question.question}</span>
             </div>
@@ -207,12 +204,9 @@ function AnswerGroupCard({
                     </MoltenButton>
                 )}
                 {group.stale ? (
-                    <span
-                        className="ml-auto shrink-0 rounded-4 border border-warning/50 px-1 text-10 text-warning"
-                        data-tip={t("review.answers.earlierHeadHint")}
-                    >
+                    <Tag tone="warning" className="ml-auto" data-tip={t("review.answers.earlierHeadHint")}>
                         {t("review.answers.earlierHead")}
-                    </span>
+                    </Tag>
                 ) : null}
             </div>
             {group.anchor?.excerpt ? (
@@ -275,7 +269,15 @@ function AnswerBody({
 }
 
 // KeepButton keeps the answer as a note of the project (FR-REV-008 AC1), listed in the Reviews view's Notes.
-function KeepButton({ model, answer, notes }: { model: ReviewTabModel; answer: ReviewExplanation; notes: NotesHandle }) {
+function KeepButton({
+    model,
+    answer,
+    notes,
+}: {
+    model: ReviewTabModel;
+    answer: ReviewExplanation;
+    notes: NotesHandle;
+}) {
     const t = useT();
     const pr = useAtomValue(model.prAtom);
     const [busy, setBusy] = useState(false);
@@ -353,23 +355,15 @@ function AnswerHeading({ answer }: { answer: ReviewExplanation }) {
                 </span>
             ) : null}
             {answer.depth ? (
-                <span
-                    className="rounded-4 border border-border px-1 text-10 text-muted"
-                    data-testid="review-answer-depth"
-                >
+                <Tag data-testid="review-answer-depth">
                     {DepthKeys[answer.depth] ? t(DepthKeys[answer.depth]) : answer.depth}
-                </span>
+                </Tag>
             ) : null}
             {answer.updatedat ? <span className="text-10 text-muted">{t("review.answers.updated")}</span> : null}
             {principles.map((p) => (
-                <span
-                    key={p}
-                    className="rounded-4 bg-accent/10 px-1 text-10 text-accent"
-                    data-tip={t("review.answers.principleHint")}
-                    data-testid="review-answer-principle"
-                >
+                <Tag key={p} data-tip={t("review.answers.principleHint")} data-testid="review-answer-principle">
                     {p}
-                </span>
+                </Tag>
             ))}
         </div>
     );

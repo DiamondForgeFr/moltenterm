@@ -143,24 +143,8 @@
     white-space: nowrap;
 }
 
-.mt-bsp-saved-dot {
-    flex: none;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--mt-state-done);
-}
-
-.mt-bsp-saved[data-tone="waiting"] .mt-bsp-saved-dot {
-    background: var(--mt-text-3);
-}
-
 .mt-bsp-saved[data-tone="failed"] {
     color: var(--mt-danger-text);
-}
-
-.mt-bsp-saved[data-tone="failed"] .mt-bsp-saved-dot {
-    background: var(--mt-state-error);
 }
 
 .mt-bsp-folder {
@@ -315,24 +299,8 @@
     gap: 4px;
 }
 
-.mt-bsp-mark::before {
-    content: "";
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-}
-
 .mt-bsp-mark[data-state="open"] {
     color: var(--mt-action-text);
-}
-
-.mt-bsp-mark[data-state="open"]::before {
-    background: var(--mt-action);
-    box-shadow: 0 0 6px color-mix(in srgb, var(--mt-action) 60%, transparent);
-}
-
-.mt-bsp-mark[data-state="done"]::before {
-    border: 1px solid var(--mt-text-3);
 }
 
 .mt-bsp-row-acts {

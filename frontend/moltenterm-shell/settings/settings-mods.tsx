@@ -22,6 +22,7 @@ import { EmptyState } from "../empty-state";
 import { formatNumber, getLocale, TFunction, t as translateNow, useLocale, useT } from "../i18n/i18n";
 import { translateCount } from "../i18n/i18n-core";
 import { MoltenButton } from "../suite/button";
+import { Callout, Tag } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { suiteIcon } from "../suite/suite-icons";
 import { when } from "../time-format";
@@ -48,17 +49,6 @@ export function formatModUsage(
     return parts.join(" · ");
 }
 
-function Pill({ children, className, title }: { children: React.ReactNode; className?: string; title?: string }) {
-    return (
-        <span
-            className={cn("inline-flex h-5 shrink-0 items-center rounded-full px-2 text-11", className)}
-            data-tip={title}
-        >
-            {children}
-        </span>
-    );
-}
-
 // One object for every row without a revoke in progress, so that memo keeps them from rendering again.
 const IdleRevoke: ModRevokeRow = { busy: false };
 
@@ -83,28 +73,25 @@ function RevokeNote({ id, note }: { id: string; note: ModRevokeNote }) {
     const t = useT();
     const failed = note.kind === "failed";
     return (
-        <div
-            role={failed ? "alert" : "status"}
-            className={cn(
-                "flex items-start gap-2 rounded-4 border px-2.5 py-1.5 text-11",
-                failed ? "border-danger/40 text-danger" : "border-border bg-surface-2 text-secondary"
-            )}
-            data-mod-note={note.kind}
-        >
-            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                {failed ? t("settings.mods.trust.failed", { error: note.message }) : t("settings.mods.trust.revoked")}
-            </span>
-            <MoltenButton
-                type="button"
-                variant="icon"
-                size="sm"
-                className="h-4 w-4"
-                aria-label={t("settings.mods.trust.dismiss")}
-                onClick={() => ModsRevokeModel.getInstance().dismiss(id)}
-            >
-                <X className="h-3 w-3" aria-hidden />
-            </MoltenButton>
-        </div>
+        <Callout tone={failed ? "danger" : "info"} compact role={failed ? "alert" : "status"} data-mod-note={note.kind}>
+            <div className="flex items-start gap-2">
+                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                    {failed
+                        ? t("settings.mods.trust.failed", { error: note.message })
+                        : t("settings.mods.trust.revoked")}
+                </span>
+                <MoltenButton
+                    type="button"
+                    variant="icon"
+                    size="sm"
+                    className="h-4 w-4"
+                    aria-label={t("settings.mods.trust.dismiss")}
+                    onClick={() => ModsRevokeModel.getInstance().dismiss(id)}
+                >
+                    <X className="h-3 w-3" aria-hidden />
+                </MoltenButton>
+            </div>
+        </Callout>
     );
 }
 
@@ -121,16 +108,14 @@ const ModRow = memo(({ mod, revoke }: { mod: MoltenModStatus; revoke: ModRevokeR
             <div className="flex min-w-0 items-center gap-2">
                 <span className="truncate text-12 font-medium text-primary">{mod.name ?? mod.id}</span>
                 <span className="truncate font-mono text-11 text-muted">{mod.id}</span>
-                {mod.builtin ? <Pill className="bg-surface-2 text-secondary">{t("settings.mods.builtin")}</Pill> : null}
+                {mod.builtin ? <Tag>{t("settings.mods.builtin")}</Tag> : null}
                 {mod.background ? (
-                    <Pill className="bg-surface-2 text-secondary" title={t("settings.mods.backgroundTitle")}>
-                        {t("settings.mods.background")}
-                    </Pill>
+                    <Tag data-tip={t("settings.mods.backgroundTitle")}>{t("settings.mods.background")}</Tag>
                 ) : null}
                 {over ? (
-                    <Pill className="bg-warning/10 text-warning" title={budgetReasonText(mod.usage, t, locale)}>
+                    <Tag tone="warning" data-tip={budgetReasonText(mod.usage, t, locale)}>
                         {t("settings.mods.overBudget")}
-                    </Pill>
+                    </Tag>
                 ) : null}
                 <span className={cn("ml-auto shrink-0 text-11", failed ? "text-danger" : "text-muted")}>
                     {KnownStates.has(mod.state) ? t(`settings.mods.state.${mod.state}`) : mod.state}

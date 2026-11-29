@@ -19,6 +19,7 @@ import { MissionPaneEvent } from "../pane-status";
 import { LaunchEvent } from "../reviews/reviews-launch-client";
 import type { LaunchState } from "../reviews/reviews-launch-model";
 import { MoltenButton } from "../suite/button";
+import { StateMark } from "../state-mark";
 import { DominoLoader } from "../suite/suite";
 import { TabActivity, whileShown } from "../tab-activity";
 import { isShowing } from "../tab-activity-model";
@@ -184,7 +185,7 @@ export function TestContextChip({
             >
                 <i className={cn("fa fa-solid shrink-0 text-11", ToneGlyph[view.tone])} aria-hidden />
                 <span className="truncate">{view.label}</span>
-                {answer.dirty ? <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-warning" aria-hidden /> : null}
+                {answer.dirty ? <StateMark kind="waiting" /> : null}
             </MoltenButton>
             {anchor != null ? (
                 <MenuPopover

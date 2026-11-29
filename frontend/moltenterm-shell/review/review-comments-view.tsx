@@ -15,9 +15,16 @@ import { t, useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
 import { SegmentedControl } from "../suite/controls";
 import { TextArea } from "../suite/fields";
+import { Tag, type TagTone } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { when } from "../time-format";
-import { ReviewComment, ReviewCommentAction, ReviewCommentKind, ReviewCommentMessage } from "./review-client";
+import {
+    ReviewComment,
+    ReviewCommentAction,
+    ReviewCommentKind,
+    ReviewCommentMessage,
+    ReviewCommentState,
+} from "./review-client";
 import {
     canDiscuss,
     canEdit,
@@ -78,6 +85,15 @@ const KindTitles: Record<ReviewCommentKind, string> = {
     get change() {
         return t("review.cmt.kindTitle.change");
     },
+};
+
+const CommentStateTones: Record<ReviewCommentState, TagTone> = {
+    draft: "warning",
+    staged: "neutral",
+    translated: "neutral",
+    published: "success",
+    proposed: "neutral",
+    dropped: "neutral",
 };
 
 // KindToggle chooses a comment's kind (AC1).
@@ -164,27 +180,11 @@ export function CommentCard({
             data-outdated={comment.outdated ? "true" : undefined}
         >
             <div className="flex min-w-0 items-center gap-1.5">
-                <span
-                    className={cn(
-                        "shrink-0 rounded-4 px-1 text-10 font-medium",
-                        `molten-review-badge-${comment.state}`
-                    )}
-                >
+                <Tag tone={CommentStateTones[comment.state] ?? "neutral"}>
                     {CommentStateLabels[comment.state] ?? comment.state}
-                </span>
-                {comment.kind === "change" ? (
-                    <span
-                        className="shrink-0 rounded-4 border border-accent/50 px-1 text-10 text-accent"
-                        data-tip={KindTitles.change}
-                    >
-                        {CommentKindLabels.change}
-                    </span>
-                ) : null}
-                {comment.outdated ? (
-                    <span className="shrink-0 rounded-4 border border-warning/50 px-1 text-10 text-warning">
-                        {t("review.comment.outdated")}
-                    </span>
-                ) : null}
+                </Tag>
+                {comment.kind === "change" ? <Tag data-tip={KindTitles.change}>{CommentKindLabels.change}</Tag> : null}
+                {comment.outdated ? <Tag tone="warning">{t("review.comment.outdated")}</Tag> : null}
                 <button
                     type="button"
                     className="min-w-0 cursor-pointer truncate text-left text-muted hover:text-primary disabled:cursor-default disabled:hover:text-muted"

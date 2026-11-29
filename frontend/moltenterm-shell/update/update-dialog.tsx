@@ -12,6 +12,7 @@ import { DialogFrame } from "../dialog-frame";
 import { useT } from "../i18n/i18n";
 import { readableSubject } from "../mission/versions";
 import { MoltenButton } from "../suite/button";
+import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { when } from "../time-format";
 import { groupNotes, restartWarning, TerminalSummary, updateLabel } from "./update-model";
@@ -102,7 +103,7 @@ function UpdateDialog() {
                 <NoteList title={t("update.dialog.new")} notes={groups.features} />
                 <NoteList title={t("update.dialog.fixed")} notes={groups.fixes} />
                 <NoteList title={t("update.dialog.other")} notes={groups.other} />
-                <div className="mt-3 rounded-4 border border-warning/40 bg-warning/10 px-3 py-2 text-12">
+                <Callout tone="warning" plain className="mt-3">
                     <div className="text-primary">
                         {terminals ? null : <DominoLoader className="mr-1.5" />}
                         {terminals ? restartWarning(terminals) : t("update.dialog.lookingTerminals")}
@@ -118,7 +119,7 @@ function UpdateDialog() {
                         </ul>
                     ) : null}
                     <div className="mt-1 text-11 text-muted">{t("update.dialog.kept")}</div>
-                </div>
+                </Callout>
                 {error ? <div className="mt-2 text-12 text-danger">{error}</div> : null}
             </div>
         </DialogFrame>

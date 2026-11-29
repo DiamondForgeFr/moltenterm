@@ -11,6 +11,7 @@ import { lazy, Suspense, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { errorPhrase, Phrase, useWordPhrase } from "../i18n/phrase";
 import { MoltenButton } from "../suite/button";
+import { Tag } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { LaunchModel, useLaunchState } from "./reviews-launch-client";
 import {
@@ -91,14 +92,14 @@ export function LaunchCardActions({
     };
     return (
         <span className="flex items-center gap-1.5" data-testid="reviews-launch-running">
-            <span className="inline-flex items-center gap-1 rounded-4 border border-success/40 bg-success/10 px-1.5 py-0.5 text-11 leading-4 whitespace-nowrap text-success">
+            <Tag tone="success">
                 {state.state === "running" ? (
                     <i className="fa fa-solid fa-circle text-10" aria-hidden />
                 ) : (
                     <DominoLoader />
                 )}
                 {state.state === "running" ? t("reviews.launch.runningHere") : t("reviews.launch.startingHere")}
-            </span>
+            </Tag>
             {state.state === "running" && state.url ? (
                 <MoltenButton
                     variant="secondary"

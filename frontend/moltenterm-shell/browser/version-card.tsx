@@ -26,6 +26,7 @@ import { useWorkspaceProjectDirs, useWorkspaceReviews } from "../reviews/reviews
 import { formatShortcutById } from "../shortcuts/format";
 import { StateMark } from "../state-mark";
 import { MoltenButton } from "../suite/button";
+import { Tag } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { TabActivity, whileShown } from "../tab-activity";
 import type { DetailRow, TestContextAnswer } from "./test-context-model";
@@ -346,12 +347,7 @@ function WhereYouAre({ data }: { data: VersionCardData }) {
                         <span className="truncate">{data.branch}</span>
                     </span>
                 ) : null}
-                {data.dirty ? (
-                    <span className="inline-flex items-center gap-1 text-[var(--mt-state-warning)]">
-                        <span className="h-1.5 w-1.5 rounded-full bg-[var(--mt-state-warning)]" aria-hidden />
-                        {t("browser.testContext.uncommitted")}
-                    </span>
-                ) : null}
+                {data.dirty ? <Tag tone="warning">{t("browser.testContext.uncommitted")}</Tag> : null}
             </div>
         </header>
     );
@@ -498,19 +494,8 @@ function VersionRow({
         <>
             <span className="flex min-w-0 items-center gap-1.5 text-primary">
                 <span className="truncate font-mono">{line.branch}</span>
-                {line.main ? (
-                    <span className="shrink-0 rounded-4 border border-border px-1 text-10 text-muted">
-                        {t("browser.testContext.versions.main")}
-                    </span>
-                ) : null}
-                {line.dirty ? (
-                    <span
-                        className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--mt-state-warning)]"
-                        data-tip={t("browser.testContext.uncommitted")}
-                        aria-label={t("browser.testContext.uncommitted")}
-                        role="img"
-                    />
-                ) : null}
+                {line.main ? <Tag>{t("browser.testContext.versions.main")}</Tag> : null}
+                {line.dirty ? <StateMark kind="waiting" label={t("browser.testContext.uncommitted")} /> : null}
                 {line.current ? (
                     <span className="shrink-0 text-11 text-muted">{t("browser.testContext.versions.here")}</span>
                 ) : null}

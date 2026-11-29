@@ -12,6 +12,7 @@ import { fireAndForget } from "@/util/util";
 import { useState } from "react";
 import { useT, useTCount } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
+import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import type { ReviewPr } from "./reviews-model";
 import type { ScopeLabel } from "./reviews-owners-model";
@@ -93,33 +94,32 @@ export function CheckAgentsReport({ check }: { check: CheckAgents }) {
                 {checkReportText(tCount, report)}
             </span>
             {offers.length > 0 ? (
-                <div
-                    className="flex flex-wrap items-center gap-2 rounded-4 border border-warning/40 bg-warning/10 px-2 py-1.5 text-12"
-                    data-testid="reviews-check-offers"
-                >
-                    <span className="min-w-0 grow">
-                        {t("reviews.check.offers", { list: offers.map((pr) => `#${pr.number}`).join(", ") })}
-                    </span>
-                    <MoltenButton
-                        variant="primary"
-                        size="sm"
-                        type="button"
-                        onClick={check.start}
-                        data-testid="reviews-check-start"
-                    >
-                        {tCount("reviews.check.start", offers.length)}
-                    </MoltenButton>
-                    <MoltenButton
-                        variant="secondary"
-                        size="sm"
-                        type="button"
-                        onClick={check.skip}
-                        className="flex shrink-0 items-center gap-1.5 px-1.5 leading-4 font-normal"
-                        data-testid="reviews-check-skip"
-                    >
-                        {t("reviews.check.notNow")}
-                    </MoltenButton>
-                </div>
+                <Callout tone="warning" plain data-testid="reviews-check-offers">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <span className="min-w-0 grow">
+                            {t("reviews.check.offers", { list: offers.map((pr) => `#${pr.number}`).join(", ") })}
+                        </span>
+                        <MoltenButton
+                            variant="primary"
+                            size="sm"
+                            type="button"
+                            onClick={check.start}
+                            data-testid="reviews-check-start"
+                        >
+                            {tCount("reviews.check.start", offers.length)}
+                        </MoltenButton>
+                        <MoltenButton
+                            variant="secondary"
+                            size="sm"
+                            type="button"
+                            onClick={check.skip}
+                            className="flex shrink-0 items-center gap-1.5 px-1.5 leading-4 font-normal"
+                            data-testid="reviews-check-skip"
+                        >
+                            {t("reviews.check.notNow")}
+                        </MoltenButton>
+                    </div>
+                </Callout>
             ) : null}
         </div>
     );

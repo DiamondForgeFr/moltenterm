@@ -8,6 +8,7 @@
 
 import { useT } from "../i18n/i18n";
 import { SegmentedControl } from "../suite/controls";
+import { Callout } from "../suite/labels";
 import { ReviewMergeMethod } from "./review-client";
 import { mergeMethodNotes } from "./review-merge";
 
@@ -64,22 +65,14 @@ export function MergeMethodPicker({
                 </span>
             </div>
             {notes.refused ? (
-                <p
-                    className="rounded-4 border border-warning/40 bg-warning/10 px-2 py-1 text-11 text-warning"
-                    role="status"
-                    data-testid={`${testId}-refused`}
-                >
+                <Callout tone="warning" compact role="status" data-testid={`${testId}-refused`}>
                     {notes.refused}
-                </p>
+                </Callout>
             ) : null}
             {note ? (
-                <p
-                    className="rounded-4 border border-warning/40 bg-warning/10 px-2 py-1 text-11 text-warning"
-                    role="status"
-                    data-testid={`${testId}-release`}
-                >
+                <Callout tone="warning" compact role="status" data-testid={`${testId}-release`}>
                     {note}
-                </p>
+                </Callout>
             ) : null}
         </div>
     );
