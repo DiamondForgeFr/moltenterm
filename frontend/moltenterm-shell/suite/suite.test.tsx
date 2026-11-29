@@ -91,9 +91,10 @@ describe("DiamondForge suite kit (#658)", () => {
         );
     });
 
-    // #2416: a block's label can be a row of tabs. The selected tab is the label chip, the others are off chips, one tab
-    // stop on the selected one, and the block is named by the caller, not by a heading.
-    it("draws tabs in the label pocket: one label chip, off chips, a +N chip, one tab stop", () => {
+    // #2416, #2629: a block's tabs sit in the bar on the right of its line, beside its label. The chosen tab is the bar's
+    // button fill (no chip, no liseré), the others are buttons, one tab stop on the chosen one, and the block is named by
+    // the caller, not by a heading.
+    it("draws tabs in the bar of the line: the chosen one filled, the others plain, a +N button, one tab stop", () => {
         const html = renderToStaticMarkup(
             <SectionBlock
                 aria-label="Tasks"
@@ -121,11 +122,12 @@ describe("DiamondForge suite kit (#658)", () => {
         expect(tabs[0]).toContain('id="p1-tab-13"');
         expect(tabs[0]).toContain('aria-selected="false"');
         expect(tabs[0]).toContain('tabindex="-1"');
-        expect(tabs[0]).toContain('class="df-chip df-chip-tab df-chip-off"');
+        expect(tabs[0]).toContain('class="df-bar-btn df-bar-tab"');
         expect(tabs[1]).toContain('aria-selected="true"');
         expect(tabs[1]).toContain('aria-controls="p1"');
         expect(tabs[1]).toContain('tabindex="0"');
-        expect(tabs[1]).toContain('class="df-chip df-chip-tab"');
+        expect(tabs[1]).toContain('class="df-bar-btn df-bar-tab"');
+        expect(html).toContain('<span role="tablist" aria-label="Tasks by milestone" class="df-bar df-bar-tabs">');
         expect(html).toContain('data-mark=""');
         expect(html).toContain('aria-haspopup="menu"');
         expect(html).toContain(">+2</button>");
@@ -249,11 +251,14 @@ describe("DiamondForge suite kit (#658)", () => {
         expect(chip.replace(/\s+/g, " ")).toContain(
             `box-shadow: ${halo}, 0 2px 6px color-mix(in srgb, black 35%, transparent);`
         );
-        const off = css.match(/\.df-chip-off \{[^}]*\}/)?.[0] ?? "";
-        expect(off).toContain(`box-shadow: ${halo};`);
+        const bar = css.match(/\.df-bar \{[^}]*\}/)?.[0] ?? "";
+        expect(bar).toContain(`box-shadow: ${halo};`);
         expect(css.match(/--df-host/g).length).toBeGreaterThanOrEqual(4);
-        const selected = css.match(/\.df-chip-tab\[aria-selected="true"\] \{[^}]*\}/)?.[0] ?? "";
-        expect(selected).toContain("var(--df-tab-selected-line, 0 0 0 0 transparent)");
+        // The chosen tab of a bar is its fill, and no liseré (#2629): the one exception to the selected line.
+        expect(css).not.toContain("--df-tab-selected-line");
+        const selected = css.match(/\.df-bar-btn:hover:not\(:disabled\),[\s\S]*?\{[^}]*\}/)?.[0] ?? "";
+        expect(selected).toContain('.df-bar-btn[aria-selected="true"]');
+        expect(selected).toContain("background: color-mix(in srgb, var(--df-text) 12%, transparent);");
         const tile = css.match(/\.df-icon-tile \{[^}]*\}/)?.[0] ?? "";
         expect(tile.match(/box-shadow:([^;]*);/)[1]).toContain("var(--df-tile-ring, 0 0 0 2px var(--df-page))");
         const tokens = readFileSync(join(KitDir, "..", "tokens.css"), "utf8");
@@ -277,24 +282,28 @@ describe("DiamondForge suite kit (#658)", () => {
         expect(fill).not.toContain("mask");
         expect(css).not.toMatch(/--df-notch|\.df-pocket::before|\.df-pocket-bottom::before/);
         const pocket = css.match(/\.df-pocket \{[^}]*\}/)?.[0] ?? "";
-        expect(pocket).toMatch(/calc\(var\(--df-tile-offset\) \+ var\(--df-tile-size\) \+ var\(--df-label-gap\)\)/);
-        expect(pocket).toContain("top: calc(var(--df-pocket-height) / -2 - 0.5px);");
+        expect(pocket).toMatch(/calc\(var\(--df-tile-offset\) \+ var\(--df-tile-size\) \+ var\(--df-tile-label-gap\)\)/);
+        expect(pocket).toContain("top: calc(var(--df-line-height) / -2 - 0.5px);");
+        expect(pocket).toContain("right: -1px;");
         expect(pocket).not.toContain("padding");
         const bottom = css.match(/\.df-pocket-bottom \{[^}]*\}/)?.[0] ?? "";
-        expect(bottom).toContain("bottom: calc(var(--df-pocket-height) / -2 - 0.5px);");
+        expect(bottom).toContain("bottom: calc(var(--df-line-height) / -2 - 0.5px);");
         expect(css).toMatch(/--df-tile-size: 30px;\s*--df-tile-offset: -13px;/);
         expect(css).toContain("--df-text-tile-icon: 15px;");
         expect(css).toContain("--df-label-gap: 8px;");
+        expect(css).toContain("--df-tile-label-gap: 16px;");
     });
 
-    it("draws no pocket wrapper with a ref or a measured notch: the block's markup is static (#2625)", () => {
+    it("draws no pocket wrapper with a ref or a measured notch: the block's markup is static (#2625, #2629)", () => {
         const html = renderToStaticMarkup(
             <SectionBlock title="Secrets" icon={suiteIcon("language")} footer={<button type="button">Add</button>}>
                 x
             </SectionBlock>
         );
         expect(html).toContain('<span class="df-pocket"><span class="df-chip">');
-        expect(html).toContain('<span class="df-pocket df-pocket-bottom"><button type="button">Add</button></span>');
+        expect(html).toContain(
+            '<span class="df-pocket df-pocket-bottom"><span class="df-bar"><button type="button">Add</button></span></span>'
+        );
         expect(html).not.toContain("style=");
     });
 

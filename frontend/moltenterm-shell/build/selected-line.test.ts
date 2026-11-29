@@ -142,6 +142,27 @@ describe("every selected tab-like surface takes the shared line", () => {
     });
 });
 
+// The exception (#2629): a tab in a block's bar (the suite's .df-bar-tab, in the line of a block) is chosen by its fill,
+// the same as a hovered button's, and carries no liseré. A tab in a bar is never a place of the workspace, nor a segment
+// of a track: it is one of a block's few actions, on the line.
+describe("a tab in a block's bar is chosen by its fill, not by the liseré (#2629)", () => {
+    const suiteCss = read("frontend/moltenterm-shell/suite/suite.css");
+
+    it("takes the bar's button fill when chosen, and writes no liseré of its own", () => {
+        // The hover, pressed and chosen buttons share one rule, a list of selectors.
+        const chosen = /[^{}]*\.df-bar-btn\[aria-selected="true"\][^{}]*\{([^}]*)\}/.exec(suiteCss)?.[1] ?? "";
+        expect(chosen).toContain("background: color-mix(in srgb, var(--df-text) 12%, transparent);");
+        expect(chosen).not.toContain("box-shadow");
+        expect(suiteCss).not.toMatch(/\.df-bar[^{]*\{[^}]*--mt-selected-line/);
+    });
+
+    it("is marked by no selected class: a block's tabs are the bar's, never mt-selected", () => {
+        const tabs = read("frontend/moltenterm-shell/suite/suite.tsx");
+        expect(tabs).toContain('className="df-bar-btn df-bar-tab"');
+        expect(tabs).not.toMatch(/df-bar-tab[^"]*mt-selected/);
+    });
+});
+
 describe("no straight bar marks a selected tab-like element", () => {
     it("leaves no pseudo-element bar or coloured underline outside the allow-list", () => {
         expect(Scan.straightBar).toEqual([]);

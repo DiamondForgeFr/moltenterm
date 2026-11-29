@@ -399,7 +399,7 @@ describe("the choice in the dashboard (#2462)", () => {
         const hero = heroOf(markup(claude, layout));
         const row = hero.slice(hero.indexOf('data-testid="companion-hero-usage"'));
         expect(labelsOf(row)).toEqual(["Consumption"]);
-        const tools = hero.slice(hero.indexOf('data-side="tools"'), hero.indexOf('data-testid="companion-hero-usage"'));
+        const tools = hero.slice(hero.indexOf('class="df-bar"'), hero.indexOf('data-testid="companion-hero-usage"'));
         expect(tools).toContain('data-testid="companion-usage-rows-tool"');
         expect(tools).toContain('aria-label="Choose the rows shown (1 row hidden)"');
     });
