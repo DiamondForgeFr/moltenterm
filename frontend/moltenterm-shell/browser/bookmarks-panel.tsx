@@ -21,6 +21,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { MoltenWave } from "../molten-button";
+import { EmptyLine } from "../suite/empty-line";
 import { BookmarkPopover } from "./bookmark-popover";
 import type { PopoverRequest } from "./bookmark-popover-model";
 import { BookmarkMark, HighlightedName, PlaceMarker } from "./bookmark-parts";
@@ -318,7 +319,7 @@ function ColumnView({
                 }
             })}
             {column.items.length === 0 && !creating ? (
-                <div className="molten-bm-empty">{t("browser.bookmarks.panel.empty")}</div>
+                <EmptyLine pad="lg">{t("browser.bookmarks.panel.empty")}</EmptyLine>
             ) : null}
         </div>
     );
@@ -435,11 +436,11 @@ function SearchResults({
     return (
         <div className="molten-bm-results" data-testid="bookmarks-results">
             {hits.length === 0 ? (
-                <div className="molten-bm-empty" role="status">
+                <EmptyLine pad="lg" role="status">
                     {typed.trim() === ""
                         ? t("browser.bookmarks.panel.searchHint")
                         : t("browser.bookmarks.panel.noResults")}
-                </div>
+                </EmptyLine>
             ) : null}
             {hits.map((hit) => (
                 <button

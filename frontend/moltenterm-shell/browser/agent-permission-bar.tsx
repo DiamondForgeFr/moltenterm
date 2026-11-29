@@ -12,6 +12,7 @@ import { Button } from "@/app/element/button";
 import { useAtomValue } from "jotai";
 import { useRef } from "react";
 import { useT } from "../i18n/i18n";
+import { InfoBar } from "../suite/info-bar";
 import {
     answerTooSoon,
     BrowserAgentModel,
@@ -47,7 +48,7 @@ export function AgentPermissionBar({ agents, tabId }: { agents: BrowserAgentMode
         agents.answer(tabId, view.requestId, decision);
     };
     return (
-        <div
+        <InfoBar
             role="region"
             aria-label={barAria(view, t)}
             onKeyDown={(e) => {
@@ -57,7 +58,7 @@ export function AgentPermissionBar({ agents, tabId }: { agents: BrowserAgentMode
                 e.stopPropagation();
                 agents.answer(tabId, view.requestId, view.escape);
             }}
-            className="molten-browser-agentpermission flex shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-border px-2 py-1.5 text-12"
+            className="molten-browser-agentpermission"
         >
             <i aria-hidden="true" className="fa fa-solid fa-robot shrink-0 text-11 text-[var(--mt-state-waiting)]" />
             <div aria-live="polite" className="flex min-w-[150px] flex-1 items-baseline gap-2 truncate">
@@ -82,6 +83,6 @@ export function AgentPermissionBar({ agents, tabId }: { agents: BrowserAgentMode
                     )
                 )}
             </div>
-        </div>
+        </InfoBar>
     );
 }

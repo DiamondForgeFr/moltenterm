@@ -13,6 +13,7 @@ import { cn } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useRef, useState } from "react";
 import { getLocale, useT } from "../i18n/i18n";
+import { InfoBar, InfoBarMark } from "../suite/info-bar";
 import { suiteIcon } from "../suite/suite-icons";
 import { answerTooSoon } from "./browser-agent";
 import { CertificateNone, CertificateUse, OfferedCertificate } from "./client-certificate";
@@ -82,7 +83,8 @@ function CertificateAskBar({ model, ask }: { model: ClientCertificateModel; ask:
     const Icon = suiteIcon("identity");
     const group = `client-certificate-${ask.requestid}`;
     return (
-        <div
+        <InfoBar
+            layout="stack"
             role="region"
             aria-label={t("browser.clientCertificate.aria")}
             data-testid="client-certificate-bar"
@@ -93,12 +95,12 @@ function CertificateAskBar({ model, ask }: { model: ClientCertificateModel; ask:
                 e.stopPropagation();
                 model.answer(ask.requestid, DecisionDismiss);
             }}
-            className="molten-browser-clientcertificate flex shrink-0 flex-col gap-1.5 border-b border-border px-2 py-1.5 text-12"
+            className="molten-browser-clientcertificate"
         >
             <div className="flex items-center gap-2.5">
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-4 bg-accent/15 text-accent">
+                <InfoBarMark>
                     <Icon className="h-3.5 w-3.5" strokeWidth={2} aria-hidden={true} />
-                </span>
+                </InfoBarMark>
                 <div aria-live="polite" className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
                     <span className="max-w-full shrink-0 truncate text-primary">
                         {t("browser.clientCertificate.title", { site: ask.site })}
@@ -139,7 +141,7 @@ function CertificateAskBar({ model, ask }: { model: ClientCertificateModel; ask:
                     {t("browser.clientCertificate.use")}
                 </Button>
             </div>
-        </div>
+        </InfoBar>
     );
 }
 

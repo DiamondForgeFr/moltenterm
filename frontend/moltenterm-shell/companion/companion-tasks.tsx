@@ -12,6 +12,7 @@ import { cn, fireAndForget } from "@/util/util";
 import { ExternalLink, Flag } from "lucide-react";
 import { useId, useState } from "react";
 import { useLocale, useT, useTCount } from "../i18n/i18n";
+import { EmptyLine } from "../suite/empty-line";
 import { MoltenWave } from "../molten-button";
 import { boardStatusText } from "../reviews/reviews-upcoming-model";
 import { StateMark, StateMarkKind } from "../state-mark";
@@ -501,17 +502,17 @@ function MilestoneBody({
     }
     if (milestone.open <= 0) {
         return (
-            <div className="mt-cwork-empty" data-testid="companion-milestone-empty">
+            <EmptyLine pad="block" data-testid="companion-milestone-empty">
                 {t("companion.work.empty")}
-            </div>
+            </EmptyLine>
         );
     }
     if (milestone.loaded === false) {
         return (
-            <div className="mt-cwork-empty flex items-center gap-2" data-testid="companion-milestone-loading">
+            <EmptyLine pad="block" className="flex items-center gap-2" data-testid="companion-milestone-loading">
                 <DominoLoader size="card" />
                 {t("companion.work.reading")}
-            </div>
+            </EmptyLine>
         );
     }
     const free = lists.rows.filter((row) => !links.has(row.number));

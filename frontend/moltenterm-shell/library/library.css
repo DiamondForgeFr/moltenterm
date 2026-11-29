@@ -674,12 +674,6 @@
     background: color-mix(in srgb, var(--mt-veil) 10%, transparent);
 }
 
-.mt-lib-scope-none {
-    padding: 6px 8px;
-    color: var(--mt-text-3);
-    font-size: var(--mt-text-11);
-}
-
 .mt-lib-mat {
     display: flex;
     align-items: center;

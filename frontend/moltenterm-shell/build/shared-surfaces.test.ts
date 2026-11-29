@@ -103,6 +103,17 @@ export const AlertDialogs: Record<string, string> = {
     [`${Shell}/browser/lookalike-page.tsx`]: "a whole page over the pane, drawn on a pane overlay",
 };
 
+// Bars that are not an info bar: none today.
+export const OtherBars: Record<string, string> = {};
+
+// Empty places that are not a muted line: the library's, a block centred in its page.
+export const OtherEmptyLines: Record<string, string> = {
+    [`${Shell}/library/library.css`]: ".mt-lib-empty: a centred block with its own room, not a line",
+};
+
+// Rooms of rows to come that are not a block's rows: none today.
+export const OtherPlaceholders: Record<string, string> = {};
+
 const ClassNames = /(?:className|class)\s*=\s*(?:"([^"]*)"|\{`([^`]*)`\}|\{cn\(([^)]*)\)\})/g;
 
 function classStrings(text: string): string[] {
@@ -167,6 +178,34 @@ const Rules: Rule[] = [
                     /\babsolute\b/.test(c) && /\binset-0\b/.test(c) && /\bbg-(?:surface-\d|background|\[color-mix)/.test(c)
             ),
         allowed: OtherCovers,
+    },
+    {
+        what: "draws a bar under a page's own bar: a wrapping flex line with a bottom border (InfoBar does)",
+        files: Tsx,
+        writes: (f) =>
+            classStrings(f.text).some(
+                (c) =>
+                    /\bflex-wrap\b/.test(c) && /\bgap-x-\d/.test(c) && /\bborder-b\b/.test(c) && /\bshrink-0\b/.test(c)
+            ),
+        allowed: OtherBars,
+    },
+    {
+        what: "writes the muted line of a list with no rows in a stylesheet: a muted colour and a size on an empty or none class (EmptyLine does)",
+        files: Stylesheets,
+        writes: (f) =>
+            ruleBlocks(f.text).some(
+                (r) =>
+                    /(?:-|\.)(?:empty|none)$/.test(r.selector) &&
+                    /color:\s*var\(--mt-(?:text-3|lib-fg-3)\)/.test(r.body) &&
+                    /font-size:/.test(r.body)
+            ),
+        allowed: OtherEmptyLines,
+    },
+    {
+        what: "stands the card-size dominoes alone in a busy room of rows to come (LoadingState does)",
+        files: Tsx,
+        writes: (f) => /aria-busy="true"[^>]*>\s*<DominoLoader size="card"/.test(f.text),
+        allowed: OtherPlaceholders,
     },
 ];
 

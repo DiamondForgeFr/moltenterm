@@ -268,12 +268,6 @@
     list-style: none;
 }
 
-.mt-bsp-empty {
-    padding: 4px 6px;
-    font-size: var(--mt-text-11);
-    color: var(--mt-text-3);
-}
-
 .mt-bsp-row {
     display: flex;
     align-items: center;

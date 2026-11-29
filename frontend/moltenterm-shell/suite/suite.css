@@ -1050,4 +1050,21 @@
         line-height: 18px;
         color: var(--df-text-muted);
     }
+
+    /* The loading state of rows to come (#2646): the card-size chain centred in the room the rows will take, inset when
+       the rows have a margin of their own, tinted when the room is a well of its own. */
+    .df-loading-rows {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .df-loading-rows[data-inset] {
+        padding: 12px;
+    }
+
+    .df-loading-rows[data-tinted] {
+        border-radius: var(--df-radius-md);
+        background: color-mix(in srgb, var(--df-text) 10%, transparent);
+    }
 }

@@ -265,12 +265,6 @@
     font-size: var(--mt-text-11);
 }
 
-.mt-cwork-empty {
-    padding: 14px var(--df-block-pad);
-    color: var(--mt-text-3);
-    font-size: var(--mt-text-12);
-}
-
 /* Both ends of a link light together while the pointer is on one of them or on its line. */
 .mt-cwork-end {
     transition: background-color var(--mt-duration-fast) var(--mt-ease);

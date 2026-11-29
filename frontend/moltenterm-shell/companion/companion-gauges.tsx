@@ -14,6 +14,7 @@ import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
+import { EmptyLine } from "../suite/empty-line";
 import { MoltenWave } from "../molten-button";
 import { DominoLoader } from "../suite/suite";
 import { whileShown } from "../tab-activity";
@@ -575,9 +576,9 @@ function FramedUsage({
                 </button>
             ),
             body: (
-                <div className="mt-cb-empty" data-testid="companion-plan-usage" data-state="off">
+                <EmptyLine loose data-testid="companion-plan-usage" data-state="off">
                     {t("companion.dash.usageOff")}
-                </div>
+                </EmptyLine>
             ),
         });
     }
@@ -587,10 +588,10 @@ function FramedUsage({
             tools: hide,
             body: (
                 <div data-testid="companion-plan-usage" data-state="unavailable">
-                    <div className="mt-cb-empty" data-tip={view.reason}>
+                    <EmptyLine loose data-tip={view.reason}>
                         {t("companion.gauges.unavailable")}
                         <span className="sr-only">: {view.reason}</span>
-                    </div>
+                    </EmptyLine>
                     {extra}
                 </div>
             ),

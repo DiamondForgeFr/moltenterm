@@ -10,7 +10,7 @@
 import { cn } from "@/util/util";
 import { t, useT } from "../i18n/i18n";
 import { formatWhen, NextReleaseView, ReleaseBar, ReleasesView, ReleaseView } from "../project/overview-cards-model";
-import { DominoLoader } from "../suite/suite";
+import { LoadingState } from "../suite/suite";
 
 const BarClasses: Record<ReleaseBar["key"], string> = {
     feat: "bg-[var(--mt-chart-features)]",
@@ -46,11 +46,7 @@ function Bar({ bar, index }: { bar: ReleaseBar; index: number }) {
 
 // The room of the rows to come, with the card-size dominoes in it (DS-SHELL-154: waiting = domino, no skeleton).
 function Waiting({ rows }: { rows: number }) {
-    return (
-        <div className="flex items-center justify-center" style={{ minHeight: rows * 28 }} aria-busy="true">
-            <DominoLoader size="card" />
-        </div>
-    );
+    return <LoadingState rows={rows} rowHeight={28} />;
 }
 
 export function NextPublicRelease({ view }: { view: NextReleaseView }) {

@@ -16,6 +16,7 @@ import { getLayoutModelForStaticTab } from "@/layout/index";
 import { fireAndForget } from "@/util/util";
 import { useEffect, useState } from "react";
 import { useT } from "../i18n/i18n";
+import { EmptyLine } from "../suite/empty-line";
 import { serverErrorText } from "../i18n/server-text";
 import { MoltenWave } from "../molten-button";
 import { whileShown } from "../tab-activity";
@@ -154,7 +155,7 @@ export function WorkspaceTaskSection({
             return frame({
                 tools: null,
                 other: false,
-                body: <div className="mt-cb-empty">{t("companion.task.unavailable", { error })}</div>,
+                body: <EmptyLine loose>{t("companion.task.unavailable", { error })}</EmptyLine>,
             });
         }
         return (

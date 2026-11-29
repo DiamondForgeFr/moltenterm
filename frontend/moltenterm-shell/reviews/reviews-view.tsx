@@ -26,7 +26,7 @@ import { MissionSnapshot } from "../mission/mission-model";
 import type { ReviewMergeMethod } from "../review/review-client";
 import { ValidateSheet } from "../review/review-validate";
 import { projectRepoDir, readProjects } from "../sidebar/workspace-projects";
-import { DominoLoader } from "../suite/suite";
+import { LoadingState } from "../suite/suite";
 import { useCardContext } from "./reviews-agent-bar";
 import { ReviewsAskQueue } from "./reviews-ask-queue";
 import { BatchBanner, BatchConfirmDialog, BatchPointer } from "./reviews-batch";
@@ -360,15 +360,7 @@ function ReviewsBody({
 }
 
 function Loading() {
-    return (
-        <div
-            className="flex min-h-[138px] items-center justify-center p-3"
-            aria-busy="true"
-            data-testid="reviews-loading"
-        >
-            <DominoLoader size="card" />
-        </div>
-    );
+    return <LoadingState height={138} inset testId="reviews-loading" />;
 }
 
 // The sections by turn (#1061): each section's title key, hint key and test id.

@@ -12,6 +12,7 @@ import { cn } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useEffect, useState } from "react";
 import { useT } from "../i18n/i18n";
+import { InfoBar } from "../suite/info-bar";
 import { ActionCueMs, activeCue, BrowserAgentModel, controlBarView, permissionBarView } from "./browser-agent";
 
 export function AgentControlBar({ agents, tabId }: { agents: BrowserAgentModel; tabId: string }) {
@@ -25,11 +26,7 @@ export function AgentControlBar({ agents, tabId }: { agents: BrowserAgentModel; 
         return null;
     }
     return (
-        <div
-            role="region"
-            aria-label={t("browser.agent.controlAria")}
-            className="molten-browser-agentbar flex shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-border px-2 py-1.5 text-12"
-        >
+        <InfoBar role="region" aria-label={t("browser.agent.controlAria")} className="molten-browser-agentbar">
             <i
                 aria-hidden="true"
                 className={cn(
@@ -75,7 +72,7 @@ export function AgentControlBar({ agents, tabId }: { agents: BrowserAgentModel; 
                     )
                 )}
             </div>
-        </div>
+        </InfoBar>
     );
 }
 

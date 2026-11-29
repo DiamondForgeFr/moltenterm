@@ -14,6 +14,7 @@ import { cn } from "@/util/util";
 import { atom, PrimitiveAtom, useAtomValue } from "jotai";
 import { useEffect } from "react";
 import { useT } from "../i18n/i18n";
+import { InfoBar } from "../suite/info-bar";
 import { browserIconClass, BrowserList, InstalledBrowser } from "./browser-engine";
 import { choiceBarVisible, choiceBrowsers, choiceOnNavigate, EngineChoice, makeEngineChoice } from "./link-choice";
 
@@ -123,11 +124,11 @@ export function EngineChoiceBar({ choices, tabId, list, onStay, onHandOff, onDis
         onDismiss();
     };
     return (
-        <div
+        <InfoBar
             role="group"
             aria-label={t("browser.choice.aria", { site: choice.site })}
             onKeyDown={onKeyDown}
-            className="molten-browser-choice flex shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-border px-2 py-1.5 text-12"
+            className="molten-browser-choice"
         >
             <i className="fa fa-solid fa-globe shrink-0 text-11 text-secondary" />
             <span className="min-w-[150px] flex-1 truncate text-secondary">
@@ -183,6 +184,6 @@ export function EngineChoiceBar({ choices, tabId, list, onStay, onHandOff, onDis
                     <i className="fa fa-solid fa-xmark text-11" />
                 </button>
             </div>
-        </div>
+        </InfoBar>
     );
 }
