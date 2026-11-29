@@ -391,19 +391,16 @@
         position: relative;
     }
 
+    /* A pipe between every two tabs, the chosen one included: 3 px from each tab's fill, centred in the 7 px gap, and kept
+       short (6 px in from the tab's top and bottom) (#2629). */
     .df-bar-tab + .df-bar-tab::before {
         content: "";
         position: absolute;
-        left: -2px;
-        top: 4px;
-        bottom: 4px;
+        left: -4px;
+        top: 6px;
+        bottom: 6px;
         width: 1px;
         background: color-mix(in srgb, var(--df-text) 18%, transparent);
-    }
-
-    .df-bar-tab[aria-selected="true"]::before,
-    .df-bar-tab[aria-selected="true"] + .df-bar-tab::before {
-        display: none;
     }
 
     /* The label chip: the active-tab look of Notulia's configuration. */
@@ -454,10 +451,17 @@
        before its name, given by the caller. */
     .df-bar-tabs {
         flex-wrap: nowrap;
+        /* 3 px from a tab's fill to the pipe on each side, the pipe 1 px: 7 px between two tabs (#2629). */
+        gap: 7px;
     }
 
+    /* A tab reads as the label chip's type: 11 px, semibold, tracked, in capitals; the case is CSS only (#2629). */
     .df-bar-tabs > .df-bar-tab {
         color: var(--df-text-muted);
+        font-size: var(--df-text-chip);
+        font-weight: var(--df-weight-semibold);
+        letter-spacing: var(--df-chip-tracking);
+        text-transform: uppercase;
     }
 
     .df-bar-tabs > .df-bar-tab[aria-selected="true"] {

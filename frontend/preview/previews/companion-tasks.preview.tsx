@@ -277,12 +277,16 @@ function Frame({
 
 // ?frame=narrow shows one frame alone, for a capture of it.
 const only = new URLSearchParams(globalThis.location?.search).get("frame");
+// ?chosen=N selects the milestone tab N in the main frame, for a capture of each tab in turn (#2629).
+const ChosenTab = Number(new URLSearchParams(globalThis.location?.search).get("chosen")) || 0;
 
 export function CompanionTasksPreview() {
     const shows = (name: string) => !only || only === name;
     return (
         <div className="flex flex-col gap-6 p-4" data-testid="companion-tasks-preview">
-            {shows("main") ? <Frame name="main" width={1240} milestones={MainView} /> : null}
+            {shows("main") ? (
+                <Frame name="main" width={1240} milestones={MainView} chosen={ChosenTab || undefined} />
+            ) : null}
             {shows("ready") ? <Frame name="ready" width={820} milestones={ReadyView} tasksOnly={TasksOnly} /> : null}
             {shows("other-tab") ? (
                 <Frame name="other-tab" width={820} milestones={ReadyView} tasksOnly={TasksOnly} chosen={14} />

@@ -453,12 +453,12 @@ describe("one tab per open milestone (#2416)", () => {
 
     it("keeps four tabs at most, the rest behind a +N chip, and the chosen tab always visible", () => {
         const list = manyMilestones(6);
-        const wide = markup(view, { dir: "/w", state: "ok", milestones: list }, 1400);
+        const wide = markup(view, { dir: "/w", state: "ok", milestones: list }, 1800);
         expect(tabsOf(wide).map((t) => t.label)).toEqual(["1.1.0", "1.2.0", "1.3.0", "1.4.0"]);
         expect(wide).toContain('aria-haspopup="menu"');
         expect(wide).toContain(">+2<");
         expect(wide).toContain('data-tip="2 more milestones"');
-        const fifth = markup(view, { dir: "/w", state: "ok", milestones: list }, 1400, undefined, 25);
+        const fifth = markup(view, { dir: "/w", state: "ok", milestones: list }, 1800, undefined, 25);
         expect(tabsOf(fifth)).toEqual([
             { label: "1.1.0", selected: false },
             { label: "1.2.0", selected: false },
@@ -467,7 +467,7 @@ describe("one tab per open milestone (#2416)", () => {
         ]);
         expect(fifth).toContain("Ticket 304 title");
         const five = manyMilestones(5);
-        expect(markup(view, { dir: "/w", state: "ok", milestones: five }, 1400)).toContain(">+1<");
+        expect(markup(view, { dir: "/w", state: "ok", milestones: five }, 1800)).toContain(">+1<");
         expect(markup(view, { dir: "/w", state: "ok", milestones: manyMilestones(4) }, 1400)).not.toContain(">+");
     });
 
@@ -554,8 +554,9 @@ describe("the tabs' model (#2416)", () => {
         // Four tabs of this size need about 190 px (a state dot and a name each, #2629). A width short of that keeps the ones
         // that fit beside a +N chip.
         expect(tabRoom(tabs(4), 330)).toBe(4);
-        expect(tabRoom(tabs(4), 190)).toBe(4);
-        expect(tabRoom(tabs(4), 160)).toBe(2);
+        expect(tabRoom(tabs(4), 280)).toBe(4);
+        expect(tabRoom(tabs(4), 240)).toBe(4);
+        expect(tabRoom(tabs(4), 200)).toBe(3);
         expect(tabRoom(tabs(3), 10)).toBe(1);
         expect(tabRoom([], 300)).toBe(0);
         expect(tabRoom([{ label: "1.0.0", marked: true }], 80)).toBe(1);

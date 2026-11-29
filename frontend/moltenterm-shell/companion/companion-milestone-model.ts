@@ -102,7 +102,7 @@ export function splitTabs(list: MilestoneInfo[], selected: number, room: number)
 // semibold with its tracking, and the small shape of a late or ready milestone. A row that does not fit whole leaves
 // room for the "+N" chip. The tab row never wraps.
 const TabLabelMax = 14;
-const TabCharPx = 6.8;
+const TabCharPx = 8;
 const TabChipPx = 12;
 const TabMarkPx = 13;
 const TabGapPx = 2;
