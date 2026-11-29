@@ -14,6 +14,7 @@ import { agentCallName, agentLabel, AgentStateInfo } from "../agent-state-model"
 import { AgentStates } from "../agent-state-store";
 import { useT } from "../i18n/i18n";
 import { serverErrorText, serverText } from "../i18n/server-text";
+import { MenuPopover } from "../menu/menu-popover";
 import { openWebLink } from "../open-web-link";
 import { workspaceAgents } from "../project/project-model";
 import { MoltenButton } from "../suite/button";
@@ -42,7 +43,6 @@ import {
 } from "./ci-jobs-model";
 import { CiStatus } from "./ci-model";
 import { BlockHeader, Notice, Problem } from "./cicd-panels";
-import { MenuPopover } from "../menu/menu-popover";
 import { MissionRouteId, useCiState } from "./mission-client";
 import { MissionSnapshot } from "./mission-model";
 

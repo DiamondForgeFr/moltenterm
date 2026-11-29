@@ -19,6 +19,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, use
 import { agentCallName } from "../agent-state-model";
 import { AgentStates } from "../agent-state-store";
 import { t as translate, useLocale, useT } from "../i18n/i18n";
+import { MenuPopover } from "../menu/menu-popover";
 import { openWebLink } from "../open-web-link";
 import { ciVerdictView } from "../status-bar-model";
 import { MoltenButton } from "../suite/button";
@@ -63,7 +64,6 @@ import {
     motionAttrs,
 } from "./line-map-motion";
 import { useLineMapDays, useLocalBuilds } from "./line-map-store";
-import { MenuPopover } from "../menu/menu-popover";
 import { MissionSnapshot } from "./mission-model";
 import { openSetupTab } from "./pipeline-tab-open";
 import { ReleaseSession } from "./release-model";
