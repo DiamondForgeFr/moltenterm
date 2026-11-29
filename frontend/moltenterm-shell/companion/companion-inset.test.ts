@@ -287,14 +287,15 @@ describe("the companion's one inset (#2440, #2441)", () => {
 
     // #2625: no notch any more. What sits on the line is cut out of the line by the page's halo, and the bar is the
     // suite's (#2629): a count and a label keep their 8 px gap, the bar its 3 px.
-    it("keeps the 8 px gap between what sits on the line, draws no notch and haloes what sits on the line in the page", () => {
+    it("keeps the 8 px gap between what sits on the line, draws no notch and paints no host colour on the line (#2629)", () => {
         expect(lengthOf("var(--df-label-gap)", dashScope)).toBe(8);
         const line = ruleFor(suite, ".df-pocket").decls;
         expect(line.has("background")).toBe(false);
-        expect(suite.some((r) => r.selector.includes(".df-pocket::before"))).toBe(false);
-        expect(dashScope.get("--df-host")).toBe("var(--mt-cdash-page)");
-        expect(ruleFor(dash, ".mt-cb-chip").decls.get("box-shadow")).toMatch(/^var\(--mt-cdash-halo\)/);
-        expect(ruleFor(suite, ".df-bar").decls.get("box-shadow")).toContain("var(--df-host");
+        // The line's own piece of the border is cut where its items sit: a mask, not a notch (#2629).
+        expect(ruleFor(suite, ".df-pocket::before").decls.get("mask-image")).toContain("var(--df-rule-mask");
+        expect(dashScope.has("--df-host")).toBe(false);
+        expect(ruleFor(dash, ".mt-cb-chip").decls.get("box-shadow")).toBe("var(--mt-cdash-chip-shadow)");
+        expect(ruleFor(suite, ".df-bar").decls.get("background")).toBe("transparent");
         expect(ruleFor(suite, ".df-bar").decls.get("padding")).toBe("var(--df-bar-pad)");
     });
 

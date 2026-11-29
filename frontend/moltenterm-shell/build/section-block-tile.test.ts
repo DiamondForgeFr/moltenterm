@@ -151,8 +151,12 @@ function scan() {
     }
     const markup: string[] = [];
     const heatNamed: string[] = [];
+    const hostMarks: string[] = [];
     for (const path of sourceFiles(/\.tsx$/)) {
         const code = read(path);
+        if (/--df-host\b|--mt-cdash-halo/.test(code)) {
+            hostMarks.push(path);
+        }
         for (const cls of TileClasses) {
             if (new RegExp(`["'\`\\s]${cls}(?=["'\`\\s])`).test(code) && MarkupOwners[cls][path] == null) {
                 markup.push(`${path} names ${cls}`);
@@ -162,7 +166,7 @@ function scan() {
             heatNamed.push(path);
         }
     }
-    return { rules, slotWriters, recoloured: recoloured(rules), markup, heatNamed };
+    return { rules, slotWriters, recoloured: recoloured(rules), markup, heatNamed, hostMarks };
 }
 
 const Scan = scan();
@@ -328,7 +332,7 @@ describe("labels sit on the line, with no notch (#2625)", () => {
         (r) =>
             [...r.declarations.keys()].some((p) => /^--df-notch-/.test(p)) ||
             [...r.declarations.values()].some((v) => /var\(--df-notch-/.test(v)) ||
-            /\.(?:df-pocket|df-pocket-bottom|mt-cb-notch)::before/.test(r.selector)
+            /\.(?:df-pocket-bottom|mt-cb-notch)::before/.test(r.selector)
     );
 
     it("cuts no notch out of a block in any stylesheet", () => {
@@ -360,11 +364,37 @@ describe("labels sit on the line, with no notch (#2625)", () => {
         expect(ruleOf(SuiteCss, ":where(:root)").declarations.get("--df-tile-label-gap")).toBe("16px");
     });
 
-    it("haloes what sits on the line in the host's colour", () => {
-        expect(ruleOf(SuiteCss, ".df-chip").declarations.get("box-shadow")).toContain("var(--df-host");
-        expect(ruleOf(SuiteCss, ".df-bar").declarations.get("box-shadow")).toContain("var(--df-host");
-        expect(ruleOf(TokensCss, ".df-icon-tile").declarations.get("--df-tile-ring")).toBe("0 0 0 3px var(--df-host)");
-        expect(ruleOf(CompanionCss, ".mt-cdash").declarations.get("--mt-cdash-halo")).toBe("0 0 0 4px var(--df-host)");
+    it("cuts the line where its items sit, and paints the rule in the line's colour only (#2629)", () => {
+        const piece = ruleOf(SuiteCss, ".df-pocket::before").declarations;
+        expect(piece.get("mask-image")).toContain("var(--df-rule-mask");
+        expect(piece.get("background")).toBe("var(--df-rule-color, var(--df-line))");
+        expect(ruleOf(SuiteCss, ".df-block[data-line]::before").declarations.get("border-top-color")).toBe("transparent");
+        expect(ruleOf(SuiteCss, ".df-block[data-footer]::before").declarations.get("border-bottom-color")).toBe(
+            "transparent"
+        );
+        expect(ruleOf(CompanionCss, ".mt-cb[data-line]").declarations.get("border-top-color")).toBe("transparent");
+        expect(ruleOf(CompanionCss, ".mt-cb[data-bottom]").declarations.get("border-bottom-color")).toBe("transparent");
+    });
+
+    it("paints no halo in a host colour round the chip, the bar, the count or the tile (#2629)", () => {
+        expect(ruleOf(SuiteCss, ".df-chip").declarations.get("box-shadow")).not.toContain("--df-host");
+        expect(ruleOf(SuiteCss, ".df-bar").declarations.get("background")).toBe("transparent");
+        expect(ruleOf(SuiteCss, ".df-bar").declarations.has("box-shadow")).toBe(false);
+        expect(ruleOf(SuiteCss, ".df-count").declarations.get("background")).toBe("transparent");
+        expect(ruleOf(TokensCss, ".df-icon-tile").declarations.get("--df-tile-ring")).toBe("0 0 0 0 transparent");
+        expect(ruleOf(CompanionCss, ".mt-cb-chip").declarations.get("box-shadow")).toBe("var(--mt-cdash-chip-shadow)");
+    });
+
+    it("names no host colour in any stylesheet's shadow or fill, nor in any component (#2629)", () => {
+        const painted = Scan.rules
+            .filter((r) =>
+                [...r.declarations.entries()].some(
+                    ([prop, value]) => /^(?:box-shadow|background)/.test(prop) && /--df-host\b|--mt-cdash-halo/.test(value)
+                )
+            )
+            .map((r) => `${r.file}: ${r.selector}`);
+        expect(painted).toEqual([]);
+        expect(Scan.hostMarks).toEqual([]);
     });
 });
 

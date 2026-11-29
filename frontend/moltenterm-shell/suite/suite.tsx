@@ -6,7 +6,7 @@
 // components, the suite's Lucide set (suite-icons.ts).
 
 import { Check } from "lucide-react";
-import { useId, useRef } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 import "./suite.css";
 
 export type SuiteIcon = React.ComponentType<{ className?: string; strokeWidth?: number; "aria-hidden"?: boolean }>;
@@ -63,9 +63,74 @@ export function suiteTabId(panelId: string, value: string): string {
     return `${panelId}-tab-${value}`;
 }
 
+// The gaps a line keeps round its items, as a CSS mask for the line's piece of the block's border (#2629): each item of
+// the line (and the tile, on the top line) cuts the border from its left edge to its right edge, plus the clearance
+// --df-label-halo-width on each side. The gap is only a hole in the border: no colour is painted in it, so what is
+// behind the block shows through, whatever that is.
+function lineRuleMask(line: HTMLElement, withTile: boolean): string {
+    const block = line.parentElement;
+    if (block == null) {
+        return "";
+    }
+    const outer = block.getBoundingClientRect();
+    const clear = Number.parseFloat(getComputedStyle(line).getPropertyValue("--df-label-halo-width")) || 4;
+    const items: Element[] = Array.from(line.children);
+    if (withTile) {
+        items.push(...Array.from(block.querySelectorAll(":scope > .df-icon-tile, :scope > .mt-cb-tile")));
+    }
+    const gaps = items
+        .map((el) => {
+            const r = el.getBoundingClientRect();
+            return [r.left - outer.left - clear, r.right - outer.left + clear] as const;
+        })
+        .filter(([, b]) => b > 0)
+        .sort((x, y) => x[0] - y[0]);
+    const stops: string[] = [];
+    let at = 0;
+    for (const [a, b] of gaps) {
+        const from = Math.max(at, a);
+        if (b <= from) {
+            continue;
+        }
+        stops.push(`#000 ${at}px ${from}px`, `transparent ${from}px ${b}px`);
+        at = b;
+    }
+    stops.push(`#000 ${at}px ${outer.width}px`);
+    return `linear-gradient(to right, ${stops.join(", ")})`;
+}
+
+// Measures the line's items and keeps the gaps in --df-rule-mask, again whenever the block or an item changes size.
+function useLineRule(ref: React.RefObject<HTMLSpanElement>, withTile: boolean) {
+    useLayoutEffect(() => {
+        const line = ref.current;
+        if (line == null) {
+            return;
+        }
+        const apply = () => line.style.setProperty("--df-rule-mask", lineRuleMask(line, withTile));
+        apply();
+        if (typeof ResizeObserver === "undefined") {
+            return;
+        }
+        const observer = new ResizeObserver(apply);
+        const block = line.parentElement;
+        const watched: Element[] = [line, ...Array.from(line.children)];
+        if (block != null) {
+            observer.observe(block);
+            if (withTile) {
+                watched.push(...Array.from(block.querySelectorAll(":scope > .df-icon-tile, :scope > .mt-cb-tile")));
+            }
+        }
+        for (const el of watched) {
+            observer.observe(el);
+        }
+        return () => observer.disconnect();
+    });
+}
+
 // The line of a block (#2629), the one component every block draws its top or bottom line with: start is what the block
 // is (the label chip, a count), bar is what it does (a BlockBar of actions, or BlockTabs), on the right, out to the
-// block's right border. bottom puts the line on the bottom border instead.
+// block's right border. bottom puts the line on the bottom border instead. The line draws its piece of the border itself,
+// cut where its items sit.
 export function BlockLine({
     start,
     bar,
@@ -77,8 +142,10 @@ export function BlockLine({
     bottom?: boolean;
     className?: string;
 }) {
+    const ref = useRef<HTMLSpanElement>(null);
+    useLineRule(ref, !bottom);
     return (
-        <span className={joinClasses("df-pocket", bottom && "df-pocket-bottom", className)}>
+        <span ref={ref} className={joinClasses("df-pocket", bottom && "df-pocket-bottom", className)}>
             {start}
             {bar}
         </span>
@@ -180,6 +247,7 @@ export function SectionBlock({
             {...rest}
             className={joinClasses("df-block", className)}
             data-untitled={named ? undefined : ""}
+            data-line={title || topBar ? "" : undefined}
             data-footer={footer ? "" : undefined}
             data-tone={tone}
             data-chip-case={titleCase === "as-is" ? "as-is" : undefined}

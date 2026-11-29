@@ -66,11 +66,9 @@
        the padding edge, like the tile. The gap between a label and its count pill stays --df-label-gap. */
     --df-tile-label-gap: 16px;
     --df-label-gap: 8px;
-    /* What sits on a block's line (the label chip, a tab, a pill) is cut out of the line by a halo in the colour of the
-       surface that hosts the block, --df-host. A surface that hosts blocks sets it to its own background; unset, there
-       is no halo and the line runs up to the chip, since a halo of a guessed colour shows as a frame (#1591). Only the
-       width is a slot here: the colour is read where the halo is drawn, so a host that sets --df-host on itself (a
-       dialog's body) recolours the halos inside it. */
+    /* What sits on a block's line (the label chip, a tab, the tile, a pill, the bar) is cut out of the line with a gap of
+       this width on each side, measured by BlockLine. No colour is painted for the gap: what is behind the block shows
+       through it, so a block needs no colour of its host (#2629). */
     --df-label-halo-width: 4px;
     /* How far a block's icon tile hangs out of the block's border box on the left and on top: the offset is counted
        from the padding edge, one border inside. A surface that hosts blocks pads itself by this plus its own breathing
@@ -274,9 +272,35 @@
         bottom: calc(var(--df-line-height) / -2 - 0.5px);
     }
 
-    /* The bar of a line: the actions on the right, or the tabs of a block. The bar takes the page's fill (--df-host) with
-       a hairline, and its halo cuts the line around it, as the label chip's does. The 3 px of its padding is the space a
-       button's hover fill keeps from the bar's edge on every side (#2629). */
+    /* The line itself: the piece of the block's border on the line, the full width of the block, cut where the items of
+       the line sit. BlockLine measures them and writes their gaps into --df-rule-mask (a mask with real gaps, so what is
+       behind the block shows through; no colour is painted for a gap, #2629). The block draws no border on a side that has
+       a line. */
+    .df-pocket::before {
+        content: "";
+        position: absolute;
+        left: calc(-1px - var(--df-pocket-at));
+        right: 0;
+        top: 50%;
+        height: 1px;
+        margin-top: -0.5px;
+        background: var(--df-rule-color, var(--df-line));
+        -webkit-mask-image: var(--df-rule-mask, linear-gradient(#000, #000));
+        mask-image: var(--df-rule-mask, linear-gradient(#000, #000));
+        pointer-events: none;
+    }
+
+    .df-block[data-line]::before {
+        border-top-color: transparent;
+    }
+
+    .df-block[data-footer]::before {
+        border-bottom-color: transparent;
+    }
+
+    /* The bar of a line: the actions on the right, or the tabs of a block. It is a hairline frame with no fill of its own,
+       so what is behind the block shows through it; the line is cut where the bar sits (.df-pocket::before, #2629). The
+       3 px of its padding is the space a button's hover fill keeps from the bar's edge on every side. */
     .df-bar {
         display: inline-flex;
         align-items: center;
@@ -290,8 +314,7 @@
         padding: var(--df-bar-pad);
         border: 1px solid var(--df-line);
         border-radius: var(--df-radius-md);
-        background: var(--df-host, var(--df-page));
-        box-shadow: 0 0 0 var(--df-label-halo-width) var(--df-host, transparent);
+        background: transparent;
         color: var(--df-text-muted);
         font-size: var(--df-text-meta);
         white-space: nowrap;
@@ -388,10 +411,8 @@
         background:
             linear-gradient(to bottom, var(--df-accent), color-mix(in srgb, var(--df-accent) 85%, var(--df-surface))),
             var(--df-surface);
-        /* Sitting on the line (#2625): the host's halo cuts the line around it, then a soft shadow lifts it. */
-        box-shadow:
-            0 0 0 var(--df-label-halo-width) var(--df-host, transparent),
-            0 2px 6px color-mix(in srgb, black 35%, transparent);
+        /* Sitting on the line (#2625): the line is cut around it (.df-pocket::before, #2629), and a soft shadow lifts it. */
+        box-shadow: 0 2px 6px color-mix(in srgb, black 35%, transparent);
         color: var(--df-accent-fg);
         font-size: var(--df-text-chip);
         font-weight: var(--df-weight-semibold);
@@ -436,7 +457,7 @@
         outline-offset: -2px;
     }
 
-    /* A count pill on the label's side of the line: the page's fill, a hairline, cut out of the line by the host's halo. */
+    /* A count pill on the label's side of the line: a hairline frame, cut out of the line where it sits (#2629). */
     .df-count {
         display: inline-flex;
         align-items: center;
@@ -445,8 +466,7 @@
         padding: 0 9px;
         border: 1px solid var(--df-line);
         border-radius: 9999px;
-        background: var(--df-host, var(--df-page));
-        box-shadow: 0 0 0 var(--df-label-halo-width) var(--df-host, transparent);
+        background: transparent;
         color: var(--df-text-muted);
         font-size: var(--df-text-meta);
         white-space: nowrap;
@@ -479,7 +499,7 @@
            --df-tile-ring to an empty shadow (0 0 0 0 transparent), since a ring of one colour shows as a lighter frame above the outline (#1591). The
            drop shadow stays below the tile. */
         box-shadow:
-            var(--df-tile-ring, 0 0 0 2px var(--df-page)),
+            var(--df-tile-ring, 0 0 0 0 transparent),
             0 6px 8px -6px color-mix(in srgb, var(--df-tile-from, var(--df-accent)) 25%, transparent);
         color: var(--df-tile-fg);
         font-size: var(--df-text-tile-icon);

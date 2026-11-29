@@ -11,12 +11,10 @@
 
 .mt-cdash {
     --mt-cdash-page: var(--mt-surface-1);
-    --df-host: var(--mt-cdash-page);
     --mt-cdash-gutter: 24px;
     /* From a block's bottom to the next block's border: the gutter plus the half of the label's row that stands above
        the border (the tile rises one pixel less). */
     --mt-cdash-gap-y: 38px;
-    --mt-cdash-halo: 0 0 0 4px var(--df-host);
     /* A block's cap and the fade at its end (#2477): BlockCapPx, BlockFadePx. Its line and bar are the suite's (#2629). */
     --mt-cb-cap: 500px;
     --mt-cb-fade: 90px;
@@ -80,6 +78,16 @@
 .mt-cb[data-tone="waiting"] {
     --mt-cb-edge: color-mix(in srgb, var(--mt-state-waiting) 60%, transparent);
     border-color: var(--mt-cb-edge);
+    --df-rule-color: var(--mt-cb-edge);
+}
+
+/* A side with a line draws no border of its own: the line is cut where its items sit (suite.css, .df-pocket::before). */
+.mt-cb[data-line] {
+    border-top-color: transparent;
+}
+
+.mt-cb[data-bottom] {
+    border-bottom-color: transparent;
 }
 
 /* The top line (the label, the count, the tabs and the tools) is the suite's line, .df-pocket, and its bar, .df-bar
@@ -101,7 +109,7 @@
     border: 1px solid var(--df-tile-edge);
     border-radius: var(--df-tile-radius);
     background: linear-gradient(to bottom right, var(--df-tile-from), var(--df-tile-to));
-    box-shadow: 0 0 0 3px var(--df-host);
+    box-shadow: 0 6px 8px -6px color-mix(in srgb, var(--df-tile-from) 25%, transparent);
     color: var(--df-tile-fg);
     font-size: var(--df-text-tile-icon);
 }
@@ -127,7 +135,7 @@
         var(--mt-cdash-chip-fill),
         color-mix(in srgb, var(--mt-cdash-chip-fill) 85%, var(--mt-surface-2))
     );
-    box-shadow: var(--mt-cdash-halo), var(--mt-cdash-chip-shadow);
+    box-shadow: var(--mt-cdash-chip-shadow);
     color: var(--mt-text-1);
     font-family: inherit;
     font-size: var(--mt-text-11);
@@ -167,8 +175,8 @@ button.mt-cb-chip {
     flex: none;
     padding: 0 7px;
     border-color: var(--mt-line-2);
-    background: var(--mt-cdash-page);
-    box-shadow: var(--mt-cdash-halo);
+    background: transparent;
+    box-shadow: none;
     color: var(--mt-text-3);
     font-weight: var(--mt-weight-medium);
 }

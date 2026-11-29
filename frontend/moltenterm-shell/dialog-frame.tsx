@@ -187,9 +187,7 @@ export function DialogFrame({
                     className={cn(
                         "flex min-h-0 flex-col overflow-auto text-12",
                         fill && "flex-1",
-                        suite
-                            ? "df-tile-room [--df-tile-room:9px] pt-1 pb-6 [--df-host:var(--mt-surface-3)]"
-                            : "gap-3 px-4 py-3"
+                        suite ? "df-tile-room [--df-tile-room:9px] pt-1 pb-6" : "gap-3 px-4 py-3"
                     )}
                 >
                     {children}
