@@ -241,6 +241,11 @@ type Pipeline struct {
 const (
 	PipelineLaunchWhereMain     = "main"
 	PipelineLaunchWhereWorktree = "worktree"
+
+	// What a launched version is (#2631): a web page, opened in a MoltenTerm browser panel, or an app, started as a
+	// temporary instance with a throw-away data folder.
+	PipelineLaunchKindWeb = "web"
+	PipelineLaunchKindApp = "app"
 )
 
 type PipelineLaunchStep struct {
@@ -258,11 +263,13 @@ type PipelineLaunchServer struct {
 }
 
 type PipelineLaunch struct {
+	// "web" or "app" (PipelineLaunchKind…); declared alone, it tells what the version is and the servers are detected.
+	Kind string `json:"kind,omitempty"`
 	// "main" (default): the main checkout, detached at the version's head; "worktree": the branch's worktree when it has one.
 	Where   string                 `json:"where,omitempty"`
 	Prepare []PipelineLaunchStep   `json:"prepare,omitempty"`
-	Servers []PipelineLaunchServer `json:"servers"`
-	// The page opened in the browser once every server is ready.
+	Servers []PipelineLaunchServer `json:"servers,omitempty"`
+	// The page opened in a browser panel once every server is ready; a web launch only.
 	Url string `json:"url,omitempty"`
 }
 
@@ -815,13 +822,19 @@ func (c *pipelineChecker) checkLaunch(l *PipelineLaunch) {
 	if l.Where != "" && l.Where != PipelineLaunchWhereMain && l.Where != PipelineLaunchWhereWorktree {
 		c.errorf("launch.where must be %q or %q (got %q)", PipelineLaunchWhereMain, PipelineLaunchWhereWorktree, l.Where)
 	}
+	if l.Kind != "" && l.Kind != PipelineLaunchKindWeb && l.Kind != PipelineLaunchKindApp {
+		c.errorf("launch.kind must be %q or %q (got %q)", PipelineLaunchKindWeb, PipelineLaunchKindApp, l.Kind)
+	}
+	if l.Kind == PipelineLaunchKindApp && l.Url != "" {
+		c.errorf("launch.url is for a web launch: an app opens no page")
+	}
 	seen := map[string]bool{}
 	for i, step := range l.Prepare {
 		label := fmt.Sprintf("launch.prepare[%d]", i)
 		c.checkId(label, step.Id, seen)
 		c.checkCommand(label+" ("+step.Id+")", step.PipelineCommand)
 	}
-	if len(l.Servers) == 0 {
+	if len(l.Servers) == 0 && (l.Kind == "" || len(l.Prepare) > 0 || l.Url != "") {
 		c.errorf("launch.servers is empty: declare at least one server")
 	}
 	ports := map[int]bool{}

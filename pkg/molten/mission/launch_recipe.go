@@ -4,6 +4,7 @@
 package mission
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -15,6 +16,7 @@ import (
 	"sync"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 )
 
 // A project's launch recipe (FR-REV-031, DS-REV-019): how the Reviews view's Launch serves a version on this computer.
@@ -62,6 +64,8 @@ type LaunchRecipeServer struct {
 
 // must match LaunchRecipe in frontend/moltenterm-shell/reviews/reviews-launch-model.ts
 type LaunchRecipe struct {
+	// molten.PipelineLaunchKindWeb or …App; empty in a proposal when the project does not tell, and the dialog asks.
+	Kind    string               `json:"kind,omitempty"`
 	Where   string               `json:"where,omitempty"`
 	Prepare []LaunchRecipeStep   `json:"prepare"`
 	Servers []LaunchRecipeServer `json:"servers"`
@@ -133,9 +137,16 @@ func (s *launchRecipes) save(dir string, recipe LaunchRecipe) error {
 
 // normalizeLaunchRecipe trims the recipe and refuses one that cannot run; the dialog checks the same before saving.
 func normalizeLaunchRecipe(dir string, recipe LaunchRecipe) (LaunchRecipe, error) {
-	rtn := LaunchRecipe{Where: strings.TrimSpace(recipe.Where), Url: strings.TrimSpace(recipe.Url), Prepare: []LaunchRecipeStep{}, Servers: []LaunchRecipeServer{}}
+	rtn := LaunchRecipe{Kind: strings.TrimSpace(recipe.Kind), Where: strings.TrimSpace(recipe.Where), Url: strings.TrimSpace(recipe.Url), Prepare: []LaunchRecipeStep{}, Servers: []LaunchRecipeServer{}}
 	if rtn.Where == "" {
 		rtn.Where = molten.PipelineLaunchWhereMain
+	}
+	// Never guessed from a URL: a desktop app's dev server is no page to review (#2631).
+	if rtn.Kind != molten.PipelineLaunchKindWeb && rtn.Kind != molten.PipelineLaunchKindApp {
+		return rtn, uimsg.Errorf(uimsg.Make("mission.launch.noKind"), "say whether the version is a web page (%q) or an app (%q)", molten.PipelineLaunchKindWeb, molten.PipelineLaunchKindApp)
+	}
+	if rtn.Kind == molten.PipelineLaunchKindApp {
+		rtn.Url = ""
 	}
 	if rtn.Where != molten.PipelineLaunchWhereMain && rtn.Where != molten.PipelineLaunchWhereWorktree {
 		return rtn, fmt.Errorf("where must be %q or %q", molten.PipelineLaunchWhereMain, molten.PipelineLaunchWhereWorktree)
@@ -209,14 +220,22 @@ func insideFolder(root string, path string) bool {
 	return path == root || strings.HasPrefix(path, root+string(filepath.Separator))
 }
 
-// projectLaunchRecipe is the `launch` a valid .molten/project.json declares.
-func projectLaunchRecipe(dir string) *LaunchRecipe {
+func projectLaunch(dir string) *molten.PipelineLaunch {
 	report := molten.ValidatePipeline(dir)
-	if !report.Valid || report.Pipeline == nil || report.Pipeline.Launch == nil {
+	if !report.Valid || report.Pipeline == nil {
 		return nil
 	}
-	launch := report.Pipeline.Launch
-	rtn := LaunchRecipe{Where: launch.Where, Url: launch.Url, Prepare: []LaunchRecipeStep{}, Servers: []LaunchRecipeServer{}}
+	return report.Pipeline.Launch
+}
+
+// projectLaunchRecipe is the `launch` a valid .molten/project.json declares; nil when it declares no server (a `kind`
+// alone only tells what the project is).
+func projectLaunchRecipe(dir string) *LaunchRecipe {
+	launch := projectLaunch(dir)
+	if launch == nil || len(launch.Servers) == 0 {
+		return nil
+	}
+	rtn := LaunchRecipe{Kind: launch.Kind, Where: launch.Where, Url: launch.Url, Prepare: []LaunchRecipeStep{}, Servers: []LaunchRecipeServer{}}
 	for _, step := range launch.Prepare {
 		rtn.Prepare = append(rtn.Prepare, LaunchRecipeStep{Id: step.Id, Title: step.Title, Run: launchCommandWithEnv(step.PipelineCommand), Cwd: step.Cwd})
 	}
@@ -257,6 +276,7 @@ type launchPackage struct {
 	rel     string
 	name    string
 	scripts map[string]string
+	deps    map[string]bool
 }
 
 func readLaunchPackage(dir string, rel string) *launchPackage {
@@ -265,13 +285,79 @@ func readLaunchPackage(dir string, rel string) *launchPackage {
 		return nil
 	}
 	var pkg struct {
-		Name    string            `json:"name"`
-		Scripts map[string]string `json:"scripts"`
+		Name            string            `json:"name"`
+		Scripts         map[string]string `json:"scripts"`
+		Dependencies    map[string]string `json:"dependencies"`
+		DevDependencies map[string]string `json:"devDependencies"`
 	}
 	if json.Unmarshal(data, &pkg) != nil {
 		return nil
 	}
-	return &launchPackage{rel: filepath.ToSlash(rel), name: pkg.Name, scripts: pkg.Scripts}
+	deps := map[string]bool{}
+	for name := range pkg.Dependencies {
+		deps[name] = true
+	}
+	for name := range pkg.DevDependencies {
+		deps[name] = true
+	}
+	return &launchPackage{rel: filepath.ToSlash(rel), name: pkg.Name, scripts: pkg.Scripts, deps: deps}
+}
+
+var launchElectronWord = regexp.MustCompile(`\belectron(-vite|-forge)?\b`)
+
+// launchIsElectron says the package is a desktop app: it depends on Electron, or a dev or start script runs it.
+func launchIsElectron(pkg *launchPackage) bool {
+	if pkg == nil {
+		return false
+	}
+	if pkg.deps["electron"] {
+		return true
+	}
+	for _, script := range []string{"dev", "start"} {
+		if launchElectronWord.MatchString(strings.ToLower(pkg.scripts[script])) {
+			return true
+		}
+	}
+	return false
+}
+
+// A Taskfile whose tasks run Electron (as `task dev` and `task start` do for MoltenTerm) makes the project an app.
+func launchTaskfileRunsElectron(dir string) bool {
+	for _, name := range []string{"Taskfile.yml", "Taskfile.yaml", "taskfile.yml", "taskfile.yaml"} {
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			continue
+		}
+		return launchElectronWord.Match(bytes.ToLower(data))
+	}
+	return false
+}
+
+func launchExecCommand(manager string, bin string) string {
+	switch manager {
+	case "pnpm":
+		return "pnpm exec " + bin
+	case "yarn":
+		return "yarn " + bin
+	case "bun":
+		return "bunx " + bin
+	}
+	return "npx " + bin
+}
+
+// detectElectronRecipe proposes an app launch: install, build when the package has a build script, then the app on a
+// throw-away profile (MOLTEN_LAUNCH_APP_DIR, made and removed by the launch).
+func detectElectronRecipe(dir string, manager string, root *launchPackage) *LaunchRecipe {
+	rtn := LaunchRecipe{Kind: molten.PipelineLaunchKindApp, Where: molten.PipelineLaunchWhereMain, Prepare: []LaunchRecipeStep{{Id: "install", Run: manager + " install"}}, Servers: []LaunchRecipeServer{}}
+	for _, script := range []string{"build", "build:dev"} {
+		if _, ok := root.scripts[script]; ok {
+			run, cwd := launchScriptCommand(manager, root, script)
+			rtn.Prepare = append(rtn.Prepare, LaunchRecipeStep{Id: "build", Run: run, Cwd: cwd})
+			break
+		}
+	}
+	rtn.Servers = append(rtn.Servers, LaunchRecipeServer{Id: "app", Run: launchExecCommand(manager, "electron") + ` . --user-data-dir="$` + LaunchAppDirEnv + `"`})
+	return &rtn
 }
 
 // The workspaces of the root package.json: an array, or {packages: [...]}, each a folder or a one-level glob.
@@ -394,6 +480,10 @@ func detectLaunchRecipe(dir string) *LaunchRecipe {
 		return nil
 	}
 	manager := launchPackageManager(dir)
+	// Before the web tools: electron-vite names vite, and its dev server is only what the app's window loads.
+	if launchIsElectron(root) || launchTaskfileRunsElectron(dir) {
+		return detectElectronRecipe(dir, manager, root)
+	}
 	packages := []*launchPackage{}
 	for _, rel := range launchWorkspaces(dir) {
 		if pkg := readLaunchPackage(dir, rel); pkg != nil {
@@ -414,6 +504,11 @@ func detectLaunchRecipe(dir string) *LaunchRecipe {
 		return id
 	}
 	webPort := 0
+	for _, pkg := range packages {
+		if launchIsElectron(pkg) {
+			return detectElectronRecipe(dir, manager, root)
+		}
+	}
 	for _, pkg := range packages {
 		for _, script := range launchMigrationScripts {
 			if _, ok := pkg.scripts[script]; !ok {
@@ -456,6 +551,7 @@ func detectLaunchRecipe(dir string) *LaunchRecipe {
 	}
 	if webPort > 0 {
 		rtn.Url = fmt.Sprintf("http://localhost:%d", webPort)
+		rtn.Kind = molten.PipelineLaunchKindWeb
 	}
 	return &rtn
 }
@@ -470,6 +566,16 @@ func (l *Launches) RecipeOf(req LaunchRecipeRequest) (LaunchRecipeAnswer, error)
 		rtn.Proposal, rtn.ProposalFrom = proposal, LaunchRecipeFromProject
 	} else if proposal := detectLaunchRecipe(req.Dir); proposal != nil {
 		rtn.Proposal, rtn.ProposalFrom = proposal, LaunchRecipeFromDetected
+	}
+	// What the project declares it is wins over what the scripts suggest.
+	if declared := projectLaunch(req.Dir); declared != nil && declared.Kind != "" {
+		if rtn.Proposal == nil {
+			rtn.Proposal, rtn.ProposalFrom = &LaunchRecipe{Where: molten.PipelineLaunchWhereMain, Prepare: []LaunchRecipeStep{}, Servers: []LaunchRecipeServer{}}, LaunchRecipeFromProject
+		}
+		rtn.Proposal.Kind = declared.Kind
+		if declared.Kind == molten.PipelineLaunchKindApp {
+			rtn.Proposal.Url = ""
+		}
 	}
 	return rtn, nil
 }

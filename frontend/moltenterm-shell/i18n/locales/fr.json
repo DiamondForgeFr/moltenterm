@@ -8587,7 +8587,7 @@
         },
         "launch": {
             "button": "Lancer",
-            "buttonTitle": "Lancer {target} sur cet ordinateur et l'ouvrir dans le navigateur",
+            "buttonTitle": "Lancer {target} sur cet ordinateur : une version web s'ouvre dans un panneau Page web, une application dans une instance jetable",
             "runningHere": "Lancée ici",
             "startingHere": "Démarre ici",
             "open": "Ouvrir",
@@ -8612,6 +8612,7 @@
                 "starting": "Démarrage de {target}…",
                 "startingStep": "Démarrage de {target} : {step}…",
                 "running": "{target} tourne ici",
+                "runningApp": "{target} tourne dans une instance jetable de l'application",
                 "failed": "{target} n'a pas pu démarrer",
                 "failedStep": "{target} : échec de {step}",
                 "stopped": "{target} est arrêtée"
@@ -8639,7 +8640,8 @@
                 "switchFresh": "Bascule {folder} sur {target}, détaché sur sa tête.",
                 "prepare": "Puis lance : {steps}.",
                 "servers": "Démarre : {servers}.",
-                "opens": "Ouvre {url} dans le navigateur une fois prêt."
+                "opens": "Ouvre {url} dans un panneau Page web une fois prêt.",
+                "app": "Démarre l'application dans une instance jetable avec son propre dossier de données, à part de vos propres données. Arrêter, ou fermer l'application, la termine et supprime le dossier."
             },
             "recipe": {
                 "title": "Recette de lancement",
@@ -8650,6 +8652,10 @@
                 "fromDetected": "Déduite des scripts package.json du projet. Vérifiez-la, puis enregistrez.",
                 "fromNothing": "MoltenTerm n'a pas pu déduire comment démarrer ce projet : indiquez ses serveurs.",
                 "intro": "Le lancement exécute ces commandes sur cet ordinateur, dans l'ordre, dans le dossier servi. MoltenTerm garde cette recette pour ce projet et n'écrit rien dans le dépôt.",
+                "kind": "Ce qu'est la version",
+                "kindWeb": "Une page web : elle s'ouvre dans un panneau Page web de MoltenTerm",
+                "kindApp": "Une application (bureau, Electron…) : elle démarre dans une instance jetable avec son propre dossier de données",
+                "appHint": "L'application reçoit un dossier de données jetable dans {variable} : faites-la pointer dessus (pour une application Electron, --user-data-dir). Arrêter, ou fermer l'application, la termine et supprime le dossier.",
                 "where": "Où la version est servie",
                 "whereMain": "Le checkout principal, détaché sur la tête de la version",
                 "whereWorktree": "Le worktree de la branche s'il existe (laissé tel quel), sinon le checkout principal",
@@ -8665,9 +8671,10 @@
                 "addServer": "Ajouter un serveur",
                 "remove": "Retirer",
                 "url": "Page à ouvrir",
-                "urlHint": "Ouverte dans le navigateur une fois tous les serveurs prêts ; vide : le port du premier serveur.",
+                "urlHint": "Ouverte dans un panneau Page web une fois tous les serveurs prêts ; vide : le port du premier serveur.",
                 "saveContinue": "Enregistrer et continuer",
                 "problem": {
+                    "kind": "Indiquez si cette version est une page web ou une application.",
                     "noServer": "Ajoutez au moins un serveur avec sa commande.",
                     "port": "{port} n'est pas un port (1 à 65535).",
                     "portTwice": "Le port {port} est utilisé deux fois.",
@@ -11300,6 +11307,8 @@
                 "lost": "Un serveur de la version s'est arrêté pendant que MoltenTerm était fermé.",
                 "gitFailed": "git a échoué : {detail}",
                 "noRecipe": "Ce projet n'a pas encore de recette de lancement confirmée.",
+                "noKind": "Indiquez dans la recette de lancement si cette version est une page web ou une application.",
+                "appDirFailed": "Le dossier de données jetable de l'application n'a pas pu être créé : {detail}",
                 "dirty": "Modifications non commitées dans le checkout ({count}) : confirmez d'abord leur mise de côté.",
                 "portsBusy": "D'autres processus écoutent sur le port {ports} : confirmez d'abord leur arrêt.",
                 "noTrunk": "La branche principale du projet est inconnue.",
