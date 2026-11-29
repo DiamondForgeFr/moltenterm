@@ -116,7 +116,7 @@ export default function TipsPreview() {
             <section className="flex flex-col gap-2">
                 <h3 className="m-0 text-12 font-semibold">The kit's controls</h3>
                 <div className="flex flex-wrap items-center gap-4">
-                    <SegmentedControl
+                    <SegmentedControl<"full" | "minimal">
                         label="Form"
                         selected={form}
                         segments={[

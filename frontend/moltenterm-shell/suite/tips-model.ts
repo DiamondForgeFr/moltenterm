@@ -19,6 +19,9 @@ export const TipAccentColourAttr = "data-tip-accent-colour";
 // Where the tip stands against its element ("top" by default, flipped when there is no room).
 export const TipPlacementAttr = "data-tip-placement";
 
+// A part of the page (a panel) the tips of the elements inside it stay inside, instead of the page's edge.
+export const TipBoundaryAttr = "data-tip-boundary";
+
 // An element whose popover another host draws (the companion's pasted images): the tip of an element above it is not
 // served from below it.
 export const TipOwnAttr = "data-tip-own";
@@ -47,6 +50,7 @@ export type TextTip = {
     text: string;
     accent?: TipAccent;
     placement?: TipPlacement;
+    boundary?: HTMLElement;
 };
 
 // The figure an element asks the tip to colour, none when it names no text or no colour.
@@ -161,6 +165,10 @@ export function tipTargetOf(node: EventTarget, adds = tipAdds): TextTip {
             const placement = tipPlacementOf(element);
             if (placement != null) {
                 target.placement = placement;
+            }
+            const boundary = element.closest(`[${TipBoundaryAttr}]`) as HTMLElement;
+            if (boundary != null) {
+                target.boundary = boundary;
             }
             return target;
         }
