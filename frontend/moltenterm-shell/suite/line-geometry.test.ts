@@ -121,19 +121,116 @@ describe("the holes that meet are one hole (#2629)", () => {
 
     it("draws one hole as the rounded box it was", () => {
         const d = unionPath([holeAt(30, 160, 20, 44)]);
-        expect(d).toBe("M38 20H152A8 8 0 0 1 160 28V36A8 8 0 0 1 152 44H38A8 8 0 0 1 30 36V28A8 8 0 0 1 38 20Z");
+        expect(d).toBe("M30 28A8 8 0 0 1 38 20H152A8 8 0 0 1 160 28V36A8 8 0 0 1 152 44H38A8 8 0 0 1 30 36Z");
     });
 
-    it("steps the outline where two holes of different heights meet, and rounds the two ends only", () => {
-        // A chip (24 tall) then a bar (28 tall): the union's bottom steps down by 2 px at the bar's left edge.
+    it("keeps each hole's own corners where two holes of different heights meet (#2636)", () => {
+        // A chip (32 tall) then a bar (38 tall): the chip's right corners stay round, and the bar's left corners turn
+        // up and down from its left side, so no square step bridges them.
         const chip = holeAt(30, 166, 20, 52, 8);
         const bar = holeAt(166, 300, 18, 56, 4);
         const d = unionPath([chip, bar]);
-        expect(d).toContain("H166V18");
-        expect(d).toContain("H166V52");
-        expect(d.startsWith("M38 20")).toBe(true);
+        expect(d).toContain("H158A8 8 0 0 1 166 28V22A4 4 0 0 1 170 18");
+        expect(d).toContain("A4 4 0 0 1 166 52V44A8 8 0 0 1 158 52");
         expect(d.match(/Z/g)?.length).toBe(1);
-        expect(d.match(/A/g)?.length).toBe(4);
+        expect(d.match(/A/g)?.length).toBe(8);
+    });
+});
+
+// A point's side of a closed path made of M, H, V, A and Z (arcs flattened finely), by the even-odd rule: enough to tell
+// the inside of a union from its outside without a browser.
+function insidePath(d: string, px: number, py: number): boolean {
+    const pts: [number, number][] = [];
+    const tokens = d.match(/[MHVAZ]|-?\d+(?:\.\d+)?/g) ?? [];
+    let i = 0;
+    let x = 0;
+    let y = 0;
+    const num = () => Number(tokens[i++]);
+    while (i < tokens.length) {
+        const cmd = tokens[i++];
+        if (cmd === "M") {
+            x = num();
+            y = num();
+            pts.push([x, y]);
+        } else if (cmd === "H") {
+            x = num();
+            pts.push([x, y]);
+        } else if (cmd === "V") {
+            y = num();
+            pts.push([x, y]);
+        } else if (cmd === "A") {
+            const r = num();
+            i += 4;
+            const ex = num();
+            const ey = num();
+            // A small clockwise arc (sweep 1): its centre is on the right of the chord, seen from the start.
+            const mx = (x + ex) / 2;
+            const my = (y + ey) / 2;
+            const chord = Math.hypot(ex - x, ey - y);
+            const h = Math.sqrt(Math.max(0, r * r - (chord / 2) ** 2));
+            const ux = (ex - x) / chord;
+            const uy = (ey - y) / chord;
+            const cx = mx - uy * h;
+            const cy = my + ux * h;
+            const a0 = Math.atan2(y - cy, x - cx);
+            let a1 = Math.atan2(ey - cy, ex - cx);
+            if (a1 < a0) {
+                a1 += 2 * Math.PI;
+            }
+            for (let k = 1; k <= 32; k++) {
+                const a = a0 + ((a1 - a0) * k) / 32;
+                pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]);
+            }
+            x = ex;
+            y = ey;
+        }
+    }
+    let inside = false;
+    for (let k = 0, j = pts.length - 1; k < pts.length; j = k++) {
+        const [xi, yi] = pts[k];
+        const [xj, yj] = pts[j];
+        if (yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) {
+            inside = !inside;
+        }
+    }
+    return inside;
+}
+
+describe("the holes that meet are the union of their rounded shapes (#2636)", () => {
+    // A label chip (radius 4) and its scope pill (fully round), 8 px apart on a line inside the block, as in Settings'
+    // "JSON files" block: their 4 px gutters meet and the grid makes them overlap.
+    const chip = holeOf({ x: 30, y: 30, w: 100, h: 20, r: 4, clear: 4 }, frame, 1);
+    const pill = holeOf({ x: 137, y: 32, w: 60, h: 16, r: 8, clear: 4 }, frame, 1);
+    const [chain, ...rest] = chainHoles([chip, pill]);
+    const d = unionPath(chain);
+
+    it("joins the chip's and the pill's holes into one outline", () => {
+        expect(rest).toEqual([]);
+        expect(d.match(/Z/g)?.length).toBe(1);
+        expect(insidePath(d, 133.5, 40)).toBe(true);
+    });
+
+    it("rounds the outer ends: the chip's corners by 8 px, the pill's by its half height", () => {
+        expect([chip.tl, chip.bl]).toEqual([8, 8]);
+        expect([pill.tr, pill.br]).toEqual([12, 12]);
+        expect(d).toMatch(/^M26 34A8 8 0 0 1 34 26H/);
+        expect(d).toContain("A12 12 0 0 1 201 40A12 12 0 0 1");
+        expect(insidePath(d, 27, 27)).toBe(false);
+        expect(insidePath(d, 200, 29)).toBe(false);
+        expect(insidePath(d, 200, 51)).toBe(false);
+        expect(insidePath(d, 30, 30)).toBe(true);
+    });
+
+    it("leaves the corners between the two shapes uncut, never a box round both", () => {
+        // Just right of the chip's hole, above and below the pill's round end: outside both shapes, so outside the union.
+        expect(insidePath(d, 135, 29)).toBe(false);
+        expect(insidePath(d, 135, 51)).toBe(false);
+        // The chip's own rounded corner there stays round too.
+        expect(insidePath(d, 133.6, 26.6)).toBe(false);
+        expect(insidePath(d, 133.6, 53.4)).toBe(false);
+        // Inside each shape, near the joint.
+        expect(insidePath(d, 132, 30)).toBe(true);
+        expect(insidePath(d, 140, 40)).toBe(true);
     });
 });
 
@@ -141,7 +238,7 @@ describe("the surface's clip and the line's gaps (#2629)", () => {
     it("cuts the holes out of the block's own rectangle, which the clip reaches past, evenodd", () => {
         const clip = surfaceClip(frame, [holeOf({ x: 60, y: 20, w: 80, h: 24, r: 4, clear: 4 }, frame, 1)]);
         expect(clip.startsWith('path(evenodd, "M-2 -2H402V82H-2Z')).toBe(true);
-        expect(clip).toContain("M64 16H136");
+        expect(clip).toContain("M56 24A8 8 0 0 1 64 16H136");
         expect(surfaceClip(frame, [])).toBe('path(evenodd, "M-2 -2H402V82H-2Z")');
     });
 

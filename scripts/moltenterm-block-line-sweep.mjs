@@ -15,6 +15,9 @@
 //   - a pixel of the gutter (the rounded box of an item grown by its clearance, less half a device pixel, and more than one
 //     device pixel from the item's own anti-aliased edge) that is not the same in the two captures is a pixel of the block's
 //     border or surface left in the hole: a LEAK, the check that fails the run;
+//   - the gutter follows each item's rounded shape (#2636): a third capture with the cuts taken off shows where the block
+//     paints, and a pixel of that paint cut away outside every item's rounded gutter (beyond the snap to the grid and the
+//     anti-aliased edge) is an OVERCUT, the mark of a box drawn round two items instead of the union of their shapes;
 //   - the gutter is also measured on the middle of each side of each item, as the distance from the item to the first
 //     pixel of the block. It must be the clearance, plus at most a device pixel for the snap to the pixel grid and one more
 //     for a partly covered pixel: a wider gutter is reported (WIDE), and a narrower one by more than a device pixel (NARROW).
@@ -195,6 +198,55 @@ function leaksIn(normal, ref, clip, dpr, items) {
   return leaks;
 }
 
+// The distance from a point to the gutter's own shape round an item, as the block cuts it (line-geometry.ts, holeOf): the
+// item's rounded box grown by its clearance, except that a corner of the grown box beyond the block's edge stays square
+// (the side border is cut straight through there). Negative inside the gutter's shape.
+function holeDistance(px, py, it, block) {
+  const right = px > it.x + it.w / 2;
+  const below = py > it.y + it.h / 2;
+  const beyond =
+    (right ? it.x + it.w + it.clear >= block.x + block.w : it.x - it.clear <= block.x) ||
+    (below ? it.y + it.h + it.clear >= block.y + block.h : it.y - it.clear <= block.y);
+  if (!beyond) {
+    return distance(px, py, it) - it.clear;
+  }
+  const qx = Math.abs(px - (it.x + it.w / 2)) - it.w / 2;
+  const qy = Math.abs(py - (it.y + it.h / 2)) - it.h / 2;
+  return Math.max(qx, qy) - it.clear;
+}
+
+// The overcuts of one strip (#2636): pixels of the block's paint (the uncut capture differs from the page behind) that
+// lie outside every item's rounded gutter, beyond the snap to the grid and the anti-aliased edge, but are cut anyway. A
+// gutter drawn as a box round two items, instead of the union of their rounded shapes, cuts the block's surface at the
+// corners between them and fails here. The surface that shows outside the rounded corners is what is expected.
+function overcutsIn(normal, ref, uncut, clip, dpr, items, block) {
+  const over = [];
+  const slack = 2 / dpr + 0.5;
+  for (const it of items) {
+    const reach = it.clear + 4;
+    const i0 = Math.max(0, Math.floor((it.x - reach - clip.x) * dpr));
+    const i1 = Math.min(normal.width - 1, Math.ceil((it.x + it.w + reach - clip.x) * dpr));
+    const j0 = Math.max(0, Math.floor((it.y - reach - clip.y) * dpr));
+    const j1 = Math.min(normal.height - 1, Math.ceil((it.y + it.h + reach - clip.y) * dpr));
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const x = clip.x + (i + 0.5) / dpr;
+        const y = clip.y + (j + 0.5) / dpr;
+        if (x < block.x || x > block.x + block.w || y < block.y || y > block.y + block.h) {
+          continue;
+        }
+        if (items.some((other) => holeDistance(x, y, other, block) <= slack)) {
+          continue;
+        }
+        if (differs(uncut, ref, i, j) && !differs(normal, ref, i, j)) {
+          over.push({ i, j, x, y, item: it });
+        }
+      }
+    }
+  }
+  return over;
+}
+
 // The gutter on one side of an item: the distance to the first pixel of the block, scanned along the middle of the side.
 function gutterOf(normal, ref, clip, dpr, it, side) {
   const horizontal = side === "left" || side === "right";
@@ -258,6 +310,10 @@ const GlowOn = Args.glow === true;
 const NoGlow = ".df-glow{display:none!important}";
 const HideBlockPaint =
   ".df-block::before,.mt-cb::before,.df-pocket::before{display:none!important}" + (GlowOn ? NoGlow : "");
+// The block's paint with no gutter cut out of it: where it differs from the page behind, the block paints something, and
+// a pixel of it cut outside every item's rounded gutter is an OVERCUT (#2636).
+const UncutBlockPaint =
+  ".df-block::before,.mt-cb::before,.df-pocket::before{clip-path:none!important}" + (GlowOn ? NoGlow : "");
 const Still =
   "*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important}" +
   (GlowOn ? "" : NoGlow);
@@ -293,6 +349,7 @@ async function checkWidth(page, width, dpr, state) {
   let strips;
   let normals;
   let refs;
+  let uncuts;
   for (let attempt = 1; ; attempt++) {
     const blocks = await page.evaluate(`(${measureInPage.toString()})()`);
     const viewportWidth = await page.evaluate("document.documentElement.clientWidth");
@@ -321,6 +378,14 @@ async function checkWidth(page, width, dpr, state) {
       refs.push(await page.capture(s.strip.clip));
     }
     await page.evaluate(`document.getElementById("mt-sweep-ref")?.remove()`);
+    await page.evaluate(
+      `(() => { const s = document.createElement("style"); s.id = "mt-sweep-uncut"; s.textContent = ${JSON.stringify(UncutBlockPaint)}; document.head.appendChild(s); })()`
+    );
+    uncuts = [];
+    for (const s of strips) {
+      uncuts.push(await page.capture(s.strip.clip));
+    }
+    await page.evaluate(`document.getElementById("mt-sweep-uncut")?.remove()`);
     const again = await page.evaluate(`(${measureInPage.toString()})()`);
     if (JSON.stringify(again) === JSON.stringify(blocks)) {
       break;
@@ -350,6 +415,21 @@ async function checkWidth(page, width, dpr, state) {
         block: s.block.label,
         part: s.strip.bottom ? "bottom" : "top",
         count: leaks.length,
+        at: `x ${Math.min(...xs).toFixed(2)}..${Math.max(...xs).toFixed(2)} y ${Math.min(...ys).toFixed(2)}..${Math.max(...ys).toFixed(2)}`,
+        item: `${it.kind}:${it.tag} box ${it.x.toFixed(2)},${it.y.toFixed(2)} ${it.w.toFixed(2)}x${it.h.toFixed(2)}`,
+        strip: n,
+      });
+    }
+    const overcuts = overcutsIn(normal, ref, uncuts[n], s.strip.clip, dpr, s.items, s.block.rect);
+    if (overcuts.length > 0) {
+      const xs = overcuts.map((l) => l.x);
+      const ys = overcuts.map((l) => l.y);
+      const it = overcuts[0].item;
+      problems.push({
+        kind: "OVERCUT",
+        block: s.block.label,
+        part: s.strip.bottom ? "bottom" : "top",
+        count: overcuts.length,
         at: `x ${Math.min(...xs).toFixed(2)}..${Math.max(...xs).toFixed(2)} y ${Math.min(...ys).toFixed(2)}..${Math.max(...ys).toFixed(2)}`,
         item: `${it.kind}:${it.tag} box ${it.x.toFixed(2)},${it.y.toFixed(2)} ${it.w.toFixed(2)}x${it.h.toFixed(2)}`,
         strip: n,
