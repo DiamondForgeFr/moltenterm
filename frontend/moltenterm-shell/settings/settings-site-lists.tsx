@@ -241,7 +241,10 @@ function CertificateSites({ entryKey, label, value, onOpenJson }: ListProps) {
                     <span className={SiteClass} data-tip={site}>
                         {site}
                     </span>
-                    <span className="shrink-0 text-12 text-secondary" data-tip={choice === CertificateNone ? "" : choice}>
+                    <span
+                        className="shrink-0 text-12 text-secondary"
+                        data-tip={choice === CertificateNone ? "" : choice}
+                    >
                         {choice === CertificateNone
                             ? t("settings.sites.certificate.none")
                             : t("settings.sites.certificate.picked")}

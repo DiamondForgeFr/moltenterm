@@ -310,7 +310,11 @@ export function AgentBar({
                 {name}
             </span>
             {details ? (
-                <span className="min-w-0 truncate text-secondary" data-tip={details} data-testid="reviews-agent-details">
+                <span
+                    className="min-w-0 truncate text-secondary"
+                    data-tip={details}
+                    data-testid="reviews-agent-details"
+                >
                     {details}
                 </span>
             ) : null}
@@ -402,7 +406,9 @@ export function AgentBar({
                         onClick={(e) => goTo(e, facts.parentBlockId)}
                         onKeyDown={stop}
                         className="flex h-5 min-w-0 shrink items-center gap-1.5 border border-transparent px-1.5"
-                        data-tip={t("reviewsAgents.parentTitle", { name: facts.parentName || t("reviewsAgents.agent") })}
+                        data-tip={t("reviewsAgents.parentTitle", {
+                            name: facts.parentName || t("reviewsAgents.agent"),
+                        })}
                         data-testid="reviews-agent-parent"
                     >
                         <span className="truncate">

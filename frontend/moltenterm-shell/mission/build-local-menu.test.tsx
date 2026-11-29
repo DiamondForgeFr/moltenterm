@@ -45,7 +45,7 @@ describe("build folder action", () => {
         const element = BuildLocalMenu({ dir: "/tmp/project", projectName: "Example", running: null, onBuild: vi.fn(), onShowRun: vi.fn() });
         const button = find(
             element,
-            (node) => node.type === MoltenButton && node.props.title === "mc.builds.showInFolder"
+            (node) => node.type === MoltenButton && node.props["data-tip"] === "mc.builds.showInFolder"
         );
         expect(button).toBeTruthy();
         button.props.onClick();

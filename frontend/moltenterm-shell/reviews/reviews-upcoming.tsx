@@ -480,7 +480,10 @@ function UpcomingRow({
                         {afterText ? <span data-testid="reviews-upcoming-after">{afterText}</span> : null}
                         {branch.remote && !state.saysStatus ? <span>{t("reviewsAgents.upcoming.remote")}</span> : null}
                         {branch.status && !state.saysStatus ? (
-                            <span data-tip={t("reviewsAgents.upcoming.statusTitle")} data-testid="reviews-upcoming-status">
+                            <span
+                                data-tip={t("reviewsAgents.upcoming.statusTitle")}
+                                data-testid="reviews-upcoming-status"
+                            >
                                 {boardStatusText(t, branch.status)}
                             </span>
                         ) : null}
