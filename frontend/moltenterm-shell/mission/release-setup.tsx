@@ -21,6 +21,7 @@ import { usePanelOrigin } from "../panel-cta";
 import { MoltenButton } from "../suite/button";
 import { SegmentedControl } from "../suite/controls";
 import { SelectField, TextArea, TextField } from "../suite/fields";
+import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { analysePipeline, optionsOfAnswers, PointAnswers, sameOptions } from "./release-setup-analyse-model";
 import { BoardSection, useBoardText, useSetupBoard } from "./release-setup-board";
@@ -1280,12 +1281,9 @@ export function ReleaseSetup({
             }
         >
             {(error && !(step === "detect" && survey?.pipeline === "invalid")) || (updating && upd.error) ? (
-                <p
-                    className="rounded-4 border border-error/40 bg-error/10 px-2 py-1.5 text-12 text-danger"
-                    role="alert"
-                >
+                <Callout tone="danger" role="alert">
                     {error || upd.error}
-                </p>
+                </Callout>
             ) : null}
             {step === "detect" ? (
                 survey == null && surveyError == null ? (

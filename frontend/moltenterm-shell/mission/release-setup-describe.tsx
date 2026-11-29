@@ -11,6 +11,7 @@ import { ReactNode, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { PrefillMark } from "../learning/prefill-mark";
 import { SelectField, TextArea } from "../suite/fields";
+import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import {
     branchChoices,
@@ -170,21 +171,14 @@ export function DescribeStep({
                 <span className={ChipClass}>{t("mc.setup.describe.fromTitle")}</span>
                 <p className="text-12 text-secondary">{t("mc.setup.describe.fromIntro")}</p>
                 {forgotten ? (
-                    <p
-                        className="rounded-4 border border-accent/40 bg-accent/10 px-2.5 py-1.5 text-11 text-secondary"
-                        role="status"
-                        data-testid="setup-template-forgotten"
-                    >
+                    <Callout compact role="status" data-testid="setup-template-forgotten">
                         {t("mc.setup.template.forgottenKept", { name: forgotten })}
-                    </p>
+                    </Callout>
                 ) : null}
                 {askedTemplate && !forgotten && templates != null && templates.length === 0 ? (
-                    <p
-                        className="rounded-4 border border-border bg-hover px-2.5 py-1.5 text-11 text-secondary"
-                        data-testid="setup-templates-none"
-                    >
+                    <Callout compact data-testid="setup-templates-none">
                         {t("mc.setup.template.noneSaved")}
-                    </p>
+                    </Callout>
                 ) : null}
                 <TemplateChoices
                     fits={orderedFits(templates)}

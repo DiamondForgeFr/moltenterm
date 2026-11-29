@@ -24,6 +24,7 @@ import { openWebLink } from "../open-web-link";
 import { ciVerdictView } from "../status-bar-model";
 import { MoltenButton } from "../suite/button";
 import { SegmentedControl } from "../suite/controls";
+import { Callout } from "../suite/labels";
 import { LoadingState } from "../suite/suite";
 import { ago, unit, when } from "../time-format";
 import { filterBranches } from "../widget-options";
@@ -707,33 +708,31 @@ export function QuietWindow({
 }) {
     const t = useT();
     return (
-        <div
-            className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-4 border border-border px-3 py-1.5 text-12"
-            role="status"
-            data-testid="line-map-quiet"
-        >
-            <span className="min-w-0 flex-1 text-secondary">
-                {t("mc.lineMap.quiet", { days, when: when(lastActivity), ago: ago(lastActivity) })}
-                {wider ? null : (
-                    <span className="text-muted" data-testid="line-map-quiet-older">
-                        {" "}
-                        {t("mc.lineMap.quietOlder")}
-                    </span>
-                )}
-            </span>
-            {wider ? (
-                <MoltenButton
-                    variant="secondary"
-                    size="sm"
-                    type="button"
-                    onClick={onWiden}
-                    className="rounded-6"
-                    data-testid="line-map-widen"
-                >
-                    {t("mc.lineMap.widen", { days: wider })}
-                </MoltenButton>
-            ) : null}
-        </div>
+        <Callout plain role="status" data-testid="line-map-quiet">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="min-w-0 flex-1">
+                    {t("mc.lineMap.quiet", { days, when: when(lastActivity), ago: ago(lastActivity) })}
+                    {wider ? null : (
+                        <span className="text-muted" data-testid="line-map-quiet-older">
+                            {" "}
+                            {t("mc.lineMap.quietOlder")}
+                        </span>
+                    )}
+                </span>
+                {wider ? (
+                    <MoltenButton
+                        variant="secondary"
+                        size="sm"
+                        type="button"
+                        onClick={onWiden}
+                        className="rounded-6"
+                        data-testid="line-map-widen"
+                    >
+                        {t("mc.lineMap.widen", { days: wider })}
+                    </MoltenButton>
+                ) : null}
+            </div>
+        </Callout>
     );
 }
 

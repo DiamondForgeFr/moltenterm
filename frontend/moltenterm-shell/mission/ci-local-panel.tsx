@@ -11,6 +11,7 @@ import { serverErrorText, serverText } from "../i18n/server-text";
 import { openWebLink } from "../open-web-link";
 import { MoltenButton } from "../suite/button";
 import { SelectField } from "../suite/fields";
+import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { whileShown } from "../tab-activity";
 import { duration, when } from "../time-format";
@@ -30,7 +31,7 @@ import {
     shortSha,
 } from "./ci-model";
 import { ActionRowClass, RerunConfirm, RowAction, RowActions } from "./ci-row-actions";
-import { BlockHeader, Notice, Problem } from "./cicd-panels";
+import { BlockHeader } from "./cicd-panels";
 import { ciCancel, ciLog, ciRun, missionTrust, useCiState } from "./mission-client";
 import { UntrustedInfo } from "./mission-model";
 import { TrustPrompt } from "./runs-view";
@@ -178,7 +179,7 @@ function RunDetail({
                     {shortSha(run.tree)} · {run.id}
                 </div>
             </div>
-            {run.error ? <Problem text={serverText(run.errortext, run.error)} /> : null}
+            {run.error ? <Callout tone="danger">{serverText(run.errortext, run.error)}</Callout> : null}
             <div className="flex flex-wrap gap-1.5">
                 <button
                     type="button"
@@ -337,7 +338,7 @@ export function LocalCiRunner({ dir, projectName, github }: { dir: string; proje
         }
     }, [state?.current]);
     if (state == null) {
-        return <Notice text={t("mc.ciLocal.reading")} busy />;
+        return <Callout busy>{t("mc.ciLocal.reading")}</Callout>;
     }
     const shown = state.runs.find((r) => r.id === selected) ?? running ?? state.runs[0];
     // A run the project's commands are not trusted for yet opens the trust prompt, which starts it once trusted.
@@ -437,9 +438,9 @@ export function LocalCiRunner({ dir, projectName, github }: { dir: string; proje
                     </MoltenButton>
                 ) : null}
             </div>
-            {error ? <Problem text={error} /> : null}
+            {error ? <Callout tone="danger">{error}</Callout> : null}
             {state.runs.length === 0 ? (
-                <Notice text={t("mc.ciLocal.noRun")} />
+                <Callout>{t("mc.ciLocal.noRun")}</Callout>
             ) : (
                 <div className="grid min-w-0 gap-3 @2xl:grid-cols-[320px_minmax(0,1fr)]">
                     <div className="max-h-[60vh] overflow-y-auto rounded-4 border border-border">

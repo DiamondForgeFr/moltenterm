@@ -6,6 +6,7 @@
 
 import { cn } from "@/util/util";
 import { useT, useTCount } from "../i18n/i18n";
+import { Callout, Tag, type TagTone } from "../suite/labels";
 import type { SetupSource } from "./release-setup-model";
 import { AppTypes, SetupAppType, SetupPath, SetupSurvey, SurveyRow, surveyRows } from "./release-setup-stepper";
 
@@ -26,6 +27,7 @@ export function Option({
     label,
     sub,
     tag,
+    tagTone = "accent",
     testId,
 }: {
     selected: boolean;
@@ -33,6 +35,8 @@ export function Option({
     label: string;
     sub?: React.ReactNode;
     tag?: string;
+    // The orange tag pushes a choice (recommended); what only says a fact (detected) is neutral.
+    tagTone?: TagTone;
     testId?: string;
 }) {
     return (
@@ -57,9 +61,7 @@ export function Option({
                 <span className="text-12 font-medium text-primary">{label}</span>
                 {sub ? <span className="text-11 text-muted">{sub}</span> : null}
             </span>
-            {tag ? (
-                <span className="shrink-0 rounded-4 border border-accent/50 px-1.5 text-10 text-accent">{tag}</span>
-            ) : null}
+            {tag ? <Tag tone={tagTone}>{tag}</Tag> : null}
         </button>
     );
 }
@@ -104,6 +106,7 @@ export function DetectStep({
                         label={t(`mc.setup.appType.${type}`)}
                         sub={type === detected && evidence ? evidence : t(`mc.setup.appType.${type}Hint`)}
                         tag={type === detected && type !== "other" ? t("mc.setup.detect.detected") : undefined}
+                        tagTone="neutral"
                         testId={`setup-type-${type}`}
                     />
                 ))}
@@ -139,15 +142,12 @@ export function DetectStep({
                     ))}
                 </ul>
                 {survey ? (
-                    <div
-                        className="rounded-4 border border-border bg-hover px-2.5 py-1.5 text-12 text-secondary"
-                        data-testid="setup-detect-verdict"
-                    >
+                    <Callout plain data-testid="setup-detect-verdict">
                         <span className="font-medium text-primary">
                             {survey.ships ? t("mc.setup.detect.ships") : t("mc.setup.detect.noShips")}
                         </span>{" "}
                         {survey.ships ? t("mc.setup.detect.shipsNext") : t("mc.setup.detect.noShipsNext")}
-                    </div>
+                    </Callout>
                 ) : null}
                 <div className="flex flex-col gap-1.5" role="radiogroup" aria-label={t("mc.setup.detect.pathTitle")}>
                     <Option

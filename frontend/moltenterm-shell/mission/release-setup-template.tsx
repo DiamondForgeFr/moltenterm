@@ -6,12 +6,14 @@
 // what belongs to the project is a blank filled in on the next one. Nothing here writes the project.
 
 import { cn, fireAndForget } from "@/util/util";
+import { Check } from "lucide-react";
 import { useState } from "react";
 import { TFunction, useLocale, useT, useTCount } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
 import { MoltenButton } from "../suite/button";
 import { SelectField, TextField } from "../suite/fields";
 import { when } from "../time-format";
+import { Callout, Tag } from "../suite/labels";
 import { setupSaveTemplate } from "./release-setup-client";
 import { BlockClass, ChipClass } from "./release-setup-detect";
 import { FlowDiagram } from "./release-setup-diagram";
@@ -184,12 +186,9 @@ export function TemplateStep({
     const locale = useLocale();
     if (!canSaveTemplate(draft, options)) {
         return (
-            <p
-                className="rounded-4 border border-warning/40 bg-warning/10 px-3 py-2 text-12 text-secondary"
-                data-testid="setup-template-unavailable"
-            >
+            <Callout tone="warning" plain data-testid="setup-template-unavailable">
                 {options?.kind === "saas" ? t("mc.setup.template.saasLater") : t("mc.setup.template.invalidDraft")}
-            </p>
+            </Callout>
         );
     }
     const flow = flowToSave(draft, options, form.keepManual, form.keepPublish);
@@ -260,12 +259,9 @@ export function TemplateStep({
                         <span className="text-12 text-secondary">{t("mc.setup.template.blanks")}</span>
                         <div className="flex flex-wrap gap-1" data-testid="setup-template-blanks">
                             {blanks.map((b) => (
-                                <span
-                                    key={b.key}
-                                    className="rounded-4 border border-border px-1.5 py-0.5 font-mono text-11 text-secondary"
-                                >
+                                <Tag key={b.key} className="font-mono">
                                     {textOf(t, tCount, b)}
-                                </span>
+                                </Tag>
                             ))}
                         </div>
                     </div>
@@ -308,24 +304,17 @@ export function TemplateStep({
                 </div>
             </div>
             {form.error ? (
-                <p
-                    className="rounded-4 border border-error/40 bg-error/10 px-2 py-1.5 text-12 text-danger"
-                    role="alert"
-                >
+                <Callout tone="danger" role="alert">
                     {form.error}
-                </p>
+                </Callout>
             ) : null}
             {form.saved ? (
-                <p
-                    className="rounded-4 border border-success/40 bg-success/10 px-3 py-2 text-12 text-secondary"
-                    role="status"
-                    data-testid="setup-template-saved"
-                >
+                <Callout plain icon={Check} role="status" data-testid="setup-template-saved">
                     {t("mc.setup.template.saved", {
                         name: form.saved.name,
                         type: t(`mc.setup.appType.${form.saved.apptype}`),
                     })}
-                </p>
+                </Callout>
             ) : null}
         </div>
     );
@@ -429,20 +418,14 @@ export function TemplateChoices({
                                     })}
                                 </span>
                             </span>
-                            <span
-                                className={cn(
-                                    "shrink-0 rounded-4 border px-1.5 font-mono text-10",
-                                    !fit.sametype
-                                        ? "border-error/50 text-danger"
-                                        : full
-                                          ? "border-success/50 text-success"
-                                          : "border-warning/50 text-warning"
-                                )}
+                            <Tag
+                                tone={!fit.sametype ? "danger" : full ? "success" : "warning"}
+                                className="font-mono"
                                 data-tip={t("mc.setup.template.fitTitle", { met: fit.met, total: fit.total })}
                                 data-testid="setup-template-fit"
                             >
                                 {t("mc.setup.template.fit", { met: fit.met, total: fit.total })}
-                            </span>
+                            </Tag>
                         </button>
                         <div className="flex items-center gap-2 px-2.5 pb-1.5 pl-[30px] text-11">
                             {confirming === tpl.id ? (

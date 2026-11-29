@@ -11,6 +11,7 @@ import { serverErrorText } from "../i18n/server-text";
 import { openWebLink } from "../open-web-link";
 import { MoltenButton } from "../suite/button";
 import { SelectField, TextField } from "../suite/fields";
+import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { DiffView } from "./release-setup";
 import { setupPrState, setupTickets } from "./release-setup-client";
@@ -98,43 +99,39 @@ export function UncommittedNotice({
         return null;
     }
     return (
-        <div
-            className={cn(
-                "flex flex-col gap-1.5 rounded-4 border px-3 py-2 text-12",
-                plan.included ? "border-accent/40 bg-accent/10" : "border-warning/40 bg-warning/10"
-            )}
-            data-testid="setup-uncommitted"
-        >
-            <p className="text-secondary">
-                {plan.included
-                    ? t(asChanges ? "mc.setup.pr.includedAsChanges" : "mc.setup.pr.included")
-                    : t("mc.setup.pr.uncommitted", { path: PipelineFile, ref: plan.ref || "HEAD" })}
-            </p>
-            {plan.conflict && !plan.included ? (
-                <p className="text-11 text-warning" data-testid="setup-uncommitted-conflict">
-                    {t("mc.setup.pr.conflict", { ref: plan.ref || "HEAD" })}
+        <Callout tone={plan.included ? "info" : "warning"} plain data-testid="setup-uncommitted">
+            <div className="flex flex-col gap-1.5">
+                <p className="text-secondary">
+                    {plan.included
+                        ? t(asChanges ? "mc.setup.pr.includedAsChanges" : "mc.setup.pr.included")
+                        : t("mc.setup.pr.uncommitted", { path: PipelineFile, ref: plan.ref || "HEAD" })}
                 </p>
-            ) : null}
-            <div className="flex flex-wrap gap-3">
-                {plan.conflict && !plan.included ? null : (
-                    <MoltenButton
-                        variant="link"
-                        size="sm"
-                        type="button"
-                        onClick={() => onInclude(!plan.included)}
-                        data-testid="setup-include-local"
-                    >
-                        {plan.included ? t("mc.setup.pr.leaveOut") : t("mc.setup.pr.include")}
-                    </MoltenButton>
-                )}
-                {plan.local != null ? (
-                    <MoltenButton variant="link" size="sm" type="button" onClick={() => setOpen(!open)}>
-                        {open ? t("mc.setup.pr.hideChanges") : t("mc.setup.pr.seeChanges")}
-                    </MoltenButton>
+                {plan.conflict && !plan.included ? (
+                    <p className="text-11 text-warning" data-testid="setup-uncommitted-conflict">
+                        {t("mc.setup.pr.conflict", { ref: plan.ref || "HEAD" })}
+                    </p>
                 ) : null}
+                <div className="flex flex-wrap gap-3">
+                    {plan.conflict && !plan.included ? null : (
+                        <MoltenButton
+                            variant="link"
+                            size="sm"
+                            type="button"
+                            onClick={() => onInclude(!plan.included)}
+                            data-testid="setup-include-local"
+                        >
+                            {plan.included ? t("mc.setup.pr.leaveOut") : t("mc.setup.pr.include")}
+                        </MoltenButton>
+                    )}
+                    {plan.local != null ? (
+                        <MoltenButton variant="link" size="sm" type="button" onClick={() => setOpen(!open)}>
+                            {open ? t("mc.setup.pr.hideChanges") : t("mc.setup.pr.seeChanges")}
+                        </MoltenButton>
+                    ) : null}
+                </div>
+                {open && plan.local != null ? <DiffView before={current} after={plan.local} /> : null}
             </div>
-            {open && plan.local != null ? <DiffView before={current} after={plan.local} /> : null}
-        </div>
+        </Callout>
     );
 }
 
@@ -267,41 +264,38 @@ function Outcome({ job, onAgain }: { job: SetupPrJob; onAgain: () => void }) {
     if (job.failure != null) {
         const code = job.failure.code;
         return (
-            <div
-                className="flex flex-col gap-1.5 rounded-4 border border-error/40 bg-error/10 px-3 py-2 text-12"
-                role="alert"
-                data-testid="setup-pr-failure"
-                data-code={code}
-            >
-                <p className="text-danger">
-                    {t(`mc.setup.pr.failure.${code}`, {
-                        ref: job.ref,
-                        commit: job.failure.commit ?? "",
-                        branch: job.branch ?? "",
-                        target: job.target,
-                        path: PipelineFile,
-                    })}
-                </p>
-                {job.failure.output ? (
-                    <pre className="max-h-24 overflow-auto font-mono text-11 whitespace-pre-wrap text-secondary">
-                        {job.failure.output}
-                    </pre>
-                ) : null}
-                {code === "moved" || code === "localChanged" || code === "updateChanged" ? (
-                    <div>
-                        <MoltenButton
-                            variant="primary"
-                            size="sm"
-                            type="button"
-                            className="rounded-6 px-3 py-1"
-                            onClick={onAgain}
-                            data-testid="setup-pr-again"
-                        >
-                            {t("mc.setup.pr.prepareAgain")}
-                        </MoltenButton>
-                    </div>
-                ) : null}
-            </div>
+            <Callout tone="danger" role="alert" data-testid="setup-pr-failure" data-code={code}>
+                <div className="flex flex-col gap-1.5">
+                    <p>
+                        {t(`mc.setup.pr.failure.${code}`, {
+                            ref: job.ref,
+                            commit: job.failure.commit ?? "",
+                            branch: job.branch ?? "",
+                            target: job.target,
+                            path: PipelineFile,
+                        })}
+                    </p>
+                    {job.failure.output ? (
+                        <pre className="max-h-24 overflow-auto font-mono text-11 whitespace-pre-wrap text-secondary">
+                            {job.failure.output}
+                        </pre>
+                    ) : null}
+                    {code === "moved" || code === "localChanged" || code === "updateChanged" ? (
+                        <div>
+                            <MoltenButton
+                                variant="primary"
+                                size="sm"
+                                type="button"
+                                className="rounded-6 px-3 py-1"
+                                onClick={onAgain}
+                                data-testid="setup-pr-again"
+                            >
+                                {t("mc.setup.pr.prepareAgain")}
+                            </MoltenButton>
+                        </div>
+                    ) : null}
+                </div>
+            </Callout>
         );
     }
     if (job.mode === "patch") {
@@ -376,20 +370,19 @@ function IgnoredNote({ ignored }: { ignored: SetupPrIgnored[] }) {
         return null;
     }
     return (
-        <div
-            className="flex flex-col gap-1 rounded-4 border border-border px-3 py-2 text-12"
-            data-testid="setup-pr-ignored"
-        >
-            {ignored.map((rule) => (
-                <p key={rule.source + "\u0000" + rule.pattern} className="text-secondary">
-                    {t(rule.shared ? "mc.setup.pr.ignored.shared" : "mc.setup.pr.ignored.local", {
-                        pattern: rule.pattern,
-                        source: rule.source,
-                        files: rule.files.join(", "),
-                    })}
-                </p>
-            ))}
-        </div>
+        <Callout plain data-testid="setup-pr-ignored">
+            <div className="flex flex-col gap-1">
+                {ignored.map((rule) => (
+                    <p key={rule.source + "\u0000" + rule.pattern}>
+                        {t(rule.shared ? "mc.setup.pr.ignored.shared" : "mc.setup.pr.ignored.local", {
+                            pattern: rule.pattern,
+                            source: rule.source,
+                            files: rule.files.join(", "),
+                        })}
+                    </p>
+                ))}
+            </div>
+        </Callout>
     );
 }
 

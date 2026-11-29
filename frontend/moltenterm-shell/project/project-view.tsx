@@ -17,7 +17,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { I18nModel, t, useLocale, useT } from "../i18n/i18n";
 import { hasKey } from "../i18n/i18n-core";
 import { serverErrorText } from "../i18n/server-text";
-import { Notice, Problem } from "../mission/cicd-panels";
 import { MoltentermCicdView } from "../mission/cicd-view";
 import {
     ciRun,
@@ -35,6 +34,7 @@ import { openMoltentermView } from "../open-view";
 import { useNewViewHint, usePanelOrigin } from "../panel-cta";
 import { ProjectSwitchChips } from "../sidebar/project-chips";
 import { MoltenButton } from "../suite/button";
+import { Callout } from "../suite/labels";
 import { SectionBlock } from "../suite/suite";
 import { openProjectSheet } from "../workspace-edit";
 import { pathBaseName } from "../workspace-project";
@@ -110,7 +110,11 @@ function ProjectView({ blockId, model }: ViewComponentProps<ProjectViewModel>) {
 
 function CardFailed({ error, title }: { error?: Error; title: string }) {
     const t = useT();
-    return <Problem text={t("project.cardFailed", { title, error: error?.message ?? t("project.unknownError") })} />;
+    return (
+        <Callout tone="danger">
+            {t("project.cardFailed", { title, error: error?.message ?? t("project.unknownError") })}
+        </Callout>
+    );
 }
 
 // A built-in card's title in the interface language (project.cards.<id>); a mod's card keeps its own title.
@@ -374,7 +378,7 @@ function ProjectContent({
                     {problem ? (
                         <div className="flex items-center gap-2">
                             <div className="flex-1">
-                                <Problem text={problem} />
+                                <Callout tone="danger">{problem}</Callout>
                             </div>
                             <MoltenButton
                                 type="button"
@@ -389,7 +393,7 @@ function ProjectContent({
                         </div>
                     ) : null}
                     {snapshot?.git?.fetcherror ? (
-                        <Notice text={t("project.fetchFailed", { error: snapshot.git.fetcherror })} />
+                        <Callout>{t("project.fetchFailed", { error: snapshot.git.fetcherror })}</Callout>
                     ) : null}
                 </ProjectBody>
             </div>

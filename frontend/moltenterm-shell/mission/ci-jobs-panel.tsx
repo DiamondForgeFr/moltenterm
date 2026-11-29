@@ -18,6 +18,7 @@ import { MenuPopover } from "../menu/menu-popover";
 import { openWebLink } from "../open-web-link";
 import { workspaceAgents } from "../project/project-model";
 import { MoltenButton } from "../suite/button";
+import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { openFileInPreview } from "../term-copy/term-copy";
 import { ago } from "../time-format";
@@ -43,6 +44,8 @@ import {
 } from "./ci-jobs-model";
 import { CiStatus } from "./ci-model";
 import { BlockHeader, Notice, Problem } from "./cicd-panels";
+import { BlockHeader } from "./cicd-panels";
+import { MenuPopover } from "../menu/menu-popover";
 import { MissionRouteId, useCiState } from "./mission-client";
 import { MissionSnapshot } from "./mission-model";
 
@@ -293,9 +296,9 @@ function WorkflowBlock({
                     <div className="text-12 leading-5 whitespace-pre-line text-secondary">{workflow.description}</div>
                 ) : null}
                 {workflow.error ? (
-                    <Problem
-                        text={t("mc.jobs.ui.unreadable", { error: serverText(workflow.errortext, workflow.error) })}
-                    />
+                    <Callout tone="danger">
+                        {t("mc.jobs.ui.unreadable", { error: serverText(workflow.errortext, workflow.error) })}
+                    </Callout>
                 ) : null}
                 {workflow.triggers.length > 0 ? (
                     <Fact label={t("mc.jobs.ui.whenLabel")}>
@@ -441,20 +444,20 @@ export function CiJobsTab({
         };
     }, [dir, stamp, ciKey]);
     if (error && catalogue == null) {
-        return <Problem text={error} />;
+        return <Callout tone="danger">{error}</Callout>;
     }
     if (catalogue == null) {
-        return <Notice text={t("mc.jobs.ui.loading")} busy />;
+        return <Callout busy>{t("mc.jobs.ui.loading")}</Callout>;
     }
     const undescribed =
         catalogue.workflows.some((wf) => wf.jobs.some((j) => !j.description)) ||
         (catalogue.local?.jobs ?? []).some((j) => !j.description);
     return (
         <div className="flex flex-col gap-5" data-testid="ci-jobs">
-            {undescribed && agents.length === 0 ? <Notice text={t("mc.jobs.ui.askNoAgent")} /> : null}
+            {undescribed && agents.length === 0 ? <Callout>{t("mc.jobs.ui.askNoAgent")}</Callout> : null}
             <section className="flex flex-col gap-2">
                 <BlockHeader title={t("mc.jobs.ui.remoteTitle")} hint={t("mc.jobs.ui.remoteHint")} />
-                {catalogue.workflows.length === 0 ? <Notice text={t("mc.jobs.ui.noWorkflows")} /> : null}
+                {catalogue.workflows.length === 0 ? <Callout>{t("mc.jobs.ui.noWorkflows")}</Callout> : null}
                 {catalogue.workflows.map((wf) => (
                     <WorkflowBlock
                         key={wf.file}
@@ -469,7 +472,7 @@ export function CiJobsTab({
             <section className="flex flex-col gap-2">
                 <BlockHeader title={t("mc.jobs.ui.localTitle")} hint={t("mc.jobs.ui.localHint")} />
                 {catalogue.local == null || catalogue.local.jobs.length === 0 ? (
-                    <Notice text={t("mc.jobs.ui.noLocal")} />
+                    <Callout>{t("mc.jobs.ui.noLocal")}</Callout>
                 ) : (
                     <LocalBlock dir={dir} local={catalogue.local} agents={agents} blockId={blockId} />
                 )}
