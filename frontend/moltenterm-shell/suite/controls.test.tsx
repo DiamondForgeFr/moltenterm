@@ -140,7 +140,8 @@ describe("the suite's segmented control (#2644)", () => {
             ["true", "0"],
             ["false", "-1"],
         ]);
-        expect(html).toContain('title="Only the bell"');
+        expect(html).toContain('data-tip="Only the bell"');
+        expect(html).not.toContain("title=");
     });
 
     it("gives the first segment the tab stop while nothing is chosen", () => {
@@ -160,11 +161,10 @@ describe("the suite's segmented control (#2644)", () => {
         expect(html).not.toContain("aria-checked");
     });
 
-    it("says a segment's title by a popover when asked, and carries a segment's test id and data", () => {
+    it("says a segment's title in the suite's tip, and carries a segment's test id and data", () => {
         const html = renderToStaticMarkup(
             <SegmentedControl
                 label="Kind"
-                popovers
                 size="sm"
                 numeric
                 segments={[{ value: "a", label: "A", title: "Tip", testId: "seg-a", data: { "data-kind": "a" } }]}
