@@ -10,8 +10,8 @@ import { Fragment, useState } from "react";
 import { useT, useTCount } from "../i18n/i18n";
 import { openWebLink } from "../open-web-link";
 import { MoltenButton } from "../suite/button";
-import { when } from "../time-format";
 import { Tag, type TagTone } from "../suite/labels";
+import { when } from "../time-format";
 import { OrphansKey, ShipFlag, ShipGroup } from "./ship-list-model";
 
 const KindTones: Record<ShipGroup["kind"], TagTone> = {
