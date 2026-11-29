@@ -271,7 +271,7 @@ export function InspectorPane({
                     type="button"
                     variant="icon"
                     className="rounded-4 text-12"
-                    title={t("browser.inspector.window")}
+                    data-tip={t("browser.inspector.window")}
                     aria-label={t("browser.inspector.window")}
                     data-testid="browser-inspector-window"
                     onClick={() => host.openPageDevTools(tabId)}
@@ -282,7 +282,7 @@ export function InspectorPane({
                     type="button"
                     variant="icon"
                     className="rounded-4 text-12"
-                    title={t("browser.inspector.closeTitle", { shortcut })}
+                    data-tip={t("browser.inspector.closeTitle", { shortcut })}
                     aria-label={t("browser.inspector.close")}
                     data-testid="browser-inspector-close"
                     onClick={() => host.closeInspector(tabId)}

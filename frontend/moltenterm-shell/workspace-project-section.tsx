@@ -130,7 +130,7 @@ export function WorkspaceFolderLine({ ws }: { ws: Workspace }) {
                         view.kind === "chosen" || view.kind === "followed" ? "font-mono" : "",
                         view.kind === "none" || view.kind === "inherited" ? "text-secondary" : ""
                     )}
-                    title={shown}
+                    data-tip={shown}
                     data-testid="workspace-folder"
                 >
                     {view.kind === "inherited"
@@ -144,7 +144,7 @@ export function WorkspaceFolderLine({ ws }: { ws: Workspace }) {
                     <MoltenButton
                         variant="ghost"
                         type="button"
-                        title={t("workspace.project.forgetFolder")}
+                        data-tip={t("workspace.project.forgetFolder")}
                         onClick={() => fireAndForget(() => setWorkspaceFolder(ws.oid, null))}
                         className="px-2 py-1"
                     >
@@ -230,7 +230,7 @@ export function WorkspaceProjectBlock({ ws }: { ws: Workspace }) {
                                 <span className="truncate">{facts?.name ?? pathBaseName(project.dir)}</span>
                                 {outsideFolder ? <OutsideFolderMark /> : null}
                             </div>
-                            <div className="truncate text-12 text-muted" title={project.dir}>
+                            <div className="truncate text-12 text-muted" data-tip={project.dir}>
                                 {project.dir}
                             </div>
                         </div>

@@ -109,7 +109,7 @@ function Dot({ tone, className }: { tone: CardTone; className?: string }) {
 // One flat line of the Now card: a mark, what it is, how it stands, and the action that follows from it (Rebuild).
 function StatusLine({ line, testId, actions }: { line: NowLine; testId: string; actions?: React.ReactNode }) {
     return (
-        <div className="flex min-w-0 items-center gap-2.5 text-13" title={line.title} data-testid={testId}>
+        <div className="flex min-w-0 items-center gap-2.5 text-13" data-tip={line.title} data-testid={testId}>
             <Dot tone={line.tone} />
             <span className="min-w-0 flex-1 truncate text-primary">{line.label}</span>
             {line.text ? (
@@ -175,7 +175,7 @@ function AgentLine({ info: reported, dir }: { info: AgentStateInfo; dir: string 
             <button
                 type="button"
                 onClick={goTo}
-                title={[agentStateTitle(info), work, t("project.agents.goToPane")].filter((s) => !!s).join("\n")}
+                data-tip={[agentStateTitle(info), work, t("project.agents.goToPane")].filter((s) => !!s).join("\n")}
                 className="-mx-1 flex min-w-0 cursor-pointer flex-col rounded-6 px-1 py-0.5 text-left text-13 hover:bg-hover"
                 data-testid="project-agent"
             >
@@ -253,7 +253,9 @@ function AgentSubagents({
                     <button
                         type="button"
                         onClick={onGoTo}
-                        title={[row.name, row.configTitle, t("project.agents.goToPane")].filter((s) => !!s).join("\n")}
+                        data-tip={[row.name, row.configTitle, t("project.agents.goToPane")]
+                            .filter((s) => !!s)
+                            .join("\n")}
                         className="-mx-1 flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-6 px-1 py-0.5 text-left text-12 hover:bg-hover"
                         data-testid="project-subagent"
                     >

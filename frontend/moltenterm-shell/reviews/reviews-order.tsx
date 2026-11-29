@@ -50,7 +50,7 @@ export function MergeOrderRank({ rank }: { rank: number }) {
     return (
         <span
             className="mr-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-4 border border-accent/50 bg-accent/10 px-1 align-[1px] text-10 leading-none font-semibold text-accent tabular-nums"
-            title={t("reviews.order.rankTitle", { rank })}
+            data-tip={t("reviews.order.rankTitle", { rank })}
             data-testid="reviews-order-rank"
         >
             {rank}

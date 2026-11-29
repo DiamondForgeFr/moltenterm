@@ -215,7 +215,7 @@ export function TabReviewMark({ done }: { done: ReviewDoneMeta }) {
             data-state={done.state}
             role="img"
             aria-label={title}
-            title={title}
+            data-tip={title}
             data-testid="tab-review-done"
         />
     );
@@ -253,7 +253,7 @@ export function TabAgentMark({ info }: { info: AgentStateInfo }) {
             data-state={info.state}
             role="img"
             aria-label={title}
-            title={title}
+            data-tip={title}
             data-testid="tab-agent-mark"
         />
     );

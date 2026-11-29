@@ -28,7 +28,7 @@ function NoteList({ title, notes }: { title: string; notes: { sha: string; subje
                 {notes.map((n) => {
                     const s = readableSubject(n.subject);
                     return (
-                        <li key={n.sha} className="truncate" title={n.subject}>
+                        <li key={n.sha} className="truncate" data-tip={n.subject}>
                             {s.ticket ? <span className="text-muted">#{s.ticket} </span> : null}
                             {s.text}
                         </li>
@@ -141,7 +141,7 @@ export function GoldUpdateButton() {
             <button
                 type="button"
                 onClick={() => globalStore.set(model.dialogOpenAtom, true)}
-                title={
+                data-tip={
                     pendingOnQuit
                         ? t("update.button.onQuitTitle")
                         : t("update.button.title", { label: updateLabel(offer) })

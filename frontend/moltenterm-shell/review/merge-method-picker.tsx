@@ -54,7 +54,7 @@ export function MergeMethodPicker({
                 ) : (
                     <span
                         className="text-12 font-medium text-primary"
-                        title={t(`review.validate.methodTitle.${method}`)}
+                        data-tip={t(`review.validate.methodTitle.${method}`)}
                     >
                         {t(`review.validate.method.${method}`)}
                     </span>

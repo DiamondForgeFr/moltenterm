@@ -285,7 +285,7 @@ export function AllProjectsList({
                     variant="icon"
                     type="button"
                     aria-label={t("mc.frame.refresh")}
-                    title={t("mc.frame.refreshTitle")}
+                    data-tip={t("mc.frame.refreshTitle")}
                     onClick={() => setRefreshKey((k) => k + 1)}
                     className="ml-auto"
                 >

@@ -71,7 +71,7 @@ export function OverriddenNotice({ names }: { names: string[] }) {
         <div
             data-overridden={names.length}
             className="flex min-w-0 items-center gap-1.5 text-11 leading-4 text-(--mt-place)"
-            title={t("settings.overridden.title", { names: names.join(", ") })}
+            data-tip={t("settings.overridden.title", { names: names.join(", ") })}
         >
             <i className="fa fa-solid fa-layer-group text-10" aria-hidden />
             <span className="truncate">{text}</span>

@@ -59,7 +59,7 @@ export function PaletteRow({ entry, index, selected, query, onHover, onOpen }: P
             onMouseMove={() => onHover(index)}
             onMouseDown={(e) => e.preventDefault()}
             onClick={(e) => onOpen(entry, e.altKey || e.metaKey)}
-            title={entry.cli && !entry.keyPath ? `${entry.label} — ${entry.cli}` : entry.label}
+            data-tip={entry.cli && !entry.keyPath ? `${entry.label} — ${entry.cli}` : entry.label}
             className={cn(
                 "flex cursor-pointer items-center gap-2.5 px-3.5 py-1.5 text-13",
                 selected ? "molten-palette-selected text-primary" : "text-secondary"

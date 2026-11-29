@@ -45,7 +45,7 @@ describe("the add-panel slot at an end of the carpet (#1836, FR-SHELL-065 AC15)"
         const html = slot("left");
         expect(html).toMatch(/^<button type="button"/);
         expect(html).toContain('aria-label="Add a panel here"');
-        expect(html).toContain('title="Add a panel here"');
+        expect(html).toContain('data-tip="Add a panel here"');
         expect(html).toContain('data-testid="mt-carpet-end-slot"');
         expect(html).toContain('class="mt-endslot-plus" aria-hidden="true"');
         expect(html).toContain('class="mt-endslot-light" aria-hidden="true"');
@@ -55,7 +55,7 @@ describe("the add-panel slot at an end of the carpet (#1836, FR-SHELL-065 AC15)"
         I18nModel.getInstance().setLanguageSetting("fr");
         const html = slot("right");
         expect(html).toContain('aria-label="Ajouter un panneau ici"');
-        expect(html).toContain('title="Ajouter un panneau ici"');
+        expect(html).toContain('data-tip="Ajouter un panneau ici"');
     });
 
     it("is placed in its gutter at the height of the panels, on the side it serves", () => {

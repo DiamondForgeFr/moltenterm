@@ -26,7 +26,7 @@ function ProposalRow({ name, onAdd, onIgnore }: { name: string; onAdd: () => voi
     return (
         <div
             className="flex items-center gap-2 rounded-4 px-2 py-1 text-12 text-secondary"
-            title={t("reviews.owners.proposeTitle", { name })}
+            data-tip={t("reviews.owners.proposeTitle", { name })}
             data-testid="reviews-owners-proposal"
             data-agent={name}
         >
@@ -47,7 +47,7 @@ function ProposalRow({ name, onAdd, onIgnore }: { name: string; onAdd: () => voi
                 type="button"
                 className="rounded-full"
                 aria-label={t("reviews.owners.ignore", { name })}
-                title={t("reviews.owners.ignore", { name })}
+                data-tip={t("reviews.owners.ignore", { name })}
                 onClick={onIgnore}
                 data-testid="reviews-owners-proposal-ignore"
             >

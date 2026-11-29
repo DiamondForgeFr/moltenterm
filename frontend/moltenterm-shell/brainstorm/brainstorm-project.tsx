@@ -190,7 +190,7 @@ function Ready({
                         {preview == null ? (
                             <DominoLoader label={t("boss.brainstorm.project.previewing")} />
                         ) : (
-                            <code className="mt-bsj-path" title={preview.path} data-testid="brainstorm-project-path">
+                            <code className="mt-bsj-path" data-tip={preview.path} data-testid="brainstorm-project-path">
                                 {preview.path ?? ""}
                             </code>
                         )}
@@ -285,7 +285,7 @@ function Done({
                 <i className={makeIconClass("check", false)} aria-hidden />
                 <span>{t("boss.brainstorm.project.done")}</span>
             </div>
-            <code className="mt-bsj-path" title={promotion.dir} data-testid="brainstorm-project-dir">
+            <code className="mt-bsj-path" data-tip={promotion.dir} data-testid="brainstorm-project-dir">
                 {promotion.dir}
             </code>
             {promotion.workspace ? (
@@ -325,7 +325,7 @@ function Done({
                         type="button"
                         variant="primary"
                         className="rounded-4"
-                        title={t("boss.brainstorm.project.goToTitle")}
+                        data-tip={t("boss.brainstorm.project.goToTitle")}
                         data-testid="brainstorm-project-goto"
                         onClick={() => void model.goTo(promotion.workspace)}
                     >
@@ -388,7 +388,7 @@ export function ProjectCard({ state }: { state: BrainstormState }) {
                     className="mt-bsj-fold cursor-pointer"
                     aria-expanded={!folded}
                     aria-label={t(folded ? "boss.brainstorm.project.unfold" : "boss.brainstorm.project.fold")}
-                    title={t(folded ? "boss.brainstorm.project.unfold" : "boss.brainstorm.project.fold")}
+                    data-tip={t(folded ? "boss.brainstorm.project.unfold" : "boss.brainstorm.project.fold")}
                     data-testid="brainstorm-project-fold"
                     onClick={() => model.toggleFold()}
                 >
@@ -405,7 +405,7 @@ export function ProjectCard({ state }: { state: BrainstormState }) {
                         <>
                             {card.brief != null ? (
                                 <div className="mt-bsj-head">
-                                    <div className="mt-bsj-title" title={card.brief.name}>
+                                    <div className="mt-bsj-title" data-tip={card.brief.name}>
                                         {card.brief.name}
                                     </div>
                                     <p className="mt-bsj-pitch">{card.brief.pitch}</p>

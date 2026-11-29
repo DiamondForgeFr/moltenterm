@@ -226,7 +226,7 @@ export function TopField() {
             type="button"
             className="mt-sb-cmd flex h-[34px] w-full shrink-0 cursor-text items-center gap-2 rounded-6 bg-white/[0.08] px-2.5 text-left text-12 text-secondary transition-colors duration-120 ease-mt hover:bg-white/[0.12]"
             aria-label={t("topField.buttonLabel", { keys })}
-            title={ctx.url ? ctx.text : undefined}
+            data-tip={ctx.url ? ctx.text : undefined}
             data-testid="top-field"
             data-mt-shortcut="top-field"
             onClick={() => model.open()}

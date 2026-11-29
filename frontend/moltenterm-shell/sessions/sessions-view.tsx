@@ -178,7 +178,7 @@ function ConnectionChip({ session }: { session: DurableSession }) {
     return (
         <span
             className="inline-flex max-w-[10rem] min-w-0 shrink items-center gap-1 rounded-4 border border-border px-1.5 text-11 leading-[16px] text-secondary"
-            title={chip.title}
+            data-tip={chip.title}
         >
             <span className={cn("inline-block h-1.5 w-1.5 shrink-0 rounded-full", ConnDotClasses[chip.state])} />
             <span className="truncate">{chip.label}</span>
@@ -199,7 +199,7 @@ function WorktreeMark({ session }: { session: DurableSession }) {
                 "inline-flex max-w-[9rem] min-w-0 shrink items-center gap-1 rounded-4 border px-1.5 text-11 leading-[16px] @2xl:hidden",
                 worktreeColor(wt.path)
             )}
-            title={
+            data-tip={
                 wt.branch
                     ? t("sessions.view.worktreeOn", { path: wt.path, branch: wt.branch })
                     : t("sessions.view.worktree", { path: wt.path })
@@ -217,7 +217,7 @@ function KindChip({ session }: { session: DurableSession }) {
     const label = sessionKindLabel(session);
     if (sessionKind(session) === "direct") {
         return (
-            <span className="shrink-0 text-11 whitespace-nowrap text-muted" title={t("sessions.kindTitle.direct")}>
+            <span className="shrink-0 text-11 whitespace-nowrap text-muted" data-tip={t("sessions.kindTitle.direct")}>
                 {label}
             </span>
         );
@@ -225,7 +225,7 @@ function KindChip({ session }: { session: DurableSession }) {
     return (
         <span
             className="inline-flex shrink-0 items-center gap-1 rounded-4 bg-accent/15 px-1.5 text-11 leading-[16px] whitespace-nowrap text-accent"
-            title={t("sessions.kindTitle.started", { action: label })}
+            data-tip={t("sessions.kindTitle.started", { action: label })}
             data-testid="session-kind-started"
         >
             <i className={cn(makeIconClass("wand-magic-sparkles", true), "text-10")} aria-hidden="true" />
@@ -267,7 +267,7 @@ function ContextLinks({ session }: { session: DurableSession }) {
                     "inline-flex shrink-0 items-center gap-1 rounded-4 text-11 whitespace-nowrap text-secondary";
                 if (!link.url) {
                     return (
-                        <span key={link.kind} className={className} title={link.title}>
+                        <span key={link.kind} className={className} data-tip={link.title}>
                             {body}
                         </span>
                     );
@@ -278,7 +278,7 @@ function ContextLinks({ session }: { session: DurableSession }) {
                         type="button"
                         tabIndex={-1}
                         className={cn(className, "cursor-pointer hover:text-primary hover:underline")}
-                        title={link.title}
+                        data-tip={link.title}
                         aria-label={t("sessions.context.openLink", { what: link.label })}
                         data-testid={`session-context-${link.kind}`}
                         onClick={(e) => {
@@ -323,7 +323,7 @@ function AgentCellView({ session }: { session: DurableSession }) {
         );
     }
     return (
-        <span className="flex min-w-0 items-center gap-1.5" title={session.command}>
+        <span className="flex min-w-0 items-center gap-1.5" data-tip={session.command}>
             <i className={cn(makeIconClass("terminal", true), "w-3 shrink-0 text-11 text-muted")} />
             <span
                 className={cn(
@@ -387,7 +387,7 @@ function VersionChip({ mark, lostNetwork }: { mark: VersionMark; lostNetwork: bo
     return (
         <span
             className="shrink-0 rounded-4 bg-warning/15 px-1 text-11 whitespace-nowrap text-warning"
-            title={lostNetwork ? t("sessions.view.noNetworkTitle") : t("sessions.view.outdatedTitle")}
+            data-tip={lostNetwork ? t("sessions.view.noNetworkTitle") : t("sessions.view.outdatedTitle")}
             data-testid="session-outdated"
         >
             {lostNetwork ? t("sessions.view.noNetwork") : t("sessions.view.outdated")}
@@ -411,7 +411,7 @@ function PlaceCell({ session, home, onCopied }: { session: DurableSession; home:
                 "flex max-w-full min-w-0 cursor-pointer items-start gap-1 text-left font-mono text-11 break-all hover:text-primary",
                 wt != null ? "text-primary" : "text-secondary"
             )}
-            title={t("sessions.view.copyPathTitle", { title: place.title })}
+            data-tip={t("sessions.view.copyPathTitle", { title: place.title })}
             data-testid="session-place"
             onClick={(e) => {
                 e.stopPropagation();
@@ -522,7 +522,7 @@ function SessionRow({
                 {depth > 0 ? (
                     <i
                         className={cn(makeIconClass("turn-up", true), "mt-1 shrink-0 rotate-90 text-10 text-muted")}
-                        title={parentName ? t("sessions.subSession", { name: parentName }) : undefined}
+                        data-tip={parentName ? t("sessions.subSession", { name: parentName }) : undefined}
                         aria-hidden="true"
                     />
                 ) : null}
@@ -530,7 +530,7 @@ function SessionRow({
                     <div className="flex min-w-0 items-center gap-1.5">
                         <span
                             className="max-w-[16rem] min-w-[3rem] shrink truncate text-12 font-medium text-primary"
-                            title={[viewNameText(session.tabname, translate) || name, session.folder]
+                            data-tip={[viewNameText(session.tabname, translate) || name, session.folder]
                                 .filter((p) => !!p)
                                 .join(" · ")}
                             data-testid="session-name"
@@ -546,7 +546,7 @@ function SessionRow({
                                         ? "bg-error/15 text-primary"
                                         : "bg-warning/15 text-warning"
                                 )}
-                                title={reasonTitle(session.reason)}
+                                data-tip={reasonTitle(session.reason)}
                             >
                                 {reasonLabel(session.reason)}
                             </span>
@@ -605,7 +605,7 @@ function SessionRow({
                     tabIndex={tabIndex}
                     className="rounded-6 whitespace-nowrap"
                     disabled={!!busy || !session.canshow}
-                    title={showTitle}
+                    data-tip={showTitle}
                     data-testid="session-join"
                     onClick={(e) => {
                         e.stopPropagation();
@@ -623,7 +623,7 @@ function SessionRow({
                         tabIndex={tabIndex}
                         className="rounded-6 whitespace-nowrap"
                         disabled={!!busy}
-                        title={t("sessions.view.interruptTitle")}
+                        data-tip={t("sessions.view.interruptTitle")}
                         data-testid="session-interrupt"
                         onClick={(e) => {
                             e.stopPropagation();
@@ -642,7 +642,7 @@ function SessionRow({
                         tabIndex={tabIndex}
                         className="rounded-6 whitespace-nowrap"
                         disabled={!!busy}
-                        title={lostNetwork ? t("sessions.view.noNetworkTitle") : t("sessions.view.outdatedTitle")}
+                        data-tip={lostNetwork ? t("sessions.view.noNetworkTitle") : t("sessions.view.outdatedTitle")}
                         data-testid="session-update"
                         onClick={(e) => {
                             e.stopPropagation();
@@ -659,7 +659,7 @@ function SessionRow({
                     tabIndex={tabIndex}
                     className="rounded-6 whitespace-nowrap text-danger"
                     disabled={!!busy || !session.canend}
-                    title={session.canend ? undefined : reasonTitle(session.reason)}
+                    data-tip={session.canend ? undefined : reasonTitle(session.reason)}
                     data-testid="session-stop"
                     onClick={(e) => {
                         e.stopPropagation();
@@ -678,7 +678,7 @@ function SessionRow({
             <div
                 role="cell"
                 className="flex flex-col items-end self-start pt-0.5 pr-2 text-11 whitespace-nowrap text-muted"
-                title={activeTitle}
+                data-tip={activeTitle}
                 data-testid="session-activity"
             >
                 <span>{active}</span>
@@ -806,7 +806,7 @@ function SelectionBar({
                 type="button"
                 className="px-2.5 py-1 whitespace-nowrap"
                 disabled={agents === 0}
-                title={agents === 0 ? t("sessions.view.noAgentSelected") : undefined}
+                data-tip={agents === 0 ? t("sessions.view.noAgentSelected") : undefined}
                 onClick={() => onAction("send")}
             >
                 <i className={cn(makeIconClass("terminal", true), "mr-1.5 text-11")} />
@@ -816,7 +816,7 @@ function SelectionBar({
                 type="button"
                 className="px-2.5 py-1 whitespace-nowrap"
                 disabled={agents === 0}
-                title={agents === 0 ? t("sessions.view.noAgentSelected") : undefined}
+                data-tip={agents === 0 ? t("sessions.view.noAgentSelected") : undefined}
                 onClick={() => onAction("restart")}
             >
                 <i className={cn(makeIconClass("rotate-right", true), "mr-1.5 text-11")} />
@@ -1274,7 +1274,7 @@ function SessionsView({ blockId }: ViewComponentProps<SessionsViewModel>) {
                                 notice.error ? "text-danger" : "text-muted"
                             )}
                             role="status"
-                            title={notice.text}
+                            data-tip={notice.text}
                         >
                             {notice.text}
                         </span>

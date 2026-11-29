@@ -188,7 +188,7 @@ function Identity({ req }: { req: MoltenTrustRequest }) {
             </div>
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <div className="flex min-w-0 items-center gap-2">
-                    <span className="truncate text-13 font-semibold text-primary" title={req.name}>
+                    <span className="truncate text-13 font-semibold text-primary" data-tip={req.name}>
                         {req.name}
                     </span>
                     {req.version ? (
@@ -280,7 +280,7 @@ export function MoltenTrustDetails({ req, defaultOpen }: { req: MoltenTrustReque
                 <dl id={bodyId} className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-11">
                     <dt className="text-muted">{t("molten.trust.detailsFolder")}</dt>
                     <dd className="flex min-w-0 flex-col items-start gap-0.5">
-                        <span className="font-mono break-all text-secondary select-text" title={req.path}>
+                        <span className="font-mono break-all text-secondary select-text" data-tip={req.path}>
                             {tildePath(req.path, homeFolder())}
                         </span>
                         <MoltenButton

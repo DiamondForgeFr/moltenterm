@@ -117,7 +117,7 @@ function Row({ row, onStartAgent }: { row: StepRow; onStartAgent?: StartAgentFn 
         <div className="flex items-start gap-2" data-row={row.id} data-state={row.state}>
             <span
                 className={cn("mt-0.5 flex w-3.5 justify-center", RowTones[row.state])}
-                title={t(`review.validate.state.${row.state}`)}
+                data-tip={t(`review.validate.state.${row.state}`)}
             >
                 <StateIcon state={row.state} small />
             </span>
@@ -182,7 +182,7 @@ function LeftoverStepButtons({ step, actions }: { step: ReviewCleanupStepResult;
                 variant="secondary"
                 type="button"
                 className="rounded-4 px-2 py-1"
-                title={step.path}
+                data-tip={step.path}
                 onClick={() => getApi().openNativePath(step.path)}
                 data-testid={`validate-show-leftover-${step.id}`}
             >
@@ -238,7 +238,7 @@ function KeptStepButtons({ step, actions }: { step: ReviewCleanupStepResult; act
                     variant="secondary"
                     type="button"
                     className="rounded-4 px-2 py-1"
-                    title={step.path}
+                    data-tip={step.path}
                     onClick={() => getApi().openNativePath(step.path)}
                     data-testid={`validate-show-${step.id}`}
                 >

@@ -222,7 +222,7 @@ export function AllMergedSection({
             {open && failed.length > 0 ? (
                 <p
                     className="text-11 text-muted"
-                    title={failed.map((s) => `${markOf(s, false).label}: ${s.answer.mergederror}`).join("\n")}
+                    data-tip={failed.map((s) => `${markOf(s, false).label}: ${s.answer.mergederror}`).join("\n")}
                 >
                     {t("reviews.merged.error")}
                 </p>
@@ -413,7 +413,7 @@ export function AllLane({
                         role="listitem"
                         tabIndex={0}
                         className="flex min-w-0 cursor-pointer items-center gap-2.5 rounded-6 bg-white/[0.04] px-3 py-2 text-left text-13 text-primary outline-none transition-colors duration-120 ease-mt hover:bg-white/[0.08] focus-visible:bg-white/[0.08]"
-                        title={t("reviews.projects.openTitle", {
+                        data-tip={t("reviews.projects.openTitle", {
                             project: facts(row.projectId).label,
                             number: row.pr.number,
                         })}

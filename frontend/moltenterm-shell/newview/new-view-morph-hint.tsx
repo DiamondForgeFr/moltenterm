@@ -53,7 +53,7 @@ export function NewViewMorphHint({ query, onAsk, onStartAgent, actionRef }: NewV
                     variant="primary"
                     className="self-start rounded-4 px-2.5 py-1"
                     data-testid="new-view-morph-ask"
-                    title={t("newView.morph.askTitle", { text: morphCallText(agent.agent, query), agent: name })}
+                    data-tip={t("newView.morph.askTitle", { text: morphCallText(agent.agent, query), agent: name })}
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={ask}
                 >
@@ -76,7 +76,7 @@ export function NewViewMorphHint({ query, onAsk, onStartAgent, actionRef }: NewV
                 variant="primary"
                 className="self-start rounded-4 px-2.5 py-1"
                 data-testid="new-view-morph-start"
-                title={t("newView.morph.startTitle")}
+                data-tip={t("newView.morph.startTitle")}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={onStartAgent}
             >

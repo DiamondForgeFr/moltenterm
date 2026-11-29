@@ -252,7 +252,7 @@ function ScopeBadge({ text, quiet, onNext }: { text: string; quiet?: boolean; on
             type="button"
             tabIndex={-1}
             className={cn(className, "cursor-pointer")}
-            title={t("cmdpanel.scope.badgeTitle", { scope: text })}
+            data-tip={t("cmdpanel.scope.badgeTitle", { scope: text })}
             onMouseDown={(e) => e.preventDefault()}
             onClick={(e) => {
                 e.stopPropagation();
@@ -271,7 +271,7 @@ function ResetButton({ label, onReset }: { label: string; onReset: () => void })
             type="button"
             tabIndex={-1}
             className="molten-cmdpanel-mini cursor-pointer"
-            title={t("cmdpanel.reset", { label })}
+            data-tip={t("cmdpanel.reset", { label })}
             aria-label={t("cmdpanel.reset", { label })}
             onMouseDown={(e) => e.preventDefault()}
             onClick={(e) => {
@@ -492,7 +492,7 @@ function PanelRowView(props: RowProps) {
             aria-checked={checked}
             data-index={index}
             data-item={isOption ? row.option.id : row.item.id}
-            title={title}
+            data-tip={title}
             onMouseMove={() => !disabled && onHover(index)}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => !disabled && onActivate(row)}
@@ -538,7 +538,7 @@ function Suggestions({ items, onRun }: { items: PanelSuggestion[]; onRun: (s: Pa
                         "molten-cmdpanel-chip flex h-6 max-w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-6 px-2 text-11 font-medium",
                         s.tone === "warning" ? "is-warning" : "is-accent"
                     )}
-                    title={s.action ? `${s.label} (${s.action})` : undefined}
+                    data-tip={s.action ? `${s.label} (${s.action})` : undefined}
                     aria-label={s.action ? `${s.label}. ${s.action}` : undefined}
                     onClick={() => onRun(s)}
                 >
@@ -627,7 +627,7 @@ function PageHeader({ page, ctx, scope, onBack, onScope, onReset }: PageHeaderPr
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={onBack}
                     aria-label={t("cmdpanel.page.backFrom", { label: page.label })}
-                    title={t("cmdpanel.page.backTitle")}
+                    data-tip={t("cmdpanel.page.backTitle")}
                 >
                     <i className="fa fa-solid fa-chevron-left text-11 text-muted" aria-hidden />
                     {page.label}
@@ -1438,7 +1438,7 @@ function CommandPanel({ open }: CommandPanelProps) {
                                 "molten-cmdpanel-footer-btn flex h-7 cursor-pointer items-center gap-1.5 rounded-6 px-1.5 text-12 whitespace-nowrap text-secondary",
                                 item.destructive && "is-destructive"
                             )}
-                            title={item.shortcut ? `${item.label} (${item.shortcut})` : item.label}
+                            data-tip={item.shortcut ? `${item.label} (${item.shortcut})` : item.label}
                             aria-label={item.label}
                             aria-keyshortcuts={item.shortcut || undefined}
                             onMouseDown={(e) => e.preventDefault()}
@@ -1454,7 +1454,7 @@ function CommandPanel({ open }: CommandPanelProps) {
                 <button
                     type="button"
                     className="molten-cmdpanel-footer-btn ml-auto flex h-7 cursor-pointer items-center gap-1.5 rounded-6 px-1.5 text-12 whitespace-nowrap text-muted"
-                    title={t("cmdpanel.dismissTitle")}
+                    data-tip={t("cmdpanel.dismissTitle")}
                     aria-keyshortcuts="Escape"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => closePanel()}

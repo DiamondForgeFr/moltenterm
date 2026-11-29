@@ -103,7 +103,7 @@ function AskAgent({ dir, target, agents }: { dir: string; target: DescribeTarget
                 variant="secondary"
                 type="button"
                 disabled={noAgent || busy}
-                title={noAgent ? t("mc.jobs.ui.askNoAgent") : undefined}
+                data-tip={noAgent ? t("mc.jobs.ui.askNoAgent") : undefined}
                 onClick={(e) => {
                     e.stopPropagation();
                     if (agents.length === 1) {
@@ -167,7 +167,7 @@ function JobHead({
             <button
                 type="button"
                 onClick={onOpen}
-                title={t("mc.jobs.ui.openFile")}
+                data-tip={t("mc.jobs.ui.openFile")}
                 className="flex min-w-0 cursor-pointer items-center gap-2 text-left text-13 leading-5 font-medium text-primary hover:underline"
                 data-testid="ci-job-open"
             >
@@ -181,7 +181,7 @@ function JobHead({
                     type="button"
                     onClick={onOpen}
                     aria-label={t("mc.jobs.ui.openFile")}
-                    title={t("mc.jobs.ui.openFile")}
+                    data-tip={t("mc.jobs.ui.openFile")}
                 >
                     <i className="fa fa-solid fa-file-code text-11" aria-hidden />
                 </MoltenButton>
@@ -269,7 +269,7 @@ function WorkflowBlock({
                     <button
                         type="button"
                         onClick={() => openAt(workflow.path, 1, blockId)}
-                        title={t("mc.jobs.ui.openFile")}
+                        data-tip={t("mc.jobs.ui.openFile")}
                         className="flex min-w-0 cursor-pointer items-center gap-2 text-left text-13 leading-5 font-semibold text-primary hover:underline"
                     >
                         <i className="fa fa-solid fa-cloud text-11 text-muted" />
@@ -282,7 +282,7 @@ function WorkflowBlock({
                             type="button"
                             onClick={() => fireAndForget(() => openWebLink(last.url))}
                             className="flex shrink-0 items-center gap-1"
-                            title={t("mc.jobs.ui.lastRunTitle", { title: last.displayTitle ?? "" })}
+                            data-tip={t("mc.jobs.ui.lastRunTitle", { title: last.displayTitle ?? "" })}
                         >
                             <CiIcon state={githubRunIconState(last.status, last.conclusion)} />
                             {t("mc.jobs.ui.lastRun", { when: ago(last.createdAt) })}

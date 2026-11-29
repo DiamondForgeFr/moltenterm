@@ -106,7 +106,7 @@ function ChangeList({ title, changes }: { title: string; changes: MoltentermBuil
                 {changes.map((c) => {
                     const s = readableSubject(c.subject);
                     return (
-                        <li key={c.sha} className="flex min-w-0 gap-1.5" title={c.subject}>
+                        <li key={c.sha} className="flex min-w-0 gap-1.5" data-tip={c.subject}>
                             <span className="shrink-0 font-mono text-11 text-muted">{c.sha}</span>
                             <span className="min-w-0 truncate">
                                 {s.ticket ? <span className="text-muted">#{s.ticket} </span> : null}

@@ -444,7 +444,7 @@ function AddLanguageButton() {
             variant="secondary"
             size="sm"
             className="inline-flex h-row shrink-0 items-center gap-1.5 text-12"
-            title={t("language.addHint")}
+            data-tip={t("language.addHint")}
             onClick={onClick}
         >
             <i className={cn("fa-solid", copied ? "fa-check" : "fa-language")} />
@@ -636,7 +636,7 @@ const SettingRow = memo(({ entry, rowId, value, overriddenIn, themes, highlighte
             size="sm"
             className="inline-flex h-row shrink-0 items-center gap-1.5 px-1.5 text-12"
             aria-label={t("settings.reset.label", { label: entry.label })}
-            title={t("settings.reset.title")}
+            data-tip={t("settings.reset.title")}
             onClick={() => fireAndForget(() => set(null))}
         >
             <i className="fa fa-solid fa-rotate-left text-icon-14" aria-hidden />
@@ -657,12 +657,12 @@ const SettingRow = memo(({ entry, rowId, value, overriddenIn, themes, highlighte
                     otherwise squeeze the label to a few letters. */}
                 <div className="min-w-0 flex-1 basis-60">
                     <div className="flex min-w-0 items-center gap-2">
-                        <span className="truncate text-12 font-medium text-primary" title={entry.key}>
+                        <span className="truncate text-12 font-medium text-primary" data-tip={entry.key}>
                             {entry.label}
                         </span>
                     </div>
                     {entry.description ? (
-                        <div className="truncate text-12 text-muted" title={entry.description}>
+                        <div className="truncate text-12 text-muted" data-tip={entry.description}>
                             {entry.description}
                         </div>
                     ) : null}
@@ -1112,7 +1112,7 @@ export function SettingsScreen({ blockId, files, onOpenFile, model, initialSecti
                                 key={s.id}
                                 type="button"
                                 aria-current={current ? "page" : undefined}
-                                title={s.title}
+                                data-tip={s.title}
                                 onClick={() => {
                                     setQuery("");
                                     setSection(s.id);

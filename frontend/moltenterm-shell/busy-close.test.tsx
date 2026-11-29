@@ -44,7 +44,7 @@ describe("the running list (DS-SHELL-108)", () => {
         expect(html).toContain(">working<");
         expect(html).toContain(">running<");
         expect(html).toContain("Work · api");
-        expect(html).toContain('title="npm run dev"');
+        expect(html).toContain('data-tip="npm run dev"');
     });
 
     it("shows eight rows and how many more", () => {

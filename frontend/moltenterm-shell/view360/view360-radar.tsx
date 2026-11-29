@@ -104,7 +104,7 @@ function RadarAutoMark({ view360 }: { view360: View360Model }) {
         return null;
     }
     return (
-        <span className="mt-radar-auto" title={View360Text.heldAuto} data-testid="mt-carpet-radar-auto">
+        <span className="mt-radar-auto" data-tip={View360Text.heldAuto} data-testid="mt-carpet-radar-auto">
             {View360Text.toggleAutoMark}
         </span>
     );

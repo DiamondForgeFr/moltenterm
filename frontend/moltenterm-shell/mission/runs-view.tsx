@@ -194,7 +194,7 @@ export function ArtifactActions({ run }: { run: RunRecord }) {
                 type="button"
                 onClick={() => openPath(run.artifact)}
                 className="px-2 py-1"
-                title={run.artifact}
+                data-tip={run.artifact}
             >
                 <i className="fa fa-solid fa-play mr-1 text-11" />
                 {t("common.open")}
@@ -311,11 +311,11 @@ function BuildHistoryRow({ run }: { run: RunRecord }) {
         <div className="border-b border-border px-3 py-2 last:border-b-0" data-testid="build-history-row">
             <div className="flex flex-wrap items-center gap-2">
                 <RunStateBadge state={run.state} />
-                <span className="min-w-0 flex-1 truncate text-13 leading-5 text-primary" title={run.command}>
+                <span className="min-w-0 flex-1 truncate text-13 leading-5 text-primary" data-tip={run.command}>
                     {run.title}
                 </span>
                 {run.commit ? (
-                    <code className="text-11 text-muted" title={t("mc.builds.builtFromCommit", { commit: run.commit })}>
+                    <code className="text-11 text-muted" data-tip={t("mc.builds.builtFromCommit", { commit: run.commit })}>
                         {run.commit.slice(0, 7)}
                     </code>
                 ) : null}

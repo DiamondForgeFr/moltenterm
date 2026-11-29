@@ -65,7 +65,7 @@ export function EmblemPicker({ value, onChange }: { value: string; onChange: (na
                             role="radio"
                             aria-checked={name === value}
                             aria-label={name}
-                            title={name}
+                            data-tip={name}
                             data-emblem={name}
                             tabIndex={name === stop ? 0 : -1}
                             className={cn(

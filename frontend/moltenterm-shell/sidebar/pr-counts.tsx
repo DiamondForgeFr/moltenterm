@@ -221,7 +221,7 @@ export function PrDots({
                             bump && "is-bump"
                         )}
                         role="img"
-                        title={words}
+                        data-tip={words}
                         aria-label={words}
                         data-kind={kind}
                         data-count={counts[kind]}

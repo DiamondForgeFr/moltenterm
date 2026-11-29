@@ -310,7 +310,7 @@ export function AgentBar({
                 {name}
             </span>
             {details ? (
-                <span className="min-w-0 truncate text-secondary" title={details} data-testid="reviews-agent-details">
+                <span className="min-w-0 truncate text-secondary" data-tip={details} data-testid="reviews-agent-details">
                     {details}
                 </span>
             ) : null}
@@ -318,7 +318,7 @@ export function AgentBar({
                 <span
                     role="img"
                     aria-label={stateText}
-                    title={stateText}
+                    data-tip={stateText}
                     className="inline-flex shrink-0 items-center"
                     data-testid="reviews-agent-working"
                 >
@@ -334,7 +334,7 @@ export function AgentBar({
                               ? "text-[var(--mt-state-done)]"
                               : "text-secondary"
                     )}
-                    title={said || taskShown ? stateText : undefined}
+                    data-tip={said || taskShown ? stateText : undefined}
                     data-testid="reviews-agent-state"
                 >
                     {stateText}
@@ -354,7 +354,7 @@ export function AgentBar({
                 </span>
             ) : null}
             {signed != null ? (
-                <span className="min-w-0 truncate" title={signed.title} data-testid="reviews-agent-signers">
+                <span className="min-w-0 truncate" data-tip={signed.title} data-testid="reviews-agent-signers">
                     <span className="mr-2 opacity-50" aria-hidden>
                         ·
                     </span>
@@ -373,7 +373,7 @@ export function AgentBar({
                         }}
                         onKeyDown={stop}
                         className="h-5 px-1.5 py-0"
-                        title={t("reviewsAgents.trustReviewTitle", { name, project: pathBaseName(trustDir) })}
+                        data-tip={t("reviewsAgents.trustReviewTitle", { name, project: pathBaseName(trustDir) })}
                         data-testid="reviews-agent-trust"
                     >
                         {t("reviewsAgents.trustReview")}
@@ -402,7 +402,7 @@ export function AgentBar({
                         onClick={(e) => goTo(e, facts.parentBlockId)}
                         onKeyDown={stop}
                         className="flex h-5 min-w-0 shrink items-center gap-1.5 border border-transparent px-1.5"
-                        title={t("reviewsAgents.parentTitle", { name: facts.parentName || t("reviewsAgents.agent") })}
+                        data-tip={t("reviewsAgents.parentTitle", { name: facts.parentName || t("reviewsAgents.agent") })}
                         data-testid="reviews-agent-parent"
                     >
                         <span className="truncate">
@@ -448,7 +448,7 @@ function GoneAgentBar({ task, actions, stacked }: { task: BarTask; actions?: Rea
                     "min-w-0 truncate",
                     stuck ? "font-semibold text-[var(--mt-state-waiting)]" : "text-[var(--mt-state-done)]"
                 )}
-                title={task.text}
+                data-tip={task.text}
                 data-testid="reviews-agent-state"
             >
                 {task.text}
@@ -600,7 +600,7 @@ export function RowAgentLine({
                     onKeyDown={stop}
                     aria-busy={busy === "work" || undefined}
                     className="flex h-5 shrink-0 items-center gap-1.5 border border-transparent px-1.5"
-                    title={t("reviewsAgents.work.title", { number: pr.number, name: agent.name })}
+                    data-tip={t("reviewsAgents.work.title", { number: pr.number, name: agent.name })}
                     data-testid="reviews-agent-work"
                 >
                     {busy === "work" ? (
@@ -617,7 +617,7 @@ export function RowAgentLine({
                     onClick={click(() => setConfirmStop(blockId))}
                     onKeyDown={stop}
                     className="flex h-5 shrink-0 items-center gap-1.5 border border-transparent px-1.5"
-                    title={t("reviewsAgents.stop.title", { name: agent.name })}
+                    data-tip={t("reviewsAgents.stop.title", { name: agent.name })}
                     data-testid="reviews-agent-stop"
                 >
                     <i className="fa fa-solid fa-stop text-10" aria-hidden />

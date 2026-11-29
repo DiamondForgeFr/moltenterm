@@ -755,7 +755,7 @@ export function AgentsScene({
                         type="button"
                         className="mt-pour-act cursor-pointer"
                         data-testid="pour-choose-open"
-                        title={t("library.agents.helpChooseTitle")}
+                        data-tip={t("library.agents.helpChooseTitle")}
                         onClick={startPath}
                     >
                         {t(suggested.length > 0 ? "onboarding.pour.agents.choose.again" : "library.agents.helpChoose")}

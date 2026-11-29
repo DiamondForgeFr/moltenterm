@@ -235,7 +235,7 @@ describe("the forge scene (FR-BOSS-009, AC6)", () => {
             const html = render(severity);
             const label = sceneLabel(t, "Brokk", severity);
             expect(attr(html, "brokk-scene-hit", "aria-label")).toBe(label);
-            expect(attr(html, "brokk-scene-hit", "title")).toBe(label);
+            expect(attr(html, "brokk-scene-hit", "data-tip")).toBe(label);
         }
         expect(sceneLabel(t, "Brokk", "grave")).toContain("Brokk");
         expect(sceneLabel(t, "Brokk", "grave")).toContain(t("boss.visit.severity.grave"));

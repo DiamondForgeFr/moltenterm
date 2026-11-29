@@ -290,7 +290,7 @@ export function CleanupDialog({
                             <div className="flex min-w-0 items-baseline gap-2">
                                 <span className="shrink-0 font-medium text-primary">{sessionWhat(s)}</span>
                                 {folder ? (
-                                    <span className="min-w-0 truncate text-secondary" title={s.folder}>
+                                    <span className="min-w-0 truncate text-secondary" data-tip={s.folder}>
                                         {folder}
                                     </span>
                                 ) : null}
@@ -337,7 +337,7 @@ function ResultMark({ result, running }: { result: BulkResult; running: boolean 
         <i
             className={cn(makeIconClass(ResultIcons[result.kind], true), "w-4 shrink-0", ResultTones[result.kind])}
             aria-label={bulkKindLabel(result.kind)}
-            title={bulkKindLabel(result.kind)}
+            data-tip={bulkKindLabel(result.kind)}
         />
     );
 }
@@ -506,7 +506,7 @@ export function BulkDialog({
                                 {folder ? (
                                     <span
                                         className="min-w-0 truncate font-mono text-11 text-secondary"
-                                        title={s.folder}
+                                        data-tip={s.folder}
                                     >
                                         {folder}
                                     </span>

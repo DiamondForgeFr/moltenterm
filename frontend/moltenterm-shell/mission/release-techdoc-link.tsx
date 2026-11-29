@@ -43,7 +43,7 @@ export function TechDocLinkButton({ doc, onOpen }: { doc: SetupTechDocLink; onOp
             }}
             className="flex items-center gap-1.5 px-1 text-left"
             data-testid="release-techdoc-link"
-            title={t("mc.setup.techdoc.linkHint")}
+            data-tip={t("mc.setup.techdoc.linkHint")}
         >
             <i className="fa fa-solid fa-book text-11" />
             {t("mc.setup.techdoc.link")}

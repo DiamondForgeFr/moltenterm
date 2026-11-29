@@ -616,7 +616,7 @@ export function ShowCiButton() {
             type="button"
             className="flex items-center gap-1 rounded-6"
             onClick={(e) => fireAndForget(() => openCicdTab("remote", origin(e)))}
-            title={hint(t("mc.releaseRun.showCi"))}
+            data-tip={hint(t("mc.releaseRun.showCi"))}
             data-testid="release-run-show-ci"
         >
             <i className="fa fa-solid fa-cloud text-11" />

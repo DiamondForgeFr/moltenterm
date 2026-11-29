@@ -207,7 +207,7 @@ export function MergedHistoryWindow({
                         {status && !firstRead ? (
                             <span
                                 className={cn("min-w-0 truncate text-11", failure ? "text-warning" : "text-muted")}
-                                title={failure ?? undefined}
+                                data-tip={failure ?? undefined}
                                 role="status"
                                 aria-live="polite"
                                 data-testid="merged-history-status"
@@ -329,7 +329,7 @@ export function MergedHistoryWindow({
                                         tabIndex={active ? 0 : -1}
                                         aria-current={active ? "true" : undefined}
                                         onClick={() => setSelected(entry.key)}
-                                        title={
+                                        data-tip={
                                             entry.kind === "next"
                                                 ? t("reviews.history.nextTitle")
                                                 : entry.kind === "unknown"
@@ -431,7 +431,7 @@ function HistoryRow({ pr, notes, onShowNotes }: { pr: MergedHistoryPr; notes: nu
             role="listitem"
             tabIndex={0}
             data-history-pr={pr.number}
-            title={t("reviews.merged.openTitle", { number: pr.number })}
+            data-tip={t("reviews.merged.openTitle", { number: pr.number })}
             onClick={openPr}
             onKeyDown={(e) => {
                 if (e.key !== "Enter" || e.target !== e.currentTarget) {
@@ -462,7 +462,7 @@ function HistoryRow({ pr, notes, onShowNotes }: { pr: MergedHistoryPr; notes: nu
                             {pr.milestone ? (
                                 <span
                                     className={cn(Chip, "border-border text-muted")}
-                                    title={t("reviews.history.milestoneTitle", { name: pr.milestone })}
+                                    data-tip={t("reviews.history.milestoneTitle", { name: pr.milestone })}
                                 >
                                     <i className="fa fa-solid fa-flag text-10" aria-hidden />
                                     {pr.milestone}
@@ -491,7 +491,7 @@ function HistoryRow({ pr, notes, onShowNotes }: { pr: MergedHistoryPr; notes: nu
                     {ships ? (
                         <span
                             className={cn(Chip, ShipsClasses[ships.tone])}
-                            title={ships.title}
+                            data-tip={ships.title}
                             data-testid="merged-history-ships"
                         >
                             <i
@@ -509,7 +509,7 @@ function HistoryRow({ pr, notes, onShowNotes }: { pr: MergedHistoryPr; notes: nu
                                 fireAndForget(() => openWebLink(ticketUrl));
                             }}
                             className={cn(Chip, "cursor-pointer border-border text-secondary hover:text-primary")}
-                            title={t("reviews.history.ticketTitle", { number: pr.ticket })}
+                            data-tip={t("reviews.history.ticketTitle", { number: pr.ticket })}
                             data-testid="merged-history-ticket-link"
                         >
                             <i className="fa fa-solid fa-ticket text-10" aria-hidden />#{pr.ticket}
@@ -526,7 +526,7 @@ function HistoryRow({ pr, notes, onShowNotes }: { pr: MergedHistoryPr; notes: nu
                                 Chip,
                                 "cursor-pointer border-accent/40 bg-accent/10 text-accent hover:brightness-125"
                             )}
-                            title={t("reviews.merged.notesTitle", { number: pr.number })}
+                            data-tip={t("reviews.merged.notesTitle", { number: pr.number })}
                             data-testid="merged-history-notes"
                         >
                             <i className="fa fa-solid fa-book-open text-10" aria-hidden />

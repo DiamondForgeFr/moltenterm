@@ -70,7 +70,7 @@ export function CheckAgentsButton({ check, scope, count }: { check: CheckAgents;
             onKeyDown={(e) => e.stopPropagation()}
             aria-busy={check.busy || undefined}
             className="flex shrink-0 items-center gap-1.5 px-1.5 leading-4 font-normal"
-            title={t("reviews.check.buttonTitle")}
+            data-tip={t("reviews.check.buttonTitle")}
             data-testid="reviews-check-button"
         >
             {check.busy ? <DominoLoader /> : <i className="fa fa-solid fa-list-check text-10" aria-hidden />}

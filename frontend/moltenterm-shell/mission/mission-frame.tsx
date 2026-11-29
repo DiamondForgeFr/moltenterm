@@ -197,7 +197,7 @@ export function MissionHeader({
     return (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-3 py-2">
             <div className="flex min-w-0 items-baseline gap-2">
-                <span className="truncate text-12 text-secondary" title={read?.title ?? project.dir}>
+                <span className="truncate text-12 text-secondary" data-tip={read?.title ?? project.dir}>
                     {name}
                     {read ? ` · ${read.trunk}` : ""}
                 </span>
@@ -218,7 +218,7 @@ export function MissionHeader({
                     variant="icon"
                     type="button"
                     aria-label={t("mc.frame.refresh")}
-                    title={t("mc.frame.refreshTitle")}
+                    data-tip={t("mc.frame.refreshTitle")}
                     onClick={onRefresh}
                 >
                     {snapshot?.refreshing ? (
@@ -350,7 +350,7 @@ function FolderGlance({ dir }: { dir: string }) {
                 <i className="fa fa-solid fa-folder text-icon-14 text-muted" aria-hidden />
                 <span className="truncate text-12 font-medium text-primary">{pathBaseName(dir)}</span>
             </div>
-            <div className="mt-0.5 truncate font-mono text-11 text-muted" title={dir}>
+            <div className="mt-0.5 truncate font-mono text-11 text-muted" data-tip={dir}>
                 {dir}
             </div>
             {entries == null ? null : entries.length === 0 ? (
@@ -366,7 +366,7 @@ function FolderGlance({ dir }: { dir: string }) {
                                 )}
                                 aria-hidden
                             />
-                            <span className="truncate" title={e.name}>
+                            <span className="truncate" data-tip={e.name}>
                                 {e.name}
                             </span>
                         </li>

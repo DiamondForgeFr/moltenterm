@@ -70,7 +70,7 @@ describe("the first name in an agent's Connections (#2324)", () => {
         );
         expect(html).toContain('data-action="unlock"');
         expect(html).toMatch(/data-testid="agent-links-name-unlock"[^>]*>Unlock</);
-        expect(html).toMatch(/<i [^>]*title="Flore is locked for alpha: a new agent there gets it back\."/);
+        expect(html).toMatch(/<i [^>]*data-tip="Flore is locked for alpha: a new agent there gets it back\."/);
         expect(html).toContain(
             "Flore is locked for alpha: a new agent started there gets it back, and no agent of another project gets it."
         );
@@ -80,7 +80,7 @@ describe("the first name in an agent's Connections (#2324)", () => {
         const html = render(agent({ firstname: "Flore", project: "/projects/alpha", namelockedfor: "/projects/beta" }));
         expect(html).toContain('data-action="lock"');
         expect(html).toMatch(/Lock for alpha</);
-        expect(html).toMatch(/title="Flore is locked for beta: /);
+        expect(html).toMatch(/data-tip="Flore is locked for beta: /);
     });
 
     it("shows nothing for an agent in no project that holds a free name, or without a first name", () => {

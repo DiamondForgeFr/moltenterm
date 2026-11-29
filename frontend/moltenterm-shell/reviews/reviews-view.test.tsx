@@ -207,7 +207,7 @@ describe("Reviews card (#1060)", () => {
         const fact = /<span[^>]*data-testid="reviews-fact-report"[^>]*>/.exec(html)?.[0] ?? "";
         expect(fact).toContain("text-muted");
         expect(fact).not.toContain("mt-state-warning");
-        expect(fact).toContain('title="No test report comment on this pull request yet.');
+        expect(fact).toContain('data-tip="No test report comment on this pull request yet.');
     });
 
     it("the card's accessible name carries its state and facts", () => {
@@ -229,7 +229,7 @@ describe("Reviews card (#1060)", () => {
         it("words the missing report and its tooltip", () => {
             const html = rowHtml(pr(12, { report: { state: "missing" } }));
             expect(html).toContain(">sans rapport de test<");
-            expect(html).toContain('title="Pas encore de commentaire de rapport de test');
+            expect(html).toContain('data-tip="Pas encore de commentaire de rapport de test');
         });
     });
 });

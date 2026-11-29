@@ -108,7 +108,7 @@ export function ReleaseFailureActions({ phase, actions }: { phase: Phase; action
                         className="flex shrink-0 items-center gap-1.5 px-2 py-1"
                         disabled={locked}
                         aria-expanded={confirming}
-                        title={t("mc.releaseRun.resolve.rerunTitle", { names })}
+                        data-tip={t("mc.releaseRun.resolve.rerunTitle", { names })}
                         onClick={() => setConfirming(true)}
                         data-testid="release-run-rerun-failed"
                     >
@@ -121,7 +121,7 @@ export function ReleaseFailureActions({ phase, actions }: { phase: Phase; action
                     type="button"
                     className="flex shrink-0 items-center gap-1.5 px-2 py-1"
                     disabled={locked}
-                    title={t("mc.releaseRun.resolve.analyzeTitle", { step: failure.step })}
+                    data-tip={t("mc.releaseRun.resolve.analyzeTitle", { step: failure.step })}
                     onClick={() => start("background")}
                     data-testid="release-run-analyze"
                 >
@@ -137,7 +137,7 @@ export function ReleaseFailureActions({ phase, actions }: { phase: Phase; action
                     type="button"
                     className="flex shrink-0 items-center gap-1.5 px-2 py-1"
                     disabled={locked}
-                    title={t("mc.releaseRun.resolve.togetherTitle", { step: failure.step })}
+                    data-tip={t("mc.releaseRun.resolve.togetherTitle", { step: failure.step })}
                     onClick={() => start("together")}
                     data-testid="release-run-together"
                 >

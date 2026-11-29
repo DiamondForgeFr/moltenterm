@@ -106,7 +106,7 @@ function ReviewHeader({ model }: { model: ReviewViewModel }) {
         <div className="flex flex-col gap-1.5 border-b border-border px-3 py-2">
             <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                    <div className="truncate text-13 leading-5 font-medium" title={pr.title}>
+                    <div className="truncate text-13 leading-5 font-medium" data-tip={pr.title}>
                         {pr.ticket ? <span className="mr-1.5 text-accent">#{pr.ticket}</span> : null}
                         {pr.title || t("review.view.prTitle", { number: pr.number })}
                     </div>
@@ -115,13 +115,13 @@ function ReviewHeader({ model }: { model: ReviewViewModel }) {
                         {head ? (
                             <>
                                 {" "}
-                                · {t("review.view.head")} <code title={head}>{shortOid(head)}</code>
+                                · {t("review.view.head")} <code data-tip={head}>{shortOid(head)}</code>
                             </>
                         ) : null}
                         {mode === "since" && since ? (
                             <>
                                 {" "}
-                                · {t("review.view.since")} <code title={since.from}>{shortOid(since.from)}</code>
+                                · {t("review.view.since")} <code data-tip={since.from}>{shortOid(since.from)}</code>
                             </>
                         ) : null}
                     </div>
@@ -134,7 +134,7 @@ function ReviewHeader({ model }: { model: ReviewViewModel }) {
                             type="button"
                             className="flex h-6 items-center gap-1.5 px-2 py-0"
                             onClick={() => fireAndForget(() => model.refresh())}
-                            title={t("review.view.movedTitle")}
+                            data-tip={t("review.view.movedTitle")}
                             data-testid="review-new-commits"
                         >
                             <i className="fa fa-solid fa-rotate text-11" />
@@ -147,7 +147,7 @@ function ReviewHeader({ model }: { model: ReviewViewModel }) {
                             type="button"
                             className="flex h-6 items-center gap-1.5 px-2 py-0 whitespace-nowrap"
                             onClick={() => fireAndForget(() => openWebLink(pr.url))}
-                            title={t("review.view.openGithub")}
+                            data-tip={t("review.view.openGithub")}
                         >
                             <i className="fa fa-solid fa-arrow-up-right-from-square text-11" />
                             GitHub
@@ -162,7 +162,7 @@ function ReviewHeader({ model }: { model: ReviewViewModel }) {
                         )}
                         onClick={() => fireAndForget(() => model.toggleAi())}
                         aria-pressed={aiOpen}
-                        title={aiOpen ? t("review.view.closeAi") : t("review.view.openAi")}
+                        data-tip={aiOpen ? t("review.view.closeAi") : t("review.view.openAi")}
                         data-testid="review-ai-toggle"
                     >
                         <i className="fa fa-solid fa-sparkles text-11" />
@@ -229,7 +229,7 @@ function PublishButton({ model }: { model: ReviewViewModel }) {
             className="flex h-6 items-center gap-1.5 px-2 py-0 whitespace-nowrap"
             disabled={staged === 0 && !unfinished}
             onClick={() => fireAndForget(() => model.openPublish())}
-            title={staged === 0 && !unfinished ? t("review.publish.noneStaged") : t("review.publish.checkAndPost")}
+            data-tip={staged === 0 && !unfinished ? t("review.publish.noneStaged") : t("review.publish.checkAndPost")}
             data-testid="review-publish"
             data-count={staged}
         >
@@ -281,7 +281,7 @@ function FilesPanel({ model }: { model: ReviewViewModel }) {
             {error ? (
                 <div
                     className="m-2 rounded-4 border border-error/40 bg-error/10 px-2 py-1.5 text-12 text-danger"
-                    title={error}
+                    data-tip={error}
                 >
                     {t("review.view.readFailed", { error })}
                 </div>
@@ -367,7 +367,7 @@ function FolderRow({
                 onClick={() => setOpen(!open)}
                 className="flex w-full cursor-pointer items-center gap-1.5 py-0.5 pr-2 text-left text-12 text-secondary hover:bg-hover"
                 style={{ paddingLeft: 8 + depth * 12 }}
-                title={node.path}
+                data-tip={node.path}
             >
                 <i
                     className={cn(
@@ -439,7 +439,7 @@ const FileRow = memo(function FileRow({
                 viewed && !selected && "text-muted"
             )}
             style={{ paddingLeft: 20 + depth * 12 }}
-            title={title}
+            data-tip={title}
             data-testid="review-file"
         >
             <span
@@ -460,7 +460,7 @@ const FileRow = memo(function FileRow({
             {comments > 0 ? (
                 <span
                     className="flex shrink-0 items-center gap-0.5 text-10 text-muted"
-                    title={comments === 1 ? t("review.comments.one") : t("review.comments.other", { count: comments })}
+                    data-tip={comments === 1 ? t("review.comments.one") : t("review.comments.other", { count: comments })}
                     data-testid="review-file-comments"
                 >
                     <i className="fa fa-solid fa-comment text-10" />
@@ -478,7 +478,7 @@ const FileRow = memo(function FileRow({
                 onClick={(e) => e.stopPropagation()}
                 onChange={() => model.toggleViewed(file)}
                 aria-label={t("review.file.viewedLabel", { path: file.path })}
-                title={viewed ? t("review.file.viewedTitle") : t("review.file.markViewed")}
+                data-tip={viewed ? t("review.file.viewedTitle") : t("review.file.markViewed")}
                 data-testid="review-viewed"
             />
         </div>
@@ -507,7 +507,7 @@ function DiffPanel({ model }: { model: ReviewViewModel }) {
     return (
         <div className="flex min-w-0 flex-1 flex-col" data-testid="review-diff">
             <div className="flex items-center gap-2 border-b border-border px-3 py-1 text-12">
-                <span className="min-w-0 truncate font-mono" title={file.path}>
+                <span className="min-w-0 truncate font-mono" data-tip={file.path}>
                     {file.oldpath ? (
                         <>
                             <span className="text-muted">{file.oldpath}</span> →{" "}

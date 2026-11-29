@@ -45,7 +45,7 @@ export function AgentControlBar({ agents, tabId }: { agents: BrowserAgentModel; 
             </div>
             {view.viewport ? (
                 <span
-                    title={t("browser.agent.viewportTitle")}
+                    data-tip={t("browser.agent.viewportTitle")}
                     className="shrink-0 rounded-4 border border-border px-1.5 py-px font-mono text-11 text-secondary"
                 >
                     {view.viewport}

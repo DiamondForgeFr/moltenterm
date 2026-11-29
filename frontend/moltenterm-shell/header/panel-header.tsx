@@ -283,7 +283,7 @@ function ContextPart({ part }: { part: HeaderContextPart }) {
             <button
                 type="button"
                 className="molten-header-context-part molten-header-link cursor-pointer px-1"
-                title={part.title}
+                data-tip={part.title}
                 aria-label={part.ci != null ? part.title : undefined}
                 data-testid={`molten-header-${part.key}`}
                 onMouseDown={(e) => e.stopPropagation()}
@@ -297,7 +297,7 @@ function ContextPart({ part }: { part: HeaderContextPart }) {
         );
     }
     return (
-        <span className="molten-header-context-part" title={part.title}>
+        <span className="molten-header-context-part" data-tip={part.title}>
             <ContextPartBody part={part} />
         </span>
     );
@@ -323,7 +323,7 @@ export function MoltenHeaderLead({
             role="button"
             tabIndex={0}
             className="block-frame-view-icon molten-header-icon-switch cursor-pointer rounded-4 hover:bg-hover"
-            title={`${
+            data-tip={`${
                 localHostName
                     ? t("shell.header.connectedLocalHost", { host: localHostName })
                     : t("shell.header.connectedLocal")
@@ -359,7 +359,7 @@ export function MoltenHeaderLead({
                     <button
                         type="button"
                         className="block-frame-view-type molten-header-title px-1"
-                        title={state.titleHint}
+                        data-tip={state.titleHint}
                         onMouseDown={(e) => e.stopPropagation()}
                         onClick={(e) => {
                             e.stopPropagation();
@@ -399,7 +399,7 @@ export function MoltenHeaderLead({
                             role="button"
                             tabIndex={0}
                             className="molten-header-context-part molten-header-link cursor-pointer px-1"
-                            title={`${state.remoteTitle}\n${t("shell.header.clickToSwitch")}`}
+                            data-tip={`${state.remoteTitle}\n${t("shell.header.clickToSwitch")}`}
                             onMouseDown={(e) => e.stopPropagation()}
                             onClick={(e) => {
                                 e.stopPropagation();

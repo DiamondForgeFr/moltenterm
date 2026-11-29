@@ -195,7 +195,7 @@ export function SubagentInfoWindow({
                                 variant="ghost"
                                 type="button"
                                 className="mt-3 inline-flex items-center gap-1.5 self-start px-2 py-1"
-                                title={transcript}
+                                data-tip={transcript}
                                 data-testid="subagent-info-transcript"
                                 onClick={() => {
                                     onClose();

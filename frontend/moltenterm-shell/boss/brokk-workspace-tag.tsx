@@ -68,7 +68,7 @@ export function WorkspaceTag({ label, onGo }: { label: WorkspaceLabel; onGo?: ()
     );
     if (label.missing) {
         return (
-            <span className="mt-brokk-ws" data-testid="workspace-chip" title={text}>
+            <span className="mt-brokk-ws" data-testid="workspace-chip" data-tip={text}>
                 {content}
             </span>
         );
@@ -76,7 +76,7 @@ export function WorkspaceTag({ label, onGo }: { label: WorkspaceLabel; onGo?: ()
     return (
         <button
             type="button"
-            title={label.current ? text : t("notif.workspace.goTo", { name: text })}
+            data-tip={label.current ? text : t("notif.workspace.goTo", { name: text })}
             aria-label={t(label.current ? "notif.workspace.label" : "notif.workspace.goToLabel", { name: text })}
             data-testid="workspace-chip"
             data-current={label.current ? "true" : undefined}

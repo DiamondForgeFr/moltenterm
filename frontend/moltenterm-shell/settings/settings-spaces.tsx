@@ -105,7 +105,7 @@ export function TopRowCard() {
                                 role="option"
                                 aria-selected={false}
                                 tabIndex={0}
-                                title={pin.name}
+                                data-tip={pin.name}
                                 data-top-pin={i}
                                 data-testid="settings-top-row-tile"
                                 className={cn(

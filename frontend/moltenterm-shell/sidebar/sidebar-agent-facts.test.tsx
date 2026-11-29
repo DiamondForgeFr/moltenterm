@@ -27,7 +27,7 @@ function render(agents: AgentStateInfo[]) {
 }
 
 function rowTitle(html: string): string {
-    const m = /title="([^"]*)"[^>]*data-testid="sidebar-agent-row"/.exec(html);
+    const m = /data-tip="([^"]*)"[^>]*data-testid="sidebar-agent-row"/.exec(html);
     return (m?.[1] ?? "").replace(/&#10;|\n/g, "\n");
 }
 

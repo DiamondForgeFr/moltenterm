@@ -88,7 +88,7 @@ export function AgentSlotBanner({ blockId, meta }: { blockId: string; meta: Reco
                 type="button"
                 variant="primary"
                 size="sm"
-                title={t("sidebar.pins.slot.startTitle")}
+                data-tip={t("sidebar.pins.slot.startTitle")}
                 disabled={starting}
                 data-testid="agent-slot-start"
                 onClick={() => {

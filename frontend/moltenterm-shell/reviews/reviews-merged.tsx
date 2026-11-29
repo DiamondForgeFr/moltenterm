@@ -69,7 +69,7 @@ export function MergedSection({
                     onClick={() => setHistory("")}
                     onKeyDown={(e) => e.stopPropagation()}
                     className="flex shrink-0 items-center gap-1.5 text-12 leading-5 font-normal"
-                    title={t("reviews.merged.allTitle", { target: answer.target })}
+                    data-tip={t("reviews.merged.allTitle", { target: answer.target })}
                     data-testid="reviews-merged-all"
                 >
                     <i className="fa fa-solid fa-clock-rotate-left text-11 text-accent" aria-hidden />
@@ -77,7 +77,7 @@ export function MergedSection({
                 </MoltenButton>
             </SectionHeading>
             {open && answer.mergederror ? (
-                <p className="text-11 text-muted" title={answer.mergederror}>
+                <p className="text-11 text-muted" data-tip={answer.mergederror}>
                     {t("reviews.merged.error")}
                 </p>
             ) : null}
@@ -183,7 +183,7 @@ export function MergedGroupView({
                         onClick={onHistory}
                         onKeyDown={stopKeys}
                         className="shrink-0 leading-4 font-normal"
-                        title={t("reviews.merged.group.historyTitle")}
+                        data-tip={t("reviews.merged.group.historyTitle")}
                         data-testid="reviews-merged-group-link"
                     >
                         {link}
@@ -292,7 +292,7 @@ function MergedRow({
                 >
                     #{num}
                 </NumberLink>
-                <span className="min-w-0 flex-1 truncate" title={title}>
+                <span className="min-w-0 flex-1 truncate" data-tip={title}>
                     {title}
                 </span>
                 {whoText ? (
@@ -309,7 +309,7 @@ function MergedRow({
                                 onShowNotes();
                             }}
                             className="cursor-pointer text-11 text-accent hover:brightness-125"
-                            title={
+                            data-tip={
                                 notes === 1 ? t("reviews.merged.notesOne") : t("reviews.merged.notes", { count: notes })
                             }
                             aria-label={t("reviews.merged.notesTitle", { number: pr.number })}
@@ -321,7 +321,7 @@ function MergedRow({
                 </span>
                 <span
                     className="w-10 shrink-0 text-right text-11 text-muted tabular-nums"
-                    title={t("reviews.merged.mergedAtTitle", { when: when(pr.mergedat) })}
+                    data-tip={t("reviews.merged.mergedAtTitle", { when: when(pr.mergedat) })}
                     data-testid="reviews-merged-when"
                 >
                     {ago(pr.mergedat, Date.now(), "short")}
@@ -339,7 +339,7 @@ function MergedRow({
                         type="button"
                         onClick={() => fireAndForget(() => openWebLink(pr.url))}
                         className="shrink-0 leading-4 font-normal"
-                        title={t("reviews.merged.openTitle", { number: pr.number })}
+                        data-tip={t("reviews.merged.openTitle", { number: pr.number })}
                     >
                         {t("reviews.merged.prLink", { number: pr.number })}
                     </MoltenButton>

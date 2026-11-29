@@ -367,7 +367,7 @@ export function ImagePane({
                     <span
                         role="img"
                         aria-label={t("workspace.edit.importedInUse")}
-                        title={t("workspace.edit.importedImage")}
+                        data-tip={t("workspace.edit.importedImage")}
                         data-image-kind="imported"
                         className={cn(ImageTileClass, "cursor-default border-accent bg-accent/10")}
                     >
@@ -379,7 +379,7 @@ export function ImagePane({
                     disabled={busy}
                     onClick={onPick}
                     aria-label={t(imported ? "workspace.edit.replaceImported" : "workspace.edit.importImage")}
-                    title={t(imported ? "workspace.edit.replaceImported" : "workspace.edit.importImage")}
+                    data-tip={t(imported ? "workspace.edit.replaceImported" : "workspace.edit.importImage")}
                     data-action="import-image"
                     className={cn(
                         ImageTileClass,
@@ -427,7 +427,7 @@ export function LogoField({
                     type="button"
                     aria-pressed={logo === current}
                     aria-label={t("workspace.edit.projectImage", { name: pathBaseName(logo) })}
-                    title={logo}
+                    data-tip={logo}
                     data-image-kind="project"
                     onClick={() => onLogo(logo)}
                     className={cn(
@@ -841,7 +841,7 @@ function ProjectRow({
                     ) : null}
                     {outside ? <OutsideFolderMark /> : null}
                 </div>
-                <div className="truncate font-mono text-11 text-muted" title={project.dir}>
+                <div className="truncate font-mono text-11 text-muted" data-tip={project.dir}>
                     {project.dir || t("projectSheet.noFolder")}
                     {repo !== project.dir ? ` › ${repositoryLabel(project.dir, repo)}` : ""}
                 </div>
@@ -934,7 +934,7 @@ export function IconChoices({
                     role="radio"
                     aria-checked={checked}
                     aria-label={iconName(icon)}
-                    title={iconName(icon)}
+                    data-tip={iconName(icon)}
                     tabIndex={tabIndex}
                     onClick={() => onSelect(icon)}
                     className={cn(
@@ -988,7 +988,7 @@ export function ColourChoices({
                         role="radio"
                         aria-checked={checked}
                         aria-label={name}
-                        title={name}
+                        data-tip={name}
                         tabIndex={tabIndex}
                         onClick={() => onSelect(color)}
                         data-colour={color}
@@ -1071,7 +1071,7 @@ function CustomColour({ custom, base, onSelect }: { custom: string; base: string
             <div className={ColourGroupLabelClass}>{t("workspace.edit.customColour")}</div>
             <div className="flex items-center gap-2">
                 <label
-                    title={t("workspace.edit.pickColour")}
+                    data-tip={t("workspace.edit.pickColour")}
                     className={cn(
                         SwatchClass,
                         "relative focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary",

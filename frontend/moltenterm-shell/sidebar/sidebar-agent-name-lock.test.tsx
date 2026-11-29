@@ -55,7 +55,7 @@ describe("the lock on a locked first name in the agents list (#2324)", () => {
     it("puts a lock after the name, its tooltip naming the project", () => {
         const html = render([agent("blk-1", "Flore", "/Users/x/notulia-web")], [Website]);
         expect(html).toMatch(
-            /mt-sb-agent-nm">Flore<\/span><i [^>]*title="Flore is locked for notulia-web: a new agent there gets it back\."[^>]*data-testid="agent-name-lock"/
+            /mt-sb-agent-nm">Flore<\/span><i [^>]*data-tip="Flore is locked for notulia-web: a new agent there gets it back\."[^>]*data-testid="agent-name-lock"/
         );
     });
 

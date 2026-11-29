@@ -80,7 +80,7 @@ export function MarkReadyButton({ state, className }: { state: MarkReadyState; c
             aria-busy={sending || undefined}
             aria-expanded={state.phase !== "idle"}
             className={cn("flex shrink-0 items-center gap-1.5 px-0 py-0", className)}
-            title={t("reviews.ready.buttonTitle")}
+            data-tip={t("reviews.ready.buttonTitle")}
             data-testid="reviews-mark-ready"
         >
             {sending ? <DominoLoader /> : <i className="fa fa-solid fa-eye text-11" />}

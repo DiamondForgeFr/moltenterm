@@ -375,7 +375,7 @@ export function ReviewsLine({ github, target, dir }: { github: MissionGithub; ta
                 fireAndForget(() => ReviewsModel.getInstance().openReviews(dir, undefined, undefined, origin(e)))
             }
             className="flex items-center gap-2 self-start"
-            title={hint(t("mc.remote.toReviewsTitle"))}
+            data-tip={hint(t("mc.remote.toReviewsTitle"))}
             data-testid="ci-remote-reviews-line"
             data-count={count}
         >
@@ -466,7 +466,7 @@ function AwaitedChip({ tag, onShowRelease }: { tag: string; onShowRelease: () =>
             type="button"
             onClick={onShowRelease}
             className="mt-1 flex cursor-pointer items-center gap-1.5 rounded-4 border border-accent/50 bg-accent/10 px-1.5 py-0.5 text-11 text-primary hover:bg-accent/20"
-            title={t("mc.remote.awaitedTitle")}
+            data-tip={t("mc.remote.awaitedTitle")}
             data-testid="ci-branch-awaited"
         >
             <i className="fa fa-solid fa-tower-broadcast text-11 text-accent" />
@@ -673,14 +673,14 @@ function RegistryLine({ row, repoUrl, github }: { row: RegistryRow; repoUrl: str
                     <span
                         key={b}
                         className="flex items-center gap-1 rounded-4 border border-border px-1 text-11 text-secondary"
-                        title={t("mc.registry.builtTitle", { build: b })}
+                        data-tip={t("mc.registry.builtTitle", { build: b })}
                     >
                         <i className="fa fa-solid fa-hammer text-11 text-muted" />
                         {t("mc.registry.built", { build: b })}
                     </span>
                 ))}
                 {row.milestone ? (
-                    <span className="text-11 text-muted" title={row.milestone.title}>
+                    <span className="text-11 text-muted" data-tip={row.milestone.title}>
                         {total === 0
                             ? t("mc.registry.noIssue")
                             : t("mc.registry.issuesClosed", { closed: row.milestone.closed, total })}
@@ -688,7 +688,7 @@ function RegistryLine({ row, repoUrl, github }: { row: RegistryRow; repoUrl: str
                 ) : null}
                 <span className="ml-auto flex items-center gap-1.5">
                     {row.date ? (
-                        <span className="text-12 text-muted" title={when(row.date)}>
+                        <span className="text-12 text-muted" data-tip={when(row.date)}>
                             {row.kind === "planned" ? t("mc.registry.due", { when: ago(row.date) }) : ago(row.date)}
                         </span>
                     ) : null}
@@ -711,7 +711,7 @@ function RegistryLine({ row, repoUrl, github }: { row: RegistryRow; repoUrl: str
                             type="button"
                             className="flex shrink-0 items-center gap-1 rounded-6 px-1.5"
                             onClick={() => open(link)}
-                            title={
+                            data-tip={
                                 row.kind === "planned" ? t("mc.registry.openMilestone") : t("mc.registry.openRelease")
                             }
                         >

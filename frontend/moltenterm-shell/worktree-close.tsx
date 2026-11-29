@@ -736,7 +736,7 @@ function TabCloseRowView({
             <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                     <div className="truncate font-semibold text-primary">{name}</div>
-                    <div className="truncate text-11 text-muted" title={row.path}>
+                    <div className="truncate text-11 text-muted" data-tip={row.path}>
                         {row.path}
                     </div>
                 </div>

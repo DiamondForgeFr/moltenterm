@@ -137,7 +137,7 @@ function EqualizeButtonInner({ model }: { model: EqualizeModel }) {
         <button
             type="button"
             className={cn("mt-v360-toggle mt-eq-button cursor-pointer", auto && "is-on", !usable && "is-disabled")}
-            title={equalizeTitle(auto, usable, formatShortcutById(EqualizeShortcutId))}
+            data-tip={equalizeTitle(auto, usable, formatShortcutById(EqualizeShortcutId))}
             aria-label={t("equalize.button.label")}
             aria-pressed={auto}
             aria-disabled={!usable}

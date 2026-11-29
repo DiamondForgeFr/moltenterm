@@ -140,7 +140,7 @@ export function CommentField({
                     type="button"
                     variant="icon"
                     className="rounded-4"
-                    title={t("browser.annotate.field.erase")}
+                    data-tip={t("browser.annotate.field.erase")}
                     aria-label={t("browser.annotate.field.erase")}
                     onClick={onErase}
                     data-testid="browser-annotate-erase"

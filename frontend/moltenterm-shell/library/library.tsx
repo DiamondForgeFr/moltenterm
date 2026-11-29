@@ -178,7 +178,7 @@ function LibraryTopBlock({ workspaceId, block, active }: { workspaceId: string; 
         <button
             type="button"
             className={cn("mt-lib-tile mt-lib-top", active && "is-on")}
-            title={block.name}
+            data-tip={block.name}
             aria-label={block.name}
             data-testid="library-top-block"
             data-pin-id={block.pin.id}
@@ -210,7 +210,7 @@ function LibraryTile({ workspaceId, tabId, active }: { workspaceId: string; tabI
         <button
             type="button"
             className={cn("mt-lib-tile", active && "is-on")}
-            title={identity.name}
+            data-tip={identity.name}
             data-testid="library-tile"
             onClick={(e) => {
                 e.stopPropagation();
@@ -234,7 +234,7 @@ function LibraryViewRow({ workspaceId, tabId, active }: { workspaceId: string; t
         <button
             type="button"
             className={cn("mt-lib-mrow", active && "is-on")}
-            title={identity.name}
+            data-tip={identity.name}
             data-testid="library-view"
             onClick={(e) => {
                 e.stopPropagation();
@@ -275,7 +275,7 @@ function WorkspaceColumn({ entry }: { entry: WorkspaceRailEntry }) {
             tabIndex={0}
             className={cn("mt-lib-wscol", entry.active && "is-cur")}
             style={{ ["--mt-lib-c" as string]: accent } as React.CSSProperties}
-            title={t("library.workspaces.goTo", { name })}
+            data-tip={t("library.workspaces.goTo", { name })}
             data-testid="library-workspace"
             data-workspace-id={entry.id}
             onClick={() => goToWorkspace(entry.id)}
@@ -328,7 +328,7 @@ function WorkspaceColumn({ entry }: { entry: WorkspaceRailEntry }) {
                             key={info.blockid}
                             type="button"
                             className="mt-lib-mrow"
-                            title={agentStateMessage(info) || agentCallName(info)}
+                            data-tip={agentStateMessage(info) || agentCallName(info)}
                             data-testid="library-agent"
                             onClick={(e) => {
                                 e.stopPropagation();
@@ -720,7 +720,7 @@ function SentToAiSection({ entries, query }: { entries: WorkspaceRailEntry[]; qu
                                 <div
                                     key={row.key}
                                     className="mt-lib-airow"
-                                    title={row.url}
+                                    data-tip={row.url}
                                     data-testid="library-ai-row"
                                 >
                                     <SidebarGlyph name="globe" />
@@ -834,7 +834,7 @@ function PutAwaySection({ entries, query }: { entries: WorkspaceRailEntry[]; que
                             <div className="truncate text-11 text-muted">{facts.join(" · ")}</div>
                         </div>
                         {agents.length > 0 ? (
-                            <span className="mt-lib-state" title={t("library.putaway.withAgentTitle")}>
+                            <span className="mt-lib-state" data-tip={t("library.putaway.withAgentTitle")}>
                                 {t("library.putaway.withAgent", { agents: agents.join(", ") })}
                             </span>
                         ) : null}
@@ -913,7 +913,7 @@ function LibrarySettingsBlock({ block }: { block: SettingsSectionId }) {
                             size="sm"
                             className="inline-flex h-row shrink-0 items-center gap-1.5 text-12"
                             data-testid="library-settings-openview"
-                            title={t("library.settings.openInViewTitle", { name: blockTitle })}
+                            data-tip={t("library.settings.openInViewTitle", { name: blockTitle })}
                             onClick={() => openInView(() => openSettingsSection(block))}
                         >
                             <i className={makeIconClass("arrow-up-right-from-square", true)} aria-hidden />
@@ -1079,7 +1079,7 @@ function SettingsSection({ block, onOpen }: { block: SettingsSectionId; onOpen: 
                                 className="mt-lib-setcard"
                                 data-testid="library-settings-card"
                                 data-section={s.id}
-                                title={section.description}
+                                data-tip={section.description}
                                 onClick={(e) => openFromTile(s.id, e.currentTarget)}
                             >
                                 <i className={makeIconClass(s.icon, true)} aria-hidden />
@@ -1286,7 +1286,7 @@ export function Library({
                             {s.id === "materials" && newMaterials > 0 ? (
                                 <span
                                     className="mt-lib-cnt"
-                                    title={tc("library.materials.newCount", newMaterials)}
+                                    data-tip={tc("library.materials.newCount", newMaterials)}
                                     aria-label={tc("library.materials.newCount", newMaterials)}
                                     data-testid="library-materials-new"
                                 >
@@ -1300,7 +1300,7 @@ export function Library({
                     <button
                         type="button"
                         className="mt-lib-icon"
-                        title={t("library.backTitle")}
+                        data-tip={t("library.backTitle")}
                         aria-label={t("library.back")}
                         data-testid="library-back"
                         onClick={close}
@@ -1310,7 +1310,7 @@ export function Library({
                     <button
                         type="button"
                         className="mt-lib-icon"
-                        title={t("library.suggest.title")}
+                        data-tip={t("library.suggest.title")}
                         aria-label={t("library.suggest.title")}
                         aria-expanded={suggest}
                         data-testid="library-suggest-button"

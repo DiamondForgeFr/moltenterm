@@ -71,11 +71,11 @@ try {
   await until("mt815Held.length > 0", "deferred Alpha snapshot");
   await link(beta);
   await until(
-    `Array.from(document.querySelectorAll('[title]')).some(e => e.title === ${JSON.stringify(beta)} && e.textContent.includes('project-beta'))`,
+    `Array.from(document.querySelectorAll('[data-tip]')).some(e => e.getAttribute('data-tip') === ${JSON.stringify(beta)} && e.textContent.includes('project-beta'))`,
     "Beta identity in Mission Control"
   );
   await until(
-    `Array.from(document.querySelectorAll('[title]')).some(e => e.title === ${JSON.stringify(beta)} && e.textContent.includes('main'))`,
+    `Array.from(document.querySelectorAll('[data-tip]')).some(e => e.getAttribute('data-tip') === ${JSON.stringify(beta)} && e.textContent.includes('main'))`,
     "Beta snapshot loaded"
   );
   await driver.pageEval(`(() => {
@@ -89,7 +89,7 @@ try {
   await until("mt815Held.length > 0", "second Alpha request");
   await link(beta);
   await until(
-    `Array.from(document.querySelectorAll('[title]')).some(e => e.title === ${JSON.stringify(beta)} && e.textContent.includes('main'))`,
+    `Array.from(document.querySelectorAll('[data-tip]')).some(e => e.getAttribute('data-tip') === ${JSON.stringify(beta)} && e.textContent.includes('main'))`,
     "Beta restored"
   );
   await driver.pageEval(`(() => {

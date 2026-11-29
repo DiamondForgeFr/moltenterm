@@ -224,7 +224,7 @@ describe("the trust dialog", () => {
         );
         expect(html).toContain('aria-expanded="true"');
         expect(html).toContain("~/.config/mods/hours");
-        expect(html).toContain('title="/Users/dev/.config/mods/hours"');
+        expect(html).toContain('data-tip="/Users/dev/.config/mods/hours"');
         expect(html).toContain("Show in folder");
         expect(html).toContain("agents/claude-code");
         expect(html).toContain("Written for Claude Code 2.1.289");

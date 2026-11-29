@@ -230,7 +230,7 @@ describe("the Sessions panel (FR-BOSS-009, AC19)", () => {
 
     it("explains a disabled Aller à with its reason, as the Sessions view does", () => {
         load(session("gone", { canshow: false, reason: "panegone", command: "vim" }));
-        expect(sessions()).toMatch(/disabled=""[^>]*title="[^"]+"|title="[^"]+"[^>]*disabled=""/);
+        expect(sessions()).toMatch(/disabled=""[^>]*data-tip="[^"]+"|data-tip="[^"]+"[^>]*disabled=""/);
     });
 });
 

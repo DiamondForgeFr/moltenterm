@@ -33,7 +33,7 @@ export function ReviewDoneState({ model }: { model: ReviewTabModel }) {
                 type="button"
                 className={cn(DoneChip, doneTone(done), "cursor-pointer hover:bg-success/15")}
                 onClick={() => model.validator.openValidateResult()}
-                title={title}
+                data-tip={title}
                 data-testid="review-done"
                 data-state={done.kind}
             >
@@ -45,7 +45,7 @@ export function ReviewDoneState({ model }: { model: ReviewTabModel }) {
     return (
         <span
             className={cn(DoneChip, doneTone(done))}
-            title={title}
+            data-tip={title}
             role="status"
             data-testid="review-done"
             data-state={done.kind}
@@ -74,7 +74,7 @@ export function ReviewMergedBanner({ model }: { model: ReviewTabModel }) {
             data-state={done.kind}
         >
             <i className="fa fa-solid fa-code-merge text-11 text-success" />
-            <span className="min-w-0 flex-1 truncate" title={text}>
+            <span className="min-w-0 flex-1 truncate" data-tip={text}>
                 {text}
             </span>
             <MoltenButton
@@ -82,7 +82,7 @@ export function ReviewMergedBanner({ model }: { model: ReviewTabModel }) {
                 type="button"
                 className="flex shrink-0 items-center gap-1.5 rounded-4 py-1 whitespace-nowrap"
                 onClick={() => model.validator.closeValidateAndTab()}
-                title={t("review.done.closeTab")}
+                data-tip={t("review.done.closeTab")}
                 data-testid="review-merged-close"
             >
                 {t("review.done.close")}

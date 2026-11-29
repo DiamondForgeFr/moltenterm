@@ -44,13 +44,13 @@ function RunningRow({ item }: { item: RunningItem }) {
             {item.kind === "agent" ? (
                 <span className="shrink-0 font-semibold text-primary">{item.label}</span>
             ) : (
-                <span className="min-w-0 truncate font-mono text-11 text-primary" title={item.label}>
+                <span className="min-w-0 truncate font-mono text-11 text-primary" data-tip={item.label}>
                     {item.label}
                 </span>
             )}
             <span className="shrink-0 text-secondary">{state}</span>
             {place ? (
-                <span className="ml-auto min-w-0 shrink truncate pl-2 text-11 text-muted" title={place}>
+                <span className="ml-auto min-w-0 shrink truncate pl-2 text-11 text-muted" data-tip={place}>
                     {place}
                 </span>
             ) : null}

@@ -54,7 +54,7 @@ export function SectionHeading({
                 {working && !open ? (
                     <span
                         className="inline-flex shrink-0 self-center text-accent"
-                        title={working}
+                        data-tip={working}
                         data-testid={testId ? `${testId}-working` : undefined}
                     >
                         <DominoLoader label={working} />

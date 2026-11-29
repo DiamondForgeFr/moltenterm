@@ -114,7 +114,7 @@ function ViewTile({
             tabIndex={0}
             aria-selected={selected}
             aria-label={name}
-            title={name}
+            data-tip={name}
             data-template-view={i}
             data-testid="workspace-view-tile"
             className={cn(
@@ -162,7 +162,7 @@ function PanelChips({ views, i }: { views: TemplateView[]; i: number }) {
                             tabIndex={0}
                             data-template-panel={p}
                             data-panel={kind}
-                            title={t("workspaceViews.settings.panel", { n: p + 1, name })}
+                            data-tip={t("workspaceViews.settings.panel", { n: p + 1, name })}
                             onPointerDown={(e) => onPointerDown(e, p)}
                             onKeyDown={(e) => {
                                 const step = arrowStep(e);
@@ -185,7 +185,7 @@ function PanelChips({ views, i }: { views: TemplateView[]; i: number }) {
                                 size="sm"
                                 className="text-10"
                                 aria-label={t("workspaceViews.settings.removePanelNamed", { panel: label })}
-                                title={t("workspaceViews.settings.removePanelNamed", { panel: label })}
+                                data-tip={t("workspaceViews.settings.removePanelNamed", { panel: label })}
                                 disabled={view.panels.length <= 1}
                                 onClick={() => writeTemplate((v) => removePanel(v, i, p))}
                             >

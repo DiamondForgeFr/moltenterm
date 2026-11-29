@@ -212,7 +212,7 @@ export function KeptBranchRow({
         <div className="flex items-center gap-2 py-0.5" data-main-branch={main ? "true" : undefined}>
             <i className={cn("fa fa-solid fa-code-branch w-3.5 text-11", main ? "text-info" : "text-muted")} />
             <code className={main ? "text-info" : undefined}>{branchLabel(branch)}</code>
-            <span className="text-muted" title={branch.worktree}>
+            <span className="text-muted" data-tip={branch.worktree}>
                 — {branchReason(branch, trunk, holders)}
             </span>
         </div>
@@ -677,7 +677,7 @@ export function BranchCleanupDialog({
                                         <i className="fa fa-solid fa-trash-can w-3.5 text-11 text-error" />
                                         <code>{branchLabel(b)}</code>
                                         {b.reason ? (
-                                            <span className="text-muted" title={b.worktree}>
+                                            <span className="text-muted" data-tip={b.worktree}>
                                                 — {branchReason(b, trunk)}
                                             </span>
                                         ) : null}

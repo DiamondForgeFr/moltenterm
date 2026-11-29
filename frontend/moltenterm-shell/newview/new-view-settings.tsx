@@ -92,7 +92,7 @@ export function NewViewFavorites() {
                                 type="button"
                                 variant="icon"
                                 className="h-row w-row rounded-4 text-12"
-                                title={t("newView.settings.moveUp")}
+                                data-tip={t("newView.settings.moveUp")}
                                 aria-label={t("newView.settings.moveUp")}
                                 disabled={i === 0}
                                 onClick={() => writeFavorites(moveFavorite(ids, i, -1))}
@@ -103,7 +103,7 @@ export function NewViewFavorites() {
                                 type="button"
                                 variant="icon"
                                 className="h-row w-row rounded-4 text-12"
-                                title={t("newView.settings.moveDown")}
+                                data-tip={t("newView.settings.moveDown")}
                                 aria-label={t("newView.settings.moveDown")}
                                 disabled={i === ids.length - 1}
                                 onClick={() => writeFavorites(moveFavorite(ids, i, 1))}
@@ -114,7 +114,7 @@ export function NewViewFavorites() {
                                 type="button"
                                 variant="icon"
                                 className="h-row w-row rounded-4 text-12"
-                                title={t("newView.settings.remove")}
+                                data-tip={t("newView.settings.remove")}
                                 aria-label={t("newView.settings.remove")}
                                 disabled={ids.length <= MinFavorites}
                                 onClick={() => writeFavorites(removeFavorite(ids, i))}

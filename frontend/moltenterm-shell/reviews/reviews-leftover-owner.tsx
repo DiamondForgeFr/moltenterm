@@ -90,7 +90,7 @@ export function LeftoverOwnerCard({
                 <div className="flex min-w-0 flex-col gap-1">
                     <div className="flex min-w-0 items-center gap-1.5 text-13 leading-5 font-medium">
                         <span className="shrink-0 text-muted">#{leftover.pr}</span>
-                        <span className="min-w-0 truncate" title={leftover.branch}>
+                        <span className="min-w-0 truncate" data-tip={leftover.branch}>
                             {leftover.title || leftover.branch}
                         </span>
                     </div>
@@ -101,7 +101,7 @@ export function LeftoverOwnerCard({
                         working={card.kind === "agent-working"}
                     />
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-11 leading-4 text-muted">
-                        <span className="min-w-0 truncate" title={leftover.worktree}>
+                        <span className="min-w-0 truncate" data-tip={leftover.worktree}>
                             {leftoverState(t, leftover)} ·{" "}
                             {t("reviewsAgents.leftovers.part.worktree", { folder: folderName(leftover.worktree) })}
                         </span>
@@ -124,7 +124,7 @@ export function LeftoverOwnerCard({
                         onClick={openMenu}
                         aria-haspopup="menu"
                         aria-label={t("reviewsAgents.leftovers.moreTitle", { number: leftover.pr })}
-                        title={t("reviews.card.more")}
+                        data-tip={t("reviews.card.more")}
                         className="h-[26px] w-[26px]"
                         data-testid="reviews-leftover-more"
                     >

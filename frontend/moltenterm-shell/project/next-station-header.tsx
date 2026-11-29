@@ -95,7 +95,7 @@ function StationScheduleText({ schedule }: { schedule: StationSchedule }) {
                     type="button"
                     onClick={() => fireAndForget(() => openWebLink(schedule.then.url))}
                     className="cursor-pointer rounded-4 text-muted hover:text-primary"
-                    title={schedule.then.title}
+                    data-tip={schedule.then.title}
                     data-testid="next-station-then"
                 >
                     {schedule.then.label}
@@ -140,12 +140,12 @@ function LatestChanges({ items, trunk, total }: { items: TickerItem[]; trunk: st
                                     fireAndForget(() => openWebLink(item.url));
                                 }}
                                 className="min-w-0 cursor-pointer truncate rounded-4 hover:text-primary"
-                                title={t("project.latest.openTicket", { ticket: item.ticket })}
+                                data-tip={t("project.latest.openTicket", { ticket: item.ticket })}
                             >
                                 <ChangeText item={item} />
                             </a>
                         ) : (
-                            <span className="min-w-0 truncate" title={item.text}>
+                            <span className="min-w-0 truncate" data-tip={item.text}>
                                 <ChangeText item={item} />
                             </span>
                         )}
@@ -207,7 +207,7 @@ export function NextStationHeader({
                                         "rounded-4 border px-2 py-0.5 text-12 font-semibold",
                                         chipClass(station)
                                     )}
-                                    title={station.chiptitle}
+                                    data-tip={station.chiptitle}
                                     data-testid="next-station-state"
                                 >
                                     {station.chip}
@@ -226,7 +226,7 @@ export function NextStationHeader({
                     type="button"
                     disabled={git == null}
                     onClick={() => setShipOpen(true)}
-                    title={t("project.ship.openTitle")}
+                    data-tip={t("project.ship.openTitle")}
                     className="-mx-2 -my-1 flex min-w-0 cursor-pointer flex-col gap-0.5 rounded-4 px-2 py-1 text-left hover:bg-hover disabled:cursor-default disabled:hover:bg-transparent"
                     data-testid="next-station-waiting"
                 >
@@ -251,7 +251,7 @@ export function NextStationHeader({
                             type="button"
                             className="flex items-center gap-2 font-medium whitespace-nowrap"
                             onClick={showRuns}
-                            title={t("project.runCi.runningTitle", { branch: target.branch })}
+                            data-tip={t("project.runCi.runningTitle", { branch: target.branch })}
                         >
                             <RunningDot className="text-current" />
                             {t("project.runCi.running", { branch: target.branch })}
@@ -265,7 +265,7 @@ export function NextStationHeader({
                             className="flex items-center gap-2 font-medium whitespace-nowrap"
                             disabled={target.disabled != null}
                             onClick={() => runCi(target.branch)}
-                            title={target.disabled ?? t("project.runCi.title", { branch: target.branch })}
+                            data-tip={target.disabled ?? t("project.runCi.title", { branch: target.branch })}
                         >
                             <i className="fa fa-solid fa-play text-11" />
                             {t("project.runCi.button", { branch: target.branch || trunk })}

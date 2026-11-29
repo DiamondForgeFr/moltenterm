@@ -437,7 +437,7 @@ export function BrokkTalk({
             disabled={!sendable}
             data-testid="brokk-talk-send"
             aria-label={t("boss.panel.talk.send")}
-            title={t("boss.panel.talk.send")}
+            data-tip={t("boss.panel.talk.send")}
             className="mt-brokk-send inline-flex shrink-0 items-center gap-1.5 rounded-6 px-2.5 font-medium"
         >
             <i className={makeIconClass("paper-plane", false)} aria-hidden />
@@ -456,7 +456,7 @@ export function BrokkTalk({
                         ? t("boss.panel.talk.question.placeholder", { name })
                         : t("boss.panel.talk.placeholder", { name })
                 }
-                title={brainstormAllowed ? t("boss.panel.talk.keysBrainstorm") : t("boss.panel.talk.keys")}
+                data-tip={brainstormAllowed ? t("boss.panel.talk.keysBrainstorm") : t("boss.panel.talk.keys")}
                 aria-label={t("boss.panel.talk.label", { name })}
                 data-testid="brokk-talk-input"
                 className="mt-brokk-field-input"

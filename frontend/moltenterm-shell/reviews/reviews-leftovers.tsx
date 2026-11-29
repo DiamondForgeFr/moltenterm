@@ -256,7 +256,7 @@ function LeftoverCard({
                     <div className="flex min-w-0 items-center gap-1.5 text-13 leading-5 font-medium">
                         <span className="shrink-0 text-muted">#{leftover.pr}</span>
                         {mark}
-                        <span className="min-w-0 truncate" title={leftover.branch}>
+                        <span className="min-w-0 truncate" data-tip={leftover.branch}>
                             {leftover.title || leftover.branch}
                         </span>
                     </div>
@@ -271,7 +271,7 @@ function LeftoverCard({
                             <li
                                 key={`${part.kind}-${i}`}
                                 className="flex min-w-0 items-center gap-1"
-                                title={part.title}
+                                data-tip={part.title}
                                 data-testid={`reviews-leftover-part-${part.kind}`}
                             >
                                 <i className={cn("fa fa-solid text-10", `fa-${PartIcons[part.kind]}`)} aria-hidden />
@@ -286,7 +286,7 @@ function LeftoverCard({
                             variant="secondary"
                             type="button"
                             className="flex h-[26px] shrink-0 items-center gap-1.5 px-2.5 py-0 whitespace-nowrap"
-                            title={t("reviewsAgents.leftovers.owner.goToFolder")}
+                            data-tip={t("reviewsAgents.leftovers.owner.goToFolder")}
                             onClick={() => getApi().openNativePath(unreachableFolder)}
                             data-testid="reviews-leftover-goto"
                         >
@@ -310,7 +310,7 @@ function LeftoverCard({
                         onClick={openMenu}
                         aria-haspopup="menu"
                         aria-label={t("reviewsAgents.leftovers.moreTitle", { number: leftover.pr })}
-                        title={t("reviews.card.more")}
+                        data-tip={t("reviews.card.more")}
                         className="h-[26px] w-[26px]"
                         data-testid="reviews-leftover-more"
                     >

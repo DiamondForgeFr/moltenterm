@@ -34,7 +34,7 @@ export function ProjectMark({
             type="button"
             onClick={(e) => chooseProject(e, facts.id, onChoose)}
             onKeyDown={(e) => e.stopPropagation()}
-            title={
+            data-tip={
                 facts.target
                     ? t("reviews.projects.markTitleInto", { project: facts.label, target: facts.target })
                     : t("reviews.projects.markTitle", { project: facts.label })

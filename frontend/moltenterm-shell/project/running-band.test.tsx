@@ -276,7 +276,7 @@ describe("a CI run's row, one segment per job (#2613)", () => {
             job("build", "queued"),
         ]);
     const segments = (html: string) =>
-        [...html.matchAll(/<li class="min-w-0" data-status="(\w+)" data-current="(\w+)"><span title="([^"]*)">/g)].map(
+        [...html.matchAll(/<li class="min-w-0" data-status="(\w+)" data-current="(\w+)"><span data-tip="([^"]*)">/g)].map(
             (m) => [m[1], m[2], m[3]]
         );
 

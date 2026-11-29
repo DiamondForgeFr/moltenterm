@@ -67,7 +67,7 @@ export function LaunchCardActions({
                 }}
                 onKeyDown={stop}
                 className="flex shrink-0 items-center gap-1.5 rounded-6"
-                title={t("reviews.launch.buttonTitle", { target: launchTargetLabel(t, target) })}
+                data-tip={t("reviews.launch.buttonTitle", { target: launchTargetLabel(t, target) })}
                 data-testid="reviews-launch"
             >
                 <i className="fa fa-solid fa-rocket text-11" aria-hidden />
@@ -110,7 +110,7 @@ export function LaunchCardActions({
                     }}
                     onKeyDown={stop}
                     className="flex shrink-0 items-center gap-1 px-1.5 leading-4"
-                    title={state.url}
+                    data-tip={state.url}
                     data-testid="reviews-launch-open"
                 >
                     {t("reviews.launch.open")}
@@ -151,7 +151,7 @@ export function LaunchBackButton({ dir, number, trunk }: { dir: string; number: 
             }}
             onKeyDown={stop}
             className="flex shrink-0 items-center gap-1.5 rounded-6"
-            title={t("reviews.launch.backTitle", { trunk })}
+            data-tip={t("reviews.launch.backTitle", { trunk })}
             data-testid="reviews-launch-back-merged"
         >
             <i className="fa fa-solid fa-arrow-rotate-left text-11" aria-hidden />
@@ -227,7 +227,7 @@ export function LaunchBar({ dir, mergedNumbers, trunk }: { dir: string; mergedNu
                             type="button"
                             className="flex shrink-0 items-center gap-1 px-1.5 leading-4"
                             onClick={() => model.open(state)}
-                            title={state.url}
+                            data-tip={state.url}
                             data-testid="reviews-launch-bar-open"
                         >
                             <i className="fa fa-solid fa-arrow-up-right-from-square text-10" aria-hidden />
@@ -255,7 +255,7 @@ export function LaunchBar({ dir, mergedNumbers, trunk }: { dir: string; mergedNu
                             type="button"
                             className="flex items-center gap-1"
                             onClick={() => model.ask(dir, launchTrunkTarget())}
-                            title={t("reviews.launch.backTitle", { trunk })}
+                            data-tip={t("reviews.launch.backTitle", { trunk })}
                             data-testid="reviews-launch-back"
                         >
                             {t("reviews.launch.back", { trunk })}
@@ -277,7 +277,7 @@ export function LaunchBar({ dir, mergedNumbers, trunk }: { dir: string; mergedNu
                         type="button"
                         className="flex shrink-0 items-center gap-1 px-1.5 leading-4"
                         onClick={() => model.ask(dir, state.target, true)}
-                        title={t("reviews.launch.recipe.editTitle")}
+                        data-tip={t("reviews.launch.recipe.editTitle")}
                         data-testid="reviews-launch-recipe"
                     >
                         {t("reviews.launch.recipe.edit")}
@@ -306,7 +306,7 @@ export function LaunchBar({ dir, mergedNumbers, trunk }: { dir: string; mergedNu
                                 step.state === "failed" ? "border-error/50 text-danger" : "border-border text-secondary"
                             )}
                             onClick={() => setLogStep(step.id)}
-                            title={t("reviews.launch.stepLogTitle", { step: launchStepTitle(t, step) })}
+                            data-tip={t("reviews.launch.stepLogTitle", { step: launchStepTitle(t, step) })}
                             data-testid="reviews-launch-step"
                             data-step={step.id}
                             data-state={step.state}

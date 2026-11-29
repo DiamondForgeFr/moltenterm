@@ -108,7 +108,7 @@ export function DialogFrame({
             {subtitle ? (
                 <div
                     className={cn("mt-0.5 text-muted", !subtitleWraps && "truncate", subtitleClass ?? "text-12")}
-                    title={subtitleTooltip ?? (subtitleWraps ? undefined : subtitle)}
+                    data-tip={subtitleTooltip ?? (subtitleWraps ? undefined : subtitle)}
                 >
                     {subtitle}
                 </div>
@@ -171,7 +171,7 @@ export function DialogFrame({
                                 variant="icon"
                                 type="button"
                                 aria-label={closeButton.label}
-                                title={closeButton.label}
+                                data-tip={closeButton.label}
                                 data-testid={closeButton.testId}
                                 className="-mt-0.5 -mr-1 rounded-4"
                                 onClick={closeButton.onClick}

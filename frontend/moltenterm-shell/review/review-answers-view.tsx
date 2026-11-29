@@ -109,7 +109,7 @@ function QueuedRow({
                 type="button"
                 className="hover:text-error"
                 onClick={onRemove}
-                title={t("review.answers.removeQuestion")}
+                data-tip={t("review.answers.removeQuestion")}
                 aria-label={t("review.answers.removeQuestion")}
                 data-testid="review-queued-remove"
             >
@@ -200,7 +200,7 @@ function AnswerGroupCard({
                         type="button"
                         className="min-w-0 truncate text-left font-mono"
                         onClick={() => model.revealAnchor(group.anchor)}
-                        title={t("review.answers.showLines")}
+                        data-tip={t("review.answers.showLines")}
                         data-testid="review-answer-anchor"
                     >
                         {anchorLabel(group.anchor)}
@@ -209,7 +209,7 @@ function AnswerGroupCard({
                 {group.stale ? (
                     <span
                         className="ml-auto shrink-0 rounded-4 border border-warning/50 px-1 text-10 text-warning"
-                        title={t("review.answers.earlierHeadHint")}
+                        data-tip={t("review.answers.earlierHeadHint")}
                     >
                         {t("review.answers.earlierHead")}
                     </span>
@@ -310,7 +310,7 @@ function KeepButton({ model, answer, notes }: { model: ReviewTabModel; answer: R
             {kept ? (
                 <span
                     className="flex items-center gap-1 text-success"
-                    title={t("review.notes.keptHint", { title: kept.title })}
+                    data-tip={t("review.notes.keptHint", { title: kept.title })}
                     data-testid="review-answer-kept"
                 >
                     <i className="fa fa-solid fa-bookmark text-10" />
@@ -324,7 +324,7 @@ function KeepButton({ model, answer, notes }: { model: ReviewTabModel; answer: R
                     className="flex items-center gap-1 px-1.5"
                     onClick={keep}
                     disabled={busy || notes.notes == null}
-                    title={t("review.notes.keepHint")}
+                    data-tip={t("review.notes.keepHint")}
                     data-testid="review-answer-keep"
                 >
                     <i className="fa fa-regular fa-bookmark text-10" />
@@ -346,7 +346,7 @@ function AnswerHeading({ answer }: { answer: ReviewExplanation }) {
             {technique ? (
                 <span
                     className="min-w-0 font-semibold text-primary"
-                    title={t("review.answers.techniqueHint")}
+                    data-tip={t("review.answers.techniqueHint")}
                     data-testid="review-answer-technique"
                 >
                     {technique}
@@ -365,7 +365,7 @@ function AnswerHeading({ answer }: { answer: ReviewExplanation }) {
                 <span
                     key={p}
                     className="rounded-4 bg-accent/10 px-1 text-10 text-accent"
-                    title={t("review.answers.principleHint")}
+                    data-tip={t("review.answers.principleHint")}
                     data-testid="review-answer-principle"
                 >
                     {p}
@@ -389,7 +389,7 @@ function CodeRef({ model, text }: { model: ReviewTabModel; text: string }) {
             type="button"
             className="text-left font-mono break-all"
             onClick={() => model.openCodeLink(link)}
-            title={t("review.answers.openLine")}
+            data-tip={t("review.answers.openLine")}
             data-testid="review-answer-coderef"
         >
             {text}

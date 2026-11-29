@@ -42,8 +42,8 @@ describe("the docked tools' pane (FR-BRW-022 AC2, DS-BRW-027)", () => {
     it("names the tools and offers the separate window and Close with the platform's keys", () => {
         const html = renderToStaticMarkup(<InspectorPane host={host()} tabId="t1" entry={{ nonce: 1 }} active shown />);
         expect(html).toContain("Developer tools");
-        expect(html).toContain('title="Open in a separate window"');
-        expect(html).toMatch(/title="Close the developer tools \((⌥⌘I|Ctrl\+Shift\+I)\)"/);
+        expect(html).toContain('data-tip="Open in a separate window"');
+        expect(html).toMatch(/data-tip="Close the developer tools \((⌥⌘I|Ctrl\+Shift\+I)\)"/);
         expect(html).toContain('aria-label="Close inspector"');
     });
 

@@ -177,7 +177,7 @@ export const TermSelectionToolbar = React.memo(function TermSelectionToolbar({
                 variant="ghost"
                 className="px-1.5 py-0.5"
                 onClick={onCopy}
-                title={t("termcopy.toolbar.cleanTitle")}
+                data-tip={t("termcopy.toolbar.cleanTitle")}
             >
                 {copied ? t("termcopy.toolbar.copied") : t("termcopy.copyClean")}
             </MoltenButton>
@@ -187,7 +187,7 @@ export const TermSelectionToolbar = React.memo(function TermSelectionToolbar({
                     variant="ghost"
                     className="px-1.5 py-0.5"
                     onClick={onOpen}
-                    title={bar.file.path}
+                    data-tip={bar.file.path}
                 >
                     {t("common.open")}
                 </MoltenButton>
@@ -198,7 +198,7 @@ export const TermSelectionToolbar = React.memo(function TermSelectionToolbar({
                     variant="ghost"
                     className="px-1.5 py-0.5"
                     onClick={onSend}
-                    title={t("termcopy.toolbar.sendTitle")}
+                    data-tip={t("termcopy.toolbar.sendTitle")}
                 >
                     {t("termcopy.toolbar.sendTo")}
                 </MoltenButton>

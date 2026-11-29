@@ -41,7 +41,7 @@ export function WorktreeChip({
                 onClick && "cursor-pointer",
                 className
             )}
-            title={marker.title}
+            data-tip={marker.title}
             data-tree={marker.kind}
             onClick={onClick}
         >

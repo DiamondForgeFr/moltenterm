@@ -240,9 +240,14 @@ export function undescribe(element: Element, id: string) {
     element.setAttribute("aria-describedby", rest.join(" "));
 }
 
+// A field that takes text is focus-visible every time it is clicked into: its tip is for the pointer, not for the keys
+// typed in it.
+const TextEntry =
+    'input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="range"]), textarea, select, [contenteditable]:not([contenteditable="false"])';
+
 export function focusVisible(element: Element): boolean {
     try {
-        return element.matches(":focus-visible");
+        return !element.matches(TextEntry) && element.matches(":focus-visible");
     } catch {
         return true;
     }

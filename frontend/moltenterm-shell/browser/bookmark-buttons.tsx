@@ -48,7 +48,7 @@ export function BookmarkAddButton({
             type="button"
             variant="icon"
             aria-label={label}
-            title={page === "" ? t("browser.bookmarks.add.none") : label}
+            data-tip={page === "" ? t("browser.bookmarks.add.none") : label}
             disabled={page === ""}
             onClick={onClick}
             data-testid="browser-bookmark-add"
@@ -83,7 +83,7 @@ export function BookmarksPanelButton({
             type="button"
             variant="icon"
             aria-label={label}
-            title={label}
+            data-tip={label}
             aria-pressed={open}
             onClick={onClick}
             data-testid="browser-bookmarks-button"

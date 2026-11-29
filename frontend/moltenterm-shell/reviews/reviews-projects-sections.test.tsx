@@ -279,14 +279,14 @@ describe("a project's mark", () => {
         const html = mark();
         expect(html).toContain(">Mobile<");
         expect(html).toContain("to main");
-        expect(html).toContain('title="Show only Mobile · pull requests into main"');
+        expect(html).toContain('data-tip="Show only Mobile · pull requests into main"');
         expect(html).toContain('data-project="p2"');
     });
 
     it("says no branch when the project has none yet", () => {
         const html = mark({ target: "" });
         expect(html).not.toContain("reviews-project-mark-target");
-        expect(html).toContain('title="Show only Mobile"');
+        expect(html).toContain('data-tip="Show only Mobile"');
     });
 
     it("shows the workspace's place colour only when the workspace has one", () => {

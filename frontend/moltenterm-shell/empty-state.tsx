@@ -56,7 +56,7 @@ function ActionButton({ action, primary }: { action: EmptyStateAction; primary: 
             disabled={action.disabled || action.busy}
             aria-busy={action.busy || undefined}
             aria-haspopup={action.menu ? "menu" : undefined}
-            title={action.title}
+            data-tip={action.title}
             data-testid={action.testId}
         >
             {action.busy ? <DominoLoader /> : null}

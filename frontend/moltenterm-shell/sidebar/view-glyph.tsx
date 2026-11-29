@@ -188,7 +188,7 @@ export function ViewGlyph({
                 small ? "gap-0.5 text-icon-14" : "gap-[3px] text-icon-16",
                 className
             )}
-            title={title}
+            data-tip={title}
             data-testid="sidebar-glyph"
             aria-hidden
         >

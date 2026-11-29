@@ -36,7 +36,7 @@ export function ForecastStatusLine({ status }: { status: ForecastStatus }) {
                 "flex min-w-0 items-center gap-1 text-11 font-normal",
                 status.kind === "failed" ? "text-warning" : "text-muted"
             )}
-            title={status.title}
+            data-tip={status.title}
             aria-live="polite"
             data-testid="reviews-forecast-status"
             data-kind={status.kind}

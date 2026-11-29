@@ -507,7 +507,7 @@ function CodeLink({ text, onOpen }: { text: string; onOpen: () => void }) {
             type="button"
             className="w-fit text-left font-mono break-all"
             onClick={onOpen}
-            title={t("review.notes.openLine")}
+            data-tip={t("review.notes.openLine")}
             data-testid="reviews-note-coderef"
         >
             {text}

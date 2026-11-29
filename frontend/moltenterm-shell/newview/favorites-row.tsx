@@ -50,7 +50,7 @@ export function FavoritesRow({ favorites, keys, selected, target = -1, onHover, 
                         onMouseMove={() => onHover(i)}
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => onOpen(entry)}
-                        title={entry.label}
+                        data-tip={entry.label}
                         className={cn(
                             "flex min-w-0 cursor-pointer flex-col items-center gap-1.5 rounded-6 border px-2 pt-3 pb-2 transition-colors duration-120",
                             on

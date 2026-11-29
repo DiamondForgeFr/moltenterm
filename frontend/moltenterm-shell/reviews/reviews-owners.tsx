@@ -128,7 +128,7 @@ export function OwnerChip({ owner, byHand }: { owner: OwnerFacts; byHand?: boole
         return byHand ? (
             <span
                 className="shrink-0 rounded-full border border-dashed border-border px-2 text-11 leading-4 whitespace-nowrap text-muted"
-                title={t("reviews.owners.byHandTitle")}
+                data-tip={t("reviews.owners.byHandTitle")}
                 data-testid="reviews-owner-chip"
                 data-owner=""
             >
@@ -254,7 +254,7 @@ export function OthersWaitLine({
                                 variant="link"
                                 type="button"
                                 className="text-13 leading-[inherit]"
-                                title={t("reviews.owners.openProject", { project: e.label })}
+                                data-tip={t("reviews.owners.openProject", { project: e.label })}
                                 onClick={() => onOpenProject?.(e.projectId)}
                                 data-testid="reviews-owners-waits-project"
                                 data-project={e.projectId}

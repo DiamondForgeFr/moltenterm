@@ -40,7 +40,7 @@ function HeaderChoiceButton({
             type="button"
             className={cn("molten-header-link min-w-0 truncate px-1 cursor-pointer", warn && "text-warning")}
             data-unavailable={warn ? "true" : undefined}
-            title={title}
+            data-tip={title}
             onMouseDown={(e) => e.stopPropagation()}
             onClick={(e) => {
                 e.stopPropagation();

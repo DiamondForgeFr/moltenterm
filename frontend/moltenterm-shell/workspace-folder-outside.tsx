@@ -46,7 +46,7 @@ export function FolderOutsideDialog({
             }
         >
             <p className="text-secondary">{t("workspace.project.outsideContextBody")}</p>
-            <p className="mt-1 break-all font-mono text-11 text-primary" title={contextFolder}>
+            <p className="mt-1 break-all font-mono text-11 text-primary" data-tip={contextFolder}>
                 {contextFolder}
             </p>
         </DialogFrame>

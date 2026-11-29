@@ -539,14 +539,14 @@ export function ReviewRow({
                         )}
                         <span
                             className="min-w-0 truncate"
-                            title={t("reviews.card.prChipTitle", { number: pr.number, branch: pr.branch })}
+                            data-tip={t("reviews.card.prChipTitle", { number: pr.number, branch: pr.branch })}
                         >
                             {head.title}
                         </span>
                         {pr.draft ? (
                             <span
                                 className="shrink-0 rounded-4 border border-border px-1 text-10 leading-[14px] font-semibold tracking-[0.06em] text-muted uppercase"
-                                title={t("reviews.card.draftTagTitle")}
+                                data-tip={t("reviews.card.draftTagTitle")}
                                 data-testid="reviews-draft-tag"
                             >
                                 {t("reviews.card.draftTag")}
@@ -585,7 +585,7 @@ export function ReviewRow({
                             data-testid="reviews-card-wait"
                         >
                             <i className="fa fa-solid fa-hourglass-half text-10 text-muted" aria-hidden />
-                            <span className="min-w-0 truncate" title={wait}>
+                            <span className="min-w-0 truncate" data-tip={wait}>
                                 {wait}
                             </span>
                         </div>
@@ -615,7 +615,7 @@ export function ReviewRow({
                                 data-testid="reviews-fact-conflicts-with"
                             >
                                 <i className="fa fa-solid fa-code-merge text-10" aria-hidden />
-                                <span className="min-w-0 truncate" title={relationFact}>
+                                <span className="min-w-0 truncate" data-tip={relationFact}>
                                     {relationFact}
                                 </span>
                             </span>
@@ -644,7 +644,7 @@ export function ReviewRow({
                     {settledText ? (
                         <div
                             className="min-w-0 truncate text-11 leading-4 text-muted"
-                            title={settledText}
+                            data-tip={settledText}
                             data-testid="reviews-card-settled"
                         >
                             {settledText}
@@ -668,7 +668,7 @@ export function ReviewRow({
                         onKeyDown={stopRow}
                         aria-haspopup="menu"
                         aria-label={t("reviews.card.moreTitle", { number: pr.number })}
-                        title={moreTitle}
+                        data-tip={moreTitle}
                         className="h-[26px] w-[26px]"
                         data-testid="reviews-card-more"
                     >
@@ -801,7 +801,7 @@ export function CardStateLine({
             ) : (
                 <StateMark kind={ToneMarks[tone]} className="self-center" testId="reviews-card-dot" />
             )}
-            <span className={cn("min-w-0", !wrap && "truncate")} title={why ? `${sentence} · ${why}` : sentence}>
+            <span className={cn("min-w-0", !wrap && "truncate")} data-tip={why ? `${sentence} · ${why}` : sentence}>
                 {sentence}
                 {why ? <span className="font-normal text-secondary"> · {why}</span> : null}
             </span>
@@ -839,7 +839,7 @@ export function CardStatusLine({
                 </span>
             ) : null}
             {waiting ? <Hourglass size={12} className="shrink-0" strokeWidth={2} aria-hidden /> : null}
-            <span className="min-w-0 truncate" title={text}>
+            <span className="min-w-0 truncate" data-tip={text}>
                 {text}
             </span>
         </div>
@@ -860,7 +860,7 @@ function SecurityTag({ tag }: { tag: CardTag }) {
                     ? "border-[color-mix(in_srgb,var(--mt-state-ready)_45%,transparent)] text-[var(--mt-state-ready)]"
                     : "border-[color-mix(in_srgb,var(--mt-state-blocked)_45%,transparent)] text-[var(--mt-state-blocked-text)]"
             )}
-            title={word(tag.title) || undefined}
+            data-tip={word(tag.title) || undefined}
             data-testid={`reviews-tag-${tag.id}`}
         >
             <Icon size={12} className="shrink-0" strokeWidth={2} aria-hidden />
@@ -903,7 +903,7 @@ export function CardPrimaryButton({
                 !filled && "whitespace-nowrap",
                 disabled && "aria-disabled:opacity-50"
             )}
-            title={title || undefined}
+            data-tip={title || undefined}
             data-testid="reviews-card-primary"
             data-action={primary.id}
             data-molten={molten || undefined}
@@ -957,7 +957,7 @@ function CardFactView({ fact, pr }: { fact: CardFact; pr: ReviewPr }) {
     return (
         <span
             className={cn("inline-flex items-center gap-1 whitespace-nowrap", FactClasses[fact.tone])}
-            title={word(fact.title) || undefined}
+            data-tip={word(fact.title) || undefined}
             data-testid={`reviews-fact-${fact.id}`}
         >
             {mark}

@@ -61,7 +61,7 @@ export function RowAction({
             aria-pressed={pressed}
             aria-expanded={expanded}
             active={pressed || expanded}
-            title={label}
+            data-tip={label}
             className="text-icon-14"
             data-testid={testId}
         >

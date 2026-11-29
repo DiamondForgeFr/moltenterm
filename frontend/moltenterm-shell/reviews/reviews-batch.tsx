@@ -65,7 +65,7 @@ export function BatchRowChip({ mark }: { mark: BatchRowMark }) {
                 "inline-flex items-center gap-1 rounded-4 border px-1.5 py-0.5 text-11 leading-4 whitespace-nowrap",
                 MarkTones[mark.tone]
             )}
-            title={mark.title}
+            data-tip={mark.title}
             data-testid="reviews-batch-mark"
         >
             {mark.current ? <DominoLoader /> : <i className="fa fa-solid fa-layer-group text-10" aria-hidden />}
@@ -131,7 +131,7 @@ export function BatchStopLine({
                             }
                         }}
                         onKeyDown={stop}
-                        title={t(`reviews.batch.stop.${help.action}Title`, vars)}
+                        data-tip={t(`reviews.batch.stop.${help.action}Title`, vars)}
                         data-testid="reviews-batch-stop-action"
                         data-action={help.action}
                     >
@@ -150,7 +150,7 @@ export function BatchStopLine({
                             onOpenLink(GithubStatusUrl);
                         }}
                         onKeyDown={stop}
-                        title={t("reviews.batch.stop.statusTitle")}
+                        data-tip={t("reviews.batch.stop.statusTitle")}
                         data-testid="reviews-batch-stop-status"
                     >
                         {t("reviews.batch.stop.status")}
@@ -446,7 +446,7 @@ export function BatchBanner({ run, ids }: { run: BatchRun; ids?: ShownIds }) {
                         className="flex shrink-0 items-center gap-1.5 leading-5"
                         onClick={() => fireAndForget(() => showPanel(run.blockid))}
                         onKeyDown={stop}
-                        title={t("reviews.batch.goToTitle", {
+                        data-tip={t("reviews.batch.goToTitle", {
                             name: agent?.firstname || run.agentname || t("reviews.batch.yourAgent"),
                         })}
                         data-testid="reviews-batch-goto"
@@ -463,7 +463,7 @@ export function BatchBanner({ run, ids }: { run: BatchRun; ids?: ShownIds }) {
                         className="flex shrink-0 items-center gap-1.5 leading-5"
                         aria-disabled={run.cancelasked || undefined}
                         onClick={() => !run.cancelasked && act("cancel", () => model.cancel(run))}
-                        title={t(cancel.title)}
+                        data-tip={t(cancel.title)}
                         data-testid="reviews-batch-cancel"
                     >
                         {busy === "cancel" ? <DominoLoader /> : null}
@@ -477,7 +477,7 @@ export function BatchBanner({ run, ids }: { run: BatchRun; ids?: ShownIds }) {
                         className="flex shrink-0 items-center gap-1.5 border border-transparent px-1 leading-5"
                         onClick={() => act("dismiss", () => model.dismiss(run))}
                         aria-label={t("reviews.batch.dismiss")}
-                        title={t("reviews.batch.dismiss")}
+                        data-tip={t("reviews.batch.dismiss")}
                         data-testid="reviews-batch-dismiss"
                     >
                         <i className="fa fa-solid fa-xmark text-11" aria-hidden />
@@ -508,7 +508,7 @@ export function BatchBanner({ run, ids }: { run: BatchRun; ids?: ShownIds }) {
                                     <i className="fa fa-solid fa-check shrink-0 text-10 text-success" aria-hidden />
                                 ) : null}
                                 <span className="shrink-0 font-medium text-primary">#{batchItemId(it, ids)}</span>
-                                <span className="min-w-0 grow truncate text-secondary" title={mark?.title}>
+                                <span className="min-w-0 grow truncate text-secondary" data-tip={mark?.title}>
                                     {it.title ? `${it.title} · ` : ""}
                                     {it === current ? batchStepText(run, it, agent?.firstname) : mark?.label}
                                 </span>
@@ -522,7 +522,7 @@ export function BatchBanner({ run, ids }: { run: BatchRun; ids?: ShownIds }) {
                                             act(`withdraw:${it.number}`, () => model.withdraw(run, it.number))
                                         }
                                         onKeyDown={stop}
-                                        title={t("reviews.batch.withdrawTitle", { number: batchItemId(it, ids) })}
+                                        data-tip={t("reviews.batch.withdrawTitle", { number: batchItemId(it, ids) })}
                                         data-testid="reviews-batch-withdraw"
                                     >
                                         {busy === `withdraw:${it.number}` ? <DominoLoader /> : null}
@@ -574,7 +574,7 @@ export function BatchPointer({ run, ids }: { run: BatchRun; ids?: ShownIds }) {
                 className="flex shrink-0 items-center gap-1.5 leading-5"
                 onClick={() => fireAndForget(() => showPanel(run.blockid))}
                 onKeyDown={stop}
-                title={t("reviews.batch.goToTitle", { name })}
+                data-tip={t("reviews.batch.goToTitle", { name })}
                 data-testid="reviews-batch-pointer-goto"
             >
                 {t("reviews.batch.goTo")}

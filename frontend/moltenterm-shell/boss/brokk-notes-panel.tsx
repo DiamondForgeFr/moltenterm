@@ -122,7 +122,7 @@ function ArchiveButton({ onArchive }: { onArchive: () => void }) {
         <MoltenButton
             type="button"
             variant="icon"
-            title={t("notif.center.archive")}
+            data-tip={t("notif.center.archive")}
             aria-label={t("notif.center.archive")}
             data-testid="notification-archive"
             onClick={(e) => {
