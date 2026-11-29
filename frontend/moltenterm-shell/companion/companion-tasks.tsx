@@ -12,10 +12,10 @@ import { cn, fireAndForget } from "@/util/util";
 import { ExternalLink, Flag } from "lucide-react";
 import { useId, useState } from "react";
 import { useLocale, useT, useTCount } from "../i18n/i18n";
-import { EmptyLine } from "../suite/empty-line";
-import { MoltenWave } from "../molten-button";
 import { boardStatusText } from "../reviews/reviews-upcoming-model";
 import { StateMark, StateMarkKind } from "../state-mark";
+import { MoltenButton } from "../suite/button";
+import { EmptyLine } from "../suite/empty-line";
 import { BlockTabs, DominoLoader, suiteTabId } from "../suite/suite";
 import { CompanionBlock, FootLink, useBlockMore } from "./companion-block";
 import { capList } from "./companion-flow-model";
@@ -438,9 +438,10 @@ function Offer({ offer }: { offer: SummariesOffer }) {
         >
             <span className="min-w-0 flex-1 basis-48">{t("companion.work.offer")}</span>
             <span className="flex shrink-0 items-center gap-1">
-                <button
+                <MoltenButton
                     type="button"
-                    className="molten-btn cursor-pointer rounded-4 px-2 py-0.5 text-11"
+                    variant="primary"
+                    size="sm"
                     onClick={(e) => {
                         e.stopPropagation();
                         offer.yes();
@@ -448,11 +449,11 @@ function Offer({ offer }: { offer: SummariesOffer }) {
                     data-testid="companion-summaries-yes"
                 >
                     {t("companion.work.offerYes")}
-                    <MoltenWave />
-                </button>
-                <button
+                </MoltenButton>
+                <MoltenButton
                     type="button"
-                    className="cursor-pointer rounded-4 px-2 py-0.5 text-11 text-secondary hover:bg-hover hover:text-primary"
+                    variant="ghost"
+                    size="sm"
                     onClick={(e) => {
                         e.stopPropagation();
                         offer.no();
@@ -460,7 +461,7 @@ function Offer({ offer }: { offer: SummariesOffer }) {
                     data-testid="companion-summaries-no"
                 >
                     {t("companion.work.offerNo")}
-                </button>
+                </MoltenButton>
             </span>
         </div>
     );
@@ -870,25 +871,26 @@ function ReadyPlaceholder({ milestone }: { milestone: MilestoneInfo }) {
             <div className="mt-cwork-ready-title">{t("companion.work.noneLeft")}</div>
             <p className="mt-cwork-ready-text">{t("companion.work.noneLeftText")}</p>
             <div className="flex flex-wrap items-center justify-center gap-2">
-                <button
+                <MoltenButton
                     type="button"
-                    className="molten-btn cursor-pointer rounded-4 px-3 py-1 text-12"
+                    variant="primary"
+                    className="rounded-4 py-1"
                     data-tip={t("companion.work.prepareReleaseTitle")}
                     onClick={openProjectView}
                     data-testid="companion-milestone-prepare"
                 >
                     {t("companion.work.prepareRelease")}
-                    <MoltenWave />
-                </button>
+                </MoltenButton>
                 {milestone.url ? (
-                    <button
+                    <MoltenButton
                         type="button"
-                        className="cursor-pointer rounded-4 border border-border px-3 py-1 text-12 text-secondary hover:bg-hover hover:text-primary"
+                        variant="secondary"
+                        className="rounded-4 py-1"
                         onClick={(e) => openPage(e, `${milestone.url}?closed=1`)}
                         data-testid="companion-milestone-see"
                     >
                         {tCount("companion.work.seeTickets", milestone.closed, { count: milestone.closed })}
-                    </button>
+                    </MoltenButton>
                 ) : null}
             </div>
         </div>

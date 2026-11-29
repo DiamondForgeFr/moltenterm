@@ -25,7 +25,6 @@ import {
 import { DialogFrame } from "./dialog-frame";
 import { t as translateNow, useT } from "./i18n/i18n";
 import { serverErrorText } from "./i18n/server-text";
-import { MoltenWave } from "./molten-button";
 import { openMoltentermView } from "./open-view";
 import { RepositoryField } from "./project-repository";
 import { MoltentermProjectView } from "./project/project-model";
@@ -38,6 +37,7 @@ import {
 } from "./sidebar/workspace-projects";
 import { projectDraftProblem, projectTypeSuggestions } from "./sidebar/workspace-projects-edit";
 import { editWorkspaceProject, removeWorkspaceProject } from "./sidebar/workspace-projects-edit-store";
+import { MoltenButton } from "./suite/button";
 import { TextField } from "./suite/fields";
 import { DominoLoader, ToggleGroup, ToggleOption } from "./suite/suite";
 import { projectSheetBlocks } from "./workspace-edit-model";
@@ -54,10 +54,6 @@ import {
 } from "./workspace-project-store";
 
 const FieldLabelClass = "mb-1 flex text-12 text-secondary";
-const SecondaryButtonClass =
-    "shrink-0 cursor-pointer rounded-4 border border-border px-3 py-1.5 text-12 text-secondary transition-colors duration-120 ease-mt hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-60";
-const FocusRingClass =
-    "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--mt-focus-ring)";
 
 // The project the sheet shows: the asked one, else the current one.
 export function sheetProject(ws: Workspace, projectId: string): WorkspaceProjectEntry {
@@ -166,23 +162,25 @@ function RepositoryBlock({
                             </div>
                         ) : null}
                     </div>
-                    <button
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
                         onClick={change}
                         data-action="project-folder"
-                        className={cn(SecondaryButtonClass, FocusRingClass)}
+                        className="shrink-0 rounded-4"
                     >
                         {t("workspace.project.change")}
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
                         onClick={leave}
                         data-action={`project-${exit}`}
                         title={exit === "remove" ? t("sidebar.project.removeTitle") : undefined}
-                        className={cn(SecondaryButtonClass, FocusRingClass)}
+                        className="shrink-0 rounded-4"
                     >
                         {exit === "remove" ? t("sidebar.project.remove") : t("workspace.project.unlink")}
-                    </button>
+                    </MoltenButton>
                 </div>
                 <div className="text-12 text-muted">{t("projectSheet.folderHint")}</div>
                 {facts != null && !facts.exists ? (
@@ -350,14 +348,15 @@ function PipelineBlock({
                     {facts?.harness ? ` · ${facts.harness}` : ""}
                 </div>
                 {isCurrent && windowWs != null ? (
-                    <button
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
                         onClick={openPanel}
                         data-action="open-project-panel"
-                        className={cn(SecondaryButtonClass, FocusRingClass)}
+                        className="shrink-0 rounded-4"
                     >
                         {t("projectSheet.openPanel")}
-                    </button>
+                    </MoltenButton>
                 ) : null}
             </div>
         </SheetSection>
@@ -448,15 +447,16 @@ function AgentNamesBlock({ dir }: { dir: string }) {
                                         ? t("agentNames.running")
                                         : t("agentNames.notRunning")}
                                 </span>
-                                <button
+                                <MoltenButton
+                                    variant="secondary"
                                     type="button"
                                     onClick={() => unlock(lock.name)}
                                     aria-label={t("agentNames.unlockNamed", { name: lock.name })}
                                     data-action="unlock-name"
-                                    className={cn(SecondaryButtonClass, FocusRingClass)}
+                                    className="shrink-0 rounded-4"
                                 >
                                     {t("agentNames.unlock")}
-                                </button>
+                                </MoltenButton>
                             </li>
                         ))}
                     </ul>
@@ -511,22 +511,18 @@ export function ProjectSheet({
             onBackdrop={onClose}
             buttons={
                 <>
-                    <button
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
                         onClick={onBack}
                         data-action="back-to-workspace"
-                        className={cn(SecondaryButtonClass, FocusRingClass, "mr-auto")}
+                        className="mr-auto shrink-0 rounded-4"
                     >
                         {t("projectSheet.back")}
-                    </button>
-                    <button
-                        type="button"
-                        className="molten-btn cursor-pointer rounded-4 px-4 py-1.5 text-12"
-                        onClick={onClose}
-                    >
+                    </MoltenButton>
+                    <MoltenButton variant="primary" type="button" className="rounded-4 px-4" onClick={onClose}>
                         {t("workspace.edit.done")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 </>
             }
         >

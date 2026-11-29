@@ -9,6 +9,7 @@ import { cn, fireAndForget } from "@/util/util";
 import { useState } from "react";
 import { TFunction, useLocale, useT, useTCount } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
+import { MoltenButton } from "../suite/button";
 import { SelectField, TextField } from "../suite/fields";
 import { setupSaveTemplate } from "./release-setup-client";
 import { BlockClass, ChipClass } from "./release-setup-detect";
@@ -456,31 +457,35 @@ export function TemplateChoices({
                             {confirming === tpl.id ? (
                                 <>
                                     <span className="text-secondary">{t("mc.setup.template.forgetAsk")}</span>
-                                    <button
+                                    <MoltenButton
+                                        variant="destructive"
+                                        size="sm"
                                         type="button"
                                         onClick={() => forget(fit)}
-                                        className="cursor-pointer rounded-4 border border-error/50 px-1.5 text-danger hover:bg-error/10"
+                                        className="px-1.5 py-0"
                                         data-testid="setup-template-forget-yes"
                                     >
                                         {t("mc.setup.template.forgetYes")}
-                                    </button>
-                                    <button
+                                    </MoltenButton>
+                                    <MoltenButton
+                                        variant="link"
+                                        size="sm"
                                         type="button"
                                         onClick={() => setConfirming(null)}
-                                        className="cursor-pointer text-muted hover:text-primary"
                                     >
                                         {t("common.cancel")}
-                                    </button>
+                                    </MoltenButton>
                                 </>
                             ) : (
-                                <button
+                                <MoltenButton
+                                    variant="link"
+                                    size="sm"
                                     type="button"
                                     onClick={() => setConfirming(tpl.id)}
-                                    className="cursor-pointer text-muted hover:text-primary"
                                     data-testid="setup-template-forget"
                                 >
                                     {t("mc.setup.template.forget")}
-                                </button>
+                                </MoltenButton>
                             )}
                         </div>
                     </div>

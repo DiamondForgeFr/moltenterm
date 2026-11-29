@@ -21,6 +21,7 @@ import { AgentStates } from "../agent-state-store";
 import { t as translate, useLocale, useT } from "../i18n/i18n";
 import { openWebLink } from "../open-web-link";
 import { ciVerdictView } from "../status-bar-model";
+import { MoltenButton } from "../suite/button";
 import { SegmentedControl } from "../suite/controls";
 import { LoadingState } from "../suite/suite";
 import { filterBranches } from "../widget-options";
@@ -728,14 +729,16 @@ export function QuietWindow({
                 )}
             </span>
             {wider ? (
-                <button
+                <MoltenButton
+                    variant="secondary"
+                    size="sm"
                     type="button"
                     onClick={onWiden}
-                    className="cursor-pointer rounded-6 border border-border px-2 py-0.5 text-11 text-secondary transition-colors duration-120 ease-mt hover:bg-hover hover:text-primary"
+                    className="rounded-6"
                     data-testid="line-map-widen"
                 >
                     {t("mc.lineMap.widen", { days: wider })}
-                </button>
+                </MoltenButton>
             ) : null}
         </div>
     );
@@ -839,8 +842,10 @@ function LegendButton() {
     };
     return (
         <>
-            <button
+            <MoltenButton
                 ref={buttonRef}
+                variant="ghost"
+                size="sm"
                 type="button"
                 onClick={() => {
                     // A press on the button while open is also a press outside the popover, which closed it already.
@@ -851,13 +856,13 @@ function LegendButton() {
                 }}
                 aria-expanded={open}
                 aria-haspopup="dialog"
-                className="molten-btn-ghost flex h-6 cursor-pointer items-center gap-1.5 rounded-6 px-2 text-11 text-secondary hover:bg-hover hover:text-primary"
+                className="flex h-6 items-center gap-1.5 rounded-6"
                 title={t("mc.lineMap.legendTitle")}
                 data-testid="line-map-legend-button"
             >
                 <i className="fa fa-solid fa-circle-info text-11" aria-hidden />
                 {t("mc.lineMap.legendButton")}
-            </button>
+            </MoltenButton>
             {open && buttonRef.current ? (
                 <MenuPopover
                     anchor={buttonRef.current}
@@ -944,16 +949,18 @@ export function ReplayButton({ reduced, onReplay }: { reduced: boolean; onReplay
         return null;
     }
     return (
-        <button
+        <MoltenButton
+            variant="secondary"
+            size="sm"
             type="button"
             onClick={onReplay}
-            className="flex cursor-pointer items-center gap-1.5 rounded-6 border border-border px-2 py-0.5 text-11 text-secondary transition-colors duration-120 ease-mt hover:bg-hover hover:text-primary"
+            className="flex items-center gap-1.5 rounded-6"
             title={t("mc.lineMap.replayTitle")}
             data-testid="line-map-replay"
         >
             <i className="fa fa-solid fa-rotate-left text-11" />
             {t("mc.lineMap.replay")}
-        </button>
+        </MoltenButton>
     );
 }
 
@@ -1205,10 +1212,12 @@ export function LineMap({
                 <WindowChoice days={days} choices={choices} onChange={setDays} />
                 <ReplayButton reduced={reduced} onReplay={() => dispatchIntro({ event: "replay", reduced })} />
                 {onFullSize ? (
-                    <button
+                    <MoltenButton
+                        variant="secondary"
+                        size="sm"
                         type="button"
                         onClick={onFullSize}
-                        className="flex cursor-pointer items-center gap-1.5 rounded-6 border border-border px-2 py-0.5 text-11 text-secondary transition-colors duration-120 ease-mt hover:bg-hover hover:text-primary"
+                        className="flex items-center gap-1.5 rounded-6"
                         title={t(full ? "mc.lineMap.exitFullSizeTitle" : "mc.lineMap.fullSizeTitle")}
                         aria-pressed={full}
                         data-testid="line-map-fullsize"
@@ -1220,7 +1229,7 @@ export function LineMap({
                             )}
                         />
                         {t(full ? "mc.lineMap.exitFullSize" : "mc.lineMap.fullSize")}
-                    </button>
+                    </MoltenButton>
                 ) : null}
             </div>
             {model?.quiet ? (

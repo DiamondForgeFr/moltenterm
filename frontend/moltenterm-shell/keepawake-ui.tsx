@@ -33,6 +33,7 @@ import {
     sessionWhere,
 } from "./keepawake-model";
 import { KeepAwakeModel } from "./keepawake-store";
+import { MoltenButton } from "./suite/button";
 import { Switch } from "./suite/controls";
 import { SelectField } from "./suite/fields";
 import { TabActivity, whileShown } from "./tab-activity";
@@ -210,16 +211,18 @@ export function KeepAwakeDetails() {
                                     </span>
                                 ) : null}
                             </span>
-                            <button
+                            <MoltenButton
+                                variant="secondary"
+                                size="sm"
                                 type="button"
-                                className="shrink-0 cursor-pointer rounded-6 border border-border px-1.5 text-11 text-secondary hover:bg-hover hover:text-primary"
+                                className="shrink-0 rounded-6 px-1.5 py-0"
                                 aria-label={t("keepawake.railStop", {
                                     name: workspaceShownName(coffee.workspacename, t) || t("keepawake.thisWorkspace"),
                                 })}
                                 onClick={() => fireAndForget(() => model.setCoffee(coffee.workspaceid, false))}
                             >
                                 {t("keepawake.stop")}
-                            </button>
+                            </MoltenButton>
                         </li>
                     ))}
                     {state.coffees.map((coffee) => (

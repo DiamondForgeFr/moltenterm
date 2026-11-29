@@ -20,11 +20,11 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BrowserActiveMetaKey, MoltentermBrowserView, readBrowserState } from "../browser/browser-model";
 import { openInBrowserPanel } from "../browser/browser-routing";
 import { TFunction, t as tNow, useLocale, useT, useTCount } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
 import { MoltentermNotifications } from "../notifications-store";
 import { SidebarModel } from "../sidebar/sidebar-store";
 import { isProjectTab } from "../sidebar/view-pins-model";
 import { ViewPins } from "../sidebar/view-pins-store";
+import { MoltenButton } from "../suite/button";
 import { EmptyLine } from "../suite/empty-line";
 import { InlineConfirm } from "../suite/inline-confirm";
 import { PopoverSurface } from "../suite/popover";
@@ -845,9 +845,10 @@ function MaterialCard({
                 {!renaming ? (
                     <div className="mt-lib-card-acts">
                         {!asked && (open != null || plan != null) ? (
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className="mt-lib-mat-go molten-btn cursor-pointer rounded-4 px-2.5 py-1 text-12"
+                                variant="primary"
+                                className="mt-lib-mat-go rounded-4 px-2.5 py-1"
                                 tabIndex={selected ? 0 : -1}
                                 data-testid="library-material-open"
                                 onClick={(e) => {
@@ -856,8 +857,7 @@ function MaterialCard({
                                 }}
                             >
                                 {primaryLabel(t, open, plan)}
-                                <MoltenWave />
-                            </button>
+                            </MoltenButton>
                         ) : null}
                         <button
                             type="button"
@@ -982,9 +982,10 @@ function MaterialRow({
                 </span>
             )}
             {!renaming && !asked && (open != null || plan != null) ? (
-                <button
+                <MoltenButton
                     type="button"
-                    className="mt-lib-mat-go molten-btn cursor-pointer rounded-4 px-2.5 py-1 text-12"
+                    variant="primary"
+                    className="mt-lib-mat-go rounded-4 px-2.5 py-1"
                     tabIndex={selected ? 0 : -1}
                     data-testid="library-material-open"
                     onClick={(e) => {
@@ -993,8 +994,7 @@ function MaterialRow({
                     }}
                 >
                     {primary}
-                    <MoltenWave />
-                </button>
+                </MoltenButton>
             ) : null}
             {!renaming ? (
                 <button
@@ -1100,16 +1100,16 @@ function DeleteAsk({ m, onCancel, onConfirm }: { m: Material; onCancel: () => vo
                     <button type="button" className="mt-lib-link" onClick={onCancel}>
                         {t("common.cancel")}
                     </button>
-                    <button
+                    <MoltenButton
                         ref={ref}
                         type="button"
-                        className="molten-btn cursor-pointer rounded-4 px-2.5 py-1 text-12"
+                        variant="primary"
+                        className="rounded-4 px-2.5 py-1"
                         data-testid="library-material-delete-confirm"
                         onClick={onConfirm}
                     >
                         {t("library.materials.deleteCopy")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 </>
             }
         >
@@ -1417,15 +1417,15 @@ function MaterialDetail({
                 {!asked ? (
                     <div className="mt-lib-detail-acts">
                         {open != null || plan != null ? (
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className="mt-lib-mat-go molten-btn cursor-pointer rounded-4 px-3 py-1.5 text-12"
+                                variant="primary"
+                                className="mt-lib-mat-go rounded-4"
                                 data-testid="library-detail-open"
                                 onClick={() => handlers.onOpen(m, plan)}
                             >
                                 {primaryLabel(t, open, plan)}
-                                <MoltenWave />
-                            </button>
+                            </MoltenButton>
                         ) : null}
                         <button
                             type="button"
@@ -1721,16 +1721,16 @@ export function MaterialsSection({ view, failed, query }: { view: MaterialsView;
                     {onlyActiveEmpty && !noProject ? (
                         <>
                             <span>{t("library.materials.recover.hint")}</span>
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className="molten-btn mt-2 cursor-pointer rounded-4 px-3 py-1.5 text-12"
+                                variant="primary"
+                                className="mt-2 rounded-4"
                                 disabled={recover.running}
                                 data-testid="library-materials-recover"
                                 onClick={runRecover}
                             >
                                 {t("library.materials.recover.button")}
-                                <MoltenWave />
-                            </button>
+                            </MoltenButton>
                         </>
                     ) : null}
                 </div>

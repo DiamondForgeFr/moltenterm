@@ -18,7 +18,6 @@ import { workspaceColourStops } from "./accent";
 import { useContextFolder } from "./contexts/context-store";
 import { DialogFrame } from "./dialog-frame";
 import { t as translateNow, useT } from "./i18n/i18n";
-import { MoltenWave } from "./molten-button";
 import { BlockScopeTag, SettingsScopeKind } from "./settings/settings-scope";
 import { SidebarModel } from "./sidebar/sidebar-store";
 import {
@@ -28,6 +27,7 @@ import {
     readProjects,
     WorkspaceProjectEntry,
 } from "./sidebar/workspace-projects";
+import { MoltenButton } from "./suite/button";
 import { Switch } from "./suite/controls";
 import { TextField } from "./suite/fields";
 import { DominoLoader, SectionBlock, ToggleGroup, ToggleOption } from "./suite/suite";
@@ -78,13 +78,6 @@ import {
 import { askDeleteWorkspace, askResetWorkspace } from "./workspace-reset";
 
 const FieldLabelClass = "mb-1 text-12 text-secondary";
-const DangerButtonClass =
-    "shrink-0 cursor-pointer rounded-4 border border-error px-3 py-1.5 text-12 text-primary transition-colors duration-120 ease-mt hover:bg-error/15";
-const SecondaryButtonClass =
-    "shrink-0 cursor-pointer rounded-4 border border-border px-3 py-1.5 text-12 text-secondary transition-colors duration-120 ease-mt hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-60";
-const GhostButtonClass =
-    "shrink-0 cursor-pointer rounded-4 px-2 py-0.5 text-12 text-secondary transition-colors duration-120 ease-mt hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-60";
-
 const FocusRingClass =
     "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--mt-focus-ring)";
 
@@ -273,18 +266,18 @@ function ReplaceImageConfirm({ onConfirm, onCancel }: { onConfirm: () => void; o
             <span className="min-w-0 flex-1 basis-48 text-12 text-secondary">
                 {t("workspace.edit.replaceImageQuestion")}
             </span>
-            <button
+            <MoltenButton
                 ref={confirmRef}
+                variant="warning"
                 type="button"
                 onClick={onConfirm}
-                className="molten-btn molten-btn-warning shrink-0 cursor-pointer rounded-4 px-2 py-1 text-12"
+                className="shrink-0 rounded-4 px-2 py-1"
             >
                 {t("workspace.edit.replace")}
-                <MoltenWave />
-            </button>
-            <button type="button" onClick={onCancel} className={cn(SecondaryButtonClass, FocusRingClass)}>
+            </MoltenButton>
+            <MoltenButton variant="secondary" type="button" onClick={onCancel} className="shrink-0 rounded-4">
                 {t("common.cancel")}
-            </button>
+            </MoltenButton>
         </div>
     );
 }
@@ -762,15 +755,17 @@ function IdentityPart({ ws, nameRef }: { ws: Workspace; nameRef: React.RefObject
                             {showsImage ? (
                                 <div className="flex flex-wrap items-center gap-2 text-12 text-muted">
                                     <span className="min-w-0 flex-1">{t("workspace.edit.railShowsImage")}</span>
-                                    <button
+                                    <MoltenButton
+                                        variant="ghost"
+                                        size="sm"
                                         type="button"
                                         disabled={busy}
                                         onClick={useSymbol}
                                         data-action="use-symbol"
-                                        className={cn(GhostButtonClass, FocusRingClass)}
+                                        className="shrink-0 text-12"
                                     >
                                         {t("workspace.edit.useSymbol")}
-                                    </button>
+                                    </MoltenButton>
                                 </div>
                             ) : null}
                             <IconChoices
@@ -851,14 +846,15 @@ function ProjectRow({
                     {repo !== project.dir ? ` › ${repositoryLabel(project.dir, repo)}` : ""}
                 </div>
             </div>
-            <button
+            <MoltenButton
+                variant="secondary"
                 type="button"
                 onClick={(e) => openProjectSheet(project.id, e.currentTarget, ws.oid)}
                 data-action="project-sheet"
-                className={cn(SecondaryButtonClass, FocusRingClass)}
+                className="shrink-0 rounded-4"
             >
                 {t("projectSheet.open")}
-            </button>
+            </MoltenButton>
         </li>
     );
 }
@@ -1202,14 +1198,15 @@ export function DangerSection({ ws, closable, onClose }: { ws: Workspace; closab
         <SheetSection title={t("workspace.edit.dangerZone")} concept="danger" tone="danger" block="danger">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0 flex-1 basis-48 text-12 text-muted">{action.text}</div>
-                <button
+                <MoltenButton
+                    variant="destructive"
                     type="button"
-                    className={cn(DangerButtonClass, FocusRingClass)}
+                    className="shrink-0 rounded-4"
                     data-action={action.kind}
                     onClick={run}
                 >
                     {action.label}
-                </button>
+                </MoltenButton>
             </div>
         </SheetSection>
     );
@@ -1255,14 +1252,9 @@ export function WorkspaceEditSheet({
             suite
             onBackdrop={onClose}
             buttons={
-                <button
-                    type="button"
-                    className="molten-btn cursor-pointer rounded-4 px-4 py-1.5 text-12"
-                    onClick={onClose}
-                >
+                <MoltenButton variant="primary" type="button" className="rounded-4 px-4" onClick={onClose}>
                     {t("workspace.edit.done")}
-                    <MoltenWave />
-                </button>
+                </MoltenButton>
             }
         >
             <IdentityPart ws={ws} nameRef={nameRef} />

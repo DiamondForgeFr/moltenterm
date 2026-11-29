@@ -10,7 +10,7 @@ import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useEffect, useRef, useState } from "react";
 import { TFunction, useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 import { SegmentedControl } from "../suite/controls";
 import { TextArea } from "../suite/fields";
 import { DominoLoader } from "../suite/suite";
@@ -21,9 +21,6 @@ import type { ReviewDepth } from "./review-session";
 import type { ReviewComposer, ReviewTabModel } from "./review-tab-model";
 
 import "./review.css";
-
-const SmallButton =
-    "flex h-6 cursor-pointer items-center gap-1.5 rounded-6 border border-border bg-modalbg px-2 text-12 whitespace-nowrap text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50";
 
 const IsMac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform ?? "");
 const AltKey = IsMac ? "⌥" : "Alt+";
@@ -55,9 +52,10 @@ export function SelectionOverlay({ model }: { model: ReviewTabModel }) {
             aria-label={t("review.select.selected", { anchor: anchorLabel(selection.anchor) })}
             data-testid="review-selection-actions"
         >
-            <button
+            <MoltenButton
+                variant="secondary"
                 type="button"
-                className={SmallButton}
+                className="flex h-6 items-center gap-1.5 px-2 py-0 whitespace-nowrap"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => model.askSelection()}
                 title={t("review.select.askTitle", { lines: linesLabel(selection.anchor), key: `${AltKey}A` })}
@@ -66,10 +64,11 @@ export function SelectionOverlay({ model }: { model: ReviewTabModel }) {
                 <i className="fa fa-solid fa-sparkles text-11 text-accent" />
                 {t("review.select.ask")}
                 <kbd className="text-10 text-muted">{AltKey}A</kbd>
-            </button>
-            <button
+            </MoltenButton>
+            <MoltenButton
+                variant="secondary"
                 type="button"
-                className={SmallButton}
+                className="flex h-6 items-center gap-1.5 px-2 py-0 whitespace-nowrap"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => model.openComposer()}
                 title={
@@ -82,7 +81,7 @@ export function SelectionOverlay({ model }: { model: ReviewTabModel }) {
                 <i className="fa fa-solid fa-comment text-11" />
                 {selection.linecomment ? t("review.select.comment") : t("review.select.commentFile")}
                 <kbd className="text-10 text-muted">{AltKey}C</kbd>
-            </button>
+            </MoltenButton>
         </div>
     );
 }
@@ -165,19 +164,24 @@ function CommentBox({
                 <span className="mr-auto text-11 text-muted">
                     {t("review.composer.keys", { key: IsMac ? "⌘" : "Ctrl+" })}
                 </span>
-                <button type="button" className={SmallButton} onClick={() => model.closeComposer()}>
-                    {t("common.cancel")}
-                </button>
-                <button
+                <MoltenButton
+                    variant="secondary"
                     type="button"
-                    className="molten-btn cursor-pointer rounded-6 px-2.5 py-1 text-12"
+                    className="flex h-6 items-center gap-1.5 px-2 py-0 whitespace-nowrap"
+                    onClick={() => model.closeComposer()}
+                >
+                    {t("common.cancel")}
+                </MoltenButton>
+                <MoltenButton
+                    variant="primary"
+                    type="button"
+                    className="px-2.5 py-1"
                     disabled={text.trim() === "" || composer.saving}
                     onClick={save}
                     data-testid="review-comment-save"
                 >
                     {composer.id ? t("common.save") : t("review.composer.saveDraft")}
-                    <MoltenWave />
-                </button>
+                </MoltenButton>
             </div>
         </div>
     );
@@ -278,15 +282,16 @@ export function AskBox({ model }: { model: ReviewTabModel }) {
                         >
                             {anchorLabel(ask.anchor)}
                         </span>
-                        <button
+                        <MoltenButton
+                            variant="icon"
+                            size="sm"
                             type="button"
-                            className="cursor-pointer px-1 text-muted hover:text-primary"
                             onClick={() => model.clearAskSelection()}
                             title={t("review.ask.wholePrTitle")}
                             aria-label={t("review.ask.removeSelection")}
                         >
                             <i className="fa fa-solid fa-xmark text-11" />
-                        </button>
+                        </MoltenButton>
                     </div>
                     <pre className="max-h-20 overflow-hidden font-mono text-11 whitespace-pre-wrap text-muted">
                         {excerpt.slice(0, 4).join("\n")}
@@ -309,17 +314,17 @@ export function AskBox({ model }: { model: ReviewTabModel }) {
             />
             <div className="flex items-center gap-1.5">
                 <span className="mr-auto text-11 text-muted">{t("review.ask.keys")}</span>
-                <button
+                <MoltenButton
+                    variant="primary"
                     type="button"
-                    className="molten-btn cursor-pointer rounded-6 px-2.5 py-1 text-12"
+                    className="px-2.5 py-1"
                     disabled={question.trim() === "" || ask.sending}
                     onClick={send}
                     data-testid="review-ask-send"
                 >
                     {ask.sending ? <DominoLoader className="mr-1.5" /> : null}
                     {ask.sending ? t("review.ask.sending") : t("review.ask.send")}
-                    <MoltenWave />
-                </button>
+                </MoltenButton>
             </div>
             <AskOutcome ask={ask} waiting={(ai.session?.questions ?? []).map((q) => q.id)} />
         </section>

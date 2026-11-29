@@ -10,8 +10,9 @@ import { cn } from "@/util/util";
 import { safePolygon, useClick, useDismiss, useFocus, useHover, useInteractions, useRole } from "@floating-ui/react";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
-import { PopoverSurface, usePopover, type PopoverSurfaceProps } from "../suite/popover";
 import { StateMark } from "../state-mark";
+import { MoltenButton } from "../suite/button";
+import { PopoverSurface, usePopover, type PopoverSurfaceProps } from "../suite/popover";
 import { RailColours, SentenceClasses, ToneMarks } from "./reviews-card";
 import {
     legendChange,
@@ -104,17 +105,17 @@ export function LegendButton() {
     }, [state.open, refs]);
     return (
         <>
-            <button
+            <MoltenButton
+                variant="icon"
                 ref={refs.setReference}
                 type="button"
                 aria-label={t("reviews.legend.button")}
                 aria-pressed={state.pinned}
-                className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-6 text-muted hover:bg-hover hover:text-primary"
                 data-testid="reviews-legend-button"
                 {...getReferenceProps()}
             >
                 <i className="fa fa-regular fa-circle-question text-11" />
-            </button>
+            </MoltenButton>
             {state.open ? <LegendCard handle={popover} portal {...getFloatingProps()} /> : null}
         </>
     );

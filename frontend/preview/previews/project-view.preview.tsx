@@ -19,9 +19,9 @@ import { layoutProjectCards, shownProjectCards } from "../../moltenterm-shell/pr
 import { ProjectCardProps } from "../../moltenterm-shell/project/project-context";
 import { ProjectBody } from "../../moltenterm-shell/project/project-view";
 
-import "../../moltenterm-shell/suite/button.css";
 import "../../moltenterm-shell/molten-button.css";
 import "../../moltenterm-shell/moltenterm-shell.css";
+import "../../moltenterm-shell/suite/button.css";
 
 const Min = 60 * 1000;
 const Day = 24 * 60 * Min;

@@ -14,7 +14,7 @@ import { useAtomValue } from "jotai";
 import { useEffect, useId } from "react";
 import { BossBubbleModel } from "../boss/boss-store";
 import { TFunction, useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 import { SelectField, TextField } from "../suite/fields";
 import { DominoLoader } from "../suite/suite";
 import type { BrainstormState } from "./brainstorm-boot";
@@ -244,16 +244,16 @@ function Ready({
             {busy ? (
                 <Working t={t} />
             ) : (
-                <button
+                <MoltenButton
                     type="button"
-                    className="molten-btn mt-bsj-create cursor-pointer rounded-4 px-3 py-1.5 text-12"
+                    variant="primary"
+                    className="mt-bsj-create rounded-4"
                     disabled={!canCreate(preview, value, busy) || failure != null}
                     data-testid="brainstorm-project-create"
                     onClick={() => void model.create()}
                 >
                     {t("boss.brainstorm.project.create", { name: preview?.name || value })}
-                    <MoltenWave />
-                </button>
+                </MoltenButton>
             )}
         </>
     );
@@ -321,9 +321,10 @@ function Done({
                     {t("boss.brainstorm.project.show")}
                 </button>
                 {promotion.workspace ? (
-                    <button
+                    <MoltenButton
                         type="button"
-                        className="molten-btn cursor-pointer rounded-4 px-3 py-1.5 text-12"
+                        variant="primary"
+                        className="rounded-4"
                         title={t("boss.brainstorm.project.goToTitle")}
                         data-testid="brainstorm-project-goto"
                         onClick={() => void model.goTo(promotion.workspace)}
@@ -331,18 +332,17 @@ function Done({
                         {workspace != null
                             ? t("boss.brainstorm.project.goTo", { workspace: workspace.name })
                             : t("boss.brainstorm.project.goToThere")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 ) : state.brief != null && !busy ? (
-                    <button
+                    <MoltenButton
                         type="button"
-                        className="molten-btn cursor-pointer rounded-4 px-3 py-1.5 text-12"
+                        variant="primary"
+                        className="rounded-4"
                         data-testid="brainstorm-project-link"
                         onClick={() => void model.link(promotion.dir)}
                     >
                         {t("boss.brainstorm.project.link")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 ) : null}
             </div>
         </>

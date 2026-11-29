@@ -13,11 +13,11 @@ import { cn, fireAndForget } from "@/util/util";
 import { ReactNode, useEffect, useMemo, useState } from "react";
 import { t, useLocale, useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
-import { MoltenWave } from "../molten-button";
 import { openWebLink } from "../open-web-link";
 import { useNewViewHint, usePanelOrigin } from "../panel-cta";
 import { askReleaseResolve } from "../review/review-client";
 import { showStartedAgent } from "../reviews/agent-choice";
+import { MoltenButton } from "../suite/button";
 import { TextArea } from "../suite/fields";
 import { DominoLoader } from "../suite/suite";
 import { whileShown } from "../tab-activity";
@@ -69,11 +69,6 @@ const Says: Record<PhaseStatus, string> = labelRecord("mc.releaseRun.says", [
     "failed",
     "todo",
 ]);
-
-export const PlainButton =
-    "cursor-pointer rounded-4 border border-border px-2.5 py-1 text-12 text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50";
-const AccentButton =
-    "molten-btn cursor-pointer rounded-4 px-3 py-1 text-12 disabled:cursor-default disabled:opacity-50";
 
 // A remark inside the unfolded phase: tinted, with no frame of its own (#2188).
 const CalloutBase = "flex items-start gap-1.5 rounded-4 px-2.5 py-1.5 text-12";
@@ -355,27 +350,28 @@ function ActionButton({
             ) : null}
             <div className="flex justify-end gap-2">
                 {confirming ? (
-                    <button
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
                         disabled={lock.pending !== ""}
-                        className={PlainButton}
+                        className="rounded-4 px-2.5 py-1"
                         onClick={() => setConfirming(false)}
                     >
                         {t("common.cancel")}
-                    </button>
+                    </MoltenButton>
                 ) : null}
-                <button
+                <MoltenButton
+                    variant={plain ? "secondary" : "primary"}
                     type="button"
                     disabled={lock.pending !== ""}
                     aria-busy={busy}
-                    className={cn(plain ? PlainButton : AccentButton, "inline-flex items-center")}
+                    className={cn("inline-flex items-center rounded-4 py-1", plain && "px-2.5")}
                     onClick={() => (confirm && !confirming ? setConfirming(true) : go(false))}
                     data-testid={plain ? "release-run-redo" : "release-run-action"}
                 >
                     {busy ? <DominoLoader className="mr-1.5" /> : null}
                     {busy ? (action.busy ?? action.label) : confirming ? t("common.confirm") : action.label}
-                    {plain ? null : <MoltenWave />}
-                </button>
+                </MoltenButton>
             </div>
             {notice ? (
                 <p className="text-right text-12 text-warning" role="status" data-testid="release-run-notice">
@@ -434,14 +430,21 @@ export function UnprovedWarning({
                 </p>
             )}
             <div className="flex justify-end gap-2">
-                <button type="button" disabled={locked} className={PlainButton} onClick={onCancel}>
+                <MoltenButton
+                    variant="secondary"
+                    type="button"
+                    disabled={locked}
+                    className="rounded-4 px-2.5 py-1"
+                    onClick={onCancel}
+                >
                     {t("common.cancel")}
-                </button>
-                <button
+                </MoltenButton>
+                <MoltenButton
+                    variant="secondary"
                     type="button"
                     disabled={locked}
                     aria-busy={busy === "check"}
-                    className={cn(PlainButton, "inline-flex items-center")}
+                    className="inline-flex items-center rounded-4 px-2.5 py-1"
                     onClick={onCheckAgain}
                     data-testid="release-run-check-again"
                 >
@@ -450,17 +453,18 @@ export function UnprovedWarning({
                         label={t("mc.releaseRun.checking")}
                         idle={t("mc.releaseRun.checkAgain")}
                     />
-                </button>
-                <button
+                </MoltenButton>
+                <MoltenButton
+                    variant="secondary"
                     type="button"
                     disabled={locked}
                     aria-busy={busy === "force"}
-                    className={cn(PlainButton, "inline-flex items-center")}
+                    className="inline-flex items-center rounded-4 px-2.5 py-1"
                     onClick={onForce}
                     data-testid="release-run-mark-anyway"
                 >
                     <PendingLabel busy={busy === "force"} label={busyLabel} idle={t("mc.releaseRun.markDoneAnyway")} />
-                </button>
+                </MoltenButton>
             </div>
             {notice ? (
                 <p className="text-right text-12 text-warning" role="status" data-testid="release-run-notice">
@@ -531,11 +535,12 @@ function NotesEditor({
             <TextArea mono value={text} onChange={(e) => setText(e.target.value)} className="min-h-48" />
             <div className="flex justify-end gap-2">
                 {rewrite ? (
-                    <button
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
                         disabled={locked}
                         aria-busy={lock.pending === "notes:rewrite"}
-                        className={cn(PlainButton, "inline-flex items-center")}
+                        className="inline-flex items-center rounded-4 px-2.5 py-1"
                         onClick={() => runLocked("notes:rewrite", () => actions.run(rewrite))}
                         data-testid="release-run-rewrite"
                     >
@@ -544,13 +549,14 @@ function NotesEditor({
                             label={t("mc.releaseRun.pending.rewriting")}
                             idle={t("mc.releaseRun.rewrite")}
                         />
-                    </button>
+                    </MoltenButton>
                 ) : null}
-                <button
+                <MoltenButton
+                    variant="secondary"
                     type="button"
                     disabled={!dirty || locked}
                     aria-busy={lock.pending === "notes:save"}
-                    className={cn(PlainButton, "inline-flex items-center")}
+                    className="inline-flex items-center rounded-4 px-2.5 py-1"
                     onClick={() =>
                         runLocked("notes:save", async () => {
                             await actions.saveNotes(text);
@@ -564,7 +570,7 @@ function NotesEditor({
                         label={t("mc.releaseRun.pending.saving")}
                         idle={t("common.save")}
                     />
-                </button>
+                </MoltenButton>
             </div>
             {error ? (
                 <p className="text-right text-12 text-danger" role="alert">
@@ -608,16 +614,18 @@ export function ShowCiButton() {
     const origin = usePanelOrigin();
     const hint = useNewViewHint();
     return (
-        <button
+        <MoltenButton
+            variant="secondary"
+            size="sm"
             type="button"
-            className="flex cursor-pointer items-center gap-1 rounded-6 border border-border px-2 py-0.5 text-11 text-secondary hover:bg-hover hover:text-primary"
+            className="flex items-center gap-1 rounded-6"
             onClick={(e) => fireAndForget(() => openCicdTab("remote", origin(e)))}
             title={hint(t("mc.releaseRun.showCi"))}
             data-testid="release-run-show-ci"
         >
             <i className="fa fa-solid fa-cloud text-11" />
             {t("mc.releaseRun.showCi")}
-        </button>
+        </MoltenButton>
     );
 }
 

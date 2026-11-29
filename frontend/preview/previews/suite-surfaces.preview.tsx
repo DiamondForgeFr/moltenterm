@@ -8,6 +8,8 @@
 import { TriangleAlert } from "lucide-react";
 import "../../moltenterm-shell/molten-button.css";
 import "../../moltenterm-shell/moltenterm-shell.css";
+import { MoltenButton } from "../../moltenterm-shell/suite/button";
+import "../../moltenterm-shell/suite/button.css";
 import { InlineConfirm } from "../../moltenterm-shell/suite/inline-confirm";
 import { PaneOverlay } from "../../moltenterm-shell/suite/pane-overlay";
 import { PopoverSurface } from "../../moltenterm-shell/suite/popover";
@@ -16,9 +18,6 @@ const query = new URLSearchParams(globalThis.location?.search);
 if (query.get("theme") === "light") {
     globalThis.document?.documentElement.classList.add("mt-light", "df-light");
 }
-
-const Secondary = "cursor-pointer rounded-4 border border-border px-2 py-0.5 text-12 text-primary hover:bg-hover";
-const Primary = "molten-btn cursor-pointer rounded-4 px-2 py-0.5 text-12";
 
 function Cell({ title, children }: { title: string; children: React.ReactNode }) {
     return (
@@ -59,12 +58,12 @@ export function SuiteSurfacesPreview() {
                         className="text-secondary"
                         actions={
                             <>
-                                <button type="button" className={Secondary}>
+                                <MoltenButton type="button" variant="secondary" size="sm" className="text-12">
                                     Cancel
-                                </button>
-                                <button type="button" className={Primary}>
+                                </MoltenButton>
+                                <MoltenButton type="button" variant="primary" size="sm" className="text-12">
                                     Turn on
-                                </button>
+                                </MoltenButton>
                             </>
                         }
                     >
@@ -76,12 +75,12 @@ export function SuiteSurfacesPreview() {
                         label="Rerun?"
                         actions={
                             <>
-                                <button type="button" className={Secondary}>
+                                <MoltenButton type="button" variant="secondary" size="sm" className="text-12">
                                     Cancel
-                                </button>
-                                <button type="button" className={Secondary}>
+                                </MoltenButton>
+                                <MoltenButton type="button" variant="secondary" size="sm" className="text-12">
                                     Rerun
-                                </button>
+                                </MoltenButton>
                             </>
                         }
                     >
@@ -92,12 +91,12 @@ export function SuiteSurfacesPreview() {
                         label="Delete?"
                         actions={
                             <>
-                                <button type="button" className={Secondary}>
+                                <MoltenButton type="button" variant="secondary" size="sm" className="text-12">
                                     Cancel
-                                </button>
-                                <button type="button" className={Secondary}>
+                                </MoltenButton>
+                                <MoltenButton type="button" variant="secondary" size="sm" className="text-12">
                                     Delete
-                                </button>
+                                </MoltenButton>
                             </>
                         }
                     >
@@ -111,12 +110,12 @@ export function SuiteSurfacesPreview() {
                         lead={<TriangleAlert className="mt-0.5 h-3.5 w-3.5 text-warning" aria-hidden />}
                         actions={
                             <>
-                                <button type="button" className={Secondary}>
+                                <MoltenButton type="button" variant="secondary" size="sm" className="text-12">
                                     Cancel
-                                </button>
-                                <button type="button" className={Secondary}>
+                                </MoltenButton>
+                                <MoltenButton type="button" variant="secondary" size="sm" className="text-12">
                                     Open anyway
-                                </button>
+                                </MoltenButton>
                             </>
                         }
                     >

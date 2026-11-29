@@ -9,7 +9,7 @@
 import { cn, fireAndForget } from "@/util/util";
 import { useEffect, useId, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 import { TextField } from "../suite/fields";
 import { colourChoiceCss, colourChoiceForeground, colourStops } from "../workspace-colour";
 import { createWorkspace } from "../workspace-create";
@@ -195,34 +195,36 @@ export function CreateWorkspacePage({ draft }: { draft: CreateDraft }) {
                         >
                             {draft.folder}
                         </span>
-                        <button
+                        <MoltenButton
                             type="button"
-                            className="molten-btn-secondary shrink-0 cursor-pointer rounded-4 px-2 py-1 text-11"
+                            size="sm"
+                            className="shrink-0 py-1"
                             data-testid="sidebar-create-folder"
                             onClick={chooseFolder}
                         >
                             {t("sidebar.create.changeFolder")}
-                        </button>
-                        <button
+                        </MoltenButton>
+                        <MoltenButton
                             type="button"
-                            className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-6 text-secondary hover:bg-hover hover:text-primary"
+                            variant="icon"
+                            className="h-7 w-7"
                             aria-label={t("sidebar.create.clearFolder")}
                             title={t("sidebar.create.clearFolder")}
                             onClick={() => model.updateDraft({ folder: "" })}
                         >
                             <i className="fa fa-solid fa-xmark text-11" aria-hidden />
-                        </button>
+                        </MoltenButton>
                     </div>
                 ) : (
-                    <button
+                    <MoltenButton
                         type="button"
-                        className="molten-btn-secondary mt-1 inline-flex cursor-pointer items-center gap-1.5 self-start rounded-4 px-3 py-1.5 text-12"
+                        className="mt-1 inline-flex items-center gap-1.5 self-start rounded-4"
                         data-testid="sidebar-create-folder"
                         onClick={chooseFolder}
                     >
                         <i className="fa fa-solid fa-folder-open text-11" aria-hidden />
                         {t("sidebar.create.chooseFolder")}
-                    </button>
+                    </MoltenButton>
                 )}
             </div>
             {allColours ? (
@@ -258,14 +260,17 @@ export function CreateWorkspacePage({ draft }: { draft: CreateDraft }) {
                             })}
                         </div>
                     </div>
-                    <button
+                    <MoltenButton
                         type="button"
-                        className="mt-1.5 cursor-pointer self-start border-0 bg-transparent p-0 text-11 text-accent hover:underline"
+                        variant="link"
+                        tone="accent"
+                        size="sm"
+                        className="mt-1.5 self-start"
                         data-testid="sidebar-create-more-colours"
                         onClick={() => setAllColours(true)}
                     >
                         {t("sidebar.create.moreColours")}
-                    </button>
+                    </MoltenButton>
                 </div>
             )}
             {error ? (
@@ -274,23 +279,12 @@ export function CreateWorkspacePage({ draft }: { draft: CreateDraft }) {
                 </p>
             ) : null}
             <div className="flex items-center gap-2 pt-1">
-                <button
-                    type="submit"
-                    disabled={busy}
-                    className="molten-btn cursor-pointer rounded-6 px-3 py-1.5 text-12"
-                    data-testid="sidebar-create-submit"
-                >
+                <MoltenButton type="submit" variant="primary" disabled={busy} data-testid="sidebar-create-submit">
                     {t("sidebar.create.create")}
-                    <MoltenWave />
-                </button>
-                <button
-                    type="button"
-                    className="molten-btn-secondary cursor-pointer rounded-6 px-3 py-1.5 text-12"
-                    data-testid="sidebar-create-cancel"
-                    onClick={() => model.cancelCreate()}
-                >
+                </MoltenButton>
+                <MoltenButton type="button" data-testid="sidebar-create-cancel" onClick={() => model.cancelCreate()}>
                     {t("sidebar.create.cancel")}
-                </button>
+                </MoltenButton>
             </div>
         </form>
     );

@@ -11,6 +11,7 @@ import { useAtomValue } from "jotai";
 import { memo, useEffect, useRef, useState } from "react";
 import { useLocale, useT, useTCount } from "../i18n/i18n";
 import { formatAge } from "../notifications-model";
+import { MoltenButton } from "../suite/button";
 import { InlineConfirm } from "../suite/inline-confirm";
 import { TabActivity, whileShown } from "../tab-activity";
 import { formatSize, reasonText, runningStats } from "./downloads-format";
@@ -20,13 +21,6 @@ import { DownloadsModel } from "./downloads-store";
 import { isRunningTransfer, TrackedTransfer, TransferAction, transferPercent } from "./tracked-transfer";
 
 const AgeTickMs = 30000;
-
-const MainActionClass =
-    "cursor-pointer rounded-6 border border-border px-2 py-0.5 text-12 text-primary hover:bg-hover disabled:cursor-default disabled:opacity-50";
-const OtherActionClass =
-    "cursor-pointer rounded-6 px-2 py-0.5 text-12 text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50";
-const IconActionClass =
-    "flex h-6 w-6 cursor-pointer items-center justify-center rounded-6 text-secondary hover:bg-hover hover:text-primary";
 
 // The request already shown, so a request made before the section mounted (the notification's View) is honoured once.
 let handledRequest = 0;
@@ -157,9 +151,10 @@ function OriginLine({
                     data-testid="download-origin-actions"
                 >
                     {origin?.cta === "goto" ? (
-                        <button
+                        <MoltenButton
                             type="button"
-                            className={cn(OtherActionClass, "inline-flex shrink-0 items-center whitespace-nowrap")}
+                            variant="ghost"
+                            className="inline-flex shrink-0 items-center px-2 py-0.5 whitespace-nowrap"
                             data-testid="download-goto"
                             onClick={() => onFollow("page")}
                         >
@@ -168,12 +163,13 @@ function OriginLine({
                                 aria-hidden
                             />
                             {t("downloads.origin.goTo")}
-                        </button>
+                        </MoltenButton>
                     ) : null}
                     {origin?.cta === "reopen" ? (
-                        <button
+                        <MoltenButton
                             type="button"
-                            className={cn(OtherActionClass, "inline-flex min-w-0 items-center whitespace-nowrap")}
+                            variant="ghost"
+                            className="inline-flex min-w-0 items-center px-2 py-0.5 whitespace-nowrap"
                             data-testid="download-reopen"
                             title={t("downloads.origin.reopenTitle", { workspace: origin.workspaceName })}
                             onClick={() => onFollow("reopen")}
@@ -183,17 +179,18 @@ function OriginLine({
                                 aria-hidden
                             />
                             <span className="min-w-0 truncate">{reopenLabel}</span>
-                        </button>
+                        </MoltenButton>
                     ) : null}
                     {origin?.toView ? (
-                        <button
+                        <MoltenButton
                             type="button"
-                            className={cn(OtherActionClass, "shrink-0 whitespace-nowrap")}
+                            variant="ghost"
+                            className="shrink-0 px-2 py-0.5 whitespace-nowrap"
                             data-testid="download-toview"
                             onClick={() => onFollow("view")}
                         >
                             {t("downloads.origin.toView")}
-                        </button>
+                        </MoltenButton>
                     ) : null}
                 </div>
             ) : null}
@@ -395,15 +392,15 @@ export const DownloadRow = memo(function DownloadRow({
                         }
                         actions={
                             <>
-                                <button
+                                <MoltenButton
                                     type="button"
                                     autoFocus
-                                    className={MainActionClass}
+                                    className="px-2 py-0.5"
                                     data-testid="download-confirm-cancel"
                                     onClick={() => onConfirming(false)}
                                 >
                                     {t("downloads.confirm.cancel")}
-                                </button>
+                                </MoltenButton>
                                 <button
                                     type="button"
                                     className="cursor-pointer rounded-6 border border-warning/60 px-2 py-0.5 text-12 text-warning hover:bg-warning/10"
@@ -425,103 +422,105 @@ export const DownloadRow = memo(function DownloadRow({
                 ) : (
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                         {actions.pause ? (
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className={MainActionClass}
+                                className="px-2 py-0.5"
                                 data-testid="download-pause"
                                 onClick={() => act("pause")}
                             >
                                 <i className={cn(makeIconClass("pause", true), "mr-1 text-10")} aria-hidden />
                                 {t("downloads.action.pause")}
-                            </button>
+                            </MoltenButton>
                         ) : null}
                         {actions.resume ? (
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className={MainActionClass}
+                                className="px-2 py-0.5"
                                 data-testid="download-resume"
                                 onClick={() => act("resume")}
                             >
                                 <i className={cn(makeIconClass("play", true), "mr-1 text-10")} aria-hidden />
                                 {t("downloads.action.resume")}
-                            </button>
+                            </MoltenButton>
                         ) : null}
                         {actions.cancel ? (
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className={OtherActionClass}
+                                variant="ghost"
+                                className="px-2 py-0.5"
                                 data-testid="download-cancel"
                                 onClick={() => act("cancel")}
                             >
                                 {t("downloads.action.cancel")}
-                            </button>
+                            </MoltenButton>
                         ) : null}
                         {actions.retry ? (
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className={MainActionClass}
+                                className="px-2 py-0.5"
                                 data-testid="download-retry"
                                 onClick={() => act("retry")}
                             >
                                 <i className={cn(makeIconClass("rotate-right", true), "mr-1 text-10")} aria-hidden />
                                 {t("downloads.action.retry")}
-                            </button>
+                            </MoltenButton>
                         ) : null}
                         {actions.redownload ? (
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className={MainActionClass}
+                                className="px-2 py-0.5"
                                 data-testid="download-redownload"
                                 onClick={() => act("retry")}
                             >
                                 <i className={cn(makeIconClass("download", true), "mr-1 text-10")} aria-hidden />
                                 {t("downloads.action.redownload")}
-                            </button>
+                            </MoltenButton>
                         ) : null}
                         {actions.open ? (
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className={MainActionClass}
+                                className="px-2 py-0.5"
                                 data-testid="download-open"
                                 onClick={open}
                             >
                                 {t("downloads.action.open")}
-                            </button>
+                            </MoltenButton>
                         ) : null}
                         {actions.reveal ? (
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className={OtherActionClass}
+                                variant="ghost"
+                                className="px-2 py-0.5"
                                 data-testid="download-reveal"
                                 onClick={() => act("reveal")}
                             >
                                 {t("downloads.action.reveal")}
-                            </button>
+                            </MoltenButton>
                         ) : null}
                         <span className="flex-1" />
                         {actions.copyLink ? (
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className={IconActionClass}
+                                variant="icon"
                                 title={copied ? t("downloads.action.copied") : t("downloads.action.copyLink")}
                                 aria-label={t("downloads.action.copyLink")}
                                 data-testid="download-copy"
                                 onClick={copy}
                             >
                                 <i className={makeIconClass(copied ? "check" : "link", true)} aria-hidden />
-                            </button>
+                            </MoltenButton>
                         ) : null}
                         {actions.remove ? (
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className={IconActionClass}
+                                variant="icon"
                                 title={t("downloads.action.remove")}
                                 aria-label={t("downloads.action.remove")}
                                 data-testid="download-remove"
                                 onClick={() => act("remove")}
                             >
                                 <i className={makeIconClass("xmark", true)} aria-hidden />
-                            </button>
+                            </MoltenButton>
                         ) : null}
                     </div>
                 )}
@@ -602,15 +601,16 @@ export const TransferRow = memo(function TransferRow({
                 {transfer.actions.length > 0 ? (
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                         {transfer.actions.map((action) => (
-                            <button
+                            <MoltenButton
                                 key={action.id}
                                 type="button"
-                                className={action.main ? MainActionClass : OtherActionClass}
+                                variant={action.main ? "secondary" : "ghost"}
+                                className="px-2 py-0.5"
                                 data-testid={`transfer-${action.id}`}
                                 onClick={() => act(action)}
                             >
                                 {t(action.label.key, action.label.vars)}
-                            </button>
+                            </MoltenButton>
                         ))}
                     </div>
                 ) : null}
@@ -692,15 +692,16 @@ export function DownloadsList({ onLeave }: { onLeave?: () => void }) {
                 <div className="font-semibold text-primary">{t("downloads.empty.title")}</div>
                 <p className="mt-1.5 text-12 text-secondary">{t("downloads.empty.body")}</p>
                 <p className="mt-1.5 text-12 text-muted">{t("downloads.empty.noDelete")}</p>
-                <button
+                <MoltenButton
                     type="button"
-                    className={cn(OtherActionClass, "mt-3 inline-flex items-center")}
+                    variant="ghost"
+                    className="mt-3 inline-flex items-center px-2 py-0.5"
                     data-testid="downloads-open-folder"
                     onClick={() => fireAndForget(() => model.act({ action: "openfolder" }))}
                 >
                     <i className={cn(makeIconClass("folder-open", true), "mr-1.5 text-11")} aria-hidden />
                     {t("downloads.folder.open")}
-                </button>
+                </MoltenButton>
             </div>
         );
     }
@@ -748,15 +749,16 @@ export function DownloadsList({ onLeave }: { onLeave?: () => void }) {
                 </section>
             ))}
             <div className="flex items-center gap-2 border-t border-border px-2 py-1.5 text-11 text-muted">
-                <button
+                <MoltenButton
                     type="button"
-                    className={OtherActionClass}
+                    variant="ghost"
+                    className="px-2 py-0.5"
                     disabled={closed === 0}
                     data-testid="downloads-clear"
                     onClick={() => fireAndForget(() => model.clear())}
                 >
                     {t("downloads.clear")}
-                </button>
+                </MoltenButton>
                 <span className="flex-1" />
                 <span>{t("downloads.clearNote")}</span>
             </div>

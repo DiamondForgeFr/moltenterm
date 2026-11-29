@@ -10,6 +10,7 @@ import { Button } from "@/app/element/button";
 import { useAtomValue } from "jotai";
 import { useRef } from "react";
 import { useT } from "../i18n/i18n";
+import { MoltenButton } from "../suite/button";
 import { InfoBar, InfoBarMark } from "../suite/info-bar";
 import { suiteIcon } from "../suite/suite-icons";
 import { answerTooSoon } from "./browser-agent";
@@ -79,14 +80,15 @@ export function SitePermissionBar({ permissions, tabId }: { permissions: SitePer
                 <span className="min-w-0 truncate text-secondary">{t("browser.sitePermission.detail")}</span>
             </div>
             <div className="flex shrink-0 items-center gap-2">
-                <button
+                <MoltenButton
                     type="button"
+                    size="sm"
                     data-testid="site-permission-block"
                     onClick={() => click(DecisionBlock)}
-                    className="h-6 cursor-pointer rounded-4 border border-border px-2.5 text-primary hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--mt-focus-ring)"
+                    className="h-6 px-2.5 text-12"
                 >
                     {t("browser.sitePermission.block")}
-                </button>
+                </MoltenButton>
                 <Button
                     className="!h-6 !px-2.5 !text-12"
                     data-testid="site-permission-allow"

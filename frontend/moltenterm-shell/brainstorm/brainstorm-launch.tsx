@@ -14,8 +14,8 @@ import { ReactNode, useEffect, useId } from "react";
 import { useWorkspaceName } from "../agent-info/agent-info-hooks";
 import { BossBubbleModel } from "../boss/boss-store";
 import { tCount, useLocale, useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
 import { originTime } from "../reviews/agent-origin";
+import { MoltenButton } from "../suite/button";
 import { SelectField, TextArea } from "../suite/fields";
 import { DominoLoader } from "../suite/suite";
 import type { BrainstormState } from "./brainstorm-boot";
@@ -128,16 +128,16 @@ function Launched({ id, launch, text }: { id: "setup" | "update" | "handoff"; la
                 </>
             ) : null}
             <div className="mt-bsj-acts">
-                <button
+                <MoltenButton
                     type="button"
-                    className="molten-btn cursor-pointer rounded-4 px-3 py-1.5 text-12"
+                    variant="primary"
+                    className="rounded-4"
                     title={t("boss.brainstorm.launch.goTitle")}
                     data-testid={`brainstorm-${id}-goto`}
                     onClick={() => void model.goTo(launch)}
                 >
                     {t(id === "handoff" ? "boss.brainstorm.handoff.goTo" : "boss.brainstorm.setup.goTo")}
-                    <MoltenWave />
-                </button>
+                </MoltenButton>
             </div>
         </>
     );
@@ -322,17 +322,17 @@ function Managed({ preview, workspace }: { preview: SetupPreview; workspace: str
                     {busy ? (
                         <Working step="setup" text={t("boss.brainstorm.launch.opening")} />
                     ) : (
-                        <button
+                        <MoltenButton
                             type="button"
-                            className="molten-btn mt-bsj-create cursor-pointer rounded-4 px-3 py-1.5 text-12"
+                            variant="primary"
+                            className="mt-bsj-create rounded-4"
                             title={t("boss.brainstorm.setup.startTitle")}
                             disabled={!canSetup(preview, "", busy, dryRun)}
                             data-testid="brainstorm-setup-start"
                             onClick={() => void model.startSetup(t("boss.brainstorm.setup.tabName"))}
                         >
                             {t("boss.brainstorm.setup.startUpdate")}
-                            <MoltenWave />
-                        </button>
+                        </MoltenButton>
                     )}
                 </>
             ) : null}
@@ -414,9 +414,10 @@ function SetupReady({ name }: { name: string }) {
             {busy ? (
                 <Working step="setup" text={t("boss.brainstorm.launch.opening")} />
             ) : (
-                <button
+                <MoltenButton
                     type="button"
-                    className="molten-btn mt-bsj-create cursor-pointer rounded-4 px-3 py-1.5 text-12"
+                    variant="primary"
+                    className="mt-bsj-create rounded-4"
                     title={t("boss.brainstorm.setup.startTitle")}
                     disabled={!canSetup(preview, profile, busy)}
                     data-testid="brainstorm-setup-start"
@@ -427,8 +428,7 @@ function SetupReady({ name }: { name: string }) {
                         : profile === "harness"
                           ? t("boss.brainstorm.setup.startHarness")
                           : t("boss.brainstorm.setup.chooseFirst")}
-                    <MoltenWave />
-                </button>
+                </MoltenButton>
             )}
         </>
     );
@@ -556,9 +556,10 @@ function HandoffReady({ name }: { name: string }) {
             {busy ? (
                 <Working step="handoff" text={t("boss.brainstorm.handoff.starting", { agent: agentName })} />
             ) : (
-                <button
+                <MoltenButton
                     type="button"
-                    className="molten-btn mt-bsj-create cursor-pointer rounded-4 px-3 py-1.5 text-12"
+                    variant="primary"
+                    className="mt-bsj-create rounded-4"
                     title={t("boss.brainstorm.handoff.startTitle")}
                     disabled={!canHandoff(preview, brief, busy)}
                     data-testid="brainstorm-handoff-start"
@@ -567,8 +568,7 @@ function HandoffReady({ name }: { name: string }) {
                     {agentName
                         ? t("boss.brainstorm.handoff.start", { agent: agentName })
                         : t("boss.brainstorm.handoff.pickAgent")}
-                    <MoltenWave />
-                </button>
+                </MoltenButton>
             )}
         </>
     );

@@ -7,7 +7,7 @@
 // rest of the file.
 
 import { globalStore } from "@/app/store/jotaiStore";
-import { cn, fireAndForget } from "@/util/util";
+import { fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useEffect, useState } from "react";
 import { BrowserEngineModel, EngineApp, EngineInstalled, engineName } from "../browser/browser-engine";
@@ -15,6 +15,7 @@ import { CertificateNone } from "../browser/client-certificate";
 import { DecisionAllow, DecisionBlock, SitePermissionStore } from "../browser/site-permission";
 import { writeSettings } from "../command-panel/bindings";
 import { useT } from "../i18n/i18n";
+import { MoltenButton } from "../suite/button";
 import { SegmentedControl } from "../suite/controls";
 import { SelectField } from "../suite/fields";
 import {
@@ -30,11 +31,6 @@ import {
     withSiteKind,
     withSiteValue,
 } from "./settings-sites";
-
-const SecondaryButton =
-    "molten-btn-secondary inline-flex h-row shrink-0 cursor-pointer items-center gap-1.5 rounded-4 px-2 text-12";
-const RemoveButton =
-    "molten-btn-ghost inline-flex h-row w-row shrink-0 cursor-pointer items-center justify-center rounded-4 text-12";
 
 type ListProps = { entryKey: string; label: string; value: unknown; onOpenJson: () => void };
 
@@ -58,9 +54,16 @@ function RemoveSite({ site, onRemove }: { site: string; onRemove: () => void }) 
     const t = useT();
     const label = t("settings.sites.remove", { site });
     return (
-        <button type="button" className={RemoveButton} aria-label={label} title={label} onClick={onRemove}>
+        <MoltenButton
+            type="button"
+            variant="icon"
+            className="h-row w-row rounded-4 text-12"
+            aria-label={label}
+            title={label}
+            onClick={onRemove}
+        >
             <i className="fa fa-solid fa-xmark" aria-hidden />
-        </button>
+        </MoltenButton>
     );
 }
 
@@ -93,9 +96,15 @@ function ListFrame({
                 </div>
             ) : null}
             <div>
-                <button type="button" className={cn(SecondaryButton, "mt-1")} onClick={onOpenJson}>
+                <MoltenButton
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className="mt-1 inline-flex h-row shrink-0 items-center gap-1.5 text-12"
+                    onClick={onOpenJson}
+                >
                     {t("settings.editInJson")}
-                </button>
+                </MoltenButton>
             </div>
         </div>
     );
@@ -199,15 +208,16 @@ function PermissionSites({ entryKey, label, value, onOpenJson }: ListProps) {
                                     segments={choices}
                                     onSelect={(d) => write(withSiteKind(store, site, kind, d))}
                                 />
-                                <button
+                                <MoltenButton
                                     type="button"
-                                    className={RemoveButton}
+                                    variant="icon"
+                                    className="h-row w-row rounded-4 text-12"
                                     aria-label={t("settings.sites.forget", { what: kindLabel, site })}
                                     title={t("settings.sites.forget", { what: kindLabel, site })}
                                     onClick={() => write(withSiteKind(store, site, kind, null))}
                                 >
                                     <i className="fa fa-solid fa-rotate-left text-11" aria-hidden />
-                                </button>
+                                </MoltenButton>
                             </div>
                         );
                     })}
@@ -236,15 +246,16 @@ function CertificateSites({ entryKey, label, value, onOpenJson }: ListProps) {
                             ? t("settings.sites.certificate.none")
                             : t("settings.sites.certificate.picked")}
                     </span>
-                    <button
+                    <MoltenButton
                         type="button"
-                        className={RemoveButton}
+                        variant="icon"
+                        className="h-row w-row rounded-4 text-12"
                         aria-label={t("settings.sites.certificate.forget", { site })}
                         title={t("settings.sites.certificate.forget", { site })}
                         onClick={() => write(withoutSite(map, site))}
                     >
                         <i className="fa fa-solid fa-rotate-left text-11" aria-hidden />
-                    </button>
+                    </MoltenButton>
                 </li>
             ))}
         </ListFrame>

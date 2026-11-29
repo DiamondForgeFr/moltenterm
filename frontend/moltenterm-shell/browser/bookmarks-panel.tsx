@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 import { EmptyLine } from "../suite/empty-line";
 import { SearchField, TextField } from "../suite/fields";
 import { BookmarkPopover } from "./bookmark-popover";
@@ -803,9 +803,10 @@ export function BookmarksPanel({ host, page, start }: { host: BookmarksPanelHost
                 </div>
             ) : null}
             <div className="molten-bm-bottom">
-                <button
+                <MoltenButton
                     type="button"
-                    className="molten-btn-secondary molten-bm-small"
+                    size="sm"
+                    className="molten-bm-small"
                     disabled={searching}
                     data-testid="bookmarks-new-folder-button"
                     onClick={() => {
@@ -815,10 +816,12 @@ export function BookmarksPanel({ host, page, start }: { host: BookmarksPanelHost
                 >
                     <FolderPlus aria-hidden />
                     {t("browser.bookmarks.panel.newFolder")}
-                </button>
-                <button
+                </MoltenButton>
+                <MoltenButton
                     type="button"
-                    className="molten-btn molten-bm-small cursor-pointer rounded-4 px-3 py-1 text-12"
+                    variant="primary"
+                    size="sm"
+                    className="molten-bm-small"
                     disabled={searching || pageUrl === ""}
                     title={pageUrl === "" ? t("browser.bookmarks.panel.addPageNone") : undefined}
                     data-testid="bookmarks-add-page"
@@ -829,8 +832,7 @@ export function BookmarksPanel({ host, page, start }: { host: BookmarksPanelHost
                 >
                     <BookmarkPlus aria-hidden />
                     {t("browser.bookmarks.panel.addPage")}
-                    <MoltenWave />
-                </button>
+                </MoltenButton>
             </div>
             {editing != null ? (
                 <BookmarkPopover

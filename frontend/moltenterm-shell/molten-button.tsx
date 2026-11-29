@@ -22,13 +22,12 @@ export type WaveButtonStyle = {
 };
 
 // A destructive button is calm (FR-SHELL-116, decision 9): it keeps molten-btn's behaviour but carries no wave.
-const SolidColours: Record<string, { variant: WaveButtonVariant; classes: string[]; keep: boolean; wave: boolean }> =
-    {
-        green: { variant: "primary", classes: ["molten-btn"], keep: false, wave: true },
-        red: { variant: "destructive", classes: ["molten-btn", "molten-btn-destructive"], keep: false, wave: false },
-        yellow: { variant: "warning", classes: ["molten-btn", "molten-btn-warning"], keep: false, wave: true },
-        grey: { variant: "secondary", classes: ["molten-btn-secondary"], keep: true, wave: false },
-    };
+const SolidColours: Record<string, { variant: WaveButtonVariant; classes: string[]; keep: boolean; wave: boolean }> = {
+    green: { variant: "primary", classes: ["molten-btn"], keep: false, wave: true },
+    red: { variant: "destructive", classes: ["molten-btn", "molten-btn-destructive"], keep: false, wave: false },
+    yellow: { variant: "warning", classes: ["molten-btn", "molten-btn-warning"], keep: false, wave: true },
+    grey: { variant: "secondary", classes: ["molten-btn-secondary"], keep: true, wave: false },
+};
 
 // Wave's Button picks a category (solid, outlined, ghost) and a colour (green, grey, red, yellow) from its class
 // names, solid and green by default. Whole tokens are matched: Wave sniffed substrings, so "fa-solid" on an icon

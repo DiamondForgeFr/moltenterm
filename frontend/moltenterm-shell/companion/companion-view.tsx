@@ -21,7 +21,7 @@ import { CodingAgentModel } from "../coding-agent/coding-agent";
 import { EmptyState, EmptyStateAction } from "../empty-state";
 import { I18nModel, t as translate, useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 import { TextField } from "../suite/fields";
 import { DominoLoader } from "../suite/suite";
 import { always, TabActivity, whileShown } from "../tab-activity";
@@ -636,22 +636,18 @@ function CustomCommandForm({
                 className="w-full"
             />
             <div className="flex items-center justify-end gap-2">
-                <button
-                    type="button"
-                    className="cursor-pointer rounded-4 border border-border px-3 py-1 text-12 text-secondary hover:bg-hover hover:text-primary"
-                    onClick={onCancel}
-                >
+                <MoltenButton type="button" variant="secondary" className="rounded-4 py-1" onClick={onCancel}>
                     {t("companion.otherCommandCancel")}
-                </button>
-                <button
+                </MoltenButton>
+                <MoltenButton
                     type="submit"
-                    className="molten-btn inline-flex h-row cursor-pointer items-center gap-1.5 rounded-6 px-3 text-12 font-medium disabled:opacity-60"
+                    variant="primary"
+                    className="inline-flex h-row items-center gap-1.5 py-0 font-medium"
                     disabled={command === "" || busy}
                     data-testid="companion-custom-start"
                 >
                     {t("companion.otherCommandStart")}
-                    <MoltenWave />
-                </button>
+                </MoltenButton>
             </div>
         </form>
     );

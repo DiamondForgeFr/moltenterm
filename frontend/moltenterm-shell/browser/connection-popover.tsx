@@ -13,6 +13,7 @@ import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { getLocale, useT } from "../i18n/i18n";
 import { MenuPopover } from "../menu/menu-popover";
+import { MoltenButton } from "../suite/button";
 import type { CertificateSummary, ConnectionState } from "./connection-security";
 import {
     connectionGlyph,
@@ -208,17 +209,18 @@ export function ConnectionInfo({ view, address, state, hold, onClearData, onClos
                                           : t("browser.connection.popover.blocked")}
                                 </span>
                                 {decision !== "" ? (
-                                    <button
+                                    <MoltenButton
                                         type="button"
+                                        size="sm"
                                         aria-label={t("browser.connection.popover.removeAria", {
                                             kind: t(`browser.connection.popover.kind.${kind}`),
                                         })}
                                         data-testid={`browser-connection-remove-${kind}`}
                                         onClick={() => forgetDecision(store, site, kind)}
-                                        className="h-5 shrink-0 cursor-pointer rounded-4 border border-border px-1.5 text-11 text-secondary hover:bg-hover hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--mt-focus-ring)"
+                                        className="h-5 shrink-0 px-1.5 py-0"
                                     >
                                         {t("browser.connection.popover.remove")}
-                                    </button>
+                                    </MoltenButton>
                                 ) : null}
                             </li>
                         ))}

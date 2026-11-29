@@ -25,7 +25,6 @@ import type { PipelineReleaseStep } from "../../moltenterm-shell/mission/mission
 import type { SetupDraft, SetupOptions } from "../../moltenterm-shell/mission/release-setup-model";
 import { PlainFlowScreen } from "../../moltenterm-shell/mission/release-setup-plain";
 import type { SetupSurvey } from "../../moltenterm-shell/mission/release-setup-stepper";
-import "../../moltenterm-shell/suite/button.css";
 import "../../moltenterm-shell/molten-button.css";
 import "../../moltenterm-shell/moltenterm-shell.css";
 import type { DesignActions } from "../../moltenterm-shell/morph-design/morph-design-actions";
@@ -37,6 +36,7 @@ import {
     SettingsSectionPage,
     useSettingsPageData,
 } from "../../moltenterm-shell/settings/settings-screen";
+import "../../moltenterm-shell/suite/button.css";
 import { WorkspaceEditSheet } from "../../moltenterm-shell/workspace-edit-sheet";
 
 const query = new URLSearchParams(globalThis.location?.search);

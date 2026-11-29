@@ -11,11 +11,11 @@ import { cn, fireAndForget } from "@/util/util";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
-import { MoltenWave } from "../molten-button";
 import { nextStation } from "../project/next-station-model";
+import { MoltenButton } from "../suite/button";
 import { TextField } from "../suite/fields";
 import { DominoLoader } from "../suite/suite";
-import { ActionRunningClass, ActionSecondaryClass, RunningDot } from "./action-button";
+import { RunningDot } from "./action-button";
 import { Milestone } from "./github";
 import { MenuPopover } from "../menu/menu-popover";
 import { missionRefresh, missionTrust, PipelineDrift, releaseMilestone, releaseStart } from "./mission-client";
@@ -199,10 +199,15 @@ export function ReleaseMenu({
 
     if (session != null) {
         return (
-            <button type="button" onClick={onShowRelease} className={ActionRunningClass}>
+            <MoltenButton
+                variant="secondary"
+                type="button"
+                onClick={onShowRelease}
+                className="flex items-center gap-2 whitespace-nowrap"
+            >
                 <RunningDot />
                 {t("mc.releaseMenu.running", { tag: session.tag })}
-            </button>
+            </MoltenButton>
         );
     }
 
@@ -270,10 +275,16 @@ export function ReleaseMenu({
             : t("mc.releaseMenu.public");
     return (
         <div ref={setAnchor} className="relative">
-            <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className={ActionSecondaryClass}>
+            <MoltenButton
+                variant="secondary"
+                type="button"
+                onClick={() => setOpen(!open)}
+                aria-expanded={open}
+                className="flex items-center gap-2 whitespace-nowrap"
+            >
                 <i className="fa fa-solid fa-rocket text-11" />
                 {t("mc.releaseMenu.release")}
-            </button>
+            </MoltenButton>
             {open ? (
                 <MenuPopover anchor={anchor} onClose={() => setOpen(false)} className="flex w-80 flex-col gap-2">
                     {missingSetup ? <ReleaseSetupButton onOpen={() => openSetup()} /> : null}
@@ -291,14 +302,16 @@ export function ReleaseMenu({
                             <i className="fa fa-solid fa-check mt-[2px] text-11 text-success" />
                             <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
                                 {t("mc.setup.update.upToDate")}
-                                <button
+                                <MoltenButton
+                                    variant="link"
+                                    tone="accent"
+                                    size="sm"
                                     type="button"
                                     onClick={() => openSetup("understand")}
-                                    className="cursor-pointer text-11 text-accent hover:underline"
                                     data-testid="release-setup-reopen"
                                 >
                                     {t("mc.setup.update.openSetup")}
-                                </button>
+                                </MoltenButton>
                             </span>
                         </div>
                     ) : null}
@@ -406,16 +419,15 @@ export function ReleaseMenu({
                                     onBack={() => setConfirming(false)}
                                 />
                             ) : null}
-                            <button
+                            <MoltenButton
+                                variant="primary"
                                 type="button"
                                 disabled={!tag || busy || confirming}
                                 onClick={() => launch()}
-                                className="molten-btn cursor-pointer rounded-6 px-3 py-1.5 text-12 disabled:cursor-default disabled:opacity-50"
                             >
                                 {busy ? <DominoLoader className="mr-1.5" /> : null}
                                 {tag ? t("mc.releaseMenu.start", { tag }) : t("mc.releaseMenu.choose")}
-                                <MoltenWave />
-                            </button>
+                            </MoltenButton>
                         </>
                     ) : null}
                     {error ? <div className="text-12 text-danger">{error}</div> : null}
@@ -511,23 +523,25 @@ function PlannedConfirm({
                 <span>{text}</span>
             </div>
             <div className="flex justify-end gap-2">
-                <button
+                <MoltenButton
+                    variant="ghost"
                     type="button"
                     onClick={onBack}
-                    className="cursor-pointer rounded-6 px-2 py-1 text-12 text-secondary hover:bg-hover hover:text-primary"
+                    className="px-2 py-1"
                     data-testid="release-planned-back"
                 >
                     {t("mc.releaseMenu.plannedBack")}
-                </button>
-                <button
+                </MoltenButton>
+                <MoltenButton
+                    variant="secondary"
                     type="button"
                     disabled={busy}
                     onClick={onStart}
-                    className="cursor-pointer rounded-6 border border-border px-2 py-1 text-12 text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50"
+                    className="px-2 py-1"
                     data-testid="release-planned-start"
                 >
                     {t("mc.releaseMenu.start", { tag })}
-                </button>
+                </MoltenButton>
             </div>
         </div>
     );
@@ -579,18 +593,19 @@ export function ReleaseSetupEntry({ dir, projectName }: { dir: string; projectNa
     const [error, setError] = useState<string>(null);
     return (
         <div className="relative">
-            <button
+            <MoltenButton
+                variant="secondary"
                 type="button"
                 onClick={() => {
                     setError(null);
                     openSetupTab(dir, projectName, undefined, setError);
                 }}
-                className={ActionSecondaryClass}
+                className="flex items-center gap-2 whitespace-nowrap"
                 data-testid="release-setup-entry"
             >
                 <i className="fa fa-solid fa-rocket text-11" />
                 {t("mc.setup.open")}
-            </button>
+            </MoltenButton>
             {error ? (
                 <div
                     className="absolute top-full right-0 mt-1 w-72 text-11 text-danger"
@@ -621,15 +636,16 @@ function PipelineDriftNote({ drift, busy, onStart }: { drift: PipelineDrift; bus
                 </span>
             </div>
             <div className="flex justify-end">
-                <button
+                <MoltenButton
+                    variant="secondary"
                     type="button"
                     disabled={busy}
                     onClick={onStart}
-                    className="cursor-pointer rounded-6 border border-border px-2 py-1 text-12 text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50"
+                    className="px-2 py-1"
                     data-testid="release-start-anyway"
                 >
                     {t("mc.releaseMenu.startAnyway")}
-                </button>
+                </MoltenButton>
             </div>
         </div>
     );

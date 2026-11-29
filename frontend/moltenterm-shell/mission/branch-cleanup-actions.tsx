@@ -6,18 +6,12 @@
 // a ticket) is moved into pr-assets, its links rewritten; the branch of a pull request closed without a merge is deleted
 // once its unmerged commits are named. wavesrv checks both again before it acts.
 
-import { cn } from "@/util/util";
 import { t, useT, useTCount } from "../i18n/i18n";
+import { MoltenButton } from "../suite/button";
 import { InlineConfirm } from "../suite/inline-confirm";
 import { DominoLoader } from "../suite/suite";
 import type { BranchPlan } from "./mission-client";
 import { formatWhen } from "./time-format";
-
-export const PlainButton =
-    "cursor-pointer rounded-6 border border-border px-2 py-1 text-12 text-secondary hover:bg-hover hover:text-primary";
-
-const ConfirmButton =
-    "flex cursor-pointer items-center gap-1.5 rounded-6 border border-error/60 bg-error/15 px-3 py-1 text-12 text-primary transition-colors duration-120 ease-mt hover:bg-error/25 disabled:cursor-default disabled:opacity-50";
 
 const ConfirmPanel = "my-1 ml-5.5";
 
@@ -91,18 +85,25 @@ export function ResourceBranchActions({
                 data-testid="tidy-confirm"
                 actions={
                     <>
-                        <button
+                        <MoltenButton
+                            variant="secondary"
                             type="button"
                             disabled={busy}
                             onClick={() => setConfirming(false)}
-                            className={PlainButton}
+                            className="px-2 py-1"
                         >
                             {t("common.cancel")}
-                        </button>
-                        <button type="button" disabled={busy} onClick={onTidy} className={ConfirmButton}>
+                        </MoltenButton>
+                        <MoltenButton
+                            variant="destructive"
+                            type="button"
+                            disabled={busy}
+                            onClick={onTidy}
+                            className="flex items-center gap-1.5 py-1"
+                        >
                             {busy ? <DominoLoader /> : <i className="fa fa-solid fa-box-archive text-11" />}
                             {t("mc.branches.tidy.button")}
-                        </button>
+                        </MoltenButton>
                     </>
                 }
             >
@@ -117,9 +118,15 @@ export function ResourceBranchActions({
     }
     return (
         <div className="mb-1 ml-5.5 flex flex-wrap items-center gap-1.5" data-testid="resource-branch-actions">
-            <button type="button" disabled={busy} onClick={() => setConfirming(true)} className={PlainButton}>
+            <MoltenButton
+                variant="secondary"
+                type="button"
+                disabled={busy}
+                onClick={() => setConfirming(true)}
+                className="px-2 py-1"
+            >
                 {t("mc.branches.tidy.action")}
-            </button>
+            </MoltenButton>
         </div>
     );
 }
@@ -156,18 +163,25 @@ export function ClosedBranchActions({
                 data-testid="discard-confirm"
                 actions={
                     <>
-                        <button
+                        <MoltenButton
+                            variant="secondary"
                             type="button"
                             disabled={busy}
                             onClick={() => setConfirming(false)}
-                            className={PlainButton}
+                            className="px-2 py-1"
                         >
                             {t("common.cancel")}
-                        </button>
-                        <button type="button" disabled={busy} onClick={onDiscard} className={ConfirmButton}>
+                        </MoltenButton>
+                        <MoltenButton
+                            variant="destructive"
+                            type="button"
+                            disabled={busy}
+                            onClick={onDiscard}
+                            className="flex items-center gap-1.5 py-1"
+                        >
                             {busy ? <DominoLoader /> : <i className="fa fa-solid fa-trash-can text-11" />}
                             {t("mc.branches.discard.button")}
-                        </button>
+                        </MoltenButton>
                     </>
                 }
             >
@@ -198,14 +212,15 @@ export function ClosedBranchActions({
     }
     return (
         <div className="mb-1 ml-5.5 flex flex-wrap items-center gap-1.5" data-testid="closed-branch-actions">
-            <button
+            <MoltenButton
+                variant="secondary"
                 type="button"
                 disabled={busy}
                 onClick={() => setConfirming(true)}
-                className={cn(PlainButton, "text-danger hover:text-danger")}
+                className="px-2 py-1 text-danger"
             >
                 {t("mc.branches.discard.action")}
-            </button>
+            </MoltenButton>
         </div>
     );
 }

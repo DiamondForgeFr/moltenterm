@@ -8,12 +8,10 @@
 import { cn } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useT } from "../i18n/i18n";
+import { MoltenButton } from "../suite/button";
 import { SelectField } from "../suite/fields";
 import { ScreenModel } from "../view360/screen-store";
 import { screenRows, ThresholdChoices } from "../view360/screen-threshold";
-
-const GhostButton =
-    "molten-btn-ghost inline-flex h-row shrink-0 cursor-pointer items-center gap-1.5 rounded-4 px-2 text-12";
 
 export function View360Screens() {
     const t = useT();
@@ -75,16 +73,21 @@ export function View360Screens() {
                                         </option>
                                     ))}
                                 </SelectField>
-                                <button
+                                <MoltenButton
                                     type="button"
-                                    className={cn(GhostButton, row.isDefault && "invisible")}
+                                    variant="ghost"
+                                    size="sm"
+                                    className={cn(
+                                        "inline-flex h-row shrink-0 items-center gap-1.5 text-12",
+                                        row.isDefault && "invisible"
+                                    )}
                                     title={t("view360.screens.forgetTitle")}
                                     aria-hidden={row.isDefault}
                                     tabIndex={row.isDefault ? -1 : 0}
                                     onClick={() => model.forget(row.key)}
                                 >
                                     {t("view360.screens.forget")}
-                                </button>
+                                </MoltenButton>
                             </li>
                         );
                     })}

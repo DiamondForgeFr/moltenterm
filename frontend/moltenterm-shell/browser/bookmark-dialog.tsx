@@ -10,7 +10,7 @@ import { useState } from "react";
 import { DialogFrame } from "../dialog-frame";
 import { AddressIcon } from "../favicon/favicon-mark";
 import { useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 import { SelectField, TextArea, TextField } from "../suite/fields";
 import { useBookmarkStore } from "./bookmark-world";
 import { bookmarkAddress, BookmarkLimits, BookmarkProblem, foldersAt, PlaceRef, problemMessage } from "./bookmarks";
@@ -29,9 +29,6 @@ const NewFolderValue = "\u0000new";
 
 const LabelClass = "mb-1 flex text-12 text-secondary";
 const HintClass = "mt-1 text-11 leading-4 text-muted";
-const AccentButton = "molten-btn cursor-pointer rounded-6 px-3 py-1.5 text-12";
-const PlainButton =
-    "cursor-pointer rounded-6 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary";
 
 const TitleKeys = {
     new: "browser.bookmarks.dialog.titleNew",
@@ -93,19 +90,18 @@ export function BookmarkDialog({ request, onClose }: { request: BookmarkDialogRe
             onEscape={busy ? undefined : onClose}
             buttons={
                 <>
-                    <button type="button" disabled={busy} onClick={onClose} className={PlainButton}>
+                    <MoltenButton type="button" disabled={busy} onClick={onClose}>
                         {t("browser.bookmarks.dialog.cancel")}
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
                         type="button"
+                        variant="primary"
                         disabled={busy}
                         onClick={submit}
-                        className={AccentButton}
                         data-testid="bookmark-save"
                     >
                         {t(editing ? "browser.bookmarks.dialog.save" : "browser.bookmarks.dialog.add")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 </>
             }
         >

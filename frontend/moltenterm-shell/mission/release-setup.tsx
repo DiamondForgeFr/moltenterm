@@ -16,9 +16,9 @@ import { learnFromRun } from "../learning/learning-client";
 import { applyPrefill, runLabel, stillPrefilled, WorkflowPipelineSetup } from "../learning/learning-model";
 import { PrefillMark } from "../learning/prefill-mark";
 import { useLearned } from "../learning/use-learned";
-import { MoltenWave } from "../molten-button";
 import { MotionClass } from "../molten-motion";
 import { usePanelOrigin } from "../panel-cta";
+import { MoltenButton } from "../suite/button";
 import { SegmentedControl } from "../suite/controls";
 import { SelectField, TextArea, TextField } from "../suite/fields";
 import { DominoLoader } from "../suite/suite";
@@ -86,8 +86,6 @@ import { UpdateFilesNote, updateReady, useSetupCheck } from "./release-setup-upd
 
 export const NewTicketChoice: SetupTicketChoice = { ticket: 0, create: true, title: "" };
 
-const PlainButton =
-    "cursor-pointer rounded-4 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50";
 const SectionClass = "flex flex-col gap-2 rounded-6 border border-border p-3";
 const SectionTitle = "text-12 font-medium text-primary";
 
@@ -252,15 +250,16 @@ function ManualForm({
                         ))}
                     </SelectField>
                 </label>
-                <button
+                <MoltenButton
+                    variant="secondary"
                     type="button"
                     disabled={!title.trim() || !text.trim()}
                     onClick={add}
-                    className={cn(PlainButton, "ml-auto py-1 text-11")}
+                    className="ml-auto rounded-4 py-1 text-11"
                     data-testid="setup-manual-add"
                 >
                     {t("mc.setup.manual.add")}
-                </button>
+                </MoltenButton>
             </div>
         </div>
     );
@@ -540,13 +539,14 @@ export function ChoicesStep({
                                 {m.text}
                             </span>
                         </span>
-                        <button
+                        <MoltenButton
+                            variant="link"
+                            size="sm"
                             type="button"
                             onClick={() => onChange(removeManual(options, m.id))}
-                            className="cursor-pointer text-11 text-muted hover:text-primary"
                         >
                             {t("mc.setup.manual.remove")}
-                        </button>
+                        </MoltenButton>
                     </div>
                 ))}
                 <ManualForm draft={draft} options={options} onAdd={onChange} />
@@ -1184,9 +1184,10 @@ export function ReleaseSetup({
                         )}
                     </span>
                     {at > 0 && !plainShown && (!done || step === "template") ? (
-                        <button
+                        <MoltenButton
+                            variant="secondary"
                             type="button"
-                            className={PlainButton}
+                            className="rounded-4"
                             onClick={() =>
                                 step === "understand" && path === "describe" && survey != null
                                     ? choosePath("analyse")
@@ -1195,11 +1196,12 @@ export function ReleaseSetup({
                             disabled={writing || templateForm.saving}
                         >
                             {t("mc.setup.back")}
-                        </button>
+                        </MoltenButton>
                     ) : null}
-                    <button
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
-                        className={PlainButton}
+                        className="rounded-4"
                         onClick={onClose}
                         disabled={writing || templateForm.saving}
                         data-testid="setup-close"
@@ -1211,37 +1213,33 @@ export function ReleaseSetup({
                             : done
                               ? t("common.close")
                               : t("mc.setup.stepper.close")}
-                    </button>
+                    </MoltenButton>
                     {step === "template" ? (
-                        <button
+                        <MoltenButton
                             key="save-template"
+                            variant="primary"
                             type="button"
-                            className="molten-btn inline-flex cursor-pointer items-center rounded-6 px-3 py-1.5 text-12 disabled:cursor-default disabled:opacity-50"
+                            className="inline-flex items-center"
                             disabled={!templateForm.canSave}
                             onClick={templateForm.save}
                             data-testid="setup-template-save"
                         >
                             {templateForm.saving ? <DominoLoader className="mr-1.5" /> : null}
                             {templateForm.saved ? t("mc.setup.template.savedButton") : t("mc.setup.template.save")}
-                            <MoltenWave />
-                        </button>
+                        </MoltenButton>
                     ) : step === "prepare" ? (
                         <>
-                            <button
+                            <MoltenButton
                                 key="next-template"
+                                variant={done ? "primary" : "secondary"}
                                 type="button"
-                                className={
-                                    done
-                                        ? "molten-btn cursor-pointer rounded-6 px-3 py-1.5 text-12 disabled:cursor-default disabled:opacity-50"
-                                        : PlainButton
-                                }
+                                className={done ? undefined : "rounded-4"}
                                 disabled={!ready || writing}
                                 onClick={() => goTo("template")}
                                 data-testid="setup-next-template"
                             >
                                 {t(nextLabelKey(step, path))}
-                                {done ? <MoltenWave /> : null}
-                            </button>
+                            </MoltenButton>
                             {check != null ? (
                                 <PrFooterButtons
                                     plan={check.pr}
@@ -1263,10 +1261,10 @@ export function ReleaseSetup({
                             )}
                         </>
                     ) : plainShown ? null : (
-                        <button
+                        <MoltenButton
                             key="next"
+                            variant="primary"
                             type="button"
-                            className="molten-btn cursor-pointer rounded-6 px-3 py-1.5 text-12 disabled:cursor-default disabled:opacity-50"
                             disabled={!ready}
                             onClick={() => goNext(next)}
                             data-testid="setup-next"
@@ -1276,8 +1274,7 @@ export function ReleaseSetup({
                                     ? "mc.setup.stepper.nextUpdate"
                                     : nextLabelKey(step, path)
                             )}
-                            <MoltenWave />
-                        </button>
+                        </MoltenButton>
                     )}
                 </>
             }

@@ -43,7 +43,6 @@ import { AutomaticSetting, coffeeCondition, coffeeSupported } from "../keepawake
 import { KeepAwakeModel } from "../keepawake-store";
 import { usePlatform } from "../keepawake-ui";
 import { LibraryHost } from "../library/library-host";
-import { MoltenWave } from "../molten-button";
 import { motionMs, prefersReducedMotion } from "../molten-motion";
 import { narrowWindowAtom } from "../narrow-window";
 import { currentNewViewChoices, openNewView } from "../newview/new-view";
@@ -68,6 +67,7 @@ import { DurableSessions } from "../sessions/sessions-store";
 import { openSettingsKey } from "../settings/settings-open";
 import { acceleratorById, formatKeys, formatShortcutById } from "../shortcuts/format";
 import { ChannelClasses, useStatusBarView } from "../status-bar";
+import { MoltenButton } from "../suite/button";
 import { TextField } from "../suite/fields";
 import { clearLeave, leaveProgress, prepareLeave, switchLayoutOn } from "../switch-layout/layout-frames";
 import "../tab-bar.css";
@@ -241,8 +241,6 @@ const FolderOverlay = lazy(() => import("./view-folders-ui").then((m) => ({ defa
 
 const BrokkVisitScene = lazy(() => import("../boss/brokk-visit-scene").then((m) => ({ default: m.BrokkVisitScene })));
 
-const IconButton =
-    "relative flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-6 text-secondary transition-colors duration-120 ease-mt hover:bg-hover hover:text-primary";
 const NoDrag = { WebkitAppRegion: "no-drag" } as React.CSSProperties;
 const Drag = { WebkitAppRegion: "drag" } as React.CSSProperties;
 
@@ -462,16 +460,17 @@ function AppMenuButton() {
         return null;
     }
     return (
-        <button
+        <MoltenButton
             type="button"
-            className={IconButton}
+            variant="icon"
+            className="relative h-7 w-7"
             style={NoDrag}
             aria-label={t("sidebar.appMenu")}
             title={t("sidebar.appMenu")}
             onClick={() => getApi().showWorkspaceAppMenu(ws?.oid)}
         >
             <i className="fa fa-solid fa-ellipsis text-icon-14" aria-hidden />
-        </button>
+        </MoltenButton>
     );
 }
 
@@ -481,9 +480,10 @@ function ToggleButton() {
     const keys = formatShortcutById("toggle-sidebar");
     const label = t(hidden ? "sidebar.show" : "sidebar.hide", { keys });
     return (
-        <button
+        <MoltenButton
             type="button"
-            className={IconButton}
+            variant="icon"
+            className="relative h-7 w-7"
             style={NoDrag}
             aria-label={label}
             title={label}
@@ -492,7 +492,7 @@ function ToggleButton() {
             onClick={() => SidebarModel.getInstance().toggleHidden()}
         >
             <SidebarGlyph name="sidebar" />
-        </button>
+        </MoltenButton>
     );
 }
 
@@ -770,10 +770,11 @@ function WorkspaceHeader({ workspaces }: { workspaces: SidebarWorkspaces }) {
                     <SidebarGlyph name="chev" size={11} />
                 </button>
             ) : null}
-            <button
+            <MoltenButton
                 ref={moreRef}
                 type="button"
-                className="mt-sb-hover-ctl ml-auto flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-6 text-secondary hover:bg-hover hover:text-primary"
+                variant="icon"
+                className="mt-sb-hover-ctl ml-auto"
                 aria-label={t("sidebar.header.menu", { name })}
                 title={t("sidebar.header.menu", { name })}
                 aria-expanded={menuOpen}
@@ -781,7 +782,7 @@ function WorkspaceHeader({ workspaces }: { workspaces: SidebarWorkspaces }) {
                 onClick={(e) => openMenu(e.currentTarget)}
             >
                 <SidebarGlyph name="more" />
-            </button>
+            </MoltenButton>
         </div>
     );
 }
@@ -1148,9 +1149,10 @@ function ViewRow({
             <TabAgentMark info={identity.agent} />
             <TabBadges badges={badges} className="static w-auto translate-y-0" />
             <span className="mt-sb-hover-ctl flex shrink-0 items-center" onMouseDown={(e) => e.stopPropagation()}>
-                <button
+                <MoltenButton
                     type="button"
-                    className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-4 text-secondary hover:bg-white/[0.12] hover:text-primary"
+                    variant="icon"
+                    className="rounded-4"
                     title={t("sidebar.pins.pinTitle")}
                     aria-label={t("sidebar.pins.pinTitle")}
                     data-testid="sidebar-pin-view"
@@ -1160,7 +1162,7 @@ function ViewRow({
                     }}
                 >
                     <SidebarGlyph name="pin" size={12} />
-                </button>
+                </MoltenButton>
                 <ViewCloseButton onClose={close} />
             </span>
         </div>
@@ -1653,15 +1655,16 @@ function PinPage({ draft, workspaces }: { draft: PinDraft; workspaces: SidebarWo
         >
             <div className="flex items-center gap-1.5 border-t border-white/10 pt-1.5">
                 <b className="text-13 text-primary">{t("sidebar.pins.page.title")}</b>
-                <button
+                <MoltenButton
                     type="button"
-                    className="ml-auto flex h-6 w-6 cursor-pointer items-center justify-center rounded-6 text-secondary hover:bg-hover hover:text-primary"
+                    variant="icon"
+                    className="ml-auto"
                     aria-label={t("sidebar.pins.page.cancel")}
                     title={t("sidebar.pins.page.cancel")}
                     onClick={cancel}
                 >
                     <SidebarGlyph name="x" size={14} />
-                </button>
+                </MoltenButton>
             </div>
             <div className="flex h-[52px] w-24 flex-col items-center justify-center gap-[5px] self-center rounded-6 bg-white/20 px-1 text-11 text-primary shadow-[inset_0_0_0_1px_rgba(255,255,255,0.2)]">
                 <ViewGlyph icons={glyph} />
@@ -1698,21 +1701,12 @@ function PinPage({ draft, workspaces }: { draft: PinDraft; workspaces: SidebarWo
                 )}
             </div>
             <div className="mt-1 flex flex-col gap-1.5">
-                <button
-                    type="submit"
-                    className="molten-btn cursor-pointer rounded-4 px-3 py-1.5 text-12"
-                    data-testid="sidebar-pin-submit"
-                >
+                <MoltenButton type="submit" variant="primary" className="rounded-4" data-testid="sidebar-pin-submit">
                     {t("sidebar.pins.page.pin")}
-                    <MoltenWave />
-                </button>
-                <button
-                    type="button"
-                    className="cursor-pointer rounded-4 border border-white/[0.12] px-3 py-1.5 text-12 text-secondary hover:text-primary"
-                    onClick={cancel}
-                >
+                </MoltenButton>
+                <MoltenButton type="button" className="rounded-4" onClick={cancel}>
                     {t("sidebar.pins.page.cancel")}
-                </button>
+                </MoltenButton>
             </div>
         </form>
     );
@@ -2154,10 +2148,11 @@ function LibraryButton() {
     const label = sessions.count > 0 ? `${t("sidebar.library.label")} · ${sessions.label}` : t("sidebar.library.label");
     return (
         <>
-            <button
+            <MoltenButton
                 ref={buttonRef}
                 type="button"
-                className={IconButton}
+                variant="icon"
+                className="relative h-7 w-7"
                 aria-label={label}
                 title={label}
                 aria-haspopup="dialog"
@@ -2175,7 +2170,7 @@ function LibraryButton() {
                         aria-hidden
                     />
                 ) : null}
-            </button>
+            </MoltenButton>
             {showApps && buttonRef.current != null ? (
                 <AppsFloatingWindow
                     isOpen={appsOpen}
@@ -2220,9 +2215,10 @@ function PlusButton({ workspaces }: { workspaces: SidebarWorkspaces }) {
         showMenuUnder(e.currentTarget, items, () => setOpen(false));
     };
     return (
-        <button
+        <MoltenButton
             type="button"
-            className={cn(IconButton, "mt-sb-plus")}
+            variant="icon"
+            className="relative h-7 w-7 mt-sb-plus"
             aria-label={label}
             title={label}
             aria-expanded={open}
@@ -2230,7 +2226,7 @@ function PlusButton({ workspaces }: { workspaces: SidebarWorkspaces }) {
             onClick={onClick}
         >
             <SidebarGlyph name="plus" />
-        </button>
+        </MoltenButton>
     );
 }
 

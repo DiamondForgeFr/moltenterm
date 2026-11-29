@@ -9,7 +9,7 @@ import { cn } from "@/util/util";
 import type { VirtualElement } from "@floating-ui/react";
 import { useEffect, useMemo, useRef } from "react";
 import { useT, useTCount } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 import { Popover } from "../suite/popover";
 import type { OwnerCount } from "./reviews-owners";
 import { OwnersMenuAnchor, OwnersTriggerSelector } from "./reviews-owners-filter";
@@ -31,25 +31,28 @@ function ProposalRow({ name, onAdd, onIgnore }: { name: string; onAdd: () => voi
             data-agent={name}
         >
             <span className="mr-auto">{t("reviews.owners.propose", { name })}</span>
-            <button
+            <MoltenButton
+                variant="primary"
+                size="sm"
                 type="button"
-                className="molten-btn flex h-5 cursor-pointer items-center rounded-full px-2 text-11"
+                className="flex h-5 items-center rounded-full py-0"
                 onClick={onAdd}
                 data-testid="reviews-owners-proposal-add"
             >
                 {t("reviews.owners.add")}
-                <MoltenWave />
-            </button>
-            <button
+            </MoltenButton>
+            <MoltenButton
+                variant="icon"
+                size="sm"
                 type="button"
-                className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-muted hover:bg-hover hover:text-primary"
+                className="rounded-full"
                 aria-label={t("reviews.owners.ignore", { name })}
                 title={t("reviews.owners.ignore", { name })}
                 onClick={onIgnore}
                 data-testid="reviews-owners-proposal-ignore"
             >
                 <i className="fa fa-solid fa-xmark text-10" aria-hidden />
-            </button>
+            </MoltenButton>
         </div>
     );
 }

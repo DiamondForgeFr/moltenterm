@@ -14,12 +14,13 @@ import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
+import { MoltenButton } from "../suite/button";
 import { EmptyLine } from "../suite/empty-line";
-import { MoltenWave } from "../molten-button";
 import { DominoLoader } from "../suite/suite";
 import { whileShown } from "../tab-activity";
 import { UsageWeekGrid, UsageWeekRow } from "../usage-week/usage-week";
 import { everyInPanel, usePanelBlockId } from "../view360/offcarpet-model";
+import { BlockTool } from "./companion-block";
 import {
     CompanionUsageInfo,
     daysTitle,
@@ -55,9 +56,6 @@ const ClockTickMs = 30000;
 const CopiedMs = 1500;
 // The compact form shows this many limits, one line each (#555); the others are in the details.
 const CompactRows = 2;
-
-const GhostButton =
-    "shrink-0 cursor-pointer rounded-6 px-1.5 py-0.5 text-11 text-secondary hover:bg-hover hover:text-primary focus-visible:bg-hover focus-visible:text-primary";
 
 function usageCall(command: string, data: any): Promise<CompanionUsageInfo> {
     return TabRpcClient.wshRpcCall(command, data, { route: CompanionRoute, timeout: RpcTimeoutMs });
@@ -434,14 +432,16 @@ export function PlanUsageBody({
             >
                 <i className="fa fa-solid fa-gauge" aria-hidden="true" />
                 <span>{t("companion.gauges.title")}</span>
-                <button
+                <MoltenButton
                     type="button"
-                    className={cn(GhostButton, "ml-auto")}
+                    variant="ghost"
+                    size="sm"
+                    className="ml-auto shrink-0 rounded-6 px-1.5"
                     aria-label={t("companion.gauges.show")}
                     onClick={onShow}
                 >
                     {t("companion.gauges.showShort")}
-                </button>
+                </MoltenButton>
             </div>
         );
     }
@@ -458,14 +458,16 @@ export function PlanUsageBody({
                         {t("companion.gauges.unavailable")}
                         <span className="sr-only">: {view.reason}</span>
                     </span>
-                    <button
+                    <MoltenButton
                         type="button"
-                        className={cn(GhostButton, "ml-auto")}
+                        variant="ghost"
+                        size="sm"
+                        className="ml-auto shrink-0 rounded-6 px-1.5"
                         aria-label={t("companion.gauges.hide")}
                         onClick={onHide}
                     >
                         {t("companion.gauges.hideShort")}
-                    </button>
+                    </MoltenButton>
                 </div>
                 {extra}
             </div>
@@ -557,23 +559,17 @@ function FramedUsage({
     const attached = form === "attached";
     const rowsOnly = form !== "full" && !unfolded;
     const hide = attached ? null : (
-        <button type="button" className="mt-cb-tool" onClick={onHide} data-testid="companion-plan-usage-hide">
+        <BlockTool label={t("companion.gauges.hideShort")} onClick={onHide} testId="companion-plan-usage-hide">
             {t("companion.gauges.hideShort")}
-        </button>
+        </BlockTool>
     );
     if (view.kind === "off") {
         return frame({
             state: "off",
             tools: (
-                <button
-                    type="button"
-                    className="mt-cb-tool"
-                    aria-label={t("companion.gauges.show")}
-                    onClick={onShow}
-                    data-testid="companion-plan-usage-show"
-                >
+                <BlockTool label={t("companion.gauges.show")} onClick={onShow} testId="companion-plan-usage-show">
                     {t("companion.gauges.showShort")}
-                </button>
+                </BlockTool>
             ),
             body: (
                 <EmptyLine loose data-testid="companion-plan-usage" data-state="off">
@@ -626,44 +622,32 @@ function FramedUsage({
         tools: (
             <>
                 {form === "full" ? null : (
-                    <button
-                        type="button"
-                        className="mt-cb-tool"
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            setUnfolded(!unfolded);
-                        }}
-                        data-tip={t(unfolded ? "companion.gauges.compact" : "companion.gauges.details")}
-                        aria-label={t(unfolded ? "companion.gauges.compact" : "companion.gauges.details")}
-                        aria-expanded={unfolded}
-                        data-testid="companion-plan-usage-unfold"
+                    <BlockTool
+                        label={t(unfolded ? "companion.gauges.compact" : "companion.gauges.details")}
+                        onClick={() => setUnfolded(!unfolded)}
+                        expanded={unfolded}
+                        testId="companion-plan-usage-unfold"
                     >
                         <i
                             className={cn("fa fa-solid", unfolded ? "fa-chevron-up" : "fa-chevron-down")}
                             aria-hidden="true"
                         />
-                    </button>
+                    </BlockTool>
                 )}
                 {rowsOnly || !view.age ? null : <span className="mt-cb-tool-meta">{view.age}</span>}
                 {rowsOnly ? rowsTool : null}
-                <button
-                    type="button"
-                    className="mt-cb-tool"
-                    onClick={(e) => {
-                        e.stopPropagation();
-                        onRefresh();
-                    }}
-                    data-tip={t("companion.gauges.refresh")}
-                    aria-label={t("companion.gauges.refresh")}
-                    aria-busy={refreshing || undefined}
-                    data-testid="companion-plan-usage-refresh"
+                <BlockTool
+                    label={t("companion.gauges.refresh")}
+                    onClick={onRefresh}
+                    busy={refreshing}
+                    testId="companion-plan-usage-refresh"
                 >
                     {refreshing ? (
                         <DominoLoader className="mt-dominos-icon" />
                     ) : (
                         <i className="fa fa-solid fa-rotate-right" aria-hidden="true" />
                     )}
-                </button>
+                </BlockTool>
                 {rowsOnly ? null : hide}
             </>
         ),
@@ -794,9 +778,15 @@ export function ExperimentalRow({
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                     <span className="text-secondary">{view.label}</span>
                     <ExperimentalSourceBadge />
-                    <button type="button" className={cn(GhostButton, "ml-auto")} onClick={() => onSet(false)}>
+                    <MoltenButton
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="ml-auto shrink-0 rounded-6 px-1.5"
+                        onClick={() => onSet(false)}
+                    >
                         {t("companion.gauges.turnOff")}
-                    </button>
+                    </MoltenButton>
                 </div>
                 {view.reason ? (
                     <div className="mt-0.5 text-muted" data-tip={view.reason}>
@@ -822,20 +812,25 @@ export function ExperimentalRow({
                 </div>
                 <p className="mt-1 text-12 text-primary">{view.statement}</p>
                 <div className="mt-2 flex items-center gap-2">
-                    <button
+                    <MoltenButton
                         type="button"
-                        className="molten-btn cursor-pointer rounded-6 px-3 py-1.5 text-12"
+                        variant="primary"
                         onClick={() => {
                             setConfirming(false);
                             onSet(true);
                         }}
                     >
                         {t("companion.gauges.turnOn")}
-                        <MoltenWave />
-                    </button>
-                    <button type="button" className={GhostButton} onClick={() => setConfirming(false)}>
+                    </MoltenButton>
+                    <MoltenButton
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="shrink-0 rounded-6 px-1.5"
+                        onClick={() => setConfirming(false)}
+                    >
                         {t("common.cancel")}
-                    </button>
+                    </MoltenButton>
                 </div>
             </div>
         );
@@ -845,9 +840,15 @@ export function ExperimentalRow({
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 <span className="text-secondary">{view.label}</span>
                 <ExperimentalSourceBadge />
-                <button type="button" className={cn(GhostButton, "ml-auto")} onClick={() => setConfirming(true)}>
+                <MoltenButton
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="ml-auto shrink-0 rounded-6 px-1.5"
+                    onClick={() => setConfirming(true)}
+                >
                     {t("companion.gauges.turnOnEllipsis")}
-                </button>
+                </MoltenButton>
             </div>
             <p className="mt-0.5 text-muted">{view.explanation}</p>
         </div>
@@ -890,9 +891,11 @@ function GaugesHeader({
             <ExperimentalBadge />
             <div className="ml-auto flex items-center gap-1">
                 {age ? <span className="text-11 text-muted">{age}</span> : null}
-                <button
+                <MoltenButton
                     type="button"
-                    className={GhostButton}
+                    variant="ghost"
+                    size="sm"
+                    className="shrink-0 rounded-6 px-1.5"
                     onClick={onRefresh}
                     data-tip={t("companion.gauges.refresh")}
                     aria-label={t("companion.gauges.refresh")}
@@ -903,21 +906,29 @@ function GaugesHeader({
                     ) : (
                         <i className="fa fa-solid fa-rotate-right" aria-hidden="true" />
                     )}
-                </button>
-                <button type="button" className={GhostButton} onClick={onHide}>
+                </MoltenButton>
+                <MoltenButton
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="shrink-0 rounded-6 px-1.5"
+                    onClick={onHide}
+                >
                     {t("companion.gauges.hideShort")}
-                </button>
+                </MoltenButton>
                 {onLess != null ? (
-                    <button
+                    <MoltenButton
                         type="button"
-                        className={GhostButton}
+                        variant="ghost"
+                        size="sm"
+                        className="shrink-0 rounded-6 px-1.5"
                         onClick={onLess}
                         data-tip={t("companion.gauges.compact")}
                         aria-label={t("companion.gauges.compact")}
                         data-testid="companion-plan-usage-less"
                     >
                         <i className="fa fa-solid fa-chevron-up" aria-hidden="true" />
-                    </button>
+                    </MoltenButton>
                 ) : null}
             </div>
             {source ? <div className="w-full text-11 text-muted">{t("companion.gauges.from", { source })}</div> : null}
@@ -958,9 +969,11 @@ function CompactGauges({ view, onDetails }: { view: Extract<GaugesView, { kind: 
             </div>
             <StaleNote text={view.stale} />
             {/* In the grid's empty corner, over the initials' line, so the rows keep the whole width. */}
-            <button
+            <MoltenButton
                 type="button"
-                className={cn(GhostButton, "absolute top-1 right-3")}
+                variant="ghost"
+                size="sm"
+                className="absolute top-1 right-3 shrink-0 rounded-6 px-1.5"
                 onClick={onDetails}
                 data-tip={more > 0 ? t("companion.gauges.detailsMore", { count: more }) : t("companion.gauges.details")}
                 aria-label={t("companion.gauges.details")}
@@ -968,7 +981,7 @@ function CompactGauges({ view, onDetails }: { view: Extract<GaugesView, { kind: 
             >
                 {more > 0 ? <span className="mr-1 tabular-nums">+{more}</span> : null}
                 <i className="fa fa-solid fa-chevron-down" aria-hidden="true" />
-            </button>
+            </MoltenButton>
         </section>
     );
 }
@@ -1029,18 +1042,19 @@ function StatusLineSetupCard({
             <p className="mt-1.5 text-muted">{t("companion.gauges.setupNote")}</p>
             {failed ? <p className="mt-1 text-muted">{t("companion.gauges.setupFailed")}</p> : null}
             <div className="mt-2 flex items-center gap-2">
-                <button
-                    type="button"
-                    className="molten-btn cursor-pointer rounded-6 px-3 py-1.5 text-12"
-                    onClick={copy}
-                >
+                <MoltenButton type="button" variant="primary" onClick={copy}>
                     <i className={cn("fa fa-solid mr-1.5", copied ? "fa-check" : "fa-copy")} aria-hidden="true" />
                     {copied ? t("companion.gauges.copied") : t("companion.gauges.copy")}
-                    <MoltenWave />
-                </button>
-                <button type="button" className={GhostButton} onClick={onHide}>
+                </MoltenButton>
+                <MoltenButton
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="shrink-0 rounded-6 px-1.5"
+                    onClick={onHide}
+                >
                     {t("companion.gauges.hide")}
-                </button>
+                </MoltenButton>
             </div>
             {extra}
         </section>

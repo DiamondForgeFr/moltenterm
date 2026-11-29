@@ -51,6 +51,7 @@ import { SidebarModel } from "../sidebar/sidebar-store";
 import { ViewGlyph, viewGlyphAtom } from "../sidebar/view-glyph";
 import { GlobalPinMetaKey, isProjectTab, PinMetaKey } from "../sidebar/view-pins-model";
 import { ViewPins } from "../sidebar/view-pins-store";
+import { MoltenButton } from "../suite/button";
 import { SearchField } from "../suite/fields";
 import { panelIcon, tabDisplayName } from "../tab-identity";
 import { TabAgentMark, useTabIdentity } from "../tab-identity-ui";
@@ -906,16 +907,18 @@ function LibrarySettingsBlock({ block }: { block: SettingsSectionId }) {
                     files={files}
                     onOpenFile={(path) => openInView(() => openSettings(path))}
                     actions={
-                        <button
+                        <MoltenButton
                             type="button"
-                            className="molten-btn-secondary inline-flex h-row shrink-0 cursor-pointer items-center gap-1.5 rounded-4 px-2 text-12"
+                            variant="secondary"
+                            size="sm"
+                            className="inline-flex h-row shrink-0 items-center gap-1.5 text-12"
                             data-testid="library-settings-openview"
                             title={t("library.settings.openInViewTitle", { name: blockTitle })}
                             onClick={() => openInView(() => openSettingsSection(block))}
                         >
                             <i className={makeIconClass("arrow-up-right-from-square", true)} aria-hidden />
                             {t("library.settings.openInView")}
-                        </button>
+                        </MoltenButton>
                     }
                 />
             </PageFill>

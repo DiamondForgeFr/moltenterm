@@ -14,9 +14,9 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "../empty-state";
 import { useT } from "../i18n/i18n";
 import { MonacoDiffViewer } from "../lazy/monaco-lazy";
-import { MoltenWave } from "../molten-button";
 import { openWebLink } from "../open-web-link";
 import { PrSignature, usePrAgents } from "../reviews/pr-signature";
+import { MoltenButton } from "../suite/button";
 import { SegmentedControl } from "../suite/controls";
 import { DominoLoader, LoadingState } from "../suite/suite";
 import { CommentsStrip, SelectionOverlay } from "./review-actions-view";
@@ -46,9 +46,6 @@ import { ReviewFileView, ReviewTabModel } from "./review-tab-model";
 import { ValidateButton, ValidateSheet } from "./review-validate";
 
 export { MoltentermReviewView };
-
-const ToolbarButton =
-    "flex h-6 cursor-pointer items-center gap-1.5 rounded-6 border border-border px-2 text-12 whitespace-nowrap text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50";
 
 export class ReviewViewModel extends ReviewTabModel {
     get viewComponent(): ViewComponent {
@@ -132,32 +129,37 @@ function ReviewHeader({ model }: { model: ReviewViewModel }) {
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
                     {newCommits != null ? (
-                        <button
+                        <MoltenButton
+                            variant="primary"
                             type="button"
-                            className="molten-btn flex h-6 cursor-pointer items-center gap-1.5 rounded-6 px-2 text-12"
+                            className="flex h-6 items-center gap-1.5 px-2 py-0"
                             onClick={() => fireAndForget(() => model.refresh())}
                             title={t("review.view.movedTitle")}
                             data-testid="review-new-commits"
                         >
                             <i className="fa fa-solid fa-rotate text-11" />
                             {newCommitsLabel(newCommits.commits, newCommits.rewritten)} · {t("review.view.refresh")}
-                            <MoltenWave />
-                        </button>
+                        </MoltenButton>
                     ) : null}
                     {pr.url ? (
-                        <button
+                        <MoltenButton
+                            variant="secondary"
                             type="button"
-                            className={ToolbarButton}
+                            className="flex h-6 items-center gap-1.5 px-2 py-0 whitespace-nowrap"
                             onClick={() => fireAndForget(() => openWebLink(pr.url))}
                             title={t("review.view.openGithub")}
                         >
                             <i className="fa fa-solid fa-arrow-up-right-from-square text-11" />
                             GitHub
-                        </button>
+                        </MoltenButton>
                     ) : null}
-                    <button
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
-                        className={cn(ToolbarButton, aiOpen && "border-accent/60 text-primary")}
+                        className={cn(
+                            "flex h-6 items-center gap-1.5 px-2 py-0 whitespace-nowrap",
+                            aiOpen && "border-accent/60"
+                        )}
                         onClick={() => fireAndForget(() => model.toggleAi())}
                         aria-pressed={aiOpen}
                         title={aiOpen ? t("review.view.closeAi") : t("review.view.openAi")}
@@ -165,7 +167,7 @@ function ReviewHeader({ model }: { model: ReviewViewModel }) {
                     >
                         <i className="fa fa-solid fa-sparkles text-11" />
                         {t("review.ai.viewName")}
-                    </button>
+                    </MoltenButton>
                     {finished ? (
                         <ReviewDoneState model={model} />
                     ) : (
@@ -221,9 +223,10 @@ function PublishButton({ model }: { model: ReviewViewModel }) {
     const record = useAtomValue(model.stateAtom)?.publish;
     const unfinished = record?.state === "partial" || record?.state === "failed";
     return (
-        <button
+        <MoltenButton
+            variant="secondary"
             type="button"
-            className={ToolbarButton}
+            className="flex h-6 items-center gap-1.5 px-2 py-0 whitespace-nowrap"
             disabled={staged === 0 && !unfinished}
             onClick={() => fireAndForget(() => model.openPublish())}
             title={staged === 0 && !unfinished ? t("review.publish.noneStaged") : t("review.publish.checkAndPost")}
@@ -232,7 +235,7 @@ function PublishButton({ model }: { model: ReviewViewModel }) {
         >
             <i className="fa fa-solid fa-paper-plane text-11" />
             {t("review.publish.label", { count: staged })}
-        </button>
+        </MoltenButton>
     );
 }
 
@@ -575,15 +578,14 @@ function DiffBody({
                     {lines > 0 ? ` · ${t("review.view.lines", { count: lines.toLocaleString() })}` : ""}
                 </div>
                 {canLoad ? (
-                    <button
+                    <MoltenButton
+                        variant="primary"
                         type="button"
-                        className="molten-btn cursor-pointer rounded-6 px-3 py-1.5 text-12"
                         onClick={() => model.loadFile(file.path)}
                         data-testid="review-load"
                     >
                         {t("review.view.loadDiff")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 ) : null}
             </div>
         );

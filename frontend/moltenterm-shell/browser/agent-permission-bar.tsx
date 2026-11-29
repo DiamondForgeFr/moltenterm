@@ -12,6 +12,7 @@ import { Button } from "@/app/element/button";
 import { useAtomValue } from "jotai";
 import { useRef } from "react";
 import { useT } from "../i18n/i18n";
+import { MoltenButton } from "../suite/button";
 import { InfoBar } from "../suite/info-bar";
 import {
     answerTooSoon,
@@ -72,14 +73,14 @@ export function AgentPermissionBar({ agents, tabId }: { agents: BrowserAgentMode
                             {b.label}
                         </Button>
                     ) : (
-                        <button
+                        <MoltenButton
                             key={b.decision}
                             type="button"
                             onClick={() => click(b.decision)}
-                            className="h-6 cursor-pointer rounded-6 border border-border px-2.5 text-primary hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--mt-focus-ring)"
+                            className="h-6 px-2.5 py-0"
                         >
                             {b.label}
-                        </button>
+                        </MoltenButton>
                     )
                 )}
             </div>

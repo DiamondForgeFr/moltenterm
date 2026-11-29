@@ -8,8 +8,8 @@ import { cn, fireAndForget } from "@/util/util";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { serverErrorText, serverText } from "../i18n/server-text";
-import { MoltenWave } from "../molten-button";
 import { openWebLink } from "../open-web-link";
+import { MoltenButton } from "../suite/button";
 import { SelectField } from "../suite/fields";
 import { DominoLoader } from "../suite/suite";
 import { whileShown } from "../tab-activity";
@@ -38,9 +38,6 @@ import { dateLocale } from "./time-format";
 
 const LogPollMs = 1500;
 const MaxLogChars = 512 * 1024;
-
-const PlainButton =
-    "cursor-pointer rounded-6 border border-border px-2 py-1 text-12 text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50";
 
 function StatusIcon({ status }: { status: CiStatus }) {
     return <LocalCiIcon status={status} />;
@@ -420,11 +417,12 @@ export function LocalCiRunner({ dir, projectName, github }: { dir: string; proje
                     <input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} />
                     {t("mc.ciLocal.runAll")}
                 </label>
-                <button
+                <MoltenButton
+                    variant="primary"
                     type="button"
                     disabled={busy || running != null}
                     onClick={start}
-                    className="molten-btn cursor-pointer rounded-6 px-3 py-1 text-12 disabled:cursor-default disabled:opacity-60"
+                    className="py-1"
                 >
                     {running != null ? (
                         <>
@@ -434,10 +432,10 @@ export function LocalCiRunner({ dir, projectName, github }: { dir: string; proje
                     ) : (
                         t("mc.run.run")
                     )}
-                    <MoltenWave />
-                </button>
+                </MoltenButton>
                 {running != null ? (
-                    <button
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
                         onClick={() =>
                             fireAndForget(async () => {
@@ -445,10 +443,10 @@ export function LocalCiRunner({ dir, projectName, github }: { dir: string; proje
                                 reload();
                             })
                         }
-                        className={PlainButton}
+                        className="px-2 py-1"
                     >
                         {t("common.cancel")}
-                    </button>
+                    </MoltenButton>
                 ) : null}
             </div>
             {error ? <Problem text={error} /> : null}

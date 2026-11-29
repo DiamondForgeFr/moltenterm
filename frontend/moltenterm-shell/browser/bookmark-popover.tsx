@@ -7,12 +7,12 @@
 // once; nothing opens by itself. Built with the suite kit; its call to action is a molten button.
 
 import { ContextMenuModel } from "@/app/store/contextmenu";
-import { cn, fireAndForget } from "@/util/util";
+import { fireAndForget } from "@/util/util";
 import { AppWindow, Bookmark as BookmarkIcon, ChevronDown, MapPin, Plus, Search, Trash2 } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { labelled, useT, useTCount, type TFunction } from "../i18n/i18n";
 import { MenuPopover } from "../menu/menu-popover";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 import { EmptyLine } from "../suite/empty-line";
 import { SearchField, TextArea, TextField } from "../suite/fields";
 import { BlockCount, BlockRows, CheckRow, SectionBlock } from "../suite/suite";
@@ -175,9 +175,9 @@ function NewFolderRow({ onCreate, onCancel }: { onCreate: (name: string) => void
                     }
                 }}
             />
-            <button type="button" className="molten-btn-secondary molten-bm-small" onClick={() => onCreate(name)}>
+            <MoltenButton type="button" size="sm" className="molten-bm-small" onClick={() => onCreate(name)}>
                 {t("browser.bookmarks.folder.create")}
-            </button>
+            </MoltenButton>
         </div>
     );
 }
@@ -264,14 +264,15 @@ function NoteRow({ bookmark, onProblem }: { bookmark: Bookmark; onProblem: (prob
                     <span className="df-check-label">{t("browser.bookmarks.popover.note")}</span>
                     <span className="df-check-desc">{t("browser.bookmarks.popover.noteHint")}</span>
                 </span>
-                <button
+                <MoltenButton
                     type="button"
-                    className="molten-btn-secondary molten-bm-small"
+                    size="sm"
+                    className="molten-bm-small"
                     data-testid="bookmark-note-add"
                     onClick={() => setOpen(true)}
                 >
                     {t("browser.bookmarks.popover.noteAdd")}
-                </button>
+                </MoltenButton>
             </div>
         );
     }
@@ -418,14 +419,15 @@ export function Finder({
             </SectionBlock>
             <div className="molten-bm-foot">
                 <span className="df-check-desc">{t("browser.bookmarks.finder.hint")}</span>
-                <button
+                <MoltenButton
                     type="button"
-                    className="molten-btn-secondary molten-bm-small"
+                    size="sm"
+                    className="molten-bm-small"
                     data-testid="bookmark-finder-back"
                     onClick={onBack}
                 >
                     {t("browser.bookmarks.finder.back")}
-                </button>
+                </MoltenButton>
             </div>
         </>
     );
@@ -476,9 +478,10 @@ function ElsewhereView({
                             })}
                         </span>
                     </span>
-                    <button
+                    <MoltenButton
                         type="button"
-                        className="molten-btn cursor-pointer rounded-4 px-3 py-1 text-12"
+                        variant="primary"
+                        className="rounded-4 py-1"
                         data-testid="bookmark-place-here"
                         onClick={() =>
                             fireAndForget(async () => {
@@ -491,17 +494,17 @@ function ElsewhereView({
                         }
                     >
                         {t("browser.bookmarks.elsewhere.placeHereAction")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 </div>
                 <div className="molten-bm-row-line">
                     <span className="molten-bm-row-label molten-bm-stack">
                         <span className="df-check-label">{t("browser.bookmarks.elsewhere.copy")}</span>
                         <span className="df-check-desc">{t("browser.bookmarks.elsewhere.copyHint")}</span>
                     </span>
-                    <button
+                    <MoltenButton
                         type="button"
-                        className="molten-btn-secondary molten-bm-small"
+                        size="sm"
+                        className="molten-bm-small"
                         data-testid="bookmark-copy-here"
                         onClick={() =>
                             fireAndForget(async () => {
@@ -514,7 +517,7 @@ function ElsewhereView({
                         }
                     >
                         {t("browser.bookmarks.elsewhere.copyAction")}
-                    </button>
+                    </MoltenButton>
                 </div>
             </BlockRows>
         </SectionBlock>
@@ -659,22 +662,24 @@ export function BookmarkPopover({
                             </Fragment>
                         ))}
                         <div className="molten-bm-row-line">
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className="molten-btn-secondary molten-bm-small"
+                                size="sm"
+                                className="molten-bm-small"
                                 data-testid="bookmark-add-elsewhere"
                                 onClick={() => setView("finder")}
                             >
                                 <Plus aria-hidden />
                                 {t("browser.bookmarks.popover.addElsewhere")}
-                            </button>
+                            </MoltenButton>
                         </div>
                     </BlockRows>
                 </SectionBlock>
                 <div className="molten-bm-foot">
-                    <button
+                    <MoltenButton
                         type="button"
-                        className={cn("molten-btn-secondary molten-bm-small text-danger")}
+                        size="sm"
+                        className="molten-bm-small text-danger"
                         data-testid="bookmark-remove-everywhere"
                         onClick={() =>
                             fireAndForget(async () => {
@@ -688,16 +693,16 @@ export function BookmarkPopover({
                     >
                         <Trash2 aria-hidden />
                         {t("browser.bookmarks.popover.removeEverywhere")}
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
                         type="button"
-                        className="molten-btn cursor-pointer rounded-4 px-4 py-1 text-12"
+                        variant="primary"
+                        className="rounded-4 px-4 py-1"
                         data-testid="bookmark-done"
                         onClick={onClose}
                     >
                         {t("browser.bookmarks.popover.done")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 </div>
             </>
         );
