@@ -29,6 +29,7 @@ import { useNow, usePlatform } from "./keepawake-ui";
 import { MenuPopover } from "./menu/menu-popover";
 import { showPanel } from "./review/review-panels";
 import { openSettingsKey } from "./settings/settings-open";
+import { MoltenButton } from "./suite/button";
 import { workspaceShownName } from "./workspace-default-name";
 
 const HoldIconClasses: Record<KeepAwakeHold["kind"], string> = {
@@ -36,9 +37,6 @@ const HoldIconClasses: Record<KeepAwakeHold["kind"], string> = {
     coffee: "fa-mug-hot",
     work: "fa-gear",
 };
-
-const RowButtonClass =
-    "shrink-0 cursor-pointer rounded-6 border border-border px-1.5 text-11 text-secondary hover:bg-hover hover:text-primary";
 
 // One reason of the menu (#1780): what it is, what it does, and its actions: Show for a terminal, Stop where ending it
 // is MoltenTerm's to do (a terminal's bare keep-awake, a coffee).
@@ -78,9 +76,11 @@ export function HoldRow({ hold, onClose }: { hold: KeepAwakeHold; onClose: () =>
                 ) : null}
             </span>
             {hold.kind === "terminal" ? (
-                <button
+                <MoltenButton
+                    variant="secondary"
+                    size="sm"
                     type="button"
-                    className={RowButtonClass}
+                    className="rounded-6 px-1.5 py-0"
                     aria-label={t("keepawake.row.showLabel", { name: hold.label })}
                     onClick={() => {
                         onClose();
@@ -88,12 +88,14 @@ export function HoldRow({ hold, onClose }: { hold: KeepAwakeHold; onClose: () =>
                     }}
                 >
                     {t("keepawake.row.show")}
-                </button>
+                </MoltenButton>
             ) : null}
             {hold.canStop ? (
-                <button
+                <MoltenButton
+                    variant="secondary"
+                    size="sm"
                     type="button"
-                    className={RowButtonClass}
+                    className="rounded-6 px-1.5 py-0"
                     aria-label={
                         hold.kind === "coffee"
                             ? t("keepawake.railStop", { name: hold.label })
@@ -102,7 +104,7 @@ export function HoldRow({ hold, onClose }: { hold: KeepAwakeHold; onClose: () =>
                     onClick={stop}
                 >
                     {t("keepawake.stop")}
-                </button>
+                </MoltenButton>
             ) : null}
         </li>
     );

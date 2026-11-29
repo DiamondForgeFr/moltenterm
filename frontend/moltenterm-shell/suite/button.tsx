@@ -43,15 +43,24 @@ export type MoltenButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & 
     size?: MoltenButtonSize;
     // The accent drawn as text, for a ghost or a link that leads somewhere.
     tone?: "accent";
+    // The button stands for something that is on or open (a pressed toggle, an open disclosure): it keeps the look of its
+    // hover. The state itself still goes to assistive technology through aria-pressed or aria-expanded.
+    active?: boolean;
 };
 
 // className adds layout (a width, a margin, an alignment) and, where a surface kept its own metrics, a padding or a
 // radius: the kit's sizes sit in Tailwind's components layer, so a utility wins. Never a colour or a hover.
 export const MoltenButton = forwardRef<HTMLButtonElement, MoltenButtonProps>(function MoltenButton(
-    { variant = "secondary", size = "md", tone, className, children, ...rest },
+    { variant = "secondary", size = "md", tone, active, className, children, ...rest },
     ref
 ) {
-    const classes = [VariantClass[variant], SizeClass[size], tone === "accent" ? "molten-tone-accent" : "", className]
+    const classes = [
+        VariantClass[variant],
+        SizeClass[size],
+        tone === "accent" ? "molten-tone-accent" : "",
+        active ? "molten-btn-active" : "",
+        className,
+    ]
         .filter((c) => c)
         .join(" ");
     return (

@@ -15,7 +15,7 @@ import { EmptyLine } from "../suite/empty-line";
 import { serverErrorText } from "../i18n/server-text";
 import { SearchField } from "../suite/fields";
 import { DominoLoader } from "../suite/suite";
-import { useBlockMore } from "./companion-block";
+import { BlockTool, useBlockMore } from "./companion-block";
 import { fileGroups, filterFiles, ShownFile } from "./companion-files-model";
 import {
     CompanionDiff,
@@ -120,23 +120,19 @@ export function FilesSection({
     );
     const tools =
         count > 0 ? (
-            <button
-                type="button"
-                className="mt-cb-tool"
-                aria-label={t("companion.files.filterLabel")}
-                data-tip={t("companion.files.filterLabel")}
-                aria-pressed={filtering}
-                onClick={(e) => {
-                    e.stopPropagation();
+            <BlockTool
+                label={t("companion.files.filterLabel")}
+                pressed={filtering}
+                onClick={() => {
                     setFiltering(!filtering);
                     if (filtering) {
                         setQuery("");
                     }
                 }}
-                data-testid="companion-files-toggle"
+                testId="companion-files-toggle"
             >
                 <i className="fa fa-solid fa-magnifying-glass" aria-hidden="true" />
-            </button>
+            </BlockTool>
         ) : null;
     const body =
         count === 0 ? (
@@ -239,18 +235,14 @@ function FileRow({
                     <span data-add="">+{file.added}</span> <span data-del="">−{file.removed}</span>
                 </span>
                 {file.kind !== "delete" ? (
-                    <button
-                        type="button"
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            openAtChange();
-                        }}
-                        className="mt-cb-tool mt-cdash-fopen"
-                        data-tip={t("companion.files.open")}
-                        aria-label={t("companion.files.openPath", { path: shown.dir + shown.name })}
+                    <BlockTool
+                        label={t("companion.files.openPath", { path: shown.dir + shown.name })}
+                        tip={t("companion.files.open")}
+                        onClick={openAtChange}
+                        className="mt-cdash-fopen"
                     >
                         <i className="fa fa-solid fa-arrow-up-right-from-square" aria-hidden="true" />
-                    </button>
+                    </BlockTool>
                 ) : (
                     <span className="mt-cdash-fopen-slot" aria-hidden="true" />
                 )}

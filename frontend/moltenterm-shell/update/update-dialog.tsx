@@ -5,13 +5,13 @@
 // what a restart stops, and lets the user choose when.
 
 import { globalStore } from "@/app/store/jotaiStore";
-import { cn, fireAndForget } from "@/util/util";
+import { fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useEffect, useState } from "react";
 import { DialogFrame } from "../dialog-frame";
 import { getLocale, useT } from "../i18n/i18n";
 import { readableSubject } from "../mission/versions";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { groupNotes, restartWarning, TerminalSummary, updateLabel } from "./update-model";
 import { GoldUpdateModel, readTerminals } from "./update-store";
@@ -66,31 +66,31 @@ function UpdateDialog() {
             onEscape={close}
             buttons={
                 <>
-                    <button
+                    <MoltenButton
+                        variant="ghost"
                         type="button"
                         onClick={() => model.skip(offer)}
-                        className="mr-auto cursor-pointer rounded-6 px-2 py-1 text-12 text-secondary hover:bg-hover hover:text-primary"
+                        className="mr-auto px-2 py-1"
                     >
                         {t("update.dialog.skip")}
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
                         disabled={busy}
                         onClick={() => fireAndForget(() => model.apply(offer, "quit"))}
-                        className="cursor-pointer rounded-6 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary"
                     >
                         {t("update.dialog.onQuit")}
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="primary"
                         type="button"
                         disabled={busy}
                         onClick={() => fireAndForget(() => model.apply(offer, "now"))}
-                        className={cn("molten-btn cursor-pointer rounded-6 px-3 py-1.5 text-12", busy && "opacity-60")}
                     >
                         {busy ? <DominoLoader className="mr-1.5" /> : null}
                         {busy ? t("update.dialog.preparing") : t("update.dialog.now")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 </>
             }
         >

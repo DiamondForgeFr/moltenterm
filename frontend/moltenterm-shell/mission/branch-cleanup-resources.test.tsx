@@ -25,6 +25,7 @@ vi.mock("../sessions/sessions-store", async () => {
 vi.mock("../review/review-panels", () => ({ showPanel: vi.fn() }));
 
 import { I18nModel } from "../i18n/i18n";
+import { MoltenButton } from "../suite/button";
 import { branchReason, firstOfName, ResourceBranchesGroup, tidyResultLines } from "./branch-cleanup";
 import { canDiscard, canTidy, ClosedBranchActions, ResourceBranchActions } from "./branch-cleanup-actions";
 import type { BranchPlan } from "./mission-client";
@@ -76,7 +77,7 @@ function renderButtons<P>(Component: (props: P) => React.ReactElement, props: P)
             node.forEach(walk);
             return;
         }
-        if (node.type === "button") {
+        if (node.type === MoltenButton) {
             buttons.push(node);
         }
         walk(node.props?.children);

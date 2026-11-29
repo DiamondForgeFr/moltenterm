@@ -16,7 +16,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { errorPhrase, joinPhrases, type Phrase, phrase, useWordPhrase } from "../i18n/phrase";
 import { MissionRouteId } from "../mission/mission-client";
-import { MoltenWave } from "../molten-button";
 import { openWebLink } from "../open-web-link";
 import { useNewViewHint, usePanelOrigin } from "../panel-cta";
 import { useMinuteNow } from "../reviews/reviews-agent-bar";
@@ -26,6 +25,7 @@ import { upcomingGet } from "../reviews/reviews-upcoming-client";
 import { useWorkspaceProjectDirs, useWorkspaceReviews } from "../reviews/reviews-workspace";
 import { formatShortcutById } from "../shortcuts/format";
 import { StateMark } from "../state-mark";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { TabActivity, whileShown } from "../tab-activity";
 import type { DetailRow, TestContextAnswer } from "./test-context-model";
@@ -403,37 +403,33 @@ function PrSection({ data, onOpenReviews, onOpenPr, onAnnotate }: VersionCardVie
             {target != null || pr != null || onAnnotate != null ? (
                 <div className="flex flex-wrap items-center gap-2">
                     {target != null ? (
-                        <button
+                        <MoltenButton
                             type="button"
-                            className="molten-btn cursor-pointer rounded-4 px-3 py-1.5 text-12"
+                            variant="primary"
+                            className="rounded-4"
                             data-testid="browser-test-context-reviews"
                             title={hint(t("browser.testContext.openInReviews"))}
                             onClick={(e) => onOpenReviews(e, target)}
                         >
                             {t("browser.testContext.openInReviews")}
-                            <MoltenWave />
-                        </button>
+                        </MoltenButton>
                     ) : null}
                     {pr != null ? (
-                        <button
-                            type="button"
-                            className="cursor-pointer rounded-4 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary"
-                            onClick={() => onOpenPr(pr.url)}
-                        >
+                        <MoltenButton type="button" className="rounded-4" onClick={() => onOpenPr(pr.url)}>
                             {t("browser.testContext.openPr")}
-                        </button>
+                        </MoltenButton>
                     ) : null}
                     {onAnnotate != null ? (
-                        <button
+                        <MoltenButton
                             type="button"
-                            className="inline-flex cursor-pointer items-center gap-1.5 rounded-4 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary"
+                            className="inline-flex items-center gap-1.5 rounded-4"
                             title={t("browser.annotate.buttonTitle", { shortcut: annotateShortcut })}
                             onClick={onAnnotate}
                             data-testid="browser-version-annotate"
                         >
                             <MessageSquarePlus size={13} strokeWidth={2} aria-hidden />
                             {t("browser.annotate.button")}
-                        </button>
+                        </MoltenButton>
                     ) : null}
                 </div>
             ) : null}
@@ -546,9 +542,10 @@ function VersionRow({
                 )}
                 {/* A project linked to no workspace: wavesrv would refuse the stop, so none is offered. */}
                 {line.stoppable ? (
-                    <button
+                    <MoltenButton
                         type="button"
-                        className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-4 text-muted hover:bg-hover hover:text-primary"
+                        variant="icon"
+                        className="rounded-4"
                         title={t("browser.testContext.stop.button")}
                         aria-label={t("browser.testContext.stop.buttonFor", { branch: line.branch })}
                         aria-expanded={asking}
@@ -557,7 +554,7 @@ function VersionRow({
                         data-testid="browser-version-stop"
                     >
                         <i className="fa fa-solid fa-stop text-10" aria-hidden />
-                    </button>
+                    </MoltenButton>
                 ) : null}
             </div>
             {asking ? (
@@ -598,25 +595,19 @@ function StopConfirm({
             </p>
             <p className="text-11 leading-4 text-muted">{t("browser.testContext.stop.scope")}</p>
             <div className="flex flex-wrap items-center gap-2">
-                <button
+                <MoltenButton
                     type="button"
-                    className="molten-btn molten-btn-destructive cursor-pointer rounded-4 px-3 py-1.5 text-12"
+                    variant="destructive"
+                    className="rounded-4"
                     disabled={busy}
                     onClick={() => onConfirm(line)}
                     data-testid="browser-version-stop-yes"
                 >
                     {busy ? t("browser.testContext.stop.stopping") : t("browser.testContext.stop.confirmYes")}
-                    <MoltenWave />
-                </button>
-                <button
-                    ref={cancelRef}
-                    type="button"
-                    className="cursor-pointer rounded-4 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary"
-                    disabled={busy}
-                    onClick={onCancel}
-                >
+                </MoltenButton>
+                <MoltenButton ref={cancelRef} type="button" className="rounded-4" disabled={busy} onClick={onCancel}>
                     {t("browser.testContext.stop.cancel")}
-                </button>
+                </MoltenButton>
             </div>
         </div>
     );

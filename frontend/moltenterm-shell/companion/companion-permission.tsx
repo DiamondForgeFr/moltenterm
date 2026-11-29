@@ -11,7 +11,7 @@ import { cn } from "@/util/util";
 import type { AgentStateInfo } from "../agent-state-model";
 import type { TFunction } from "../i18n/i18n";
 import { serverText } from "../i18n/server-text";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 import { CompanionToolCall, formatArgs } from "./companion-model";
 import {
     countdownText,
@@ -37,15 +37,15 @@ export function permissionTerminalOf(target: string, info: AgentStateInfo): Term
 // Called as a function, not rendered, so the cards stay a tree a test reads without a window.
 function goToTerminalButton(t: TFunction, onShowTerminal: () => void) {
     return (
-        <button
+        <MoltenButton
             type="button"
-            className="molten-btn cursor-pointer rounded-4 px-3 py-1 text-12"
+            variant="primary"
+            className="rounded-4 py-1"
             data-testid="companion-permission-terminal"
             onClick={onShowTerminal}
         >
             {t("companion.goToTerminal")}
-            <MoltenWave />
-        </button>
+        </MoltenButton>
     );
 }
 
@@ -154,35 +154,37 @@ export function PermitRequestCard({
                     data-testid="companion-permit-actions"
                 >
                     {request.clipped ? null : (
-                        <button
+                        <MoltenButton
                             type="button"
-                            className="molten-btn cursor-pointer rounded-4 px-3 py-1 text-12"
+                            variant="primary"
+                            className="rounded-4 py-1"
                             data-testid="companion-permit-allow"
                             disabled={busy}
                             onClick={() => onAnswer("allow")}
                         >
                             {t("companion.permit.allow")}
-                            <MoltenWave />
-                        </button>
+                        </MoltenButton>
                     )}
-                    <button
+                    <MoltenButton
                         type="button"
-                        className="molten-btn-secondary cursor-pointer rounded-4 px-3 py-1 text-12"
+                        variant="secondary"
+                        className="rounded-4 py-1"
                         data-testid="companion-permit-deny"
                         disabled={busy}
                         onClick={() => onAnswer("deny")}
                     >
                         {t("companion.permit.deny")}
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
                         type="button"
-                        className="molten-btn-ghost cursor-pointer rounded-4 px-2 py-1 text-12 underline underline-offset-2"
+                        variant="ghost"
+                        className="rounded-4 px-2 py-1 underline underline-offset-2"
                         data-testid="companion-permit-terminal"
                         disabled={busy}
                         onClick={() => onAnswer("terminal")}
                     >
                         {t("companion.permit.terminal")}
-                    </button>
+                    </MoltenButton>
                     {request.deadline != null ? (
                         <span className="mt-cdash-perm-count" data-testid="companion-permit-countdown">
                             {t("companion.permit.countdown", { time: countdownText(request.deadline, now) })}

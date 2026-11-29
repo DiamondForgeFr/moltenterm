@@ -16,8 +16,8 @@ import { memo, useEffect, useRef, useState, type MouseEvent } from "react";
 import { useRestoreFocus } from "../busy-close";
 import { DialogFrame } from "../dialog-frame";
 import { t, tCount, useLocale, useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
 import { openSettingsSection } from "../settings/settings-open";
+import { MoltenButton } from "../suite/button";
 import { ScreenModel } from "./screen-store";
 import { ThresholdChoices } from "./screen-threshold";
 import { normalizeView360Setting, type View360Exit } from "./view360-decision";
@@ -26,8 +26,6 @@ import type { View360Model } from "./view360-model";
 import { View360Text } from "./view360-text";
 import { toggleTitle } from "./view360-toggle-title";
 import "./view360.css";
-
-const AccentButton = "molten-btn cursor-pointer rounded-6 px-3 py-1.5 text-12";
 
 // The "close panels first" message (#733): leaving is refused only when the columns do not fit even at their
 // readable minimums.
@@ -50,16 +48,15 @@ function ExitDialog({ view360, exit }: { view360: View360Model; exit: View360Exi
             trapFocus
             onBackdrop={() => view360.closeExitAsk()}
             buttons={
-                <button
+                <MoltenButton
                     ref={stayRef}
                     type="button"
-                    className={AccentButton}
+                    variant="primary"
                     data-testid="mt-v360-blocked-ok"
                     onClick={() => view360.closeExitAsk()}
                 >
                     {t("view360.ui.blockedOk")}
-                    <MoltenWave />
-                </button>
+                </MoltenButton>
             }
         >
             <p data-testid="mt-v360-blocked-text">

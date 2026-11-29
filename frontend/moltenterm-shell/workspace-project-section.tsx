@@ -12,7 +12,7 @@ import { checkWorkspaceFolder, useContextFolder, useContextOf } from "./contexts
 import { RibbonFace } from "./contexts/ribbon";
 import { ribbonPaint } from "./contexts/ribbon-model";
 import { useT } from "./i18n/i18n";
-import { MoltenWave } from "./molten-button";
+import { MoltenButton } from "./suite/button";
 import { FolderOutsideDialog } from "./workspace-folder-outside";
 import {
     canResetWorkspaceFolder,
@@ -30,10 +30,6 @@ import {
     setWorkspaceFolder,
     unlinkWorkspaceProject,
 } from "./workspace-project-store";
-
-const LinkButtonClass = "molten-btn-secondary cursor-pointer rounded-6 px-2 py-1 text-12";
-const GhostClass =
-    "cursor-pointer rounded-6 px-2 py-1 text-12 text-secondary transition-colors duration-120 ease-mt hover:bg-hover hover:text-primary";
 
 // A linked project that lies outside the folder bounding its workspace is only marked (#2518).
 export function OutsideFolderMark() {
@@ -141,18 +137,19 @@ export function WorkspaceFolderLine({ ws }: { ws: Workspace }) {
                         ? t("workspace.project.inheritedFrom", { folder: view.folder })
                         : shown || t("workspace.project.notSetYet")}
                 </div>
-                <button type="button" onClick={choose} className={LinkButtonClass}>
+                <MoltenButton variant="secondary" type="button" onClick={choose} className="px-2 py-1">
                     {t("workspace.project.change")}
-                </button>
+                </MoltenButton>
                 {canResetWorkspaceFolder(view) ? (
-                    <button
+                    <MoltenButton
+                        variant="ghost"
                         type="button"
                         title={t("workspace.project.forgetFolder")}
                         onClick={() => fireAndForget(() => setWorkspaceFolder(ws.oid, null))}
-                        className={GhostClass}
+                        className="px-2 py-1"
                     >
                         {t("workspace.project.reset")}
-                    </button>
+                    </MoltenButton>
                 ) : null}
             </div>
             <div className="mt-1.5 text-11 leading-5 text-muted">
@@ -221,14 +218,9 @@ export function WorkspaceProjectBlock({ ws }: { ws: Workspace }) {
             {project.dir === "" ? (
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="min-w-0 text-12 text-muted">{t("workspace.project.mcShowsLinked")}</span>
-                    <button
-                        type="button"
-                        onClick={link}
-                        className="molten-btn shrink-0 cursor-pointer rounded-6 px-2 py-1 text-12"
-                    >
+                    <MoltenButton variant="primary" type="button" onClick={link} className="shrink-0 px-2 py-1">
                         {t("workspace.project.linkProject")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 </div>
             ) : (
                 <>
@@ -242,16 +234,17 @@ export function WorkspaceProjectBlock({ ws }: { ws: Workspace }) {
                                 {project.dir}
                             </div>
                         </div>
-                        <button type="button" onClick={link} className={LinkButtonClass}>
+                        <MoltenButton variant="secondary" type="button" onClick={link} className="px-2 py-1">
                             {t("workspace.project.change")}
-                        </button>
-                        <button
+                        </MoltenButton>
+                        <MoltenButton
+                            variant="secondary"
                             type="button"
                             onClick={() => fireAndForget(() => unlinkWorkspaceProject(ws.oid))}
-                            className={LinkButtonClass}
+                            className="px-2 py-1"
                         >
                             {t("workspace.project.unlink")}
-                        </button>
+                        </MoltenButton>
                     </div>
                     <ProjectStatusLine facts={facts} />
                 </>

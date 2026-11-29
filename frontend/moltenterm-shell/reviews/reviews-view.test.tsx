@@ -137,7 +137,7 @@ describe("Reviews card (#1060)", () => {
         );
         expect(html).toContain('data-state="ci-running"');
         expect(html).toContain("background:color-mix(in srgb, var(--mt-state-running) 60%, transparent)");
-        expect(html).not.toContain("molten-btn");
+        expect(html).not.toMatch(/molten-btn\b(?!-)/);
         expect(primary(html)).toContain("Assisted review");
     });
 
@@ -185,7 +185,7 @@ describe("Reviews card (#1060)", () => {
         expect(button).toContain('data-action="validate"');
         expect(button).toContain("Validate");
         expect(html).not.toMatch(/molten-btn\b(?!-)/);
-        expect(button).toContain("border-border");
+        expect(button).toContain("molten-btn-secondary");
         expect(primary(rowHtml(pr(12), true))).toContain("molten-btn");
     });
 

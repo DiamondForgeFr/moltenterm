@@ -15,7 +15,7 @@ import { globalStore } from "@/app/store/jotaiStore";
 import { useAtomValue } from "jotai";
 import { useMemo } from "react";
 import { useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 import { ExchangeItem, InlineAction, offersActions, revealedMarkdown } from "./brokk-exchange-model";
 import { BrokkMarkdown } from "./brokk-markdown";
 import { BrokkSpeech, Shown } from "./brokk-speech";
@@ -97,15 +97,16 @@ export function ExchangeView({ items, name, confirming, busy, onPick, onConfirm,
                                         <div className="mt-brokk-ask" role="status" data-testid="brokk-ask">
                                             {t("boss.panel.talk.confirmAsk", { text: confirming.label })}
                                         </div>
-                                        <button
+                                        <MoltenButton
                                             type="button"
-                                            className="molten-btn cursor-pointer rounded-6 px-2 py-0.5 text-11"
+                                            variant="primary"
+                                            size="sm"
+                                            className="rounded-6"
                                             data-testid="brokk-act-confirm"
                                             onClick={onConfirm}
                                         >
                                             {t("boss.panel.talk.confirm")}
-                                            <MoltenWave />
-                                        </button>
+                                        </MoltenButton>
                                         <button
                                             type="button"
                                             className="mt-brokk-act"

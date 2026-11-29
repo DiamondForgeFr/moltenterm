@@ -12,6 +12,7 @@ import { fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { createContext, useContext, useEffect } from "react";
 import { getLocale, useT } from "../i18n/i18n";
+import { MoltenButton } from "../suite/button";
 import { useAskAgent } from "./pipeline-tab-context";
 import { AskAgent, helpContextOf, HelpScreen, HelpStep, SetupHelp } from "./release-setup-help-model";
 
@@ -52,9 +53,6 @@ function useScope(props: Partial<HelpScopeValue>): HelpScopeValue {
     };
 }
 
-const GhostButton =
-    "cursor-pointer rounded-4 border border-border px-2 py-0.5 text-11 text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50";
-
 // A step's "Question": the agent gets the step and the panel's context; the developer asks in the terminal. What
 // became of the request shows beside the panel's "Ask for help".
 export function QuestionButton({ step, ...props }: { step: HelpStep } & Partial<HelpScopeValue>) {
@@ -69,15 +67,16 @@ export function QuestionButton({ step, ...props }: { step: HelpStep } & Partial<
         fireAndForget(() => SetupHelp.getInstance(scope.dir).ask(scope.askAgent, context));
     };
     return (
-        <button
+        <MoltenButton
+            variant="secondary"
+            size="sm"
             type="button"
-            className={GhostButton}
             onClick={ask}
             disabled={!scope.dir || status === "asking"}
             title={t("mc.setup.help.questionTitle")}
             data-testid="setup-question-button"
         >
             {t("mc.setup.help.question")}
-        </button>
+        </MoltenButton>
     );
 }

@@ -12,6 +12,7 @@ import { useAtomValue } from "jotai";
 import { MessageSquarePlus } from "lucide-react";
 import { useT, useTCount } from "../i18n/i18n";
 import { formatShortcutById } from "../shortcuts/format";
+import { MoltenButton } from "../suite/button";
 import { annotatablePage, type AnnotateSession } from "./annotate-session";
 
 export type CommentTab = { id: string; url: string; engine?: string };
@@ -38,8 +39,9 @@ export function CommentButton({
     const shortcut = formatShortcutById(isMacOS() ? "browser-annotate" : "browser-annotate-other");
     const label = t("browser.annotate.button");
     return (
-        <button
+        <MoltenButton
             type="button"
+            variant="icon"
             aria-label={count > 0 ? `${label}, ${tc("browser.annotate.tray.zones", count)}` : label}
             aria-pressed={on}
             aria-disabled={!usable}
@@ -55,11 +57,8 @@ export function CommentButton({
                 }
             }}
             data-testid="browser-annotate-button"
-            className={cn(
-                "relative flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-6 text-secondary hover:bg-hover hover:text-primary",
-                on && "bg-hover text-primary",
-                !usable && "opacity-40"
-            )}
+            active={on}
+            className={cn("relative", !usable && "opacity-40")}
         >
             <MessageSquarePlus size={14} strokeWidth={2} aria-hidden />
             {count > 0 ? (
@@ -71,6 +70,6 @@ export function CommentButton({
                     {count}
                 </span>
             ) : null}
-        </button>
+        </MoltenButton>
     );
 }

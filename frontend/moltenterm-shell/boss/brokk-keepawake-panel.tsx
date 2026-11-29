@@ -27,6 +27,7 @@ import { KeepAwakeModes } from "../keepawake-modes";
 import { KeepAwakeModel } from "../keepawake-store";
 import { useNow, usePlatform } from "../keepawake-ui";
 import { openSettingsKey } from "../settings/settings-open";
+import { MoltenButton } from "../suite/button";
 import { workspaceShownName } from "../workspace-default-name";
 import { PanelFrame } from "./brokk-panel-frame";
 
@@ -85,17 +86,18 @@ export function BrokkKeepAwakePanel({ onLeave, onClose }: { onLeave: () => void;
                             </div>
                         ) : null}
                         <div className="border-t border-line py-2">
-                            <button
+                            <MoltenButton
                                 type="button"
+                                variant="link"
+                                size="sm"
                                 data-testid="brokk-keepawake-more"
-                                className="cursor-pointer text-11 text-muted hover:text-primary"
                                 onClick={() => {
                                     onLeave();
                                     fireAndForget(() => openSettingsKey("general", AutomaticSetting));
                                 }}
                             >
                                 {t("keepawake.popover.moreSettings")}
-                            </button>
+                            </MoltenButton>
                         </div>
                     </>
                 ) : (

@@ -9,11 +9,12 @@ import { PreviewClientId, PreviewTabId, PreviewWindowId, PreviewWorkspaceId } fr
 import { useState } from "react";
 import { ManageContextsDialog } from "../../moltenterm-shell/contexts/manage-contexts";
 import { I18nModel } from "../../moltenterm-shell/i18n/i18n";
+import { MoltenButton } from "../../moltenterm-shell/suite/button";
 import type { WorkspaceRailEntry } from "../../moltenterm-shell/workspace-rail-model";
 // The shell's own tokens and rules (the app loads them in wave.ts): the action orange, the selected liseré.
-import "../../moltenterm-shell/suite/button.css";
 import "../../moltenterm-shell/molten-button.css";
 import "../../moltenterm-shell/moltenterm-shell.css";
+import "../../moltenterm-shell/suite/button.css";
 
 // The first context is the one the dialog opens on, and the default context's id is the one it reads before the client
 // object has loaded.
@@ -94,13 +95,9 @@ export function ManageContextsPreview() {
     }
     if (!open) {
         return (
-            <button
-                type="button"
-                className="cursor-pointer rounded-4 border border-border px-3 py-1.5 text-12"
-                onClick={() => setOpen(true)}
-            >
+            <MoltenButton variant="secondary" type="button" className="rounded-4" onClick={() => setOpen(true)}>
                 Open
-            </button>
+            </MoltenButton>
         );
     }
     return <ManageContextsDialog entries={Entries} onClose={() => setOpen(false)} />;

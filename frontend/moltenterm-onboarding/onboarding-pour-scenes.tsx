@@ -25,6 +25,7 @@ import {
     suggestedIds,
     type ChooseState,
 } from "../moltenterm-shell/library/agents-model";
+import { MoltenButton } from "../moltenterm-shell/suite/button";
 import { DominoLoader, GlowRing } from "../moltenterm-shell/suite/suite";
 import type { AgentFacts, OnboardingAgents } from "./onboarding-agent-model";
 import {
@@ -327,12 +328,9 @@ export function InstallOutput({
                             onChange={(e) => setAnswer(e.target.value)}
                             className="min-w-0 flex-1 rounded-4 border border-border bg-transparent px-2 py-1 font-mono text-12 text-primary"
                         />
-                        <button
-                            type="submit"
-                            className="molten-btn-secondary cursor-pointer rounded-6 px-3 py-1 text-12"
-                        >
+                        <MoltenButton variant="secondary" type="submit" className="py-1">
                             {t("onboarding.pour.agents.send")}
-                        </button>
+                        </MoltenButton>
                     </div>
                 </form>
             ) : null}
@@ -448,47 +446,47 @@ function AgentDrawer({
             <div className="flex flex-wrap items-center gap-3">
                 {running ? (
                     <>
-                        <button
+                        <MoltenButton
+                            variant="secondary"
                             type="button"
                             onClick={() => setDetails(!details)}
                             aria-expanded={showOutput}
-                            className="molten-btn-secondary cursor-pointer rounded-6 px-3 py-1.5 text-12"
                             data-testid={`pour-details-${card.id}`}
                         >
                             {t(
                                 showOutput ? "onboarding.pour.agents.hideDetails" : "onboarding.pour.agents.showDetails"
                             )}
-                        </button>
-                        <button
+                        </MoltenButton>
+                        <MoltenButton
+                            variant="secondary"
                             type="button"
                             onClick={onCancel}
-                            className="cursor-pointer rounded-6 border border-border px-3 py-1.5 text-12 text-secondary hover:text-primary"
                             data-testid={`pour-cancel-${card.id}`}
                         >
                             {t("onboarding.pour.agents.cancel")}
-                        </button>
+                        </MoltenButton>
                     </>
                 ) : null}
                 {!running && !card.recipe && card.install.length > 0 && phase !== "idle" ? (
-                    <button
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
                         onClick={onInstall}
-                        className="molten-btn-secondary cursor-pointer rounded-6 px-3 py-1.5 text-12"
                         data-testid={`pour-retry-${card.id}`}
                     >
                         {t("onboarding.pour.agents.tryAgain")}
-                    </button>
+                    </MoltenButton>
                 ) : null}
                 {card.recipe || running ? null : (
-                    <button
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
                         disabled={checking}
                         onClick={onCheck}
-                        className="molten-btn-secondary cursor-pointer rounded-6 px-3 py-1.5 text-12"
                         data-testid="pour-check-again"
                     >
                         {checking ? t("onboarding.pour.agents.status.looking") : t("onboarding.pour.agents.checkAgain")}
-                    </button>
+                    </MoltenButton>
                 )}
                 {card.installPage && !running ? (
                     <ExternalLink href={card.installPage}>
@@ -504,6 +502,18 @@ function AgentDrawer({
             </div>
         </div>
     );
+}
+
+// The Library's agent page draws its buttons with its own class (library.css) and passes it; without one the button
+// is the kit's.
+function SignInButton({
+    buttonClass,
+    ...props
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { buttonClass?: string }) {
+    if (buttonClass) {
+        return <button className={buttonClass} {...props} />;
+    }
+    return <MoltenButton variant="secondary" {...props} />;
 }
 
 // What Sign in does, for the first launch's step and the Library's agent page (#1723): the one line saying what will
@@ -524,7 +534,7 @@ export function SignInBody({
     checking: boolean;
     onSignIn: () => void;
     onCheck: () => void;
-    buttonClass: string;
+    buttonClass?: string;
     testId: string;
 }) {
     const t = useT();
@@ -570,19 +580,24 @@ export function SignInBody({
             ) : null}
             <div className="flex flex-wrap items-center gap-3">
                 {card.signIn && !active ? (
-                    <button type="button" onClick={onSignIn} className={buttonClass} data-testid={`${testId}-run`}>
+                    <SignInButton
+                        type="button"
+                        onClick={onSignIn}
+                        buttonClass={buttonClass}
+                        data-testid={`${testId}-run`}
+                    >
                         {t("onboarding.pour.agents.signIn")}
-                    </button>
+                    </SignInButton>
                 ) : null}
-                <button
+                <SignInButton
                     type="button"
                     disabled={checking}
                     onClick={onCheck}
-                    className={buttonClass}
+                    buttonClass={buttonClass}
                     data-testid={`${testId}-check`}
                 >
                     {checking ? t("onboarding.pour.agents.status.looking") : t("onboarding.pour.agents.checkAgain")}
-                </button>
+                </SignInButton>
                 {card.plansPage ? (
                     <ExternalLink href={card.plansPage}>{t("onboarding.pour.agents.signInPage")}</ExternalLink>
                 ) : null}
@@ -624,7 +639,6 @@ function SignInStep({
                 checking={checking}
                 onSignIn={onSignIn}
                 onCheck={onCheck}
-                buttonClass="molten-btn-secondary cursor-pointer rounded-6 px-3 py-1.5 text-12"
                 testId="pour-signin"
             />
         </div>

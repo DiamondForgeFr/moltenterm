@@ -16,6 +16,7 @@ import { useT } from "../i18n/i18n";
 import { serverErrorText, serverText } from "../i18n/server-text";
 import { openWebLink } from "../open-web-link";
 import { workspaceAgents } from "../project/project-model";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { openFileInPreview } from "../term-copy/term-copy";
 import { CiIcon, githubRunIconState, LocalCiIcon } from "./ci-icon";
@@ -97,8 +98,9 @@ function AskAgent({ dir, target, agents }: { dir: string; target: DescribeTarget
     const noAgent = agents.length === 0;
     return (
         <div className="flex flex-col gap-1">
-            <button
+            <MoltenButton
                 ref={buttonRef}
+                variant="secondary"
                 type="button"
                 disabled={noAgent || busy}
                 title={noAgent ? t("mc.jobs.ui.askNoAgent") : undefined}
@@ -110,12 +112,12 @@ function AskAgent({ dir, target, agents }: { dir: string; target: DescribeTarget
                     }
                     setAnchor(buttonRef.current);
                 }}
-                className="flex w-fit cursor-pointer items-center gap-1.5 rounded-6 border border-border px-2 py-0.5 text-12 text-secondary transition-colors duration-120 ease-mt hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent"
+                className="flex w-fit items-center gap-1.5 px-2 py-0.5"
                 data-testid="ci-job-ask"
             >
                 {busy ? <DominoLoader /> : <i className="fa fa-solid fa-wand-magic-sparkles text-11" />}
                 {t("mc.jobs.ui.ask")}
-            </button>
+            </MoltenButton>
             {outcome ? (
                 <span className={cn("text-11", outcome.ok ? "text-success" : "text-warning")} role="status">
                     {outcome.text}
@@ -174,15 +176,15 @@ function JobHead({
             </button>
             <div className="flex shrink-0 items-center gap-2">
                 {status}
-                <button
+                <MoltenButton
+                    variant="icon"
                     type="button"
                     onClick={onOpen}
                     aria-label={t("mc.jobs.ui.openFile")}
                     title={t("mc.jobs.ui.openFile")}
-                    className="molten-btn-ghost flex h-6 w-6 cursor-pointer items-center justify-center rounded-6 text-muted hover:bg-surface-2 hover:text-primary"
                 >
                     <i className="fa fa-solid fa-file-code text-11" aria-hidden />
-                </button>
+                </MoltenButton>
             </div>
         </div>
     );
@@ -275,15 +277,16 @@ function WorkflowBlock({
                         <code className="shrink-0 text-11 font-normal text-muted">{workflow.file}</code>
                     </button>
                     {last ? (
-                        <button
+                        <MoltenButton
+                            variant="link"
                             type="button"
                             onClick={() => fireAndForget(() => openWebLink(last.url))}
-                            className="flex shrink-0 cursor-pointer items-center gap-1 text-12 text-muted hover:text-primary"
+                            className="flex shrink-0 items-center gap-1"
                             title={t("mc.jobs.ui.lastRunTitle", { title: last.displayTitle ?? "" })}
                         >
                             <CiIcon state={githubRunIconState(last.status, last.conclusion)} />
                             {t("mc.jobs.ui.lastRun", { when: timeAgo(last.createdAt) })}
-                        </button>
+                        </MoltenButton>
                     ) : null}
                 </div>
                 {workflow.description ? (

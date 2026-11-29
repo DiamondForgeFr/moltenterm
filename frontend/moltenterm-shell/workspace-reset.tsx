@@ -22,6 +22,7 @@ import { RunningItem } from "./busy-close-model";
 import { busyCloseEnabled, readWorkspaceRunning } from "./busy-close-store";
 import { DialogFrame } from "./dialog-frame";
 import { t, useT } from "./i18n/i18n";
+import { MoltenButton } from "./suite/button";
 import { dismissToast, showToast } from "./toast-store";
 import { workspaceShownName } from "./workspace-default-name";
 import {
@@ -31,12 +32,6 @@ import {
     workspaceUndoToast,
     WorkspaceUndoToastId,
 } from "./workspace-reset-model";
-
-const PlainButton =
-    "cursor-pointer rounded-6 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary";
-// Calm and red-bordered, without the molten wave: only molten actions carry it (#1318, decision 9).
-const DangerButton =
-    "cursor-pointer rounded-6 border border-error/60 px-3 py-1.5 text-12 text-danger hover:border-error hover:bg-error/10";
 
 type WorkspaceActionRequest = {
     kind: WorkspaceActionKind;
@@ -140,18 +135,18 @@ export function WorkspaceResetHost() {
             subtitleWraps
             buttons={
                 <>
-                    <button type="button" className={PlainButton} onClick={cancel} autoFocus={busy}>
+                    <MoltenButton variant="secondary" type="button" onClick={cancel} autoFocus={busy}>
                         {t("common.cancel")}
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="destructive"
                         type="button"
-                        className={DangerButton}
                         data-action={request.kind}
                         onClick={confirm}
                         autoFocus={!busy}
                     >
                         {t(keys.button)}
-                    </button>
+                    </MoltenButton>
                 </>
             }
         >

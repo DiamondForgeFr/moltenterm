@@ -60,7 +60,7 @@ describe("the header's wiring (#1544)", () => {
         expect(address).toContain('data-testid="browser-address"');
         expect(address).not.toContain("browser-address-copy");
         expect(address).not.toMatch(/\babsolute\b/);
-        expect(address).toMatch(/<\/button>\s*<\/PageAddressFrame>/);
+        expect(address).toMatch(/<\/MoltenButton>\s*<\/PageAddressFrame>/);
         const children = frame.indexOf("{children}");
         expect(children).toBeGreaterThan(0);
         expect(frame.indexOf('data-testid="browser-address-copy"')).toBeGreaterThan(children);

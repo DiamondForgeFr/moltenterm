@@ -9,7 +9,7 @@ import { cn } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useEffect, useRef } from "react";
 import { useLocale, useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 import { MergedFooter, ReviewDone, reviewDoneDetail, reviewDoneLabel, reviewMergedBanner } from "./review-done";
 import type { ReviewTabModel } from "./review-tab-model";
 import type { ReviewValidateModel } from "./review-validate-model";
@@ -77,16 +77,16 @@ export function ReviewMergedBanner({ model }: { model: ReviewTabModel }) {
             <span className="min-w-0 flex-1 truncate" title={text}>
                 {text}
             </span>
-            <button
+            <MoltenButton
+                variant="primary"
                 type="button"
-                className="molten-btn flex shrink-0 cursor-pointer items-center gap-1.5 rounded-4 px-3 py-1 text-12 whitespace-nowrap"
+                className="flex shrink-0 items-center gap-1.5 rounded-4 py-1 whitespace-nowrap"
                 onClick={() => model.validator.closeValidateAndTab()}
                 title={t("review.done.closeTab")}
                 data-testid="review-merged-close"
             >
                 {t("review.done.close")}
-                <MoltenWave />
-            </button>
+            </MoltenButton>
         </div>
     );
 }
@@ -94,15 +94,7 @@ export function ReviewMergedBanner({ model }: { model: ReviewTabModel }) {
 // The Validate result's footer once the PR is merged (#686): the tab has done its job, so closing it is the primary
 // action, focused so Enter takes it; Keep it open only closes the sheet. With no Review tab (a Reviews row's Validate,
 // #707), there is no tab to ask about: Done closes the sheet.
-export function MergedFooterButtons({
-    model,
-    footer,
-    plainClass,
-}: {
-    model: ReviewValidateModel;
-    footer: MergedFooter;
-    plainClass: string;
-}) {
+export function MergedFooterButtons({ model, footer }: { model: ReviewValidateModel; footer: MergedFooter }) {
     const t = useT();
     const closeRef = useRef<HTMLButtonElement>(null);
     useEffect(() => {
@@ -118,16 +110,16 @@ export function MergedFooterButtons({
                 >
                     {t(`review.done.footerSheet.${footer}`)}
                 </span>
-                <button
+                <MoltenButton
+                    variant="primary"
                     ref={closeRef}
                     type="button"
-                    className="molten-btn flex shrink-0 cursor-pointer items-center gap-1.5 rounded-4 px-3 py-1 text-12 whitespace-nowrap"
+                    className="flex shrink-0 items-center gap-1.5 rounded-4 py-1 whitespace-nowrap"
                     onClick={() => model.closeValidate()}
                     data-testid="review-merged-done"
                 >
                     {t("review.done.done")}
-                    <MoltenWave />
-                </button>
+                </MoltenButton>
             </>
         );
     }
@@ -140,24 +132,25 @@ export function MergedFooterButtons({
             >
                 {t(`review.done.footer.${footer}`)}
             </span>
-            <button
+            <MoltenButton
+                variant="secondary"
                 type="button"
-                className={cn(plainClass, "shrink-0 whitespace-nowrap")}
+                className="shrink-0 rounded-4 px-2 py-1 whitespace-nowrap"
                 onClick={() => model.closeValidate()}
                 data-testid="review-keep-tab"
             >
                 {t("review.done.keepOpen")}
-            </button>
-            <button
+            </MoltenButton>
+            <MoltenButton
+                variant="primary"
                 ref={closeRef}
                 type="button"
-                className="molten-btn flex shrink-0 cursor-pointer items-center gap-1.5 rounded-4 px-3 py-1 text-12 whitespace-nowrap"
+                className="flex shrink-0 items-center gap-1.5 rounded-4 py-1 whitespace-nowrap"
                 onClick={() => model.closeValidateAndTab()}
                 data-testid="review-close-tab"
             >
                 {t("review.done.closeTab")}
-                <MoltenWave />
-            </button>
+            </MoltenButton>
         </>
     );
 }

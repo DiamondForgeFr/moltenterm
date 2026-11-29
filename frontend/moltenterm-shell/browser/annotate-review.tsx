@@ -9,7 +9,7 @@ import { cn, fireAndForget } from "@/util/util";
 import { useEffect, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { errorPhrase, type Phrase, phrase, useWordPhrase } from "../i18n/phrase";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import type { Captured } from "./annotate-capture";
 import { callAnnotate, copyTextLater } from "./annotate-client";
@@ -251,21 +251,22 @@ export function ReviewView(props: ReviewViewProps) {
                 {outcome != null ? <OutcomeNote outcome={outcome} /> : null}
                 <div className="flex flex-wrap items-center gap-2">
                     {sent ? (
-                        <button
+                        <MoltenButton
                             type="button"
-                            className="molten-btn cursor-pointer rounded-4 px-3 py-1.5 text-12"
+                            variant="primary"
+                            className="rounded-4"
                             onClick={props.onDone}
                             data-testid="browser-annotate-done"
                         >
                             {t("browser.annotate.sent.done")}
-                            <MoltenWave />
-                        </button>
+                        </MoltenButton>
                     ) : (
                         <>
                             {chosen != null ? (
-                                <button
+                                <MoltenButton
                                     type="button"
-                                    className="molten-btn cursor-pointer rounded-4 px-3 py-1.5 text-12"
+                                    variant="primary"
+                                    className="rounded-4"
                                     disabled={!ready}
                                     onClick={props.onSend}
                                     data-testid="browser-annotate-send"
@@ -273,27 +274,27 @@ export function ReviewView(props: ReviewViewProps) {
                                     {busy === "send"
                                         ? t("browser.annotate.review.sending")
                                         : t("browser.annotate.review.send", { name: chosen.name })}
-                                    <MoltenWave />
-                                </button>
+                                </MoltenButton>
                             ) : null}
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className="cursor-pointer rounded-4 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary"
+                                className="rounded-4"
                                 disabled={!ready}
                                 onClick={props.onCopy}
                                 data-testid="browser-annotate-copy"
                             >
                                 {t("browser.annotate.review.copy")}
-                            </button>
-                            <button
+                            </MoltenButton>
+                            <MoltenButton
                                 type="button"
-                                className="cursor-pointer rounded-4 px-2 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50"
+                                variant="ghost"
+                                className="rounded-4 px-2"
                                 disabled={busy != null}
                                 onClick={props.onBack}
                                 data-testid="browser-annotate-back"
                             >
                                 {t("browser.annotate.review.back")}
-                            </button>
+                            </MoltenButton>
                         </>
                     )}
                 </div>

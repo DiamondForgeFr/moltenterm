@@ -8,7 +8,7 @@
 import { cn } from "@/util/util";
 import { ReactNode } from "react";
 import { useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 import type { SetupDraft } from "./release-setup-model";
 import type { GhProblem, SetupSurvey } from "./release-setup-stepper";
 
@@ -25,10 +25,6 @@ const IconClass = {
     warn: "text-warning",
     bad: "text-danger",
 };
-
-export const StateButton =
-    "cursor-pointer rounded-4 border border-border px-2.5 py-1 text-11 text-secondary hover:bg-hover hover:text-primary";
-const GhostButton = "cursor-pointer rounded-4 px-2.5 py-1 text-11 text-muted hover:text-primary";
 
 export function StateCard({
     tone,
@@ -104,9 +100,16 @@ export function SurveyStates({
     const gh = ghDismissed ? null : ghProblemOf(survey, draft);
     const branch = draft?.facts?.branches?.release || draft?.pr?.target || "";
     const readAgain = (
-        <button type="button" className={StateButton} onClick={onReadAgain} data-testid="setup-read-again">
+        <MoltenButton
+            variant="secondary"
+            size="sm"
+            type="button"
+            className="px-2.5 py-1"
+            onClick={onReadAgain}
+            data-testid="setup-read-again"
+        >
             {t("mc.setup.state.readAgain")}
-        </button>
+        </MoltenButton>
     );
     return (
         <div className="flex flex-col gap-2" data-testid="setup-states">
@@ -118,14 +121,16 @@ export function SurveyStates({
                     testId="setup-state-invalid"
                     actions={
                         <>
-                            <button
+                            <MoltenButton
+                                variant="secondary"
+                                size="sm"
                                 type="button"
-                                className={StateButton}
+                                className="px-2.5 py-1"
                                 onClick={onOpenFile}
                                 data-testid="setup-open-file"
                             >
                                 {t("mc.setup.state.invalid.open")}
-                            </button>
+                            </MoltenButton>
                             {readAgain}
                         </>
                     }
@@ -148,23 +153,26 @@ export function SurveyStates({
                     testId="setup-state-empty"
                     actions={
                         <>
-                            <button
+                            <MoltenButton
+                                variant="primary"
+                                size="sm"
                                 type="button"
-                                className="molten-btn cursor-pointer rounded-4 px-2.5 py-1 text-11"
+                                className="px-2.5 py-1"
                                 onClick={onDescribe}
                                 data-testid="setup-empty-describe"
                             >
                                 {t("mc.setup.state.empty.describe")}
-                                <MoltenWave />
-                            </button>
-                            <button
+                            </MoltenButton>
+                            <MoltenButton
+                                variant="secondary"
+                                size="sm"
                                 type="button"
-                                className={StateButton}
+                                className="px-2.5 py-1"
                                 onClick={onTemplate}
                                 data-testid="setup-empty-template"
                             >
                                 {t("mc.setup.state.empty.template")}
-                            </button>
+                            </MoltenButton>
                         </>
                     }
                 >
@@ -200,9 +208,16 @@ export function SurveyStates({
                     actions={
                         <>
                             {readAgain}
-                            <button type="button" className={GhostButton} onClick={onGoOn} data-testid="setup-go-on">
+                            <MoltenButton
+                                variant="ghost"
+                                size="sm"
+                                type="button"
+                                className="px-2.5 py-1"
+                                onClick={onGoOn}
+                                data-testid="setup-go-on"
+                            >
                                 {t("mc.setup.state.github.goOn")}
-                            </button>
+                            </MoltenButton>
                         </>
                     }
                 >

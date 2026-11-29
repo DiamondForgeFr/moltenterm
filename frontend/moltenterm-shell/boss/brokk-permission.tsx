@@ -12,7 +12,7 @@ import { cn } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useState } from "react";
 import { useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 import { BrokkSession } from "./brokk-session";
 import {
     AgentQuestion,
@@ -85,21 +85,17 @@ export function BrokkPermissionCard({
             </code>
             <span className="inline-flex flex-wrap justify-end gap-1.5">
                 {permitChoices(ask).map((decision) => (
-                    <button
+                    <MoltenButton
                         key={decision}
                         type="button"
+                        variant={decision === "allow" ? "primary" : "secondary"}
+                        size="sm"
                         disabled={sending}
                         data-testid={`brokk-permission-${decision}`}
                         onClick={() => void answer(decision)}
-                        className={
-                            decision === "allow"
-                                ? "molten-btn cursor-pointer rounded-4 px-2 py-0.5 text-11"
-                                : "cursor-pointer rounded-4 border border-border px-2 py-0.5 text-11 text-primary hover:bg-hover"
-                        }
                     >
                         {t(DecisionKeys[decision])}
-                        {decision === "allow" ? <MoltenWave /> : null}
-                    </button>
+                    </MoltenButton>
                 ))}
             </span>
         </div>
@@ -200,16 +196,16 @@ export function BrokkQuestionCard({
             <div className="mt-brokk-question-foot">
                 <span className="mt-brokk-question-hint">{t("boss.panel.talk.question.hint")}</span>
                 {needsSend ? (
-                    <button
+                    <MoltenButton
                         type="button"
+                        variant="primary"
+                        size="sm"
                         disabled={!complete || answering}
                         data-testid="brokk-question-send"
                         onClick={onSend}
-                        className="molten-btn cursor-pointer rounded-4 px-2 py-0.5 text-11"
                     >
                         {t("boss.panel.talk.question.send")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 ) : null}
             </div>
         </div>

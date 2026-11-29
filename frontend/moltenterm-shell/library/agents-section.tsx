@@ -20,6 +20,7 @@ import { useT } from "../i18n/i18n";
 import { serverText } from "../i18n/server-text";
 import { hasProviderMark, ProviderMark } from "../provider-marks/provider-mark";
 import { SidebarGlyph } from "../sidebar/sidebar-icons";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { ChoosePath, LibraryChooseLook } from "./agents-choose";
 import {
@@ -392,14 +393,15 @@ export function InstallBlock({ card, job }: { card: PourAgentCard; job: CliInsta
                                 {t("library.agents.cancel")}
                             </button>
                         ) : (
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className="molten-btn cursor-pointer rounded-4 px-3 py-1.5 text-12"
+                                variant="primary"
+                                className="rounded-4"
                                 data-testid="library-agent-install-button"
                                 onClick={() => fireAndForget(() => model.install(card.id))}
                             >
                                 {t("library.agents.install.button", { name: card.name })}
-                            </button>
+                            </MoltenButton>
                         )}
                     </div>
                 </>
@@ -519,9 +521,10 @@ export function UninstallConfirm({
                 <span className="text-11 text-secondary">{t("library.agents.uninstall.keeps")}</span>
             )}
             <div className="flex flex-wrap items-center gap-1.5">
-                <button
+                <MoltenButton
                     type="button"
-                    className="molten-btn molten-btn-destructive cursor-pointer rounded-4 px-3 py-1.5 text-12"
+                    variant="destructive"
+                    className="rounded-4"
                     data-testid="library-agent-uninstall-go"
                     onClick={() => {
                         onCancel();
@@ -529,7 +532,7 @@ export function UninstallConfirm({
                     }}
                 >
                     {t("library.agents.uninstall.confirm")}
-                </button>
+                </MoltenButton>
                 <button
                     type="button"
                     className="mt-lib-link"

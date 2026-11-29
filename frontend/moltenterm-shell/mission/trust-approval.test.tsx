@@ -104,7 +104,7 @@ describe("trust approval (#1017)", () => {
         );
         expect(refused).toContain('data-testid="reviews-agent-trust"');
         expect(refused).toContain(en.reviewsAgents.trustReview);
-        expect(refused).toMatch(/molten-btn[^"]*cursor-pointer/);
+        expect(refused).toMatch(/<button class="[^"]*\bmolten-btn\b[^"]*"[^>]*data-testid="reviews-agent-trust"/);
         for (const blockId of ["b5", "b9"]) {
             const other = renderToStaticMarkup(
                 <AgentBar

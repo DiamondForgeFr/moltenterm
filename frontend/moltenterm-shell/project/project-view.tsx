@@ -34,6 +34,7 @@ import { TrustPrompt, useStartRun } from "../mission/runs-view";
 import { openMoltentermView } from "../open-view";
 import { useNewViewHint, usePanelOrigin } from "../panel-cta";
 import { ProjectSwitchChips } from "../sidebar/project-chips";
+import { MoltenButton } from "../suite/button";
 import { SectionBlock } from "../suite/suite";
 import { openProjectSheet } from "../workspace-edit";
 import { pathBaseName } from "../workspace-project";
@@ -204,16 +205,17 @@ export function CicdHeaderButton() {
     const origin = usePanelOrigin();
     const hint = useNewViewHint();
     return (
-        <button
+        <MoltenButton
             type="button"
+            variant="ghost"
             onClick={(e) => fireAndForget(() => openMoltentermView(MoltentermCicdView, origin(e)))}
-            className="flex cursor-pointer items-center gap-1.5 rounded-6 px-2 py-1 text-12 text-secondary hover:bg-hover hover:text-primary"
+            className="flex items-center gap-1.5 px-2 py-1"
             title={hint(t("project.openCicdTitle"))}
             data-testid="project-open-cicd"
         >
             <i className="fa fa-solid fa-list-check text-11" />
             CI/CD
-        </button>
+        </MoltenButton>
     );
 }
 
@@ -329,15 +331,16 @@ function ProjectContent({
     return (
         <>
             <MissionHeader project={project} snapshot={snapshot} onRefresh={refresh}>
-                <button
+                <MoltenButton
                     type="button"
+                    variant="ghost"
                     onClick={(e) => openProjectSheet(undefined, e.currentTarget, project.workspace?.oid)}
-                    className="flex cursor-pointer items-center gap-1.5 rounded-6 px-2 py-1 text-12 text-secondary hover:bg-hover hover:text-primary"
+                    className="flex items-center gap-1.5 px-2 py-1"
                     data-action="project-sheet"
                     title={t("projectSheet.openTitle")}
                 >
                     {t("projectSheet.open")}
-                </button>
+                </MoltenButton>
                 <CicdHeaderButton />
             </MissionHeader>
             <ProjectSwitchChips workspace={project.workspace} />
@@ -373,16 +376,16 @@ function ProjectContent({
                             <div className="flex-1">
                                 <Problem text={problem} />
                             </div>
-                            <button
+                            <MoltenButton
                                 type="button"
+                                variant="link"
                                 onClick={() => {
                                     clearError();
                                     setCiError(null);
                                 }}
-                                className="cursor-pointer text-12 text-muted hover:text-primary"
                             >
                                 {t("common.dismiss")}
-                            </button>
+                            </MoltenButton>
                         </div>
                     ) : null}
                     {snapshot?.git?.fetcherror ? (

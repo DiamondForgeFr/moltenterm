@@ -6,6 +6,7 @@
 
 import { cn } from "@/util/util";
 import { useT } from "../i18n/i18n";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { candidateTitle, CompanionCandidate, historyGroups, relativeTime } from "./companion-model";
 
@@ -26,16 +27,18 @@ export function SessionHistoryList({
     return (
         <div className="flex h-full w-full flex-col gap-3 overflow-y-auto p-4" data-testid="companion-history">
             <div className="flex items-start gap-2">
-                <button
+                <MoltenButton
                     type="button"
+                    variant="ghost"
+                    size="sm"
                     onClick={onClose}
                     aria-label={t("companion.history.back")}
                     data-tip={t("companion.history.back")}
-                    className="cursor-pointer rounded-6 px-1.5 py-0.5 text-12 text-secondary hover:bg-hover hover:text-primary"
+                    className="rounded-6 px-1.5 text-12"
                     data-testid="companion-history-back"
                 >
                     <i className="fa fa-solid fa-arrow-left" />
-                </button>
+                </MoltenButton>
                 <div>
                     <div className="text-13 leading-5 font-medium text-primary">{t("companion.history.title")}</div>
                     <div className="text-12 text-secondary">{t("companion.history.hint")}</div>

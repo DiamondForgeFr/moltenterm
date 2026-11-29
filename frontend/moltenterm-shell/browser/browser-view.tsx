@@ -55,6 +55,7 @@ import { SidebarModel } from "../sidebar/sidebar-store";
 import { openTopField } from "../sidebar/top-field-store";
 import { splitPanel } from "../split/split";
 import { splitMenuItems } from "../split/split-menu";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { PanelWaitingMaxMs } from "../switch-layout/panel-ready";
 import { TabActivity } from "../tab-activity";
@@ -2632,9 +2633,10 @@ function PageAddress({ model, tab }: { model: BrowserViewModel; tab: BrowserTab 
                     : null
             }
         >
-            <button
+            <MoltenButton
                 type="button"
-                className="flex h-6 min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-6 px-1.5 text-secondary hover:bg-hover hover:text-primary"
+                variant="ghost"
+                className="flex h-6 min-w-0 flex-1 items-center gap-1.5 px-1.5 py-0"
                 title={`${shownUrl || host}\n${t("browser.address.title", { keys })}`}
                 aria-label={t("browser.address.label", { address: shownUrl || host })}
                 data-testid="browser-address"
@@ -2656,7 +2658,7 @@ function PageAddress({ model, tab }: { model: BrowserViewModel; tab: BrowserTab 
                     <TabIcon load={loads[tab.id]} failed={errors[tab.id]?.error != null} />
                 )}
                 <span className="min-w-0 truncate font-mono text-11">{host}</span>
-            </button>
+            </MoltenButton>
         </PageAddressFrame>
     );
 }
@@ -2701,19 +2703,17 @@ function BrowserNavBar({ model, state }: { model: BrowserViewModel; state: Brows
         title = label,
         className: string = null
     ) => (
-        <button
+        <MoltenButton
             type="button"
+            variant="icon"
             aria-label={label}
             title={title}
             onClick={run}
             disabled={!!active?.engine}
-            className={cn(
-                "flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-6 text-secondary hover:bg-hover hover:text-primary disabled:pointer-events-none disabled:opacity-40",
-                className
-            )}
+            className={cn("disabled:pointer-events-none", className)}
         >
             <i className={`fa fa-solid fa-${icon} text-12`} />
-        </button>
+        </MoltenButton>
     );
     const rowRef = useRef<HTMLDivElement>(null);
     return (
@@ -2835,16 +2835,17 @@ function BrowserNavBar({ model, state }: { model: BrowserViewModel; state: Brows
                 <ShareButton model={model} tab={active} />
                 <EngineButton model={model} tab={active} />
             </span>
-            <button
+            <MoltenButton
                 type="button"
+                variant="icon"
                 aria-label={t("browser.nav.more")}
                 title={t("browser.nav.more")}
                 data-testid="browser-more"
                 onClick={(e) => model.showOverflowMenu(e, active, contentBoxWidth(rowRef.current))}
-                className="molten-fold-more h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-6 text-secondary hover:bg-hover hover:text-primary"
+                className="molten-fold-more"
             >
                 <i className="fa fa-solid fa-ellipsis text-12" />
-            </button>
+            </MoltenButton>
             <BrowserPanelButtons model={model} tab={active} />
             {loading ? (
                 <div
@@ -3003,16 +3004,16 @@ function EngineButton({ model, tab }: { model: BrowserViewModel; tab: BrowserTab
 function AgentSiteButton({ model, tab }: { model: BrowserViewModel; tab: BrowserTab }) {
     const t = useT();
     return (
-        <button
+        <MoltenButton
             type="button"
             aria-label={t("browser.engine.agentSitePermission")}
             title={t("browser.engine.agentSitePermission")}
             onClick={(e) => model.showAgentSiteMenu(e, tab)}
-            className="molten-browser-engine flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-6 border border-border px-1.5 text-12 text-secondary hover:bg-hover hover:text-primary"
+            className="molten-browser-engine flex h-6 shrink-0 items-center gap-1 px-1.5 py-0"
         >
             <i className="fa fa-solid fa-robot text-11" />
             <i className="fa fa-solid fa-chevron-down text-11" />
-        </button>
+        </MoltenButton>
     );
 }
 
@@ -3029,14 +3030,15 @@ function BrowserNotice({ model }: { model: BrowserViewModel }) {
         >
             <i className="fa fa-solid fa-circle-info shrink-0 text-[var(--mt-state-info)]" />
             <span className="min-w-0 flex-1">{notice}</span>
-            <button
+            <MoltenButton
                 type="button"
+                variant="ghost"
                 aria-label={t("common.dismiss")}
                 onClick={() => model.dismissNotice()}
-                className="shrink-0 cursor-pointer rounded-6 px-1 text-secondary hover:bg-hover hover:text-primary"
+                className="shrink-0 px-1 py-0"
             >
                 <i className="fa fa-solid fa-xmark text-11" />
-            </button>
+            </MoltenButton>
         </div>
     );
 }
@@ -3058,22 +3060,24 @@ function SearchNote({ model }: { model: BrowserViewModel }) {
             <span className="min-w-0 flex-1">
                 {t("browser.searchNote.text", { engine })}
                 {" · "}
-                <button
+                <MoltenButton
                     type="button"
+                    variant="link"
+                    tone="accent"
                     onClick={() => fireAndForget(() => openSettingsKey("browser", DefaultSearchSettingKey))}
-                    className="cursor-pointer text-accent hover:underline"
                 >
                     {t("browser.searchNote.change")}
-                </button>
+                </MoltenButton>
             </span>
-            <button
+            <MoltenButton
                 type="button"
+                variant="ghost"
                 aria-label={t("common.dismiss")}
                 onClick={() => model.dismissSearchNote()}
-                className="shrink-0 cursor-pointer rounded-6 px-1 text-secondary hover:bg-hover hover:text-primary"
+                className="shrink-0 px-1 py-0"
             >
                 <i className="fa fa-solid fa-xmark text-11" />
-            </button>
+            </MoltenButton>
         </div>
     );
 }

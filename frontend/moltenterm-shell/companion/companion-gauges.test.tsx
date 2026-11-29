@@ -220,7 +220,7 @@ describe("plan usage section", () => {
         expect(html).toContain('data-state="off"');
         expect(html).toContain("<span>Plan usage</span>");
         expect(html).toMatch(/aria-label="Show plan usage"[^>]*>Show<\/button>/);
-        expect(html).toContain("cursor-pointer");
+        expect(html).toContain("molten-btn-ghost");
         expect(html).not.toContain("Experimental");
     });
 
@@ -319,7 +319,7 @@ describe("plan usage section", () => {
         expect(html).toContain("~/.claude/settings.json");
         expect(html).toContain("command -v molten");
         expect(html).toContain("MoltenTerm never edits");
-        expect(html).toMatch(/class="molten-btn cursor-pointer[^"]*"[^>]*>.*Copy<i class="molten-btn-wave"/);
+        expect(html).toMatch(/class="molten-btn molten-btn-md[^"]*"[^>]*>.*Copy<i class="molten-btn-wave"/);
         expect(html).toContain(">Hide plan usage</button>");
         const fresh = markup({
             ...enabled,

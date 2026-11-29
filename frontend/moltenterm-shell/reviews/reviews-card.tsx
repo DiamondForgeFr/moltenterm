@@ -17,11 +17,11 @@ import { useMemo, useState } from "react";
 import { useEscape } from "../dialog-frame";
 import { useLocale, useT } from "../i18n/i18n";
 import { Phrase, phrase, useWordPhrase } from "../i18n/phrase";
-import { MoltenWave } from "../molten-button";
 import { openWebLink } from "../open-web-link";
 import { usePanelOrigin } from "../panel-cta";
 import { showPanel } from "../review/review-panels";
 import { StateMark, type StateMarkKind } from "../state-mark";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { RowAgentLine, useCardContext, useHeadStillFails } from "./reviews-agent-bar";
 import type { QueuedAsk } from "./reviews-ask-queue";
@@ -100,18 +100,6 @@ const FactClasses: Record<CardFactTone, string> = {
     muted: "text-muted",
     running: "text-muted",
 };
-
-export const CalmButton =
-    "flex h-[26px] shrink-0 cursor-pointer items-center gap-1.5 rounded-6 border border-border px-2.5 text-12 whitespace-nowrap text-primary hover:bg-hover";
-export const MoltenButton =
-    "molten-btn flex h-[26px] shrink-0 cursor-pointer items-center gap-1.5 rounded-6 px-2.5 text-12";
-// A disabled action keeps the calm look, never the molten one, and says why on hover and to assistive technologies.
-const DisabledButton =
-    "flex h-[26px] shrink-0 items-center gap-1.5 rounded-6 border border-border/60 px-2.5 text-12 whitespace-nowrap text-muted opacity-70";
-export const MoreButton =
-    "flex h-[26px] w-[26px] shrink-0 cursor-pointer items-center justify-center rounded-6 border border-transparent text-secondary hover:border-border hover:text-primary";
-const ConfirmButton =
-    "flex shrink-0 cursor-pointer items-center rounded-6 border border-border px-2 py-1 text-12 text-secondary hover:bg-hover hover:text-primary";
 
 // The card's own controls keep their click and keys: the card's click opens the review.
 function stopRow(e: React.SyntheticEvent) {
@@ -673,18 +661,19 @@ export function ReviewRow({
                             onRun={() => run(primary)}
                         />
                     ) : null}
-                    <button
+                    <MoltenButton
+                        variant="icon"
                         type="button"
                         onClick={openMenu}
                         onKeyDown={stopRow}
                         aria-haspopup="menu"
                         aria-label={t("reviews.card.moreTitle", { number: pr.number })}
                         title={moreTitle}
-                        className={MoreButton}
+                        className="h-[26px] w-[26px]"
                         data-testid="reviews-card-more"
                     >
                         <i className="fa fa-solid fa-ellipsis text-12" aria-hidden />
-                    </button>
+                    </MoltenButton>
                 </div>
             </div>
             <MarkReadyConfirm state={markReady} notes={markReadyNotes} />
@@ -698,23 +687,25 @@ export function ReviewRow({
                     data-testid="reviews-card-confirm"
                 >
                     <span className="min-w-0 flex-1">{word(confirm.text)}</span>
-                    <button
+                    <MoltenButton
+                        variant={confirm.action.id === "stop" ? "destructive" : "primary"}
                         type="button"
                         onClick={() => run(confirm.action, true)}
-                        className={cn(
-                            "molten-btn flex shrink-0 cursor-pointer items-center gap-1.5 rounded-6 px-2.5 py-1 text-12",
-                            confirm.action.id === "stop" && "molten-btn-destructive"
-                        )}
+                        className="flex shrink-0 items-center gap-1.5 px-2.5 py-1"
                         data-testid="reviews-card-confirm-yes"
                     >
                         {confirm.action.id === "stop"
                             ? t("reviewsAgents.stop.button")
                             : t(confirmKeysOf(confirm.action).yes)}
-                        <MoltenWave />
-                    </button>
-                    <button type="button" onClick={() => setConfirm(null)} className={ConfirmButton}>
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="secondary"
+                        type="button"
+                        onClick={() => setConfirm(null)}
+                        className="flex shrink-0 items-center px-2 py-1"
+                    >
                         {t(confirmKeysOf(confirm.action).no)}
-                    </button>
+                    </MoltenButton>
                 </div>
             ) : null}
             {outcomeShown ? (
@@ -728,7 +719,8 @@ export function ReviewRow({
                 >
                     <span className="min-w-0">{word(outcome.text)}</span>
                     {outcome.busy != null && outcomeTask != null && queued == null ? (
-                        <button
+                        <MoltenButton
+                            variant="secondary"
                             type="button"
                             onClick={(e) => {
                                 e.stopPropagation();
@@ -744,13 +736,13 @@ export function ReviewRow({
                                 setOutcome(null);
                             }}
                             onKeyDown={stopRow}
-                            className={ConfirmButton}
+                            className="flex shrink-0 items-center px-2 py-1"
                             data-testid="reviews-queue-ask"
                         >
                             {t(outcomeTask === "rebase" ? "reviews.queue.ask.rebase" : "reviews.queue.ask.other", {
                                 name: outcome.busy.name,
                             })}
-                        </button>
+                        </MoltenButton>
                     ) : null}
                 </div>
             ) : null}
@@ -893,17 +885,24 @@ export function CardPrimaryButton({
     onRun: () => void;
 }) {
     const word = useWordPhrase();
+    const disabled = primary.disabled != null;
+    const filled = molten && !disabled;
     return (
-        <button
+        <MoltenButton
+            variant={filled ? "primary" : "secondary"}
             type="button"
             onClick={(e) => {
                 e.stopPropagation();
                 onRun();
             }}
             onKeyDown={stopRow}
-            aria-disabled={primary.disabled != null ? true : undefined}
+            aria-disabled={disabled ? true : undefined}
             aria-busy={busy || undefined}
-            className={primary.disabled != null ? DisabledButton : molten ? MoltenButton : CalmButton}
+            className={cn(
+                "flex h-[26px] shrink-0 items-center gap-1.5 px-2.5 py-0",
+                !filled && "whitespace-nowrap",
+                disabled && "aria-disabled:opacity-50"
+            )}
             title={title || undefined}
             data-testid="reviews-card-primary"
             data-action={primary.id}
@@ -911,8 +910,7 @@ export function CardPrimaryButton({
         >
             {busy ? <DominoLoader /> : null}
             {word(primary.label)}
-            {molten && primary.disabled == null ? <MoltenWave /> : null}
-        </button>
+        </MoltenButton>
     );
 }
 

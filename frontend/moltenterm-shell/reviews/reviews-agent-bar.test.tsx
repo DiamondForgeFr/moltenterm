@@ -42,7 +42,7 @@ describe("AgentBar (#712 AC2, AC4)", () => {
         expect(html).toMatch(/role="img" aria-label="working" title="working"[^>]*data-testid="reviews-agent-working"/);
         expect(html).toMatch(/for 12 min · since \d\d:\d\d/);
         expect(html).toContain('data-testid="reviews-agent-goto"');
-        expect(html).toMatch(/cursor-pointer/);
+        expect(html).toMatch(/<button class="[^"]*molten-btn-ghost[^"]*"[^>]*data-testid="reviews-agent-goto"/);
         // #1060: the dominoes replace the word "working" and the beating rail, one moving thing per bar.
         expect(html).not.toMatch(/mt-beat-blink/);
         expect(html).not.toContain('data-testid="reviews-agent-state"');

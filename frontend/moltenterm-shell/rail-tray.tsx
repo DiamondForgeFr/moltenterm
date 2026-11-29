@@ -12,6 +12,7 @@ import { cn } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { escapeBelongsElsewhere } from "./rail-connect";
 import { RailTrayModel, revealDelta, trayArrowIndex } from "./rail-tray-model";
+import { MoltenButton } from "./suite/button";
 
 // The rail's own scroll that brings a keyboard tray's item in: no reason to fold.
 const RevealScrollMs = 300;
@@ -253,7 +254,8 @@ function TrayButton({
     onTooltip: (label: string, anchor: RailTrayAnchor) => void;
 }) {
     return (
-        <button
+        <MoltenButton
+            variant="icon"
             type="button"
             tabIndex={-1}
             aria-label={label}
@@ -262,10 +264,7 @@ function TrayButton({
             data-rail-tray-button=""
             data-rail-more={more ? "" : undefined}
             draggable={false}
-            className={cn(
-                "molten-rail-tray-button flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-6 text-icon-14 text-muted transition-colors duration-120 ease-mt hover:bg-hover hover:text-primary",
-                pressed && "molten-rail-tray-coffee"
-            )}
+            className={cn("molten-rail-tray-button text-icon-14", pressed && "molten-rail-tray-coffee")}
             onClick={(e) => {
                 onTooltip(null, null);
                 onActivate(e.currentTarget);
@@ -281,7 +280,7 @@ function TrayButton({
             onMouseLeave={() => onTooltip(null, null)}
         >
             <i className={cn("fa fa-solid", glyph)} aria-hidden />
-        </button>
+        </MoltenButton>
     );
 }
 

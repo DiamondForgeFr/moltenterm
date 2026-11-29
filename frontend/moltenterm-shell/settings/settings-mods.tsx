@@ -22,6 +22,7 @@ import { formatTrustDate } from "../../molten/molten-trust-store";
 import { EmptyState } from "../empty-state";
 import { formatNumber, getLocale, TFunction, t as translateNow, useLocale, useT } from "../i18n/i18n";
 import { translateCount } from "../i18n/i18n-core";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { suiteIcon } from "../suite/suite-icons";
 import { ModRevokeNote, ModRevokeRow, ModsRevokeModel } from "./settings-mods-model";
@@ -60,13 +61,6 @@ function Pill({ children, className, title }: { children: React.ReactNode; class
 
 // One object for every row without a revoke in progress, so that memo keeps them from rendering again.
 const IdleRevoke: ModRevokeRow = { busy: false };
-const FocusRing =
-    "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--mt-focus-ring)";
-// A calm action: bordered, never the destructive red, since trust can be given again.
-const RevokeButton = cn(
-    "inline-flex shrink-0 cursor-pointer items-center rounded-4 border border-border px-2 py-0.5 text-11 text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-60",
-    FocusRing
-);
 
 // What a row says about the user's trust in the mod's code; empty for a mod that needs none (built-in, data only).
 export function modTrustText(
@@ -100,14 +94,16 @@ function RevokeNote({ id, note }: { id: string; note: ModRevokeNote }) {
             <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                 {failed ? t("settings.mods.trust.failed", { error: note.message }) : t("settings.mods.trust.revoked")}
             </span>
-            <button
+            <MoltenButton
                 type="button"
-                className={cn("shrink-0 cursor-pointer rounded-4 p-0.5 text-muted hover:text-primary", FocusRing)}
+                variant="icon"
+                size="sm"
+                className="h-4 w-4"
                 aria-label={t("settings.mods.trust.dismiss")}
                 onClick={() => ModsRevokeModel.getInstance().dismiss(id)}
             >
                 <X className="h-3 w-3" aria-hidden />
-            </button>
+            </MoltenButton>
         </div>
     );
 }
@@ -152,9 +148,11 @@ const ModRow = memo(({ mod, revoke }: { mod: MoltenModStatus; revoke: ModRevokeR
                         {trustText}
                     </span>
                     {mod.trusted ? (
-                        <button
+                        <MoltenButton
                             type="button"
-                            className={RevokeButton}
+                            variant="secondary"
+                            size="sm"
+                            className="inline-flex shrink-0 items-center"
                             disabled={revoke.busy}
                             title={t("settings.mods.trust.revokeTitle")}
                             data-action="revoke-trust"
@@ -162,7 +160,7 @@ const ModRow = memo(({ mod, revoke }: { mod: MoltenModStatus; revoke: ModRevokeR
                         >
                             {revoke.busy ? <DominoLoader className="mr-1.5" /> : null}
                             {revoke.busy ? t("settings.mods.trust.revoking") : t("settings.mods.trust.revoke")}
-                        </button>
+                        </MoltenButton>
                     ) : null}
                 </div>
             ) : null}

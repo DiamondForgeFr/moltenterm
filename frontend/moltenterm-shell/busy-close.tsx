@@ -22,12 +22,8 @@ import {
 import { BusyCloseRequest, BusyCloseRequestAtom } from "./busy-close-store";
 import { DialogFrame } from "./dialog-frame";
 import { useT, useTCount } from "./i18n/i18n";
-import { MoltenWave } from "./molten-button";
+import { MoltenButton } from "./suite/button";
 import { workspaceShownName } from "./workspace-default-name";
-
-export const DangerButton = "molten-btn molten-btn-destructive cursor-pointer rounded-6 px-3 py-1.5 text-12";
-const PlainButton =
-    "cursor-pointer rounded-6 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary";
 
 function RunningRow({ item }: { item: RunningItem }) {
     const place = runningPlace(item);
@@ -136,13 +132,17 @@ function BusyCloseDialog({ request }: { request: BusyCloseRequest }) {
             trapFocus
             buttons={
                 <>
-                    <button ref={cancelRef} type="button" className={PlainButton} onClick={() => request.answer(false)}>
+                    <MoltenButton
+                        ref={cancelRef}
+                        variant="secondary"
+                        type="button"
+                        onClick={() => request.answer(false)}
+                    >
                         {t("common.cancel")}
-                    </button>
-                    <button type="button" className={DangerButton} onClick={() => request.answer(true)}>
+                    </MoltenButton>
+                    <MoltenButton variant="destructive" type="button" onClick={() => request.answer(true)}>
                         {text.confirm}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 </>
             }
         >

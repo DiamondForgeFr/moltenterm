@@ -10,9 +10,9 @@ import { cn, fireAndForget } from "@/util/util";
 import { useEffect, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
-import { ActionRunningClass, ActionSecondaryClass, RunningDot } from "./action-button";
+import { RunningDot } from "./action-button";
 import { buildCardTitle, BuildFacts, BuildsFacts, ciLine, lastBuildLine } from "./builds-model";
 import { MenuPopover } from "../menu/menu-popover";
 import { missionBuilds } from "./mission-client";
@@ -79,10 +79,15 @@ export function BuildLocalMenu({
 
     if (running != null) {
         return (
-            <button type="button" onClick={onShowRun} className={ActionRunningClass}>
+            <MoltenButton
+                variant="secondary"
+                type="button"
+                onClick={onShowRun}
+                className="flex items-center gap-2 whitespace-nowrap"
+            >
                 <RunningDot />
                 {t("mc.builds.running", { title: running.title })}
-            </button>
+            </MoltenButton>
         );
     }
 
@@ -110,10 +115,16 @@ export function BuildLocalMenu({
         });
     return (
         <div ref={setAnchor} className="relative">
-            <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className={ActionSecondaryClass}>
+            <MoltenButton
+                variant="secondary"
+                type="button"
+                onClick={() => setOpen(!open)}
+                aria-expanded={open}
+                className="flex items-center gap-2 whitespace-nowrap"
+            >
                 <i className="fa fa-solid fa-hammer text-11" />
                 {t("mc.builds.buildLocal")}
-            </button>
+            </MoltenButton>
             {open ? (
                 <MenuPopover anchor={anchor} onClose={() => setOpen(false)} className="flex w-80 flex-col gap-2">
                     {builds.length === 0 && !fetching ? (
@@ -145,17 +156,18 @@ export function BuildLocalMenu({
                                 <div className="mt-0.5 pr-6 text-11 text-muted">{lastBuildLine(build.last, now)}</div>
                             </button>
                             {build.last ? (
-                                <button
+                                <MoltenButton
+                                    variant="icon"
                                     type="button"
                                     title={t("mc.builds.showInFolder")}
                                     aria-label={t("mc.builds.showBuildInFolder", {
                                         build: buildCardTitle(projectName, build),
                                     })}
                                     onClick={() => revealBuild(build)}
-                                    className="absolute right-1.5 bottom-1.5 cursor-pointer rounded-6 p-1 text-muted transition-colors duration-120 ease-mt hover:bg-hover hover:text-primary"
+                                    className="absolute right-1.5 bottom-1.5"
                                 >
                                     <i className="fa fa-regular fa-folder-open text-12" />
-                                </button>
+                                </MoltenButton>
                             ) : null}
                         </div>
                     ))}
@@ -163,16 +175,10 @@ export function BuildLocalMenu({
                         {fetching ? <DominoLoader className="mt-0.5" label={t("common.loading")} /> : null}
                         <span>{t("mc.builds.builtFrom", { trunk: facts?.trunk || t("mc.builds.theTrunk") })}</span>
                     </div>
-                    <button
-                        type="button"
-                        disabled={!chosen || busy}
-                        onClick={launch}
-                        className="molten-btn cursor-pointer rounded-6 px-3 py-1.5 text-12 disabled:cursor-default disabled:opacity-50"
-                    >
+                    <MoltenButton variant="primary" type="button" disabled={!chosen || busy} onClick={launch}>
                         {busy ? <DominoLoader className="mr-1.5" /> : null}
                         {chosen ? t("mc.builds.buildOne", { title: chosen.title || chosen.id }) : t("mc.builds.choose")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                     {facts?.fetcherror ? (
                         <div className="text-11 text-warning">{t("mc.builds.fetchFailed")}</div>
                     ) : null}

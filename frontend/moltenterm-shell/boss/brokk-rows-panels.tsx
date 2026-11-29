@@ -14,12 +14,11 @@ import { useMemo } from "react";
 import { AgentStateDotClasses } from "../agent-state-model";
 import { DownloadsList } from "../downloads/downloads-view";
 import { useLocale, useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
 import { workspaceLabel } from "../notification-workspace";
 import { DurableSessions } from "../sessions/sessions-store";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { homeFolder, openSessionsView, startTerminal } from "./boss-card-actions";
-import { GoButton, SecondaryButton } from "./boss-card-buttons";
 import { CardGroup, cardGroups, CardRow } from "./boss-card-model";
 import { EmptyLine, PanelFrame, PanelProblem } from "./brokk-panel-frame";
 import { agentGroups, rowCount, sessionGroups, taskOf } from "./brokk-rows-model";
@@ -87,9 +86,12 @@ function GoTo({ row, actions }: { row: CardRow; actions: BrokkActions }) {
         : t("boss.card.showItName", { name: row.name });
     const busy = actions.busyId === row.id;
     return (
-        <button
+        <MoltenButton
             type="button"
-            className={GoButton}
+            variant="ghost"
+            tone="accent"
+            size="sm"
+            className="rounded-6 whitespace-nowrap"
             disabled={busy || !row.canShow}
             title={row.canShow ? undefined : row.blockedTitle}
             aria-label={aria}
@@ -99,7 +101,7 @@ function GoTo({ row, actions }: { row: CardRow; actions: BrokkActions }) {
         >
             {busy ? <DominoLoader className="mr-1" /> : null}
             {label}
-        </button>
+        </MoltenButton>
     );
 }
 
@@ -211,16 +213,18 @@ function SessionRowView({ row, actions }: { row: CardRow; actions: BrokkActions 
             <div className="mt-brokk-ra">
                 <GoTo row={row} actions={actions} />
                 {row.canReconnect ? (
-                    <button
+                    <MoltenButton
                         type="button"
-                        className={SecondaryButton}
+                        variant="secondary"
+                        size="sm"
+                        className="rounded-6 whitespace-nowrap"
                         disabled={actions.busyId === `reconnect|${row.id}`}
                         data-testid="brokk-session-reconnect"
                         onClick={() => actions.reconnect(row.id)}
                     >
                         {actions.busyId === `reconnect|${row.id}` ? <DominoLoader className="mr-1" /> : null}
                         {t("sessions.view.reconnect")}
-                    </button>
+                    </MoltenButton>
                 ) : null}
             </div>
         </li>
@@ -314,9 +318,10 @@ export function SessionsPanel({
             ) : groups.length === 0 ? (
                 <div className="flex flex-col items-start gap-2.5 py-3" data-testid="boss-card-empty">
                     <div className="text-12 text-secondary">{t("boss.group.sessionsEmpty")}</div>
-                    <button
+                    <MoltenButton
                         type="button"
-                        className="molten-btn inline-flex h-row cursor-pointer items-center gap-1.5 rounded-6 px-3 text-12 font-medium"
+                        variant="primary"
+                        className="inline-flex h-row items-center gap-1.5 py-0 font-medium"
                         data-testid="boss-card-new-terminal"
                         onClick={() => {
                             onLeave();
@@ -324,8 +329,7 @@ export function SessionsPanel({
                         }}
                     >
                         {t("boss.card.newTerminal")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 </div>
             ) : (
                 <Groups
@@ -336,9 +340,10 @@ export function SessionsPanel({
                 />
             )}
             <div className="flex items-center justify-end py-2">
-                <button
+                <MoltenButton
                     type="button"
-                    className="molten-btn-secondary inline-flex cursor-pointer items-center gap-1.5 rounded-6 px-2.5 py-1 text-12 whitespace-nowrap"
+                    variant="secondary"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 whitespace-nowrap"
                     data-testid="boss-card-open-sessions"
                     onClick={() => {
                         onLeave();
@@ -347,7 +352,7 @@ export function SessionsPanel({
                 >
                     <i className={cn(makeIconClass("layer-group", true), "text-11")} aria-hidden />
                     {t("boss.card.openSessions")}
-                </button>
+                </MoltenButton>
             </div>
             <PanelProblem problem={actions.problem} />
         </PanelFrame>

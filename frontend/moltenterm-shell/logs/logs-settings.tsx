@@ -10,16 +10,11 @@ import { useEffect, useReducer } from "react";
 import { formatSize } from "../downloads/downloads-format";
 import { useT, useTCount } from "../i18n/i18n";
 import { PageCard, PageRowClass } from "../settings/settings-page";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { suiteIcon } from "../suite/suite-icons";
 import { initialLogsCardState, logsCardReducer, LogsCardState } from "./logs-card-model";
 import { clearLogs, readLogs, showLogs } from "./logs-client";
-
-const SecondaryButton =
-    "molten-btn-secondary inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-4 px-2 py-0.5 text-12 disabled:opacity-50";
-const GhostButton =
-    "molten-btn-ghost inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-4 px-2 py-0.5 text-12";
-const DangerButton = "molten-btn molten-btn-destructive cursor-pointer rounded-6 px-3 py-1.5 text-12";
 
 export type LogsCardViewProps = {
     state: LogsCardState;
@@ -62,25 +57,29 @@ export function LogsCardView({ state, onAsk, onCancel, onConfirm, onShow }: Logs
                         </div>
                     )}
                 </div>
-                <button
+                <MoltenButton
                     type="button"
-                    className={SecondaryButton}
+                    variant="secondary"
+                    size="sm"
+                    className="inline-flex shrink-0 items-center gap-1.5 text-12"
                     data-testid="logs-show"
                     onClick={onShow}
                     disabled={info == null}
                 >
                     {t("logs.show")}
-                </button>
+                </MoltenButton>
                 {state.confirming ? null : (
-                    <button
+                    <MoltenButton
                         type="button"
-                        className={SecondaryButton}
+                        variant="secondary"
+                        size="sm"
+                        className="inline-flex shrink-0 items-center gap-1.5 text-12"
                         data-testid="logs-clear"
                         onClick={onAsk}
                         disabled={info == null || state.busy}
                     >
                         {t("logs.clear")}
-                    </button>
+                    </MoltenButton>
                 )}
             </div>
             {state.confirming && info != null ? (
@@ -88,9 +87,9 @@ export function LogsCardView({ state, onAsk, onCancel, onConfirm, onShow }: Logs
                     <span className="min-w-0 flex-1 basis-60 text-12 text-secondary" role="alert">
                         {t("logs.confirm", { size: formatSize(info.total) })}
                     </span>
-                    <button
+                    <MoltenButton
                         type="button"
-                        className={DangerButton}
+                        variant="destructive"
                         data-testid="logs-confirm-yes"
                         onClick={onConfirm}
                         disabled={state.busy}
@@ -103,10 +102,17 @@ export function LogsCardView({ state, onAsk, onCancel, onConfirm, onShow }: Logs
                         ) : (
                             t("logs.confirmYes")
                         )}
-                    </button>
-                    <button type="button" className={GhostButton} onClick={onCancel} disabled={state.busy}>
+                    </MoltenButton>
+                    <MoltenButton
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="inline-flex shrink-0 items-center gap-1.5 text-12"
+                        onClick={onCancel}
+                        disabled={state.busy}
+                    >
                         {t("common.cancel")}
-                    </button>
+                    </MoltenButton>
                 </div>
             ) : null}
             {outcomeText !== "" ? (

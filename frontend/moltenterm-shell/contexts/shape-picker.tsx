@@ -9,6 +9,7 @@
 import { cn } from "@/util/util";
 import { useRef } from "react";
 import { useT } from "../i18n/i18n";
+import { MoltenButton } from "../suite/button";
 import { gridMove } from "./emblem-model";
 import { RibbonShapes } from "./ribbon-shapes";
 
@@ -85,16 +86,14 @@ export function ShapeGrid({
 export function DrawAnotherButton({ onDrawAnother, className }: { onDrawAnother: () => void; className?: string }) {
     const t = useT();
     return (
-        <button
+        <MoltenButton
+            variant="secondary"
             type="button"
-            className={cn(
-                "cursor-pointer rounded-4 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary",
-                className
-            )}
+            className={cn("rounded-4", className)}
             data-testid="shape-draw-another"
             onClick={onDrawAnother}
         >
             {t("contexts.shape.drawAnother")}
-        </button>
+        </MoltenButton>
     );
 }

@@ -45,7 +45,7 @@ describe("the tray (FR-SHELL-045-AC2, DS-SHELL-080)", () => {
         expect(more).toBeGreaterThan(edit);
         expect(html).toContain('aria-haspopup="menu"');
         expect(html.match(/tabindex="-1"/g)).toHaveLength(2);
-        expect(html.match(/h-6 w-6/g)).toHaveLength(2);
+        expect(html.match(/molten-btn-icon molten-btn-md/g)).toHaveLength(2);
         expect(html.match(/text-icon-14/g)).toHaveLength(2);
         expect(html).toContain("fa-pen");
         expect(html).toContain("fa-ellipsis");

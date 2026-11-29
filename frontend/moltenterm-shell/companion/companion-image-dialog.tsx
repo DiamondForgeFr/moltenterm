@@ -7,12 +7,10 @@
 import { DialogFrame } from "../dialog-frame";
 import { formatSize } from "../downloads/downloads-format";
 import { useT } from "../i18n/i18n";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { useChipImage, useImagePixels } from "./companion-image-access";
 import { imageBytes, imageSource } from "./companion-tips-model";
-
-const CloseButton =
-    "cursor-pointer rounded-6 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary";
 
 export function ImageDialog({ n, at, onClose }: { n: number; at: number; onClose: () => void }) {
     const t = useT();
@@ -35,9 +33,9 @@ export function ImageDialog({ n, at, onClose }: { n: number; at: number; onClose
             onEscape={onClose}
             onBackdrop={onClose}
             buttons={
-                <button type="button" className={CloseButton} onClick={onClose} autoFocus>
+                <MoltenButton type="button" variant="secondary" onClick={onClose} autoFocus>
                     {t("common.close")}
-                </button>
+                </MoltenButton>
             }
         >
             {image === undefined ? (

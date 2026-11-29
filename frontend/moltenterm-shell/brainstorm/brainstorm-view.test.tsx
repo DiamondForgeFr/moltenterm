@@ -315,7 +315,7 @@ describe("the questions in his talk window (AC10a to AC10d, #2248)", () => {
         expect(html).toContain(">Reopen this brainstorm?<");
         expect(html).toContain('class="mt-brokk-resume-title" title="Forge notes"');
         expect(html).toMatch(
-            /class="molten-btn [^"]*" data-testid="brainstorm-prompt-resume">Resume<i class="molten-btn-wave"/
+            /class="molten-btn [^"]*" type="button" data-testid="brainstorm-prompt-resume">Resume<i class="molten-btn-wave"/
         );
         expect(html).toMatch(/aria-label="Not now" title="Not now" data-testid="brainstorm-prompt-later"/);
         expect(html).toContain('class="mt-brokk-resume-detail">Last change ');

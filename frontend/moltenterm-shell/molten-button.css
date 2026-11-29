@@ -9,7 +9,8 @@
 
    The outlined variant exists for the confirming button of a delete only (moltenButtonClasses): a tint on hover. */
 
-.molten-btn-outline {
+.molten-btn-outline,
+.wave-button.molten-btn-ghost {
     cursor: pointer;
     transition:
         color var(--mt-duration-fast) var(--mt-ease),

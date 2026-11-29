@@ -20,16 +20,10 @@ import { AgentHookOffers } from "./agent-hooks-store";
 import { DialogFrame } from "./dialog-frame";
 import { useT } from "./i18n/i18n";
 import { serverErrorText } from "./i18n/server-text";
-import { MoltenWave } from "./molten-button";
+import { MoltenButton } from "./suite/button";
 import { SectionBlock } from "./suite/suite";
 import { openFileInPreview } from "./term-copy/term-copy";
 
-const PlainButton =
-    "cursor-pointer rounded-6 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50";
-const PrimaryButton =
-    "molten-btn cursor-pointer rounded-6 px-3 py-1.5 text-12 disabled:cursor-default disabled:opacity-50";
-const WarningButton =
-    "molten-btn molten-btn-warning cursor-pointer rounded-6 px-3 py-1.5 text-12 disabled:cursor-default disabled:opacity-50";
 const CopiedMs = 2000;
 
 type T = (key: string, vars?: Record<string, unknown>) => string;
@@ -113,20 +107,19 @@ export function HookConfirmButtons({
             <span className="mr-auto text-secondary" data-testid="agent-hooks-confirm-ask">
                 {t("agent.hooks.unqualified.ask")}
             </span>
-            <button type="button" className={PlainButton} onClick={onCancel} disabled={busy}>
+            <MoltenButton variant="secondary" type="button" onClick={onCancel} disabled={busy}>
                 {t("common.cancel")}
-            </button>
-            <button
+            </MoltenButton>
+            <MoltenButton
+                variant="warning"
                 type="button"
-                className={WarningButton}
                 onClick={onConfirm}
                 disabled={busy}
                 autoFocus
                 data-testid="agent-hooks-confirm"
             >
                 {t("agent.hooks.unqualified.confirm")}
-                <MoltenWave />
-            </button>
+            </MoltenButton>
         </>
     );
 }
@@ -211,40 +204,39 @@ export function AgentHookOfferDialog({
     ) : (
         <>
             {onDismiss != null ? (
-                <button type="button" className={PlainButton} onClick={onDismiss} disabled={busy}>
+                <MoltenButton variant="secondary" type="button" onClick={onDismiss} disabled={busy}>
                     {t("agent.hooks.dontOffer")}
-                </button>
+                </MoltenButton>
             ) : null}
-            <button type="button" className={PlainButton} onClick={onClose} disabled={busy}>
+            <MoltenButton variant="secondary" type="button" onClick={onClose} disabled={busy}>
                 {t("common.close")}
-            </button>
-            <button type="button" className={PlainButton} onClick={copy} disabled={busy}>
+            </MoltenButton>
+            <MoltenButton variant="secondary" type="button" onClick={copy} disabled={busy}>
                 <i className={`fa fa-solid ${copied ? "fa-check" : "fa-copy"} mr-1.5`} />
                 {copied ? t("agent.hooks.copied") : t("agent.hooks.copy")}
-            </button>
+            </MoltenButton>
             {offer.canremove ? (
-                <button
+                <MoltenButton
+                    variant="secondary"
                     type="button"
-                    className={PlainButton}
                     onClick={() => mutate(true)}
                     disabled={busy}
                     data-testid="agent-hooks-remove"
                 >
                     {t("agent.hooks.remove")}
-                </button>
+                </MoltenButton>
             ) : null}
             {offer.canapply ? (
-                <button
+                <MoltenButton
+                    variant="primary"
                     type="button"
-                    className={PrimaryButton}
                     onClick={applyClick}
                     disabled={busy}
                     autoFocus
                     data-testid="agent-hooks-apply"
                 >
                     {t(hookApplyTextKey(offer))}
-                    <MoltenWave />
-                </button>
+                </MoltenButton>
             ) : null}
         </>
     );
@@ -328,9 +320,9 @@ export function AgentHookOfferDialog({
                 </pre>
                 <p className="text-muted">
                     {t("agent.hooks.manualFallback", { also: texts.also })}{" "}
-                    <button type="button" className="cursor-pointer text-accent hover:underline" onClick={openGuide}>
+                    <MoltenButton variant="link" tone="accent" type="button" onClick={openGuide}>
                         {t("agent.hooks.guide")}
-                    </button>
+                    </MoltenButton>
                 </p>
                 {error ? (
                     <p className="text-danger" role="alert" data-testid="agent-hooks-error">

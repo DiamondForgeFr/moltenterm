@@ -11,12 +11,13 @@ import { useState } from "react";
 import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
 import { openWebLink } from "../open-web-link";
+import { MoltenButton } from "../suite/button";
 import type { ReleaseCiAwait } from "./branch-ci";
 import { ReleasePhase } from "./mission-model";
 import { PendingLock, PendingLockContext, usePendingLock } from "./pending-action";
 import { ReleaseGhJob, ReleaseRun } from "./release-run";
-import { Detail, PendingLabel, PlainButton, ReleaseFollow, ReleasePanelActions } from "./release-run-panel";
-import { RowButtonClass, RowInsetClass, RunRow } from "./run-row";
+import { Detail, PendingLabel, ReleaseFollow, ReleasePanelActions } from "./release-run-panel";
+import { RowInsetClass, RunRow } from "./run-row";
 import { releaseBandRow } from "./run-row-model";
 
 export function ReleaseRunPanel({
@@ -86,22 +87,25 @@ export function ReleaseRunPanel({
                 actions={
                     <>
                         {link ? (
-                            <button
+                            <MoltenButton
+                                variant="secondary"
                                 type="button"
                                 onClick={() => fireAndForget(() => openWebLink(link.url))}
                                 title={link.label}
-                                className={RowButtonClass}
+                                className="inline-flex items-center gap-1.5 rounded-4"
                                 data-testid="release-run-github"
                             >
                                 {t("project.band.seeOnGithub")}
                                 <i className="fa fa-solid fa-arrow-up-right-from-square text-11" aria-hidden />
-                            </button>
+                            </MoltenButton>
                         ) : null}
-                        <button
+                        <MoltenButton
+                            variant="secondary"
                             type="button"
                             onClick={() => setOpen(!unfolded)}
                             aria-expanded={unfolded}
-                            className={cn(RowButtonClass, unfolded && "bg-hover text-primary")}
+                            active={unfolded}
+                            className="inline-flex items-center gap-1.5 rounded-4"
                             data-testid="release-run-details"
                         >
                             {t("project.band.details")}
@@ -109,17 +113,18 @@ export function ReleaseRunPanel({
                                 className={cn("fa fa-solid text-11", unfolded ? "fa-chevron-up" : "fa-chevron-down")}
                                 aria-hidden
                             />
-                        </button>
+                        </MoltenButton>
                         {onAbandon && !confirming ? (
-                            <button
+                            <MoltenButton
+                                variant="ghost"
                                 type="button"
                                 disabled={locked}
-                                className="cursor-pointer rounded-4 px-2 py-1.5 text-12 text-muted hover:text-primary disabled:cursor-default disabled:opacity-50"
+                                className="rounded-4 px-2"
                                 onClick={() => setConfirming(true)}
                                 data-testid="release-run-abandon"
                             >
                                 {t("mc.releaseRun.abandonRelease")}
-                            </button>
+                            </MoltenButton>
                         ) : null}
                     </>
                 }
@@ -134,19 +139,21 @@ export function ReleaseRunPanel({
                 {confirming ? (
                     <div className={cn("mt-3 flex flex-wrap items-center justify-end gap-2 text-12", RowInsetClass)}>
                         <span className="mr-auto text-muted">{t("mc.releaseRun.stopFollowing", { tag: run.tag })}</span>
-                        <button
+                        <MoltenButton
+                            variant="secondary"
                             type="button"
                             disabled={locked}
-                            className={PlainButton}
+                            className="rounded-4 px-2.5 py-1"
                             onClick={() => setConfirming(false)}
                         >
                             {t("mc.releaseRun.no")}
-                        </button>
-                        <button
+                        </MoltenButton>
+                        <MoltenButton
+                            variant="destructive"
                             type="button"
                             disabled={locked}
                             aria-busy={abandoning}
-                            className="inline-flex cursor-pointer items-center rounded-4 border border-error/50 px-2.5 py-1 text-12 text-danger hover:bg-error/10 disabled:cursor-default disabled:opacity-50"
+                            className="inline-flex items-center rounded-4 px-2.5 py-1"
                             onClick={abandon}
                             data-testid="release-run-abandon-yes"
                         >
@@ -155,7 +162,7 @@ export function ReleaseRunPanel({
                                 label={t("mc.releaseRun.pending.abandoning")}
                                 idle={t("mc.releaseRun.abandon")}
                             />
-                        </button>
+                        </MoltenButton>
                     </div>
                 ) : null}
                 {unfolded ? (

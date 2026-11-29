@@ -103,9 +103,6 @@ export type PendingChoice = AgentChoiceRequest & { answer: (mode: AgentMode, age
 
 export const DefaultMode: AgentMode = "background";
 
-export const PlainButton =
-    "cursor-pointer rounded-4 border border-border px-3 py-1 text-12 text-secondary hover:bg-hover hover:text-primary";
-
 export class AgentChoiceModel {
     private static instance: AgentChoiceModel = null;
 

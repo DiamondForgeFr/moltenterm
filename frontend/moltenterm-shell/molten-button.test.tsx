@@ -145,21 +145,14 @@ describe("molten button contrast (NFR-SHELL-003)", () => {
 
 // Every rule for a selector in a sheet, the layered (indented) ones included.
 function rules(selector: string, css = buttonCss): string[] {
-    const re = new RegExp(`\\n\\s*${selector.replace(/[.\-:()]/g, "\\$&")} \\{([^}]*)\\}`, "g");
+    const re = new RegExp(`\\n\\s*${selector.replace(/[.\-:()[\]]/g, "\\$&")} \\{([^}]*)\\}`, "g");
     return [...css.matchAll(re)].map((m) => m[1]);
 }
 
 describe("secondary button (#744)", () => {
     // The kit's, in its slots; Wave's grey solid button maps to the same look in the app's tokens.
     const rest: [string, string, string, string, string, string][] = [
-        [
-            ".molten-btn-secondary",
-            buttonCss,
-            "--df-line",
-            "--df-text",
-            "--df-surface",
-            "--df-text",
-        ],
+        [".molten-btn-secondary", buttonCss, "--df-line", "--df-text", "--df-surface", "--df-text"],
         [
             ".wave-button.molten-btn-secondary.solid",
             waveBridgeCss,
@@ -178,7 +171,8 @@ describe("secondary button (#744)", () => {
     });
 
     it.each(rest)("%s changes its fill and line on hover", (selector, css, _line, _text, surface, neutral) => {
-        const [hover] = rules(`${selector}:hover:not(:disabled)`, css);
+        const notDisabled = css === buttonCss ? ':not(:disabled, [aria-disabled="true"])' : ":not(:disabled)";
+        const [hover] = rules(`${selector}:hover${notDisabled}`, css);
         expect(hover).toMatch(new RegExp(`background-color:\\s*var\\(${surface}\\);`));
         expect(hover).toMatch(
             new RegExp(`border-color:\\s*color-mix\\(in srgb, var\\(${neutral}\\) \\d+%, transparent\\);`)
@@ -210,6 +204,13 @@ describe("MoltenButton (#2639)", () => {
         expect(renderToStaticMarkup(<MoltenButton variant="icon" aria-label="Close" />)).toBe(
             '<button class="molten-btn-icon molten-btn-md" aria-label="Close"></button>'
         );
+    });
+
+    it("holds the look of the hover on a button that stands for something on or open", () => {
+        expect(renderToStaticMarkup(<MoltenButton variant="ghost" size="sm" active aria-pressed="true" />)).toBe(
+            '<button class="molten-btn-ghost molten-btn-sm molten-btn-active" aria-pressed="true"></button>'
+        );
+        expect(buttonCss).toMatch(/\.molten-btn-ghost\.molten-btn-active,\s*\.molten-btn-icon\.molten-btn-active \{/);
     });
 
     it("keeps the caller's layout classes after its own and passes the button's attributes through", () => {

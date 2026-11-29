@@ -5,14 +5,16 @@
 // controlled AgentHookOfferDialog; a persistent provider never fabricates a launcher report or per-run settings.
 
 import { atoms } from "@/app/store/global";
-import { cn, fireAndForget } from "@/util/util";
+import { fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { hookApplyTextKey } from "../agent-hooks-model";
 import { AgentHookOffers } from "../agent-hooks-store";
 import { writeSettings } from "../command-panel/bindings";
 import { useT } from "../i18n/i18n";
+import { MoltenButton } from "../suite/button";
 import { openFileInPreview } from "../term-copy/term-copy";
+import { BlockTool } from "./companion-block";
 import {
     integrationSetting,
     integrationSettingText,
@@ -26,17 +28,12 @@ import { CompanionIntegrationItem, CompanionView, integrationItemText } from "./
 
 const AgentHookOfferDialog = lazy(() => import("../agent-hooks-ui").then((m) => ({ default: m.AgentHookOfferDialog })));
 
-const PlainButton =
-    "cursor-pointer rounded-6 border border-border px-2.5 py-1 text-12 text-secondary hover:bg-hover hover:text-primary";
-
 export function IntegratedBadge({
     onOpen,
-    className,
     persistent = false,
     short = false,
 }: {
     onOpen: () => void;
-    className?: string;
     persistent?: boolean;
     // The hero's tools say it in a word, the full name in the tooltip and for assistive technology (#2441).
     short?: boolean;
@@ -45,33 +42,25 @@ export function IntegratedBadge({
     const full = t(persistent ? "companion.integration.persistentTitle" : "companion.integration.title");
     if (short) {
         return (
-            <button
-                type="button"
-                onClick={onOpen}
-                data-tip={full}
-                aria-label={full}
-                className={className}
-                data-testid="companion-integrated"
-            >
+            <BlockTool label={full} onClick={onOpen} testId="companion-integrated">
                 <i className="fa fa-solid fa-plug text-11" aria-hidden />
                 <span>{t(persistent ? "companion.integration.persistentShort" : "companion.integration.short")}</span>
-            </button>
+            </BlockTool>
         );
     }
     return (
-        <button
+        <MoltenButton
             type="button"
+            variant="ghost"
+            size="sm"
             onClick={onOpen}
             data-tip={t(persistent ? "companion.integration.persistentBadgeTitle" : "companion.integration.badgeTitle")}
-            className={cn(
-                "cursor-pointer rounded-6 px-1 py-0.5 text-11 whitespace-nowrap text-secondary hover:bg-hover hover:text-primary",
-                className
-            )}
+            className="rounded-6 px-1 whitespace-nowrap"
             data-testid="companion-integrated"
         >
             <i className="fa fa-solid fa-plug mr-1 text-11" aria-hidden />
             {t(persistent ? "companion.integration.persistentTitle" : "companion.integration.title")}
-        </button>
+        </MoltenButton>
     );
 }
 
@@ -142,16 +131,18 @@ export function IntegrationDetails({
         <>
             <div className="flex h-full w-full flex-col gap-3 overflow-y-auto p-4" data-testid="companion-integration">
                 <div className="flex items-start gap-2">
-                    <button
+                    <MoltenButton
                         type="button"
+                        variant="ghost"
+                        size="sm"
                         onClick={onClose}
                         aria-label={t("companion.history.back")}
                         data-tip={t("companion.history.back")}
-                        className="cursor-pointer rounded-6 px-1.5 py-0.5 text-12 text-secondary hover:bg-hover hover:text-primary"
+                        className="rounded-6 px-1.5 text-12"
                         data-testid="companion-integration-back"
                     >
                         <i className="fa fa-solid fa-arrow-left" />
-                    </button>
+                    </MoltenButton>
                     <div>
                         <div className="text-13 leading-5 font-medium text-primary">
                             {t(persistent ? "companion.integration.persistentTitle" : "companion.integration.title")}
@@ -238,9 +229,10 @@ export function IntegrationDetails({
                             <div className="text-12 text-warning">{t(`agent.hooks.error.${hookOffer.errorcode}`)}</div>
                         ) : null}
                         <div className="flex flex-wrap gap-2">
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className={PlainButton}
+                                variant="secondary"
+                                className="px-2.5 py-1"
                                 onClick={() => setDialogOpen(true)}
                                 data-testid="companion-persistent-manage"
                             >
@@ -251,16 +243,17 @@ export function IntegrationDetails({
                                           ? "agent.hooks.review"
                                           : "agent.hooks.manage"
                                 )}
-                            </button>
+                            </MoltenButton>
                             {hookOffer.canremove ? (
-                                <button
+                                <MoltenButton
                                     type="button"
-                                    className={PlainButton}
+                                    variant="secondary"
+                                    className="px-2.5 py-1"
                                     onClick={() => setDialogOpen(true)}
                                     data-testid="companion-persistent-remove"
                                 >
                                     {t("agent.hooks.remove")}
-                                </button>
+                                </MoltenButton>
                             ) : null}
                         </div>
                         <div className="text-11 text-muted">{t("agent.hooks.persistentRestart", { name })}</div>
@@ -278,45 +271,50 @@ export function IntegrationDetails({
                         <div className="flex flex-wrap items-center gap-2">
                             {setting === "on" ? (
                                 <>
-                                    <button
+                                    <MoltenButton
                                         type="button"
-                                        className={PlainButton}
+                                        variant="secondary"
+                                        className="px-2.5 py-1"
                                         onClick={() => write(turnOffForAgent(settings, agent))}
                                         data-testid="companion-integration-turnoff-agent"
                                     >
                                         {t("companion.integration.turnOffAgent", { name })}
-                                    </button>
-                                    <button
+                                    </MoltenButton>
+                                    <MoltenButton
                                         type="button"
-                                        className={PlainButton}
+                                        variant="secondary"
+                                        className="px-2.5 py-1"
                                         onClick={() => write(turnOffForEveryAgent())}
                                         data-testid="companion-integration-turnoff-all"
                                     >
                                         {t("companion.integration.turnOffAll")}
-                                    </button>
+                                    </MoltenButton>
                                 </>
                             ) : (
-                                <button
+                                <MoltenButton
                                     type="button"
-                                    className={PlainButton}
+                                    variant="secondary"
+                                    className="px-2.5 py-1"
                                     onClick={() => write(turnOnForAgent(settings, agent))}
                                     data-testid="companion-integration-turnon"
                                 >
                                     {t("companion.integration.turnOn")}
-                                </button>
+                                </MoltenButton>
                             )}
                         </div>
                     </div>
                 ) : null}
                 <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
-                    <button
+                    <MoltenButton
                         type="button"
-                        className="cursor-pointer rounded-6 px-2 py-1 text-12 text-accent hover:underline"
+                        variant="link"
+                        tone="accent"
+                        className="rounded-6 px-2 py-1"
                         onClick={openGuide}
                         data-testid="companion-integration-guide"
                     >
                         {t("companion.integration.guide")}
-                    </button>
+                    </MoltenButton>
                 </div>
                 {error ? <div className="text-12 text-danger">{error}</div> : null}
             </div>

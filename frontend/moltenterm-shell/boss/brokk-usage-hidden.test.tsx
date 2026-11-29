@@ -78,6 +78,6 @@ describe("the providers not used lately", () => {
         expect(first).not.toContain("Show automatically");
         expect(second).toContain('aria-label="Always show: Agent claude"');
         expect(second).toContain('aria-label="Show automatically: Agent claude"');
-        expect(second.match(/<button type="button"/g)).toHaveLength(2);
+        expect(second.match(/<button [^>]*type="button"/g)).toHaveLength(2);
     });
 });

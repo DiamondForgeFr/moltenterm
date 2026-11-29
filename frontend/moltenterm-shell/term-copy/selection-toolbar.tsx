@@ -9,6 +9,7 @@ import type { TermWrap } from "@/app/view/term/termwrap";
 import { fireAndForget, useAtomValueSafe } from "@/util/util";
 import * as React from "react";
 import { useT } from "../i18n/i18n";
+import { MoltenButton } from "../suite/button";
 import { parseFileRef } from "./file-links";
 import {
     cleanSelectionText,
@@ -164,9 +165,6 @@ export const TermSelectionToolbar = React.memo(function TermSelectionToolbar({
         }));
         ContextMenuModel.getInstance().showContextMenu(menu, e);
     };
-    const buttonClass =
-        "cursor-pointer rounded-6 px-1.5 py-0.5 text-secondary hover:bg-hoverbg hover:text-primary transition-colors duration-120 ease-mt";
-
     return (
         <div
             className="molten-term-selbar xterm-hover absolute z-20 flex items-center gap-0.5 rounded-4 border border-border bg-surface-3 px-0.5 text-12 shadow-e2 select-none"
@@ -174,18 +172,36 @@ export const TermSelectionToolbar = React.memo(function TermSelectionToolbar({
             onMouseDown={keepSelection}
             onContextMenu={keepSelection}
         >
-            <button type="button" className={buttonClass} onClick={onCopy} title={t("termcopy.toolbar.cleanTitle")}>
+            <MoltenButton
+                type="button"
+                variant="ghost"
+                className="px-1.5 py-0.5"
+                onClick={onCopy}
+                title={t("termcopy.toolbar.cleanTitle")}
+            >
                 {copied ? t("termcopy.toolbar.copied") : t("termcopy.copyClean")}
-            </button>
+            </MoltenButton>
             {bar.file != null && (
-                <button type="button" className={buttonClass} onClick={onOpen} title={bar.file.path}>
+                <MoltenButton
+                    type="button"
+                    variant="ghost"
+                    className="px-1.5 py-0.5"
+                    onClick={onOpen}
+                    title={bar.file.path}
+                >
                     {t("common.open")}
-                </button>
+                </MoltenButton>
             )}
             {bar.canSend && (
-                <button type="button" className={buttonClass} onClick={onSend} title={t("termcopy.toolbar.sendTitle")}>
+                <MoltenButton
+                    type="button"
+                    variant="ghost"
+                    className="px-1.5 py-0.5"
+                    onClick={onSend}
+                    title={t("termcopy.toolbar.sendTitle")}
+                >
                     {t("termcopy.toolbar.sendTo")}
-                </button>
+                </MoltenButton>
             )}
         </div>
     );

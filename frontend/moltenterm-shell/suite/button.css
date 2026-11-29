@@ -190,27 +190,28 @@
    raised surface and a stronger line on hover; without the line it read as plain text, dimmer than a ghost (#744).
    Ghost: text or icon only, muted, the main text colour and a wash on hover. Link: words only, underlined on hover.
    Icon: a ghost square for one icon. */
-.molten-btn-secondary,
-.molten-btn-ghost,
-.molten-btn-link,
-.molten-btn-icon {
-    cursor: pointer;
-    transition:
-        color var(--df-duration-fast) var(--df-ease),
-        background-color var(--df-duration-fast) var(--df-ease),
-        border-color var(--df-duration-fast) var(--df-ease);
-}
-
-/* In the components layer, so a caller's text colour or border utility still wins. The border is set whole: Tailwind's
+/* In the components layer, so a caller's text colour or border utility still wins, and so does a surface's own rule on
+   what it transitions (a control that fades in on hover keeps its opacity fade). The border is set whole: Tailwind's
    preflight leaves a plain button at width 0. */
 @layer components {
+    .molten-btn-secondary,
+    .molten-btn-ghost,
+    .molten-btn-link,
+    .molten-btn-icon {
+        cursor: pointer;
+        transition:
+            color var(--df-duration-fast) var(--df-ease),
+            background-color var(--df-duration-fast) var(--df-ease),
+            border-color var(--df-duration-fast) var(--df-ease);
+    }
+
     .molten-btn-secondary {
         color: var(--df-text);
         background-color: transparent;
         border: 1px solid var(--df-line);
     }
 
-    .molten-btn-secondary:hover:not(:disabled) {
+    .molten-btn-secondary:hover:not(:disabled, [aria-disabled="true"]) {
         background-color: var(--df-surface);
         border-color: color-mix(in srgb, var(--df-text) 26%, transparent);
     }
@@ -221,8 +222,20 @@
         background-color: transparent;
     }
 
-    .molten-btn-ghost:hover:not(:disabled),
-    .molten-btn-icon:hover:not(:disabled) {
+    .molten-btn-ghost:hover:not(:disabled, [aria-disabled="true"]),
+    .molten-btn-icon:hover:not(:disabled, [aria-disabled="true"]) {
+        color: var(--df-text);
+        background-color: color-mix(in srgb, var(--df-text) 10%, transparent);
+    }
+
+    /* A button that stands for something on or open (a toggle, a disclosure): the look of its hover, held. */
+    .molten-btn-secondary.molten-btn-active {
+        background-color: var(--df-surface);
+        border-color: color-mix(in srgb, var(--df-text) 26%, transparent);
+    }
+
+    .molten-btn-ghost.molten-btn-active,
+    .molten-btn-icon.molten-btn-active {
         color: var(--df-text);
         background-color: color-mix(in srgb, var(--df-text) 10%, transparent);
     }
@@ -233,7 +246,11 @@
         text-underline-offset: 2px;
     }
 
-    .molten-btn-link:hover:not(:disabled) {
+    .molten-btn-link.molten-btn-active {
+        color: var(--df-text);
+    }
+
+    .molten-btn-link:hover:not(:disabled, [aria-disabled="true"]) {
         color: var(--df-text);
         text-decoration-line: underline;
     }
@@ -284,8 +301,8 @@
     color: var(--df-btn-ink);
 }
 
-.molten-btn-ghost.molten-tone-accent:hover:not(:disabled),
-.molten-btn-link.molten-tone-accent:hover:not(:disabled) {
+.molten-btn-ghost.molten-tone-accent:hover:not(:disabled, [aria-disabled="true"]),
+.molten-btn-link.molten-tone-accent:hover:not(:disabled, [aria-disabled="true"]) {
     color: var(--df-btn-ink-hover);
 }
 
@@ -303,7 +320,11 @@
     .molten-btn-secondary:disabled,
     .molten-btn-ghost:disabled,
     .molten-btn-link:disabled,
-    .molten-btn-icon:disabled {
+    .molten-btn-icon:disabled,
+    .molten-btn-secondary[aria-disabled="true"],
+    .molten-btn-ghost[aria-disabled="true"],
+    .molten-btn-link[aria-disabled="true"],
+    .molten-btn-icon[aria-disabled="true"] {
         cursor: default;
         opacity: 0.5;
     }

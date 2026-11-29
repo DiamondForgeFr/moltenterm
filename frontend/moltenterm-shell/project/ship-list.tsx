@@ -10,6 +10,7 @@ import { Fragment, useState } from "react";
 import { useT, useTCount } from "../i18n/i18n";
 import { formatWhen } from "../mission/time-format";
 import { openWebLink } from "../open-web-link";
+import { MoltenButton } from "../suite/button";
 import { OrphansKey, ShipFlag, ShipGroup } from "./ship-list-model";
 
 const Chip =
@@ -19,7 +20,6 @@ const KindChip = {
     fix: "border-success/40 bg-success/10 text-success",
     other: "border-border bg-hover text-secondary",
 };
-const LinkChip = cn(Chip, "cursor-pointer border-border text-secondary hover:bg-hover hover:text-primary");
 const KnownTypes = new Set([
     "feat",
     "fix",
@@ -75,32 +75,36 @@ function GroupDetail({ group }: { group: ShipGroup }) {
                                   })}
                         </span>
                         {pr.url ? (
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className={LinkChip}
+                                variant="secondary"
+                                size="sm"
+                                className="inline-flex shrink-0 items-center gap-1 px-1.5 leading-4 whitespace-nowrap"
                                 onClick={() => open(pr.url)}
                                 title={t("project.ship.detail.openPrTitle", { number: pr.number })}
                                 data-testid="ship-open-pr"
                             >
                                 <i className="fa fa-solid fa-code-pull-request text-10" aria-hidden />
                                 {t("project.ship.detail.openPr", { number: pr.number })}
-                            </button>
+                            </MoltenButton>
                         ) : null}
                     </div>
                 </div>
             ))}
             {group.ticket > 0 && group.url ? (
                 <div>
-                    <button
+                    <MoltenButton
                         type="button"
-                        className={LinkChip}
+                        variant="secondary"
+                        size="sm"
+                        className="inline-flex shrink-0 items-center gap-1 px-1.5 leading-4 whitespace-nowrap"
                         onClick={() => open(group.url)}
                         title={t("project.ship.detail.openTicketTitle", { number: group.ticket })}
                         data-testid="ship-open-ticket"
                     >
                         <i className="fa fa-solid fa-ticket text-10" aria-hidden />
                         {t("project.ship.detail.openTicket", { number: group.ticket })}
-                    </button>
+                    </MoltenButton>
                 </div>
             ) : null}
             {group.commits.length > 0 ? (

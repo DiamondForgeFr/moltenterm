@@ -26,6 +26,7 @@ import { I18nModel, t as translate, useLocale, useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
 import { openWebLink } from "../open-web-link";
 import { sessionRowDragProps } from "../split/drop-zones";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { whileShown } from "../tab-activity";
 import { copyText } from "../term-copy/term-copy";
@@ -118,12 +119,6 @@ const ActionsCell =
     "absolute top-1/2 right-1 -translate-y-1/2 rounded-6 bg-surface-2 px-1 shadow-e1 @2xl:static @2xl:translate-y-0 @2xl:bg-transparent @2xl:px-0 @2xl:shadow-none";
 const RowGrid = "col-span-full grid grid-cols-subgrid items-center";
 
-const RowButton =
-    "molten-btn-ghost molten-tone-accent cursor-pointer rounded-6 px-2 py-0.5 text-11 whitespace-nowrap disabled:opacity-50";
-const RowDangerButton =
-    "molten-btn-ghost cursor-pointer rounded-6 px-2 py-0.5 text-11 whitespace-nowrap text-danger disabled:opacity-50";
-const BarButton =
-    "molten-btn-secondary cursor-pointer rounded-6 px-2.5 py-1 text-12 whitespace-nowrap disabled:opacity-50";
 const CheckboxClass = "molten-check";
 
 const ConnDotClasses: Record<string, string> = {
@@ -586,10 +581,13 @@ function SessionRow({
                     </span>
                 ) : null}
                 {canReconnect(session) ? (
-                    <button
+                    <MoltenButton
                         type="button"
+                        variant="ghost"
+                        tone="accent"
+                        size="sm"
                         tabIndex={tabIndex}
-                        className={RowButton}
+                        className="rounded-6 whitespace-nowrap"
                         disabled={!!busy}
                         onClick={(e) => {
                             e.stopPropagation();
@@ -597,12 +595,15 @@ function SessionRow({
                         }}
                     >
                         {t("sessions.view.reconnect")}
-                    </button>
+                    </MoltenButton>
                 ) : null}
-                <button
+                <MoltenButton
                     type="button"
+                    variant="ghost"
+                    tone="accent"
+                    size="sm"
                     tabIndex={tabIndex}
-                    className={RowButton}
+                    className="rounded-6 whitespace-nowrap"
                     disabled={!!busy || !session.canshow}
                     title={showTitle}
                     data-testid="session-join"
@@ -612,12 +613,15 @@ function SessionRow({
                     }}
                 >
                     {session.shown ? t("sessions.view.join") : showLabel(session)}
-                </button>
+                </MoltenButton>
                 {canInterrupt(session) ? (
-                    <button
+                    <MoltenButton
                         type="button"
+                        variant="ghost"
+                        tone="accent"
+                        size="sm"
                         tabIndex={tabIndex}
-                        className={RowButton}
+                        className="rounded-6 whitespace-nowrap"
                         disabled={!!busy}
                         title={t("sessions.view.interruptTitle")}
                         data-testid="session-interrupt"
@@ -627,13 +631,16 @@ function SessionRow({
                         }}
                     >
                         {t("sessions.view.interrupt")}
-                    </button>
+                    </MoltenButton>
                 ) : null}
                 {onUpdate != null ? (
-                    <button
+                    <MoltenButton
                         type="button"
+                        variant="ghost"
+                        tone="accent"
+                        size="sm"
                         tabIndex={tabIndex}
-                        className={RowButton}
+                        className="rounded-6 whitespace-nowrap"
                         disabled={!!busy}
                         title={lostNetwork ? t("sessions.view.noNetworkTitle") : t("sessions.view.outdatedTitle")}
                         data-testid="session-update"
@@ -643,12 +650,14 @@ function SessionRow({
                         }}
                     >
                         {t("sessions.view.update")}
-                    </button>
+                    </MoltenButton>
                 ) : null}
-                <button
+                <MoltenButton
                     type="button"
+                    variant="ghost"
+                    size="sm"
                     tabIndex={tabIndex}
-                    className={RowDangerButton}
+                    className="rounded-6 whitespace-nowrap text-danger"
                     disabled={!!busy || !session.canend}
                     title={session.canend ? undefined : reasonTitle(session.reason)}
                     data-testid="session-stop"
@@ -658,7 +667,7 @@ function SessionRow({
                     }}
                 >
                     {t("sessions.view.stop")}
-                </button>
+                </MoltenButton>
             </div>
             <div role="cell" className={cn(FolderCell, "min-w-0 pr-3")}>
                 <PlaceCell session={session} home={home} onCopied={onCopied} />
@@ -722,9 +731,15 @@ function GroupHeader({
                     </span>
                 ) : null}
                 {hidden && endable > 0 ? (
-                    <button type="button" className={cn(RowDangerButton, "mr-1 ml-auto")} onClick={onCleanup}>
+                    <MoltenButton
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="mr-1 ml-auto rounded-6 whitespace-nowrap text-danger"
+                        onClick={onCleanup}
+                    >
                         {t("sessions.view.endAll", { count: endable })}
-                    </button>
+                    </MoltenButton>
                 ) : null}
             </div>
         </div>
@@ -787,42 +802,38 @@ function SelectionBar({
                 {t("sessions.view.selectedCount", { count })}
             </span>
             <span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
-            <button
+            <MoltenButton
                 type="button"
-                className={BarButton}
+                className="px-2.5 py-1 whitespace-nowrap"
                 disabled={agents === 0}
                 title={agents === 0 ? t("sessions.view.noAgentSelected") : undefined}
                 onClick={() => onAction("send")}
             >
                 <i className={cn(makeIconClass("terminal", true), "mr-1.5 text-11")} />
                 {t("sessions.view.sendCommand")}
-            </button>
-            <button
+            </MoltenButton>
+            <MoltenButton
                 type="button"
-                className={BarButton}
+                className="px-2.5 py-1 whitespace-nowrap"
                 disabled={agents === 0}
                 title={agents === 0 ? t("sessions.view.noAgentSelected") : undefined}
                 onClick={() => onAction("restart")}
             >
                 <i className={cn(makeIconClass("rotate-right", true), "mr-1.5 text-11")} />
                 {t("sessions.view.restart")}
-            </button>
-            <button
+            </MoltenButton>
+            <MoltenButton
                 type="button"
-                className={cn(BarButton, "text-danger hover:text-danger")}
+                className="px-2.5 py-1 whitespace-nowrap text-danger"
                 disabled={endable === 0}
                 onClick={() => onAction("end")}
             >
                 <i className={cn(makeIconClass("power-off", true), "mr-1.5 text-11")} />
                 {t("sessions.view.end")}
-            </button>
-            <button
-                type="button"
-                className="molten-btn-ghost ml-auto cursor-pointer rounded-6 px-2 py-1 text-12"
-                onClick={onClear}
-            >
+            </MoltenButton>
+            <MoltenButton type="button" variant="ghost" className="ml-auto px-2 py-1" onClick={onClear}>
                 {t("sessions.view.clear")}
-            </button>
+            </MoltenButton>
         </div>
     );
 }
@@ -1246,15 +1257,15 @@ function SessionsView({ blockId }: ViewComponentProps<SessionsViewModel>) {
                         </span>
                     ) : null}
                     {updatable.length > 0 ? (
-                        <button
+                        <MoltenButton
                             type="button"
-                            className={BarButton}
+                            className="px-2.5 py-1 whitespace-nowrap"
                             onClick={askUpdateAll}
                             data-testid="sessions-update-all"
                         >
                             <i className={cn(makeIconClass("arrows-rotate", true), "mr-1.5 text-11")} />
                             {t("sessions.view.updateAll", { count: updatable.length })}
-                        </button>
+                        </MoltenButton>
                     ) : null}
                     {notice ? (
                         <span

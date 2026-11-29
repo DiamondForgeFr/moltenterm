@@ -11,10 +11,10 @@ import { cn, fireAndForget } from "@/util/util";
 import { ReactNode, useEffect, useMemo, useState } from "react";
 import { useT, useTCount } from "../i18n/i18n";
 import { openWebLink } from "../open-web-link";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { DiffView } from "./release-setup";
 import { serverErrorText } from "../i18n/server-text";
-import { MoltenWave } from "../molten-button";
 import { setupPrReady, setupPrStatus } from "./release-setup-client";
 import { FlowDiagram } from "./release-setup-diagram";
 import {
@@ -52,8 +52,6 @@ import { techDocFile, useTechDocPlan } from "./release-setup-techdoc";
 
 const BlockClass = "flex min-w-0 flex-col gap-2 rounded-6 border border-border p-3";
 const ChipClass = "self-start rounded-4 border border-accent/50 px-1.5 text-11 leading-5 text-accent";
-const SmallButton =
-    "cursor-pointer rounded-4 border border-border px-2 py-0.5 text-11 text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50";
 const FollowMs = 15000;
 
 // The versions fields the list names in words; any other one shows its key.
@@ -156,13 +154,9 @@ function StepRow({
                 <KindPill kind={change.kind} />
                 <span className="text-11 text-muted">{t(`mc.setup.flow.${change.channel}`)}</span>
                 <span className="min-w-0 flex-1 text-12 text-primary wrap-anywhere">{change.title}</span>
-                <button
-                    type="button"
-                    className="cursor-pointer text-11 text-muted hover:text-primary"
-                    onClick={() => setOpen(!open)}
-                >
+                <MoltenButton variant="link" size="sm" type="button" onClick={() => setOpen(!open)}>
                     {open ? t("mc.setup.prepared.hide") : t("mc.setup.prepared.show")}
-                </button>
+                </MoltenButton>
             </div>
             {change.kind === "removed" ? null : (
                 <p className="text-11 text-muted wrap-anywhere">
@@ -246,13 +240,9 @@ function FieldRow({
                 ) : null}
                 <span className="min-w-0 flex-1 text-12 text-primary">{fieldLabel(t, change)}</span>
                 {inline ? null : (
-                    <button
-                        type="button"
-                        className="cursor-pointer text-11 text-muted hover:text-primary"
-                        onClick={() => setOpen(!open)}
-                    >
+                    <MoltenButton variant="link" size="sm" type="button" onClick={() => setOpen(!open)}>
                         {open ? t("mc.setup.prepared.hide") : t("mc.setup.prepared.show")}
-                    </button>
+                    </MoltenButton>
                 )}
             </div>
             {inline ? (
@@ -346,14 +336,16 @@ function PipelineFileCard({
                         {t("mc.setup.prepared.untouched", { keys: diff.untouched.join(", ") })}
                     </span>
                 ) : null}
-                <button
+                <MoltenButton
+                    variant="secondary"
+                    size="sm"
                     type="button"
-                    className={cn(SmallButton, "ml-auto")}
+                    className="ml-auto"
                     onClick={() => setWhole(!whole)}
                     data-testid="prepared-whole-diff"
                 >
                     {whole ? t("mc.setup.prepared.hideWhole") : t("mc.setup.prepared.whole")}
-                </button>
+                </MoltenButton>
             </div>
             {diff == null ? (
                 <p className="px-2.5 pb-2 text-11 text-warning">{t("mc.setup.prepared.unreadable")}</p>
@@ -439,9 +431,15 @@ function OtherFileCard({ file }: { file: PreparedFile }) {
                 <code className="font-mono text-12 text-primary">{file.path}</code>
                 <StatusPill status={file.status} />
                 {file.kind === "whole" && file.content != null ? (
-                    <button type="button" className={cn(SmallButton, "ml-auto")} onClick={() => setOpen(!open)}>
+                    <MoltenButton
+                        variant="secondary"
+                        size="sm"
+                        type="button"
+                        className="ml-auto"
+                        onClick={() => setOpen(!open)}
+                    >
                         {open ? t("mc.setup.prepared.hide") : t("mc.setup.prepared.show")}
-                    </button>
+                    </MoltenButton>
                 ) : null}
             </div>
             <p className="px-2.5 pb-2 text-11 text-muted">
@@ -602,35 +600,38 @@ export function PrFollow({
             ) : null}
             <div className="flex flex-wrap gap-1.5">
                 {canMarkReady ? (
-                    <button
+                    <MoltenButton
+                        variant="primary"
+                        size="sm"
                         type="button"
-                        className="molten-btn cursor-pointer rounded-6 px-3 py-1 text-11"
+                        className="rounded-6 px-3 py-1"
                         disabled={marking}
                         onClick={markReady}
                         data-testid="prepared-mark-ready"
                     >
                         {marking ? <DominoLoader className="mr-1.5" /> : null}
                         {marking ? t("mc.setup.prepared.markingReady") : t("mc.setup.prepared.markReady")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 ) : null}
-                <button
+                <MoltenButton
+                    variant="secondary"
+                    size="sm"
                     type="button"
-                    className={SmallButton}
                     onClick={() => onOpenReviews(dir, job.prnumber)}
                     data-testid="prepared-open-reviews"
                 >
                     {t("mc.setup.prepared.openReviews", { number })}
-                </button>
+                </MoltenButton>
                 {job.prurl ? (
-                    <button
+                    <MoltenButton
+                        variant="secondary"
+                        size="sm"
                         type="button"
-                        className={SmallButton}
                         onClick={() => fireAndForget(() => openWebLink(job.prurl))}
                     >
                         {t("mc.setup.prepared.openGithub")}
                         <i className="fa fa-solid fa-arrow-up-right-from-square ml-1 text-10" />
-                    </button>
+                    </MoltenButton>
                 ) : null}
             </div>
         </div>

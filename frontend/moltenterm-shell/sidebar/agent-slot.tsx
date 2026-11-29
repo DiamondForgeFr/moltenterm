@@ -16,9 +16,9 @@ import { useAtomValue } from "jotai";
 import { useEffect, useState } from "react";
 import { AgentStates } from "../agent-state-store";
 import { useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
 import { typeCommandWhenReady } from "../palette/palette-actions";
 import { readResumeAgent, ResumeAgentMetaKey } from "../reopen/reopen-model";
+import { MoltenButton } from "../suite/button";
 import { AgentSlotAgentMetaKey } from "../workspace-views/view-suggestions";
 import { AgentSlotMetaKey } from "./view-pins-model";
 import { startAgentInSlot } from "./view-pins-store";
@@ -84,9 +84,10 @@ export function AgentSlotBanner({ blockId, meta }: { blockId: string; meta: Reco
             role="note"
         >
             <span className="min-w-0 flex-1 truncate">{t("sidebar.pins.slot.text")}</span>
-            <button
+            <MoltenButton
                 type="button"
-                className="molten-btn cursor-pointer rounded-4 px-2 py-0.5 text-11"
+                variant="primary"
+                size="sm"
                 title={t("sidebar.pins.slot.startTitle")}
                 disabled={starting}
                 data-testid="agent-slot-start"
@@ -96,8 +97,7 @@ export function AgentSlotBanner({ blockId, meta }: { blockId: string; meta: Reco
                 }}
             >
                 {picked ? t("sidebar.pins.slot.startAgent", { agent: picked }) : t("sidebar.pins.slot.start")}
-                <MoltenWave />
-            </button>
+            </MoltenButton>
         </div>
     );
 }

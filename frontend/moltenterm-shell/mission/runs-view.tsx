@@ -12,7 +12,7 @@ import { useRestoreFocus } from "../busy-close";
 import { DialogFrame } from "../dialog-frame";
 import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { whileShown } from "../tab-activity";
 import { everyInPanel, usePanelBlockId } from "../view360/offcarpet-model";
@@ -29,9 +29,6 @@ const StateClasses: Record<RunState, string> = {
     cancelled: "bg-hover text-muted",
     lost: "bg-warning/20 text-warning",
 };
-
-const PlainButton =
-    "cursor-pointer rounded-6 border border-border px-2 py-1 text-12 text-secondary hover:bg-hover hover:text-primary";
 
 export function TrustPrompt({
     projectName,
@@ -78,29 +75,30 @@ export function TrustPrompt({
             onBackdrop={busy ? undefined : onCancel}
             buttons={
                 <>
-                    <button
+                    <MoltenButton
                         ref={cancelRef}
+                        variant="secondary"
                         type="button"
                         onClick={onCancel}
                         disabled={busy}
-                        className={cn(PlainButton, "disabled:cursor-default disabled:opacity-50")}
+                        className="px-2 py-1"
                     >
                         {t("common.cancel")}
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="primary"
                         type="button"
                         onClick={onTrust}
                         disabled={busy}
                         aria-busy={busy}
-                        className="molten-btn inline-flex cursor-pointer items-center rounded-6 px-3 py-1 text-12 disabled:cursor-default disabled:opacity-50"
+                        className="inline-flex items-center py-1"
                         data-testid="mc-trust-go"
                     >
                         {busy ? <DominoLoader className="mr-1.5" /> : null}
                         {busy
                             ? t(approveOnly ? "mc.trust.trusting" : "mc.common.starting")
                             : t(approveOnly ? "mc.trust.trust" : "mc.trust.trustAndRun")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 </>
             }
         >
@@ -191,14 +189,25 @@ export function ArtifactActions({ run }: { run: RunRecord }) {
     }
     return (
         <>
-            <button type="button" onClick={() => openPath(run.artifact)} className={PlainButton} title={run.artifact}>
+            <MoltenButton
+                variant="secondary"
+                type="button"
+                onClick={() => openPath(run.artifact)}
+                className="px-2 py-1"
+                title={run.artifact}
+            >
                 <i className="fa fa-solid fa-play mr-1 text-11" />
                 {t("common.open")}
-            </button>
-            <button type="button" onClick={() => openPath(pathParent(run.artifact))} className={PlainButton}>
+            </MoltenButton>
+            <MoltenButton
+                variant="secondary"
+                type="button"
+                onClick={() => openPath(pathParent(run.artifact))}
+                className="px-2 py-1"
+            >
                 <i className="fa fa-solid fa-folder-open mr-1 text-11" />
                 {t("mc.builds.showInFolder")}
-            </button>
+            </MoltenButton>
         </>
     );
 }
@@ -312,9 +321,15 @@ function BuildHistoryRow({ run }: { run: RunRecord }) {
                 ) : null}
                 <span className="text-12 text-muted">{timeAgo(new Date(run.startedat).toISOString())}</span>
                 <ArtifactActions run={run} />
-                <button type="button" onClick={() => setLog(!log)} className={PlainButton} aria-expanded={log}>
+                <MoltenButton
+                    variant="secondary"
+                    type="button"
+                    onClick={() => setLog(!log)}
+                    className="px-2 py-1"
+                    aria-expanded={log}
+                >
                     {log ? t("mc.run.less") : t("mc.run.log")}
-                </button>
+                </MoltenButton>
             </div>
             {log ? <BuildLog run={run} /> : null}
         </div>

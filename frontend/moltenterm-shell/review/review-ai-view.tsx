@@ -21,7 +21,7 @@ import { rankAgentIds } from "../agent-info/providers-in-use-use";
 import { codingAgentName } from "../coding-agent/coding-agent";
 import { EmptyState } from "../empty-state";
 import { I18nModel, t as translate, useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { whileShown } from "../tab-activity";
 import { everyInPanel, usePanelBlockId } from "../view360/offcarpet-model";
@@ -33,9 +33,6 @@ import { briefingNote, MoltentermReviewAiView, parseFileLink, reviewKey } from "
 import { ReviewAiState, ReviewBriefAsk, ReviewTabModel, ReviewTabModels } from "./review-tab-model";
 
 export { MoltentermReviewAiView };
-
-const SecondaryButton =
-    "flex h-6 w-fit cursor-pointer items-center gap-1.5 rounded-6 border border-border px-2 text-12 whitespace-nowrap text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50";
 
 // A minute is enough for the "written … ago" line.
 const ClockMs = 60_000;
@@ -168,9 +165,10 @@ function BriefingCard({ review, ai }: { review: ReviewTabModel; ai: ReviewAiStat
     const running = ai.session != null;
     const waiting = running && waitingForBriefing(ask, briefing?.at);
     const askButton = (label: string) => (
-        <button
+        <MoltenButton
+            variant="secondary"
             type="button"
-            className={SecondaryButton}
+            className="flex h-6 w-fit items-center gap-1.5 px-2 py-0 whitespace-nowrap"
             disabled={ask.status === "asking" || ai.status === "starting"}
             onClick={() => fireAndForget(() => review.askBriefing())}
             title={t("review.ai.askTitle")}
@@ -178,7 +176,7 @@ function BriefingCard({ review, ai }: { review: ReviewTabModel; ai: ReviewAiStat
         >
             <i className="fa fa-solid fa-rotate text-11" />
             {label}
-        </button>
+        </MoltenButton>
     );
     const askNote =
         ask.status === "busy" ? (
@@ -302,10 +300,15 @@ function AiStatus({
                     </p>
                     {waiting}
                     {ai.message ? <p className="text-warning">{ai.message}</p> : null}
-                    <button type="button" className={SecondaryButton} onClick={onShowTerminal}>
+                    <MoltenButton
+                        variant="secondary"
+                        type="button"
+                        className="flex h-6 w-fit items-center gap-1.5 px-2 py-0 whitespace-nowrap"
+                        onClick={onShowTerminal}
+                    >
                         <i className="fa fa-solid fa-terminal text-11" />
                         {t("review.ai.showTerminal")}
-                    </button>
+                    </MoltenButton>
                 </div>
             );
         case "noagent":
@@ -313,15 +316,16 @@ function AiStatus({
                 <div className="flex flex-col gap-1.5">
                     <p className="text-muted">{ai.message}</p>
                     {rankAgentIds(ai.installed ?? []).map((id) => (
-                        <button
+                        <MoltenButton
                             key={id}
+                            variant="secondary"
                             type="button"
-                            className={SecondaryButton}
+                            className="flex h-6 w-fit items-center gap-1.5 px-2 py-0 whitespace-nowrap"
                             onClick={() => onStartWith(id)}
                             data-testid={`review-ai-start-with-${id}`}
                         >
                             {t("review.ai.startWith", { agent: codingAgentName(id) })}
-                        </button>
+                        </MoltenButton>
                     ))}
                 </div>
             );
@@ -329,24 +333,23 @@ function AiStatus({
             return (
                 <div className="flex flex-col gap-1.5">
                     <p className="text-danger">{ai.message || t("review.ai.startFailed")}</p>
-                    <button type="button" className={SecondaryButton} onClick={onRetry}>
+                    <MoltenButton
+                        variant="secondary"
+                        type="button"
+                        className="flex h-6 w-fit items-center gap-1.5 px-2 py-0 whitespace-nowrap"
+                        onClick={onRetry}
+                    >
                         {t("review.ai.tryAgain")}
-                    </button>
+                    </MoltenButton>
                 </div>
             );
     }
     return (
         <div className="flex flex-col gap-1.5">
             <p className="text-muted">{t("review.ai.noSession")}</p>
-            <button
-                type="button"
-                className="molten-btn cursor-pointer rounded-6 px-3 py-1.5 text-12"
-                onClick={onRetry}
-                data-testid="review-ai-start"
-            >
+            <MoltenButton variant="primary" type="button" onClick={onRetry} data-testid="review-ai-start">
                 {t("review.ai.startSession")}
-                <MoltenWave />
-            </button>
+            </MoltenButton>
         </div>
     );
 }

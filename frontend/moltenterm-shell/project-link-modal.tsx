@@ -15,9 +15,9 @@ import { atom, Atom, useAtomValue } from "jotai";
 import { useEffect, useMemo, useState } from "react";
 import { DialogFrame } from "./dialog-frame";
 import { useT } from "./i18n/i18n";
-import { MoltenWave } from "./molten-button";
 import { hasDefaultName, nextProjectOffer, ProjectOffer, readDismissed, withDismissed } from "./project-detect";
 import { offerProjectIcon } from "./project-icon-offer";
+import { MoltenButton } from "./suite/button";
 import { workspaceShownName } from "./workspace-default-name";
 import { WorkspaceEditModel } from "./workspace-edit";
 import { hasImportedIcon } from "./workspace-icon-model";
@@ -38,10 +38,6 @@ import {
 } from "./workspace-project-store";
 
 const NoFocusedNode = atom(null) as Atom<{ data?: { blockId?: string } }>;
-
-const AccentButton = "molten-btn cursor-pointer rounded-6 px-3 py-1.5 text-12";
-const PlainButton =
-    "cursor-pointer rounded-6 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary";
 
 // Reports the folder of a local terminal block as the shell moves (shell integration updates cmd:cwd).
 function TerminalFolder({ blockId, onFolder }: { blockId: string; onFolder: (cwd: string) => void }) {
@@ -100,13 +96,12 @@ function ProjectLinkModal({ offer, ws, onClose }: { offer: ProjectOffer; ws: Wor
             onEscape={decline}
             buttons={
                 <>
-                    <button type="button" disabled={busy} onClick={decline} className={PlainButton}>
+                    <MoltenButton variant="secondary" type="button" disabled={busy} onClick={decline}>
                         {t("workspace.link.notNow")}
-                    </button>
-                    <button type="button" disabled={busy} onClick={accept} className={AccentButton}>
+                    </MoltenButton>
+                    <MoltenButton variant="primary" type="button" disabled={busy} onClick={accept}>
                         {t("workspace.link.link")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 </>
             }
         >

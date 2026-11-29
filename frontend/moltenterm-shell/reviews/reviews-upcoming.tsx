@@ -18,14 +18,14 @@ import { AgentStates } from "../agent-state-store";
 import { TFunction, useT, useTCount } from "../i18n/i18n";
 import { errorPhrase, useWordPhrase, type Phrase } from "../i18n/phrase";
 import { serverText } from "../i18n/server-text";
-import { MoltenWave } from "../molten-button";
 import { openWebLink } from "../open-web-link";
 import { resumeUpcoming } from "../review/review-client";
 import { showPanel } from "../review/review-panels";
 import { StateMark } from "../state-mark";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { AgentBar, useMinuteNow } from "./reviews-agent-bar";
-import { CalmButton, MoltenButton, MoreButton, RailColours, SentenceClasses, ToneMarks } from "./reviews-card";
+import { RailColours, SentenceClasses, ToneMarks } from "./reviews-card";
 import type { CardTone } from "./reviews-card-model";
 import { LaunchCardActions } from "./reviews-launch";
 import { LaunchModel } from "./reviews-launch-client";
@@ -489,7 +489,8 @@ function UpcomingRow({
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                     {primary != null ? (
-                        <button
+                        <MoltenButton
+                            variant={primary.molten ? "primary" : "secondary"}
                             type="button"
                             onClick={(e) => {
                                 e.stopPropagation();
@@ -504,26 +505,29 @@ function UpcomingRow({
                                       })
                                     : undefined
                             }
-                            className={primary.molten ? MoltenButton : CalmButton}
+                            className={cn(
+                                "flex h-[26px] shrink-0 items-center gap-1.5 px-2.5 py-0",
+                                !primary.molten && "whitespace-nowrap"
+                            )}
                             data-testid="reviews-upcoming-primary"
                             data-molten={primary.molten || undefined}
                         >
                             {primary.label}
-                            {primary.molten ? <MoltenWave /> : null}
-                        </button>
+                        </MoltenButton>
                     ) : null}
-                    <button
+                    <MoltenButton
+                        variant="icon"
                         type="button"
                         onClick={openMenu}
                         onKeyDown={stop}
                         aria-haspopup="menu"
                         aria-label={t("reviewsAgents.upcoming.moreTitle", { ticket: branch.ticket })}
                         title={t("reviews.card.more")}
-                        className={MoreButton}
+                        className="h-[26px] w-[26px]"
                         data-testid="reviews-upcoming-more"
                     >
                         <i className="fa fa-solid fa-ellipsis text-12" aria-hidden />
-                    </button>
+                    </MoltenButton>
                 </div>
             </div>
             {agent != null ? <AgentBar facts={agent} /> : null}
@@ -636,33 +640,37 @@ function SessionCard({
                     ) : null}
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
-                    <button
+                    <MoltenButton
+                        variant={entry.waiting ? "primary" : "secondary"}
                         type="button"
                         onClick={(e) => {
                             e.stopPropagation();
                             goThere();
                         }}
                         onKeyDown={stop}
-                        className={entry.waiting ? MoltenButton : CalmButton}
+                        className={cn(
+                            "flex h-[26px] shrink-0 items-center gap-1.5 px-2.5 py-0",
+                            !entry.waiting && "whitespace-nowrap"
+                        )}
                         data-testid="reviews-upcoming-primary"
                     >
                         {entry.waiting
                             ? t("reviews.card.action.answer", { name })
                             : t("reviewsAgents.upcoming.goThere")}
-                        {entry.waiting ? <MoltenWave /> : null}
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="icon"
                         type="button"
                         onClick={openMenu}
                         onKeyDown={stop}
                         aria-haspopup="menu"
                         aria-label={t("reviews.card.more")}
                         title={t("reviews.card.more")}
-                        className={MoreButton}
+                        className="h-[26px] w-[26px]"
                         data-testid="reviews-upcoming-more"
                     >
                         <i className="fa fa-solid fa-ellipsis text-12" aria-hidden />
-                    </button>
+                    </MoltenButton>
                 </div>
             </div>
             <div className="-mx-3 -mb-2.5 mt-1 flex flex-col border-t border-border bg-black/10">

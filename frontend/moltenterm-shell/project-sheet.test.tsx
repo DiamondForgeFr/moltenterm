@@ -236,6 +236,6 @@ describe("the Project sheet (FR-SHELL-105)", () => {
         const html = render({ ...base, meta: {} } as any as Workspace);
         expect(html).toContain('data-stub="project"');
         expect(html).toMatch(/data-action="back-to-workspace"[^>]*>‹ Workspace</);
-        expect(render(twoProjects)).toMatch(/<button type="button" class="molten-btn cursor-pointer[^"]*">Done/);
+        expect(render(twoProjects)).toMatch(/<button class="molten-btn molten-btn-md[^"]*" type="button">Done/);
     });
 });

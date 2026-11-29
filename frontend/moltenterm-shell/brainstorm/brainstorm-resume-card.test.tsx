@@ -44,7 +44,7 @@ describe("the resume card", () => {
             /<button type="button" class="mt-brokk-resume-dismiss cursor-pointer" aria-label="Not now" title="Not now" data-testid="later"><i class="[^"]*fa-xmark[^"]*" aria-hidden="true"><\/i><\/button>/
         );
         expect(html).toMatch(
-            /<button type="button" class="molten-btn mt-brokk-resume-go [^"]*" data-testid="go">Resume<i class="molten-btn-wave" aria-hidden="true"><\/i><\/button>/
+            /<button class="molten-btn [^"]*mt-brokk-resume-go[^"]*" type="button" data-testid="go">Resume<i class="molten-btn-wave" aria-hidden="true"><\/i><\/button>/
         );
         expect(html).not.toContain("mt-brokk-resume-detail");
     });
@@ -73,7 +73,7 @@ describe("the resume card", () => {
     it("shows a line under the title when it has one, and holds both buttons while it acts", () => {
         const html = card({ detail: "Last change Nov 12, 2026", busy: true });
         expect(html).toContain('<span class="mt-brokk-resume-detail">Last change Nov 12, 2026</span>');
-        expect(html.match(/<button type="button" disabled=""/g)).toHaveLength(2);
+        expect(html.match(/<button[^>]*disabled=""/g)).toHaveLength(2);
         expect(Css).not.toContain("not-allowed");
     });
 });

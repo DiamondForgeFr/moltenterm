@@ -76,6 +76,7 @@ import { AssistedReviewHost } from "./reviews/assisted-review-dialog";
 import { LeadResumeHost } from "./reviews/lead-resume";
 import { installReviewHandoff } from "./reviews/reviews-handoff";
 import { PaneFocusKeeper } from "./sessions/pane-focus";
+import { MoltenButton } from "./suite/button";
 import { handOverWorkspaceEdit, openWorkspaceEditor, recordSwitchClick, takeSwitchClick } from "./workspace-edit";
 import { WorkspaceEditHost } from "./workspace-edit-host";
 import { RailBadgeClass, WorkspaceIcon } from "./workspace-icon";
@@ -788,10 +789,11 @@ export function WorkspaceRail() {
                     aria-hidden
                 />
             ) : null}
-            <button
+            <MoltenButton
+                variant="icon"
                 type="button"
                 aria-label={t("rail.createWorkspace")}
-                className="mt-1 flex h-9 w-9 cursor-pointer items-center justify-center rounded-6 text-secondary transition-colors duration-120 ease-mt hover:bg-hover hover:text-primary"
+                className="mt-1 h-9 w-9"
                 onClick={() => getApi().createWorkspace()}
                 onMouseEnter={(e) => {
                     const rect = e.currentTarget.getBoundingClientRect();
@@ -803,7 +805,7 @@ export function WorkspaceRail() {
                 onMouseLeave={() => setTooltip(null)}
             >
                 <i className="fa fa-solid fa-plus" />
-            </button>
+            </MoltenButton>
             <RailTools onHover={(label, anchor) => setTooltip(label == null ? null : { label, anchor })} />
             <RailTooltip label={tooltip?.label} anchor={tooltip?.anchor} />
             <RailConnectBanner navRef={navRef} name={connectName} />

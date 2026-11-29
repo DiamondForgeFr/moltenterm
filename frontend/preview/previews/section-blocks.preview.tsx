@@ -8,9 +8,10 @@
 import { AppWindow, Bookmark, KeyRound, ListChecks, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import "../../moltenterm-shell/browser/bookmarks.css";
-import "../../moltenterm-shell/suite/button.css";
 import "../../moltenterm-shell/molten-button.css";
 import "../../moltenterm-shell/moltenterm-shell.css";
+import { MoltenButton } from "../../moltenterm-shell/suite/button";
+import "../../moltenterm-shell/suite/button.css";
 import { BlockRows, CheckRow, SectionBlock } from "../../moltenterm-shell/suite/suite";
 
 const query = new URLSearchParams(globalThis.location?.search);
@@ -42,10 +43,10 @@ function BookmarkPopoverSample() {
                     </div>
                     <div className={RowClass}>
                         <span className="flex-1 text-12 font-semibold">Note for the agents</span>
-                        <button type="button" className="molten-btn-secondary molten-bm-small">
+                        <MoltenButton type="button" size="sm" className="molten-bm-small">
                             <Plus aria-hidden />
                             Add
-                        </button>
+                        </MoltenButton>
                     </div>
                 </BlockRows>
             </SectionBlock>
@@ -64,10 +65,10 @@ function BookmarkPopoverSample() {
                 <span className="molten-bm-scope">{count === 1 ? "1 place" : `${count} places`}</span>
             </SectionBlock>
             <div className="molten-bm-foot">
-                <button type="button" className="molten-btn-secondary molten-bm-small text-danger">
+                <MoltenButton type="button" size="sm" className="molten-bm-small text-danger">
                     <Trash2 aria-hidden />
                     Remove everywhere
-                </button>
+                </MoltenButton>
             </div>
         </div>
     );
@@ -107,9 +108,9 @@ function FooterSample() {
             title="Secrets"
             description="Keys the agents may use, kept in the system keychain."
             footer={
-                <button type="button" className="molten-btn cursor-pointer rounded-4 px-3 py-1 text-12">
+                <MoltenButton type="button" variant="primary" className="rounded-4 py-1">
                     Add a secret
-                </button>
+                </MoltenButton>
             }
         >
             <BlockRows>

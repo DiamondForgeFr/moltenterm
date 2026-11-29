@@ -18,6 +18,7 @@ import { useTrustDirs } from "../mission/trust-approval";
 import { type ReviewNotes, useReviewNotes } from "../review/review-notes";
 import { ProjectChip } from "../sidebar/project-chips";
 import { projectLabel, projectRepoDir, WorkspaceProjectEntry } from "../sidebar/workspace-projects";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { openProjectSheet } from "../workspace-edit";
 import { useCardContext } from "./reviews-agent-bar";
@@ -280,19 +281,20 @@ export function AllProjectsList({
                 <span className="text-12 text-secondary">
                     {t("reviews.projects.count", { count: projects.length })}
                 </span>
-                <button
+                <MoltenButton
+                    variant="icon"
                     type="button"
                     aria-label={t("mc.frame.refresh")}
                     title={t("mc.frame.refreshTitle")}
                     onClick={() => setRefreshKey((k) => k + 1)}
-                    className="ml-auto flex h-6 w-6 cursor-pointer items-center justify-center rounded-6 text-secondary hover:bg-hover hover:text-primary"
+                    className="ml-auto"
                 >
                     {loading ? (
                         <DominoLoader className="mt-dominos-icon" />
                     ) : (
                         <i className="fa fa-solid fa-rotate text-11" />
                     )}
-                </button>
+                </MoltenButton>
             </div>
             <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-3">
                 <AllProblemLines problems={problems} marks={marks} />

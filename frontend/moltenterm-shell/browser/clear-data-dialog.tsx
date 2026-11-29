@@ -6,17 +6,12 @@
 
 import { DialogFrame } from "../dialog-frame";
 import { useT } from "../i18n/i18n";
+import { MoltenButton } from "../suite/button";
 import { ClearCacheKind, ClearSiteKind } from "./site-data";
 
 export type ClearDataRequest =
     | { kind: typeof ClearSiteKind; tabId: string; origin: string; host: string }
     | { kind: typeof ClearCacheKind; tabId: string };
-
-const PlainButton =
-    "cursor-pointer rounded-6 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary";
-// Calm and red-bordered, without the molten wave: only molten actions carry it (#1318, decision 9).
-const DangerButton =
-    "cursor-pointer rounded-6 border border-error/60 px-3 py-1.5 text-12 text-danger hover:border-error hover:bg-error/10";
 
 export function ClearDataDialog({
     request,
@@ -37,18 +32,18 @@ export function ClearDataDialog({
             onEscape={onCancel}
             buttons={
                 <>
-                    <button type="button" className={PlainButton} onClick={onCancel} data-testid="clear-data-cancel">
+                    <MoltenButton type="button" onClick={onCancel} data-testid="clear-data-cancel">
                         {t("common.cancel")}
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
                         type="button"
-                        className={DangerButton}
+                        variant="destructive"
                         onClick={onConfirm}
                         autoFocus
                         data-testid="clear-data-confirm"
                     >
                         {t(site != null ? "browser.siteData.siteConfirm" : "browser.siteData.cacheConfirm")}
-                    </button>
+                    </MoltenButton>
                 </>
             }
         >
