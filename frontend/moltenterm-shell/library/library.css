@@ -1282,6 +1282,25 @@
     isolation: isolate;
 }
 
+/* The open block's page stands on the kit's ground (#2675), but its ground lies under the channels (#2681): painted as
+   the page's own background it would cover them, since a block's background paints above the stage's negative layers,
+   and the molten would stop at the page's top edge. So the page paints no background and a layer below the channels'
+   (z-index -2 under their -1) paints the same ground, from the same slot, over the same box. */
+.mt-lib-setpage > .df-tile-room {
+    position: relative;
+    background: transparent;
+}
+
+.mt-lib-setpage > .df-tile-room::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    border-radius: inherit;
+    background: var(--df-ground);
+    pointer-events: none;
+}
+
 /* Above the sticky row (z-index 3): the clicked chip melts where it is. */
 .mt-reveal-layer {
     position: absolute;
