@@ -75,8 +75,9 @@ export const OtherBars: Record<string, string> = {
     [`${Shell}/settings/settings-view.tsx`]: "the settings header row: a fixed row height and the surface's fainter line",
     [`${Shell}/palette/command-palette.tsx`]: "a command surface: the palette's input row",
     [`${Shell}/mission/cicd-panels.tsx`]: "a group head of the CI/CD list, which #2641 moves onto the suite's blocks",
-    [`${Shell}/browser/browser-view.tsx`]:
-        "the browser's own toolbar and its two notice bars: #2648 splits this file, and the notices are the InfoBar's",
+    [`${Shell}/browser/browser-nav-bar.tsx`]: "the browser's own toolbar (browser-view.tsx before #2648 split it)",
+    [`${Shell}/browser/browser-info-bars.tsx`]:
+        "the browser's two notice bars (browser-view.tsx before #2648 split it), which are the InfoBar's",
     [`${Shell}/browser/annotate-review.tsx`]: "the annotation panel's own <header>, not a bar under one",
     [`${Shell}/reviews/merged-history-window.tsx`]: "the history window's filter bar: 16 px of room and a gap of 8 px",
     [`${Shell}/review/review-done-view.tsx`]: "a banner tinted by its state with its own action: a callout's family (#2645)",
