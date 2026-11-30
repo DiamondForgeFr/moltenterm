@@ -123,6 +123,24 @@ func TestResolveNeedsTwoAccounts(t *testing.T) {
 	}
 }
 
+// With no account set up (FR-ACCT-001 AC1) a terminal starts as it always did, and nobody pays for a look at the
+// workspaces: the objects are not even read.
+func TestResolveWithNoAccountReadsNothing(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.svc.Source = Source{
+		Workspace: func(context.Context, string) (*waveobj.Workspace, error) {
+			t.Error("a workspace was read")
+			return nil, nil
+		},
+		ClientMeta: func(context.Context) (waveobj.MetaMapType, error) { t.Error("the contexts were read"); return nil, nil },
+	}
+	block := waveobj.MetaMapType{BlockMetaKey: map[string]any{"claude": "pro"}}
+	if got, err := f.svc.Resolve(context.Background(), ResolveInput{WorkspaceId: "ws", BlockMeta: block}); err != nil || len(got) != 0 {
+		t.Errorf("got %v %v", got, err)
+	}
+}
+
 // An account that is gone is never replaced by another: the terminal exports nothing and says so.
 func TestResolveNeverFallsBackToAnotherAccount(t *testing.T) {
 	t.Parallel()
