@@ -28,6 +28,9 @@ export type RowPhase = {
     progress: string;
     // The phase's state in words, for assistive technologies (the colour is never alone).
     says: string;
+    // Where the phase runs among its siblings (a local CI job's lane): said after its name in the unfolded steps, never
+    // under the bar.
+    lane?: string;
 };
 
 export type BandRowKind = "build" | "release" | "work";
