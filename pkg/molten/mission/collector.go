@@ -134,6 +134,8 @@ const (
 	railGithubInterval = 2 * time.Minute
 	// The programs wavesrv started for its own work since it started (FR-PERF-011), read by the performance harness.
 	SpawnsCommand = "moltenmissionspawns"
+	// The CI/CD panel's live answer (#2695): CicdLiveCommand, CicdDismissCommand, CicdPlanCommand and CicdEvent are in
+	// cicd_types.go.
 )
 
 type Snapshot struct {
@@ -704,17 +706,25 @@ func Start() {
 	var groups *Groups
 	// Where the merged PRs ship (#843) follows a git read: its fetch brings the tags.
 	var reviews *Reviews
+	// The CI/CD panel's live answer (#2695) follows the collector's GitHub reads, the local runs and the local CI.
+	var cicd *Cicd
 	collector := MakeCollector(CacheDir(dataDir), ExecRunner, func(snap Snapshot) {
 		publishSnapshot(snap)
 		goRecovered("molten:mission:groups:refreshed", groups.Refreshed)
 		rv := reviews
 		goRecovered("molten:mission:reviews:refreshed", func() { rv.Refreshed(snap) })
+		if live := cicd; live != nil {
+			live.SnapshotChanged(snap)
+		}
 	})
 	// The sessions list reads its PRs from this cache (#933).
 	useSessionCollector(collector)
 	trust := MakeTrustStore(filepath.Join(CacheDir(dataDir), TrustFileName))
 	runs := MakeRuns(RunsDir(dataDir), trust, func(rec RunRecord) {
 		publishRun(rec)
+		if live := cicd; live != nil {
+			live.Changed(rec.Dir)
+		}
 		// A run that ends may have committed or tagged (a release cut): the overview shows it at once.
 		if rec.State != RunStateRunning && !rec.Closed {
 			collector.Invalidate(rec.Dir)
@@ -727,6 +737,9 @@ func Start() {
 			panes.CiChanged(rec.Dir)
 		}
 		publishCiRun(rec)
+		if live := cicd; live != nil {
+			live.Changed(rec.Dir)
+		}
 		if rec.Status != CiStateRunning {
 			goRecovered("molten:mission:groups:refreshed", groups.Refreshed)
 		}
@@ -737,6 +750,7 @@ func Start() {
 		}
 	})
 	runs.UseCi(ci)
+	cicd = MakeCicd(collector, runs, ci, ExecRunner, MakeCicdMasks(CicdMasksDir(dataDir)), publishCicd)
 	runs.UseAgentEnv(func(dir string) []string { return agentchoice.Resolve(dir, "").RunEnv() })
 	runs.UseNotifier(publishBuildNotice)
 	// The status bars and the collector read git again when the watch sees it change a repository (FR-PERF-011).
@@ -782,7 +796,7 @@ func Start() {
 	asks.tell = func(ctx context.Context, blockId string, line string) bool {
 		return termupdate.TypeHandoffLine(ctx, blockId, line).Result == termupdate.InputSent
 	}
-	if err := registerRoute(collector, runs, ci, panes, worktrees, groups, reviews, launches, asks, DepSyncTreesDir(dataDir), SetupAnswersDir(dataDir), SetupTemplatesDir(dataDir)); err != nil {
+	if err := registerRoute(collector, runs, ci, cicd, panes, worktrees, groups, reviews, launches, asks, DepSyncTreesDir(dataDir), SetupAnswersDir(dataDir), SetupTemplatesDir(dataDir)); err != nil {
 		log.Printf("molten: mission control collector not started: %v\n", err)
 	}
 	// The agent states (FR-SHELL-011) start with Mission Control, so wavesrv's startup keeps one MoltenTerm entry point.
