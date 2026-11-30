@@ -312,6 +312,36 @@ func TestZshPutsTheAccountBackAfterZlogin(t *testing.T) {
 	}
 }
 
+// #2702: the accounts' helpers do their work at startup and leave nothing in the developer's shell, login or not, as
+// bash does.
+func TestTheAccountHelpersAreNotLeftInTheShell(t *testing.T) {
+	pro := "/accounts/.claude-pro"
+	token := map[string]string{"CLAUDE_CONFIG_DIR": pro, "MOLTENTERM_PIN_CLAUDE_CONFIG_DIR": pro, "MOLTENTERM_PINNED": "CLAUDE_CONFIG_DIR"}
+	const zshLeft = `echo "CLAUDE=${CLAUDE_CONFIG_DIR-UNSET}"; print -l ${(k)functions} | grep '^_moltenterm_account' | sed 's/^/LEFT=/'`
+	const bashLeft = `echo "CLAUDE=${CLAUDE_CONFIG_DIR-UNSET}"; declare -F | grep ' _moltenterm_account' | sed 's/^/LEFT=/'`
+	for name, run := range map[string]func(*accountShell) (string, string){
+		"zsh":       func(s *accountShell) (string, string) { return s.zsh(false, zshLeft) },
+		"zsh login": func(s *accountShell) (string, string) { return s.zsh(true, zshLeft) },
+		"bash":      func(s *accountShell) (string, string) { return s.bash(bashLeft) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			shellType := ShellType_zsh
+			if name == "bash" {
+				shellType = ShellType_bash
+			}
+			s := newAccountShell(t, shellType, token)
+			s.writeUser(".zlogin", "export CLAUDE_CONFIG_DIR=/from-zlogin\n")
+			stdout, stderr := run(s)
+			if got := variableOf(stdout, "CLAUDE"); got != pro {
+				t.Errorf("the account was not put back: %q\nstderr: %s", got, stderr)
+			}
+			if strings.Contains(stdout, "LEFT=") {
+				t.Errorf("helpers left in the shell:\n%s", stdout)
+			}
+		})
+	}
+}
+
 // The pins are exported, so a program the terminal starts sees what the terminal's account is; the tests above also show
 // the shell integration scripts keep working with no pin at all.
 func TestThePinsAreExportedToChildren(t *testing.T) {

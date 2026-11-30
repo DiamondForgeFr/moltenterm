@@ -17,6 +17,7 @@ import { useAtomValue } from "jotai";
 import { useId, useMemo, useState } from "react";
 import { DialogFrame } from "../dialog-frame";
 import { useT, useTCount } from "../i18n/i18n";
+import { serverErrorText } from "../i18n/server-text";
 import { contextAccountChanges, multiAccountAgents } from "../settings/agent-accounts-model";
 import { AgentAccounts, useAgentAccounts } from "../settings/agent-accounts-store";
 import { BlockTag } from "../settings/settings-scope";
@@ -260,7 +261,7 @@ export function ManageContextsDialog({ entries, onClose }: { entries: WorkspaceR
                 await work();
                 then?.();
             } catch (e) {
-                setError(t("contexts.manage.failed", { error: e instanceof Error ? e.message : String(e) }));
+                setError(t("contexts.manage.failed", { error: serverErrorText(e) }));
             } finally {
                 setBusy(false);
             }

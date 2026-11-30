@@ -486,6 +486,29 @@ func TestListWhenTheSettingsCannotBeRead(t *testing.T) {
 	}
 }
 
+// #2702: with no account set up, a listing reads neither the workspaces nor the contexts.
+func TestListWithNoAccountReadsNothingElse(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.svc.Source.Workspaces = func(context.Context) ([]*waveobj.Workspace, error) {
+		t.Error("the workspaces were read")
+		return nil, nil
+	}
+	f.svc.Source.ClientMeta = func(context.Context) (waveobj.MetaMapType, error) {
+		t.Error("the contexts were read")
+		return nil, nil
+	}
+	list, err := f.svc.List(context.Background())
+	if err != nil || list.Unreadable || len(list.Accounts) != 0 || len(list.Agents) != len(Agents()) {
+		t.Fatalf("got %+v %v", list, err)
+	}
+	for _, agent := range list.Agents {
+		if agent.Accounts != 0 || agent.Active || agent.DefaultFolder == "" {
+			t.Errorf("agent %+v", agent)
+		}
+	}
+}
+
 func TestAccountOfConfigDir(t *testing.T) {
 	t.Parallel()
 	claude, _ := FindAgent("claude")
