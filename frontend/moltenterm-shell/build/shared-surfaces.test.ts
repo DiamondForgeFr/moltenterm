@@ -49,7 +49,6 @@ export const OtherSurfaces: Record<string, string> = {
     [`${Shell}/toast-stack.tsx`]: "a toast",
     [`${Shell}/rail-connect-ui.tsx`]: "a banner",
     [`${Shell}/palette/command-palette.tsx`]: "a command surface",
-    [`${Shell}/workspace-rail.tsx`]: "the rail's tooltip (#2642)",
     [`${Shell}/hold-to-confirm.tsx`]: "a hint that follows a held key",
     [`${Shell}/term-copy/selection-toolbar.tsx`]: "the terminal's selection toolbar",
     [`${Shell}/browser/annotate-layer.tsx`]: "the annotation layer's comment card, laid on the page",

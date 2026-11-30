@@ -18,12 +18,10 @@ import { MoltenButton } from "./suite/button";
 // The rail's own scroll that brings a keyboard tray's item in: no reason to fold.
 const RevealScrollMs = 300;
 
-export type RailTrayAnchor = { top: number; left: number };
-
 export type RailTrayPrimary = {
     kind: "edit" | "coffee";
     label: string;
-    // The hover tooltip, when it says more than the label.
+    // The hover tip, when it says more than the label.
     tooltip?: string;
     // The coffee's state.
     pressed?: boolean;
@@ -34,9 +32,6 @@ const PrimaryGlyphs: Record<RailTrayPrimary["kind"], string> = {
     edit: "fa-pen",
     coffee: "fa-mug-hot",
 };
-
-// The gap between the tray and a tooltip of one of its buttons.
-const TrayTooltipGapPx = 8;
 
 function hostOf(key: string): HTMLElement {
     return document.querySelector<HTMLElement>(`[data-rail-tray-host="${CSS.escape(key)}"]`);
@@ -237,6 +232,7 @@ export function installRailTrayExits(nav: HTMLElement): () => void {
     };
 }
 
+// The tip of a tray's button stands beside the tray: against the button it would touch the tray's edge, 6 px away.
 function TrayButton({
     label,
     glyph,
@@ -244,7 +240,6 @@ function TrayButton({
     more,
     tooltip,
     onActivate,
-    onTooltip,
 }: {
     label: string;
     glyph: string;
@@ -252,7 +247,6 @@ function TrayButton({
     more?: boolean;
     tooltip?: string;
     onActivate: (button: HTMLElement) => void;
-    onTooltip: (label: string, anchor: RailTrayAnchor) => void;
 }) {
     return (
         <MoltenButton
@@ -262,23 +256,14 @@ function TrayButton({
             aria-label={label}
             aria-pressed={pressed != null ? pressed : undefined}
             aria-haspopup={more ? "menu" : undefined}
+            data-tip={tooltip ?? label}
+            data-tip-placement="right"
+            data-tip-anchor=".molten-rail-tray"
             data-rail-tray-button=""
             data-rail-more={more ? "" : undefined}
             draggable={false}
             className={cn("molten-rail-tray-button text-icon-14", pressed && "molten-rail-tray-coffee")}
-            onClick={(e) => {
-                onTooltip(null, null);
-                onActivate(e.currentTarget);
-            }}
-            onMouseEnter={(e) => {
-                const tray = e.currentTarget.closest(".molten-rail-tray")?.getBoundingClientRect();
-                const rect = e.currentTarget.getBoundingClientRect();
-                onTooltip(tooltip ?? label, {
-                    top: rect.top + rect.height / 2,
-                    left: (tray?.right ?? rect.right) + TrayTooltipGapPx,
-                });
-            }}
-            onMouseLeave={() => onTooltip(null, null)}
+            onClick={(e) => onActivate(e.currentTarget)}
         >
             <i className={cn("fa fa-solid", glyph)} aria-hidden />
         </MoltenButton>
@@ -303,7 +288,6 @@ export function RailTray({
     moreLabel,
     onMore,
     nameProps,
-    onTooltip,
 }: {
     open: boolean;
     name: string;
@@ -317,7 +301,6 @@ export function RailTray({
     moreLabel?: string;
     onMore?: (button: HTMLElement) => void;
     nameProps?: RailTrayNameProps;
-    onTooltip: (label: string, anchor: RailTrayAnchor) => void;
 }) {
     return (
         <div
@@ -349,12 +332,9 @@ export function RailTray({
                     glyph={PrimaryGlyphs[primary.kind]}
                     pressed={primary.kind === "coffee" ? !!primary.pressed : undefined}
                     onActivate={primary.onActivate}
-                    onTooltip={onTooltip}
                 />
             ) : null}
-            {onMore != null ? (
-                <TrayButton label={moreLabel} glyph="fa-ellipsis" more onActivate={onMore} onTooltip={onTooltip} />
-            ) : null}
+            {onMore != null ? <TrayButton label={moreLabel} glyph="fa-ellipsis" more onActivate={onMore} /> : null}
         </div>
     );
 }

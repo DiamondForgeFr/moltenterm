@@ -28,7 +28,6 @@ function renderTray(props: Partial<React.ComponentProps<typeof RailTray>> = {}):
             primary={{ kind: "edit", label: railEditLabel("Client A"), onActivate: () => {} }}
             moreLabel={railMoreLabel("Client A")}
             onMore={() => {}}
-            onTooltip={() => {}}
             {...props}
         />
     );
@@ -50,6 +49,28 @@ describe("the tray (FR-SHELL-045-AC2, DS-SHELL-080)", () => {
         expect(html).toContain("fa-pen");
         expect(html).toContain("fa-ellipsis");
         expect(html).toContain('draggable="false"');
+    });
+
+    it("says each button's words as the suite's tip, beside the tray and not on its edge (#2661)", () => {
+        const html = renderTray();
+        expect(html).toMatch(/aria-label="Edit Client A"[^>]*data-tip="Edit Client A"/);
+        expect(html).toMatch(/aria-label="More actions for Client A"[^>]*data-tip="More actions for Client A"/);
+        expect(html.match(/data-tip-placement="right"/g)).toHaveLength(2);
+        expect(html.match(/data-tip-anchor="\.molten-rail-tray"/g)).toHaveLength(2);
+        expect(html).not.toContain("title=");
+    });
+
+    it("says more than the label in the coffee's tip, one line each", () => {
+        const html = renderTray({
+            primary: {
+                kind: "coffee",
+                label: "Stop keeping this computer awake for Client A",
+                tooltip: "Keeping this computer awake for Client A\nAn agent is waiting",
+                pressed: true,
+                onActivate: () => {},
+            },
+        });
+        expect(html).toContain('data-tip="Keeping this computer awake for Client A\nAn agent is waiting"');
     });
 
     it("is hidden from assistive technology while folded", () => {
@@ -181,6 +202,28 @@ describe("no bud or goo is left (FR-SHELL-045-AC9)", () => {
         expect(bar).toContain("width: 3px;");
         expect(bar).toContain("background-color: var(--mt-place);");
         expect(source("./workspace-icon.tsx")).toContain('"molten-glyph-tone"');
+    });
+});
+
+describe("the rail has no tooltip of its own (#2661)", () => {
+    const railFiles = ["./workspace-rail.tsx", "./rail-tray.tsx", "./rail-tools.tsx", "./rail-product.tsx"];
+
+    it("keeps no hover callback, anchor or tooltip box: its items say their words with data-tip", () => {
+        for (const file of railFiles) {
+            const code = source(file);
+            expect(code, file).not.toMatch(/\bonHover\b|\bonTooltip\b|RailTooltip|RailHover|onMouseEnter|onMouseLeave/);
+            expect(code, file).not.toMatch(/getBoundingClientRect\(\)\.right/);
+        }
+    });
+
+    it("tips an unsaved item, the create button and every tool at their right, and none while a tool's flyout is open", () => {
+        const rail = source("./workspace-rail.tsx");
+        expect(rail).toContain('data-tip={entry.saved || dragging ? undefined : t("rail.unsavedClickToSave")}');
+        expect(rail).toContain('data-tip={t("rail.createWorkspace")}');
+        expect(rail.match(/data-tip-placement="right"/g)).toHaveLength(2);
+        const tools = source("./rail-tools.tsx");
+        expect(tools).toContain("data-tip={pressed ? undefined : label}");
+        expect(tools).toContain('data-tip-placement="right"');
     });
 });
 
