@@ -473,6 +473,12 @@
     pointer-events: auto;
 }
 
+/* The light theme's sink is a pale warm grey: 75 % of it weighs what the strip's and the peeks' shadows weigh there (the ink
+   at 25 %), where 85 % of it would be heavier than their neighbours. */
+.mt-light .mt-offer {
+    box-shadow: 0 18px 40px -14px color-mix(in srgb, var(--mt-sink) 75%, transparent);
+}
+
 .mt-offer-head {
     display: flex;
     align-items: center;
