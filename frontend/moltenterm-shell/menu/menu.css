@@ -101,7 +101,7 @@
 .molten-menu-header {
     padding: 4px 8px 2px 32px;
     font-size: var(--mt-text-11);
-    font-weight: 500;
+    font-weight: var(--mt-weight-medium);
     line-height: 16px;
     letter-spacing: 0.06em;
     text-transform: uppercase;

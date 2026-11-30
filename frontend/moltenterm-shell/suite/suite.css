@@ -33,6 +33,8 @@
     --df-text-muted: oklch(0.66 0.01 270);
     --df-font: inherit;
     --df-font-mono: ui-monospace, monospace;
+    /* The shade: what a shadow is drawn in and what a fill is darkened towards (#2647). Never written as a colour in a rule. */
+    --df-shade: oklch(0 0 0);
 
     /* Sharp editorial corners: 2–4 px, never more. Dots, pills and avatars stay round. */
     --df-radius-sm: 2px;
@@ -45,6 +47,7 @@
     --df-text-meta: 11px;
     --df-text-tile-icon: 15px;
     --df-text-toggle: 12px;
+    --df-weight-regular: 400;
     --df-weight-medium: 500;
     --df-weight-semibold: 600;
 
@@ -526,7 +529,7 @@
         background: linear-gradient(
             to bottom right,
             var(--df-tile-from, var(--df-accent)),
-            var(--df-tile-to, color-mix(in srgb, var(--df-accent) 75%, black))
+            var(--df-tile-to, color-mix(in srgb, var(--df-accent) 75%, var(--df-shade)))
         );
         background-origin: border-box;
         /* The ring cuts the outline in the page's colour; an app whose blocks sit on several backgrounds sets
@@ -668,7 +671,7 @@
     .df-option-meta {
         margin-left: 8px;
         font-size: var(--df-text-meta);
-        font-weight: normal;
+        font-weight: var(--df-weight-regular);
         color: var(--df-text-muted);
     }
 
@@ -883,7 +886,7 @@
         height: 7px;
         width: 25px;
         background: var(--df-accent);
-        box-shadow: 2px 2px 3px 0 oklch(0 0 0 / 0.25);
+        box-shadow: 2px 2px 3px 0 color-mix(in srgb, var(--df-shade) 25%, transparent);
         animation: df-dominos 1s ease infinite;
     }
 

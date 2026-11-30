@@ -13,7 +13,8 @@
     --df-field-line: var(--df-line);
     --df-field-fill: transparent;
     --df-field-fill-raised: var(--df-surface);
-    --df-field-fill-sunk: color-mix(in srgb, black 25%, transparent);
+    --df-shade: oklch(0 0 0);
+    --df-field-fill-sunk: color-mix(in srgb, var(--df-shade) 25%, transparent);
     --df-text-field: 12px;
     --df-text-field-lg: 13px;
     --df-font-mono: ui-monospace, monospace;

@@ -208,7 +208,7 @@
     background: color-mix(
         in srgb,
         color-mix(in srgb, var(--mt-lib-c) 18%, var(--mt-iron, rgb(20 17 16))) 70%,
-        var(--color-black, black)
+        var(--mt-sink)
     );
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mt-veil) 7%, transparent);
     cursor: pointer;
@@ -1368,7 +1368,7 @@
     position: relative;
     z-index: 1;
     /* The glyph reads on the molten in both themes. */
-    filter: drop-shadow(0 0 1px color-mix(in srgb, black 70%, transparent));
+    filter: drop-shadow(0 0 1px color-mix(in srgb, var(--mt-black) 70%, transparent));
 }
 
 .mt-reveal-melt {
@@ -1395,7 +1395,7 @@
         var(--mt-action-glint) 0,
         var(--mt-state-running) 18%,
         var(--mt-melt-ember) 70%,
-        color-mix(in oklab, var(--mt-melt-ember) 70%, black)
+        color-mix(in oklab, var(--mt-melt-ember) 70%, var(--mt-black))
     );
 }
 
@@ -1471,7 +1471,7 @@
     position: absolute;
     inset: 4px 0;
     border-radius: var(--mt-radius-control);
-    --mt-ch-edge: color-mix(in oklab, var(--mt-action) 62%, black);
+    --mt-ch-edge: color-mix(in oklab, var(--mt-action) 62%, var(--mt-black));
     --mt-ch-lump: color-mix(in srgb, var(--mt-action-glint) 40%, transparent);
     --mt-ch-clot: color-mix(in srgb, var(--mt-ch-edge) 50%, transparent);
     background:
@@ -1543,7 +1543,7 @@
 }
 
 .mt-ch-elbow-edge {
-    stroke: color-mix(in oklab, var(--mt-action) 78%, black);
+    stroke: color-mix(in oklab, var(--mt-action) 78%, var(--mt-black));
     stroke-width: 8px;
     filter: drop-shadow(0 0 3px color-mix(in srgb, var(--mt-action) 60%, transparent));
 }
@@ -1569,7 +1569,7 @@
         var(--mt-action-glint) 0 22%,
         var(--mt-state-running) 46%,
         var(--mt-action) 72%,
-        color-mix(in oklab, var(--mt-action) 66%, black)
+        color-mix(in oklab, var(--mt-action) 66%, var(--mt-black))
     );
     box-shadow: 0 0 10px 2px color-mix(in srgb, var(--mt-state-running) 50%, transparent);
 }
@@ -1717,7 +1717,7 @@
     margin: 0;
     color: var(--mt-lib-fg-3);
     font-size: var(--mt-text-11);
-    font-weight: 600;
+    font-weight: var(--mt-weight-semibold);
     letter-spacing: 0.04em;
     text-transform: uppercase;
 }
@@ -1789,7 +1789,7 @@
 .mt-lib-feat-name {
     color: var(--color-primary);
     font-size: var(--mt-text-13);
-    font-weight: 600;
+    font-weight: var(--mt-weight-semibold);
 }
 
 .mt-lib-feat-meta {

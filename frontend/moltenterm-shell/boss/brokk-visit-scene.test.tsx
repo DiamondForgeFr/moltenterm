@@ -440,7 +440,9 @@ describe("the title row stays on top and clickable (AC6)", () => {
 
     it("has a subtle top gradient under the row, not a bar", () => {
         const topfade = rule(scene, ".mt-brokk-scene-topfade");
-        expect(topfade).toMatch(/linear-gradient\(to bottom, rgba\(10, 8, 7, 0\.6\), rgba\(10, 8, 7, 0\)\)/);
+        expect(topfade).toMatch(
+            /linear-gradient\(\s*in srgb to bottom,\s*color-mix\(in srgb, var\(--mt-scene-ink\) 60%, transparent\),\s*transparent\s*\)/
+        );
         expect(topfade).not.toMatch(/border/);
     });
 });

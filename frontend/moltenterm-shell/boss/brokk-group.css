@@ -129,7 +129,7 @@
 .mt-brokk-sq-pic {
     position: absolute;
     inset: 0;
-    background: rgb(26, 21, 16);
+    background: var(--mt-scene-floor);
     pointer-events: none;
 }
 
@@ -161,9 +161,9 @@
     z-index: 1;
     pointer-events: none;
     background: repeating-linear-gradient(
-        to bottom,
-        rgba(0, 0, 0, 0.26) 0 1px,
-        rgba(255, 190, 120, 0.05) 1px 2px,
+        in srgb to bottom,
+        color-mix(in srgb, var(--mt-black) 26%, transparent) 0 1px,
+        color-mix(in srgb, var(--mt-forge-scan) 5%, transparent) 1px 2px,
         transparent 2px 3px
     );
     animation: mt-brokk-scan 7s linear infinite;
@@ -183,11 +183,15 @@
     pointer-events: none;
     border-radius: var(--mt-radius-panel);
     background:
-        radial-gradient(120% 95% at 50% 42%, transparent 55%, rgba(10, 8, 7, 0.82) 100%),
-        linear-gradient(to bottom, transparent 72%, rgba(10, 8, 7, 0.7));
+        radial-gradient(
+            in srgb 120% 95% at 50% 42%,
+            transparent 55%,
+            color-mix(in srgb, var(--mt-scene-ink) 82%, transparent) 100%
+        ),
+        linear-gradient(in srgb to bottom, transparent 72%, color-mix(in srgb, var(--mt-scene-ink) 70%, transparent));
     box-shadow:
-        inset 0 0 26px rgba(255, 140, 40, 0.22),
-        inset 0 0 2px rgba(255, 200, 140, 0.45);
+        inset 0 0 26px color-mix(in srgb, var(--mt-forge-warm) 22%, transparent),
+        inset 0 0 2px color-mix(in srgb, var(--mt-forge-edge) 45%, transparent);
 }
 
 .mt-brokk-name {
@@ -200,11 +204,11 @@
     gap: 7px;
     font-family: var(--font-mono, ui-monospace, Menlo, monospace);
     font-size: var(--mt-text-11);
-    font-weight: 600;
+    font-weight: var(--mt-weight-semibold);
     line-height: 14px;
     letter-spacing: 0.14em;
     color: var(--mt-text-1);
-    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+    text-shadow: 0 1px 3px color-mix(in srgb, var(--mt-black) 80%, transparent);
     pointer-events: none;
 }
 
@@ -231,7 +235,7 @@
     padding: 0;
     border: 0;
     border-radius: 50%;
-    background: rgba(10, 8, 7, 0.55);
+    background: color-mix(in srgb, var(--mt-scene-ink) 55%, transparent);
     color: var(--mt-text-1);
     font-size: var(--mt-text-12);
     cursor: pointer;
@@ -319,7 +323,7 @@
     background: var(--mt-action);
     color: var(--mt-action-fg);
     font-size: var(--mt-text-11);
-    font-weight: 600;
+    font-weight: var(--mt-weight-semibold);
     line-height: 16px;
     text-align: center;
     font-variant-numeric: tabular-nums;
@@ -806,7 +810,7 @@
 }
 
 .mt-brokk-question-header {
-    font-weight: 600;
+    font-weight: var(--mt-weight-semibold);
     letter-spacing: 0.02em;
     text-transform: uppercase;
 }
@@ -1104,7 +1108,7 @@
     margin: 0;
     color: var(--mt-text-1);
     font-size: var(--mt-text-13);
-    font-weight: 600;
+    font-weight: var(--mt-weight-semibold);
 }
 
 .mt-brokk-gp-count {
@@ -1194,7 +1198,7 @@
     margin-top: 3px;
     color: var(--mt-text-1);
     font-size: var(--mt-text-12);
-    font-weight: 500;
+    font-weight: var(--mt-weight-medium);
     line-height: 17px;
     overflow-wrap: anywhere;
 }
@@ -1222,7 +1226,7 @@
 
 .mt-brokk-state {
     font-size: var(--mt-text-11);
-    font-weight: 600;
+    font-weight: var(--mt-weight-semibold);
 }
 
 .mt-brokk-state[data-state="working"] {
@@ -1247,7 +1251,7 @@
     align-items: center;
     gap: 5px;
     font-size: var(--mt-text-11);
-    font-weight: 600;
+    font-weight: var(--mt-weight-semibold);
     letter-spacing: 0.02em;
     white-space: nowrap;
 }

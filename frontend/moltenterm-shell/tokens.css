@@ -7,7 +7,9 @@
    turns each token into a Tailwind utility; plain CSS reads the --mt-* variables. MoltenTerm-owned CSS and TSX
    (frontend/moltenterm-shell, frontend/moltenterm-onboarding) use only these: build/token-lint.test.ts fails on an
    off-scale font size, weight, radius, icon size or transition duration, and on a hex colour outside a token
-   definition on :root (FR-SHELL-119): a new colour becomes a token here first. Wave's own surfaces keep their values
+   definition on :root (FR-SHELL-119), and since #2647 on a literal weight, an rgb(), rgba() or hsl() literal, a bare
+   white or black and a Tailwind white or black with an alpha: a new colour becomes a token here first, and a wash over
+   the app's surfaces is the veil or the sink (bg-veil/N, bg-sink/N, color-mix(in srgb, var(--mt-veil) N%, transparent)). Wave's own surfaces keep their values
    (and the snap of build/cap-radius.ts onto the two radii) until a MoltenTerm patch moves them onto the tokens.
 
    Type        text-11 · text-12 (UI default) · text-13 (panel body) · text-15 · text-20 (section titles) · text-32
@@ -154,6 +156,57 @@
     --mt-window-minimize-rim: #f2ad00;
     --mt-window-zoom: #2bc852;
     --mt-window-zoom-rim: #22a51b;
+    /* A mid grey standing for what lies behind a see-through window, under the texture tiles of Settings (#2647). */
+    --mt-window-behind: #969696;
+
+    /* White and black that never follow the theme (#2647): the ends a tint or a shade is mixed towards, and the lights and
+       darks of a scene. A hover, a selection, an inset, a shadow or a fade over the app's own surfaces takes the veil or
+       the sink instead (--mt-veil, --mt-sink, bg-veil/N, bg-sink/N): those turn around in the light theme. */
+    --mt-white: #ffffff;
+    --mt-black: #000000;
+
+    /* Brokk's workshop (#2647): the brainstorm's plates and bar, his group's screen and his visit scene. A scene is lit, not
+       themed: its iron, brass and fire are the same in every theme, a dark panel in the light theme included, and no
+       workspace colour touches them. The plates take the same table as the 3D scene (brainstorm-scene-model.ts KindLooks,
+       WebGL reads no CSS token). The hot metal is the action orange (--mt-action). Each name says the part it paints: a
+       use that needs less than the full colour mixes it with transparent (color-mix(in srgb, <token> 70%, transparent)). */
+    --mt-scene-ink: #0a0807;
+    --mt-scene-iron-0: #080706;
+    --mt-scene-iron-1: #121110;
+    --mt-scene-iron-2: #141210;
+    --mt-scene-floor: #1a1510;
+    --mt-scene-iron-3: #1b1916;
+    --mt-scene-glow-ground: #28160a;
+    --mt-scene-plate-brass: #2c2519;
+    --mt-scene-plate-hot: #3a1a08;
+    --mt-scene-line: #4a3a2c;
+    --mt-scene-brass: #c9a46a;
+    --mt-scene-brass-hi: #e8c27a;
+    --mt-scene-rivet: #ffecd2;
+    --mt-scene-text: #efe6d8;
+    --mt-scene-text-2: #cfc7bc;
+    --mt-scene-text-3: #a0968b;
+    --mt-scene-line-text: #f4e9dc;
+    --mt-scene-amber: #ff9a3c;
+    --mt-scene-amber-hi: #ffd9a8;
+    --mt-scene-ember-hi: #ffb27a;
+    --mt-scene-peach: #ffe2bf;
+    --mt-scene-red: #ff5c48;
+    --mt-scene-red-text: #ff8c6e;
+
+    /* The forge's light (#2647): the molten edge that runs round a ribbon (contexts/ribbon.css) and the glow, rim and
+       scanlines of Brokk's screen (boss/brokk-group.css, boss/brokk-visit-scene.css). Same in every theme, like the scene. */
+    --mt-forge-rim: #ffd78c;
+    --mt-forge-halo: #ffaa46;
+    --mt-forge-glow: #ff9628;
+    --mt-forge-tip: #ffecaa;
+    --mt-forge-warm: #ff8c28;
+    --mt-forge-edge: #ffc88c;
+    --mt-forge-scan: #ffbe78;
+    --mt-forge-lit: #ffaa3c;
+    --mt-forge-deep: #ff6414;
+    --mt-forge-grave: #ffc85a;
+    --mt-forge-grave-deep: #ff6e14;
 
     /* The names the code used before the heat scale, kept as aliases for the code not yet migrated. Danger text is
        the blocked text; the info tone is the state's. */
@@ -391,6 +444,8 @@
     --df-text: var(--mt-text-main);
     --df-text-muted: var(--mt-text-muted);
     --df-font-mono: var(--font-mono, monospace);
+    /* The shade of a shadow and of a darkened fill stays black in both themes (a chip's shadow, #2625). */
+    --df-shade: var(--mt-black);
 
     --df-radius-sm: var(--mt-radius-control);
     --df-radius-md: var(--mt-radius-control);
@@ -418,6 +473,7 @@
     --df-text-row: var(--mt-text-12);
     --df-text-meta: var(--mt-text-11);
     --df-text-toggle: var(--mt-text-12);
+    --df-weight-regular: var(--mt-weight-regular);
     --df-weight-medium: var(--mt-weight-medium);
     --df-weight-semibold: var(--mt-weight-semibold);
 
@@ -661,6 +717,11 @@
     --color-line: var(--mt-line-1);
     --color-line-strong: var(--mt-line-2);
     --color-line-control: var(--mt-line-control);
+    /* bg-veil/N raises a hover, a selection or a chip, bg-sink/N lowers an inset or a code block, border-veil/N is a line
+       on a dark surface (#2647): the veil and the sink turn around in the light theme, which Tailwind's white and black
+       only do through the --color-white and --color-black aliases above. */
+    --color-veil: var(--mt-veil);
+    --color-sink: var(--mt-sink);
 
     --shadow-e1: var(--mt-shadow-e1);
     --shadow-e2: var(--mt-shadow-e2);

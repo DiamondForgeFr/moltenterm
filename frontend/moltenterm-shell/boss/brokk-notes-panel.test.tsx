@@ -606,7 +606,7 @@ describe("one anatomy for every kind of card (#2195, FR-MC-019 AC20)", () => {
             expect(title).not.toMatch(/font-(semibold|bold|normal)/);
         }
         const css = readFileSync(join(__dirname, "brokk-group.css"), "utf8");
-        expect(/\.mt-brokk-rt \{[^}]*font-weight: 500;/.test(css)).toBe(true);
+        expect(/\.mt-brokk-rt \{[^}]*font-weight: var\(--mt-weight-medium\);/.test(css)).toBe(true);
     });
 
     it("says the agent's name or the event, then its short text, on the title line", () => {

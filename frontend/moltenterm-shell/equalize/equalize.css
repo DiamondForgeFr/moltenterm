@@ -19,7 +19,7 @@
 
 .mt-eq-button[data-holding] .mt-eq-glyph,
 .mt-eq-button[data-completing] .mt-eq-glyph {
-    color: color-mix(in srgb, var(--mt-accent) 55%, var(--mt-tone-ink, white));
+    color: color-mix(in srgb, var(--mt-accent) 55%, var(--mt-tone-ink, var(--mt-white)));
 }
 
 .mt-eq-button[data-holding] .mt-eq-disc {
@@ -31,7 +31,7 @@
 }
 
 .mt-eq-button:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--mt-accent) 45%, var(--mt-tone-ink, white));
+    outline: 2px solid color-mix(in srgb, var(--mt-accent) 45%, var(--mt-tone-ink, var(--mt-white)));
     outline-offset: 1px;
 }
 

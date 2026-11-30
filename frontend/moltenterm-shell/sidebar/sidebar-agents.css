@@ -81,7 +81,7 @@
     box-shadow: inset 0 0 0 1px var(--mt-line-2);
     color: var(--color-primary);
     font-size: var(--mt-text-11);
-    font-weight: 600;
+    font-weight: var(--mt-weight-semibold);
 }
 
 .mt-sb-av.is-large {
@@ -127,7 +127,7 @@
 .mt-sb-agent-nm {
     overflow: hidden;
     color: var(--color-primary);
-    font-weight: 600;
+    font-weight: var(--mt-weight-semibold);
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -175,7 +175,7 @@
     background: color-mix(in srgb, var(--mt-veil) 24%, var(--mt-surface-0));
     color: var(--mt-text-2);
     font-size: var(--mt-text-11);
-    font-weight: 500;
+    font-weight: var(--mt-weight-medium);
     line-height: 14px;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -376,9 +376,9 @@
     border: 0;
     border-radius: var(--mt-radius-panel);
     background: transparent;
-    color: color-mix(in srgb, var(--mt-accent, var(--color-accent)) 75%, var(--mt-tone-ink, white));
+    color: color-mix(in srgb, var(--mt-accent, var(--color-accent)) 75%, var(--mt-tone-ink, var(--mt-white)));
     font-size: var(--mt-text-12);
-    font-weight: 600;
+    font-weight: var(--mt-weight-semibold);
     cursor: pointer;
 }
 
@@ -436,7 +436,7 @@
     color: var(--mt-text-3);
     font-size: var(--mt-text-11);
     font-style: normal;
-    font-weight: 400;
+    font-weight: var(--mt-weight-regular);
 }
 
 .mt-sb-leaf .mt-sb-note {
@@ -487,7 +487,7 @@
 }
 
 .mt-sb-note-in:focus {
-    border-color: color-mix(in srgb, var(--mt-accent, var(--color-accent)) 70%, white);
+    border-color: color-mix(in srgb, var(--mt-accent, var(--color-accent)) 70%, var(--mt-white));
 }
 
 .mt-sb-note-in::placeholder {
