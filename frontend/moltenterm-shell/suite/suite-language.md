@@ -83,6 +83,18 @@ Unset, the kit falls back to `--df-accent`, as Notulia does. The terminal stays 
   - The count pill is `.df-count` (`BlockCount`, 24 px, tabular digits); a block's tag is that pill with its content.
   - The state colours and the secondary text are slots (`--df-state-*`, `--df-text-secondary`, `--df-accent-text`,
     `--df-accent-wash`, `--df-badge-ring`) that an app maps once on its `:root`, like the rest of the kit.
+- Panel bars, group heads and tiles (`panel-toolbar.tsx`, `group-header.tsx`, `option-tile.tsx` over `suite-surfaces.css`,
+  #2656), each drawn once and read by every surface; the words, the text colour and the data stay the caller's:
+  - `PanelToolbar` is the bar under a panel's own header: `layout` (`line`, `wrap` by words, `chips` by chips),
+    `density` (`tight`, `snug`, `roomy`: 4, 6 or 8 px above and below), `tone` (`plain`, `well`, `note`) and `size`
+    (`meta`, `desc`). A width or a kept metric (`gap-1.5`, `pl-8`) goes in `className`.
+  - `GroupHeader` is the head of a group of rows: a mark (`GroupSwatch` or an icon), the name (a string truncates, a node
+    is laid out as it is), the count, `current` (the word of the place the user is in) and `actions`. `form="row"` is a
+    line of a table, the count a `Tag`; `form="label"` is small muted capitals, the count a plain number.
+  - `OptionTile` is one tile of an exclusive set: `selected`, `face` (`bare`, `line`, `card`) and `role` (radio, option,
+    button, img: the state attribute follows it). The chosen tile carries the selected liseré (`--df-selected-line`) over
+    a 10 % accent wash and never an edge of its own colour (DS-SHELL-156); its size and layout are `className`.
+  - `build/panel-surfaces.test.ts` fails when a surface draws a bar, a group head or a chosen tile's ring by hand.
 - Icons: `suiteIcon("language")` and the other concepts in `suite-icons.ts`. Use named imports from `lucide-react`
   only.
 - Time (`time-format.ts`, #2643): `ago(env, at, now, style)`, `when(env, at, style)`, `duration(env, ms, style)`, `unit` and

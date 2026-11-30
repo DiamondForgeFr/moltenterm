@@ -404,6 +404,8 @@
     --df-pane: var(--mt-surface-1);
     --df-pane-deep: var(--mt-surface-0, #000);
     --df-scrim: var(--mt-scrim);
+    /* The panel toolbar's well (suite/suite-surfaces.css, #2656) sinks into the panel with the app's sink colour. */
+    --df-sink: var(--mt-sink);
     /* A block's icon tile is a tile: the panel radius (#2625). */
     --df-tile-radius: var(--mt-radius-panel);
     /* The selected tab of a block's label carries the action liseré (#2625, DS-SHELL-156). */

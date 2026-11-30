@@ -76,6 +76,10 @@ It has a TypeScript/React frontend and a Go backend. They talk together over `ws
 - A state mark, a count on an icon, a short label and a banner are `StatusDot` (in the app `StateMark`), `CountBadge`, `Tag` and `Callout` (`frontend/moltenterm-shell/suite/labels.tsx`), never a recipe written again in a surface. `suite/suite-language.md` gives each one's states and tones; a call site picks the state by its meaning, and orange marks only what pushes a choice.
 - `frontend/moltenterm-shell/build/small-labels.test.ts` fails when a surface draws a dot, a count badge, a tag or a banner by hand again.
 
+### Panel bars, group heads and tiles (Moltenterm, MOLTENTERM-PATCH #2656)
+
+- `PanelToolbar`, `GroupHeader` and `OptionTile` (`suite/`) draw them; a chosen tile carries the liseré. See `suite/suite-language.md`; `build/panel-surfaces.test.ts` guards it.
+
 ### Agent left, graphics right (Moltenterm, MOLTENTERM-PATCH #1165)
 
 - A tab that holds an agent (its terminal or its AI panel) next to a graphical panel lays the agent out on the **left** and the graphical panel on the **right** (DS-REV-012). Example: the Review tab splits its AI panel before the review block (`aiPaneLayoutAction` in `pkg/molten/review/tab.go`).
