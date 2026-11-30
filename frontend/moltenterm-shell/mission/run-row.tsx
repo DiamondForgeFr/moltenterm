@@ -11,6 +11,7 @@ import { useT } from "../i18n/i18n";
 import { StateMark } from "../state-mark";
 import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
+import { useCopiedFlash } from "../suite/use-copied-flash";
 import { duration } from "../time-format";
 import { logTail } from "./mission-model";
 import type { PhaseStatus } from "./release-run";
@@ -278,7 +279,7 @@ function toneStatus(tone: RowTone): PhaseStatus {
 export function RunLogArea({ log, testId }: { log: string; testId?: string }) {
     const t = useT();
     const [whole, setWhole] = useState(false);
-    const [copied, setCopied] = useState(false);
+    const [copied, flashCopied] = useCopiedFlash();
     const area = useRef<HTMLDivElement>(null);
     const lines = logTail(log, whole ? 2000 : TailLines);
     useEffect(() => {
@@ -287,17 +288,10 @@ export function RunLogArea({ log, testId }: { log: string; testId?: string }) {
             el.scrollTop = el.scrollHeight;
         }
     }, [log, whole]);
-    useEffect(() => {
-        if (!copied) {
-            return;
-        }
-        const timer = setTimeout(() => setCopied(false), 1500);
-        return () => clearTimeout(timer);
-    }, [copied]);
     const copy = () =>
         fireAndForget(async () => {
             await navigator.clipboard.writeText(logTail(log, Number.MAX_SAFE_INTEGER).join("\n"));
-            setCopied(true);
+            flashCopied();
         });
     return (
         <div className={cn("mt-3 flex flex-col gap-2", RowInsetClass)} data-testid={testId ?? "run-row-log"}>

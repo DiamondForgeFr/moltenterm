@@ -50,6 +50,7 @@ import { SearchField, SelectField, TextField } from "../suite/fields";
 import { InlineConfirm } from "../suite/inline-confirm";
 import { SuiteSignature } from "../suite/suite";
 import { suiteIcon } from "../suite/suite-icons";
+import { useCopiedFlash } from "../suite/use-copied-flash";
 import { TipsCards } from "../tips/tips-view";
 import { View360SettingKey } from "../view360/view360-decision";
 import { workspaceShownName } from "../workspace-default-name";
@@ -426,16 +427,11 @@ function MultiChoice({ entry, value, onSet }: { entry: SettingEntry; value: unkn
 // /morph request of the language pack template.
 function AddLanguageButton() {
     const t = useT();
-    const [copied, setCopied] = useState(false);
-    useEffect(() => {
-        if (!copied) return;
-        const timer = setTimeout(() => setCopied(false), 2000);
-        return () => clearTimeout(timer);
-    }, [copied]);
+    const [copied, flashCopied] = useCopiedFlash();
     const onClick = () => {
         fireAndForget(async () => {
             await navigator.clipboard.writeText(addLanguageRequest());
-            setCopied(true);
+            flashCopied();
         });
     };
     return (

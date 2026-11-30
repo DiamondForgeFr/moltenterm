@@ -5,11 +5,9 @@
 
 import { openLink } from "@/app/store/global";
 import { cn, fireAndForget } from "@/util/util";
-import { useEffect, useState } from "react";
 import { useT } from "../moltenterm-shell/i18n/i18n";
 import { MoltenButton } from "../moltenterm-shell/suite/button";
-
-const CopiedMs = 2000;
+import { useCopiedFlash } from "../moltenterm-shell/suite/use-copied-flash";
 
 export function Code({ children }: { children: React.ReactNode }) {
     return <code className="rounded-4 bg-line-strong px-1 font-mono text-12 text-primary">{children}</code>;
@@ -63,18 +61,11 @@ export function ExternalLink({ href, children }: { href: string; children: React
 // The text in mono, with a Copy button that says Copied for a moment.
 export function CopyLine({ text, testId }: { text: string; testId?: string }) {
     const t = useT();
-    const [copied, setCopied] = useState(false);
-    useEffect(() => {
-        if (!copied) {
-            return;
-        }
-        const timer = setTimeout(() => setCopied(false), CopiedMs);
-        return () => clearTimeout(timer);
-    }, [copied]);
+    const [copied, flashCopied] = useCopiedFlash();
     const copy = () => {
         navigator.clipboard
             .writeText(text)
-            .then(() => setCopied(true))
+            .then(() => flashCopied())
             .catch((e) => console.log("first run: copy failed", e));
     };
     return (

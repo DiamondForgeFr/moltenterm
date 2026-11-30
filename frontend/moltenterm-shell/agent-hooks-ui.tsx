@@ -7,7 +7,7 @@
 // never blocks (#2543). What a provider differs in comes as data from wavesrv (trustrequired), never as a branch here.
 
 import { fireAndForget } from "@/util/util";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import {
     AgentHookChange,
     AgentHookOffer,
@@ -22,9 +22,8 @@ import { useT } from "./i18n/i18n";
 import { serverErrorText } from "./i18n/server-text";
 import { MoltenButton } from "./suite/button";
 import { SectionBlock } from "./suite/suite";
+import { useCopiedFlash } from "./suite/use-copied-flash";
 import { openFileInPreview } from "./term-copy/term-copy";
-
-const CopiedMs = 2000;
 
 type T = (key: string, vars?: Record<string, unknown>) => string;
 
@@ -136,22 +135,18 @@ export function AgentHookOfferDialog({
     onDismiss?: () => void;
 }) {
     const t = useT();
-    const [copied, setCopied] = useState(false);
+    const [copied, flashCopied] = useCopiedFlash();
     const [busy, setBusy] = useState(false);
     const [confirming, setConfirming] = useState(false);
     const [error, setError] = useState<string>(null);
     const [backup, setBackup] = useState<{ path: string; digest: string }>(null);
-    const timer = useRef<ReturnType<typeof setTimeout>>(null);
-    useEffect(() => () => clearTimeout(timer.current), []);
     const name = offer.agentname || offer.agent;
     const texts = hookOfferTexts(offer, (key) => t(key));
     const needsConfirmation = hookApplyNeedsConfirmation(offer);
     const copy = () =>
         fireAndForget(async () => {
             await navigator.clipboard.writeText(offer.snippet);
-            setCopied(true);
-            clearTimeout(timer.current);
-            timer.current = setTimeout(() => setCopied(false), CopiedMs);
+            flashCopied();
         });
     const openGuide = () =>
         fireAndForget(async () => {

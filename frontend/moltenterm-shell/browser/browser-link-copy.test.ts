@@ -5,7 +5,8 @@ import { globalStore } from "@/app/store/jotaiStore";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { LinkCopiedMs, LinkCopy } from "./browser-link-copy";
+import { CopiedFlashMs } from "../suite/use-copied-flash";
+import { LinkCopy } from "./browser-link-copy";
 
 describe("Copy link of a page panel (FR-SHELL-051, #1544)", () => {
     afterEach(() => {
@@ -20,7 +21,7 @@ describe("Copy link of a page panel (FR-SHELL-051, #1544)", () => {
         expect(await copy.copy(url, async (text) => void written.push(text))).toBe(true);
         expect(written).toEqual([url]);
         expect(globalStore.get(copy.copiedAtom)).toBe(true);
-        await vi.advanceTimersByTimeAsync(LinkCopiedMs);
+        await vi.advanceTimersByTimeAsync(CopiedFlashMs);
         expect(globalStore.get(copy.copiedAtom)).toBe(false);
     });
 
@@ -29,9 +30,9 @@ describe("Copy link of a page panel (FR-SHELL-051, #1544)", () => {
         const copy = new LinkCopy();
         const write = async () => {};
         await copy.copy("https://a.test/", write);
-        await vi.advanceTimersByTimeAsync(LinkCopiedMs - 1);
+        await vi.advanceTimersByTimeAsync(CopiedFlashMs - 1);
         await copy.copy("https://b.test/", write);
-        await vi.advanceTimersByTimeAsync(LinkCopiedMs - 1);
+        await vi.advanceTimersByTimeAsync(CopiedFlashMs - 1);
         expect(globalStore.get(copy.copiedAtom)).toBe(true);
         await vi.advanceTimersByTimeAsync(1);
         expect(globalStore.get(copy.copiedAtom)).toBe(false);
