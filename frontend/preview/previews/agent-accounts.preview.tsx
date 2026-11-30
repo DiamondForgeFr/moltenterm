@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // The agent accounts (#2688) with the app's own components on invented data, to compare with the validated mockup
-// (pr-assets/mockups/1828/mockup-1828-v2.html) frame by frame. One surface per page:
-//   ?surface=settings         Settings › Agents, the AI accounts block above the companion's
+// (pr-assets/mockups/1828/mockup-1828-v2.html) frame by frame. One surface per page (Settings › Agents is the standard
+// host's: ?preview=block-surfaces&surface=settings&section=agents&accounts=multi):
 //   ?surface=sheet            the workspace sheet (&state=none|single: unchanged, the block is not drawn)
 //   ?surface=contexts         Manage contexts, the AI accounts block beside the folder's
 //   ?surface=plus             the + menu with "New terminal … with the account…"
+//   ?surface=dialog           the form that adds an account, as the dialog the + menu and a pane's header open
 //   ?surface=header           the account in a pane's header: unchanged, on the space's account, on another one
 // &state=none|single|multi|signing picks the accounts (multi: Claude Code has three), &auto=menu|add|submenu opens what
 // the mockup shows open, &theme=light and &lang=fr as everywhere. Nothing is saved: there is no backend here.
@@ -23,6 +24,8 @@ import { anchoredMenuEvent, buttonMenuAnchor } from "../../moltenterm-shell/menu
 import { MenuHost } from "../../moltenterm-shell/menu/menu-host";
 import "../../moltenterm-shell/molten-button.css";
 import "../../moltenterm-shell/moltenterm-shell.css";
+import { openAddAccount } from "../../moltenterm-shell/settings/agent-accounts-actions";
+import { AgentAccountsHost } from "../../moltenterm-shell/settings/agent-accounts-host";
 import { newTerminalAccountItems } from "../../moltenterm-shell/settings/agent-accounts-menu";
 import {
     type AccountsList,
@@ -31,8 +34,6 @@ import {
     spaceAccountIds,
 } from "../../moltenterm-shell/settings/agent-accounts-model";
 import { useAgentAccounts } from "../../moltenterm-shell/settings/agent-accounts-store";
-import type { SettingsSectionId } from "../../moltenterm-shell/settings/settings-catalog";
-import { SettingsSectionPage, useSettingsPageData } from "../../moltenterm-shell/settings/settings-screen";
 import { plusMenuItems } from "../../moltenterm-shell/sidebar/plus-menu-model";
 import { MoltenButton } from "../../moltenterm-shell/suite/button";
 import "../../moltenterm-shell/suite/button.css";
@@ -47,7 +48,7 @@ if (query.get("lang")) {
 if (query.get("theme") === "light") {
     globalThis.document?.documentElement.classList.add("mt-light", "df-light");
 }
-const Surface = query.get("surface") ?? "settings";
+const Surface = query.get("surface") ?? "sheet";
 const Scenario = (query.get("state") ?? "multi") as AccountsScenario;
 const Auto = query.get("auto") ?? "";
 
@@ -134,21 +135,6 @@ function useAuto(selectors: string[]) {
     }, []);
 }
 
-function SettingsSurface() {
-    const data = useSettingsPageData();
-    return (
-        <div className="w-full max-w-[980px] px-4">
-            <SettingsSectionPage
-                section={"agents" as SettingsSectionId}
-                data={data}
-                rowId={(key) => `row-${key}`}
-                files={[]}
-                onOpenFile={() => {}}
-            />
-        </div>
-    );
-}
-
 function SheetSurface() {
     useAuto(
         Auto === "add"
@@ -185,6 +171,12 @@ function ContextsSurface() {
         ...(Auto === "menu" ? ['[data-testid="context-account-select"]'] : []),
     ]);
     return <ManageContextsDialog entries={Entries} onClose={() => {}} />;
+}
+
+// The add form as the dialog a menu opens (the + menu's and the pane's "Add a Claude account…").
+function DialogSurface() {
+    useEffect(() => openAddAccount("claude"), []);
+    return <AgentAccountsHost />;
 }
 
 // Drawn once the list is read, as the sidebar's button has had it since the window opened.
@@ -267,7 +259,8 @@ function PaneHeader({ title, state }: { title: string; state: Partial<MoltenHead
         ...state,
     };
     return (
-        <div className="block block-frame-default" style={{ width: 780, height: 66 }}>
+        // Focused, so the header shows its context as the mockup does; an unfocused panel fades it, and keeps the account.
+        <div className="block block-frame-default block-focused" style={{ width: 780, height: 66 }}>
             <div className="block-frame-default-inner">
                 <div className="block-frame-default-header">
                     <MoltenHeaderLead
@@ -331,10 +324,10 @@ export function AgentAccountsPreview() {
     return (
         <>
             <MenuHost />
-            {Surface === "settings" ? <SettingsSurface /> : null}
             {Surface === "sheet" ? <SheetSurface /> : null}
             {Surface === "contexts" ? <ContextsSurface /> : null}
             {Surface === "plus" ? <PlusSurface /> : null}
+            {Surface === "dialog" ? <DialogSurface /> : null}
             {Surface === "header" ? <HeaderSurface /> : null}
         </>
     );

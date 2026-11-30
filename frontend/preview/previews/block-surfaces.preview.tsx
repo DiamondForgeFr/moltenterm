@@ -28,10 +28,10 @@ import { PlainFlowScreen } from "../../moltenterm-shell/mission/release-setup-pl
 import type { SetupSurvey } from "../../moltenterm-shell/mission/release-setup-stepper";
 import "../../moltenterm-shell/molten-button.css";
 import "../../moltenterm-shell/moltenterm-shell.css";
-import { ProjectSheet } from "../../moltenterm-shell/project-sheet";
 import type { DesignActions } from "../../moltenterm-shell/morph-design/morph-design-actions";
 import { MorphDesign, MorphSteps } from "../../moltenterm-shell/morph-design/morph-design-model";
 import { StepBlock } from "../../moltenterm-shell/morph-design/morph-design-steps";
+import { ProjectSheet } from "../../moltenterm-shell/project-sheet";
 import type { SettingsSectionId } from "../../moltenterm-shell/settings/settings-catalog";
 import {
     SettingsScreen,
@@ -40,6 +40,7 @@ import {
 } from "../../moltenterm-shell/settings/settings-screen";
 import "../../moltenterm-shell/suite/button.css";
 import { WorkspaceEditSheet } from "../../moltenterm-shell/workspace-edit-sheet";
+import { type AccountsScenario, installAgentAccountsMock } from "../mock/agent-accounts-mock";
 
 const query = new URLSearchParams(globalThis.location?.search);
 if (query.get("lang")) {
@@ -50,6 +51,11 @@ if (query.get("theme") === "light") {
 }
 const Surface = query.get("surface") ?? "settings";
 const Section = (query.get("section") ?? "general") as SettingsSectionId;
+// &accounts=none|single|multi|signing answers the agent accounts (#2688) with invented ones: the AI accounts block of the
+// Agents page, and of the workspace sheet once an agent has two accounts. Without it nothing answers, as before.
+if (query.get("accounts")) {
+    installAgentAccountsMock(query.get("accounts") as AccountsScenario);
+}
 
 function seedObjects() {
     mockObjectForPreview<Client>(`client:${PreviewClientId}`, {
