@@ -29,6 +29,9 @@
     --df-pane: oklch(0.155 0.005 270);
     --df-pane-deep: oklch(0.1 0.005 270);
     --df-scrim: oklch(0 0 0 / 55%);
+
+    /* The colour that lowers a surface into itself: a toolbar's well is this at 10 % or 20 %. */
+    --df-sink: oklch(0 0 0);
 }
 
 @layer components {
@@ -234,5 +237,148 @@
 
     .df-empty-line[data-pad="block"] {
         padding: 14px var(--df-block-pad);
+    }
+
+    /* ── Panel toolbar ───────────────────────────────────────────────────────────────────────────────────────────────
+       The bar under a panel's own header (panel-toolbar.tsx): a note, a filter of chips, a status, a count and its
+       refresh. line keeps its items on one line, wrap lets a status wrap by words, chips lets a row of chips wrap by
+       chips. The density is the bar's height (4, 6 or 8 px above and below); well and note sink it into the panel. The
+       text colour and any width stay the caller's. */
+    .df-panel-toolbar {
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 12px;
+        border-bottom: 1px solid var(--df-line);
+    }
+
+    .df-panel-toolbar[data-layout="wrap"] {
+        flex-wrap: wrap;
+        gap: 4px 12px;
+    }
+
+    .df-panel-toolbar[data-layout="chips"] {
+        flex-wrap: wrap;
+        align-items: stretch;
+        gap: 6px;
+    }
+
+    .df-panel-toolbar[data-density="tight"] {
+        padding-block: 4px;
+    }
+
+    .df-panel-toolbar[data-density="roomy"] {
+        padding-block: 8px;
+    }
+
+    .df-panel-toolbar[data-size="meta"] {
+        font-size: var(--df-text-meta);
+    }
+
+    .df-panel-toolbar[data-size="desc"] {
+        font-size: var(--df-text-desc);
+    }
+
+    .df-panel-toolbar[data-tone="well"] {
+        background: color-mix(in oklab, var(--df-sink) 10%, transparent);
+    }
+
+    .df-panel-toolbar[data-tone="note"] {
+        padding-inline: 10px;
+        border-bottom-color: color-mix(in oklab, var(--df-line) 60%, transparent);
+        background: color-mix(in oklab, var(--df-sink) 20%, transparent);
+        color: var(--df-text-secondary);
+    }
+
+    /* ── Group header ────────────────────────────────────────────────────────────────────────────────────────────────
+       The head of a group of rows (group-header.tsx): a mark, the group's name, how many it holds and what it is. row is
+       a line of a table, label is the small caps that open a list of cards. */
+    .df-group-header {
+        display: flex;
+        min-width: 0;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .df-group-header[data-form="label"] {
+        padding: 10px 0 2px;
+        color: var(--df-text-muted);
+        font-size: var(--df-text-meta);
+        font-weight: var(--df-weight-semibold);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+    }
+
+    .df-group-title {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .df-group-header[data-form="row"] > .df-group-title {
+        color: var(--df-text);
+        font-size: var(--df-text-desc);
+        font-weight: var(--df-weight-semibold);
+    }
+
+    .df-group-count {
+        font-variant-numeric: tabular-nums;
+    }
+
+    .df-group-swatch {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        flex-shrink: 0;
+        border-radius: var(--df-radius-md);
+    }
+
+    /* ── Option tile ─────────────────────────────────────────────────────────────────────────────────────────────────
+       One tile of an exclusive set (option-tile.tsx): a shape, an emblem, an image, a favourite. Its face is bare (no edge
+       until it is chosen), line (an edge at rest) or card (an edge and the surface's fill). The chosen tile carries the
+       selected liseré over a faint accent wash, never an edge of its own colour (DS-SHELL-156). */
+    .df-option-tile {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
+        border: 1px solid transparent;
+        border-radius: var(--df-radius-md);
+        background: transparent;
+        color: var(--df-text-secondary);
+        cursor: pointer;
+        font: inherit;
+        transition:
+            color var(--df-duration-fast) var(--df-ease, ease),
+            background-color var(--df-duration-fast) var(--df-ease, ease),
+            border-color var(--df-duration-fast) var(--df-ease, ease);
+    }
+
+    .df-option-tile[data-face="line"],
+    .df-option-tile[data-face="card"] {
+        border-color: var(--df-line);
+    }
+
+    .df-option-tile[data-face="card"] {
+        border-radius: var(--df-radius-panel);
+        background: var(--df-surface);
+    }
+
+    .df-option-tile:not([data-selected]):hover {
+        background: color-mix(in srgb, var(--df-text) 10%, transparent);
+        color: var(--df-text);
+    }
+
+    .df-option-tile[data-selected] {
+        background: color-mix(in oklab, var(--df-accent) 10%, transparent);
+        box-shadow: var(--df-selected-line, none);
+        color: var(--df-text);
+    }
+
+    .df-option-tile:focus-visible {
+        outline: 2px solid var(--df-btn-focus, var(--df-accent));
+        outline-offset: 2px;
     }
 }
