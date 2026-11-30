@@ -553,7 +553,7 @@ describe("the forge has no box (AC6)", () => {
             '.mt-brokk-scene[data-severity="grave"] .mt-brokk-scene-glow',
         ]) {
             const glow = rule(scene, selector);
-            expect(glow, selector).toMatch(/radial-gradient\(\s*ellipse closest-side,/);
+            expect(glow, selector).toMatch(/radial-gradient\(\s*in srgb ellipse closest-side,/);
             expect(glow, selector).toMatch(/transparent 100%\s*\)/);
         }
         expect(rule(scene, ".mt-brokk-scene-glow")).not.toMatch(/border-radius/);
