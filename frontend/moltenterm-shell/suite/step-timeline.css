@@ -58,9 +58,17 @@
         color: var(--df-text-muted);
     }
 
+    .df-steps-time[data-tone="waiting"] {
+        color: var(--df-state-waiting);
+    }
+
+    .df-steps-time[data-tone="failed"] {
+        color: var(--df-state-blocked-text, var(--df-state-blocked));
+    }
+
     /* The bar: one segment per step. Done is the ready colour, the step that runs the running colour (softly pulsing), a
        step that waits the waiting colour, a failed one the blocked colour, and what is left the text at 14 %, so it shows
-       on a dark surface and a light one. */
+       on a dark surface and a light one. A surface that wants another step for what is left sets --df-step-pending. */
     .df-step-bar {
         display: flex;
         gap: 3px;
@@ -101,11 +109,14 @@
         background: var(--df-state-blocked);
     }
 
+    /* The room round the thin bar that a tip is hovered from, taken back as margin like a pickable segment's. */
     .df-step-item {
         display: flex;
         flex: 1;
         align-items: center;
         min-width: 0;
+        margin: -6px 0;
+        padding: 6px 0;
     }
 
     /* A segment that can be picked (the release's phases) is a button with room round the thin bar, so it can be hit; the

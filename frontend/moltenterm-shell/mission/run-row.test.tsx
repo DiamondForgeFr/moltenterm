@@ -135,7 +135,7 @@ describe("what a run row unfolds (#2694)", () => {
         expect(html).toContain('data-testid="run-row-steps"');
         expect(html).toContain('aria-label="Steps of Local CI"');
         expect(html).toContain('<span class="df-steps-title">Local CI · 1 / 3</span>');
-        expect(html).toContain("in progress · 1 min 51");
+        expect(html).toContain('<span class="df-steps-time">in progress · 1 min 51</span>');
         expect(html).toContain("1 step done");
         expect(html).toContain('data-testid="run-row-step"');
         expect(html).toContain('<span class="df-step-meta">1 min 51</span>');
@@ -149,14 +149,14 @@ describe("what a run row unfolds (#2694)", () => {
         const failed = renderToStaticMarkup(
             <RunSteps row={row({ phases: [phase("a", "Ledger", "done"), phase("b", "Vitest", "failed", "", true)] })} />
         );
-        expect(failed).toContain('<span class="df-steps-time">failed</span>');
+        expect(failed).toContain('<span class="df-steps-time" data-tone="failed">failed</span>');
         expect(failed).toContain('data-state="failed"');
         const waiting = renderToStaticMarkup(
             <RunSteps
                 row={row({ phases: [phase("a", "Ledger", "done"), phase("b", "Cut", "waiting", "waiting", true)] })}
             />
         );
-        expect(waiting).toContain('<span class="df-steps-time">waiting</span>');
+        expect(waiting).toContain('<span class="df-steps-time" data-tone="waiting">waiting</span>');
     });
 
     it("writes in French", () => {

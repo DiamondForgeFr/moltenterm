@@ -499,8 +499,11 @@
 }
 
 /* The plan, the hero's second zone: the suite's step timeline (suite/step-timeline.tsx, #2694) under a hairline, with the
-   chip of the agent that works on a step kept to 45 % of its row. */
+   chip of the agent that works on a step kept to 45 % of its row. Its rail and its steps stand in by the block's inset, and
+   the segments still to come keep the surface's own step, as they did before the plan moved into the kit. */
 .mt-cdash-plan {
+    --df-steps-pad: var(--df-block-pad, var(--mt-companion-inset));
+    --df-step-pending: var(--mt-surface-3);
     padding-top: 12px;
     border-top: 1px solid var(--mt-cdash-hair);
 }

@@ -156,14 +156,18 @@ formatted times are the caller's. Another surface of the suite takes them as the
   colour (it pulses softly, and stops under reduced motion), a step that waits or failed its own, what is left the text at
   14 % so it shows in both themes. It says no word: given a `label` it is a list whose segments carry their names as tips
   and screen-reader text, and with `onPick` and `picked` its segments are buttons (a release's phases). `StepTimeline` is
-  the head (`title`, "<title> · 3 / 7", and `time` on the right, in the running colour, or `timeQuiet`), the bar, the done
+  the head (`title`, "<title> · 3 / 7", and `time` on the right, in the running colour, `timeTone` waiting or failed for
+  a step in that state, or `timeQuiet`), the bar, the done
   steps folded into one line that opens (`doneShown` keeps some listed), the step that runs washed in its state with its
   `meta`, and the steps to come, on a rail that turns at the step that runs. A step is `{ text, status, meta?, trail?,
   attrs? }`: `status` is `pending`, `in_progress`, `completed`, `waiting` or `failed`; `trail` is what stands beside the
   step (the chip of who works on it, the arrow tag of a step handed on); `attrs` are `data-*` the caller reads. `words`
   gives the marks' names and the fold's line, `mark` replaces the kit's mark with the app's (`step-mark.tsx`: the state
-  mark whose arc turns), `testIds` name the parts. The companion's plan is `StepTimeline` titled "Plan"; a run's unfolded
-  steps are `RunSteps` titled with the run.
+  mark whose arc turns), `testIds` name the parts. A surface sets two slots on the timeline when its look needs them:
+  `--df-steps-pad` (how far the rail and the steps stand in from the timeline's left edge, 0 by default) and
+  `--df-step-pending` (the fill of what is left in the bar, the text at 14 % by default); the companion's plan sets both,
+  so it keeps its look to the pixel. The companion's plan is `StepTimeline` titled "Plan"; a run's unfolded steps are
+  `RunSteps` titled with the run.
 - **`GroupHeader form="band"`**. The head of a group of rows on a raised band across its block (`--df-hover`), flush with
   the block's edges like `BlockRows` and under the same hairline: its `title` and `count` in the label's capitals ("EN
   COURS · 5") on the rows' text column (`inset`, written to `--df-row-inset`: 16 px by default, the `FactRow`'s; 38 px for the
