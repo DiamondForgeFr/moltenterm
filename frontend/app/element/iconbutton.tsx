@@ -26,7 +26,7 @@ export const IconButton = memo(
                     disabled,
                     "no-action": decl.noAction,
                 })}
-                title={decl.title}
+                data-tip={decl.title} // MOLTENTERM-PATCH (#2661): the suite's tip, not a native title
                 aria-label={decl.title}
                 aria-pressed={decl.pressed} // MOLTENTERM-PATCH (#1328)
                 style={styleVal}
@@ -56,7 +56,7 @@ export const ToggleIconButton = memo(
                     disabled,
                     "no-action": decl.noAction,
                 })}
-                title={title}
+                data-tip={title} // MOLTENTERM-PATCH (#2661)
                 aria-label={title}
                 style={{ color: decl.iconColor ?? "inherit" }}
                 onClick={() => setActive(!active)}

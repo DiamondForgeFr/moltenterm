@@ -277,7 +277,7 @@ const SecretDetailView = memo(({ model }: SecretDetailViewProps) => {
                     className="px-4 py-2 bg-red-600 hover:bg-red-500 rounded cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
                     onClick={() => model.deleteSecret()}
                     disabled={isLoading}
-                    title="Delete this secret"
+                    data-tip="Delete this secret" // MOLTENTERM-PATCH (#2661): the suite's tip, not a native title
                 >
                     {isLoading ? (
                         <>

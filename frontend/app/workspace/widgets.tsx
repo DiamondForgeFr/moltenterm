@@ -1,7 +1,6 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import { Tooltip } from "@/app/element/tooltip";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { useWaveEnv, WaveEnv, WaveEnvSubset } from "@/app/waveenv/waveenv";
 import { shouldIncludeWidgetForWorkspace } from "@/app/workspace/widgetfilter";
@@ -67,43 +66,29 @@ async function handleWidgetSelect(widget: WidgetConfigType, env: WidgetsEnv) {
     env.createBlock(blockDef, widget.magnified);
 }
 
+// MOLTENTERM-PATCH (#2661): the suite's tip (data-tip) in place of Wave's Tooltip. It opens only when it adds something
+// to what the widget shows: the description, or the label when it is cut, which is what `isTruncated` tracked here.
 const Widget = memo(({ widget, mode, env }: WidgetPropsType) => {
-    const [isTruncated, setIsTruncated] = useState(false);
-    const labelRef = useRef<HTMLDivElement>(null);
-
-    useEffect(() => {
-        if (mode === "normal" && labelRef.current) {
-            const element = labelRef.current;
-            setIsTruncated(element.scrollWidth > element.clientWidth);
-        }
-    }, [mode, widget.label]);
-
-    const shouldDisableTooltip = mode !== "normal" ? false : !isTruncated;
-
     return (
-        <Tooltip
-            content={widget.description || widget.label}
-            placement="left"
-            disable={shouldDisableTooltip}
-            divClassName={clsx(
+        <div
+            data-tip={widget.description || widget.label}
+            data-tip-placement="left"
+            className={clsx(
                 "flex flex-col justify-center items-center w-full py-1.5 pr-0.5 text-secondary overflow-hidden rounded-sm hover:bg-hoverbg hover:text-white cursor-pointer",
                 mode === "supercompact" ? "text-sm" : "text-lg",
                 widget["display:hidden"] && "hidden"
             )}
-            divOnClick={() => handleWidgetSelect(widget, env)}
+            onClick={() => handleWidgetSelect(widget, env)}
         >
             <div style={{ color: widget.color }}>
                 <i className={makeIconClass(widget.icon, true, { defaultIcon: "browser" })}></i>
             </div>
             {mode === "normal" && !isBlank(widget.label) ? (
-                <div
-                    ref={labelRef}
-                    className="text-xxs mt-0.5 w-full px-0.5 text-center whitespace-nowrap overflow-hidden text-ellipsis"
-                >
+                <div className="text-xxs mt-0.5 w-full px-0.5 text-center whitespace-nowrap overflow-hidden text-ellipsis">
                     {widget.label}
                 </div>
             ) : null}
-        </Tooltip>
+        </div>
     );
 });
 
@@ -115,19 +100,18 @@ function calculateGridSize(appCount: number): number {
     return 6;
 }
 
-function SettingsTooltipContent({ hasConfigErrors }: { hasConfigErrors: boolean }) {
+// MOLTENTERM-PATCH (#2661): the settings button's tip: the config errors, when there are some, on a second line in the error colour.
+function settingsTip(hasConfigErrors: boolean) {
+    const title = "Settings & Help";
     if (!hasConfigErrors) {
-        return "Settings & Help";
+        return { "data-tip": title };
     }
-    return (
-        <div className="flex flex-col p-1">
-            <div className="mb-1">Settings &amp; Help</div>
-            <div className="flex items-center gap-1 mt-0.5 text-error">
-                <i className="fa fa-solid fa-circle-exclamation"></i>
-                <span>Config Errors</span>
-            </div>
-        </div>
-    );
+    const errors = "Config Errors";
+    return {
+        "data-tip": `${title}\n${errors}`,
+        "data-tip-accent": errors,
+        "data-tip-accent-colour": "var(--color-error)",
+    };
 }
 
 type FloatingWindowPropsType = {
@@ -473,11 +457,11 @@ const Widgets = memo(() => {
                                     className="flex flex-col justify-center items-center w-full py-1.5 pr-0.5 text-secondary text-sm overflow-hidden rounded-sm hover:bg-hoverbg hover:text-white cursor-pointer"
                                     onClick={() => setIsAppsOpen(!isAppsOpen)}
                                 >
-                                    <Tooltip content="Local WaveApps" placement="left" disable={isAppsOpen}>
+                                    <div data-tip={isAppsOpen ? undefined : "Local WaveApps"} data-tip-placement="left">
                                         <div>
                                             <i className={makeIconClass("cube", true)}></i>
                                         </div>
-                                    </Tooltip>
+                                    </div>
                                 </div>
                             ) : null}
                             <div
@@ -485,10 +469,9 @@ const Widgets = memo(() => {
                                 className="flex flex-col justify-center items-center w-full py-1.5 pr-0.5 text-secondary text-sm overflow-hidden rounded-sm hover:bg-hoverbg hover:text-white cursor-pointer"
                                 onClick={() => setIsSettingsOpen(!isSettingsOpen)}
                             >
-                                <Tooltip
-                                    content={<SettingsTooltipContent hasConfigErrors={hasConfigErrors} />}
-                                    placement="left"
-                                    disable={isSettingsOpen}
+                                <div
+                                    {...(isSettingsOpen ? {} : settingsTip(hasConfigErrors))}
+                                    data-tip-placement="left"
                                 >
                                     <div className="relative">
                                         <i className={makeIconClass("gear", true)}></i>
@@ -496,7 +479,7 @@ const Widgets = memo(() => {
                                             <i className="fa fa-solid fa-circle-exclamation text-error absolute top-0 right-0 text-[10px] pointer-events-none"></i>
                                         )}
                                     </div>
-                                </Tooltip>
+                                </div>
                             </div>
                         </div>
                     </>
@@ -512,7 +495,7 @@ const Widgets = memo(() => {
                                 className="flex flex-col justify-center items-center w-full py-1.5 pr-0.5 text-secondary text-lg overflow-hidden rounded-sm hover:bg-hoverbg hover:text-white cursor-pointer"
                                 onClick={() => setIsAppsOpen(!isAppsOpen)}
                             >
-                                <Tooltip content="Local WaveApps" placement="left" disable={isAppsOpen}>
+                                <div data-tip={isAppsOpen ? undefined : "Local WaveApps"} data-tip-placement="left">
                                     <div className="flex flex-col items-center w-full">
                                         <div>
                                             <i className={makeIconClass("cube", true)}></i>
@@ -523,7 +506,7 @@ const Widgets = memo(() => {
                                             </div>
                                         )}
                                     </div>
-                                </Tooltip>
+                                </div>
                             </div>
                         ) : null}
                         <div
@@ -531,10 +514,9 @@ const Widgets = memo(() => {
                             className="flex flex-col justify-center items-center w-full py-1.5 pr-0.5 text-secondary text-lg overflow-hidden rounded-sm hover:bg-hoverbg hover:text-white cursor-pointer"
                             onClick={() => setIsSettingsOpen(!isSettingsOpen)}
                         >
-                            <Tooltip
-                                content={<SettingsTooltipContent hasConfigErrors={hasConfigErrors} />}
-                                placement="left"
-                                disable={isSettingsOpen}
+                            <div
+                                {...(isSettingsOpen ? {} : settingsTip(hasConfigErrors))}
+                                data-tip-placement="left"
                             >
                                 <div className="flex flex-col items-center w-full">
                                     <div className="relative">
@@ -551,7 +533,7 @@ const Widgets = memo(() => {
                                         </div>
                                     )}
                                 </div>
-                            </Tooltip>
+                            </div>
                         </div>
                     </>
                 )}
@@ -562,7 +544,7 @@ const Widgets = memo(() => {
                             "flex justify-center items-center w-full py-1 text-[30px]",
                             MoltentermDevChannelText
                         )}
-                        title={`Running ${MoltentermProductName} Dev Build`} // MOLTENTERM-PATCH (#6)
+                        data-tip={`Running ${MoltentermProductName} Dev Build`} // MOLTENTERM-PATCH (#6, #2661)
                     >
                         <i className="fa fa-brands fa-dev fa-fw" />
                     </div>
@@ -609,7 +591,7 @@ const Widgets = memo(() => {
                 {env.isDev() ? (
                     <div
                         className="flex justify-center items-center w-full py-1 text-accent text-[30px]"
-                        title={`Running ${MoltentermProductName} Dev Build`} // MOLTENTERM-PATCH (#6)
+                        data-tip={`Running ${MoltentermProductName} Dev Build`} // MOLTENTERM-PATCH (#6, #2661)
                     >
                         <i className="fa fa-brands fa-dev fa-fw" />
                     </div>

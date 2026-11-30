@@ -96,10 +96,10 @@ It has a TypeScript/React frontend and a Go backend. They talk together over `ws
 ### Tooltips (Moltenterm, MOLTENTERM-PATCH #2642)
 
 - A hover text is `data-tip="…"` on the element, never a native `title` (a different look, delay and no description for assistive technology): one `TipHost`, mounted once at the root of the window (`frontend/moltenterm-shell/suite/tips.tsx`), draws the tip of every element of the page, in a portal or not. It opens after a pause on hover and on keyboard focus, and only when it adds something to what the element shows.
-- `data-tip` names nothing: a button or a link that shows only an icon also takes an `aria-label`. `data-tip-accent` and `data-tip-accent-colour` colour a figure of the words, `data-tip-placement` asks for a side.
+- `data-tip` names nothing: a button or a link that shows only an icon also takes an `aria-label`. `data-tip-accent` and `data-tip-accent-colour` colour a figure of the words, `data-tip-placement` asks for a side, `data-tip-anchor` for the part it stands against.
 - A component that takes a title or a tip for its control passes it as `data-tip`; no `popovers ? data-tip : title` switch.
 - A tip that holds a link or a button is `useInteractiveTip` and `InteractiveTip` (`suite/tips.tsx`). Never draw a tooltip of your own (`role="tooltip"`, a floating-ui hover).
-- `frontend/moltenterm-shell/build/tooltips.test.ts` guards it.
+- `frontend/moltenterm-shell/build/tooltips.test.ts` guards it, Wave's own code (`frontend/app`, `builder`, `layout`) included: there is no Wave `Tooltip` element.
 
 ### Licence headers (Moltenterm, MOLTENTERM-PATCH #1870)
 

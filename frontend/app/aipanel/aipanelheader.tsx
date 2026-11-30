@@ -45,7 +45,7 @@ export const AIPanelHeader = memo(() => {
                             className={`relative inline-flex h-6 w-14 items-center rounded-full transition-colors cursor-pointer ${
                                 widgetAccess ? "bg-accent-600" : "bg-line-control"
                             }`}
-                            title={`Widget Access ${widgetAccess ? "ON" : "OFF"}`}
+                            data-tip={`Widget Access ${widgetAccess ? "ON" : "OFF"}`} // MOLTENTERM-PATCH (#2661): the suite's tip
                         >
                             <span
                                 className={`absolute inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
@@ -66,7 +66,8 @@ export const AIPanelHeader = memo(() => {
                 <button
                     onClick={handleKebabClick}
                     className="text-muted hover:text-white cursor-pointer transition-colors p-1 rounded flex-shrink-0 ml-2 focus:outline-none"
-                    title="More options"
+                    aria-label="More options" // MOLTENTERM-PATCH (#2661)
+                    data-tip="More options"
                 >
                     <i className="fa fa-ellipsis-vertical"></i>
                 </button>

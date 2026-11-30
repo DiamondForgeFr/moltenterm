@@ -1,7 +1,6 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import { Tooltip } from "@/app/element/tooltip";
 import { ContextMenuModel } from "@/app/store/contextmenu";
 import { globalStore } from "@/app/store/jotaiStore";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
@@ -523,15 +522,11 @@ const StatusIndicator = React.memo(function StatusIndicator({ model }: { model: 
         return () => clearInterval(id);
     }, [paused]);
 
+    // MOLTENTERM-PATCH (#2661): the suite's tip in place of Wave's Tooltip: a line break starts the tip's second line
     if (paused) {
-        const tooltipContent = (
-            <div className="flex flex-col gap-0.5">
-                <span>{tr("wave.processes.paused")}</span>
-                <span className="text-muted">{tr("wave.processes.clickToResume")}</span>
-            </div>
-        );
+        const tooltipContent = `${tr("wave.processes.paused")}\n${tr("wave.processes.clickToResume")}`;
         return (
-            <Tooltip content={tooltipContent} placement="bottom">
+            <div data-tip={tooltipContent} data-tip-placement="bottom">
                 <div
                     className="flex items-center justify-center w-4 h-4 cursor-pointer text-warning hover:opacity-80 transition-opacity"
                     onClick={() => model.setPaused(false)}
@@ -541,7 +536,7 @@ const StatusIndicator = React.memo(function StatusIndicator({ model }: { model: 
                         <rect x="10" y="2" width="4" height="12" rx="1" />
                     </svg>
                 </div>
-            </Tooltip>
+            </div>
         );
     }
 
@@ -550,15 +545,10 @@ const StatusIndicator = React.memo(function StatusIndicator({ model }: { model: 
     const statusLabel = tr(
         error != null ? "wave.processes.error" : stalled ? "wave.processes.stalled" : "wave.processes.updating"
     ); // MOLTENTERM-PATCH (#742)
-    const tooltipContent = (
-        <div className="flex flex-col gap-0.5">
-            <span>{statusLabel}</span>
-            <span className="text-muted">{tr("wave.processes.clickToPause")}</span>
-        </div>
-    );
+    const tooltipContent = `${statusLabel}\n${tr("wave.processes.clickToPause")}`;
 
     return (
-        <Tooltip content={tooltipContent} placement="bottom">
+        <div data-tip={tooltipContent} data-tip-placement="bottom">
             <div
                 className={`flex items-center justify-center w-4 h-4 cursor-pointer ${circleColor} hover:opacity-80 transition-opacity`}
                 onClick={() => model.setPaused(true)}
@@ -567,7 +557,7 @@ const StatusIndicator = React.memo(function StatusIndicator({ model }: { model: 
                     <circle cx="8" cy="8" r="6" />
                 </svg>
             </div>
-        </Tooltip>
+        </div>
     );
 });
 StatusIndicator.displayName = "StatusIndicator";
@@ -592,16 +582,15 @@ const TableHeader = React.memo(function TableHeader({
             style={{ gridTemplateColumns: gridTemplate }}
         >
             {cols.map((col) => (
-                <Tooltip
+                <div
                     key={col.key}
-                    content={col.tooltip ? tr(col.tooltip) : null} // MOLTENTERM-PATCH (#742)
-                    disable={!col.tooltip}
-                    divClassName={`px-2 py-1 cursor-pointer hover:text-primary hover:bg-white/5 transition-colors truncate flex items-center${col.align === "right" ? " justify-end" : ""}`}
-                    divOnClick={() => model.setSort(col.key)}
+                    data-tip={col.tooltip ? tr(col.tooltip) : undefined} // MOLTENTERM-PATCH (#742, #2661)
+                    className={`px-2 py-1 cursor-pointer hover:text-primary hover:bg-white/5 transition-colors truncate flex items-center${col.align === "right" ? " justify-end" : ""}`}
+                    onClick={() => model.setSort(col.key)}
                 >
                     <span className="truncate">{tr(col.label)}</span>
                     <SortIndicator active={sortBy === col.key} desc={sortDesc} />
-                </Tooltip>
+                </div>
             ))}
         </div>
     );
@@ -779,26 +768,27 @@ const StatusBar = React.memo(function StatusBar({ model, data, loading, error, w
                 {hasSummaryCpu && (
                     <>
                         <div className="w-px self-stretch bg-white/10 shrink-0" />
-                        <Tooltip content={coresTooltip} placement="bottom">
+                        <div data-tip={coresTooltip ?? undefined} data-tip-placement="bottom">
                             <span className="shrink-0 cursor-default whitespace-pre">
                                 {tr("wave.processes.cpu")}
                                 <span className="font-mono text-[11px]">x{summary.numcpu}</span>{" "}
                                 <span className="font-mono text-[11px]">{cpuPct}%</span>
                             </span>
-                        </Tooltip>
+                        </div>
                     </>
                 )}
                 <span className="ml-auto whitespace-pre">
                     {tr("wave.processes.procs")} <span className="font-mono text-[11px]">{procCountValue}</span>
                 </span>
-                <Tooltip content={searchTooltip} placement="bottom">
+                <div data-tip={searchTooltip} data-tip-placement="bottom">
                     <button
+                        aria-label={searchTooltip}
                         className={`shrink-0 flex items-center justify-center w-4 h-4 rounded hover:bg-white/10 transition-colors cursor-pointer hover:text-primary ${searchOpen ? "text-primary" : "text-secondary"}`}
                         onClick={() => (searchOpen ? model.closeSearch() : model.openSearch())}
                     >
                         <i className="fa-sharp fa-solid fa-magnifying-glass text-[10px]" />
                     </button>
-                </Tooltip>
+                </div>
             </div>
         );
     }
@@ -830,12 +820,12 @@ const StatusBar = React.memo(function StatusBar({ model, data, loading, error, w
                 {hasSummaryMem && <div className="flex-1 max-w-3" />}
                 {hasSummaryCpu && (
                     <div className="flex flex-col shrink-0 w-[55px] mr-1">
-                        <Tooltip content={coresTooltip} placement="bottom">
+                        <div data-tip={coresTooltip ?? undefined} data-tip-placement="bottom">
                             <div className="cursor-default">
                                 {tr("wave.processes.cpu")}
                                 <span className="font-mono text-[11px]">x{summary.numcpu}</span>
                             </div>
-                        </Tooltip>
+                        </div>
                         <div className="font-mono text-[11px] whitespace-pre">{cpuPct}%</div>
                     </div>
                 )}
@@ -845,14 +835,15 @@ const StatusBar = React.memo(function StatusBar({ model, data, loading, error, w
                     <div>{tr("wave.processes.procs")}</div>
                     <div className="font-mono text-[11px] whitespace-pre">{procCountValue}</div>
                 </div>
-                <Tooltip content={searchTooltip} placement="bottom">
+                <div data-tip={searchTooltip} data-tip-placement="bottom">
                     <button
+                        aria-label={searchTooltip}
                         className={`shrink-0 ml-1 flex items-center justify-center w-4 h-4 rounded hover:bg-white/10 transition-colors cursor-pointer hover:text-primary ${searchOpen ? "text-primary" : "text-secondary"}`}
                         onClick={() => (searchOpen ? model.closeSearch() : model.openSearch())}
                     >
                         <i className="fa-sharp fa-solid fa-magnifying-glass text-[10px]" />
                     </button>
-                </Tooltip>
+                </div>
             </div>
         </div>
     );

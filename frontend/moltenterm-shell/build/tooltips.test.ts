@@ -8,16 +8,26 @@
 //
 // A whole-tree scan runs while the file is collected (collection has no timeout), and the tests assert on its result.
 
-import { readdirSync, readFileSync, statSync } from "fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "fs";
 import { join, relative, resolve } from "path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 const Root = resolve(__dirname, "..", "..", "..");
-// The code the project writes: the shell, its onboarding and the mods host. Wave's own files under frontend/app keep
-// their own titles until they are touched (the tooltip of its widgets is Wave's Tooltip, a follow-up).
-const OwnDirs = ["frontend/moltenterm-shell", "frontend/molten", "frontend/moltenterm-onboarding"];
+// The whole interface: the shell, its onboarding and the mods host, and Wave's own code the app is built on (#2661).
+const OwnDirs = [
+    "frontend/moltenterm-shell",
+    "frontend/molten",
+    "frontend/moltenterm-onboarding",
+    "frontend/app",
+    "frontend/builder",
+    "frontend/layout",
+];
 const SuiteDir = "frontend/moltenterm-shell/suite/";
+
+// Wave's own Tooltip element (frontend/app/element/tooltip.tsx) left with #2661: its tips are the suite's.
+const WaveTooltipFile = "frontend/app/element/tooltip.tsx";
+const WaveTooltipModule = /element\/tooltip["']$/;
 
 // A native title that means something to the browser or to assistive technology and has no tip: a frame's name, an
 // abbreviation's expansion.
@@ -46,6 +56,7 @@ type Scan = {
     popoversProps: Found[];
     tooltipRoles: Found[];
     tipReaders: Found[];
+    tooltipImports: Found[];
 };
 
 function sourceFiles(dir: string, into: string[]): string[] {
@@ -113,6 +124,7 @@ function scan(): Scan {
         popoversProps: [],
         tooltipRoles: [],
         tipReaders: [],
+        tooltipImports: [],
     };
     for (const dir of OwnDirs) {
         for (const path of sourceFiles(join(Root, dir), [])) {
@@ -154,6 +166,9 @@ function scan(): Scan {
                 }
                 if (!inSuite && mentionsTooltipRole(node, source)) {
                     result.tooltipRoles.push(at(node));
+                }
+                if (ts.isImportDeclaration(node) && WaveTooltipModule.test(node.moduleSpecifier.getText(source))) {
+                    result.tooltipImports.push(at(node));
                 }
                 if (ts.isParameter(node) && ts.isObjectBindingPattern(node.name)) {
                     for (const el of node.name.elements) {
@@ -204,6 +219,11 @@ describe("one tooltip for the whole interface (FR-SHELL-018, #2642)", () => {
         for (const reason of Object.values(TooltipRoleAllowed)) {
             expect(reason.length).toBeGreaterThan(20);
         }
+    });
+
+    it("has no Wave Tooltip element: nothing imports it and its file is gone (#2661)", () => {
+        expect(existsSync(join(Root, WaveTooltipFile))).toBe(false);
+        expect(where(Found.tooltipImports)).toEqual([]);
     });
 
     it("reads no data-tip but the suite's host: a second host would draw a second tip", () => {

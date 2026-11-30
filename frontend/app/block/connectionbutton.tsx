@@ -114,7 +114,7 @@ export const ConnectionButton = React.memo(
                         ref={ref}
                         className="group flex items-center flex-nowrap overflow-hidden text-ellipsis min-w-0 font-normal text-primary rounded-sm hover:bg-highlightbg cursor-pointer"
                         onClick={clickHandler}
-                        title={titleText}
+                        data-tip={titleText} // MOLTENTERM-PATCH (#2661): the suite's tip, not a native title
                     >
                         <span
                             className={util.cn(
