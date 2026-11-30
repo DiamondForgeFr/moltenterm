@@ -12,7 +12,7 @@ import { globalStore } from "@/app/store/jotaiStore";
 import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { agentName } from "../companion/companion-task-model";
+import { codingAgentName } from "../coding-agent/coding-agent";
 import { useT } from "../i18n/i18n";
 import { TabActivity, whileShown } from "../tab-activity";
 import { UsageReadingsAtom, UsageUnreadableAtom, UsageUseAtom } from "./boss-usage";
@@ -63,7 +63,7 @@ export function BrokkUsageTab() {
                     {providers.map((provider) => (
                         <li key={provider.id} data-testid="brokk-usage-provider" data-provider={provider.id}>
                             <div className="flex items-baseline gap-2">
-                                <span className="text-12 font-medium text-primary">{agentName(provider.id)}</span>
+                                <span className="text-12 font-medium text-primary">{codingAgentName(provider.id)}</span>
                                 {provider.plan ? <span className="text-11 text-muted">{provider.plan}</span> : null}
                             </div>
                             <ul className="mt-1 flex flex-col gap-1.5">

@@ -7,7 +7,14 @@
 // copy gives the labels and the order. Nothing is greyed out: a refusal explains itself.
 
 import { currentFeatureMatrix, featureWorks } from "../agent-info/agent-features-model";
-import { agentCallName, agentLabel, agentProviderName, AgentStateInfo, agentStateLabel } from "../agent-state-model";
+import {
+    agentCallName,
+    agentLabel,
+    agentProviderName,
+    AgentStateInfo,
+    agentStateLabel,
+    agentToolName,
+} from "../agent-state-model";
 import { t } from "../i18n/i18n";
 import type { ServerText } from "../i18n/server-text";
 import { termupdateMessage } from "../termupdate/termupdate-text";
@@ -382,10 +389,6 @@ export function permissionModeLabel(mode: string): string {
     return known != null ? t(known.labelKey) : (mode ?? "");
 }
 
-export function agentName(agent: AgentStateInfo): string {
-    return agent?.agentname || agent?.agent || t("cmdpanel.agent.agent");
-}
-
 // What the section's commands do; the provider binds them to wavesrv.
 export type AgentCommandHandlers = {
     run: (action: string) => Promise<PanelActionResult>;
@@ -439,7 +442,7 @@ export function modelItem(
     }
     options.push({
         id: "model:picker",
-        label: t("cmdpanel.agent.chooseIn", { agent: agentName(agent) }),
+        label: t("cmdpanel.agent.chooseIn", { agent: agentToolName(agent, t("cmdpanel.agent.agent")) }),
         detail: def.command,
         checked: false,
         run: () => handlers.run(ModelAction),
@@ -499,7 +502,7 @@ export function effortItem(
                 id: "effort:model",
                 label:
                     style === "codex"
-                        ? t("cmdpanel.agent.chooseIn", { agent: agentName(agent) })
+                        ? t("cmdpanel.agent.chooseIn", { agent: agentToolName(agent, t("cmdpanel.agent.agent")) })
                         : t("cmdpanel.agent.chooseLevel"),
                 detail: "/model",
                 checked: false,

@@ -8,7 +8,6 @@ import { describe, expect, it } from "vitest";
 import { fullIntegration } from "../../moltenterm-onboarding/onboarding-pour-agents";
 import { codingAgentIds, codingAgentName } from "../coding-agent/coding-agent";
 import { agentCommandTable, agentTakesModes, ClaudeCommands, CodexCommands } from "../command-panel/agent-commands";
-import { agentName } from "../companion/companion-task-model";
 import { pipelineInvocations } from "../mission/mission-model";
 import { morphCall } from "../morph/morph-call-model";
 import { matrixWith, RealMatrix, setTestMatrix } from "./agent-features-fixture";
@@ -58,7 +57,7 @@ describe("the interface reads the matrix (FR-AGC-003)", () => {
             { agent: "Kimi Code", invocation: "/skill:molten-pipeline" },
         ]);
         // The agent name tables
-        expect(["claude", "codex", "gemini", "kimi", "opencode"].map(agentName)).toEqual([
+        expect(["claude", "codex", "gemini", "kimi", "opencode"].map((id) => codingAgentName(id))).toEqual([
             "Claude Code",
             "Codex",
             "Gemini CLI",
@@ -66,7 +65,7 @@ describe("the interface reads the matrix (FR-AGC-003)", () => {
             "OpenCode",
         ]);
         expect(codingAgentName("codex")).toBe("Codex");
-        expect(agentName("aider")).toBe("aider");
+        expect(codingAgentName("aider")).toBe("aider");
     });
 
     it("offers a new agent where the matrix says its features work, with its own name and call", () => {
@@ -79,7 +78,7 @@ describe("the interface reads the matrix (FR-AGC-003)", () => {
             expect(featureWorks(matrix, "aider", "usage")).toBe(true);
             expect(featureWorks(matrix, "aider", "launcher")).toBe(false);
             expect(fullIntegration(matrix, "aider")).toBe(true);
-            expect(agentName("aider")).toBe("Aider");
+            expect(codingAgentName("aider")).toBe("Aider");
             expect(guideCall(matrix, "aider", "morph")).toBe("/morph");
             expect(pipelineInvocations(matrix)[0].agent).toBe(
                 "Claude Code, Gemini CLI, Qwen Code, Antigravity CLI, GitHub Copilot CLI, Cursor CLI, Grok Build, Mistral Vibe, Aider"
@@ -94,6 +93,6 @@ describe("the interface reads the matrix (FR-AGC-003)", () => {
     it("offers nothing to an agent without a row, or with no matrix at all", () => {
         expect(agentsWith(null, "runner")).toEqual([]);
         expect(agentCommandTable("aider")).toBeNull();
-        expect(agentName("aider")).toBe("aider");
+        expect(codingAgentName("aider")).toBe("aider");
     });
 });

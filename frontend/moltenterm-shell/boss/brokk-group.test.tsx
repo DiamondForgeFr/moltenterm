@@ -38,8 +38,9 @@ vi.mock("../tab-activity", () => ({
     whileShown: () => ({}),
 }));
 vi.mock("../workspace-rail", () => ({ loadWorkspaceSources: vi.fn(async () => []) }));
-vi.mock("../companion/companion-task-model", () => ({
-    agentName: (id: string) => ({ claude: "Claude", codex: "Codex", kimi: "Kimi Code" })[id] ?? id,
+vi.mock("../coding-agent/coding-agent", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../coding-agent/coding-agent")>()),
+    codingAgentName: (id: string) => ({ claude: "Claude", codex: "Codex", kimi: "Kimi Code" })[id] ?? id,
 }));
 vi.mock("../agent-state-store", async () => {
     const { atom } = await import("jotai");
@@ -1482,7 +1483,7 @@ describe("the block under the square (AC17 and AC20)", () => {
         const grid = readFileSync(join(__dirname, "../usage-week/usage-week.tsx"), "utf8");
         expect(grid).not.toMatch(/floating-ui|useHover|FloatingPortal/);
         const block = readFileSync(join(__dirname, "brokk-usage-block.tsx"), "utf8");
-        expect(block).toContain("const name = agentName(provider);");
+        expect(block).toContain("const name = codingAgentName(provider);");
         const css = readFileSync(join(__dirname, "../usage-week/usage-week.css"), "utf8");
         expect(css).not.toContain(".mt-uw-name");
     });

@@ -342,9 +342,12 @@ export function agentProviderLabel(info: AgentStateInfo, fallback = "Agent"): st
     return first ? `${first} · ${kind}` : kind;
 }
 
+// What names an agent in a sentence: a session's state, or a page an agent holds (which has no first name).
+export type AgentCallNameSource = { firstname?: string; agentname?: string; agent?: string };
+
 // How a sentence names a session's agent: its first name, else the agent's name ("Shared with Jérôme").
-export function agentCallName(info: AgentStateInfo, fallback = "Agent"): string {
-    return (info?.firstname ?? "").trim() || info?.agentname || info?.agent || fallback;
+export function agentCallName(info: AgentCallNameSource, fallback = "Agent"): string {
+    return (info?.firstname ?? "").trim() || (info?.agentname ?? "").trim() || (info?.agent ?? "").trim() || fallback;
 }
 
 export function agentStateTitle(info: AgentStateInfo): string {

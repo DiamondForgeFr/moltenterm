@@ -14,7 +14,6 @@ import { Pill } from "../header/pill";
 import { t, useLocale, useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
 import {
-    agentName,
     agentSiteDecision,
     AgentTab,
     AgentTabs,
@@ -86,7 +85,7 @@ export function AgentTabMarker({
 // A tab the user shared carries a calm badge with the agent's name (FR-BRW-011 AC3); a click on it stops sharing (AC4).
 function SharedTabBadge({ model, agentTab, tabId }: { model: BrowserViewModel; agentTab: AgentTab; tabId: string }) {
     const t = useT();
-    const name = agentName(agentTab);
+    const name = agentCallName(agentTab, t("browser.agent.anAgent"));
     const asking = permissionBarView(agentTab);
     return (
         <>

@@ -284,9 +284,9 @@ export function busyAgentOf(card: CardState): string {
     return card.agent?.name || card.agent?.parentName || "";
 }
 
-// agentName: how the card names an agent: its first name, a sub-agent by its parent, a background agent by its
+// agentCardName: how the card names an agent: its first name, a sub-agent by its parent, a background agent by its
 // parent session when known.
-export function agentName(agent: AgentBarFacts): Phrase {
+export function agentCardName(agent: AgentBarFacts): Phrase {
     if (agent == null) {
         return phrase("reviews.card.anAgent");
     }
@@ -584,7 +584,7 @@ function mergeAction(input: CardInput, working: AgentBarFacts): CardAction {
     const { pr } = input;
     const notes: Phrase[] = [];
     if (working != null) {
-        notes.push(phrase("reviews.card.confirm.agentWorking", { name: agentName(working) }));
+        notes.push(phrase("reviews.card.confirm.agentWorking", { name: agentCardName(working) }));
     }
     if (pr.draft) {
         if (pr.report?.state === "missing") {
@@ -642,7 +642,7 @@ function agentActions(agent: AgentBarFacts): CardAction[] {
     }
     return [
         { ...action("open-work", "reviews.card.action.openWork"), blockId: agent.blockId },
-        { ...action("stop", "reviews.card.action.stop", { name: agentName(agent) }), blockId: agent.blockId },
+        { ...action("stop", "reviews.card.action.stop", { name: agentCardName(agent) }), blockId: agent.blockId },
     ];
 }
 
@@ -778,9 +778,9 @@ export function cardState(input: CardInput): CardState {
     switch (kind) {
         case "agent-waiting":
             agent = waiting;
-            sentence = phrase("reviews.card.state.agentWaiting", { name: agentName(waiting) });
+            sentence = phrase("reviews.card.state.agentWaiting", { name: agentCardName(waiting) });
             primary = {
-                ...action("answer", "reviews.card.action.answer", { name: agentName(waiting) }),
+                ...action("answer", "reviews.card.action.answer", { name: agentCardName(waiting) }),
                 blockId: waiting.blockId,
             };
             // A stop MoltenTerm holds for a decision is the developer's to settle too (#1876); an agent's own prompt is
@@ -795,7 +795,7 @@ export function cardState(input: CardInput): CardState {
             break;
         case "agent-working": {
             agent = working;
-            const name = agentName(working);
+            const name = agentCardName(working);
             const task = input.task;
             const onTask =
                 working != null && task != null && input.taskState === "running" && input.taskOwner === working;
@@ -889,7 +889,7 @@ export function cardState(input: CardInput): CardState {
                 why = phrase("reviews.card.why.agentFinish");
             }
             primary = action("resume", "reviews.card.action.resume", {
-                name: lead?.name ? phrase("reviews.card.name", { name: lead.name }) : agentName(agent),
+                name: lead?.name ? phrase("reviews.card.name", { name: lead.name }) : agentCardName(agent),
             });
             menu = [
                 ...agentActions(agent),
@@ -1062,9 +1062,9 @@ export function cardState(input: CardInput): CardState {
         kind,
         {
             working,
-            workingName: agentName(working),
-            waitingName: agentName(waiting),
-            stoppedName: lead?.name ? phrase("reviews.card.name", { name: lead.name }) : agentName(agent),
+            workingName: agentCardName(working),
+            waitingName: agentCardName(waiting),
+            stoppedName: lead?.name ? phrase("reviews.card.name", { name: lead.name }) : agentCardName(agent),
             taskName: phrase("reviews.card.name", { name: input.task?.name || "" }),
         },
         input.now ?? Date.now()

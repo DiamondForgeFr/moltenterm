@@ -17,7 +17,7 @@ import { securityFixRef } from "./security-card-model";
 // running: something runs on the PR now, so the card shows the dominoes beside the line.
 export type CardStatus = { running: boolean; line: Phrase };
 
-// The agents the card names, worded by the card model (agentName, ownName).
+// The agents the card names, worded by the card model (agentCardName, ownName).
 export type StatusWho = {
     working: AgentBarFacts;
     workingName: Phrase;
