@@ -58,6 +58,9 @@ const (
 	StartMetaKey = "molten:startaccounts"
 	// SignInMetaKey marks the sign-in terminal of an account with the account's id.
 	SignInMetaKey = "molten:agentsigninaccount"
+	// SignInAgentMetaKey names the agent of that account, so a terminal whose account cannot be found still knows whose
+	// folder variable it must not inherit.
+	SignInAgentMetaKey = "molten:agentsigninagent"
 
 	// AccountDefault is "the agent's default folder, the variable removed". It overrides a context's account.
 	AccountDefault = "default"

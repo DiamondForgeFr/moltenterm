@@ -33,7 +33,10 @@ func moltenAccountEnv(ctx context.Context, blockId string, blockMeta waveobj.Met
 func applyAccountEnv(ctx context.Context, svc *agentaccounts.Service, record func(context.Context, string, waveobj.MetaMapType, map[string]agentaccounts.Choice), blockId string, blockMeta waveobj.MetaMapType, remoteName string, token *shellutil.TokenSwapEntry, own map[string]string) {
 	choices := svc.SignInChoices(blockMeta)
 	if choices == nil {
-		resolved, err := svc.Resolve(ctx, agentaccounts.ResolveInput{WorkspaceId: token.Env["WAVETERM_WORKSPACEID"], ConnName: remoteName, BlockMeta: blockMeta})
+		// A block in a tab whose workspace was not found has bindings nobody could read: unknown, not none (a block in no tab
+		// at all, as Brokk's own session can be, keeps the developer's environment).
+		workspaceId, tabId := token.Env["WAVETERM_WORKSPACEID"], token.Env["WAVETERM_TABID"]
+		resolved, err := svc.Resolve(ctx, agentaccounts.ResolveInput{WorkspaceId: workspaceId, ConnName: remoteName, BlockMeta: blockMeta, WorkspaceUnreadable: workspaceId == "" && tabId != ""})
 		if err != nil {
 			log.Printf("block %q: agent accounts: %v\n", blockId, err)
 		}

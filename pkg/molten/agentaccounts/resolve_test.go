@@ -152,8 +152,8 @@ func TestResolveNeverFallsBackToAnotherAccount(t *testing.T) {
 		t.Fatalf("got %+v", c)
 	}
 	change := TokenEnv(map[string]Choice{"claude": c})
-	if _, set := change.Set["CLAUDE_CONFIG_DIR"]; set || len(change.Unset) != 0 {
-		t.Errorf("a missing account sets %v and removes %v", change.Set, change.Unset)
+	if _, set := change.Set["CLAUDE_CONFIG_DIR"]; set || !slices.Equal(change.Unset, []string{"CLAUDE_CONFIG_DIR"}) {
+		t.Errorf("a missing account sets %v and removes %v: it exports no folder and removes the variable, so no inherited folder slips through", change.Set, change.Unset)
 	}
 	if change.Set["MOLTENTERM_PIN_CLAUDE_CONFIG_DIR"] != "?Claude Code" {
 		t.Errorf("the pin %q must make the shell say it", change.Set["MOLTENTERM_PIN_CLAUDE_CONFIG_DIR"])

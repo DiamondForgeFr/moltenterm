@@ -70,6 +70,96 @@ func TestCommandBlocksGetTheAccountFromTheToken(t *testing.T) {
 	}
 }
 
+const oddFolder = `/accounts/it's a "dir" $HOME with spaces/.claude-pro`
+
+// A shell with no integration (sh, ksh, nu) never runs the swap token, yet the pane records the account it started on:
+// the folder is in the environment the shell starts from, whatever characters it holds (M1, #2687).
+func TestAShellWithNoIntegrationStartsOnTheAccount(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("unix shells")
+	}
+	t.Parallel()
+	token := &shellutil.TokenSwapEntry{
+		Env: map[string]string{
+			"CLAUDE_CONFIG_DIR": oddFolder, "MOLTENTERM_PIN_CLAUDE_CONFIG_DIR": oddFolder,
+			"MOLTENTERM_PIN_CODEX_HOME": "-", "MOLTENTERM_PINNED": "CLAUDE_CONFIG_DIR CODEX_HOME",
+		},
+		UnsetEnv: []string{"CODEX_HOME"},
+	}
+	for _, shell := range []string{"/bin/sh", "ksh", "dash"} {
+		path, err := exec.LookPath(shell)
+		if err != nil {
+			continue
+		}
+		if moltenIntegratedShell(shellutil.GetShellTypeFromShellPath(path)) {
+			t.Fatalf("%s has an integration: this test is for the shells that have none", path)
+		}
+		cmd := exec.Command(path, "-c", `printf '[%s][%s]' "$CLAUDE_CONFIG_DIR" "${CODEX_HOME-UNSET}"`)
+		cmd.Env = localShellEnv(token)
+		out, err := cmd.CombinedOutput()
+		if err != nil || string(out) != "["+oddFolder+"][UNSET]" {
+			t.Errorf("%s: got %q (%v)", path, out, err)
+		}
+	}
+}
+
+// Both starts of a local shell build their environment through localShellEnv: the interactive one as the one of a command,
+// and the job's carries the folders for a shell as well as for a command.
+func TestEveryLocalStartTakesTheAccountEnvironment(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile("shellexec.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(data)
+	start := strings.Index(text, "func StartLocalShellProc(")
+	end := strings.Index(text[start:], "\n}\n")
+	body := text[start : start+end]
+	if n := strings.Count(body, "ecmd.Env = localShellEnv(cmdOpts.SwapToken)"); n != 2 || strings.Contains(body, "localShellBaseEnv()") {
+		t.Errorf("StartLocalShellProc builds its environment through localShellEnv %d times, want 2 (the shell and the command), never through the base alone", n)
+	}
+	jobData, err := os.ReadFile("moltenterm_localjob.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	job := string(jobData)
+	at := strings.Index(job, "maps.Copy(env, accountEnvOf(cmdOpts.SwapToken))")
+	if at < 0 {
+		t.Fatal("the job's environment takes no account folder")
+	}
+	if near := job[max(0, at-160):at]; strings.Contains(near, "if cmdStr") {
+		t.Errorf("the job takes the account folders for a command only: %q", near)
+	}
+}
+
+// The pins a MoltenTerm that started this one left in the environment are not this terminal's.
+func TestInheritedPinsAreNotPassedOn(t *testing.T) {
+	t.Setenv("MOLTENTERM_PINNED", "CLAUDE_CONFIG_DIR")
+	t.Setenv("MOLTENTERM_PIN_CLAUDE_CONFIG_DIR", "/x")
+	t.Setenv("MOLTENTERM_PIN_CODEX_HOME", "-")
+	t.Setenv("MOLTENTERM_PINBALL", "kept")
+	t.Setenv("MOLTEN_TEST_KEEP", "kept")
+	env := localShellBaseEnv()
+	for _, kv := range env {
+		if strings.HasPrefix(kv, "MOLTENTERM_PIN_") || strings.HasPrefix(kv, "MOLTENTERM_PINNED=") {
+			t.Errorf("the environment still holds %q", kv)
+		}
+	}
+	if got, _ := envValue(env, "MOLTEN_TEST_KEEP"); got != "kept" {
+		t.Error("another variable was lost")
+	}
+	if got, _ := envValue(env, "MOLTENTERM_PINBALL"); got != "kept" {
+		t.Error("a variable that only starts like a pin was lost")
+	}
+	token := &shellutil.TokenSwapEntry{Env: map[string]string{"MOLTENTERM_PIN_CLAUDE_CONFIG_DIR": "/mine", "MOLTENTERM_PINNED": "CLAUDE_CONFIG_DIR", "CLAUDE_CONFIG_DIR": "/mine"}}
+	cmd := exec.Command("/bin/true")
+	cmd.Env = localShellEnv(token)
+	shellutil.UpdateCmdEnv(cmd, commandBlockEnv(token.Env))
+	if got, _ := envValue(cmd.Env, "MOLTENTERM_PIN_CLAUDE_CONFIG_DIR"); got != "/mine" {
+		t.Errorf("the token's own pin: %q", got)
+	}
+}
+
 func TestAccountEnvOfTakesThePinnedVariablesOnly(t *testing.T) {
 	t.Parallel()
 	token := &shellutil.TokenSwapEntry{Env: map[string]string{
@@ -124,10 +214,23 @@ func TestLocalJobLauncherIgnoresAnythingButAVariableName(t *testing.T) {
 	t.Parallel()
 	marker := filepath.Join(t.TempDir(), "pwned")
 	body := localJobBody([]string{"X; touch " + marker, "$(touch " + marker + ")", "A B", "", "1BAD", "GOOD_ONE"})
-	if strings.Contains(body, "touch") || strings.Contains(body, "A B") || !strings.Contains(body, "unset "+localJobCwdVarName+" GOOD_ONE;") {
+	if strings.Contains(body, "touch") || strings.Contains(body, "A B") || !strings.HasSuffix(strings.SplitN(body, "; exec", 2)[0], " GOOD_ONE") {
 		t.Errorf("body %q", body)
 	}
-	if body := localJobBody(nil); body != localJobLauncherBody {
-		t.Errorf("no removal changes the launcher: %q", body)
+}
+
+// A MoltenTerm started from a terminal of another MoltenTerm inherits its pins; the job manager passes them on. The
+// launcher removes them, so a terminal bound to no account never puts back another terminal's account.
+func TestLocalJobLauncherRemovesTheInheritedPins(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("unix only")
+	}
+	t.Parallel()
+	cmd, args := LocalJobLaunch("/bin/sh", []string{"-c", `echo "[$MOLTENTERM_PINNED][$MOLTENTERM_PIN_CLAUDE_CONFIG_DIR][$MOLTENTERM_PIN_CODEX_HOME][$MOLTENTERM_PIN_KIMI_CODE_HOME][$KEPT]"`})
+	c := exec.Command(cmd, args...)
+	c.Env = []string{"PATH=" + os.Getenv("PATH"), localJobCwdVarName + "=" + t.TempDir(), "MOLTENTERM_PINNED=CLAUDE_CONFIG_DIR", "MOLTENTERM_PIN_CLAUDE_CONFIG_DIR=/x", "MOLTENTERM_PIN_CODEX_HOME=-", "MOLTENTERM_PIN_KIMI_CODE_HOME=/y", "KEPT=yes"}
+	out, err := c.CombinedOutput()
+	if err != nil || strings.TrimSpace(string(out)) != "[][][][][yes]" {
+		t.Errorf("got %q (%v)", out, err)
 	}
 }

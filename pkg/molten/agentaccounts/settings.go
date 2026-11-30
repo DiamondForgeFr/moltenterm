@@ -35,9 +35,9 @@ type readCache struct {
 	valid    bool
 }
 
-func (c *readCache) get(path string) ([]Account, bool) {
-	info, err := os.Stat(path)
-	if err != nil {
+// get answers the list read under the same stat; a nil info (no file) is never cached.
+func (c *readCache) get(info os.FileInfo) ([]Account, bool) {
+	if info == nil {
 		return nil, false
 	}
 	c.lock.Lock()
@@ -48,9 +48,10 @@ func (c *readCache) get(path string) ([]Account, bool) {
 	return slices.Clone(c.accounts), true
 }
 
-func (c *readCache) put(path string, accounts []Account) {
-	info, err := os.Stat(path)
-	if err != nil {
+// put keeps a list under the stat taken before it was read: a write that lands while the file is read changes the stat,
+// so the next read looks again instead of trusting content that is older than its key.
+func (c *readCache) put(info os.FileInfo, accounts []Account) {
+	if info == nil {
 		return
 	}
 	c.lock.Lock()
@@ -65,7 +66,8 @@ func ConfigStore() SettingsStore {
 	return SettingsStore{
 		Read: func() ([]Account, error) {
 			path := filepath.Join(wavebase.GetWaveConfigDir(), wconfig.SettingsFile)
-			if accounts, ok := cache.get(path); ok {
+			info, _ := os.Stat(path)
+			if accounts, ok := cache.get(info); ok {
 				return accounts, nil
 			}
 			m, cerrs := wconfig.ReadWaveHomeConfigFile(wconfig.SettingsFile)
@@ -74,7 +76,7 @@ func ConfigStore() SettingsStore {
 			}
 			raw, ok := m[wconfig.ConfigKey_AgentAccounts]
 			if !ok || raw == nil {
-				cache.put(path, nil)
+				cache.put(info, nil)
 				return nil, nil
 			}
 			data, err := json.Marshal(map[string]any{wconfig.ConfigKey_AgentAccounts: raw})
@@ -85,7 +87,7 @@ func ConfigStore() SettingsStore {
 			if err := json.Unmarshal(data, &settings); err != nil {
 				return nil, fmt.Errorf("%s is not a list of accounts: %w", wconfig.ConfigKey_AgentAccounts, err)
 			}
-			cache.put(path, settings.AgentAccounts)
+			cache.put(info, settings.AgentAccounts)
 			return settings.AgentAccounts, nil
 		},
 		Write: func(accounts []Account) error {

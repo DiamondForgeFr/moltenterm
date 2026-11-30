@@ -208,7 +208,8 @@ const ReopenNotice = "MoltenTerm: this terminal was reopened on another agent ac
 // answer NeedsConfirm, with nothing changed: the window asks as closing a pane does, then sends the request again with
 // Confirmed.
 func (s *Service) Reopen(ctx context.Context, req ReopenRequest) (ReopenResult, error) {
-	ctx, cancel := withReadTimeout(ctx)
+	// The route's own time, not a read's: replacing a shell waits for the old one to go and the new one to start.
+	ctx, cancel := context.WithTimeout(ctx, routeTimeout)
 	defer cancel()
 	if s.Source.Block == nil || s.Writer.UpdateBlockMeta == nil {
 		return ReopenResult{}, fmt.Errorf("the terminals cannot be changed")

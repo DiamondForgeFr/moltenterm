@@ -44,6 +44,9 @@ type ResolveInput struct {
 	// ConnName is the block's connection: only a local one gets accounts (FR-ACCT-012).
 	ConnName  string
 	BlockMeta waveobj.MetaMapType
+	// WorkspaceUnreadable: the block sits in a tab whose workspace could not be found. Its bindings are then unknown, which
+	// is not "none".
+	WorkspaceUnreadable bool
 }
 
 // isLocalConn: the block's connection is this computer (the rule of conncontroller.IsLocalConnName, which this package
@@ -85,18 +88,23 @@ type named struct {
 	source string
 }
 
-// bindings are the accounts named for a terminal, per agent: the narrowest level that names one wins.
-func (s *Service) bindings(ctx context.Context, in ResolveInput) (map[string]named, error) {
-	rtn := map[string]named{}
+// bindings are the accounts named for a terminal, per agent: the narrowest level that names one wins. failed says that a
+// level that could name one could not be read (a workspace or the contexts that are not there, a timeout): the agents
+// that nothing names are then unknown, not free.
+func (s *Service) bindings(ctx context.Context, in ResolveInput) (rtn map[string]named, failed bool, err error) {
+	rtn = map[string]named{}
 	for agent, value := range metaStrings(in.BlockMeta, BlockMetaKey) {
 		rtn[agent] = named{value, SourceBlock}
 	}
+	if in.WorkspaceUnreadable {
+		return rtn, true, fmt.Errorf("the workspace of the terminal could not be found")
+	}
 	if in.WorkspaceId == "" || s.Source.Workspace == nil {
-		return rtn, nil
+		return rtn, false, nil
 	}
 	ws, err := s.Source.Workspace(ctx, in.WorkspaceId)
 	if err != nil || ws == nil {
-		return rtn, fmt.Errorf("reading workspace %q: %v", in.WorkspaceId, err)
+		return rtn, true, fmt.Errorf("reading workspace %q: %v", in.WorkspaceId, err)
 	}
 	for agent, value := range metaStrings(ws.Meta, WorkspaceMetaKey) {
 		if _, taken := rtn[agent]; !taken {
@@ -104,18 +112,18 @@ func (s *Service) bindings(ctx context.Context, in ResolveInput) (map[string]nam
 		}
 	}
 	if s.Source.ClientMeta == nil {
-		return rtn, nil
+		return rtn, false, nil
 	}
 	clientMeta, err := s.Source.ClientMeta(ctx)
 	if err != nil {
-		return rtn, fmt.Errorf("reading the contexts: %v", err)
+		return rtn, true, fmt.Errorf("reading the contexts: %v", err)
 	}
 	for agent, value := range contexts.AccountsOf(contexts.ReadContexts(clientMeta), ws.Meta) {
 		if _, taken := rtn[agent]; !taken {
 			rtn[agent] = named{value, SourceContext}
 		}
 	}
-	return rtn, nil
+	return rtn, false, nil
 }
 
 // Resolve is the account each agent starts on in a terminal (FR-ACCT-003, FR-ACCT-014): the terminal's own choice, else
@@ -134,9 +142,9 @@ func (s *Service) Resolve(ctx context.Context, in ResolveInput) (map[string]Choi
 	if listErr == nil && !anyAgentHasChoices(accounts) {
 		return nil, nil
 	}
-	bound, bindErr := s.bindings(ctx, in)
-	if len(bound) == 0 {
-		return nil, bindErr
+	bound, failed, bindErr := s.bindings(ctx, in)
+	if len(bound) == 0 && !failed {
+		return nil, nil
 	}
 	rtn := make(map[string]Choice, len(bound))
 	for agent, n := range bound {
@@ -145,10 +153,35 @@ func (s *Service) Resolve(ctx context.Context, in ResolveInput) (map[string]Choi
 		}
 		rtn[agent] = chooseAccount(agent, n, accounts, listErr)
 	}
+	// A level that could not be read may have named an account for an agent: never start it on the developer's own
+	// environment as if none did. Each agent that has a choice and no choice of the terminal's own is Missing, so its
+	// shell says so (and starts on no inherited folder).
+	if failed {
+		for _, agent := range Agents() {
+			if _, done := bound[agent.Id]; done {
+				continue
+			}
+			if listErr == nil && len(OfAgent(accounts, agent.Id)) < MinAccounts {
+				continue
+			}
+			rtn[agent.Id] = Choice{Agent: agent.Id, Source: SourceWorkspace, Missing: true}
+		}
+	}
 	if bindErr != nil {
 		return rtn, bindErr
 	}
 	return rtn, listErr
+}
+
+// folderUsable: an account's folder is exported, and its guides and sessions read, only when it is not a file, not
+// another user's, and not writable by others, since the agent runs what its folder holds (hooks, settings, skills). A
+// folder that is not there yet is usable: the agent makes it. The default folder (empty) is the agent's own.
+func folderUsable(folder string) bool {
+	if folder == "" {
+		return true
+	}
+	info, err := InspectFolder(folder)
+	return err == nil && CheckFolderUsable(info) == nil
 }
 
 // anyAgentHasChoices: some agent has the two accounts a binding needs to do anything.
@@ -172,7 +205,7 @@ func chooseAccount(agent string, n named, accounts []Account, listErr error) Cho
 		return choice
 	}
 	account, ok := Find(accounts, n.value)
-	if !ok || account.Agent != agent {
+	if !ok || account.Agent != agent || !folderUsable(account.Folder) {
 		choice.Missing = true
 		return choice
 	}
@@ -192,7 +225,8 @@ type EnvChange struct {
 //   - an account: the agent's variable set to its folder, byte for byte as stored, and its pin, which the shell
 //     integration puts back after the user's startup files;
 //   - the default account: the variable removed, and the pin "-" that removes it again after them;
-//   - an account that is not set up here: no variable, and the pin "?" that makes the shell say so.
+//   - an account that is not set up here: no variable, the variable removed from the environment the shell starts from
+//     (a folder wavesrv inherited, ~/.claude included, must not slip through), and the pin "?" that makes the shell say so.
 func TokenEnv(choices map[string]Choice) EnvChange {
 	rtn := EnvChange{Set: map[string]string{}}
 	var pinned []string
@@ -205,6 +239,7 @@ func TokenEnv(choices map[string]Choice) EnvChange {
 		switch {
 		case choice.Missing:
 			rtn.Set[PinVar(agent)] = PinMissing + agent.Name
+			rtn.Unset = append(rtn.Unset, agent.Var)
 		case choice.Default:
 			rtn.Set[PinVar(agent)] = PinUnset
 			rtn.Unset = append(rtn.Unset, agent.Var)
