@@ -4,6 +4,7 @@
 package mission
 
 import (
+	"errors"
 	"strconv"
 	"strings"
 	"testing"
@@ -97,6 +98,46 @@ func TestCicdRedRunsStayUntilDismissedOrTheSameRunPasses(t *testing.T) {
 	answer = f.waitAnswer("the next failure", func(a CicdLive) bool { _, ok := runById(a.Runs, "gh:70:1"); return ok })
 	if want := []string{"gh:70:1", "gh:51:1", "gh:52:1", "gh:56:1"}; !sameStrings(runIds(answer.Runs), want) {
 		t.Fatalf("the next failure of the same workflow on the same branch is another run, and it comes back: %v", runIds(answer.Runs))
+	}
+}
+
+// The jobs of a red run gh cannot read (the run is gone, GitHub refuses) are not asked for at every ask of every panel.
+func TestCicdRedRunWhoseJobsCannotBeReadIsNotAskedAgainAtEveryAsk(t *testing.T) {
+	t.Parallel()
+	f := makeCicdFixture(t)
+	red := ghRunAt(90, "CI", "push", "develop", "completed", "failure", cicdAt(-time.Hour), 10*time.Minute)
+	f.gh.set([]cicdGhRun{red}, nil)
+	f.gh.failJobsOf(90, errors.New("HTTP 404"))
+	f.setSnapshot([]cicdGhRun{red}, "")
+
+	ask := func() {
+		t.Helper()
+		if _, err := f.c.Get(CicdLiveRequest{Dir: f.dir}); err != nil {
+			t.Fatal(err)
+		}
+		waitCicdIdle(t, f.c)
+	}
+	ask()
+	if f.gh.viewCount(90) != 1 {
+		t.Fatalf("its jobs are asked for once: %d", f.gh.viewCount(90))
+	}
+	ask()
+	ask()
+	if f.gh.viewCount(90) != 1 {
+		t.Fatalf("a panel asking every 15 s does not ask GitHub every 15 s: %d", f.gh.viewCount(90))
+	}
+	answer, _ := f.c.Get(CicdLiveRequest{Dir: f.dir})
+	if run, ok := runById(answer.Runs, "gh:90:1"); !ok || run.Failure != nil {
+		t.Fatalf("the run is held without the step that failed: %+v", run)
+	}
+
+	f.setNow(cicdAt(cicdGhUsualRetry + time.Second))
+	f.gh.failJobsOf(90, nil)
+	f.gh.set([]cicdGhRun{red}, map[int64][]cicdGhJob{90: redJobs(90)})
+	ask()
+	answer, _ = f.latest()
+	if run, _ := runById(answer.Runs, "gh:90:1"); run.Failure == nil || run.Failure.Sub != "go test 90" {
+		t.Fatalf("it is tried again after a while: %+v", run)
 	}
 }
 

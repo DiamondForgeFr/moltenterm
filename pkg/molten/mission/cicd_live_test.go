@@ -279,6 +279,7 @@ func TestCicdSnapshotOfAShownProjectStartsTheReaderAndAnUnshownOneOnlyMarksItSta
 	f.c.SnapshotChanged(f.snap)
 	waitUntil(t, "the reader to start on the collector's news", func() bool { return f.gh.listCount() == 1 })
 	f.waitAnswer("the run that began", func(a CicdLive) bool { _, ok := runById(a.Runs, "gh:501:1"); return ok })
+	waitUntil(t, "the reader to wait for its next read", func() bool { return f.waitCount() == 1 })
 
 	f.setNow(cicdAt(time.Hour))
 	f.tick()

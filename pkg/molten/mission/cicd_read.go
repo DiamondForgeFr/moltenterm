@@ -22,11 +22,18 @@ type cicdRead struct {
 	jobs  map[string]cicdJobsEntry
 	usual map[string]cicdUsualEntry
 	known map[int64]bool
+	// When the jobs of a red run were last asked for in vain: they are not asked again before cicdGhUsualRetry.
+	tried map[string]time.Time
 	now   time.Time
 	// The jobs read now, which the project keeps.
 	fresh map[string]cicdJobsEntry
 	// The first read that failed besides the list: the answer goes on with what it has.
 	soft error
+}
+
+func recentlyTried(tried map[string]time.Time, key string, now time.Time) bool {
+	at, ok := tried[key]
+	return ok && now.Sub(at) < cicdGhUsualRetry
 }
 
 func (r *cicdRead) keep(err error) {
@@ -160,16 +167,18 @@ func (r *cicdRead) readFailures(ctx context.Context, gh cicdGh) {
 		if !ghIsRed(run) {
 			continue
 		}
-		if entry, ok := r.cachedEntry(ghRunKey(run)); ok && entry.completed {
+		key := ghRunKey(run)
+		if entry, ok := r.cachedEntry(key); ok && entry.completed || recentlyTried(r.tried, key, r.now) {
 			continue
 		}
 		jobs, err := gh.jobs(ctx, run.DatabaseId)
+		read++
 		if err != nil {
+			r.tried[key] = r.now
 			r.keep(err)
 			continue
 		}
-		r.fresh[ghRunKey(run)] = cicdJobsEntry{updatedAt: run.UpdatedAt, completed: true, jobs: jobs}
-		read++
+		r.fresh[key] = cicdJobsEntry{updatedAt: run.UpdatedAt, completed: true, jobs: jobs}
 	}
 }
 
