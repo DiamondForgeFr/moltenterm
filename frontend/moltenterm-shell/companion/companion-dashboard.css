@@ -741,17 +741,11 @@
     pointer-events: auto;
 }
 
-.mt-cdash-attached-chrome > .mt-cdash-tag {
-    gap: 5px;
-    background: var(--df-surface);
+.mt-cdash-attached-chrome > .df-tag {
+    --df-tag-fill: var(--df-surface);
     box-shadow:
         -4px 0 0 0 var(--df-surface),
         4px 0 0 0 var(--df-surface);
-    font-weight: var(--mt-weight-medium);
-}
-
-.mt-cdash-attached-chrome > .mt-cdash-tag > i {
-    color: var(--mt-text-3);
 }
 
 .mt-cdash-attached-chrome > .df-bar {
