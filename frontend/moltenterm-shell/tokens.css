@@ -534,7 +534,7 @@
 }
 
 /* No halo is painted around a block's items: the line is cut where they sit, with what is behind the block showing
-   through (suite.css, .df-pocket::before, #2629). The tile has no ring, and keeps its own drop shadow. */
+   through (suite.css, .df-pocket::before, #2629). The tile has no ring and no drop shadow (#2677). */
 .df-icon-tile {
     --df-tile-ring: 0 0 0 0 transparent;
 }

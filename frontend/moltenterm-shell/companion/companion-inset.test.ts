@@ -307,7 +307,7 @@ describe("the companion's one inset (#2440, #2441)", () => {
         // The line's own piece of the border is cut where its items sit: a clip path, not a notch (#2629).
         expect(ruleFor(suite, ".df-pocket::before").decls.get("clip-path")).toBe("var(--df-rule-clip, none)");
         expect(dashScope.has("--df-host")).toBe(false);
-        expect(ruleFor(dash, ".mt-cb").decls.get("--df-chip-shadow")).toBe("var(--mt-cdash-chip-shadow)");
+        expect(ruleFor(dash, ".mt-cb").decls.has("--df-chip-shadow")).toBe(false);
         expect(ruleFor(suite, ".df-bar").decls.get("background")).toBe("var(--df-line-fill)");
         expect(ruleFor(suite, ".df-bar").decls.get("padding")).toBe("var(--df-bar-pad)");
     });

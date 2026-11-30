@@ -16,7 +16,7 @@ because its identity is the most finished: `src/index.css` (`.glow-ring`, the ra
   accent tile on the top-left corner. One line of description comes first, then the rows, flush with the block's
   edges and divided by hairlines.
 - **The label chip.** 24 px high, 11 px semibold uppercase, 0.08 em tracking, filled with the accent (a top-to-bottom
-  fade to 85 %), with a soft accent shadow. The same chip is the active tab when a block holds tabs.
+  fade to 85 %), with no drop shadow (#2677). The same chip is the active tab when a block holds tabs.
 - **Option rows for short exclusive choices.** A radio, an optional icon, the label, and "Selected" in the accent on
   the right. The selected row gets a 7 % accent wash. Every choice stays in sight, so no menu is needed for four
   choices or fewer.
@@ -172,8 +172,8 @@ edge sits on a whole device pixel, outward, and holes that meet are one hole: th
 box round them (#2636), so a chip and its pill each keep their own rounded gutter (`line-geometry.ts`). The line's own
 piece of the border (`.df-pocket::before`) is cut with the same gaps (`--df-rule-clip`).
 `node scripts/moltenterm-block-line-sweep.mjs` proves it in pixels at every width. What is behind the block shows
-through the holes, so no colour is painted and no block sets or reads `--df-host`. The chip keeps a soft shadow, and the
-tile its own drop shadow.
+through the holes, so no colour is painted and no block sets or reads `--df-host`. Nothing on the line casts a drop
+shadow (#2677): the chip, the count, the tag, the bar and the tile have none, and the holes alone separate them.
 
 ### One line for every block (#2629)
 
@@ -194,7 +194,7 @@ tile its own drop shadow.
 `CompanionBlock` draws a `.df-block` with the suite's `BlockTile`, `BlockChip`, `BlockCount` and `BlockLine`; what is
 the companion's own (the flow's place, the cap, the arranging mode, the grip, a block that waits) sits on top of it in
 `companion-*.css`, through the suite's `--df-*` slots (`--df-block-pad`, `--df-chip-pad`, `--df-chip-edge`,
-`--df-chip-shadow`, `--df-chip-under`, `--df-rule-color`). Never copy the block, tile, chip or count recipe into a
+`--df-chip-under`, `--df-rule-color`). Never copy the block, tile, chip or count recipe into a
 surface's stylesheet: `build/companion-suite-block.test.ts` fails when one does.
 
 ### Selection (#2189, #2629)
