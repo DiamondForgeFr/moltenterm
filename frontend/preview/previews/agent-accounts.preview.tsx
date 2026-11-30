@@ -17,6 +17,7 @@ import { mockObjectForPreview } from "@/app/store/wos";
 import { PreviewClientId, PreviewTabId, PreviewWindowId, PreviewWorkspaceId } from "@/preview/mock/mockwaveenv";
 import { useEffect, useRef, useState } from "react";
 import "../../app/block/block.scss";
+import { MoltentermBrowserView } from "../../moltenterm-shell/browser/browser-model";
 import { ManageContextsDialog } from "../../moltenterm-shell/contexts/manage-contexts";
 import { MoltenHeaderLead, type MoltenHeaderState } from "../../moltenterm-shell/header/panel-header";
 import { I18nModel, t } from "../../moltenterm-shell/i18n/i18n";
@@ -194,7 +195,10 @@ function PlusMenuButton({ list }: { list: AccountsList }) {
                 kind: "widget",
                 blockdef: { meta: { view: "term" } },
             }),
-            entry("panel:defwidget@web", "Web", "panels", { kind: "widget", blockdef: { meta: { view: "web" } } }),
+            entry("panel:defwidget@web", "Web", "panels", {
+                kind: "widget",
+                blockdef: { meta: { view: MoltentermBrowserView } },
+            }),
             entry("panel:sessions", "Sessions", "panels", { kind: "widget", blockdef: { meta: { view: "sessions" } } }),
             entry("agent:claude", "Claude Code", "agents", { kind: "agent", command: "claude" }),
             entry("agent:codex", "Codex", "agents", { kind: "agent", command: "codex" }),
