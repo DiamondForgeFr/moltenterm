@@ -128,11 +128,16 @@ func (s *Service) Resolve(ctx context.Context, in ResolveInput) (map[string]Choi
 	}
 	ctx, cancel := withReadTimeout(ctx)
 	defer cancel()
+	// Nobody who set up no account pays for a look at the workspaces and the contexts: with no agent that has two, the
+	// terminal starts as it always did.
+	accounts, listErr := s.effective()
+	if listErr == nil && !anyAgentHasChoices(accounts) {
+		return nil, nil
+	}
 	bound, bindErr := s.bindings(ctx, in)
 	if len(bound) == 0 {
 		return nil, bindErr
 	}
-	accounts, listErr := s.effective()
 	rtn := make(map[string]Choice, len(bound))
 	for agent, n := range bound {
 		if listErr == nil && len(OfAgent(accounts, agent)) < MinAccounts {
@@ -144,6 +149,16 @@ func (s *Service) Resolve(ctx context.Context, in ResolveInput) (map[string]Choi
 		return rtn, bindErr
 	}
 	return rtn, listErr
+}
+
+// anyAgentHasChoices: some agent has the two accounts a binding needs to do anything.
+func anyAgentHasChoices(accounts []Account) bool {
+	for _, agent := range Agents() {
+		if len(OfAgent(accounts, agent.Id)) >= MinAccounts {
+			return true
+		}
+	}
+	return false
 }
 
 func chooseAccount(agent string, n named, accounts []Account, listErr error) Choice {
