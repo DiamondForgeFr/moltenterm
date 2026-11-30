@@ -6,6 +6,7 @@
 // working on it. A link is drawn only on a certain match, never guessed. Pure, so it is tested without a window.
 
 import type { StateMarkKind } from "../state-mark";
+import { ticketOfBranch } from "../ticket-ref";
 import { when } from "../time-format";
 import { CompanionSubagent, CompanionTodo, CompanionView } from "./companion-model";
 import type { AgentRow, AgentRowState } from "./companion-recap-model";
@@ -224,8 +225,6 @@ export function dueText(due: number, now: number, locale: string): DueText {
     return { kind: day < today ? "overdue" : "due", date };
 }
 
-// The workflow's branch naming (feature/{N}-…, fix/{N}-…): pkg/molten/companion/tickets.go.
-const BranchTicketRegex = /^(?:feature|fix)\/(\d{1,9})(?:-|$)/;
 // A text that starts with its ticket: "#2390 smooth the switch".
 const LeadingTicketRegex = /^\s*#(\d{1,9})\b/;
 
@@ -253,11 +252,7 @@ export function namedTicket(text: string): number {
 // The ticket an agent works on, when it is certain: its own branch names it, else its own description names it
 // (namedTicket). Anything else is 0.
 export function certainTicket(branch: string, description: string): number {
-    const m = BranchTicketRegex.exec((branch ?? "").trim());
-    if (m != null) {
-        return Number(m[1]);
-    }
-    return namedTicket(description);
+    return ticketOfBranch(branch) || namedTicket(description);
 }
 
 // kind and model: what a sub-agent is (its type and its model, as its row says it), which the "→" chip names it by

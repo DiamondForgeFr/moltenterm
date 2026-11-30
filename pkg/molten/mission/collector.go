@@ -825,7 +825,6 @@ func Start() {
 	browseragent.Start()
 	// Handing work from one agent to another by first name (FR-CONT-015); settling a stop by its ticket reads the
 	// project's branch patterns (#1876).
-	agenthandoff.BranchTicket = TicketOfBranch
 	agenthandoff.Start()
 	for _, start := range starters {
 		start()

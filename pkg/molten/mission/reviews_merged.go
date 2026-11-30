@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten/agentsign"
+	"github.com/wavetermdev/waveterm/pkg/molten/ticketref"
 	"github.com/wavetermdev/waveterm/pkg/panichandler"
 )
 
@@ -86,7 +87,7 @@ type ghMergedPr struct {
 var commitOidRe = regexp.MustCompile(`^[0-9a-fA-F]{7,64}$`)
 
 // buildMerged lists the PRs merged into the target in the window before the GitHub read, newest first.
-func buildMerged(raw json.RawMessage, target string, githubAt int64, ticketRes []*regexp.Regexp) ([]ReviewMergedPr, error) {
+func buildMerged(raw json.RawMessage, target string, githubAt int64, ticketRes *ticketref.Resolver) ([]ReviewMergedPr, error) {
 	rtn := []ReviewMergedPr{}
 	if len(raw) == 0 {
 		return rtn, nil
@@ -123,17 +124,7 @@ func buildMerged(raw json.RawMessage, target string, githubAt int64, ticketRes [
 		if pr.MergeCommit != nil && commitOidRe.MatchString(pr.MergeCommit.Oid) {
 			row.MergeOid = pr.MergeCommit.Oid
 		}
-		for _, ref := range pr.ClosingIssuesReferences {
-			if ref.Number > 0 {
-				row.Ticket, row.TicketFrom = ref.Number, ReviewTicketFromClosing
-				break
-			}
-		}
-		if row.Ticket == 0 {
-			if n := ticketOfBranch(pr.HeadRefName, ticketRes); n > 0 {
-				row.Ticket, row.TicketFrom = n, ReviewTicketFromBranch
-			}
-		}
+		row.Ticket, row.TicketFrom = prTicket(ticketRes, pr.ClosingIssuesReferences, pr.HeadRefName)
 		rtn = append(rtn, row)
 	}
 	sort.SliceStable(rtn, func(i, j int) bool { return rtn[i].MergedAt > rtn[j].MergedAt })

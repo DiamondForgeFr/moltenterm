@@ -19,6 +19,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten/milestones"
 	"github.com/wavetermdev/waveterm/pkg/molten/secfix"
 	"github.com/wavetermdev/waveterm/pkg/molten/sfticket"
+	"github.com/wavetermdev/waveterm/pkg/molten/ticketref"
 )
 
 // The ticket of a set of advisories (FR-REV-036 AC9): an open ticket or pull request that already cites one of the
@@ -275,11 +276,10 @@ func (r *Restarter) ticketHasAgent(ctx context.Context, dir string, ticket int) 
 	if !ok {
 		return false
 	}
+	names := ticketref.For(dir)
 	for _, agent := range agents {
-		if m := branchTicketPattern.FindStringSubmatch(agent.Branch); m != nil && !agent.Visiting {
-			if n, _ := strconv.Atoi(m[1]); n == ticket {
-				return true
-			}
+		if !agent.Visiting && names.Branch(agent.Branch) == ticket {
+			return true
 		}
 	}
 	return false

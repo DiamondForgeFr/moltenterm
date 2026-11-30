@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
-	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -20,6 +19,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentsign"
 	"github.com/wavetermdev/waveterm/pkg/molten/secfix"
+	"github.com/wavetermdev/waveterm/pkg/molten/ticketref"
 	"github.com/wavetermdev/waveterm/pkg/panichandler"
 	"github.com/wavetermdev/waveterm/pkg/wps"
 )
@@ -85,9 +85,6 @@ const (
 
 var reviewFailureWords = []string{"FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"}
 var reviewPendingWords = []string{"PENDING", "EXPECTED", "QUEUED", "IN_PROGRESS", "WAITING", "REQUESTED"}
-
-// A branch named after its ticket without a declared pattern: feature/579-reviews-view, fix/12.
-var defaultTicketBranchRe = regexp.MustCompile(`^[A-Za-z]+/(\d+)(?:[-_]|$)`)
 
 // The usual wordings of a test report heading (#789): sf-workflow prescribes no heading, so agents write "## Test
 // report", "## AI Testing report (PR #763)", "## AI testing (built app, ...)", "## Test results" or the French ones.
@@ -468,73 +465,32 @@ func reviewMergeWithChecks(merge string, ci ReviewCi) string {
 	return merge
 }
 
-var branchPatternFieldRe = regexp.MustCompile(`\\\{([A-Za-z]+)\\\}`)
-
-// branchTicketRes turns the project's branch patterns (`feature/{N}-{description}`) into expressions that read the
-// ticket back; the default one comes last.
-func branchTicketRes(patterns map[string]string) []*regexp.Regexp {
-	keys := make([]string, 0, len(patterns))
-	for key := range patterns {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	var rtn []*regexp.Regexp
-	for _, key := range keys {
-		pattern := patterns[key]
-		if !strings.Contains(pattern, "{N}") {
-			continue
-		}
-		expr := branchPatternFieldRe.ReplaceAllStringFunc(regexp.QuoteMeta(pattern), func(field string) string {
-			switch field {
-			case `\{N\}`:
-				return `(\d+)`
-			case `\{description\}`:
-				return `.*`
-			}
-			return `[^/]*`
-		})
-		if re, err := regexp.Compile("^" + expr + "$"); err == nil {
-			rtn = append(rtn, re)
-		}
-	}
-	return append(rtn, defaultTicketBranchRe)
-}
-
-func ticketOfBranch(branch string, res []*regexp.Regexp) int {
-	for _, re := range res {
-		match := re.FindStringSubmatch(branch)
-		if len(match) < 2 {
-			continue
-		}
-		var n int
-		if _, err := fmt.Sscanf(match[1], "%d", &n); err == nil && n > 0 {
-			return n
-		}
-	}
-	return 0
-}
-
-// TicketOfBranch is the ticket a PR's head branch names (the project's branchNaming patterns, else type/N-...), 0
+// TicketOfBranch is the ticket a branch names in the project (ticketref: its branchNaming, else the default naming), 0
 // when it names none.
 func TicketOfBranch(dir string, branch string) int {
-	return ticketOfBranch(branch, branchTicketRes(readBranchNaming(dir)))
+	return ticketref.OfBranch(dir, branch)
+}
+
+// prTicket is a PR's ticket through ticketref (its closing issue, else its head branch) and where Reviews says it
+// comes from (ReviewTicketFrom…).
+func prTicket(res *ticketref.Resolver, refs []struct {
+	Number int `json:"number"`
+}, branch string) (int, string) {
+	closing := make([]int, 0, len(refs))
+	for _, ref := range refs {
+		closing = append(closing, ref.Number)
+	}
+	switch n, from := res.Ticket(closing, branch); from {
+	case ticketref.FromClosing:
+		return n, ReviewTicketFromClosing
+	case ticketref.FromBranch:
+		return n, ReviewTicketFromBranch
+	}
+	return 0, ""
 }
 
 // ReviewRollup is one entry of a PR's statusCheckRollup as gh returns it.
 type ReviewRollup = ghReviewRollup
-
-func readBranchNaming(dir string) map[string]string {
-	var sf struct {
-		Workflow struct {
-			BranchNaming map[string]string `json:"branchNaming"`
-		} `json:"workflow"`
-	}
-	data, err := os.ReadFile(filepath.Join(dir, molten.ProjectSaaSFoundryFile))
-	if err != nil || json.Unmarshal(data, &sf) != nil {
-		return nil
-	}
-	return sf.Workflow.BranchNaming
-}
 
 // reviewTarget is the branch the reviewed PRs target: the declared PR target branch, else the trunk the collector
 // resolved, else the configured one.
@@ -548,7 +504,7 @@ func reviewTarget(snap Snapshot) (string, string) {
 	return molten.ResolvedBranches(snap.Dir).Trunk, ReviewTargetFromTrunk
 }
 
-func makeReviewPr(pr ghReviewPr, ticketRes []*regexp.Regexp) ReviewPr {
+func makeReviewPr(pr ghReviewPr, ticketRes *ticketref.Resolver) ReviewPr {
 	rtn := ReviewPr{
 		Number:     pr.Number,
 		Title:      pr.Title,
@@ -570,17 +526,7 @@ func makeReviewPr(pr ghReviewPr, ticketRes []*regexp.Regexp) ReviewPr {
 		ReviewDecision: pr.ReviewDecision,
 	}
 	rtn.Agents, _ = agentsign.PrAgents(nil, pr.Body)
-	for _, ref := range pr.ClosingIssuesReferences {
-		if ref.Number > 0 {
-			rtn.Ticket, rtn.TicketFrom = ref.Number, ReviewTicketFromClosing
-			break
-		}
-	}
-	if rtn.Ticket == 0 {
-		if n := ticketOfBranch(pr.HeadRefName, ticketRes); n > 0 {
-			rtn.Ticket, rtn.TicketFrom = n, ReviewTicketFromBranch
-		}
-	}
+	rtn.Ticket, rtn.TicketFrom = prTicket(ticketRes, pr.ClosingIssuesReferences, pr.HeadRefName)
 	rtn.Merge = reviewMergeWithChecks(rtn.Merge, rtn.Ci)
 	rtn.declared = withDeclared(nil, rtn, pr.Body, ReviewWaitFromBody)
 	return rtn
@@ -597,7 +543,7 @@ func BuildReviews(snap Snapshot) ReviewsAnswer {
 	}
 	answer.State, answer.Message, answer.Repo, answer.Url = gh.State, gh.Message, gh.Repo, gh.Url
 	answer.PrsError = gh.Errors["prs"]
-	ticketRes := branchTicketRes(readBranchNaming(snap.Dir))
+	ticketRes := ticketref.For(snap.Dir)
 	answer.MergedError = gh.Errors["merged"]
 	if merged, err := buildMerged(gh.Merged, answer.Target, snap.GithubAt, ticketRes); err != nil {
 		answer.MergedError = "the merged pull requests could not be read: " + err.Error()

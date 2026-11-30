@@ -7,13 +7,13 @@ import (
 	"context"
 	"fmt"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agenthandoff"
 	"github.com/wavetermdev/waveterm/pkg/molten/companion"
 	"github.com/wavetermdev/waveterm/pkg/molten/mission"
+	"github.com/wavetermdev/waveterm/pkg/molten/ticketref"
 )
 
 // Who works on a PR, asked before any launcher puts an agent on it (#1955, FR-REV-022 AC21). The index is the agents the
@@ -39,9 +39,6 @@ const (
 )
 
 var subagentIdRegex = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
-
-// The ticket a branch name carries, as the Integration view reads it (BranchTicket in agent-work-model.ts).
-var siblingTicketPattern = regexp.MustCompile(`(?:^|/)(\d+)(?:[-_]|$)`)
 
 // ownerRow is an agent of the index tied to a PR, with the state a launcher decides on.
 type ownerRow struct {
@@ -89,16 +86,11 @@ func leadsOnBranch(agents []mission.BranchAgent, branch string) map[string]bool 
 
 // siblingSubagent (#2634): a sub-agent in a worktree on another branch of the PR's ticket (a retry started on its own
 // branch that pushes to the PR's) works on the PR; must match siblingSubagent in reviews-upcoming-model.ts.
-func siblingSubagent(a mission.BranchAgent, headRef string, ticket int) bool {
+func siblingSubagent(a mission.BranchAgent, headRef string, ticket int, names *ticketref.Resolver) bool {
 	if a.Kind != mission.UpcomingAgentSubagent || ticket <= 0 || a.Branch == "" || a.Branch == headRef || a.Worktree == "" {
 		return false
 	}
-	m := siblingTicketPattern.FindStringSubmatch(a.Branch)
-	if m == nil {
-		return false
-	}
-	n, _ := strconv.Atoi(m[1])
-	return n == ticket
+	return names.Branch(a.Branch) == ticket
 }
 
 // gate reads the index for the PR: the agents on its branch, those in a worktree on its head commit (the index ties
@@ -120,6 +112,7 @@ func (r *Restarter) gateKnown(ctx context.Context, req RestartRequest) (ownerGat
 		return ownerGate{}, false
 	}
 	ticket := restartTicket(req)
+	names := ticketref.For(req.Dir)
 	leads := leadsOnBranch(agents, req.HeadRef)
 	var rows []ownerRow
 	for _, a := range agents {
@@ -129,7 +122,7 @@ func (r *Restarter) gateKnown(ctx context.Context, req RestartRequest) (ownerGat
 		onBranch := a.Branch == req.HeadRef
 		unplaced := a.Branch == "" && a.Kind == mission.UpcomingAgentSubagent && a.State != companion.SubagentDone &&
 			leads[a.ParentBlockId] && namesWork(a.Description, ticket, req.Number)
-		if !onBranch && !unplaced && !siblingSubagent(a, req.HeadRef, ticket) {
+		if !onBranch && !unplaced && !siblingSubagent(a, req.HeadRef, ticket, names) {
 			continue
 		}
 		row, ok := r.ownerRowOf(ctx, a)

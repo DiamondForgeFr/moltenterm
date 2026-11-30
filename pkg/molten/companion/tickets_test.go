@@ -28,11 +28,29 @@ func TestResolveTicket(t *testing.T) {
 		{"develop", "a#12 or &#39; or x/#4", 0},
 		{"", "#12345678901", 0},
 		{"worktree-agent-abc", "no ticket", 0},
+		// #2700: without SaaSFoundry naming, the same branches as Reviews.
+		{"feat/12-x", "#5", 12},
+		{"12-x", "", 12},
+		{"deps/2024-x", "", 0},
 	}
 	for _, c := range cases {
-		if got := resolveTicket(c.own, c.text); got != c.want {
+		if got := resolveTicket("", c.own, c.text); got != c.want {
 			t.Errorf("resolveTicket(%q, %q) = %d, want %d", c.own, c.text, got, c.want)
 		}
+	}
+}
+
+// The project's declared naming reads a branch the default naming does not (#2700).
+func TestResolveTicketReadsTheProjectNaming(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, molten.ProjectSaaSFoundryFile), []byte(`{"workflow":{"branchNaming":{"feature":"story/{N}/{description}"}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := resolveTicket(dir, "story/44/x", ""); got != 44 {
+		t.Fatalf("got %d", got)
+	}
+	if got := resolveTicket("", "story/44/x", ""); got != 0 {
+		t.Fatalf("no project: got %d", got)
 	}
 }
 

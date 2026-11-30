@@ -7,10 +7,10 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/ticketref"
 )
 
 const (
@@ -37,7 +37,7 @@ type UpcomingPrBranch struct {
 
 // openPrTickets: by ticket, the open PR of the repository that carries it (its closing issue, else its head branch's
 // ticket), the lowest PR number when several do. Cross-repository PRs are not the project's branches.
-func openPrTickets(snap Snapshot, ticketRes []*regexp.Regexp) map[int]int {
+func openPrTickets(snap Snapshot, ticketRes *ticketref.Resolver) map[int]int {
 	gh := snap.Github
 	rtn := map[int]int{}
 	if gh == nil || gh.State != GithubStateOk || gh.Errors["prs"] != "" || len(gh.Prs) == 0 {
@@ -51,10 +51,7 @@ func openPrTickets(snap Snapshot, ticketRes []*regexp.Regexp) map[int]int {
 		if pr.IsCrossRepository {
 			continue
 		}
-		ticket := ticketOfBranch(pr.HeadRefName, ticketRes)
-		if len(pr.ClosingIssuesReferences) > 0 && pr.ClosingIssuesReferences[0].Number > 0 {
-			ticket = pr.ClosingIssuesReferences[0].Number
-		}
+		ticket, _ := prTicket(ticketRes, pr.ClosingIssuesReferences, pr.HeadRefName)
 		if ticket <= 0 {
 			continue
 		}

@@ -1,0 +1,38 @@
+{
+    "default": [
+        { "branch": "feature/12-x", "ticket": 12 },
+        { "branch": "fix/12-x", "ticket": 12 },
+        { "branch": "feat/12-x", "ticket": 12 },
+        { "branch": "chore/12", "ticket": 12 },
+        { "branch": "12-x", "ticket": 12 },
+        { "branch": "deps/2024-x", "ticket": 0 },
+        { "branch": "Feature/7_thing", "ticket": 7 },
+        { "branch": "hotfix/31", "ticket": 31 },
+        { "branch": "feature/abc-1", "ticket": 0 },
+        { "branch": "feature/v2-ui", "ticket": 0 },
+        { "branch": "worktree-agent-ab1", "ticket": 0 },
+        { "branch": "dependabot/npm_and_yarn/vite-5.4.1", "ticket": 0 },
+        { "branch": "rc-1.0.0", "ticket": 0 },
+        { "branch": "develop", "ticket": 0 },
+        { "branch": "main", "ticket": 0 },
+        { "branch": "", "ticket": 0 },
+        { "branch": "feature/0-zero", "ticket": 0 },
+        { "branch": "feature/1234567890-too-long", "ticket": 0 }
+    ],
+    "naming": {
+        "patterns": { "feature": "story/{N}/{description}", "fix": "bug-{N}", "release": "rc-{version}" },
+        "cases": [
+            { "branch": "story/44/the-thing", "ticket": 44 },
+            { "branch": "bug-45", "ticket": 45 },
+            { "branch": "feat/46-still-default", "ticket": 46 },
+            { "branch": "rc-1.2.0", "ticket": 0 },
+            { "branch": "deps/2024-x", "ticket": 0 }
+        ]
+    },
+    "pr": [
+        { "closing": [7], "branch": "feature/12-x", "ticket": 7, "from": "closing" },
+        { "closing": [0, 8], "branch": "", "ticket": 8, "from": "closing" },
+        { "closing": [], "branch": "feat/12-x", "ticket": 12, "from": "branch" },
+        { "closing": [], "branch": "deps/2024-x", "ticket": 0, "from": "" }
+    ]
+}

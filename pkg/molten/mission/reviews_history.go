@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten/agentsign"
+	"github.com/wavetermdev/waveterm/pkg/molten/ticketref"
 	"github.com/wavetermdev/waveterm/pkg/panichandler"
 )
 
@@ -277,7 +278,7 @@ func ticketOfIssue(issue ghHistoryIssue) historyTicket {
 }
 
 // makeHistoryPr turns a page's PR into a history row, its ticket from the closing reference, else from its branch.
-func makeHistoryPr(pr ghHistoryPr, res []*regexp.Regexp) MergedHistoryPr {
+func makeHistoryPr(pr ghHistoryPr, res *ticketref.Resolver) MergedHistoryPr {
 	row := MergedHistoryPr{ReviewMergedPr: ReviewMergedPr{
 		Number:   pr.Number,
 		Title:    pr.Title,
@@ -333,9 +334,7 @@ func makeHistoryPr(pr ghHistoryPr, res []*regexp.Regexp) MergedHistoryPr {
 		}
 	}
 	if row.Ticket == 0 {
-		if n := ticketOfBranch(pr.HeadRefName, res); n > 0 {
-			row.Ticket, row.TicketFrom = n, ReviewTicketFromBranch
-		}
+		row.Ticket, row.TicketFrom = prTicket(res, nil, pr.HeadRefName)
 	}
 	return row
 }
@@ -604,7 +603,7 @@ func (r *Reviews) readHistory(dir string) {
 // readHistoryPages reads on from where a cut read stopped, or, on a complete history, the newest pages until one
 // brings no PR that is new or updated.
 func (r *Reviews) readHistoryPages(dir string, query historyQuery) error {
-	res := branchTicketRes(readBranchNaming(dir))
+	res := ticketref.For(dir)
 	cursor := ""
 	if !query.complete {
 		cursor = query.cursor

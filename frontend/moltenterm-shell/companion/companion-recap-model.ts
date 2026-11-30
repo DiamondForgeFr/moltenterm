@@ -14,17 +14,17 @@ import {
     stateWithSubagents,
 } from "../agent-state-model";
 import { t } from "../i18n/i18n";
+import { ticketOfBranch } from "../ticket-ref";
 import { ago } from "../time-format";
 import { CompanionSubagent, CompanionTopic, CompanionView } from "./companion-model";
 import { modelDisplayName, ProportionHint, proportionHint } from "./companion-proportion";
 
-// The branch naming of the workflow (feature/{N}-…, fix/{N}-…): the number is the ticket.
-const BranchTicketRegex = /^(?:feature|fix)\/(\d+)(?:-|$)/;
 const MaxWorkLines = 3;
 
+// The ticket a branch names, read by ticket-ref.ts, as "#12"; "" when it names none.
 export function branchTicket(branch: string): string {
-    const m = BranchTicketRegex.exec(branch ?? "");
-    return m == null ? "" : `#${m[1]}`;
+    const ticket = ticketOfBranch(branch);
+    return ticket > 0 ? `#${ticket}` : "";
 }
 
 // at: when the prompt was typed, which tells a pasted image's chip which message holds it (#2455).

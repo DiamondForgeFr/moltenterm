@@ -19,6 +19,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten/mission"
 	"github.com/wavetermdev/waveterm/pkg/molten/reviewsession"
 	"github.com/wavetermdev/waveterm/pkg/molten/secfix"
+	"github.com/wavetermdev/waveterm/pkg/molten/ticketref"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 )
 
@@ -151,7 +152,8 @@ type CleanupRequest struct {
 	Dir    string `json:"dir"`
 	Repo   string `json:"repo"`
 	Number int    `json:"number"`
-	// Ticket: the PR's ticket when the caller knows it; otherwise the PR's closing issue, else the branch's {N}.
+	// Ticket: the PR's ticket when the caller knows it; otherwise the PR's closing issue, else the branch's {N}
+	// (ticketref). Only the PR's closing issues are ever closed, whatever this says (#2700).
 	Ticket int `json:"ticket,omitempty"`
 	// Steps: run these steps only (a retry, or the agent worktree after its second confirmation); all when empty.
 	Steps []string `json:"steps,omitempty"`
@@ -500,11 +502,8 @@ func (r *cleanupRun) readPr() (CleanupStepResult, bool) {
 		return failed(CleanupStepPr, fmt.Errorf("PR #%d: unusual branch names", r.req.Number)), false
 	}
 	r.ticket = r.req.Ticket
-	if r.ticket <= 0 && len(r.pr.Closing) > 0 {
-		r.ticket = r.pr.Closing[0].Number
-	}
 	if r.ticket <= 0 {
-		r.ticket = mission.TicketOfBranch(r.dir, r.pr.HeadRefName)
+		r.ticket, _ = ticketref.OfPr(r.dir, r.closingIssues(), r.pr.HeadRefName)
 	}
 	step := done(CleanupStepPr, CleanupCodeMerged)
 	if r.req.Closed {
@@ -531,24 +530,45 @@ func (r *cleanupRun) fetch() error {
 	return err
 }
 
+// closingIssues: the issues the PR closes, as GitHub links them (closingIssuesReferences).
+func (r *cleanupRun) closingIssues() []int {
+	var rtn []int
+	for _, ref := range r.pr.Closing {
+		if ref.Number > 0 && !slices.Contains(rtn, ref.Number) {
+			rtn = append(rtn, ref.Number)
+		}
+	}
+	return rtn
+}
+
+// closeTicket closes the issues the PR closes, and only those (#2700): a ticket read from the branch name, or given by
+// the caller without being one of them, is a guess, and closing the wrong issue is worse than leaving one open.
 func (r *cleanupRun) closeTicket() CleanupStepResult {
-	if r.ticket <= 0 {
+	issues := r.closingIssues()
+	if len(issues) == 0 {
 		return skipped(CleanupStepTicketClose, CleanupCodeNoTicket)
 	}
-	out, err := r.gh("issue", "view", strconv.Itoa(r.ticket), "--json", "state")
-	if err != nil {
-		return withTicket(failed(CleanupStepTicketClose, err), r.ticket)
+	closed := false
+	for _, n := range issues {
+		out, err := r.gh("issue", "view", strconv.Itoa(n), "--json", "state")
+		if err != nil {
+			return withTicket(failed(CleanupStepTicketClose, err), n)
+		}
+		var issue struct {
+			State string `json:"state"`
+		}
+		if json.Unmarshal(out, &issue) == nil && issue.State == cleanupIssueStateClosed {
+			continue
+		}
+		if _, err := r.gh("issue", "close", strconv.Itoa(n)); err != nil {
+			return withTicket(failed(CleanupStepTicketClose, err), n)
+		}
+		closed = true
 	}
-	var issue struct {
-		State string `json:"state"`
+	if !closed {
+		return withTicket(skipped(CleanupStepTicketClose, CleanupCodeAlreadyClosed), issues[0])
 	}
-	if json.Unmarshal(out, &issue) == nil && issue.State == cleanupIssueStateClosed {
-		return withTicket(skipped(CleanupStepTicketClose, CleanupCodeAlreadyClosed), r.ticket)
-	}
-	if _, err := r.gh("issue", "close", strconv.Itoa(r.ticket)); err != nil {
-		return withTicket(failed(CleanupStepTicketClose, err), r.ticket)
-	}
-	return withTicket(done(CleanupStepTicketClose, CleanupCodeClosed), r.ticket)
+	return withTicket(done(CleanupStepTicketClose, CleanupCodeClosed), issues[0])
 }
 
 func withTicket(step CleanupStepResult, ticket int) CleanupStepResult {

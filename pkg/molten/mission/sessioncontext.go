@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/ticketref"
 )
 
 // What a durable session works on (FR-SHELL-058, #933): its ticket from the branch naming, its pull request and that
@@ -118,11 +119,5 @@ func SessionContextOf(q molten.SessionContextQuery) *molten.SessionContext {
 			gh = snap.Github
 		}
 	}
-	ticketOf := func(branch string) int {
-		if q.Project != "" {
-			return TicketOfBranch(q.Project, branch)
-		}
-		return ticketOfBranch(branch, []*regexp.Regexp{defaultTicketBranchRe})
-	}
-	return ResolveSessionContext(q, gh, ticketOf)
+	return ResolveSessionContext(q, gh, ticketref.For(q.Project).Branch)
 }

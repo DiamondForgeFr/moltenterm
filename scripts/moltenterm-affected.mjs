@@ -80,6 +80,8 @@ export const GoReaders = {
     "pkg/molten/release": [".molten/", "scripts/", "build/"],
     "pkg/molten/reviewsession": [LocalesDir],
     "pkg/molten/sessions": [LocalesDir],
+    // The guard against a second branch-to-ticket expression reads the code everywhere (#2700).
+    "pkg/molten/ticketref": ["cmd/", "pkg/", "frontend/", "emain/"],
     "pkg/molten/uimsg": [LocalesDir, "pkg/molten/"],
     "pkg/util/shellutil": [],
     "pkg/wconfig": [LocalesDir],

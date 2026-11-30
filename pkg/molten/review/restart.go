@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -19,6 +18,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten/agenthandoff"
 	"github.com/wavetermdev/waveterm/pkg/molten/mission"
 	"github.com/wavetermdev/waveterm/pkg/molten/reviewsession"
+	"github.com/wavetermdev/waveterm/pkg/molten/ticketref"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 	"github.com/wavetermdev/waveterm/pkg/waveobj"
 )
@@ -75,8 +75,6 @@ const (
 	restartDirName     = "restart"
 	workTreePrefix     = "work-"
 )
-
-var branchTicketPattern = regexp.MustCompile(`^(?:feature|fix)/(\d+)(?:-|$)`)
 
 type RestartRequest struct {
 	PrKey
@@ -484,11 +482,7 @@ func restartTicket(req RestartRequest) int {
 	if req.Ticket > 0 {
 		return req.Ticket
 	}
-	if m := branchTicketPattern.FindStringSubmatch(req.HeadRef); m != nil {
-		n, _ := strconv.Atoi(m[1])
-		return n
-	}
-	return 0
+	return ticketref.OfBranch(req.Dir, req.HeadRef)
 }
 
 // commitFormat is the project's commit format with the ticket filled in: workflow.commitFormat of .saasfoundry.json
