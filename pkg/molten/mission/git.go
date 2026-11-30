@@ -428,6 +428,10 @@ func (g *gitReader) longLivedOf(names []string, rcPattern string) longLived {
 			rtn.refs = append(rtn.refs, ref)
 		}
 	}
+	// A project that declares no RC naming still cuts rc-{version} branches with `molten release` (#2701).
+	if !strings.Contains(rcPattern, "{version}") {
+		rcPattern = molten.DefaultRcBranchPattern
+	}
 	if prefix, _, ok := strings.Cut(rcPattern, "{"); ok && prefix != "" && !strings.ContainsAny(prefix, "*?[\\") {
 		rtn.rcPrefix = prefix
 	}

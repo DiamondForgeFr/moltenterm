@@ -160,8 +160,9 @@
     --mt-window-behind: #969696;
 
     /* White and black that never follow the theme (#2647): the ends a tint or a shade is mixed towards, and the lights and
-       darks of a scene. A hover, a selection, an inset, a shadow or a fade over the app's own surfaces takes the veil or
-       the sink instead (--mt-veil, --mt-sink, bg-veil/N, bg-sink/N): those turn around in the light theme. */
+       darks of a scene. A hover, a selection, an inset or a fade over the app's own surfaces takes the veil or the sink
+       instead (--mt-veil, --mt-sink, bg-veil/N, bg-sink/N): those turn around in the light theme. A shadow takes the
+       shade (--mt-shade) or an elevation (--mt-shadow-e*), never the sink (#2703). */
     --mt-white: #ffffff;
     --mt-black: #000000;
 
@@ -228,6 +229,11 @@
        theme, so these rules draw exactly what they drew before; the light theme turns them around (#1341). */
     --mt-veil: #ffffff;
     --mt-sink: #000000;
+    /* The shade casts a shadow (a drop shadow, a ring that outlines a dot, the fade on a pulled edge): the sink lowers an
+       inset and stays pale in the light theme, where a shadow drawn with it reads as a grey haze (#2703). Black here, so
+       the dark theme draws what it drew with the sink; the light theme's is the warm ink of its elevation shadows at 40 %,
+       so a rule written for black at N % casts the light theme's softer shadow at 0.4 × N % without an override. */
+    --mt-shade: #000000;
 
     /* Text on a solid state fill (a badge, a count), the colours these badges had before the light theme: black on
        ready, waiting, draft and running, white on blocked. The light theme's darker fills take white, except running's,
@@ -352,6 +358,7 @@
 
     --mt-veil: #1f1a15;
     --mt-sink: #b5aca2;
+    --mt-shade: rgb(31 26 21 / 0.4);
     --mt-tone-ink: var(--mt-text-1);
     --mt-iron: var(--mt-surface-2);
     --mt-place-tone-share: 35%;
@@ -407,6 +414,7 @@
 
     --mt-veil: #ffffff;
     --mt-sink: #000000;
+    --mt-shade: #000000;
     --mt-tone-ink: initial;
     --mt-iron: initial;
     --mt-place-tone-share: initial;

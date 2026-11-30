@@ -85,7 +85,9 @@ Only the heading counts: a plan that says the report will follow is not a report
 
 - `.molten/project.json` describes commands; it never holds a secret, a token or a password. Commands use the
   user's own tools (`gh`, the package manager) already signed in.
-- Keep `branches` out of the file when `.saasfoundry.json` declares them: Mission Control reads them from there.
+- Keep `branches` out of the file when `.saasfoundry.json` declares them, or when git gives the right ones: Mission
+  Control reads them from there. `molten project show` prints the trunk and the release branch it uses and where each
+  was read; declare `branches` only to correct them, never by assuming `develop` and `main`.
 - Write only this repository's own `.molten/project.json`, at its root: never a sibling's file, never a nested one. Each
   repository of a product declares its `group` itself, from its own session.
 - Commands run from the project's root unless `cwd` says otherwise; keep `cwd` inside the project.

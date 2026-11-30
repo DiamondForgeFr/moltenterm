@@ -26,37 +26,39 @@ type SettingsStore struct {
 }
 
 // readCache keeps the list the settings file held for the size and time it had: the companion asks for the account
-// folders at every look at the sessions, and the file is read again only when it changed.
+// folders at every look at the sessions, and the file is read again only when it changed. A file that could not be
+// parsed is kept as its error, under the same rule (#2702): every terminal start would otherwise parse it again.
 type readCache struct {
 	lock     sync.Mutex
 	size     int64
 	modTime  time.Time
 	accounts []Account
+	err      error
 	valid    bool
 }
 
-// get answers the list read under the same stat; a nil info (no file) is never cached.
-func (c *readCache) get(info os.FileInfo) ([]Account, bool) {
+// get answers the list, or the error, read under the same stat; a nil info (no file) is never cached.
+func (c *readCache) get(info os.FileInfo) ([]Account, bool, error) {
 	if info == nil {
-		return nil, false
+		return nil, false, nil
 	}
 	c.lock.Lock()
 	defer c.lock.Unlock()
 	if !c.valid || info.Size() != c.size || !info.ModTime().Equal(c.modTime) {
-		return nil, false
+		return nil, false, nil
 	}
-	return slices.Clone(c.accounts), true
+	return slices.Clone(c.accounts), true, c.err
 }
 
-// put keeps a list under the stat taken before it was read: a write that lands while the file is read changes the stat,
-// so the next read looks again instead of trusting content that is older than its key.
-func (c *readCache) put(info os.FileInfo, accounts []Account) {
+// put keeps a list, or the error its read gave, under the stat taken before it was read: a write that lands while the
+// file is read changes the stat, so the next read looks again instead of trusting content that is older than its key.
+func (c *readCache) put(info os.FileInfo, accounts []Account, err error) {
 	if info == nil {
 		return
 	}
 	c.lock.Lock()
 	defer c.lock.Unlock()
-	c.size, c.modTime, c.accounts, c.valid = info.Size(), info.ModTime(), slices.Clone(accounts), true
+	c.size, c.modTime, c.accounts, c.err, c.valid = info.Size(), info.ModTime(), slices.Clone(accounts), err, true
 }
 
 // ConfigStore is the setting in wavesrv's configuration folder. An unreadable file is an error, and the caller counts
@@ -67,16 +69,18 @@ func ConfigStore() SettingsStore {
 		Read: func() ([]Account, error) {
 			path := filepath.Join(wavebase.GetWaveConfigDir(), wconfig.SettingsFile)
 			info, _ := os.Stat(path)
-			if accounts, ok := cache.get(info); ok {
-				return accounts, nil
+			if accounts, ok, err := cache.get(info); ok {
+				return accounts, err
 			}
 			m, cerrs := wconfig.ReadWaveHomeConfigFile(wconfig.SettingsFile)
 			if len(cerrs) > 0 {
-				return nil, fmt.Errorf("the settings file is unreadable: %s", cerrs[0].Err)
+				err := fmt.Errorf("the settings file is unreadable: %s", cerrs[0].Err)
+				cache.put(info, nil, err)
+				return nil, err
 			}
 			raw, ok := m[wconfig.ConfigKey_AgentAccounts]
 			if !ok || raw == nil {
-				cache.put(info, nil)
+				cache.put(info, nil, nil)
 				return nil, nil
 			}
 			data, err := json.Marshal(map[string]any{wconfig.ConfigKey_AgentAccounts: raw})
@@ -85,9 +89,11 @@ func ConfigStore() SettingsStore {
 			}
 			var settings wconfig.SettingsType
 			if err := json.Unmarshal(data, &settings); err != nil {
-				return nil, fmt.Errorf("%s is not a list of accounts: %w", wconfig.ConfigKey_AgentAccounts, err)
+				err = fmt.Errorf("%s is not a list of accounts: %w", wconfig.ConfigKey_AgentAccounts, err)
+				cache.put(info, nil, err)
+				return nil, err
 			}
-			cache.put(info, settings.AgentAccounts)
+			cache.put(info, settings.AgentAccounts, nil)
 			return settings.AgentAccounts, nil
 		},
 		Write: func(accounts []Account) error {

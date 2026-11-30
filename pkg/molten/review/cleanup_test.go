@@ -609,8 +609,10 @@ func TestCleanupKeepsUnmergedWork(t *testing.T) {
 		agent.Loss.CommitCount != 1 || agent.Loss.Commits[0].Sha != late || agent.Loss.Commits[0].Subject != "late" {
 		t.Fatalf("agent worktree step: %+v %+v", agent, agent.Loss)
 	}
-	if step := expectStep(t, result, CleanupStepTicketDone, CleanupStateSkipped); step.Code != CleanupCodeNoSfWorkflow {
-		t.Errorf("ticket done code: %q", step.Code)
+	for _, step := range result.Steps {
+		if step.Id == CleanupStepTicketDone {
+			t.Errorf("a project without SaaSFoundry reports the board step: %+v", step)
+		}
 	}
 	if !exists(f.agent) {
 		t.Fatalf("the worktree with a late commit was removed")

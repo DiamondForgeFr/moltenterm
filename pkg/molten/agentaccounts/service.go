@@ -342,8 +342,10 @@ func (s *Service) List(ctx context.Context) (ListResult, error) {
 	defer cancel()
 	rtn := ListResult{Agents: []AgentInfo{}, Accounts: []AccountInfo{}, CredentialVars: CredentialVars(os.LookupEnv)}
 	entries, err := s.entries()
-	if err != nil {
-		rtn.Unreadable = true
+	// No entry, as for every developer who set up no account: nothing uses one, so the projects, workspaces and contexts
+	// are not read (#2702).
+	if err != nil || len(entries) == 0 {
+		rtn.Unreadable = err != nil
 		for _, agent := range Agents() {
 			rtn.Agents = append(rtn.Agents, AgentInfo{Id: agent.Id, Name: agent.Name, Var: agent.Var, DefaultFolder: agent.DefaultFolder(s.home())})
 		}

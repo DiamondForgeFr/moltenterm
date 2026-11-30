@@ -91,6 +91,38 @@ func TestTheConfigStoreSaysWhenTheFileIsUnreadable(t *testing.T) {
 	}
 }
 
+// #2702: an unparseable file is parsed once for its stat: a read under the same size and time answers the same error
+// without parsing it again, and a fix of the file (a new stat) is read.
+func TestTheConfigStoreKeepsTheParseErrorUntilTheFileChanges(t *testing.T) {
+	dir := useConfigDir(t)
+	path := filepath.Join(dir, "settings.json")
+	base := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	write := func(body string, at time.Time) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(path, at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	store := ConfigStore()
+	broken := `{"agent:accounts": [`
+	write(broken, base)
+	if _, err := store.Read(); err == nil {
+		t.Fatal("an unparseable file gave no error")
+	}
+	// Same size, same time, other bytes: only a cached answer still sees the error.
+	write(strings.Repeat(" ", len(broken)-2)+"{}", base)
+	if _, err := store.Read(); err == nil {
+		t.Error("the file was parsed again under the same stat")
+	}
+	write(`{"agent:accounts": [{"id":"a","agent":"claude","name":"A","folder":""}]}`, base.Add(time.Second))
+	if got, err := store.Read(); err != nil || len(got) != 1 {
+		t.Errorf("after the fix: %v %v", got, err)
+	}
+}
+
 // The file is read again when it changes, and only then.
 func TestTheConfigStoreReadsAgainWhenTheFileChanges(t *testing.T) {
 	dir := useConfigDir(t)

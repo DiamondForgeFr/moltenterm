@@ -228,7 +228,7 @@
    where it lands. */
 .molten-rail-dragging {
     cursor: grabbing;
-    filter: drop-shadow(0 2px 6px color-mix(in srgb, var(--mt-sink) 45%, transparent));
+    filter: drop-shadow(0 2px 6px color-mix(in srgb, var(--mt-shade) 45%, transparent));
 }
 
 .molten-rail-dragging .molten-rail-item {

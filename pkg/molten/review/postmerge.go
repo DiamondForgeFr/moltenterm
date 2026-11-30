@@ -91,6 +91,9 @@ func (c *Cleaner) Plan(ctx context.Context, pr MergedPr) []CleanupStepResult {
 	}
 	rtn := make([]CleanupStepResult, 0, len(CleanupSteps))
 	for _, id := range CleanupSteps {
+		if id == CleanupStepTicketDone && !ticketDoneShown(r.dir) {
+			continue
+		}
 		step := CleanupStepResult{Id: id, State: CleanupStatePlanned, Ticket: pr.Ticket, Branch: pr.HeadRef, Base: pr.BaseRef}
 		switch id {
 		case CleanupStepTicketClose:

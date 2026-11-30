@@ -20,7 +20,8 @@ export const MoltentermReviewsView = "molten-reviews";
 
 // must match the constants in pkg/molten/mission/reviews.go
 export type ReviewMerge = "clean" | "behind" | "conflicts" | "blocked" | "failing" | "running" | "unknown";
-export type ReviewReportState = "present" | "missing" | "unknown";
+// "optional": no report, in a project that does not use SaaSFoundry, whose workflow alone asks for one (#2701).
+export type ReviewReportState = "present" | "missing" | "unknown" | "optional";
 // A local CI check nothing here runs (#1713, pkg/molten/mission/ci_stalled.go): interrupted (a run of this computer
 // stopped), waiting for the approval of the project's commands, or with no run on this computer (it may run on
 // another one).
@@ -700,6 +701,12 @@ export function reportLabel(report: ReviewReport): { label: string; tone: Tone; 
                 label: t("reviews.report.missing"),
                 tone: "pending",
                 title: t("reviews.report.missingTitle"),
+            };
+        case "optional":
+            return {
+                label: t("reviews.report.optional"),
+                tone: "neutral",
+                title: t("reviews.report.optionalTitle"),
             };
     }
     return { label: t("reviews.report.looking"), tone: "neutral", title: t("reviews.report.lookingTitle") };

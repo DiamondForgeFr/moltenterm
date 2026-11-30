@@ -5,6 +5,7 @@ package agentaccounts
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -145,6 +146,12 @@ func (s *Service) Resolve(ctx context.Context, in ResolveInput) (map[string]Choi
 	bound, failed, bindErr := s.bindings(ctx, in)
 	if len(bound) == 0 && !failed {
 		return nil, nil
+	}
+	// The list unreadable and nothing named at any level that could be read: nothing says an account was ever set up.
+	// Marking every agent Missing would strip each one's own folder from every terminal while settings.json is half
+	// written, so the terminal starts as it would with no account (#2702).
+	if len(bound) == 0 && listErr != nil {
+		return nil, errors.Join(bindErr, listErr)
 	}
 	rtn := make(map[string]Choice, len(bound))
 	for agent, n := range bound {

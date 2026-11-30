@@ -8,6 +8,7 @@ import { errorPhrase, wordPhrase } from "../i18n/phrase";
 import {
     blockedReasons,
     ciLabel,
+    investigateBlockers,
     isReviewable,
     markReadyError as markReadyPhrase,
     mergeableNow,
@@ -16,6 +17,7 @@ import {
     navigableRows,
     nextRow,
     rebaseOutcome as outcomeOf,
+    prBlockers,
     railCountText,
     rebaseAskKey,
     rebaseAskShown,
@@ -329,6 +331,20 @@ describe("reviews model", () => {
         expect(reportLabel({ state: "present", where: "ticket" }).title).toContain("ticket");
         expect(reportLabel({ state: "missing" })).toMatchObject({ label: "no test report", tone: "pending" });
         expect(reportLabel({ state: "unknown" }).tone).toBe("neutral");
+    });
+
+    it("a report a project without SaaSFoundry does not ask for blocks nothing (#2701)", () => {
+        expect(reportLabel({ state: "optional" })).toMatchObject({
+            label: "no test report",
+            tone: "neutral",
+            title: "No test report on the pull request or its ticket. This project does not ask for one.",
+        });
+        const optional = pr(5, { report: { state: "optional" } });
+        expect(prBlockers(optional)).toEqual([]);
+        expect(investigateBlockers(optional).noreport).toBeUndefined();
+        const missing = pr(6, { report: { state: "missing" } });
+        expect(prBlockers(missing)).toEqual([{ kind: "report" }]);
+        expect(investigateBlockers(missing).noreport).toBe(true);
     });
 
     it("shows the ticket and its title first, else the PR's title", () => {

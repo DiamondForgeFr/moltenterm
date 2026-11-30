@@ -39,7 +39,7 @@ import { usePanelOrigin } from "../panel-cta";
 import { openProjectOverview } from "../project/project-tab";
 import { hasMultiAccount, paneAccountView, type PaneAccountView } from "../settings/agent-accounts-model";
 import { usePaneAccount } from "../settings/agent-accounts-pane";
-import { useAgentAccounts } from "../settings/agent-accounts-store";
+import { useAccountsActive, useAgentAccounts } from "../settings/agent-accounts-store";
 import { formatShortcutById } from "../shortcuts/format";
 import { blockFolder, makePaneView } from "../status-bar-model";
 import { DominoLoader } from "../suite/suite";
@@ -109,8 +109,12 @@ export type MoltenHeaderState = {
     modelUnavailable: boolean;
     effort: string;
     effortTitle: string;
-    // The account of the pane's agent, once that agent has two accounts or more (#2688); null otherwise.
+    // The account of the pane's agent, once that agent has two accounts or more (#2688); null otherwise. Set as it is by
+    // the preview; a live header sets accountPart instead.
     account?: PaneAccountView;
+    // A live pane whose header has an account part (#2702): set only while the setting gives an agent two accounts, and
+    // carrying the pane's agent, which may be null (a terminal with no agent running).
+    accountPart?: { agent: AgentStateInfo };
     pill: HeaderPillSpec;
     working: boolean;
     termHeader: boolean;
@@ -145,23 +149,22 @@ function useTermTree(blockId: string) {
 }
 
 // The account of a pane's agent (#2688): asked of wavesrv only while an agent has two accounts or more, and read with the
-// pane's own choices, its workspace's and its context's, which are all on the window already.
-function useHeaderAccount(blockId: string, agent: AgentStateInfo): PaneAccountView {
+// pane's own choices, its workspace's and its context's, which are all on the window already. It is its own component,
+// mounted only while the setting gives an agent two accounts (#2702): with fewer, a header reads no list, no context and no
+// pane, and a change of the client's data does not draw it again. The pane's account is asked again when its agent starts,
+// not at each working and idle flip.
+export function PaneHeaderAccount({ blockId, agent }: { blockId: string; agent: AgentStateInfo }) {
     const t = useT();
     const list = useAgentAccounts();
     const block = useAtomValue(blockId ? getWaveObjectAtom<Block>(makeORef("block", blockId)) : NullBlockAtom);
     const ws = useAtomValue(atoms.workspace);
     const context = useContextOf(ws);
     const multi = blockId != null && hasMultiAccount(list);
-    const pane = usePaneAccount(
-        blockId,
-        multi && agent?.agent != null,
-        `${agent?.agent}:${agent?.started}:${agent?.state}`
-    );
+    const pane = usePaneAccount(blockId, multi && agent?.agent != null, `${agent?.agent}:${agent?.started}`);
     if (!multi) {
         return null;
     }
-    return paneAccountView({
+    const account = paneAccountView({
         list,
         runningAgent: agent?.agent ?? "",
         pane,
@@ -170,6 +173,7 @@ function useHeaderAccount(blockId: string, agent: AgentStateInfo): PaneAccountVi
         contextAccounts: context?.accounts,
         t,
     });
+    return account == null ? null : <HeaderAccount blockId={blockId} account={account} />;
 }
 
 // Called once by the header; both the lead and the pill draw from it.
@@ -185,7 +189,7 @@ export function useMoltenHeader(input: MoltenHeaderInput): MoltenHeaderState {
     const multiInput = useAtomValueSafe(termHeader ? termModel?.tabModel?.isTermMultiInput : null);
     const durableConfigured = useAtomValueSafe(termHeader ? termModel?.termConfigedDurable : null);
     const durableStatus = useAtomValueSafe(termHeader ? termModel?.termDurableStatus : null);
-    const account = useHeaderAccount(termHeader && !preview ? blockId : null, agent);
+    const accountsActive = useAccountsActive();
 
     const title = termHeader ? termHeaderTitle(agent, input.frameTitle, "") : input.frameTitle || input.viewName;
     const titleHint =
@@ -250,7 +254,7 @@ export function useMoltenHeader(input: MoltenHeaderInput): MoltenHeaderState {
         modelUnavailable: !!agent?.modelunavailable,
         effort: agentEffortPart(agent),
         effortTitle: agentEffortTitle(agent),
-        account,
+        accountPart: accountsActive && termHeader && !preview && blockId != null ? { agent } : null,
         pill,
         working: agent?.state === "working",
         termHeader,
@@ -419,6 +423,9 @@ export function MoltenHeaderLead({
                 )}
                 {state.title && state.account != null && !state.preview ? (
                     <HeaderAccount blockId={blockId} account={state.account} />
+                ) : null}
+                {state.title && state.account == null && state.accountPart != null && !state.preview ? (
+                    <PaneHeaderAccount blockId={blockId} agent={state.accountPart.agent} />
                 ) : null}
             </div>
             {preIcon}

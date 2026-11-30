@@ -428,6 +428,9 @@ func (c *Cleaner) Run(ctx context.Context, req CleanupRequest) (CleanupResult, e
 	if step, ok := r.readPr(); !ok {
 		r.add(step)
 		for _, id := range CleanupSteps[1:] {
+			if id == CleanupStepTicketDone && !ticketDoneShown(r.dir) {
+				continue
+			}
 			if r.wanted(id) {
 				r.add(skipped(id, CleanupCodePrUnconfirmed))
 			}
@@ -439,7 +442,7 @@ func (c *Cleaner) Run(ctx context.Context, req CleanupRequest) (CleanupResult, e
 	if r.wanted(CleanupStepTicketClose) {
 		r.add(r.closeTicket())
 	}
-	if r.wanted(CleanupStepTicketDone) {
+	if r.wanted(CleanupStepTicketDone) && ticketDoneShown(r.dir) {
 		r.add(r.ticketDone())
 	}
 	if r.wanted(CleanupStepReviewTree) {
@@ -571,6 +574,13 @@ func UsesSfWorkflow(dir string) bool {
 	}
 	_, err = os.Stat(filepath.Join(dir, molten.ProjectSaaSFoundryFile))
 	return err == nil
+}
+
+// ticketDoneShown: the step that moves the ticket on the workflow board is a SaaSFoundry step, so a project without
+// `.saasfoundry.json` neither plans nor reports it (#2701). A SaaSFoundry project without the CLI still sees why it
+// was skipped.
+func ticketDoneShown(dir string) bool {
+	return molten.UsesSaaSFoundry(dir)
 }
 
 // ticketDone moves the ticket to Done through the project's workflow; its PR-merged guard verifies the merge. A project

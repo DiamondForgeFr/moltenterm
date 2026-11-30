@@ -116,6 +116,15 @@ describe("wheelOwner", () => {
         expect(wheelOwner(latch, false, 1000 + StrokeGapMs + 1).owner).toBe("panel");
         expect(wheelOwner(latch, false, 1000 + StrokeGapMs).owner).toBe("carpet");
     });
+
+    it("carries only a sideways event from the strip to a panel (#2703)", () => {
+        const latch = wheelOwner(null, true, 1000, false);
+        expect(wheelOwner(latch, false, 1016, false).owner).toBe("panel");
+        expect(wheelOwner(latch, false, 1016, true).owner).toBe("carpet");
+        expect(wheelOwner(latch, true, 1016, false).owner).toBe("carpet");
+        const panel = wheelOwner(null, false, 1000, true);
+        expect(wheelOwner(panel, true, 1016, false).owner).toBe("panel");
+    });
 });
 
 // A wheel event whose target sits over the strip or over a panel, as the layout root's listener receives it.
@@ -209,6 +218,35 @@ describe("carpetWheelListener (#2680)", () => {
         onWheel(after);
         expect(after.prevented).toBe(false);
         expect(moves).toHaveLength(31);
+    });
+
+    // #2703: the event times are the events' own timestamps, a few ms apart, so the test reads the same however slow
+    // the machine is; StrokeGapMs is never waited for.
+    it("lets a vertical wheel over a panel just after a strip gesture scroll the panel", () => {
+        const { moves, onWheel } = fakeCarpet();
+        onWheel(wheelEvent("strip", { deltaY: 100, at: 1000 }));
+        expect(moves).toEqual([{ dx: 100, at: 1000 }]);
+        const overPanel = wheelEvent("panel", { deltaY: 100, at: 1016 });
+        onWheel(overPanel);
+        expect(overPanel.prevented).toBe(false);
+        expect(overPanel.stopped).toBe(false);
+        // The panel now owns the gesture: a slightly diagonal next notch stays with it too.
+        const next = wheelEvent("panel", { deltaX: 30, deltaY: 4, at: 1032 });
+        onWheel(next);
+        expect(next.prevented).toBe(false);
+        expect(moves).toEqual([{ dx: 100, at: 1000 }]);
+    });
+
+    it("still carries a sideways swipe or Shift + wheel from the strip over a panel", () => {
+        const { moves, onWheel } = fakeCarpet();
+        onWheel(wheelEvent("strip", { deltaY: 100, shiftKey: true, at: 1000 }));
+        const shifted = wheelEvent("panel", { deltaY: 100, shiftKey: true, at: 1016 });
+        onWheel(shifted);
+        expect(shifted.prevented).toBe(true);
+        expect(moves).toEqual([
+            { dx: 100, at: 1000 },
+            { dx: 100, at: 1016 },
+        ]);
     });
 
     it("never hands the carpet a swipe begun over a panel that drifts onto the strip", () => {

@@ -90,6 +90,29 @@ func TestNoAccountMeansNothingEvenWhenTheWorkspaceIsUnreadable(t *testing.T) {
 	}
 }
 
+// #2702: an unparseable settings.json and a workspace that cannot be read name no account anywhere: the terminal starts as
+// it would with no account, and no agent loses its own folder. An account named by the terminal itself is still unsure.
+func TestAnUnreadableListAndWorkspaceWithNothingNamedResolveToNothing(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.twoClaudeAccounts()
+	f.readErr = errors.New("settings.json: unexpected end of JSON input")
+	choices, err := f.svc.Resolve(context.Background(), ResolveInput{WorkspaceUnreadable: true})
+	if err == nil {
+		t.Error("the read errors were not told")
+	}
+	if len(choices) != 0 {
+		t.Errorf("every agent was marked Missing, which strips its folder: %+v", choices)
+	}
+	if change := TokenEnv(choices); len(change.Set) != 0 || len(change.Unset) != 0 {
+		t.Errorf("env %v unset %v", change.Set, change.Unset)
+	}
+	choices, err = f.svc.Resolve(context.Background(), ResolveInput{WorkspaceUnreadable: true, BlockMeta: waveobj.MetaMapType{BlockMetaKey: map[string]any{"claude": "pro"}}})
+	if err == nil || !choices["claude"].Missing {
+		t.Errorf("a terminal's own account with the list unreadable: %+v %v", choices, err)
+	}
+}
+
 // L6: a folder is exported, its guides written and its sessions read only when it is the developer's and others cannot
 // write to it (the agent runs what its folder holds).
 func TestAFolderOthersCanWriteIsNeitherExportedNorGivenGuides(t *testing.T) {
@@ -245,7 +268,7 @@ func TestTheReadCacheIsKeyedByTheStatTakenBeforeTheRead(t *testing.T) {
 	}
 	before, _ := os.Stat(path)
 	cache := &readCache{}
-	cache.put(before, []Account{{Id: "old"}})
+	cache.put(before, []Account{{Id: "old"}}, nil)
 	// The file is written after the stat and before the content was read: its stat is not the key.
 	if err := os.WriteFile(path, []byte(`{"agent:accounts": []}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -255,17 +278,25 @@ func TestTheReadCacheIsKeyedByTheStatTakenBeforeTheRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	after, _ := os.Stat(path)
-	if _, ok := cache.get(after); ok {
+	if _, ok, _ := cache.get(after); ok {
 		t.Error("a list read before a write was served for the file after it")
 	}
-	if got, ok := cache.get(before); !ok || got[0].Id != "old" {
-		t.Errorf("the key itself: %v %v", got, ok)
+	if got, ok, err := cache.get(before); !ok || err != nil || got[0].Id != "old" {
+		t.Errorf("the key itself: %v %v %v", got, ok, err)
 	}
-	if _, ok := cache.get(nil); ok {
+	if _, ok, _ := cache.get(nil); ok {
 		t.Error("no file is never cached")
 	}
-	cache.put(nil, []Account{{Id: "x"}})
-	if got, _ := cache.get(before); got[0].Id != "old" {
+	cache.put(nil, []Account{{Id: "x"}}, nil)
+	if got, _, _ := cache.get(before); got[0].Id != "old" {
 		t.Error("a put with no stat replaced the cache")
+	}
+	// #2702: an unparseable file is kept as its error under its stat, and a change of the file reads it again.
+	cache.put(after, nil, errors.New("unparseable"))
+	if got, ok, err := cache.get(after); !ok || err == nil || len(got) != 0 {
+		t.Errorf("the error was not kept: %v %v %v", got, ok, err)
+	}
+	if _, ok, _ := cache.get(before); ok {
+		t.Error("the error was served for another stat")
 	}
 }

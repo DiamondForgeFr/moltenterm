@@ -180,9 +180,10 @@ function DialogSurface() {
     return <AgentAccountsHost />;
 }
 
-// Drawn once the list is read, as the sidebar's button has had it since the window opened.
+// Drawn once the list is read, as the sidebar's button has had it since the window opened. The preview has no settings to
+// give an agent two accounts, so it asks for the list as an accounts screen does.
 function PlusSurface() {
-    const list = useAgentAccounts();
+    const list = useAgentAccounts({ refresh: true });
     return list.accounts.length === 0 ? null : <PlusMenuButton list={list} />;
 }
 
@@ -296,7 +297,7 @@ function PaneHeader({ title, state }: { title: string; state: Partial<MoltenHead
 }
 
 function HeaderSurface() {
-    const list = useAgentAccounts();
+    const list = useAgentAccounts({ refresh: true });
     const view = (accountid: string, workspaceMeta: Record<string, any>, over: Record<string, any> = {}) =>
         paneAccountView({
             list,

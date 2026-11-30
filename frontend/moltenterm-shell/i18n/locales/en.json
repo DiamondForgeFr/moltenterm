@@ -9286,6 +9286,8 @@
             "onPr": "Test report posted on the pull request: open it",
             "missing": "no test report",
             "missingTitle": "No test report on the pull request or its ticket yet.",
+            "optional": "no test report",
+            "optionalTitle": "No test report on the pull request or its ticket. This project does not ask for one.",
             "looking": "test report…",
             "lookingTitle": "The test report is being looked for."
         },
