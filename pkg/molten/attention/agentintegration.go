@@ -100,6 +100,10 @@ func cleanReport(report molten.AgentIntegrationReport) (molten.AgentIntegrationR
 		return report, fmt.Errorf("invalid agent name %q", report.Agent)
 	}
 	report.RealPath = clipText(report.RealPath)
+	if report.ConfigDir != nil {
+		dir := clipText(*report.ConfigDir)
+		report.ConfigDir = &dir
+	}
 	report.Settings = clipText(report.Settings)
 	report.McpConfig = clipText(report.McpConfig)
 	report.Args = clipArgs(report.Args)
@@ -369,7 +373,7 @@ func AgentIntegrationRunsNow() molten.AgentIntegrationRuns {
 		_, args := readProcessArgs(pid)
 		return args
 	}
-	return molten.AgentIntegrationRuns{Runs: integrationRuns(AgentRuns(), AgentIntegration, argsOf)}
+	return molten.AgentIntegrationRuns{Runs: withRunAccounts(integrationRuns(AgentRuns(), AgentIntegration, argsOf))}
 }
 
 // IsAgentIntegrated tells whether the agent running in a block got, at launch, MoltenTerm's integration of its

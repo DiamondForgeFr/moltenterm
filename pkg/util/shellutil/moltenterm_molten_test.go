@@ -131,6 +131,7 @@ func TestInstallMoltenProgram(t *testing.T) {
 // acts when the folder exists (a remote host never has it).
 func TestRcFilesPutTheAgentLaunchersFirst(t *testing.T) {
 	home := t.TempDir()
+	makeIntegrationDirs(t, home)
 	binDir := filepath.Join(home, "bin with space")
 	if err := InitRcFiles(home, binDir); err != nil {
 		t.Fatal(err)

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentaccounts"
 	"github.com/wavetermdev/waveterm/pkg/util/utilfn"
 	"github.com/wavetermdev/waveterm/pkg/waveobj"
 	"github.com/wavetermdev/waveterm/pkg/wstore"
@@ -89,7 +90,7 @@ type signInRecord struct {
 }
 
 func signInRecordPath(dataDir string, id string) string {
-	return filepath.Join(dataDir, "molten", "agent-signin", id+".json")
+	return agentaccounts.SignInRecordPath(dataDir, id)
 }
 
 // signInRecorded tells whether a sign-in run from the card was confirmed for the agent.
@@ -124,7 +125,10 @@ func clearSignIn(dataDir string, id string) error {
 // signInStatusCmd is the vendor's status command for the agent in the login PATH, its fake <id>-status.sh when
 // TestSignInDirEnv is set, or nil when there is none to run (none documented, or no fake: a test never starts a real
 // agent).
-func signInStatusCmd(ctx context.Context, profile molten.AgentProfile, pathList string) (*exec.Cmd, error) {
+//
+// change is the folder variable of an account's check (#2687): set to its folder, or removed for the default one, so the
+// status command asks about that account and no other.
+func signInStatusCmd(ctx context.Context, profile molten.AgentProfile, pathList string, change ...agentaccounts.EnvChange) (*exec.Cmd, error) {
 	args := agentInstallCatalog[profile.Id].SignIn.StatusArgs
 	if len(args) == 0 {
 		return nil, nil
@@ -144,11 +148,29 @@ func signInStatusCmd(ctx context.Context, profile molten.AgentProfile, pathList 
 		cmd = exec.CommandContext(ctx, exe, args...)
 	}
 	env := os.Environ()
+	for _, c := range change {
+		for _, name := range c.Unset {
+			env = withoutVar(env, name)
+		}
+		for name, value := range c.Set {
+			env = append(withoutVar(env, name), name+"="+value)
+		}
+	}
 	if pathList != "" {
 		env = append(env, "PATH="+pathList)
 	}
 	cmd.Env = env
 	return cmd, nil
+}
+
+func withoutVar(env []string, name string) []string {
+	kept := make([]string, 0, len(env))
+	for _, kv := range env {
+		if !strings.HasPrefix(kv, name+"=") {
+			kept = append(kept, kv)
+		}
+	}
+	return kept
 }
 
 // statusSaysSignedIn reads the status command's answer: exit code 0 and no output saying the user is out.
@@ -157,10 +179,10 @@ func statusSaysSignedIn(exitErr error, output string) bool {
 }
 
 // runSignInStatus asks the agent's status command; ran is false when there is none to run.
-func runSignInStatus(profile molten.AgentProfile, pathList string) (ran bool, signedIn bool, err error) {
+func runSignInStatus(profile molten.AgentProfile, pathList string, change ...agentaccounts.EnvChange) (ran bool, signedIn bool, err error) {
 	ctx, cancel := context.WithTimeout(context.Background(), signInStatusTimeout)
 	defer cancel()
-	cmd, err := signInStatusCmd(ctx, profile, pathList)
+	cmd, err := signInStatusCmd(ctx, profile, pathList, change...)
 	if err != nil || cmd == nil {
 		return false, false, err
 	}

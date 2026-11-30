@@ -446,6 +446,17 @@ The companion then also reads `projects/` (Claude Code) or `sessions/` (Codex an
 for the paths hooks report. A folder is used only when it is an absolute path (or starts with `~/`) to an existing
 folder you own that other users cannot write to; any other is ignored, and MoltenTerm's log says why.
 
+### Agent accounts
+
+The accounts you set up in MoltenTerm (Settings, Agents: one configuration folder per account of Claude Code, Codex or
+Kimi Code, `agent:accounts`) need no entry above: their folders are session roots too, under the same checks. A
+terminal of a workspace (or of a context, or opened on its own) bound to an account starts with the agent's folder
+variable set to that account's folder, `CLAUDE_CONFIG_DIR`, `CODEX_HOME` or `KIMI_CODE_HOME`, and with the variable
+removed for the agent's default folder, so MoltenTerm sets it again after your startup files when they export their
+own. `molten agent accounts` lists the accounts and changes nothing: only MoltenTerm's window adds, binds or signs in
+an account, never an agent or a script in a terminal. MoltenTerm never reads or stores the agent's credentials: the
+sign-in stays the agent's own.
+
 ## Checking
 
 In a MoltenTerm terminal, `molten agent state waiting --agent claude` turns the pane's dot to waiting and raises a

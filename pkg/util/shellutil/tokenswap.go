@@ -22,6 +22,9 @@ type TokenSwapEntry struct {
 	Env        map[string]string  `json:"env,omitempty"`
 	ScriptText string             `json:"scripttext,omitempty"`
 	Exp        time.Time          `json:"-"`
+	// MOLTENTERM-PATCH (#2687): variables to remove from the environment a local shell or command starts from. The token's
+	// Env can only set variables, and the default account of an agent is its folder variable removed.
+	UnsetEnv []string `json:"-"`
 }
 
 type UnpackedTokenType struct {

@@ -190,6 +190,27 @@ func SyncAgentGuides(env AgentEnv, version string, pathList string) []AgentSyncR
 	return results
 }
 
+var guideEnvsLock sync.Mutex
+var guideEnvs func(base AgentEnv) []AgentEnv
+
+// UseGuideEnvs sets where else the guides go: one environment per configuration folder of an agent account (FR-ACCT-008,
+// pkg/molten/agentaccounts), which this package cannot import. Each gets the guides' rules: declined agents, up to date.
+func UseGuideEnvs(fn func(base AgentEnv) []AgentEnv) {
+	guideEnvsLock.Lock()
+	defer guideEnvsLock.Unlock()
+	guideEnvs = fn
+}
+
+func extraGuideEnvs(base AgentEnv) []AgentEnv {
+	guideEnvsLock.Lock()
+	fn := guideEnvs
+	guideEnvsLock.Unlock()
+	if fn == nil {
+		return nil
+	}
+	return fn(base)
+}
+
 // Reading the login shell's PATH can take seconds; the start never waits for it.
 func StartAgentGuideSync() {
 	go func() {
@@ -203,12 +224,15 @@ func StartAgentGuideSync() {
 		}
 		env := AgentEnv{Home: home, DataDir: wavebase.GetWaveDataDir(), Getenv: os.Getenv}
 		pathList := LoginPath()
-		for _, result := range SyncAgentGuides(env, wavebase.WaveVersion, pathList) {
-			if result.Err != nil {
-				log.Printf("molten: agent guides for %s: %v\n", result.Id, result.Err)
-				continue
+		envs := append([]AgentEnv{env}, extraGuideEnvs(env)...)
+		for _, e := range envs {
+			for _, result := range SyncAgentGuides(e, wavebase.WaveVersion, pathList) {
+				if result.Err != nil {
+					log.Printf("molten: agent guides for %s: %v\n", result.Id, result.Err)
+					continue
+				}
+				log.Printf("molten: agent guides installed for %s (v%s)\n", result.Id, wavebase.WaveVersion)
 			}
-			log.Printf("molten: agent guides installed for %s (v%s)\n", result.Id, wavebase.WaveVersion)
 		}
 		// The agents' SaaSFoundryAI identities (#2514): read once per start, saved for the agent launcher.
 		if err := RefreshSfCatalog(context.Background(), env.DataDir, pathList); err != nil {

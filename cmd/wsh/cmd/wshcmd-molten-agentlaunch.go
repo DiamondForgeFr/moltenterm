@@ -12,6 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentconfig"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentlaunch"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 	"github.com/wavetermdev/waveterm/pkg/wshrpc"
@@ -253,6 +254,11 @@ func planMoltenAgentLaunchWith(adapter agentlaunch.LaunchAdapter, real string, a
 // places (FR-SHELL-105). It also returns the folder the real binary must start in, "" for the terminal's own.
 func planMoltenAgentLaunchHooks(adapter agentlaunch.LaunchAdapter, real string, args []string, getenv func(string) string, now time.Time, gate func() string, project agentlaunch.ProjectPlaces) (molten.AgentIntegrationReport, []string, []string, string) {
 	report := molten.AgentIntegrationReport{BlockId: getenv("WAVETERM_BLOCKID"), Agent: adapter.Id(), RealPath: real}
+	// The folder this run really uses, whatever put it there: the terminal's account, a startup file, a typed variable (#2687).
+	if _, ok := agentconfig.Find(adapter.Id()); ok {
+		configDir := agentconfig.ConfigDirOf(adapter.Id(), getenv)
+		report.ConfigDir = &configDir
+	}
 	if execKeepsPid {
 		report.Pid = os.Getpid()
 	}

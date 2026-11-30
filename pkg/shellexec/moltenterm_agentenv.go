@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/wavetermdev/waveterm/pkg/molten/agentconfig"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentparts"
 	"github.com/wavetermdev/waveterm/pkg/util/envutil"
 	"github.com/wavetermdev/waveterm/pkg/util/shellutil"
@@ -26,6 +27,34 @@ func localShellBaseEnv() []string {
 		env = replaceEnvVar(env, shellutil.BrowserVarName, value)
 	}
 	return env
+}
+
+// localShellEnv is localShellBaseEnv without the variables the swap token says to remove (#2687): the default account of
+// an agent is its folder variable removed, whatever the wavesrv that started the shell inherited.
+func localShellEnv(token *shellutil.TokenSwapEntry) []string {
+	env := localShellBaseEnv()
+	if token == nil {
+		return env
+	}
+	for _, name := range token.UnsetEnv {
+		env = replaceEnvVar(env, name, "")
+	}
+	return env
+}
+
+// accountEnvOf is the account variables of a swap token (#2687): the pinned variables it sets. A command that a job runs
+// gets no swap token, so these are its only part of the token's environment.
+func accountEnvOf(token *shellutil.TokenSwapEntry) map[string]string {
+	rtn := map[string]string{}
+	if token == nil {
+		return rtn
+	}
+	for _, name := range strings.Fields(token.Env[agentconfig.PinnedVar]) {
+		if value := token.Env[name]; value != "" {
+			rtn[name] = value
+		}
+	}
+	return rtn
 }
 
 // replaceEnvVar drops every inherited entry of name, then sets it to value; an empty value leaves it unset.
