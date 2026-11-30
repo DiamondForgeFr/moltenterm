@@ -9,7 +9,7 @@
 import { cn } from "@/util/util";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useState } from "react";
-import { agentName } from "../companion/companion-task-model";
+import { codingAgentName } from "../coding-agent/coding-agent";
 import { useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
 import { ago } from "../time-format";
@@ -39,7 +39,7 @@ export function UsageHiddenList({
             data-testid="brokk-usage-hidden"
         >
             {items.map((item) => {
-                const name = agentName(item.provider);
+                const name = codingAgentName(item.provider);
                 return (
                     <li
                         key={item.provider}

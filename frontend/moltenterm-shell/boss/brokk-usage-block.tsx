@@ -16,8 +16,8 @@ import { globalStore } from "@/app/store/jotaiStore";
 import { fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useCallback, useMemo } from "react";
+import { codingAgentName } from "../coding-agent/coding-agent";
 import { usageWindowLabel } from "../companion/companion-gauges-model";
-import { agentName } from "../companion/companion-task-model";
 import { useLocale, useT } from "../i18n/i18n";
 import { UsageWeekGrid, UsageWeekRow } from "../usage-week/usage-week";
 import { UsageReadingsAtom, UsageUnreadableAtom, UsageUseAtom } from "./boss-usage";
@@ -30,7 +30,7 @@ import { usageGrid, WeeklyUsage } from "./brokk-usage-model";
 // choice of showing it always, hiding it, or leaving it to the rules (AC97, #2341).
 export function weekRow(u: WeeklyUsage, choices: UsageChoices): UsageWeekRow {
     const { provider, readAt, old, stale, unreadable, windowId, windowLabel, ...line } = u;
-    const name = agentName(provider);
+    const name = codingAgentName(provider);
     return {
         key: provider,
         agent: provider,

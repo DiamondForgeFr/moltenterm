@@ -12,6 +12,7 @@ import { waveEventSubscribeSingle } from "@/app/store/wps";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { fireAndForget } from "@/util/util";
 import { atom, PrimitiveAtom } from "jotai";
+import { agentCallName } from "../agent-state-model";
 import { t } from "../i18n/i18n";
 import { ServerText, serverText } from "../i18n/server-text";
 
@@ -195,10 +196,6 @@ export function agentShowedPage(tabs: AgentTabs, seen: ShownStamps): boolean {
     return tabsShownSince(tabs, seen).length > 0;
 }
 
-export function agentName(tab: AgentTab): string {
-    return tab?.agentname?.trim() || t("browser.agent.anAgent");
-}
-
 // The bar of a controlled tab, or null when no agent controls it (DS-BRW-011). Taking over is the user's explicit act
 // (#971): the bar offers Take over, and says so when emain just held back the user's click or key (held). For a few
 // seconds after the agent put the page in front of the developer, the bar says why it came into view (shown, #1994);
@@ -207,7 +204,7 @@ export function controlBarView(tab: AgentTab, held = false, shown = false): Cont
     if (tab == null) {
         return null;
     }
-    const name = agentName(tab);
+    const name = agentCallName(tab, t("browser.agent.anAgent"));
     const viewport = viewportText(tab.viewport);
     if (tab.state === AgentStateTakenOver) {
         return {
@@ -261,6 +258,7 @@ export function permissionBarView(tab: AgentTab): PermissionBarView {
     if (tab?.permission?.requestid == null || tab.state !== AgentStateActive) {
         return null;
     }
+    const anAgent = t("browser.agent.anAgent");
     if (tab.permission.kind === PromptKindAction) {
         if (!tab.permission.action?.trim()) {
             return null;
@@ -271,8 +269,8 @@ export function permissionBarView(tab: AgentTab): PermissionBarView {
             requestId: tab.permission.requestid,
             site,
             title: site
-                ? t("browser.permission.actionOnSite", { name: agentName(tab), action: what, site })
-                : t("browser.permission.action", { name: agentName(tab), action: what }),
+                ? t("browser.permission.actionOnSite", { name: agentCallName(tab, anAgent), action: what, site })
+                : t("browser.permission.action", { name: agentCallName(tab, anAgent), action: what }),
             detail: t("browser.permission.actionDetail"),
             escape: "deny",
             buttons: [
@@ -291,7 +289,7 @@ export function permissionBarView(tab: AgentTab): PermissionBarView {
     return {
         requestId: tab.permission.requestid,
         site,
-        title: t("browser.permission.siteTitle", { name: agentName(tab), site }),
+        title: t("browser.permission.siteTitle", { name: agentCallName(tab, anAgent), site }),
         detail: t("browser.permission.siteDetail"),
         escape: "dismiss",
         buttons: [

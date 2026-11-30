@@ -10,7 +10,7 @@ import { atoms, globalStore } from "@/app/store/global";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { currentFeatureMatrix, featureWorks } from "../../agent-info/agent-features-model";
 import { AgentStates } from "../../agent-state-store";
-import { CodingAgentModel } from "../../coding-agent/coding-agent";
+import { CodingAgentModel, codingAgentName } from "../../coding-agent/coding-agent";
 import { IntegrateKey, IntegrateOffKey } from "../../companion/companion-integration-model";
 import {
     CompanionRoute,
@@ -19,7 +19,6 @@ import {
     CompanionUsageGaugesCommand,
 } from "../../companion/companion-model";
 import { CompanionSessions } from "../../companion/companion-session-store";
-import { agentName } from "../../companion/companion-task-model";
 import { t } from "../../i18n/i18n";
 import { hasKey } from "../../i18n/i18n-core";
 import { DefaultFullLineMapDays, FullLineMapDayChoices } from "../../mission/line-map-model";
@@ -115,7 +114,7 @@ function integrationItems(agent: string): PanelItem[] {
     items.push({
         id: "companion:integrateagent",
         type: "toggle",
-        label: t("cmdpanel.companion.integrationFor", { agent: agentName(agent) }),
+        label: t("cmdpanel.companion.integrationFor", { agent: codingAgentName(agent) }),
         detail: t("cmdpanel.companion.fromNextLaunch"),
         icon: "plug",
         keywords: ["hooks", "launcher", "integrateoff"],
@@ -154,7 +153,7 @@ export function companionSections(ctx: PanelContext): PanelSection[] {
             id: "companion:usage",
             type: "toggle",
             label: t("cmdpanel.companion.planUsage"),
-            detail: agentName(agent),
+            detail: codingAgentName(agent),
             icon: "gauge",
             keywords: ["limits", "quota", "gauges"],
             defaultValue: false,

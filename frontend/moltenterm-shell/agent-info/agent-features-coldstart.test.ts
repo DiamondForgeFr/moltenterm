@@ -12,7 +12,6 @@ vi.mock("@/app/store/wshrpcutil", () => ({ TabRpcClient: rpc }));
 
 import { codingAgentIds, codingAgentName, rememberedProjectAgent } from "../coding-agent/coding-agent";
 import { agentCommandTable, agentTakesModes, ClaudeCommands, CodexCommands } from "../command-panel/agent-commands";
-import { agentName } from "../companion/companion-task-model";
 import { morphCall } from "../morph/morph-call-model";
 import { AgentFeaturesModel, agentsWith, currentFeatureMatrix } from "./agent-features-model";
 
@@ -29,7 +28,7 @@ describe("cold start (FR-AGC-003)", () => {
         expect(agentCommandTable("codex")).toBe(CodexCommands);
         expect(agentTakesModes("claude")).toBe(true);
         expect(morphCall("codex")).toBe("$morph");
-        expect([codingAgentName("claude"), agentName("codex"), agentName("gemini")]).toEqual([
+        expect([codingAgentName("claude"), codingAgentName("codex"), codingAgentName("gemini")]).toEqual([
             "Claude Code",
             "Codex",
             "Gemini CLI",

@@ -28,7 +28,10 @@ vi.mock("../tab-activity", () => ({
     TabActivity: { getInstance: () => ({ every: () => () => {} }) },
     whileShown: () => ({}),
 }));
-vi.mock("../companion/companion-task-model", () => ({ agentName: (id: string) => `Agent ${id}` }));
+vi.mock("../coding-agent/coding-agent", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../coding-agent/coding-agent")>()),
+    codingAgentName: (id: string) => `Agent ${id}`,
+}));
 vi.mock("./boss-store", async () => {
     const { atom } = await import("jotai");
     const nameAtom = atom("Brokk");

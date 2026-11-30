@@ -7,7 +7,10 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/app/store/wos", () => ({ makeORef: (t: string, id: string) => `${t}:${id}` }));
 vi.mock("@/app/store/wps", () => ({ waveEventSubscribeSingle: () => () => {} }));
 vi.mock("@/app/store/wshrpcutil", () => ({ TabRpcClient: { wshRpcCall: vi.fn() } }));
-vi.mock("../companion/companion-task-model", () => ({ agentName: (id: string) => `Agent ${id}` }));
+vi.mock("../coding-agent/coding-agent", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../coding-agent/coding-agent")>()),
+    codingAgentName: (id: string) => `Agent ${id}`,
+}));
 
 import { I18nModel } from "../i18n/i18n";
 import { UsageHidden, UsageHiddenList } from "./brokk-usage-hidden";

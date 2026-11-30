@@ -13,7 +13,7 @@ import { agentCallName, agentLabel, agentPromptState, type AgentStateInfo } from
 import { integrationSetting } from "../companion/companion-integration-model";
 import { t } from "../i18n/i18n";
 import { serverText } from "../i18n/server-text";
-import { agentName, AgentSession, AgentTab, OriginShared } from "./browser-agent";
+import { AgentSession, AgentTab, OriginShared } from "./browser-agent";
 import { isStartPage, type BrowserTab } from "./browser-model";
 
 export type ShareSession = AgentSession;
@@ -116,10 +116,11 @@ export function shareStateText(holder: AgentTab): string {
     if (holder == null) {
         return t("browser.share.stateNone");
     }
+    const name = agentCallName(holder, t("browser.agent.anAgent"));
     if (isSharedTab(holder)) {
-        return t("browser.share.stateShared", { name: agentName(holder) });
+        return t("browser.share.stateShared", { name });
     }
-    return t("browser.share.stateOpened", { name: agentName(holder) });
+    return t("browser.share.stateOpened", { name });
 }
 
 // Only the agents beside the browser panel, in the panes of its tab, are offered the page (#594): an agent of another
@@ -335,7 +336,7 @@ export function shareMenuItems(
     ];
     if (isSharedTab(holder)) {
         menu.push({
-            label: t("browser.share.stop", { name: agentName(holder) }),
+            label: t("browser.share.stop", { name: agentCallName(holder, t("browser.agent.anAgent")) }),
             icon: "link-slash",
             click: () => actions.stopSharing(),
         });
