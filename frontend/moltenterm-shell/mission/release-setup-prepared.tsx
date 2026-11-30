@@ -80,7 +80,7 @@ function BeforeAfter({ before, after }: { before?: string; after?: string }) {
             {before ? (
                 <div className="flex min-w-0 flex-col gap-1">
                     <span className="text-11 text-muted uppercase">{t("mc.setup.prepared.before")}</span>
-                    <pre className="overflow-auto rounded-4 bg-black/30 p-2 font-mono text-11 whitespace-pre-wrap text-secondary">
+                    <pre className="overflow-auto rounded-4 bg-sink/30 p-2 font-mono text-11 whitespace-pre-wrap text-secondary">
                         {before}
                     </pre>
                 </div>
@@ -88,7 +88,7 @@ function BeforeAfter({ before, after }: { before?: string; after?: string }) {
             {after ? (
                 <div className="flex min-w-0 flex-col gap-1">
                     <span className="text-11 text-muted uppercase">{t("mc.setup.prepared.after")}</span>
-                    <pre className="overflow-auto rounded-4 bg-black/30 p-2 font-mono text-11 whitespace-pre-wrap text-secondary">
+                    <pre className="overflow-auto rounded-4 bg-sink/30 p-2 font-mono text-11 whitespace-pre-wrap text-secondary">
                         {after}
                     </pre>
                 </div>
@@ -450,7 +450,7 @@ function CommandsBlock({ current, proposed }: { current: string; proposed: strin
                 <ul className="flex flex-col gap-1">
                     {commands.map((c) => (
                         <li key={c.run} className="flex flex-col gap-0.5" data-testid="prepared-command">
-                            <code className="rounded-4 bg-black/30 px-2 py-1 font-mono text-11 wrap-anywhere text-primary">
+                            <code className="rounded-4 bg-sink/30 px-2 py-1 font-mono text-11 wrap-anywhere text-primary">
                                 {c.run}
                             </code>
                             <span className="text-10 text-muted">{c.places.join(", ")}</span>

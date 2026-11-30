@@ -99,8 +99,8 @@ function ViewRow({
             className={cn(
                 "mt-sb-row relative flex min-h-[30px] w-full shrink-0 cursor-pointer items-center gap-2 rounded-6 px-2 text-left text-12 transition-colors duration-120 ease-mt",
                 active
-                    ? "mt-selected bg-white/15 text-primary"
-                    : "text-secondary hover:bg-white/[0.08] hover:text-primary",
+                    ? "mt-selected bg-veil/15 text-primary"
+                    : "text-secondary hover:bg-veil/[0.08] hover:text-primary",
                 dragging && "mt-sb-dragged"
             )}
             aria-current={active ? "page" : undefined}
@@ -336,7 +336,7 @@ export function TemporaryViews({
             </div>
             <button
                 type="button"
-                className="mt-sb-row relative flex min-h-[30px] w-full shrink-0 cursor-pointer items-center gap-2 rounded-6 px-2 text-left text-12 text-secondary transition-colors duration-120 ease-mt hover:bg-white/[0.08] hover:text-primary"
+                className="mt-sb-row relative flex min-h-[30px] w-full shrink-0 cursor-pointer items-center gap-2 rounded-6 px-2 text-left text-12 text-secondary transition-colors duration-120 ease-mt hover:bg-veil/[0.08] hover:text-primary"
                 data-testid="sidebar-new-view"
                 data-mt-shortcut="new-tab"
                 onClick={() => openNewView()}

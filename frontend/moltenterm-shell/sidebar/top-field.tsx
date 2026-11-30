@@ -170,7 +170,7 @@ function StandInField({
                         }
                     }, StandInBlurMs)
                 }
-                className="h-[34px] w-full rounded-6 border border-[var(--mt-accent)] bg-black/35 pr-2.5 pl-8 text-12 text-primary outline-none"
+                className="h-[34px] w-full rounded-6 border border-[var(--mt-accent)] bg-sink/35 pr-2.5 pl-8 text-12 text-primary outline-none"
             />
         </div>
     );
@@ -224,7 +224,7 @@ export function TopField() {
     return (
         <button
             type="button"
-            className="mt-sb-cmd flex h-[34px] w-full shrink-0 cursor-text items-center gap-2 rounded-6 bg-white/[0.08] px-2.5 text-left text-12 text-secondary transition-colors duration-120 ease-mt hover:bg-white/[0.12]"
+            className="mt-sb-cmd flex h-[34px] w-full shrink-0 cursor-text items-center gap-2 rounded-6 bg-veil/[0.08] px-2.5 text-left text-12 text-secondary transition-colors duration-120 ease-mt hover:bg-veil/[0.12]"
             aria-label={t("topField.buttonLabel", { keys })}
             data-tip={ctx.url ? ctx.text : undefined}
             data-testid="top-field"
@@ -266,7 +266,7 @@ export function TopField() {
                 {ctx.text || t("topField.placeholder")}
             </span>
             {keys ? (
-                <kbd className="shrink-0 rounded-4 bg-black/25 px-1 font-sans text-11 text-muted">{keys}</kbd>
+                <kbd className="shrink-0 rounded-4 bg-sink/25 px-1 font-sans text-11 text-muted">{keys}</kbd>
             ) : null}
         </button>
     );

@@ -47,8 +47,8 @@ export function PinPage({ draft, workspaces }: { draft: PinDraft; workspaces: Si
             className={cn(
                 "mt-sb-scope flex w-full cursor-pointer items-start gap-2.5 rounded-6 border p-2.5 text-left text-secondary transition-colors duration-120 ease-mt",
                 draft.scope === value
-                    ? "border-accent bg-[color-mix(in_srgb,var(--mt-accent)_12%,rgb(0_0_0/0.18))] text-primary"
-                    : "border-white/[0.12] bg-black/[0.18] hover:border-white/25"
+                    ? "border-accent bg-[color-mix(in_srgb,var(--mt-accent)_12%,color-mix(in_srgb,var(--mt-sink)_18%,transparent))] text-primary"
+                    : "border-veil/[0.12] bg-sink/[0.18] hover:border-veil/25"
             )}
             data-testid={`sidebar-pin-scope-${value}`}
             onClick={() => setDraft({ scope: value })}
@@ -76,7 +76,7 @@ export function PinPage({ draft, workspaces }: { draft: PinDraft; workspaces: Si
                 }
             }}
         >
-            <div className="flex items-center gap-1.5 border-t border-white/10 pt-1.5">
+            <div className="flex items-center gap-1.5 border-t border-veil/10 pt-1.5">
                 <b className="text-13 text-primary">{t("sidebar.pins.page.title")}</b>
                 <MoltenButton
                     type="button"
@@ -89,7 +89,7 @@ export function PinPage({ draft, workspaces }: { draft: PinDraft; workspaces: Si
                     <SidebarGlyph name="x" size={14} />
                 </MoltenButton>
             </div>
-            <div className="flex h-[52px] w-24 flex-col items-center justify-center gap-[5px] self-center rounded-6 bg-white/20 px-1 text-11 text-primary shadow-[inset_0_0_0_1px_rgba(255,255,255,0.2)]">
+            <div className="flex h-[52px] w-24 flex-col items-center justify-center gap-[5px] self-center rounded-6 bg-veil/20 px-1 text-11 text-primary shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--mt-veil)_20%,transparent)]">
                 <ViewGlyph icons={glyph} />
                 <span className="max-w-full truncate">{draft.name || viewDisplayName(tab)}</span>
             </div>

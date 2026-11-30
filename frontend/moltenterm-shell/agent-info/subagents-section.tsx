@@ -27,7 +27,7 @@ import { AgentInfoModel } from "./agent-info-store";
 import { SectionTitle } from "./agent-info-window";
 
 const LineButton =
-    "flex w-full cursor-pointer items-center gap-2 rounded-6 px-2 py-1.5 text-left text-12 text-secondary hover:bg-white/[0.06] hover:text-primary";
+    "flex w-full cursor-pointer items-center gap-2 rounded-6 px-2 py-1.5 text-left text-12 text-secondary hover:bg-veil/[0.06] hover:text-primary";
 
 function SubagentLine({ blockId, row }: { blockId: string; row: SubagentRow }) {
     const t = useT();

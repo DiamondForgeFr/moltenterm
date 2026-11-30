@@ -16,10 +16,12 @@ interface ErrorDisplayProps {
 const ErrorDisplay = memo(({ message, variant = "error" }: ErrorDisplayProps) => {
     const icon = variant === "error" ? "fa-circle-exclamation" : "fa-triangle-exclamation";
     const baseClasses = "flex items-center gap-2 p-4 border rounded-lg";
+    // MOLTENTERM-PATCH (#2647): this view's colours are the app's tokens (danger and warning of the heat scale, panel and
+    // line, the veil and the sink), not Tailwind's zinc, red and yellow, so it follows the light theme.
     const variantClasses =
         variant === "error"
-            ? "bg-red-500/10 border-red-500/20 text-red-400"
-            : "bg-yellow-500/10 border-yellow-500/20 text-yellow-400";
+            ? "bg-error/10 border-error/20 text-danger"
+            : "bg-warning/10 border-warning/20 text-warning";
 
     return (
         <div className={`${baseClasses} ${variantClasses}`}>
@@ -35,7 +37,7 @@ const LoadingSpinner = memo(({ message }: { message: string }) => {
         <div className="flex flex-col items-center justify-center gap-3 py-12">
             {/* MOLTENTERM-PATCH (#1714): waiting = domino (DS-SHELL-154) */}
             <DominoLoader size="card" />
-            <span className="text-zinc-400">{message}</span>
+            <span className="text-muted">{message}</span>
         </div>
     );
 });
@@ -43,10 +45,10 @@ LoadingSpinner.displayName = "LoadingSpinner";
 
 const EmptyState = memo(({ onAddSecret }: { onAddSecret: () => void }) => {
     return (
-        <div className="flex flex-col items-center justify-center gap-4 py-12 h-full bg-zinc-800/50 rounded-lg">
-            <i className="fa-sharp fa-solid fa-key text-4xl text-zinc-600" />
-            <h3 className="text-lg font-semibold text-zinc-400">No Secrets</h3>
-            <p className="text-zinc-500">Add a secret to get started</p>
+        <div className="flex flex-col items-center justify-center gap-4 py-12 h-full bg-panel rounded-lg">
+            <i className="fa-sharp fa-solid fa-key text-4xl text-muted" />
+            <h3 className="text-lg font-semibold text-secondary">No Secrets</h3>
+            <p className="text-muted">Add a secret to get started</p>
             <button
                 className="molten-btn flex items-center gap-2 px-4 py-2 rounded cursor-pointer"
                 onClick={onAddSecret}
@@ -62,12 +64,12 @@ EmptyState.displayName = "EmptyState";
 
 const CLIInfoBubble = memo(() => {
     return (
-        <div className="flex flex-col gap-2 p-4 m-4 bg-zinc-800/50 rounded-lg">
+        <div className="flex flex-col gap-2 p-4 m-4 bg-panel rounded-lg">
             <div className="flex items-center gap-2">
-                <i className="fa-sharp fa-solid fa-terminal text-zinc-400" />
-                <div className="text-sm font-medium text-zinc-300">CLI Access</div>
+                <i className="fa-sharp fa-solid fa-terminal text-muted" />
+                <div className="text-sm font-medium text-secondary">CLI Access</div>
             </div>
-            <div className="font-mono text-xs bg-black/20 px-3 py-2 rounded leading-relaxed text-zinc-300">
+            <div className="font-mono text-xs bg-sink/20 px-3 py-2 rounded leading-relaxed text-secondary">
                 wsh secret list
                 <br />
                 wsh secret get [name]
@@ -88,23 +90,21 @@ interface SecretListViewProps {
 const SecretListView = memo(({ secretNames, onSelectSecret, onAddSecret }: SecretListViewProps) => {
     return (
         <div className="flex flex-col h-full w-full rounded-lg">
-            <div className="flex flex-col divide-y divide-zinc-700">
+            <div className="flex flex-col divide-y divide-line-strong">
                 {secretNames.map((name) => (
                     <div
                         key={name}
-                        className={cn(
-                            "flex items-center gap-3 p-4 hover:bg-zinc-700/50 cursor-pointer transition-colors"
-                        )}
+                        className={cn("flex items-center gap-3 p-4 hover:bg-hover cursor-pointer transition-colors")}
                         onClick={() => onSelectSecret(name)}
                     >
                         <i className="fa-sharp fa-solid fa-key text-accent-500" />
                         <span className="flex-1 font-mono">{name}</span>
-                        <i className="fa-sharp fa-solid fa-chevron-right text-zinc-500 text-sm" />
+                        <i className="fa-sharp fa-solid fa-chevron-right text-muted text-sm" />
                     </div>
                 ))}
                 <div
                     className={cn(
-                        "flex items-center justify-center gap-2 p-4 hover:bg-zinc-700/50 cursor-pointer transition-colors border-t-2 border-zinc-600"
+                        "flex items-center justify-center gap-2 p-4 hover:bg-hover cursor-pointer transition-colors border-t-2 border-line-control"
                     )}
                     onClick={onAddSecret}
                 >
@@ -144,7 +144,7 @@ const AddSecretForm = memo(
 
         return (
             <div
-                className="flex flex-col gap-4 min-h-full p-6 bg-zinc-800/50 rounded-lg"
+                className="flex flex-col gap-4 min-h-full p-6 bg-panel rounded-lg"
                 onKeyDown={(event) => {
                     if (event.key === "Escape") onCancel();
                 }}
@@ -155,24 +155,24 @@ const AddSecretForm = memo(
                     <input
                         type="text"
                         className={cn(
-                            "px-3 py-2 bg-zinc-800 border rounded focus:outline-none",
+                            "px-3 py-2 bg-sink/25 border rounded focus:outline-none",
                             isNameInvalid
-                                ? "border-red-500 focus:border-red-500"
-                                : "border-zinc-600 focus:border-accent-500"
+                                ? "border-error focus:border-error"
+                                : "border-line-control focus:border-accent-500"
                         )}
                         value={newSecretName}
                         onChange={(e) => onNameChange(e.target.value)}
                         placeholder="MY_SECRET_NAME"
                         disabled={isLoading}
                     />
-                    <div className="text-xs text-zinc-400">
+                    <div className="text-xs text-muted">
                         Must start with a letter and contain only letters, numbers, and underscores
                     </div>
                 </div>
                 <div className="flex flex-col gap-2">
                     <label className="text-sm font-medium">Secret Value</label>
                     <textarea
-                        className="px-3 py-2 bg-zinc-800 border border-zinc-600 rounded focus:outline-none focus:border-accent-500 font-mono text-sm"
+                        className="px-3 py-2 bg-sink/25 border border-line-control rounded focus:outline-none focus:border-accent-500 font-mono text-sm"
                         value={newSecretValue}
                         onChange={(e) => onValueChange(e.target.value)}
                         placeholder="Enter secret value..."
@@ -182,7 +182,7 @@ const AddSecretForm = memo(
                 </div>
                 <div className="flex gap-2 justify-end">
                     <button
-                        className="px-4 py-2 bg-zinc-700 hover:bg-zinc-600 rounded cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="px-4 py-2 bg-hover hover:bg-hoverbg rounded cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                         onClick={onCancel}
                     >
                         Cancel
@@ -228,7 +228,7 @@ const SecretDetailView = memo(({ model }: SecretDetailViewProps) => {
 
     return (
         <div
-            className="flex flex-col gap-4 min-h-full p-6 bg-zinc-800/50 rounded-lg"
+            className="flex flex-col gap-4 min-h-full p-6 bg-panel rounded-lg"
             onKeyDown={(event) => {
                 if (event.key === "Escape") model.closeSecretView();
             }}
@@ -246,7 +246,7 @@ const SecretDetailView = memo(({ model }: SecretDetailViewProps) => {
                             ref.focus();
                         }
                     }}
-                    className="px-3 py-2 bg-zinc-800 border border-zinc-600 rounded focus:outline-none focus:border-accent-500 font-mono text-sm"
+                    className="px-3 py-2 bg-sink/25 border border-line-control rounded focus:outline-none focus:border-accent-500 font-mono text-sm"
                     value={secretValue}
                     onChange={(e) => model.editSecretValue(e.target.value)}
                     disabled={isLoading}
@@ -254,10 +254,10 @@ const SecretDetailView = memo(({ model }: SecretDetailViewProps) => {
                     placeholder={!secretShown ? "Enter new secret value..." : ""}
                 />
                 {!secretShown && (
-                    <div className="text-sm text-zinc-400">
+                    <div className="text-sm text-muted">
                         The current secret value is not shown by default for security purposes.{" "}
                         {isLoading ? (
-                            <span className="text-zinc-500">
+                            <span className="text-muted">
                                 <DominoLoader /> Loading...
                             </span>
                         ) : (
@@ -274,7 +274,7 @@ const SecretDetailView = memo(({ model }: SecretDetailViewProps) => {
             </div>
             <div className="flex gap-2 justify-between">
                 <button
-                    className="px-4 py-2 bg-red-600 hover:bg-red-500 rounded cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                    className="molten-btn molten-btn-destructive px-4 py-2 rounded cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
                     onClick={() => model.deleteSecret()}
                     disabled={isLoading}
                     data-tip="Delete this secret" // MOLTENTERM-PATCH (#2661): the suite's tip, not a native title
@@ -290,10 +290,11 @@ const SecretDetailView = memo(({ model }: SecretDetailViewProps) => {
                             Delete
                         </>
                     )}
+                    <MoltenWave />
                 </button>
                 <div className="flex gap-2">
                     <button
-                        className="px-4 py-2 bg-zinc-700 hover:bg-zinc-600 rounded cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="px-4 py-2 bg-hover hover:bg-hoverbg rounded cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                         onClick={() => model.closeSecretView()}
                     >
                         Cancel

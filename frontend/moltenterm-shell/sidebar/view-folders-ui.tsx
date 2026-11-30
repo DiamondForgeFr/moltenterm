@@ -183,10 +183,10 @@ export function FolderRow({
             className={cn(
                 "mt-sb-row mt-fo-row relative flex min-h-[30px] w-full shrink-0 cursor-pointer items-center gap-2 rounded-6 px-2 text-left text-12 transition-colors duration-120 ease-mt",
                 active
-                    ? "mt-selected bg-white/15 text-primary"
+                    ? "mt-selected bg-veil/15 text-primary"
                     : open
-                      ? "bg-white/[0.12] text-primary"
-                      : "text-secondary hover:bg-white/[0.08] hover:text-primary",
+                      ? "bg-veil/[0.12] text-primary"
+                      : "text-secondary hover:bg-veil/[0.08] hover:text-primary",
                 dragging && "mt-sb-dragged"
             )}
             aria-label={label}

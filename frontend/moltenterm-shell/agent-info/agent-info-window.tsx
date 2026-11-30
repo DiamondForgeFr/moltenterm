@@ -63,7 +63,7 @@ import { SubagentsSection } from "./subagents-section";
 
 export const SectionTitle = "mt-3.5 mb-1.5 text-11 font-semibold tracking-[0.07em] text-muted uppercase";
 const Line = "flex w-full items-center gap-2 rounded-6 px-2 py-1.5 text-left text-12 text-secondary";
-const LineButton = cn(Line, "cursor-pointer hover:bg-white/[0.06] hover:text-primary");
+const LineButton = cn(Line, "cursor-pointer hover:bg-veil/[0.06] hover:text-primary");
 const PagesPollMs = 5000;
 const PageCallTimeoutMs = 3000;
 
@@ -91,7 +91,7 @@ export function Fact({ label, value, title }: { label: string; value: string; ti
         return null;
     }
     return (
-        <div className="min-w-0 rounded-6 bg-white/[0.05] px-[11px] py-[9px]" data-tip={title ?? value}>
+        <div className="min-w-0 rounded-6 bg-veil/[0.05] px-[11px] py-[9px]" data-tip={title ?? value}>
             <small className="block text-11 text-muted">{label}</small>
             <b className="block truncate text-12 font-semibold text-primary">{value}</b>
         </div>

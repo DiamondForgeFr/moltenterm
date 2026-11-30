@@ -347,7 +347,7 @@ function AgentBar({
     const tool = codingAgentName(fix.agent ?? "");
     return (
         <div
-            className="-mx-3 -mb-2.5 flex min-w-0 flex-wrap items-center gap-x-1.5 border-t border-[color-mix(in_srgb,var(--mt-line-2)_50%,transparent)] bg-black/20 py-1 pr-2 pl-3.5 text-11 leading-5 text-muted"
+            className="-mx-3 -mb-2.5 flex min-w-0 flex-wrap items-center gap-x-1.5 border-t border-[color-mix(in_srgb,var(--mt-line-2)_50%,transparent)] bg-sink/20 py-1 pr-2 pl-3.5 text-11 leading-5 text-muted"
             data-testid="reviews-security-fix-agent"
         >
             <Bot size={12} strokeWidth={2} aria-hidden className="shrink-0" />

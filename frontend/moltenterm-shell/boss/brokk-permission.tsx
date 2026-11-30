@@ -79,7 +79,7 @@ export function BrokkPermissionCard({
             <span className="text-secondary">{t(`boss.panel.talk.permission.kind.${ask.kind}`, { name })}</span>
             <code
                 data-testid="brokk-permission-subject"
-                className="block max-h-24 overflow-auto rounded-4 bg-black/20 px-1.5 py-1 font-mono text-11 break-all whitespace-pre-wrap text-primary"
+                className="block max-h-24 overflow-auto rounded-4 bg-sink/20 px-1.5 py-1 font-mono text-11 break-all whitespace-pre-wrap text-primary"
             >
                 {ask.subject}
             </code>

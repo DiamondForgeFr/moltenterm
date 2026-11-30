@@ -202,7 +202,7 @@ function signersSuffix(t: TFunction, signers: AgentSignature[], liveName: string
 // The bar docks at the tile's bottom edge; several bars (#1057) dock as one stack, each without its own dock margins.
 const BarDock = "-mx-3 -mb-2.5 mt-1";
 const BarBody =
-    "relative flex min-w-0 flex-wrap items-center gap-x-2 border-t border-border/50 bg-black/20 py-1 pr-2 pl-3.5 text-11 leading-5 text-muted";
+    "relative flex min-w-0 flex-wrap items-center gap-x-2 border-t border-border/50 bg-sink/20 py-1 pr-2 pl-3.5 text-11 leading-5 text-muted";
 
 function barClasses(stacked: boolean): string {
     return stacked ? BarBody : cn(BarDock, BarBody);

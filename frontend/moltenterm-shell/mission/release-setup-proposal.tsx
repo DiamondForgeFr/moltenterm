@@ -70,7 +70,7 @@ function ChangeCard({
                     {change.oldtext ? (
                         <div className="flex min-w-0 flex-col gap-1">
                             <span className="text-11 text-muted uppercase">{t("mc.setup.update.before")}</span>
-                            <pre className="overflow-auto rounded-4 bg-black/30 p-2 font-mono text-11 whitespace-pre-wrap text-secondary">
+                            <pre className="overflow-auto rounded-4 bg-sink/30 p-2 font-mono text-11 whitespace-pre-wrap text-secondary">
                                 {change.oldtext}
                             </pre>
                         </div>
@@ -78,7 +78,7 @@ function ChangeCard({
                     {change.newtext ? (
                         <div className="flex min-w-0 flex-col gap-1">
                             <span className="text-11 text-muted uppercase">{t("mc.setup.update.after")}</span>
-                            <pre className="overflow-auto rounded-4 bg-black/30 p-2 font-mono text-11 whitespace-pre-wrap text-secondary">
+                            <pre className="overflow-auto rounded-4 bg-sink/30 p-2 font-mono text-11 whitespace-pre-wrap text-secondary">
                                 {change.newtext}
                             </pre>
                         </div>

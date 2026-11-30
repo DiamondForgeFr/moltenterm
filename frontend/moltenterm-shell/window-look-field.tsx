@@ -64,7 +64,7 @@ function textureTileStyle(kind: TextureKind, look: WindowLook, drawn: WindowLook
     const translucent = isTranslucent(drawn);
     const frame = "var(--mt-surface-0)";
     const backgroundColor = translucent
-        ? `color-mix(in srgb, ${frame} ${Math.round(drawn.opacity * 100)}%, rgb(150 150 150))`
+        ? `color-mix(in srgb, ${frame} ${Math.round(drawn.opacity * 100)}%, var(--mt-window-behind))`
         : frame;
     const texture = textureBackground(kind, look.intensity, textureTone(drawn));
     return texture == null

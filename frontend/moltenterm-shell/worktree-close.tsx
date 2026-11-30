@@ -435,7 +435,7 @@ function PlanFacts({ plan, view }: { plan: WorktreePlan; view: ClosePlanView }) 
             />
             <PlanLine text={view.changesLine} warn={plan.changecount > 0} />
             {plan.changes.length > 0 ? (
-                <div className="max-h-24 overflow-auto rounded-4 bg-black/20 px-2 py-1 font-mono text-11 text-muted">
+                <div className="max-h-24 overflow-auto rounded-4 bg-sink/20 px-2 py-1 font-mono text-11 text-muted">
                     {plan.changes.map((c) => (
                         <div key={c} className="truncate">
                             {c}

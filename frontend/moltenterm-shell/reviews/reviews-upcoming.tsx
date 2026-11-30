@@ -675,7 +675,7 @@ function SessionCard({
                     </MoltenButton>
                 </div>
             </div>
-            <div className="-mx-3 -mb-2.5 mt-1 flex flex-col border-t border-border bg-black/10">
+            <div className="-mx-3 -mb-2.5 mt-1 flex flex-col border-t border-border bg-sink/10">
                 {entry.items.map((item) => (
                     <SessionLine
                         key={item.branch.branch}

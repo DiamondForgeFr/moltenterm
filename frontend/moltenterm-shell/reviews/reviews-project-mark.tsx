@@ -40,7 +40,7 @@ export function ProjectMark({
                     : t("reviews.projects.markTitle", { project: facts.label })
             }
             className={cn(
-                "inline-flex h-[18px] max-w-[14rem] shrink-0 cursor-pointer items-center gap-1 rounded-full border-0 bg-white/[0.08] px-1.5 text-11 leading-none font-normal whitespace-nowrap text-secondary transition-colors duration-120 ease-mt hover:bg-white/[0.14] hover:text-primary",
+                "inline-flex h-[18px] max-w-[14rem] shrink-0 cursor-pointer items-center gap-1 rounded-full border-0 bg-veil/[0.08] px-1.5 text-11 leading-none font-normal whitespace-nowrap text-secondary transition-colors duration-120 ease-mt hover:bg-veil/[0.14] hover:text-primary",
                 className
             )}
             data-testid="reviews-project-mark"
