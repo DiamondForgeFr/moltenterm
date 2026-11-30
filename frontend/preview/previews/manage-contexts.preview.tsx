@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // Manage contexts (FR-SHELL-159, #2534) on mock objects: five contexts, seven workspaces, the dialog open on the first
-// context. `?lang=fr` shows it in French. There is no backend here, so a save reports that it failed.
+// context. `?lang=fr` shows it in French, `?theme=light` in the light theme. There is no backend here, so a save reports
+// that it failed.
 
 import { mockObjectForPreview } from "@/app/store/wos";
 import { PreviewClientId, PreviewTabId, PreviewWindowId, PreviewWorkspaceId } from "@/preview/mock/mockwaveenv";
@@ -86,6 +87,10 @@ function seed() {
 }
 
 seed();
+
+if (new URLSearchParams(globalThis.location?.search).get("theme") === "light") {
+    globalThis.document?.documentElement.classList.add("mt-light", "df-light");
+}
 
 export function ManageContextsPreview() {
     const [open, setOpen] = useState(true);

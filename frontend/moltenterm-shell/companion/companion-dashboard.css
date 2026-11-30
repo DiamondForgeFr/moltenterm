@@ -10,7 +10,8 @@
    them. */
 
 .mt-cdash {
-    --mt-cdash-page: var(--mt-surface-1);
+    /* The companion hosts blocks: its page is the kit's host ground, never the blocks' surface (#2675). */
+    --mt-cdash-page: var(--df-ground);
     --mt-cdash-gutter: 24px;
     /* From a block's bottom to the next block's border: the gutter plus the half of the label's row that stands above
        the border (the tile rises one pixel less). */

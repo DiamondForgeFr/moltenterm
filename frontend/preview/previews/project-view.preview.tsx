@@ -249,7 +249,7 @@ export function ProjectViewPreview() {
     }
     return (
         <div
-            className="@container flex w-full flex-col bg-background text-foreground"
+            className="@container flex w-full flex-col bg-(--block-bg-color) text-foreground"
             style={{ maxWidth: Width }}
             data-testid="project-view-preview"
         >
