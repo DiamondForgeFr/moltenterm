@@ -15,7 +15,6 @@ import { guestEditMenu, guestMenuEvent } from "../menu/guest-menu";
 import { panelViewMenuItems } from "../sidebar/panel-view-menu";
 import { splitMenuItems } from "../split/split-menu";
 import { PanelWaitingMaxMs } from "../switch-layout/panel-ready";
-import { attachCarpetWheel } from "../view360/carpet-wheel-webview";
 import { AgentPressApi, keepUserFocus, listenAgentPresses, onInputHeld } from "./agent-press-focus";
 import { isPageFailure } from "./browser-error";
 import { reportWebviewShown, scrollScript } from "./browser-lifecycle";
@@ -115,14 +114,6 @@ export function TabWebview({
             // not attached yet: dom-ready reports it
         }
     }, [model, tab.id, shown, offCarpet]);
-    // In 360 view, the page hands its horizontal scroll to the carpet (#676).
-    useEffect(() => {
-        const webview = ref.current;
-        if (webview == null) {
-            return;
-        }
-        return attachCarpetWheel(webview, model.blockId);
-    }, [model, tab.id]);
     // The src is set once: later navigation happens inside the page, and re-rendering with a new src would reload it.
     const [initialUrl] = useState(tab.url);
     // MOLTENTERM-PATCH (#371): hidden mounted tabs are never valid edit/image targets.

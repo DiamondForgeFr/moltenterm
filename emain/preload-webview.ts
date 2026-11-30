@@ -2,16 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { ipcRenderer } from "electron";
-// MOLTENTERM-PATCH (#676)
-import {
-    canScrollX,
-    CarpetWheelChannel,
-    CarpetWheelMessage,
-    CarpetWheelState,
-    CarpetWheelStateChannel,
-    horizontalWheelDelta,
-    routeHorizontalWheel,
-} from "../frontend/moltenterm-shell/view360/carpet-wheel";
 // MOLTENTERM-PATCH (#2422)
 import { installAnnotateGuest } from "./moltenterm-annotate-guest";
 // MOLTENTERM-PATCH (#971)
@@ -61,45 +51,6 @@ const moltentermInputGate = new WebviewInputGate(
 for (const type of GateEventTypes) {
     window.addEventListener(type, (event) => moltentermInputGate.handle(event as any), true);
 }
-
-// MOLTENTERM-PATCH (#676): in 360 view the page's wheel never reaches the host's carpet. The host says whether this
-// panel lies on a scrollable carpet and has the focus; a horizontal scroll the panel should not keep is cancelled here
-// and handed to the host. The blocking listener only exists while the panel is on the carpet, so pages elsewhere keep
-// their scrolling off the main thread.
-let moltentermCarpetWheel: CarpetWheelState = { onCarpet: false, focused: false };
-function moltentermOnCarpetWheel(event: WheelEvent) {
-    if (!event.isTrusted) {
-        return;
-    }
-    const delta = horizontalWheelDelta(event);
-    if (delta == null) {
-        return;
-    }
-    const panelCanScroll = moltentermCarpetWheel.focused && canScrollX(event.target, delta);
-    if (routeHorizontalWheel(moltentermCarpetWheel.focused, panelCanScroll) === "panel") {
-        return;
-    }
-    event.preventDefault();
-    // MOLTENTERM-PATCH (#1466): the event's own time, so the carpet reads the gesture's pauses whatever the IPC delay.
-    const message: CarpetWheelMessage = {
-        delta,
-        deltaMode: event.deltaMode,
-        at: performance.timeOrigin + event.timeStamp,
-    };
-    ipcRenderer.sendToHost(CarpetWheelChannel, message);
-}
-ipcRenderer.on(CarpetWheelStateChannel, (_event, state: CarpetWheelState) => {
-    const was = moltentermCarpetWheel.onCarpet;
-    moltentermCarpetWheel = { onCarpet: !!state?.onCarpet, focused: !!state?.focused };
-    if (moltentermCarpetWheel.onCarpet === was) {
-        return;
-    }
-    if (moltentermCarpetWheel.onCarpet) {
-        window.addEventListener("wheel", moltentermOnCarpetWheel, { capture: true, passive: false });
-    } else {
-        window.removeEventListener("wheel", moltentermOnCarpetWheel, { capture: true });
-    }
-});
 
 // MOLTENTERM-PATCH (#2422): the comment overlay of the web page panel (FR-BRW-017). It listens for the panel's `start`
 // and does nothing else until then.
