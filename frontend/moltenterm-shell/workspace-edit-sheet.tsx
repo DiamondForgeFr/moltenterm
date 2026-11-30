@@ -4,7 +4,8 @@
 // The workspace edit sheet (FR-SHELL-030, DS-SHELL-036, DS-SHELL-101, FR-SHELL-105): its folder under the title; an
 // Identity block (name, one Icon field, Symbol or Image, "Use the project's logo", then the colour), an Appearance
 // block (the window's look, saved on the workspace or its project), a Projects block (each project leads to its Project
-// sheet, then the working folder) and the Danger zone, in that order. Each concept has this one home: the project's
+// sheet, then the working folder), an AI accounts block once an agent has two accounts (#2688) and the Danger zone, in
+// that order. Each concept has this one home: the project's
 // own settings, its logo among them, live in the Project sheet (project-sheet.tsx). A change is saved as soon as it is
 // made, as in Wave's editor; Done, Escape and a press outside close it, and the focus goes back to what opened it.
 
@@ -46,6 +47,7 @@ import {
     PresetColourChoices,
     PresetGradientChoices,
 } from "./workspace-colour";
+import { WorkspaceAccountsPart } from "./workspace-accounts";
 import { workspaceShownName } from "./workspace-default-name";
 import { openProjectSheet } from "./workspace-edit";
 import {
@@ -1251,6 +1253,7 @@ export function WorkspaceEditSheet({
             <IdentityPart ws={ws} nameRef={nameRef} />
             <AppearancePart ws={ws} />
             <ProjectsPart ws={ws} />
+            <WorkspaceAccountsPart ws={ws} />
             <DangerSection ws={ws} closable={closable} onClose={onClose} />
         </DialogFrame>
     );

@@ -21,12 +21,14 @@ import {
     agentModelPart,
     agentModelTitle,
     agentStateTitle,
+    type AgentStateInfo,
 } from "../agent-state-model";
 import { useBlockAgentState } from "../agent-state-ui";
 import { openCommandPanel } from "../command-panel/command-panel-store";
 import { sessionTooltipLine } from "../companion/companion-model";
 import { toggleCompanion } from "../companion/companion-open";
 import { CompanionSessions } from "../companion/companion-session-store";
+import { useContextOf } from "../contexts/context-store";
 import { useT } from "../i18n/i18n";
 import { MoltentermCicdView } from "../mission/cicd-view";
 import { openMoltentermView } from "../open-view";
@@ -35,6 +37,9 @@ import type { PanelOrigin } from "../app-panel-model";
 import { usePanelOrigin } from "../panel-cta";
 import { usePaneStatus } from "../pane-status";
 import { openProjectOverview } from "../project/project-tab";
+import { hasMultiAccount, paneAccountView, type PaneAccountView } from "../settings/agent-accounts-model";
+import { usePaneAccount } from "../settings/agent-accounts-pane";
+import { useAgentAccounts } from "../settings/agent-accounts-store";
 import { formatShortcutById } from "../shortcuts/format";
 import { blockFolder, makePaneView } from "../status-bar-model";
 import { DominoLoader } from "../suite/suite";
@@ -56,6 +61,7 @@ import {
     termHeaderTitle,
     waitingPill,
 } from "./header-model";
+import { HeaderAccount } from "./header-account";
 import { HeaderModelEffort } from "./header-model-effort";
 import { HeaderProposals } from "./header-proposals";
 import "./header.css";
@@ -103,6 +109,8 @@ export type MoltenHeaderState = {
     modelUnavailable: boolean;
     effort: string;
     effortTitle: string;
+    // The account of the pane's agent, once that agent has two accounts or more (#2688); null otherwise.
+    account?: PaneAccountView;
     pill: HeaderPillSpec;
     working: boolean;
     termHeader: boolean;
@@ -136,6 +144,30 @@ function useTermTree(blockId: string) {
     return { folder: probeDir, pane, marker };
 }
 
+// The account of a pane's agent (#2688): asked of wavesrv only while an agent has two accounts or more, and read with the
+// pane's own choices, its workspace's and its context's, which are all on the window already.
+function useHeaderAccount(blockId: string, agent: AgentStateInfo): PaneAccountView {
+    const t = useT();
+    const list = useAgentAccounts();
+    const block = useAtomValue(blockId ? getWaveObjectAtom<Block>(makeORef("block", blockId)) : NullBlockAtom);
+    const ws = useAtomValue(atoms.workspace);
+    const context = useContextOf(ws);
+    const multi = blockId != null && hasMultiAccount(list);
+    const pane = usePaneAccount(blockId, multi && agent?.agent != null, `${agent?.agent}:${agent?.started}:${agent?.state}`);
+    if (!multi) {
+        return null;
+    }
+    return paneAccountView({
+        list,
+        runningAgent: agent?.agent ?? "",
+        pane,
+        blockMeta: block?.meta,
+        workspaceMeta: ws?.meta,
+        contextAccounts: context?.accounts,
+        t,
+    });
+}
+
 // Called once by the header; both the lead and the pill draw from it.
 export function useMoltenHeader(input: MoltenHeaderInput): MoltenHeaderState {
     const { blockId, viewModel, preview, termHeader, manageConnection, connection } = input;
@@ -149,6 +181,7 @@ export function useMoltenHeader(input: MoltenHeaderInput): MoltenHeaderState {
     const multiInput = useAtomValueSafe(termHeader ? termModel?.tabModel?.isTermMultiInput : null);
     const durableConfigured = useAtomValueSafe(termHeader ? termModel?.termConfigedDurable : null);
     const durableStatus = useAtomValueSafe(termHeader ? termModel?.termDurableStatus : null);
+    const account = useHeaderAccount(termHeader && !preview ? blockId : null, agent);
 
     const title = termHeader ? termHeaderTitle(agent, input.frameTitle, "") : input.frameTitle || input.viewName;
     const titleHint =
@@ -213,6 +246,7 @@ export function useMoltenHeader(input: MoltenHeaderInput): MoltenHeaderState {
         modelUnavailable: !!agent?.modelunavailable,
         effort: agentEffortPart(agent),
         effortTitle: agentEffortTitle(agent),
+        account,
         pill,
         working: agent?.state === "working",
         termHeader,
@@ -379,6 +413,9 @@ export function MoltenHeaderLead({
                 ) : (
                     <div className="block-frame-view-type molten-header-title">{state.title}</div>
                 )}
+                {state.title && state.account != null && !state.preview ? (
+                    <HeaderAccount blockId={blockId} account={state.account} />
+                ) : null}
             </div>
             {preIcon}
             {state.context.length > 0 || state.remoteConnection || (state.model && !state.preview) ? (

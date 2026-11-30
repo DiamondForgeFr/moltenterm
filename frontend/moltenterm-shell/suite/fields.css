@@ -111,6 +111,41 @@
         cursor: default;
     }
 
+    /* The same frame on a button that opens a menu (MenuSelectField): the value, then a chevron. */
+    .df-select-menu {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding-right: 6px;
+        text-align: left;
+        white-space: nowrap;
+    }
+
+    .df-select-menu[aria-expanded="true"] {
+        border-color: var(--df-accent-ink, var(--df-accent));
+    }
+
+    .df-select-value {
+        display: inline-flex;
+        flex: 1;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        overflow: hidden;
+    }
+
+    .df-select-note {
+        color: var(--df-text-muted);
+        font-size: var(--df-text-field);
+    }
+
+    .df-select-menu > svg {
+        flex: none;
+        width: 14px;
+        height: 14px;
+        color: var(--df-text-muted);
+    }
+
     /* The search field's frame holds the magnifier, the input and the clear button; the input inside is bare. */
     .df-search {
         display: flex;

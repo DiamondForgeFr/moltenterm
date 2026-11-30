@@ -6,7 +6,7 @@
 // import, no Tailwind class. Text comes from the caller. An app's own classes (a width, a margin) go in className; they
 // sit in the utilities layer and win over the kit's.
 
-import { Search, X } from "lucide-react";
+import { ChevronDown, Search, X } from "lucide-react";
 import { useRef } from "react";
 import "./fields.css";
 import { joinClasses, type SuiteIcon } from "./suite";
@@ -62,6 +62,31 @@ export function SelectField({ size, fill, className, children, ...rest }: Select
         <select {...rest} className={joinClasses("df-select", className)} {...lookAttrs({ size, fill })}>
             {children}
         </select>
+    );
+}
+
+export type MenuSelectFieldProps = Omit<React.ComponentPropsWithRef<"button">, "type"> &
+    Pick<FieldLook, "size" | "fill"> & {
+        // The menu is open: the frame takes the accent, as a focused field does.
+        open?: boolean;
+    };
+
+// The select's frame on a button that opens a menu (#2688): for a choice whose rows say more than an <option> can (a state
+// mark, a hint, an action at the row's end). The caller draws the menu; the children are the value, and a muted word after
+// it goes in a .df-select-note. A native SelectField stays the choice for plain text rows.
+export function MenuSelectField({ size, fill, open, className, children, ...rest }: MenuSelectFieldProps) {
+    return (
+        <button
+            {...rest}
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded={open ? true : false}
+            className={joinClasses("df-select df-select-menu", className)}
+            {...lookAttrs({ size, fill })}
+        >
+            <span className="df-select-value">{children}</span>
+            <ChevronDown aria-hidden />
+        </button>
     );
 }
 

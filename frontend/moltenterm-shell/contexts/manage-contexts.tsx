@@ -7,7 +7,8 @@
 // workspaces go. Every write is one call to wavesrv (context-store.ts), which validates it.
 //
 // The dialog is drawn with the suite's blocks, as the workspace sheet is (suite-language.md): Identity, Emblem, Ribbon,
-// Workspaces, Folder and the Danger zone, in a grid that puts two blocks side by side while the dialog has the room. Save
+// Workspaces, Folder, the AI accounts once an agent has two (#2688) and the Danger zone, in a grid that puts two blocks
+// side by side while the dialog has the room. Save
 // saves and closes; Cancel, the cross, Escape and a press outside close without saving.
 
 import { atoms } from "@/app/store/global";
@@ -16,6 +17,8 @@ import { useAtomValue } from "jotai";
 import { useId, useMemo, useState } from "react";
 import { DialogFrame } from "../dialog-frame";
 import { useT, useTCount } from "../i18n/i18n";
+import { contextAccountChanges, multiAccountAgents } from "../settings/agent-accounts-model";
+import { AgentAccounts, useAgentAccounts } from "../settings/agent-accounts-store";
 import { BlockTag } from "../settings/settings-scope";
 import { MoltenButton } from "../suite/button";
 import { SelectField, TextArea, TextField } from "../suite/fields";
@@ -32,6 +35,7 @@ import {
     makeChecklist,
     shapeSubjects,
 } from "./context-model";
+import { ContextAccountsBlock } from "./context-accounts";
 import { createContext, deleteContext, setContextFolder, updateContext, useContexts } from "./context-store";
 import { Emblem } from "./emblem";
 import { EmblemPicker } from "./emblem-picker";
@@ -182,9 +186,15 @@ export function ManageContextsDialog({ entries, onClose }: { entries: WorkspaceR
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string>(null);
     const [deleting, setDeleting] = useState(false);
+    // The accounts the form changed, per agent (#2688): saved with the rest, so a Cancel keeps what the context names.
+    const accountsList = useAgentAccounts({ refresh: true });
+    const accountAgents = multiAccountAgents(accountsList);
+    const [accountEdits, setAccountEdits] = useState<Record<string, string>>({});
 
     const creating = selectedId === NewId;
     const selected = contexts.find((c) => c.id === selectedId);
+    const accountValues = { ...(selected?.accounts ?? {}), ...accountEdits };
+    const accountChanges = contextAccountChanges(selected?.accounts, accountEdits);
     const rows = useMemo(
         () => makeChecklist(creating ? "" : selectedId, contexts, entries, t),
         [creating, selectedId, contexts, entries, t]
@@ -222,6 +232,7 @@ export function ManageContextsDialog({ entries, onClose }: { entries: WorkspaceR
     const select = (id: string) => {
         setSelectedId(id);
         setEdits(id === NewId ? editedFields(NoEdits, { shape: drawFor(NewId, "") }) : NoEdits);
+        setAccountEdits({});
         setError(null);
     };
     const toggle = (row: ChecklistRow) => setEdits(toggledRow(edits, row));
@@ -255,8 +266,14 @@ export function ManageContextsDialog({ entries, onClose }: { entries: WorkspaceR
             }
         });
     };
+    const anyChange = changed || accountChanges.length > 0;
+    const bindAccounts = async (contextId: string) => {
+        for (const [agent, value] of accountChanges) {
+            await AgentAccounts.getInstance().bindContext(contextId, agent, value);
+        }
+    };
     const save = () => {
-        if (problem != null || !changed || (!creating && selected == null)) {
+        if (problem != null || !anyChange || (!creating && selected == null)) {
             return;
         }
         run(async () => {
@@ -267,12 +284,16 @@ export function ManageContextsDialog({ entries, onClose }: { entries: WorkspaceR
                 if (id && draft.folder) {
                     await setContextFolder(id, draft.folder);
                 }
+                if (id) {
+                    await bindAccounts(id);
+                }
                 return;
             }
             const req = updateRequestOf(draft, original);
             if (req != null) {
                 await updateContext(req);
             }
+            await bindAccounts(selectedId);
         }, onClose);
     };
     const confirmDelete = (moveTo: string) => {
@@ -332,7 +353,7 @@ export function ManageContextsDialog({ entries, onClose }: { entries: WorkspaceR
                             type="button"
                             className="rounded-4"
                             data-testid="context-save"
-                            disabled={busy || problem != null || !changed}
+                            disabled={busy || problem != null || !anyChange}
                             onClick={save}
                         >
                             {creating ? t("contexts.manage.create") : t("contexts.manage.save")}
@@ -374,7 +395,7 @@ export function ManageContextsDialog({ entries, onClose }: { entries: WorkspaceR
                         </nav>
                     </div>
                     <form
-                        className={BlocksGridClass}
+                        className={cn(BlocksGridClass, "@container/blocks")}
                         data-testid="context-form"
                         onSubmit={(e) => {
                             e.preventDefault();
@@ -572,12 +593,21 @@ export function ManageContextsDialog({ entries, onClose }: { entries: WorkspaceR
                             </BlockRows>
                         </ContextBlock>
 
+                        <ContextAccountsBlock
+                            list={accountsList}
+                            agents={accountAgents}
+                            values={accountValues}
+                            onChange={(agent, value) => setAccountEdits({ ...accountEdits, [agent]: value })}
+                            className="min-w-0"
+                        />
+
                         {deletable ? (
                             <ContextBlock
                                 title={t("contexts.manage.dangerZone")}
                                 concept="danger"
                                 block="danger"
                                 tone="danger"
+                                className={accountAgents.length > 0 ? "@min-[696px]/blocks:col-start-2" : undefined}
                             >
                                 <BlockRows>
                                     <div className={RowClass}>

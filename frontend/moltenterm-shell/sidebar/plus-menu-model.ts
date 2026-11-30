@@ -14,6 +14,9 @@ export type PlusMenuActions = {
     workspace: string;
     // The new view chooser's entries (currentNewViewChoices).
     choices: PaletteEntry[];
+    // "New terminal Claude Code with the account…", one per agent that has two accounts or more (#2688): none while no
+    // agent does, so the menu is as it was.
+    terminalAccounts?: ContextMenuItem[];
     onOpenHere: (entry: PaletteEntry) => void;
     onNewView: () => void;
     newViewKeys?: string;
@@ -35,6 +38,7 @@ function inThisView(actions: PlusMenuActions, t: TFn): ContextMenuItem[] {
     const items: ContextMenuItem[] = [];
     if (terminal != null) {
         items.push({ ...entryItem(terminal, actions), label: t("sidebar.plus.terminal"), icon: "terminal", section });
+        items.push(...(actions.terminalAccounts ?? []).map((item) => ({ ...item, section })));
     }
     if (web != null) {
         items.push({ ...entryItem(web, actions), label: t("sidebar.plus.webPage"), icon: "globe", section });
@@ -66,6 +70,15 @@ function inThisView(actions: PlusMenuActions, t: TFn): ContextMenuItem[] {
         });
     }
     return items;
+}
+
+// The command that starts an agent in a terminal of the + menu: the one of its preset (flags the developer set), else the
+// agent's own program, which is its id (claude, codex, kimi).
+export function agentCommandOf(choices: PaletteEntry[], agentId: string): string {
+    const entry = choices.find(
+        (e) => e.group === "agents" && e.run.kind === "agent" && (e.agent === agentId || e.id === `agent:${agentId}`)
+    );
+    return entry?.run.kind === "agent" ? entry.run.command : agentId;
 }
 
 export function plusMenuItems(actions: PlusMenuActions, t: TFn): ContextMenuItem[] {

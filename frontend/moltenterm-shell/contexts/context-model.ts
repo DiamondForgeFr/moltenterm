@@ -42,7 +42,24 @@ export type ContextInfo = {
     last?: string;
     // The outer bound of its workspaces' folders (#2516): context ⊃ workspace ⊃ project (workspace-project.ts).
     folder?: string;
+    // The account its workspaces use per agent unless one names its own (FR-ACCT-014, #2688): an agent id to an account id
+    // of that agent, or "default". Absent when it names none.
+    accounts?: Record<string, string>;
 };
+
+// Only the entries that are an agent and an account, as wavesrv keeps them (pkg/molten/contexts/accounts.go).
+function readContextAccounts(raw: unknown): Record<string, string> {
+    if (raw == null || typeof raw !== "object" || Array.isArray(raw)) {
+        return undefined;
+    }
+    const rtn: Record<string, string> = {};
+    for (const [agent, value] of Object.entries(raw)) {
+        if (typeof value === "string" && value.trim() !== "") {
+            rtn[agent] = value.trim();
+        }
+    }
+    return Object.keys(rtn).length > 0 ? rtn : undefined;
+}
 
 export function defaultContext(): ContextInfo {
     return { id: DefaultContextId, emblem: DefaultContextEmblem };
@@ -62,7 +79,7 @@ export function readContexts(clientMeta: Record<string, any>): ContextInfo[] {
             continue;
         }
         seen.add(id);
-        rtn.push({
+        const context: ContextInfo = {
             id,
             name: typeof item.name === "string" ? item.name : "",
             description: typeof item.description === "string" ? item.description : "",
@@ -70,7 +87,12 @@ export function readContexts(clientMeta: Record<string, any>): ContextInfo[] {
             shape: typeof item.shape === "string" && isShapeId(item.shape) ? item.shape : "",
             last: typeof item.last === "string" ? item.last : "",
             folder: typeof item.folder === "string" ? item.folder : "",
-        });
+        };
+        const accounts = readContextAccounts(item.accounts);
+        if (accounts != null) {
+            context.accounts = accounts;
+        }
+        rtn.push(context);
     }
     return rtn.length > 0 ? rtn : [defaultContext()];
 }

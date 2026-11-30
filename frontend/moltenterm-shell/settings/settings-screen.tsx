@@ -57,7 +57,9 @@ import { workspaceShownName } from "../workspace-default-name";
 import { openCurrentWorkspaceEditor } from "../workspace-edit";
 import { NewWorkspaceViewsCard } from "../workspace-views/workspace-views-settings";
 import { AboutBuildCard, AboutUpdatesCard } from "./settings-about";
+import { AccountsSettingKey } from "./agent-accounts-model";
 import { BookmarksCard } from "./settings-bookmarks";
+import { AgentAccountsCard } from "./settings-accounts";
 import {
     clampSetting,
     confirmedOn,
@@ -877,8 +879,11 @@ export function SettingsSectionPage({
     const t = useT();
     const bossName = useBossName();
     const currentSection = data.sections.find((s) => s.id === section);
-    const groups = groupEntries(sectionEntries(data.catalog, section));
-    const flowBlocks = sectionFlowBlocks(section, groups.length);
+    // The accounts' raw JSON row gives way to the AI accounts block, which comes first in its section (#2688).
+    const allGroups = groupEntries(sectionEntries(data.catalog, section));
+    const accountsGroup = allGroups.find((g) => g.entries.some((e) => e.key === AccountsSettingKey));
+    const groups = allGroups.filter((g) => g !== accountsGroup);
+    const flowBlocks = sectionFlowBlocks(section, allGroups.length);
     const openSettingsJson = () => onOpenFile("settings.json");
     return (
         <>
@@ -895,6 +900,9 @@ export function SettingsSectionPage({
                 <PageFlow columns={pageColumns(flowBlocks)}>
                     {section === "advanced" ? <FileRows files={files} onOpenFile={onOpenFile} /> : null}
                     {section === "advanced" ? <LogsCard /> : null}
+                    {accountsGroup != null ? (
+                        <AgentAccountsCard glow={highlight === AccountsSettingKey} id={rowId(AccountsSettingKey)} />
+                    ) : null}
                     {groups.map((g) => (
                         <PageCard
                             key={g.group}

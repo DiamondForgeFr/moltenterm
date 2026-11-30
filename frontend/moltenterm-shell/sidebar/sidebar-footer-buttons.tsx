@@ -9,19 +9,25 @@ import { AppsFloatingWindow } from "@/app/workspace/widgets";
 import { fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useRef, useState } from "react";
+import { useContextOf } from "../contexts/context-store";
 import { useT } from "../i18n/i18n";
 import { currentNewViewChoices, openNewView } from "../newview/new-view";
 import { runPaletteEntry } from "../palette/palette-actions";
 import { useReviewsRailWatch } from "../reviews/reviews-client";
 import { libraryDot } from "../sessions/sessions-model";
 import { DurableSessions } from "../sessions/sessions-store";
+import { openAddAccount, openTerminalOnAccount } from "../settings/agent-accounts-actions";
+import { newTerminalAccountItems } from "../settings/agent-accounts-menu";
+import { multiAccountAgents, spaceAccountIds } from "../settings/agent-accounts-model";
+import { AccountSignIn } from "../settings/agent-accounts-signin";
+import { useAgentAccounts } from "../settings/agent-accounts-store";
 import { acceleratorById } from "../shortcuts/format";
 import { MoltenButton } from "../suite/button";
 import { CountBadge } from "../suite/labels";
 import { colourStops } from "../workspace-colour";
 import { workspaceShownName } from "../workspace-default-name";
 import { readWorkspaceProject } from "../workspace-project";
-import { plusMenuItems } from "./plus-menu-model";
+import { agentCommandOf, plusMenuItems } from "./plus-menu-model";
 import { OtherProjectsWatch, useWorkspacePrStatesWatch } from "./pr-counts";
 import { freshColour } from "./sidebar-create-model";
 import { SidebarGlyph } from "./sidebar-icons";
@@ -96,13 +102,28 @@ export function startCreateWorkspace(workspaces: SidebarWorkspaces) {
 export function PlusButton({ workspaces }: { workspaces: SidebarWorkspaces }) {
     const t = useT();
     const ws = useAtomValue(atoms.workspace);
+    const accounts = useAgentAccounts();
+    const context = useContextOf(ws);
     const [open, setOpen] = useState(false);
     const label = t("sidebar.plus.label");
     const onClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+        const choices = currentNewViewChoices();
         const items = plusMenuItems(
             {
                 workspace: workspaceShownName(ws?.name, t) || t("rail.unsavedWorkspace"),
-                choices: currentNewViewChoices(),
+                choices,
+                // New terminals on a chosen account (#2688): only once an agent has two accounts.
+                terminalAccounts: newTerminalAccountItems({
+                    list: accounts,
+                    agents: multiAccountAgents(accounts),
+                    spaceAccounts: spaceAccountIds(accounts, ws?.meta, context?.accounts),
+                    open: (agent, account) => openTerminalOnAccount(agent, account, agentCommandOf(choices, agent.id)),
+                    actions: {
+                        signIn: (account) => fireAndForget(() => AccountSignIn.getInstance().start(account)),
+                        add: (agentId) => openAddAccount(agentId),
+                    },
+                    t,
+                }),
                 onOpenHere: (entry) =>
                     fireAndForget(() => runPaletteEntry(entry.run, { placement: "new", blockId: null })),
                 onNewView: () => openNewView(),
