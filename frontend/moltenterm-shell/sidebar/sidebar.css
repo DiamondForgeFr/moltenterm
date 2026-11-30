@@ -696,7 +696,12 @@
     box-sizing: border-box;
     border-radius: 9999px;
     background: currentColor;
-    box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--mt-sink) 25%, transparent);
+    box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--mt-shade) 25%, transparent);
+}
+
+/* On cream a pale or yellow dot needs a firmer edge than the light shade's soft 10 % (#2703). */
+.mt-light .mt-sb-prdot {
+    box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--mt-shade) 60%, transparent);
 }
 
 .mt-sb-prdots.is-small {
@@ -755,7 +760,7 @@
 .mt-sb-omni-pop {
     background: var(--mt-surface-3);
     box-shadow:
-        0 18px 44px color-mix(in srgb, var(--mt-sink) 60%, transparent),
+        0 18px 44px color-mix(in srgb, var(--mt-shade) 60%, transparent),
         inset 0 0 0 1px color-mix(in srgb, var(--mt-veil) 10%, transparent);
     animation: mt-sb-omni-in var(--mt-duration-base) var(--mt-ease);
 }
@@ -993,7 +998,7 @@
     pointer-events: none;
     opacity: 0;
     transform: translateY(-50%) scale(0.4);
-    box-shadow: 0 6px 18px color-mix(in srgb, var(--mt-sink) 40%, transparent);
+    box-shadow: 0 6px 18px color-mix(in srgb, var(--mt-shade) 40%, transparent);
     transition:
         opacity var(--mt-duration-fast) var(--mt-ease),
         transform var(--mt-duration-fast) var(--mt-ease);
@@ -1011,7 +1016,7 @@
 
 .mt-sb-pull.is-ready {
     box-shadow:
-        0 6px 18px color-mix(in srgb, var(--mt-sink) 40%, transparent),
+        0 6px 18px color-mix(in srgb, var(--mt-shade) 40%, transparent),
         0 0 0 3px color-mix(in srgb, var(--mt-veil) 25%, transparent);
 }
 
@@ -1102,12 +1107,12 @@
 
 .mt-sb-pull-shadow.is-left {
     left: 0;
-    background: linear-gradient(in srgb to right, color-mix(in srgb, var(--mt-sink) 35%, transparent), transparent);
+    background: linear-gradient(in srgb to right, color-mix(in srgb, var(--mt-shade) 35%, transparent), transparent);
 }
 
 .mt-sb-pull-shadow.is-right {
     right: 0;
-    background: linear-gradient(in srgb to left, color-mix(in srgb, var(--mt-sink) 35%, transparent), transparent);
+    background: linear-gradient(in srgb to left, color-mix(in srgb, var(--mt-shade) 35%, transparent), transparent);
 }
 
 /* The neighbour's likeness waits beside the page, outside the clipped viewport. */
@@ -1182,11 +1187,13 @@
 }
 
 /* The selected tile and top block (DS-SHELL-156): the shared liseré over the surface's own ring, in one box-shadow
-   since a tile keeps its ring. The temporary and agent rows take the line alone (mt-selected, sidebar-agents.css). */
+   since a tile keeps its ring. The temporary and agent rows take the line alone (mt-selected, sidebar-agents.css).
+   The ring is a light catch, white in both themes: the veil would turn it into a dark border on cream, a second mark
+   beside the liseré (#2703). */
 .mt-sb-selected {
     box-shadow:
         var(--mt-selected-line),
-        inset 0 0 0 1px color-mix(in srgb, var(--mt-veil) 20%, transparent);
+        inset 0 0 0 1px color-mix(in srgb, var(--mt-white) 20%, transparent);
 }
 
 /* The pinned tiles always fill their rows (FR-SHELL-079, #2173, #2184). The area is a wrapping flex row and each tile

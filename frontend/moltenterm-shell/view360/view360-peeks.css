@@ -49,7 +49,7 @@
     );
     background-size: cover;
     background-repeat: no-repeat;
-    box-shadow: 0 6px 14px -6px color-mix(in srgb, var(--mt-sink) 55%, transparent);
+    box-shadow: 0 6px 14px -6px color-mix(in srgb, var(--mt-shade) 55%, transparent);
     opacity: 0.9;
     transform: rotateY(var(--mt-peek-turn));
     transform-origin: var(--mt-peek-origin);
@@ -104,7 +104,7 @@
     border-radius: var(--mt-radius-control);
     background: var(--mt-surface-3);
     color: var(--mt-text-1);
-    box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--mt-sink) 60%, transparent);
+    box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--mt-shade) 60%, transparent);
     font-family: var(--mt-ui-font);
     font-size: var(--mt-text-11);
     line-height: 16px;
@@ -128,12 +128,13 @@
     opacity: 1;
 }
 
+/* The warm ink at 28 % and 25 % in light, as before #2703 (the light shade is the ink at 40 %). */
 .mt-light .mt-peek-card {
-    box-shadow: 0 6px 14px -6px color-mix(in srgb, var(--mt-text-1) 28%, transparent);
+    box-shadow: 0 6px 14px -6px color-mix(in srgb, var(--mt-shade) 70%, transparent);
 }
 
 .mt-light .mt-peek-label {
-    box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--mt-text-1) 25%, transparent);
+    box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--mt-shade) 62.5%, transparent);
 }
 
 .prefers-reduced-motion .mt-peek-card {
