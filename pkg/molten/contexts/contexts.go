@@ -12,6 +12,7 @@ package contexts
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -77,6 +78,9 @@ type Context struct {
 	Last string `json:"last,omitempty"`
 	// The outer bound of its workspaces' folders (#2516): context ⊃ workspace ⊃ project (molten.BoundingFolder).
 	Folder string `json:"folder,omitempty"`
+	// The account its workspaces use per agent, unless a workspace names its own (FR-ACCT-014, #2687): an agent id
+	// (claude, codex) to an account id of that agent, or AccountDefault. pkg/molten/agentaccounts resolves it.
+	Accounts AccountMap `json:"accounts,omitempty"`
 }
 
 // State is what a write sees: the contexts in order, and the context each workspace is in once the first-context rule
@@ -187,6 +191,7 @@ func ReadContexts(meta waveobj.MetaMapType) []Context {
 			continue
 		}
 		seen[c.Id] = true
+		c.Accounts = cleanAccounts(c.Accounts)
 		rtn = append(rtn, c)
 	}
 	if len(rtn) == 0 {
@@ -602,7 +607,14 @@ func (s State) AssignShapes(req ShapesRequest) (State, error) {
 
 // SameContexts tells whether two lists are the same, in the same order.
 func SameContexts(a []Context, b []Context) bool {
-	return slices.Equal(a, b)
+	return slices.EqualFunc(a, b, sameContext)
+}
+
+// sameContext names every field: Context holds a map, so == does not compile, and the test of every field's weight
+// (TestSameContextSeesEveryField) fails when a field is added without a line here.
+func sameContext(a Context, b Context) bool {
+	return a.Id == b.Id && a.Name == b.Name && a.Description == b.Description && a.Emblem == b.Emblem && a.Shape == b.Shape &&
+		a.Last == b.Last && a.Folder == b.Folder && maps.Equal(a.Accounts, b.Accounts)
 }
 
 // SameIgnoringLast tells whether two lists are the same but for the workspace each context last showed: a window that
@@ -614,7 +626,7 @@ func SameIgnoringLast(a []Context, b []Context) bool {
 	for i := range a {
 		x, y := a[i], b[i]
 		x.Last, y.Last = "", ""
-		if x != y {
+		if !sameContext(x, y) {
 			return false
 		}
 	}
@@ -643,6 +655,13 @@ func MetaValue(list []Context) []any {
 		}
 		if c.Folder != "" {
 			entry["folder"] = c.Folder
+		}
+		if len(c.Accounts) > 0 {
+			accounts := make(map[string]any, len(c.Accounts))
+			for agent, value := range c.Accounts {
+				accounts[agent] = value
+			}
+			entry["accounts"] = accounts
 		}
 		rtn[i] = entry
 	}

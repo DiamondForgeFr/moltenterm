@@ -620,7 +620,8 @@
             "avatar": "Avatar",
             "whenHeComesToFetchMe": "When he comes to fetch me",
             "brainstorms": "Brainstorms",
-            "hisAgent": "His agent"
+            "hisAgent": "His agent",
+            "accounts": "Accounts"
         },
         "items": {
             "boss:brainstormsdir": {
@@ -883,6 +884,10 @@
             "agent:sessionroots": {
                 "label": "More session folders",
                 "description": "Extra configuration folders per agent whose sessions the companion reads."
+            },
+            "agent:accounts": {
+                "label": "Accounts",
+                "description": "The accounts of your coding agents, one folder each. Workspaces and contexts pick which one terminals use."
             },
             "companion:ticketsummaries": {
                 "label": "Explain each ticket in one sentence",
@@ -10952,6 +10957,32 @@
         }
     },
     "server": {
+        "accounts": {
+            "unknownAgent": "{agent} has no accounts.",
+            "badName": "An account name has 1 to 24 characters and no slash.",
+            "nameTaken": "{agent} already has an account named {name}.",
+            "badFolder": "{folder} cannot be the folder of an account: give an absolute path.",
+            "defaultFolder": "The default folder of {agent} is an account of its own: name it instead of adding it again.",
+            "defaultNamed": "The default folder of {agent} already has a name.",
+            "folderTaken": "Another account already uses {folder}.",
+            "insideProject": "{folder} is inside a workspace or project folder. Choose a folder outside it, so a sign-in never lands in a repository.",
+            "folderUnusable": "The folder {folder} cannot be used: it must be a folder that belongs to you and that others cannot write to.",
+            "notFound": "This account no longer exists.",
+            "unreadable": "The accounts could not be read: the settings file is unreadable.",
+            "noSlug": "No folder name can be made from {name}. Choose a folder.",
+            "tooMany": "There are too many accounts.",
+            "refused": "The account {name} cannot be added.",
+            "badReplacement": "{value} cannot take the place of this account. Choose another account of the same agent, the default folder, or none.",
+            "workspaceNotFound": "This workspace no longer exists.",
+            "contextNotFound": "This context no longer exists.",
+            "badScope": "Name a workspace or a context, not both.",
+            "noSignIn": "{agent} has no sign-in that MoltenTerm can run.",
+            "notSignInBlock": "This terminal is not the sign-in of {account}.",
+            "terminalGone": "This terminal is gone.",
+            "notTerminal": "This panel is not a terminal.",
+            "remoteTerminal": "A remote terminal has no agent account.",
+            "restartFailed": "The terminal's shell could not be restarted."
+        },
         "remoteask": {
             "readVariablesTitle": "A server wants to read variables",
             "readVariables": "{server} wants to read {path} stored by MoltenTerm. It may contain credentials.",

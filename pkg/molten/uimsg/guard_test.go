@@ -59,6 +59,7 @@ var englishFields = map[string]string{
 	"molten.MorphDesignDraft.Note":          "the design agent's own sentence about its draft, shown as it wrote it in the design panel (#1888)",
 	"mission.SetupAgentRequest.Note":        "the setup agent's own words, sent by `molten pipeline setup` (#1163)",
 	"onboarding.agentSignInRequest.Note":    "a line the frontend already translated (signInNote), printed above the sign-in command (#1723)",
+	"agentaccounts.SignInRequest.Note":      "a line the frontend already translated, printed above an account's sign-in command (#2687)",
 	"review.MergePlan.Warnings":             "check ids (MergeCheck codes), worded by the Validate sheet",
 	"review.MergeRecord.Error":              "gh's raw error (tokens masked), the detail under Code, which the sheet words",
 	"review.Forecast.Error":                 "a code (ForecastError…) the Reviews list words under reviews.forecast.error.*",

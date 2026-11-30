@@ -3,6 +3,33 @@
   "$id": "https://github.com/wavetermdev/waveterm/pkg/wconfig/settings-type",
   "$ref": "#/$defs/SettingsType",
   "$defs": {
+    "AgentAccountConfig": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "agent": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "folder": {
+          "type": "string"
+        },
+        "createdat": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "agent",
+        "name",
+        "folder"
+      ]
+    },
     "NewWorkspaceViewType": {
       "properties": {
         "name": {
@@ -35,14 +62,14 @@
             "label": "System context menus",
             "description": "Use the system's context menus instead of MoltenTerm's.",
             "control": "toggle",
-            "order": 114
+            "order": 115
           }
         },
         "app:*": {
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 155
+            "order": 156
           }
         },
         "app:globalhotkey": {
@@ -54,21 +81,21 @@
             "label": "Global shortcut",
             "description": "A system-wide shortcut that brings MoltenTerm to the front.",
             "control": "text",
-            "order": 107
+            "order": 108
           }
         },
         "app:dismissarchitecturewarning": {
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 171
+            "order": 172
           }
         },
         "app:defaultnewblock": {
           "type": "string",
           "x-moltenterm": {
             "hidden": true,
-            "order": 115
+            "order": 116
           }
         },
         "app:showoverlayblocknums": {
@@ -81,7 +108,7 @@
             "description": "Show each panel's number while its shortcut keys are held.",
             "control": "toggle",
             "default": true,
-            "order": 113
+            "order": 114
           }
         },
         "app:ctrlvpaste": {
@@ -93,7 +120,7 @@
             "label": "Ctrl+V pastes",
             "description": "Ctrl+V pastes in terminals instead of reaching the program.",
             "control": "toggle",
-            "order": 110
+            "order": 111
           }
         },
         "app:confirmquit": {
@@ -117,7 +144,7 @@
             "label": "No Ctrl+Shift+arrow navigation",
             "description": "Ctrl+Shift+arrows reach the program instead of moving between panels.",
             "control": "toggle",
-            "order": 111
+            "order": 112
           }
         },
         "app:disablectrlshiftdisplay": {
@@ -129,7 +156,7 @@
             "label": "No panel numbers on Ctrl+Shift",
             "description": "Holding Ctrl+Shift does not show the panels' numbers.",
             "control": "toggle",
-            "order": 112
+            "order": 113
           }
         },
         "app:focusfollowscursor": {
@@ -171,7 +198,7 @@
           ],
           "x-moltenterm": {
             "hidden": true,
-            "order": 116
+            "order": 117
           }
         },
         "app:tilelauncher": {
@@ -195,14 +222,14 @@
             "label": "App builder",
             "description": "Show Apps in the Library and the builder in the File menu outside development builds.",
             "control": "toggle",
-            "order": 117
+            "order": 118
           }
         },
         "term:*": {
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 156
+            "order": 157
           }
         },
         "term:fontsize": {
@@ -260,7 +287,7 @@
             "label": "No WebGL in terminals",
             "description": "Draw terminals without WebGL, slower but safer on some GPUs.",
             "control": "toggle",
-            "order": 133
+            "order": 134
           }
         },
         "term:localshellpath": {
@@ -374,7 +401,7 @@
             "label": "Shift+Enter inserts a line",
             "description": "Shift+Enter sends a new line instead of Enter.",
             "control": "toggle",
-            "order": 109
+            "order": 110
           }
         },
         "term:macoptionismeta": {
@@ -387,7 +414,7 @@
             "description": "The Option key sends Meta to terminal programs instead of typing symbols.",
             "control": "toggle",
             "platform": "darwin",
-            "order": 108
+            "order": 109
           }
         },
         "term:cursor": {
@@ -499,7 +526,7 @@
             "label": "Split buttons in headers",
             "description": "Show split buttons in terminal headers.",
             "control": "toggle",
-            "order": 134
+            "order": 135
           }
         },
         "term:trimtrailingwhitespace": {
@@ -532,6 +559,21 @@
             "order": 68
           }
         },
+        "agent:accounts": {
+          "items": {
+            "$ref": "#/$defs/AgentAccountConfig"
+          },
+          "type": "array",
+          "description": "The accounts of coding agents (claude, codex), each one configuration folder of the agent with a name: terminals of a workspace bound to an account start with the agent's folder variable (CLAUDE_CONFIG_DIR, CODEX_HOME) set to its folder. An empty folder is the agent's default folder, with the variable removed. Changed from MoltenTerm's own window only",
+          "x-moltenterm": {
+            "section": "agents",
+            "group": "Accounts",
+            "label": "Accounts",
+            "description": "The accounts of your coding agents, one folder each. Workspaces and contexts pick which one terminals use.",
+            "control": "json",
+            "order": 69
+          }
+        },
         "agent:integrate": {
           "type": "boolean",
           "description": "Add MoltenTerm's integration (state hooks, session link, status line relay, browser server) to claude and codex started in a local terminal, for that run only; nothing of yours is edited. Default true; false turns it off for every agent from the next launch",
@@ -542,7 +584,7 @@
             "description": "claude and codex get MoltenTerm's hooks and browser for each run; your files are not edited.",
             "control": "toggle",
             "default": true,
-            "order": 144
+            "order": 145
           }
         },
         "agent:integrateoff": {
@@ -568,7 +610,7 @@
               }
             ],
             "inverted": true,
-            "order": 145
+            "order": 146
           }
         },
         "review:language": {
@@ -580,7 +622,7 @@
             "label": "Review language",
             "description": "Language of the review briefing and answers (fr, French...); empty: the interface language.",
             "control": "text",
-            "order": 146
+            "order": 147
           }
         },
         "review:publishlanguage": {
@@ -592,7 +634,7 @@
             "label": "Publication language",
             "description": "Language of review comments on GitHub when the project names none; empty: from its PRs and README.",
             "control": "text",
-            "order": 147
+            "order": 148
           }
         },
         "review:reviewername": {
@@ -604,7 +646,7 @@
             "label": "Your first name",
             "description": "Written as \"Reviewed by\" in the pull requests you validate; empty: from the project's git user name.",
             "control": "text",
-            "order": 148
+            "order": 149
           }
         },
         "review:validategreenonly": {
@@ -616,7 +658,7 @@
             "label": "Validate only once CI is green",
             "description": "Off: a PR whose checks still run can be validated; the merge queue merges it once green.",
             "control": "toggle",
-            "order": 149
+            "order": 150
           }
         },
         "review:securityfix": {
@@ -628,7 +670,7 @@
             "label": "Fix a shared security block on its own",
             "description": "A shared advisory gets one ticket and one agent, started for you. Its ids are looked up on GitHub and OSV.",
             "control": "toggle",
-            "order": 150
+            "order": 151
           }
         },
         "app:language": {
@@ -642,7 +684,7 @@
             "control": "select",
             "optionsfrom": "languages",
             "unsetlabel": "Same as the system",
-            "order": 151
+            "order": 152
           }
         },
         "companion:usagegauges": {
@@ -683,7 +725,7 @@
             "label": "Claude Code limits (experimental)",
             "description": "Read Claude Code's limits from Anthropic's undocumented endpoint with its own sign-in.",
             "control": "toggle",
-            "order": 135
+            "order": 136
           }
         },
         "companion:usagekimioauth": {
@@ -695,7 +737,7 @@
             "label": "Kimi Code managed limits (experimental)",
             "description": "Read Kimi Code's managed limits for its official .com or .ai region with its file-backed OAuth sign-in.",
             "control": "toggle",
-            "order": 136
+            "order": 137
           }
         },
         "companion:ticketsummaries": {
@@ -707,7 +749,7 @@
             "label": "Explain each ticket in one sentence",
             "description": "The Tasks block's tickets, in your language. Uses your agent (a small model), at most 24 times a day.",
             "control": "toggle",
-            "order": 69
+            "order": 70
           }
         },
         "linemap:animation": {
@@ -720,7 +762,7 @@
             "description": "Play the load sequence and the moving trains; reduced motion turns it off.",
             "control": "toggle",
             "default": true,
-            "order": 105
+            "order": 106
           }
         },
         "cicd:runs": {
@@ -752,7 +794,7 @@
               }
             ],
             "default": "remote",
-            "order": 106
+            "order": 107
           }
         },
         "editor:minimapenabled": {
@@ -826,7 +868,7 @@
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 157
+            "order": 158
           }
         },
         "web:openlinksinternally": {
@@ -838,7 +880,7 @@
             "label": "Open links in MoltenTerm",
             "description": "Links clicked in a terminal or a page open in a browser panel.",
             "control": "toggle",
-            "order": 93
+            "order": 94
           }
         },
         "web:defaulturl": {
@@ -850,7 +892,7 @@
             "label": "Home page",
             "description": "The page a new browser panel opens.",
             "control": "text",
-            "order": 95
+            "order": 96
           }
         },
         "web:defaultsearch": {
@@ -862,7 +904,7 @@
             "label": "Search address",
             "description": "Search engine address, written by the list above; edit it to use another, with {query} where the words go.",
             "control": "text",
-            "order": 96
+            "order": 97
           }
         },
         "browser:installed": {
@@ -905,7 +947,7 @@
               }
             ],
             "unsetlabel": "First one found",
-            "order": 92
+            "order": 93
           }
         },
         "browser:default": {
@@ -928,7 +970,7 @@
               }
             ],
             "unsetlabel": "Ask for each site",
-            "order": 91
+            "order": 92
           }
         },
         "browser:sites": {
@@ -943,7 +985,7 @@
             "label": "Per-site browser",
             "description": "Sites that always open in MoltenTerm's browser or the installed one.",
             "control": "json",
-            "order": 94
+            "order": 95
           }
         },
         "browser:agentsites": {
@@ -958,7 +1000,7 @@
             "label": "Agent site permissions",
             "description": "Sites agents may use or are blocked from in the browser panel.",
             "control": "json",
-            "order": 100
+            "order": 101
           }
         },
         "browser:agentframeconsents": {
@@ -973,7 +1015,7 @@
             "label": "Sensitive frame permissions",
             "description": "Sensitive frames an agent may click without asking again. Remove an entry to ask again.",
             "control": "json",
-            "order": 101
+            "order": 102
           }
         },
         "browser:downloadask": {
@@ -985,7 +1027,7 @@
             "label": "Always ask where to save",
             "description": "Ask for a folder before each download; off saves it straight to your Downloads folder.",
             "control": "toggle",
-            "order": 99
+            "order": 100
           }
         },
         "browser:sitepermissions": {
@@ -1003,7 +1045,7 @@
             "label": "Site permissions",
             "description": "What each site may use: camera, microphone, location, notifications.",
             "control": "json",
-            "order": 102
+            "order": 103
           }
         },
         "browser:clientcertificates": {
@@ -1018,7 +1060,7 @@
             "label": "Client certificates",
             "description": "The certificate each site gets to identify you, or none.",
             "control": "json",
-            "order": 103
+            "order": 104
           }
         },
         "browser:localpages": {
@@ -1033,42 +1075,42 @@
             "label": "Files opened without asking",
             "description": "Files from this computer that a terminal or an agent may open in the browser panel without a question.",
             "control": "json",
-            "order": 104
+            "order": 105
           }
         },
         "autoupdate:*": {
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 158
+            "order": 159
           }
         },
         "autoupdate:enabled": {
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 165
+            "order": 166
           }
         },
         "autoupdate:intervalms": {
           "type": "number",
           "x-moltenterm": {
             "hidden": true,
-            "order": 166
+            "order": 167
           }
         },
         "autoupdate:installonquit": {
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 167
+            "order": 168
           }
         },
         "autoupdate:channel": {
           "type": "string",
           "x-moltenterm": {
             "hidden": true,
-            "order": 168
+            "order": 169
           }
         },
         "markdown:fontsize": {
@@ -1155,7 +1197,7 @@
           "type": "string",
           "x-moltenterm": {
             "hidden": true,
-            "order": 118
+            "order": 119
           }
         },
         "tab:confirmclose": {
@@ -1179,7 +1221,7 @@
             "label": "View background",
             "description": "The background new views get, from backgrounds.json.",
             "control": "text",
-            "order": 119
+            "order": 120
           }
         },
         "tab:holdtoclose": {
@@ -1351,7 +1393,7 @@
           "description": "Each workspace's sidebar on the left replaces the tab bar, the workspace rail and the status bar; false brings the tab bar, the rail and the status bar back",
           "x-moltenterm": {
             "hidden": true,
-            "order": 172
+            "order": 173
           }
         },
         "app:newviewopen": {
@@ -1400,7 +1442,7 @@
             "description": "Workspaces being opened load at the priority of the one on screen, so a busy machine cannot starve them.",
             "control": "toggle",
             "default": true,
-            "order": 125
+            "order": 126
           }
         },
         "moltenterm:tabviewbudget": {
@@ -1413,7 +1455,7 @@
             "description": "Workspaces not on screen are hidden and only the most recent stay loaded; others reload when shown.",
             "control": "toggle",
             "default": true,
-            "order": 126
+            "order": 127
           }
         },
         "moltenterm:hiddentabviews": {
@@ -1433,7 +1475,7 @@
               "step": 1
             },
             "default": 3,
-            "order": 127
+            "order": 128
           }
         },
         "moltenterm:hiddentabviewsmb": {
@@ -1454,7 +1496,7 @@
             },
             "unit": "MB",
             "default": 1200,
-            "order": 128
+            "order": 129
           }
         },
         "moltenterm:tabviewhost": {
@@ -1467,7 +1509,7 @@
             "description": "A new tab replaces the one on screen once it has rendered, with a pending state if it is slow.",
             "control": "toggle",
             "default": true,
-            "order": 129
+            "order": 130
           }
         },
         "moltenterm:hiddenpagefreeze": {
@@ -1480,7 +1522,7 @@
             "description": "A page not on screen stops running until shown, unless an agent drives it or it plays audio.",
             "control": "toggle",
             "default": true,
-            "order": 97
+            "order": 98
           }
         },
         "moltenterm:hiddenpagediscardmin": {
@@ -1501,7 +1543,7 @@
             },
             "unit": "min",
             "default": 10,
-            "order": 98
+            "order": 99
           }
         },
         "moltenterm:releasenotify": {
@@ -1580,7 +1622,7 @@
               "step": 1
             },
             "default": "Brokk",
-            "order": 70
+            "order": 71
           }
         },
         "boss:show": {
@@ -1593,7 +1635,7 @@
             "description": "An avatar in the title bar counts what waits and comes to fetch you. Off, it never shows.",
             "control": "toggle",
             "default": true,
-            "order": 71
+            "order": 72
           }
         },
         "boss:collapseontype": {
@@ -1601,7 +1643,7 @@
           "description": "Obsolete since the bubble was replaced by the title-bar avatar, which is never over a terminal: nothing reads it",
           "x-moltenterm": {
             "hidden": true,
-            "order": 73
+            "order": 74
           }
         },
         "boss:visitsecurity": {
@@ -1633,7 +1675,7 @@
               }
             ],
             "default": "vient",
-            "order": 77
+            "order": 78
           }
         },
         "boss:visitblocked": {
@@ -1665,7 +1707,7 @@
               }
             ],
             "default": "vient",
-            "order": 78
+            "order": 79
           }
         },
         "boss:visiterror": {
@@ -1697,7 +1739,7 @@
               }
             ],
             "default": "badge",
-            "order": 79
+            "order": 80
           }
         },
         "boss:visitci": {
@@ -1729,7 +1771,7 @@
               }
             ],
             "default": "badge",
-            "order": 80
+            "order": 81
           }
         },
         "boss:visitready": {
@@ -1761,7 +1803,7 @@
               }
             ],
             "default": "badge",
-            "order": 81
+            "order": 82
           }
         },
         "boss:visitfinished": {
@@ -1793,7 +1835,7 @@
               }
             ],
             "default": "badge",
-            "order": 82
+            "order": 83
           }
         },
         "boss:visitdownload": {
@@ -1825,7 +1867,7 @@
               }
             ],
             "default": "badge",
-            "order": 83
+            "order": 84
           }
         },
         "boss:visitupdate": {
@@ -1857,7 +1899,7 @@
               }
             ],
             "default": "badge",
-            "order": 84
+            "order": 85
           }
         },
         "boss:visitusage": {
@@ -1889,7 +1931,7 @@
               }
             ],
             "default": "rien",
-            "order": 85
+            "order": 86
           }
         },
         "boss:blockedmin": {
@@ -1927,7 +1969,7 @@
             ],
             "unit": "min",
             "default": 5,
-            "order": 86
+            "order": 87
           }
         },
         "boss:quiet": {
@@ -1940,7 +1982,7 @@
             "description": "During these hours only the badge changes, even for the events that come to fetch you.",
             "control": "toggle",
             "default": true,
-            "order": 87
+            "order": 88
           }
         },
         "boss:quietfrom": {
@@ -1953,7 +1995,7 @@
             "description": "The hour the quiet hours begin, as HH:MM.",
             "control": "text",
             "default": "22:00",
-            "order": 88
+            "order": 89
           }
         },
         "boss:quietto": {
@@ -1966,7 +2008,7 @@
             "description": "The hour the quiet hours end, as HH:MM.",
             "control": "text",
             "default": "08:00",
-            "order": 89
+            "order": 90
           }
         },
         "boss:nevercome": {
@@ -1978,7 +2020,7 @@
             "label": "Never come, only the badge",
             "description": "Master switch: no scene leaves the avatar. The badge keeps counting.",
             "control": "toggle",
-            "order": 90
+            "order": 91
           }
         },
         "boss:proximity": {
@@ -2005,7 +2047,7 @@
               }
             ],
             "default": "colleague",
-            "order": 72
+            "order": 73
           }
         },
         "boss:usageshow": {
@@ -2016,7 +2058,7 @@
           "description": "Coding agents (claude, codex) that Brokk's usage grid always shows, even when they were not used for 7 days and their plan is not paid. Set from a row's menu in the grid and from the Not used lately list",
           "x-moltenterm": {
             "hidden": true,
-            "order": 180
+            "order": 181
           }
         },
         "boss:usagehide": {
@@ -2027,7 +2069,7 @@
           "description": "Coding agents (claude, codex) that Brokk's usage grid never shows, even on a paid plan. Set from a row's menu in the grid",
           "x-moltenterm": {
             "hidden": true,
-            "order": 181
+            "order": 182
           }
         },
         "boss:brainstormsdir": {
@@ -2040,7 +2082,7 @@
             "description": "Where your brainstorms with him are saved, one folder per idea, without asking.",
             "control": "path",
             "default": "~/MoltenTerm/Brainstorms",
-            "order": 74
+            "order": 75
           }
         },
         "boss:projectsdir": {
@@ -2052,7 +2094,7 @@
             "label": "Projects folder",
             "description": "Where a clear brainstorm becomes a project folder, once you click to make it.",
             "control": "path",
-            "order": 75
+            "order": 76
           }
         },
         "boss:autoapprove": {
@@ -2064,7 +2106,7 @@
             "label": "Approve his agent's requests without asking",
             "description": "Only what stays in his own folder goes without asking, each a line in his window; the rest still asks.",
             "control": "toggle",
-            "order": 76
+            "order": 77
           }
         },
         "moltenterm:providersusedays": {
@@ -2083,7 +2125,7 @@
             },
             "unit": "days",
             "default": 7,
-            "order": 153
+            "order": 154
           }
         },
         "moltenterm:settingsreveal": {
@@ -2223,7 +2265,7 @@
                 "label": "Off"
               }
             ],
-            "order": 154
+            "order": 155
           }
         },
         "moltenterm:codingagent": {
@@ -2255,7 +2297,7 @@
               }
             ],
             "unsetlabel": "The first installed",
-            "order": 152
+            "order": 153
           }
         },
         "moltenterm:reviewssort": {
@@ -2267,7 +2309,7 @@
           "description": "How the Integration panel sorts its pull requests: state (by state, the default when unset) or merge (the suggested merge order, which reruns the fewest CI runs). Set by the panel's switch",
           "x-moltenterm": {
             "hidden": true,
-            "order": 173
+            "order": 174
           }
         },
         "moltenterm:reviewsfolds": {
@@ -2278,7 +2320,7 @@
           "description": "The Integration panel's sections the developer opened (true) or folded (false), by section: yours, ready, agents, blocked, waiting, notes, leftovers, upcoming, merged. A section not listed follows its default. Set by the sections' headers",
           "x-moltenterm": {
             "hidden": true,
-            "order": 174
+            "order": 175
           }
         },
         "moltenterm:settingstab": {
@@ -2286,7 +2328,7 @@
           "description": "The tab the Settings screen opens on: the one the developer chose last (overview when unset). Set by the screen's tabs",
           "x-moltenterm": {
             "hidden": true,
-            "order": 175
+            "order": 176
           }
         },
         "moltenterm:materialsseen": {
@@ -2297,7 +2339,7 @@
           "description": "When the developer last saw each project's materials, by project, in milliseconds since 1970: newer materials are counted as new in the library. Set by opening the materials section",
           "x-moltenterm": {
             "hidden": true,
-            "order": 176
+            "order": 177
           }
         },
         "moltenterm:browserinspectorsize": {
@@ -2305,7 +2347,7 @@
           "description": "The share of a web page panel's page area its docked developer tools take, from 0.15 to 0.85 (0.4 when unset or out of range). Set by dragging the tools' divider",
           "x-moltenterm": {
             "hidden": true,
-            "order": 177
+            "order": 178
           }
         },
         "moltenterm:searchenginenote": {
@@ -2313,7 +2355,7 @@
           "description": "Whether the one-time note about the default search engine was shown in a web page panel (Searches use Brave Search, with a way to change it). Set by the panel the first time it shows the note",
           "x-moltenterm": {
             "hidden": true,
-            "order": 178
+            "order": 179
           }
         },
         "moltenterm:annotatehint": {
@@ -2321,28 +2363,28 @@
           "description": "Whether the comment mode of a web page panel already showed its first-use hint (Draw, frame or click an element to comment on it. Escape to leave). Set by the mode the first time it starts",
           "x-moltenterm": {
             "hidden": true,
-            "order": 179
+            "order": 180
           }
         },
         "widget:*": {
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 159
+            "order": 160
           }
         },
         "widget:showhelp": {
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 170
+            "order": 171
           }
         },
         "window:*": {
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 160
+            "order": 161
           }
         },
         "window:fullscreenonlaunch": {
@@ -2501,7 +2543,7 @@
             "description": "Show the menu bar in the window.",
             "control": "toggle",
             "platform": "linux,windows",
-            "order": 121
+            "order": 122
           }
         },
         "window:nativetitlebar": {
@@ -2514,7 +2556,7 @@
             "description": "Use the system's title bar.",
             "control": "toggle",
             "platform": "linux,windows",
-            "order": 120
+            "order": 121
           }
         },
         "window:disablehardwareacceleration": {
@@ -2526,7 +2568,7 @@
             "label": "No hardware acceleration",
             "description": "Draw without the GPU; takes effect at the next launch.",
             "control": "toggle",
-            "order": 123
+            "order": 124
           }
         },
         "window:maxtabcachesize": {
@@ -2543,7 +2585,7 @@
               "max": 50,
               "step": 1
             },
-            "order": 124
+            "order": 125
           }
         },
         "window:magnifiedblockopacity": {
@@ -2595,7 +2637,7 @@
               "step": 1
             },
             "unit": "px",
-            "order": 130
+            "order": 131
           }
         },
         "window:magnifiedblockblursecondarypx": {
@@ -2613,7 +2655,7 @@
               "step": 1
             },
             "unit": "px",
-            "order": 131
+            "order": 132
           }
         },
         "window:confirmclose": {
@@ -2649,35 +2691,35 @@
             "label": "New window size",
             "description": "The size of new windows, such as 1400x900.",
             "control": "text",
-            "order": 132
+            "order": 133
           }
         },
         "window:zoom": {
           "type": "number",
           "x-moltenterm": {
             "hidden": true,
-            "order": 122
+            "order": 123
           }
         },
         "telemetry:*": {
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 161
+            "order": 162
           }
         },
         "telemetry:enabled": {
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 169
+            "order": 170
           }
         },
         "conn:*": {
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 162
+            "order": 163
           }
         },
         "conn:askbeforewshinstall": {
@@ -2720,7 +2762,7 @@
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 163
+            "order": 164
           }
         },
         "debug:pprofport": {
@@ -2737,7 +2779,7 @@
               "max": 65535,
               "step": 1
             },
-            "order": 137
+            "order": 138
           }
         },
         "debug:pprofmemprofilerate": {
@@ -2754,7 +2796,7 @@
               "max": 1048576,
               "step": 1
             },
-            "order": 138
+            "order": 139
           }
         },
         "debug:webglstatus": {
@@ -2766,14 +2808,14 @@
             "label": "WebGL status",
             "description": "Show whether each terminal draws with WebGL.",
             "control": "toggle",
-            "order": 139
+            "order": 140
           }
         },
         "tsunami:*": {
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 164
+            "order": 165
           }
         },
         "tsunami:scaffoldpath": {
@@ -2785,7 +2827,7 @@
             "label": "Scaffold path",
             "description": "Where the app builder's scaffold lives.",
             "control": "path",
-            "order": 140
+            "order": 141
           }
         },
         "tsunami:sdkreplacepath": {
@@ -2797,7 +2839,7 @@
             "label": "SDK replace path",
             "description": "A local SDK used in place of the published one.",
             "control": "path",
-            "order": 141
+            "order": 142
           }
         },
         "tsunami:sdkversion": {
@@ -2809,7 +2851,7 @@
             "label": "SDK version",
             "description": "The SDK version apps build against.",
             "control": "text",
-            "order": 142
+            "order": 143
           }
         },
         "tsunami:gopath": {
@@ -2821,7 +2863,7 @@
             "label": "Go binary",
             "description": "The Go binary apps build with.",
             "control": "path",
-            "order": 143
+            "order": 144
           }
         }
       },
