@@ -87,7 +87,7 @@ export const Layers: Record<string, string> = {
 
 // The markup that may draw a full-pane cover with a ground of its own.
 export const OtherCovers: Record<string, string> = {
-    [`${Shell}/browser/browser-view.tsx`]: "the placeholder of a page that reloads, over the webview",
+    [`${Shell}/browser/browser-pages.tsx`]: "the placeholder of a page that reloads, over the webview",
     [`${Shell}/rail-product.tsx`]: "the + over a workspace tile, a wash and not a pane's cover",
 };
 

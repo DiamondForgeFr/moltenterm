@@ -3,7 +3,7 @@
 
 // What the carpet's tab strip reads of a web page panel (FR-SHELL-125): its favicon once loaded (the copy Electron main
 // kept, never the page's own address: #2045), the agent that opened
-// it, and its page actions for the tab menu. Read from the panel's own view model (browser-view.tsx), which keeps them
+// it, and its page actions for the tab menu. Read from the panel's own view model (browser-view-model.ts), which keeps them
 // in memory, so this file stays free of the browser's React code.
 
 import { getBlockComponentModel } from "@/app/store/global";

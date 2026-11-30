@@ -57,7 +57,12 @@ describe("a narrow panel header folds in a stable order and keeps close", () => 
         const css = [read("../browser/browser.css"), read("./header.css")].join("\n");
         const folded = [...css.matchAll(/\.molten-fold-[\w-]+/g)].map((m) => m[0]);
         expect(folded.length).toBeGreaterThan(0);
-        const sources = [read("../browser/browser-view.tsx"), read("../../app/block/blockframe-header.tsx")].join("\n");
+        const sources = [
+            read("../browser/browser-nav-bar.tsx"),
+            read("../browser/browser-nav-buttons.tsx"),
+            read("../browser/browser-view.tsx"),
+            read("../../app/block/blockframe-header.tsx"),
+        ].join("\n");
         for (const line of sources.split("\n")) {
             if (/molten-fold-/.test(line)) {
                 expect(line).not.toMatch(/HeaderCloseButton|CarpetHeaderButton|command-panel-trigger/);

@@ -75,7 +75,7 @@ describe("Store on the carpet, the header button (FR-SHELL-123-AC1)", () => {
         expect(wave.indexOf("<CarpetHeaderButton")).toBeGreaterThan(0);
         expect(wave.indexOf("<CarpetHeaderButton")).toBeLessThan(wave.indexOf("const settingsDecl"));
         expect(wave).not.toContain("PinHeaderButton");
-        const browser = readFileSync(resolve(root, "frontend/moltenterm-shell/browser/browser-view.tsx"), "utf8");
+        const browser = readFileSync(resolve(root, "frontend/moltenterm-shell/browser/browser-nav-bar.tsx"), "utf8");
         expect(browser.indexOf("<CarpetHeaderButton")).toBeGreaterThan(0);
         expect(browser.indexOf("<CarpetHeaderButton")).toBeLessThan(
             browser.indexOf('data-role="command-panel-trigger"')

@@ -4,7 +4,7 @@
 // Brokk's host in a window (FR-BOSS-009, #2002, #2003, #2032): the layer over the content that holds what is not the
 // sidebar's. It starts what listens (the hub's feeds, the hand-off requests that wait, the usage readings, his expressions),
 // hangs the avatar from the window's top edge when there is no sidebar (a collapsed one keeps him on its strip, #2070),
-// and draws his floating group where it opens. The avatar of the sidebar's row and the visit scene are the sidebar's own (workspace-sidebar.tsx); the bubble at the
+// and draws his floating group where it opens. The avatar of the sidebar's row and the visit scene are the sidebar's own (sidebar-window-row.tsx, workspace-sidebar.tsx); the bubble at the
 // bottom right, the pennant, the hover comm screen, the bell and the cup are gone.
 //
 // With Brokk turned off (Settings) there is no avatar and no visit, but the group can still be opened by a gesture on one

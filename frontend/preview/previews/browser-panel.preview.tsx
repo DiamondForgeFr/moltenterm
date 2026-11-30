@@ -9,7 +9,7 @@ import { globalStore } from "@/app/store/jotaiStore";
 import { loadAndPinWaveObject, makeORef, mockObjectForPreview } from "@/app/store/wos";
 import { useEffect, useState } from "react";
 import { browserMeta, MoltentermBrowserView, StartPageUrl } from "../../moltenterm-shell/browser/browser-model";
-import { BrowserViewModel } from "../../moltenterm-shell/browser/browser-view";
+import { BrowserViewModel } from "../../moltenterm-shell/browser/browser-view-model";
 import "../../moltenterm-shell/moltenterm-shell.css";
 import { makeMockNodeModel } from "../mock/mock-node-model";
 import { installPreviewRpc } from "../mock/preview-rpc";

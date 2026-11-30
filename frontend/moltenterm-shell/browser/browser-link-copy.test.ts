@@ -49,7 +49,8 @@ describe("Copy link of a page panel (FR-SHELL-051, #1544)", () => {
 
 describe("the header's wiring (#1544)", () => {
     const root = resolve(__dirname, "../../..");
-    const view = readFileSync(resolve(root, "frontend/moltenterm-shell/browser/browser-view.tsx"), "utf8");
+    const view = readFileSync(resolve(root, "frontend/moltenterm-shell/browser/browser-nav-bar.tsx"), "utf8");
+    const model = readFileSync(resolve(root, "frontend/moltenterm-shell/browser/browser-view-model.ts"), "utf8");
     const css = readFileSync(resolve(root, "frontend/moltenterm-shell/browser/browser.css"), "utf8");
 
     // The frame's own markup is tested on rendered output in page-address-frame.test.tsx; this guards the wiring (#2322).
@@ -73,7 +74,7 @@ describe("the header's wiring (#1544)", () => {
     });
 
     it("offers Copy link in the header's overflow menu", () => {
-        const menu = view.slice(view.indexOf("showOverflowMenu(e:"), view.indexOf("agentSiteMenu(tab: BrowserTab)"));
+        const menu = model.slice(model.indexOf("showOverflowMenu(e:"), model.indexOf("agentSiteMenu(tab: BrowserTab)"));
         expect(menu).toContain('t("browser.tabMenu.copyLink")');
     });
 
