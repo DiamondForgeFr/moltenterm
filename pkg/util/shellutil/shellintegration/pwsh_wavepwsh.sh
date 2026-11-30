@@ -25,7 +25,7 @@ Remove-Item Env:WAVETERM_SWAPTOKEN
 # on this computer. MOLTENTERM_PIN_<variable> is the folder, "-" to unset it, or "?" and the agent's name.
 if ($env:MOLTENTERM_PINNED) {
     foreach ($_moltenterm_v in ($env:MOLTENTERM_PINNED -split ' ')) {
-        if (-not $_moltenterm_v) { continue }
+        if ($_moltenterm_v -notmatch '^[A-Za-z_][A-Za-z0-9_]*$') { continue }
         $_moltenterm_val = [Environment]::GetEnvironmentVariable("MOLTENTERM_PIN_$_moltenterm_v")
         if (-not $_moltenterm_val) { continue }
         if ($_moltenterm_val -eq '-') {

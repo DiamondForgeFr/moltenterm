@@ -28,10 +28,15 @@ func hookOfferEnv() (molten.AgentEnv, error) {
 	return molten.AgentEnv{Home: home, DataDir: wavebase.GetWaveDataDir(), Getenv: os.Getenv}, nil
 }
 
-// hookOfferEnvOf is the environment of a pane's agent (#2687): wavesrv's own with the account its shell started on, so the
-// offer reads and writes that account's settings, never ~/.claude's for a pane on another account.
-func hookOfferEnvOf(ctx context.Context, blockId string) (molten.AgentEnv, error) {
-	return agentaccounts.EnvForBlock(ctx, blockId)
+// hookOfferEnvOf is the environment of a pane's agent (#2687): wavesrv's own with the folder the run really uses, which
+// its launcher reported when there is a report (a typed variable included), else the account its shell started on, so
+// the offer reads and writes that account's settings, never ~/.claude's for a pane on another account.
+func hookOfferEnvOf(ctx context.Context, blockId string, agent string) (molten.AgentEnv, error) {
+	var reported *string
+	if report, ok := AgentIntegration(blockId); ok && report.Agent == agent {
+		reported = report.ConfigDir
+	}
+	return agentaccounts.EnvForRun(ctx, blockId, agent, reported)
 }
 
 // An agent whose hooks reported once is set up, even where the offer cannot look (a settings folder set in the
@@ -67,7 +72,7 @@ func AgentHookOffer(ctx context.Context, blockId string) (molten.AgentHookOffer,
 		offer.Agent, offer.AgentName, offer.Reason = run.Agent, molten.AgentDisplayName(run.Agent), molten.HookOfferRemote
 		return offer, nil
 	}
-	env, err := hookOfferEnvOf(ctx, blockId)
+	env, err := hookOfferEnvOf(ctx, blockId, run.Agent)
 	if err != nil {
 		return offer, err
 	}
@@ -119,7 +124,7 @@ func mutateAgentHook(ctx context.Context, req molten.AgentHookMutationRequest, r
 	if offer.Agent == "" || !offer.Persistent {
 		return molten.AgentHookMutationResult{}, fmt.Errorf("managed hook mutation is only available for a local agent run with a hook file")
 	}
-	env, err := hookOfferEnvOf(ctx, req.BlockId)
+	env, err := hookOfferEnvOf(ctx, req.BlockId, offer.Agent)
 	if err != nil {
 		return molten.AgentHookMutationResult{}, err
 	}

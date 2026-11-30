@@ -178,8 +178,31 @@ func accountShellCases() []shellCase {
 			userExport: "export CLAUDE_CONFIG_DIR=/other\nexport CODEX_HOME=/other-codex\n",
 			wantClaude: pro, wantCodex: "UNSET", wantNotice: pinNotice,
 		},
+		{
+			// Spaces, quotes and a dollar sign: the folder is exported and put back byte for byte, in every shell.
+			name:       "a folder with spaces, quotes and a dollar sign",
+			token:      map[string]string{"CLAUDE_CONFIG_DIR": oddFolder, "MOLTENTERM_PIN_CLAUDE_CONFIG_DIR": oddFolder, "MOLTENTERM_PINNED": "CLAUDE_CONFIG_DIR"},
+			userExport: "export CLAUDE_CONFIG_DIR=/other\n",
+			wantClaude: oddFolder, wantCodex: "UNSET", wantNotice: pinNotice,
+		},
+		{
+			name:       "a folder with spaces, quotes and a dollar sign, the startup files exporting the same",
+			token:      map[string]string{"CLAUDE_CONFIG_DIR": oddFolder, "MOLTENTERM_PIN_CLAUDE_CONFIG_DIR": oddFolder, "MOLTENTERM_PINNED": "CLAUDE_CONFIG_DIR"},
+			userExport: "export CLAUDE_CONFIG_DIR='" + strings.ReplaceAll(oddFolder, "'", `'\''`) + "'\n",
+			wantClaude: oddFolder, wantCodex: "UNSET",
+		},
+		{
+			// What the list holds is only ever a variable name: nothing else is expanded indirectly or run.
+			name:       "names that are not variable names are ignored",
+			token:      map[string]string{"CLAUDE_CONFIG_DIR": pro, "MOLTENTERM_PIN_CLAUDE_CONFIG_DIR": pro, "MOLTENTERM_PINNED": "1 a-b ;touch-it $(x) CLAUDE_CONFIG_DIR *"},
+			userExport: "export CLAUDE_CONFIG_DIR=/other\n",
+			wantClaude: pro, wantCodex: "UNSET", wantNotice: pinNotice,
+		},
 	}
 }
+
+// oddFolder has everything a shell quoting could trip on.
+const oddFolder = `/accounts/it's a "dir" $HOME with spaces/.claude-pro`
 
 func checkAccountShell(t *testing.T, tt shellCase, stdout string, stderr string) {
 	t.Helper()
@@ -219,6 +242,59 @@ func TestBashPutsTheTerminalsAccountBackAfterTheStartupFiles(t *testing.T) {
 			stdout, stderr := s.bash(printVariables)
 			checkAccountShell(t, tt, stdout, stderr)
 		})
+	}
+}
+
+// A developer's startup file may set nounset (set -u): the accounts' block reads only variables that may be unset through
+// a default, so it neither fails nor hides the terminal's account, whatever the pins are, or whether there are any.
+func nounsetFailures(stderr string) []string {
+	var found []string
+	for _, line := range strings.Split(stderr, "\n") {
+		lower := strings.ToLower(line)
+		ours := strings.Contains(lower, "moltenterm_") || strings.Contains(lower, "_moltenterm") || strings.Contains(line, "CLAUDE_CONFIG_DIR:") || strings.Contains(line, "CODEX_HOME:")
+		if ours && (strings.Contains(lower, "parameter not set") || strings.Contains(lower, "unbound variable") || strings.Contains(lower, "bad substitution")) {
+			found = append(found, line)
+		}
+	}
+	return found
+}
+
+func TestZshWithNounsetPutsTheAccountBack(t *testing.T) {
+	for _, tt := range accountShellCases() {
+		t.Run(tt.name, func(t *testing.T) {
+			s := newAccountShell(t, ShellType_zsh, tt.token)
+			s.writeUser(".zshrc", "setopt nounset\n"+tt.userExport)
+			stdout, stderr := s.zsh(false, printVariables)
+			checkAccountShell(t, tt, stdout, stderr)
+			if bad := nounsetFailures(stderr); len(bad) > 0 {
+				t.Errorf("failures under nounset: %v", bad)
+			}
+		})
+	}
+	// No pin at all, nounset on: the block returns before it reads anything.
+	s := newAccountShell(t, ShellType_zsh, map[string]string{"WAVETERM_BLOCKID": "b"})
+	s.writeUser(".zshrc", "setopt nounset\n")
+	if _, stderr := s.zsh(false, printVariables); len(nounsetFailures(stderr)) > 0 {
+		t.Errorf("failures under nounset with no pin: %s", stderr)
+	}
+}
+
+func TestBashWithNounsetPutsTheAccountBack(t *testing.T) {
+	for _, tt := range accountShellCases() {
+		t.Run(tt.name, func(t *testing.T) {
+			s := newAccountShell(t, ShellType_bash, tt.token)
+			s.writeUser(".bash_profile", "set -u\n"+tt.userExport)
+			stdout, stderr := s.bash(printVariables)
+			checkAccountShell(t, tt, stdout, stderr)
+			if bad := nounsetFailures(stderr); len(bad) > 0 {
+				t.Errorf("failures under set -u: %v", bad)
+			}
+		})
+	}
+	s := newAccountShell(t, ShellType_bash, map[string]string{"WAVETERM_BLOCKID": "b"})
+	s.writeUser(".bash_profile", "set -u\n")
+	if _, stderr := s.bash(printVariables); len(nounsetFailures(stderr)) > 0 {
+		t.Errorf("failures under set -u with no pin: %s", stderr)
 	}
 }
 
@@ -297,6 +373,12 @@ func TestFishPutsTheAccountsBack(t *testing.T) {
 	if !strings.Contains(string(out), "this terminal's Claude Code account is not set up on this computer.") {
 		t.Errorf("the missing account: %q", out)
 	}
+	odd := exec.Command(fish, "--no-config", "-c", "set -gx CLAUDE_CONFIG_DIR /other; set -gx MOLTENTERM_PINNED CLAUDE_CONFIG_DIR; set -gx MOLTENTERM_PIN_CLAUDE_CONFIG_DIR "+HardQuoteFish(oddFolder)+"\n"+block+"\necho CLAUDE=$CLAUDE_CONFIG_DIR\n")
+	odd.Env = cmd.Env
+	out, err = odd.CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "CLAUDE="+oddFolder+"\n") {
+		t.Errorf("a folder with spaces, quotes and a dollar sign: %q (%v)", out, err)
+	}
 }
 
 func TestPwshPutsTheAccountsBack(t *testing.T) {
@@ -318,5 +400,13 @@ func TestPwshPutsTheAccountsBack(t *testing.T) {
 	out, err := cmd.CombinedOutput()
 	if err != nil || !strings.Contains(string(out), "CLAUDE=/accounts/pro") || !strings.Contains(string(out), "CODEX=[]") {
 		t.Errorf("got %q (%v)", out, err)
+	}
+	odd := "$env:CLAUDE_CONFIG_DIR = '/other'; $env:MOLTENTERM_PINNED = 'CLAUDE_CONFIG_DIR'; $env:MOLTENTERM_PIN_CLAUDE_CONFIG_DIR = " + HardQuotePowerShell(oddFolder) + "\n" + block +
+		"\nWrite-Output \"CLAUDE=$env:CLAUDE_CONFIG_DIR\"\n"
+	oddCmd := exec.Command(pwsh, "-NoProfile", "-NonInteractive", "-Command", odd)
+	oddCmd.Env = cmd.Env
+	out, err = oddCmd.CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "CLAUDE="+oddFolder) {
+		t.Errorf("a folder with spaces, quotes and a dollar sign: %q (%v)", out, err)
 	}
 }

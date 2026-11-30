@@ -19,7 +19,7 @@ import (
 // agent that launched MoltenTerm (#106), with the Claude Code slots of the mods (FR-MORPH-010) and with BROWSER
 // pointing to molten-open (FR-BRW-007).
 func localShellBaseEnv() []string {
-	env := envutil.StripAgentSessionMarkers(os.Environ())
+	env := stripAccountPins(envutil.StripAgentSessionMarkers(os.Environ()))
 	if value, set := moltenAgentPartsEnv(); set {
 		env = replaceEnvVar(env, agentparts.PluginDirsVarName, value)
 	}
@@ -29,8 +29,24 @@ func localShellBaseEnv() []string {
 	return env
 }
 
-// localShellEnv is localShellBaseEnv without the variables the swap token says to remove (#2687): the default account of
-// an agent is its folder variable removed, whatever the wavesrv that started the shell inherited.
+// stripAccountPins drops the pins a MoltenTerm that started this one left in its environment: a terminal's pins come from
+// its own swap token, so a terminal bound to no account never puts back an account of another terminal (#2687).
+func stripAccountPins(env []string) []string {
+	kept := make([]string, 0, len(env))
+	for _, kv := range env {
+		if strings.HasPrefix(kv, agentconfig.PinPrefix) || strings.HasPrefix(kv, agentconfig.PinnedVar+"=") {
+			continue
+		}
+		kept = append(kept, kv)
+	}
+	return kept
+}
+
+// localShellEnv is the environment a local shell or command starts from, with what the swap token says of the accounts
+// (#2687): the variables it removes (the default account of an agent is its folder variable removed, whatever the wavesrv
+// that started the shell inherited) and the folders it sets. The folders are set here as well as by the token's own
+// exports: a shell with no integration (sh, ksh, nu) never runs the token, and the terminal would otherwise start on the
+// account it records and use another.
 func localShellEnv(token *shellutil.TokenSwapEntry) []string {
 	env := localShellBaseEnv()
 	if token == nil {
@@ -38,6 +54,9 @@ func localShellEnv(token *shellutil.TokenSwapEntry) []string {
 	}
 	for _, name := range token.UnsetEnv {
 		env = replaceEnvVar(env, name, "")
+	}
+	for name, value := range accountEnvOf(token) {
+		env = replaceEnvVar(env, name, value)
 	}
 	return env
 }

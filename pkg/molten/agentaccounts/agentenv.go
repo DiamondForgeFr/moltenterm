@@ -85,6 +85,26 @@ func EnvForBlock(ctx context.Context, blockId string) (molten.AgentEnv, error) {
 	return Default().EnvForBlock(ctx, blockId)
 }
 
+// EnvForRun is the environment of the agent running in a pane: the folder its launcher reported when it did (it also sees
+// a typed CLAUDE_CONFIG_DIR=… claude, and a run that started before the accounts), else the account the pane's shell
+// started on (EnvForBlock). An empty reported folder is the agent's default folder.
+func (s *Service) EnvForRun(ctx context.Context, blockId string, agent string, reported *string) (molten.AgentEnv, error) {
+	env, err := s.EnvForBlock(ctx, blockId)
+	if err != nil || reported == nil {
+		return env, err
+	}
+	a, ok := FindAgent(agent)
+	if !ok {
+		return env, nil
+	}
+	return overlayEnv(env, map[string]string{a.Var: *reported}), nil
+}
+
+// EnvForRun is the default service's.
+func EnvForRun(ctx context.Context, blockId string, agent string, reported *string) (molten.AgentEnv, error) {
+	return Default().EnvForRun(ctx, blockId, agent, reported)
+}
+
 // GuideEnvs lists, besides base, an environment per configuration folder of the accounts whose agent keeps the molten
 // guides in it (FR-ACCT-008): Claude Code's skills folder and Kimi Code's, one per account. The guides' own rules (the
 // agent was declined, the guide is up to date) apply to each.
@@ -105,7 +125,7 @@ func (s *Service) GuideEnvs(base molten.AgentEnv) []molten.AgentEnv {
 // developer removed them from with `molten agent remove` gets none.
 func (s *Service) SyncAccountGuides(a Account, version string) {
 	agent, ok := FindAgent(a.Agent)
-	if !ok || !agent.GuidesInFolder || a.Folder == "" {
+	if !ok || !agent.GuidesInFolder || a.Folder == "" || !existingFolderUsable(a.Folder) {
 		return
 	}
 	profile, err := molten.FindAgent(agent.ProfileId)

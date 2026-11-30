@@ -225,6 +225,37 @@ func TestASignInTerminalRunsOnItsAccount(t *testing.T) {
 	}
 }
 
+// M2: a block in a tab whose workspace was not found has bindings nobody could read: its agents with a choice to make
+// start on no inherited folder and say so; a block in no tab at all (Brokk's own session can be) keeps the developer's.
+func TestABlockWhoseWorkspaceWasNotFoundIsNeverSilent(t *testing.T) {
+	t.Parallel()
+	s := newAccountSetup(t)
+	token := &shellutil.TokenSwapEntry{Env: map[string]string{"WAVETERM_BLOCKID": "block-1", "WAVETERM_TABID": "tab-1"}}
+	s.apply(token, waveobj.MetaMapType{}, "", nil)
+	for _, agent := range []string{"CLAUDE_CONFIG_DIR", "CODEX_HOME"} {
+		if token.Env["MOLTENTERM_PIN_"+agent] == "" || token.Env["MOLTENTERM_PIN_"+agent][0] != '?' || !slices.Contains(token.UnsetEnv, agent) {
+			t.Errorf("%s: pin %q unset %v", agent, token.Env["MOLTENTERM_PIN_"+agent], token.UnsetEnv)
+		}
+		if _, set := token.Env[agent]; set {
+			t.Errorf("%s was exported", agent)
+		}
+	}
+	if len(s.recorded) != 1 || len(s.recorded[0]) != 2 {
+		t.Errorf("recorded %+v", s.recorded)
+	}
+	noTab := &shellutil.TokenSwapEntry{Env: map[string]string{"WAVETERM_BLOCKID": "block-2"}}
+	s.apply(noTab, waveobj.MetaMapType{}, "", nil)
+	if len(noTab.Env) != 1 || len(noTab.UnsetEnv) != 0 {
+		t.Errorf("a block in no tab: %v unset %v", noTab.Env, noTab.UnsetEnv)
+	}
+	// The terminal's own choice needs no workspace.
+	own := &shellutil.TokenSwapEntry{Env: map[string]string{"WAVETERM_TABID": "tab-1"}}
+	s.apply(own, waveobj.MetaMapType{agentaccounts.BlockMetaKey: map[string]any{"claude": "pro"}}, "", nil)
+	if own.Env["CLAUDE_CONFIG_DIR"] != s.proClaude || own.Env["MOLTENTERM_PIN_CODEX_HOME"] == "" || own.Env["MOLTENTERM_PIN_CODEX_HOME"][0] != '?' {
+		t.Errorf("own choice for claude, codex unknown: %v", own.Env)
+	}
+}
+
 func TestNothingNamedLeavesTheEnvironmentAlone(t *testing.T) {
 	t.Parallel()
 	s := newAccountSetup(t)

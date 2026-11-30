@@ -148,7 +148,9 @@ func (s *Service) Effective() ([]Account, error) {
 }
 
 // Folders lists the configuration folders of an agent's accounts, the default folder left out (it is the agent's own).
-// Used by what installs files per folder (the guides) and by the companion's session roots.
+// Used by what installs files per folder (the guides) and by the companion's session roots: only a folder that is there,
+// the developer's, and that others cannot write to is listed, since a guide is written into it and an agent runs what it
+// holds.
 func (s *Service) Folders(agent Agent) []string {
 	accounts, err := s.effective()
 	if err != nil {
@@ -156,11 +158,18 @@ func (s *Service) Folders(agent Agent) []string {
 	}
 	var rtn []string
 	for _, a := range OfAgent(accounts, agent.Id) {
-		if a.Folder != "" && !slices.Contains(rtn, a.Folder) {
-			rtn = append(rtn, a.Folder)
+		if a.Folder == "" || slices.Contains(rtn, a.Folder) || !existingFolderUsable(a.Folder) {
+			continue
 		}
+		rtn = append(rtn, a.Folder)
 	}
 	return rtn
+}
+
+// existingFolderUsable: the folder exists and passes the checks of an account's folder.
+func existingFolderUsable(folder string) bool {
+	info, err := InspectFolder(folder)
+	return err == nil && info.Exists && CheckFolderUsable(info) == nil
 }
 
 func (s *Service) findAccount(id string) (Account, Agent, error) {
@@ -222,12 +231,13 @@ func (s *Service) usedBy(ctx context.Context, agent string, accountId string) (U
 }
 
 // protectedFolders are the folders an account's folder may not lie inside: a workspace's, a project's, a context's. A
-// sign-in must never land in a repository.
-func (s *Service) protectedFolders(ctx context.Context) []string {
+// sign-in must never land in a repository. The error says the workspaces or the contexts could not be read: what a
+// decision rests on is then unknown, and the caller that decides refuses (a listing may go on with what it has).
+func (s *Service) protectedFolders(ctx context.Context) ([]string, error) {
 	var rtn []string
 	workspaces, err := s.allWorkspaces(ctx)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	add := func(folder string) {
 		if folder != "" && !slices.Contains(rtn, folder) {
@@ -238,12 +248,14 @@ func (s *Service) protectedFolders(ctx context.Context) []string {
 		add(ws.Meta.GetString(molten.ProjectMetaKey, ""))
 		add(molten.ChosenWorkspaceFolder(ws.Meta))
 	}
-	if state, err := s.contextState(ctx, workspaces); err == nil {
-		for _, c := range state.Contexts {
-			add(c.Folder)
-		}
+	state, err := s.contextState(ctx, workspaces)
+	if err != nil {
+		return rtn, err
 	}
-	return rtn
+	for _, c := range state.Contexts {
+		add(c.Folder)
+	}
+	return rtn, nil
 }
 
 func insideAny(folder string, parents []string) bool {
@@ -339,7 +351,7 @@ func (s *Service) List(ctx context.Context) (ListResult, error) {
 	}
 	valid, ignored := Validate(entries, s.env())
 	rtn.Ignored = ignored
-	protected := s.protectedFolders(ctx)
+	protected, _ := s.protectedFolders(ctx)
 	workspaces, wsErr := s.allWorkspaces(ctx)
 	var state contexts.State
 	if wsErr == nil {
@@ -439,7 +451,7 @@ func (s *Service) Add(ctx context.Context, req AddRequest) (AddResult, error) {
 	if err := s.Settings.Write(next); err != nil {
 		return AddResult{}, fmt.Errorf("the account could not be saved: %w", err)
 	}
-	protected := s.protectedFolders(ctx)
+	protected, _ := s.protectedFolders(ctx)
 	rtn := AddResult{Account: s.info(ctx, account, protected, UsedBy{})}
 	if defaultAccount != nil {
 		info := s.info(ctx, *defaultAccount, protected, UsedBy{})
@@ -480,7 +492,11 @@ func (s *Service) chooseFolder(ctx context.Context, agent Agent, name string, ty
 	if err != nil {
 		return "", uimsg.Errorf(uimsg.Make("accounts.badFolder", "folder", typed), "%q cannot be the folder of an account: %w", typed, err)
 	}
-	if insideAny(folder, s.protectedFolders(ctx)) {
+	protected, err := s.protectedFolders(ctx)
+	if err != nil {
+		return "", uimsg.Errorf(uimsg.Make("accounts.workspacesUnreadable"), "the workspaces could not be read, so MoltenTerm cannot tell whether %s is inside a project: %w", folder, err)
+	}
+	if insideAny(folder, protected) {
 		return "", uimsg.Errorf(uimsg.Make("accounts.insideProject", "folder", folder), "%s is inside a workspace or project folder: a sign-in must not land in a repository", folder)
 	}
 	info, err := InspectFolder(folder)
@@ -546,7 +562,8 @@ func (s *Service) Rename(ctx context.Context, req RenameRequest) (AccountInfo, e
 		return AccountInfo{}, fmt.Errorf("the account could not be saved: %w", err)
 	}
 	users, _ := s.usedBy(ctx, next[at].Agent, next[at].Id)
-	return s.info(ctx, next[at], s.protectedFolders(ctx), users), nil
+	protected, _ := s.protectedFolders(ctx)
+	return s.info(ctx, next[at], protected, users), nil
 }
 
 // Remove forgets an account. The folder stays on disk with what the agent keeps in it (FR-ACCT-001): MoltenTerm only

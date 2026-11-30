@@ -13,6 +13,7 @@ import (
 
 	"github.com/wavetermdev/waveterm/pkg/blocklogger"
 	"github.com/wavetermdev/waveterm/pkg/jobcontroller"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentconfig"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentparts"
 	"github.com/wavetermdev/waveterm/pkg/util/shellutil"
 	"github.com/wavetermdev/waveterm/pkg/wavebase"
@@ -36,23 +37,31 @@ const localJobCwdVarName = "MOLTEN_JOB_CWD"
 // PTY). The job manager ignores SIGHUP to outlive the app, and an ignored signal is inherited: the launcher restores it,
 // or the shell would survive the end of its terminal. Only zsh may reset a signal ignored on entry (sh and bash may
 // not), so the launcher is zsh when there is one.
-const localJobLauncherBody = `cd -- "$` + localJobCwdVarName + `" 2>/dev/null || cd; unset ` + localJobCwdVarName + `; exec "$0" "$@"`
 const localJobZsh = "/bin/zsh"
 
 // localJobBody is the launcher's script, which also unsets the variables a default account of an agent removes (#2687):
 // a job's environment can only set variables, and the job manager started from a wavesrv whose own environment holds
 // CLAUDE_CONFIG_DIR would hand it to a workspace that uses the agent's default folder. Only valid names are unset.
+//
+// It also unsets the pins of accounts, which the job manager may have inherited from a MoltenTerm that started this one:
+// the pins of this terminal come with its own swap token.
 func localJobBody(unset []string) string {
-	var names []string
+	names := accountPinNames()
 	for _, name := range unset {
 		if shellutil.IsValidEnvVarName(name) {
 			names = append(names, name)
 		}
 	}
-	if len(names) == 0 {
-		return localJobLauncherBody
-	}
 	return `cd -- "$` + localJobCwdVarName + `" 2>/dev/null || cd; unset ` + localJobCwdVarName + " " + strings.Join(names, " ") + `; exec "$0" "$@"`
+}
+
+// accountPinNames are the variables that carry an account's pin: the list and the pin of each agent that has accounts.
+func accountPinNames() []string {
+	names := []string{agentconfig.PinnedVar}
+	for _, agent := range agentconfig.Agents() {
+		names = append(names, agentconfig.PinPrefix+agent.Var)
+	}
+	return names
 }
 
 func localJobLauncher(unset []string) (string, string) {
@@ -134,9 +143,9 @@ func StartLocalShellJob(ctx context.Context, logCtx context.Context, termSize wa
 	if browser := moltenBrowserEnv(); browser != "" {
 		env[shellutil.BrowserVarName] = browser
 	}
-	if cmdStr != "" {
-		maps.Copy(env, accountEnvOf(cmdOpts.SwapToken))
-	}
+	// The account's folders, for a command, and for a shell too: one with no integration (sh, ksh, nu) never runs the
+	// token that sets them (#2687).
+	maps.Copy(env, accountEnvOf(cmdOpts.SwapToken))
 	env[localJobCwdVarName] = cwd
 	env[LocalJobProtocolVarName] = strconv.Itoa(LocalJobProtocol)
 	// An interactive shell gets MoltenTerm's managed environment from the integration scripts: its generation tells

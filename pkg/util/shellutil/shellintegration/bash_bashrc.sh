@@ -53,20 +53,23 @@ unset -f _moltenterm_agentpath
 # back after them. MOLTENTERM_PIN_<variable> is the folder, "-" to unset the variable (the default account), or "?" and
 # the agent's name when the account is not set up on this computer. One line says what was replaced, once per terminal.
 _moltenterm_account_say() {
-    case " $_MOLTENTERM_ACCOUNT_SAID " in
+    case " ${_MOLTENTERM_ACCOUNT_SAID:-} " in
         *" $1 "*) return 0 ;;
     esac
-    _MOLTENTERM_ACCOUNT_SAID="$_MOLTENTERM_ACCOUNT_SAID $1"
+    _MOLTENTERM_ACCOUNT_SAID="${_MOLTENTERM_ACCOUNT_SAID:-} $1"
     printf 'MoltenTerm: %s\n' "$2" >&2
 }
 _moltenterm_accounts() {
-    [ -n "$MOLTENTERM_PINNED" ] || return 0
+    # Every expansion has a default: the developer's startup files may have set -u.
+    [ -n "${MOLTENTERM_PINNED:-}" ] || return 0
     local v pin val cur
     for v in $MOLTENTERM_PINNED; do
+        # The name is expanded indirectly below: only a variable name gets that far.
+        case $v in ''|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac
         pin="MOLTENTERM_PIN_$v"
-        val="${!pin}"
+        val="${!pin:-}"
         [ -n "$val" ] || continue
-        cur="${!v}"
+        cur="${!v:-}"
         case "$val" in
             "-")
                 if [ -n "$cur" ]; then

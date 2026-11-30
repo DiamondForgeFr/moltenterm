@@ -10968,6 +10968,7 @@
             "insideProject": "{folder} is inside a workspace or project folder. Choose a folder outside it, so a sign-in never lands in a repository.",
             "folderUnusable": "The folder {folder} cannot be used: it must be a folder that belongs to you and that others cannot write to.",
             "notFound": "This account no longer exists.",
+            "workspacesUnreadable": "The workspaces could not be read, so MoltenTerm cannot tell whether this folder is inside a project. Try again.",
             "unreadable": "The accounts could not be read: the settings file is unreadable.",
             "noSlug": "No folder name can be made from {name}. Choose a folder.",
             "tooMany": "There are too many accounts.",

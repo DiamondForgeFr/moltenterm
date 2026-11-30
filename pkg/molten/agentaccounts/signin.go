@@ -36,6 +36,7 @@ func (s *Service) SignInStart(ctx context.Context, req SignInRequest) (SignInRes
 		return SignInResult{}, err
 	}
 	meta[SignInMetaKey] = account.Id
+	meta[SignInAgentMetaKey] = agent.Id
 	s.startSigningIn(account.Id, "")
 	return SignInResult{Meta: meta}, nil
 }

@@ -10968,6 +10968,7 @@
             "insideProject": "{folder} est dans le dossier d'un espace de travail ou d'un projet. Choisissez un dossier en dehors, pour qu'une connexion n'atterrisse jamais dans un dépôt.",
             "folderUnusable": "Le dossier {folder} ne peut pas servir : ce doit être un dossier qui vous appartient et où les autres ne peuvent pas écrire.",
             "notFound": "Ce compte n'existe plus.",
+            "workspacesUnreadable": "Les espaces de travail n'ont pas pu être lus : MoltenTerm ne peut pas dire si ce dossier est dans un projet. Réessayez.",
             "unreadable": "Les comptes n'ont pas pu être lus : le fichier de réglages est illisible.",
             "noSlug": "Aucun nom de dossier ne peut être fait avec {name}. Choisissez un dossier.",
             "tooMany": "Il y a trop de comptes.",
