@@ -111,7 +111,9 @@ Unset, the kit falls back to `--df-accent`, as Notulia does. The terminal stays 
   the timer ends with the component. A model that holds the flag takes the same timer as a `CopiedFlash`. It imports
   nothing of the app. `build/copied-flash.test.ts` fails on a surface that puts a copied flag back to false itself.
 - The mapping of the `--df-*` slots lives in `../tokens.css`. The token lint (`build/token-lint.ts`) accepts
-  `var(--df-text-*)`, `var(--df-weight-*)` and `var(--df-duration-*)`. The build's radius snap (`build/cap-radius.ts`, onto the two radii of FR-SHELL-118)
+  `var(--df-text-*)`, `var(--df-weight-*)` (`-regular`, `-medium`, `-semibold`) and `var(--df-duration-*)`, and fails on a raw colour
+  in a kit rule (#2647): a shadow or a darkened fill is drawn with `--df-shade` (the slot an app maps, black by default) and a
+  wash with the app's own slots, never with `black`, `white` or an `rgba()`. The build's radius snap (`build/cap-radius.ts`, onto the two radii of FR-SHELL-118)
   leaves `--df-radius-*` alone, and tokens.css maps all three onto the 4 px control radius.
 - Applied in #658 to Settings (every group, Secrets, Mods, Advanced files and Keyboard) and the workspace editor
   (Identity, Project, Folder, Danger zone, and the dialog frame through `DialogFrame suite`). Tips follows through
