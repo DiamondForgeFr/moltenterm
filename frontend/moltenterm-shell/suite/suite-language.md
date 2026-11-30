@@ -65,7 +65,9 @@ Unset, the kit falls back to `--df-accent`, as Notulia does. The terminal stays 
   `data-tip`, never a native `title`, and one `TipHost` mounted once at the root of the window draws them (a pause on
   hover, sooner on keyboard focus, `aria-describedby` while open, Escape; only when the tip adds something to what the
   element shows). `data-tip-accent` and `data-tip-accent-colour` colour a figure of the words, `data-tip-placement` asks
-  for a side, `data-tip-own` leaves an element's popover to another host. A tip names nothing: an icon-only button
+  for a side, `data-tip-anchor` (a selector, matched from the element up) names the part the tip stands against instead
+  of the element (the buttons of a tray: the tip stands beside the tray, not on its edge), `data-tip-own` leaves an
+  element's popover to another host. A tip names nothing: an icon-only button
   also takes an `aria-label`. A tip that holds a link or a button is `useInteractiveTip` + `InteractiveTip`. The look
   reads `--df-tip-*`, `--df-text-tip` and `--df-duration-tip`, which an app maps on its `:root`.
 - Small labels (`labels.tsx` over `labels.css`, #2645), each drawn once and read by every surface:
