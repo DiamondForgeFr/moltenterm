@@ -155,6 +155,16 @@ func readSaaSFoundry(dir string) (*ProjectConventions, string, bool) {
 	return conv, manifest.ProjectName, true
 }
 
+// UsesSaaSFoundry says whether the project is set up with SaaSFoundryAI: a `.saasfoundry.json` at its root (#2701).
+// What only SaaSFoundry asks for (a test report, a workflow board, its identity rule) applies only then.
+func UsesSaaSFoundry(dir string) bool {
+	if dir == "" {
+		return false
+	}
+	stat, err := os.Stat(filepath.Join(dir, ProjectSaaSFoundryFile))
+	return err == nil && !stat.IsDir()
+}
+
 // RcBranchPattern is the project's release branch naming (.saasfoundry.json workflow.branchNaming.release, e.g.
 // rc-{version}), or "" when it declares none (#1046).
 func RcBranchPattern(dir string) string {
@@ -233,7 +243,8 @@ func ReadProject(dir string) ProjectInfo {
 		info.Harness = "saasfoundryai"
 		info.Conventions = conv
 	}
-	if info.HasPipeline || hasSf {
+	// A git repository that declares nothing still has branches: git gives them (#2556, #2701).
+	if info.HasPipeline || hasSf || info.GitRoot != "" {
 		branches := ResolvedBranches(dir)
 		info.Branches = &branches
 	}

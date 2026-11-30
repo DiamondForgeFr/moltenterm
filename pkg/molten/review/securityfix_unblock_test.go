@@ -864,7 +864,8 @@ func TestCleanupUnblockIsNeverPlannedAndComesLast(t *testing.T) {
 	if last := result.Steps[len(result.Steps)-1]; last.Id != CleanupStepUnblock {
 		t.Fatalf("it comes after the other PRs' step: %+v", result.Steps)
 	}
-	if planned := cleaner.Plan(context.Background(), MergedPr{Dir: f.dir, Repo: cleanupRepo, Number: 7, HeadRef: "feature/7-thing", BaseRef: "develop"}); len(planned) != len(CleanupSteps) {
+	if planned := cleaner.Plan(context.Background(), MergedPr{Dir: f.dir, Repo: cleanupRepo, Number: 7, HeadRef: "feature/7-thing", BaseRef: "develop"}); len(planned) != len(CleanupSteps)-1 {
+		// Every step but the board's, which a project without .saasfoundry.json does not show (#2701).
 		t.Fatalf("the plan is unchanged: %+v", planned)
 	}
 }
