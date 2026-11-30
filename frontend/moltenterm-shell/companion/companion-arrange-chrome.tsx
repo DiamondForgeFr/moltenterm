@@ -8,9 +8,11 @@
 // Reset and Done. The blocks themselves are the dashboard's own, with their real content: these controls are all the mode
 // adds, and none of them changes a block's size. Loaded with the arranging mode, out of the startup bundle.
 
+import { Paperclip } from "lucide-react";
 import { useLayoutEffect, useRef } from "react";
 import { useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
+import { Tag } from "../suite/labels";
 import { BlockBar, BlockBarButton } from "../suite/suite";
 import type { ArrangeValue, BlockChrome } from "./companion-arrange-context";
 import { handleTarget, moveRanked, positionOf, rankedIds, SectionNameKeys } from "./companion-arrange-model";
@@ -217,10 +219,9 @@ export function useArrangeChrome(o: ArrangeChromeOptions): ArrangeChrome {
             aria-label={t("companion.arrange.attachedControls")}
             data-testid="companion-attached-controls"
         >
-            <span className="mt-cdash-tag" data-tip={t("companion.arrange.attachedTagHelp")}>
-                <i className="fa fa-solid fa-paperclip" aria-hidden="true" />
+            <Tag icon={Paperclip} data-tip={t("companion.arrange.attachedTagHelp")}>
                 {t("companion.arrange.attachedTag")}
-            </span>
+            </Tag>
             <BlockBar>
                 <BlockTool
                     label={t("companion.arrange.detach", { name: nameOf("usage") })}

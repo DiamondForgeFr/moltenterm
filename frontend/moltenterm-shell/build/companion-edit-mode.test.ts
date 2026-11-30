@@ -44,6 +44,9 @@ const subjectOf = (selector: string) => selector.split(/\s*[>+~\s]\s*/).pop() ??
 const ButtonShape = /^(?:width|height|min-height|padding(?:-.+)?|border(?:-.+)?|box-shadow|gap)$/;
 // A bar is the suite's too: the companion places it, and sets none of its box.
 const BarBox = /^(?:width|height|padding(?:-.+)?|border(?:-.+)?|border-radius|gap|overflow)$/;
+// The kit's Tag is the suite's too (#2669): the companion places it and cuts the row's line out round it with a halo, and sets
+// the fill through the tag's own slot (--df-tag-fill), never its box, its type, its colours or a background.
+const TagBox = /^(?:width|height|min-height|padding(?:-.+)?|border(?:-.+)?|gap|font(?:-.+)?|line-height|color|background(?:-.+)?)$/;
 
 // What a stylesheet writes again of the bar's buttons or of the bar. The rules of the list are decisions, each with its why.
 const AllowedButtons: Record<string, string> = {
@@ -66,6 +69,12 @@ export function redrawn(rules: Rule[]): string[] {
             const box = rule.props.filter((p) => BarBox.test(p));
             if (box.length > 0 && AllowedBars[rule.selector] == null) {
                 found.push(`${rule.file}: ${rule.selector} sets ${box.join(", ")}`);
+            }
+        }
+        if (/\.df-tag(?![\w-])/.test(subject)) {
+            const own = rule.props.filter((p) => TagBox.test(p));
+            if (own.length > 0) {
+                found.push(`${rule.file}: ${rule.selector} sets ${own.join(", ")}`);
             }
         }
     }
@@ -105,6 +114,9 @@ describe("the companion's edit mode draws no shape of its own on a block's line 
         [".df-bar .mt-arr-done { height: var(--df-bar-btn-height); padding: 0 10px; }", 0],
         [".mt-cdash-flow[data-arranging] .df-pocket > .df-bar { height: 26px; gap: 6px; }", 1],
         [".mt-cdash-attached-chrome > .df-bar { background: var(--df-surface); }", 0],
+        [".mt-cdash-attached-chrome > .df-tag { --df-tag-fill: var(--df-surface); box-shadow: -4px 0 0 0 red; }", 0],
+        [".mt-cdash-attached-chrome > .df-tag { gap: 5px; font-weight: 500; }", 1],
+        [".mt-cdash-attached-chrome > .df-tag { background: var(--df-surface); }", 1],
         [".mt-cb-handle { width: var(--df-tile-size); }", 0],
     ])("reads %s as %i redrawing rule(s)", (css, count) => {
         expect(redrawn(rulesOf("companion-x.css", css))).toHaveLength(count);
@@ -145,8 +157,10 @@ describe("the companion's edit mode is built on the suite's components (#2666)",
         expect(hero).toMatch(/arranging && props\.arrangeBar != null/);
     });
 
-    it("gives the attached usage a tag and a bar, with Detach named in full and shown in a word", () => {
-        expect(chrome).toContain('className="mt-cdash-tag"');
+    it("gives the attached usage the kit's Tag and a bar, with Detach named in full and shown in a word", () => {
+        expect(chrome).toMatch(/import \{[^}]*\bTag\b[^}]*\} from "\.\.\/suite\/labels"/);
+        expect(chrome).toMatch(/<Tag\b[^>]*\bicon=\{Paperclip\}/);
+        expect(chrome).not.toContain("mt-cdash-tag");
         expect(chrome).toMatch(/<BlockBar>[^]*marker="detach"[^]*<\/BlockBar>/);
         expect(chrome).toContain('t("companion.arrange.detachShort")');
     });

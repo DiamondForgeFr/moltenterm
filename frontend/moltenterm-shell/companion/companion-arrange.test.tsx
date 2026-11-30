@@ -798,7 +798,7 @@ describe("the plan usage, minimal and attached (#2450)", () => {
         expect(row).toMatch(/class="mt-cdash-hero-usage-body" inert=""/);
         expect(row).toContain('data-testid="companion-attached-controls"');
         expect(row).toContain('data-arranged=""');
-        expect(row).toMatch(/class="mt-cdash-tag"[^>]*>.*Usage · attached/);
+        expect(row).toMatch(/class="df-tag"[^>]*data-tone="neutral"[^>]*>.*Usage · attached/);
         const bar = row.slice(row.indexOf('class="df-bar"'), row.indexOf('class="mt-cdash-hero-usage-body"'));
         expect(bar).toContain('aria-label="Detach Plan usage from the main agent"');
         expect(bar).toContain('data-testid="companion-arrange-detach"');
