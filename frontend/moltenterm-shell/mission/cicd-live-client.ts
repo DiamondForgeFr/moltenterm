@@ -357,8 +357,9 @@ export function useCicdLive(dir: string): CicdLiveState {
 
 export type CicdPlanState = { plan: CicdPlan; reload: () => void };
 
-// The plan of the project, read when the panel opens and again when `stamp` moves: the snapshot's workflowsstamp, or
-// the live answer's revision when the last runs matter too.
+// The plan of the project, read when the panel opens and again when `stamp` moves: the snapshot's workflowsstamp, with
+// the live answer's summary.lastendat when the last runs matter too (a run ended); never its revision, which moves with
+// every step of every run.
 export function useCicdPlan(dir: string, stamp?: string | number): CicdPlanState {
     const { scope, value: plan, setValue, reload } = useMissionScope<CicdPlan>(dir, null);
     useEffect(() => {
