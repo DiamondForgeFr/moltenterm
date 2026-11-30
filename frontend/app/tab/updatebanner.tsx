@@ -1,7 +1,6 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import { Tooltip } from "@/element/tooltip";
 import { WaveEnv, WaveEnvSubset, useWaveEnv } from "@/app/waveenv/waveenv";
 import { useAtomValue } from "jotai";
 import { memo, useCallback } from "react";
@@ -46,16 +45,17 @@ const UpdateStatusBannerComponent = () => {
 
     // MOLTENTERM-PATCH (#145): the ready banner hovers to the accent's light tint, not Wave's green.
     return (
-        <Tooltip
-            content={tooltipContent}
-            placement="bottom"
-            divOnClick={isReady ? onClick : undefined}
-            divClassName={`flex items-center gap-1 px-2 mb-1 h-[22px] text-xs font-medium text-black bg-accent rounded-sm transition-all ${isReady ? "cursor-pointer hover:bg-accenthover" : ""}`}
-            divStyle={{ WebkitAppRegion: "no-drag" } as any}
+        // MOLTENTERM-PATCH (#2661): the suite's tip in place of Wave's Tooltip
+        <div
+            onClick={isReady ? onClick : undefined}
+            className={`flex items-center gap-1 px-2 mb-1 h-[22px] text-xs font-medium text-black bg-accent rounded-sm transition-all ${isReady ? "cursor-pointer hover:bg-accenthover" : ""}`}
+            style={{ WebkitAppRegion: "no-drag" } as any}
+            data-tip={tooltipContent}
+            data-tip-placement="bottom"
         >
             <i className="fa fa-download" />
             {updateStatusMessage}
-        </Tooltip>
+        </div>
     );
 };
 UpdateStatusBannerComponent.displayName = "UpdateStatusBannerComponent";

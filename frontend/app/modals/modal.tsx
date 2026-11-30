@@ -58,7 +58,12 @@ const Modal = forwardRef<HTMLDivElement, ModalProps>(
                 {renderBackdrop(onClickBackdrop)}
                 <div ref={ref} className={clsx(`modal`, SuiteFrameClass, className)}>
                     {noGlow ? null : <GlowRing on />}
-                    <Button className="grey ghost modal-close-btn" onClick={onClose} title="Close (ESC)">
+                    <Button
+                        className="grey ghost modal-close-btn"
+                        onClick={onClose}
+                        aria-label="Close (ESC)" // MOLTENTERM-PATCH (#2661): the suite's tip, not a native title
+                        data-tip="Close (ESC)"
+                    >
                         <i className="fa-sharp fa-solid fa-xmark"></i>
                     </Button>
                     <div className="content-wrapper">

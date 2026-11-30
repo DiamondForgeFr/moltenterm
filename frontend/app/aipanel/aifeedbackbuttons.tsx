@@ -51,7 +51,8 @@ export const AIFeedbackButtons = memo(({ messageText }: AIFeedbackButtonsProps) 
                         ? "text-accent"
                         : "text-secondary hover:bg-hover hover:text-primary"
                 )}
-                title="Good Response"
+                aria-label="Good Response" // MOLTENTERM-PATCH (#2661): the suite's tip, not a native title
+                data-tip="Good Response"
             >
                 <i className={makeIconClass(thumbsUpClicked ? "solid@thumbs-up" : "regular@thumbs-up", false)} />
             </button>
@@ -63,7 +64,8 @@ export const AIFeedbackButtons = memo(({ messageText }: AIFeedbackButtonsProps) 
                         ? "text-accent"
                         : "text-secondary hover:bg-hover hover:text-primary"
                 )}
-                title="Bad Response"
+                aria-label="Bad Response" // MOLTENTERM-PATCH (#2661)
+                data-tip="Bad Response"
             >
                 <i className={makeIconClass(thumbsDownClicked ? "solid@thumbs-down" : "regular@thumbs-down", false)} />
             </button>
@@ -76,7 +78,8 @@ export const AIFeedbackButtons = memo(({ messageText }: AIFeedbackButtonsProps) 
                             ? "text-success"
                             : "text-secondary hover:bg-hover hover:text-primary"
                     )}
-                    title="Copy Message"
+                    aria-label="Copy Message" // MOLTENTERM-PATCH (#2661)
+                    data-tip="Copy Message"
                 >
                     <i className={makeIconClass(copied ? "solid@check" : "regular@copy", false)} />
                 </button>

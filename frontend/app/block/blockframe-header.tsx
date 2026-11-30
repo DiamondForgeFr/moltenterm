@@ -96,7 +96,7 @@ const HeaderTextElems = React.memo(({ viewModel, blockId, preview, error, hidePi
             <div className="iconbutton disabled" key="controller-status" onClick={copyHeaderErr}>
                 <i
                     className="fa-sharp fa-solid fa-triangle-exclamation"
-                    title={"Error Rendering View Header: " + error.message}
+                    data-tip={"Error Rendering View Header: " + error.message} // MOLTENTERM-PATCH (#2661): the suite's tip
                 />
             </div>
         );

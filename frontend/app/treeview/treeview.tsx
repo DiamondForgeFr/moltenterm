@@ -502,7 +502,7 @@ export const TreeView = forwardRef<TreeViewRef, TreeViewProps>((props, ref) => {
                                         />
                                         <span
                                             className={clsx("ml-2 pr-3", row.node.isReadonly && "text-muted")}
-                                            title={row.label}
+                                            data-tip={row.label} // MOLTENTERM-PATCH (#2661): the suite's tip, not a native title
                                         >
                                             {row.label}
                                         </span>

@@ -62,7 +62,7 @@ const StalledOverlay = React.memo(
                 <div className="flex items-center gap-3 w-full pt-2.5 pb-2.5 pr-2 pl-3">
                     <i
                         className="fa-solid fa-triangle-exclamation text-warning text-base shrink-0"
-                        title={t("wave.conn.stalledTitle")} // MOLTENTERM-PATCH (#623)
+                        data-tip={t("wave.conn.stalledTitle")} // MOLTENTERM-PATCH (#623, #2661)
                     ></i>
                     <div className="text-[11px] font-semibold leading-4 tracking-[0.11px] text-white min-w-0 flex-1 break-words @max-xxs:hidden">
                         {t("wave.conn.stalled", { name: connName })}
@@ -72,7 +72,7 @@ const StalledOverlay = React.memo(
                     <Button
                         className="outlined grey text-[11px] py-[3px] px-[7px] @max-w350:text-[12px] @max-w350:py-[5px] @max-w350:px-[6px]"
                         onClick={handleDisconnect}
-                        title={t("wave.conn.disconnect")} // MOLTENTERM-PATCH (#623)
+                        data-tip={t("wave.conn.disconnect")} // MOLTENTERM-PATCH (#623, #2661)
                     >
                         <span className="@max-w350:hidden!">{t("wave.conn.disconnect")}</span>
                         <i className="fa-solid fa-link-slash hidden! @max-w350:inline!"></i>

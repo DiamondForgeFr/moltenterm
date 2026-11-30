@@ -463,8 +463,8 @@ const ResizeHandle = memo(({ resizeHandleAtom, layoutModel }: ResizeHandleCompon
                 "mt-handle-stuck": stuckTitleKey != null, // MOLTENTERM-PATCH (#829): it cannot move, its title says why
                 "mt-gutter-active": trackingPointer != null, // MOLTENTERM-PATCH (#1190)
             })}
-            // MOLTENTERM-PATCH (#1190): the gutter says what it does; a double-click gives the panels equal sizes
-            title={stuckTitleKey != null ? t(stuckTitleKey) : t(gutterTitleKey(resizeHandleProps.flexDirection))}
+            // MOLTENTERM-PATCH (#1190, #2661): the gutter says what it does, as a tip; a double-click gives the panels equal sizes
+            data-tip={stuckTitleKey != null ? t(stuckTitleKey) : t(gutterTitleKey(resizeHandleProps.flexDirection))}
             onDoubleClick={() => resetGutterSizes(layoutModel, resizeHandleProps)}
             onPointerDown={onPointerDown}
             onGotPointerCapture={onPointerCapture}

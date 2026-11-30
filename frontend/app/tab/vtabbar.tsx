@@ -1,7 +1,6 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import { Tooltip } from "@/app/element/tooltip";
 import { getTabBadgeAtom } from "@/app/store/badge";
 import { getTabModelByTabId } from "@/app/store/tab-model";
 import { makeORef } from "@/app/store/wos";
@@ -39,16 +38,15 @@ const VTabBarAIButton = memo(() => {
     }
 
     return (
-        <Tooltip
-            content="Toggle Wave AI Panel"
-            placement="bottom"
-            hideOnClick
-            divClassName={`flex h-[22px] px-3.5 justify-end mb-1 items-center rounded-md mr-1 box-border cursor-pointer bg-hover hover:bg-hoverbg transition-colors text-[12px] ${aiPanelOpen ? "text-accent" : "text-secondary"}`}
-            divStyle={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
-            divOnClick={onClick}
+        <div
+            className={`flex h-[22px] px-3.5 justify-end mb-1 items-center rounded-md mr-1 box-border cursor-pointer bg-hover hover:bg-hoverbg transition-colors text-[12px] ${aiPanelOpen ? "text-accent" : "text-secondary"}`}
+            style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
+            onClick={onClick}
+            data-tip="Toggle Wave AI Panel" // MOLTENTERM-PATCH (#2661): the suite's tip in place of Wave's Tooltip
+            data-tip-placement="bottom"
         >
             <i className="fa fa-sparkles" />
-        </Tooltip>
+        </div>
     );
 });
 VTabBarAIButton.displayName = "VTabBarAIButton";
@@ -74,9 +72,9 @@ const MacOSHeader = memo(() => {
                 style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
             >
                 <VTabBarAIButton />
-                <Tooltip content="Workspace Switcher" placement="bottom" hideOnClick divClassName="flex items-center">
+                <div className="flex items-center" data-tip="Workspace Switcher" data-tip-placement="bottom">
                     <WorkspaceSwitcher />
-                </Tooltip>
+                </div>
                 <UpdateStatusBanner />
             </div>
         </>

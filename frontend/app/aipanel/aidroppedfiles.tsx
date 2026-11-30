@@ -48,7 +48,10 @@ export const AIDroppedFiles = memo(({ model }: AIDroppedFilesProps) => {
                                 </div>
                             )}
 
-                            <div className="text-[10px] text-primary truncate w-full max-w-16" title={file.name}>
+                            <div
+                                className="text-[10px] text-primary truncate w-full max-w-16"
+                                data-tip={file.name} // MOLTENTERM-PATCH (#2661): the suite's tip, not a native title
+                            >
                                 {file.name}
                             </div>
                             <div className="text-[9px] text-muted">{formatFileSize(file.size)}</div>
