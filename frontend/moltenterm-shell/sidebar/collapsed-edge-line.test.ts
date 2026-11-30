@@ -12,6 +12,7 @@ import fr from "../i18n/locales/fr.json";
 
 const css = fs.readFileSync(path.join(__dirname, "sidebar.css"), "utf8");
 const sidebar = fs.readFileSync(path.join(__dirname, "workspace-sidebar.tsx"), "utf8");
+const header = fs.readFileSync(path.join(__dirname, "sidebar-header.tsx"), "utf8");
 
 function rule(selector: string): string {
     const match = new RegExp(`\\n${selector.replace(/[.()[\]="~-]/g, "\\$&")} \\{([^}]*)\\}`).exec(css);
@@ -91,7 +92,7 @@ describe("peeking: exactly one coloured line", () => {
 describe("expanded: the sidebar as it was", () => {
     it("keeps the docked sidebar's edge strip and the header's liseré", () => {
         expect(aside).toContain('<span className="mt-sb-place-strip" data-testid="sidebar-place-strip" aria-hidden />');
-        expect(sidebar).toContain('<span className="mt-sb-place-bar" data-testid="sidebar-place-bar" aria-hidden />');
+        expect(header).toContain('<span className="mt-sb-place-bar" data-testid="sidebar-place-bar" aria-hidden />');
     });
 
     it("hides only the floating sidebar's strip: the docked one keeps its place", () => {

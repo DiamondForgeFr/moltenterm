@@ -56,7 +56,7 @@ export const TagAllowed: Record<string, string> = {
     "frontend/moltenterm-shell/worktree-ui.tsx": "WorktreeChip takes the worktree's own colour, not a tone",
     "frontend/moltenterm-shell/file-filter/file-filter-bar.tsx":
         "the set-by chip sits on the filled warning bar and takes the bar's text colour",
-    "frontend/moltenterm-shell/sidebar/workspace-sidebar.tsx":
+    "frontend/moltenterm-shell/sidebar/sidebar-workspace-dots.tsx":
         "the letter chip is a key-like indicator in the main text colour",
     "frontend/moltenterm-shell/mission/release-setup-detect.tsx":
         "ChipClass titles a block of the release setup; the suite's section block replaces it (#2641)",

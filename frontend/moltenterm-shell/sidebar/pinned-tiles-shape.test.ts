@@ -25,7 +25,7 @@ import {
 import { blockStacks, dropsBelow } from "./view-menu-model";
 
 const css = fs.readFileSync(path.join(__dirname, "sidebar.css"), "utf8");
-const src = fs.readFileSync(path.join(__dirname, "workspace-sidebar.tsx"), "utf8");
+const src = fs.readFileSync(path.join(__dirname, "sidebar-tiles.tsx"), "utf8");
 const ghost = fs.readFileSync(path.join(__dirname, "sidebar-ghost.tsx"), "utf8");
 
 // The sidebar's width less the frame's gap on its left (8 px) and the tiles' area padding (4 px a side).

@@ -565,7 +565,7 @@ describe("the forge has no box (AC6)", () => {
 
 describe("the title row holds nothing for the scene to step aside from (AC6, #2003)", () => {
     const sidebar = css("sidebar.css", join(__dirname, "..", "sidebar"));
-    const source = readFileSync(join(__dirname, "..", "sidebar", "workspace-sidebar.tsx"), "utf8");
+    const source = readFileSync(join(__dirname, "..", "sidebar", "sidebar-window-row.tsx"), "utf8");
     const windowRow = source.slice(
         source.indexOf("function WindowRow"),
         source.indexOf("// Whether the floating panel")

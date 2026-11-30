@@ -13,7 +13,7 @@ vi.mock("@/util/fetchutil", () => ({ fetch: () => new Promise(() => {}) }));
 
 type Core = typeof import("../i18n/i18n-core");
 type I18n = typeof import("../i18n/i18n");
-type Sidebar = typeof import("./workspace-sidebar");
+type Sidebar = typeof import("./sidebar-views");
 type Dict = Record<string, any>;
 
 // A key left in the markup: dotted lowercase words, as in sidebar.temporary.closeAll.
@@ -49,7 +49,7 @@ beforeAll(async () => {
         },
     });
     i18n = await import("../i18n/i18n");
-    sidebar = await import("./workspace-sidebar");
+    sidebar = await import("./sidebar-views");
     const { initGlobalAtoms } = await import("@/app/store/global-atoms");
     initGlobalAtoms({ tabId: "tab-l", windowId: "win-l", clientId: "c", platform: "darwin" } as any);
 }, 120_000);

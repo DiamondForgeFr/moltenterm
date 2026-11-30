@@ -42,7 +42,7 @@ import { openActivity } from "./activity-open";
 const dir = fileURLToPath(new URL(".", import.meta.url));
 const css = readFileSync(`${dir}activity-icon.css`, "utf8");
 const iconSrc = readFileSync(`${dir}activity-icon.tsx`, "utf8");
-const sidebarSrc = readFileSync(`${dir}../sidebar/workspace-sidebar.tsx`, "utf8");
+const sidebarSrc = readFileSync(`${dir}../sidebar/sidebar-window-row.tsx`, "utf8");
 const sidebarCss = readFileSync(`${dir}../sidebar/sidebar.css`, "utf8");
 
 function ruleBody(selector: string): string {

@@ -50,7 +50,9 @@ export const CssSurfaces: [string, string, string][] = [
 
 // Surfaces that draw it in a class string take the shared class: file → [classes, one of which it must hold].
 export const ClassSurfaces: [string, string[]][] = [
-    ["frontend/moltenterm-shell/sidebar/workspace-sidebar.tsx", ["mt-sb-selected", "mt-selected "]],
+    ["frontend/moltenterm-shell/sidebar/sidebar-tiles.tsx", ["mt-sb-selected", "mt-selected "]],
+    ["frontend/moltenterm-shell/sidebar/sidebar-views.tsx", ["mt-sb-selected", "mt-selected "]],
+    ["frontend/moltenterm-shell/sidebar/sidebar-top-row.tsx", ["mt-sb-selected", "mt-selected "]],
     ["frontend/moltenterm-shell/contexts/ribbon-menu.tsx", ['"mt-selected"']],
     ["frontend/moltenterm-shell/contexts/manage-contexts.tsx", ["mt-selected-action"]],
     ["frontend/moltenterm-shell/workspace-views/workspace-views-settings.tsx", ["mt-sb-selected"]],
@@ -122,7 +124,7 @@ describe("every selected tab-like surface takes the shared line", () => {
 
     it("keeps the sidebar's tile in one place: the old bar under it is gone", () => {
         const sidebarCss = read("frontend/moltenterm-shell/sidebar/sidebar.css");
-        const sidebar = read("frontend/moltenterm-shell/sidebar/workspace-sidebar.tsx");
+        const sidebar = read("frontend/moltenterm-shell/sidebar/sidebar-tiles.tsx");
         expect(sidebarCss).not.toContain("mt-sb-tile-place");
         expect(sidebar).not.toContain("mt-sb-tile-place");
     });
