@@ -170,6 +170,7 @@ export function MissionHeader({
     onRefresh,
     children,
     trailing,
+    oneLine,
 }: {
     project: ActiveProject;
     snapshot: MissionSnapshot;
@@ -177,6 +178,9 @@ export function MissionHeader({
     children?: React.ReactNode;
     // After the refresh button: a calm control of the panel that does not take room from the others (#2332).
     trailing?: React.ReactNode;
+    // The header never wraps (#2696): the project and its branch truncate, and under 48 rem of the panel's own width the
+    // update time folds into the refresh button's tip. A panel whose controls shrink with the width (compact tabs) asks it.
+    oneLine?: boolean;
 }) {
     const t = useT();
     const [now, setNow] = useState(Date.now());
@@ -187,9 +191,16 @@ export function MissionHeader({
     const name = project.facts?.name ?? pathBaseName(project.dir);
     const at = Math.max(snapshot?.gitat ?? 0, snapshot?.githubat ?? 0);
     const read = trunkRead(snapshot?.git);
+    const updated = snapshot?.refreshing
+        ? t("mc.frame.refreshing")
+        : t("mc.frame.updated", { when: ago(at, now, "compact") || t("time.never") });
     return (
-        <PanelToolbar layout="wrap" density="roomy">
-            <div className="flex min-w-0 items-baseline gap-2">
+        <PanelToolbar
+            layout={oneLine ? "line" : "wrap"}
+            density="roomy"
+            className={oneLine ? "min-w-0 flex-nowrap gap-2" : undefined}
+        >
+            <div className={cn("flex min-w-0 items-baseline gap-2", oneLine && "flex-1")}>
                 <span className="truncate text-12 text-secondary" data-tip={read?.title ?? project.dir}>
                     {name}
                     {read ? ` · ${read.trunk}` : ""}
@@ -200,18 +211,16 @@ export function MissionHeader({
                     </span>
                 ) : null}
             </div>
-            <div className="ml-auto flex items-center gap-2">
+            <div className={cn("flex items-center gap-2", oneLine ? "shrink-0" : "ml-auto")}>
                 {children}
-                <span className="text-11 text-muted">
-                    {snapshot?.refreshing
-                        ? t("mc.frame.refreshing")
-                        : t("mc.frame.updated", { when: ago(at, now, "compact") || t("time.never") })}
+                <span className={cn("text-11 text-muted", oneLine && "hidden whitespace-nowrap @min-[48rem]:inline")}>
+                    {updated}
                 </span>
                 <MoltenButton
                     variant="icon"
                     type="button"
                     aria-label={t("mc.frame.refresh")}
-                    data-tip={t("mc.frame.refreshTitle")}
+                    data-tip={oneLine ? `${t("mc.frame.refreshTitle")} · ${updated}` : t("mc.frame.refreshTitle")}
                     onClick={onRefresh}
                 >
                     {snapshot?.refreshing ? (

@@ -87,8 +87,10 @@ describe("widget options (FR-SHELL-049, DS-SHELL-090)", () => {
 
     it("reads the CI/CD runs and the Project branches with their defaults, and filters branches", () => {
         expect(cicdRuns("cd")).toBe("cd");
-        expect(cicdRuns("bogus")).toBe("remote");
-        expect(cicdRuns(undefined)).toBe("remote");
+        expect(cicdRuns("remote")).toBe("remote");
+        expect(cicdRuns("live")).toBe("live");
+        expect(cicdRuns("bogus")).toBe("live");
+        expect(cicdRuns(undefined)).toBe("live");
         expect(projectBranches("merged")).toBe("merged");
         expect(projectBranches(1)).toBe("all");
         const branches = [

@@ -7,26 +7,26 @@
 
 import type { BlockNodeModel } from "@/app/block/blocktypes";
 import { getOverrideConfigAtom } from "@/app/store/global";
-import { cn, fireAndForget } from "@/util/util";
+import { fireAndForget } from "@/util/util";
 import { atom, useAtomValue } from "jotai";
 import { useEffect, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { openMoltentermView } from "../open-view";
-import { useNewViewHint, usePanelOrigin } from "../panel-cta";
+import { usePanelOrigin } from "../panel-cta";
 import { githubBase } from "../project/next-station-model";
 import { MoltentermProjectView } from "../project/project-model";
-import { MoltenButton } from "../suite/button";
-import { SegmentedControl } from "../suite/controls";
 import { Callout } from "../suite/labels";
 import { cicdRuns, CicdRunsKey } from "../widget-options";
 import { pathBaseName } from "../workspace-project";
 import { AdapterSteps } from "./adapter-steps";
 import { CiJobsTab } from "./ci-jobs-panel";
 import { LocalCiRunner } from "./ci-local-panel";
+import { CicdHeader, CicdTabId } from "./cicd-header";
+import { CicdLiveTab } from "./cicd-live-tab";
 import { CicdTabRequestAtom, CicdViewType } from "./cicd-open";
 import { BlockHeader, CdTab, RemoteCiTab } from "./cicd-panels";
 import { useMissionRuns } from "./mission-client";
-import { ActiveProject, MissionFrame, MissionHeader, PipelineBanner } from "./mission-frame";
+import { ActiveProject, MissionFrame, PipelineBanner } from "./mission-frame";
 import { tAtom } from "./mission-i18n";
 import { MissionSnapshot, PipelineReport } from "./mission-model";
 
@@ -35,14 +35,7 @@ export const MoltentermCicdView = CicdViewType;
 // A request from elsewhere to show a tab (openCicdTab) counts for this long: a panel created by it reads it on mount.
 const TabRequestFreshMs = 10000;
 
-const Tabs = [
-    { id: "local", labelKey: "mc.cicd.tab.local", icon: "laptop-code" },
-    { id: "remote", labelKey: "mc.cicd.tab.remote", icon: "cloud" },
-    { id: "cd", labelKey: "mc.cicd.tab.cd", icon: "box" },
-    { id: "jobs", labelKey: "mc.cicd.tab.jobs", icon: "list-check" },
-] as const;
-
-type TabId = (typeof Tabs)[number]["id"];
+type TabId = CicdTabId;
 
 export class CicdViewModel implements ViewModel {
     viewType = MoltentermCicdView;
@@ -93,25 +86,6 @@ function LocalCiTab({ project, report, github }: { project: ActiveProject; repor
     );
 }
 
-// The overview the view already shows, else beside this panel, in the same view (#1844, FR-SHELL-139 AC13).
-function ProjectLink() {
-    const t = useT();
-    const origin = usePanelOrigin();
-    const hint = useNewViewHint();
-    return (
-        <MoltenButton
-            variant="ghost"
-            type="button"
-            onClick={(e) => fireAndForget(() => openMoltentermView(MoltentermProjectView, origin(e)))}
-            className="flex items-center gap-1.5 px-2 py-1"
-            data-tip={hint(t("mc.cicd.projectLinkTitle"))}
-        >
-            <i className="fa fa-solid fa-diagram-project text-11" />
-            {t("mc.cicd.project")}
-        </MoltenButton>
-    );
-}
-
 function CicdView({ blockId }: ViewComponentProps<CicdViewModel>) {
     const t = useT();
     // The runs the command panel chose (This panel, else All CI/CD panels) open the tab; a click on a tab stays local.
@@ -155,7 +129,6 @@ function CicdContent({
     tab: TabId;
     setTab: (tab: TabId) => void;
 }) {
-    const t = useT();
     const origin = usePanelOrigin();
     const runs = useMissionRuns(project.dir);
     const report = snapshot?.pipeline;
@@ -173,54 +146,54 @@ function CicdContent({
     );
     return (
         <>
-            <MissionHeader project={project} snapshot={snapshot} onRefresh={refresh}>
-                <ProjectLink />
-                <SegmentedControl
-                    variant="tabs"
-                    label={t("mc.cicd.frameTitle")}
-                    segments={Tabs.map((entry) => ({
-                        value: entry.id,
-                        label: t(entry.labelKey),
-                        mark: <i className={cn("fa fa-solid text-11", `fa-${entry.icon}`)} aria-hidden />,
-                    }))}
-                    selected={tab}
-                    onSelect={setTab}
-                />
-            </MissionHeader>
-            <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-auto p-3">
-                {tab === "local" ? (
-                    <LocalCiTab
-                        project={project}
-                        report={snapshot?.pipeline}
-                        github={snapshot?.github?.url || githubBase(snapshot?.git?.remoteurl)}
-                    />
-                ) : null}
-                {tab === "local" ? steps("cilocal") : null}
-                {tab === "remote" ? steps("ciremote") : null}
-                {tab === "remote" ? (
-                    <RemoteCiTab
-                        github={snapshot?.github}
-                        trunk={snapshot?.git?.trunk}
-                        prTarget={snapshot?.prtarget}
-                        dir={project.dir}
-                        githubAt={snapshot?.githubat}
-                        onRefresh={refresh}
-                        onShowRelease={() => fireAndForget(() => openMoltentermView(MoltentermProjectView, origin()))}
-                    />
-                ) : null}
-                {tab === "cd" ? (
-                    <CdTab git={snapshot?.git} github={snapshot?.github} pipeline={snapshot?.pipeline} runs={runs} />
-                ) : null}
-                {tab === "cd" ? steps("cd") : null}
-                {tab === "jobs" ? (
-                    <CiJobsTab
-                        dir={project.dir}
-                        snapshot={snapshot}
-                        blockId={blockId}
-                        workspaceId={project.workspace?.oid}
-                    />
-                ) : null}
-            </div>
+            <CicdHeader project={project} snapshot={snapshot} refresh={refresh} tab={tab} setTab={setTab} />
+            {tab === "live" ? (
+                <div className="df-tile-room flex min-h-0 flex-1 flex-col gap-6 overflow-auto py-5">
+                    <CicdLiveTab project={project} snapshot={snapshot} onShowHistory={() => setTab("remote")} />
+                </div>
+            ) : (
+                <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-auto p-3">
+                    {tab === "local" ? (
+                        <LocalCiTab
+                            project={project}
+                            report={snapshot?.pipeline}
+                            github={snapshot?.github?.url || githubBase(snapshot?.git?.remoteurl)}
+                        />
+                    ) : null}
+                    {tab === "local" ? steps("cilocal") : null}
+                    {tab === "remote" ? steps("ciremote") : null}
+                    {tab === "remote" ? (
+                        <RemoteCiTab
+                            github={snapshot?.github}
+                            trunk={snapshot?.git?.trunk}
+                            prTarget={snapshot?.prtarget}
+                            dir={project.dir}
+                            githubAt={snapshot?.githubat}
+                            onRefresh={refresh}
+                            onShowRelease={() =>
+                                fireAndForget(() => openMoltentermView(MoltentermProjectView, origin()))
+                            }
+                        />
+                    ) : null}
+                    {tab === "cd" ? (
+                        <CdTab
+                            git={snapshot?.git}
+                            github={snapshot?.github}
+                            pipeline={snapshot?.pipeline}
+                            runs={runs}
+                        />
+                    ) : null}
+                    {tab === "cd" ? steps("cd") : null}
+                    {tab === "jobs" ? (
+                        <CiJobsTab
+                            dir={project.dir}
+                            snapshot={snapshot}
+                            blockId={blockId}
+                            workspaceId={project.workspace?.oid}
+                        />
+                    ) : null}
+                </div>
+            )}
         </>
     );
 }

@@ -11,7 +11,7 @@ import { openMoltentermView } from "../open-view";
 
 export const CicdViewType = "molten-cicd";
 
-export type CicdTabRequest = { tab: "local" | "remote" | "cd" | "jobs"; at: number };
+export type CicdTabRequest = { tab: "live" | "local" | "remote" | "cd" | "jobs"; at: number };
 
 export const CicdTabRequestAtom = atom(null) as PrimitiveAtom<CicdTabRequest>;
 
