@@ -48,6 +48,8 @@ vi.mock("./emblem-picker", () => ({ EmblemPicker: () => null }));
 vi.mock("../dialog-frame", () => ({ DialogFrame: () => null }));
 
 import { DialogFrame } from "../dialog-frame";
+import { I18nModel } from "../i18n/i18n";
+import Fr from "../i18n/locales/fr.json";
 import { ContextAccountsBlock } from "./context-accounts";
 import { EmblemPicker } from "./emblem-picker";
 import { ManageContextsDialog } from "./manage-contexts";
@@ -200,6 +202,28 @@ describe("the AI accounts of a context (#2688)", () => {
         await vi.waitFor(() => expect(m.onClose).toHaveBeenCalledTimes(1), Deadline);
         expect(h.bindContext).toHaveBeenCalledExactlyOnceWith("client", "claude", "pro");
         expect(h.updateContext).not.toHaveBeenCalled();
+    });
+
+    // #2702: wavesrv's refusal comes with its code, and the dialog words it in the interface language.
+    it("words a refused account choice in the interface language, not in wavesrv's English", async () => {
+        twoAccounts();
+        h.bindContext.mockReset().mockRejectedValue(
+            new Error('uimsg:{"code":"accounts.workspacesUnreadable"}\nthe workspaces could not be read')
+        );
+        I18nModel.getInstance().setLanguageSetting("fr");
+        try {
+            const m = mount();
+            m.ofType(ContextAccountsBlock).props.onChange("claude", "pro");
+            m.click("context-save");
+            await vi.waitFor(() => expect(textOf(m.one("context-problem"))).not.toBe(""), Deadline);
+            const shown = textOf(m.one("context-problem"));
+            expect(shown).toContain(Fr.server.accounts.workspacesUnreadable);
+            expect(shown).not.toContain("the workspaces could not be read");
+            expect(shown).not.toContain("uimsg:");
+            expect(m.onClose).not.toHaveBeenCalled();
+        } finally {
+            I18nModel.getInstance().setLanguageSetting("en");
+        }
     });
 
     it("writes the fields first, then the accounts, of a context it has just made", async () => {

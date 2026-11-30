@@ -10,12 +10,25 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const m = vi.hoisted(() => ({
     settings: null as any,
+    store: null as any,
 }));
 
 vi.mock("@/app/store/global", async () => {
     const { atom: makeAtom } = await import("jotai");
     m.settings = makeAtom(null);
     return { getSettingsKeyAtom: () => m.settings };
+});
+// The hooks are called as plain functions, as a surface that mounts calls them: an effect runs at once, and an atom is read
+// from the window's store.
+vi.mock("react", async (original) => ({
+    ...(await original<typeof import("react")>()),
+    useEffect: (effect: () => void) => {
+        effect();
+    },
+}));
+vi.mock("jotai", async (original) => {
+    const actual = await original<typeof import("jotai")>();
+    return { ...actual, useAtomValue: (a: any) => m.store.get(a) };
 });
 vi.mock("@/app/store/wshrpcutil", () => ({
     TabRpcClient: { wshRpcCall: () => Promise.reject(new Error("no backend")) },
@@ -37,7 +50,16 @@ import {
     AccountTerminalCommand,
     AgentAccountsRoute,
 } from "./agent-accounts-model";
-import { AgentAccounts, callAccounts, setAccountsTransport } from "./agent-accounts-store";
+import {
+    AgentAccounts,
+    callAccounts,
+    setAccountsTransport,
+    settingHasMultiAccount,
+    useAccountsActive,
+    useAgentAccounts,
+} from "./agent-accounts-store";
+
+m.store = globalStore;
 
 type Call = { command: string; data: any };
 
@@ -154,6 +176,144 @@ describe("the list of accounts", () => {
         expect(listCalls()).toBe(1);
         globalStore.set(m.settings as PrimitiveAtom<any>, [{ id: "x" }]);
         await vi.waitFor(() => expect(listCalls()).toBe(2));
+    });
+});
+
+const entry = (id: string, agent: string) => ({ id, agent, name: id, folder: "" });
+const twoClaude = () => [entry("perso", "claude"), entry("pro", "claude")];
+
+// A window opens: its own store of accounts, then the headers of its panes and its + menu mount, each asking for the list
+// as a surface that only needs it loaded.
+function openWindow(headers: number) {
+    AgentAccounts.resetInstance();
+    for (let i = 0; i < headers; i++) {
+        if (useAccountsActive()) {
+            useAgentAccounts();
+        }
+    }
+    useAgentAccounts();
+}
+
+// Every read the surfaces started has ended.
+async function settled() {
+    await vi.waitFor(() => expect(AgentAccounts.getInstance().inFlight).toBeNull());
+    await Promise.resolve();
+    await vi.waitFor(() => expect(AgentAccounts.getInstance().inFlight).toBeNull());
+}
+
+describe("when the list is read (#2702)", () => {
+    it.each([
+        ["no setting", null],
+        ["an empty list", []],
+        ["one account per agent", [entry("perso", "claude"), entry("cpro", "codex")]],
+    ])("with %s, opening windows asks for no list", async (_name, setting) => {
+        globalStore.set(m.settings as PrimitiveAtom<any>, setting);
+        for (let w = 0; w < 4; w++) {
+            openWindow(6);
+            expect(useAccountsActive()).toBe(false);
+        }
+        await settled();
+        expect(listCalls()).toBe(0);
+    });
+
+    it("with an agent of two accounts, the headers that mount together cause one read", async () => {
+        globalStore.set(m.settings as PrimitiveAtom<any>, twoClaude());
+        openWindow(8);
+        expect(useAccountsActive()).toBe(true);
+        await settled();
+        expect(listCalls()).toBe(1);
+        expect(globalStore.get(AgentAccounts.getInstance().listAtom).accounts).toEqual([perso]);
+        // A header that mounts later finds the list held.
+        useAgentAccounts();
+        await settled();
+        expect(listCalls()).toBe(1);
+    });
+
+    it("a settings reload that leaves the accounts as they were reads nothing, and a change reads once", async () => {
+        globalStore.set(m.settings as PrimitiveAtom<any>, twoClaude());
+        openWindow(3);
+        await settled();
+        expect(listCalls()).toBe(1);
+        globalStore.set(m.settings as PrimitiveAtom<any>, twoClaude());
+        globalStore.set(m.settings as PrimitiveAtom<any>, structuredClone(twoClaude()));
+        await settled();
+        expect(listCalls()).toBe(1);
+        globalStore.set(m.settings as PrimitiveAtom<any>, [...twoClaude(), entry("cpro", "codex")]);
+        await vi.waitFor(() => expect(listCalls()).toBe(2));
+        await settled();
+        expect(listCalls()).toBe(2);
+    });
+
+    it("a change of the setting before any surface asked for the list reads nothing", async () => {
+        AgentAccounts.getInstance();
+        globalStore.set(m.settings as PrimitiveAtom<any>, [entry("perso", "claude")]);
+        await settled();
+        expect(listCalls()).toBe(0);
+    });
+
+    it("an accounts screen reads the list when it opens, whatever the setting holds", async () => {
+        AgentAccounts.getInstance();
+        useAgentAccounts({ refresh: true });
+        await settled();
+        expect(listCalls()).toBe(1);
+        useAgentAccounts({ refresh: true });
+        await settled();
+        expect(listCalls()).toBe(2);
+    });
+
+    it("ensureLoaded waits for the read in flight instead of queuing another", async () => {
+        const model = AgentAccounts.getInstance();
+        const first = model.load();
+        await Promise.all([model.ensureLoaded(), model.ensureLoaded(), first]);
+        await settled();
+        expect(listCalls()).toBe(1);
+        expect(globalStore.get(model.loadedAtom)).toBe(true);
+    });
+
+    it("after a failed read, the surfaces wait before they ask again, longer each time, and a success resets it", async () => {
+        let clock = 1000;
+        const model = AgentAccounts.getInstance();
+        model.now = () => clock;
+        listFails = true;
+        await model.ensureLoaded();
+        expect(listCalls()).toBe(1);
+        for (let i = 0; i < 5; i++) {
+            await model.ensureLoaded();
+        }
+        expect(listCalls()).toBe(1);
+        clock += 2000;
+        await model.ensureLoaded();
+        expect(listCalls()).toBe(2);
+        clock += 2000;
+        await model.ensureLoaded();
+        expect(listCalls()).toBe(2);
+        clock += 2000;
+        await model.ensureLoaded();
+        expect(listCalls()).toBe(3);
+        // An explicit read (an accounts screen, a write) does not wait.
+        await model.load();
+        expect(listCalls()).toBe(4);
+        listFails = false;
+        clock += 60000;
+        await model.ensureLoaded();
+        expect(listCalls()).toBe(5);
+        expect(globalStore.get(model.loadedAtom)).toBe(true);
+        expect(model.retryAt).toBe(0);
+    });
+});
+
+describe("whether the setting gives an agent two accounts", () => {
+    it.each([
+        [null, false],
+        ["not a list", false],
+        [[], false],
+        [[entry("a", "claude")], false],
+        [[entry("a", "claude"), entry("b", "codex")], false],
+        [[entry("a", "claude"), { id: "b" }, null], false],
+        [[entry("a", "claude"), entry("b", "claude")], true],
+        [[entry("a", "codex"), entry("b", "claude"), entry("c", "codex")], true],
+    ])("%j → %s", (setting, want) => {
+        expect(settingHasMultiAccount(setting)).toBe(want);
     });
 });
 

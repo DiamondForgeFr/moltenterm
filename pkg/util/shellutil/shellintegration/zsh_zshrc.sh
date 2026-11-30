@@ -72,6 +72,10 @@ _moltenterm_account_say() {
   printf 'MoltenTerm: %s\n' "$2" >&2
 }
 _moltenterm_accounts
+# (#2702) A login shell runs it once more after ~/.zlogin, which unsets it then; any other shell keeps none of it.
+if [[ ! -o login ]]; then
+  unset -f _moltenterm_accounts _moltenterm_account_say
+fi
 
 if [[ -n ${_comps+x} ]]; then
   source <(wsh completion zsh)
