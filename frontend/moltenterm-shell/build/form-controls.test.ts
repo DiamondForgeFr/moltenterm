@@ -55,8 +55,6 @@ export const RawFieldAllowed: Record<string, string> = {
 export const OwnRadioAllowed: Record<string, string> = {
     "frontend/moltenterm-shell/window-look-field.tsx": "the texture tiles: swatches of a picker",
     "frontend/moltenterm-shell/workspace-edit-sheet.tsx": "RadioGrid: the icon and colour pickers, swatches in a grid",
-    "frontend/moltenterm-shell/contexts/emblem-picker.tsx": "a picker of emblems: tiles in a grid",
-    "frontend/moltenterm-shell/contexts/shape-picker.tsx": "a picker of shapes: tiles in a row",
     "frontend/moltenterm-shell/sidebar/project-chips.tsx": "chips that pick a project: a picker, not a track",
     "frontend/moltenterm-shell/sidebar/sidebar-create.tsx": "the colour picker: swatches in a column",
     "frontend/moltenterm-shell/logwatch/logwatch-pick.tsx": "a list of sources to pick: rows with a radio dot",

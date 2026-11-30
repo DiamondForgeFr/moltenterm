@@ -10,6 +10,7 @@ import { cn } from "@/util/util";
 import { useRef } from "react";
 import { useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
+import { OptionTile } from "../suite/option-tile";
 import { gridMove } from "./emblem-model";
 import { RibbonShapes } from "./ribbon-shapes";
 
@@ -52,19 +53,14 @@ export function ShapeGrid({
             {RibbonShapes.map((shape) => {
                 const name = t(shape.nameKey);
                 return (
-                    <button
+                    <OptionTile
                         key={shape.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={shape.id === value}
+                        selected={shape.id === value}
                         aria-label={name}
                         data-tip={name}
                         data-shape={shape.id}
                         tabIndex={shape.id === value ? 0 : -1}
-                        className={cn(
-                            "flex h-8 cursor-pointer items-center justify-center rounded-4 border border-transparent hover:bg-hover",
-                            shape.id === value && "border-accent bg-hover"
-                        )}
+                        className="h-8"
                         onClick={() => onChange(shape.id)}
                     >
                         <span
@@ -76,7 +72,7 @@ export function ShapeGrid({
                                 } as React.CSSProperties
                             }
                         />
-                    </button>
+                    </OptionTile>
                 );
             })}
         </div>

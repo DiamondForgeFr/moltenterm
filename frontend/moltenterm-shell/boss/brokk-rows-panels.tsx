@@ -20,6 +20,7 @@ import { ConnStateMarks } from "../sessions/sessions-model";
 import { DurableSessions } from "../sessions/sessions-store";
 import { StateMark } from "../state-mark";
 import { MoltenButton } from "../suite/button";
+import { GroupHeader } from "../suite/group-header";
 import { Callout, Tag } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { homeFolder, openSessionsView, startTerminal } from "./boss-card-actions";
@@ -55,20 +56,19 @@ function GroupHead({
     const t = useT();
     const label = group.unplaced ? null : workspaceLabel(group.id, workspaces, currentId);
     return (
-        <div className="mt-brokk-gh" data-testid="boss-card-group" data-group={group.id}>
-            {group.unplaced ? (
-                <>
+        <GroupHeader
+            form="label"
+            data-testid="boss-card-group"
+            data-group={group.id}
+            mark={
+                group.unplaced ? (
                     <i className={cn(makeIconClass("link-slash", true), "text-11 text-warning")} aria-hidden />
-                    <span className="min-w-0 truncate">{group.title}</span>
-                </>
-            ) : label != null ? (
-                <WorkspaceChip dot label={label} onGo={() => goToWorkspace(label)} />
-            ) : (
-                <span className="min-w-0 truncate">{group.title}</span>
-            )}
-            <span className="mt-brokk-gp-count">{group.rows.length}</span>
-            {group.current ? <Tag>{t("sessions.view.thisWorkspace")}</Tag> : null}
-        </div>
+                ) : null
+            }
+            title={label != null ? <WorkspaceChip dot label={label} onGo={() => goToWorkspace(label)} /> : group.title}
+            count={group.rows.length}
+            current={group.current ? t("sessions.view.thisWorkspace") : undefined}
+        />
     );
 }
 

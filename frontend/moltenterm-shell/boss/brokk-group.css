@@ -1332,18 +1332,6 @@
     color: var(--mt-state-running);
 }
 
-.mt-brokk-gh {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 10px 0 2px;
-    color: var(--mt-text-3);
-    font-size: var(--mt-text-11);
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-}
-
 /* Reduced motion (the system's or MoltenTerm's own setting): short fades only, no slide, no stretch, no scanlines. */
 @media (prefers-reduced-motion: reduce) {
     .mt-brokk-sq,

@@ -13,6 +13,7 @@ import { DialogFrame } from "../dialog-frame";
 import { useLocale, useT } from "../i18n/i18n";
 import { StateMark } from "../state-mark";
 import { MoltenButton } from "../suite/button";
+import { PanelToolbar } from "../suite/panel-toolbar";
 import { DominoLoader } from "../suite/suite";
 import { shortOid } from "./review-model";
 import {
@@ -138,10 +139,7 @@ export function RestartStatus({ model }: { model: ReviewTabModel }) {
     const since = state?.since;
     const canShowSince = pushed && since?.published && since.to === head && mode !== "since";
     return (
-        <div
-            className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-3 py-1.5 text-12"
-            data-testid="review-restart-status"
-        >
+        <PanelToolbar layout="wrap" size="desc" data-testid="review-restart-status">
             {line ? (
                 <span className="flex min-w-0 items-center gap-1.5" data-state={agent?.state ?? "none"}>
                     {agent ? (
@@ -196,6 +194,6 @@ export function RestartStatus({ model }: { model: ReviewTabModel }) {
                     </MoltenButton>
                 </span>
             ) : null}
-        </div>
+        </PanelToolbar>
     );
 }

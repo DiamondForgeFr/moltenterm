@@ -6,6 +6,7 @@
 // rebase #737 on develop".
 
 import { useLocale, useT } from "../i18n/i18n";
+import { PanelToolbar } from "../suite/panel-toolbar";
 import { when } from "../time-format";
 
 // must match OriginMetaKey and AgentOrigin in pkg/molten/review/agentstart.go, and Origin in
@@ -126,13 +127,16 @@ export function AgentOriginBanner({ value }: { value: any }) {
         return null;
     }
     return (
-        <div
-            className="flex shrink-0 items-center gap-2 border-b border-border/60 bg-black/20 px-2.5 py-1 text-11 leading-4 text-secondary"
+        <PanelToolbar
+            tone="note"
+            density="tight"
+            size="meta"
+            className="leading-4"
             data-testid="agent-origin"
             role="note"
         >
             <i className="fa fa-solid fa-circle-info text-10 text-muted" aria-hidden />
             <span className="min-w-0 truncate">{originText(origin, t, locale)}</span>
-        </div>
+        </PanelToolbar>
     );
 }

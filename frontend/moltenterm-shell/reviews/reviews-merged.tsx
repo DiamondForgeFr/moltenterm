@@ -15,6 +15,7 @@ import { TFunction, useT, useTCount } from "../i18n/i18n";
 import { openWebLink } from "../open-web-link";
 import { useReviewNotes } from "../review/review-notes";
 import { MoltenButton } from "../suite/button";
+import { PanelToolbar } from "../suite/panel-toolbar";
 import { ago, when } from "../time-format";
 import { LaunchBackButton } from "./reviews-launch";
 import { ticketLinkUrl } from "./reviews-links-model";
@@ -169,7 +170,7 @@ export function MergedGroupView({
     const stopKeys = (e: React.KeyboardEvent) => e.stopPropagation();
     return (
         <div role="group" aria-label={groupTitle(t, group)} data-testid="reviews-merged-group" data-group={group.key}>
-            <div className="flex items-center gap-2 border-b border-border bg-black/10 px-3 py-1 text-11 leading-4">
+            <PanelToolbar tone="well" density="tight" size="meta" className="leading-4">
                 {mark}
                 <b className="min-w-0 truncate font-semibold text-secondary">{groupTitle(t, group)}</b>
                 <span className="shrink-0 text-muted tabular-nums">{group.prs.length}</span>
@@ -189,7 +190,7 @@ export function MergedGroupView({
                         {link}
                     </MoltenButton>
                 ) : null}
-            </div>
+            </PanelToolbar>
             {rows.map((pr) => (
                 <MergedRow
                     key={pr.number}
@@ -203,7 +204,7 @@ export function MergedGroupView({
                 />
             ))}
             {more > 0 ? (
-                <div className="flex items-center gap-2 border-b border-border px-3 py-1 text-11 leading-4 text-muted">
+                <PanelToolbar density="tight" size="meta" className="leading-4 text-muted">
                     <span>{tCount("reviews.merged.more", more)}</span>
                     <span className="flex-1" />
                     <MoltenButton
@@ -218,7 +219,7 @@ export function MergedGroupView({
                     >
                         {t("reviews.merged.showAll")}
                     </MoltenButton>
-                </div>
+                </PanelToolbar>
             ) : null}
         </div>
     );
@@ -328,8 +329,11 @@ function MergedRow({
                 </span>
             </div>
             {open ? (
-                <div
-                    className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border bg-black/10 px-3 py-1.5 pl-8 text-11 leading-4 text-muted"
+                <PanelToolbar
+                    layout="wrap"
+                    tone="well"
+                    size="meta"
+                    className="pl-8 leading-4 text-muted"
                     data-testid="reviews-merged-detail"
                 >
                     <MoltenButton
@@ -361,7 +365,7 @@ function MergedRow({
                         </MoltenButton>
                     ) : null}
                     <LaunchBackButton dir={dir} number={pr.number} trunk={trunk} />
-                </div>
+                </PanelToolbar>
             ) : null}
         </>
     );

@@ -36,16 +36,17 @@ describe("the favourites row", () => {
         const markup = html(1);
         expect(tile(markup, "panel:defwidget@web")).toContain('aria-selected="true"');
         expect(tile(markup, "panel:defwidget@terminal")).toContain('aria-selected="false"');
-        expect(tile(markup, "panel:defwidget@web")).toContain("border-accent");
+        expect(tile(markup, "panel:defwidget@web")).toContain("data-selected");
+        expect(tile(markup, "panel:defwidget@terminal")).not.toContain("data-selected");
     });
 
     it("shows the target favourite as selected while the selection is in the list", () => {
         const markup = html(-1, 1);
         expect(tile(markup, "panel:defwidget@web")).toContain('aria-selected="true"');
         expect(tile(markup, "panel:defwidget@web")).toContain("data-target");
-        expect(tile(markup, "panel:defwidget@web")).toContain("border-accent");
+        expect(tile(markup, "panel:defwidget@web")).toContain("data-selected");
         expect(tile(markup, "panel:defwidget@terminal")).toContain('aria-selected="false"');
-        expect(tile(markup, "panel:defwidget@terminal")).not.toContain("border-accent");
+        expect(tile(markup, "panel:defwidget@terminal")).not.toContain("data-selected");
     });
 
     it("shows none selected while the list holds the selection and no favourite is the target", () => {

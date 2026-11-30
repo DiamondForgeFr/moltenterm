@@ -5,10 +5,10 @@
 // types, never an emoji. It opens on a few suggestions; the grid is one radio group with a single tab stop, moved with the
 // arrow keys.
 
-import { cn } from "@/util/util";
 import { useMemo, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { SearchField } from "../suite/fields";
+import { OptionTile } from "../suite/option-tile";
 import { Emblem } from "./emblem";
 import { EmblemCatalog } from "./emblem-catalog";
 import { EmblemKeywords } from "./emblem-keywords";
@@ -59,23 +59,18 @@ export function EmblemPicker({ value, onChange }: { value: string; onChange: (na
                     onKeyDown={onKeyDown}
                 >
                     {matches.shown.map((name) => (
-                        <button
+                        <OptionTile
                             key={name}
-                            type="button"
-                            role="radio"
-                            aria-checked={name === value}
+                            selected={name === value}
                             aria-label={name}
                             data-tip={name}
                             data-emblem={name}
                             tabIndex={name === stop ? 0 : -1}
-                            className={cn(
-                                "flex h-8 cursor-pointer items-center justify-center rounded-4 border border-transparent text-secondary hover:bg-hover hover:text-primary",
-                                name === value && "border-accent bg-hover text-primary"
-                            )}
+                            className="h-8"
                             onClick={() => onChange(name)}
                         >
                             <Emblem name={name} size={16} />
-                        </button>
+                        </OptionTile>
                     ))}
                 </div>
             )}
