@@ -97,6 +97,11 @@ Unset, the kit falls back to `--df-accent`, as Notulia does. The terminal stays 
     button, img: the state attribute follows it). The chosen tile carries the selected liseré (`--df-selected-line`) over
     a 10 % accent wash and never an edge of its own colour (DS-SHELL-156); its size and layout are `className`.
   - `build/panel-surfaces.test.ts` fails when a surface draws a bar, a group head or a chosen tile's ring by hand.
+- Form fields (`fields.tsx` over `fields.css`, #2644, #2688): `TextField`, `TextArea`, `SelectField` (the native select, for
+  plain text rows) and `SearchField` are the fields. `MenuSelectField` is the select's frame on a button that opens a menu,
+  for a choice whose rows say more than an `<option>` can (a state mark, a hint, an action at the row's end): the children
+  are the value (a muted word after it is a `.df-select-note`), `open` takes the accent as a focused field does, and the
+  caller draws the menu (MoltenTerm's is the app menu, `AccountMenuSelect`).
 - Icons: `suiteIcon("language")` and the other concepts in `suite-icons.ts`. Use named imports from `lucide-react`
   only.
 - Time (`time-format.ts`, #2643): `ago(env, at, now, style)`, `when(env, at, style)`, `duration(env, ms, style)`, `unit` and
