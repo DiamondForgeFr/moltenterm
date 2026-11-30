@@ -621,7 +621,7 @@
             "whenHeComesToFetchMe": "When he comes to fetch me",
             "brainstorms": "Brainstorms",
             "hisAgent": "His agent",
-            "accounts": "Accounts"
+            "accounts": "AI accounts"
         },
         "items": {
             "boss:brainstormsdir": {
@@ -886,7 +886,7 @@
                 "description": "Extra configuration folders per agent whose sessions the companion reads."
             },
             "agent:accounts": {
-                "label": "Accounts",
+                "label": "AI accounts",
                 "description": "The accounts of your coding agents, one folder each. Workspaces and contexts pick which one terminals use."
             },
             "companion:ticketsummaries": {
@@ -14145,6 +14145,151 @@
             "blade": "Blade",
             "moon": "Moon",
             "facet": "Facet"
+        }
+    },
+    "accounts": {
+        "title": "AI accounts",
+        "usualFolder": "Usual folder",
+        "removed": "Removed account",
+        "defaultName": "Personal",
+        "failed": "That did not work: {error}",
+        "lead": "One account per AI service. Add a second one at the same service to keep personal and work apart: each workspace then picks its own.",
+        "footer": "Each account is a folder of the agent, kept for you alone. MoltenTerm never reads, keeps or types your credentials: signing in is done by the agent itself, in a terminal.",
+        "state": {
+            "signedin": "Connected",
+            "notsignedin": "Not connected",
+            "missingfolder": "Folder missing",
+            "unknown": "Not checked",
+            "checking": "Signing in…"
+        },
+        "problem": {
+            "insideproject": "In a project",
+            "notafolder": "Not a folder",
+            "notowned": "Not yours",
+            "otherscanwrite": "Others can write",
+            "otherscanread": "Others can read"
+        },
+        "problemTitle": {
+            "insideproject": "This folder is inside a workspace or project folder: a sign-in could land in a repository.",
+            "notafolder": "This path is not a folder.",
+            "notowned": "This folder does not belong to you.",
+            "otherscanwrite": "Other users of this computer can write in this folder.",
+            "otherscanread": "Other users of this computer can read this folder."
+        },
+        "use": {
+            "elsewhere": "Everywhere else",
+            "context": "Context {name}",
+            "contexts": {
+                "one": "{count} context",
+                "other": "{count} contexts"
+            },
+            "workspace": "Workspace {name}",
+            "workspaces": {
+                "one": "{count} workspace",
+                "other": "{count} workspaces"
+            },
+            "none": "No workspace"
+        },
+        "hint": {
+            "usual": "usual folder",
+            "space": "chosen for this workspace"
+        },
+        "like": {
+            "context": "Like the context",
+            "none": "none chosen",
+            "suffix": "· like the context"
+        },
+        "add": {
+            "second": "Add a second account…",
+            "menu": "Add a {agent} account…",
+            "title": "New {agent} account",
+            "name": "Name",
+            "namePlaceholder": "Work",
+            "currentName": "Name of the current account",
+            "currentHint": "The one in {folder}, the folder {agent} uses today.",
+            "folder": "Folder",
+            "folderChange": "Change…",
+            "folderDialog": "Folder of the {agent} account",
+            "folderHint": "Created for you alone. Signing in is done by {agent}, in a terminal.",
+            "create": "Create and sign in"
+        },
+        "signIn": {
+            "action": "Sign in",
+            "again": "Sign in again",
+            "title": "Sign-in · {agent} · {name}",
+            "note": "Signing in the {agent} account {name}, in the folder {folder}.",
+            "failed": "The sign-in terminal did not open: {error}"
+        },
+        "row": {
+            "more": "More actions for {name}",
+            "rename": "Rename…",
+            "remove": "Remove…"
+        },
+        "rename": {
+            "label": "New name of the account {name}"
+        },
+        "remove": {
+            "title": "Remove the account {name}?",
+            "folderStays": "The folder {folder} stays on this computer, with what {agent} keeps in it. MoltenTerm only stops listing it.",
+            "inUse": "{name} is used by {uses}. They would use this instead:",
+            "inherit": "No account chosen",
+            "confirm": "Remove the account"
+        },
+        "sheet": {
+            "label": "Default {agent} account of this workspace",
+            "callout": "Default for the new terminals of this workspace. You can open a terminal on another account from the + menu."
+        },
+        "kept": {
+            "lead": {
+                "one": "{count} open terminal",
+                "other": "{count} open terminals"
+            },
+            "on": {
+                "one": "stays on {name}.",
+                "other": "stay on {name}."
+            },
+            "plain": {
+                "one": "keeps its account until it restarts.",
+                "other": "keep their account until they restart."
+            }
+        },
+        "context": {
+            "label": "Default {agent} account",
+            "hint": "For the workspaces of this context. A workspace can pick another one in its sheet.",
+            "none": "None chosen"
+        },
+        "plus": {
+            "newTerminal": "New {agent} terminal with the account…"
+        },
+        "header": {
+            "info": "Default {agent} account of this workspace: {name}",
+            "reopen": "Reopen this terminal with the account…",
+            "changeSpace": "Change the {agent} account of this workspace…",
+            "other": "This terminal uses {name}; the {agent} account of this workspace is {space}",
+            "account": "{agent} account of this terminal: {name}"
+        },
+        "reopen": {
+            "title": "Reopen this terminal?",
+            "body": "{agent} is working in it. Reopening it on the account {name} stops it, as closing the terminal would.",
+            "confirm": "Reopen anyway"
+        },
+        "warn": {
+            "unreadable": "The accounts could not be read: the settings file is unreadable.",
+            "credentialVars": "MoltenTerm was started with {names} set: a key or a token in the environment outranks the sign-in of an account folder.",
+            "ignored": "An entry of the accounts list is not used:",
+            "ignoredItem": "{name} ({agent}): {reason}"
+        },
+        "ignored": {
+            "unknownagent": "unknown agent",
+            "badid": "invalid id",
+            "duplicateid": "id already used",
+            "badname": "invalid name",
+            "duplicatename": "name already used",
+            "badfolder": "the folder is not an absolute path",
+            "defaultfolder": "that is the agent's usual folder",
+            "duplicatefolder": "folder already used",
+            "insideproject": "inside a project folder",
+            "toomany": "too many accounts"
         }
     }
 }

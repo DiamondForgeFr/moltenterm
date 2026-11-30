@@ -25,6 +25,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { FaviconMark } from "../favicon/favicon-mark";
 import { useFloatingInPlace } from "../floating-in-place";
 import { t } from "../i18n/i18n";
+import { StatusDot } from "../suite/labels";
 import { actionableMenuItem, layoutMenuItems, menuItemRole, menuLabel, shortcutLabel } from "./menu-model";
 import { menuDisplayLabel } from "./menu-text";
 import "./menu.css";
@@ -282,6 +283,7 @@ function MenuBranch({
                                         data-context-menu-item={menuLabel(entry)}
                                         data-tip={entry.tooltip || undefined}
                                         data-destructive={entry.destructive || undefined}
+                                        data-note={entry.note || undefined}
                                         onClick={() => onSelect(entry)}
                                     >
                                         <MenuItemContent item={entry} />
@@ -305,16 +307,20 @@ function MenuItemContent({ item, submenu }: { item: ContextMenuItem; submenu?: b
                     ) : (
                         "✓"
                     )
+                ) : item.dot ? (
+                    <StatusDot state={item.dot} />
                 ) : item.iconImage ? (
                     <FaviconMark url={item.iconImage} dark={item.iconImageDark} />
                 ) : item.icon ? (
                     <i className={`fa fa-${item.icon}`} />
                 ) : null}
             </span>
-            <span className="molten-menu-label">
+            <span className="molten-menu-label" data-inline={item.hint ? "" : undefined}>
                 <span>{menuDisplayLabel(item)}</span>
+                {item.hint && <span className="molten-menu-hint">{item.hint}</span>}
                 {item.sublabel && <span className="molten-menu-sublabel">{item.sublabel}</span>}
             </span>
+            {item.trail && <span className="molten-menu-trail">{item.trail}</span>}
             <span className="molten-menu-shortcut">{shortcutLabel(item.accelerator)}</span>
             {submenu && (
                 <span aria-hidden="true" className="molten-menu-chevron">

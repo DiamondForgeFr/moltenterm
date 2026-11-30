@@ -36,6 +36,7 @@ import {
     IdCard,
     Inbox,
     Keyboard,
+    KeyRound,
     Languages,
     Layers,
     LayoutGrid,
@@ -155,6 +156,7 @@ export const SuiteIcons = {
     boss: p(Anvil),
     emblem: p(Shapes),
     ribbon: p(Flag),
+    accounts: p(KeyRound),
 } satisfies Record<string, SuiteIconEntry>;
 
 export type SuiteIconName = keyof typeof SuiteIcons;

@@ -220,6 +220,13 @@ declare global {
         sublabel?: string;
         accelerator?: string; // MOLTENTERM-PATCH (#370): an Electron accelerator, from the shortcut registry
         tooltip?: string; // MOLTENTERM-PATCH (#1344): shown on hover by MoltenTerm's menus, not by native ones
+        // MOLTENTERM-PATCH (#2688): a state mark in the icon's place (the heat scale's dot), a muted word after the label on
+        // the same line, an action word at the row's end (the row's click does it) and a row that only says something. The
+        // native menus fold the hint and the action into the sublabel and drop the others.
+        dot?: "ready" | "draft" | "running";
+        hint?: string;
+        trail?: string;
+        note?: boolean;
     };
 
     type KeyPressDecl = {

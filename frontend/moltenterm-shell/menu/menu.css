@@ -82,6 +82,28 @@
     font-size: var(--mt-text-11);
     color: inherit;
 }
+/* A hint (#2688) sits on the label's line, muted: an account's folder, its sign-in. */
+.molten-menu-label[data-inline] {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+}
+.molten-menu-hint {
+    font-size: var(--mt-text-11);
+    color: var(--mt-text-muted);
+}
+/* An action at the row's end (#2688): the row's own click does it. */
+.molten-menu-trail {
+    margin-left: 16px;
+    white-space: nowrap;
+    font-size: var(--mt-text-12);
+    color: var(--mt-action-text);
+}
+/* A row that only says something (#2688): readable, not dimmed like a disabled action. */
+.molten-menu-item[data-note]:disabled {
+    opacity: 1;
+    color: var(--mt-text-secondary);
+}
 .molten-menu-shortcut {
     margin-left: 20px;
     white-space: nowrap;

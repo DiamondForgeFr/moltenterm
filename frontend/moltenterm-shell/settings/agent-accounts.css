@@ -1,0 +1,149 @@
+/* Copyright 2026, DiamondForge */
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/* The AI accounts block of Settings › Agents (#2688): a lead, then one group per agent, each with its accounts as rows. A
+   row is a grid whose four tracks line up from one group to the next: the name and its folder, the sign-in, where the
+   account is used, and its actions. The block's rows are the container: below 640 px the sign-in and the use go under the
+   name, so a narrow column of the page never cuts a row. */
+
+.mt-acct-rows {
+    container-type: inline-size;
+    container-name: mt-acct;
+}
+
+.mt-acct-lead {
+    padding: 14px 24px 12px;
+    font-size: var(--mt-text-12);
+    color: var(--mt-text-secondary);
+}
+
+/* The head of an agent's group is the suite's GroupHeader (label form); this sets the band it sits on. */
+.mt-acct-head {
+    padding: 10px 24px 8px;
+    background: color-mix(in srgb, var(--mt-sink) 12%, transparent);
+}
+
+.mt-acct-head .df-group-header {
+    padding: 0;
+}
+
+.mt-acct-head .df-tag {
+    font-family: var(--df-font-mono);
+    font-weight: var(--mt-weight-regular);
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.mt-acct-head-end {
+    margin-left: auto;
+    letter-spacing: 0;
+    text-transform: none;
+    font-weight: var(--mt-weight-regular);
+}
+
+.mt-acct-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 120px 220px 150px;
+    grid-template-areas: "name state where acts";
+    align-items: center;
+    gap: 16px;
+    padding: 10px 24px;
+}
+
+.mt-acct-name {
+    grid-area: name;
+    min-width: 0;
+}
+
+.mt-acct-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: var(--mt-weight-semibold);
+    white-space: nowrap;
+}
+
+.mt-acct-path {
+    font-family: var(--df-font-mono);
+    font-size: var(--mt-text-11);
+    color: var(--mt-text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mt-acct-path > span {
+    font-family: var(--mt-ui-font);
+}
+
+.mt-acct-state {
+    grid-area: state;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-size: var(--mt-text-12);
+    color: var(--mt-text-secondary);
+    white-space: nowrap;
+}
+
+.mt-acct-where {
+    grid-area: where;
+    min-width: 0;
+    font-size: var(--mt-text-12);
+    color: var(--mt-text-secondary);
+}
+
+.mt-acct-where[data-none] {
+    color: var(--mt-text-muted);
+}
+
+.mt-acct-acts {
+    grid-area: acts;
+    display: flex;
+    justify-content: flex-end;
+    gap: 4px;
+}
+
+.mt-acct-flag {
+    margin-top: 4px;
+}
+
+.mt-acct-foot {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 12px 24px 14px;
+    font-size: var(--mt-text-12);
+    color: var(--mt-text-muted);
+}
+
+.mt-acct-foot > svg {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    margin-top: 2px;
+}
+
+.mt-acct-warn {
+    padding: 12px 24px 0;
+}
+
+.mt-acct-warn:last-of-type {
+    padding-bottom: 12px;
+}
+
+@container mt-acct (max-width: 639px) {
+    .mt-acct-row {
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas:
+            "name acts"
+            "state where";
+        row-gap: 6px;
+    }
+
+    .mt-acct-where {
+        justify-self: end;
+        text-align: right;
+    }
+}

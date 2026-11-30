@@ -1,0 +1,79 @@
+// Copyright 2026, DiamondForge
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// The account of a pane in its header (FR-ACCT-007, #2688): once an agent has two accounts or more, every pane of that agent
+// shows its account after the agent's name, the account of the agent's own folder included, so the developer always knows
+// which account is on. A pane that is not on the account its workspace names shows the name framed. The name opens the
+// pane's account menu: reopen this terminal on another account, open a new terminal on one, change the workspace's account,
+// add an account. The rule of what shows is paneAccountView (settings/agent-accounts-model.ts).
+
+import { ContextMenuModel } from "@/app/store/contextmenu";
+import { atoms } from "@/app/store/global";
+import { fireAndForget } from "@/util/util";
+import { useAtomValue } from "jotai";
+import { useState } from "react";
+import { useT } from "../i18n/i18n";
+import { anchoredMenuEvent, buttonMenuAnchor } from "../menu/menu-anchor";
+import { currentNewViewChoices } from "../newview/new-view";
+import { openAddAccount, openTerminalOnAccount, reopenOnAccount } from "../settings/agent-accounts-actions";
+import { paneAccountMenuItems } from "../settings/agent-accounts-menu";
+import { agentOf, PaneAccountView } from "../settings/agent-accounts-model";
+import { AccountSignIn } from "../settings/agent-accounts-signin";
+import { useAgentAccounts } from "../settings/agent-accounts-store";
+import { agentCommandOf } from "../sidebar/plus-menu-model";
+import { openWorkspaceEditor } from "../workspace-edit";
+
+export function HeaderAccount({ blockId, account }: { blockId: string; account: PaneAccountView }) {
+    const t = useT();
+    const list = useAgentAccounts();
+    const ws = useAtomValue(atoms.workspace);
+    const [open, setOpen] = useState(false);
+    const agent = agentOf(list, account.agent);
+    if (agent == null) {
+        return null;
+    }
+    const onClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+        e.stopPropagation();
+        setOpen(true);
+        const items = paneAccountMenuItems({
+            list,
+            agent,
+            paneAccountId: account.accountId,
+            spaceAccountId: account.spaceAccountId,
+            spaceName: account.spaceName,
+            reopen: (target) => reopenOnAccount(blockId, agent, target),
+            open: (target) =>
+                openTerminalOnAccount(agent, target, agentCommandOf(currentNewViewChoices(), agent.id)),
+            changeSpace: () => openWorkspaceEditor(ws?.oid),
+            actions: {
+                signIn: (target) => fireAndForget(() => AccountSignIn.getInstance().start(target)),
+                add: (agentId) => openAddAccount(agentId),
+            },
+            t,
+        });
+        ContextMenuModel.getInstance().showContextMenu(items, anchoredMenuEvent(e, buttonMenuAnchor(e.currentTarget)), {
+            onClose: () => setOpen(false),
+        });
+    };
+    return (
+        <>
+            <span className="molten-header-title molten-header-account-dot" aria-hidden>
+                ·
+            </span>
+            <button
+                type="button"
+                className="molten-header-account"
+                data-framed={account.framed ? "" : undefined}
+                data-tip={account.title}
+                aria-label={account.title}
+                aria-haspopup="menu"
+                aria-expanded={open}
+                data-testid="molten-header-account"
+                onMouseDown={(e) => e.stopPropagation()}
+                onClick={onClick}
+            >
+                {account.name}
+            </button>
+        </>
+    );
+}

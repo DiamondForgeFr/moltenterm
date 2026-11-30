@@ -77,7 +77,7 @@ const GroupConcepts: Record<string, SuiteIconName> = {
     hisAgent: "boss",
     brainstorms: "boss",
     codingAgent: "agent",
-    accounts: "agent",
+    accounts: "accounts",
     browserPanel: "web",
     openingPages: "openExternal",
     downloads: "folder",

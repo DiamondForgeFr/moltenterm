@@ -88,7 +88,8 @@ class ContextMenuModel {
                 role: item.role,
                 type: item.type,
                 label: item.label,
-                sublabel: item.sublabel,
+                // MOLTENTERM-PATCH (#2688): a native menu has no inline hint or end action: they join the sublabel.
+                sublabel: item.sublabel ?? ([item.hint, item.trail].filter((s) => !!s).join(" · ") || undefined),
                 checked: item.checked,
                 accelerator: item.accelerator,
                 visible: item.visible,

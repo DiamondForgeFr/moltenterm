@@ -816,7 +816,7 @@
             "whenHeComesToFetchMe": "Quand il vient me chercher",
             "brainstorms": "Brainstorms",
             "hisAgent": "Son agent",
-            "accounts": "Comptes"
+            "accounts": "Comptes IA"
         },
         "items": {
             "boss:brainstormsdir": {
@@ -1089,7 +1089,7 @@
                 "description": "Des dossiers de configuration en plus, par agent, dont le compagnon lit les sessions."
             },
             "agent:accounts": {
-                "label": "Comptes",
+                "label": "Comptes IA",
                 "description": "Les comptes de vos agents de code, un dossier de configuration chacun. Les espaces de travail et les contextes choisissent celui que leurs terminaux utilisent."
             },
             "companion:ticketsummaries": {
@@ -14145,6 +14145,151 @@
             "blade": "Lame",
             "moon": "Lune",
             "facet": "Facette"
+        }
+    },
+    "accounts": {
+        "title": "Comptes IA",
+        "usualFolder": "Dossier habituel",
+        "removed": "Compte retiré",
+        "defaultName": "Perso",
+        "failed": "Ça n'a pas marché : {error}",
+        "lead": "Un compte par service d'IA. Ajoutez-en un second chez le même service pour séparer perso et pro : chaque espace de travail choisira alors le sien.",
+        "footer": "Chaque compte est un dossier de l'agent, réservé à vous. MoltenTerm ne lit, ne garde et ne saisit jamais vos identifiants : la connexion se fait par l'agent lui-même, dans un terminal.",
+        "state": {
+            "signedin": "Connecté",
+            "notsignedin": "Pas connecté",
+            "missingfolder": "Dossier absent",
+            "unknown": "Pas vérifié",
+            "checking": "Connexion…"
+        },
+        "problem": {
+            "insideproject": "Dans un projet",
+            "notafolder": "Pas un dossier",
+            "notowned": "Pas à vous",
+            "otherscanwrite": "Écriture ouverte",
+            "otherscanread": "Lecture ouverte"
+        },
+        "problemTitle": {
+            "insideproject": "Ce dossier est dans le dossier d'un espace de travail ou d'un projet : une connexion pourrait atterrir dans un dépôt.",
+            "notafolder": "Ce chemin n'est pas un dossier.",
+            "notowned": "Ce dossier ne vous appartient pas.",
+            "otherscanwrite": "Les autres utilisateurs de cet ordinateur peuvent écrire dans ce dossier.",
+            "otherscanread": "Les autres utilisateurs de cet ordinateur peuvent lire ce dossier."
+        },
+        "use": {
+            "elsewhere": "Partout ailleurs",
+            "context": "Contexte {name}",
+            "contexts": {
+                "one": "{count} contexte",
+                "other": "{count} contextes"
+            },
+            "workspace": "Espace {name}",
+            "workspaces": {
+                "one": "{count} espace",
+                "other": "{count} espaces"
+            },
+            "none": "Aucun espace"
+        },
+        "hint": {
+            "usual": "dossier habituel",
+            "space": "choisi pour cet espace"
+        },
+        "like": {
+            "context": "Comme le contexte",
+            "none": "aucun choisi",
+            "suffix": "· comme le contexte"
+        },
+        "add": {
+            "second": "Ajouter un second compte…",
+            "menu": "Ajouter un compte {agent}…",
+            "title": "Nouveau compte {agent}",
+            "name": "Nom",
+            "namePlaceholder": "Pro",
+            "currentName": "Nom du compte actuel",
+            "currentHint": "Celui du dossier {folder}, que {agent} utilise aujourd'hui.",
+            "folder": "Dossier",
+            "folderChange": "Changer…",
+            "folderDialog": "Dossier du compte {agent}",
+            "folderHint": "Créé pour vous seul. La connexion se fait par {agent}, dans un terminal.",
+            "create": "Créer et se connecter"
+        },
+        "signIn": {
+            "action": "Se connecter",
+            "again": "Se reconnecter",
+            "title": "Connexion · {agent} · {name}",
+            "note": "Connexion du compte {agent} · {name}, dans le dossier {folder}.",
+            "failed": "Le terminal de connexion ne s'est pas ouvert : {error}"
+        },
+        "row": {
+            "more": "Plus d'actions pour {name}",
+            "rename": "Renommer…",
+            "remove": "Retirer…"
+        },
+        "rename": {
+            "label": "Nouveau nom du compte {name}"
+        },
+        "remove": {
+            "title": "Retirer le compte {name} ?",
+            "folderStays": "Le dossier {folder} reste sur cet ordinateur, avec ce que {agent} y garde. MoltenTerm cesse seulement de le lister.",
+            "inUse": "{name} est utilisé par {uses}. Ils utiliseraient à la place :",
+            "inherit": "Aucun compte choisi",
+            "confirm": "Retirer le compte"
+        },
+        "sheet": {
+            "label": "Compte {agent} par défaut de cet espace",
+            "callout": "Par défaut pour les nouveaux terminaux de cet espace. Vous pouvez ouvrir un terminal avec un autre compte depuis le menu +."
+        },
+        "kept": {
+            "lead": {
+                "one": "{count} terminal ouvert",
+                "other": "{count} terminaux ouverts"
+            },
+            "on": {
+                "one": "reste sur {name}.",
+                "other": "restent sur {name}."
+            },
+            "plain": {
+                "one": "garde son compte jusqu'à son redémarrage.",
+                "other": "gardent leur compte jusqu'à leur redémarrage."
+            }
+        },
+        "context": {
+            "label": "Compte {agent} par défaut",
+            "hint": "Pour les espaces de ce contexte. Un espace peut en choisir un autre dans sa fiche.",
+            "none": "Aucun choisi"
+        },
+        "plus": {
+            "newTerminal": "Nouveau terminal {agent} avec le compte…"
+        },
+        "header": {
+            "info": "Compte {agent} par défaut de cet espace : {name}",
+            "reopen": "Rouvrir ce terminal avec le compte…",
+            "changeSpace": "Changer le compte {agent} de cet espace…",
+            "other": "Ce terminal utilise {name} ; le compte {agent} de cet espace est {space}",
+            "account": "Compte {agent} de ce terminal : {name}"
+        },
+        "reopen": {
+            "title": "Rouvrir ce terminal ?",
+            "body": "{agent} y travaille. Le rouvrir avec le compte {name} l'arrête, comme le fermerait.",
+            "confirm": "Rouvrir quand même"
+        },
+        "warn": {
+            "unreadable": "Les comptes n'ont pas pu être lus : le fichier de réglages est illisible.",
+            "credentialVars": "MoltenTerm a été lancé avec {names} : une clé ou un jeton de l'environnement passe avant la connexion d'un dossier de compte.",
+            "ignored": "Une entrée de la liste des comptes n'est pas utilisée :",
+            "ignoredItem": "{name} ({agent}) : {reason}"
+        },
+        "ignored": {
+            "unknownagent": "agent inconnu",
+            "badid": "identifiant invalide",
+            "duplicateid": "identifiant déjà pris",
+            "badname": "nom invalide",
+            "duplicatename": "nom déjà pris",
+            "badfolder": "le dossier n'est pas un chemin absolu",
+            "defaultfolder": "c'est le dossier habituel de l'agent",
+            "duplicatefolder": "dossier déjà pris",
+            "insideproject": "dans le dossier d'un projet",
+            "toomany": "trop de comptes"
         }
     }
 }
