@@ -4,7 +4,9 @@
 // The Integration panel's security fix block and its cards (FR-REV-036 AC17, #2591) on invented data, the four steps of
 // the validated mockup of #2511: ?step=1 the first-time ask, 2 the fix at work, 3 ready to merge, 4 after the merge.
 // ?lang=fr shows them in French. The frame holds the real list (ReviewsList) over an answer made here, so every card,
-// tag, fact and button is the product's own.
+// tag, fact and button is the product's own. #2712: ?step=5 is the afternoon of 2026-11-30 (a security fix at work, a pull
+// request green only because its scan was skipped, one blocked by the advisory alone and the fix's own), ?step=6 the same
+// once the fix is ready to merge. ?theme=light shows the light theme.
 
 import { AgentStates } from "../../moltenterm-shell/agent-state-store";
 import { I18nModel } from "../../moltenterm-shell/i18n/i18n";
@@ -25,9 +27,12 @@ const language = params.get("lang");
 if (language) {
     I18nModel.getInstance().setLanguageSetting(language);
 }
+if (params.get("theme") === "light") {
+    globalThis.document?.documentElement.classList.add("mt-light", "df-light");
+}
 const french = language === "fr";
 const text = (en: string, fr: string) => (french ? fr : en);
-const step = Math.min(4, Math.max(1, Number(params.get("step") ?? "1") || 1));
+const step = Math.min(6, Math.max(1, Number(params.get("step") ?? "1") || 1));
 // ?h= is the frame's height, for a capture of the whole list.
 const height = Number(params.get("h")) || 860;
 
@@ -147,6 +152,83 @@ function fixAt(state: SecurityFix["state"], over: Partial<SecurityFix> = {}): Se
     };
 }
 
+// #2712: the scenario of 2026-11-30, one run of the project's CI per pull request. The scan fails first and the required
+// gate, which fails as soon as a job it requires fails, right after it; on #2704 the scan was skipped.
+const AdvisoryId = "GHSA-g84c-rxfj-3j2c";
+const AfternoonBlock: SecurityBlock = {
+    fingerprint: "g84c",
+    check: `${Workflow} / ${Scan}`,
+    origin: "declared",
+    source: "report",
+    advisories: [
+        { id: AdvisoryId, ecosystem: "npm", package: "webpack-dev-middleware", version: "7.4.5", fixed: "7.4.6" },
+    ],
+    trunkfailing: true,
+    shared: true,
+    prs: [{ number: 2706, checks: [`${Workflow} / ${Scan}`], shared: true, reasons: ["trunk"] }],
+};
+const AfternoonJobs = ["Affected tests", "Backend", "CLA", "Frontend", "Perf budgets", "Quick checks", "sync-review"];
+
+function afternoonChecks(scan: "failure" | "neutral" | "success", pending = 0): ReviewCheck[] {
+    const end = (minutes: number) => new Date(Now - minutes * Minute).toISOString();
+    const jobs: ReviewCheck[] = AfternoonJobs.map((name, i) => ({
+        name,
+        state: i >= AfternoonJobs.length - pending ? ("pending" as const) : ("success" as const),
+        runid: 7001,
+        completedat: i >= AfternoonJobs.length - pending ? undefined : end(20),
+        startedat: end(32),
+    }));
+    const gate = scan === "failure" ? "failure" : pending > 0 ? "pending" : "success";
+    return [
+        { name: `${Workflow} / ${Scan}`, state: scan, runid: 7001, completedat: end(30), startedat: end(32) },
+        { name: "Required gate", state: gate, runid: 7001, completedat: gate === "pending" ? undefined : end(29) },
+        ...jobs,
+    ];
+}
+
+function afternoonAnswer(base: Omit<ReviewsAnswer, "ready" | "drafts">, fixReady: boolean): ReviewsAnswer {
+    const fixPr = pr(
+        2711,
+        2710,
+        text("Security: advisory in webpack-dev-middleware", "Sécurité : avis dans webpack-dev-middleware"),
+        {
+            branch: "fix/2710-webpack-dev-middleware",
+            ci: ci(afternoonChecks("success", fixReady ? 0 : 3)),
+        }
+    );
+    return {
+        ...base,
+        ready: [
+            pr(2704, 2701, text("Terminal: keep long pasted lines", "Terminal : garder les longues lignes collées"), {
+                branch: "fix/2701-long-lines",
+                ci: ci(afternoonChecks("neutral")),
+            }),
+            pr(2706, 2700, text("Files: folder sizes in the list", "Fichiers : taille des dossiers dans la liste"), {
+                branch: "fix/2700-folder-sizes",
+                merge: "blocked",
+                mergestate: "BLOCKED",
+                ci: ci(afternoonChecks("failure")),
+                securityblock: "g84c",
+            }),
+            fixPr,
+        ],
+        drafts: [],
+        securityblocks: [AfternoonBlock],
+        securityfixes: [
+            fixAt(fixReady ? "ready" : "working", {
+                fingerprint: "g84c",
+                ids: [AdvisoryId],
+                ticket: 2710,
+                pr: 2711,
+                prurl: "https://github.com/exemple/atelier/pull/2711",
+                branch: "fix/2710-webpack-dev-middleware",
+                startedat: Now - 22 * Minute,
+                ...(fixReady ? { unblocks: [2706] } : {}),
+            }),
+        ],
+    };
+}
+
 function answerOf(which: number): ReviewsAnswer {
     const exportPr = pr(4100, 4096, Titles.export, {
         reviewdecision: "CHANGES_REQUESTED",
@@ -169,6 +251,9 @@ function answerOf(which: number): ReviewsAnswer {
         target: "develop",
         githubat: Now,
     };
+    if (which >= 5) {
+        return afternoonAnswer(base, which === 6);
+    }
     if (which === 1) {
         return {
             ...base,
@@ -278,7 +363,7 @@ function seedAgents() {
                       },
                   ]
                 : []),
-            ...(step >= 2
+            ...(step >= 2 && step <= 4
                 ? [
                       {
                           branch: "feature/4103-favicon",

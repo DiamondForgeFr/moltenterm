@@ -99,6 +99,13 @@ export function advisoryVersionText(advisory: SecurityAdvisory): string {
     return fixed.join(" / ") || advisory?.version || "—";
 }
 
+// The ticket of an open pull request of the answer, 0 when it has none (#2712): the block names a pull request the way its
+// card does, "#2700 · PR #2706", so the two can be matched.
+export function securityPrTicket(answer: ReviewsAnswer, number: number): number {
+    const pr = [...(answer?.ready ?? []), ...(answer?.drafts ?? [])].find((p) => p.number === number);
+    return pr?.ticket != null && pr.ticket > 0 ? pr.ticket : 0;
+}
+
 // What the developer can still hide: the ask ("Later") and what the merge unblocked ("Hide").
 export type SecurityFixHidden = { later: (key: string) => boolean; dismissed: (key: string) => boolean };
 

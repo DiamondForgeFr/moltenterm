@@ -17,25 +17,30 @@ import { cardStatus, type CardStatus } from "./reviews-status-model";
 import type { PrTask, PrTaskState } from "./reviews-task-model";
 import type { AgentBarFacts, DraftTurn } from "./reviews-upcoming-model";
 import {
+    holdingFix,
     securityCoversFailing,
+    securityFixName,
     securityFixRef,
     securityFixTarget,
     securityScanChecks,
     type SecurityCardFacts,
 } from "./security-card-model";
-import { isSecurityFixStoppable } from "./security-fix-model";
+import { isSecurityFixStoppable, type SecurityFix } from "./security-fix-model";
 
-// In precedence order: the first that applies is the card's state.
+// In precedence order: the first that applies is the card's state. #2712: the mandatory fix's own pull request, green, comes
+// first of all (it is the one merge to make), and a pull request its fix holds says so before what it would ask otherwise.
 export const CardStateKinds = [
+    "fix-merge",
     "agent-waiting",
     "agent-working",
     "waiting-on",
+    "security-blocked",
     "agent-finish",
     "interrupted",
     "conflicts",
-    "security-blocked",
     "security-alert",
     "failing",
+    "fix-held",
     "queue-stopped",
     "ci-trust",
     "ci-stopped",
@@ -202,6 +207,8 @@ export function openWaits(pr: ReviewPr): ReviewDependency[] {
 
 // Exported for the legend of the colours (#2332), which a test checks against every tone a state can take.
 export const CardStateTones: Record<CardStateKind, CardTone> = {
+    "fix-merge": "ready",
+    "fix-held": "wait",
     "agent-waiting": "you",
     "agent-working": "agent",
     "waiting-on": "wait",
@@ -222,6 +229,8 @@ export const CardStateTones: Record<CardStateKind, CardTone> = {
 };
 
 const Turns: Record<CardStateKind, CardTurn> = {
+    "fix-merge": "yours",
+    "fix-held": "waiting",
     "agent-waiting": "yours",
     "agent-working": "waiting",
     "waiting-on": "agents",
@@ -254,6 +263,7 @@ const QuietKinds = new Set<CardStateKind>([
     "ci-elsewhere",
     "security-blocked",
     "security-alert",
+    "fix-held",
 ]);
 
 // agentLineMoves: an agent line shows the dominoes (reviews-agent-bar.tsx) while its agent works or runs in the
@@ -282,6 +292,12 @@ export function busyAgentOf(card: CardState): string {
         return null;
     }
     return card.agent?.name || card.agent?.parentName || "";
+}
+
+// heldByFix (#2712): the card waits for a mandatory fix in flight. It takes no place in the merge order: the fix merges
+// first, and the card comes back with its own state once it did.
+export function heldByFix(card: CardState): boolean {
+    return card?.kind === "fix-held" || card?.kind === "security-blocked";
 }
 
 // agentCardName: how the card names an agent: its first name, a sub-agent by its parent, a background agent by its
@@ -412,6 +428,13 @@ function pickKind(input: CardInput, waiting: AgentBarFacts, working: AgentBarFac
     if (inferred && pr.draft) {
         return "agent-working";
     }
+    // FR-REV-036: the one thing that fails is the shared dependency scan, which is not the PR's own: a fix is on it, or the
+    // block at the top of the panel asks. Nothing else of the PR is wrong, so nothing on the card is the developer's.
+    // #2712: a fix in flight holds the card before a resume, a relaunch or a rebase could compete with it.
+    const scanOnly = securityCoversFailing(input.security, checksOf(pr.ci, "failure")) && !changesRequested(pr);
+    if (scanOnly && input.security.blocked.fix != null) {
+        return "security-blocked";
+    }
     // #1212: a draft no agent works on is still its agent's (it stopped before marking it ready), whatever its CI or
     // its conflicts: never the developer's.
     if (input.agentReadies && pr.draft) {
@@ -425,13 +448,16 @@ function pickKind(input: CardInput, waiting: AgentBarFacts, working: AgentBarFac
     if (pr.merge === "conflicts") {
         return "conflicts";
     }
-    // FR-REV-036: the one thing that fails is the shared dependency scan, which is not the PR's own: a fix is on it, or the
-    // block at the top of the panel asks. Nothing else of the PR is wrong, so nothing on the card is the developer's.
-    if (securityCoversFailing(input.security, checksOf(pr.ci, "failure")) && !changesRequested(pr)) {
-        return input.security.blocked.fix != null ? "security-blocked" : "security-alert";
+    if (scanOnly) {
+        return "security-alert";
     }
     if (checksOf(pr.ci, "failure").length > 0 || changesRequested(pr)) {
         return "failing";
+    }
+    // #2712: a mandatory fix is in flight on its base. Whatever the PR would ask now (a review, its CI, its merge) waits
+    // for the fix to merge first; what is broken on the PR itself stays the developer's (above).
+    if (holdingFix(input.security) != null) {
+        return "fix-held";
     }
     if (input.taskState === "stuck") {
         return "interrupted";
@@ -459,6 +485,10 @@ function pickKind(input: CardInput, waiting: AgentBarFacts, working: AgentBarFac
     }
     if (pr.draft) {
         return "draft-ready";
+    }
+    // #2712: the fix's own PR, green: merging it is the one move that unblocks the others.
+    if (input.security?.own != null) {
+        return "fix-merge";
     }
     return "ready";
 }
@@ -495,10 +525,11 @@ function cardFacts(input: CardInput, kind: CardStateKind, said: Set<string>): Ca
     } else if (failed.length > 0 && success > 0) {
         facts.push({ id: "ci", text: phrase("reviews.card.fact.othersGreen", { count: success }), tone: "muted" });
     } else if (checks.length > 0 && failed.length === 0 && pending === 0 && success === checks.length) {
+        // #2712: green checks under a mandatory fix are no green light: the fix may change what they read.
         facts.push({
             id: "ci",
             text: phrase("reviews.card.fact.ciGreen", { success, total: checks.length }),
-            tone: "ok",
+            tone: kind === "fix-held" ? "muted" : "ok",
         });
     } else if (checks.length > 0 && failed.length === 0 && pending === 0) {
         // Skipped or neutral checks are done but not green (#1085): no check mark, and they are named.
@@ -579,14 +610,30 @@ function cardFacts(input: CardInput, kind: CardStateKind, said: Set<string>): Ca
     return facts;
 }
 
+// fixHoldRefusal (#2712): a mandatory fix in flight on the PR's base merges first; the PR's merge waits for it.
+export function fixHoldRefusal(input: CardInput): Phrase {
+    const fix = holdingFix(input.security);
+    if (fix == null) {
+        return null;
+    }
+    const name = securityFixName(fix);
+    return name != null
+        ? phrase("reviews.validate.fixFirst", { fix: name, base: input.pr.base })
+        : phrase("reviews.validate.fixFirstNoRef", { base: input.pr.base });
+}
+
 // The merge action of the menu: Validate on a ready PR, Mark ready on a draft; refused or confirmed as it must be.
-function mergeAction(input: CardInput, working: AgentBarFacts): CardAction {
+// #2712: nothing is merged or taken out of draft from a card while work runs on it (busy says what runs), and nothing
+// merges before a mandatory fix in flight on its base.
+function mergeAction(input: CardInput, working: AgentBarFacts, busy?: Phrase): CardAction {
     const { pr } = input;
     const notes: Phrase[] = [];
-    if (working != null) {
-        notes.push(phrase("reviews.card.confirm.agentWorking", { name: agentCardName(working) }));
-    }
+    const running =
+        busy ?? (working != null ? phrase("reviews.validate.agentWorking", { name: agentCardName(working) }) : null);
     if (pr.draft) {
+        if (running != null) {
+            return { id: "mark-ready", label: phrase("reviews.card.action.markReady"), disabled: running };
+        }
         if (pr.report?.state === "missing") {
             notes.push(phrase("reviews.card.confirm.noReport"));
         }
@@ -596,7 +643,7 @@ function mergeAction(input: CardInput, working: AgentBarFacts): CardAction {
             confirm: notes.length > 0 ? { join: notes, sep: " " } : undefined,
         };
     }
-    const refused = validateRefusal(pr) ?? groupHoldRefusal(pr, input.groupHold);
+    const refused = fixHoldRefusal(input) ?? validateRefusal(pr) ?? groupHoldRefusal(pr, input.groupHold) ?? running;
     if (refused != null) {
         return { id: "validate", label: phrase("reviews.validate.button"), disabled: refused };
     }
@@ -700,6 +747,26 @@ function securityWhy(security: SecurityCardFacts, base: string): Phrase {
         return phrase("reviews.card.why.securityPrs");
     }
     return phrase("reviews.card.why.securityNoDeps");
+}
+
+// The sentence of a card a fix holds (#2712): "Waits for the fix #2710 · PR #2711".
+function fixWaitSentence(fix: SecurityFix): Phrase {
+    const name = securityFixName(fix);
+    return name != null
+        ? phrase("reviews.card.state.fixWaits", { fix: name })
+        : phrase("reviews.card.state.fixWaitsNoRef");
+}
+
+// Following the fix a card waits for (#2712): its pull request's card, else its ticket; nothing when it has neither yet.
+function followFix(fix: SecurityFix): CardAction {
+    const ref = securityFixRef(fix);
+    if (ref == null) {
+        return null;
+    }
+    return {
+        ...action("go-to-pr", "reviews.card.action.followFix", { number: ref.number }),
+        target: securityFixTarget(ref),
+    };
 }
 
 // Stop works from the card of the fix's pull request as from the block and the notification (FR-REV-036 AC13): it ends the
@@ -834,13 +901,12 @@ export function cardState(input: CardInput): CardState {
             // Without a terminal to follow, the card asks nothing (#1085): a primary would read as the developer's
             // task. Everything stays in the menu.
             primary = blockId ? { ...action("follow", "reviews.card.action.follow", { name }), blockId } : null;
-            menu = [
-                ...agentActions(working),
-                AssistedReview(),
-                mergeAction(input, working ?? null),
-                Launch(),
-                Github(),
-            ];
+            // #2712: while a known agent works on it, the card offers what follows or stops the work and what reads, never
+            // an action that would run beside it; its merge says why it waits.
+            menu =
+                working != null
+                    ? [...agentActions(working), mergeAction(input, working), Github()]
+                    : [...agentActions(working), AssistedReview(), mergeAction(input, null), Launch(), Github()];
             break;
         }
         case "waiting-on": {
@@ -926,21 +992,31 @@ export function cardState(input: CardInput): CardState {
             break;
         case "security-blocked": {
             // A fix is in flight for the advisories the dependency scan fails on: nothing is the developer's to do here, and
-            // the card resumes on its own once the fix is merged (FR-REV-036 AC15).
-            const ref = securityFixRef(input.security.blocked.fix);
-            sentence = ref
-                ? phrase("reviews.card.state.securityBlocked", { number: ref.number })
-                : phrase("reviews.card.state.securityBlockedNoRef");
+            // the card resumes on its own once the fix is merged (FR-REV-036 AC15). #2712: it says which fix it waits for,
+            // and offers only what reads: following the fix and the PR on GitHub. Its merge says why it waits.
+            sentence = fixWaitSentence(input.security.blocked.fix);
             why = securityWhy(input.security, pr.base);
-            primary = ref
-                ? {
-                      ...action("go-to-pr", "reviews.card.action.goTo", { number: ref.number }),
-                      target: securityFixTarget(ref),
-                  }
-                : null;
-            menu = [AssistedReview(), mergeAction(input, null), Github()];
+            primary = followFix(input.security.blocked.fix);
+            menu = [mergeAction(input, null), Github()];
             break;
         }
+        case "fix-held":
+            // #2712: a mandatory fix in flight on its base merges first; the card follows it and waits.
+            sentence = fixWaitSentence(holdingFix(input.security));
+            why = phrase("reviews.card.why.fixHeld", { base: pr.base });
+            primary = followFix(holdingFix(input.security));
+            menu = [mergeAction(input, null), Github()];
+            break;
+        case "fix-merge":
+            // #2712: the mandatory fix's own PR, green: the one merge to make, before any other.
+            sentence = phrase("reviews.card.state.fixMerge");
+            why = phrase(
+                input.security.own.unblocks.length > 0 ? "reviews.card.why.fixMerge" : "reviews.card.why.fixMergeAlone",
+                { count: input.security.own.unblocks.length, base: pr.base }
+            );
+            primary = { ...mergeAction(input, null), label: phrase("reviews.card.action.mergeFixFirst") };
+            menu = [AssistedReview(), Github()];
+            break;
         case "security-alert":
             // The scan fails on advisories the PR did not bring and no fix is on them: the block at the top asks.
             sentence = phrase("reviews.card.state.securityAlert");
@@ -1037,15 +1113,20 @@ export function cardState(input: CardInput): CardState {
             break;
         case "ci-running": {
             const running = checksOf(pr.ci, "pending");
-            if (running.length > 0 || (pr.ci?.pending ?? 0) > 0) {
-                // What runs, and for how long, is the status line's (#1876).
-                sentence = phrase("reviews.card.state.ciRunning");
-            } else {
-                sentence = phrase("reviews.card.state.mergeChecking");
-            }
+            const checksRun = running.length > 0 || (pr.ci?.pending ?? 0) > 0;
+            // What runs, and for how long, is the status line's (#1876).
+            sentence = phrase(checksRun ? "reviews.card.state.ciRunning" : "reviews.card.state.mergeChecking");
             said.add("ci");
-            primary = AssistedReview();
-            menu = [mergeAction(input, null), Launch(), Github()];
+            // #2712: nothing is offered beside what runs, and the merge waits for it.
+            primary = null;
+            menu = [
+                mergeAction(
+                    input,
+                    null,
+                    phrase(checksRun ? "reviews.validate.ciRunning" : "reviews.validate.mergeChecking")
+                ),
+                Github(),
+            ];
             break;
         }
         case "ready":
@@ -1084,7 +1165,9 @@ export function cardState(input: CardInput): CardState {
         agent,
         lead,
         primary,
-        molten: primary != null && !QuietKinds.has(kind) && primary.disabled == null,
+        // #2712: while a mandatory fix holds the card, merging the fix is the one move: no other card's primary is filled.
+        molten:
+            primary != null && !QuietKinds.has(kind) && primary.disabled == null && holdingFix(input.security) == null,
         menu: menuOrder(menu.filter((a) => a != null && a.id !== primary?.id)),
         facts: [...extra, ...cardFacts(input, kind, said)],
         history,

@@ -7,7 +7,8 @@
 // needing the developer, stopped, failed). What it draws is security-fix-panel-model.ts's; what its buttons do is
 // security-fix-block-actions.ts's, through the calls wavesrv checks. The orange button is the panel's one filled action,
 // and the block holds it only while it needs the developer (ask, ready, needs you, failed). Numbers are PR numbers, as
-// GitHub and the Validate sheet name them, each a link to its card.
+// GitHub and the Validate sheet name them, each a link to its card; a link to a card names it as the card does, its ticket
+// first when it has one ("#2700 · PR #2706", #2712).
 
 import { cn, fireAndForget } from "@/util/util";
 import {
@@ -39,6 +40,7 @@ import { launchSecurityFix, stopSecurityFixOf } from "./security-fix-block-actio
 import { isSecurityFixStoppable, type SecurityFix } from "./security-fix-model";
 import {
     advisoryVersionText,
+    securityPrTicket,
     securityUnblockMark,
     securityUnblockRows,
     securityUnblockSummary,
@@ -170,8 +172,22 @@ function AdvisoryTable({
     );
 }
 
+// A pull request as its card names it (#2712): "#2700 · PR #2706" beside a ticket, else "#2706".
+function prRefText(t: TFunction, answer: ReviewsAnswer, number: number): string {
+    const ticket = securityPrTicket(answer, number);
+    return ticket > 0 ? t("reviews.securityFix.prRef", { ticket, pr: number }) : `#${number}`;
+}
+
 // The pull requests the block holds or its fix's merge unblocks, each a link to its card.
-function PrLinks({ numbers, onGo }: { numbers: readonly number[]; onGo: (number: number) => void }) {
+function PrLinks({
+    numbers,
+    answer,
+    onGo,
+}: {
+    numbers: readonly number[];
+    answer: ReviewsAnswer;
+    onGo: (number: number) => void;
+}) {
     const t = useT();
     return (
         <>
@@ -187,7 +203,7 @@ function PrLinks({ numbers, onGo }: { numbers: readonly number[]; onGo: (number:
                     )}
                     data-testid="reviews-security-fix-pr"
                 >
-                    #{number}
+                    {prRefText(t, answer, number)}
                 </button>
             ))}
         </>
@@ -290,7 +306,17 @@ function unblockText(t: TFunction, row: SecurityUnblockRow, trunk: string): stri
     return row.pending ? t("reviews.securityFix.after.pending", { trunk }) : progress;
 }
 
-function UnblockRow({ row, trunk, onGo }: { row: SecurityUnblockRow; trunk: string; onGo: (number: number) => void }) {
+function UnblockRow({
+    row,
+    trunk,
+    answer,
+    onGo,
+}: {
+    row: SecurityUnblockRow;
+    trunk: string;
+    answer: ReviewsAnswer;
+    onGo: (number: number) => void;
+}) {
     const t = useT();
     const text = unblockText(t, row, trunk);
     const mark: StateMarkKind = securityUnblockMark(row);
@@ -309,7 +335,7 @@ function UnblockRow({ row, trunk, onGo }: { row: SecurityUnblockRow; trunk: stri
                 data-tip={t("reviews.securityFix.goToCard", { number: row.pr })}
                 className={cn("min-w-[44px] cursor-pointer text-left text-primary hover:underline", HitArea)}
             >
-                #{row.pr}
+                {prRefText(t, answer, row.pr)}
             </button>
             <span className="min-w-0 text-secondary">{text}</span>
         </div>
@@ -593,13 +619,19 @@ export function SecurityFixBlock({
                     data-testid="reviews-security-fix-unblocks"
                 >
                     <span className="text-muted">{t("reviews.securityFix.unblocks")}</span>
-                    <PrLinks numbers={view.prs} onGo={onGoToCard} />
+                    <PrLinks numbers={view.prs} answer={answer} onGo={onGoToCard} />
                 </div>
             ) : null}
             {step === "merged" ? (
                 <div className="flex flex-col gap-1" data-testid="reviews-security-fix-after">
                     {securityUnblockRows(answer, fix).map((row) => (
-                        <UnblockRow key={row.pr} row={row} trunk={fix.trunk || trunk} onGo={onGoToCard} />
+                        <UnblockRow
+                            key={row.pr}
+                            row={row}
+                            trunk={fix.trunk || trunk}
+                            answer={answer}
+                            onGo={onGoToCard}
+                        />
                     ))}
                 </div>
             ) : null}

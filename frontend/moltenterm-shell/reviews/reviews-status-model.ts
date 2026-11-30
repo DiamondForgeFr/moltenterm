@@ -12,7 +12,7 @@ import { batchStatePhrase } from "./reviews-batch-agent";
 import type { CardInput, CardStateKind } from "./reviews-card-model";
 import { checkNames, checksOf, type ReviewCheck } from "./reviews-model";
 import { type AgentBarFacts } from "./reviews-upcoming-model";
-import { securityFixRef } from "./security-card-model";
+import { holdingFix, securityFixStatePhrase } from "./security-card-model";
 
 // running: something runs on the PR now, so the card shows the dominoes beside the line.
 export type CardStatus = { running: boolean; line: Phrase };
@@ -154,14 +154,16 @@ export function cardStatus(input: CardInput, kind: CardStateKind, who: StatusWho
     if (running(input, kind, who)) {
         return { running: true, line: runningLine(input, kind, who, now) };
     }
-    if (kind === "security-blocked") {
-        // Nothing runs and nothing is the developer's: the card resumes on its own once the fix is merged (FR-REV-036 AC15).
-        const ref = securityFixRef(input.security?.blocked?.fix);
+    if (kind === "security-blocked" || kind === "fix-held") {
+        // Nothing runs on it and nothing is the developer's: the card resumes on its own once the fix is merged (FR-REV-036
+        // AC15). #2712: the line says where the fix stands, which is what the card waits for.
+        const fix = holdingFix(input.security);
         return {
             running: false,
-            line: ref
-                ? phrase("reviews.card.status.securityBlocked", { number: ref.number })
-                : phrase("reviews.card.status.securityBlockedNoRef"),
+            line:
+                fix != null
+                    ? phrase("reviews.card.status.fix", { state: securityFixStatePhrase(fix, now) })
+                    : phrase("reviews.card.status.securityBlockedNoRef"),
         };
     }
     return { running: false, line: phrase("reviews.card.status.idle", { why: idleWhy(input, kind, who, now) }) };
