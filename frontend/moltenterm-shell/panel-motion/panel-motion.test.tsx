@@ -33,7 +33,9 @@ import {
 const dir = fileURLToPath(new URL(".", import.meta.url));
 const css = readFileSync(`${dir}panel-motion.css`, "utf8");
 const tokensCss = readFileSync(`${dir}../tokens.css`, "utf8");
-const sidebarSrc = readFileSync(`${dir}../sidebar/workspace-sidebar.tsx`, "utf8");
+const sidebarSrc = ["sidebar-tiles.tsx", "sidebar-top-row.tsx"]
+    .map((file) => readFileSync(`${dir}../sidebar/${file}`, "utf8"))
+    .join("\n");
 
 function keyframeBlocks(src: string): Map<string, string> {
     const blocks = new Map<string, string>();
