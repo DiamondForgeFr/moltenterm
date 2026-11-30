@@ -15,12 +15,13 @@ export const LineMapAnimationKey = "linemap:animation";
 // CI/CD: the runs the panel shows (its tab).
 export const CicdRunsKey = "cicd:runs";
 export const CicdRunsChoices = [
+    { value: "live", label: "Live", icon: "wave-pulse" },
     { value: "local", label: "Local CI", icon: "laptop-code" },
     { value: "remote", label: "Remote CI", icon: "cloud" },
     { value: "cd", label: "CD", icon: "box" },
 ] as const;
 export type CicdRuns = (typeof CicdRunsChoices)[number]["value"];
-export const CicdRunsDefault: CicdRuns = "remote";
+export const CicdRunsDefault: CicdRuns = "live";
 
 export function cicdRuns(value: unknown): CicdRuns {
     return CicdRunsChoices.some((c) => c.value === value) ? (value as CicdRuns) : CicdRunsDefault;
