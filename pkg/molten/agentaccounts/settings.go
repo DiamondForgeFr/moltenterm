@@ -77,16 +77,16 @@ func ConfigStore() SettingsStore {
 				cache.put(path, nil)
 				return nil, nil
 			}
-			data, err := json.Marshal(raw)
+			data, err := json.Marshal(map[string]any{wconfig.ConfigKey_AgentAccounts: raw})
 			if err != nil {
 				return nil, err
 			}
-			var accounts []Account
-			if err := json.Unmarshal(data, &accounts); err != nil {
+			var settings wconfig.SettingsType
+			if err := json.Unmarshal(data, &settings); err != nil {
 				return nil, fmt.Errorf("%s is not a list of accounts: %w", wconfig.ConfigKey_AgentAccounts, err)
 			}
-			cache.put(path, accounts)
-			return accounts, nil
+			cache.put(path, settings.AgentAccounts)
+			return settings.AgentAccounts, nil
 		},
 		Write: func(accounts []Account) error {
 			if len(accounts) == 0 {
