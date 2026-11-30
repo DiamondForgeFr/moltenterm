@@ -47,6 +47,29 @@ const (
 	CicdStepDone    = "done"
 	CicdStepFailed  = "failed"
 
+	// The actions of the plan: their ids are these words, then ":" and the build's, step's or sync's own id (a workflow's
+	// file), and "ci" and "release" alone.
+	CicdActionCi      = "ci"
+	CicdActionBuild   = "build"
+	CicdActionRelease = "release"
+	CicdActionStep    = "step"
+	CicdActionDeploy  = "deploy"
+	CicdActionSync    = "sync"
+	CicdActionFlow    = "workflow"
+
+	// How a job starts: the one place the Jobs tab files it under (schedule first, then events, then by hand).
+	CicdTriggerSchedule = "schedule"
+	CicdTriggerEvent    = "event"
+	CicdTriggerManual   = "manual"
+
+	CicdJobWorkflow = "workflow"
+	CicdJobLocal    = "local"
+	CicdJobBuild    = "build"
+	CicdJobRelease  = "release"
+	CicdJobStep     = "step"
+	CicdJobDeploy   = "deploy"
+	CicdJobSync     = "sync"
+
 	// What a run has: ids are stable for the life of the run, so a panel keeps its unfolded rows.
 	cicdIdCi     = "ci:"
 	cicdIdGithub = "gh:"
@@ -183,8 +206,12 @@ type CicdLast struct {
 	StartedAt  int64  `json:"startedat,omitempty"`
 	FinishedAt int64  `json:"finishedat,omitempty"`
 	Tag        string `json:"tag,omitempty"`
-	// Where it stands while it runs: the step's name and the share of the usual time, -1 when it is not known.
-	Step     string  `json:"step,omitempty"`
+	// Where it stands while it runs: the step's name.
+	Step string `json:"step,omitempty"`
+	// How long the run usually takes, 0 when it is not known.
+	UsualMs int64 `json:"usualms,omitempty"`
+	// The share of the usual time at the moment the answer was built, -1 when it is not known. It is not what changes an
+	// answer: a panel computes it again from startedat and usualms (cicdProgress in the client) as time goes by.
 	Progress float64 `json:"progress"`
 }
 
@@ -194,7 +221,9 @@ type CicdLive struct {
 	Rev int64 `json:"rev"`
 	At  int64 `json:"at"`
 	// What the GitHub side says: GithubStateOk, or why it cannot be read; empty before the collector read it.
-	GithubState   string `json:"githubstate,omitempty"`
+	GithubState string `json:"githubstate,omitempty"`
+	// gh's own error output, as GithubSnapshot.Message: data the panel shows beside the state, never a sentence of ours,
+	// which is why it has no code of its own.
 	GithubMessage string `json:"githubmessage,omitempty"`
 	Repo          string `json:"repo,omitempty"`
 	// GitHub's active runs are read every 20 s, with their jobs and steps: false when they come from the collector's
@@ -229,16 +258,6 @@ type CicdPlanRequest struct {
 	Dir string `json:"dir"`
 }
 
-const (
-	CicdActionCi      = "ci"
-	CicdActionBuild   = "build"
-	CicdActionRelease = "release"
-	CicdActionStep    = "step"
-	CicdActionDeploy  = "deploy"
-	CicdActionSync    = "sync"
-	CicdActionFlow    = "workflow"
-)
-
 // CicdAction is something the pipeline lets the developer start from the panel. The actions start through the commands
 // that exist (the local CI, a build, a release, a pipeline step, a dependency sync): the plan only names them.
 type CicdAction struct {
@@ -263,23 +282,6 @@ type CicdAction struct {
 	Line      int       `json:"line,omitempty"`
 	Last      *CicdLast `json:"last,omitempty"`
 }
-
-// How a job starts: the one place the Jobs tab files it under (schedule first, then events, then by hand).
-const (
-	CicdTriggerSchedule = "schedule"
-	CicdTriggerEvent    = "event"
-	CicdTriggerManual   = "manual"
-)
-
-const (
-	CicdJobWorkflow = "workflow"
-	CicdJobLocal    = "local"
-	CicdJobBuild    = "build"
-	CicdJobRelease  = "release"
-	CicdJobStep     = "step"
-	CicdJobDeploy   = "deploy"
-	CicdJobSync     = "sync"
-)
 
 // CicdJob is one row of the Jobs tab: a job of a GitHub workflow, of the local CI, or something the pipeline starts by
 // hand. The facts are the files' (the catalogue of cijobs.go and the pipeline); the words are the panel's.

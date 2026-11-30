@@ -11353,6 +11353,7 @@
             },
             "cicd": {
                 "notInQueue": "This run is not in the project's queue.",
+                "notRed": "Only a red run is dismissed.",
                 "stillGoing": "This run is still going: cancel it first."
             },
             "run": {

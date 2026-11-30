@@ -11,8 +11,8 @@ import (
 )
 
 // One read of GitHub for the live answer (#2695, NFR-MC-009): the latest runs, the jobs and steps of the active ones,
-// the runs that ended since the last read, and the jobs that say why a run is red. Only the latest runs are listed;
-// the rest is asked for the runs that need it, and a completed run's jobs are asked once.
+// the runs that ended since the last read, and the jobs that say why a run is red. Only the latest runs are listed; the
+// rest is asked for the runs that need it, a completed run's jobs once, and every call counts, whether it worked or not.
 
 // cicdGhSettleMax is how many runs that left the latest runs are read where they stand, per read.
 const cicdGhSettleMax = 8
@@ -27,8 +27,10 @@ type cicdRead struct {
 	now   time.Time
 	// The jobs read now, which the project keeps.
 	fresh map[string]cicdJobsEntry
-	// The first read that failed besides the list: the answer goes on with what it has.
-	soft error
+	// The calls made besides the list, how many failed, and the first failure.
+	calls  int
+	failed int
+	soft   error
 }
 
 func recentlyTried(tried map[string]time.Time, key string, now time.Time) bool {
@@ -36,10 +38,25 @@ func recentlyTried(tried map[string]time.Time, key string, now time.Time) bool {
 	return ok && now.Sub(at) < cicdGhUsualRetry
 }
 
-func (r *cicdRead) keep(err error) {
+// spend takes one call of the read's budget; false when it is spent. A call is spent when it is made, whatever comes of it.
+func (r *cicdRead) spend() bool {
+	if r.calls >= cicdGhCallsMax {
+		return false
+	}
+	r.calls++
+	return true
+}
+
+func (r *cicdRead) fail(err error) {
+	r.failed++
 	if r.soft == nil {
 		r.soft = err
 	}
+}
+
+// allFailed: it asked GitHub for something besides the list and nothing came back.
+func (r *cicdRead) allFailed() bool {
+	return r.calls > 0 && r.failed >= r.calls
 }
 
 func (r *cicdRead) cachedEntry(key string) (cicdJobsEntry, bool) {
@@ -60,8 +77,8 @@ func (r *cicdRead) active() map[int64]bool {
 	return rtn
 }
 
-// fetch reads GitHub. Only a failed list is an error: every other read is a better answer when it works and no worse
-// than the last one when it does not.
+// fetch reads GitHub. Only a failed list is an error here: every other call is a better answer when it works and no
+// worse than the last one when it does not, and the caller asks allFailed.
 func (r *cicdRead) fetch(ctx context.Context, gh cicdGh, withList bool) error {
 	r.fresh = map[string]cicdJobsEntry{}
 	if withList {
@@ -83,9 +100,9 @@ func (r *cicdRead) fetch(ctx context.Context, gh cicdGh, withList bool) error {
 // a queued or waiting one when it changed since its jobs were read.
 func (r *cicdRead) readActive(ctx context.Context, gh cicdGh) {
 	order := sortedActive(r.runs)
-	read := 0
+	asked := 0
 	for _, i := range order {
-		if read >= cicdGhActiveJobsMax {
+		if asked >= cicdGhActiveJobsMax {
 			return
 		}
 		run := r.runs[i]
@@ -93,9 +110,13 @@ func (r *cicdRead) readActive(ctx context.Context, gh cicdGh) {
 		if !strings.EqualFold(run.Status, "in_progress") && cached && entry.updatedAt == run.UpdatedAt {
 			continue
 		}
+		if !r.spend() {
+			return
+		}
+		asked++
 		view, err := gh.view(ctx, run.DatabaseId)
 		if err != nil {
-			r.keep(err)
+			r.fail(err)
 			continue
 		}
 		fresh := view.cicdGhRun
@@ -104,7 +125,6 @@ func (r *cicdRead) readActive(ctx context.Context, gh cicdGh) {
 		}
 		r.runs[i] = fresh
 		r.fresh[ghRunKey(fresh)] = cicdJobsEntry{updatedAt: fresh.UpdatedAt, completed: !ghIsActive(fresh.Status), jobs: view.Jobs}
-		read++
 	}
 }
 
@@ -120,16 +140,20 @@ func (r *cicdRead) settle(ctx context.Context, gh cicdGh) {
 		ids = append(ids, id)
 	}
 	sort.Slice(ids, func(i, j int) bool { return ids[i] > ids[j] })
-	read := 0
+	asked := 0
 	for _, id := range ids {
-		if read >= cicdGhSettleMax {
+		i, listed := index[id]
+		if listed && (ghIsActive(r.runs[i].Status) || r.hasCompletedJobs(r.runs[i])) {
+			continue
+		}
+		if asked >= cicdGhSettleMax || !r.spend() {
 			return
 		}
-		i, listed := index[id]
+		asked++
 		if !listed {
 			view, err := gh.view(ctx, id)
 			if err != nil {
-				r.keep(err)
+				r.fail(err)
 				continue
 			}
 			if view.DatabaseId == 0 {
@@ -137,45 +161,42 @@ func (r *cicdRead) settle(ctx context.Context, gh cicdGh) {
 			}
 			r.runs = append(r.runs, view.cicdGhRun)
 			r.fresh[ghRunKey(view.cicdGhRun)] = cicdJobsEntry{updatedAt: view.UpdatedAt, completed: !ghIsActive(view.Status), jobs: view.Jobs}
-			read++
 			continue
 		}
 		run := r.runs[i]
-		if ghIsActive(run.Status) {
-			continue
-		}
-		if entry, ok := r.cachedEntry(ghRunKey(run)); ok && entry.completed {
-			continue
-		}
 		jobs, err := gh.jobs(ctx, id)
 		if err != nil {
-			r.keep(err)
+			r.fail(err)
 			continue
 		}
 		r.fresh[ghRunKey(run)] = cicdJobsEntry{updatedAt: run.UpdatedAt, completed: true, jobs: jobs}
-		read++
 	}
+}
+
+func (r *cicdRead) hasCompletedJobs(run cicdGhRun) bool {
+	entry, ok := r.cachedEntry(ghRunKey(run))
+	return ok && entry.completed
 }
 
 // readFailures reads the jobs of the latest red runs, once each: they say which step failed.
 func (r *cicdRead) readFailures(ctx context.Context, gh cicdGh) {
-	read := 0
+	asked := 0
 	for _, run := range r.runs {
-		if read >= cicdGhFailureJobsMax {
-			return
-		}
 		if !ghIsRed(run) {
 			continue
 		}
 		key := ghRunKey(run)
-		if entry, ok := r.cachedEntry(key); ok && entry.completed || recentlyTried(r.tried, key, r.now) {
+		if r.hasCompletedJobs(run) || recentlyTried(r.tried, key, r.now) {
 			continue
 		}
+		if asked >= cicdGhFailureJobsMax || !r.spend() {
+			return
+		}
+		asked++
 		jobs, err := gh.jobs(ctx, run.DatabaseId)
-		read++
 		if err != nil {
 			r.tried[key] = r.now
-			r.keep(err)
+			r.fail(err)
 			continue
 		}
 		r.fresh[key] = cicdJobsEntry{updatedAt: run.UpdatedAt, completed: true, jobs: jobs}
@@ -219,9 +240,12 @@ func (r *cicdRead) readUsual(ctx context.Context, gh cicdGh) {
 				earlier = append(earlier, entry.jobs)
 				continue
 			}
+			if !r.spend() {
+				break
+			}
 			jobs, err := gh.jobs(ctx, other.DatabaseId)
 			if err != nil {
-				r.keep(err)
+				r.fail(err)
 				continue
 			}
 			r.fresh[key] = cicdJobsEntry{updatedAt: other.UpdatedAt, completed: true, jobs: jobs}

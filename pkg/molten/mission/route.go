@@ -280,7 +280,14 @@ func (l *routeLink) handleGithubRun(command string, data any) (any, error) {
 	return nil, l.collector.RerunGithubRun(req)
 }
 
-func (l *routeLink) handleCicd(command string, data any) (any, error) {
+func isCicdCommand(command string) bool {
+	return command == CicdLiveCommand || command == CicdDismissCommand || command == CicdPlanCommand
+}
+
+// handleCicd answers the CI/CD live answer's commands. Only a MoltenTerm window shows a project: what a terminal asks
+// (an agent, a script) is read as a passive ask, whatever it says, so that it neither starts GitHub's reader nor keeps it
+// going.
+func (l *routeLink) handleCicd(command string, data any, caller localroute.Caller) (any, error) {
 	if l.cicd == nil {
 		return nil, fmt.Errorf("the CI/CD live answer is not available")
 	}
@@ -290,6 +297,7 @@ func (l *routeLink) handleCicd(command string, data any) (any, error) {
 		if err := utilfn.ReUnmarshal(&req, data); err != nil {
 			return nil, err
 		}
+		req.Passive = req.Passive || !caller.IsWindow
 		return l.cicd.Get(req)
 	case CicdDismissCommand:
 		var req CicdDismissRequest
@@ -464,10 +472,6 @@ func (l *routeLink) handle(command string, data any) (any, error) {
 	}
 	if command == JobsCommand || command == JobDescribeCommand {
 		return handleJobs(command, data)
-	}
-	// Before the local CI's commands: moltenmissioncicd… also starts with their prefix.
-	if command == CicdLiveCommand || command == CicdDismissCommand || command == CicdPlanCommand {
-		return l.handleCicd(command, data)
 	}
 	if strings.HasPrefix(command, "moltenmissionsetup") {
 		return l.handleSetup(command, data)
@@ -647,6 +651,10 @@ func (l *routeLink) route() localroute.Route {
 					return nil, fmt.Errorf("the pipeline setup's agent board is not available")
 				}
 				return l.board.Handle(ctx, command, caller, data)
+			}
+			// Before handle, which hands every command that starts with "moltenmissionci" to the local CI.
+			if isCicdCommand(command) {
+				return l.handleCicd(command, data, caller)
 			}
 			answer, err := l.handle(command, data)
 			if err != nil {

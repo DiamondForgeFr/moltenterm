@@ -63,12 +63,55 @@ type cicdFakeGh struct {
 	lists int
 	views map[int64]int
 	err   error
-	// Runs whose jobs gh cannot read.
+	// Runs whose jobs gh cannot read, and runs it cannot show.
 	jobsErr map[int64]error
+	viewErr map[int64]error
+	// What `gh api rate_limit` says is the reset time, in Unix seconds; 0 when it says nothing.
+	rateReset int64
+	// Runs before each call that lists runs, outside the fake's lock.
+	beforeList func()
+	// How long each call had left before its deadline, -1 when it had none.
+	left []time.Duration
 }
 
 func makeCicdFakeGh() *cicdFakeGh {
-	return &cicdFakeGh{jobs: map[int64][]cicdGhJob{}, views: map[int64]int{}, jobsErr: map[int64]error{}}
+	return &cicdFakeGh{jobs: map[int64][]cicdGhJob{}, views: map[int64]int{}, jobsErr: map[int64]error{}, viewErr: map[int64]error{}}
+}
+
+func (g *cicdFakeGh) failViewOf(id int64, err error) {
+	g.lock.Lock()
+	defer g.lock.Unlock()
+	g.viewErr[id] = err
+}
+
+func (g *cicdFakeGh) setErr(err error) {
+	g.lock.Lock()
+	defer g.lock.Unlock()
+	g.err = err
+}
+
+func (g *cicdFakeGh) setRateReset(at int64) {
+	g.lock.Lock()
+	defer g.lock.Unlock()
+	g.rateReset = at
+}
+
+func (g *cicdFakeGh) setBeforeList(fn func()) {
+	g.lock.Lock()
+	defer g.lock.Unlock()
+	g.beforeList = fn
+}
+
+func (g *cicdFakeGh) callsCopy() []string {
+	g.lock.Lock()
+	defer g.lock.Unlock()
+	return append([]string(nil), g.calls...)
+}
+
+func (g *cicdFakeGh) deadlinesLeft() []time.Duration {
+	g.lock.Lock()
+	defer g.lock.Unlock()
+	return append([]time.Duration(nil), g.left...)
 }
 
 func (g *cicdFakeGh) failJobsOf(id int64, err error) {
@@ -108,8 +151,22 @@ func (g *cicdFakeGh) runner() Runner {
 			return nil, fmt.Errorf("the fake gh answers gh only, not %s", name)
 		}
 		g.lock.Lock()
+		before := g.beforeList
+		g.lock.Unlock()
+		if before != nil && len(args) >= 2 && args[0] == "run" && args[1] == "list" {
+			before()
+		}
+		g.lock.Lock()
 		defer g.lock.Unlock()
 		g.calls = append(g.calls, strings.Join(args, " "))
+		left := time.Duration(-1)
+		if deadline, ok := ctx.Deadline(); ok {
+			left = time.Until(deadline)
+		}
+		g.left = append(g.left, left)
+		if len(args) >= 2 && args[0] == "api" && args[1] == "rate_limit" {
+			return []byte(fmt.Sprintf(`{"resources":{"core":{"reset":%d}}}`, g.rateReset)), nil
+		}
 		if g.err != nil {
 			return nil, g.err
 		}
@@ -125,6 +182,9 @@ func (g *cicdFakeGh) runner() Runner {
 					return nil, g.jobsErr[id]
 				}
 				return json.Marshal(map[string]any{"jobs": g.jobs[id]})
+			}
+			if g.viewErr[id] != nil {
+				return nil, g.viewErr[id]
 			}
 			for _, run := range g.runs {
 				if run.DatabaseId == id {
@@ -156,6 +216,20 @@ type cicdFixture struct {
 	waits     []time.Duration
 	ticks     chan time.Time
 	snapSeq   int64
+	// How many times a local run was closed.
+	closeCalls int
+}
+
+// withState reads or changes the project's state under the live answer's lock.
+func (f *cicdFixture) withState(fn func(p *cicdProject)) {
+	f.c.withProject(f.dir, fn)
+}
+
+// retryIn is how long from now the reader waits before it reads again.
+func (f *cicdFixture) retryIn() time.Duration {
+	var left time.Duration
+	f.withState(func(p *cicdProject) { left = p.retryAt.Sub(f.c.now()) })
+	return left
 }
 
 // makeCicdFixture makes a project folder with one workflow, and a live answer reading the fixture's lists. The clock
@@ -180,6 +254,12 @@ func makeCicdFixture(t *testing.T) *cicdFixture {
 		f.lock.Lock()
 		defer f.lock.Unlock()
 		return f.clock
+	}
+	// The answer is built at once for a change: the debounce has its own tests.
+	f.c.debounce = func(time.Duration) <-chan time.Time {
+		ready := make(chan time.Time, 1)
+		ready <- time.Time{}
+		return ready
 	}
 	f.c.after = func(d time.Duration) <-chan time.Time {
 		f.lock.Lock()
@@ -217,6 +297,7 @@ func makeCicdFixture(t *testing.T) *cicdFixture {
 			f.lock.Lock()
 			defer f.lock.Unlock()
 			f.closed[runId] = true
+			f.closeCalls++
 			for i := range f.runs {
 				if f.runs[i].Id == runId {
 					f.runs[i].Closed = true
@@ -321,7 +402,7 @@ func (f *cicdFixture) waitAnswer(what string, cond func(CicdLive) bool) CicdLive
 		}
 		if time.Now().After(deadline) {
 			data, _ := json.MarshalIndent(answer, "", " ")
-			f.t.Fatalf("waited a minute for %s; the last answer (%d published, %d gh calls %v):\n%s", what, f.publishedCount(), f.gh.callCount(), f.gh.calls, data)
+			f.t.Fatalf("waited a minute for %s; the last answer (%d published, %d gh calls %v):\n%s", what, f.publishedCount(), f.gh.callCount(), f.gh.callsCopy(), data)
 		}
 		time.Sleep(testPoll)
 	}

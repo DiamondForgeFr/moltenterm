@@ -150,7 +150,8 @@ export type CicdSummary = {
     lastendstate?: string;
 };
 
-// The last run of an action. progress is 0 to 1 while it runs, -1 when it is not known.
+// The last run of an action. progress is the share of the usual time (0 to 1, -1 when it is not known) at the moment the
+// answer was built: it does not make an answer news, so compute it again with cicdProgress as the clock moves.
 export type CicdLast = {
     state: CicdState;
     runid?: string;
@@ -159,6 +160,8 @@ export type CicdLast = {
     finishedat?: number;
     tag?: string;
     step?: string;
+    // How long the run usually takes; absent when it is not known.
+    usualms?: number;
     progress: number;
 };
 
@@ -300,6 +303,23 @@ export function newestCicdLive(current: CicdLive, next: CicdLive): CicdLive {
         return next;
     }
     return next.rev < current.rev && next.at <= current.at ? current : next;
+}
+
+// The share of a run's usual time it has gone through at `now`, from the run's (or an action's last run's) start and usual
+// time, as the answer does when it is built, so that a bar moves with the clock without a new answer: 0.02 to 0.98 while
+// the usual time is known (a share is an estimate, it never says done or not started), else the answer's own progress, -1
+// when that is not known either.
+export function cicdProgress(
+    run: { state: CicdState; startedat?: number; usualms?: number; progress?: number },
+    now: number
+): number {
+    if (run.state !== "running") {
+        return -1;
+    }
+    if (run.usualms > 0 && run.startedat > 0) {
+        return Math.min(0.98, Math.max(0.02, (now - run.startedat) / run.usualms));
+    }
+    return run.progress ?? -1;
 }
 
 export type CicdLiveState = { live: CicdLive; reload: () => void };

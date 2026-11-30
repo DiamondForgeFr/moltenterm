@@ -6,6 +6,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
     CicdLive,
+    cicdProgress,
     MissionCicdDismissCommand,
     MissionCicdEvent,
     MissionCicdLiveCommand,
@@ -13,9 +14,53 @@ import {
     newestCicdLive,
 } from "./cicd-live-client";
 
-// The Go file and this one are read while the file is collected, which has no timeout (AGENTS.md, "Load-proof tests").
-const GoTypes = fs.readFileSync(path.resolve(__dirname, "../../../pkg/molten/mission/cicd_types.go"), "utf8");
-const TsTypes = fs.readFileSync(path.resolve(__dirname, "cicd-live-client.ts"), "utf8");
+// The Go files and the TypeScript ones are read while the file is collected, which has no timeout (AGENTS.md, "Load-proof
+// tests").
+const read = (...parts: string[]) => fs.readFileSync(path.resolve(__dirname, ...parts), "utf8");
+const GoTypes = read("../../../pkg/molten/mission/cicd_types.go");
+const TsTypes = read("cicd-live-client.ts");
+
+// The types the answer holds that are declared elsewhere, in Go and in TypeScript.
+const Nested = [
+    { name: "WorkflowTrigger", go: read("../../../pkg/molten/mission/cijobs.go"), ts: read("ci-jobs-model.ts") },
+    { name: "BuildVerify", go: read("../../../pkg/molten/mission/builds_verify.go"), ts: read("mission-model.ts") },
+    { name: "ReleaseSession", go: read("../../../pkg/molten/mission/release.go"), ts: read("release-model.ts") },
+    {
+        name: "Text",
+        tsName: "ServerText",
+        go: read("../../../pkg/molten/uimsg/uimsg.go"),
+        ts: read("../i18n/server-text.ts"),
+    },
+];
+
+// The words a group of Go constants take (CicdStateRunning = "running"), by the prefix of their names.
+function goConsts(source: string, prefix: string): string[] {
+    return [...source.matchAll(/^\s*(Cicd[A-Za-z]+)\s*=\s*"([^"]+)"/gm)]
+        .filter((m) => m[1].startsWith(prefix))
+        .map((m) => m[2])
+        .sort();
+}
+
+// The words of a TypeScript union of strings.
+function tsUnion(source: string, name: string): string[] {
+    const start = source.indexOf(`export type ${name} =`);
+    if (start < 0) {
+        return null;
+    }
+    const end = source.indexOf(";", start);
+    return [...source.slice(start, end).matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort();
+}
+
+// Each union of the client and the Go constants it mirrors.
+const Enums: [string, string][] = [
+    ["CicdState", "CicdState"],
+    ["CicdStepStatus", "CicdStep"],
+    ["CicdSource", "CicdSource"],
+    ["CicdPlace", "CicdPlace"],
+    ["CicdActionKind", "CicdAction"],
+    ["CicdTrigger", "CicdTrigger"],
+    ["CicdJobKind", "CicdJob"],
+];
 
 // The JSON names of a Go struct's fields.
 function goFields(source: string, name: string): string[] {
@@ -111,6 +156,43 @@ describe("the CI/CD live answer's client", () => {
             expect(ts).toEqual(go);
         });
     }
+
+    for (const [name, prefix] of Enums) {
+        it(`${name} has the words of its Go constants`, () => {
+            const go = goConsts(GoTypes, prefix);
+            const ts = tsUnion(TsTypes, name);
+            expect(ts, `${name} in cicd-live-client.ts`).not.toBeNull();
+            expect(go.length).toBeGreaterThanOrEqual(2);
+            expect(ts).toEqual(go);
+        });
+    }
+
+    for (const nested of Nested) {
+        it(`${nested.tsName ?? nested.name}, which the answer holds, has the fields of its Go struct`, () => {
+            const go = goFields(nested.go, nested.name);
+            const ts = tsFields(nested.ts, nested.tsName ?? nested.name);
+            expect(go, `${nested.name} in Go`).not.toBeNull();
+            expect(ts, `${nested.tsName ?? nested.name} in TypeScript`).not.toBeNull();
+            expect(ts).toEqual(go);
+        });
+    }
+
+    it("reads the words of a union at its own place", () => {
+        expect(tsUnion('export type X =\n    | "b"\n    | "a";\nexport type Y = "z";', "X")).toEqual(["a", "b"]);
+        expect(
+            goConsts('\tCicdStateRunning = "running"\n\tCicdStepTodo = "todo"\n\tCicdEvent = "e:x"', "CicdState")
+        ).toEqual(["running"]);
+    });
+
+    it("computes a run's progress from its start and its usual time as the clock moves", () => {
+        const run = { state: "running" as const, startedat: 1000, usualms: 10000, progress: 0.5 };
+        expect(cicdProgress(run, 6000)).toBeCloseTo(0.5);
+        expect(cicdProgress(run, 1000)).toBe(0.02);
+        expect(cicdProgress(run, 99999)).toBe(0.98);
+        expect(cicdProgress({ ...run, usualms: 0 }, 6000)).toBe(0.5);
+        expect(cicdProgress({ ...run, usualms: 0, progress: undefined }, 6000)).toBe(-1);
+        expect(cicdProgress({ ...run, state: "success" }, 6000)).toBe(-1);
+    });
 
     const live = (rev: number, at: number, dir = "/p"): CicdLive => ({
         dir,

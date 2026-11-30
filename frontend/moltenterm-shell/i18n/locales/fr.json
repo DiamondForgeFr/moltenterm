@@ -11353,6 +11353,7 @@
             },
             "cicd": {
                 "notInQueue": "Cette exécution n'est pas dans la file du projet.",
+                "notRed": "Seule une exécution en échec peut être écartée.",
                 "stillGoing": "Cette exécution est encore en cours : annulez-la d'abord."
             },
             "run": {
