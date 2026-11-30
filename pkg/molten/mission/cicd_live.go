@@ -70,6 +70,7 @@ type cicdProject struct {
 	known     map[int64]bool
 	jobs      map[string]cicdJobsEntry
 	usual     map[string]cicdUsualEntry
+	tried     map[string]time.Time
 	failures  int
 	readError string
 	looping   bool
@@ -174,7 +175,7 @@ func (c *Cicd) projectLocked(dir string) *cicdProject {
 		}
 		delete(c.projects, oldest)
 	}
-	p = &cicdProject{known: map[int64]bool{}, jobs: map[string]cicdJobsEntry{}, usual: map[string]cicdUsualEntry{}}
+	p = &cicdProject{known: map[int64]bool{}, jobs: map[string]cicdJobsEntry{}, usual: map[string]cicdUsualEntry{}, tried: map[string]time.Time{}}
 	c.projects[dir] = p
 	return p
 }
@@ -760,13 +761,15 @@ func (c *Cicd) Dismiss(req CicdDismissRequest) error {
 	return nil
 }
 
-// lacksFailureJobs tells whether a red run has no jobs read yet: they say which step failed.
-func lacksFailureJobs(p *cicdProject) bool {
+// lacksFailureJobs tells whether a red run has no jobs read yet, and none asked for in vain lately: they say which step
+// failed.
+func lacksFailureJobs(p *cicdProject, now time.Time) bool {
 	for _, run := range p.runs {
 		if !ghIsRed(run) {
 			continue
 		}
-		if entry, ok := p.jobs[ghRunKey(run)]; !ok || !entry.completed {
+		key := ghRunKey(run)
+		if entry, ok := p.jobs[key]; (!ok || !entry.completed) && !recentlyTried(p.tried, key, now) {
 			return true
 		}
 	}
@@ -781,7 +784,7 @@ func (c *Cicd) ensureReads(dir string) {
 	p := c.projectLocked(dir)
 	shown := !p.looping && p.watched(c.now()) && p.ghState == GithubStateOk
 	loop := shown && hasActiveRun(p.runs)
-	once := shown && !loop && lacksFailureJobs(p)
+	once := shown && !loop && lacksFailureJobs(p, c.now())
 	if loop || once {
 		p.looping = true
 	}
@@ -872,6 +875,10 @@ func (c *Cicd) readGithub(dir string, withList bool) {
 	for key, entry := range p.usual {
 		usual[key] = entry
 	}
+	tried := make(map[string]time.Time, len(p.tried))
+	for key, at := range p.tried {
+		tried[key] = at
+	}
 	c.lock.Unlock()
 	if !ok {
 		c.refresh(dir)
@@ -880,7 +887,7 @@ func (c *Cicd) readGithub(dir string, withList bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), cicdReadTimeout)
 	defer cancel()
 	gh := cicdGh{run: c.run, repoRef: repoRef, dir: dir}
-	read := cicdRead{runs: runs, jobs: jobs, usual: usual, known: known, now: c.now()}
+	read := cicdRead{runs: runs, jobs: jobs, usual: usual, known: known, tried: tried, now: c.now()}
 	err := read.fetch(ctx, gh, withList)
 
 	c.lock.Lock()
@@ -918,6 +925,9 @@ func (c *Cicd) readGithub(dir string, withList bool) {
 	}
 	for key, entry := range read.usual {
 		p.usual[key] = entry
+	}
+	for key, at := range read.tried {
+		p.tried[key] = at
 	}
 	c.lock.Unlock()
 	c.refresh(dir)

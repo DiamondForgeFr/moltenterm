@@ -63,10 +63,18 @@ type cicdFakeGh struct {
 	lists int
 	views map[int64]int
 	err   error
+	// Runs whose jobs gh cannot read.
+	jobsErr map[int64]error
 }
 
 func makeCicdFakeGh() *cicdFakeGh {
-	return &cicdFakeGh{jobs: map[int64][]cicdGhJob{}, views: map[int64]int{}}
+	return &cicdFakeGh{jobs: map[int64][]cicdGhJob{}, views: map[int64]int{}, jobsErr: map[int64]error{}}
+}
+
+func (g *cicdFakeGh) failJobsOf(id int64, err error) {
+	g.lock.Lock()
+	defer g.lock.Unlock()
+	g.jobsErr[id] = err
 }
 
 func (g *cicdFakeGh) set(runs []cicdGhRun, jobs map[int64][]cicdGhJob) {
@@ -113,6 +121,9 @@ func (g *cicdFakeGh) runner() Runner {
 			id, _ := strconv.ParseInt(args[2], 10, 64)
 			g.views[id]++
 			if args[4] == "jobs" {
+				if g.jobsErr[id] != nil {
+					return nil, g.jobsErr[id]
+				}
 				return json.Marshal(map[string]any{"jobs": g.jobs[id]})
 			}
 			for _, run := range g.runs {
