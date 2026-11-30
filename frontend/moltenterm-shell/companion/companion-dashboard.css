@@ -22,7 +22,6 @@
     --mt-cdash-hair: color-mix(in srgb, var(--mt-line-2) 60%, transparent);
     --mt-cdash-chip-fill: color-mix(in srgb, var(--mt-text-1) 16%, var(--mt-surface-2));
     --mt-cdash-chip-edge: color-mix(in srgb, var(--mt-text-1) 22%, transparent);
-    --mt-cdash-chip-shadow: 0 2px 6px color-mix(in srgb, var(--mt-sink) 35%, transparent);
     /* The rows and lists of the milestone and the agents (companion-work.css) read the suite's slots. */
     --df-block-pad: var(--mt-companion-inset);
     --df-line: var(--mt-line-2);
@@ -72,7 +71,6 @@
     --df-block-pad-top: 28px;
     --df-chip-pad: 10px;
     --df-chip-edge: var(--mt-cdash-chip-edge);
-    --df-chip-shadow: var(--mt-cdash-chip-shadow);
     /* The chip's fill is opaque, so it needs no surface laid under it: nothing then blends at its rounded corners. */
     --df-chip-under: transparent;
     display: flex;

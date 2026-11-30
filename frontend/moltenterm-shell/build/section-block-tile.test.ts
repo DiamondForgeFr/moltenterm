@@ -513,7 +513,6 @@ describe("labels sit on the line, with no notch (#2625)", () => {
         expect(ruleOf(SuiteCss, ".df-bar").declarations.has("box-shadow")).toBe(false);
         expect(ruleOf(SuiteCss, ".df-count").declarations.get("background")).toBe("var(--df-line-fill)");
         expect(ruleOf(TokensCss, ".df-icon-tile").declarations.get("--df-tile-ring")).toBe("0 0 0 0 transparent");
-        expect(ruleOf(CompanionCss, ".mt-cb").declarations.get("--df-chip-shadow")).toBe("var(--mt-cdash-chip-shadow)");
     });
 
     it("names no host colour in any stylesheet's shadow or fill, nor in any component (#2629)", () => {
@@ -578,5 +577,35 @@ describe("the block's line is one component (#2629)", () => {
                 /--df-tab-selected-line|mt-selected-line/
             );
         }
+    });
+});
+
+// Nothing on a block's line casts a drop shadow (#2677): the chip, the count, the tag, the bar with its buttons and tabs,
+// the tile and the line's pocket are separated from the line by the holes alone. A shadow layer with a blur radius fails;
+// a zero-blur ring or halo (a spread, a gutter) passes. A layer starts the value or follows a comma, a var() list included.
+describe("no drop shadow on the block's line (#2677)", () => {
+    const LineItems = /\.(?:df-chip|df-icon-tile|df-count|df-count-badge|df-tag|df-bar|df-bar-btn|df-bar-tab|df-bar-tabs|df-pocket)(?![\w-])/;
+    const BlurredLayer = /(?:^|,)\s*-?[\d.]+(?:px)?\s+-?[\d.]+(?:px)?\s+[\d.]*[1-9][\d.]*px\b/;
+    // Read while the file is collected, as the whole-tree scans above are (#2274).
+    const NamedShadowSlot = sourceFiles(/\.(?:css|tsx?)$/).filter((file) => /--(?:df|mt-cdash)-chip-shadow\b/.test(read(file)));
+
+    it("tells a blurred drop shadow from a ring, a halo and no shadow", () => {
+        expect(BlurredLayer.test("0 2px 6px color-mix(in srgb, black 35%, transparent)")).toBe(true);
+        expect(BlurredLayer.test("var(--df-chip-shadow, 0 2px 6px color-mix(in srgb, black 35%, transparent))")).toBe(true);
+        expect(BlurredLayer.test("0 0 0 2px var(--df-badge-ring)")).toBe(false);
+        expect(BlurredLayer.test("var(--df-tile-ring, 0 0 0 0 transparent)")).toBe(false);
+        expect(BlurredLayer.test("-4px 0 0 0 var(--df-surface), 4px 0 0 0 var(--df-surface)")).toBe(false);
+        expect(BlurredLayer.test("none")).toBe(false);
+    });
+
+    it("gives no line item a blurred shadow in any stylesheet", () => {
+        const drop = Scan.rules
+            .filter((r) => LineItems.test(r.selector) && [...r.declarations].some(([p, v]) => p === "box-shadow" && BlurredLayer.test(v)))
+            .map((r) => `${r.file}: ${r.selector}`);
+        expect(drop).toEqual([]);
+    });
+
+    it("writes the chip's shadow slot nowhere: no stylesheet or component names --df-chip-shadow", () => {
+        expect(NamedShadowSlot).toEqual([]);
     });
 });

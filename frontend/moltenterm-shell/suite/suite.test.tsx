@@ -81,7 +81,7 @@ describe("DiamondForge suite kit (#658)", () => {
         expect(html).toContain('<span class="df-count">2</span>');
     });
 
-    it("draws the count pill at the label chip's height, in tabular digits, and the chip's outline and shadow from slots (#2640, #2645)", () => {
+    it("draws the count pill at the label chip's height, in tabular digits, and the chip's outline from slots (#2640, #2645)", () => {
         const css = readFileSync(join(KitDir, "suite.css"), "utf8");
         const count = (css.match(/\.df-count \{[^}]*\}/)?.[0] ?? "").replace(/\s+/g, " ");
         expect(count).toContain("height: var(--df-chip-height);");
@@ -289,15 +289,13 @@ describe("DiamondForge suite kit (#658)", () => {
     });
 
     // #2629: nothing is painted round what sits on the line in a colour of its host. The line is cut where the items sit
-    // (BlockLine's measured mask), so what is behind the block shows through; the chip keeps only its soft shadow.
+    // (BlockLine's measured mask), so what is behind the block shows through; nothing on the line casts a drop shadow (#2677).
     it("paints no halo in a host colour: the chip, the bar and the tile have no ring of their own (#2629)", () => {
         const css = readFileSync(join(KitDir, "suite.css"), "utf8");
         expect(css).toContain("--df-label-halo-width: 4px;");
         expect(css).not.toContain("var(--df-host");
         const chip = css.match(/\.df-chip \{[^}]*\}/)?.[0] ?? "";
-        expect(chip.replace(/\s+/g, " ")).toContain(
-            "box-shadow: var(--df-chip-shadow, 0 2px 6px color-mix(in srgb, black 35%, transparent));"
-        );
+        expect(chip.replace(/\s+/g, " ")).toContain("box-shadow: none;");
         const bar = css.match(/\.df-bar \{[^}]*\}/)?.[0] ?? "";
         expect(bar).toContain("background: var(--df-line-fill);");
         expect(bar).not.toContain("box-shadow");
