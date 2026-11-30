@@ -118,6 +118,107 @@ Unset, the kit falls back to `--df-accent`, as Notulia does. The terminal stays 
   surfaces (palette, command panel) keep their own look with 4 px corners and no light. `dialog-suite-frame.test.tsx`
   fails on a dialog without the frame and on an overlay with the 6 px panel radius.
 
+## Block line, tiles, selection and buttons
+
+The detailed rules behind the pointers in `AGENTS.md` and `.kilocode/rules/rules.md`. Read them before you draw a block,
+a tile, a line, a selection or a button.
+
+### Section blocks (#2611, #2613)
+
+- A titled group of controls or information is a `SectionBlock` (`suite.tsx`): the label chip on its top border, an icon
+  tile on its corner, an optional scope pill. Never draw a card of your own for it.
+- Its icon tile is the app's one brass tile (the companion's recipe: the heat scale's running colour over the surfaces,
+  no new colour). It is written once, as the `--df-tile-edge`, `--df-tile-from`, `--df-tile-to` and `--df-tile-fg` slots
+  in `tokens.css`, in both themes; `.df-icon-tile` (every block's, the companion's included) and `.mt-icon-tile` paint
+  from those slots and nothing else. Write no colour of your own on a tile, and give a new tile the slots. The label
+  chips stay grey: orange marks actions only.
+- The tile hangs out of its block's corner by `--df-tile-overhang` (derived from `--df-tile-offset`). The surface that
+  hosts blocks (a popover, a dialog body, a page) takes the class `df-tile-room`, which pads its sides by that overhang
+  plus `--df-tile-room` (its own breathing room, 12 px by default): never a bare `px-*` that happens to fit, which a
+  bigger tile would bite through.
+- The Project view's content is such a host, and the cards of its row and its "In progress" band are blocks (#2613):
+  `CardSlot` in `project-view.tsx` draws a framed card as one, with the `icon` the card names (`LayoutGrid` when it names
+  none); a `bare` card frames itself.
+- A block that stands for a state, the Project's "In progress" band, carries `data-tile-heat="running|waiting|blocked"`:
+  its tile is the same recipe over that state of the heat scale (`--df-tile-heat`, set in `tokens.css`), never a colour
+  of the block's own. Its line and its chip's text take the same heat through `--df-tile-heat`. No other component
+  carries a heat.
+- `build/section-block-tile.test.ts` guards the tile rule: it fails when a stylesheet recolours a tile, when the recipe
+  is written twice, when a component draws a tile of its own, when a component other than the band carries a heat, and
+  when a listed host loses its room.
+
+### On the line (#2625, #2629, #2636)
+
+The tile is 30 px (`--df-tile-size`, offset `--df-tile-offset` -13 px, icon 15 px, the panel radius) on the block's
+top-left corner; the label chip sits on the block's top line, centred on it, `--df-label-gap` (8 px) after the tile, and
+a block without a tile keeps its chip at that place. The outline stays whole: no pocket notch, no U frame. Everything
+else on a line (a count or scope pill, a toolbar, a search button, a pager, the tabs, a footer action) sits on it the
+same way. A block needs no colour of its host (#2629): what sits on the line is opaque (the chip, the tile, and a bar or
+a pill on `--df-line-fill`, the page's surface), and the gutter round each item is a hole cut in the block's own surface
+and border, as the old halo ring was: the item's box plus 3 px for the tile (`--df-tile-halo-width`) and 4 px for the
+others (`--df-label-halo-width`), with the item's radius plus that clearance. BlockLine measures the items from layout
+offsets and writes the holes into `--df-block-clip` (a clip path on `.df-block::before`, never a mask image: an image is
+scaled into the box snapped to the pixel grid and leaves a line of the border in the gutter at some widths). Every hole
+edge sits on a whole device pixel, outward, and holes that meet are one hole: the union of their rounded shapes, never a
+box round them (#2636), so a chip and its pill each keep their own rounded gutter (`line-geometry.ts`). The line's own
+piece of the border (`.df-pocket::before`) is cut with the same gaps (`--df-rule-clip`).
+`node scripts/moltenterm-block-line-sweep.mjs` proves it in pixels at every width. What is behind the block shows
+through the holes, so no colour is painted and no block sets or reads `--df-host`. The chip keeps a soft shadow, and the
+tile its own drop shadow.
+
+### One line for every block (#2629)
+
+- The line of a block is one component: `BlockLine` (`suite.tsx`), with its bar (`BlockBar`, `BlockBarButton`) and its
+  tabs (`BlockTabs`). The suite's `SectionBlock` and the companion's `CompanionBlock` draw it; no block draws a line of
+  its own (never `mt-cb-head`, `mt-cb-tools`, `mt-cb-notch`, `df-pocket-tabs` nor `df-chip-off`).
+- Left is what the block is: the tile, the label chip, a count pill (`count`), `--df-tile-label-gap` (16 px) after the
+  tile, `--df-label-gap` (8 px) between a label and its pill.
+- Right is what the developer does, in one bar (`.df-bar`, 28 px, its right edge on the block's right border; its buttons
+  are 20 px with 3 px all round to the bar's edge): actions (`actions`, the companion's `tools`), tabs (`tabs`), a pager.
+- The bottom line holds the footer (`footer`) and the companion's "Show all · N more", on the right, in the same bar.
+- A milestone's tab and its header carry a state dot (`MilestoneDot`, `milestoneState` in
+  `companion-milestone-model.ts`): late red, little time left orange (at most seven days, and under a fifth of the
+  span), on time green, no date a grey ring, all from the heat scale.
+
+### The companion's block (#2640)
+
+`CompanionBlock` draws a `.df-block` with the suite's `BlockTile`, `BlockChip`, `BlockCount` and `BlockLine`; what is
+the companion's own (the flow's place, the cap, the arranging mode, the grip, a block that waits) sits on top of it in
+`companion-*.css`, through the suite's `--df-*` slots (`--df-block-pad`, `--df-chip-pad`, `--df-chip-edge`,
+`--df-chip-shadow`, `--df-chip-under`, `--df-rule-color`). Never copy the block, tile, chip or count recipe into a
+surface's stylesheet: `build/companion-suite-block.test.ts` fails when one does.
+
+### Selection (#2189, #2629)
+
+- Add the class `mt-selected` (place colour: what stands for a place of the workspace, like the strip's tabs and the
+  sidebar's views) or `mt-selected-action` (action colour: every other tab or segment) to the selected element, and keep
+  its own fill. A surface with other shadow layers composes the token into its own `box-shadow` instead:
+  `var(--mt-selected-line)` or `var(--mt-selected-line-action)`.
+- A tab in a block's bar (`.df-bar-tab`, `BlockTabs`) is chosen by its fill, the same fill as a hovered button
+  (`color-mix(text 12%)`), with no liseré: the other tabs are muted text, with a thin separator between two neighbours
+  (hidden beside the chosen one). `build/selected-line.test.ts` guards it ("a tab in a block's bar is chosen by its fill").
+
+### Buttons (#145, #2639)
+
+Every button of MoltenTerm's own surfaces is a `MoltenButton` (`button.tsx`, a component of the suite kit): `variant` is
+`primary` (the filled call to action, with the wave), `warning`, `destructive`, `secondary`, `ghost`, `link` or `icon`,
+and `size` is `sm` or `md`. It carries the colours, the hover, the focus ring and the disabled state: `className` only
+adds layout (a width, a margin, an alignment) or the metrics a surface kept (`rounded-4`, `px-2`). The companion's tools
+are `BlockTool`. Secondary actions stay calm (bordered or ghost). Wave's own `Button` (upstream files) maps its classes
+onto the same family (`moltenButtonClasses`). The style lives in `button.css` and reads the kit's `--df-btn-*` slots,
+which `tokens.css` maps. `build/molten-button-guard.test.ts` guards it.
+
+### Tips (#2642)
+
+- A hover text is `data-tip="…"` on the element, never a native `title`: one `TipHost`, mounted once at the root of the
+  window (`tips.tsx`), draws the tip of every element of the page. It opens after a pause on hover and on keyboard
+  focus, and only when it adds something to what the element shows.
+- A component that takes a title or a tip for its control passes it as `data-tip`; no `popovers ? data-tip : title`
+  switch.
+- A tip that holds a link or a button is `useInteractiveTip` and `InteractiveTip`. Never draw a tooltip of your own
+  (`role="tooltip"`, a floating-ui hover).
+- `build/tooltips.test.ts` guards it.
+
 ## Molten motion
 
 When MoltenTerm changes something before the developer's eyes (an agent adds a step, a card arrives, a list
