@@ -11353,6 +11353,10 @@
                 "worktreeClean": "Le worktree de la CI n'a pas pu être nettoyé : {detail}",
                 "prepareFailed": "ci.prepare a échoué (code {exit}) : la fin de prepare.log dit pourquoi."
             },
+            "cicd": {
+                "notInQueue": "Cette exécution n'est pas dans la file du projet.",
+                "stillGoing": "Cette exécution est encore en cours : annulez-la d'abord."
+            },
             "run": {
                 "noBuild": "Le pipeline ne déclare aucun build « {id} ».",
                 "noStep": "Le pipeline ne déclare aucune étape « {id} ».",

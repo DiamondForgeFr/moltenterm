@@ -27,7 +27,7 @@ const prFields = "number,title,body,author,headRefName,baseRefName,headRefOid,ba
 const mergedPrFields = "number,title,url,author,state,headRefName,headRefOid,baseRefName,isCrossRepository,mergedAt,closedAt,mergedBy,mergeCommit,closingIssuesReferences,body"
 const mergedPrsListLimit = "40"
 const mergedPrsSearchDays = ReviewMergedDays + 1
-const runFields = "databaseId,workflowName,event,status,conclusion,headBranch,headSha,displayTitle,createdAt,updatedAt,url"
+const runFields = "databaseId,workflowName,event,status,conclusion,headBranch,headSha,displayTitle,createdAt,updatedAt,startedAt,url,attempt"
 const releaseFields = "tagName,name,isDraft,isPrerelease,isLatest,publishedAt,createdAt"
 const maxWorkflowFileBytes = 256 * 1024
 

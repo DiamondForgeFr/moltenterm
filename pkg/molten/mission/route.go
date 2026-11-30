@@ -35,6 +35,7 @@ type routeLink struct {
 	asks      *TrustAsks
 	setup     *pipelinesetup.Setup
 	board     *SetupBoardRoute
+	cicd      *Cicd
 }
 
 type ciLogRequest struct {
@@ -279,6 +280,31 @@ func (l *routeLink) handleGithubRun(command string, data any) (any, error) {
 	return nil, l.collector.RerunGithubRun(req)
 }
 
+func (l *routeLink) handleCicd(command string, data any) (any, error) {
+	if l.cicd == nil {
+		return nil, fmt.Errorf("the CI/CD live answer is not available")
+	}
+	switch command {
+	case CicdLiveCommand:
+		var req CicdLiveRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		return l.cicd.Get(req)
+	case CicdDismissCommand:
+		var req CicdDismissRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		return nil, l.cicd.Dismiss(req)
+	}
+	var req CicdPlanRequest
+	if err := utilfn.ReUnmarshal(&req, data); err != nil {
+		return nil, err
+	}
+	return l.cicd.Plan(req)
+}
+
 func handleJobs(command string, data any) (any, error) {
 	if command == JobsCommand {
 		var req JobsRequest
@@ -439,6 +465,10 @@ func (l *routeLink) handle(command string, data any) (any, error) {
 	if command == JobsCommand || command == JobDescribeCommand {
 		return handleJobs(command, data)
 	}
+	// Before the local CI's commands: moltenmissioncicd… also starts with their prefix.
+	if command == CicdLiveCommand || command == CicdDismissCommand || command == CicdPlanCommand {
+		return l.handleCicd(command, data)
+	}
 	if strings.HasPrefix(command, "moltenmissionsetup") {
 		return l.handleSetup(command, data)
 	}
@@ -530,6 +560,7 @@ var windowCommands = map[string]string{
 	ReleaseDispatchCommand: "a release's workflow is started by hand from a MoltenTerm window",
 	ReleaseSaveCommand:     "release notes are saved from a MoltenTerm window",
 	VerifyHereCommand:      "a build is verified here instead of by GitHub's CI from a MoltenTerm window",
+	CicdDismissCommand:     "a red run is dismissed from the CI/CD queue from a MoltenTerm window",
 	// The release setup writes in the project and starts a coding agent (FR-MC-036): the developer's click only.
 	SetupRefineCommand: "a release setup is refined from a MoltenTerm window",
 	SetupWriteCommand:  "a release setup is written from a MoltenTerm window",
@@ -639,7 +670,7 @@ func (l *routeLink) route() localroute.Route {
 	}
 }
 
-func registerRoute(collector *Collector, runs *Runs, ci *Ci, panes *Panes, worktrees *Worktrees, groups *Groups, reviews *Reviews, launches *Launches, asks *TrustAsks, setupTrees string, setupAnswers string, setupTemplates string) error {
+func registerRoute(collector *Collector, runs *Runs, ci *Ci, cicd *Cicd, panes *Panes, worktrees *Worktrees, groups *Groups, reviews *Reviews, launches *Launches, asks *TrustAsks, setupTrees string, setupAnswers string, setupTemplates string) error {
 	setup := pipelinesetup.MakeSetup(pipelinesetup.Runner(ExecRunner), refineAgent)
 	setup.TreesDir = setupTrees
 	setup.AnswersDir = setupAnswers
@@ -648,7 +679,7 @@ func registerRoute(collector *Collector, runs *Runs, ci *Ci, panes *Panes, workt
 	setup.OnDraftPr = MakeSetupPrWatch(setup.Run).Watch
 	link := &routeLink{collector: collector, runs: runs, ci: ci, panes: panes, worktrees: worktrees, groups: groups, reviews: reviews,
 		branchCi: MakeBranchCi(collector, runs, ExecRunner), treePrs: MakeTreePrs(ExecRunner),
-		testCtx: MakeTestContexts(panes, collector), launches: launches, asks: asks, setup: setup, board: MakeSetupBoardRoute()}
+		testCtx: MakeTestContexts(panes, collector), launches: launches, asks: asks, setup: setup, board: MakeSetupBoardRoute(), cicd: cicd}
 	_, err := localroute.Register(wshutil.DefaultRouter, link.route())
 	return err
 }
