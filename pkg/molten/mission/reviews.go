@@ -53,6 +53,8 @@ const (
 	ReviewReportPresent = "present"
 	ReviewReportMissing = "missing"
 	ReviewReportUnknown = "unknown"
+	// No report found in a project that does not use SaaSFoundry, which alone asks for one (#2701): not a blocker.
+	ReviewReportOptional = "optional"
 
 	ReviewCheckSuccess = "success"
 	ReviewCheckFailure = "failure"
@@ -875,6 +877,7 @@ func (r *Reviews) readReports(dir string) {
 	ctx, cancel := context.WithTimeout(context.Background(), reviewReportsTimeout)
 	defer cancel()
 	facts, err := readAllReviewFacts(ctx, r.run, dir, repoRef, prs)
+	facts.reports = reportsOfTheWorkflow(dir, facts.reports)
 	msg := ""
 	if err != nil {
 		msg = err.Error()
@@ -892,6 +895,21 @@ func (r *Reviews) readReports(dir string) {
 	if again {
 		r.Get(ReviewsRequest{Dir: dir})
 	}
+}
+
+// reportsOfTheWorkflow: a test report is the SaaSFoundry workflow's (AI Testing), so a project without
+// `.saasfoundry.json` misses none (#2701); its PRs without one read as optional, not missing.
+func reportsOfTheWorkflow(dir string, reports map[int]ReviewReport) map[int]ReviewReport {
+	if len(reports) == 0 || molten.UsesSaaSFoundry(dir) {
+		return reports
+	}
+	for number, report := range reports {
+		if report.State == ReviewReportMissing {
+			report.State = ReviewReportOptional
+			reports[number] = report
+		}
+	}
+	return reports
 }
 
 // publishCurrent tells the views the project's list as the collector holds it when this publisher's turn comes: the

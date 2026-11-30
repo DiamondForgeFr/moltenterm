@@ -9286,6 +9286,8 @@
             "onPr": "Rapport de test publié sur la pull request : l'ouvrir",
             "missing": "pas de rapport de test",
             "missingTitle": "Pas encore de rapport de test sur la pull request ni sur son ticket.",
+            "optional": "pas de rapport de test",
+            "optionalTitle": "Pas de rapport de test sur la pull request ni sur son ticket. Ce projet n'en demande pas.",
             "looking": "rapport de test…",
             "lookingTitle": "Recherche du rapport de test en cours."
         },

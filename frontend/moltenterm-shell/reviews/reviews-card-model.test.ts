@@ -481,6 +481,16 @@ describe("cardState: the nine states (#1060)", () => {
         expect(wordPhrase(report.title)).toContain("No test report comment on this pull request yet.");
     });
 
+    it("without SaaSFoundry a test report is optional: no fact, no confirmation (#2701)", () => {
+        const draft = state({ pr: pr({ draft: true, report: { state: "optional" } }) });
+        expect(draft.primary.id).toBe("mark-ready");
+        expect(draft.primary.confirm).toBeUndefined();
+        expect(draft.facts.find((f) => f.id === "report")).toBeUndefined();
+        expect(
+            state({ pr: pr({ report: { state: "optional" } }) }).facts.find((f) => f.id === "report")
+        ).toBeUndefined();
+    });
+
     it("CI running: calm Assisted review, Validate still in the menu, behind is a fact", () => {
         const w = words(caseOf("ci-running"));
         expect(w.sentence).toBe("Waiting for the CI");

@@ -31,6 +31,10 @@ func (r *Runs) pipelineDrift(project string) *PipelineDrift {
 		drift.Uncommitted = true
 	}
 	trunk := ConfiguredBranches(project).Trunk
+	if trunk == "" {
+		// A project that declares no trunk has the one git gives (#2556); its origin is fetched all the same (#2701).
+		trunk, _ = resolveTrunk(ctx, r.git, project)
+	}
 	if trunk != "" {
 		// The release branch is made from origin as it is now, not as this checkout last fetched it.
 		r.git(ctx, project, "git", "fetch", "--quiet", "origin", trunk)

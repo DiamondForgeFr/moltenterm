@@ -29,8 +29,9 @@ molten worktree link
 Start the branch from the remote working branch, fetched just before, never from the local one or from the current
 `HEAD`: pull requests are merged on the forge, so the local working branch may be many commits behind and a branch
 made from it starts from stale code. `<working branch>` is the project's own: `molten project show` prints it (the
-trunk), read from `.molten/project.json` or `.saasfoundry.json` (`workflow.workingBranch`); `develop` when neither
-declares it.
+trunk) and where it was read: `.molten/project.json` or `.saasfoundry.json` (`workflow.workingBranch`) when one of
+them declares it, else git itself (origin's default branch, or a branch with a usual trunk name). Never assume a
+name: run `molten project show`.
 
 ```
 molten worktree link [folder]   # the worktree holding the folder (default: the terminal's folder)
