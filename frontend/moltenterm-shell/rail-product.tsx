@@ -116,8 +116,6 @@ function RenameField({
     );
 }
 
-export type RailAnchor = { top: number; left: number };
-
 // Red is blocked; amber needs an answer, so it is the waiting mark (straw is never a dot).
 export const WorstStates: Record<string, StatusDotState> = {
     red: "blocked",
@@ -189,7 +187,6 @@ export function RailProduct({
     moves,
     dragOffsetY,
     onToggle,
-    onHover,
     onMove,
     onPointerDown,
     takeSuppressedClick,
@@ -206,7 +203,6 @@ export function RailProduct({
     // How far a drag draws the product from its place; null when it is not dragged.
     dragOffsetY: number;
     onToggle: () => void;
-    onHover: (label: string, anchor: RailAnchor) => void;
     onMove: (move: RailMove, refocus: boolean) => void;
     onPointerDown: (e: React.PointerEvent<HTMLElement>) => void;
     takeSuppressedClick: () => boolean;
@@ -231,7 +227,6 @@ export function RailProduct({
         if (takeSuppressedClick()) {
             return;
         }
-        onHover(null, null);
         onToggle();
     };
     const menuItems = () =>
@@ -253,7 +248,6 @@ export function RailProduct({
         if ((e.target as Element).closest?.("[data-rail-member]") != null) {
             return;
         }
-        onHover(null, null);
         showRailMenu(unit.id, menuItems(), e);
     };
     const onKeyDown = (e: React.KeyboardEvent) => {
@@ -331,12 +325,8 @@ export function RailProduct({
                     detail={count}
                     lead={36}
                     moreLabel={railMoreLabel(name)}
-                    onMore={(button) => {
-                        onHover(null, null);
-                        showRailMenu(unit.id, menuItems(), null, button);
-                    }}
+                    onMore={(button) => showRailMenu(unit.id, menuItems(), null, button)}
                     nameProps={{ onClick, onPointerDown }}
-                    onTooltip={onHover}
                 />
                 {local?.renaming ? (
                     <RenameField
