@@ -388,13 +388,40 @@ describe("a block's host is never painted in the block's fill (#2675)", () => {
         expect(darkPanel.get("--df-ground")).not.toBe(darkPanel.get("--df-surface"));
     });
 
+    // A host whose ground must lie under a layer of its stage (the library's settings page, under the molten reveal's
+    // channels, #2681) moves the ground to its ::before, a negative layer: the same slot over the same box, only lower.
+    // file → the host's selector there, with its reason.
+    const GroundMovedUnder: Record<string, [string, string]> = {
+        "frontend/moltenterm-shell/library/library.css": [
+            ".mt-lib-setpage>.df-tile-room",
+            "the reveal's channels run between the stage's ground and the blocks (settings-reveal-ground.test.ts)",
+        ],
+    };
+
     it("lets no stylesheet repaint a host's ground on its own", () => {
+        const moved = (r: { file: string; selector: string }) =>
+            GroundMovedUnder[r.file] != null && r.selector.replace(/::before$/, "") === GroundMovedUnder[r.file][0];
         const repainted = Scan.rules
             .filter((r) => /\.df-tile-room\b/.test(r.selector) && !(r.file === SuiteCss && r.selector === ".df-tile-room"))
             .filter((r) => [...r.declarations.keys()].some((p) => /^background(?:-color)?$/.test(p)))
+            .filter((r) => !moved(r))
             .map((r) => `${r.file}: ${r.selector}`);
         expect(repainted).toEqual([]);
     });
+
+    it.each(Object.entries(GroundMovedUnder))(
+        "%s moves its host's ground under a layer, from the same slot, never another colour",
+        (file, [selector]) => {
+            const rules = rulesOf(file, read(file));
+            const host = rules.find((r) => r.selector === selector)?.declarations;
+            const ground = rules.find((r) => r.selector === `${selector}::before`)?.declarations;
+            expect(host?.get("background"), `${selector} still paints its own ground`).toBe("transparent");
+            expect(host?.get("position")).toBe("relative");
+            expect(ground?.get("background"), `${selector}::before is not the host's ground`).toBe("var(--df-ground)");
+            expect(ground?.get("inset")).toBe("0");
+            expect(Number(ground?.get("z-index"))).toBeLessThan(0);
+        }
+    );
 
     it("puts no fill of its own on an element that hosts blocks, in any component", () => {
         expect(Scan.hostFills).toEqual([]);
