@@ -170,6 +170,16 @@ describe("StepTimeline (#2694)", () => {
         expect(render()).not.toContain("df-steps-time");
     });
 
+    it("colours that time after the step it speaks of: running by default, waiting or failed on request", () => {
+        expect(render({ time: "x" })).not.toContain("data-tone");
+        expect(render({ time: "x", timeTone: "running" })).not.toContain("data-tone");
+        expect(render({ time: "failed", timeTone: "failed" })).toContain('data-tone="failed"');
+        expect(render({ time: "waiting", timeTone: "waiting" })).toContain('data-tone="waiting"');
+        const sheet = css("step-timeline.css");
+        expect(sheet).toMatch(/\.df-steps-time\[data-tone="waiting"\]\s*\{\s*color: var\(--df-state-waiting\)/);
+        expect(sheet).toMatch(/\.df-steps-time\[data-tone="failed"\]\s*\{\s*color: var\(--df-state-blocked-text/);
+    });
+
     it("folds the done steps into one line that opens, and lists the step that runs and those to come", () => {
         const html = render({ testIds: { fold: "fold", step: "step" } });
         expect(html).toContain('data-testid="fold"');

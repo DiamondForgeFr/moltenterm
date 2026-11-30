@@ -6,8 +6,9 @@
 // StepBar and its one line; compact, under GroupHeader bands), a run unfolded (StepTimeline and the log, RunUnfolded), the
 // facts rows of a Jobs list (FactRow under bands) and the compact SegmentedControl of a panel header.
 // ?section=bar|runs|unfolded|facts|header|timeline shows one part (default: all), ?w=N the width of the frame in px
-// (default 1180), ?theme=light, ?lang=fr, ?bar=tight|narrow only shows the bar's block at that width (the fitting, probed
-// in pixels by the gutter sweep: --surface page --page "preview=suite-run-kit&section=bar").
+// (default 1180), ?theme=light, ?lang=fr, ?bar=tight|narrow only shows the bar's block at that width, ?fluid=1 with
+// ?section=bar one pipeline block as wide as the window, which the gutter sweep resizes to prove the fitting in pixels at
+// every width: --surface page --page "preview=suite-run-kit&section=bar&fluid=1&lang=en".
 
 import {
     Activity,
@@ -54,6 +55,7 @@ if (query.get("theme") === "light") {
 }
 const Only = query.get("section");
 const Width = Number(query.get("w")) || 1180;
+const Fluid = query.get("fluid") === "1";
 const Now = Date.now();
 const Min = 60_000;
 
@@ -708,6 +710,15 @@ function Header() {
 function Bar() {
     const widths =
         Only === "bar" && query.get("bar") ? (query.get("bar") === "narrow" ? [560] : [760]) : [1180, 900, 760, 560];
+    if (Fluid) {
+        return (
+            <PipelineBlock testId="kit-pipeline-fluid">
+                <EmptyLine pad="block" loose>
+                    Nothing is running, neither on this computer nor on GitHub.
+                </EmptyLine>
+            </PipelineBlock>
+        );
+    }
     return (
         <div className="flex flex-col gap-10">
             {widths.map((w) => (
@@ -724,7 +735,10 @@ function Bar() {
 export default function SuiteRunKitPreview() {
     const show = (name: string) => Only == null || Only === name;
     return (
-        <div className="df-tile-room flex min-w-0 flex-col gap-12 py-6" style={{ width: Width + 120 }}>
+        <div
+            className="df-tile-room flex min-w-0 flex-col gap-12 py-6"
+            style={Fluid ? { width: "100%" } : { width: Width + 120 }}
+        >
             {show("bar") ? <Bar /> : null}
             {show("runs") ? (
                 <div className="@container" style={{ width: Width }}>

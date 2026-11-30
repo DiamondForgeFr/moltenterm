@@ -163,9 +163,11 @@ export type StepTimelineProps = Omit<HTMLAttributes<HTMLElement>, "title"> & {
     // The section's accessible name.
     label: string;
     words: StepTimelineWords;
-    // The head's right side: how long the run has gone (in the running colour), or, quiet, when it was last touched.
+    // The head's right side: how long the run has gone (in the running colour), or, quiet, when it was last touched. The
+    // colour follows the state of the step it speaks of: running by default, waiting, or failed.
     time?: string;
     timeQuiet?: boolean;
+    timeTone?: "running" | "waiting" | "failed";
     timeTip?: string;
     // How many done steps stay listed while the fold is closed; the earlier ones fold into one line that opens. 0 folds
     // them all.
@@ -184,6 +186,7 @@ export function StepTimeline({
     words,
     time,
     timeQuiet,
+    timeTone,
     timeTip,
     doneShown = 0,
     mark = defaultMark,
@@ -208,6 +211,7 @@ export function StepTimeline({
                     <span
                         className="df-steps-time"
                         data-quiet={timeQuiet ? "" : undefined}
+                        data-tone={timeTone === "running" ? undefined : timeTone}
                         data-tip={timeTip}
                         data-testid={testIds?.time}
                     >

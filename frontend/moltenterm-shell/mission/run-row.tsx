@@ -357,6 +357,13 @@ export function RunSteps({ row, title }: { row: BandRow; title?: string }) {
             label={t("mc.run.steps.label", { name: row.name })}
             steps={steps}
             time={timelineTime(currentPhase(row), t)}
+            timeTone={
+                currentPhase(row)?.status === "failed"
+                    ? "failed"
+                    : currentPhase(row)?.status === "waiting"
+                      ? "waiting"
+                      : "running"
+            }
             words={{
                 done: t("mc.run.steps.done"),
                 current: t("mc.run.steps.current"),
