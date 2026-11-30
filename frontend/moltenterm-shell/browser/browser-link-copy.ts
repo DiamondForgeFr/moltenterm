@@ -6,13 +6,12 @@
 
 import { globalStore } from "@/app/store/jotaiStore";
 import { atom, PrimitiveAtom } from "jotai";
+import { CopiedFlash } from "../suite/use-copied-flash";
 import { addressOfPage } from "./browser-model";
-
-export const LinkCopiedMs = 1600;
 
 export class LinkCopy {
     copiedAtom = atom(false) as PrimitiveAtom<boolean>;
-    timer: ReturnType<typeof setTimeout> = null;
+    copiedFlash = new CopiedFlash((copied) => globalStore.set(this.copiedAtom, copied));
 
     // Resolves true when the text reached the clipboard; the confirmation shows only then.
     async copy(url: string, write: (text: string) => Promise<void> = (text) => navigator.clipboard.writeText(text)) {
@@ -25,23 +24,11 @@ export class LinkCopy {
         } catch {
             return false;
         }
-        globalStore.set(this.copiedAtom, true);
-        this.clearTimer();
-        this.timer = setTimeout(() => {
-            this.timer = null;
-            globalStore.set(this.copiedAtom, false);
-        }, LinkCopiedMs);
+        this.copiedFlash.flash();
         return true;
     }
 
-    clearTimer(): void {
-        if (this.timer != null) {
-            clearTimeout(this.timer);
-            this.timer = null;
-        }
-    }
-
     dispose(): void {
-        this.clearTimer();
+        this.copiedFlash.dispose();
     }
 }

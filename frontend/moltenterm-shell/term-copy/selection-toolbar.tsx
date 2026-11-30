@@ -10,6 +10,7 @@ import { fireAndForget, useAtomValueSafe } from "@/util/util";
 import * as React from "react";
 import { useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
+import { useCopiedFlash } from "../suite/use-copied-flash";
 import { parseFileRef } from "./file-links";
 import {
     cleanSelectionText,
@@ -25,7 +26,6 @@ import {
 const ShowDelayMs = 120;
 const BarHeightPx = 24;
 const GapPx = 4;
-const CopiedMs = 1200;
 
 type BarState = { left: number; top: number; file: HoveredFileLink; canSend: boolean };
 
@@ -67,7 +67,7 @@ export const TermSelectionToolbar = React.memo(function TermSelectionToolbar({
 }) {
     const t = useT();
     const [bar, setBar] = React.useState<BarState>(null);
-    const [copied, setCopied] = React.useState(false);
+    const [copied, flashCopied] = useCopiedFlash();
     const seqRef = React.useRef(0);
     // xterm keeps a selection when the pane loses the focus; only the focused pane shows the bar.
     const isFocused = useAtomValueSafe(termWrap?.nodeModel?.isFocused);
@@ -148,8 +148,7 @@ export const TermSelectionToolbar = React.memo(function TermSelectionToolbar({
     };
     const onCopy = () => {
         copyText(cleanSelectionText(termWrap));
-        setCopied(true);
-        setTimeout(() => setCopied(false), CopiedMs);
+        flashCopied();
     };
     const onOpen = () => {
         if (bar.file == null) {

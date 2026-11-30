@@ -106,6 +106,10 @@ Unset, the kit falls back to `--df-accent`, as Notulia does. The terminal stays 
   `time.hoursMinutes`, `time.lessThanMinute`) that the app's dictionaries carry. Dates are written in one locale, English
   as en-GB. MoltenTerm wires its own language in `../time-format.ts`, which is what its surfaces import;
   `build/time-format.test.ts` fails on a surface that formats a date or a duration itself.
+- The copied flash (`use-copied-flash.ts`, #2648): `const [copied, flashCopied] = useCopiedFlash();` then `flashCopied()` once
+  the text is on the clipboard. `copied` is true for `CopiedFlashMs`, one duration for every copy button of the suite, and
+  the timer ends with the component. A model that holds the flag takes the same timer as a `CopiedFlash`. It imports
+  nothing of the app. `build/copied-flash.test.ts` fails on a surface that puts a copied flag back to false itself.
 - The mapping of the `--df-*` slots lives in `../tokens.css`. The token lint (`build/token-lint.ts`) accepts
   `var(--df-text-*)`, `var(--df-weight-*)` and `var(--df-duration-*)`. The build's radius snap (`build/cap-radius.ts`, onto the two radii of FR-SHELL-118)
   leaves `--df-radius-*` alone, and tokens.css maps all three onto the 4 px control radius.

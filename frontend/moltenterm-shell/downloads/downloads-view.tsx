@@ -13,6 +13,7 @@ import { useLocale, useT, useTCount } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
 import { InlineConfirm } from "../suite/inline-confirm";
 import { Tag } from "../suite/labels";
+import { useCopiedFlash } from "../suite/use-copied-flash";
 import { TabActivity, whileShown } from "../tab-activity";
 import { ago, when } from "../time-format";
 import { formatSize, reasonText, runningStats } from "./downloads-format";
@@ -224,7 +225,7 @@ export const DownloadRow = memo(function DownloadRow({
     const model = DownloadsModel.getInstance();
     const actions = rowActions(record);
     const [busy, setBusy] = useState(false);
-    const [copied, setCopied] = useState(false);
+    const [copied, flashCopied] = useCopiedFlash();
     const rowRef = useRef<HTMLLIElement>(null);
     useEffect(() => {
         if (highlighted) {
@@ -267,8 +268,7 @@ export const DownloadRow = memo(function DownloadRow({
     const copy = () => {
         fireAndForget(async () => {
             await navigator.clipboard.writeText(record.url);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1500);
+            flashCopied();
         });
     };
     const running = isActive(record);

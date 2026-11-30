@@ -1,9 +1,11 @@
 // Copyright 2025, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 // MOLTENTERM-PATCH (#1339): Tailwind greys replaced by the Coulée surface, line and text tokens.
+// MOLTENTERM-PATCH (#2648): the "Copied" moment is the suite's useCopiedFlash, one duration for every copy button.
 
 import { cn, makeIconClass } from "@/util/util";
 import { memo, useState } from "react";
+import { useCopiedFlash } from "../../moltenterm-shell/suite/use-copied-flash";
 import { WaveAIModel } from "./waveai-model";
 
 interface AIFeedbackButtonsProps {
@@ -13,7 +15,7 @@ interface AIFeedbackButtonsProps {
 export const AIFeedbackButtons = memo(({ messageText }: AIFeedbackButtonsProps) => {
     const [thumbsUpClicked, setThumbsUpClicked] = useState(false);
     const [thumbsDownClicked, setThumbsDownClicked] = useState(false);
-    const [copied, setCopied] = useState(false);
+    const [copied, flashCopied] = useCopiedFlash();
 
     const handleThumbsUp = () => {
         setThumbsUpClicked(!thumbsUpClicked);
@@ -37,8 +39,7 @@ export const AIFeedbackButtons = memo(({ messageText }: AIFeedbackButtonsProps) 
 
     const handleCopy = () => {
         navigator.clipboard.writeText(messageText);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
+        flashCopied();
     };
 
     return (

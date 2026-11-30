@@ -12,19 +12,10 @@
 // (companion-block-cap.ts).
 
 import { cn, makeIconClass } from "@/util/util";
-import {
-    createContext,
-    forwardRef,
-    useCallback,
-    useContext,
-    useEffect,
-    useId,
-    useLayoutEffect,
-    useRef,
-    useState,
-} from "react";
+import { createContext, forwardRef, useCallback, useContext, useId, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { BlockBar, BlockBarButton, BlockChip, BlockLine, BlockTile } from "../suite/suite";
+import { useCopiedFlash } from "../suite/use-copied-flash";
 import { ArrangeContext } from "./companion-arrange-context";
 import {
     BlockCapContext,
@@ -327,11 +318,9 @@ export function BlockTool({
     );
 }
 
-// A copy tool: the icon turns into a check for two seconds once it copied.
+// A copy tool: the icon turns into a check for a moment once it copied.
 export function CopyTool({ label, onCopy }: { label: string; onCopy: () => void }) {
-    const [copied, setCopied] = useState(false);
-    const timer = useRef(0);
-    useEffect(() => () => window.clearTimeout(timer.current), []);
+    const [copied, flashCopied] = useCopiedFlash();
     return (
         <BlockTool
             label={label}
@@ -339,8 +328,7 @@ export function CopyTool({ label, onCopy }: { label: string; onCopy: () => void 
                 if (copied) {
                     return;
                 }
-                setCopied(true);
-                timer.current = window.setTimeout(() => setCopied(false), 2000);
+                flashCopied();
                 onCopy();
             }}
             testId="companion-copy"

@@ -19,6 +19,7 @@ import { EmptyLine } from "../suite/empty-line";
 import { Tag } from "../suite/labels";
 import { PanelToolbar } from "../suite/panel-toolbar";
 import { DominoLoader } from "../suite/suite";
+import { useCopiedFlash } from "../suite/use-copied-flash";
 import { whileShown } from "../tab-activity";
 import { UsageWeekGrid, UsageWeekRow } from "../usage-week/usage-week";
 import { everyInPanel, usePanelBlockId } from "../view360/offcarpet-model";
@@ -55,7 +56,6 @@ const RpcTimeoutMs = 12000;
 const SetupRecheckMs = 3000;
 // Reset times and the age are relative: they are redrawn this often.
 const ClockTickMs = 30000;
-const CopiedMs = 1500;
 // The compact form shows this many limits, one line each (#555); the others are in the details.
 const CompactRows = 2;
 
@@ -995,15 +995,11 @@ function StatusLineSetupCard({
     bare?: boolean;
 }) {
     const t = useT();
-    const [copied, setCopied] = useState(false);
-    const timer = useRef<ReturnType<typeof setTimeout>>(null);
-    useEffect(() => () => clearTimeout(timer.current), []);
+    const [copied, flashCopied] = useCopiedFlash();
     const copy = () =>
         fireAndForget(async () => {
             await navigator.clipboard.writeText(setup.snippet);
-            setCopied(true);
-            clearTimeout(timer.current);
-            timer.current = setTimeout(() => setCopied(false), CopiedMs);
+            flashCopied();
         });
     return (
         <section

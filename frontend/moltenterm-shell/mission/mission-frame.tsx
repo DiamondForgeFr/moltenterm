@@ -22,6 +22,7 @@ import { MoltenButton } from "../suite/button";
 import { Callout } from "../suite/labels";
 import { PanelToolbar } from "../suite/panel-toolbar";
 import { DominoLoader } from "../suite/suite";
+import { useCopiedFlash } from "../suite/use-copied-flash";
 import { whileShown } from "../tab-activity";
 import { ago } from "../time-format";
 import { everyInPanel, usePanelBlockId } from "../view360/offcarpet-model";
@@ -73,12 +74,11 @@ function linkProject(workspace: Workspace) {
 
 export function CopyButton({ text, label }: { text: string; label: string }) {
     const t = useT();
-    const [copied, setCopied] = useState(false);
+    const [copied, flashCopied] = useCopiedFlash();
     const copy = () =>
         fireAndForget(async () => {
             await navigator.clipboard.writeText(text);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1500);
+            flashCopied();
         });
     return (
         <MoltenButton variant="secondary" type="button" onClick={copy} className="px-2 py-1">
