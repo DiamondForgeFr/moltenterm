@@ -62,33 +62,99 @@ export function fitBar(bar: HTMLElement): number {
     });
 }
 
-// Fits the bar now, and again whenever its line or an item of the line changes size, or a font arrives. Nothing is watched
-// when the bar has nothing to give up. Returns what stops it.
-export function watchFitBar(bar: HTMLElement): () => void {
-    if (bar.querySelector(FitSelector) == null) {
-        return () => {};
-    }
-    fitBar(bar);
+// What a bar has to give up, and the words of it: the number of its fit items and their label texts. A bar refits when
+// this changes, whatever re-rendered it, and not otherwise.
+export function fitKey(bar: HTMLElement): string {
+    const items = Array.from(bar.querySelectorAll<HTMLElement>(FitSelector));
+    return `${items.length}|${items.map((el) => el.textContent ?? "").join("|")}`;
+}
+
+// The measures a fit was made at: the line's width and each of its items' (the label chip, the pill, the bar), with the
+// bar's key. The observer asks for a fit only when one of them moved since the last fit, which also keeps the fit's own
+// change of the bar's size from asking for another.
+function snapshot(bar: HTMLElement): string {
     const line = bar.parentElement;
-    if (typeof ResizeObserver === "undefined" || line == null) {
-        return () => {};
-    }
-    // The bar itself is not watched: it changes size by fitting, which would ask for the fit again.
-    const observer = new ResizeObserver(() => fitBar(bar));
-    observer.observe(line);
-    for (const el of Array.from(line.children)) {
-        if (el !== bar) {
-            observer.observe(el);
-        }
-    }
+    const widths = [line, ...Array.from(line?.children ?? [])].map((el) =>
+        Math.round((el as HTMLElement).getBoundingClientRect().width * 10)
+    );
+    return `${widths.join(",")}|${fitKey(bar)}`;
+}
+
+export type FitBarController = {
+    // Called after each render of the bar: fits again, before paint, when its items or their words changed.
+    update: () => void;
+    stop: () => void;
+};
+
+// Keeps one bar fitted: one ResizeObserver for the bar's whole life, on its line, on the line's other items and on the
+// bar itself (a label whose text changes moves the bar's size), and `document.fonts.ready`. The first fit is made now, as
+// the bar mounts, so nothing paints cut; a change seen later is fitted on the next animation frame, which keeps the
+// observer from reporting a loop (the fit changes the bar's size inside the observer's own callback otherwise).
+export function startFitBar(bar: HTMLElement): FitBarController {
     let live = true;
-    void document.fonts?.ready.then(() => {
-        if (live) {
-            fitBar(bar);
+    let frame = 0;
+    let lastKey = "";
+    let seen = "";
+    const fit = () => {
+        lastKey = fitKey(bar);
+        fitBar(bar);
+        seen = snapshot(bar);
+    };
+    fit();
+    let observer: ResizeObserver | null = null;
+    const watched = new Set<Element>();
+    const watch = () => {
+        const line = bar.parentElement;
+        if (observer == null || line == null) {
+            return;
         }
-    });
-    return () => {
-        live = false;
-        observer.disconnect();
+        for (const el of [line, bar, ...Array.from(line.children)]) {
+            if (!watched.has(el)) {
+                watched.add(el);
+                observer.observe(el);
+            }
+        }
+    };
+    const later = () => {
+        if (frame !== 0 || !live) {
+            return;
+        }
+        frame = requestAnimationFrame(() => {
+            frame = 0;
+            if (live) {
+                fit();
+            }
+        });
+    };
+    if (typeof ResizeObserver !== "undefined") {
+        observer = new ResizeObserver(() => {
+            if (live && snapshot(bar) !== seen) {
+                later();
+            }
+        });
+        watch();
+    }
+    if (typeof document !== "undefined") {
+        void document.fonts?.ready.then(later);
+    }
+    return {
+        update: () => {
+            if (!live) {
+                return;
+            }
+            watch();
+            if (fitKey(bar) !== lastKey) {
+                fit();
+            }
+        },
+        stop: () => {
+            live = false;
+            if (frame !== 0) {
+                cancelAnimationFrame(frame);
+                frame = 0;
+            }
+            observer?.disconnect();
+            watched.clear();
+        },
     };
 }

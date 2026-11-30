@@ -409,6 +409,9 @@
 
     .df-fact-desc {
         min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
         color: var(--df-text-secondary);
         font-size: var(--df-text-field-lg);
         line-height: 1.45;

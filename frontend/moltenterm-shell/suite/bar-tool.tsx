@@ -73,8 +73,9 @@ export function BarTool({
     );
 }
 
-// A decorative group mark of a bar: the icon of where the tools after it act (this computer, GitHub). The bar gives it up
-// first when its line is short; its name stays for assistive technology.
+// A group mark of a bar: the icon of where the tools after it act (this computer, GitHub). The bar gives it up first when
+// its line is short, by hiding it visually (suite.css): it is still in the page, so assistive technology reads where the
+// tools after it act whatever the width.
 export function BarPlace({ icon: Icon, label, className }: { icon: SuiteIcon; label: string; className?: string }) {
     return (
         <span

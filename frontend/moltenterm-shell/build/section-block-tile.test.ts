@@ -643,8 +643,12 @@ describe("no drop shadow on the block's line (#2677)", () => {
 describe("the block's bar fits its line, and its bands and rows are the block's (#2694)", () => {
     const SurfacesCss = "frontend/moltenterm-shell/suite/suite-surfaces.css";
 
-    it("hides what a bar gave up with one rule, in the bar, and gives the place mark, the tool's icon and its mark their size", () => {
-        expect(ruleOf(SuiteCss, ".df-bar [data-fit-hidden]").declarations.get("display")).toBe("none");
+    it("hides what a bar gave up in the bar: a label is removed, a place mark only visually, still read by assistive technology", () => {
+        expect(ruleOf(SuiteCss, ".df-bar [data-bar-label][data-fit-hidden]").declarations.get("display")).toBe("none");
+        const place = ruleOf(SuiteCss, ".df-bar [data-bar-place][data-fit-hidden]").declarations;
+        expect(place.has("display")).toBe(false);
+        expect(place.get("position")).toBe("absolute");
+        expect(place.get("clip-path")).toBe("inset(50%)");
         expect(ruleOf(SuiteCss, ".df-bar-icon").declarations.get("width")).toBe("14px");
         expect(ruleOf(SuiteCss, ".df-bar-mark").declarations.get("width")).toBe("12px");
         expect(ruleOf(SuiteCss, ".df-bar-place").declarations.get("padding")).toBe("0 4px");
@@ -657,7 +661,7 @@ describe("the block's bar fits its line, and its bands and rows are the block's 
     it("lets no stylesheet hide or show a bar's label or place mark by itself: a bar measures its line, it has no breakpoint", () => {
         const writers = Scan.rules
             .filter((r) => /data-bar-(?:label|place)|df-bar-place/.test(r.selector) && r.declarations.has("display"))
-            .filter((r) => !(r.file === SuiteCss && r.selector.includes("df-bar-place") && !r.selector.includes("data-fit")))
+            .filter((r) => !(r.file === SuiteCss && (r.selector.includes("data-fit-hidden") || r.selector === ".df-bar-place")))
             .map((r) => `${r.file}: ${r.selector}`);
         expect(writers).toEqual([]);
     });

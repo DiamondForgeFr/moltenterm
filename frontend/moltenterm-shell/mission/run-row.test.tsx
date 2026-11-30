@@ -46,8 +46,16 @@ describe("a folded run row (#2694)", () => {
         expect(html.match(/<ol class="df-step-bar"/g)).toHaveLength(1);
         expect(html).toContain('aria-label="Steps of Local CI"');
         expect(html).toMatch(
-            /<span class="block min-w-0 truncate text-12 font-semibold text-\[var\(--mt-state-running\)\]"[^>]*data-testid="run-row-current">Vitest · 1 min 51<\/span>/
+            /<span class="block min-w-0 truncate font-semibold text-\[var\(--mt-state-running\)\]"[^>]*data-testid="run-row-current">Vitest · 1 min 51<\/span>/
         );
+    });
+
+    it("keeps the phase's own description in the line's tip, as the mockup folds the note line into the one line", () => {
+        const html = render(row({ note: "Runs the frontend tests as the project declares it" }));
+        expect(html).toMatch(
+            /data-tip="Runs the frontend tests as the project declares it"[^>]*data-testid="run-row-current">Vitest/
+        );
+        expect(html).not.toMatch(/>Runs the frontend tests/);
     });
 
     it("names no other step: the bar has a segment each and says their names to assistive technology only", () => {
@@ -61,7 +69,79 @@ describe("a folded run row (#2694)", () => {
         const html = render(
             row({ tone: "failed", note: "Failed during Vitest", phases: [phase("b", "Vitest", "failed", "", true)] })
         );
-        expect(html).toMatch(/text-12 text-danger"[^>]*data-testid="run-row-current">Failed during Vitest</);
+        expect(html).toMatch(
+            /class="block min-w-0 truncate text-danger"[^>]*data-testid="run-row-current">Failed during Vitest</
+        );
+        expect(html).not.toContain("run-row-failed-jobs");
+    });
+
+    it("names the job that failed first, with the blocked mark, when the run goes on past it, then the one that runs", () => {
+        const html = render(
+            row({
+                phases: [
+                    phase("a", "Ledger", "done"),
+                    phase("b", "Lint", "failed", "", true),
+                    phase("c", "Vitest", "running", "5 s", true),
+                    phase("d", "Build", "todo"),
+                ],
+            })
+        );
+        expect(html).toMatch(
+            /data-testid="run-row-failed-jobs"><span[^>]*aria-label="Failed" data-state="blocked"><\/span><span class="truncate">Lint<\/span>/
+        );
+        expect(html).toContain('data-tip="Lint"');
+        expect(html).toMatch(/data-testid="run-row-current">Vitest · 5 s</);
+        expect(html.indexOf("run-row-failed-jobs")).toBeLessThan(html.indexOf("run-row-current"));
+        const two = render(
+            row({
+                phases: [
+                    phase("a", "Lint", "failed", "", true),
+                    phase("b", "Types", "failed", "", true),
+                    phase("c", "Vitest", "running", "5 s", true),
+                ],
+            })
+        );
+        expect(two).toContain("Lint +1");
+        expect(two).toContain('data-tip="Lint, Types"');
+    });
+
+    it("names no failed job beside the step when that step is the failed one, or when the run itself stopped", () => {
+        expect(render(row({ phases: [phase("b", "Lint", "failed", "", true)] }))).not.toContain("run-row-failed-jobs");
+        expect(
+            render(
+                row({
+                    tone: "failed",
+                    note: "Stopped",
+                    phases: [phase("a", "Lint", "failed"), phase("b", "Build", "running", "", true)],
+                })
+            )
+        ).not.toContain("run-row-failed-jobs");
+    });
+
+    it("draws a failed segment in the bar next to those that are not, so a failure shows in the shape too", () => {
+        const html = render(
+            row({ phases: [phase("a", "Lint", "failed", "", true), phase("b", "Vitest", "running", "", true)] })
+        );
+        expect(html).toContain('class="df-step-seg" data-state="failed"');
+    });
+
+    it("names the phase picked on the bar when it is not the one the run is at, and the current one in the tip", () => {
+        const phases = [
+            phase("a", "Prepare", "done"),
+            phase("b", "Cut", "done"),
+            phase("c", "Build", "running", "1/2", true),
+        ];
+        const picked = render(row({ phases }), { picked: "a", onPick: () => {} });
+        expect(picked).toMatch(
+            /class="block min-w-0 truncate font-semibold text-primary"[^>]*data-picked=""[^>]*>Prepare · done</
+        );
+        expect(picked).toMatch(/data-tip="Build · 1\/2"[^>]*data-picked=""/);
+        expect(picked).not.toContain("run-row-failed-jobs");
+        const same = render(row({ phases }), { picked: "c", onPick: () => {} });
+        expect(same).toMatch(/data-testid="run-row-current">Build · 1\/2</);
+        expect(same).not.toContain("data-picked");
+        const none = render(row({ phases }), { onPick: () => {} });
+        expect(none).not.toContain("data-picked");
     });
 
     it("keeps the build's verification as its own muted line under the step's", () => {

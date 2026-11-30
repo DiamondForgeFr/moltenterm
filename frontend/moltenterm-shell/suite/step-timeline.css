@@ -105,8 +105,10 @@
         background: var(--df-state-waiting);
     }
 
+    /* A failed step is the blocked colour drawn in dashes: a shape the other segments do not have, so a failure never
+       rests on its colour alone (WCAG 1.4.1), as the blocked mark is a diamond among dots. */
     .df-step-seg[data-state="failed"] {
-        background: var(--df-state-blocked);
+        background: repeating-linear-gradient(90deg, var(--df-state-blocked) 0 6px, transparent 6px 9px);
     }
 
     /* The room round the thin bar that a tip is hovered from, taken back as margin like a pickable segment's. */
@@ -115,19 +117,21 @@
         flex: 1;
         align-items: center;
         min-width: 0;
-        margin: -6px 0;
-        padding: 6px 0;
+        margin: -10px 0;
+        padding: 10px 0;
     }
 
-    /* A segment that can be picked (the release's phases) is a button with room round the thin bar, so it can be hit; the
-       room is margin that takes itself back, so a bar that can be picked is as tall as one that cannot. */
+    /* A segment that can be picked (the release's phases) is a button 24 px tall round the 4 px bar, so it can be hit; the
+       room is margin that takes itself back, so a bar that can be picked is as tall as one that cannot. It is above the bar
+       more than under it, so the chosen one's liseré (the selected line, along the button's bottom edge) stands close under
+       the bar. The chosen segment carries it, and the others brighten under the pointer. */
     .df-step-pick {
         display: flex;
         flex: 1;
         align-items: center;
         min-width: 0;
-        margin: -6px 0;
-        padding: 6px 0;
+        margin: -16px 0 -4px;
+        padding: 16px 0 4px;
         border: 0;
         border-radius: var(--df-radius-md);
         background: transparent;
@@ -135,9 +139,12 @@
         font: inherit;
     }
 
-    .df-step-pick:hover,
+    .df-step-pick:hover > .df-step-seg {
+        filter: brightness(1.3);
+    }
+
     .df-step-pick[aria-pressed="true"] {
-        background: color-mix(in srgb, var(--df-text) 8%, transparent);
+        box-shadow: var(--df-selected-line, none);
     }
 
     .df-step-pick:focus-visible {

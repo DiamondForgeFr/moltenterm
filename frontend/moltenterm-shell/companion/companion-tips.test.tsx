@@ -54,47 +54,57 @@ vi.mock("@/app/store/tab-model", () => ({ getActiveTabModel: () => null }));
 
 const CompanionDir = resolve(__dirname);
 
+// The companion's own files, and the kit's: the tips of the pieces the companion moved into the suite (a bar tool's, a
+// plan's steps, #2694) are still the companion's popovers, so they count; the kit is held to no native title by its own
+// guard (build/tooltips.test.ts).
+const Scanned = [
+    { dir: CompanionDir, own: true },
+    { dir: resolve(__dirname, "../suite"), own: false },
+];
+
 type Found = { file: string; line: number; tag: string };
 
 function scanSources(): { titles: Found[]; tips: number; elements: number } {
     const titles: Found[] = [];
     let tips = 0;
     let elements = 0;
-    for (const name of readdirSync(CompanionDir)) {
-        if (!/\.tsx$/.test(name) || /\.test\.tsx$/.test(name)) {
-            continue;
-        }
-        const source = ts.createSourceFile(
-            name,
-            readFileSync(join(CompanionDir, name), "utf8"),
-            ts.ScriptTarget.Latest,
-            true,
-            ts.ScriptKind.TSX
-        );
-        const visit = (node: ts.Node) => {
-            if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
-                const tag = node.tagName.getText(source);
-                // A component's title is its own prop (a dialog's, an empty state's); only a DOM element's is native.
-                if (/^[a-z]/.test(tag)) {
-                    elements++;
-                    for (const attr of node.attributes.properties) {
-                        if (!ts.isJsxAttribute(attr)) {
-                            continue;
-                        }
-                        const attrName = attr.name.getText(source);
-                        if (attrName === "title") {
-                            const line = source.getLineAndCharacterOfPosition(attr.getStart(source)).line + 1;
-                            titles.push({ file: name, line, tag });
-                        }
-                        if (attrName === "data-tip") {
-                            tips++;
+    for (const { dir, own } of Scanned) {
+        for (const name of readdirSync(dir)) {
+            if (!/\.tsx$/.test(name) || /\.test\.tsx$/.test(name)) {
+                continue;
+            }
+            const source = ts.createSourceFile(
+                name,
+                readFileSync(join(dir, name), "utf8"),
+                ts.ScriptTarget.Latest,
+                true,
+                ts.ScriptKind.TSX
+            );
+            const visit = (node: ts.Node) => {
+                if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+                    const tag = node.tagName.getText(source);
+                    // A component's title is its own prop (a dialog's, an empty state's); only a DOM element's is native.
+                    if (/^[a-z]/.test(tag)) {
+                        elements++;
+                        for (const attr of node.attributes.properties) {
+                            if (!ts.isJsxAttribute(attr)) {
+                                continue;
+                            }
+                            const attrName = attr.name.getText(source);
+                            if (own && attrName === "title") {
+                                const line = source.getLineAndCharacterOfPosition(attr.getStart(source)).line + 1;
+                                titles.push({ file: name, line, tag });
+                            }
+                            if (attrName === "data-tip") {
+                                tips++;
+                            }
                         }
                     }
                 }
-            }
-            ts.forEachChild(node, visit);
-        };
-        visit(source);
+                ts.forEachChild(node, visit);
+            };
+            visit(source);
+        }
     }
     return { titles, tips, elements };
 }
@@ -109,7 +119,7 @@ describe("the companion has no native tooltip (FR-SHELL-018, #2455)", () => {
     it("sees the elements that say their text in a popover", () => {
         // A scan that found nothing would pass the test above: it has to see the popovers' attributes.
         expect(Scan.elements).toBeGreaterThan(200);
-        expect(Scan.tips).toBeGreaterThan(30);
+        expect(Scan.tips).toBeGreaterThan(40);
     });
 });
 

@@ -259,8 +259,8 @@ describe("the CI/CD kit pieces are written once (#2694)", () => {
 
     it("fits a bar to its line in BlockBar itself, so every bar of BarTools fits and no surface measures it", () => {
         const suite = readFileSync(join(Root, `${Shell}/suite/suite.tsx`), "utf8");
-        expect(suite).toContain("watchFitBar(");
-        const writers = Components.filter((f) => /\bwatchFitBar\b|\bfitBar\b/.test(f.text)).map((f) => f.path);
+        expect(suite).toContain("startFitBar(");
+        const writers = Components.filter((f) => /\bstartFitBar\b|\bfitBar\b/.test(f.text)).map((f) => f.path);
         expect(writers).toEqual([]);
     });
 });

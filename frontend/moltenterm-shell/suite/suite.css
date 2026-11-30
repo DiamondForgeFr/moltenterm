@@ -426,8 +426,21 @@
         opacity: 0.6;
     }
 
-    .df-bar [data-fit-hidden] {
+    /* A label a bar gave up is gone: its tool keeps its name in its aria-label. A place mark it gave up is visually hidden,
+       not removed, so assistive technology still reads where the tools after it act. */
+    .df-bar [data-bar-label][data-fit-hidden] {
         display: none;
+    }
+
+    .df-bar [data-bar-place][data-fit-hidden] {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
     }
 
     /* Two tabs of a bar are told apart by a thin separator, hidden beside the chosen one, whose fill already parts it. */

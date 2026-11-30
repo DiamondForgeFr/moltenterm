@@ -663,14 +663,14 @@ function Header() {
     return (
         <div className="flex flex-col gap-6">
             {widths.map((w) => (
-                <div key={w} className="@container" style={{ width: w }}>
+                <div key={w} style={{ width: w }}>
                     <PanelToolbar
                         layout="line"
                         density="roomy"
                         className="min-w-0 flex-nowrap gap-2"
                         data-testid={`kit-header-${w}`}
                     >
-                        <span className="min-w-0 flex-1 truncate text-secondary text-12">orbit-notes · develop</span>
+                        <span className="min-w-0 truncate text-secondary text-12">orbit-notes · develop</span>
                         <SegmentedControl
                             variant="tabs"
                             label="CI/CD"
@@ -687,7 +687,7 @@ function Header() {
                     </PanelToolbar>
                 </div>
             ))}
-            <div className="@container" style={{ width: Width }}>
+            <div style={{ width: Width }}>
                 <PanelToolbar layout="line" density="roomy" data-testid="kit-header-always">
                     <SegmentedControl
                         variant="radio"
