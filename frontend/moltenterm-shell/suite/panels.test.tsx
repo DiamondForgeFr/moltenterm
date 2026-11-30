@@ -154,14 +154,15 @@ describe("the suite's option tile (#2656)", () => {
 
     it("keeps what the surface passes: the tab stop, the name, the tip, the handlers and its own size", () => {
         let clicked = 0;
-        const tile = OptionTile({
+        const props = {
             selected: false,
             tabIndex: -1,
             "aria-label": "Square",
             "data-tip": "Square",
             className: "h-8 w-8",
             onClick: () => clicked++,
-        }) as any;
+        };
+        const tile = OptionTile(props) as any;
         expect(tile.props.tabIndex).toBe(-1);
         expect(tile.props["aria-label"]).toBe("Square");
         expect(tile.props["data-tip"]).toBe("Square");
