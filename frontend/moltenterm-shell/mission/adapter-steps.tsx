@@ -28,7 +28,7 @@ function LastLines({ run, full }: { run: RunRecord; full: boolean }) {
     return (
         <pre
             className={cn(
-                "mt-2 overflow-auto rounded-6 border border-border bg-black/30 px-2 py-1.5 font-mono text-11 leading-relaxed whitespace-pre-wrap text-secondary",
+                "mt-2 overflow-auto rounded-6 border border-border bg-sink/30 px-2 py-1.5 font-mono text-11 leading-relaxed whitespace-pre-wrap text-secondary",
                 full ? "max-h-[50vh]" : "max-h-32"
             )}
         >

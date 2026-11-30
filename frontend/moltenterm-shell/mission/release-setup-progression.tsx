@@ -125,7 +125,7 @@ export function progressStates(count: number, current: number): ProgressState[] 
 const TileTone: Record<ProgressState, string> = {
     done: "bg-success/80 text-white",
     current:
-        "bg-accent text-(--mt-accent-fg) shadow-[inset_0_0_0_2px_rgb(255_255_255/0.25),0_0_18px_-4px_var(--mt-accent)]",
+        "bg-accent text-(--mt-accent-fg) shadow-[inset_0_0_0_2px_color-mix(in_srgb,var(--mt-white)_25%,transparent),0_0_18px_-4px_var(--mt-accent)]",
     upcoming: "bg-surface-2 text-muted",
 };
 

@@ -1023,7 +1023,7 @@ function StatusLineSetupCard({
                 {setup.current ? t("companion.gauges.setupWith") : t("companion.gauges.setupColon")}
             </p>
             <pre
-                className="mt-1 max-h-48 overflow-auto rounded-4 border border-border bg-black/30 px-2 py-1.5 font-mono text-11 leading-relaxed break-all whitespace-pre-wrap text-secondary select-text"
+                className="mt-1 max-h-48 overflow-auto rounded-4 border border-border bg-sink/30 px-2 py-1.5 font-mono text-11 leading-relaxed break-all whitespace-pre-wrap text-secondary select-text"
                 data-language={setup.language}
                 data-testid="companion-plan-usage-snippet"
             >

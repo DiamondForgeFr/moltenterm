@@ -143,8 +143,8 @@ function IconBody({ state }: { state: ViewPopoverState }) {
                             key={site.origin}
                             type="button"
                             className={cn(
-                                "flex w-full cursor-pointer items-center gap-2 rounded-6 px-2 py-1.5 text-left text-12 text-primary transition-colors duration-120 ease-mt hover:bg-white/[0.08]",
-                                state.icon === siteIconChoice(site.origin) && "bg-white/[0.14]"
+                                "flex w-full cursor-pointer items-center gap-2 rounded-6 px-2 py-1.5 text-left text-12 text-primary transition-colors duration-120 ease-mt hover:bg-veil/[0.08]",
+                                state.icon === siteIconChoice(site.origin) && "bg-veil/[0.14]"
                             )}
                             aria-pressed={state.icon === siteIconChoice(site.origin)}
                             data-testid="sidebar-icon-site"
@@ -176,10 +176,10 @@ function IconBody({ state }: { state: ViewPopoverState }) {
                     </OptionTile>
                 ))}
             </div>
-            <div className="mx-1.5 my-1 h-px bg-white/10" />
+            <div className="mx-1.5 my-1 h-px bg-veil/10" />
             <button
                 type="button"
-                className="mx-1 mb-1 flex w-[calc(100%-8px)] cursor-pointer items-center gap-2 rounded-6 px-2 py-1.5 text-left text-12 text-secondary transition-colors duration-120 ease-mt hover:bg-white/[0.08] hover:text-primary"
+                className="mx-1 mb-1 flex w-[calc(100%-8px)] cursor-pointer items-center gap-2 rounded-6 px-2 py-1.5 text-left text-12 text-secondary transition-colors duration-120 ease-mt hover:bg-veil/[0.08] hover:text-primary"
                 data-testid="sidebar-icon-panels"
                 onClick={() => choose(null)}
             >

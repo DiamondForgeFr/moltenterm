@@ -101,7 +101,7 @@ function LogPane({ text, paneRef }: { text: string; paneRef: React.RefObject<HTM
                 const el = e.currentTarget;
                 atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
             }}
-            className="max-h-[50vh] min-h-32 overflow-auto rounded-4 bg-black/50 p-2 font-mono text-11 leading-snug whitespace-pre-wrap text-primary"
+            className="max-h-[50vh] min-h-32 overflow-auto rounded-4 bg-sink/50 p-2 font-mono text-11 leading-snug whitespace-pre-wrap text-primary"
         >
             {text === ""
                 ? t("mc.ciLocal.noOutputYet")
@@ -110,7 +110,7 @@ function LogPane({ text, paneRef }: { text: string; paneRef: React.RefObject<HTM
                           key={i}
                           style={{
                               color: s.color,
-                              fontWeight: s.bold ? 600 : undefined,
+                              fontWeight: s.bold ? "var(--mt-weight-semibold)" : undefined,
                               opacity: s.dim ? 0.7 : undefined,
                           }}
                       >

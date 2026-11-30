@@ -297,7 +297,7 @@ function BuildLog({ run }: { run: RunRecord }) {
     const t = useT();
     const lines = logTail(useRunLog(run), 2000);
     return (
-        <pre className="mt-2 max-h-[50vh] overflow-auto rounded-6 border border-border bg-black/30 px-2 py-1.5 font-mono text-11 leading-relaxed whitespace-pre-wrap text-secondary">
+        <pre className="mt-2 max-h-[50vh] overflow-auto rounded-6 border border-border bg-sink/30 px-2 py-1.5 font-mono text-11 leading-relaxed whitespace-pre-wrap text-secondary">
             {lines.length === 0 ? t("mc.run.noOutput") : lines.join("\n")}
         </pre>
     );

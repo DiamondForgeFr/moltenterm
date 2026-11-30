@@ -167,7 +167,7 @@ export function LeadGroupHeader({
     const name = unowned ? t("reviews.owners.noAgentGroup") : lead;
     return (
         <div
-            className="flex items-center gap-2 border-b border-border/60 bg-white/[0.02] px-3 py-1.5 text-13 last:border-b-0"
+            className="flex items-center gap-2 border-b border-border/60 bg-veil/[0.02] px-3 py-1.5 text-13 last:border-b-0"
             data-testid="reviews-owners-group"
             data-lead={lead}
         >
@@ -234,7 +234,7 @@ export function OthersWaitLine({
     }
     return (
         <div
-            className="flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-6 border border-dashed border-border bg-white/[0.02] px-3 py-2 text-13 text-secondary"
+            className="flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-6 border border-dashed border-border bg-veil/[0.02] px-3 py-2 text-13 text-secondary"
             role="status"
             data-testid="reviews-owners-waits"
             data-count={count}

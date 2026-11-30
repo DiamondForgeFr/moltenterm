@@ -217,7 +217,7 @@ export function fileConfineHeaderElems(get: Getter, gate: FileConfineGate, onBac
         {
             elemtype: "textbutton",
             text: translate(locale, fileConfineKey(scope.level, "back")),
-            className: "grey rounded-4 !py-[2px] !px-[10px] !text-11 font-[500]",
+            className: "grey rounded-4 !py-[2px] !px-[10px] !text-11 font-medium",
             onClick: onBack,
         },
     ];

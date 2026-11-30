@@ -412,7 +412,7 @@ export function AllLane({
                         key={`${row.projectId}:${row.pr.number}`}
                         role="listitem"
                         tabIndex={0}
-                        className="flex min-w-0 cursor-pointer items-center gap-2.5 rounded-6 bg-white/[0.04] px-3 py-2 text-left text-13 text-primary outline-none transition-colors duration-120 ease-mt hover:bg-white/[0.08] focus-visible:bg-white/[0.08]"
+                        className="flex min-w-0 cursor-pointer items-center gap-2.5 rounded-6 bg-veil/[0.04] px-3 py-2 text-left text-13 text-primary outline-none transition-colors duration-120 ease-mt hover:bg-veil/[0.08] focus-visible:bg-veil/[0.08]"
                         data-tip={t("reviews.projects.openTitle", {
                             project: facts(row.projectId).label,
                             number: row.pr.number,

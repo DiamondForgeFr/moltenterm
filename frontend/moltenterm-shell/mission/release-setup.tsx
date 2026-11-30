@@ -561,7 +561,7 @@ export function DiffView({ before, after }: { before: string; after: string }) {
     const rows = diffHunks(lineDiff(before, after));
     return (
         <div
-            className="max-h-[max(18rem,calc(100vh-26rem))] overflow-auto rounded-6 border border-border bg-black/30 font-mono text-11"
+            className="max-h-[max(18rem,calc(100vh-26rem))] overflow-auto rounded-6 border border-border bg-sink/30 font-mono text-11"
             data-testid="setup-diff"
         >
             {rows.map((row, i) =>
@@ -1530,7 +1530,7 @@ function SetupPanelFrame({
         <div className="@container/setup flex h-full min-h-0 w-full flex-col" data-role="mc-release-setup">
             {/* The header stays above the scrolling blocks: a chip or an icon tile rising above a block's border
                 slides under it, never over it (#1163). */}
-            <div className="relative z-10 shrink-0 border-b border-border bg-background px-8 py-3 shadow-[0_8px_12px_-10px_rgb(0_0_0/0.7)] @max-w600/setup:px-5">
+            <div className="relative z-10 shrink-0 border-b border-border bg-background px-8 py-3 shadow-[0_8px_12px_-10px_color-mix(in_srgb,var(--mt-sink)_70%,transparent)] @max-w600/setup:px-5">
                 <div className="text-13 leading-5 font-semibold">{title}</div>
                 <div className="mt-0.5 text-12 text-muted">{subtitle}</div>
                 {aside ? <div className="mt-2">{aside}</div> : null}

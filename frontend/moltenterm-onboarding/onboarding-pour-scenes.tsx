@@ -307,7 +307,7 @@ export function InstallOutput({
         <div className="flex flex-col gap-1.5">
             <pre
                 ref={pre}
-                className="max-h-44 overflow-auto rounded-4 border border-border bg-black/30 px-2.5 py-2 font-mono text-11 leading-4 whitespace-pre-wrap text-secondary"
+                className="max-h-44 overflow-auto rounded-4 border border-border bg-sink/30 px-2.5 py-2 font-mono text-11 leading-4 whitespace-pre-wrap text-secondary"
                 data-testid={`pour-output-${card.id}`}
                 aria-live="polite"
             >

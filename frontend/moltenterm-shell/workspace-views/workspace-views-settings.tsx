@@ -119,7 +119,7 @@ function ViewTile({
             data-testid="workspace-view-tile"
             className={cn(
                 TileClass,
-                selected ? "mt-sb-selected bg-white/20" : "bg-white/[0.09] hover:bg-white/15",
+                selected ? "mt-sb-selected bg-veil/20" : "bg-veil/[0.09] hover:bg-veil/15",
                 dragged && "opacity-40",
                 mark
             )}

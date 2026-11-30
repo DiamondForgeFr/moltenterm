@@ -37,7 +37,7 @@ export function ProjectChip({
             data-tip={words ? (title ? `${title} · ${words}` : words) : title}
             className={cn(
                 "h-6 max-w-full shrink-0 cursor-pointer truncate rounded-full border-0 px-2.5 text-11 whitespace-nowrap transition-colors duration-120 ease-mt",
-                on ? "bg-accent/35 text-primary" : "bg-white/[0.07] text-secondary hover:bg-white/[0.13]"
+                on ? "bg-accent/35 text-primary" : "bg-veil/[0.07] text-secondary hover:bg-veil/[0.13]"
             )}
             data-testid={testId}
             onClick={onClick}

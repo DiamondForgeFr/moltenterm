@@ -143,7 +143,7 @@ function TermUpdateDialog({
                 {termupdateMessage(outcome)}
             </p>
             {outcome.command && outcome.status !== "updated" ? (
-                <pre className="rounded-4 border border-border bg-black/30 px-2 py-1.5 font-mono text-11 text-secondary select-text">
+                <pre className="rounded-4 border border-border bg-sink/30 px-2 py-1.5 font-mono text-11 text-secondary select-text">
                     {outcome.command}
                 </pre>
             ) : null}

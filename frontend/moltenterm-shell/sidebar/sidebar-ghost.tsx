@@ -35,7 +35,7 @@ function GhostTab({ tabId, tiles }: { tabId: string; tiles: boolean }) {
     if (tiles) {
         return (
             <div className="mt-sb-tilecell">
-                <div className="mt-sb-tile flex h-[52px] min-w-0 flex-col items-center justify-center gap-[5px] rounded-6 bg-white/[0.09] px-1 text-11 text-primary">
+                <div className="mt-sb-tile flex h-[52px] min-w-0 flex-col items-center justify-center gap-[5px] rounded-6 bg-veil/[0.09] px-1 text-11 text-primary">
                     <ViewGlyph icons={glyph} />
                     <span className="mt-sb-tile-name max-w-full truncate">{name}</span>
                 </div>
@@ -113,7 +113,7 @@ export const SidebarGhost = memo(function SidebarGhost({
         >
             {workspaceId ? (
                 <>
-                    <div className="flex shrink-0 items-center border-t border-white/10 px-0.5 pt-1.5">
+                    <div className="flex shrink-0 items-center border-t border-veil/10 px-0.5 pt-1.5">
                         <span className="mt-sb-ghost-name max-w-[80%] truncate text-11 font-semibold tracking-[0.08em] uppercase">
                             {name}
                         </span>

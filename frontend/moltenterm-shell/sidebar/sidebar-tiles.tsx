@@ -106,7 +106,7 @@ function Tile({ tabId, active, counts }: { tabId: string; active: boolean; count
             tabIndex={0}
             className={cn(
                 "mt-sb-tile relative flex h-[52px] min-w-0 cursor-pointer flex-col items-center justify-center gap-[5px] rounded-6 px-1 text-11 text-primary transition-colors duration-120 ease-mt",
-                active ? "mt-sb-selected bg-white/20" : "bg-white/[0.09] hover:bg-white/15",
+                active ? "mt-sb-selected bg-veil/20" : "bg-veil/[0.09] hover:bg-veil/15",
                 // The dots' column sits on the right: the glyph and the name keep clear of it (centred in what is left,
                 // so a three-panel glyph still fits); a wider glyph takes its small size and is clipped rather than
                 // run under the dots.
@@ -270,7 +270,7 @@ export function RenameInput({ initial, onDone }: { initial: string; onDone: (nam
         <input
             ref={ref}
             defaultValue={initial}
-            className="min-w-0 flex-1 rounded-4 border border-line-strong bg-black/30 px-1 text-12 text-primary outline-none"
+            className="min-w-0 flex-1 rounded-4 border border-line-strong bg-sink/30 px-1 text-12 text-primary outline-none"
             onClick={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}
             onKeyDown={(e) => {

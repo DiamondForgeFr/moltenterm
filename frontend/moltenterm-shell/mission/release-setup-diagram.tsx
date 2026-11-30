@@ -99,7 +99,7 @@ function NodeMark({ node, plain }: { node: Placed; plain?: boolean }) {
                         y={y + 4}
                         textAnchor="middle"
                         className="text-10"
-                        style={{ fill: "var(--color-accent)", fontWeight: 600 }}
+                        style={{ fill: "var(--color-accent)", fontWeight: "var(--mt-weight-semibold)" }}
                     >
                         {plain ? "✓" : "PR"}
                     </text>
@@ -246,7 +246,7 @@ export function FlowDiagram({
         : "";
     return (
         <div
-            className={cn("overflow-x-auto rounded-6 border border-border bg-black/20", className)}
+            className={cn("overflow-x-auto rounded-6 border border-border bg-sink/20", className)}
             data-testid="setup-diagram"
         >
             <svg
@@ -265,7 +265,12 @@ export function FlowDiagram({
                             y={0}
                             width={band.w}
                             height={height}
-                            style={{ fill: i % 2 === 0 ? "rgba(255,255,255,0.025)" : "transparent" }}
+                            style={{
+                                fill:
+                                    i % 2 === 0
+                                        ? "color-mix(in srgb, var(--mt-veil) 2.5%, transparent)"
+                                        : "transparent",
+                            }}
                         />
                         {plain ? null : (
                             <text x={band.x + 6} y={14} className="text-10" style={{ fill: "var(--color-muted)" }}>
@@ -432,7 +437,7 @@ export function FlowDiagram({
                                     y={node.y + badgeDy(node) + 3}
                                     textAnchor="middle"
                                     className="text-10"
-                                    style={{ fill: "var(--color-background)", fontWeight: 600 }}
+                                    style={{ fill: "var(--color-background)", fontWeight: "var(--mt-weight-semibold)" }}
                                 >
                                     {node.badge}
                                 </text>
@@ -453,7 +458,7 @@ export function FlowDiagram({
                                     y={node.y + badgeDy(node) + 3.5}
                                     textAnchor="middle"
                                     className="text-10"
-                                    style={{ fill: "var(--color-background)", fontWeight: 600 }}
+                                    style={{ fill: "var(--color-background)", fontWeight: "var(--mt-weight-semibold)" }}
                                 >
                                     {node.mark === "added" ? "+" : "~"}
                                 </text>

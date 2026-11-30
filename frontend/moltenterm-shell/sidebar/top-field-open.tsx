@@ -602,7 +602,7 @@ export function OpenField({
                           ) : null}
                       </div>
                       <div
-                          className="mt-1 flex flex-wrap gap-x-2.5 gap-y-1 border-t border-white/10 px-[9px] pt-[7px] pb-[3px] text-11 text-muted"
+                          className="mt-1 flex flex-wrap gap-x-2.5 gap-y-1 border-t border-veil/10 px-[9px] pt-[7px] pb-[3px] text-11 text-muted"
                           data-testid="top-field-hint"
                       >
                           <span>{t("topField.hint.anAddress")}</span>
@@ -641,7 +641,7 @@ export function OpenField({
                         }
                     }, BlurCloseMs)
                 }
-                className="h-[34px] w-full rounded-6 border border-[var(--mt-accent)] bg-black/35 pr-2.5 pl-8 text-12 text-primary outline-none"
+                className="h-[34px] w-full rounded-6 border border-[var(--mt-accent)] bg-sink/35 pr-2.5 pl-8 text-12 text-primary outline-none"
             />
             {popover}
         </div>

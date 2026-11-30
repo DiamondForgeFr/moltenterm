@@ -251,7 +251,7 @@ export function CreateWorkspacePage({ draft }: { draft: CreateDraft }) {
                                         data-colour={c}
                                         className={cn(
                                             "h-5 w-5 cursor-pointer rounded-full border-0 p-0 transition-shadow duration-120 ease-mt",
-                                            on && "ring-2 ring-white/80 ring-offset-2 ring-offset-black/40"
+                                            on && "ring-2 ring-veil/80 ring-offset-2 ring-offset-sink/40"
                                         )}
                                         style={{ background: colourChoiceCss(c) }}
                                         onClick={() => pickColour(c)}

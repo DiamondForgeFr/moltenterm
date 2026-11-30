@@ -247,7 +247,7 @@ function ChangeRow({
                             <span className="text-11 text-muted uppercase">
                                 {change.local ? t("mc.setup.update.committed") : t("mc.setup.update.before")}
                             </span>
-                            <pre className="overflow-auto rounded-4 bg-black/30 p-2 font-mono text-11 whitespace-pre-wrap text-secondary">
+                            <pre className="overflow-auto rounded-4 bg-sink/30 p-2 font-mono text-11 whitespace-pre-wrap text-secondary">
                                 {change.before}
                             </pre>
                         </div>
@@ -257,7 +257,7 @@ function ChangeRow({
                             <span className="text-11 text-muted uppercase">
                                 {change.local ? t("mc.setup.update.yourEdit") : t("mc.setup.update.after")}
                             </span>
-                            <pre className="overflow-auto rounded-4 bg-black/30 p-2 font-mono text-11 whitespace-pre-wrap text-secondary">
+                            <pre className="overflow-auto rounded-4 bg-sink/30 p-2 font-mono text-11 whitespace-pre-wrap text-secondary">
                                 {change.after}
                             </pre>
                         </div>

@@ -128,7 +128,7 @@ const Styles = `
 .lm-route { fill: none; stroke: var(--mt-action); stroke-width: 3; stroke-dasharray: 6 8; }
 .lm-svg[data-setup="off"] .lm-route { stroke: var(--color-muted); }
 .lm-br { fill: none; stroke: color-mix(in srgb, var(--color-muted) 80%, var(--color-background)); stroke-width: 2.5; stroke-linecap: round; }
-.lm-br-open { fill: none; stroke: color-mix(in srgb, var(--mt-chart-1) 55%, white); stroke-width: 3; stroke-linecap: round; }
+.lm-br-open { fill: none; stroke: color-mix(in srgb, var(--mt-chart-1) 55%, var(--mt-white)); stroke-width: 3; stroke-linecap: round; }
 .lm-br-guess { stroke-dasharray: 2 4; }
 .lm-hitline { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke; }
 .lm-hitdot { fill: transparent; }
@@ -151,8 +151,8 @@ const Styles = `
 .lm-stlabel-latest { fill: var(--mt-chart-1); }
 .lm-stdate { font-size: 10px; font-weight: 400; fill: var(--color-muted); }
 .lm-brlabel { font-size: 10px; fill: var(--color-muted); }
-.lm-livelabel { font-size: 10px; fill: color-mix(in srgb, var(--mt-chart-1) 55%, white); }
-.lm-tip { fill: color-mix(in srgb, var(--mt-chart-1) 55%, white); }
+.lm-livelabel { font-size: 10px; fill: color-mix(in srgb, var(--mt-chart-1) 55%, var(--mt-white)); }
+.lm-tip { fill: color-mix(in srgb, var(--mt-chart-1) 55%, var(--mt-white)); }
 .lm-head { fill: var(--mt-chart-1); }
 .lm-term { fill: var(--color-background); stroke: var(--mt-action); stroke-width: 3; }
 .lm-termcore { fill: var(--mt-action); }
@@ -175,7 +175,7 @@ const Styles = `
 .lm-glints { position: absolute; overflow: hidden; border-radius: 3px; }
 .lm-glint-band {
     position: absolute; top: 0; bottom: 0; left: -${GlintPeriod}px; right: 0;
-    background: repeating-linear-gradient(90deg, transparent 0 ${GlintPeriod - 12}px, color-mix(in srgb, var(--mt-chart-1) 12%, white) ${GlintPeriod - 6}px, transparent ${GlintPeriod}px);
+    background: repeating-linear-gradient(90deg, transparent 0 ${GlintPeriod - 12}px, color-mix(in srgb, var(--mt-chart-1) 12%, var(--mt-white)) ${GlintPeriod - 6}px, transparent ${GlintPeriod}px);
 }
 .lm-glints-dev { opacity: .55; }
 .lm-glints-main { opacity: .32; }
@@ -794,7 +794,7 @@ function Legend() {
             </span>
             <span className={item}>
                 <span className={swatch}>
-                    <span className="h-[3px] w-[18px] rounded-full bg-[color-mix(in_srgb,var(--mt-chart-1)_55%,white)]" />
+                    <span className="h-[3px] w-[18px] rounded-full bg-[color-mix(in_srgb,var(--mt-chart-1)_55%,var(--mt-white))]" />
                 </span>
                 {t("mc.lineMap.legend.inProgress")}
             </span>
@@ -890,7 +890,7 @@ export function labelColumnWidth(names: readonly string[]): number {
 function LineLabels({ model, geo, width }: { model: LineMapModel; geo: LineMapGeometry; width: number }) {
     return (
         <div
-            className="sticky left-0 z-[1] shrink-0 border-r border-line bg-[color-mix(in_srgb,var(--color-background)_50%,black)]"
+            className="sticky left-0 z-[1] shrink-0 border-r border-line bg-[color-mix(in_srgb,var(--color-background)_50%,var(--mt-black))]"
             style={{ width, height: geo.height }}
             data-testid="line-map-labels"
         >

@@ -290,7 +290,7 @@ function FileDiffView({ target, path, edits }: { target: string; path: string; e
     const lines = diff.diff ? diff.diff.replace(/\n$/, "").split("\n") : [];
     return (
         <div
-            className="mx-(--mt-companion-inset) mb-2 overflow-x-auto rounded-4 border border-border bg-black/20"
+            className="mx-(--mt-companion-inset) mb-2 overflow-x-auto rounded-4 border border-border bg-sink/20"
             data-testid="companion-diff"
         >
             {diff.truncated ? (

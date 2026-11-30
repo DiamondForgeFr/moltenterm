@@ -77,6 +77,13 @@ It has a TypeScript/React frontend and a Go backend. They talk together over `ws
 
 - `PanelToolbar`, `GroupHeader` and `OptionTile` (`suite/`) draw them; a chosen tile carries the liseré. See `suite/suite-language.md`; `build/panel-surfaces.test.ts` guards it.
 
+### No raw colours: veil, sink and weights (Moltenterm, MOLTENTERM-PATCH #2647)
+
+- A hover, a selection, a chip, an inset, a shadow or a fade over the app's own surfaces is the theme's veil (`--mt-veil`, raises) or sink (`--mt-sink`, lowers): `bg-veil/5`, `border-veil/10`, `bg-sink/30` in Tailwind, `color-mix(in srgb, var(--mt-veil) 10%, transparent)` in CSS. They turn around in the light theme. Never `bg-white/5`, `bg-black/30`, `rgb(0 0 0 / 0.4)` or `rgba(255, 255, 255, 0.2)`.
+- White and black that never follow the theme (the end a tint is mixed towards, the light of a scene) are `--mt-white` and `--mt-black`. Brokk's workshop and screen are lit scenes, the same in every theme: they read the `--mt-scene-*` and `--mt-forge-*` tokens of `tokens.css`. A new colour is a token there first.
+- A weight is a token: `--mt-weight-regular`, `--mt-weight-medium`, `--mt-weight-semibold` in CSS and in a style (`font-normal`, `font-medium`, `font-semibold` in Tailwind), never `font-weight: 600` or `font-[600]`.
+- `frontend/moltenterm-shell/build/token-lint.test.ts` fails on a raw colour (`rgb()`, `rgba()`, `hsl()`, a bare `white` or `black`, a Tailwind white or black with an alpha) and on a literal weight outside a token definition in a theme scope (`:root`, `:where(.df-light)`). The few that cannot be tokens (a canvas, a 3D scene, a literal a test reads) are in `ColourDataFiles` and `ColourExceptions` of `build/token-lint.ts`, each with its reason: a new entry needs one as good.
+
 ### Agent left, graphics right (Moltenterm, MOLTENTERM-PATCH #1165)
 
 - A tab that holds an agent (its terminal or its AI panel) next to a graphical panel lays the agent out on the **left** and the graphical panel on the **right** (DS-REV-012). Example: the Review tab splits its AI panel before the review block (`aiPaneLayoutAction` in `pkg/molten/review/tab.go`).

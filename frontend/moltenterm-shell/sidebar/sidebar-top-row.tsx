@@ -181,7 +181,7 @@ function TopRowBlock({
             className={cn(
                 "relative flex min-w-0 cursor-pointer items-center justify-center rounded-6 px-1 text-primary transition-colors duration-120 ease-mt",
                 fit === "beside" ? "h-[34px]" : "h-[44px]",
-                active ? "mt-sb-selected bg-white/20" : "bg-white/[0.07] hover:bg-white/[0.14]",
+                active ? "mt-sb-selected bg-veil/20" : "bg-veil/[0.07] hover:bg-veil/[0.14]",
                 // The dots' column sits on the right: the glyph keeps clear of it, still centred.
                 hasCounts && "px-[10px]",
                 // A name keeps clear of the corner column on both sides, so the icon and name stay centred (#1651):

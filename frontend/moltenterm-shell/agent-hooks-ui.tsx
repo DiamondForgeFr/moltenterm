@@ -308,7 +308,7 @@ export function AgentHookOfferDialog({
                     </p>
                 ) : null}
                 <pre
-                    className="max-h-64 overflow-auto rounded-4 border border-border bg-black/30 px-2 py-1.5 font-mono text-11 leading-relaxed whitespace-pre text-secondary select-text"
+                    className="max-h-64 overflow-auto rounded-4 border border-border bg-sink/30 px-2 py-1.5 font-mono text-11 leading-relaxed whitespace-pre text-secondary select-text"
                     data-language={offer.language}
                 >
                     {offer.snippet}
