@@ -21,6 +21,9 @@
 //   - the gutter is also measured on the middle of each side of each item, as the distance from the item to the first
 //     pixel of the block. It must be the clearance, plus at most a device pixel for the snap to the pixel grid and one more
 //     for a partly covered pixel: a wider gutter is reported (WIDE), and a narrower one by more than a device pixel (NARROW).
+//   - the block rises from its host (#2675): its fill and the ground behind it (the first painted ancestor, its see-through
+//     layers composed) must differ by at least MinRise on some channel, the block the lighter; a host painted in the block's
+//     colour, or above it, hides the gutter and the block's top (FLAT).
 //
 // Run (the preview server must be up, from a build for a long run, since the dev server reloads the page when a file
 // changes: `node_modules/.bin/vite build --config frontend/preview/vite.config.ts --outDir <dir>`, then
@@ -28,6 +31,7 @@
 //   node scripts/moltenterm-block-line-sweep.mjs --surface companion --base http://localhost:7130 --from 320 --to 900 --dpr 1,2
 //   node scripts/moltenterm-block-line-sweep.mjs --surface settings --section appearance --theme light --step 7
 //   node scripts/moltenterm-block-line-sweep.mjs --surface companion --query "arrange=1&usage=attached" (the edit mode, #2666)
+//   node scripts/moltenterm-block-line-sweep.mjs --surface page --page "preview=manage-contexts" --widths 1200 (any host)
 // Options: --base <url> (http://localhost:7129), --step <px> (1), --widths <px,px> (instead of the range), --reload,
 // --theme dark|light, --glow (keeps the turning light in), --height <px> (the page's height, 5200) with --scroll <px>
 // (scrolls the page's scroller by that much, a fraction too), --out <dir> (failing strips are written there as PNG),
@@ -104,7 +108,64 @@ const Surfaces = {
       await page.viewport(width, Height);
     },
   },
+  // Any preview page that hosts blocks, resized like a window: a dialog, a sheet, the Project view (#2675).
+  page: {
+    url: () => `${Base}/?${String(Args.page ?? "preview=manage-contexts").replace(/^\?/, "")}&theme=${Theme}`,
+    ready: ".df-block, .mt-cb",
+    viewport: (width) => [width, Height],
+    async resize(page, width) {
+      await page.viewport(width, Height);
+    },
+  },
 };
+
+// The least a block's fill rises over its host's ground, on its most different channel (0-255): Settings' step is 9 in the
+// dark theme and 15 in the light one (#2675).
+const MinRise = 6;
+
+// Runs in the page: each block's fill and the ground behind it, composed over the first opaque ancestor.
+function risesInPage() {
+  const parse = (c) => {
+    const m = c.match(/rgba?\(([^)]+)\)/);
+    if (!m) {
+      return [0, 0, 0, 0];
+    }
+    const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number);
+    return [p[0], p[1], p[2], p[3] ?? 1];
+  };
+  const over = (top, under) => [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3])).concat(1);
+  const out = [];
+  for (const block of document.querySelectorAll(".df-block, .mt-cb")) {
+    const r = block.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0 || getComputedStyle(block).display === "none") {
+      continue;
+    }
+    const layers = [];
+    for (let e = block.parentElement; e; e = e.parentElement) {
+      const c = parse(getComputedStyle(e).backgroundColor);
+      if (c[3] > 0) {
+        layers.push(c);
+        if (c[3] >= 1) {
+          break;
+        }
+      }
+    }
+    let ground = [255, 255, 255, 1];
+    for (const c of layers.reverse()) {
+      ground = over(c, ground);
+    }
+    const fill = over(parse(getComputedStyle(block, "::before").backgroundColor), ground);
+    const rise = Math.max(...[0, 1, 2].map((i) => fill[i] - ground[i]));
+    const chip = block.querySelector(":scope > .df-pocket .df-chip-text, :scope > .df-pocket [class*='chip']");
+    out.push({
+      label: (chip?.textContent ?? block.getAttribute("aria-label") ?? "").trim().slice(0, 28),
+      rise: Math.round(rise),
+      fill: fill.slice(0, 3).map(Math.round).join(","),
+      ground: ground.slice(0, 3).map(Math.round).join(","),
+    });
+  }
+  return out;
+}
 
 // Runs in the page: every block with its items (the boxes on its lines and its tile), in the viewport's CSS pixels.
 function measureInPage() {
@@ -404,6 +465,11 @@ async function checkWidth(page, width, dpr, state) {
 
   const problems = [];
   const gutters = [];
+  for (const b of await page.evaluate(`(${risesInPage.toString()})()`)) {
+    if (b.rise < MinRise) {
+      problems.push({ kind: "FLAT", block: b.label, rise: b.rise, fill: b.fill, ground: b.ground });
+    }
+  }
   strips.forEach((s, n) => {
     const normal = normals[n];
     const ref = refs[n];
@@ -476,7 +542,7 @@ async function checkWidth(page, width, dpr, state) {
   });
   if (problems.length > 0 && OutDir) {
     mkdirSync(OutDir, { recursive: true });
-    for (const p of problems.slice(0, 3)) {
+    for (const p of problems.filter((q) => q.strip != null).slice(0, 3)) {
       const key = `${Surface}-${Theme}-w${width}-x${dpr}-${p.kind}-${p.strip}`;
       writeFileSync(join(OutDir, `${key}-normal.png`), PNG.sync.write(normals[p.strip]));
       writeFileSync(join(OutDir, `${key}-ref.png`), PNG.sync.write(refs[p.strip]));
@@ -545,7 +611,7 @@ async function main() {
   );
   console.log(
     failing.size === 0
-      ? "PASS: no border or surface pixel in any gutter, every gutter within its clearance"
+      ? "PASS: no border or surface pixel in any gutter, every gutter within its clearance, every block rising from its host"
       : `FAIL: ${failing.size} width x DPR with a problem`
   );
   if (failing.size > 0) {

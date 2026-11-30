@@ -136,6 +136,11 @@ a tile, a line, a selection or a button.
   hosts blocks (a popover, a dialog body, a page) takes the class `df-tile-room`, which pads its sides by that overhang
   plus `--df-tile-room` (its own breathing room, 12 px by default): never a bare `px-*` that happens to fit, which a
   bigger tile would bite through.
+- A block rises from its host (#2675): `df-tile-room` also paints the host's ground, `--df-ground`, a step below the
+  blocks' `--df-surface` in every theme (MoltenTerm: `--mt-surface-1` under `--mt-surface-2`, Settings' look). A host
+  puts no fill of its own on that element; a suite dialog (`DialogFrame` with `suite`) stands on the same ground from its
+  header to its buttons, and so does the companion. `build/section-block-tile.test.ts` fails when the ground equals or
+  passes the fill, and the gutter sweep reports a block that does not rise from its host (`FLAT`).
 - The Project view's content is such a host, and the cards of its row and its "In progress" band are blocks (#2613):
   `CardSlot` in `project-view.tsx` draws a framed card as one, with the `icon` the card names (`LayoutGrid` when it names
   none); a `bare` card frames itself.

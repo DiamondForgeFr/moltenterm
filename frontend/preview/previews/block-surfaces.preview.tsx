@@ -7,7 +7,8 @@
 // ?surface=settings-reveal&section=<id> the same page with its first setting revealed by a search (the turning light),
 // ?surface=hooks the agent hooks dialog, ?surface=trust the mod trust dialog, ?surface=morph the Morph design steps,
 // ?surface=release the release setup ("Your way of publishing"), ?surface=workspace the workspace sheet (its danger
-// zone at the bottom), ?surface=bookmark the bookmark popover (&view=elsewhere: "Elsewhere"). ?theme=light, ?lang=fr.
+// zone at the bottom), ?surface=project-sheet the project sheet, ?surface=bookmark the bookmark popover
+// (&view=elsewhere: "Elsewhere"). ?theme=light, ?lang=fr.
 // Nothing is saved: there is no backend here.
 
 import { mockObjectForPreview } from "@/app/store/wos";
@@ -27,6 +28,7 @@ import { PlainFlowScreen } from "../../moltenterm-shell/mission/release-setup-pl
 import type { SetupSurvey } from "../../moltenterm-shell/mission/release-setup-stepper";
 import "../../moltenterm-shell/molten-button.css";
 import "../../moltenterm-shell/moltenterm-shell.css";
+import { ProjectSheet } from "../../moltenterm-shell/project-sheet";
 import type { DesignActions } from "../../moltenterm-shell/morph-design/morph-design-actions";
 import { MorphDesign, MorphSteps } from "../../moltenterm-shell/morph-design/morph-design-model";
 import { StepBlock } from "../../moltenterm-shell/morph-design/morph-design-steps";
@@ -348,7 +350,7 @@ export function BlockSurfacesPreview() {
             );
         case "release":
             return (
-                <div className="df-tile-room w-[860px] bg-surface-1 py-6">
+                <div className="df-tile-room w-[860px] py-6">
                     <PlainFlowScreen
                         survey={ReleaseSurvey}
                         draft={ReleaseDraft}
@@ -362,6 +364,8 @@ export function BlockSurfacesPreview() {
             );
         case "workspace":
             return <WorkspaceEditSheet workspaceId={PreviewWorkspaceId} closable onClose={() => {}} />;
+        case "project-sheet":
+            return <ProjectSheet workspaceId={PreviewWorkspaceId} onBack={() => {}} onClose={() => {}} />;
         case "bookmark":
             return <BookmarkSurface />;
         default:

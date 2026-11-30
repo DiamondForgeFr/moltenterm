@@ -384,6 +384,8 @@
     --df-warning: var(--mt-state-warning);
     --df-page: var(--mt-surface-3);
     --df-surface: var(--mt-surface-2);
+    /* The ground under a host's blocks, a step below their surface in both themes (Settings' look, #2675). */
+    --df-ground: var(--mt-surface-1);
     --df-line: var(--mt-line-2);
     --df-hover: var(--mt-line-1);
     --df-text: var(--mt-text-main);

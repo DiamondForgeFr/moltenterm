@@ -78,6 +78,10 @@
        pill): the page's surface, a real token and never a host's colour, which MoltenTerm maps in tokens.css (#2629). */
     --df-tile-halo-width: 3px;
     --df-line-fill: var(--df-page);
+    /* The ground of a surface that hosts blocks (.df-tile-room): the page under the blocks, a step below their surface,
+       so a block rises from its host and the gutter cut round what sits on its line reads (#2675). An app maps it to a
+       token darker than --df-surface in each theme, never to the surface itself. */
+    --df-ground: var(--df-page);
     /* How far a block's icon tile hangs out of the block's border box on the left and on top: the offset is counted
        from the padding edge, one border inside. A surface that hosts blocks pads itself by this plus its own breathing
        room, so no tile bites into its edge (#2611). */
@@ -854,9 +858,11 @@
 /* A surface that hosts blocks with an icon tile (a popover, a dialog body, a page) pads its sides by the tile's overhang
    plus its own breathing room, --df-tile-room (12px unless the surface says otherwise), so no tile ever bites into its
    edge (#2611). Outside the layers on purpose: a popover's base utility padding (p-3) sits on the same element and must
-   lose to it. */
+   lose to it. It also paints the host's ground from the kit's slot, whatever the surface's own fill (a dialog's raised
+   surface, a page's background): the blocks it hosts always rise from it (#2675). */
 .df-tile-room {
     padding-inline: calc(var(--df-tile-overhang) + var(--df-tile-room, 12px));
+    background: var(--df-ground);
 }
 
 /* ── Falling dominoes ─────────────────────────────────────────────────────────────────────────────────────────────

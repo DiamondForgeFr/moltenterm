@@ -147,8 +147,15 @@ function scan() {
     const markup: string[] = [];
     const heatNamed: string[] = [];
     const hostMarks: string[] = [];
+    // A class list that makes an element a host of blocks and gives it a fill of its own (#2675).
+    const hostFills: string[] = [];
     for (const path of sourceFiles(/\.tsx$/)) {
         const code = read(path);
+        for (const cls of code.match(/["'`][^"'`]*\bdf-tile-room\b[^"'`]*["'`]/g) ?? []) {
+            if (/(?:^|[\s"'`])bg-/.test(cls)) {
+                hostFills.push(`${path}: ${cls}`);
+            }
+        }
         if (/--df-host\b|--mt-cdash-halo/.test(code)) {
             hostMarks.push(path);
         }
@@ -161,7 +168,7 @@ function scan() {
             heatNamed.push(path);
         }
     }
-    return { rules, slotWriters, recoloured: recoloured(rules), markup, heatNamed, hostMarks };
+    return { rules, slotWriters, recoloured: recoloured(rules), markup, heatNamed, hostMarks, hostFills };
 }
 
 const Scan = scan();
@@ -318,6 +325,100 @@ describe("surfaces that host blocks leave room for the tiles", () => {
         ["frontend/moltenterm-shell/project/project-view.tsx", /df-tile-room[^"]*\bpx-\d/],
     ])("%s keeps a side padding of its own off the same element, which would win over the room", (file, ownPadding) => {
         expect(ownPadding.test(read(file)), `${file} pads its sides itself`).toBe(false);
+    });
+});
+
+// #2675: a block rises from its host. The host's ground and the block's fill come from the kit's slots (--df-ground,
+// --df-surface), the host's ground a step below the fill in every theme, as Settings shows it: a sheet painted in the
+// block's colour (Manage contexts on the dialog's raised surface, white on white in light) loses the gutter cut round the
+// tile, the chip and the pill, and the block's top.
+const HostThemes: [string, string][] = [
+    ["dark", ":root"],
+    ["light", ":root.mt-light"],
+    ["a dark panel in light", ":root.mt-light [data-mt-dark-surface]"],
+];
+
+// The slot's token in tokens.css's suite mapping, then its colour in a theme's rule (the theme first, the dark root under).
+function tokenColour(slot: string, theme: string): string {
+    const rules = rulesOf(TokensCss, read(TokensCss));
+    const mapping = rules.find((r) => r.selector === ":root" && r.declarations.has(slot));
+    const token = mapping?.declarations.get(slot)?.match(/^var\((--mt-[a-z0-9-]+)\)$/)?.[1];
+    expect(token, `${slot} is not mapped to one --mt-* token in tokens.css`).toBeDefined();
+    for (const selector of [theme, ":root"]) {
+        const value = rules
+            .filter((r) => r.selector === selector)
+            .map((r) => r.declarations.get(token))
+            .find((v) => v != null);
+        if (value != null) {
+            return value.toLowerCase();
+        }
+    }
+    throw new Error(`${token} has no colour for ${theme}`);
+}
+
+function luminance(hex: string): number {
+    const m = hex.match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/);
+    expect(m, `${hex} is not a #rrggbb colour`).not.toBeNull();
+    const [r, g, b] = m.slice(1).map((h) => {
+        const c = parseInt(h, 16) / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+describe("a block's host is never painted in the block's fill (#2675)", () => {
+    it("paints every host of blocks (.df-tile-room) from the host slot, a step below the kit's surface by default", () => {
+        expect(ruleOf(SuiteCss, ".df-tile-room").declarations.get("background")).toBe("var(--df-ground)");
+        expect(ruleOf(SuiteCss, ":where(:root)").declarations.get("--df-ground")).toBe("var(--df-page)");
+        expect(ruleOf(SuiteCss, ".df-block::before").declarations.get("background")).toBe("var(--df-surface)");
+    });
+
+    it.each(HostThemes)("keeps the host's ground darker than the block's fill in %s", (_name, theme) => {
+        const host = tokenColour("--df-ground", theme);
+        const block = tokenColour("--df-surface", theme);
+        expect(host, "the host is painted in the block's fill").not.toBe(block);
+        expect(luminance(host), `host ${host} does not sit below block ${block}`).toBeLessThan(luminance(block));
+        // The step Settings shows (about 9 % in light, half again in dark): never less than 5 %.
+        expect(luminance(block) / luminance(host)).toBeGreaterThan(1.05);
+    });
+
+    it("maps the host slot for a dark panel in the light theme too, with the block's fill", () => {
+        const darkPanel = ruleOf(TokensCss, ".mt-light [data-mt-dark-surface]").declarations;
+        expect(darkPanel.get("--df-ground")).toBeDefined();
+        expect(darkPanel.get("--df-ground")).not.toBe(darkPanel.get("--df-surface"));
+    });
+
+    it("lets no stylesheet repaint a host's ground on its own", () => {
+        const repainted = Scan.rules
+            .filter((r) => /\.df-tile-room\b/.test(r.selector) && !(r.file === SuiteCss && r.selector === ".df-tile-room"))
+            .filter((r) => [...r.declarations.keys()].some((p) => /^background(?:-color)?$/.test(p)))
+            .map((r) => `${r.file}: ${r.selector}`);
+        expect(repainted).toEqual([]);
+    });
+
+    it("puts no fill of its own on an element that hosts blocks, in any component", () => {
+        expect(Scan.hostFills).toEqual([]);
+    });
+
+    it("stands a suite dialog and the companion on the same ground", () => {
+        expect(read("frontend/moltenterm-shell/dialog-frame.tsx")).toMatch(
+            /SuiteDialogFrameClass = "[^"]*\bbg-\(--df-ground\)[^"]*"/
+        );
+        expect(read("frontend/moltenterm-shell/dialog-frame.tsx")).toContain("suite ? SuiteDialogFrameClass : DialogFrameClass");
+        expect(ruleOf(CompanionCss, ".mt-cdash").declarations.get("--mt-cdash-page")).toBe("var(--df-ground)");
+    });
+
+    it.each([
+        [".df-tile-room { background: var(--mt-surface-2); }", 1],
+        [".mt-sheet .df-tile-room { background-color: white; }", 1],
+        [".df-tile-room { padding-top: 4px; }", 0],
+    ])("reads %s as %i repaint(s) of a host", (css, count) => {
+        const found = rulesOf("x.css", css).filter(
+            (r) =>
+                /\.df-tile-room\b/.test(r.selector) &&
+                [...r.declarations.keys()].some((p) => /^background(?:-color)?$/.test(p))
+        );
+        expect(found).toHaveLength(count);
     });
 });
 

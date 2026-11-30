@@ -19,6 +19,9 @@ export { modalIsOpen, ScrimClass } from "./modal-open";
 // The suite's dialog frame (#658, #890, #905): 4 px corners, the thin border, the raised surface. Wave's Modal draws the
 // same frame through modal.scss and carries the same marker, which the frame test looks for on every dialog.
 export const DialogFrameClass = "molten-dialog-frame rounded-4 border border-border bg-surface-3 shadow-e3";
+// A dialog that hosts section blocks stands on the blocks' host ground (--df-ground, the body's df-tile-room) from its
+// header to its buttons: on the raised surface the blocks would sink into it, or match it in light (#2675).
+export const SuiteDialogFrameClass = "molten-dialog-frame rounded-4 border border-border bg-(--df-ground) shadow-e3";
 
 // enabled may be a function, read at the key press, for a state the component does not render from.
 export function useEscape(enabled: boolean | (() => boolean), onEscape: () => void, role?: string | string[]) {
@@ -157,7 +160,7 @@ export function DialogFrame({
                 tabIndex={-1}
                 className={cn(
                     "relative flex max-h-[calc(100vh-64px)] max-w-[calc(100vw-32px)] flex-col",
-                    DialogFrameClass,
+                    suite ? SuiteDialogFrameClass : DialogFrameClass,
                     fill
                         ? "h-[calc(100vh-64px)] w-[calc(100vw-32px)]"
                         : (widthClass ?? (wide ? "w-[600px]" : "w-[500px]"))
