@@ -275,10 +275,13 @@ describe("a CI run's row, one segment per job (#2613)", () => {
             job("gotest", "queued"),
             job("build", "queued"),
         ]);
+    // A job is a segment of the suite's step bar (#2694): its status is the step's (completed, in_progress, pending...).
     const segments = (html: string) =>
-        [...html.matchAll(/<li class="min-w-0" data-status="(\w+)" data-current="(\w+)"><span data-tip="([^"]*)">/g)].map(
-            (m) => [m[1], m[2], m[3]]
-        );
+        [
+            ...html.matchAll(
+                /<li data-status="(\w+)" data-current="(\w+)"><span class="df-step-item" data-tip="([^"]*)">/g
+            ),
+        ].map((m) => [m[1], m[2], m[3]]);
 
     it("lists the CI of a branch and a running step as rows too", () => {
         const html = render(props({ ci: ciWith([job("lint", "success")]) }));
@@ -290,13 +293,21 @@ describe("a CI run's row, one segment per job (#2613)", () => {
         const html = render(props({ ci: mixedCi() }));
         expect(tagOf(html, "run-row-phases")).toContain('aria-label="Jobs of CI on feature/2"');
         expect(segments(html)).toEqual([
-            ["done", "false", "ledger: done"],
-            ["done", "false", "lockfile: done"],
-            ["done", "false", "typecheck: done"],
-            ["running", "true", "vitest: running"],
-            ["todo", "false", "gotest: to come"],
-            ["todo", "false", "build: to come"],
+            ["completed", "false", "ledger: done"],
+            ["completed", "false", "lockfile: done"],
+            ["completed", "false", "typecheck: done"],
+            ["in_progress", "true", "vitest: running"],
+            ["pending", "false", "gotest: to come"],
+            ["pending", "false", "build: to come"],
         ]);
+    });
+
+    it("names no job but the one that runs: the bar carries no label per job, the steps unfolded do (#2694)", () => {
+        const html = render(props({ ci: mixedCi() }));
+        for (const name of ["ledger", "lockfile", "typecheck", "gotest", "build"]) {
+            expect(html, name).not.toMatch(new RegExp(`>${name}<`));
+        }
+        expect(tagOf(html, "run-row-current")).toBeTruthy();
     });
 
     it("keeps the count of jobs done in the row's context and gives the run's time on the right", () => {
@@ -307,25 +318,14 @@ describe("a CI run's row, one segment per job (#2613)", () => {
 
     it("names the running job with the time it has run, and no other", () => {
         const html = render(props({ ci: mixedCi() }));
-        expect(html).toMatch(/vitest · \d+ min \d\d</);
-        expect(html.match(/ · \d+ (?:s|min)/g)).toHaveLength(1);
+        expect(html).toMatch(/>vitest · \d+ min \d\d</);
+        expect(html.match(/>[^<>]* · \d+ (?:s|min)/g)).toHaveLength(1);
     });
 
-    it("fills the segments by state: the done ones in the success colour, the running one in the heat colour, the left ones empty", () => {
+    it("draws one thin segment per job, whose state is the step's: done, the one running, those left", () => {
         const html = render(props({ ci: mixedCi() }));
-        const fills = [
-            ...html.matchAll(
-                /data-status="(done|running|todo)" aria-hidden="true"><span class="([^"]*)" style="width:(\d+)%"/g
-            ),
-        ].map((m) => [m[1], m[2].match(/bg-\S+/)?.[0], m[3]]);
-        expect(fills).toEqual([
-            ["done", "bg-[var(--mt-state-ready)]", "100"],
-            ["done", "bg-[var(--mt-state-ready)]", "100"],
-            ["done", "bg-[var(--mt-state-ready)]", "100"],
-            ["running", "bg-[var(--mt-state-running)]", "40"],
-            ["todo", "bg-transparent", "0"],
-            ["todo", "bg-transparent", "0"],
-        ]);
+        const states = [...html.matchAll(/class="df-step-seg" data-state="(\w+)"/g)].map((m) => m[1]);
+        expect(states).toEqual(["completed", "completed", "completed", "in_progress", "pending", "pending"]);
     });
 
     it("shows a failed job in the failure colour, its name too, while the run goes on", () => {
@@ -339,21 +339,22 @@ describe("a CI run's row, one segment per job (#2613)", () => {
             })
         );
         expect(segments(html).map((s) => s.slice(0, 2))).toEqual([
-            ["done", "false"],
+            ["completed", "false"],
             ["failed", "true"],
-            ["running", "true"],
+            ["in_progress", "true"],
         ]);
-        expect(html).toMatch(
-            /data-status="failed" aria-hidden="true"><span class="[^"]*bg-\[var\(--mt-state-blocked\)\]"/
-        );
-        expect(html).toMatch(/font-semibold text-danger">vitest</);
-        expect(html).toMatch(/font-semibold text-\[var\(--mt-state-running\)\]">gotest · \d+ (?:s|min)/);
+        expect(html).toMatch(/class="df-step-seg" data-state="failed"/);
+        expect(segments(html)[1][2]).toBe("vitest: failed");
+        // The line names the job that runs, in the running colour; the failed one shows in the bar, in the failure colour.
+        expect(html).toMatch(/font-semibold text-\[var\(--mt-state-running\)\]"[^>]*>gotest · \d+ (?:s|min)</);
+        expect(html).not.toMatch(/>vitest</);
         expect(tagOf(html, "project-work")).toContain('data-tone="working"');
     });
 
-    it("wraps the jobs onto several lines instead of narrowing their names", () => {
+    it("draws the jobs as one bar, never one line of labels that wraps onto several (#2694)", () => {
         const html = render(props({ ci: mixedCi() }));
-        expect(tagOf(html, "run-row-phases")).toContain("repeat(auto-fit, minmax(6rem, 1fr))");
+        expect(tagOf(html, "run-row-phases")).toContain("df-step-bar");
+        expect(html).not.toContain("repeat(auto-fit");
     });
 
     describe("the CI on the trunk, followed like any other (#2613)", () => {
@@ -364,7 +365,14 @@ describe("a CI run's row, one segment per job (#2613)", () => {
             const html = render(props({ ci: onTrunk() }));
             expect(html).toContain("CI on develop");
             expect(tagOf(html, "project-work")).toContain('data-kind="work"');
-            expect(segments(html).map((s) => s[0])).toEqual(["done", "done", "done", "running", "todo", "todo"]);
+            expect(segments(html).map((s) => s[0])).toEqual([
+                "completed",
+                "completed",
+                "completed",
+                "in_progress",
+                "pending",
+                "pending",
+            ]);
             expect(html.match(/data-testid="project-band-count"[^>]*>(\d+)</)?.[1]).toBe("1");
         });
 
@@ -388,9 +396,17 @@ describe("a CI run's row, one segment per job (#2613)", () => {
         });
     });
 
-    it("leaves the phases of a build as they are: one column each, however many", () => {
+    it("draws the phases of a build as one bar too: a segment each, however many, and the phase it is at under it", () => {
         const html = render(props({ runs: [build(), earlier] }));
-        expect(tagOf(html, "run-row-phases")).toContain("repeat(5, minmax(0, 1fr))");
+        expect(tagOf(html, "run-row-phases")).toContain("df-step-bar");
+        expect([...html.matchAll(/class="df-step-seg" data-state="(\w+)"/g)].map((m) => m[1])).toEqual([
+            "completed",
+            "completed",
+            "in_progress",
+            "pending",
+            "pending",
+        ]);
+        expect(html).toMatch(/>Wavesrv · \d+%</);
     });
 
     it("draws no bar for a run that has no job, a running step for instance", () => {

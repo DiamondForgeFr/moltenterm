@@ -24,6 +24,9 @@
 
     --df-radius-panel: 6px;
 
+    /* The type of a fact row's name and description, the same default as fields.css (an app maps both once). */
+    --df-text-field-lg: 13px;
+
     /* A pane's own ground (what a page that covers it is drawn on), the deeper ground under a dimmed pane, and the
        scrim that dims a window or a pane. */
     --df-pane: oklch(0.155 0.005 270);
@@ -325,6 +328,147 @@
 
     .df-group-count {
         font-variant-numeric: tabular-nums;
+    }
+
+    /* The band form: the head of a group of rows on a raised band across its block, flush with the block's edges like
+       BlockRows, under the hairline of the rows above. The name and the count stand on the rows' text column
+       (--df-row-inset), the group's own action on the right. It says nothing a block's own pill already says: no summary.
+       The first band of a block sits where its rows would, flush under the line. */
+    .df-group-header[data-form="band"] {
+        justify-content: flex-start;
+        gap: 12px;
+        margin: 14px calc(var(--df-block-pad) * -1) 0;
+        padding: 7px 16px 7px var(--df-row-inset, 16px);
+        border-top: 1px solid color-mix(in srgb, var(--df-line) 60%, transparent);
+        background: var(--df-hover);
+        color: var(--df-text-secondary);
+        font-size: var(--df-text-meta);
+        font-weight: var(--df-weight-semibold);
+        letter-spacing: var(--df-chip-tracking, 0.08em);
+        text-transform: uppercase;
+    }
+
+    .df-group-header[data-form="band"][data-first] {
+        margin-top: calc(var(--df-block-pad) - var(--df-block-pad-top));
+    }
+
+    /* The rows a band heads follow it with no gap and no second hairline: the band is their head, not a block of its own. */
+    .df-block-body > .df-group-header[data-form="band"] + .df-block-rows {
+        margin-top: calc(var(--df-block-content-gap) * -1);
+        border-top: 0;
+    }
+
+    .df-group-actions {
+        display: inline-flex;
+        flex: none;
+        align-items: center;
+        margin-left: auto;
+        letter-spacing: normal;
+        text-transform: none;
+    }
+
+    /* ── Fact row ────────────────────────────────────────────────────────────────────────────────────────────────────
+       One thing described in a few lines (fact-row.tsx): a job, an action. Its name and where it lives, what it is for, its
+       facts in words, its relations, and on the right its state and its actions. compact is the row of a long list. The
+       column its text stands on is --df-row-inset's default, 16 px. */
+    .df-fact-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        column-gap: 16px;
+        padding: 14px 16px;
+    }
+
+    .df-fact-row[data-density="compact"] {
+        padding: 10px 16px;
+    }
+
+    .df-fact-main {
+        display: flex;
+        min-width: 0;
+        flex-direction: column;
+        gap: 4px;
+    }
+
+    .df-fact-head {
+        display: flex;
+        min-width: 0;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 8px;
+    }
+
+    .df-fact-title {
+        min-width: 0;
+        overflow: hidden;
+        color: var(--df-text);
+        font-size: var(--df-text-field-lg);
+        font-weight: var(--df-weight-semibold);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .df-fact-desc {
+        min-width: 0;
+        color: var(--df-text-secondary);
+        font-size: var(--df-text-field-lg);
+        line-height: 1.45;
+    }
+
+    .df-fact-row[data-density="compact"] .df-fact-desc {
+        font-size: var(--df-text-row);
+    }
+
+    .df-fact-facts {
+        display: flex;
+        min-width: 0;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 16px;
+        color: var(--df-text-muted);
+        font-size: var(--df-text-row);
+    }
+
+    .df-fact {
+        display: inline-flex;
+        min-width: 0;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .df-fact > svg {
+        flex: none;
+        width: 14px;
+        height: 14px;
+    }
+
+    .df-fact-relations {
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .df-fact-side {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 8px;
+    }
+
+    .df-fact-status {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--df-text-muted);
+        font-size: var(--df-text-row);
+        white-space: nowrap;
+    }
+
+    .df-fact-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
     }
 
     .df-group-swatch {

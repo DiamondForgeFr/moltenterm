@@ -38,7 +38,7 @@ describe("PlanSection (#2430)", () => {
         expect(html).toContain("1 step done");
         expect(html).toContain('data-state="current"');
         expect(html).toContain('data-state="todo"');
-        expect(html.match(/class="mt-plan-seg"/g)).toHaveLength(3);
+        expect(html.match(/class="df-step-seg"/g)).toHaveLength(3);
     });
 
     it("gives the current step its duration and a done step its time", () => {
@@ -59,7 +59,7 @@ describe("PlanSection (#2430)", () => {
     it("gives the current step its duration only, the head saying it is in progress (#2441)", () => {
         const html = markup(steps("completed", "in_progress", "pending"));
         const current = /data-state="current"[^]*?<\/li>/.exec(html)?.[0] ?? "";
-        expect(current).toContain('class="mt-plan-meta">1 min<');
+        expect(current).toContain('class="df-step-meta">1 min<');
         expect(current).not.toContain("in progress");
         expect(html.match(/in progress/g)).toHaveLength(1);
     });

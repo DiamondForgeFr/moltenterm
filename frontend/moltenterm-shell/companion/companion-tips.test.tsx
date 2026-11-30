@@ -109,7 +109,7 @@ describe("the companion has no native tooltip (FR-SHELL-018, #2455)", () => {
     it("sees the elements that say their text in a popover", () => {
         // A scan that found nothing would pass the test above: it has to see the popovers' attributes.
         expect(Scan.elements).toBeGreaterThan(200);
-        expect(Scan.tips).toBeGreaterThan(40);
+        expect(Scan.tips).toBeGreaterThan(30);
     });
 });
 

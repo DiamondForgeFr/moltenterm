@@ -498,75 +498,17 @@
     color: var(--mt-state-warning);
 }
 
-/* The plan, the hero's second zone. */
+/* The plan, the hero's second zone: the suite's step timeline (suite/step-timeline.tsx, #2694) under a hairline, with the
+   chip of the agent that works on a step kept to 45 % of its row. */
 .mt-cdash-plan {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    min-width: 0;
     padding-top: 12px;
     border-top: 1px solid var(--mt-cdash-hair);
-    --mt-plan-pad: 0px;
-}
-
-.mt-cdash-plan-head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    color: var(--mt-text-3);
-    font-size: var(--mt-text-11);
-    font-weight: var(--mt-weight-semibold);
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-}
-
-.mt-cdash-plan-time {
-    margin-left: auto;
-    color: var(--mt-state-running);
-    font-weight: var(--mt-weight-medium);
-    letter-spacing: 0;
-    text-transform: none;
-    white-space: nowrap;
-}
-
-.mt-cdash-plan-time[data-quiet] {
-    color: var(--mt-text-3);
-}
-
-.mt-cdash-plan .mt-plan-strip {
-    margin: 0;
-    padding: 0;
-}
-
-.mt-cdash-plan .mt-plan-list {
-    margin-top: 2px;
-}
-
-.mt-cdash-plan .mt-plan-step {
-    min-height: 26px;
-    padding-right: 6px;
-    overflow: hidden;
 }
 
 .mt-cdash-plan .mt-cwork-chip {
     flex: 0 1 auto;
     min-width: 0;
     max-width: 45%;
-}
-
-.mt-plan-fold-button {
-    gap: 6px;
-    width: 100%;
-    margin: 0;
-    border: 0;
-    background: none;
-    cursor: pointer;
-    font-family: inherit;
-    text-align: left;
-}
-
-.mt-plan-fold-button:hover {
-    color: var(--mt-text-1);
 }
 
 /* The turning light round the hero while the agent works; MoltenTerm's own reduced motion stops it too. */

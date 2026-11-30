@@ -17,12 +17,12 @@ import { BuildManifest, BuildPhaseDef } from "./builds-model";
 import { missionCancel, missionClose, missionVerifyHere } from "./mission-client";
 import { RunRecord } from "./mission-model";
 import { usePendingLock } from "./pending-action";
-import { LogToggle, RunLogArea, RunRow } from "./run-row";
+import { LogToggle, RunLogArea, RunRow, RunSteps, RunUnfolded } from "./run-row";
 import { buildBandRow } from "./run-row-model";
 import { useRunLog } from "./runs-view";
 
-function BuildRunLog({ run }: { run: RunRecord }) {
-    return <RunLogArea log={useRunLog(run)} testId="build-run-log" />;
+function BuildRunLog({ run, bare }: { run: RunRecord; bare?: boolean }) {
+    return <RunLogArea log={useRunLog(run)} testId="build-run-log" bare={bare} />;
 }
 
 export function BuildRunRow({
@@ -159,7 +159,12 @@ export function BuildRunRow({
                 ) : null
             }
         >
-            {open ? <BuildRunLog run={run} /> : null}
+            {open ? (
+                <RunUnfolded
+                    steps={row.phases.length > 0 ? <RunSteps row={row} /> : null}
+                    log={<BuildRunLog run={run} bare={row.phases.length > 0} />}
+                />
+            ) : null}
         </RunRow>
     );
 }

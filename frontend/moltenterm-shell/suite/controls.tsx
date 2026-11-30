@@ -71,9 +71,21 @@ export type SegmentedControlProps<T extends string> = {
     numeric?: boolean;
     // A click does not take the focus: a segment in a surface whose typing must stay where it is (a command panel's input).
     keepFocus?: boolean;
+    // Icons only (#2694): a segment that has a mark loses its words, which become its accessible name and its tip; the chosen
+    // one keeps its fill and its liseré. true: below the container's width (the nearest ancestor that is a container, the
+    // panel, never the window: ControlsCompactBelow), "always": whatever the width. A segment with no mark keeps its words.
+    compact?: boolean | "always";
     className?: string;
     "data-testid"?: string;
 };
+
+// The container width under which a compact control shows icons only (controls.css, @container). A container query cannot
+// read a variable, so the number lives there; this is the one place that says it for the people who read the code.
+export const ControlsCompactBelow = "48rem";
+
+function textOf(segment: Segment<string>): string | undefined {
+    return typeof segment.label === "string" ? segment.label : segment.title;
+}
 
 // The segment a key moves to, as an index into segments, from the focused one (-1 when none is): the arrows wrap, Home and
 // End jump to the ends, a disabled segment is skipped. -1 when the key does not move.
@@ -95,6 +107,7 @@ export function SegmentedControl<T extends string>({
     size = "md",
     numeric,
     keepFocus,
+    compact,
     className,
     "data-testid": testId,
 }: SegmentedControlProps<T>) {
@@ -120,12 +133,15 @@ export function SegmentedControl<T extends string>({
             data-role="segmented"
             data-size={size === "sm" ? "sm" : undefined}
             data-numeric={numeric ? "" : undefined}
+            data-compact={compact ? (compact === "always" ? "always" : "") : undefined}
             data-testid={testId}
             className={joinClasses("df-seg", className)}
             onKeyDown={onKeyDown}
         >
             {segments.map((segment) => {
                 const chosen = segment.value === selected;
+                const iconOnly = compact && segment.mark != null;
+                const name = iconOnly ? textOf(segment) : undefined;
                 return (
                     <button
                         key={segment.value}
@@ -133,9 +149,11 @@ export function SegmentedControl<T extends string>({
                         role={tabs ? "tab" : "radio"}
                         aria-checked={tabs ? undefined : chosen}
                         aria-selected={tabs ? chosen : undefined}
+                        aria-label={name}
                         disabled={segment.disabled}
-                        data-tip={segment.title}
+                        data-tip={segment.title ?? name}
                         data-testid={segment.testId}
+                        data-mark={iconOnly ? "" : undefined}
                         {...segment.data}
                         tabIndex={!segment.disabled && segment.value === tabStop ? 0 : -1}
                         className="df-seg-btn"
@@ -143,7 +161,7 @@ export function SegmentedControl<T extends string>({
                         onClick={() => onSelect(segment.value)}
                     >
                         {segment.mark}
-                        {segment.label}
+                        {iconOnly ? <span className="df-seg-label">{segment.label}</span> : segment.label}
                     </button>
                 );
             })}

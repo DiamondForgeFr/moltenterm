@@ -1302,6 +1302,12 @@
     transform: rotate(var(--df-domino-still, 0deg));
 }
 
+/* The running segment of a step bar (suite/step-timeline.css, the companion's plan and every run's row) stops under
+   MoltenTerm's own reduced-motion setting too: the kit stops it under the system preference. */
+.prefers-reduced-motion .df-step-seg[data-state="in_progress"] {
+    animation: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .df-dominos > span,
     .df-domino-loader > span {

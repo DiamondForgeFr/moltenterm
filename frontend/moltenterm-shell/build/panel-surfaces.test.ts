@@ -169,3 +169,98 @@ describe("the suite's group header is the head of every group of rows (#2656)", 
         expect(css).not.toContain(".mt-brokk-gh");
     });
 });
+
+// The pieces the CI/CD redesign added to the kit (#2694, epic #2638): the step bar and timeline, the bar's tools, the band
+// head of a group, the compact segmented control and the fact row. Each is drawn once, in suite/, and a surface that writes
+// its recipe again, or its classes, fails here. An exception goes in the allow-list with its reason, and a second check
+// fails when it is stale.
+describe("the CI/CD kit pieces are written once (#2694)", () => {
+    // The classes and data attributes only the kit may name, each with the piece that draws it.
+    const KitMarkup: Record<string, string> = {
+        "df-steps": "the step timeline",
+        "df-step-bar": "the step bar",
+        "df-step-seg": "the step bar's segment",
+        "df-step-pick": "a pickable segment of the step bar",
+        "df-step-item": "a named segment of the step bar",
+        "df-step-check": "the timeline's done mark",
+        "df-fact-row": "the fact row",
+        "df-fact-title": "the fact row",
+        "df-seg-label": "the compact segmented control's words",
+        "df-group-actions": "the band's action",
+        "df-bar-place": "a bar's place mark",
+        "df-bar-mark": "a bar tool's state mark",
+        "df-bar-icon": "a bar tool's icon",
+        "data-bar-label": "the label a bar gives up",
+        "data-bar-place": "the place mark a bar gives up",
+        "data-fit-hidden": "what a bar gave up",
+    };
+    // A file outside the kit that may name one, with why.
+    const KitNamedOutside: Record<string, string> = {
+        [`${Shell}/moltenterm-shell.css`]: "stills the kit's step pulse under MoltenTerm's own reduced-motion setting",
+    };
+    const named = (text: string, name: string) => new RegExp(`(?<![\\w-])${name}(?![\\w-])`).test(text);
+    const namers = [...Components, ...Stylesheets]
+        .filter((f) =>
+            Object.keys(KitMarkup).some((name) => named(f.text.replace(/\/\*[\s\S]*?\*\//g, ""), name))
+        )
+        .map((f) => f.path);
+
+    it("keeps the step bar, the timeline, the fact row and the bar's marks in the kit: no surface names their classes", () => {
+        expect(namers.filter((path) => !(path in KitNamedOutside))).toEqual([]);
+    });
+
+    it("lists, for the kit's own markup named outside it, only files that still need it", () => {
+        expect(Object.keys(KitNamedOutside).filter((path) => !namers.includes(path))).toEqual([]);
+    });
+
+    it("draws no bar of steps by the heat scale's fills, and keeps no copy of the companion plan's classes", () => {
+        // A mark or a dot takes one state's fill; a bar of steps is a file that fills by three or more of them.
+        const states = (text: string) =>
+            new Set(
+                [...text.matchAll(/bg-\[var\(--(?:mt|df)-state-(ready|running|waiting|blocked)\)\]/g)].map((m) => m[1])
+            );
+        const writers = Components.filter((f) => states(f.text).size >= 3);
+        expect(writers.map((f) => f.path)).toEqual([]);
+        const old = [...Components, ...Stylesheets].filter((f) => /(?<![\w-])mt-plan(?:-[\w]+)?(?![\w-])/.test(f.text));
+        expect(old.map((f) => f.path)).toEqual([]);
+    });
+
+    it("draws no head of a group of rows on a raised band by hand: capitals, the hover fill and room beyond the block's edges", () => {
+        const band = (classes: string) => {
+            const c = tokens(classes);
+            return (
+                c.has("uppercase") &&
+                (c.has("bg-hover") || has(c, /^bg-veil\/\d+$/)) &&
+                has(c, /^tracking-/) &&
+                has(c, /^-?mx-/)
+            );
+        };
+        const writers = Components.filter((f) => classStrings(f.text).some(band)).map((f) => f.path);
+        expect(writers).toEqual([]);
+    });
+
+    it("leaves the band's own recipe to GroupHeader: no other stylesheet is a band across a block", () => {
+        const writers = Stylesheets.filter((f) => /\[data-form=["']band["']\]/.test(f.text)).map((f) => f.path);
+        expect(writers).toEqual([]);
+    });
+
+    it("turns the tabs of a panel's header into icons with SegmentedControl compact, never with words hidden by hand", () => {
+        const writers = Components.filter((f) =>
+            classStrings(f.text).some((s) => /\bsr-only\b/.test(s) && /@min-\[\d+rem\]:hidden/.test(s))
+        );
+        expect(writers.map((f) => f.path)).toEqual([]);
+    });
+
+    it("draws the companion's tools through BarTool, which holds the bar button's names, tips and states", () => {
+        const companion = readFileSync(join(Root, `${Shell}/companion/companion-block.tsx`), "utf8");
+        expect(companion).toContain('import { BarTool, type BarToolProps } from "../suite/bar-tool";');
+        expect(companion).not.toMatch(/aria-haspopup=\{opens/);
+    });
+
+    it("fits a bar to its line in BlockBar itself, so every bar of BarTools fits and no surface measures it", () => {
+        const suite = readFileSync(join(Root, `${Shell}/suite/suite.tsx`), "utf8");
+        expect(suite).toContain("watchFitBar(");
+        const writers = Components.filter((f) => /\bwatchFitBar\b|\bfitBar\b/.test(f.text)).map((f) => f.path);
+        expect(writers).toEqual([]);
+    });
+});

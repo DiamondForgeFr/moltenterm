@@ -92,11 +92,15 @@ Unset, the kit falls back to `--df-accent`, as Notulia does. The terminal stays 
     (`meta`, `desc`). A width or a kept metric (`gap-1.5`, `pl-8`) goes in `className`.
   - `GroupHeader` is the head of a group of rows: a mark (`GroupSwatch` or an icon), the name (a string truncates, a node
     is laid out as it is), the count, `current` (the word of the place the user is in) and `actions`. `form="row"` is a
-    line of a table, the count a `Tag`; `form="label"` is small muted capitals, the count a plain number.
+    line of a table, the count a `Tag`; `form="label"` is small muted capitals, the count a plain number;
+    `form="band"` is the head of a group of rows across its block (#2694, see "The CI/CD kit pieces" below).
   - `OptionTile` is one tile of an exclusive set: `selected`, `face` (`bare`, `line`, `card`) and `role` (radio, option,
     button, img: the state attribute follows it). The chosen tile carries the selected liseré (`--df-selected-line`) over
     a 10 % accent wash and never an edge of its own colour (DS-SHELL-156); its size and layout are `className`.
   - `build/panel-surfaces.test.ts` fails when a surface draws a bar, a group head or a chosen tile's ring by hand.
+- The CI/CD kit pieces (#2694, epic #2638, "The CI/CD kit pieces" below): `BarTool` and `BarPlace` (`bar-tool.tsx`), the
+  fitting `BlockBar` (`fit-bar.ts`), `StepBar` and `StepTimeline` (`step-timeline.tsx`), `GroupHeader form="band"`,
+  `SegmentedControl compact` and `FactRow` (`fact-row.tsx`).
 - Form fields (`fields.tsx` over `fields.css`, #2644, #2688): `TextField`, `TextArea`, `SelectField` (the native select, for
   plain text rows) and `SearchField` are the fields. `MenuSelectField` is the select's frame on a button that opens a menu,
   for a choice whose rows say more than an `<option>` can (a state mark, a hint, an action at the row's end): the children
@@ -128,6 +132,59 @@ Unset, the kit falls back to `--df-accent`, as Notulia does. The terminal stays 
   draws the same frame (`DialogFrameClass`, `modal.scss`) and the same light. Popovers, menus, toasts and command
   surfaces (palette, command panel) keep their own look with 4 px corners and no light. `dialog-suite-frame.test.tsx`
   fails on a dialog without the frame and on an overlay with the 6 px panel radius.
+
+## The CI/CD kit pieces (#2694)
+
+The pieces the CI/CD panel is drawn with (mockup #2693 v5, `previews/suite-run-kit.preview.tsx` on the preview server).
+Every one reads only `--df-*` slots, takes its data through props and imports no model, store or wsh; the words and the
+formatted times are the caller's. Another surface of the suite takes them as they are: nothing in them is the pipeline's.
+
+- **`BarTool` and `BarPlace`** (`bar-tool.tsx`). A tool of a block's bar: its `label` is its accessible name and its tip
+  (`tip` says more), its states are `pressed`, `opens` (a dialog, and whether it is open), `expanded` and `busy`, and
+  `onClick` stops the click, so a tool in a block that opens on click does not toggle it. A tool of icon and words passes
+  `icon`, `text` (a short label) and `mark` (its state, a `StatusDot`, the dominoes: it always stays); a tool of a free
+  glyph passes children. The companion's `BlockTool` is a `BarTool` with the companion's own class (`mt-cb-tool`) and its
+  arranging marker: its look is unchanged. `BarPlace` is a decorative group mark of a bar (this computer, GitHub).
+- **A bar that fits its line** (`fit-bar.ts`, in `BlockBar` itself). A bar of tools with `text` or `BarPlace`s measures its
+  line, never a breakpoint, because what takes room on the line is the label chip and the pill, whose words the app and the
+  language choose. It gives up the place icons first, then the labels from the last to the first, and only then is icons
+  only; the line's start items are never cut and the bar never passes the line's end. A `ResizeObserver` on the line and its
+  other items, and `document.fonts.ready`, fit it again; a bar with nothing to give up is not measured. The names stay in
+  the tips and the `aria-label`s, and a surface never hides a bar's label itself (`build/section-block-tile.test.ts`).
+- **`StepBar` and `StepTimeline`** (`step-timeline.tsx`, `step-timeline-model.ts`, `step-timeline.css`, moved from the
+  companion's plan). `StepBar` is one thin segmented bar of `steps`: done is the ready colour, the step that runs the running
+  colour (it pulses softly, and stops under reduced motion), a step that waits or failed its own, what is left the text at
+  14 % so it shows in both themes. It says no word: given a `label` it is a list whose segments carry their names as tips
+  and screen-reader text, and with `onPick` and `picked` its segments are buttons (a release's phases). `StepTimeline` is
+  the head (`title`, "<title> · 3 / 7", and `time` on the right, in the running colour, or `timeQuiet`), the bar, the done
+  steps folded into one line that opens (`doneShown` keeps some listed), the step that runs washed in its state with its
+  `meta`, and the steps to come, on a rail that turns at the step that runs. A step is `{ text, status, meta?, trail?,
+  attrs? }`: `status` is `pending`, `in_progress`, `completed`, `waiting` or `failed`; `trail` is what stands beside the
+  step (the chip of who works on it, the arrow tag of a step handed on); `attrs` are `data-*` the caller reads. `words`
+  gives the marks' names and the fold's line, `mark` replaces the kit's mark with the app's (`step-mark.tsx`: the state
+  mark whose arc turns), `testIds` name the parts. The companion's plan is `StepTimeline` titled "Plan"; a run's unfolded
+  steps are `RunSteps` titled with the run.
+- **`GroupHeader form="band"`**. The head of a group of rows on a raised band across its block (`--df-hover`), flush with
+  the block's edges like `BlockRows` and under the same hairline: its `title` and `count` in the label's capitals ("EN
+  COURS · 5") on the rows' text column (`inset`, written to `--df-row-inset`: 16 px by default, the `FactRow`'s; 38 px for the
+  rows of a run, after the state mark), and its own `actions` on the right. It says no summary: what the block's pill says is
+  not said again. `first` puts the first band where the rows would start, flush under the line, and a band closes the
+  gap to the rows it heads. A band has no mark and no tag.
+- **`SegmentedControl compact`**. Icons only: a segment that has a `mark` loses its words, which become its `aria-label`
+  and its tip, below 48 rem of the nearest container (a container query on the panel the control sits in, never the window),
+  or always with `compact="always"`. The chosen segment keeps its fill and its liseré; a segment with no mark keeps its words.
+- **`FactRow`** (`fact-row.tsx`). One thing described in a few lines, a job or an action: `title` and `meta` (tags, an id),
+  `lead`, `description`, `facts` (`{ icon, text, tip }`), `relations` (tags), `status` (right, above) and `actions` (right,
+  below), `density` `comfortable` or `compact` for a long list. Rows are separated by `BlockRows`, under bands.
+- **`RunRow`** (`mission/run-row.tsx`, MoltenTerm's, over the pieces above). Folded: the run's `StepBar` and one line under
+  it, the step it is at and its progress in the running colour ("Vitest · 1 min 51"), or why a red run stopped; never a
+  label per step, whose names live in the unfolded timeline. A phase can be picked (a release's), each a segment. A run that
+  ended or waits is `density="compact"`: one line (the mark, the name and context, `place`, how long, `age`, one action), its
+  time and age giving way under 40 rem. Unfolded, `RunUnfolded` lays `RunSteps` across the row's width with the log
+  (`RunLogArea bare`) beside it from 72 rem of the container and under it below. The Project's "In progress" band draws
+  the same rows.
+- `build/panel-surfaces.test.ts` fails when a surface writes these pieces' classes or recipes again; `build/section-block-tile.test.ts`
+  guards the bar's fit and the band's geometry; `suite/cicd-kit.test.tsx` and `suite/fit-bar.test.ts` read the pieces.
 
 ## Block line, tiles, selection and buttons
 
@@ -220,7 +277,7 @@ Every button of MoltenTerm's own surfaces is a `MoltenButton` (`button.tsx`, a c
 `primary` (the filled call to action, with the wave), `warning`, `destructive`, `secondary`, `ghost`, `link` or `icon`,
 and `size` is `sm` or `md`. It carries the colours, the hover, the focus ring and the disabled state: `className` only
 adds layout (a width, a margin, an alignment) or the metrics a surface kept (`rounded-4`, `px-2`). The companion's tools
-are `BlockTool`. Secondary actions stay calm (bordered or ghost). Wave's own `Button` (upstream files) maps its classes
+are `BlockTool`, which is a `BarTool` (#2694). Secondary actions stay calm (bordered or ghost). Wave's own `Button` (upstream files) maps its classes
 onto the same family (`moltenButtonClasses`). The style lives in `button.css` and reads the kit's `--df-btn-*` slots,
 which `tokens.css` maps. `build/molten-button-guard.test.ts` guards it.
 

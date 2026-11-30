@@ -487,6 +487,7 @@
 
     --df-duration-fast: var(--mt-duration-fast);
     --df-duration-slow: var(--mt-duration-slow);
+    --df-duration-loop: var(--mt-duration-loop);
     --df-ease: var(--mt-ease);
     --df-text-secondary: var(--mt-text-secondary);
 
