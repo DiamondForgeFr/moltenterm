@@ -122,6 +122,8 @@ type SettingsType struct {
 
 	// MOLTENTERM-PATCH (#141): the agent companion also reads coding agents' sessions from these configuration folders.
 	AgentSessionRoots map[string][]string `json:"agent:sessionroots,omitempty" jsonschema_description:"Extra configuration folders per coding agent (claude: like CLAUDE_CONFIG_DIR, codex: like CODEX_HOME) whose sessions the agent companion reads"`
+	// MOLTENTERM-PATCH (#2687): the agent accounts (FR-ACCT-001), one configuration folder of an agent each (pkg/molten/agentaccounts).
+	AgentAccounts []AgentAccountConfig `json:"agent:accounts,omitempty" jsonschema_description:"The accounts of coding agents (claude, codex), each one configuration folder of the agent with a name: terminals of a workspace bound to an account start with the agent's folder variable (CLAUDE_CONFIG_DIR, CODEX_HOME) set to its folder. An empty folder is the agent's default folder, with the variable removed. Changed from MoltenTerm's own window only"`
 	// MOLTENTERM-PATCH (#322): turn MoltenTerm's agent integration at launch off, for every agent or some (FR-SHELL-040).
 	AgentIntegrate    *bool    `json:"agent:integrate,omitempty" jsonschema_description:"Add MoltenTerm's integration (state hooks, session link, status line relay, browser server) to claude and codex started in a local terminal, for that run only; nothing of yours is edited. Default true; false turns it off for every agent from the next launch"`
 	AgentIntegrateOff []string `json:"agent:integrateoff,omitempty" jsonschema_description:"Agents (claude, codex) started without MoltenTerm's integration, from the next launch; the others keep it"`

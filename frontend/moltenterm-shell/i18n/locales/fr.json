@@ -815,7 +815,8 @@
             "avatar": "Avatar",
             "whenHeComesToFetchMe": "Quand il vient me chercher",
             "brainstorms": "Brainstorms",
-            "hisAgent": "Son agent"
+            "hisAgent": "Son agent",
+            "accounts": "Comptes"
         },
         "items": {
             "boss:brainstormsdir": {
@@ -1086,6 +1087,10 @@
             "agent:sessionroots": {
                 "label": "Autres dossiers de sessions",
                 "description": "Des dossiers de configuration en plus, par agent, dont le compagnon lit les sessions."
+            },
+            "agent:accounts": {
+                "label": "Comptes",
+                "description": "Les comptes de vos agents de code, un dossier de configuration chacun. Les espaces de travail et les contextes choisissent celui que leurs terminaux utilisent."
             },
             "companion:ticketsummaries": {
                 "label": "Expliquer chaque ticket en une phrase",
@@ -10952,6 +10957,32 @@
         }
     },
     "server": {
+        "accounts": {
+            "unknownAgent": "{agent} n'a pas de comptes.",
+            "badName": "Le nom d'un compte fait de 1 à 24 caractères, sans barre oblique.",
+            "nameTaken": "{agent} a déjà un compte nommé {name}.",
+            "badFolder": "{folder} ne peut pas être le dossier d'un compte : donnez un chemin absolu.",
+            "defaultFolder": "Le dossier par défaut de {agent} est déjà un compte : nommez-le au lieu de l'ajouter.",
+            "defaultNamed": "Le dossier par défaut de {agent} a déjà un nom.",
+            "folderTaken": "Un autre compte utilise déjà {folder}.",
+            "insideProject": "{folder} est dans le dossier d'un espace de travail ou d'un projet. Choisissez un dossier en dehors, pour qu'une connexion n'atterrisse jamais dans un dépôt.",
+            "folderUnusable": "Le dossier {folder} ne peut pas servir : ce doit être un dossier qui vous appartient et où les autres ne peuvent pas écrire.",
+            "notFound": "Ce compte n'existe plus.",
+            "unreadable": "Les comptes n'ont pas pu être lus : le fichier de réglages est illisible.",
+            "noSlug": "Aucun nom de dossier ne peut être fait avec {name}. Choisissez un dossier.",
+            "tooMany": "Il y a trop de comptes.",
+            "refused": "Le compte {name} ne peut pas être ajouté.",
+            "badReplacement": "{value} ne peut pas remplacer ce compte. Choisissez un autre compte du même agent, le dossier par défaut, ou aucun.",
+            "workspaceNotFound": "Cet espace de travail n'existe plus.",
+            "contextNotFound": "Ce contexte n'existe plus.",
+            "badScope": "Indiquez un espace de travail ou un contexte, pas les deux.",
+            "noSignIn": "{agent} n'a pas de connexion que MoltenTerm sache lancer.",
+            "notSignInBlock": "Ce terminal n'est pas la connexion de {account}.",
+            "terminalGone": "Ce terminal n'existe plus.",
+            "notTerminal": "Ce panneau n'est pas un terminal.",
+            "remoteTerminal": "Un terminal distant n'a pas de compte d'agent.",
+            "restartFailed": "Le shell du terminal n'a pas pu redémarrer."
+        },
         "remoteask": {
             "readVariablesTitle": "Un serveur veut lire des variables",
             "readVariables": "{server} veut lire {path}, conservé par MoltenTerm. Ces variables peuvent contenir des identifiants.",

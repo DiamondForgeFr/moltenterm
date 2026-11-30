@@ -65,6 +65,7 @@ const (
 	ConfigKey_TermTrimTrailingWhitespace     = "term:trimtrailingwhitespace"
 
 	ConfigKey_AgentSessionRoots              = "agent:sessionroots"
+	ConfigKey_AgentAccounts                  = "agent:accounts"
 	ConfigKey_AgentIntegrate                 = "agent:integrate"
 	ConfigKey_AgentIntegrateOff              = "agent:integrateoff"
 

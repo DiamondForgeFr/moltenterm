@@ -80,6 +80,15 @@ declare global {
         conn?: {[key: string]: number};
     };
 
+    // wconfig.AgentAccountConfig
+    type AgentAccountConfig = {
+        id: string;
+        agent: string;
+        name: string;
+        folder: string;
+        createdat?: number;
+    };
+
     // wshrpc.AiMessageData
     type AiMessageData = {
         message?: string;
@@ -1436,6 +1445,7 @@ declare global {
         "term:showsplitbuttons"?: boolean;
         "term:trimtrailingwhitespace"?: boolean;
         "agent:sessionroots"?: {[key: string]: string[]};
+        "agent:accounts"?: AgentAccountConfig[];
         "agent:integrate"?: boolean;
         "agent:integrateoff"?: string[];
         "review:language"?: string;

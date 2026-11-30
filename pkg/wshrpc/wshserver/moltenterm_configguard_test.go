@@ -41,6 +41,10 @@ func TestMoltenConsentConfigCallers(t *testing.T) {
 		{wconfig.ConfigKey_ReviewSecurityFix: true},
 		{wconfig.ConfigKey_ReviewSecurityFix: false},
 		{"term:fontsize": 12, wconfig.ConfigKey_ReviewSecurityFix: nil},
+		// #2687: the accounts name the folders an agent signs in to; an agent cannot add one, repoint one or drop one to
+		// start its own next terminal on another account.
+		{wconfig.ConfigKey_AgentAccounts: []any{map[string]any{"id": "p8w1zd", "agent": "claude", "name": "Pro", "folder": "/tmp/pro"}}},
+		{wconfig.ConfigKey_AgentAccounts: nil},
 	}
 	for _, from := range []routetest.From{e.Window(), e.Electron()} {
 		for _, meta := range consent {
@@ -71,7 +75,8 @@ func mustRefuseConsentConfig(t *testing.T, name string, err error) {
 	if err == nil || !(strings.HasPrefix(err.Error(), "refused: a terminal cannot set browser:") ||
 		strings.HasPrefix(err.Error(), "refused: a terminal cannot set boss:autoapprove") ||
 		strings.HasPrefix(err.Error(), "refused: a terminal cannot set companion:ticketsummaries") ||
-		strings.HasPrefix(err.Error(), "refused: a terminal cannot set review:securityfix")) {
+		strings.HasPrefix(err.Error(), "refused: a terminal cannot set review:securityfix") ||
+		strings.HasPrefix(err.Error(), "refused: a terminal cannot set agent:accounts")) {
 		t.Errorf("%s: %v, want a refusal", name, err)
 	}
 }
