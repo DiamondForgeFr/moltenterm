@@ -29,6 +29,10 @@ const (
 	cicdGhUsualRetry = 10 * time.Minute
 	// The red runs whose jobs are read, once each, to say why they failed.
 	cicdGhFailureJobsMax = 6
+	// A call of gh ends by itself after this long.
+	cicdGhCallTimeout = 20 * time.Second
+	// One read of a project makes this many calls besides the list, whichever of them fail: a failure is a call spent.
+	cicdGhCallsMax = 24
 )
 
 type cicdGhRun struct {
@@ -347,7 +351,10 @@ type cicdGh struct {
 	dir     string
 }
 
+// json is one call of gh, with a deadline of its own: a slow call cannot take the time of the calls after it.
 func (g cicdGh) json(ctx context.Context, args ...string) (json.RawMessage, error) {
+	ctx, cancel := context.WithTimeout(ctx, cicdGhCallTimeout)
+	defer cancel()
 	return ghJson(ctx, g.run, g.dir, ghRepoArgs(g.repoRef, args)...)
 }
 

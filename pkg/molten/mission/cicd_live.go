@@ -4,13 +4,11 @@
 package mission
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"path/filepath"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -22,15 +20,13 @@ import (
 )
 
 const (
-	// NFR-MC-009: GitHub's active runs and their jobs are read this often, only while a CI/CD panel shows the project.
-	cicdGithubEvery = 20 * time.Second
 	// A panel asks the live answer every 15 s while it is shown: a project asked this recently is shown.
 	cicdWatchWindow = 3 * 15 * time.Second
 	cicdRecentCount = 4
 	cicdQueuedMax   = 20
-	cicdReadTimeout = 40 * time.Second
-	// The reader gives up after this many failed reads in a row and leaves GitHub to the collector's cadence.
-	cicdReadFailuresMax = 5
+	// The records of this computer change as often as every 700 ms while a build runs: the answer is built once for the
+	// changes of this long, not once for each.
+	cicdChangeDebounce = 250 * time.Millisecond
 )
 
 // cicdSources are where the live answer reads this computer from; the tests replace them with lists.
@@ -54,6 +50,9 @@ type cicdUsualEntry struct {
 	at   time.Time
 }
 
+// cicdProject is what the live answer keeps of a project, by its folder: two linked folders of one repository are two
+// projects (their own branches, pipeline and panels), each read on its own. Sharing one reader per repository would tie
+// them by what they have in common, and MoltenTerm links the folders a developer works in, not the repositories.
 type cicdProject struct {
 	watchedAt time.Time
 
@@ -62,16 +61,20 @@ type cicdProject struct {
 	ghMessage string
 	repo      string
 	repoUrl   string
-	runs      []cicdGhRun
-	runsAt    time.Time
+	// When the reader found gh missing or signed out: a snapshot older than that does not say otherwise.
+	stateAt time.Time
+	runs    []cicdGhRun
+	runsAt  time.Time
 	// The runs come from the reader (every 20 s while something runs) rather than from the collector's minute-long read.
-	runsLive  bool
-	snapAt    int64
-	known     map[int64]bool
-	jobs      map[string]cicdJobsEntry
-	usual     map[string]cicdUsualEntry
-	tried     map[string]time.Time
+	runsLive bool
+	snapAt   int64
+	known    map[int64]bool
+	jobs     map[string]cicdJobsEntry
+	usual    map[string]cicdUsualEntry
+	tried    map[string]time.Time
+	// The failed reads in a row, and when the reader may read again: only a read that worked starts it over.
 	failures  int
+	retryAt   time.Time
 	readError string
 	looping   bool
 
@@ -86,6 +89,7 @@ type cicdProject struct {
 	dirty               bool
 	building            bool
 	again               bool
+	changePending       bool
 	buildSeq, storedSeq int64
 }
 
@@ -95,7 +99,9 @@ func (p *cicdProject) watched(now time.Time) bool {
 
 // Cicd is the project's CI/CD live answer (#2695): wavesrv builds it from the local CI's and the runs' records, the
 // collector's snapshot and a reader of GitHub's active runs, and publishes it as CicdEvent when it changes, so that
-// every panel that shows the project reads the same queue and GitHub is asked once.
+// every panel that shows the project reads the same queue and GitHub is asked once. It reads GitHub's rows from the
+// collector's snapshot, which the panel's frame keeps current (it asks the collector every 15 s while it is shown): an
+// ask of the live answer starts no collection of its own.
 type Cicd struct {
 	lock     sync.Mutex
 	run      Runner
@@ -103,6 +109,7 @@ type Cicd struct {
 	publish  func(CicdLive)
 	now      func() time.Time
 	after    func(time.Duration) <-chan time.Time
+	debounce func(time.Duration) <-chan time.Time
 	sources  cicdSources
 	projects map[string]*cicdProject
 	// inflight counts the goroutines running, the reader's loops included: the tests wait for it to reach zero.
@@ -114,7 +121,8 @@ func MakeCicd(collector *Collector, runs *Runs, ci *Ci, run Runner, masks *CicdM
 	if masks == nil {
 		masks = MakeCicdMasks("")
 	}
-	c := &Cicd{run: run, masks: masks, publish: publish, now: time.Now, after: time.After, projects: map[string]*cicdProject{}, stop: make(chan struct{})}
+	c := &Cicd{run: run, masks: masks, publish: publish, now: time.Now, after: time.After, debounce: time.After,
+		projects: map[string]*cicdProject{}, stop: make(chan struct{})}
 	c.sources = cicdSources{
 		ciRuns: func(dir string) []CiRunRecord {
 			if ci == nil {
@@ -180,6 +188,25 @@ func (c *Cicd) projectLocked(dir string) *cicdProject {
 	return p
 }
 
+// withProject runs fn on the project's state, made if it is not there yet, under the lock.
+func (c *Cicd) withProject(dir string, fn func(p *cicdProject)) {
+	c.lock.Lock()
+	defer c.lock.Unlock()
+	fn(c.projectLocked(dir))
+}
+
+// withKnown is withProject for a project somebody asked about: false, and fn not run, for any other.
+func (c *Cicd) withKnown(dir string, fn func(p *cicdProject)) bool {
+	c.lock.Lock()
+	defer c.lock.Unlock()
+	p := c.projects[dir]
+	if p == nil {
+		return false
+	}
+	fn(p)
+	return true
+}
+
 func (c *Cicd) addInflight(delta int) {
 	c.lock.Lock()
 	defer c.lock.Unlock()
@@ -224,27 +251,30 @@ func publishCicd(answer CicdLive) {
 	})
 }
 
-// seedLocked takes what the collector's snapshot says of GitHub; true when the project's runs changed.
+// seedLocked takes what the collector's snapshot says of GitHub; true when it was news to the project. A snapshot that
+// is not newer than the last one, or than what the reader found of gh (missing, signed out), says nothing new.
 func (c *Cicd) seedLocked(p *cicdProject, snap Snapshot) bool {
-	if snap.Github == nil {
-		return false
-	}
-	p.ghState, p.ghMessage, p.repo, p.repoUrl = snap.Github.State, snap.Github.Message, snap.Github.Repo, snap.Github.Url
-	if snap.GithubAt <= p.snapAt {
+	if snap.Github == nil || snap.GithubAt <= p.snapAt {
 		return false
 	}
 	p.snapAt = snap.GithubAt
 	at := time.UnixMilli(snap.GithubAt)
-	if !at.After(p.runsAt) {
+	if !at.After(p.stateAt) {
 		return false
 	}
-	runs := parseCicdGhRuns(snap.Github.Runs)
-	sortGhRunsNewest(runs)
-	p.runs, p.runsAt, p.runsLive = runs, at, false
-	p.known = map[int64]bool{}
-	for _, run := range runs {
-		if ghIsActive(run.Status) {
-			p.known[run.DatabaseId] = true
+	p.ghState, p.ghMessage, p.repo, p.repoUrl = snap.Github.State, snap.Github.Message, snap.Github.Repo, snap.Github.Url
+	if snap.Github.State == GithubStateOk {
+		p.readError = ""
+	}
+	if at.After(p.runsAt) {
+		runs := parseCicdGhRuns(snap.Github.Runs)
+		sortGhRunsNewest(runs)
+		p.runs, p.runsAt, p.runsLive = runs, at, false
+		p.known = map[int64]bool{}
+		for _, run := range runs {
+			if ghIsActive(run.Status) {
+				p.known[run.DatabaseId] = true
+			}
 		}
 	}
 	return true
@@ -256,9 +286,9 @@ func (c *Cicd) takeSnapshot(dir string) bool {
 	if !ok {
 		return false
 	}
-	c.lock.Lock()
-	defer c.lock.Unlock()
-	return c.seedLocked(c.projectLocked(dir), snap)
+	changed := false
+	c.withProject(dir, func(p *cicdProject) { changed = c.seedLocked(p, snap) })
+	return changed
 }
 
 func hasActiveRun(runs []cicdGhRun) bool {
@@ -273,19 +303,15 @@ func hasActiveRun(runs []cicdGhRun) bool {
 // SnapshotChanged is the collector's listener: it read git or GitHub for a project.
 func (c *Cicd) SnapshotChanged(snap Snapshot) {
 	dir := filepath.Clean(snap.Dir)
-	c.lock.Lock()
-	p := c.projects[dir]
-	if p == nil {
-		c.lock.Unlock()
-		return
-	}
-	c.seedLocked(p, snap)
-	watched := p.watched(c.now())
-	if !watched {
-		p.dirty = true
-	}
-	c.lock.Unlock()
-	if !watched {
+	watched := false
+	known := c.withKnown(dir, func(p *cicdProject) {
+		c.seedLocked(p, snap)
+		watched = p.watched(c.now())
+		if !watched {
+			p.dirty = true
+		}
+	})
+	if !known || !watched {
 		return
 	}
 	c.start("molten:mission:cicd:snapshot", func() {
@@ -294,23 +320,41 @@ func (c *Cicd) SnapshotChanged(snap Snapshot) {
 	})
 }
 
-// Changed is the listener of the local runs and of the local CI: a record of the project changed.
+// Changed is the listener of the local runs and of the local CI: a record of the project changed. The answer is built
+// once for the changes of the next 250 ms.
 func (c *Cicd) Changed(dir string) {
 	dir = filepath.Clean(dir)
-	c.lock.Lock()
-	p := c.projects[dir]
-	if p == nil {
-		c.lock.Unlock()
+	schedule := false
+	c.withKnown(dir, func(p *cicdProject) {
+		if !p.watched(c.now()) {
+			p.dirty = true
+			return
+		}
+		schedule = !p.changePending
+		p.changePending = true
+	})
+	if !schedule {
 		return
 	}
-	watched := p.watched(c.now())
-	if !watched {
-		p.dirty = true
-	}
-	c.lock.Unlock()
-	if watched {
-		c.start("molten:mission:cicd:changed", func() { c.refresh(dir) })
-	}
+	c.start("molten:mission:cicd:changed", func() {
+		cleared := false
+		defer func() {
+			if !cleared {
+				c.clearChangePending(dir)
+			}
+		}()
+		select {
+		case <-c.debounce(cicdChangeDebounce):
+		case <-c.stop:
+		}
+		c.clearChangePending(dir)
+		cleared = true
+		c.refresh(dir)
+	})
+}
+
+func (c *Cicd) clearChangePending(dir string) {
+	c.withProject(dir, func(p *cicdProject) { p.changePending = false })
 }
 
 // Get is the panel's ask: the answer as it is, and the project is shown for the next 45 s.
@@ -320,13 +364,17 @@ func (c *Cicd) Get(req CicdLiveRequest) (CicdLive, error) {
 	}
 	dir := filepath.Clean(req.Dir)
 	changed := c.takeSnapshot(dir)
-	c.lock.Lock()
-	p := c.projectLocked(dir)
-	if !req.Passive {
-		p.watchedAt = c.now()
-	}
-	answer, fresh := p.answer, p.has && !p.dirty && !changed
-	c.lock.Unlock()
+	var answer CicdLive
+	fresh := false
+	c.withProject(dir, func(p *cicdProject) {
+		now := c.now()
+		if !req.Passive {
+			p.watchedAt = now
+		}
+		answer = p.answer
+		leaseLapsed := p.answer.GithubLive && !now.Before(p.runsAt.Add(cicdLiveLease))
+		fresh = p.has && !p.dirty && !changed && !leaseLapsed
+	})
 	if !req.Passive {
 		c.ensureReads(dir)
 	}
@@ -337,36 +385,61 @@ func (c *Cicd) Get(req CicdLiveRequest) (CicdLive, error) {
 }
 
 // refresh builds the answer again, once at a time per project: a change that comes while it builds is read by one more
-// build, never by several at once.
+// build, never by several at once. A build that panics leaves the project free to build again.
 func (c *Cicd) refresh(dir string) {
-	c.lock.Lock()
-	p := c.projectLocked(dir)
-	if p.building {
-		p.again = true
-		c.lock.Unlock()
+	if !c.beginBuild(dir) {
 		return
 	}
-	p.building = true
-	c.lock.Unlock()
+	finished := false
+	defer func() {
+		if !finished {
+			c.abandonBuild(dir)
+		}
+	}()
 	for {
 		c.refreshNow(dir)
-		c.lock.Lock()
-		if !p.again {
-			p.building = false
-			c.lock.Unlock()
+		if c.finishBuild(dir) {
+			finished = true
 			return
 		}
-		p.again = false
-		c.lock.Unlock()
 	}
 }
 
+func (c *Cicd) beginBuild(dir string) bool {
+	started := false
+	c.withProject(dir, func(p *cicdProject) {
+		if p.building {
+			p.again = true
+			return
+		}
+		p.building, started = true, true
+	})
+	return started
+}
+
+// finishBuild ends the build, unless a change came meanwhile (then it clears it, and a build is due again).
+func (c *Cicd) finishBuild(dir string) bool {
+	finished := false
+	c.withProject(dir, func(p *cicdProject) {
+		if p.again {
+			p.again = false
+			return
+		}
+		p.building, finished = false, true
+	})
+	return finished
+}
+
+func (c *Cicd) abandonBuild(dir string) {
+	c.withProject(dir, func(p *cicdProject) { p.building, p.again = false, false })
+}
+
 func (c *Cicd) refreshNow(dir string) CicdLive {
-	c.lock.Lock()
-	p := c.projectLocked(dir)
-	p.buildSeq++
-	seq := p.buildSeq
-	c.lock.Unlock()
+	seq := int64(0)
+	c.withProject(dir, func(p *cicdProject) {
+		p.buildSeq++
+		seq = p.buildSeq
+	})
 	answer, changed := c.store(dir, c.build(dir), seq)
 	if changed && c.publish != nil {
 		c.publish(answer)
@@ -374,8 +447,16 @@ func (c *Cicd) refreshNow(dir string) CicdLive {
 	return answer
 }
 
+// cicdSumOf is what makes an answer news. The share of the usual time a run has gone through is not: it moves with the
+// clock, and a panel computes it again from the run's start and its usual time.
 func cicdSumOf(answer CicdLive) string {
 	answer.Rev, answer.At, answer.GithubAt = 0, 0, 0
+	lasts := make(map[string]CicdLast, len(answer.Lasts))
+	for key, last := range answer.Lasts {
+		last.Progress = 0
+		lasts[key] = last
+	}
+	answer.Lasts = lasts
 	data, _ := json.Marshal(answer)
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])
@@ -383,356 +464,75 @@ func cicdSumOf(answer CicdLive) string {
 
 // store keeps a built answer unless a later build was stored first or nothing changed; changed says it is news.
 func (c *Cicd) store(dir string, answer CicdLive, seq int64) (CicdLive, bool) {
-	c.lock.Lock()
-	defer c.lock.Unlock()
-	p := c.projectLocked(dir)
-	if seq < p.storedSeq {
-		return p.answer, false
-	}
-	p.storedSeq = seq
-	sum := cicdSumOf(answer)
-	if p.has && sum == p.sum {
-		p.dirty = false
-		return p.answer, false
-	}
-	p.rev++
-	answer.Rev, answer.At = p.rev, c.now().UnixMilli()
-	p.answer, p.has, p.sum, p.dirty = answer, true, sum, false
-	return answer, true
+	var stored CicdLive
+	changed := false
+	c.withProject(dir, func(p *cicdProject) {
+		if seq < p.storedSeq {
+			stored = p.answer
+			return
+		}
+		p.storedSeq = seq
+		sum := cicdSumOf(answer)
+		if p.has && sum == p.sum {
+			p.dirty = false
+			stored = p.answer
+			return
+		}
+		p.rev++
+		answer.Rev, answer.At = p.rev, c.now().UnixMilli()
+		p.answer, p.has, p.sum, p.dirty = answer, true, sum, false
+		stored, changed = answer, true
+	})
+	return stored, changed
 }
 
 // flowFilesOf maps the workflows' display names to their files, read again when the files change.
 func (c *Cicd) flowFilesOf(dir string) map[string]string {
 	stamp := WorkflowsStamp(dir)
-	c.lock.Lock()
-	p := c.projectLocked(dir)
-	if p.flowFiles != nil && p.flowStamp == stamp {
-		files := p.flowFiles
-		c.lock.Unlock()
-		return files
+	var cached map[string]string
+	c.withProject(dir, func(p *cicdProject) {
+		if p.flowFiles != nil && p.flowStamp == stamp {
+			cached = p.flowFiles
+		}
+	})
+	if cached != nil {
+		return cached
 	}
-	c.lock.Unlock()
 	files := map[string]string{}
 	for _, wf := range ReadWorkflowFiles(dir) {
 		files[workflowDisplayName(wf)] = wf.Name
 	}
-	c.lock.Lock()
-	p.flowStamp, p.flowFiles = stamp, files
-	c.lock.Unlock()
+	c.withProject(dir, func(p *cicdProject) { p.flowStamp, p.flowFiles = stamp, files })
 	return files
 }
 
-func cicdBranchesOf(dir string, snap Snapshot, ok bool) (string, string) {
-	var trunk, release string
-	if ok && snap.Git != nil {
-		trunk, release = snap.Git.Trunk, snap.Git.Release
-	}
-	if trunk == "" || release == "" {
-		configured := molten.ConfiguredBranches(dir)
-		if trunk == "" {
-			trunk = configured.Trunk
-		}
-		if release == "" {
-			release = configured.Release
-		}
-	}
-	return trunk, release
-}
-
-func prsByBranch(snap Snapshot, ok bool) map[string]ghReviewPr {
-	rtn := map[string]ghReviewPr{}
-	if !ok || snap.Github == nil || len(snap.Github.Prs) == 0 {
-		return rtn
-	}
-	var prs []ghReviewPr
-	if json.Unmarshal(snap.Github.Prs, &prs) != nil {
-		return rtn
-	}
-	for _, pr := range prs {
-		if _, taken := rtn[pr.HeadRefName]; !taken && !pr.IsCrossRepository {
-			rtn[pr.HeadRefName] = pr
-		}
-	}
-	return rtn
-}
-
-// pinKey names what a red run is pinned for: the next finished run of the same key ends the pin.
-func pinKey(run CicdRun) string {
-	switch run.Source {
-	case CicdSourceCi:
-		return "ci|" + firstNonEmpty(run.Branch, run.Sha)
-	case CicdSourceGithub:
-		return "gh|" + run.Name + "|" + run.Branch
-	}
-	return strings.Join([]string{run.Source, run.ActionId, run.Tag}, "|")
-}
-
-func firstNonEmpty(values ...string) string {
-	for _, value := range values {
-		if value != "" {
-			return value
-		}
-	}
-	return ""
-}
-
-func cicdIsGoing(state string) bool {
-	return state == CicdStateRunning || state == CicdStateQueued || state == CicdStateWaiting
-}
-
-func cicdIsRed(run CicdRun) bool {
-	return run.State == CicdStateFailure || run.State == CicdStateInterrupted
-}
-
-// ghPinnable tells whether a red GitHub run belongs in the queue until it is dismissed: the trunk's and the release
-// branch's, a scheduled one and a release tag's. A red pull request's run is the Integration card's.
-func ghPinnable(run CicdRun, trunk string, release string, pipeline *molten.Pipeline) bool {
-	if run.Event == "schedule" || (run.Branch != "" && (run.Branch == trunk || run.Branch == release)) {
+// hiddenRun tells whether a run was dismissed or closed: it is in no list of the answer.
+func (c *Cicd) hiddenRun(dir string, id string) bool {
+	if c.masks.Dismissed(dir)[id] {
 		return true
 	}
-	if pipeline == nil || run.Branch == "" {
+	runId, local := strings.CutPrefix(id, cicdIdRun)
+	if !local {
 		return false
 	}
-	_, _, err := releaseVersion(pipeline, run.Branch)
-	return err == nil
-}
-
-func cicdProgressOf(run CicdRun, now int64) float64 {
-	if run.State != CicdStateRunning {
-		return -1
-	}
-	if run.UsualMs > 0 && run.StartedAt > 0 {
-		return min(0.98, max(0.02, float64(now-run.StartedAt)/float64(run.UsualMs)))
-	}
-	done := 0
-	for _, step := range run.Steps {
-		if step.Status == CicdStepDone {
-			done++
+	for _, rec := range c.sources.runs(dir) {
+		if rec.Id == runId {
+			return rec.Closed
 		}
 	}
-	if len(run.Steps) == 0 {
-		return -1
-	}
-	return float64(done) / float64(len(run.Steps))
-}
-
-func cicdLastOf(run CicdRun, now int64) CicdLast {
-	last := CicdLast{State: run.State, RunId: run.Id, Source: run.Source, StartedAt: run.StartedAt, FinishedAt: run.FinishedAt, Tag: run.Tag, Progress: cicdProgressOf(run, now)}
-	if run.Now != nil {
-		last.Step = run.Now.Step
-	}
-	return last
-}
-
-// lastKeyOf is the action a run belongs to, whose last run it may be.
-func lastKeyOf(run CicdRun, flows map[string]string) string {
-	if run.Source == CicdSourceGithub {
-		if file, ok := flows[run.Name]; ok {
-			return CicdActionFlow + ":" + file
-		}
-		return ""
-	}
-	return run.ActionId
-}
-
-// cicdLasts is the last run of each action, from every run newest first, and the release on its way.
-func cicdLasts(runs []CicdRun, session *ReleaseSession, flows map[string]string, now int64) map[string]CicdLast {
-	rtn := map[string]CicdLast{}
-	ordered := append([]CicdRun(nil), runs...)
-	sort.SliceStable(ordered, func(i, j int) bool {
-		a, b := ordered[i], ordered[j]
-		if a.StartedAt != b.StartedAt {
-			return a.StartedAt > b.StartedAt
-		}
-		return a.CreatedAt > b.CreatedAt
-	})
-	for _, run := range ordered {
-		key := lastKeyOf(run, flows)
-		if key == "" {
-			continue
-		}
-		if _, seen := rtn[key]; !seen {
-			rtn[key] = cicdLastOf(run, now)
-		}
-	}
-	if session != nil {
-		rtn[CicdActionRelease] = CicdLast{State: CicdStateRunning, Source: CicdSourceRelease, StartedAt: session.StartedAt, Tag: session.Tag, Progress: -1}
-	}
-	return rtn
-}
-
-// cicdGathered is what the sources say of a project now, every run converted: the live answer and the plan are made
-// from it.
-type cicdGathered struct {
-	now      int64
-	pipeline *molten.Pipeline
-	ciRuns   []CiRunRecord
-	runs     []RunRecord
-	session  *ReleaseSession
-	flows    map[string]string
-	trunk    string
-	release  string
-	// Every run, whichever its state, as rows of the answer.
-	all []CicdRun
-	// The local runs the developer closed.
-	closed map[string]bool
-	// The answer's GitHub facts, the rest empty.
-	live CicdLive
-	// A GitHub workflow's jobs' usual durations, by workflow name.
-	ghUsual map[string]cicdUsualEntry
-}
-
-func (c *Cicd) gather(dir string) cicdGathered {
-	now := c.now()
-	snap, haveSnap := c.sources.snapshot(dir)
-	pipeline := c.sources.pipeline(dir)
-	ciRuns := c.sources.ciRuns(dir)
-	runs := c.sources.runs(dir)
-	session := c.sources.session(dir)
-	flows := c.flowFilesOf(dir)
-
-	c.lock.Lock()
-	p := c.projectLocked(dir)
-	ghRuns := append([]cicdGhRun(nil), p.runs...)
-	jobs := make(map[string]cicdJobsEntry, len(p.jobs))
-	for key, entry := range p.jobs {
-		jobs[key] = entry
-	}
-	usual := make(map[string]cicdUsualEntry, len(p.usual))
-	for key, entry := range p.usual {
-		usual[key] = entry
-	}
-	answer := CicdLive{
-		Dir:           dir,
-		GithubState:   p.ghState,
-		GithubMessage: firstNonEmpty(p.readError, p.ghMessage),
-		Repo:          p.repo,
-		GithubLive:    p.runsLive && now.Sub(p.runsAt) < 3*cicdGithubEvery,
-		Release:       session,
-	}
-	if !p.runsAt.IsZero() {
-		answer.GithubAt = p.runsAt.UnixMilli()
-	}
-	c.lock.Unlock()
-
-	trunk, release := cicdBranchesOf(dir, snap, haveSnap)
-	prs := prsByBranch(snap, haveSnap)
-	ticketRes := branchTicketRes(readBranchNaming(dir))
-	annotate := func(run CicdRun) CicdRun {
-		if session != nil && run.Source == CicdSourceGithub && run.Branch == session.Tag {
-			run.Tag = session.Tag
-		}
-		if run.Branch == "" {
-			return run
-		}
-		if pr, ok := prs[run.Branch]; ok {
-			run.Pr = &CicdPr{Number: pr.Number, Title: pr.Title, Url: pr.Url}
-			if len(pr.ClosingIssuesReferences) > 0 {
-				run.Ticket = pr.ClosingIssuesReferences[0].Number
-			}
-		}
-		if run.Ticket == 0 {
-			run.Ticket = ticketOfBranch(run.Branch, ticketRes)
-		}
-		return run
-	}
-
-	var all []CicdRun
-	closed := map[string]bool{}
-	usualCi := ciJobUsual(ciRuns)
-	for _, rec := range ciRuns {
-		all = append(all, annotate(ciRunToCicd(rec, usualCi)))
-	}
-	for _, rec := range runs {
-		run := annotate(runToCicd(rec, pipeline, runs))
-		if rec.Closed {
-			closed[run.Id] = true
-		}
-		all = append(all, run)
-	}
-	for _, ghRun := range ghRuns {
-		entry := jobs[ghRunKey(ghRun)]
-		all = append(all, annotate(ghRunToCicd(ghRun, entry.jobs, usual[ghRun.WorkflowName].jobs, ghUsualRunMs(ghRuns, ghRun))))
-	}
-	return cicdGathered{now: now.UnixMilli(), pipeline: pipeline, ciRuns: ciRuns, runs: runs, session: session, flows: flows,
-		trunk: trunk, release: release, all: all, closed: closed, live: answer, ghUsual: usual}
-}
-
-// build makes the answer from what the sources say now: what runs, what waits, the red runs held and the last ends.
-func (c *Cicd) build(dir string) CicdLive {
-	g := c.gather(dir)
-	answer := g.live
-	all, closed, trunk, release, pipeline := g.all, g.closed, g.trunk, g.release, g.pipeline
-	dismissed := c.masks.Dismissed(dir)
-
-	var going, queued, finished []CicdRun
-	for _, run := range all {
-		switch run.State {
-		case CicdStateRunning:
-			going = append(going, run)
-		case CicdStateQueued, CicdStateWaiting:
-			queued = append(queued, run)
-		default:
-			finished = append(finished, run)
-		}
-	}
-	sort.SliceStable(going, func(i, j int) bool {
-		if going[i].StartedAt != going[j].StartedAt {
-			return going[i].StartedAt < going[j].StartedAt
-		}
-		return going[i].Id < going[j].Id
-	})
-	sort.SliceStable(queued, func(i, j int) bool {
-		if queued[i].CreatedAt != queued[j].CreatedAt {
-			return queued[i].CreatedAt < queued[j].CreatedAt
-		}
-		return queued[i].Id < queued[j].Id
-	})
-	sort.SliceStable(finished, func(i, j int) bool {
-		if finished[i].FinishedAt != finished[j].FinishedAt {
-			return finished[i].FinishedAt > finished[j].FinishedAt
-		}
-		return finished[i].Id > finished[j].Id
-	})
-
-	var pinned, recent []CicdRun
-	latest := map[string]bool{}
-	if len(finished) > 0 {
-		answer.Summary.LastEndAt, answer.Summary.LastEndState = finished[0].FinishedAt, finished[0].State
-	}
-	for _, run := range finished {
-		key := pinKey(run)
-		first := !latest[key]
-		latest[key] = true
-		hidden := dismissed[run.Id] || closed[run.Id]
-		pinnable := run.Source != CicdSourceGithub || ghPinnable(run, trunk, release, pipeline)
-		if first && cicdIsRed(run) && pinnable && !hidden {
-			run.Pinned = true
-			pinned = append(pinned, run)
-			continue
-		}
-		if hidden || run.State == CicdStateNeutral || len(recent) >= cicdRecentCount {
-			continue
-		}
-		recent = append(recent, run)
-	}
-	if len(queued) > cicdQueuedMax {
-		queued = queued[:cicdQueuedMax]
-	}
-	answer.Runs = append(append([]CicdRun{}, pinned...), going...)
-	answer.Queued = append([]CicdRun{}, queued...)
-	answer.Recent = append([]CicdRun{}, recent...)
-	answer.Summary.Running, answer.Summary.Failed, answer.Summary.Queued = len(going), len(pinned), len(queued)
-	answer.Lasts = cicdLasts(all, g.session, g.flows, g.now)
-	return answer
+	return false
 }
 
 // Dismiss takes a red run off the project's queue: the run itself, so that the next failure of the same kind is news.
+// Only a red run is dismissed, and a run already dismissed stays so.
 func (c *Cicd) Dismiss(req CicdDismissRequest) error {
 	if err := checkDir(req.Dir); err != nil {
 		return err
 	}
 	dir := filepath.Clean(req.Dir)
+	if c.hiddenRun(dir, req.Id) {
+		return nil
+	}
 	answer := c.refreshNow(dir)
 	var found *CicdRun
 	for _, list := range [][]CicdRun{answer.Runs, answer.Queued, answer.Recent} {
@@ -748,6 +548,9 @@ func (c *Cicd) Dismiss(req CicdDismissRequest) error {
 	if cicdIsGoing(found.State) {
 		return uimsg.Errorf(uimsg.Make("mission.cicd.stillGoing"), "this run is still going: cancel it first")
 	}
+	if !cicdIsRed(*found) {
+		return uimsg.Errorf(uimsg.Make("mission.cicd.notRed"), "only a red run is dismissed")
+	}
 	var err error
 	if runId, local := strings.CutPrefix(found.Id, cicdIdRun); local {
 		err = c.sources.closeRun(dir, runId)
@@ -759,176 +562,4 @@ func (c *Cicd) Dismiss(req CicdDismissRequest) error {
 	}
 	c.refreshNow(dir)
 	return nil
-}
-
-// lacksFailureJobs tells whether a red run has no jobs read yet, and none asked for in vain lately: they say which step
-// failed.
-func lacksFailureJobs(p *cicdProject, now time.Time) bool {
-	for _, run := range p.runs {
-		if !ghIsRed(run) {
-			continue
-		}
-		key := ghRunKey(run)
-		if entry, ok := p.jobs[key]; (!ok || !entry.completed) && !recentlyTried(p.tried, key, now) {
-			return true
-		}
-	}
-	return false
-}
-
-// ensureReads starts the reader of GitHub's active runs when a panel shows the project and a run is active: it reads
-// them every 20 s until none is, or until nobody shows the project. Otherwise GitHub keeps the collector's cadence, and
-// only a red run whose jobs are not known yet is read, once.
-func (c *Cicd) ensureReads(dir string) {
-	c.lock.Lock()
-	p := c.projectLocked(dir)
-	shown := !p.looping && p.watched(c.now()) && p.ghState == GithubStateOk
-	loop := shown && hasActiveRun(p.runs)
-	once := shown && !loop && lacksFailureJobs(p, c.now())
-	if loop || once {
-		p.looping = true
-	}
-	c.lock.Unlock()
-	switch {
-	case loop:
-		c.start("molten:mission:cicd:github", func() { c.loop(dir) })
-	case once:
-		c.start("molten:mission:cicd:github:once", func() {
-			c.readGithub(dir, false)
-			c.lock.Lock()
-			c.projectLocked(dir).looping = false
-			c.lock.Unlock()
-		})
-	}
-}
-
-// loopEnds tells whether the reader's loop is over, and marks it so: nobody shows the project any more, or after a read,
-// nothing is active (the collector's cadence is enough again), GitHub cannot be read or keeps failing.
-func (c *Cicd) loopEnds(dir string, afterRead bool) bool {
-	c.lock.Lock()
-	defer c.lock.Unlock()
-	p := c.projectLocked(dir)
-	ends := !p.watched(c.now())
-	if afterRead {
-		ends = ends || p.ghState != GithubStateOk || !hasActiveRun(p.runs) || p.failures >= cicdReadFailuresMax
-	}
-	if ends {
-		p.looping = false
-	}
-	return ends
-}
-
-func (c *Cicd) loop(dir string) {
-	for {
-		c.readGithub(dir, true)
-		if c.loopEnds(dir, true) {
-			return
-		}
-		select {
-		case <-c.after(cicdGithubEvery):
-		case <-c.stop:
-			c.lock.Lock()
-			c.projectLocked(dir).looping = false
-			c.lock.Unlock()
-			return
-		}
-		if c.loopEnds(dir, false) {
-			return
-		}
-	}
-}
-
-func sortedActive(runs []cicdGhRun) []int {
-	var order []int
-	for i, run := range runs {
-		if ghIsActive(run.Status) {
-			order = append(order, i)
-		}
-	}
-	sort.SliceStable(order, func(a, b int) bool {
-		running := func(i int) bool { return strings.EqualFold(runs[i].Status, "in_progress") }
-		if running(order[a]) != running(order[b]) {
-			return running(order[a])
-		}
-		return false
-	})
-	return order
-}
-
-// readGithub reads GitHub for a project and publishes what changed. With the list it reads the latest runs, then the
-// jobs and steps of the active ones; without, it reads only what the runs already known lack: why a red run failed.
-func (c *Cicd) readGithub(dir string, withList bool) {
-	c.lock.Lock()
-	p := c.projectLocked(dir)
-	repoRef := ghRepoRef(p.repo, p.repoUrl)
-	ok := p.ghState == GithubStateOk
-	runs := append([]cicdGhRun(nil), p.runs...)
-	known := make(map[int64]bool, len(p.known))
-	for id := range p.known {
-		known[id] = true
-	}
-	jobs := make(map[string]cicdJobsEntry, len(p.jobs))
-	for key, entry := range p.jobs {
-		jobs[key] = entry
-	}
-	usual := make(map[string]cicdUsualEntry, len(p.usual))
-	for key, entry := range p.usual {
-		usual[key] = entry
-	}
-	tried := make(map[string]time.Time, len(p.tried))
-	for key, at := range p.tried {
-		tried[key] = at
-	}
-	c.lock.Unlock()
-	if !ok {
-		c.refresh(dir)
-		return
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), cicdReadTimeout)
-	defer cancel()
-	gh := cicdGh{run: c.run, repoRef: repoRef, dir: dir}
-	read := cicdRead{runs: runs, jobs: jobs, usual: usual, known: known, tried: tried, now: c.now()}
-	err := read.fetch(ctx, gh, withList)
-
-	c.lock.Lock()
-	p = c.projectLocked(dir)
-	switch {
-	case err == nil:
-		p.failures, p.readError = 0, ""
-	default:
-		p.failures++
-		p.readError = err.Error()
-		var missing *MissingProgramError
-		switch {
-		case errors.As(err, &missing):
-			p.ghState = GithubStateNoGh
-		case isLoggedOutError(err):
-			p.ghState = GithubStateLoggedOut
-		}
-	}
-	if withList && err == nil {
-		sortGhRunsNewest(read.runs)
-		p.runs, p.runsAt, p.runsLive = read.runs, c.now(), true
-		p.known = read.active()
-	}
-	for key, entry := range read.fresh {
-		p.jobs[key] = entry
-	}
-	if len(p.jobs) > cicdGhJobsCacheMax {
-		kept := map[string]cicdJobsEntry{}
-		for _, run := range p.runs {
-			if entry, ok := p.jobs[ghRunKey(run)]; ok {
-				kept[ghRunKey(run)] = entry
-			}
-		}
-		p.jobs = kept
-	}
-	for key, entry := range read.usual {
-		p.usual[key] = entry
-	}
-	for key, at := range read.tried {
-		p.tried[key] = at
-	}
-	c.lock.Unlock()
-	c.refresh(dir)
 }
