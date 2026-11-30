@@ -19,6 +19,7 @@ import { useT } from "../i18n/i18n";
 import { typeCommandWhenReady } from "../palette/palette-actions";
 import { readResumeAgent, ResumeAgentMetaKey } from "../reopen/reopen-model";
 import { MoltenButton } from "../suite/button";
+import { PanelToolbar } from "../suite/panel-toolbar";
 import { AgentSlotAgentMetaKey } from "../workspace-views/view-suggestions";
 import { AgentSlotMetaKey } from "./view-pins-model";
 import { startAgentInSlot } from "./view-pins-store";
@@ -78,8 +79,11 @@ export function AgentSlotBanner({ blockId, meta }: { blockId: string; meta: Reco
         return null;
     }
     return (
-        <div
-            className="flex shrink-0 items-center gap-2 border-b border-border/60 bg-black/20 px-2.5 py-1 text-11 leading-4 text-secondary"
+        <PanelToolbar
+            tone="note"
+            density="tight"
+            size="meta"
+            className="leading-4"
             data-testid="agent-slot"
             role="note"
         >
@@ -98,6 +102,6 @@ export function AgentSlotBanner({ blockId, meta }: { blockId: string; meta: Reco
             >
                 {picked ? t("sidebar.pins.slot.startAgent", { agent: picked }) : t("sidebar.pins.slot.start")}
             </MoltenButton>
-        </div>
+        </PanelToolbar>
     );
 }

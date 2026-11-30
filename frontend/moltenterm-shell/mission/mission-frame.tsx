@@ -20,6 +20,7 @@ import { serverErrorText } from "../i18n/server-text";
 import { useFolderRepositories } from "../project-repository";
 import { MoltenButton } from "../suite/button";
 import { Callout } from "../suite/labels";
+import { PanelToolbar } from "../suite/panel-toolbar";
 import { DominoLoader } from "../suite/suite";
 import { whileShown } from "../tab-activity";
 import { ago } from "../time-format";
@@ -187,7 +188,7 @@ export function MissionHeader({
     const at = Math.max(snapshot?.gitat ?? 0, snapshot?.githubat ?? 0);
     const read = trunkRead(snapshot?.git);
     return (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-3 py-2">
+        <PanelToolbar layout="wrap" density="roomy">
             <div className="flex min-w-0 items-baseline gap-2">
                 <span className="truncate text-12 text-secondary" data-tip={read?.title ?? project.dir}>
                     {name}
@@ -221,7 +222,7 @@ export function MissionHeader({
                 </MoltenButton>
                 {trailing}
             </div>
-        </div>
+        </PanelToolbar>
     );
 }
 

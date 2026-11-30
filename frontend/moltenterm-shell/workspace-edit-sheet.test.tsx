@@ -334,7 +334,8 @@ describe("one Icon field, Symbol or Image (FR-SHELL-059-AC1, FR-SHELL-031)", () 
             ["brand.png", "true"],
             ["icon.png", "false"],
         ]);
-        expect(html).toContain("cursor-pointer");
+        expect(html).toContain('class="df-option-tile h-10 w-10');
+        expect(html).toContain("data-selected");
         // The project's logo stays chosen while the workspace shows an imported image (FR-SHELL-105).
         expect(logoField({ "molten:workspaceicon": Stored }, ["/p/icon.png"])).toContain('aria-pressed="true"');
         expect(logoField({}, [])).toContain("No image found in the project.");
@@ -386,7 +387,7 @@ describe("icon and colour choices are named radio groups (NFR-SHELL-014)", () =>
             ["Star", "true", "0"],
             ["Hot mug", "false", "-1"],
         ]);
-        expect(html).toContain("cursor-pointer");
+        expect(html).toContain('class="df-option-tile h-8 w-8');
         expect(html).toContain("h-8 w-8");
         expect(html).toContain("grid-template-columns:repeat(3, max-content)");
     });

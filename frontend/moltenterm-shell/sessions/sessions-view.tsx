@@ -28,6 +28,7 @@ import { openWebLink } from "../open-web-link";
 import { sessionRowDragProps } from "../split/drop-zones";
 import { StateMark } from "../state-mark";
 import { MoltenButton } from "../suite/button";
+import { GroupHeader, GroupSwatch } from "../suite/group-header";
 import { Tag, type TagTone } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { whileShown } from "../tab-activity";
@@ -669,7 +670,7 @@ function SessionRow({
     );
 }
 
-function GroupHeader({
+function SessionGroupHeader({
     group,
     checks,
     onCheckAll,
@@ -692,31 +693,33 @@ function GroupHeader({
                     onToggle={onCheckAll}
                 />
             </div>
-            <div role="cell" className="col-[2/-1] flex min-w-0 items-center gap-2">
-                {hidden ? (
-                    <i className={cn(makeIconClass("link-slash", true), "text-11 text-warning")} />
-                ) : (
-                    <span
-                        className="inline-block h-2.5 w-2.5 shrink-0 rounded-4"
-                        style={{ background: group.color || "var(--border-color)" }}
-                        aria-hidden="true"
-                    />
-                )}
-                <span className="truncate text-12 font-semibold text-primary">{group.title}</span>
-                <Tag>{group.sessions.length}</Tag>
-                {group.current ? <Tag>{t("sessions.view.thisWorkspace")}</Tag> : null}
-                {hidden && endable > 0 ? (
-                    <MoltenButton
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="mr-1 ml-auto rounded-6 whitespace-nowrap text-danger"
-                        onClick={onCleanup}
-                    >
-                        {t("sessions.view.endAll", { count: endable })}
-                    </MoltenButton>
-                ) : null}
-            </div>
+            <GroupHeader
+                role="cell"
+                className="col-[2/-1]"
+                mark={
+                    hidden ? (
+                        <i className={cn(makeIconClass("link-slash", true), "text-11 text-warning")} />
+                    ) : (
+                        <GroupSwatch color={group.color || "var(--border-color)"} />
+                    )
+                }
+                title={group.title}
+                count={group.sessions.length}
+                current={group.current ? t("sessions.view.thisWorkspace") : undefined}
+                actions={
+                    hidden && endable > 0 ? (
+                        <MoltenButton
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="mr-1 ml-auto rounded-6 whitespace-nowrap text-danger"
+                            onClick={onCleanup}
+                        >
+                            {t("sessions.view.endAll", { count: endable })}
+                        </MoltenButton>
+                    ) : null
+                }
+            />
         </div>
     );
 }
@@ -1297,7 +1300,7 @@ function SessionsView({ blockId }: ViewComponentProps<SessionsViewModel>) {
                                         group.current ? "border-accent/40" : "border-border"
                                     )}
                                 >
-                                    <GroupHeader
+                                    <SessionGroupHeader
                                         group={group}
                                         checks={checkState(checked, ids)}
                                         onCheckAll={() => setChecked((cur) => toggleAll(cur, ids))}

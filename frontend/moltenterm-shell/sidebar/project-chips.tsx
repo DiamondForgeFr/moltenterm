@@ -5,6 +5,7 @@
 
 import { cn, fireAndForget } from "@/util/util";
 import { useT, useTCount } from "../i18n/i18n";
+import { PanelToolbar } from "../suite/panel-toolbar";
 import { workspaceShownName } from "../workspace-default-name";
 import { currentProjectId, projectChipLabel, projectLabel, readProjects } from "./workspace-projects";
 import { switchWorkspaceProject } from "./workspace-projects-store";
@@ -65,10 +66,11 @@ export function ProjectSwitchChips({ workspace }: { workspace: Workspace }) {
     const current = currentProjectId(workspace);
     const name = workspaceShownName(workspace?.name, t);
     return (
-        <div
+        <PanelToolbar
+            layout="chips"
+            density="roomy"
             role="radiogroup"
             aria-label={t("sidebar.project.menuTitle", { name })}
-            className="flex shrink-0 flex-wrap gap-1.5 border-b border-border px-3 py-2"
             data-testid="project-switch-chips"
         >
             {projects.map((p) => (
@@ -89,6 +91,6 @@ export function ProjectSwitchChips({ workspace }: { workspace: Workspace }) {
                     }}
                 />
             ))}
-        </div>
+        </PanelToolbar>
     );
 }

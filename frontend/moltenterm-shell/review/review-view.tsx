@@ -19,6 +19,7 @@ import { PrSignature, usePrAgents } from "../reviews/pr-signature";
 import { MoltenButton } from "../suite/button";
 import { SegmentedControl } from "../suite/controls";
 import { Callout, Tag } from "../suite/labels";
+import { PanelToolbar } from "../suite/panel-toolbar";
 import { DominoLoader, LoadingState } from "../suite/suite";
 import { CommentsStrip, SelectionOverlay } from "./review-actions-view";
 import { ReviewFile, ReviewState } from "./review-client";
@@ -504,7 +505,7 @@ function DiffPanel({ model }: { model: ReviewViewModel }) {
     }
     return (
         <div className="flex min-w-0 flex-1 flex-col" data-testid="review-diff">
-            <div className="flex items-center gap-2 border-b border-border px-3 py-1 text-12">
+            <PanelToolbar density="tight" size="desc">
                 <span className="min-w-0 truncate font-mono" data-tip={file.path}>
                     {file.oldpath ? (
                         <>
@@ -522,7 +523,7 @@ function DiffPanel({ model }: { model: ReviewViewModel }) {
                         {renderMs} ms
                     </span>
                 ) : null}
-            </div>
+            </PanelToolbar>
             <CommentsStrip model={model} path={file.path} />
             <DiffBody model={model} file={file} view={view} mode={mode} />
         </div>

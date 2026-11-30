@@ -8,6 +8,7 @@ import { cn, makeIconClass } from "@/util/util";
 import type React from "react";
 import { useT } from "../i18n/i18n";
 import type { PaletteEntry } from "../palette/palette-model";
+import { OptionTile } from "../suite/option-tile";
 
 type FavoritesRowProps = {
     favorites: PaletteEntry[];
@@ -38,10 +39,12 @@ export function FavoritesRow({ favorites, keys, selected, target = -1, onHover, 
             {favorites.map((entry, i) => {
                 const on = i === selected || i === target;
                 return (
-                    <div
+                    <OptionTile
                         key={entry.id}
+                        as="div"
                         role="option"
-                        aria-selected={on}
+                        selected={on}
+                        face="card"
                         data-testid="new-view-favorite"
                         data-favorite={entry.id}
                         data-target={i === target ? "" : undefined}
@@ -51,12 +54,7 @@ export function FavoritesRow({ favorites, keys, selected, target = -1, onHover, 
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => onOpen(entry)}
                         data-tip={entry.label}
-                        className={cn(
-                            "flex min-w-0 cursor-pointer flex-col items-center gap-1.5 rounded-6 border px-2 pt-3 pb-2 transition-colors duration-120",
-                            on
-                                ? "border-accent bg-accent/10 text-primary"
-                                : "border-border bg-surface-2 text-secondary hover:bg-white/[0.06] hover:text-primary"
-                        )}
+                        className="min-w-0 flex-col justify-start gap-1.5 px-2 pt-3 pb-2"
                     >
                         <i
                             className={cn(
@@ -72,7 +70,7 @@ export function FavoritesRow({ favorites, keys, selected, target = -1, onHover, 
                         />
                         <span className="max-w-full truncate text-13">{entry.label}</span>
                         {keys[i] ? <span className="font-mono text-11 text-muted">{keys[i]}</span> : null}
-                    </div>
+                    </OptionTile>
                 );
             })}
         </div>

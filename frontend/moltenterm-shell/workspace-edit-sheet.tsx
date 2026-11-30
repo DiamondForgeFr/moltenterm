@@ -31,6 +31,7 @@ import { MoltenButton } from "./suite/button";
 import { Switch } from "./suite/controls";
 import { TextField } from "./suite/fields";
 import { Tag } from "./suite/labels";
+import { OptionTile } from "./suite/option-tile";
 import { DominoLoader, SectionBlock, ToggleGroup, ToggleOption } from "./suite/suite";
 import { suiteIcon, SuiteIconName } from "./suite/suite-icons";
 import { OpacityField, useLookScope } from "./window-look-field";
@@ -283,6 +284,7 @@ function ReplaceImageConfirm({ onConfirm, onCancel }: { onConfirm: () => void; o
     );
 }
 
+const ImageTileSize = "h-10 w-10 shrink-0 text-icon-20 text-primary";
 const ImageTileClass =
     "flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-4 border text-icon-20 transition-colors duration-120 ease-mt motion-reduce:transition-none";
 
@@ -365,15 +367,18 @@ export function ImagePane({
                 )}
             >
                 {imported ? (
-                    <span
+                    <OptionTile
+                        as="span"
                         role="img"
+                        selected
+                        face="line"
                         aria-label={t("workspace.edit.importedInUse")}
                         data-tip={t("workspace.edit.importedImage")}
                         data-image-kind="imported"
-                        className={cn(ImageTileClass, "cursor-default border-accent bg-accent/10")}
+                        className={cn(ImageTileSize, "cursor-default")}
                     >
                         <WorkspaceIcon source={{ ...source, logo: "" }} />
-                    </span>
+                    </OptionTile>
                 ) : null}
                 <button
                     type="button"
@@ -423,22 +428,19 @@ export function LogoField({
     return (
         <div className="flex flex-wrap items-center gap-1.5" data-role="logo-choices">
             {projectImages.map((logo) => (
-                <button
+                <OptionTile
                     key={logo}
-                    type="button"
-                    aria-pressed={logo === current}
+                    role="button"
+                    selected={logo === current}
+                    face="line"
                     aria-label={t("workspace.edit.projectImage", { name: pathBaseName(logo) })}
                     data-tip={logo}
                     data-image-kind="project"
                     onClick={() => onLogo(logo)}
-                    className={cn(
-                        ImageTileClass,
-                        FocusRingClass,
-                        logo === current ? "border-accent bg-accent/10" : "border-border hover:bg-hover"
-                    )}
+                    className={ImageTileSize}
                 >
                     <WorkspaceIcon source={{ icon: ws.icon, color: ws.color, image: "", logo }} />
-                </button>
+                </OptionTile>
             ))}
         </div>
     );
@@ -926,24 +928,16 @@ export function IconChoices({
             onSelect={onSelect}
             columns={balancedColumns(icons.length, IconGridMaxColumns)}
             renderOption={(icon, checked, tabIndex) => (
-                <button
-                    type="button"
-                    role="radio"
-                    aria-checked={checked}
+                <OptionTile
+                    selected={checked}
                     aria-label={iconName(icon)}
                     data-tip={iconName(icon)}
                     tabIndex={tabIndex}
                     onClick={() => onSelect(icon)}
-                    className={cn(
-                        "flex h-8 w-8 cursor-pointer items-center justify-center rounded-4 border text-icon-16 transition-colors duration-120 ease-mt motion-reduce:transition-none",
-                        FocusRingClass,
-                        checked
-                            ? "border-accent bg-accent/10 text-primary"
-                            : "border-transparent text-secondary hover:bg-hover hover:text-primary"
-                    )}
+                    className="h-8 w-8 text-icon-16"
                 >
                     <i className={makeIconClass(icon, true)} style={checked ? { color } : undefined} />
-                </button>
+                </OptionTile>
             )}
         />
     );

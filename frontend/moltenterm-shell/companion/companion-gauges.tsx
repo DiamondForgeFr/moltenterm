@@ -17,6 +17,7 @@ import { useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
 import { EmptyLine } from "../suite/empty-line";
 import { Tag } from "../suite/labels";
+import { PanelToolbar } from "../suite/panel-toolbar";
 import { DominoLoader } from "../suite/suite";
 import { whileShown } from "../tab-activity";
 import { UsageWeekGrid, UsageWeekRow } from "../usage-week/usage-week";
@@ -426,8 +427,10 @@ export function PlanUsageBody({
     }
     if (view.kind === "off") {
         return (
-            <div
-                className="flex shrink-0 items-center gap-2 border-b border-border px-(--mt-companion-inset) py-1 text-11 text-muted"
+            <PanelToolbar
+                density="tight"
+                size="meta"
+                className="px-(--mt-companion-inset) text-muted"
                 data-testid="companion-plan-usage"
                 data-state="off"
             >
@@ -443,7 +446,7 @@ export function PlanUsageBody({
                 >
                     {t("companion.gauges.showShort")}
                 </MoltenButton>
-            </div>
+            </PanelToolbar>
         );
     }
     if (view.kind === "unavailable") {
