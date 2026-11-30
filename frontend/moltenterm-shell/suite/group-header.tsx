@@ -4,19 +4,21 @@
 // The suite's group header (#2656): the head of a group of rows, as the Sessions table and Brokk's panels draw it. A mark
 // (a colour, an icon), the group's name, how many it holds, a word when it is the group of the place the user is in, and
 // what can be done with the whole group. The count is the suite's Tag in a table, and a plain number among small caps.
-// Every word comes from the caller.
+// The band form (#2694) is the head of a group of rows across its block, as a table's group row: the name and the count in
+// the label's capitals on the rows' text column, and the group's own action on the right. Every word comes from the caller.
 
-import type { HTMLAttributes, ReactNode } from "react";
+import type { CSSProperties, HTMLAttributes, ReactNode } from "react";
 import { Tag } from "./labels";
 import { joinClasses } from "./suite";
 import "./suite-surfaces.css";
 
 // row: a line of a table, the name in the primary text. label: the small caps that open a list of cards, in the muted text.
-export type GroupHeaderForm = "row" | "label";
+// band: the small caps on a raised band across the block, flush with its edges like BlockRows, above the rows it heads.
+export type GroupHeaderForm = "row" | "label" | "band";
 
 export type GroupHeaderProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
     form?: GroupHeaderForm;
-    // Before the name: a GroupSwatch, an icon.
+    // Before the name: a GroupSwatch, an icon. The band has none.
     mark?: ReactNode;
     // The name. A string is truncated on one line; a node (a link to the place) is laid out as it is.
     title: ReactNode;
@@ -26,6 +28,11 @@ export type GroupHeaderProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
     current?: string;
     // What can be done with the whole group, after everything else; it places itself (ml-auto).
     actions?: ReactNode;
+    // The band's rows start where this much of the block's width is: the column their text stands on (--df-row-inset), 16
+    // px by default (a FactRow), 38 px for the rows of a run (RunRow, after its state mark).
+    inset?: number | string;
+    // The first band of a block starts where the block's rows would, flush under its line; a later one has a gap above.
+    first?: boolean;
 };
 
 export function GroupHeader({
@@ -35,20 +42,43 @@ export function GroupHeader({
     count,
     current,
     actions,
+    inset,
+    first,
     className,
+    style,
     ...rest
 }: GroupHeaderProps) {
+    const band = form === "band";
+    const placed =
+        inset == null
+            ? style
+            : ({ ...style, "--df-row-inset": typeof inset === "number" ? `${inset}px` : inset } as CSSProperties);
     return (
-        <div {...rest} className={joinClasses("df-group-header", className)} data-form={form}>
-            {mark}
-            {typeof title === "string" ? <span className="df-group-title">{title}</span> : title}
-            {count == null ? null : form === "row" ? (
+        <div
+            {...rest}
+            className={joinClasses("df-group-header", className)}
+            style={placed}
+            data-form={form}
+            data-first={band && first ? "" : undefined}
+        >
+            {band ? null : mark}
+            {band ? (
+                <span className="df-group-title">
+                    {title}
+                    {count == null ? null : <span className="df-group-count">{` · ${count}`}</span>}
+                </span>
+            ) : typeof title === "string" ? (
+                <span className="df-group-title">{title}</span>
+            ) : (
+                title
+            )}
+            {band || count == null ? null : form === "row" ? (
                 <Tag>{count}</Tag>
             ) : (
                 <span className="df-group-count">{count}</span>
             )}
             {current ? <Tag>{current}</Tag> : null}
-            {actions}
+            {band && actions != null ? <span className="df-group-actions">{actions}</span> : actions}
         </div>
     );
 }

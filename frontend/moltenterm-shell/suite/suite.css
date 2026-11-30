@@ -403,6 +403,33 @@
         flex: none;
     }
 
+    /* A BarTool (bar-tool.tsx, #2694): its icon is 14 px, its state mark has a 12 px box of its own so a dot and the
+       dominoes line up, and a bar that fits its line (fit-bar.ts) hides what it gave up: the place icons, then the labels. */
+    .df-bar-icon {
+        flex: none;
+        width: 14px;
+        height: 14px;
+    }
+
+    .df-bar-mark {
+        display: inline-flex;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        width: 12px;
+    }
+
+    .df-bar-place {
+        display: inline-flex;
+        align-items: center;
+        padding: 0 4px;
+        opacity: 0.6;
+    }
+
+    .df-bar [data-fit-hidden] {
+        display: none;
+    }
+
     /* Two tabs of a bar are told apart by a thin separator, hidden beside the chosen one, whose fill already parts it. */
     .df-bar-tab {
         position: relative;

@@ -1,15 +1,20 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The look of a run in the Project overview's "In progress" band (FR-MC-024, #2188): one row, with a state mark, the
-// run's name and context, a bar split into its phases with the current one named, its time and its actions. What a row
-// unfolds (a log, a release's phase) sits under it without a frame of its own: the band's border is the only one.
+// The look of a run (FR-MC-024, #2188, #2694): one row, with a state mark, the run's name and context, one thin bar of its
+// steps (the suite's StepBar) with one line under it that names the step that runs, or says why the run stopped, its time
+// and its actions. The bar carries no label per step: those are in the steps the row unfolds (RunSteps, the suite's
+// StepTimeline), across the row's width, with the log beside them from 72 rem and under them below. What a row unfolds
+// sits under it without a frame of its own: the band's border is the only one. A run that ended or waits is a compact row:
+// one line, with where it ran, how long it took, when and one action.
 
 import { cn, fireAndForget } from "@/util/util";
 import { ReactNode, useEffect, useRef, useState } from "react";
-import { useT } from "../i18n/i18n";
+import { useT, useTCount } from "../i18n/i18n";
 import { StateMark } from "../state-mark";
+import { stepMark } from "../step-mark";
 import { MoltenButton } from "../suite/button";
+import { StepBar, type StepBarStep, type StepStatus, StepTimeline, type TimelineStep } from "../suite/step-timeline";
 import { DominoLoader } from "../suite/suite";
 import { useCopiedFlash } from "../suite/use-copied-flash";
 import { duration } from "../time-format";
@@ -26,12 +31,13 @@ const ToneText: Record<RowTone, string> = {
     failed: "text-danger",
 };
 
-const PhaseFill: Record<PhaseStatus, string> = {
-    todo: "bg-transparent",
-    running: "bg-[var(--mt-state-running)]",
-    waiting: "bg-[var(--mt-state-waiting)]",
-    done: "bg-[var(--mt-state-ready)]",
-    failed: "bg-[var(--mt-state-blocked)]",
+// A phase of a run is a step of the suite's timeline: to do is pending, running is in progress, done is completed.
+const PhaseStep: Record<PhaseStatus, StepStatus> = {
+    todo: "pending",
+    running: "in_progress",
+    waiting: "waiting",
+    done: "completed",
+    failed: "failed",
 };
 
 // Under a row, the unfolded area starts under the run's name, after the mark.
@@ -44,99 +50,78 @@ export function RowMark({ tone }: { tone: RowTone }) {
     return <StateMark kind={tone === "waiting" ? "waiting" : "blocked"} />;
 }
 
-function PhaseSegment({ phase }: { phase: RowPhase }) {
-    return (
-        <span
-            className="relative block h-1.5 overflow-hidden rounded-full bg-hover"
-            data-status={phase.status}
-            aria-hidden
-        >
-            <span
-                className={cn("absolute inset-y-0 left-0 rounded-full", PhaseFill[phase.status])}
-                style={{ width: `${Math.round(phase.fill * 100)}%` }}
-            />
-        </span>
-    );
+// The step the row is at: the one that runs, or else the one that waits or failed. A run that goes on past a failed job has
+// both, and the one that runs is where it is; the failed one shows in the bar, in its own colour.
+function currentPhase(row: BandRow): RowPhase | undefined {
+    return row.phases.find((p) => p.current && p.status === "running") ?? row.phases.find((p) => p.current);
 }
 
-// A failed phase says so whatever the row's tone: a CI run that goes on has a failed job in the failure colour (#2613).
-function PhaseLabel({ phase, tone }: { phase: RowPhase; tone: RowTone }) {
-    return (
-        <span
-            className={cn(
-                "block min-w-0 truncate text-left text-12",
-                phase.current
-                    ? cn("font-semibold", ToneText[phase.status === "failed" ? "failed" : tone])
-                    : "text-muted"
-            )}
-        >
-            {phase.label}
-            {phase.current && phase.progress ? ` · ${phase.progress}` : ""}
-        </span>
-    );
+// What the step that runs says under the bar: its name and its progress ("Vitest · 1 min 51", "Backend · 62 %"), or why the
+// run stopped. A failed step says so whatever the row's tone: a CI run that goes on has a failed job in the failure colour
+// (#2613).
+function currentLine(row: BandRow): { text: string; tone: "failed" | "step" | "plain" } {
+    const current = currentPhase(row);
+    if (row.tone === "failed" && row.note) {
+        return { text: row.note, tone: "failed" };
+    }
+    if (current == null) {
+        return { text: row.note, tone: "plain" };
+    }
+    const text = current.progress ? `${current.label} · ${current.progress}` : current.label;
+    return { text, tone: current.status === "failed" ? "failed" : "step" };
 }
 
-// The jobs of a CI run are many and named by the project: they wrap onto several lines instead of narrowing every name.
-const JobsColumns = "repeat(auto-fit, minmax(6rem, 1fr))";
+function barSteps(phases: RowPhase[], testIdPrefix?: string): StepBarStep[] {
+    return phases.map((phase) => ({
+        id: phase.id,
+        status: PhaseStep[phase.status],
+        label: `${phase.label}: ${phase.says}`,
+        current: phase.current,
+        testId: testIdPrefix ? `${testIdPrefix}${phase.id}` : undefined,
+    }));
+}
 
-export function RowPhases({
-    phases,
-    tone,
+// The bar of a row and the one line under it. The phases can be picked (a release's), each a segment of the bar.
+function RowSteps({
+    row,
     label,
     picked,
     onPick,
     testIdPrefix,
-    wrap,
 }: {
-    phases: RowPhase[];
-    tone: RowTone;
+    row: BandRow;
     label: string;
-    // The phase whose detail is shown, when the phases can be picked.
     picked?: string;
     onPick?: (id: string) => void;
     testIdPrefix?: string;
-    wrap?: boolean;
 }) {
+    const line = currentLine(row);
     return (
-        <ol
-            className={cn("grid min-w-0 gap-x-1", wrap && "gap-y-2.5")}
-            style={{ gridTemplateColumns: wrap ? JobsColumns : `repeat(${phases.length}, minmax(0, 1fr))` }}
-            aria-label={label}
-            data-testid="run-row-phases"
-        >
-            {phases.map((phase) => {
-                const body = (
-                    <span className="flex min-w-0 flex-col gap-1.5">
-                        <PhaseSegment phase={phase} />
-                        <PhaseLabel phase={phase} tone={tone} />
-                    </span>
-                );
-                return (
-                    <li key={phase.id} className="min-w-0" data-status={phase.status} data-current={phase.current}>
-                        {onPick ? (
-                            <button
-                                type="button"
-                                onClick={() => onPick(phase.id)}
-                                aria-current={phase.current ? "step" : undefined}
-                                aria-pressed={picked === phase.id}
-                                aria-label={`${phase.label}: ${phase.says}`}
-                                data-tip={`${phase.label}: ${phase.says}`}
-                                data-status={phase.status}
-                                data-testid={testIdPrefix ? `${testIdPrefix}${phase.id}` : undefined}
-                                className="block w-full min-w-0 cursor-pointer rounded-4 text-left hover:bg-hover"
-                            >
-                                {body}
-                            </button>
-                        ) : (
-                            <span data-tip={`${phase.label}: ${phase.says}`}>
-                                <span className="sr-only">{`${phase.label}: ${phase.says}`}</span>
-                                {body}
-                            </span>
-                        )}
-                    </li>
-                );
-            })}
-        </ol>
+        <div className="flex min-w-0 flex-col gap-1.5">
+            {row.phases.length > 0 ? (
+                <StepBar
+                    steps={barSteps(row.phases, testIdPrefix)}
+                    label={label}
+                    picked={picked}
+                    onPick={onPick}
+                    data-testid="run-row-phases"
+                />
+            ) : null}
+            {line.text ? (
+                <span
+                    className={cn(
+                        "block min-w-0 truncate text-12",
+                        line.tone === "plain" ? "text-muted" : line.tone === "failed" ? "text-danger" : null,
+                        line.tone === "step" && cn("font-semibold", ToneText[row.tone]),
+                        line.tone === "failed" && row.tone !== "failed" && "font-semibold"
+                    )}
+                    data-tip={row.note && row.note !== line.text ? row.note : line.text}
+                    data-testid="run-row-current"
+                >
+                    {line.text}
+                </span>
+            ) : null}
+        </div>
     );
 }
 
@@ -158,23 +143,46 @@ export function RowTime({ row, now }: { row: BandRow; now: number }) {
     );
 }
 
-// What the current phase does, said under the bar, or why the run stopped.
-function RowNote({ text, tone, testId }: { text: string; tone: RowTone; testId?: string }) {
+// How the build was verified, under the line for the whole run (#2277).
+function RowNote({ text, testId }: { text: string; testId: string }) {
     if (!text) {
         return null;
     }
     return (
-        <p
-            className={cn("mt-1.5 min-w-0 truncate text-12", tone === "failed" ? "text-danger" : "text-muted")}
-            data-tip={text}
-            data-testid={testId ?? "run-row-note"}
-        >
+        <p className="mt-1.5 min-w-0 truncate text-12 text-muted" data-tip={text} data-testid={testId}>
             {text}
         </p>
     );
 }
 
-export function RunRow({
+export type RunRowProps = {
+    row: BandRow;
+    now: number;
+    phasesLabel: string;
+    actions: ReactNode;
+    // What the row unfolds under itself: a log, a release phase's detail, the steps with the log (RunUnfolded).
+    children?: ReactNode;
+    picked?: string;
+    onPick?: (id: string) => void;
+    phaseTestIdPrefix?: string;
+    testId?: string;
+    // Under the actions' line, an error of an action.
+    extra?: ReactNode;
+    // compact: a run that ended or waits, on one line (#2694). The row's own steps are not drawn: they are what it unfolds.
+    density?: "comfortable" | "compact";
+    // Compact only: the mark in place of the tone's (a finished run is ready), where it ran (a Tag), how long it took when
+    // the row's times do not say it ("waiting", "2nd"), and when it ended or was asked, as words.
+    mark?: ReactNode;
+    place?: ReactNode;
+    timeText?: string;
+    age?: string;
+};
+
+export function RunRow(props: RunRowProps) {
+    return props.density === "compact" ? <CompactRunRow {...props} /> : <FullRunRow {...props} />;
+}
+
+function FullRunRow({
     row,
     now,
     phasesLabel,
@@ -185,27 +193,14 @@ export function RunRow({
     phaseTestIdPrefix,
     testId,
     extra,
-}: {
-    row: BandRow;
-    now: number;
-    phasesLabel: string;
-    actions: ReactNode;
-    // What the row unfolds under itself: a log, a release phase's detail.
-    children?: ReactNode;
-    picked?: string;
-    onPick?: (id: string) => void;
-    phaseTestIdPrefix?: string;
-    testId?: string;
-    // Under the actions' line, an error of an action.
-    extra?: ReactNode;
-}) {
+}: RunRowProps) {
     const t = useT();
     const hasBar = row.phases.length > 0 || !!row.note || !!row.verification;
     return (
         <div className="flex flex-col py-3" data-testid={testId ?? "run-row"} data-kind={row.kind} data-tone={row.tone}>
             {/* One column on a narrow pane (name, bar, time, actions), then the actions beside the name and the time
-                beside the bar, then four columns like the mockup. */}
-            <div className="grid grid-cols-1 gap-x-6 gap-y-2.5 px-4 @min-[34rem]:grid-cols-[minmax(0,1fr)_auto] @min-[34rem]:items-center @min-[56rem]:grid-cols-[minmax(0,15rem)_minmax(0,1fr)_minmax(0,10rem)_auto]">
+                beside the bar, then four columns like the mockup: the bar takes the room the name and the time do not. */}
+            <div className="grid grid-cols-1 gap-x-6 gap-y-2.5 px-4 @min-[34rem]:grid-cols-[minmax(0,1fr)_auto] @min-[34rem]:items-center @min-[56rem]:grid-cols-[minmax(0,13rem)_minmax(9rem,1fr)_auto_auto]">
                 <div className="flex min-w-0 items-center gap-2.5">
                     <span
                         className="flex w-3 shrink-0 items-center justify-center"
@@ -230,19 +225,14 @@ export function RunRow({
                         !hasBar && "hidden @min-[56rem]:block"
                     )}
                 >
-                    {row.phases.length > 0 ? (
-                        <RowPhases
-                            phases={row.phases}
-                            tone={row.tone}
-                            label={phasesLabel}
-                            picked={picked}
-                            onPick={onPick}
-                            testIdPrefix={phaseTestIdPrefix}
-                            wrap={row.kind === "work"}
-                        />
-                    ) : null}
-                    <RowNote text={row.note} tone={row.tone} />
-                    <RowNote text={row.verification} tone="working" testId="run-row-verification" />
+                    <RowSteps
+                        row={row}
+                        label={phasesLabel}
+                        picked={picked}
+                        onPick={onPick}
+                        testIdPrefix={phaseTestIdPrefix}
+                    />
+                    <RowNote text={row.verification} testId="run-row-verification" />
                 </div>
                 <div
                     className={cn(
@@ -270,13 +260,142 @@ export function RunRow({
     );
 }
 
+// A run that ended or waits, on one line: its mark, its name and what it ran on, where it ran, how long it took, when, and
+// one action. The time and the age give way under 40 rem of the row's container.
+function CompactRunRow({ row, now, actions, children, testId, extra, mark, place, timeText, age }: RunRowProps) {
+    const t = useT();
+    const took = timeText ?? (row.startedat > 0 ? duration((row.endedat > 0 ? row.endedat : now) - row.startedat) : "");
+    return (
+        <div
+            className="flex flex-col"
+            data-testid={testId ?? "run-row"}
+            data-kind={row.kind}
+            data-tone={row.tone}
+            data-density="compact"
+        >
+            <div className="flex items-center gap-3 px-4 py-2.5">
+                <span
+                    className="flex w-3 shrink-0 items-center justify-center"
+                    data-tip={mark == null ? saysOf(toneStatus(row.tone)) : undefined}
+                >
+                    {mark ?? <RowMark tone={row.tone} />}
+                </span>
+                <div className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate text-13 font-medium text-primary" data-testid="run-row-name">
+                        {row.name}
+                    </span>
+                    {row.context ? (
+                        <span className="truncate text-12 text-muted" data-tip={row.context}>
+                            {row.context}
+                        </span>
+                    ) : null}
+                </div>
+                {place}
+                {took ? (
+                    <span
+                        className="hidden w-20 shrink-0 text-right text-12 text-secondary tabular-nums @min-[40rem]:inline"
+                        data-testid="run-row-time"
+                    >
+                        {took}
+                    </span>
+                ) : null}
+                {age ? (
+                    <span className="hidden w-24 shrink-0 text-right text-12 text-muted @min-[40rem]:inline">
+                        {age}
+                    </span>
+                ) : null}
+                <div
+                    className="flex shrink-0 items-center gap-2"
+                    data-testid="run-row-actions"
+                    aria-label={t("project.band.actionsOf", { name: row.name })}
+                    role="group"
+                >
+                    {actions}
+                </div>
+            </div>
+            {extra}
+            {children}
+        </div>
+    );
+}
+
 function toneStatus(tone: RowTone): PhaseStatus {
     return tone === "working" ? "running" : tone === "waiting" ? "waiting" : "failed";
 }
 
+function timelineTime(current: RowPhase | undefined, t: ReturnType<typeof useT>): string {
+    if (current == null) {
+        return "";
+    }
+    if (current.status === "failed") {
+        return t("mc.run.steps.failed");
+    }
+    if (current.status === "waiting") {
+        return t("mc.run.steps.waiting");
+    }
+    return current.progress
+        ? t("mc.run.steps.inProgressFor", { progress: current.progress })
+        : t("mc.run.steps.inProgress");
+}
+
+// A run's steps as the suite's step timeline (#2694): the head ("CI LOCALE · 3 / 6" and how long the step has gone), the
+// bar, the done steps folded into one line, the step that runs washed in its state, and the ones to come. title is the
+// head's word, the run's name by default.
+export function RunSteps({ row, title }: { row: BandRow; title?: string }) {
+    const t = useT();
+    const tc = useTCount();
+    const steps = row.phases.map(
+        (phase): TimelineStep => ({
+            text: phase.label,
+            status: PhaseStep[phase.status],
+            meta: phase.status === "done" || phase.status === "todo" ? "" : phase.progress,
+        })
+    );
+    return (
+        <StepTimeline
+            title={title ?? row.name}
+            label={t("mc.run.steps.label", { name: row.name })}
+            steps={steps}
+            time={timelineTime(currentPhase(row), t)}
+            words={{
+                done: t("mc.run.steps.done"),
+                current: t("mc.run.steps.current"),
+                todo: t("mc.run.steps.todo"),
+                waiting: t("mc.run.steps.waitingMark"),
+                failed: t("mc.run.steps.failedMark"),
+                folded: (count) => tc("mc.run.steps.folded", count, { count }),
+            }}
+            mark={stepMark}
+            data-testid="run-row-steps"
+            testIds={{ step: "run-row-step", fold: "run-row-steps-fold" }}
+        />
+    );
+}
+
+// What a row unfolds: the run's steps across the row's width, with the log beside them from 72 rem of the container and
+// under them below. Without steps (a run that has none) the log keeps its own place under the row. The log is a
+// RunLogArea with `bare`, whose margins are the grid's.
+export function RunUnfolded({ steps, log }: { steps?: ReactNode; log?: ReactNode }) {
+    if (steps == null) {
+        return <>{log}</>;
+    }
+    return (
+        <div
+            className={cn(
+                "mt-3 grid min-w-0 grid-cols-1 items-start gap-4 @min-[72rem]:grid-cols-2 @min-[72rem]:gap-8",
+                RowInsetClass
+            )}
+            data-testid="run-row-unfolded"
+        >
+            <div className="min-w-0">{steps}</div>
+            {log != null ? <div className="min-w-0">{log}</div> : null}
+        </div>
+    );
+}
+
 // The last lines of a run's log as they come, in a dark area without a frame under the run's row, with the whole log
-// and a copy of it a click away.
-export function RunLogArea({ log, testId }: { log: string; testId?: string }) {
+// and a copy of it a click away. bare: it sits in a cell of RunUnfolded, which gives it its place.
+export function RunLogArea({ log, testId, bare }: { log: string; testId?: string; bare?: boolean }) {
     const t = useT();
     const [whole, setWhole] = useState(false);
     const [copied, flashCopied] = useCopiedFlash();
@@ -294,7 +413,10 @@ export function RunLogArea({ log, testId }: { log: string; testId?: string }) {
             flashCopied();
         });
     return (
-        <div className={cn("mt-3 flex flex-col gap-2", RowInsetClass)} data-testid={testId ?? "run-row-log"}>
+        <div
+            className={cn("flex flex-col gap-2", !bare && cn("mt-3", RowInsetClass))}
+            data-testid={testId ?? "run-row-log"}
+        >
             <div
                 ref={area}
                 className={cn(

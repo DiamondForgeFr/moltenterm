@@ -1,0 +1,302 @@
+/* Copyright 2026, DiamondForge */
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/* The suite's step timeline (#2430, moved from the companion's plan in #2694): a head ("PLAN · 3 / 7", and how long the run
+   has gone), a bar of one segment per step (StepBar), then the steps on a vertical rail that turns from the done colour to
+   the to-do colour at the step that runs. Every colour is a state slot of the suite (--df-state-*), and every state keeps
+   its shape (a check, the working mark, a hollow dot, a diamond), so a state never rests on its colour alone. The loop of
+   the running segment stops under reduced motion (the system's, and the suite's .df-reduced-motion). */
+
+@layer theme, base, components, utilities;
+
+/* The heat scale is the labels' (labels.css maps --df-state-*); the loop's length is the one slot of its own. */
+:where(:root) {
+    --df-duration-loop: 1.6s;
+}
+
+@layer components {
+    .df-steps {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-width: 0;
+        /* Where the rail and the marks start from the timeline's left edge: a surface that pads its rows sets it. */
+        --df-steps-pad: 0px;
+    }
+
+    .df-steps-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--df-text-muted);
+        font-size: var(--df-text-meta);
+        font-weight: var(--df-weight-semibold);
+        letter-spacing: var(--df-chip-tracking, 0.08em);
+        text-transform: uppercase;
+    }
+
+    .df-steps-title {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .df-steps-time {
+        min-width: 0;
+        margin-left: auto;
+        overflow: hidden;
+        color: var(--df-state-running);
+        font-weight: var(--df-weight-medium);
+        letter-spacing: 0;
+        text-overflow: ellipsis;
+        text-transform: none;
+        white-space: nowrap;
+    }
+
+    .df-steps-time[data-quiet] {
+        color: var(--df-text-muted);
+    }
+
+    /* The bar: one segment per step. Done is the ready colour, the step that runs the running colour (softly pulsing), a
+       step that waits the waiting colour, a failed one the blocked colour, and what is left the text at 14 %, so it shows
+       on a dark surface and a light one. */
+    .df-step-bar {
+        display: flex;
+        gap: 3px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .df-step-bar > li {
+        display: flex;
+        flex: 1;
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+    }
+
+    .df-step-seg {
+        flex: 1;
+        height: 4px;
+        border-radius: var(--df-radius-md);
+        background: var(--df-step-pending, color-mix(in srgb, var(--df-text) 14%, transparent));
+    }
+
+    .df-step-seg[data-state="completed"] {
+        background: var(--df-state-ready);
+    }
+
+    .df-step-seg[data-state="in_progress"] {
+        background: var(--df-state-running);
+        animation: df-step-pulse var(--df-duration-loop) ease-in-out infinite;
+    }
+
+    .df-step-seg[data-state="waiting"] {
+        background: var(--df-state-waiting);
+    }
+
+    .df-step-seg[data-state="failed"] {
+        background: var(--df-state-blocked);
+    }
+
+    .df-step-item {
+        display: flex;
+        flex: 1;
+        align-items: center;
+        min-width: 0;
+    }
+
+    /* A segment that can be picked (the release's phases) is a button with room round the thin bar, so it can be hit; the
+       room is margin that takes itself back, so a bar that can be picked is as tall as one that cannot. */
+    .df-step-pick {
+        display: flex;
+        flex: 1;
+        align-items: center;
+        min-width: 0;
+        margin: -6px 0;
+        padding: 6px 0;
+        border: 0;
+        border-radius: var(--df-radius-md);
+        background: transparent;
+        cursor: pointer;
+        font: inherit;
+    }
+
+    .df-step-pick:hover,
+    .df-step-pick[aria-pressed="true"] {
+        background: color-mix(in srgb, var(--df-text) 8%, transparent);
+    }
+
+    .df-step-pick:focus-visible {
+        outline: 2px solid color-mix(in srgb, var(--df-accent) 60%, transparent);
+        outline-offset: 1px;
+    }
+
+    @keyframes df-step-pulse {
+        0%,
+        100% {
+            opacity: 0.55;
+        }
+        50% {
+            opacity: 1;
+        }
+    }
+
+    .df-steps-list {
+        position: relative;
+        margin: 2px 0 0;
+        padding: 0 0 6px;
+        list-style: none;
+    }
+
+    /* The rail: a 1 px line through the marks, done above the step that runs and to do below it. */
+    .df-steps-list::before {
+        content: "";
+        position: absolute;
+        top: 15px;
+        bottom: 15px;
+        left: calc(var(--df-steps-pad) + 5.5px);
+        width: 1px;
+        opacity: 0.6;
+        background: linear-gradient(
+            var(--df-state-ready) 0 var(--df-steps-stop, 0%),
+            var(--df-state-draft) var(--df-steps-stop, 0%) 100%
+        );
+    }
+
+    .df-steps-fold {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        width: 100%;
+        height: 22px;
+        margin: 0;
+        padding: 0 var(--df-steps-pad) 0 calc(var(--df-steps-pad) + 24px);
+        border: 0;
+        background: none;
+        color: var(--df-text-muted);
+        cursor: pointer;
+        font-family: inherit;
+        font-size: var(--df-text-meta);
+        text-align: left;
+    }
+
+    .df-steps-fold:hover {
+        color: var(--df-text);
+    }
+
+    .df-steps-fold:focus-visible {
+        outline: 2px solid color-mix(in srgb, var(--df-accent) 60%, transparent);
+        outline-offset: -2px;
+    }
+
+    .df-step {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-height: 26px;
+        padding: 0 6px 0 var(--df-steps-pad);
+        overflow: hidden;
+        color: var(--df-text-secondary);
+        font-size: var(--df-text-desc);
+    }
+
+    /* The step that runs: a faint wash of its state fading to the right, semibold text. */
+    .df-step[data-state="current"],
+    .df-step[data-state="waiting"],
+    .df-step[data-state="failed"] {
+        color: var(--df-text);
+        font-weight: var(--df-weight-semibold);
+    }
+
+    .df-step[data-state="current"] {
+        background: linear-gradient(
+            to right,
+            color-mix(in srgb, var(--df-state-running) 8%, transparent),
+            transparent 70%
+        );
+    }
+
+    .df-step[data-state="waiting"] {
+        background: linear-gradient(
+            to right,
+            color-mix(in srgb, var(--df-state-waiting) 8%, transparent),
+            transparent 70%
+        );
+    }
+
+    .df-step[data-state="failed"] {
+        background: linear-gradient(
+            to right,
+            color-mix(in srgb, var(--df-state-blocked) 8%, transparent),
+            transparent 70%
+        );
+    }
+
+    .df-step[data-state="done"] {
+        color: var(--df-text-muted);
+    }
+
+    .df-step-mark {
+        position: relative;
+        z-index: 1;
+        display: flex;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        width: 12px;
+        height: 12px;
+    }
+
+    .df-step-check circle {
+        fill: var(--df-state-ready);
+    }
+
+    .df-step-check path {
+        fill: none;
+        stroke: var(--df-ground, var(--df-page));
+        stroke-width: 1.5;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+
+    .df-step-text {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .df-step-meta {
+        flex: none;
+        color: var(--df-text-muted);
+        font-size: var(--df-text-meta);
+        white-space: nowrap;
+    }
+
+    .df-step[data-state="current"] .df-step-meta {
+        color: var(--df-state-running);
+    }
+
+    .df-step[data-state="waiting"] .df-step-meta {
+        color: var(--df-state-waiting);
+    }
+
+    .df-step[data-state="failed"] .df-step-meta {
+        color: var(--df-state-blocked-text, var(--df-state-blocked));
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .df-step-seg[data-state="in_progress"] {
+            animation: none;
+        }
+    }
+
+    .df-reduced-motion .df-step-seg[data-state="in_progress"] {
+        animation: none;
+    }
+}

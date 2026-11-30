@@ -2452,7 +2452,7 @@
         "branch": "Branch: {branch}",
         "plan": {
             "title": "Plan of {name}",
-            "head": "Plan · {done} / {total}",
+            "word": "Plan",
             "updated": "updated {time}",
             "inProgress": "in progress",
             "inProgressFor": "in progress · {duration}",
@@ -5280,6 +5280,22 @@
                 "failure": "failed",
                 "cancelled": "cancelled",
                 "lost": "interrupted"
+            },
+            "steps": {
+                "label": "Steps of {name}",
+                "inProgress": "in progress",
+                "inProgressFor": "in progress · {progress}",
+                "waiting": "waiting",
+                "failed": "failed",
+                "done": "Done",
+                "current": "Step in progress",
+                "todo": "To do",
+                "waitingMark": "Waiting",
+                "failedMark": "Failed",
+                "folded": {
+                    "one": "{count} step done",
+                    "other": "{count} steps done"
+                }
             }
         },
         "steps": {

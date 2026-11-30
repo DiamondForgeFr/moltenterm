@@ -1,0 +1,403 @@
+// Copyright 2026, DiamondForge
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// The kit pieces of the CI/CD redesign (#2694, epic #2638): BarTool and BarPlace, StepBar and StepTimeline, the band form of
+// GroupHeader, the compact SegmentedControl and FactRow. The pixels are proven on the preview server; these read the markup
+// and the stylesheets, which is what a later change breaks first.
+
+import { readFileSync } from "fs";
+import { Cloud, Rocket } from "lucide-react";
+import { join } from "path";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { BarPlace, BarTool } from "./bar-tool";
+import { ControlsCompactBelow, SegmentedControl } from "./controls";
+import { FactRow } from "./fact-row";
+import { GroupHeader } from "./group-header";
+import { StepBar, StepTimeline, type TimelineStep } from "./step-timeline";
+import { BlockBar } from "./suite";
+
+const css = (name: string) => readFileSync(join(__dirname, name), "utf8");
+const Words = { done: "Done", current: "Step in progress", todo: "To do", folded: (n: number) => `${n} steps done` };
+
+describe("BarTool (#2694)", () => {
+    it("is a bar button named for assistive technology, whose tip is its name unless it says more", () => {
+        const html = renderToStaticMarkup(<BarTool label="Search" onClick={() => {}} />);
+        expect(html).toContain('class="df-bar-btn"');
+        expect(html).toContain('aria-label="Search"');
+        expect(html).toContain('data-tip="Search"');
+        expect(renderToStaticMarkup(<BarTool label="Gold" tip="Gold build, running" />)).toContain(
+            'data-tip="Gold build, running"'
+        );
+    });
+
+    it("keeps the companion's tool: a free glyph as its child, the classes of the surface after the bar's own", () => {
+        const html = renderToStaticMarkup(
+            <BarTool label="Edit" className="mt-cb-tool" testId="edit" data-arrange="settings">
+                <i className="fa fa-pen" />
+            </BarTool>
+        );
+        expect(html).toContain('class="df-bar-btn mt-cb-tool"');
+        expect(html).toContain('data-testid="edit"');
+        expect(html).toContain('data-arrange="settings"');
+        expect(html).toContain('<i class="fa fa-pen">');
+    });
+
+    it("says its states: pressed, opens a dialog (and whether open), expanded, busy", () => {
+        expect(renderToStaticMarkup(<BarTool label="x" pressed />)).toContain('aria-pressed="true"');
+        const opens = renderToStaticMarkup(<BarTool label="x" opens={{ open: true }} pressed />);
+        expect(opens).toContain('aria-haspopup="dialog"');
+        expect(opens).toContain('aria-expanded="true"');
+        expect(opens).not.toContain("aria-pressed");
+        expect(renderToStaticMarkup(<BarTool label="x" expanded={false} />)).toContain('aria-expanded="false"');
+        expect(renderToStaticMarkup(<BarTool label="x" busy />)).toContain('aria-busy="true"');
+        expect(renderToStaticMarkup(<BarTool label="x" />)).not.toMatch(/aria-(?:busy|pressed|expanded|haspopup)/);
+    });
+
+    it("draws an icon, a short label the bar may give up, and the state mark after it, which stays", () => {
+        const html = renderToStaticMarkup(
+            <BarTool label="Release, running" icon={Rocket} text="Release" mark={<span data-testid="dot" />} />
+        );
+        expect(html).toMatch(/<svg[^>]*class="[^"]*\bdf-bar-icon\b[^"]*"/);
+        expect(html).toContain('<span data-bar-label="">Release</span>');
+        expect(html).toContain('<span class="df-bar-mark"><span data-testid="dot"></span></span>');
+        expect(html.indexOf("data-bar-label")).toBeLessThan(html.indexOf("df-bar-mark"));
+        expect(renderToStaticMarkup(<BarTool label="x" icon={Rocket} />)).not.toContain("data-bar-label");
+    });
+
+    it("draws a place mark of its own that the bar gives up first, named for assistive technology", () => {
+        const html = renderToStaticMarkup(<BarPlace icon={Cloud} label="On GitHub" />);
+        expect(html).toContain('class="df-bar-place"');
+        expect(html).toContain('data-bar-place=""');
+        expect(html).toContain('role="img"');
+        expect(html).toContain('aria-label="On GitHub"');
+    });
+
+    it("sits in a block's bar, which fits its line", () => {
+        const html = renderToStaticMarkup(
+            <BlockBar>
+                <BarPlace icon={Cloud} label="On GitHub" />
+                <BarTool label="Nightly" icon={Rocket} text="Nightly" />
+            </BlockBar>
+        );
+        expect(html).toMatch(/^<span class="df-bar">/);
+        const sheet = css("suite.css");
+        expect(sheet).toMatch(/\.df-bar \[data-fit-hidden\]\s*\{\s*display: none;/);
+    });
+});
+
+describe("StepBar (#2694)", () => {
+    const steps = [
+        { status: "completed" as const, label: "Lint: done", id: "lint" },
+        { status: "in_progress" as const, label: "Vitest: running", id: "vitest", current: true },
+        { status: "pending" as const, label: "Build: to come", id: "build" },
+    ];
+
+    it("is decorative when its steps carry no name: one segment each, in the state's own", () => {
+        const html = renderToStaticMarkup(<StepBar steps={steps.map(({ status }) => ({ status }))} />);
+        expect(html).toContain('class="df-step-bar"');
+        expect(html).toContain('aria-hidden="true"');
+        expect([...html.matchAll(/data-state="(\w+)"/g)].map((m) => m[1])).toEqual([
+            "completed",
+            "in_progress",
+            "pending",
+        ]);
+    });
+
+    it("is a named list when it has a label: each step's name is its tip and its screen-reader text, never drawn", () => {
+        const html = renderToStaticMarkup(<StepBar steps={steps} label="Steps of CI" data-testid="bar" />);
+        expect(html).toContain('<ol class="df-step-bar" aria-label="Steps of CI" data-testid="bar">');
+        expect(html).toContain('data-tip="Vitest: running"');
+        expect(html).toContain('<span class="df-sr-only">Vitest: running</span>');
+        expect(html).toContain('data-current="true"');
+        expect(html).not.toContain("<button");
+    });
+
+    it("turns its segments into buttons when they can be picked, the chosen one pressed and the one it is at current", () => {
+        const html = renderToStaticMarkup(<StepBar steps={steps} label="Steps" picked="vitest" onPick={() => {}} />);
+        expect(html.match(/<button/g)).toHaveLength(3);
+        expect(html).toMatch(/class="df-step-pick"[^>]*aria-current="step"[^>]*aria-pressed="true"/);
+        expect(html.match(/aria-pressed="false"/g)).toHaveLength(2);
+    });
+
+    it("colours a segment from the heat slots: done ready, running with its pulse, waiting, failed, and the rest dim", () => {
+        const sheet = css("step-timeline.css");
+        const rule = (state: string) =>
+            new RegExp(`\\.df-step-seg\\[data-state="${state}"\\]\\s*\\{([^}]*)\\}`).exec(sheet)?.[1] ?? "";
+        expect(rule("completed")).toContain("var(--df-state-ready)");
+        expect(rule("in_progress")).toContain("var(--df-state-running)");
+        expect(rule("in_progress")).toMatch(/animation: df-step-pulse/);
+        expect(rule("waiting")).toContain("var(--df-state-waiting)");
+        expect(rule("failed")).toContain("var(--df-state-blocked)");
+        expect(sheet).toMatch(/\.df-step-seg\s*\{[^}]*color-mix\(in srgb, var\(--df-text\) 14%, transparent\)/);
+    });
+
+    it("stops its pulse under the system's reduced motion and the suite's", () => {
+        const sheet = css("step-timeline.css");
+        expect(sheet).toMatch(
+            /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.df-step-seg\[data-state="in_progress"\]/
+        );
+        expect(sheet).toMatch(/\.df-reduced-motion \.df-step-seg\[data-state="in_progress"\]\s*\{\s*animation: none;/);
+    });
+});
+
+describe("StepTimeline (#2694)", () => {
+    const steps: TimelineStep[] = [
+        { text: "Ledger", status: "completed", meta: "14:02" },
+        { text: "Lockfile", status: "completed", meta: "14:03" },
+        { text: "Vitest", status: "in_progress", meta: "1 min" },
+        { text: "Go tests", status: "pending" },
+    ];
+    const render = (over: Partial<Parameters<typeof StepTimeline>[0]> = {}) =>
+        renderToStaticMarkup(
+            <StepTimeline title="CI" label="Steps of CI" steps={steps} words={Words} data-testid="timeline" {...over} />
+        );
+
+    it("is headed by its title and how many steps are done, and named for assistive technology", () => {
+        const html = render();
+        expect(html).toContain('aria-label="Steps of CI"');
+        expect(html).toContain('data-testid="timeline"');
+        expect(html).toContain('<span class="df-steps-title">CI · 2 / 4</span>');
+    });
+
+    it("says on the right how long the step has gone, or quietly when it was last touched", () => {
+        expect(render({ time: "in progress · 1 min", testIds: { time: "t" } })).toMatch(
+            /<span class="df-steps-time" data-testid="t">in progress · 1 min<\/span>/
+        );
+        const quiet = render({ time: "updated 2 min ago", timeQuiet: true, timeTip: "2 min" });
+        expect(quiet).toContain('data-quiet=""');
+        expect(quiet).toContain('data-tip="2 min"');
+        expect(render()).not.toContain("df-steps-time");
+    });
+
+    it("folds the done steps into one line that opens, and lists the step that runs and those to come", () => {
+        const html = render({ testIds: { fold: "fold", step: "step" } });
+        expect(html).toContain('data-testid="fold"');
+        expect(html).toContain("2 steps done");
+        expect(html).toContain('aria-expanded="false"');
+        expect(html.match(/data-testid="step"/g)).toHaveLength(2);
+        expect(html).toContain('data-state="current"');
+        expect(html).toContain('data-state="todo"');
+        expect(html).not.toContain(">Ledger<");
+    });
+
+    it("lists the done steps still when it is told to keep some, and has no fold line when none is folded", () => {
+        const html = render({ doneShown: 2, testIds: { fold: "fold" } });
+        expect(html).not.toContain('data-testid="fold"');
+        expect(html).toContain(">Ledger<");
+        expect(html).toContain(">Lockfile<");
+    });
+
+    it("gives the step that runs its time at the right and a done step the one the caller formatted", () => {
+        const html = render({ doneShown: 4 });
+        expect(html).toContain('<span class="df-step-meta">14:02</span>');
+        expect(html).toContain('<span class="df-step-meta">1 min</span>');
+    });
+
+    it("draws what the caller puts beside a step, and the attributes it reads", () => {
+        const html = render({
+            steps: [
+                {
+                    text: "Build",
+                    status: "in_progress",
+                    trail: <span data-testid="chip">→ macos-14</span>,
+                    attrs: { "data-link-end": "todo:0" },
+                },
+            ],
+        });
+        expect(html).toContain('<span data-testid="chip">→ macos-14</span>');
+        expect(html).toContain('data-link-end="todo:0"');
+    });
+
+    it("names a step that waits or failed with its own state, and its mark with the words the caller gives", () => {
+        const html = render({
+            steps: [
+                { text: "Lint", status: "completed" },
+                { text: "Full suites", status: "failed" },
+                { text: "Publish", status: "waiting" },
+            ],
+            words: { ...Words, failed: "Failed", waiting: "Waiting" },
+            doneShown: 3,
+        });
+        expect(html).toContain('data-state="failed"');
+        expect(html).toContain('data-state="waiting"');
+        expect(html).toContain('aria-label="Failed"');
+        expect(html).toContain('aria-label="Waiting"');
+        expect(html).toContain('aria-label="Done"');
+        expect(html).toContain('data-state="blocked"');
+    });
+
+    it("takes the mark of the app when it has one, and draws the kit's otherwise", () => {
+        expect(render({ doneShown: 4 })).toContain('class="df-step-check"');
+        expect(render({ mark: (kind) => <b data-kind={kind} /> })).toContain('<b data-kind="current">');
+    });
+
+    it("shows nothing for a run without steps", () => {
+        expect(render({ steps: [] })).toBe("");
+    });
+
+    it("reads only the suite's slots and draws no colour of its own", () => {
+        const sheet = css("step-timeline.css").replace(/\/\*[^]*?\*\//g, "");
+        expect(sheet).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|oklch\(|--mt-/);
+    });
+});
+
+describe("GroupHeader, the band form (#2694)", () => {
+    it("is the group's name and count in capitals on a band, no mark and no tag", () => {
+        const html = renderToStaticMarkup(<GroupHeader form="band" title="Waiting" count={2} mark={<i />} />);
+        expect(html).toContain('data-form="band"');
+        expect(html).toContain('<span class="df-group-title">Waiting<span class="df-group-count"> · 2</span></span>');
+        expect(html).not.toContain("<i>");
+        expect(html).not.toContain("df-tag");
+    });
+
+    it("keeps the group's own action on the right, and says no summary", () => {
+        const html = renderToStaticMarkup(
+            <GroupHeader
+                form="band"
+                title="Finished"
+                count={4}
+                actions={<button type="button">All the history</button>}
+            />
+        );
+        expect(html).toContain('<span class="df-group-actions"><button type="button">All the history</button></span>');
+        expect(css("group-header.tsx")).not.toContain("summary");
+    });
+
+    it("stands on the rows' text column, 16 px by default, and the first band sits flush under the line", () => {
+        const placed = renderToStaticMarkup(<GroupHeader form="band" title="Waiting" inset={38} first />);
+        expect(placed).toContain('style="--df-row-inset:38px"');
+        expect(placed).toContain('data-first=""');
+        expect(renderToStaticMarkup(<GroupHeader form="band" title="Waiting" />)).not.toContain("style=");
+        const sheet = css("suite-surfaces.css");
+        expect(sheet).toMatch(/padding: 7px 16px 7px var\(--df-row-inset, 16px\)/);
+        expect(sheet).toMatch(
+            /\[data-form="band"\]\[data-first\]\s*\{\s*margin-top: calc\(var\(--df-block-pad\) - var\(--df-block-pad-top\)\)/
+        );
+    });
+
+    it("is raised across its block, flush with its edges like the rows, over the hover slot", () => {
+        const rule = /\.df-group-header\[data-form="band"\]\s*\{([^}]*)\}/.exec(css("suite-surfaces.css"))?.[1] ?? "";
+        expect(rule).toContain("background: var(--df-hover)");
+        expect(rule).toMatch(/margin: 14px calc\(var\(--df-block-pad\) \* -1\) 0/);
+    });
+
+    it("leaves the other forms as they were", () => {
+        const row = renderToStaticMarkup(<GroupHeader title="Group" count={3} mark={<i />} />);
+        expect(row).toContain('data-form="row"');
+        expect(row).toContain("<i>");
+        expect(row).toContain("df-tag");
+        expect(renderToStaticMarkup(<GroupHeader form="label" title="Group" count={3} />)).toContain(
+            '<span class="df-group-count">3</span>'
+        );
+    });
+});
+
+describe("SegmentedControl, compact (#2694)", () => {
+    const segments = [
+        { value: "live", label: "Live", mark: <svg data-testid="live" /> },
+        { value: "jobs", label: "Jobs", mark: <svg data-testid="jobs" />, title: "The jobs" },
+        { value: "plain", label: "Plain" },
+    ];
+    const render = (compact?: boolean | "always") =>
+        renderToStaticMarkup(
+            <SegmentedControl
+                label="Tabs"
+                variant="tabs"
+                segments={segments}
+                selected="live"
+                onSelect={() => {}}
+                compact={compact}
+            />
+        );
+
+    it("is untouched when it is not compact", () => {
+        const html = render();
+        expect(html).not.toContain("data-compact");
+        expect(html).not.toContain("df-seg-label");
+        expect(html).not.toContain('aria-label="Live"');
+    });
+
+    it("gives a segment with a mark its words as its name and its tip, and wraps them so the stylesheet can drop them", () => {
+        const html = render(true);
+        expect(html).toContain('data-compact=""');
+        expect(html).toContain('aria-label="Live"');
+        expect(html).toContain('data-tip="Live"');
+        expect(html).toContain('<span class="df-seg-label">Live</span>');
+        expect(html).toContain('data-tip="The jobs"');
+        expect(html.match(/data-mark=""/g)).toHaveLength(2);
+    });
+
+    it("keeps the words of a segment that has no mark to stand for it", () => {
+        const html = render(true);
+        expect(html).toMatch(/<button[^>]*role="tab"[^>]*>Plain<\/button>/);
+        expect(html).not.toMatch(/aria-label="Plain"/);
+    });
+
+    it("keeps the chosen segment's fill and its liseré: the control does not touch the selected rule", () => {
+        expect(render(true)).toContain('aria-selected="true"');
+        const sheet = css("controls.css");
+        expect(sheet).toMatch(
+            /\.df-seg-btn\[aria-selected="true"\]\s*\{[^}]*box-shadow: var\(--df-selected-line, none\)/
+        );
+    });
+
+    it("drops the words under 48 rem of the nearest container, or always when it is told to", () => {
+        const sheet = css("controls.css");
+        expect(ControlsCompactBelow).toBe("48rem");
+        expect(sheet).toMatch(
+            /@container \(max-width: 48rem\)\s*\{\s*\.df-seg\[data-compact\] > \.df-seg-btn\[data-mark\] > \.df-seg-label\s*\{\s*display: none;/
+        );
+        expect(sheet).toMatch(
+            /\.df-seg\[data-compact="always"\] > \.df-seg-btn\[data-mark\] > \.df-seg-label\s*\{\s*display: none;/
+        );
+        expect(render("always")).toContain('data-compact="always"');
+    });
+});
+
+describe("FactRow (#2694)", () => {
+    it("is a name, what it is for, its facts and relations, its state and its actions", () => {
+        const html = renderToStaticMarkup(
+            <FactRow
+                title="Vitest"
+                meta={<span data-testid="meta">front</span>}
+                lead={<span data-testid="lead" />}
+                description="Runs the frontend tests."
+                facts={[{ icon: <svg data-testid="icon" />, text: "Usually 1 min 40", tip: "median of 3" }]}
+                relations={<span data-testid="rel">after Lint</span>}
+                status={<span data-testid="status">passed</span>}
+                actions={<button type="button">Run</button>}
+                data-testid="row"
+            />
+        );
+        expect(html).toContain('class="df-fact-row"');
+        expect(html).toContain('data-density="comfortable"');
+        expect(html).toContain('<span class="df-fact-title">Vitest</span>');
+        expect(html).toContain('<div class="df-fact-desc">Runs the frontend tests.</div>');
+        expect(html).toContain('data-tip="median of 3"');
+        expect(html).toContain('<span class="df-fact-relations"><span data-testid="rel">after Lint</span></span>');
+        expect(html).toContain('<span class="df-fact-status"><span data-testid="status">passed</span></span>');
+        expect(html).toContain('<span class="df-fact-actions"><button type="button">Run</button></span>');
+        expect(html.indexOf("lead")).toBeLessThan(html.indexOf("df-fact-title"));
+        expect(html.indexOf("df-fact-title")).toBeLessThan(html.indexOf('data-testid="meta"'));
+    });
+
+    it("draws only what it is given, and is compact for a long list", () => {
+        const html = renderToStaticMarkup(<FactRow title="Gold" density="compact" />);
+        expect(html).toContain('data-density="compact"');
+        for (const part of ["df-fact-desc", "df-fact-facts", "df-fact-side", "df-fact-status"]) {
+            expect(html, part).not.toContain(part);
+        }
+    });
+
+    it("reads only the suite's slots: the text, its secondary and muted forms, the sizes and the weights", () => {
+        const sheet = css("suite-surfaces.css");
+        const from = sheet.indexOf(".df-fact-row {");
+        const rules = sheet.slice(from, sheet.indexOf(".df-fact-actions"));
+        expect(rules).toContain("var(--df-text)");
+        expect(rules).toContain("var(--df-text-secondary)");
+        expect(rules).toContain("var(--df-text-muted)");
+        expect(rules).toContain("var(--df-weight-semibold)");
+        expect(rules).not.toMatch(/--mt-|#[0-9a-fA-F]{3,8}\b|rgba?\(/);
+    });
+});

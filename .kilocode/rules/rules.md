@@ -77,6 +77,10 @@ It has a TypeScript/React frontend and a Go backend. They talk together over `ws
 
 - `PanelToolbar`, `GroupHeader` and `OptionTile` (`suite/`) draw them; a chosen tile carries the liseré. See `suite/suite-language.md`; `build/panel-surfaces.test.ts` guards it.
 
+### CI/CD kit pieces (Moltenterm, MOLTENTERM-PATCH #2694)
+
+- A tool of a block's bar is a `BarTool` (the companion's `BlockTool` is one), a bar of tools fits its line by itself (`BlockBar`: place icons first, then labels from the right, then icons only), a run's steps are a `StepBar` (folded) and a `StepTimeline` (unfolded), a group of rows is headed by `GroupHeader form="band"`, a panel's tabs shrink to icons with `SegmentedControl compact`, and a job or an action row is a `FactRow`. Never drawn again in a surface; the kit reads only `--df-*` slots and takes its words through props. See `suite/suite-language.md`, "The CI/CD kit pieces"; `build/panel-surfaces.test.ts` and `build/section-block-tile.test.ts` guard it.
+
 ### No raw colours: veil, sink and weights (Moltenterm, MOLTENTERM-PATCH #2647)
 
 - A hover, a selection, a chip, an inset, a fill or a fade over the app's own surfaces is the theme's veil (`--mt-veil`, raises) or sink (`--mt-sink`, lowers): `bg-veil/5`, `border-veil/10`, `bg-sink/30` in Tailwind, `color-mix(in srgb, var(--mt-veil) 10%, transparent)` in CSS. They turn around in the light theme. Never `bg-white/5`, `bg-black/30`, `rgb(0 0 0 / 0.4)` or `rgba(255, 255, 255, 0.2)`.

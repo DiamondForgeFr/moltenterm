@@ -7,6 +7,7 @@
 
 import { Check } from "lucide-react";
 import { useId, useLayoutEffect, useRef } from "react";
+import { watchFitBar } from "./fit-bar";
 import { type Box, type Frame, holeOf, ruleClip, surfaceClip } from "./line-geometry";
 import "./suite.css";
 
@@ -261,13 +262,24 @@ export function BlockLine({
 }
 
 // The bar of a line: the actions of a block, on the right of its line (#2629). Its buttons are BlockBarButton or carry
-// the df-bar-btn class.
+// the df-bar-btn class. A bar of BarTools fits the room its line has (#2694, fit-bar.ts): it gives up its place icons,
+// then its labels from right to left, then is icons only. A bar with nothing to give up is not measured.
 export function BlockBar({ children, className, ...rest }: React.HTMLAttributes<HTMLSpanElement>) {
+    const ref = useRef<HTMLSpanElement>(null);
+    useFittedBar(ref);
     return (
-        <span {...rest} className={joinClasses("df-bar", className)}>
+        <span {...rest} ref={ref} className={joinClasses("df-bar", className)}>
             {children}
         </span>
     );
+}
+
+// It runs after every render, not only the first: a tool arriving or a label changing is a render of the bar's owner.
+function useFittedBar(ref: React.RefObject<HTMLSpanElement>) {
+    useLayoutEffect(() => {
+        const bar = ref.current;
+        return bar == null ? undefined : watchFitBar(bar);
+    });
 }
 
 // A button of a block's bar: the ghost button of the line, with its fill on hover and while pressed. It takes a ref, as
@@ -518,7 +530,16 @@ export type LoadingStateProps = {
 // The suite's loading state (#1070): the large dominoes over what loads, filling the room the content will take, so
 // nothing moves when it arrives. Only for a first draw: a refresh keeps the content and shows the inline dominoes.
 // Its rows form (#2646) stands where rows are to come inside a block or a list, with the card-size chain.
-export function LoadingState({ caption, rows, rowHeight, height, inset, tinted, className, testId }: LoadingStateProps) {
+export function LoadingState({
+    caption,
+    rows,
+    rowHeight,
+    height,
+    inset,
+    tinted,
+    className,
+    testId,
+}: LoadingStateProps) {
     if (caption == null) {
         const room = height ?? (rows ?? 0) * (rowHeight ?? 0);
         return (

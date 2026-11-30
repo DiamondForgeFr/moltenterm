@@ -636,3 +636,55 @@ describe("no drop shadow on the block's line (#2677)", () => {
         expect(NamedShadowSlot).toEqual([]);
     });
 });
+
+// The pieces that sit in a block (#2694, epic #2638): a bar of BarTools that fits its line, the band that heads a group of
+// rows, and the rows that stand under it. They are the block's own: the line, the bar and the rows stay the kit's, and a
+// surface adds none of its own.
+describe("the block's bar fits its line, and its bands and rows are the block's (#2694)", () => {
+    const SurfacesCss = "frontend/moltenterm-shell/suite/suite-surfaces.css";
+
+    it("hides what a bar gave up with one rule, in the bar, and gives the place mark, the tool's icon and its mark their size", () => {
+        expect(ruleOf(SuiteCss, ".df-bar [data-fit-hidden]").declarations.get("display")).toBe("none");
+        expect(ruleOf(SuiteCss, ".df-bar-icon").declarations.get("width")).toBe("14px");
+        expect(ruleOf(SuiteCss, ".df-bar-mark").declarations.get("width")).toBe("12px");
+        expect(ruleOf(SuiteCss, ".df-bar-place").declarations.get("padding")).toBe("0 4px");
+    });
+
+    it("keeps a bar's buttons whole while it fits: a tool is never narrowed under its text, the line's label side gives way", () => {
+        expect(ruleLike(SuiteCss, ".df-bar>*").declarations.get("flex")).toBe("none");
+    });
+
+    it("lets no stylesheet hide or show a bar's label or place mark by itself: a bar measures its line, it has no breakpoint", () => {
+        const writers = Scan.rules
+            .filter((r) => /data-bar-(?:label|place)|df-bar-place/.test(r.selector) && r.declarations.has("display"))
+            .filter((r) => !(r.file === SuiteCss && r.selector.includes("df-bar-place") && !r.selector.includes("data-fit")))
+            .map((r) => `${r.file}: ${r.selector}`);
+        expect(writers).toEqual([]);
+    });
+
+    it("sets a band flush with the block's edges and under the rows' hairline, as the rows are, and the first one where the rows start", () => {
+        const bare = (text: string | undefined) => (text ?? "").replace(/\s+/g, "");
+        const band = ruleOf(SurfacesCss, '.df-group-header[data-form="band"]').declarations;
+        expect(bare(band.get("margin"))).toBe(bare("14px calc(var(--df-block-pad) * -1) 0"));
+        expect(bare(band.get("border-top"))).toBe(bare("1px solid color-mix(in srgb, var(--df-line) 60%, transparent)"));
+        expect(band.get("background")).toBe("var(--df-hover)");
+        const rows = ruleOf(SuiteCss, ".df-block-rows").declarations;
+        expect(bare(rows.get("margin"))).toContain(bare("calc(var(--df-block-pad) * -1)"));
+        expect(bare(rows.get("border-top"))).toBe(bare(band.get("border-top")));
+        expect(ruleLike(SurfacesCss, '.df-group-header[data-form="band"][data-first]').declarations.get("margin-top")).toBe(
+            ruleLike(SuiteCss, ".df-block-body>.df-block-rows:first-child").declarations.get("margin-top")
+        );
+    });
+
+    it("closes the gap between a band and the rows it heads, and draws no second hairline between them", () => {
+        const rows = ruleLike(SurfacesCss, '.df-block-body>.df-group-header[data-form="band"]+.df-block-rows').declarations;
+        expect(rows.get("margin-top")?.replace(/\s+/g, "")).toBe("calc(var(--df-block-content-gap)*-1)");
+        expect(rows.get("border-top")).toBe("0");
+    });
+
+    it("stands a fact row's text on the band's column: 16 px each, from the one slot's default", () => {
+        const band = ruleOf(SurfacesCss, '.df-group-header[data-form="band"]').declarations.get("padding");
+        expect(band).toContain("var(--df-row-inset, 16px)");
+        expect(ruleOf(SurfacesCss, ".df-fact-row").declarations.get("padding")).toBe("14px 16px");
+    });
+});

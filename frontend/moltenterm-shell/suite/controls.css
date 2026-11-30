@@ -149,4 +149,17 @@
     .df-seg-btn > i {
         flex: none;
     }
+
+    /* Compact (#2694): a segment that has a mark loses its words, whose text is its aria-label and its tip. Under 48 rem of
+       the nearest container (the panel the control sits in, never the window: a container query), or always. The chosen
+       segment keeps its fill and its liseré; the bare button is as wide as its mark needs, with the same side room. */
+    .df-seg[data-compact="always"] > .df-seg-btn[data-mark] > .df-seg-label {
+        display: none;
+    }
+
+    @container (max-width: 48rem) {
+        .df-seg[data-compact] > .df-seg-btn[data-mark] > .df-seg-label {
+            display: none;
+        }
+    }
 }

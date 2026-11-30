@@ -14,6 +14,7 @@
 import { cn, makeIconClass } from "@/util/util";
 import { createContext, forwardRef, useCallback, useContext, useId, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
+import { BarTool, type BarToolProps } from "../suite/bar-tool";
 import { BlockBar, BlockBarButton, BlockChip, BlockLine, BlockTile } from "../suite/suite";
 import { useCopiedFlash } from "../suite/use-copied-flash";
 import { ArrangeContext } from "./companion-arrange-context";
@@ -255,67 +256,19 @@ export function BlockCapBar({
     );
 }
 
-// A tool of the block's bar: the suite's bar button, an icon (or a short text) with its name for assistive technology and
-// the popover.
+// A tool of the block's bar: the suite's BarTool (suite/bar-tool.tsx, #2694) with the companion's own look (mt-cb-tool: its
+// 14 px icons and its text colour) and the name the arranging mode finds the tool by. The pointer going down on it is
+// BarTool's own onPointerDown: the arranging mode's "Detach" is dragged out before it is clicked (#2666).
 export function BlockTool({
-    label,
-    onClick,
-    onPointerDown,
-    disabled,
-    pressed,
-    children,
     className,
-    testId,
-    buttonRef,
     marker,
-    tip,
-    opens,
-    expanded,
-    busy,
-}: {
-    label: string;
+    ...rest
+}: Omit<BarToolProps, "onClick"> & {
     onClick: (e: React.MouseEvent<HTMLButtonElement>) => void;
-    // The pointer went down on it: the arranging mode's "Detach" is dragged out before it is clicked (#2666).
-    onPointerDown?: (e: React.PointerEvent<HTMLButtonElement>) => void;
-    disabled?: boolean;
-    pressed?: boolean;
-    children: React.ReactNode;
-    className?: string;
-    testId?: string;
-    buttonRef?: React.Ref<HTMLButtonElement>;
     // A name the arranging mode finds the tool by, to give it the focus back after a move.
     marker?: string;
-    // A popover that says more than the name.
-    tip?: string;
-    // The tool opens a dialog (#2459): it says so, and whether it is open.
-    opens?: { open: boolean };
-    // The tool folds and unfolds what its block shows, with no dialog: it says whether that is unfolded.
-    expanded?: boolean;
-    // What the tool does is under way.
-    busy?: boolean;
 }) {
-    return (
-        <BlockBarButton
-            ref={buttonRef}
-            className={cn("mt-cb-tool", className)}
-            aria-label={label}
-            data-tip={tip ?? label}
-            disabled={disabled}
-            aria-pressed={opens == null ? pressed : undefined}
-            aria-haspopup={opens != null ? "dialog" : undefined}
-            aria-expanded={opens != null ? opens.open : expanded}
-            aria-busy={busy || undefined}
-            onPointerDown={onPointerDown}
-            onClick={(e) => {
-                e.stopPropagation();
-                onClick(e);
-            }}
-            data-testid={testId}
-            data-arrange={marker}
-        >
-            {children}
-        </BlockBarButton>
-    );
+    return <BarTool {...rest} className={cn("mt-cb-tool", className)} data-arrange={marker} />;
 }
 
 // A copy tool: the icon turns into a check for a moment once it copied.
