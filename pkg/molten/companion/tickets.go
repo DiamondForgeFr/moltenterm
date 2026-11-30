@@ -16,6 +16,7 @@ import (
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/spawns"
+	"github.com/wavetermdev/waveterm/pkg/molten/ticketref"
 	"github.com/wavetermdev/waveterm/pkg/panichandler"
 )
 
@@ -40,8 +41,6 @@ const (
 )
 
 var (
-	// The workflow's branch naming (feature/{N}-…, fix/{N}-…): the number is the ticket. Must match the frontend's.
-	branchTicketRegex = regexp.MustCompile(`^(?:feature|fix)/(\d{1,9})(?:-|$)`)
 	// A ticket named in a sentence: "#601", not "a#1" nor "&#39;".
 	textTicketRegex      = regexp.MustCompile(`(?:^|[^\w&#/])#(\d{1,9})\b`)
 	complexityLabelRegex = regexp.MustCompile(`(?i)^\s*complexity\s*:\s*(bug|low|medium|complex)\s*$`)
@@ -54,15 +53,6 @@ type ticketRef struct {
 	checked    bool
 }
 
-func branchTicket(branch string) int {
-	m := branchTicketRegex.FindStringSubmatch(strings.TrimSpace(branch))
-	if m == nil {
-		return 0
-	}
-	n, _ := strconv.Atoi(m[1])
-	return n
-}
-
 func textTicket(text string) int {
 	m := textTicketRegex.FindStringSubmatch(text)
 	if m == nil {
@@ -72,10 +62,11 @@ func textTicket(text string) int {
 	return n
 }
 
-// resolveTicket takes the ticket from the agent's own branch, then a #N in its own text (#967): a sub-agent never
-// inherits its parent's, which would name another agent's ticket while it works on its own.
-func resolveTicket(ownBranch string, text string) int {
-	if n := branchTicket(ownBranch); n > 0 {
+// resolveTicket takes the ticket from the agent's own branch, read with the naming of the project in dir (ticketref),
+// then a #N in its own text (#967): a sub-agent never inherits its parent's, which would name another agent's ticket
+// while it works on its own.
+func resolveTicket(dir string, ownBranch string, text string) int {
+	if n := ticketref.OfBranch(dir, ownBranch); n > 0 {
 		return n
 	}
 	return textTicket(text)
@@ -179,7 +170,7 @@ func (s *Session) ResolveTickets(complexity func(number int, fetch bool) (string
 	if t := s.currentTopic(); t != nil {
 		topic = t.text
 	}
-	changed = updateTicket(&s.ticket, resolveTicket(s.Branch(), topic), true, complexity) || changed
+	changed = updateTicket(&s.ticket, resolveTicket(s.Cwd, s.Branch(), topic), true, complexity) || changed
 	for _, sa := range s.subagents {
 		number := s.subagentTicket(sa)
 		changed = updateTicket(&sa.ticket, number, sa.state == SubagentRunning, complexity) || changed
@@ -194,7 +185,7 @@ func (s *Session) ResolveTickets(complexity func(number int, fetch bool) (string
 // sub-agents never take the main agent's.
 func (s *Session) subagentTicket(sa *subagent) int {
 	for depth := 0; sa != nil && depth < maxSubagentDepth; depth++ {
-		if n := resolveTicket(sa.branch, sa.description); n > 0 {
+		if n := resolveTicket(s.Cwd, sa.branch, sa.description); n > 0 {
 			return n
 		}
 		if sa.parentId == "" {

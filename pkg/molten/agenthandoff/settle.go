@@ -7,12 +7,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/companion"
+	"github.com/wavetermdev/waveterm/pkg/molten/ticketref"
 )
 
 // Settling an agent's stop (#1876, FR-REV-022 AC20): an agent that stopped for a decision shows "waits for you" in the
@@ -24,31 +24,12 @@ const (
 	errSettleSelf = "You cannot settle your own stop: the lead or the developer does."
 )
 
-// BranchTicket reads the ticket a branch names with the project's branch patterns; Mission Control sets it at its start
-// (this package cannot import it). Nil: type/N-description, the default naming.
-var BranchTicket func(dir string, branch string) int
-
 // FolderBranch reads the branch checked out in a folder, from its files; replaced in tests.
 var FolderBranch = companion.FolderBranch
 
-var defaultBranchTicketRe = regexp.MustCompile(`^[A-Za-z0-9_.-]+/(\d+)(?:-|$)`)
-
+// ticketOfBranch reads the ticket a branch names with the project's naming (ticketref).
 func ticketOfBranch(dir string, branch string) int {
-	if branch == "" {
-		return 0
-	}
-	if BranchTicket != nil {
-		return BranchTicket(dir, branch)
-	}
-	m := defaultBranchTicketRe.FindStringSubmatch(branch)
-	if m == nil {
-		return 0
-	}
-	n, err := strconv.Atoi(m[1])
-	if err != nil {
-		return 0
-	}
-	return n
+	return ticketref.OfBranch(dir, branch)
 }
 
 // settleTarget: a ticket number ("1872", "#1872"), else an agent's first name.

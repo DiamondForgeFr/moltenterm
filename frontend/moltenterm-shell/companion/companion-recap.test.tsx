@@ -88,6 +88,9 @@ describe("recent topics", () => {
     it("reads the ticket from the workflow's branch names only", () => {
         expect(branchTicket("feature/555-companion-recap")).toBe("#555");
         expect(branchTicket("fix/12")).toBe("#12");
+        // #2700: without SaaSFoundry naming, as Reviews reads it.
+        expect(branchTicket("feat/12-x")).toBe("#12");
+        expect(branchTicket("deps/2024-x")).toBe("");
         expect(branchTicket("main")).toBe("");
         expect(branchTicket("feature/v2-thing")).toBe("");
         expect(branchTicket(undefined)).toBe("");

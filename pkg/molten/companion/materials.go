@@ -210,7 +210,7 @@ func (s *Session) MaterialSignals(after int64) MaterialBatch {
 	if s.firstPrompt != nil {
 		text = s.firstPrompt.Text
 	}
-	b.Ticket = resolveTicket(b.Branch, text)
+	b.Ticket = resolveTicket(s.Cwd, b.Branch, text)
 	return b
 }
 

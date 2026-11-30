@@ -39,6 +39,8 @@ type cleanupFixture struct {
 	headOid string
 	// prHead: the head gh says it merged; headOid when empty.
 	prHead string
+	// closing: the PR's closingIssuesReferences as gh answers them.
+	closing string
 
 	lock    sync.Mutex
 	ghCalls [][]string
@@ -122,7 +124,7 @@ func makeCleanupFixture(t *testing.T, sfWorkflow bool) *cleanupFixture {
 	}
 	root := realOf(t.TempDir())
 	f := &cleanupFixture{t: t, root: root, remote: filepath.Join(root, "remote.git"), dir: filepath.Join(root, "app"),
-		agent: filepath.Join(root, "app-7"), dataDir: filepath.Join(root, "data"), prState: "MERGED", issue: "OPEN",
+		agent: filepath.Join(root, "app-7"), dataDir: filepath.Join(root, "data"), prState: "MERGED", issue: "OPEN", closing: `[{"number":7}]`,
 		openPrs: "[]", ghFail: map[string]error{}, terminals: map[string][]mission.WorktreeTerminal{}, states: map[string]string{},
 		runs: map[string]molten.AgentRunInfo{}, typed: map[string]string{}, mergeableWait: time.Minute}
 	f.git(root, "init", "--quiet", "--bare", "-b", "develop", f.remote)
@@ -166,8 +168,8 @@ func (f *cleanupFixture) gh(args []string) ([]byte, error) {
 	}
 	switch key {
 	case "pr view":
-		return []byte(fmt.Sprintf(`{"state":%q,"headRefName":"feature/7-thing","headRefOid":%q,"baseRefName":"develop","closingIssuesReferences":[]}`,
-			f.prState, cmp.Or(f.prHead, f.headOid))), nil
+		return []byte(fmt.Sprintf(`{"state":%q,"headRefName":"feature/7-thing","headRefOid":%q,"baseRefName":"develop","closingIssuesReferences":%s}`,
+			f.prState, cmp.Or(f.prHead, f.headOid), cmp.Or(f.closing, "[]"))), nil
 	case "issue view":
 		return []byte(fmt.Sprintf(`{"state":%q}`, f.issue)), nil
 	case "pr list":
@@ -373,6 +375,36 @@ func otherPrsByNumber(step *CleanupStepResult) map[int]CleanupPr {
 		rtn[pr.Number] = pr
 	}
 	return rtn
+}
+
+// #2700: the cleanup closes the issues the PR closes on GitHub, every one of them, and never a ticket read from its
+// branch or given by the caller; the board still moves the ticket the card names.
+func TestCleanupClosesOnlyTheClosingIssues(t *testing.T) {
+	t.Parallel()
+	steps := []string{CleanupStepTicketClose, CleanupStepTicketDone}
+	guessed := makeCleanupFixture(t, true)
+	guessed.closing = "[]"
+	result := guessed.cleanup(CleanupRequest{Ticket: 7, Steps: steps})
+	if step := expectStep(t, result, CleanupStepTicketClose, CleanupStateSkipped); step.Code != CleanupCodeNoTicket {
+		t.Errorf("a ticket no closing reference names is not closed: %+v", step)
+	}
+	expectStep(t, result, CleanupStepTicketDone, CleanupStateDone)
+	if writes := guessed.ghWrites(); len(writes) != 0 {
+		t.Errorf("gh writes: %q", writes)
+	}
+	if guessed.ghCount("issue view") != 0 {
+		t.Errorf("no issue is even read")
+	}
+
+	several := makeCleanupFixture(t, true)
+	several.closing = `[{"number":7},{"number":0},{"number":9},{"number":7}]`
+	result = several.cleanup(CleanupRequest{Steps: steps})
+	if step := expectStep(t, result, CleanupStepTicketClose, CleanupStateDone); step.Ticket != 7 {
+		t.Errorf("the step names the first closing issue: %+v", step)
+	}
+	if writes := several.ghWrites(); !slices.Equal(writes, []string{"issue close 7 --repo acme/app", "issue close 9 --repo acme/app"}) {
+		t.Errorf("gh writes: %q", writes)
+	}
 }
 
 func TestCleanupAfterMerge(t *testing.T) {

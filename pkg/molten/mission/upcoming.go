@@ -18,6 +18,7 @@ import (
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/companion"
+	"github.com/wavetermdev/waveterm/pkg/molten/ticketref"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 )
 
@@ -379,7 +380,7 @@ func (u *Upcoming) compute(dir string, places []AgentPlace) UpcomingAnswer {
 		answer.ErrorText = uimsg.TextOf(err)
 		return answer
 	}
-	ticketRes := branchTicketRes(readBranchNaming(dir))
+	ticketRes := ticketref.For(dir)
 	answer.Agents = u.panelsOnBranch(ctx, g, trees, places, MatchBranchAgents(trees, places))
 	if u.env.Subagents != nil {
 		subs := u.env.Subagents(places)
@@ -603,7 +604,7 @@ func openPrHeads(snap Snapshot) (map[string]bool, bool) {
 
 // OpenDrafts: the open draft PRs of the repository in the collector's snapshot, with their ticket (closing issue,
 // else the branch name) and their branch's last commit.
-func OpenDrafts(snap Snapshot, refs []branchRef, ticketRes []*regexp.Regexp) []UpcomingDraft {
+func OpenDrafts(snap Snapshot, refs []branchRef, ticketRes *ticketref.Resolver) []UpcomingDraft {
 	gh := snap.Github
 	if gh == nil || gh.State != GithubStateOk || len(gh.Prs) == 0 {
 		return nil
@@ -623,10 +624,7 @@ func OpenDrafts(snap Snapshot, refs []branchRef, ticketRes []*regexp.Regexp) []U
 		if !pr.IsDraft || pr.IsCrossRepository {
 			continue
 		}
-		ticket := ticketOfBranch(pr.HeadRefName, ticketRes)
-		if len(pr.ClosingIssuesReferences) > 0 {
-			ticket = pr.ClosingIssuesReferences[0].Number
-		}
+		ticket, _ := prTicket(ticketRes, pr.ClosingIssuesReferences, pr.HeadRefName)
 		rtn = append(rtn, UpcomingDraft{Branch: pr.HeadRefName, Ticket: ticket, CommitAt: commitAt[pr.HeadRefName]})
 	}
 	return rtn
@@ -764,13 +762,13 @@ func subagentHome(trees []treeEntry, s PaneSubagent) (branch string, worktree st
 
 // UpcomingCandidates are the ticket branches without an open PR, newest first: a local branch hides its origin twin,
 // the target itself is never one. With agents, a branch an agent works on comes first, so the cap never drops it.
-func UpcomingCandidates(refs []branchRef, prHeads map[string]bool, ticketRes []*regexp.Regexp, target string, trees []treeEntry, withAgent map[string]bool) []UpcomingBranch {
+func UpcomingCandidates(refs []branchRef, prHeads map[string]bool, ticketRes *ticketref.Resolver, target string, trees []treeEntry, withAgent map[string]bool) []UpcomingBranch {
 	byName := map[string]UpcomingBranch{}
 	for _, ref := range refs {
 		if ref.name == target || prHeads[ref.name] {
 			continue
 		}
-		ticket := ticketOfBranch(ref.name, ticketRes)
+		ticket := ticketRes.Branch(ref.name)
 		if ticket == 0 {
 			continue
 		}
@@ -918,7 +916,7 @@ func (u *Upcoming) treeActivity(ctx context.Context, tree string) int64 {
 // backgroundAgents finds the agents of the linked ticket worktrees no agent terminal is placed in, in the order of
 // #1603: a live agent panel whose process tree works inside the worktree, then (for a worktree with recent activity)
 // its signature, then its agent's own worktrees folder, else an unnamed background agent.
-func (u *Upcoming) backgroundAgents(ctx context.Context, trees []treeEntry, panels []BranchAgent, places []AgentPlace, ticketRes []*regexp.Regexp, facts backgroundFacts) []BranchAgent {
+func (u *Upcoming) backgroundAgents(ctx context.Context, trees []treeEntry, panels []BranchAgent, places []AgentPlace, ticketRes *ticketref.Resolver, facts backgroundFacts) []BranchAgent {
 	if len(trees) < 2 {
 		return nil
 	}
@@ -928,7 +926,7 @@ func (u *Upcoming) backgroundAgents(ctx context.Context, trees []treeEntry, pane
 	}
 	var cands []treeEntry
 	for _, tree := range trees[1:] {
-		if busy[tree.path] || tree.branch == "" || ticketOfBranch(tree.branch, ticketRes) == 0 {
+		if busy[tree.path] || tree.branch == "" || ticketRes.Branch(tree.branch) == 0 {
 			continue
 		}
 		// The session that locked it for its agent ended (#1121): no agent runs there, however recent its files.

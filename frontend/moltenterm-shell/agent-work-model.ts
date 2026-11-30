@@ -10,16 +10,14 @@
 import { t, tCount } from "./i18n/i18n";
 import { AgentOrigin, OriginMetaKey, readOrigin } from "./reviews/agent-origin";
 import type { BatchRun } from "./reviews/reviews-batch-model";
+import { ticketOfBranch } from "./ticket-ref";
 
 // must match SessionMetaKey in pkg/molten/mcpreview/wire.go
 export const ReviewSessionMetaKey = "molten:reviewsession";
 
-// The ticket a branch name carries (feature/12-x, fix/12, 12-x), as the line map reads it.
-const BranchTicket = /(?:^|\/)(\d+)(?:[-_]|$)/;
-
+// The ticket a branch name carries (feature/12-x, fix/12, 12-x), read by ticket-ref.ts like every surface reads it.
 export function branchTicketNumber(branch: string): number {
-    const m = BranchTicket.exec(branch ?? "");
-    return m ? Number(m[1]) : 0;
+    return ticketOfBranch(branch);
 }
 
 // shownNumber: what a Reviews card names a PR by (#1108), its ticket, else its own number.

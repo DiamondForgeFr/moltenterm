@@ -14,6 +14,7 @@
 import { NextStation, nextStation } from "../project/next-station-model";
 import { BranchPr, projectBranchRows } from "../project/project-model";
 import { channelOfTag, DefaultTagPrefix, parseVersion, VersionRules } from "../releases/versions";
+import { ticketOfBranch } from "../ticket-ref";
 import { CiBranch, CiVerdictStatus } from "./ci-model";
 import { GithubRelease, Milestone, PullRequest } from "./github";
 import { BuildMarker, LocalBuild, placeBuildMarkers } from "./line-map-builds";
@@ -185,9 +186,10 @@ export function mergedBranchName(subject: string): { name: string; pr: number } 
     return { name: null, pr: null };
 }
 
-// The ticket a branch name carries (feature/12-x, fix/12, 12-x).
+// The ticket a branch name carries (feature/12-x, fix/12, 12-x), read by ticket-ref.ts.
 export function branchTicket(name: string): string {
-    return /(?:^|\/)(\d+)(?:[-_]|$)/.exec(name ?? "")?.[1] ?? null;
+    const ticket = ticketOfBranch(name);
+    return ticket > 0 ? String(ticket) : null;
 }
 
 function githubLinks(github: string) {

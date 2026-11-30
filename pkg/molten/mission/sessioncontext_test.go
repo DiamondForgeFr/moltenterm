@@ -5,10 +5,10 @@ package mission
 
 import (
 	"encoding/json"
-	"regexp"
 	"testing"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/ticketref"
 )
 
 func sessionGithub() *GithubSnapshot {
@@ -22,7 +22,12 @@ func sessionGithub() *GithubSnapshot {
 }
 
 func defaultTicketOf(branch string) int {
-	return ticketOfBranch(branch, []*regexp.Regexp{defaultTicketBranchRe})
+	return ticketref.Default().Branch(branch)
+}
+
+// branchTicketRes is the resolver of a project that declares naming (nil: none).
+func branchTicketRes(naming map[string]string) *ticketref.Resolver {
+	return ticketref.MakeResolver(naming)
 }
 
 func TestResolveSessionContextByBranch(t *testing.T) {
