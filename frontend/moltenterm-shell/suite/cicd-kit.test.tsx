@@ -9,7 +9,7 @@ import { readFileSync } from "fs";
 import { Cloud, Rocket } from "lucide-react";
 import { join } from "path";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BarPlace, BarTool } from "./bar-tool";
 import { ControlsCompactBelow, SegmentedControl } from "./controls";
 import { FactRow } from "./fact-row";
@@ -81,8 +81,16 @@ describe("BarTool (#2694)", () => {
             </BlockBar>
         );
         expect(html).toMatch(/^<span class="df-bar">/);
+    });
+
+    it("gives a label up by removing it (its tool keeps its aria-label) and a place mark by hiding it visually only", () => {
         const sheet = css("suite.css");
-        expect(sheet).toMatch(/\.df-bar \[data-fit-hidden\]\s*\{\s*display: none;/);
+        expect(sheet).toMatch(/\.df-bar \[data-bar-label\]\[data-fit-hidden\]\s*\{\s*display: none;/);
+        const place = /\.df-bar \[data-bar-place\]\[data-fit-hidden\]\s*\{([^}]*)\}/.exec(sheet)?.[1] ?? "";
+        expect(place).not.toContain("display: none");
+        expect(place).toContain("position: absolute");
+        expect(place).toContain("clip-path: inset(50%)");
+        expect(css("bar-tool.tsx")).not.toContain("its name stays for assistive technology");
     });
 });
 
@@ -120,6 +128,52 @@ describe("StepBar (#2694)", () => {
         expect(html.match(/aria-pressed="false"/g)).toHaveLength(2);
     });
 
+    it("is one tab stop among its picked segments, the chosen one's (the first when none is chosen), like a segmented control", () => {
+        const stops = (picked?: string) =>
+            [
+                ...renderToStaticMarkup(
+                    <StepBar steps={steps} label="Steps" picked={picked} onPick={() => {}} />
+                ).matchAll(/tabindex="(-?\d)"/g),
+            ].map((m) => m[1]);
+        expect(stops("vitest")).toEqual(["-1", "0", "-1"]);
+        expect(stops()).toEqual(["0", "-1", "-1"]);
+        expect(stops("unknown")).toEqual(["0", "-1", "-1"]);
+        expect(css("step-timeline.tsx")).toMatch(/onKeyDown=\{pickable \? onKeyDown : undefined\}/);
+    });
+
+    it("asks for the label that names the bar and its buttons when it can be picked: the types say it", () => {
+        // @ts-expect-error a bar that takes onPick takes the label that names it
+        const nameless = <StepBar steps={steps} onPick={() => {}} />;
+        // @ts-expect-error a bar that is not named has nothing to pick
+        const undecorated = <StepBar steps={steps} picked="lint" />;
+        expect(nameless).toBeTruthy();
+        expect(undecorated).toBeTruthy();
+        const named = renderToStaticMarkup(
+            <StepBar steps={[{ status: "completed", id: "a" }]} label="Steps" onPick={() => {}} />
+        );
+        expect(named).toContain('aria-label="a"');
+    });
+
+    it("carries the selected liseré on the chosen segment, and is 24 px tall to hit round the 4 px bar", () => {
+        const sheet = css("step-timeline.css");
+        expect(sheet).toMatch(
+            /\.df-step-pick\[aria-pressed="true"\]\s*\{\s*box-shadow: var\(--df-selected-line, none\);/
+        );
+        const pick = /\.df-step-pick\s*\{([^}]*)\}/.exec(sheet)?.[1] ?? "";
+        expect(pick).toMatch(/padding: 16px 0 4px/);
+        expect(pick).toMatch(/margin: -16px 0 -4px/);
+        expect(sheet).toMatch(/\.df-step-seg\s*\{[^}]*height: 4px/);
+        // 16 + 4 + 4 = 24: the room is taken back as margin, so the bar is as tall as one that cannot be picked
+        expect(sheet).toMatch(/\.df-step-pick:hover > \.df-step-seg\s*\{\s*filter: brightness/);
+    });
+
+    it("draws a failed segment in dashes, a shape the others do not have, besides its colour", () => {
+        const failed = /\.df-step-seg\[data-state="failed"\]\s*\{([^}]*)\}/.exec(css("step-timeline.css"))?.[1] ?? "";
+        expect(failed).toContain("repeating-linear-gradient");
+        expect(failed).toContain("var(--df-state-blocked)");
+        expect(failed).toContain("transparent");
+    });
+
     it("colours a segment from the heat slots: done ready, running with its pulse, waiting, failed, and the rest dim", () => {
         const sheet = css("step-timeline.css");
         const rule = (state: string) =>
@@ -152,6 +206,15 @@ describe("StepTimeline (#2694)", () => {
         renderToStaticMarkup(
             <StepTimeline title="CI" label="Steps of CI" steps={steps} words={Words} data-testid="timeline" {...over} />
         );
+
+    it("writes the head with the app's own words when it has them, and with a plain default otherwise", () => {
+        const words = {
+            ...Words,
+            head: (title: string, done: number, total: number) => `${title}: ${done} sur ${total}`,
+        };
+        expect(render({ words })).toContain('<span class="df-steps-title">CI: 2 sur 4</span>');
+        expect(render()).toContain('<span class="df-steps-title">CI · 2 / 4</span>');
+    });
 
     it("is headed by its title and how many steps are done, and named for assistive technology", () => {
         const html = render();
@@ -309,23 +372,92 @@ describe("SegmentedControl, compact (#2694)", () => {
         { value: "jobs", label: "Jobs", mark: <svg data-testid="jobs" />, title: "The jobs" },
         { value: "plain", label: "Plain" },
     ];
-    const render = (compact?: boolean | "always") =>
+    const render = (compact?: true | "always") =>
         renderToStaticMarkup(
-            <SegmentedControl
-                label="Tabs"
-                variant="tabs"
-                segments={segments}
-                selected="live"
-                onSelect={() => {}}
-                compact={compact}
-            />
+            compact === undefined ? (
+                <SegmentedControl label="Tabs" variant="tabs" segments={segments} selected="live" onSelect={() => {}} />
+            ) : (
+                <SegmentedControl
+                    label="Tabs"
+                    variant="tabs"
+                    segments={segments}
+                    selected="live"
+                    onSelect={() => {}}
+                    compact={compact}
+                />
+            )
         );
 
     it("is untouched when it is not compact", () => {
         const html = render();
         expect(html).not.toContain("data-compact");
         expect(html).not.toContain("df-seg-label");
+        expect(html).not.toContain("df-seg-host");
         expect(html).not.toContain('aria-label="Live"');
+    });
+
+    it("stands in a host of its own, the container its words are measured against, so no panel has to be one", () => {
+        expect(render(true)).toMatch(/^<div class="df-seg-host"><div role="tablist"/);
+        expect(render("always")).not.toContain("df-seg-host");
+        const host = /\.df-seg-host\s*\{([^}]*)\}/.exec(css("controls.css"))?.[1] ?? "";
+        expect(host).toContain("container-type: inline-size");
+        expect(host).toContain("flex: 1 1 0");
+        expect(host).toContain("min-width: 0");
+        expect(host).toContain("justify-content: flex-end");
+    });
+
+    it("asks for text to name an icon-only segment by: a mark with no text label and no title is a type error", () => {
+        const nameless = (
+            // @ts-expect-error a segment with a mark needs a text label or a title in a compact control
+            <SegmentedControl
+                label="Tabs"
+                compact
+                selected="a"
+                onSelect={() => {}}
+                segments={[{ value: "a", label: <b>A</b>, mark: <svg /> }]}
+            />
+        );
+        expect(nameless).toBeTruthy();
+        const titled = renderToStaticMarkup(
+            <SegmentedControl
+                label="Tabs"
+                compact
+                selected="a"
+                onSelect={() => {}}
+                segments={[{ value: "a", label: <b>A</b>, title: "The A", mark: <svg /> }]}
+            />
+        );
+        expect(titled).toContain('aria-label="The A"');
+        expect(titled).toContain('data-tip="The A"');
+        expect(titled).toContain('<span class="df-seg-label"><b>A</b></span>');
+    });
+
+    it("keeps the words of a segment that would have no name, and warns once in a dev build", () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        try {
+            const render = () =>
+                renderToStaticMarkup(
+                    // @ts-expect-error a segment with a mark needs a text label or a title in a compact control
+                    <SegmentedControl
+                        label="Tabs"
+                        compact
+                        selected="nameless-a"
+                        onSelect={() => {}}
+                        segments={[{ value: "nameless-a", label: <b>Words</b>, mark: <svg /> }]}
+                    />
+                );
+            const html = render();
+            expect(html).toContain("<b>Words</b>");
+            expect(html).not.toContain("df-seg-label");
+            expect(html).not.toContain("data-mark");
+            expect(html).not.toContain('aria-label=""');
+            expect(warn).toHaveBeenCalledTimes(1);
+            expect(String(warn.mock.calls[0][0])).toContain("nameless-a");
+            render();
+            expect(warn).toHaveBeenCalledTimes(1);
+        } finally {
+            warn.mockRestore();
+        }
     });
 
     it("gives a segment with a mark its words as its name and its tip, and wraps them so the stylesheet can drop them", () => {
@@ -352,11 +484,11 @@ describe("SegmentedControl, compact (#2694)", () => {
         );
     });
 
-    it("drops the words under 48 rem of the nearest container, or always when it is told to", () => {
+    it("drops the words under 36 rem of the host's room, or always when it is told to", () => {
         const sheet = css("controls.css");
-        expect(ControlsCompactBelow).toBe("48rem");
+        expect(ControlsCompactBelow).toBe("36rem");
         expect(sheet).toMatch(
-            /@container \(max-width: 48rem\)\s*\{\s*\.df-seg\[data-compact\] > \.df-seg-btn\[data-mark\] > \.df-seg-label\s*\{\s*display: none;/
+            /@container \(max-width: 36rem\)\s*\{\s*\.df-seg\[data-compact\] > \.df-seg-btn\[data-mark\] > \.df-seg-label\s*\{\s*display: none;/
         );
         expect(sheet).toMatch(
             /\.df-seg\[data-compact="always"\] > \.df-seg-btn\[data-mark\] > \.df-seg-label\s*\{\s*display: none;/
@@ -383,13 +515,25 @@ describe("FactRow (#2694)", () => {
         expect(html).toContain('class="df-fact-row"');
         expect(html).toContain('data-density="comfortable"');
         expect(html).toContain('<span class="df-fact-title">Vitest</span>');
-        expect(html).toContain('<div class="df-fact-desc">Runs the frontend tests.</div>');
+        expect(html).toContain(
+            '<div class="df-fact-desc" data-tip="Runs the frontend tests.">Runs the frontend tests.</div>'
+        );
         expect(html).toContain('data-tip="median of 3"');
         expect(html).toContain('<span class="df-fact-relations"><span data-testid="rel">after Lint</span></span>');
         expect(html).toContain('<span class="df-fact-status"><span data-testid="status">passed</span></span>');
         expect(html).toContain('<span class="df-fact-actions"><button type="button">Run</button></span>');
         expect(html.indexOf("lead")).toBeLessThan(html.indexOf("df-fact-title"));
         expect(html.indexOf("df-fact-title")).toBeLessThan(html.indexOf('data-testid="meta"'));
+    });
+
+    it("keeps what it is for on one line that ends in an ellipsis, with the full text of a text in its tip", () => {
+        const desc = /\.df-fact-desc\s*\{([^}]*)\}/.exec(css("suite-surfaces.css"))?.[1] ?? "";
+        expect(desc).toContain("overflow: hidden");
+        expect(desc).toContain("text-overflow: ellipsis");
+        expect(desc).toContain("white-space: nowrap");
+        const node = renderToStaticMarkup(<FactRow title="Build" description={<em>No description yet.</em>} />);
+        expect(node).toContain('<div class="df-fact-desc"><em>No description yet.</em></div>');
+        expect(css("fact-row.tsx")).not.toContain("the full text in the tip.");
     });
 
     it("draws only what it is given, and is compact for a long list", () => {

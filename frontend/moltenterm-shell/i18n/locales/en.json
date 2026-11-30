@@ -27,6 +27,11 @@
         "selected": "Selected",
         "clearSearch": "Clear the search"
     },
+    "suite": {
+        "stepTimeline": {
+            "head": "{title} · {done} / {total}"
+        }
+    },
     "time": {
         "justNow": "just now",
         "now": "now",

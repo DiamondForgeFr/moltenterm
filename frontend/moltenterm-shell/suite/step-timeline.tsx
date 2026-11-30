@@ -8,7 +8,7 @@
 // from the caller, which also owns what is drawn beside a step (a chip for who works on it) and the state mark when the app
 // wants its own (MoltenTerm's turns while it runs).
 
-import { type CSSProperties, type HTMLAttributes, type ReactNode, useState } from "react";
+import { type CSSProperties, type HTMLAttributes, type ReactNode, useRef, useState } from "react";
 import { StatusDot, type StatusDotState } from "./labels";
 import {
     type StepRowKind,
@@ -19,7 +19,7 @@ import {
     stepView,
 } from "./step-timeline-model";
 import "./step-timeline.css";
-import { joinClasses } from "./suite";
+import { joinClasses, nextToggleIndex, toggleTabStop } from "./suite";
 
 export type { StepRowKind, StepStatus } from "./step-timeline-model";
 
@@ -43,6 +43,9 @@ export type StepTimelineWords = {
     failed?: string;
     // The fold line's text for that many done steps ("3 steps done").
     folded: (count: number) => string;
+    // The head's text: the title and how many steps are done of how many ("Plan · 3 / 7"). The app writes it from its own
+    // dictionary; without it the head reads "<title> · <done> / <total>".
+    head?: (title: string, done: number, total: number) => string;
 };
 
 const MarkStates: Record<Exclude<StepRowKind, "done">, StatusDotState> = {
@@ -98,21 +101,33 @@ export type StepBarStep = {
     current?: boolean;
 };
 
-export type StepBarProps = {
+type StepBarBase = {
     steps: StepBarStep[];
-    // Names the bar for assistive technologies (the steps of what run); without it the bar is decorative.
-    label?: string;
-    // Segments are buttons (the release's phases): which one is chosen, and what a click does.
-    picked?: string;
-    onPick?: (id: string) => void;
     className?: string;
     "data-testid"?: string;
 };
 
+// Without a name the bar is decorative. Segments that can be picked (the release's phases) are named: a bar that takes
+// onPick takes the label that names it, and each of its steps the label (and the id) that names the button.
+export type StepBarProps = StepBarBase &
+    (
+        | { label?: undefined; picked?: undefined; onPick?: undefined }
+        | {
+              // Names the bar for assistive technologies (the steps of what runs).
+              label: string;
+              // Which segment is chosen, and what a click on one does.
+              picked?: string;
+              onPick?: (id: string) => void;
+          }
+    );
+
 // One thin segmented bar: a segment per step, done in the ready colour, the step that runs in the running colour, a step
-// that waits or failed in its own, and what is left dim. It says no word: the line under it (the caller's) names the step
-// that runs, and the unfolded StepTimeline names them all.
+// that waits in the waiting colour, a failed one in the blocked colour drawn dashed (a shape, so it never rests on its
+// colour alone), and what is left dim. It says no word: the line under it (the caller's) names the step that runs, and the
+// unfolded StepTimeline names them all. Picked segments are one tab stop: the arrows move the focus between them, Enter
+// and Space choose, as a segmented control does.
 export function StepBar({ steps, label, picked, onPick, className, "data-testid": testId }: StepBarProps) {
+    const listRef = useRef<HTMLOListElement>(null);
     const named = label != null;
     if (!named) {
         return (
@@ -123,21 +138,45 @@ export function StepBar({ steps, label, picked, onPick, className, "data-testid"
             </div>
         );
     }
+    const pickable = onPick != null;
+    const ids = steps.flatMap((step) => (step.id != null ? [step.id] : []));
+    const tabStop = ids[toggleTabStop(ids.indexOf(picked))];
+    const onKeyDown = (e: React.KeyboardEvent<HTMLOListElement>) => {
+        const buttons = Array.from(listRef.current?.querySelectorAll<HTMLButtonElement>(".df-step-pick") ?? []);
+        const next = nextToggleIndex(
+            e.key,
+            buttons.indexOf(document.activeElement as HTMLButtonElement),
+            buttons.length
+        );
+        if (next < 0) {
+            return;
+        }
+        e.preventDefault();
+        buttons[next]?.focus();
+    };
     return (
-        <ol className={joinClasses("df-step-bar", className)} aria-label={label} data-testid={testId}>
+        <ol
+            ref={listRef}
+            className={joinClasses("df-step-bar", className)}
+            aria-label={label}
+            data-testid={testId}
+            onKeyDown={pickable ? onKeyDown : undefined}
+        >
             {steps.map((step, i) => {
                 const seg = <span className="df-step-seg" data-state={step.status} />;
+                const name = step.label ?? step.id;
                 return (
                     <li key={step.id ?? i} data-status={step.status} data-current={step.current ? "true" : "false"}>
-                        {onPick && step.id != null ? (
+                        {pickable && step.id != null ? (
                             <button
                                 type="button"
                                 className="df-step-pick"
                                 onClick={() => onPick(step.id)}
                                 aria-current={step.current ? "step" : undefined}
                                 aria-pressed={picked === step.id}
-                                aria-label={step.label}
-                                data-tip={step.label}
+                                aria-label={name}
+                                tabIndex={step.id === tabStop ? 0 : -1}
+                                data-tip={name}
                                 data-status={step.status}
                                 data-testid={step.testId}
                             >
@@ -206,7 +245,9 @@ export function StepTimeline({
     return (
         <section {...rest} className={joinClasses("df-steps", className)} aria-label={label}>
             <div className="df-steps-head">
-                <span className="df-steps-title">{`${title} · ${done} / ${total}`}</span>
+                <span className="df-steps-title">
+                    {words.head?.(title, done, total) ?? `${title} · ${done} / ${total}`}
+                </span>
                 {time ? (
                     <span
                         className="df-steps-time"

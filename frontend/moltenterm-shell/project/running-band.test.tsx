@@ -345,9 +345,16 @@ describe("a CI run's row, one segment per job (#2613)", () => {
         ]);
         expect(html).toMatch(/class="df-step-seg" data-state="failed"/);
         expect(segments(html)[1][2]).toBe("vitest: failed");
-        // The line names the job that runs, in the running colour; the failed one shows in the bar, in the failure colour.
+        // The line names the failed job first, with the blocked mark (a shape, in words, besides the bar's colour), then the
+        // job that runs in the running colour (#2613, #2694).
+        const failed = html.slice(html.indexOf('data-testid="run-row-failed-jobs"'));
+        expect(tagOf(html, "run-row-failed-jobs")).toContain('data-tip="vitest"');
+        expect(failed.slice(0, failed.indexOf("</span></span>"))).toMatch(
+            /aria-label="Failed" data-state="blocked"><\/span><span class="truncate">vitest$/
+        );
+        expect(tagOf(html, "run-row-failed-jobs")).toContain("text-danger");
+        expect(html.indexOf("run-row-failed-jobs")).toBeLessThan(html.indexOf("run-row-current"));
         expect(html).toMatch(/font-semibold text-\[var\(--mt-state-running\)\]"[^>]*>gotest · \d+ (?:s|min)</);
-        expect(html).not.toMatch(/>vitest</);
         expect(tagOf(html, "project-work")).toContain('data-tone="working"');
     });
 

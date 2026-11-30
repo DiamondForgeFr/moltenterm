@@ -56,10 +56,13 @@ export type Segment<T extends string> = {
     data?: Record<`data-${string}`, string>;
 };
 
-export type SegmentedControlProps<T extends string> = {
+// A segment of a compact control: when only its mark shows, its words are its name, so a label that is not text carries
+// the text as its title. The types ask for it; a segment without either keeps its words (and the dev build warns).
+export type NamedSegment<T extends string> = Segment<T> & ({ label: string } | { title: string });
+
+type SegmentedControlBase<T extends string> = {
     // Names the group for assistive tech.
     label: string;
-    segments: Segment<T>[];
     // Nothing is filled while no segment matches (a choice not made yet).
     selected: T;
     onSelect: (value: T) => void;
@@ -71,20 +74,37 @@ export type SegmentedControlProps<T extends string> = {
     numeric?: boolean;
     // A click does not take the focus: a segment in a surface whose typing must stay where it is (a command panel's input).
     keepFocus?: boolean;
-    // Icons only (#2694): a segment that has a mark loses its words, which become its accessible name and its tip; the chosen
-    // one keeps its fill and its liseré. true: below the container's width (the nearest ancestor that is a container, the
-    // panel, never the window: ControlsCompactBelow), "always": whatever the width. A segment with no mark keeps its words.
-    compact?: boolean | "always";
     className?: string;
     "data-testid"?: string;
 };
 
-// The container width under which a compact control shows icons only (controls.css, @container). A container query cannot
-// read a variable, so the number lives there; this is the one place that says it for the people who read the code.
-export const ControlsCompactBelow = "48rem";
+// Icons only (#2694): a segment that has a mark loses its words, which become its accessible name and its tip; the chosen
+// one keeps its fill and its liseré. true: when the room the row leaves the control is under ControlsCompactBelow, "always":
+// whatever the room. A segment with no mark keeps its words. The control's own host measures that room, so it works under
+// any panel: see "The CI/CD kit pieces" in suite-language.md.
+export type SegmentedControlProps<T extends string> = SegmentedControlBase<T> &
+    ({ compact?: false; segments: Segment<T>[] } | { compact: true | "always"; segments: NamedSegment<T>[] });
+
+// The room under which a compact control shows icons only (controls.css, @container). A container query cannot read a
+// variable, so the number lives there; this is the one place that says it for the people who read the code.
+export const ControlsCompactBelow = "36rem";
 
 function textOf(segment: Segment<string>): string | undefined {
     return typeof segment.label === "string" ? segment.label : segment.title;
+}
+
+// A segment that would be icon only and has no text to be named by: it keeps its words, and the developer is told once.
+const Warned = new Set<string>();
+
+function warnNameless(value: string) {
+    const production = typeof process !== "undefined" && process.env?.NODE_ENV === "production";
+    if (production || Warned.has(value)) {
+        return;
+    }
+    Warned.add(value);
+    console.warn(
+        `SegmentedControl compact: the segment "${value}" has a mark but no text label and no title, so it would have no name: it keeps its words.`
+    );
 }
 
 // The segment a key moves to, as an index into segments, from the focused one (-1 when none is): the arrows wrap, Home and
@@ -100,7 +120,6 @@ export function nextSegment<T extends string>(key: string, from: number, segment
 // activation, like ToggleGroup). A disabled segment is skipped.
 export function SegmentedControl<T extends string>({
     label,
-    segments,
     selected,
     onSelect,
     variant = "radio",
@@ -110,8 +129,10 @@ export function SegmentedControl<T extends string>({
     compact,
     className,
     "data-testid": testId,
+    segments: given,
 }: SegmentedControlProps<T>) {
     const groupRef = useRef<HTMLDivElement>(null);
+    const segments: Segment<T>[] = given;
     const tabs = variant === "tabs";
     const enabled = segments.filter((s) => !s.disabled);
     const tabStop = enabled[toggleTabStop(enabled.findIndex((s) => s.value === selected))]?.value;
@@ -125,7 +146,7 @@ export function SegmentedControl<T extends string>({
         buttons[next]?.focus();
         onSelect(segments[next].value);
     };
-    return (
+    const control = (
         <div
             ref={groupRef}
             role={tabs ? "tablist" : "radiogroup"}
@@ -140,8 +161,12 @@ export function SegmentedControl<T extends string>({
         >
             {segments.map((segment) => {
                 const chosen = segment.value === selected;
-                const iconOnly = compact && segment.mark != null;
-                const name = iconOnly ? textOf(segment) : undefined;
+                const text = compact && segment.mark != null ? textOf(segment) : undefined;
+                if (compact && segment.mark != null && text == null) {
+                    warnNameless(segment.value);
+                }
+                const iconOnly = text != null;
+                const name = text;
                 return (
                     <button
                         key={segment.value}
@@ -167,4 +192,7 @@ export function SegmentedControl<T extends string>({
             })}
         </div>
     );
+    // The host is the control's own container: it takes the room the row leaves it, and the words give way under
+    // ControlsCompactBelow of it, so no panel has to be a container for the control to shrink.
+    return compact === true ? <div className="df-seg-host">{control}</div> : control;
 }

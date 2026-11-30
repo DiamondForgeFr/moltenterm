@@ -1,17 +1,16 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { describe, expect, it } from "vitest";
-import { fitBar, fitCount, FitHiddenAttr, fitOrder, lineIsShort, watchFitBar } from "./fit-bar";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fitBar, fitCount, FitHiddenAttr, fitKey, fitOrder, lineIsShort, startFitBar } from "./fit-bar";
 
 // A line and its bar, as the layout would measure them: no browser here, so each item is a small object that answers the
-// few questions fit-bar.ts asks (its parent, its children, its box, whether its content is wider than it). The bar's right
-// edge is where its visible items end, so hiding an item moves it in, as it does in the page.
-type Item = { width: number; hidden: boolean; attrs: Set<string> };
-type Fake = HTMLElement & { __attrs: Set<string> };
+// few questions fit-bar.ts asks (its parent, its children, its box, its text, whether its content is wider than it). The
+// bar's right edge is where its visible items end, so hiding an item moves it in, as it does in the page.
+type Item = { width: number; hidden: boolean; attrs: Set<string>; text: string; resets: number };
 
-function item(width: number): Item {
-    return { width, hidden: false, attrs: new Set() };
+function item(width: number, text: string): Item {
+    return { width, hidden: false, attrs: new Set(), text, resets: 0 };
 }
 
 function fakeBar(opts: {
@@ -22,15 +21,19 @@ function fakeBar(opts: {
     fixed: number;
     chipCut?: (barWidth: number) => boolean;
 }) {
-    const places = opts.places.map(item);
-    const labels = opts.labels.map(item);
+    const places = opts.places.map((w, i) => item(w, `place${i}`));
+    const labels = opts.labels.map((w, i) => item(w, `label${i}`));
+    const state = { lineRight: opts.lineRight };
     const widthOf = () => opts.fixed + [...places, ...labels].reduce((sum, it) => sum + (it.hidden ? 0 : it.width), 0);
-    const elementOf = (it: Item): Fake =>
+    const elementOf = (it: Item) =>
         ({
-            __attrs: it.attrs,
+            get textContent() {
+                return it.text;
+            },
             removeAttribute: (name: string) => {
                 it.attrs.delete(name);
                 it.hidden = it.attrs.has(FitHiddenAttr);
+                it.resets++;
             },
             toggleAttribute: (name: string, force: boolean) => {
                 if (force) {
@@ -40,7 +43,7 @@ function fakeBar(opts: {
                 }
                 it.hidden = it.attrs.has(FitHiddenAttr);
             },
-        }) as unknown as Fake;
+        }) as unknown as HTMLElement;
     const placeEls = places.map(elementOf);
     const labelEls = labels.map(elementOf);
     const chip = {
@@ -49,21 +52,36 @@ function fakeBar(opts: {
         },
         clientWidth: 0,
         querySelectorAll: () => [],
+        getBoundingClientRect: () => ({ width: 90, right: 90 }),
     };
     const bar = {
         parentElement: null as unknown,
-        querySelectorAll: (selector: string) => (selector.includes("place") ? placeEls : labelEls),
+        querySelectorAll: (selector: string) =>
+            selector.includes("place") && !selector.includes("label")
+                ? placeEls
+                : selector.includes("label") && selector.includes("place")
+                  ? [...placeEls, ...labelEls]
+                  : labelEls,
         querySelector: () => placeEls[0] ?? labelEls[0] ?? null,
-        getBoundingClientRect: () => ({ right: opts.barLeft + widthOf() }),
+        getBoundingClientRect: () => ({ width: widthOf(), right: opts.barLeft + widthOf() }),
         scrollWidth: 0,
         clientWidth: 0,
     };
     const line = {
         children: [chip, bar],
-        getBoundingClientRect: () => ({ right: opts.lineRight }),
+        getBoundingClientRect: () => ({ width: state.lineRight, right: state.lineRight }),
     };
     bar.parentElement = line;
-    return { bar: bar as unknown as HTMLElement, line: line as unknown as HTMLElement, places, labels };
+    return {
+        bar: bar as unknown as HTMLElement,
+        line: line as unknown as HTMLElement,
+        places,
+        labels,
+        resets: () => [...places, ...labels].reduce((sum, it) => sum + it.resets, 0),
+        setLineRight: (right: number) => {
+            state.lineRight = right;
+        },
+    };
 }
 
 describe("fitOrder (#2694)", () => {
@@ -128,21 +146,146 @@ describe("fitBar", () => {
     });
 
     it("shows again what it gave up when the room comes back", () => {
-        const { bar, places, labels, line } = fakeBar({ ...base, lineRight: 100 });
-        expect(fitBar(bar)).toBe(5);
-        (line as unknown as { getBoundingClientRect: () => { right: number } }).getBoundingClientRect = () => ({
-            right: 2000,
-        });
-        expect(fitBar(bar)).toBe(0);
-        expect([...places, ...labels].every((it) => !it.hidden)).toBe(true);
+        const fake = fakeBar({ ...base, lineRight: 100 });
+        expect(fitBar(fake.bar)).toBe(5);
+        fake.setLineRight(2000);
+        expect(fitBar(fake.bar)).toBe(0);
+        expect([...fake.places, ...fake.labels].every((it) => !it.hidden)).toBe(true);
     });
 
-    it("has nothing to give up on a bar of plain tools: it measures nothing and watches nothing", () => {
+    it("has nothing to give up on a bar of plain tools", () => {
         const none = fakeBar({ ...base, places: [], labels: [] });
         expect(fitBar(none.bar)).toBe(0);
-        (none.bar as unknown as { querySelector: () => null }).querySelector = () => null;
-        const stop = watchFitBar(none.bar);
-        expect(typeof stop).toBe("function");
-        expect(stop()).toBeUndefined();
+    });
+});
+
+describe("fitKey", () => {
+    it("is the number of what a bar can give up and their words, so a changed label is a changed key", () => {
+        const a = fakeBar({ barLeft: 0, fixed: 0, lineRight: 100, places: [10], labels: [10, 10] });
+        const first = fitKey(a.bar);
+        expect(first).toBe("3|place0|label0|label1");
+        a.labels[1].text = "Nightly";
+        expect(fitKey(a.bar)).not.toBe(first);
+    });
+});
+
+// The observer's life (#2694): one for the bar's whole life, on the line, its other items and the bar; a change is
+// fitted on the next animation frame; the bar refits when its items or their words changed, not at each render.
+describe("startFitBar", () => {
+    class FakeObserver {
+        static all: FakeObserver[] = [];
+        observed: unknown[] = [];
+        disconnected = false;
+        constructor(public callback: () => void) {
+            FakeObserver.all.push(this);
+        }
+        observe(el: unknown) {
+            this.observed.push(el);
+        }
+        disconnect() {
+            this.disconnected = true;
+        }
+    }
+    let frames: { id: number; run: () => void }[] = [];
+    const cancelled: number[] = [];
+
+    function stubBrowser() {
+        FakeObserver.all = [];
+        frames = [];
+        cancelled.length = 0;
+        let next = 1;
+        vi.stubGlobal("ResizeObserver", FakeObserver);
+        vi.stubGlobal("requestAnimationFrame", (run: () => void) => {
+            const id = next++;
+            frames.push({ id, run });
+            return id;
+        });
+        vi.stubGlobal("cancelAnimationFrame", (id: number) => {
+            cancelled.push(id);
+            frames = frames.filter((f) => f.id !== id);
+        });
+    }
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    const base = { barLeft: 300, fixed: 40, places: [20, 20], labels: [50, 60, 70], lineRight: 1000 };
+
+    it("fits at once, as the bar mounts, and watches the line, the bar and the line's other items with one observer", () => {
+        stubBrowser();
+        const fake = fakeBar({ ...base, lineRight: 430 });
+        const fit = startFitBar(fake.bar);
+        expect(fake.labels.map((it) => it.hidden)).toEqual([false, true, true]);
+        expect(FakeObserver.all).toHaveLength(1);
+        const children = Array.from((fake.line as unknown as { children: unknown[] }).children);
+        expect(FakeObserver.all[0].observed).toEqual(
+            [fake.line, fake.bar, ...children].filter((el, i, all) => all.indexOf(el) === i)
+        );
+        fit.stop();
+    });
+
+    it("keeps that observer across renders: update looks again only when the items or their words changed", () => {
+        stubBrowser();
+        const fake = fakeBar({ ...base, lineRight: 430 });
+        const fit = startFitBar(fake.bar);
+        const resets = fake.resets();
+        fit.update();
+        fit.update();
+        expect(fake.resets()).toBe(resets);
+        expect(FakeObserver.all).toHaveLength(1);
+        expect(FakeObserver.all[0].observed).toHaveLength(3);
+        fake.labels[0].text = "Local CI (running)";
+        fit.update();
+        expect(fake.resets()).toBeGreaterThan(resets);
+        expect(FakeObserver.all).toHaveLength(1);
+        fit.stop();
+    });
+
+    it("asks for no frame while nothing it saw moved, and fits once on the next frame when something did", () => {
+        stubBrowser();
+        const fake = fakeBar({ ...base, lineRight: 430 });
+        const fit = startFitBar(fake.bar);
+        const resets = fake.resets();
+        FakeObserver.all[0].callback();
+        expect(frames).toHaveLength(0);
+        fake.setLineRight(2000);
+        FakeObserver.all[0].callback();
+        FakeObserver.all[0].callback();
+        expect(frames).toHaveLength(1);
+        expect(fake.resets()).toBe(resets);
+        frames[0].run();
+        expect(fake.resets()).toBeGreaterThan(resets);
+        expect(fake.labels.every((it) => !it.hidden)).toBe(true);
+        fit.stop();
+    });
+
+    it("fits a label that changed size on its own, the bar being watched: its change is seen by the observer too", () => {
+        stubBrowser();
+        const fake = fakeBar({ ...base, lineRight: 1000 });
+        const fit = startFitBar(fake.bar);
+        expect(fake.labels.every((it) => !it.hidden)).toBe(true);
+        fake.labels[2].width = 900;
+        FakeObserver.all[0].callback();
+        expect(frames).toHaveLength(1);
+        frames[0].run();
+        expect(fake.labels.map((it) => it.hidden)).toEqual([false, false, true]);
+        fit.stop();
+    });
+
+    it("stops with the bar: the observer disconnects, a frame still waiting is cancelled and update does nothing", () => {
+        stubBrowser();
+        const fake = fakeBar({ ...base, lineRight: 430 });
+        const fit = startFitBar(fake.bar);
+        fake.setLineRight(2000);
+        FakeObserver.all[0].callback();
+        const waiting = frames[0].id;
+        fit.stop();
+        expect(FakeObserver.all[0].disconnected).toBe(true);
+        expect(cancelled).toEqual([waiting]);
+        const resets = fake.resets();
+        fake.labels[0].text = "changed";
+        fit.update();
+        expect(fake.resets()).toBe(resets);
     });
 });

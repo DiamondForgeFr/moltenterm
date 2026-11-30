@@ -150,14 +150,24 @@
         flex: none;
     }
 
-    /* Compact (#2694): a segment that has a mark loses its words, whose text is its aria-label and its tip. Under 48 rem of
-       the nearest container (the panel the control sits in, never the window: a container query), or always. The chosen
-       segment keeps its fill and its liseré; the bare button is as wide as its mark needs, with the same side room. */
+    /* Compact (#2694): a segment that has a mark loses its words, whose text is its aria-label and its tip. A compact
+       control stands in a host of its own, the container its words are measured against: it takes the room the row leaves
+       it (flex), keeps the control at its end, and, being a container, never grows with the control, so the words give way
+       under 36 rem of that room with no panel having to be a container. "always" needs none. The chosen segment keeps its
+       fill and its liseré. */
+    .df-seg-host {
+        display: flex;
+        flex: 1 1 0;
+        justify-content: flex-end;
+        min-width: 0;
+        container-type: inline-size;
+    }
+
     .df-seg[data-compact="always"] > .df-seg-btn[data-mark] > .df-seg-label {
         display: none;
     }
 
-    @container (max-width: 48rem) {
+    @container (max-width: 36rem) {
         .df-seg[data-compact] > .df-seg-btn[data-mark] > .df-seg-label {
             display: none;
         }

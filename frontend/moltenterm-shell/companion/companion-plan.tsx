@@ -86,6 +86,7 @@ export function PlanSection({
                 current: t("companion.plan.current"),
                 todo: t("companion.plan.todo"),
                 folded: (count) => tc("companion.plan.folded", count, { count }),
+                head: (title, done, total) => t("suite.stepTimeline.head", { title, done, total }),
             }}
             mark={stepMark}
             testIds={{ time: "companion-plan-updated", fold: "companion-plan-folded", step: "companion-plan-step" }}

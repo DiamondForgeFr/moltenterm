@@ -144,20 +144,29 @@ formatted times are the caller's. Another surface of the suite takes them as the
   `onClick` stops the click, so a tool in a block that opens on click does not toggle it. A tool of icon and words passes
   `icon`, `text` (a short label) and `mark` (its state, a `StatusDot`, the dominoes: it always stays); a tool of a free
   glyph passes children. The companion's `BlockTool` is a `BarTool` with the companion's own class (`mt-cb-tool`) and its
-  arranging marker: its look is unchanged. `BarPlace` is a decorative group mark of a bar (this computer, GitHub).
+  arranging marker: its look is unchanged. `BarPlace` is a group mark of a bar (this computer, GitHub).
 - **A bar that fits its line** (`fit-bar.ts`, in `BlockBar` itself). A bar of tools with `text` or `BarPlace`s measures its
   line, never a breakpoint, because what takes room on the line is the label chip and the pill, whose words the app and the
   language choose. It gives up the place icons first, then the labels from the last to the first, and only then is icons
-  only; the line's start items are never cut and the bar never passes the line's end. A `ResizeObserver` on the line and its
-  other items, and `document.fonts.ready`, fit it again; a bar with nothing to give up is not measured. The names stay in
-  the tips and the `aria-label`s, and a surface never hides a bar's label itself (`build/section-block-tile.test.ts`).
+  only; the line's start items are never cut and the bar never passes the line's end. A label is removed (its tool keeps
+  its name in its `aria-label`), a place mark is only hidden visually, so assistive technology still reads where the tools
+  after it act. One `ResizeObserver` serves the bar for its whole life, on the line, on the line's other items and on the
+  bar itself (a label whose text changes moves the bar), and `document.fonts.ready`: a change it sees is fitted on the next
+  animation frame, so the observer never reports a loop, and only when a measure moved. The bar looks again after each
+  render too, and refits only when its fit items or their label texts changed. A bar with nothing to give up is not
+  measured. A surface never hides a bar's label itself (`build/section-block-tile.test.ts`).
 - **`StepBar` and `StepTimeline`** (`step-timeline.tsx`, `step-timeline-model.ts`, `step-timeline.css`, moved from the
   companion's plan). `StepBar` is one thin segmented bar of `steps`: done is the ready colour, the step that runs the running
-  colour (it pulses softly, and stops under reduced motion), a step that waits or failed its own, what is left the text at
-  14 % so it shows in both themes. It says no word: given a `label` it is a list whose segments carry their names as tips
-  and screen-reader text, and with `onPick` and `picked` its segments are buttons (a release's phases). `StepTimeline` is
-  the head (`title`, "<title> · 3 / 7", and `time` on the right, in the running colour, `timeTone` waiting or failed for
-  a step in that state, or `timeQuiet`), the bar, the done
+  colour (it pulses softly, and stops under reduced motion), a step that waits its own, a failed one the blocked colour
+  drawn in dashes (a shape, so a failure never rests on its colour alone), what is left the text at 14 % so it shows in
+  both themes. It says no word: given a `label` it is a list whose segments carry their names as tips and screen-reader
+  text, and with `onPick` and `picked` its segments are buttons (a release's phases): `onPick` takes the `label` that names
+  the bar (the types say it) and each step the `label` and `id` that name its button. Picked segments are one tab stop,
+  the chosen one's: the arrows move the focus between them, Enter and Space choose, as a segmented control does. A button
+  is 24 px tall round the 4 px bar (room taken back as margin) and the chosen one carries the selected liseré
+  (`--df-selected-line`). `StepTimeline` is the head (`title`, "<title> · 3 / 7", written by `words.head` from the app's
+  dictionary, `suite.stepTimeline.head` in MoltenTerm, and `time` on the right, in the running colour, `timeTone` waiting
+  or failed for a step in that state, or `timeQuiet`), the bar, the done
   steps folded into one line that opens (`doneShown` keeps some listed), the step that runs washed in its state with its
   `meta`, and the steps to come, on a rail that turns at the step that runs. A step is `{ text, status, meta?, trail?,
   attrs? }`: `status` is `pending`, `in_progress`, `completed`, `waiting` or `failed`; `trail` is what stands beside the
@@ -175,14 +184,26 @@ formatted times are the caller's. Another surface of the suite takes them as the
   not said again. `first` puts the first band where the rows would start, flush under the line, and a band closes the
   gap to the rows it heads. A band has no mark and no tag.
 - **`SegmentedControl compact`**. Icons only: a segment that has a `mark` loses its words, which become its `aria-label`
-  and its tip, below 48 rem of the nearest container (a container query on the panel the control sits in, never the window),
-  or always with `compact="always"`. The chosen segment keeps its fill and its liseré; a segment with no mark keeps its words.
+  and its tip, or always with `compact="always"`. A compact control stands in a host of its own (`.df-seg-host`), which
+  declares `container-type: inline-size`, takes the room the row leaves it (`flex: 1 1 0`) and keeps the control at its end:
+  the words give way when that room is under 36 rem (`ControlsCompactBelow`, in `controls.css`). The host is the container,
+  never the window or a panel, so it works under any panel, and, being a container, never grows with the control. The row
+  that holds it lets the other items take their own width (a project label that shrinks and truncates, not `flex-1`). The
+  chosen segment keeps its fill and its liseré; a segment with no mark keeps its words. A compact control's segments carry
+  a text label or a `title` (`NamedSegment`: a type error otherwise); one that has neither keeps its words and the dev build
+  warns once, so no segment is ever drawn without a name.
 - **`FactRow`** (`fact-row.tsx`). One thing described in a few lines, a job or an action: `title` and `meta` (tags, an id),
-  `lead`, `description`, `facts` (`{ icon, text, tip }`), `relations` (tags), `status` (right, above) and `actions` (right,
-  below), `density` `comfortable` or `compact` for a long list. Rows are separated by `BlockRows`, under bands.
+  `lead`, `description` (one line that ends in an ellipsis; a text carries its full words in its tip, a node is drawn as it
+  is), `facts` (`{ icon, text, tip }`), `relations` (tags), `status` (right, above) and `actions` (right, below), `density`
+  `comfortable` or `compact` for a long list. Rows are separated by `BlockRows`, under bands.
 - **`RunRow`** (`mission/run-row.tsx`, MoltenTerm's, over the pieces above). Folded: the run's `StepBar` and one line under
   it, the step it is at and its progress in the running colour ("Vitest · 1 min 51"), or why a red run stopped; never a
-  label per step, whose names live in the unfolded timeline. A phase can be picked (a release's), each a segment. A run that
+  label per step, whose names live in the unfolded timeline. What the phase does as the project declares it is the line's
+  tip, the note line having folded into the one line (proposal §8, mockup v5). A run that goes on past a failed job names
+  the failed job first on that line, with the blocked mark, then the job that runs ("◆ Lint · Vitest · 1 min 44"; "Lint +1"
+  for several), so a failure reads in words and in a shape, not in the bar's colour alone. A phase can be picked (a
+  release's), each a segment of the bar; when the phase picked is not the one the run is at, the line names it ("Cut ·
+  done") and the current one moves to its tip. A run that
   ended or waits is `density="compact"`: one line (the mark, the name and context, `place`, how long, `age`, one action), its
   time and age giving way under 40 rem. Unfolded, `RunUnfolded` lays `RunSteps` across the row's width with the log
   (`RunLogArea bare`) beside it from 72 rem of the container and under it below. The Project's "In progress" band draws

@@ -71,6 +71,24 @@ function currentLine(row: BandRow): { text: string; tone: "failed" | "step" | "p
     return { text, tone: current.status === "failed" ? "failed" : "step" };
 }
 
+// The step a row's bar had picked (a release's phase), when it is not the one the run is at: the line names it, so the
+// pressed segment is told in words, not by its mark alone ("Cut · done").
+function pickedLine(row: BandRow, picked: string | undefined): string {
+    const current = currentPhase(row);
+    const phase = picked == null || picked === current?.id ? undefined : row.phases.find((p) => p.id === picked);
+    return phase == null ? "" : `${phase.label} · ${phase.progress || phase.says}`;
+}
+
+// The jobs that failed while the run goes on: the line names them first, with the blocked mark, so a failure is read in
+// words and in a shape, never in the bar's colour alone (#2613). A run that stopped says why in its own line instead.
+function failedBesideCurrent(row: BandRow): RowPhase[] {
+    const current = currentPhase(row);
+    if (row.tone === "failed" || current == null || current.status === "failed") {
+        return [];
+    }
+    return row.phases.filter((p) => p.status === "failed");
+}
+
 function barSteps(phases: RowPhase[], testIdPrefix?: string): StepBarStep[] {
     return phases.map((phase) => ({
         id: phase.id,
@@ -95,7 +113,13 @@ function RowSteps({
     onPick?: (id: string) => void;
     testIdPrefix?: string;
 }) {
+    const t = useT();
     const line = currentLine(row);
+    const pickedText = pickedLine(row, picked);
+    const failed = failedBesideCurrent(row);
+    const shown = pickedText || line.text;
+    // The phase's own description (what it does as the project declares it) is the line's tip: the line itself stays one.
+    const tip = pickedText ? line.text : row.note && row.note !== line.text ? row.note : line.text;
     return (
         <div className="flex min-w-0 flex-col gap-1.5">
             {row.phases.length > 0 ? (
@@ -107,19 +131,46 @@ function RowSteps({
                     data-testid="run-row-phases"
                 />
             ) : null}
-            {line.text ? (
-                <span
-                    className={cn(
-                        "block min-w-0 truncate text-12",
-                        line.tone === "plain" ? "text-muted" : line.tone === "failed" ? "text-danger" : null,
-                        line.tone === "step" && cn("font-semibold", ToneText[row.tone]),
-                        line.tone === "failed" && row.tone !== "failed" && "font-semibold"
-                    )}
-                    data-tip={row.note && row.note !== line.text ? row.note : line.text}
-                    data-testid="run-row-current"
-                >
-                    {line.text}
-                </span>
+            {shown ? (
+                <div className="flex min-w-0 items-center gap-1.5 text-12">
+                    {failed.length > 0 && !pickedText ? (
+                        <>
+                            <span
+                                className="inline-flex max-w-[60%] min-w-0 shrink-0 items-center gap-1 font-semibold text-danger"
+                                data-tip={failed.map((p) => p.label).join(", ")}
+                                data-testid="run-row-failed-jobs"
+                            >
+                                <StateMark kind="blocked" label={t("mc.run.steps.failedMark")} />
+                                <span className="truncate">
+                                    {failed[0].label}
+                                    {failed.length > 1 ? ` +${failed.length - 1}` : ""}
+                                </span>
+                            </span>
+                            <span className="text-muted" aria-hidden>
+                                ·
+                            </span>
+                        </>
+                    ) : null}
+                    <span
+                        className={cn(
+                            "block min-w-0 truncate",
+                            pickedText
+                                ? "font-semibold text-primary"
+                                : line.tone === "plain"
+                                  ? "text-muted"
+                                  : line.tone === "failed"
+                                    ? "text-danger"
+                                    : null,
+                            !pickedText && line.tone === "step" && cn("font-semibold", ToneText[row.tone]),
+                            !pickedText && line.tone === "failed" && row.tone !== "failed" && "font-semibold"
+                        )}
+                        data-tip={tip}
+                        data-picked={pickedText ? "" : undefined}
+                        data-testid="run-row-current"
+                    >
+                        {shown}
+                    </span>
+                </div>
             ) : null}
         </div>
     );
@@ -371,6 +422,7 @@ export function RunSteps({ row, title }: { row: BandRow; title?: string }) {
                 waiting: t("mc.run.steps.waitingMark"),
                 failed: t("mc.run.steps.failedMark"),
                 folded: (count) => tc("mc.run.steps.folded", count, { count }),
+                head: (title, done, total) => t("suite.stepTimeline.head", { title, done, total }),
             }}
             mark={stepMark}
             data-testid="run-row-steps"

@@ -7,7 +7,7 @@
 
 import { Check } from "lucide-react";
 import { useId, useLayoutEffect, useRef } from "react";
-import { watchFitBar } from "./fit-bar";
+import { type FitBarController, FitSelector, startFitBar } from "./fit-bar";
 import { type Box, type Frame, holeOf, ruleClip, surfaceClip } from "./line-geometry";
 import "./suite.css";
 
@@ -274,12 +274,33 @@ export function BlockBar({ children, className, ...rest }: React.HTMLAttributes<
     );
 }
 
-// It runs after every render, not only the first: a tool arriving or a label changing is a render of the bar's owner.
+// One observer for the bar's whole life, not one per render. The first effect runs after every render, since a tool
+// arriving or a label changing is a render of the bar's owner: it starts the fit when the bar has something to give up,
+// stops it when it no longer has, and otherwise asks the running fit to look at the bar's items and their words (it fits
+// again only when those changed). The second ends it with the bar.
 function useFittedBar(ref: React.RefObject<HTMLSpanElement>) {
+    const fit = useRef<FitBarController | null>(null);
     useLayoutEffect(() => {
         const bar = ref.current;
-        return bar == null ? undefined : watchFitBar(bar);
+        if (bar == null) {
+            return;
+        }
+        if (bar.querySelector(FitSelector) == null) {
+            fit.current?.stop();
+            fit.current = null;
+        } else if (fit.current == null) {
+            fit.current = startFitBar(bar);
+        } else {
+            fit.current.update();
+        }
     });
+    useLayoutEffect(
+        () => () => {
+            fit.current?.stop();
+            fit.current = null;
+        },
+        []
+    );
 }
 
 // A button of a block's bar: the ghost button of the line, with its fill on hover and while pressed. It takes a ref, as

@@ -21,7 +21,8 @@ export type FactRowProps = {
     meta?: ReactNode;
     // A mark before the name (a lane's order, a state).
     lead?: ReactNode;
-    // What it is for, one line; the full text in the tip.
+    // What it is for, on one line that ends in an ellipsis when it is long. A text carries its full words in its tip; a
+    // node (a text and a tag, an italic placeholder) is drawn as it is, and its caller gives the tip if it needs one.
     description?: ReactNode;
     // The line under the description: the facts, each an icon and a few words.
     facts?: Fact[];
@@ -58,7 +59,11 @@ export function FactRow({
                     <span className="df-fact-title">{title}</span>
                     {meta}
                 </div>
-                {description ? <div className="df-fact-desc">{description}</div> : null}
+                {description ? (
+                    <div className="df-fact-desc" data-tip={typeof description === "string" ? description : undefined}>
+                        {description}
+                    </div>
+                ) : null}
                 {hasFacts ? (
                     <div className="df-fact-facts">
                         {(facts ?? []).map((fact, i) => (
