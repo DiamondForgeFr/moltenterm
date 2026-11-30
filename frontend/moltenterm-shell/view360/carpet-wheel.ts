@@ -49,8 +49,11 @@ export type WheelLatch = { owner: WheelOwner; lastAt: number };
 // the strip keeps moving the carpet when the pointer drifts onto a panel, and one begun over a panel never reaches the
 // carpet by drifting onto the strip. Chromium already latches a trackpad gesture's events to its first target; a wheel
 // without phases (a mouse, Shift + wheel) is hit-tested again at every event.
-export function wheelOwner(latch: WheelLatch, overStrip: boolean, at: number): WheelLatch {
-    if (latch != null && at - latch.lastAt <= StrokeGapMs) {
+// The carpet carries only a sideways event over to a panel (#2703): a plain mouse wheel turned on the strip, then over a
+// terminal or an editor within the pause, is a new vertical gesture of the panel's, which then owns what follows.
+export function wheelOwner(latch: WheelLatch, overStrip: boolean, at: number, sideways = true): WheelLatch {
+    const carries = latch != null && at - latch.lastAt <= StrokeGapMs;
+    if (carries && (latch.owner === "panel" || overStrip || sideways)) {
         return { owner: latch.owner, lastAt: at };
     }
     return { owner: overStrip ? "carpet" : "panel", lastAt: at };
@@ -84,7 +87,7 @@ export function carpetWheelListener(host: CarpetWheelHost): (e: CarpetWheelEvent
             latch = null;
             return;
         }
-        latch = wheelOwner(latch, overStrip(e.target), e.timeStamp);
+        latch = wheelOwner(latch, overStrip(e.target), e.timeStamp, horizontalWheelDelta(e) != null);
         if (latch.owner !== "carpet") {
             return;
         }
