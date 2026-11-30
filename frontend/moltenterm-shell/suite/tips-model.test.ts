@@ -11,6 +11,8 @@ import {
     TipAccentColourAttr,
     tipAccentOf,
     tipAdds,
+    TipAnchorAttr,
+    tipAnchorOf,
     TipAttr,
     TipBoundaryAttr,
     tipClaimed,
@@ -110,6 +112,22 @@ describe("which element asks for a tip (#2455, #2642)", () => {
         });
         const odd = page.add(new FakeNode({ [TipAttr]: "Name", [TipPlacementAttr]: "diagonal" }));
         expect(tipTargetOf(odd as any, always)).toEqual({ kind: "text", element: odd, text: "Name" });
+    });
+
+    it("stands the tip against the part that holds the element when the element asks for it (#2661)", () => {
+        const tray = page.add(new FakeNode({ "data-tray": "" }));
+        const button = tray.add(new FakeNode({ [TipAttr]: "Edit Client A", [TipAnchorAttr]: "[data-tray]" }));
+        expect(tipTargetOf(button as any, always)).toEqual({
+            kind: "text",
+            element: button,
+            text: "Edit Client A",
+            anchor: tray,
+        });
+        expect(tipAnchorOf(button as any)).toBe(tray);
+        const lone = page.add(new FakeNode({ [TipAttr]: "Edit", [TipAnchorAttr]: "[data-tray]" }));
+        expect(tipAnchorOf(lone as any)).toBeUndefined();
+        expect(tipTargetOf(lone as any, always)).toEqual({ kind: "text", element: lone, text: "Edit" });
+        expect(tipAnchorOf(row as any)).toBeUndefined();
     });
 
     it("keeps the tip of an element inside the part of the page that asks for it, the panel of the companion", () => {

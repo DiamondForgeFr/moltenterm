@@ -12,6 +12,7 @@ import {
     focusVisible,
     HoverDelayMs,
     TipAccentAttr,
+    TipAnchorAttr,
     TipAccentColourAttr,
     TipAttr,
     TipOwnAttr,
@@ -180,7 +181,7 @@ export function watchTip(
     const words = new env.MutationObserver(() => handlers.onChange());
     words.observe(element, {
         attributes: true,
-        attributeFilter: [TipAttr, TipAccentAttr, TipAccentColourAttr, TipPlacementAttr, TipOwnAttr],
+        attributeFilter: [TipAttr, TipAccentAttr, TipAccentColourAttr, TipPlacementAttr, TipAnchorAttr, TipOwnAttr],
     });
     // Any change of the page ends in this check, so it stays cheap: no layout is read, only whether the element is there.
     const tree = new env.MutationObserver(() => {

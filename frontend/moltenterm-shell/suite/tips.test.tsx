@@ -44,6 +44,11 @@ describe("the suite's tips (#2642)", () => {
         expect(source).toContain("refs.setPositionReference(stand)");
     });
 
+    it("stands against the part that holds the element when the element asks for one (#2661)", () => {
+        expect(Source("tips.tsx")).toContain("element={shown.anchor ?? shown.element}");
+        expect(Source("tips-controller.ts")).toContain("TipAnchorAttr");
+    });
+
     it("is drawn above every layer of the page, in the look of the command surfaces, from the kit's slots only", () => {
         const css = Source("tips.css").replace(/\/\*[\s\S]*?\*\//g, "");
         expect(css).toContain("z-index: var(--df-tip-z)");

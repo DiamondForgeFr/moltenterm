@@ -22,6 +22,10 @@ export const TipPlacementAttr = "data-tip-placement";
 // A part of the page (a panel) the tips of the elements inside it stay inside, instead of the page's edge.
 export const TipBoundaryAttr = "data-tip-boundary";
 
+// The part that holds the element, which its tip stands against instead of the element itself (the buttons of a tray: the
+// tip stands beside the tray, not on its edge). A selector, matched from the element up.
+export const TipAnchorAttr = "data-tip-anchor";
+
 // An element whose popover another host draws (the companion's pasted images): the tip of an element above it is not
 // served from below it.
 export const TipOwnAttr = "data-tip-own";
@@ -51,6 +55,7 @@ export type TextTip = {
     accent?: TipAccent;
     placement?: TipPlacement;
     boundary?: HTMLElement;
+    anchor?: HTMLElement;
 };
 
 // The figure an element asks the tip to colour, none when it names no text or no colour.
@@ -73,6 +78,19 @@ export function tipParts(text: string, accent: TipAccent): string[] {
 export function tipPlacementOf(element: Element): TipPlacement {
     const placement = element.getAttribute(TipPlacementAttr) as TipPlacement;
     return TipPlacements.includes(placement) ? placement : undefined;
+}
+
+// The part an element asks its tip to stand against, none when it names none, or one that holds nothing.
+export function tipAnchorOf(element: Element): HTMLElement {
+    const selector = element.getAttribute(TipAnchorAttr);
+    if (!selector) {
+        return undefined;
+    }
+    try {
+        return (element.closest(selector) as HTMLElement) ?? undefined;
+    } catch {
+        return undefined;
+    }
 }
 
 export function elementOf(node: EventTarget): Element {
@@ -169,6 +187,10 @@ export function tipTargetOf(node: EventTarget, adds = tipAdds): TextTip {
             const boundary = element.closest(`[${TipBoundaryAttr}]`) as HTMLElement;
             if (boundary != null) {
                 target.boundary = boundary;
+            }
+            const anchor = tipAnchorOf(element);
+            if (anchor != null) {
+                target.anchor = anchor;
             }
             return target;
         }
