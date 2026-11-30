@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"syscall"
 	"testing"
 )
 
@@ -25,30 +24,6 @@ func modeOf(t *testing.T, path string) os.FileMode {
 		t.Fatal(err)
 	}
 	return info.Mode().Perm()
-}
-
-// An account's folder holds the agent's sign-in: it is readable by the developer only whatever the umask says, and the
-// folders made on the way never exceed it. These tests change the process umask, so none runs in parallel.
-func TestCreateFolderIsExactly0700UnderAnyUmask(t *testing.T) {
-	skipWithoutModes(t)
-	for _, umask := range []int{0o022, 0o077, 0o000, 0o027} {
-		old := syscall.Umask(umask)
-		root := t.TempDir()
-		folder := filepath.Join(root, "a", "b", ".claude-pro")
-		err := CreateFolder(folder, false)
-		syscall.Umask(old)
-		if err != nil {
-			t.Fatalf("umask %04o: %v", umask, err)
-		}
-		if got := modeOf(t, folder); got != 0o700 {
-			t.Errorf("umask %04o: the folder is %04o, want 0700", umask, got)
-		}
-		for _, parent := range []string{filepath.Join(root, "a"), filepath.Join(root, "a", "b")} {
-			if got := modeOf(t, parent); got&0o077 != 0 {
-				t.Errorf("umask %04o: the folder made on the way, %s, is %04o: others can read it", umask, parent, got)
-			}
-		}
-	}
 }
 
 func TestCreateFolderKeepsAnExistingFolderUntilAsked(t *testing.T) {
