@@ -202,7 +202,10 @@ const SlugPattern = /[^a-z0-9]+/g;
 // The folder wavesrv proposes for a new account: the agent's own folder, a dash and the name as a slug (".claude-pro");
 // "" while the name makes no slug. The window shows it before the account exists; wavesrv chooses it (pkg/molten/agentaccounts).
 export function proposedFolder(agentFolder: string, name: string): string {
-    const slug = (name ?? "").toLowerCase().replace(SlugPattern, "-").replace(/^-+|-+$/g, "");
+    const slug = (name ?? "")
+        .toLowerCase()
+        .replace(SlugPattern, "-")
+        .replace(/^-+|-+$/g, "");
     return slug === "" || !agentFolder ? "" : `${agentFolder}-${slug}`;
 }
 
@@ -237,7 +240,10 @@ export function shortFolder(list: AccountsList, folder: string): string {
 
 // The folder an account is shown with: its own, or the agent's default one.
 export function accountFolder(list: AccountsList, account: AccountInfo): string {
-    return shortFolder(list, account.defaultfolder ? (agentOf(list, account.agent)?.defaultfolder ?? "") : account.folder);
+    return shortFolder(
+        list,
+        account.defaultfolder ? (agentOf(list, account.agent)?.defaultfolder ?? "") : account.folder
+    );
 }
 
 export function accountNeedsSignIn(account: AccountInfo): boolean {
@@ -301,7 +307,10 @@ export function accountUseText(account: AccountInfo, t: TFunction, tc: CountText
 }
 
 export function accountIsUnused(account: AccountInfo): boolean {
-    return !account.defaultfolder && (account.usedby?.contexts?.length ?? 0) + (account.usedby?.workspaces?.length ?? 0) === 0;
+    return (
+        !account.defaultfolder &&
+        (account.usedby?.contexts?.length ?? 0) + (account.usedby?.workspaces?.length ?? 0) === 0
+    );
 }
 
 // The name of an account as a menu or a header says it. The agent's own folder, when no account names it, is not called
@@ -344,7 +353,13 @@ export function resolveAccount(
     workspaceValue: string,
     contextValue: string
 ): ResolvedAccount {
-    const none: ResolvedAccount = { source: "none", value: "", account: undefined, unnamedDefault: false, missing: false };
+    const none: ResolvedAccount = {
+        source: "none",
+        value: "",
+        account: undefined,
+        unnamedDefault: false,
+        missing: false,
+    };
     if (accountsOf(list, agentId).length < MinAccounts) {
         return none;
     }
@@ -431,9 +446,7 @@ export function workspaceChoiceValue(view: WorkspaceChoiceView, t: TFunction): W
     if (resolved.source === "none") {
         return { text: t("accounts.like.context"), suffix: "", account: undefined };
     }
-    const name = resolved.missing
-        ? t("accounts.removed")
-        : (resolved.account?.name ?? t("accounts.usualFolder"));
+    const name = resolved.missing ? t("accounts.removed") : (resolved.account?.name ?? t("accounts.usualFolder"));
     return { text: name, suffix: like ? t("accounts.like.suffix") : "", account: resolved.account };
 }
 
@@ -441,7 +454,12 @@ export function workspaceChoiceValue(view: WorkspaceChoiceView, t: TFunction): W
 // above a context: with none named, a new terminal keeps the developer's own environment.
 export type ContextChoiceValue = { text: string; account: AccountInfo; none: boolean };
 
-export function contextChoiceValue(list: AccountsList, agentId: string, value: string, t: TFunction): ContextChoiceValue {
+export function contextChoiceValue(
+    list: AccountsList,
+    agentId: string,
+    value: string,
+    t: TFunction
+): ContextChoiceValue {
     const resolved = resolveAccount(list, agentId, "", value ?? "");
     if (resolved.source === "none") {
         return { text: t("accounts.context.none"), account: undefined, none: true };
@@ -530,7 +548,8 @@ export function paneAccountView(input: PaneAccountInput): PaneAccountView {
     const own = readChoices(input.blockMeta, BlockAccountMetaKey);
     const started = readChoices(input.blockMeta, StartAccountsMetaKey);
     const agentId =
-        input.runningAgent || (list.agents.find((a) => own[a.id] != null && accountsOf(list, a.id).length >= MinAccounts)?.id ?? "");
+        input.runningAgent ||
+        (list.agents.find((a) => own[a.id] != null && accountsOf(list, a.id).length >= MinAccounts)?.id ?? "");
     if (!agentId || accountsOf(list, agentId).length < MinAccounts) {
         return null;
     }
@@ -553,8 +572,14 @@ export function paneAccountView(input: PaneAccountInput): PaneAccountView {
         return null;
     }
     const workspaceChoices = readChoices(input.workspaceMeta, WorkspaceAccountsMetaKey);
-    const spaceValue = normalizeChoice(list, agentId, workspaceChoices[agentId] || input.contextAccounts?.[agentId] || AccountDefault);
-    const name = unknownDir ? baseName(unknownDir) || t("accounts.usualFolder") : accountShownName(list, agentId, accountId, t);
+    const spaceValue = normalizeChoice(
+        list,
+        agentId,
+        workspaceChoices[agentId] || input.contextAccounts?.[agentId] || AccountDefault
+    );
+    const name = unknownDir
+        ? baseName(unknownDir) || t("accounts.usualFolder")
+        : accountShownName(list, agentId, accountId, t);
     const spaceName = accountShownName(list, agentId, spaceValue, t);
     const framed = unknownDir !== "" || accountId !== spaceValue;
     return {

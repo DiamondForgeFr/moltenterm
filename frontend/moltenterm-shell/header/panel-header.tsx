@@ -24,6 +24,7 @@ import {
     type AgentStateInfo,
 } from "../agent-state-model";
 import { useBlockAgentState } from "../agent-state-ui";
+import type { PanelOrigin } from "../app-panel-model";
 import { openCommandPanel } from "../command-panel/command-panel-store";
 import { sessionTooltipLine } from "../companion/companion-model";
 import { toggleCompanion } from "../companion/companion-open";
@@ -33,9 +34,8 @@ import { useT } from "../i18n/i18n";
 import { MoltentermCicdView } from "../mission/cicd-view";
 import { openMoltentermView } from "../open-view";
 import { openWebLink } from "../open-web-link";
-import type { PanelOrigin } from "../app-panel-model";
-import { usePanelOrigin } from "../panel-cta";
 import { usePaneStatus } from "../pane-status";
+import { usePanelOrigin } from "../panel-cta";
 import { openProjectOverview } from "../project/project-tab";
 import { hasMultiAccount, paneAccountView, type PaneAccountView } from "../settings/agent-accounts-model";
 import { usePaneAccount } from "../settings/agent-accounts-pane";
@@ -48,6 +48,7 @@ import { useWorkingBeat } from "../working-beat";
 import { readWorktreeDismissed, readWorktreeLink, TreeMarker, treeMarker, worktreeOffer } from "../worktree-model";
 import { unlinkWorktree } from "../worktree-store";
 import { WorktreeChip } from "../worktree-ui";
+import { HeaderAccount } from "./header-account";
 import {
     agentErrorPill,
     durablePill,
@@ -61,7 +62,6 @@ import {
     termHeaderTitle,
     waitingPill,
 } from "./header-model";
-import { HeaderAccount } from "./header-account";
 import { HeaderModelEffort } from "./header-model-effort";
 import { HeaderProposals } from "./header-proposals";
 import "./header.css";
@@ -153,7 +153,11 @@ function useHeaderAccount(blockId: string, agent: AgentStateInfo): PaneAccountVi
     const ws = useAtomValue(atoms.workspace);
     const context = useContextOf(ws);
     const multi = blockId != null && hasMultiAccount(list);
-    const pane = usePaneAccount(blockId, multi && agent?.agent != null, `${agent?.agent}:${agent?.started}:${agent?.state}`);
+    const pane = usePaneAccount(
+        blockId,
+        multi && agent?.agent != null,
+        `${agent?.agent}:${agent?.started}:${agent?.state}`
+    );
     if (!multi) {
         return null;
     }

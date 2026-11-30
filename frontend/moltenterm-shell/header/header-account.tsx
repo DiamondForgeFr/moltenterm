@@ -42,8 +42,7 @@ export function HeaderAccount({ blockId, account }: { blockId: string; account: 
             spaceAccountId: account.spaceAccountId,
             spaceName: account.spaceName,
             reopen: (target) => reopenOnAccount(blockId, agent, target),
-            open: (target) =>
-                openTerminalOnAccount(agent, target, agentCommandOf(currentNewViewChoices(), agent.id)),
+            open: (target) => openTerminalOnAccount(agent, target, agentCommandOf(currentNewViewChoices(), agent.id)),
             changeSpace: () => openWorkspaceEditor(ws?.oid),
             actions: {
                 signIn: (target) => fireAndForget(() => AccountSignIn.getInstance().start(target)),
@@ -56,7 +55,7 @@ export function HeaderAccount({ blockId, account }: { blockId: string; account: 
         });
     };
     return (
-        <>
+        <span className="molten-header-account-run">
             <span className="molten-header-title molten-header-account-dot" aria-hidden>
                 ·
             </span>
@@ -74,6 +73,6 @@ export function HeaderAccount({ blockId, account }: { blockId: string; account: 
             >
                 {account.name}
             </button>
-        </>
+        </span>
     );
 }

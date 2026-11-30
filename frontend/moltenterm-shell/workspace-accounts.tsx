@@ -11,8 +11,8 @@
 import { fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useId, useState } from "react";
-import { useContextOf } from "./contexts/context-store";
 import { contextShownName } from "./contexts/context-model";
+import { useContextOf } from "./contexts/context-store";
 import { useT, useTCount } from "./i18n/i18n";
 import { serverErrorText } from "./i18n/server-text";
 import { accountChoiceItems } from "./settings/agent-accounts-menu";
@@ -32,11 +32,10 @@ import {
 import { AccountSignIn } from "./settings/agent-accounts-signin";
 import { AgentAccounts, useAgentAccounts } from "./settings/agent-accounts-store";
 import { AccountMenuSelect, AccountValue, InlineAddAccount } from "./settings/agent-accounts-ui";
-import { StateMark } from "./state-mark";
-import { Callout } from "./suite/labels";
-import { SectionBlock } from "./suite/suite";
-import { suiteIcon } from "./suite/suite-icons";
 import { BlockScopeTag } from "./settings/settings-scope";
+import { Callout } from "./suite/labels";
+import { DominoLoader, SectionBlock } from "./suite/suite";
+import { suiteIcon } from "./suite/suite-icons";
 
 type Kept = { agent: string; count: number; previous: string };
 
@@ -60,7 +59,13 @@ function AgentLine({
     const context = useContextOf(ws);
     const runs = useAtomValue(AccountSignIn.getInstance().runsAtom);
     const own = readChoices(ws?.meta, WorkspaceAccountsMetaKey)[agent.id] ?? "";
-    const view = workspaceChoiceView(list, agent.id, own, context?.accounts?.[agent.id] ?? "", contextShownName(context, t));
+    const view = workspaceChoiceView(
+        list,
+        agent.id,
+        own,
+        context?.accounts?.[agent.id] ?? "",
+        contextShownName(context, t)
+    );
     const value = workspaceChoiceValue(view, t);
     // A sign-in that runs for one of the agent's accounts says so where the choice is: the account is chosen once it ends.
     const signing = accountsOf(list, agent.id).find((a) => {
@@ -101,7 +106,7 @@ function AgentLine({
             >
                 {signing != null ? (
                     <>
-                        <StateMark kind="running" />
+                        <DominoLoader />
                         <span className="min-w-0 truncate">{t("accounts.state.checking")}</span>
                     </>
                 ) : (
@@ -166,15 +171,17 @@ export function WorkspaceAccountsPart({ ws }: { ws: Workspace }) {
                         {error}
                     </Callout>
                 ) : null}
-                <Callout data-testid="workspace-account-callout">
-                    {t("accounts.sheet.callout")}
-                    {sentence != null ? (
-                        <>
-                            {" "}
-                            <strong className="font-medium text-primary">{sentence.lead}</strong> {sentence.rest}
-                        </>
-                    ) : null}
-                </Callout>
+                {adding == null ? (
+                    <Callout data-testid="workspace-account-callout">
+                        {t("accounts.sheet.callout")}
+                        {sentence != null ? (
+                            <>
+                                {" "}
+                                <strong className="font-medium text-primary">{sentence.lead}</strong> {sentence.rest}
+                            </>
+                        ) : null}
+                    </Callout>
+                ) : null}
             </div>
         </SectionBlock>
     );

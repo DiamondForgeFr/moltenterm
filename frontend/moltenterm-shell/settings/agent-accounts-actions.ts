@@ -12,7 +12,7 @@ import { atom, PrimitiveAtom } from "jotai";
 import { t } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
 import { showToast } from "../toast-store";
-import { AccountInfo, AccountAgent } from "./agent-accounts-model";
+import { AccountAgent, AccountInfo } from "./agent-accounts-model";
 import { AgentAccounts } from "./agent-accounts-store";
 
 export type AddAccountRequest = {

@@ -108,8 +108,18 @@ button.molten-header-account:focus-visible {
     outline-offset: 1px;
 }
 
+/* The dot and the name run on from the title: the header's 8 px gap between its parts is taken back, so the line reads
+   "Name · Agent · Account" as one title. */
+.molten-header-account-run {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    margin-left: calc(var(--mt-space-8) * -1);
+}
+
 .molten-header-account-dot {
     flex-shrink: 0;
+    padding-right: 3px;
 }
 
 /* The Pill: 20 px high, radius 6, 11/500, three tones (neutral, warning, danger), an optional 6 px dot and an optional

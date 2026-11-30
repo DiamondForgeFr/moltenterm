@@ -58,6 +58,7 @@ export class AgentAccounts {
     listAtom = atom(NoAccounts) as PrimitiveAtom<AccountsList>;
     loadedAtom = atom(false) as PrimitiveAtom<boolean>;
     started = false;
+    unsubscribe: () => void = null;
     inFlight: Promise<void> = null;
     again = false;
 
@@ -72,6 +73,7 @@ export class AgentAccounts {
     }
 
     static resetInstance(): void {
+        AgentAccounts.instance?.stop();
         AgentAccounts.instance = null;
     }
 
@@ -82,10 +84,16 @@ export class AgentAccounts {
         }
         this.started = true;
         try {
-            globalStore.sub(getSettingsKeyAtom(AccountsSettingKey), () => this.load());
+            this.unsubscribe = globalStore.sub(getSettingsKeyAtom(AccountsSettingKey), () => this.load());
         } catch (e) {
             console.log("agent accounts: no settings to follow", e);
         }
+    }
+
+    stop(): void {
+        this.unsubscribe?.();
+        this.unsubscribe = null;
+        this.started = false;
     }
 
     list(): AccountsList {

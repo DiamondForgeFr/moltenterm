@@ -23,11 +23,11 @@ import {
 import { t } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
 import {
+    accountFolder,
     AccountInfo,
     AccountSignInCommand,
     AccountSignInDone,
     AccountSignInDoneCommand,
-    accountFolder,
     agentShortName,
 } from "./agent-accounts-model";
 import { AgentAccounts, callAccounts } from "./agent-accounts-store";
@@ -72,6 +72,8 @@ export class AccountSignIn {
             return;
         }
         this.setRun(account.id, { state: "opening" });
+        // The folder is said with a tilde, which only the list knows how to write.
+        await AgentAccounts.getInstance().ensureLoaded();
         const list = AgentAccounts.getInstance().list();
         const agent = agentShortName(account.agentname);
         const folder = accountFolder(list, account);
@@ -97,12 +99,13 @@ export class AccountSignIn {
     }
 
     private check(id: string, blockId: string, workspaceId: string): Promise<AccountSignInDone> {
-        return callAccounts(AccountSignInDoneCommand, workspaceId ? { id, blockid: blockId, workspaceid: workspaceId } : { id, blockid: blockId }).catch(
-            (e): AccountSignInDone => {
-                console.log("agent account sign-in: check failed", e);
-                return null;
-            }
-        );
+        return callAccounts(
+            AccountSignInDoneCommand,
+            workspaceId ? { id, blockid: blockId, workspaceid: workspaceId } : { id, blockid: blockId }
+        ).catch((e): AccountSignInDone => {
+            console.log("agent account sign-in: check failed", e);
+            return null;
+        });
     }
 
     // Follows the terminal until its command ends. A sign-in seen meanwhile updates the lists at once, but the terminal is
@@ -143,7 +146,9 @@ export class AccountSignIn {
         const done = blockGone ? null : await this.check(id, blockId, workspaceId);
         const outcome = signInOutcome(done as any);
         if (outcome.close) {
-            await ObjectService.DeleteBlock(blockId).catch((e) => console.log("agent account sign-in: close failed", e));
+            await ObjectService.DeleteBlock(blockId).catch((e) =>
+                console.log("agent account sign-in: close failed", e)
+            );
         }
         this.setRun(id, { state: outcome.state, blockId, exitCode: outcome.exitCode });
         await AgentAccounts.getInstance().load();

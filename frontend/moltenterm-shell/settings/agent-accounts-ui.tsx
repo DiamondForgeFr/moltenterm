@@ -18,6 +18,7 @@ import { StateMark } from "../state-mark";
 import { MoltenButton } from "../suite/button";
 import { MenuSelectField, MenuSelectFieldProps, TextField } from "../suite/fields";
 import { Callout } from "../suite/labels";
+import { DominoLoader } from "../suite/suite";
 import { chooseMoltentermPath } from "../workspace-project-store";
 import { AccountsDialogs, closeAddAccount } from "./agent-accounts-actions";
 import {
@@ -61,11 +62,17 @@ export function AccountMenuSelect({
     );
 }
 
+// The mark of an account's sign-in: the heat scale's ready or hollow dot, and the domino loader while a sign-in runs
+// (waiting is domino, DS-SHELL-154).
+export function AccountStateMark({ account }: { account: AccountInfo }) {
+    return account.state === "checking" ? <DominoLoader /> : <StateMark kind={accountMarkKind(account)} />;
+}
+
 // An account's sign-in as the value of a select: its mark and its name.
 export function AccountValue({ account, text, suffix }: { account?: AccountInfo; text: string; suffix?: string }) {
     return (
         <>
-            {account ? <StateMark kind={accountMarkKind(account)} /> : null}
+            {account ? <AccountStateMark account={account} /> : null}
             <span className="min-w-0 truncate">{text}</span>
             {suffix ? <span className="df-select-note shrink-0">{suffix}</span> : null}
         </>
@@ -248,7 +255,7 @@ export function AddAccountActions({ form, onCancel }: { form: AddAccountState; o
             <MoltenButton
                 variant="primary"
                 type="button"
-                className="rounded-4"
+                className="inline-flex items-center gap-1.5 rounded-4"
                 disabled={!form.ready || form.busy}
                 data-testid="account-add-create"
                 onClick={form.submit}
@@ -299,7 +306,14 @@ function AddAccountDialog({ agentId, workspaceId }: { agentId: string; workspace
     if (agent == null) {
         return null;
     }
-    return <AddAccountDialogBody agent={agent} list={list} workspaceId={workspaceId} title={t("accounts.add.title", { agent: agent.name })} />;
+    return (
+        <AddAccountDialogBody
+            agent={agent}
+            list={list}
+            workspaceId={workspaceId}
+            title={t("accounts.add.title", { agent: agent.name })}
+        />
+    );
 }
 
 function AddAccountDialogBody({
