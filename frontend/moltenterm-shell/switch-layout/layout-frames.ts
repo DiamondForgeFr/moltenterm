@@ -12,6 +12,7 @@
 import * as WOS from "@/app/store/wos";
 import { prefersReducedMotion } from "../molten-motion";
 import { snapToCycle } from "../suite/suite";
+import { viewOnScreen } from "../term-visibility/view-transit";
 import { Box, contentBoxFor, RememberedLayout, scaleLayout } from "./layout-memory";
 import { loadLayout } from "./layout-store";
 import { panelWaiting } from "./panel-ready";
@@ -329,8 +330,10 @@ export function arriving(): boolean {
 // main says so (finishArrivingView). A main that never does (an older path) still lets the frames go after this.
 export const ArrivalOnScreenFallbackMs = 1000;
 
-// The view is on screen: its panels' frames dissolve as each panel is ready.
+// The view is on screen: its panels' frames dissolve as each panel is ready, and its terminals take their size and
+// repaint (#2685, view-transit.ts), whether or not it wears a remembered layout.
 export function arrivedOnScreen() {
+    viewOnScreen();
     const a = arrival;
     if (a == null || a.shownAt > 0) {
         return;

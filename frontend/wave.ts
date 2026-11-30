@@ -48,6 +48,7 @@ import { startMoltentermI18n, whenMoltentermI18nReady } from "./moltenterm-shell
 import { reconnectWSIfClosed } from "./moltenterm-shell/ws-health"; // MOLTENTERM-PATCH (#223)
 import { primeWindowLook } from "./moltenterm-shell/window-look"; // MOLTENTERM-PATCH (#2390)
 import { wearSwitchArrival } from "./moltenterm-shell/switch-layout/layout-arrival"; // MOLTENTERM-PATCH (#2407)
+import { beginViewTransit } from "./moltenterm-shell/term-visibility/view-transit"; // MOLTENTERM-PATCH (#2685)
 import { startWosResync } from "./moltenterm-shell/wos-resync"; // MOLTENTERM-PATCH (#1950)
 import { pinTabWorkspace } from "./moltenterm-shell/tab-workspace"; // MOLTENTERM-PATCH (#447)
 import { TabActivity } from "./moltenterm-shell/tab-activity"; // MOLTENTERM-PATCH (#455)
@@ -118,6 +119,7 @@ async function initWaveWrap(initOpts: WaveInitOpts) {
 
 async function reinitWave() {
     console.log("Reinit Wave");
+    beginViewTransit(); // MOLTENTERM-PATCH (#2685): terminals keep their size until main puts the view on screen
     wearSwitchArrival(globalStore.get(atoms.workspace)?.oid, savedInitOpts?.tabId); // MOLTENTERM-PATCH (#2407): before it is on screen
     getApi().sendLog("Reinit Wave");
     if (reconnectWSIfClosed(globalWS, "reinit")) {

@@ -39,12 +39,12 @@ import {
 } from "../../../moltenterm-shell/term-cache-pace"; // MOLTENTERM-PATCH (#849)
 import { markPanelReady, markPanelWaiting, PanelWaitingMaxMs } from "../../../moltenterm-shell/switch-layout/panel-ready"; // MOLTENTERM-PATCH (#2438)
 import {
-    decideResize,
     decideWebglLossRecovery,
     HiddenWebglReleaseMs,
     shouldReleaseHiddenWebgl,
-    ShowRepaintFollowUpMs,
 } from "../../../moltenterm-shell/term-visibility/term-visibility"; // MOLTENTERM-PATCH (#290, #454)
+import { TermShowGate } from "../../../moltenterm-shell/term-visibility/term-show"; // MOLTENTERM-PATCH (#2685)
+import { onViewOnScreen, viewInTransit } from "../../../moltenterm-shell/term-visibility/view-transit"; // MOLTENTERM-PATCH (#2685)
 import {
     bindTerminalAccessibility,
     localizeTerminalAccessibility,
@@ -126,6 +126,7 @@ export class TermWrap {
     drawnTimer: ReturnType<typeof setTimeout> = null; // MOLTENTERM-PATCH (#2438)
     webglReleasedWhileHidden: boolean = false; // MOLTENTERM-PATCH (#454)
     controllerSizeSync: ControllerSizeSync; // MOLTENTERM-PATCH (#451)
+    showGate: TermShowGate; // MOLTENTERM-PATCH (#2685)
     pasteActive: boolean = false;
     lastUpdated: number;
     promptMarkers: TermTypes.IMarker[] = [];
@@ -173,6 +174,29 @@ export class TermWrap {
             (termSize) => RpcApi.ControllerInputCommand(TabRpcClient, { blockid: this.blockId, termsize: termSize }),
             (e) => console.log("error sending terminal size", this.blockId, e)
         );
+        // MOLTENTERM-PATCH (#290, #618, #2685): sizing and showing again, every path (term-show.ts)
+        this.showGate = new TermShowGate({
+            documentVisible: () => document.visibilityState === "visible",
+            offCarpet: () => isOffCarpet(this.blockId),
+            inTransit: () => viewInTransit(),
+            disposed: () => this.isDisposed,
+            measure: () => {
+                const proposed = this.fitAddon.proposeDimensions();
+                return {
+                    elemWidth: this.connectElem.clientWidth,
+                    elemHeight: this.connectElem.clientHeight,
+                    proposedCols: proposed?.cols,
+                    proposedRows: proposed?.rows,
+                };
+            },
+            size: () => ({ cols: this.terminal.cols, rows: this.terminal.rows }),
+            hasSized: () => this.hasResized,
+            fit: () => this.fitAddon.fit(),
+            sendSize: (termSize) => this.sendTermSize(termSize),
+            repaint: () => this.repaintAll(),
+            nextFrame: (fn) => window.requestAnimationFrame(fn),
+            later: (fn, ms) => setTimeout(fn, ms),
+        });
         this.lastUpdated = Date.now();
         this.promptMarkers = [];
         this.shellIntegrationStatusAtom = jotai.atom(null) as jotai.PrimitiveAtom<ShellIntegrationStatus | null>;
@@ -367,6 +391,8 @@ export class TermWrap {
             }
         });
         this.toDispose.push({ dispose: unsubOffCarpet });
+        // MOLTENTERM-PATCH (#2685): main put the view on screen (a switch's end, a new view or the spare shown)
+        this.toDispose.push({ dispose: onViewOnScreen(() => this.handleShownAgain()) });
         const pasteHandler = this.pasteHandler.bind(this);
         this.connectElem.addEventListener("paste", pasteHandler, true);
         this.toDispose.push({
@@ -637,42 +663,18 @@ export class TermWrap {
     }
 
     handleResize() {
-        const oldRows = this.terminal.rows;
-        const oldCols = this.terminal.cols;
-        // MOLTENTERM-PATCH (#290): the PTY never gets a size the user did not choose (see term-visibility.ts)
-        const proposed = this.fitAddon.proposeDimensions();
-        const decision = decideResize({
-            hidden: document.visibilityState !== "visible" || isOffCarpet(this.blockId), // MOLTENTERM-PATCH (#618)
-            hasSized: this.hasResized,
-            elemWidth: this.connectElem.clientWidth,
-            elemHeight: this.connectElem.clientHeight,
-            proposedCols: proposed?.cols,
-            proposedRows: proposed?.rows,
-            curCols: oldCols,
-            curRows: oldRows,
-        });
-        if (decision === "defer") {
-            return;
+        this.showGate.resize(); // MOLTENTERM-PATCH (#290, #2685): the PTY never gets a size the user did not choose
+    }
+
+    // MOLTENTERM-PATCH (#451, #2685): termSize is null for the first sync of a size that did not change; the controller
+    // is resynced before any size (term-controller-sync.ts)
+    sendTermSize(termSize: TermSize) {
+        if (termSize != null) {
+            console.log("[termwrap] resize", `${termSize.rows}x${termSize.cols}`);
         }
-        if (decision === "apply") {
-            this.fitAddon.fit();
-        }
-        let termSize: TermSize = null;
-        if (oldRows !== this.terminal.rows || oldCols !== this.terminal.cols) {
-            termSize = { rows: this.terminal.rows, cols: this.terminal.cols };
-            console.log(
-                "[termwrap] resize",
-                `${oldRows}x${oldCols}`,
-                "->",
-                `${this.terminal.rows}x${this.terminal.cols}`
-            );
-        }
-        dlog("resize", `${this.terminal.rows}x${this.terminal.cols}`, `${oldRows}x${oldCols}`, this.hasResized);
-        // MOLTENTERM-PATCH (#451): resync before sending the size (term-controller-sync.ts)
-        if (termSize != null || !this.hasResized) {
-            this.hasResized = true;
-            fireAndForget(() => this.controllerSizeSync.sync(termSize));
-        }
+        dlog("resize", `${this.terminal.rows}x${this.terminal.cols}`, this.hasResized);
+        this.hasResized = true;
+        fireAndForget(() => this.controllerSizeSync.sync(termSize));
     }
 
     // MOLTENTERM-PATCH (#290)
@@ -685,14 +687,10 @@ export class TermWrap {
         this.handleShownAgain(); // MOLTENTERM-PATCH (#618)
     }
 
-    // MOLTENTERM-PATCH (#290, #618): the document shown again, or the terminal back in view on the carpet
+    // MOLTENTERM-PATCH (#290, #618, #2685): the document shown again, the terminal back in view on the carpet, or the
+    // view put on screen by main at the end of a switch
     handleShownAgain() {
-        if (this.isDisposed || document.visibilityState !== "visible" || isOffCarpet(this.blockId)) {
-            return;
-        }
-        this.handleResize();
-        window.requestAnimationFrame(() => this.repaintAll());
-        setTimeout(() => this.repaintAll(), ShowRepaintFollowUpMs);
+        this.showGate.shown();
     }
 
     // MOLTENTERM-PATCH (#454): a terminal hidden for a while gives its WebGL buffers back (see term-visibility.ts): it
