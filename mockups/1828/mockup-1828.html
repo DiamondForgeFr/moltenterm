@@ -1,0 +1,662 @@
+<!doctype html>
+<!-- Copyright 2026, DiamondForge -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Comptes d'agent</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Tokens copied from frontend/moltenterm-shell/tokens.css and moltenterm-shell.css (dark first). */
+:root {
+    --mt-surface-0: #141210;
+    --mt-surface-1: #1a1815;
+    --mt-surface-2: #23201c;
+    --mt-surface-3: #2b2723;
+    --mt-surface-term: #100e0c;
+    --mt-text-1: #f2ede6;
+    --mt-text-2: #c3bbb1;
+    --mt-text-3: #a0968b;
+    --mt-line-1: rgba(242, 237, 230, 0.08);
+    --mt-line-2: rgba(242, 237, 230, 0.14);
+    --mt-line-control: #857b70;
+    --mt-state-blocked: #ee4f6b;
+    --mt-state-blocked-text: #ff8a9a;
+    --mt-state-running: #ffb547;
+    --mt-state-ready: #4cc38a;
+    --mt-state-draft: #8e8780;
+    --mt-state-waiting: #b59cf5;
+    --mt-state-warning: #e8d46a;
+    --mt-state-info: #7faee6;
+    --mt-action: #ff7c0d;
+    --mt-action-hover: #ff9a45;
+    --mt-action-fg: #1c0f04;
+    --mt-action-text: #ff9442;
+    --mt-action-wash: rgba(255, 124, 13, 0.12);
+    --mt-veil: #ffffff;
+    --mt-sink: #000000;
+    --mt-shadow-e3: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 16px 40px -8px rgb(0 0 0 / 0.6);
+    --mt-scrim: rgb(0 0 0 / 0.55);
+    --mt-weight-regular: 400;
+    --mt-weight-medium: 500;
+    --mt-weight-semibold: 600;
+    --mt-radius-control: 4px;
+    --mt-radius-panel: 6px;
+    --mt-selected-line-action: inset 0 -2px 0 var(--mt-action);
+    --font-sans: "Inter", system-ui, sans-serif;
+    --font-mono: "Hack", ui-monospace, "SF Mono", Menlo, monospace;
+
+    /* Suite slots (tokens.css, suite.css) */
+    --df-page: var(--mt-surface-3);
+    --df-surface: var(--mt-surface-2);
+    --df-ground: var(--mt-surface-1);
+    --df-line: var(--mt-line-2);
+    --df-hover: var(--mt-line-1);
+    --df-text: var(--mt-text-1);
+    --df-text-secondary: var(--mt-text-2);
+    --df-text-muted: var(--mt-text-3);
+    --df-line-fill: var(--mt-surface-1);
+    --df-chip: color-mix(in srgb, var(--mt-text-1) 16%, var(--mt-surface-2));
+    --df-tile-heat: var(--mt-state-running);
+    --df-tile-edge: color-mix(in srgb, var(--df-tile-heat) 45%, transparent);
+    --df-tile-from: color-mix(in srgb, var(--df-tile-heat) 26%, var(--mt-surface-3));
+    --df-tile-to: color-mix(in srgb, var(--df-tile-heat) 12%, var(--mt-surface-2));
+    --df-tile-fg: color-mix(in srgb, var(--df-tile-heat) 80%, var(--mt-text-1));
+    --df-tile-size: 30px;
+    --df-tile-offset: -13px;
+    --df-tile-label-gap: 16px;
+    --df-block-pad: 20px;
+    --df-block-pad-top: 40px;
+}
+@media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) {
+        --mt-surface-0: #efeae3; --mt-surface-1: #f8f5f0; --mt-surface-2: #ffffff; --mt-surface-3: #ffffff;
+        --mt-surface-term: #f3efe9;
+        --mt-text-1: #1f1a15; --mt-text-2: #4d453d; --mt-text-3: #6b6158;
+        --mt-line-1: rgba(31, 26, 21, 0.09); --mt-line-2: rgba(31, 26, 21, 0.16); --mt-line-control: #8c8278;
+        --mt-action-text: #a84a00; --mt-action-wash: rgba(255, 124, 13, 0.14);
+        --mt-state-blocked: #b42e4a; --mt-state-blocked-text: #b42e4a; --mt-state-running: #b86e00;
+        --mt-state-ready: #1e7f52; --mt-state-draft: #77706a; --mt-state-info: #2f66b0;
+        --mt-veil: #1f1a15; --mt-sink: #b5aca2;
+    }
+}
+:root[data-theme="light"] {
+    --mt-surface-0: #efeae3; --mt-surface-1: #f8f5f0; --mt-surface-2: #ffffff; --mt-surface-3: #ffffff;
+    --mt-surface-term: #f3efe9;
+    --mt-text-1: #1f1a15; --mt-text-2: #4d453d; --mt-text-3: #6b6158;
+    --mt-line-1: rgba(31, 26, 21, 0.09); --mt-line-2: rgba(31, 26, 21, 0.16); --mt-line-control: #8c8278;
+    --mt-action-text: #a84a00; --mt-action-wash: rgba(255, 124, 13, 0.14);
+    --mt-state-blocked: #b42e4a; --mt-state-blocked-text: #b42e4a; --mt-state-running: #b86e00;
+    --mt-state-ready: #1e7f52; --mt-state-draft: #77706a; --mt-state-info: #2f66b0;
+    --mt-veil: #1f1a15; --mt-sink: #b5aca2;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+    background: var(--mt-surface-0);
+    color: var(--mt-text-1);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 1.4;
+    -webkit-font-smoothing: antialiased;
+}
+.page { max-width: 1120px; margin: 0 auto; padding: 24px 16px 64px; }
+.page-head { margin-bottom: 8px; }
+.page-head h1 { margin: 0; font-size: 20px; font-weight: var(--mt-weight-semibold); }
+.page-head p { margin: 4px 0 0; color: var(--mt-text-3); font-size: 12px; max-width: 900px; }
+.frame-title {
+    display: flex; align-items: baseline; gap: 10px;
+    margin: 36px 0 12px; font-size: 15px; font-weight: var(--mt-weight-semibold);
+}
+.frame-title .n {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 22px; height: 22px; border-radius: 9999px;
+    border: 1px dashed var(--mt-state-info); color: var(--mt-state-info); font-size: 12px;
+}
+.frame-title small { color: var(--mt-text-3); font-weight: var(--mt-weight-regular); font-size: 12px; }
+.note {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 2px 8px; border: 1px dashed var(--mt-state-info); border-radius: var(--mt-radius-control);
+    color: var(--mt-state-info); font-size: 11px; white-space: nowrap;
+}
+svg.i { width: 14px; height: 14px; flex: none; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ── Window chrome of the app ───────────────────────────── */
+.win { border: 1px solid var(--mt-line-2); border-radius: 8px; overflow: hidden; background: var(--mt-surface-1); }
+
+/* ── Settings screen ────────────────────────────────────── */
+.settings { display: grid; grid-template-columns: 232px 1fr; min-height: 900px; }
+.snav { border-right: 1px solid var(--mt-line-1); padding: 14px 10px; background: var(--mt-surface-1); }
+.snav a {
+    display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 10px;
+    border-radius: var(--mt-radius-control); color: var(--mt-text-1); text-decoration: none; font-size: 13px;
+}
+.snav a svg.i { color: var(--mt-text-2); }
+.snav a.on { background: color-mix(in srgb, var(--mt-veil) 6%, transparent); box-shadow: var(--mt-selected-line-action); font-weight: var(--mt-weight-semibold); }
+.snav a.on svg.i { color: var(--mt-action); }
+.scontent { padding: 22px 32px 40px; background: var(--mt-surface-0); min-width: 0; }
+.search {
+    display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px;
+    border: 1px solid var(--mt-line-2); border-radius: var(--mt-radius-panel); color: var(--mt-text-3);
+    background: color-mix(in srgb, var(--mt-sink) 25%, transparent);
+}
+.shead { display: flex; gap: 14px; margin: 26px 0 12px; }
+.shead .tile-lg {
+    width: 40px; height: 40px; flex: none; border-radius: var(--mt-radius-panel);
+    display: flex; align-items: center; justify-content: center;
+    border: 1px solid var(--df-tile-edge);
+    background: linear-gradient(to bottom right, var(--df-tile-from), var(--df-tile-to));
+    color: var(--df-tile-fg);
+}
+.shead .tile-lg svg.i { width: 18px; height: 18px; }
+.shead h2 { margin: 0; font-size: 20px; font-weight: var(--mt-weight-semibold); }
+.shead p { margin: 2px 0 0; color: var(--mt-text-2); font-size: 13px; }
+.room { padding-left: 0; }
+
+/* ── SectionBlock (suite.css .df-block, tile, chip, count pill) ── */
+.df-block {
+    position: relative; margin-top: 32px; padding: var(--df-block-pad); padding-top: var(--df-block-pad-top);
+    border-radius: var(--mt-radius-control); background: var(--df-surface);
+    border: 1px solid var(--df-line); border-top-color: transparent;
+}
+.df-block.rows { padding-bottom: 0; }
+.df-line {
+    position: absolute; top: -15px; left: calc(var(--df-tile-offset) + var(--df-tile-size) + var(--df-tile-label-gap));
+    right: -1px; height: 28px; display: flex; align-items: center; gap: 8px; pointer-events: none;
+}
+/* the block's top line, cut round the items by a gap of 4 px (BlockLine) */
+.df-line::before {
+    content: ""; position: absolute; top: 50%; height: 1px; margin-top: -0.5px; right: 0;
+    left: calc(-1px - (var(--df-tile-offset) + var(--df-tile-size) + var(--df-tile-label-gap)));
+    background: var(--df-line);
+}
+.df-line > * { position: relative; z-index: 1; box-shadow: 0 0 0 4px var(--cut, var(--mt-surface-0)); }
+.df-tile {
+    position: absolute; top: var(--df-tile-offset); left: var(--df-tile-offset); z-index: 2;
+    width: var(--df-tile-size); height: var(--df-tile-size); border-radius: var(--mt-radius-panel);
+    display: flex; align-items: center; justify-content: center;
+    border: 1px solid var(--df-tile-edge);
+    background: linear-gradient(to bottom right, var(--df-tile-from), var(--df-tile-to));
+    color: var(--df-tile-fg);
+    box-shadow: 0 0 0 3px var(--cut, var(--mt-surface-0));
+}
+.df-tile svg.i { width: 15px; height: 15px; }
+.df-chip {
+    display: inline-flex; align-items: center; height: 24px; padding: 0 11px;
+    border-radius: var(--mt-radius-control); border: 1px solid color-mix(in srgb, var(--df-chip) 60%, transparent);
+    background: linear-gradient(to bottom, var(--df-chip), color-mix(in srgb, var(--df-chip) 85%, var(--df-surface)));
+    color: var(--mt-text-1); font-size: 11px; font-weight: var(--mt-weight-semibold);
+    letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap;
+}
+.df-count {
+    display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px;
+    border: 1px solid var(--df-line); border-radius: 9999px; background: var(--df-line-fill);
+    color: var(--mt-text-2); font-size: 11px; white-space: nowrap;
+}
+.df-count svg.i { width: 12px; height: 12px; }
+.df-count.ws { color: var(--mt-action-text); }
+.df-block-rows { margin: 0 calc(var(--df-block-pad) * -1); display: flex; flex-direction: column; }
+.df-block-rows.first { margin-top: calc(var(--df-block-pad) - var(--df-block-pad-top)); }
+.df-block-rows > * + * { border-top: 1px solid color-mix(in srgb, var(--df-line) 60%, transparent); }
+.srow { display: flex; align-items: center; gap: 16px; padding: 12px 24px; min-height: 64px; }
+.srow .txt { flex: 1; min-width: 0; }
+.srow .t { font-weight: var(--mt-weight-semibold); font-size: 13px; }
+.srow .d { color: var(--mt-text-2); font-size: 12px; }
+.fade { position: relative; max-height: 250px; overflow: hidden; margin-left: -16px; padding-left: 16px; padding-top: 1px; }
+.fade::after { content: ""; position: absolute; inset: auto 0 0 0; height: 90px; background: linear-gradient(to bottom, transparent, var(--mt-surface-0)); }
+
+/* ── Controls ───────────────────────────────────────────── */
+.btn {
+    display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px;
+    border-radius: var(--mt-radius-panel); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap;
+    border: 1px solid transparent; background: transparent; color: var(--mt-text-1);
+}
+.btn.primary { background: var(--mt-action); color: var(--mt-action-fg); font-weight: var(--mt-weight-medium); }
+.btn.secondary { border-color: var(--mt-line-2); background: var(--mt-surface-2); }
+.btn.ghost { color: var(--mt-text-2); }
+.btn.ghost:hover { background: color-mix(in srgb, var(--mt-veil) 6%, transparent); }
+.btn.icon { width: 28px; padding: 0; justify-content: center; }
+.btn.sm { height: 24px; font-size: 12px; }
+.chipbtn {
+    display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px;
+    border: 1px solid var(--mt-line-2); border-radius: var(--mt-radius-control); color: var(--mt-text-1); font-size: 13px;
+}
+.chipbtn.on { border-color: color-mix(in srgb, var(--mt-action) 70%, transparent); background: var(--mt-action-wash); }
+.switch { width: 32px; height: 18px; border-radius: 9999px; background: var(--mt-surface-3); border: 1px solid var(--mt-line-2); position: relative; }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 9999px; background: var(--mt-text-1); }
+.switch.on { background: var(--mt-action); border-color: transparent; }
+.switch.on::after { left: 16px; background: var(--mt-surface-2); }
+.field {
+    display: flex; align-items: center; height: 30px; padding: 0 10px; border-radius: var(--mt-radius-control);
+    border: 1px solid var(--mt-line-control); background: color-mix(in srgb, var(--mt-sink) 25%, transparent);
+    font-size: 13px; color: var(--mt-text-1);
+}
+.mono { font-family: var(--font-mono); font-size: 11px; color: var(--mt-text-3); }
+.muted { color: var(--mt-text-3); }
+.sec { color: var(--mt-text-2); }
+.toggle { display: inline-flex; gap: 6px; }
+.toggle span {
+    display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: var(--mt-radius-control);
+    border: 1px solid var(--mt-line-2); color: var(--mt-text-2); font-size: 12px;
+}
+.toggle span.on { border-color: color-mix(in srgb, var(--mt-action) 80%, transparent); color: var(--mt-action-text); }
+
+/* ── Small labels (suite/labels.css) ────────────────────── */
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 9999px; flex: none; }
+.dot.ready { background: var(--mt-state-ready); }
+.dot.draft { border: 1.5px solid var(--mt-state-draft); }
+.dot.blocked { border-radius: 0; transform: rotate(45deg) scale(0.82); background: var(--mt-state-blocked); }
+.dot.running { border: 2px solid var(--mt-state-running); border-right-color: color-mix(in srgb, var(--mt-state-running) 25%, transparent); }
+.state { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--mt-text-2); white-space: nowrap; }
+.tag {
+    display: inline-flex; align-items: center; gap: 4px; height: 18px; padding: 0 6px;
+    border: 1px solid var(--df-line); border-radius: var(--mt-radius-control);
+    color: var(--mt-text-2); font-size: 11px; font-weight: var(--mt-weight-medium); white-space: nowrap;
+}
+.tag svg.i { width: 11px; height: 11px; }
+.tag.mono-t { font-family: var(--font-mono); font-weight: var(--mt-weight-regular); }
+.callout {
+    display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px;
+    border: 1px solid var(--df-line); border-radius: var(--mt-radius-control);
+    background: color-mix(in srgb, var(--mt-text-1) 5%, transparent); color: var(--mt-text-2); font-size: 12px; line-height: 16px;
+}
+.callout svg.i { margin-top: 1px; color: var(--mt-state-info); }
+.callout b { color: var(--mt-text-1); font-weight: var(--mt-weight-medium); }
+
+/* ── Accounts rows (new) ────────────────────────────────── */
+.ghead {
+    display: flex; align-items: center; gap: 8px; padding: 10px 24px 8px;
+    color: var(--mt-text-3); font-size: 11px; font-weight: var(--mt-weight-semibold); letter-spacing: 0.06em; text-transform: uppercase;
+    background: color-mix(in srgb, var(--mt-sink) 12%, transparent);
+}
+.ghead .tag { text-transform: none; letter-spacing: 0; }
+.acct { display: grid; grid-template-columns: minmax(0, 1fr) 120px 210px 150px; align-items: center; gap: 16px; padding: 11px 24px; }
+.acct .name { display: flex; align-items: center; gap: 8px; font-weight: var(--mt-weight-semibold); white-space: nowrap; }
+.acct .where { font-size: 12px; color: var(--mt-text-2); }
+.acct .acts { display: flex; gap: 4px; justify-content: flex-end; }
+.foot { display: flex; align-items: center; gap: 14px; padding: 12px 24px 14px; }
+.foot .sec { flex: 1; font-size: 12px; display: flex; gap: 6px; align-items: flex-start; }
+.foot .sec svg.i { margin-top: 2px; color: var(--mt-text-3); }
+
+/* ── Dialog (DialogFrame suite) ─────────────────────────── */
+.stage { position: relative; background: var(--mt-scrim); padding: 28px 0; border-radius: 8px; border: 1px solid var(--mt-line-1); }
+.dialog {
+    --cut: var(--mt-surface-1);
+    width: 560px; margin: 0 auto; border: 1px solid var(--mt-line-2); border-radius: var(--mt-radius-panel);
+    background: var(--mt-surface-1); box-shadow: var(--mt-shadow-e3); overflow: hidden;
+}
+.dialog .dh { padding: 14px 24px; border-bottom: 1px solid var(--mt-line-1); }
+.dialog .dh b { font-size: 14px; font-weight: var(--mt-weight-semibold); }
+.dialog .dh .mono { display: block; margin-top: 2px; }
+.dialog .db { padding: 4px 36px 28px 36px; }
+.dialog .db .df-block { --cut: var(--mt-surface-1); }
+.dialog .df { padding: 12px 24px; border-top: 1px solid var(--mt-line-1); display: flex; justify-content: flex-end; gap: 8px; }
+.flabel { margin-bottom: 6px; font-size: 12px; color: var(--mt-text-2); }
+.swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.swatches i { width: 26px; height: 26px; border-radius: 9999px; display: block; }
+.textures { display: flex; gap: 10px; }
+.textures div { text-align: center; font-size: 11px; color: var(--mt-text-2); }
+.textures span { display: block; width: 44px; height: 28px; border-radius: var(--mt-radius-control); border: 1px solid var(--mt-line-2); background: var(--mt-surface-0); margin-bottom: 4px; }
+.textures div.on span { border: 2px solid var(--mt-text-1); }
+.hr { height: 1px; background: var(--df-line); margin: 14px 0; }
+
+/* OptionRow (suite.css .df-option-row) */
+.optlist { display: flex; flex-direction: column; border: 1px solid color-mix(in srgb, var(--df-line) 60%, transparent); border-radius: var(--mt-radius-control); overflow: hidden; }
+.optlist > * + * { border-top: 1px solid color-mix(in srgb, var(--df-line) 60%, transparent); }
+.opt { display: flex; align-items: center; gap: 12px; padding: 9px 14px; cursor: pointer; }
+.opt[data-selected] { background: color-mix(in srgb, var(--mt-action) 7%, transparent); box-shadow: var(--mt-selected-line-action); }
+.radio { width: 16px; height: 16px; flex: none; border-radius: 9999px; border: 1px solid color-mix(in srgb, var(--mt-text-3) 50%, transparent); display: flex; align-items: center; justify-content: center; }
+.opt[data-selected] .radio { border-color: var(--mt-action-text); }
+.opt[data-selected] .radio::after { content: ""; width: 8px; height: 8px; border-radius: 9999px; background: var(--mt-action-text); }
+.opt .ol { flex: 1; min-width: 0; font-size: 12px; font-weight: var(--mt-weight-medium); display: flex; align-items: center; gap: 8px; }
+.opt .om { font-size: 11px; color: var(--mt-text-3); font-weight: var(--mt-weight-regular); }
+
+/* Terminal panel */
+.term {
+    border: 1px solid var(--mt-line-2); border-radius: var(--mt-radius-panel); overflow: hidden; background: var(--mt-surface-term);
+}
+.term .th { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; background: var(--mt-surface-2); border-bottom: 1px solid var(--mt-line-1); font-size: 12px; }
+.term .th .grow { flex: 1; }
+.term pre { margin: 0; padding: 14px 16px; font-family: var(--font-mono); font-size: 12px; line-height: 1.6; color: var(--mt-text-1); white-space: pre-wrap; }
+.term .p { color: var(--mt-action-text); }
+.term .c { color: var(--mt-text-3); }
+.term .ok { color: var(--mt-state-ready); }
+.term .tb { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--mt-line-1); background: var(--mt-surface-1); }
+.term .tb .grow { flex: 1; }
+.steps { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
+@media (max-width: 900px) {
+    .settings { grid-template-columns: 1fr; }
+    .snav { display: none; }
+    .steps { grid-template-columns: 1fr; }
+    .dialog { width: auto; margin: 0 8px; }
+    .acct { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+    <div class="page-head">
+        <h1>#1828 · Comptes d'agent, tranche 1</h1>
+        <p>Maquette. Données inventées (Claude · Perso, Claude · Pro, contexte « Client Orbe »). Les pastilles en pointillés bleus sont des notes de maquette, pas de l'interface. Tout le reste reprend Réglages › Agents et la fiche de l'espace tels qu'ils sont aujourd'hui (preview server, 30/11), avec les parties nouvelles.</p>
+    </div>
+
+    <!-- ═══════════════ 1. Settings › Agents ═══════════════ -->
+    <div class="frame" data-frame="1">
+    <div class="frame-title" id="f1"><span class="n">1</span>Réglages › Agents <small>le bloc « Comptes » est nouveau, le reste est l'écran actuel</small></div>
+    <div class="win">
+        <div class="settings">
+            <nav class="snav">
+                <a href="#"><i data-i="settings"></i>Général</a>
+                <a href="#"><i data-i="layers"></i>Espaces et vues</a>
+                <a href="#"><i data-i="palette"></i>Apparence</a>
+                <a href="#"><i data-i="terminal-square"></i>Terminal</a>
+                <a href="#" class="on"><i data-i="bot"></i>Agents</a>
+                <a href="#"><i data-i="anvil"></i>Brokk</a>
+                <a href="#"><i data-i="globe"></i>Navigateur</a>
+                <a href="#"><i data-i="target"></i>Projet</a>
+                <a href="#"><i data-i="bell"></i>Notifications</a>
+                <a href="#"><i data-i="keyboard"></i>Clavier</a>
+                <a href="#"><i data-i="puzzle"></i>Mods</a>
+                <a href="#"><i data-i="lock"></i>Secrets</a>
+                <a href="#"><i data-i="brain"></i>Ce que MoltenTerm a a…</a>
+                <a href="#"><i data-i="lightbulb"></i>Astuces</a>
+                <a href="#"><i data-i="id-card"></i>À propos</a>
+                <a href="#"><i data-i="wrench"></i>Avancé</a>
+            </nav>
+            <main class="scontent">
+                <div class="search"><i data-i="search"></i>Rechercher dans les réglages</div>
+                <div class="shead">
+                    <div class="tile-lg"><i data-i="bot"></i></div>
+                    <div>
+                        <h2>Agents</h2>
+                        <p>Le compagnon des agents, et ce que MoltenTerm ajoute quand un agent démarre dans ses terminaux.</p>
+                    </div>
+                </div>
+                <div class="room">
+                    <!-- NEW: Comptes -->
+                    <section class="df-block rows" data-block="accounts">
+                        <div class="df-tile"><i data-i="key-round"></i></div>
+                        <div class="df-line">
+                            <span class="df-chip">Comptes</span>
+                            <span class="df-count"><i data-i="globe"></i>Pour toute l'app</span>
+                            <span class="note" style="margin-left:auto;margin-right:12px;box-shadow:none">nouveau</span>
+                        </div>
+                        <div class="df-block-rows first">
+                            <div class="ghead">Claude Code <span class="tag mono-t">CLAUDE_CONFIG_DIR</span></div>
+                            <div class="acct">
+                                <div>
+                                    <div class="name">Claude · Perso <span class="tag">Dossier par défaut</span></div>
+                                    <div class="mono">~/.claude</div>
+                                </div>
+                                <span class="state"><span class="dot ready"></span>Connecté</span>
+                                <span class="where">Partout ailleurs</span>
+                                <span class="acts"><button class="btn ghost icon" aria-label="Plus d'actions pour Claude · Perso"><i data-i="ellipsis"></i></button></span>
+                            </div>
+                            <div class="acct">
+                                <div>
+                                    <div class="name">Claude · Pro</div>
+                                    <div class="mono">~/.claude-pro</div>
+                                </div>
+                                <span class="state"><span class="dot ready"></span>Connecté</span>
+                                <span class="where">Contexte Client Orbe · 3 espaces</span>
+                                <span class="acts"><button class="btn ghost icon" aria-label="Plus d'actions pour Claude · Pro"><i data-i="ellipsis"></i></button></span>
+                            </div>
+                            <div class="ghead">Codex <span class="tag mono-t">CODEX_HOME</span></div>
+                            <div class="acct">
+                                <div>
+                                    <div class="name">Codex <span class="tag">Dossier par défaut</span></div>
+                                    <div class="mono">~/.codex</div>
+                                </div>
+                                <span class="state"><span class="dot ready"></span>Connecté</span>
+                                <span class="where">Partout</span>
+                                <span class="acts"><button class="btn ghost icon" aria-label="Plus d'actions pour Codex"><i data-i="ellipsis"></i></button></span>
+                            </div>
+                            <div class="acct">
+                                <div>
+                                    <div class="name">Codex · Pro</div>
+                                    <div class="mono">~/.codex-pro</div>
+                                </div>
+                                <span class="state"><span class="dot draft"></span>Pas connecté</span>
+                                <span class="where muted">Aucun espace</span>
+                                <span class="acts">
+                                    <button class="btn secondary sm"><i data-i="log-in"></i>Se connecter</button>
+                                    <button class="btn ghost icon" aria-label="Plus d'actions pour Codex · Pro"><i data-i="ellipsis"></i></button>
+                                </span>
+                            </div>
+                            <div class="foot">
+                                <button class="btn primary"><i data-i="plus"></i>Ajouter un compte…</button>
+                                <span class="sec"><i data-i="shield-check"></i>Chaque compte est un dossier de l'agent, réservé à vous. MoltenTerm ne lit, ne garde et ne saisit jamais vos identifiants : la connexion se fait par la commande de l'agent, dans un terminal.</span>
+                            </div>
+                        </div>
+                    </section>
+
+                    <div class="fade">
+                        <section class="df-block rows">
+                            <div class="df-tile"><i data-i="bot-message-square"></i></div>
+                            <div class="df-line">
+                                <span class="df-chip">Compagnon</span>
+                                <span class="df-count"><i data-i="globe"></i>Pour toute l'app</span>
+                            </div>
+                            <div class="df-block-rows first">
+                                <div class="srow">
+                                    <div class="txt"><div class="t">Consommation du forfait</div><div class="d">Les agents dont le compagnon affiche la consommation du forfait.</div></div>
+                                    <span class="chipbtn">Claude Code</span><span class="chipbtn" style="margin-left:-10px">Codex</span><span class="chipbtn" style="margin-left:-10px">Kimi Code</span>
+                                </div>
+                                <div class="srow">
+                                    <div class="txt"><div class="t">Autres dossiers de sessions</div><div class="d">Des dossiers de configuration en plus, par agent, dont le compagnon lit les sessions.</div></div>
+                                    <span class="muted">Non défini</span><span class="chipbtn" style="height:30px">Modifier en JSON</span>
+                                </div>
+                                <div class="srow">
+                                    <div class="txt"><div class="t">Expliquer chaque ticket en une phrase</div><div class="d">Les tickets du bloc Tâches, dans votre langue. Utilise votre agent (petit modèle), au plus 24 fois par jour.</div></div>
+                                    <span class="switch"></span>
+                                </div>
+                            </div>
+                        </section>
+                        <section class="df-block rows">
+                            <div class="df-tile"><i data-i="plug"></i></div>
+                            <div class="df-line">
+                                <span class="df-chip">Connexion de l'agent</span>
+                                <span class="df-count"><i data-i="globe"></i>Pour toute l'app</span>
+                            </div>
+                            <div class="df-block-rows first">
+                                <div class="srow">
+                                    <div class="txt"><div class="t">Connexion de l'agent</div><div class="d">Les agents pris en charge reçoivent les hooks et le navigateur de MoltenTerm à chaque lancement ; vos fichiers ne sont pas modifiés.</div></div>
+                                    <span class="switch on"></span>
+                                </div>
+                            </div>
+                        </section>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    </div>
+    <!-- ═══════════════ 2. Workspace sheet ═══════════════ -->
+    <div class="frame" data-frame="2">
+    <div class="frame-title" id="f2"><span class="n">2</span>Fiche de l'espace <small>le bloc « Agents » est nouveau, entre Projets et Zone de danger</small></div>
+    <div class="stage">
+        <div class="dialog" role="dialog" aria-label="Modifier l'espace de travail">
+            <div class="dh"><b>Modifier l'espace de travail</b><span class="mono">orbe-portail</span></div>
+            <div class="db">
+                <section class="df-block">
+                    <div class="df-tile"><i data-i="id-card"></i></div>
+                    <div class="df-line"><span class="df-chip">Identité</span><span class="df-count ws"><i data-i="layers"></i>Pour cet espace</span></div>
+                    <div style="display:flex;gap:14px;align-items:flex-start">
+                        <div style="text-align:center;font-size:12px;color:var(--mt-text-2)"><div style="width:52px;height:52px;margin:0 auto 6px;border-radius:var(--mt-radius-panel);background:var(--mt-surface-3);display:flex;align-items:center;justify-content:center;color:#5b8def"><i data-i="briefcase"></i></div>Dans la barre latérale</div>
+                        <div style="flex:1"><div class="flabel">Nom</div><div class="field" style="height:38px">Portail Orbe</div></div>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:18px"><span class="sec">Icône</span><span class="toggle"><span class="on">Symbole</span><span>Image</span></span></div>
+                    <div class="flabel" style="margin-top:14px">Couleur</div>
+                    <div class="swatches">
+                        <i style="background:#ff4545"></i><i style="background:#ff6b5e"></i><i style="background:#ff7c0d"></i><i style="background:#ffa552"></i><i style="background:#ffc443"></i><i style="background:#f8e71c"></i><i style="background:#c9e84a"></i><i style="background:#5bc04b"></i><i style="background:#2fc56f"></i><i style="background:#3fd69a"></i><i style="background:#18e0d2"></i><i style="background:#2dc6e6"></i><i style="background:#3fb4f5"></i>
+                        <i style="background:#5b8def;box-shadow:0 0 0 2px var(--mt-surface-2),0 0 0 4px var(--mt-text-1)"></i><i style="background:#6c87f5"></i><i style="background:#8b7cf6"></i><i style="background:#a46cf5"></i><i style="background:#c05ee8"></i><i style="background:#de5ef0"></i><i style="background:#ff5fae"></i><i style="background:#ff8fb1"></i><i style="background:#d6a46e"></i><i style="background:#9fb0c8"></i><i style="background:#dde1e6"></i>
+                    </div>
+                    <div class="flabel" style="margin-top:12px">Dégradés</div>
+                    <div class="swatches">
+                        <i style="background:linear-gradient(135deg,#ffb020,#ff6a00)"></i><i style="background:linear-gradient(135deg,#ff5fae,#ff8a3d)"></i><i style="background:linear-gradient(135deg,#18e0d2,#2d9cf0)"></i><i style="background:linear-gradient(135deg,#2fc56f,#c9e84a)"></i><i style="background:linear-gradient(135deg,#de5ef0,#8b7cf6)"></i>
+                    </div>
+                    <div class="flabel" style="margin-top:12px">Personnalisée</div>
+                    <div style="display:flex;gap:8px;align-items:center"><i style="display:block;width:30px;height:30px;border-radius:9999px;background:#5b8def;border:2px solid var(--mt-text-2)"></i><div class="field mono" style="width:120px;font-size:12px;color:var(--mt-text-1)">#5b8def</div></div>
+                </section>
+                <section class="df-block">
+                    <div class="df-tile"><i data-i="palette"></i></div>
+                    <div class="df-line"><span class="df-chip">Apparence</span><span class="df-count ws"><i data-i="layers"></i>Pour cet espace</span></div>
+                    <div style="display:flex;align-items:center;gap:14px"><span class="sec">Opacité</span><span style="flex:0 0 200px;height:6px;border-radius:9999px;background:var(--mt-action)"></span><span>100 %</span></div>
+                    <div class="flabel" style="margin-top:14px">Texture</div>
+                    <div class="textures"><div class="on"><span></span>Aucune</div><div><span></span>Grain</div><div><span></span>Points fins</div><div><span></span>Lignes fines</div><div><span></span>Papier</div></div>
+                </section>
+                <section class="df-block">
+                    <div class="df-tile"><i data-i="folder-git"></i></div>
+                    <div class="df-line"><span class="df-chip">Projets</span><span class="df-count ws"><i data-i="layers"></i>Pour cet espace</span></div>
+                    <div class="flabel">Dossier</div>
+                    <div style="display:flex;justify-content:space-between;align-items:center"><span class="mono" style="font-size:12px">~/Clients/Orbe/portail</span><button class="btn secondary">Changer…</button></div>
+                    <div class="hr"></div>
+                    <div class="flabel">Projets liés</div>
+                    <div style="display:flex;justify-content:space-between;align-items:center"><span>portail-orbe <span class="mono">main</span></span><button class="btn secondary">Fiche du projet</button></div>
+                </section>
+
+                <!-- NEW: Agents -->
+                <section class="df-block" data-block="agents">
+                    <div class="df-tile"><i data-i="bot"></i></div>
+                    <div class="df-line">
+                        <span class="df-chip">Agents</span>
+                        <span class="df-count ws"><i data-i="layers"></i>Pour cet espace</span>
+                        <span class="note" style="margin-left:auto;margin-right:12px;box-shadow:none">nouveau</span>
+                    </div>
+                    <div class="flabel">Compte Claude Code</div>
+                    <div class="optlist" role="radiogroup" aria-label="Compte Claude Code">
+                        <label class="opt" data-selected><span class="radio"></span><span class="ol">Comme le contexte <span class="om">Client Orbe · Claude · Pro</span></span></label>
+                        <label class="opt"><span class="radio"></span><span class="ol">Claude · Perso <span class="om">~/.claude, dossier par défaut</span></span></label>
+                        <label class="opt"><span class="radio"></span><span class="ol">Claude · Pro <span class="om">~/.claude-pro</span></span></label>
+                    </div>
+                    <div class="flabel" style="margin-top:16px">Compte Codex</div>
+                    <div class="optlist" role="radiogroup" aria-label="Compte Codex">
+                        <label class="opt" data-selected><span class="radio"></span><span class="ol">Comme le contexte <span class="om">aucun compte choisi : votre environnement</span></span></label>
+                        <label class="opt"><span class="radio"></span><span class="ol">Codex <span class="om">~/.codex, dossier par défaut</span></span></label>
+                        <label class="opt"><span class="radio"></span><span class="ol">Codex · Pro <span class="tag"><span class="dot draft"></span>Pas connecté</span></span><button class="btn ghost sm"><i data-i="log-in"></i>Se connecter</button></label>
+                    </div>
+                    <div class="callout" style="margin-top:16px"><i data-i="info"></i><span>Vaut pour les terminaux et les agents ouverts ensuite dans cet espace, même un <b>claude</b> tapé à la main. <b>2 terminaux ouverts</b> restent sur Claude · Perso jusqu'à leur redémarrage.</span></div>
+                </section>
+
+                <section class="df-block" style="--df-tile-heat: var(--mt-state-blocked)">
+                    <div class="df-tile" style="--df-tile-heat: var(--mt-state-running)"><i data-i="triangle-alert"></i></div>
+                    <div class="df-line"><span class="df-chip">Zone de danger</span><span class="df-count ws"><i data-i="layers"></i>Pour cet espace</span></div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:16px">
+                        <span class="sec" style="font-size:12px">Ferme ses vues et ses panneaux. Vous arrivez sur un autre espace de travail.</span>
+                        <button class="btn" style="border-color:var(--mt-state-blocked);color:var(--mt-state-blocked-text)">Supprimer l'espace de travail</button>
+                    </div>
+                </section>
+            </div>
+            <div class="df"><button class="btn primary" style="padding:0 16px">Terminé</button></div>
+        </div>
+    </div>
+
+    </div>
+    <!-- ═══════════════ 3. Se connecter ═══════════════ -->
+    <div class="frame" data-frame="3">
+    <div class="frame-title" id="f3"><span class="n">3</span>Ajouter un compte et se connecter <small>« Ajouter un compte… » puis le terminal de connexion</small></div>
+    <div class="steps">
+        <div class="stage" style="padding:24px 12px">
+            <div class="dialog" style="width:auto;max-width:480px" role="dialog" aria-label="Ajouter un compte">
+                <div class="dh"><b>Ajouter un compte</b></div>
+                <div class="db">
+                    <section class="df-block">
+                        <div class="df-tile"><i data-i="key-round"></i></div>
+                        <div class="df-line"><span class="df-chip">Compte</span><span class="df-count"><i data-i="globe"></i>Pour toute l'app</span></div>
+                        <div class="flabel">Agent</div>
+                        <span class="toggle"><span class="on">Claude Code</span><span>Codex</span></span>
+                        <div class="flabel" style="margin-top:14px">Nom</div>
+                        <div class="field">Pro</div>
+                        <div class="muted" style="font-size:12px;margin-top:4px">Affiché « Claude · Pro ».</div>
+                        <div class="flabel" style="margin-top:14px">Dossier</div>
+                        <div style="display:flex;gap:8px;align-items:center"><div class="field mono" style="flex:1;font-size:12px;color:var(--mt-text-1)">~/.claude-pro</div><button class="btn secondary">Changer…</button></div>
+                        <div class="muted" style="font-size:12px;margin-top:4px">Créé pour vous seul. Il reste sur cet ordinateur si vous retirez le compte.</div>
+                        <div class="callout" style="margin-top:14px"><i data-i="info"></i><span>La connexion se fait dans un terminal, par la commande de Claude Code : <b>claude auth login</b>. MoltenTerm ne voit pas vos identifiants.</span></div>
+                    </section>
+                </div>
+                <div class="df"><button class="btn ghost">Annuler</button><button class="btn primary"><i data-i="log-in"></i>Créer et se connecter</button></div>
+            </div>
+        </div>
+        <div>
+            <div class="term">
+                <div class="th"><i data-i="terminal"></i><span class="grow">Connexion · Claude · Pro</span><span class="mono">~/.claude-pro</span></div>
+<pre><span class="c">Connexion du compte Claude · Pro, dans le dossier ~/.claude-pro.</span>
+
+<span class="p">$</span> claude auth login
+Opening your browser to sign in…
+<span class="ok">✓</span> Signed in.
+
+<span class="p">$</span> claude auth status
+Signed in.                                   <span class="c">exit 0</span></pre>
+                <div class="tb">
+                    <span class="state"><span class="dot ready"></span>Claude · Pro est connecté.</span>
+                    <span class="grow"></span>
+                    <button class="btn ghost sm">Fermer</button>
+                </div>
+            </div>
+            <p class="muted" style="font-size:12px;margin:10px 2px 0">La sortie du CLI est illustrative. Le panneau s'ouvre dans l'espace courant, ne lance que la connexion puis la vérification, et se termine : aucun shell ne reste ouvert sur le compte. En cas d'échec, la ligne du compte dit « Pas connecté » avec « Se connecter » à nouveau.</p>
+            <div class="callout" style="margin-top:12px"><i data-i="info"></i><span>Ensuite, dans Réglages › Agents, la ligne <b>Claude · Pro</b> passe à <span class="state" style="vertical-align:-1px"><span class="dot ready"></span>Connecté</span>, et la fiche des espaces la propose.</span></div>
+        </div>
+    </div>
+    </div>
+</div>
+
+<script>
+// Lucide icons (lucide.dev, ISC), inlined so the page is self-contained.
+const Icons = {
+    "settings": '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+    "layers": '<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
+    "palette": '<circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/>',
+    "terminal-square": '<path d="m7 11 2-2-2-2"/><path d="M11 13h4"/><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/>',
+    "terminal": '<polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/>',
+    "bot": '<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>',
+    "bot-message-square": '<path d="M12 6V2H8"/><path d="m8 18-4 4V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2Z"/><path d="M2 12h2"/><path d="M9 11v2"/><path d="M15 11v2"/><path d="M20 12h2"/>',
+    "anvil": '<path d="M7 10H6a4 4 0 0 1-4-4 1 1 0 0 1 1-1h4"/><path d="M7 5a1 1 0 0 1 1-1h13a1 1 0 0 1 1 1 7 7 0 0 1-7 7H8a1 1 0 0 1-1-1z"/><path d="M9 12v5"/><path d="M15 12v5"/><path d="M5 20a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3 1 1 0 0 1-1 1H6a1 1 0 0 1-1-1"/>',
+    "globe": '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
+    "target": '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+    "bell": '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>',
+    "keyboard": '<path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/>',
+    "puzzle": '<path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/>',
+    "lock": '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+    "brain": '<path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/><path d="M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4"/>',
+    "lightbulb": '<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>',
+    "id-card": '<path d="M16 10h2"/><path d="M16 14h2"/><path d="M6.17 15a3 3 0 0 1 5.66 0"/><circle cx="9" cy="11" r="2"/><rect x="2" y="5" width="20" height="14" rx="2"/>',
+    "wrench": '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+    "search": '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+    "key-round": '<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/>',
+    "plug": '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>',
+    "ellipsis": '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+    "log-in": '<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" x2="3" y1="12" y2="12"/>',
+    "plus": '<path d="M5 12h14"/><path d="M12 5v14"/>',
+    "shield-check": '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+    "info": '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+    "briefcase": '<path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/><rect width="20" height="14" x="2" y="6" rx="2"/>',
+    "folder-git": '<circle cx="12" cy="13" r="2"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/><path d="M14 13h3"/><path d="M7 13h3"/>',
+    "triangle-alert": '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>'
+};
+for (const el of document.querySelectorAll("i[data-i]")) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("class", "i");
+    svg.setAttribute("aria-hidden", "true");
+    svg.innerHTML = Icons[el.dataset.i] ?? "";
+    el.replaceWith(svg);
+}
+const only = new URLSearchParams(location.search).get("only");
+if (only) {
+    for (const f of document.querySelectorAll(".frame")) {
+        f.hidden = f.dataset.frame !== only;
+    }
+    document.querySelector(".page-head").hidden = true;
+}
+const theme = new URLSearchParams(location.search).get("theme");
+if (theme === "light" || theme === "dark") {
+    document.documentElement.dataset.theme = theme;
+}
+</script>
+</body>
+</html>
