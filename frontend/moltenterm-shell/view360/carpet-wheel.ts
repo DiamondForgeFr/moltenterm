@@ -1,42 +1,17 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Who gets a horizontal scroll in 360 view (FR-SHELL-065, #676): the carpet, or the panel under the pointer. Shared by
-// the carpet's own wheel listener and by the browser panels' guest pages (emain/preload-webview.ts), whose wheel never
-// reaches the host DOM: keep this file free of app imports.
+// Who gets a wheel event in 360 view (FR-SHELL-065, FR-SHELL-125 AC9, #2680): the carpet only takes what reaches the tab
+// strip. Over a panel every scroll belongs to the panel, sideways included: a slightly diagonal scroll in a page, a
+// terminal or a file used to slide the carpet. A browser panel's page keeps its whole wheel, as it runs in its own
+// process (#676 forwarded its sideways scroll to the carpet until #2680).
 
-export const CarpetWheelStateChannel = "moltenterm-carpet-wheel-state";
-export const CarpetWheelChannel = "moltenterm-carpet-wheel";
+import { StrokeGapMs } from "../wheel-gesture";
 
 const LinePx = 16;
 
-// What a guest page needs to route its wheel; sent by the host whenever it changes.
-export type CarpetWheelState = {
-    // The panel lies on a carpet that can scroll (not in the fixed zone, 360 view on).
-    onCarpet: boolean;
-    focused: boolean;
-};
-
-// A guest page's horizontal scroll handed to the carpet, in the event's own units.
-export type CarpetWheelMessage = {
-    delta: number;
-    deltaMode: number;
-    // When the event happened, in epoch ms (timeOrigin + timeStamp): the host reads the gesture's pauses from it, as
-    // the message may wait behind a busy thread (#1466).
-    at?: number;
-};
-
-// The guest event's time on the host page's clock, or now when the message carries none.
-export function hostWheelTime(msg: CarpetWheelMessage, timeOrigin: number, now: number): number {
-    const at = msg?.at;
-    if (typeof at !== "number" || !Number.isFinite(at)) {
-        return now;
-    }
-    // Clocks of two processes: never in the future.
-    return Math.min(now, at - timeOrigin);
-}
-
-export type WheelRoute = "carpet" | "panel";
+// The tab strip under the carpet (view360-radar.tsx): its tabs, the visible area and the "+".
+export const CarpetStripSelector = ".mt-radar";
 
 type WheelLike = { deltaX: number; deltaY: number; shiftKey: boolean };
 
@@ -51,15 +26,76 @@ export function horizontalWheelDelta(e: WheelLike): number {
     return delta === 0 ? null : delta;
 }
 
+// The carpet's share of a wheel event over the strip: a sideways swipe, Shift + wheel, or a plain vertical wheel turned
+// sideways (the strip has nothing else to scroll).
+export function stripWheelDelta(e: WheelLike): number {
+    const sideways = horizontalWheelDelta(e);
+    if (sideways != null) {
+        return sideways;
+    }
+    return e.deltaY === 0 ? null : e.deltaY;
+}
+
 export function wheelDeltaPx(delta: number, deltaMode: number, pagePx: number): number {
     const unit = deltaMode === 1 ? LinePx : deltaMode === 2 ? pagePx : 1;
     return delta * unit;
 }
 
-// An unfocused panel never keeps a horizontal scroll: the developer is moving along the carpet. A focused one keeps it
-// while it can still scroll that way, and hands it over at its edge.
-export function routeHorizontalWheel(focused: boolean, panelCanScroll: boolean): WheelRoute {
-    return focused && panelCanScroll ? "panel" : "carpet";
+export type WheelOwner = "carpet" | "panel";
+
+export type WheelLatch = { owner: WheelOwner; lastAt: number };
+
+// A gesture belongs to the place it started on until a StrokeGapMs pause ends it, momentum included: a swipe begun on
+// the strip keeps moving the carpet when the pointer drifts onto a panel, and one begun over a panel never reaches the
+// carpet by drifting onto the strip. Chromium already latches a trackpad gesture's events to its first target; a wheel
+// without phases (a mouse, Shift + wheel) is hit-tested again at every event.
+export function wheelOwner(latch: WheelLatch, overStrip: boolean, at: number): WheelLatch {
+    if (latch != null && at - latch.lastAt <= StrokeGapMs) {
+        return { owner: latch.owner, lastAt: at };
+    }
+    return { owner: overStrip ? "carpet" : "panel", lastAt: at };
+}
+
+export type CarpetWheelEvent = WheelLike & {
+    deltaMode: number;
+    timeStamp: number;
+    target: EventTarget;
+    preventDefault(): void;
+    stopPropagation(): void;
+};
+
+export type CarpetWheelHost = {
+    // The carpet has somewhere to go (360 view on, wider than the window).
+    scrollable(): boolean;
+    pagePx(): number;
+    scrollBy(dx: number, at: number): void;
+};
+
+function overStrip(target: EventTarget): boolean {
+    const closest = (target as Element)?.closest;
+    return typeof closest === "function" && (target as Element).closest(CarpetStripSelector) != null;
+}
+
+// The layout root's capture listener: the strip's wheel moves the carpet, a panel's goes on to the panel untouched.
+export function carpetWheelListener(host: CarpetWheelHost): (e: CarpetWheelEvent) => void {
+    let latch: WheelLatch = null;
+    return (e) => {
+        if (!host.scrollable()) {
+            latch = null;
+            return;
+        }
+        latch = wheelOwner(latch, overStrip(e.target), e.timeStamp);
+        if (latch.owner !== "carpet") {
+            return;
+        }
+        e.preventDefault();
+        e.stopPropagation();
+        const delta = stripWheelDelta(e);
+        if (delta == null) {
+            return;
+        }
+        host.scrollBy(wheelDeltaPx(delta, e.deltaMode, host.pagePx()), e.timeStamp);
+    };
 }
 
 // Room left in a scroller in the delta's direction. scrollLeft runs from -max to 0 in a right-to-left box.

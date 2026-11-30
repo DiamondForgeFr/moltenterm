@@ -2,7 +2,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { describe, expect, it } from "vitest";
-import { canScrollX, hasRoomX, horizontalWheelDelta, routeHorizontalWheel, wheelDeltaPx } from "./carpet-wheel";
+import { StrokeGapMs } from "../wheel-gesture";
+import {
+    canScrollX,
+    CarpetStripSelector,
+    CarpetWheelHost,
+    carpetWheelListener,
+    hasRoomX,
+    horizontalWheelDelta,
+    stripWheelDelta,
+    wheelDeltaPx,
+    wheelOwner,
+} from "./carpet-wheel";
 
 type FakeOpts = {
     overflowX?: string;
@@ -67,18 +78,154 @@ describe("horizontalWheelDelta", () => {
     });
 });
 
-describe("routeHorizontalWheel", () => {
-    it("gives an unfocused panel's scroll to the carpet, whatever the panel could scroll", () => {
-        expect(routeHorizontalWheel(false, true)).toBe("carpet");
-        expect(routeHorizontalWheel(false, false)).toBe("carpet");
+describe("stripWheelDelta", () => {
+    it("takes a sideways swipe and Shift + wheel as they come", () => {
+        expect(stripWheelDelta({ deltaX: 30, deltaY: 4, shiftKey: false })).toBe(30);
+        expect(stripWheelDelta({ deltaX: 0, deltaY: -40, shiftKey: true })).toBe(-40);
     });
 
-    it("lets a focused panel keep a scroll it can still make", () => {
-        expect(routeHorizontalWheel(true, true)).toBe("panel");
+    it("turns a plain vertical wheel sideways", () => {
+        expect(stripWheelDelta({ deltaX: 0, deltaY: 100, shiftKey: false })).toBe(100);
+        expect(stripWheelDelta({ deltaX: 2, deltaY: -100, shiftKey: false })).toBe(-100);
     });
 
-    it("hands a focused panel's scroll to the carpet at its edge or when nothing scrolls", () => {
-        expect(routeHorizontalWheel(true, false)).toBe("carpet");
+    it("finds nothing in an empty event", () => {
+        expect(stripWheelDelta({ deltaX: 0, deltaY: 0, shiftKey: false })).toBeNull();
+    });
+});
+
+describe("wheelOwner", () => {
+    it("gives a fresh gesture to the place under the pointer", () => {
+        expect(wheelOwner(null, true, 1000).owner).toBe("carpet");
+        expect(wheelOwner(null, false, 1000).owner).toBe("panel");
+    });
+
+    it("keeps a gesture with the place it started on while its events keep coming", () => {
+        let latch = wheelOwner(null, true, 1000);
+        for (let at = 1016; at < 3000; at += 16) {
+            latch = wheelOwner(latch, false, at);
+            expect(latch.owner).toBe("carpet");
+        }
+        latch = wheelOwner(null, false, 1000);
+        latch = wheelOwner(latch, true, 1016);
+        expect(latch.owner).toBe("panel");
+    });
+
+    it("ends the gesture after a pause: the next one starts where the pointer is", () => {
+        const latch = wheelOwner(null, true, 1000);
+        expect(wheelOwner(latch, false, 1000 + StrokeGapMs + 1).owner).toBe("panel");
+        expect(wheelOwner(latch, false, 1000 + StrokeGapMs).owner).toBe("carpet");
+    });
+});
+
+// A wheel event whose target sits over the strip or over a panel, as the layout root's listener receives it.
+function wheelEvent(
+    over: "strip" | "panel",
+    init: { deltaX?: number; deltaY?: number; shiftKey?: boolean; at?: number }
+) {
+    const target = {
+        closest: (sel: string) => (sel === CarpetStripSelector && over === "strip" ? {} : null),
+    };
+    return {
+        deltaX: init.deltaX ?? 0,
+        deltaY: init.deltaY ?? 0,
+        shiftKey: init.shiftKey ?? false,
+        deltaMode: 0,
+        timeStamp: init.at ?? 1000,
+        target: target as unknown as EventTarget,
+        prevented: false,
+        stopped: false,
+        preventDefault() {
+            this.prevented = true;
+        },
+        stopPropagation() {
+            this.stopped = true;
+        },
+    };
+}
+
+function fakeCarpet(scrollable = true) {
+    const moves: { dx: number; at: number }[] = [];
+    const host: CarpetWheelHost = {
+        scrollable: () => scrollable,
+        pagePx: () => 800,
+        scrollBy: (dx, at) => moves.push({ dx, at }),
+    };
+    return { moves, onWheel: carpetWheelListener(host) };
+}
+
+describe("carpetWheelListener (#2680)", () => {
+    it("never moves the carpet on a horizontal swipe over a panel, and leaves the event to it", () => {
+        const { moves, onWheel } = fakeCarpet();
+        const e = wheelEvent("panel", { deltaX: 40, deltaY: 3 });
+        onWheel(e);
+        expect(moves).toEqual([]);
+        expect(e.prevented).toBe(false);
+        expect(e.stopped).toBe(false);
+    });
+
+    it("moves the carpet on the same swipe over the strip, and keeps it from the page", () => {
+        const { moves, onWheel } = fakeCarpet();
+        const e = wheelEvent("strip", { deltaX: 40, deltaY: 3 });
+        onWheel(e);
+        expect(moves).toEqual([{ dx: 40, at: 1000 }]);
+        expect(e.prevented).toBe(true);
+    });
+
+    it("splits Shift + wheel the same way", () => {
+        const { moves, onWheel } = fakeCarpet();
+        const overPanel = wheelEvent("panel", { deltaY: 100, shiftKey: true });
+        onWheel(overPanel);
+        expect(moves).toEqual([]);
+        expect(overPanel.prevented).toBe(false);
+        onWheel(wheelEvent("strip", { deltaY: 100, shiftKey: true, at: 2000 }));
+        expect(moves).toEqual([{ dx: 100, at: 2000 }]);
+    });
+
+    it("leaves a vertical wheel over a panel to the panel", () => {
+        const { moves, onWheel } = fakeCarpet();
+        const e = wheelEvent("panel", { deltaY: 100 });
+        onWheel(e);
+        expect(moves).toEqual([]);
+        expect(e.prevented).toBe(false);
+    });
+
+    it("moves the carpet on a vertical wheel over the strip", () => {
+        const { moves, onWheel } = fakeCarpet();
+        onWheel(wheelEvent("strip", { deltaY: -100 }));
+        expect(moves).toEqual([{ dx: -100, at: 1000 }]);
+    });
+
+    it("keeps moving the carpet while a swipe begun on the strip drifts over a panel, until it ends", () => {
+        const { moves, onWheel } = fakeCarpet();
+        onWheel(wheelEvent("strip", { deltaX: 20, at: 1000 }));
+        for (let i = 1; i <= 30; i++) {
+            const e = wheelEvent("panel", { deltaX: 20, at: 1000 + i * 16 });
+            onWheel(e);
+            expect(e.prevented).toBe(true);
+        }
+        expect(moves).toHaveLength(31);
+        const after = wheelEvent("panel", { deltaX: 20, at: 1000 + 30 * 16 + StrokeGapMs + 1 });
+        onWheel(after);
+        expect(after.prevented).toBe(false);
+        expect(moves).toHaveLength(31);
+    });
+
+    it("never hands the carpet a swipe begun over a panel that drifts onto the strip", () => {
+        const { moves, onWheel } = fakeCarpet();
+        onWheel(wheelEvent("panel", { deltaX: 20, at: 1000 }));
+        const e = wheelEvent("strip", { deltaX: 20, at: 1016 });
+        onWheel(e);
+        expect(e.prevented).toBe(false);
+        expect(moves).toEqual([]);
+    });
+
+    it("does nothing while the carpet has nowhere to go", () => {
+        const { moves, onWheel } = fakeCarpet(false);
+        const e = wheelEvent("strip", { deltaX: 40 });
+        onWheel(e);
+        expect(moves).toEqual([]);
+        expect(e.prevented).toBe(false);
     });
 });
 
