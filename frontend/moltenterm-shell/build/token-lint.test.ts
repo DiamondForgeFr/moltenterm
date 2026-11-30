@@ -4,7 +4,7 @@
 import { readdirSync, readFileSync } from "fs";
 import { join, resolve } from "path";
 import { describe, expect, it } from "vitest";
-import { formatFinding, lintCss, lintFile, lintTs, OwnedFrontendDirs } from "./token-lint";
+import { ColourDataFiles, ColourExceptions, formatFinding, lintCss, lintFile, lintTs, OwnedFrontendDirs } from "./token-lint";
 
 const FrontendDir = resolve(__dirname, "../..");
 
@@ -57,7 +57,11 @@ describe("design tokens lint (FR-SHELL-044 AC1, TC-SHELL-093)", () => {
         ["font-size: var(--mt-icon-14);", 0],
         ["font-size: 12px;", 1],
         ["font: 12px/1.35 sans-serif;", 1],
-        ["font-weight: 600;", 0],
+        ["font-weight: var(--mt-weight-semibold);", 0],
+        ["font-weight: inherit;", 0],
+        ["font-weight: 600;", 1],
+        ["font-weight: 500;", 1],
+        ["font-weight: normal;", 1],
         ["font-weight: 700;", 1],
         ["font-weight: bold;", 1],
         ["border-radius: var(--mt-radius-panel);", 0],
@@ -82,6 +86,7 @@ describe("design tokens lint (FR-SHELL-044 AC1, TC-SHELL-093)", () => {
         ["font-size: var(--df-text-chip);", 0],
         ["font-size: var(--df-chip-height);", 1],
         ["font-weight: var(--df-weight-semibold);", 0],
+        ["font-weight: var(--df-weight-regular);", 0],
         ["transition: opacity var(--df-duration-fade) ease;", 0],
     ])("CSS %s → %i finding(s)", (decl, count) => {
         expect(lintCss("x.css", `.a { ${decl} }`)).toHaveLength(count);
@@ -96,7 +101,9 @@ describe("design tokens lint (FR-SHELL-044 AC1, TC-SHELL-093)", () => {
         ['<div className="hover:text-sm" />', 1],
         ['<div className="font-bold" />', 1],
         ['<div className="font-[700]" />', 1],
-        ['<div className="font-[600]" />', 0],
+        ['<div className="font-[600]" />', 1],
+        ['<div className="font-[500]" />', 1],
+        ['<div className="font-medium font-semibold font-normal" />', 0],
         ['<div className="rounded" />', 1],
         ['<div className="rounded-md" />', 1],
         ['<div className="rounded-[10px]" />', 1],
@@ -114,7 +121,9 @@ describe("design tokens lint (FR-SHELL-044 AC1, TC-SHELL-093)", () => {
         ['<div className="transition-none ease-out" />', 1],
         ["<div style={{ fontSize: 10 }} />", 1],
         ['<div style={{ borderRadius: "8px" }} />', 1],
-        ["<div style={{ fontWeight: 600 }} />", 0],
+        ["<div style={{ fontWeight: 600 }} />", 1],
+        ['<div style={{ fontWeight: "bold" }} />', 1],
+        ['<div style={{ fontWeight: "var(--mt-weight-semibold)" }} />', 0],
         ["// a rounded corner, text-xs in a comment\nconst x = 1;", 0],
         ['const url = "https://example.com"; // rounded', 0],
     ])("TSX %s → %i finding(s)", (src, count) => {
@@ -151,6 +160,85 @@ describe("design tokens lint (FR-SHELL-044 AC1, TC-SHELL-093)", () => {
         ['<div className="text-[var(--mt-chart-1)]" />', 0],
     ])("TSX colour %s → %i finding(s) (FR-SHELL-119)", (src, count) => {
         expect(lintTs("moltenterm-shell/x.tsx", src).filter((f) => f.rule.startsWith("hard-coded colour"))).toHaveLength(count);
+    });
+
+    it.each([
+        [".a { background: rgb(0 0 0 / 0.5); }", 1],
+        [".a { box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4); }", 1],
+        [".a { box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4), inset 0 0 0 1px rgb(255 255 255 / 0.2); }", 2],
+        [".a { background: hsl(20 50% 40%); }", 1],
+        [".a { background: hsla(20, 50%, 40%, 0.5); }", 1],
+        [".a { background: oklch(0.7 0.1 30); }", 1],
+        [".a { background: rgb(var(--x) / 0.5); }", 0],
+        [".a { background: color-mix(in srgb, var(--mt-sink) 30%, transparent); }", 0],
+        [".a { background: color-mix(in srgb, var(--mt-accent) 70%, black); }", 1],
+        [".a { background: color-mix(in srgb, white 40%, var(--mt-accent)); }", 1],
+        [".a { background: color-mix(in srgb, var(--mt-accent) 70%, var(--mt-black)); }", 0],
+        [".a { color: white; }", 1],
+        [".a { border-color: black; }", 1],
+        [".a { white-space: nowrap; }", 0],
+        [".a { color: var(--mt-tone-ink, white); }", 1],
+        [".a { color: var(--mt-tone-ink, var(--mt-white)); }", 0],
+        [".a { content: 'black and white'; }", 0],
+        [".a { -webkit-mask-image: linear-gradient(to right, black 55%, transparent); }", 0],
+        [".a { mask-image: linear-gradient(rgba(0, 0, 0, 0.5), transparent); }", 0],
+        [".a { mask-image: url(\"data:image/svg+xml,%3Csvg%3E%3Cpath stroke='black'/%3E%3C/svg%3E\"); }", 0],
+        [":root { --mt-x: rgb(255 124 13); --mt-y: white; }", 0],
+        [":root,\n.mt-light [data-mt-dark-surface] { --mt-x: color-mix(in srgb, var(--a) 10%, white); }", 0],
+        [":where(.df-light, [data-df-theme='light']) { --df-x: rgb(180 46 74); }", 0],
+        [".a { --mt-x: rgb(255 124 13); }", 1],
+        [".mt-light .a { --mt-x: rgb(255 124 13); }", 1],
+    ])("CSS raw colour %s → %i finding(s) (#2647)", (src, count) => {
+        expect(lintCss("moltenterm-shell/x.css", src).filter((f) => !f.rule.startsWith("hard-coded colour"))).toHaveLength(count);
+    });
+
+    it.each([
+        ['<div className="bg-white/5" />', 1],
+        ['<div className="bg-black/30" />', 1],
+        ['<div className="border-white/10 hover:bg-white/[0.07]" />', 2],
+        ['<div className="ring-white/80 ring-offset-black/40" />', 2],
+        ['<div className="text-white/50 from-black/20" />', 2],
+        ['<div className="bg-veil/5 bg-sink/[0.18] border-veil/10 ring-offset-sink/40" />', 0],
+        ['<div className="text-white border-white bg-black" />', 0],
+        ['<div style={{ background: "rgba(0,0,0,0.5)" }} />', 1],
+        ['<div className="shadow-[0_8px_12px_-10px_rgb(0_0_0/0.7)]" />', 1],
+        ['<div className="shadow-[inset_0_0_0_1px_rgba(255,255,255,0.2)]" />', 1],
+        ['const c = "color-mix(in srgb, var(--x) 40%, white)";', 1],
+        ['<div className="bg-[color-mix(in_srgb,var(--mt-accent)_12%,black)]" />', 1],
+        ['<div className="bg-[color-mix(in_srgb,var(--mt-accent)_12%,color-mix(in_srgb,var(--mt-sink)_18%,transparent))]" />', 0],
+        ['const c = "color-mix(in srgb, var(--mt-veil) 2.5%, transparent)";', 0],
+        ["const re = /rgba?\\((\\d+)/;", 0],
+        ["const c = `rgb(${r}, ${g}, ${b})`;", 0],
+        ["const c = `hsla(${hue}, 100%, 50%, ${a})`;", 0],
+        ['const c = "rgb(" + r;', 0],
+    ])("TSX raw colour %s → %i finding(s) (#2647)", (src, count) => {
+        expect(
+            lintTs("moltenterm-shell/x.tsx", src).filter((f) => !f.rule.startsWith("hard-coded colour"))
+        ).toHaveLength(count);
+    });
+
+    it("keeps the few colours a stylesheet or a scene may write, each with its reason", () => {
+        const button = ".molten-btn { --molten-hi-1: color-mix(in srgb, var(--molten-base) 80%, rgb(255, 246, 222)); }";
+        expect(lintCss("moltenterm-shell/suite/button.css", button)).toEqual([]);
+        expect(lintCss("moltenterm-shell/suite/other.css", button)).toHaveLength(1);
+        const canvas = 'g.addColorStop(0, "rgba(255, 196, 120, 0.85)");';
+        expect(lintTs("moltenterm-shell/brainstorm/brainstorm-scene.ts", canvas)).toEqual([]);
+        expect(lintTs("moltenterm-shell/brainstorm/other.ts", canvas)).toHaveLength(1);
+        for (const { reason } of ColourExceptions) {
+            expect(reason.length).toBeGreaterThan(30);
+        }
+        for (const reason of Object.values(ColourDataFiles)) {
+            expect(reason.length).toBeGreaterThan(30);
+        }
+    });
+
+    it("themes the secrets view of Wave's config editor: no raw palette, no white or black alpha (#2647)", () => {
+        const secrets = readFileSync(join(FrontendDir, "app", "view", "waveconfig", "secretscontent.tsx"), "utf8");
+        expect(secrets.match(/(?<![\w-])[\w:-]*-(?:zinc|red|yellow|gray|slate)-\d+(?:\/\d+)?/g) ?? []).toEqual([]);
+        const colours = lintTs("app/view/waveconfig/secretscontent.tsx", secrets).filter(
+            (f) => /white or black|rgb\(\)|hard-coded colour|bare white/.test(f.rule)
+        );
+        expect(colours.map(formatFinding)).toEqual([]);
     });
 
     it("lets the listed colour data files hold their hex values", () => {

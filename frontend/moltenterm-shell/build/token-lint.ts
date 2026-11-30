@@ -3,15 +3,17 @@
 
 // The design tokens' lint (FR-SHELL-044 AC1, DS-SHELL-077, TC-SHELL-093): MoltenTerm-owned CSS, TSX and TS write font
 // sizes, weights, radii, icon sizes and transition durations only through the tokens of tokens.css, and no hex colour
-// outside the token definitions on :root (FR-SHELL-119). Each finding
-// names the file, the line and the literal. token-lint.test.ts runs it over frontend/moltenterm-shell and
-// frontend/moltenterm-onboarding.
+// outside the token definitions on :root (FR-SHELL-119). Since #2647 they write no other raw colour either: no
+// rgb(), rgba(), hsl() or hsla() literal, no bare white or black (a mix end, a fallback), no Tailwind white or black
+// with an alpha (bg-white/5, bg-black/30: bg-veil/5 and bg-sink/30 turn around in the light theme), and no literal
+// font weight in CSS or in a style (var(--mt-weight-*)). A token definition in a theme scope (:root, .mt-light,
+// .df-light) may hold a colour; a mask holds coverage, not a colour. Each finding names the file, the line and the
+// literal. token-lint.test.ts runs it over frontend/moltenterm-shell and frontend/moltenterm-onboarding.
 
 export type TokenFinding = { file: string; line: number; literal: string; rule: string };
 
 export const OwnedFrontendDirs = ["moltenterm-shell", "moltenterm-onboarding"];
 
-const Weights = new Set(["400", "500", "600"]);
 const Durations = new Set(["120", "180", "240"]);
 // The two radii (FR-SHELL-118): rounded-4 is --mt-radius-control, rounded-6 --mt-radius-panel.
 const Radii = new Set(["4", "6"]);
@@ -24,17 +26,22 @@ const TwRadiusNames = "xs|sm|md|lg|xl|[2-4]xl";
 const Variants = String.raw`(?<![\w\-\[/])(?:[\w\-\[\]/&>=*:.]+:)?!?`;
 const End = String.raw`!?(?![\w\-\[/])`;
 
-type TsRule = { rule: string; re: RegExp; bad?: (m: RegExpExecArray) => boolean };
+// A colour written as a function with its numbers in it. rgb(var(--x) / 50%), hsla(${hue}, …) and a regular expression
+// that reads such a function are not literals.
+const ColourFnRe = /(?<![A-Za-z\d-])(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(\s*[-+]?[\d.]/g;
+const TwColourProps =
+    "bg|text|border|ring|ring-offset|from|to|via|fill|stroke|outline|divide|shadow|decoration|caret|accent|placeholder";
+
+const RawEndRule = "bare white or black (use --mt-white, --mt-black, the veil or the sink)";
+
+type TsRule = { rule: string; re: RegExp; bad?: (m: RegExpExecArray) => boolean; colour?: boolean };
 
 const TsRules: TsRule[] = [
     { rule: "font size off the type scale", re: new RegExp(`${Variants}text-\\[\\d*\\.?\\d+(?:px|rem|em)\\]${End}`, "g") },
     { rule: "font size off the type scale", re: new RegExp(`${Variants}text-(?:${TwSizeNames})${End}`, "g") },
     { rule: "font weight off the scale", re: new RegExp(`${Variants}font-(?:thin|extralight|light|bold|extrabold|black)${End}`, "g") },
-    {
-        rule: "font weight off the scale",
-        re: new RegExp(`${Variants}font-\\[(\\d+)\\]${End}`, "g"),
-        bad: (m) => !Weights.has(m[1]),
-    },
+    // font-medium and font-semibold read the theme's weights: an arbitrary number is a literal weight.
+    { rule: "font weight off the scale", re: new RegExp(`${Variants}font-\\[(\\d+)\\]${End}`, "g") },
     {
         rule: "radius off the scale",
         re: new RegExp(`${Variants}rounded(?:-(?:${TwRadiusSides}))?(?:-(?:${TwRadiusNames}|\\[[^\\]]*\\]))?${End}`, "g"),
@@ -54,11 +61,12 @@ const TsRules: TsRule[] = [
         rule: "inline font size or radius",
         re: /\b(?:fontSize|borderRadius)\s*:\s*(?:\d|["'`][^"'`]*\d(?:px|rem|em))/g,
     },
+    { rule: "literal font weight (use var(--mt-weight-*))", re: /\bfontWeight\s*:\s*["'`]?(?:\d+|normal|bold|bolder|lighter)/g },
     {
-        rule: "font weight off the scale",
-        re: /\bfontWeight\s*:\s*["'`]?(\d+|bold|bolder|lighter)/g,
-        bad: (m) => !Weights.has(m[1]),
+        rule: "white or black with an alpha (use bg-veil/N, bg-sink/N: they follow the theme)",
+        re: new RegExp(`${Variants}(?:${TwColourProps})-(?:white|black)/(?:\\d+|\\[[^\\]]+\\])${End}`, "g"),
     },
+    { rule: "rgb(), rgba() or hsl() literal (use a token)", re: ColourFnRe, colour: true },
 ];
 
 function lineOf(src: string, index: number): number {
@@ -95,8 +103,41 @@ export const ColourDataFiles: Record<string, string> = {
     "moltenterm-shell/mission/ci-model.ts": "the ANSI palette of a CI log's own colour codes",
     "moltenterm-shell/brainstorm/brainstorm-scene-model.ts":
         "the colours of Brokk's thought in 3D: WebGL reads no CSS token, and its plates take the same table (#2246)",
+    "moltenterm-shell/brainstorm/brainstorm-scene.ts":
+        "the canvas gradient of the forge glow in Brokk's 3D scene: a canvas reads no CSS token (#2246)",
     "moltenterm-onboarding/onboarding-project-model.ts": "the workspace colours offered at onboarding",
 };
+
+// The few colours a stylesheet may write outside a token definition, each with its reason: a colour literal that is read
+// by something other than the cascade, or the dark fallback of a token only the light theme defines. A new entry needs
+// a reason as good as these.
+export const ColourExceptions: { file: string; literal: string; reason: string }[] = [
+    {
+        file: "moltenterm-shell/suite/button.css",
+        literal: "rgb(255, 246, 222)",
+        reason: "the molten button's first highlight: its contrast test (molten-button.test.tsx) resolves this literal",
+    },
+    {
+        file: "moltenterm-shell/suite/button.css",
+        literal: "rgb(255, 222, 140)",
+        reason: "the molten button's second highlight: its contrast test (molten-button.test.tsx) resolves this literal",
+    },
+    {
+        file: "moltenterm-shell/view360/view360.css",
+        literal: "rgb(20, 20, 20)",
+        reason: "the dark fallback of --mt-iron, a token only the light theme defines: the dark theme draws what it drew",
+    },
+    {
+        file: "moltenterm-shell/library/library.css",
+        literal: "rgb(20 17 16)",
+        reason: "the dark fallback of --mt-iron, a token only the light theme defines: the dark theme draws what it drew",
+    },
+];
+
+function isException(file: string, literal: string): boolean {
+    const name = file.split("\\").join("/");
+    return ColourExceptions.some((e) => e.file === name && literal.includes(e.literal));
+}
 
 // In a string, a hex is a colour when it has a letter or six or eight digits, or sits in a Tailwind arbitrary value
 // (text-[#333]): "#1107" or "[#490]" is a ticket number.
@@ -124,16 +165,58 @@ function tsHexFindings(file: string, src: string): TokenFinding[] {
     return findings;
 }
 
+// The arguments of each color-mix( ) call, with the index of the first one.
+function colorMixCalls(text: string): { args: string; index: number }[] {
+    const calls: { args: string; index: number }[] = [];
+    const start = /color-mix\(/g;
+    for (let m = start.exec(text); m != null; m = start.exec(text)) {
+        let depth = 1;
+        let i = m.index + m[0].length;
+        for (; i < text.length && depth > 0; i++) {
+            depth += text[i] === "(" ? 1 : text[i] === ")" ? -1 : 0;
+        }
+        calls.push({ args: text.slice(m.index + m[0].length, i - 1), index: m.index + m[0].length });
+    }
+    return calls;
+}
+
+// A colour mixed towards bare white or black: color-mix(in srgb, var(--x) 70%, black). In a string of Tailwind classes
+// the spaces are underscores.
+function rawMixEnds(text: string): { literal: string; index: number }[] {
+    const ends: { literal: string; index: number }[] = [];
+    for (const { args, index } of colorMixCalls(text)) {
+        let at = 0;
+        for (const part of splitTop(args, /,/)) {
+            const offset = args.indexOf(part, at);
+            at = offset + part.length;
+            if (/^(?:(?:white|black)(?:[\s_]+[\d.]+%)?|[\d.]+%[\s_]+(?:white|black))$/.test(part)) {
+                ends.push({ literal: `color-mix(…, ${part})`, index: index + offset });
+            }
+        }
+    }
+    return ends;
+}
+
 export function lintTs(file: string, source: string): TokenFinding[] {
     const src = stripTsComments(source);
+    const colourData = ColourDataFiles[file.split("\\").join("/")] != null;
     const findings: TokenFinding[] = tsHexFindings(file, src);
-    for (const { rule, re, bad } of TsRules) {
+    if (!colourData) {
+        for (const { literal, index } of rawMixEnds(src)) {
+            findings.push({ file, line: lineOf(src, index), literal, rule: RawEndRule });
+        }
+    }
+    for (const { rule, re, bad, colour } of TsRules) {
+        if (colour && colourData) {
+            continue;
+        }
         re.lastIndex = 0;
         for (let m = re.exec(src); m != null; m = re.exec(src)) {
             if (bad != null && !bad(m)) {
                 continue;
             }
-            findings.push({ file, line: lineOf(src, m.index), literal: m[0], rule });
+            const literal = colour ? /^[^(]*\([^)]*\)?/.exec(src.slice(m.index))[0] : m[0];
+            findings.push({ file, line: lineOf(src, m.index), literal, rule });
         }
     }
     // A Tailwind transition takes a token duration in the same class string: its default is 150 ms.
@@ -188,9 +271,10 @@ function badFontSize(value: string): boolean {
     );
 }
 
+// A weight is a token (#2647): the number 600 and the word bold are literals, normal is --mt-weight-regular.
 function badWeight(value: string): boolean {
     const v = value.replace(/\s*!important$/, "");
-    return !(Weights.has(v) || /^(?:normal|inherit|var\(--(?:mt|df)-weight-[a-z]+\))$/.test(v));
+    return !/^(?:inherit|initial|unset|var\(--(?:mt|df)-weight-[a-z]+\))$/.test(v);
 }
 
 const TokenDurationVar = /^var\(--(?:mt|df)-duration-/;
@@ -231,12 +315,20 @@ function badDurations(value: string): string[] {
     return bad;
 }
 
-// The token definitions: custom properties declared on the root, where tokens.css, moltenterm-shell.css and the
-// suite kit define them. A custom property on any other selector is a colour hard-coded under a local name.
-const TokenRootSelector = /^(?::root\b|:where\(:root\))/;
+// The token definitions: custom properties declared on a theme scope, where tokens.css, moltenterm-shell.css and the
+// suite kit define them (the root, and the suite's light mapping under :where(.df-light, …)). A custom property on any
+// other selector is a colour hard-coded under a local name.
+const TokenRootSelector = /^(?::root\b|:where\(:root\)|:where\(\.df-light)/;
 
-// A mask reads only the alpha of its gradient, so #fff or #000 there is coverage, not a colour.
+// A mask reads only the alpha of its gradient, so #fff, #000, black or rgb(0 0 0 / 50%) there is coverage, not a colour.
 const MaskProps = /^(?:-webkit-)?mask(?:-image)?$/;
+
+// A value with its strings and its urls blanked (a data URI draws with its own fill, and content is text).
+function bareValue(value: string): string {
+    return value.replace(/"[^"]*"|'[^']*'|url\([^)]*\)/g, (s) => " ".repeat(s.length));
+}
+
+const RawKeywordRe = /(?<![\w-])(?:white|black)(?![\w-])/g;
 
 // The selector of the rule each declaration sits in, by the declaration's index.
 function ruleSelectors(src: string): { start: number; end: number; selector: string }[] {
@@ -249,7 +341,9 @@ function ruleSelectors(src: string): { start: number; end: number; selector: str
     return rules;
 }
 
-function hexFindings(file: string, src: string): TokenFinding[] {
+// A colour written in a declaration outside a token definition: a hex, a colour function with its numbers, a bare white or
+// black (a mix end, a fallback).
+function colourFindings(file: string, src: string): TokenFinding[] {
     const findings: TokenFinding[] = [];
     const rules = ruleSelectors(src);
     for (const d of cssDeclarations(src)) {
@@ -262,14 +356,26 @@ function hexFindings(file: string, src: string): TokenFinding[] {
         if (MaskProps.test(d.prop)) {
             continue;
         }
+        const found: { literal: string; rule: string }[] = [];
         HexRe.lastIndex = 0;
         for (let m = HexRe.exec(d.value); m != null; m = HexRe.exec(d.value)) {
-            findings.push({
-                file,
-                line: lineOf(src, d.index),
-                literal: `${d.prop}: ${m[0]}`,
-                rule: "hard-coded colour (use a token)",
-            });
+            found.push({ literal: m[0], rule: "hard-coded colour (use a token)" });
+        }
+        const value = bareValue(d.value);
+        ColourFnRe.lastIndex = 0;
+        for (let m = ColourFnRe.exec(value); m != null; m = ColourFnRe.exec(value)) {
+            const call = /^[^(]*\([^)]*\)?/.exec(value.slice(m.index))[0];
+            found.push({ literal: call, rule: "rgb(), rgba() or hsl() literal (use a token)" });
+        }
+        RawKeywordRe.lastIndex = 0;
+        for (let m = RawKeywordRe.exec(value); m != null; m = RawKeywordRe.exec(value)) {
+            found.push({ literal: m[0], rule: RawEndRule });
+        }
+        for (const { literal, rule } of found) {
+            if (isException(file, literal)) {
+                continue;
+            }
+            findings.push({ file, line: lineOf(src, d.index), literal: `${d.prop}: ${literal}`, rule });
         }
     }
     return findings;
@@ -277,7 +383,7 @@ function hexFindings(file: string, src: string): TokenFinding[] {
 
 export function lintCss(file: string, source: string): TokenFinding[] {
     const src = stripCssComments(source);
-    const findings: TokenFinding[] = hexFindings(file, src);
+    const findings: TokenFinding[] = colourFindings(file, src);
     const add = (d: Decl, literal: string, rule: string) =>
         findings.push({ file, line: lineOf(src, d.index), literal: `${d.prop}: ${literal}`, rule });
     for (const d of cssDeclarations(src)) {
@@ -289,7 +395,7 @@ export function lintCss(file: string, source: string): TokenFinding[] {
         } else if (d.prop === "font" && /\d(?:px|rem|em)\b/.test(d.value)) {
             add(d, d.value, "font size off the type scale");
         } else if (d.prop === "font-weight" && badWeight(d.value)) {
-            add(d, d.value, "font weight off the scale");
+            add(d, d.value, "literal font weight (use var(--mt-weight-*))");
         } else if (/(?:^|-)radius$/.test(d.prop)) {
             const bad = badRadius(d.value);
             if (bad != null) {
