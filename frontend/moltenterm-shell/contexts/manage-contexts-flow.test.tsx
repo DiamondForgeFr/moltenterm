@@ -16,6 +16,8 @@ const h = vi.hoisted(() => ({
     setContextFolder: vi.fn(),
     deleteContext: vi.fn(),
     chooseFolder: vi.fn(),
+    accounts: { agents: [], accounts: [] } as any,
+    bindContext: vi.fn(),
 }));
 
 vi.mock("react", async (original) => ({
@@ -37,11 +39,16 @@ vi.mock("./context-store", () => ({
     setContextFolder: (...args: any[]) => h.setContextFolder(...args),
     deleteContext: (...args: any[]) => h.deleteContext(...args),
 }));
+vi.mock("../settings/agent-accounts-store", () => ({
+    useAgentAccounts: () => h.accounts,
+    AgentAccounts: { getInstance: () => ({ bindContext: (...args: any[]) => h.bindContext(...args) }) },
+}));
 vi.mock("../workspace-project-store", () => ({ chooseMoltentermPath: (...args: any[]) => h.chooseFolder(...args) }));
 vi.mock("./emblem-picker", () => ({ EmblemPicker: () => null }));
 vi.mock("../dialog-frame", () => ({ DialogFrame: () => null }));
 
 import { DialogFrame } from "../dialog-frame";
+import { ContextAccountsBlock } from "./context-accounts";
 import { EmblemPicker } from "./emblem-picker";
 import { ManageContextsDialog } from "./manage-contexts";
 import { ShapeIds } from "./ribbon-shapes";
@@ -135,6 +142,98 @@ beforeEach(() => {
     h.setContextFolder.mockReset().mockResolvedValue(undefined);
     h.deleteContext.mockReset().mockResolvedValue(undefined);
     h.chooseFolder.mockReset().mockResolvedValue(null);
+    h.bindContext.mockReset().mockResolvedValue({ paneskept: 0 });
+    h.accounts = { agents: [], accounts: [] };
+});
+
+const claude = {
+    id: "claude",
+    name: "Claude Code",
+    var: "CLAUDE_CONFIG_DIR",
+    defaultfolder: "/h/.claude",
+    accounts: 2,
+    active: true,
+};
+const account = (id: string, name: string, folder: string) => ({
+    id,
+    agent: "claude",
+    agentname: "Claude Code",
+    name,
+    folder,
+    var: "CLAUDE_CONFIG_DIR",
+    defaultfolder: folder === "",
+    state: "signedin",
+    usedby: {},
+});
+
+describe("the AI accounts of a context (#2688)", () => {
+    const twoAccounts = () => {
+        h.accounts = {
+            agents: [claude],
+            accounts: [account("perso", "Perso", ""), account("pro", "Pro", "/h/.claude-pro")],
+        };
+    };
+
+    it("shows no accounts block while no agent has two accounts", () => {
+        const m = mount();
+        expect(m.ofType(ContextAccountsBlock).props.agents).toEqual([]);
+    });
+
+    it("offers the block for the agents that have two accounts, with what the context names now", () => {
+        twoAccounts();
+        h.contexts = [{ ...client, accounts: { claude: "pro" } }, other];
+        const m = mount();
+        const block = m.ofType(ContextAccountsBlock).props;
+        expect(block.agents.map((a: any) => a.id)).toEqual(["claude"]);
+        expect(block.values).toEqual({ claude: "pro" });
+    });
+
+    it("keeps the choice for Save: nothing is written before, and Save is offered by the choice alone", async () => {
+        twoAccounts();
+        const m = mount();
+        expect(m.one("context-save").props.disabled).toBe(true);
+        m.ofType(ContextAccountsBlock).props.onChange("claude", "pro");
+        expect(h.bindContext).not.toHaveBeenCalled();
+        expect(m.ofType(ContextAccountsBlock).props.values).toEqual({ claude: "pro" });
+        expect(m.one("context-save").props.disabled).toBe(false);
+        m.click("context-save");
+        await vi.waitFor(() => expect(m.onClose).toHaveBeenCalledTimes(1), Deadline);
+        expect(h.bindContext).toHaveBeenCalledExactlyOnceWith("client", "claude", "pro");
+        expect(h.updateContext).not.toHaveBeenCalled();
+    });
+
+    it("writes the fields first, then the accounts, of a context it has just made", async () => {
+        twoAccounts();
+        const m = mount();
+        m.click("context-new");
+        m.type("context-name", "Fresh");
+        m.ofType(ContextAccountsBlock).props.onChange("claude", "perso");
+        m.click("context-save");
+        await vi.waitFor(() => expect(m.onClose).toHaveBeenCalledTimes(1), Deadline);
+        expect(h.bindContext).toHaveBeenCalledExactlyOnceWith("made", "claude", "perso");
+        expect(h.createContext.mock.invocationCallOrder[0]).toBeLessThan(h.bindContext.mock.invocationCallOrder[0]);
+    });
+
+    it("drops a choice that is back to what the context names, and one the Cancel leaves", () => {
+        twoAccounts();
+        h.contexts = [{ ...client, accounts: { claude: "pro" } }, other];
+        const m = mount();
+        m.ofType(ContextAccountsBlock).props.onChange("claude", "perso");
+        expect(m.one("context-save").props.disabled).toBe(false);
+        m.ofType(ContextAccountsBlock).props.onChange("claude", "pro");
+        expect(m.one("context-save").props.disabled).toBe(true);
+        m.ofType(ContextAccountsBlock).props.onChange("claude", "perso");
+        m.click("context-cancel");
+        expect(h.bindContext).not.toHaveBeenCalled();
+    });
+
+    it("leaves the choices when another context is chosen", () => {
+        twoAccounts();
+        const m = mount();
+        m.ofType(ContextAccountsBlock).props.onChange("claude", "pro");
+        m.all("context-list-item")[1].props.onClick();
+        expect(m.ofType(ContextAccountsBlock).props.values).toEqual({});
+    });
 });
 
 describe("Save closes the dialog (#2534)", () => {

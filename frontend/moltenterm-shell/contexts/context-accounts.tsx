@@ -13,9 +13,9 @@ import { accountChoiceItems } from "../settings/agent-accounts-menu";
 import { AccountAgent, AccountsList, contextChoiceValue, normalizeChoice } from "../settings/agent-accounts-model";
 import { AccountSignIn } from "../settings/agent-accounts-signin";
 import { AccountMenuSelect, AccountValue, InlineAddAccount } from "../settings/agent-accounts-ui";
+import { BlockTag } from "../settings/settings-scope";
 import { SectionBlock } from "../suite/suite";
 import { suiteIcon } from "../suite/suite-icons";
-import { BlockTag } from "../settings/settings-scope";
 
 function AgentLine({
     list,

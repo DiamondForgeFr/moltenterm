@@ -36,6 +36,7 @@ import { OptionTile } from "./suite/option-tile";
 import { DominoLoader, SectionBlock, ToggleGroup, ToggleOption } from "./suite/suite";
 import { suiteIcon, SuiteIconName } from "./suite/suite-icons";
 import { OpacityField, useLookScope } from "./window-look-field";
+import { WorkspaceAccountsPart } from "./workspace-accounts";
 import {
     colourChoiceCss,
     colourChoiceForeground,
@@ -47,7 +48,6 @@ import {
     PresetColourChoices,
     PresetGradientChoices,
 } from "./workspace-colour";
-import { WorkspaceAccountsPart } from "./workspace-accounts";
 import { workspaceShownName } from "./workspace-default-name";
 import { openProjectSheet } from "./workspace-edit";
 import {

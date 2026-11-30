@@ -16,14 +16,12 @@ import { DialogFrame } from "../dialog-frame";
 import { useT, useTCount } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
 import { anchoredMenuEvent, buttonMenuAnchor } from "../menu/menu-anchor";
-import { StateMark } from "../state-mark";
 import { MoltenButton } from "../suite/button";
 import { SelectField, TextField } from "../suite/fields";
 import { GroupHeader } from "../suite/group-header";
 import { Callout, Tag } from "../suite/labels";
 import { BlockRows, SectionBlock } from "../suite/suite";
 import { suiteIcon } from "../suite/suite-icons";
-import { InlineAddAccount } from "./agent-accounts-ui";
 import {
     AccountAgent,
     accountBindingsText,
@@ -32,7 +30,6 @@ import {
     accountGroups,
     AccountInfo,
     accountIsUnused,
-    accountMarkKind,
     accountNeedsSignIn,
     accountProblemKey,
     accountProblemTitleKey,
@@ -46,6 +43,7 @@ import {
 } from "./agent-accounts-model";
 import { AccountSignIn } from "./agent-accounts-signin";
 import { AgentAccounts, useAgentAccounts } from "./agent-accounts-store";
+import { AccountStateMark, InlineAddAccount } from "./agent-accounts-ui";
 import "./agent-accounts.css";
 import { BlockScopeTag } from "./settings-scope";
 
@@ -180,12 +178,12 @@ function AccountRow({
                 ) : null}
             </div>
             <span className="mt-acct-state">
-                <StateMark kind={accountMarkKind(shown)} />
+                <AccountStateMark account={shown} />
                 {t(accountStateKey(shown))}
             </span>
             <span className="mt-acct-where" data-none={!account.defaultfolder && unused ? "" : undefined}>
                 {only ? (
-                    <MoltenButton variant="link" size="sm" type="button" onClick={onAddSecond} data-testid="account-add-second">
+                    <MoltenButton variant="link" type="button" onClick={onAddSecond} data-testid="account-add-second">
                         {t("accounts.add.second")}
                     </MoltenButton>
                 ) : (
@@ -198,7 +196,7 @@ function AccountRow({
                         variant="secondary"
                         size="sm"
                         type="button"
-                        className="gap-1.5"
+                        className="inline-flex items-center gap-1.5"
                         onClick={() => actions.signIn(account)}
                     >
                         <LogIn className="h-3.5 w-3.5" aria-hidden />
@@ -225,7 +223,15 @@ function AccountRow({
 }
 
 // An agent with no account yet: its usual folder, which is the one account it has, unnamed until a second one is added.
-function UsualFolderRow({ list, agent, onAddSecond }: { list: AccountsList; agent: AccountAgent; onAddSecond: () => void }) {
+function UsualFolderRow({
+    list,
+    agent,
+    onAddSecond,
+}: {
+    list: AccountsList;
+    agent: AccountAgent;
+    onAddSecond: () => void;
+}) {
     const t = useT();
     return (
         <div className="mt-acct-row" data-testid="account-row-usual" data-agent={agent.id}>
@@ -239,7 +245,7 @@ function UsualFolderRow({ list, agent, onAddSecond }: { list: AccountsList; agen
             </div>
             <span className="mt-acct-state" />
             <span className="mt-acct-where">
-                <MoltenButton variant="link" size="sm" type="button" onClick={onAddSecond} data-testid="account-add-second">
+                <MoltenButton variant="link" type="button" onClick={onAddSecond} data-testid="account-add-second">
                     {t("accounts.add.second")}
                 </MoltenButton>
             </span>
@@ -248,7 +254,15 @@ function UsualFolderRow({ list, agent, onAddSecond }: { list: AccountsList; agen
     );
 }
 
-function RemoveAccountDialog({ list, account, onClose }: { list: AccountsList; account: AccountInfo; onClose: () => void }) {
+function RemoveAccountDialog({
+    list,
+    account,
+    onClose,
+}: {
+    list: AccountsList;
+    account: AccountInfo;
+    onClose: () => void;
+}) {
     const t = useT();
     const tc = useTCount();
     const [replacement, setReplacement] = useState(ReplaceInherit);
@@ -414,9 +428,8 @@ export function AgentAccountsCard({ glow, id }: { glow?: boolean; id?: string })
                                         group.multi ? (
                                             <MoltenButton
                                                 variant="link"
-                                                size="sm"
                                                 type="button"
-                                                className="mt-acct-head-end gap-1.5"
+                                                className="mt-acct-head-end inline-flex items-center gap-1.5"
                                                 data-testid="account-add-more"
                                                 onClick={() => setAdding(group.agent.id)}
                                             >

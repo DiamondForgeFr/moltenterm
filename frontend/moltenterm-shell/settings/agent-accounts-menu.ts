@@ -9,15 +9,16 @@
 
 import type { TFunction } from "../i18n/i18n";
 import {
-    accountFolder,
     AccountAgent,
     AccountDefault,
+    accountFolder,
     AccountInfo,
     accountMarkKind,
     accountNeedsSignIn,
     AccountsList,
     accountsOf,
     agentOf,
+    agentShortName,
     defaultAccountOf,
     LikeContext,
     shortFolder,
@@ -33,11 +34,13 @@ export type AccountMenuActions = {
 
 // What an account's row says after its name (the plain word wins over the folder): a state that needs the developer, what
 // the space chose, the agent's own folder, or the folder.
-export function accountRowHint(list: AccountsList, account: AccountInfo, t: TFunction, chosenForSpace?: boolean): string {
-    if (account.state === "checking") {
-        return t("accounts.state.checking");
-    }
-    if (accountNeedsSignIn(account)) {
+export function accountRowHint(
+    list: AccountsList,
+    account: AccountInfo,
+    t: TFunction,
+    chosenForSpace?: boolean
+): string {
+    if (account.state === "checking" || accountNeedsSignIn(account)) {
         return t(`accounts.state.${account.state}`);
     }
     if (chosenForSpace) {
@@ -65,7 +68,7 @@ export function accountRowItem(
         label: account.name,
         type: "checkbox",
         checked: !!opts.checked,
-        dot: accountMarkKind(account),
+        dot: account.state === "checking" ? undefined : accountMarkKind(account),
         hint: accountRowHint(list, account, t, opts.chosenForSpace),
         trail: needsSignIn ? t("accounts.signIn.action") : undefined,
         enabled: account.state !== "checking",
@@ -74,7 +77,11 @@ export function accountRowItem(
 }
 
 function addItem(agent: AccountAgent, t: TFunction, actions: Pick<AccountMenuActions, "add">): ContextMenuItem {
-    return { label: t("accounts.add.menu", { agent: agent.name }), icon: "plus", click: () => actions.add(agent.id) };
+    return {
+        label: t("accounts.add.menu", { agent: agentShortName(agent.name) }),
+        icon: "plus",
+        click: () => actions.add(agent.id),
+    };
 }
 
 // The agent's own folder, when no account names it: a row of its own, so the choice still has it.

@@ -56,10 +56,10 @@ import { View360SettingKey } from "../view360/view360-decision";
 import { workspaceShownName } from "../workspace-default-name";
 import { openCurrentWorkspaceEditor } from "../workspace-edit";
 import { NewWorkspaceViewsCard } from "../workspace-views/workspace-views-settings";
-import { AboutBuildCard, AboutUpdatesCard } from "./settings-about";
 import { AccountsSettingKey } from "./agent-accounts-model";
-import { BookmarksCard } from "./settings-bookmarks";
+import { AboutBuildCard, AboutUpdatesCard } from "./settings-about";
 import { AgentAccountsCard } from "./settings-accounts";
+import { BookmarksCard } from "./settings-bookmarks";
 import {
     clampSetting,
     confirmedOn,

@@ -27,6 +27,7 @@ import { suiteIcon, SuiteIconName } from "../suite/suite-icons";
 import { colourStops } from "../workspace-colour";
 import { chooseMoltentermPath } from "../workspace-project-store";
 import type { WorkspaceRailEntry } from "../workspace-rail-model";
+import { ContextAccountsBlock } from "./context-accounts";
 import {
     ChecklistRow,
     contextIdOf,
@@ -35,7 +36,6 @@ import {
     makeChecklist,
     shapeSubjects,
 } from "./context-model";
-import { ContextAccountsBlock } from "./context-accounts";
 import { createContext, deleteContext, setContextFolder, updateContext, useContexts } from "./context-store";
 import { Emblem } from "./emblem";
 import { EmblemPicker } from "./emblem-picker";

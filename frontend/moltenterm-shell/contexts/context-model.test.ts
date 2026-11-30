@@ -91,6 +91,29 @@ describe("reading the contexts", () => {
         expect(list.map((c) => c.shape)).toEqual(["moon", "", "", ""]);
     });
 
+    // #2688 (FR-ACCT-014): a context names the account its workspaces use, per agent.
+    it("reads the accounts a context names, per agent, and keeps none for one that names none", () => {
+        const list = readContexts({
+            "molten:contexts": [
+                { id: "a" },
+                { id: "b", accounts: { claude: "pro", codex: " default " } },
+                { id: "c", accounts: { claude: 3, codex: "", kimi: "x" } },
+                { id: "d", accounts: ["pro"] },
+                { id: "e", accounts: "pro" },
+                { id: "f", accounts: {} },
+            ],
+        });
+        expect(list.map((c) => c.accounts)).toEqual([
+            undefined,
+            { claude: "pro", codex: "default" },
+            { kimi: "x" },
+            undefined,
+            undefined,
+            undefined,
+        ]);
+        expect("accounts" in list[0]).toBe(false);
+    });
+
     it("puts a workspace with no context, or an unknown one, in the first context", () => {
         const list: ContextInfo[] = [{ id: "first" }, { id: "second" }];
         expect(contextIdOf(list, undefined)).toBe("first");
