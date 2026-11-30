@@ -41,7 +41,7 @@ export const RawFieldAllowed: Record<string, string> = {
     "frontend/moltenterm-shell/command-panel/command-panel.tsx": "a command surface: the panel's search input sits bare in its header",
     "frontend/moltenterm-shell/sidebar/top-field.tsx": "a command surface: the sidebar's top field, an address and command line",
     "frontend/moltenterm-shell/sidebar/top-field-open.tsx": "a command surface: the top field's open state",
-    "frontend/moltenterm-shell/browser/browser-view.tsx": "the browser's address field: transparent until it is hovered, part of the bar",
+    "frontend/moltenterm-shell/browser/browser-nav-bar.tsx": "the browser's address field: transparent until it is hovered, part of the bar",
     "frontend/moltenterm-shell/boss/brokk-talk.tsx": "the chat composer of Brokk's panel, its own surface",
     "frontend/moltenterm-shell/brainstorm/brainstorm-panel.tsx": "an inline editor that replaces a row's text in place",
     "frontend/moltenterm-shell/library/materials-section.tsx": "inline rename editors that replace a row's text in place",

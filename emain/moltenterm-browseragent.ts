@@ -63,7 +63,7 @@ import {
     LookalikeRefusalCode,
 } from "./moltenterm-lookalike-agent"; // MOLTENTERM-PATCH (#2482)
 
-// Sent by frontend/moltenterm-shell/browser/browser-view.tsx when a tab's webview is ready.
+// Sent by frontend/moltenterm-shell/browser/browser-webview.tsx when a tab's webview is ready.
 export const WebviewRegisteredChannel = "moltenterm-webview-registered";
 // Asked synchronously by a panel page's preload (emain/preload-webview.ts) on each trusted press or key down (#971).
 export const WebviewInputChannel = "moltenterm-webview-input";

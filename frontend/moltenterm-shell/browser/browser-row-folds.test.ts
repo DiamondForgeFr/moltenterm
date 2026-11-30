@@ -21,7 +21,8 @@ function read(path: string): string {
 }
 
 const css = read("./browser.css");
-const view = read("./browser-view.tsx");
+const navBar = read("./browser-nav-bar.tsx");
+const view = [navBar, read("./browser-nav-buttons.tsx")].join("\n");
 const shellCss = read("../moltenterm-shell.css");
 
 type Rule = { selector: string; display: string | null; faded: boolean };
@@ -216,8 +217,9 @@ function inOrder(source: string, markers: string[]): void {
 }
 
 describe("the browser row's controls and their order (#2489, FR-BRW-025 AC1 to AC3)", () => {
-    const bar = between(view, "function BrowserNavBar(", "// The annotate layers over the panel's pages");
-    const buttons = between(view, "function BrowserPanelButtons(", "// The page's site in the panel's row");
+    // BrowserNavBar is the last function of its file.
+    const bar = navBar.slice(navBar.indexOf("function BrowserNavBar("));
+    const buttons = between(navBar, "function BrowserPanelButtons(", "// The page's site in the panel's row");
 
     it("draws Back, Forward, Comment, Reload, the connection button and the host on the left", () => {
         inOrder(bar, [

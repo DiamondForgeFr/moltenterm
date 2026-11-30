@@ -98,11 +98,8 @@ describe("the Comment button", () => {
 
 // The row's source says where the button stands: no DOM to measure it here (the test instance does).
 describe("where the Comment button stands in the address row", () => {
-    const source = readFileSync(new URL("./browser-view.tsx", import.meta.url), "utf8");
-    const row = source.slice(
-        source.indexOf("function BrowserNavBar"),
-        source.indexOf("// The annotate layers over the panel's pages")
-    );
+    const source = readFileSync(new URL("./browser-nav-bar.tsx", import.meta.url), "utf8");
+    const row = source.slice(source.indexOf("function BrowserNavBar"));
 
     it("is right after Forward and before Reload and the address", () => {
         const forward = row.indexOf('"arrow-right"');

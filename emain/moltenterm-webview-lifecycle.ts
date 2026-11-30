@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // Hidden browser pages frozen and discarded (#459, FR-PERF-013): the Electron side of
-// emain/moltenterm-webview-lifecycle-policy.ts. The browser panel (frontend/moltenterm-shell/browser/browser-view.tsx)
+// emain/moltenterm-webview-lifecycle-policy.ts. The browser panel (frontend/moltenterm-shell/browser/browser-webview.tsx)
 // reports whether each of its webviews is shown; a page is frozen and read through the DevTools protocol, the
 // debugger attached only for the call (a freeze outlives the detach), and never while an agent holds the debugger.
 

@@ -4,7 +4,8 @@
 // Every block view Moltenterm adds, registered by Wave's block registry in one call so new views cost no Wave edit.
 
 import { MoltentermOnboardingView, OnboardingViewModel } from "../moltenterm-onboarding/onboarding-view";
-import { BrowserViewModel, MoltentermBrowserView } from "./browser/browser-view";
+import { MoltentermBrowserView } from "./browser/browser-view";
+import { BrowserViewModel } from "./browser/browser-view-model";
 import { CompanionViewModel, MoltentermCompanionView } from "./companion/companion-view";
 import { CicdViewModel, MoltentermCicdView } from "./mission/cicd-view";
 import { LineMapViewModel, MoltentermLineMapView } from "./mission/line-map-view";
