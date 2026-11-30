@@ -45,7 +45,7 @@ import {
     queueOrder,
 } from "./reviews-batch-model";
 import { ReviewRow } from "./reviews-card";
-import { busyAgentOf, type CardTurn, TurnTitleKeys } from "./reviews-card-model";
+import { busyAgentOf, type CardTurn, heldByFix, TurnTitleKeys } from "./reviews-card-model";
 import { CheckAgentsButton, CheckAgentsReport, useCheckAgents } from "./reviews-check";
 import { useReviews } from "./reviews-client";
 import { EdgeWhere, ForecastLinks } from "./reviews-forecast";
@@ -442,7 +442,15 @@ function ReviewsList({
     // A security fix that unblocks pull requests goes first in the order (FR-REV-036 AC17).
     const unblockFirst = useMemo(() => securityUnblockFirst(answer), [answer]);
     const baseQueue = useMemo(
-        () => mergeQueue(forecast, listSplit.ready, listed, groupOut, (n) => busyAgentOf(cards[n]), unblockFirst),
+        () =>
+            mergeQueue(
+                forecast,
+                listSplit.ready.filter((pr) => !heldByFix(cards[pr.number])),
+                listed,
+                groupOut,
+                (n) => busyAgentOf(cards[n]),
+                unblockFirst
+            ),
         [forecast, listSplit, listed, groupOut, cards, unblockFirst]
     );
     const afterMerge = afterMerges[dir];

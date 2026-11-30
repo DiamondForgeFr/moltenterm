@@ -123,7 +123,7 @@ describe("Reviews card (#1060)", () => {
         expect(primary(html)).toContain('data-action="assisted-review"');
     });
 
-    it("CI running: incandescent, a calm Assisted review, no molten button", () => {
+    it("CI running: incandescent, no action beside it, no molten button (#2712)", () => {
         const html = rowHtml(
             pr(8, {
                 ci: {
@@ -138,7 +138,7 @@ describe("Reviews card (#1060)", () => {
         expect(html).toContain('data-state="ci-running"');
         expect(html).toContain("background:color-mix(in srgb, var(--mt-state-running) 60%, transparent)");
         expect(html).not.toMatch(/molten-btn\b(?!-)/);
-        expect(primary(html)).toContain("Assisted review");
+        expect(primary(html)).toBe("");
     });
 
     it("something works: the dominoes sit beside the status line, which says what runs (#1085, #1876)", () => {

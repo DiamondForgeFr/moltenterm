@@ -565,12 +565,16 @@ export function ReviewRow({
                         sentence={sentence}
                         why={why}
                         working={false}
-                        wrap={card.kind === "security-blocked" || card.kind === "security-alert"}
+                        wrap={
+                            card.kind === "security-blocked" ||
+                            card.kind === "security-alert" ||
+                            card.kind === "fix-held"
+                        }
                     />
                     <CardStatusLine
                         running={card.status.running}
                         moving={card.motion === "state"}
-                        waiting={card.kind === "security-blocked" && !card.status.running}
+                        waiting={(card.kind === "security-blocked" || card.kind === "fix-held") && !card.status.running}
                         text={status}
                     />
                     {wait ? (

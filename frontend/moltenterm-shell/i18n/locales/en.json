@@ -9176,7 +9176,12 @@
             "conflicts": "Conflicts with {base}: ask for a rebase first.",
             "blocked": "GitHub blocks the merge: a required check or review is missing.",
             "inGroup": "In the group merge that runs into {base}: it merges in its turn. Cancel the merge to take it back.",
-            "groupRunning": "A group merge into {base} is running; merging this now may make the next ones need a rebase."
+            "groupRunning": "A group merge into {base} is running; merging this now may make the next ones need a rebase.",
+            "fixFirst": "The fix {fix} merges first: a mandatory fix runs on {base}.",
+            "fixFirstNoRef": "A mandatory fix runs on {base}: it merges first.",
+            "agentWorking": "{name} is still working on it: follow it, or stop it first.",
+            "ciRunning": "Its checks still run: wait for them.",
+            "mergeChecking": "GitHub is still checking the merge: wait for it."
         },
         "rebase": {
             "button": "Ask for a rebase",
@@ -9391,7 +9396,6 @@
             "groupTakeOut": "Take out of the group merge",
             "disabledTitle": "{action}: {reason}",
             "confirm": {
-                "agentWorking": "{name} is still working on this branch.",
                 "noReport": "No test report yet.",
                 "validateAnyway": "Validate anyway",
                 "mergeAnyway": "Merge anyway",
@@ -9414,8 +9418,9 @@
                 },
                 "interrupted": "Work interrupted",
                 "conflicts": "Conflicts with {base}",
-                "securityBlocked": "Blocked by a security fix: #{number}",
-                "securityBlockedNoRef": "Blocked by a security fix",
+                "fixWaits": "Waits for the fix {fix}",
+                "fixWaitsNoRef": "Waits for the security fix",
+                "fixMerge": "Security fix · merge it first",
                 "securityAlert": "Blocked by the security alert above",
                 "failing": "CI failing: {names}",
                 "changes": "Changes requested",
@@ -9452,6 +9457,9 @@
                 "securityNoDeps": "it changes no dependency file: the scan fails, not because of it",
                 "securityFix": "security fix",
                 "securityFixAuto": "security fix started on its own",
+                "fixHeld": "a mandatory fix runs on {base}: it merges first",
+                "fixMerge": "the other pull requests into {base} wait for it",
+                "fixMergeAlone": "it fixes {base}",
                 "interrupted": "{name} stopped before finishing {what}",
                 "interruptedGone": "{name}'s session ended before finishing {what}",
                 "nobody": "nobody on it",
@@ -9494,7 +9502,24 @@
                 "settle": "Mark the stop as settled",
                 "goTo": "Go to #{number}",
                 "seeAlert": "See the alert",
-                "stopSecurityFix": "Stop the security fix"
+                "stopSecurityFix": "Stop the security fix",
+                "followFix": "Follow the fix #{number}",
+                "mergeFixFirst": "Merge the fix first"
+            },
+            "fixName": {
+                "both": "#{ticket} · PR #{pr}",
+                "pr": "PR #{pr}",
+                "ticket": "#{ticket}"
+            },
+            "fixState": {
+                "ready": "ready to merge",
+                "needsYou": "waits for you",
+                "waiting": "waits for a place to start",
+                "external": "someone else works on it, MoltenTerm follows it",
+                "working": "{name} is working on it",
+                "workingSince": "{name} is working on it · {elapsed}",
+                "workingAnon": "an agent is working on it",
+                "workingAnonSince": "an agent is working on it · {elapsed}"
             },
             "ciRun": {
                 "notStarted": "The local CI did not start."
@@ -9555,8 +9580,8 @@
                 "agentSince": "{name} is working on it · {elapsed}",
                 "agentProbably": "An agent is probably working on it",
                 "merge": "GitHub is checking the merge",
-                "securityBlocked": "Nothing to do here · resumes on its own once #{number} is merged",
                 "securityBlockedNoRef": "Nothing to do here · resumes on its own once the fix is merged",
+                "fix": "The fix: {state}",
                 "why": {
                     "agentWaiting": "{name} waits for your answer",
                     "waitingOn": "waiting for #{number} to merge",
@@ -9596,6 +9621,7 @@
             "anAgent": "An agent",
             "ticket": "ticket #{ticket}",
             "goToCard": "Show the card of #{number}",
+            "prRef": "#{ticket} · PR #{pr}",
             "go": "Go there",
             "stop": "Stop",
             "stopTitle": "Stops the agent. This fix is not started again on its own for these advisories.",

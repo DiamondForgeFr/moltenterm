@@ -6,6 +6,8 @@
 // answer: the card state (reviews-card-model.ts), the merge order (reviews-queue-model.ts) and the sidebar's counts read
 // the same facts, so a card is counted in the section it is listed in.
 
+import { phrase, type Phrase } from "../i18n/phrase";
+import { duration } from "../time-format";
 import type { ReviewCheck, ReviewDependency, ReviewPr, ReviewsAnswer } from "./reviews-model";
 import type { SecurityReason } from "./reviews-security-model";
 import {
@@ -32,7 +34,25 @@ export type SecurityBlockedFacts = {
 // The pull request is a security fix's own, in flight.
 export type SecurityOwnFacts = { fix: SecurityFix; unblocks: number[] };
 
-export type SecurityCardFacts = { blocked?: SecurityBlockedFacts; own?: SecurityOwnFacts };
+// #2712: a mandatory fix is in flight on the pull request's base and the pull request is not its own: whatever its own
+// state, it waits for the fix to merge first (a pull request green only because its scan was skipped is not safe to merge).
+export type SecurityHeldFacts = { fix: SecurityFix };
+
+export type SecurityCardFacts = { blocked?: SecurityBlockedFacts; own?: SecurityOwnFacts; held?: SecurityHeldFacts };
+
+// The fix that holds the pull request (#2712): the one its failed scan waits for, else the mandatory fix on its base.
+export function holdingFix(facts: SecurityCardFacts): SecurityFix {
+    return facts?.blocked?.fix ?? facts?.held?.fix ?? null;
+}
+
+// The mandatory fixes (#2712): the security fixes in flight, each with the branch it fixes. Every other pull request into
+// that branch waits for it.
+function mandatoryFixes(answer: ReviewsAnswer): { fix: SecurityFix; trunk: string }[] {
+    return securityFixesOf(answer)
+        .filter(isSecurityFixInFlight)
+        .map((fix) => ({ fix, trunk: fix.trunk || answer?.target || "" }))
+        .filter((entry) => entry.trunk !== "");
+}
 
 // How wavesrv keeps a check's name on one short line (secfix.CleanLine, 80): the block names the checks that way.
 export function cleanCheckName(name: string): string {
@@ -84,18 +104,57 @@ export function securityCardFacts(answer: ReviewsAnswer): Record<number, Securit
         }
         rtn[fix.pr] = { ...rtn[fix.pr], own: { fix, unblocks: securityFixUnblocks(answer, fix) } };
     }
+    const fixes = mandatoryFixes(answer);
+    for (const pr of prs) {
+        const facts = rtn[pr.number];
+        if (facts?.own != null || facts?.blocked?.fix != null) {
+            continue;
+        }
+        const hold = fixes.find((entry) => entry.trunk === pr.base && entry.fix.pr !== pr.number);
+        if (hold != null) {
+            rtn[pr.number] = { ...facts, held: { fix: hold.fix } };
+        }
+    }
     FactsCache.set(answer, rtn);
     return rtn;
 }
 
-// Whether every failed check of the pull request is a scan check of its shared block: nothing else fails on it, so the
-// block says all there is to say, and nothing is the developer's to do on the card itself.
+function checkEndMs(check: ReviewCheck): number {
+    const ms = Date.parse(check?.completedat ?? "");
+    return Number.isFinite(ms) ? ms : 0;
+}
+
+// The failed checks that fail only because the scan failed (#2712): a required gate that sums up its run. Read without its
+// name: the one failed check of the scan's own workflow run besides the scan, ended at or after it. A second failure in the
+// run (a test job) means something else broke, and nothing there is taken for a gate.
+export function securityGateChecks(facts: SecurityCardFacts, failed: readonly ReviewCheck[]): ReviewCheck[] {
+    const scan = securityScanChecks(facts, failed);
+    if (scan.length === 0) {
+        return [];
+    }
+    const rtn: ReviewCheck[] = [];
+    for (const runid of new Set(scan.map((check) => check.runid ?? 0))) {
+        if (runid <= 0) {
+            continue;
+        }
+        const scanEnd = Math.max(...scan.filter((check) => check.runid === runid).map(checkEndMs));
+        const others = failed.filter((check) => check.runid === runid && !scan.includes(check));
+        if (others.length === 1 && scanEnd > 0 && checkEndMs(others[0]) >= scanEnd) {
+            rtn.push(others[0]);
+        }
+    }
+    return rtn;
+}
+
+// Whether every failed check of the pull request is a scan check of its shared block, or a gate that fails because of it:
+// nothing else fails on it, so the block says all there is to say, and nothing is the developer's to do on the card itself.
 export function securityCoversFailing(facts: SecurityCardFacts, failed: readonly ReviewCheck[]): boolean {
     const blocked = facts?.blocked;
     if (blocked == null || failed.length === 0) {
         return false;
     }
-    return failed.every((check) => blocked.checks.includes(cleanCheckName(check.name)));
+    const gates = securityGateChecks(facts, failed);
+    return failed.every((check) => blocked.checks.includes(cleanCheckName(check.name)) || gates.includes(check));
 }
 
 // The failed checks of the pull request that belong to its shared block.
@@ -127,6 +186,49 @@ export function securityFixRef(fix: SecurityFix): SecurityFixRef {
 // The card's "Go to #N" target for a ref.
 export function securityFixTarget(ref: SecurityFixRef): ReviewDependency {
     return ref == null ? null : { number: ref.number, kind: ref.kind, url: ref.url, state: "open", from: "relation" };
+}
+
+// How a fix is named on a card and in the block (#2712): its ticket and its pull request the way a card shows its own,
+// "#2710 · PR #2711", so the numbers match from one to the other.
+export function securityFixName(fix: SecurityFix): Phrase {
+    const ticket = fix?.ticket != null && fix.ticket > 0 ? fix.ticket : 0;
+    const pr = fix?.pr != null && fix.pr > 0 ? fix.pr : 0;
+    if (ticket > 0 && pr > 0) {
+        return phrase("reviews.card.fixName.both", { ticket, pr });
+    }
+    if (pr > 0) {
+        return phrase("reviews.card.fixName.pr", { pr });
+    }
+    if (ticket > 0) {
+        return phrase("reviews.card.fixName.ticket", { ticket });
+    }
+    return null;
+}
+
+// Where the fix stands, for the cards it holds (#2712): its agent at work and for how long, waiting for the developer or for
+// a place, or ready to merge.
+export function securityFixStatePhrase(fix: SecurityFix, now: number): Phrase {
+    switch (fix?.state) {
+        case "ready":
+            return phrase("reviews.card.fixState.ready");
+        case "needsyou":
+            return phrase("reviews.card.fixState.needsYou");
+        case "waiting":
+            return phrase("reviews.card.fixState.waiting");
+    }
+    const elapsed = fix?.startedat > 0 ? duration(Math.max(0, now - fix.startedat), "coarse") : "";
+    const name = (fix?.agentname ?? "").trim();
+    if (fix?.external) {
+        return phrase("reviews.card.fixState.external");
+    }
+    if (name) {
+        return elapsed
+            ? phrase("reviews.card.fixState.workingSince", { name, elapsed })
+            : phrase("reviews.card.fixState.working", { name });
+    }
+    return elapsed
+        ? phrase("reviews.card.fixState.workingAnonSince", { elapsed })
+        : phrase("reviews.card.fixState.workingAnon");
 }
 
 // The fix pull requests in the merge order's first place, by number, with the pull requests their merge unblocks: a

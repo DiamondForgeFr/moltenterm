@@ -115,6 +115,11 @@ function words(input: Partial<CardInput> & { pr: ReviewPr }) {
 
 // One case per state of the mockup, each the only thing that applies.
 const Cases: { kind: CardStateKind; input: Partial<CardInput> & { pr: ReviewPr } }[] = [
+    // #2712: the mandatory fix's own pull request, green.
+    {
+        kind: "fix-merge",
+        input: { pr: pr(), security: { own: { fix: { ...fixInFlight, state: "ready" }, unblocks: [] } } },
+    },
     { kind: "agent-waiting", input: { pr: pr(), agents: [Diane] } },
     { kind: "agent-working", input: { pr: pr({ merge: "conflicts", draft: true }), agents: [Nathan] } },
     // #1841: a draft held until another PR merges.
@@ -126,6 +131,11 @@ const Cases: { kind: CardStateKind; input: Partial<CardInput> & { pr: ReviewPr }
             agentReadies: true,
             waitsOn: [{ number: 1099, title: "Logo palette", kind: "pr", state: "open", from: "body" }],
         },
+    },
+    // FR-REV-036: the one failed check is the shared dependency scan; a fix is on it, or the block above asks.
+    {
+        kind: "security-blocked",
+        input: { pr: pr({ merge: "failing" }, [Failed(Scan), ...Green.slice(1)]), security: blockedBy(fixInFlight) },
     },
     { kind: "agent-finish", input: { pr: pr({ draft: true }), agents: [Jeanne], agentReadies: true } },
     {
@@ -140,16 +150,13 @@ const Cases: { kind: CardStateKind; input: Partial<CardInput> & { pr: ReviewPr }
         },
     },
     { kind: "conflicts", input: { pr: pr({ merge: "conflicts" }) } },
-    // FR-REV-036: the one failed check is the shared dependency scan; a fix is on it, or the block above asks.
-    {
-        kind: "security-blocked",
-        input: { pr: pr({ merge: "failing" }, [Failed(Scan), ...Green.slice(1)]), security: blockedBy(fixInFlight) },
-    },
     {
         kind: "security-alert",
         input: { pr: pr({ merge: "failing" }, [Failed(Scan), ...Green.slice(1)]), security: blockedBy(null) },
     },
     { kind: "failing", input: { pr: pr({ merge: "failing" }, [Failed(), ...Green.slice(1)]), rerunnable: true } },
+    // #2712: a mandatory fix in flight on its base holds a PR nothing is wrong with.
+    { kind: "fix-held", input: { pr: pr(), security: { held: { fix: fixInFlight } } } },
     // #1876: the merge queue stopped on a PR that is otherwise fine.
     { kind: "queue-stopped", input: { pr: pr(), batchStopped: true } },
     { kind: "ci-trust", input: { pr: pr({ merge: "failing" }, [WaitingLocal, ...Green]) } },
@@ -192,7 +199,7 @@ describe("cardState: the nine states (#1060)", () => {
         expect(state({ pr: pr(), agents: [Diane] }).primary.blockId).toBe("diane");
     });
 
-    it("an agent on it: Follow {name}, calm; conflicts are its reason, not an alarm; Mark ready asks", () => {
+    it("an agent on it: Follow {name}, calm; conflicts are its reason, not an alarm; only follow, stop and read (#2712)", () => {
         const s = state({ pr: pr({ merge: "conflicts", draft: true }), agents: [Nathan, Jeanne], task: Rebase });
         const w = words({ pr: pr({ merge: "conflicts", draft: true }), agents: [Nathan, Jeanne], task: Rebase });
         expect(w.sentence).toBe("Nathan is on it");
@@ -203,13 +210,11 @@ describe("cardState: the nine states (#1060)", () => {
         expect(s.turn).toBe("waiting");
         expect(w.facts).not.toContain("conflicts with develop");
         const ready = s.menu.find((a) => a.id === "mark-ready");
-        expect(wordPhrase(ready.confirm)).toBe("Nathan is still working on this branch.");
+        expect(wordPhrase(ready.disabled)).toBe("Nathan is still working on it: follow it, or stop it first.");
         expect(w.menu).toEqual([
-            "Mark ready for review: the PR leaves draft",
+            "Mark ready for review: the PR leaves draft (off)",
             "Open its work",
             "Stop Nathan",
-            "Assisted review",
-            "Launch this version",
             "Open on GitHub",
         ]);
     });
@@ -235,11 +240,11 @@ describe("cardState: the nine states (#1060)", () => {
         expect(s.primary.blockId).toBe("salome");
     });
 
-    it("Validate while an agent works asks to confirm, never blocks (#943)", () => {
+    it("Validate while an agent works waits for it, and says why (#2712, in place of #943's confirmation)", () => {
         const s = state({ pr: pr(), agents: [Nathan] });
         const validate = s.menu.find((a) => a.id === "validate");
-        expect(validate.disabled).toBeUndefined();
-        expect(wordPhrase(validate.confirm)).toBe("Nathan is still working on this branch.");
+        expect(wordPhrase(validate.disabled)).toBe("Nathan is still working on it: follow it, or stop it first.");
+        expect(s.menu.map((a) => a.id)).toEqual(["open-work", "stop", "validate", "github"]);
     });
 
     it("a draft in an agent's board column without a visible agent: an agent is on it, calm", () => {
@@ -491,14 +496,15 @@ describe("cardState: the nine states (#1060)", () => {
         ).toBeUndefined();
     });
 
-    it("CI running: calm Assisted review, Validate still in the menu, behind is a fact", () => {
+    it("CI running: no action beside it, Validate waits for it, behind is a fact (#2712)", () => {
         const w = words(caseOf("ci-running"));
         expect(w.sentence).toBe("Waiting for the CI");
         expect(w.why).toBe("");
         expect(wordPhrase(state(caseOf("ci-running")).status.line)).toBe("CI running · 2/4 · Backend, Build");
-        expect(w.primary).toBe("Assisted review");
+        expect(w.primary).toBe("");
         expect(w.molten).toBe(false);
-        expect(w.menu).toEqual(["Validate", "Launch this version", "Open on GitHub"]);
+        expect(w.menu).toEqual(["Validate (off)", "Open on GitHub"]);
+        expect(wordPhrase(state(caseOf("ci-running")).menu[0].disabled)).toBe("Its checks still run: wait for them.");
         expect(w.facts).toContain("behind develop, GitHub will update it");
     });
 
@@ -600,6 +606,7 @@ describe("one orange button per card, only on the developer's turn", () => {
     it("molten only for the developer's moves", () => {
         const molten = Cases.filter((c) => state(c.input).molten).map((c) => c.kind);
         expect(molten).toEqual([
+            "fix-merge",
             "agent-waiting",
             "interrupted",
             "conflicts",
@@ -785,20 +792,20 @@ describe("a local CI nothing runs (#1713)", () => {
 describe("a pull request held by a shared security block (FR-REV-036 AC17, #2591)", () => {
     const scanOnly = (extra: Partial<ReviewPr> = {}) => pr({ merge: "failing", ...extra }, [Failed(Scan), ...Green]);
 
-    it("is blocked by the fix: grey, in progress, nothing to do, one calm Go to #N", () => {
-        const input = { pr: scanOnly(), security: blockedBy(fixInFlight) };
+    it("is blocked by the fix: grey, in progress, waits for it by name, one calm Follow the fix (#2712)", () => {
+        const input = { pr: scanOnly(), security: blockedBy(fixInFlight), now: 22 * 60_000 + 1 };
         const s = state(input);
         const w = words(input);
         expect(s.kind).toBe("security-blocked");
         expect(s.tone).toBe("wait");
         expect(s.turn).toBe("waiting");
-        expect(w.sentence).toBe("Blocked by a security fix: #4110");
+        expect(w.sentence).toBe("Waits for the fix #4109 · PR #4110");
         expect(w.why).toBe("the dependency scan fails on develop, not because of it");
-        expect(w.primary).toBe("Go to #4110");
+        expect(w.primary).toBe("Follow the fix #4110");
         expect(s.primary.id).toBe("go-to-pr");
         expect(s.primary.target).toMatchObject({ number: 4110, kind: "pr" });
         expect(s.molten).toBe(false);
-        expect(wordPhrase(s.status.line)).toBe("Nothing to do here · resumes on its own once #4110 is merged");
+        expect(wordPhrase(s.status.line)).toBe("The fix: an agent is working on it · 22 min");
         expect(s.status.running).toBe(false);
         expect(s.works).toBe(false);
     });
@@ -822,15 +829,14 @@ describe("a pull request held by a shared security block (FR-REV-036 AC17, #2591
 
     it("points at the fix's ticket while it has no pull request, and at nothing before it has either", () => {
         const noPr = state({ pr: scanOnly(), security: blockedBy({ ...fixInFlight, pr: undefined }) });
-        expect(wordPhrase(noPr.sentence)).toBe("Blocked by a security fix: #4109");
+        expect(wordPhrase(noPr.sentence)).toBe("Waits for the fix #4109");
         expect(noPr.primary.target).toMatchObject({ number: 4109, kind: "issue" });
         const nothing = state({
             pr: scanOnly(),
             security: blockedBy({ ...fixInFlight, pr: undefined, ticket: undefined }),
         });
-        expect(wordPhrase(nothing.sentence)).toBe("Blocked by a security fix");
+        expect(wordPhrase(nothing.sentence)).toBe("Waits for the security fix");
         expect(nothing.primary).toBeNull();
-        expect(wordPhrase(nothing.status.line)).toBe("Nothing to do here · resumes on its own once the fix is merged");
     });
 
     it("says why the failure is not its own, by what the block found", () => {
@@ -871,16 +877,41 @@ describe("a pull request held by a shared security block (FR-REV-036 AC17, #2591
         expect(state(input).kind).toBe("failing");
     });
 
-    it("keeps the states before it: an agent at work, conflicts", () => {
+    it("keeps an agent at work before it, and holds conflicts, a stopped task and a draft left to its agent (#2712)", () => {
         const working = state({ pr: scanOnly(), agents: [Nathan], security: blockedBy(fixInFlight) });
         expect(working.kind).toBe("agent-working");
         expect(working.tags.map((t) => t.id)).toEqual(["security-fix"]);
         expect(working.facts.map((f) => wordPhrase(f.text))).toContain(
             "Dependency security / Scan dependencies → #4110"
         );
-        expect(state({ pr: scanOnly({ merge: "conflicts" }), security: blockedBy(fixInFlight) }).kind).toBe(
-            "conflicts"
+        expect(wordPhrase(working.menu.find((a) => a.id === "validate").disabled)).toBe(
+            "The fix #4109 · PR #4110 merges first: a mandatory fix runs on develop."
         );
+        const held = [
+            state({ pr: scanOnly({ merge: "conflicts" }), security: blockedBy(fixInFlight) }),
+            state({
+                pr: scanOnly(),
+                security: blockedBy(fixInFlight),
+                task: Rebase,
+                taskState: "stuck",
+                taskOwner: Jeanne,
+                taskLive: true,
+                agents: [Jeanne],
+            }),
+            state({
+                pr: scanOnly({ draft: true }),
+                agents: [Jeanne],
+                agentReadies: true,
+                security: blockedBy(fixInFlight),
+            }),
+        ];
+        for (const s of held) {
+            expect(s.kind).toBe("security-blocked");
+            const ids = [s.primary?.id, ...s.menu.map((a) => a.id)];
+            for (const competing of ["investigate", "rerun", "relaunch", "start-agent", "rebase", "resume", "launch"]) {
+                expect(ids).not.toContain(competing);
+            }
+        }
     });
 
     it("is read again once the fix merged: the scan fails on the old head, which is the card's, with the fix named", () => {
@@ -891,8 +922,8 @@ describe("a pull request held by a shared security block (FR-REV-036 AC17, #2591
         expect(s.facts.map((f) => wordPhrase(f.text))).toContain("Dependency security / Scan dependencies → #4110");
     });
 
-    it("is not touched when nothing fails, or the pull request is in no block", () => {
-        expect(state({ pr: pr(), security: blockedBy(fixInFlight) }).kind).toBe("ready");
+    it("is held when nothing fails while its fix is in flight (#2712), and not touched in no block", () => {
+        expect(state({ pr: pr(), security: blockedBy(fixInFlight) }).kind).toBe("fix-held");
         expect(state({ pr: scanOnly() }).kind).toBe("failing");
         expect(state({ pr: pr() }).tags).toEqual([]);
     });
@@ -963,13 +994,13 @@ describe("in French", () => {
     it("words the states of a pull request held by a shared security block (FR-REV-036)", () => {
         const scan = pr({ merge: "failing" }, [Failed(Scan), ...Green]);
         const blocked = words({ pr: scan, security: blockedBy(fixInFlight) });
-        expect(blocked.sentence).toBe("Bloquée par un correctif de sécurité : #4110");
+        expect(blocked.sentence).toBe("En attente du correctif #4109 · PR #4110");
         expect(blocked.why).toBe("l'analyse des dépendances échoue sur develop, pas à cause d'elle");
-        expect(blocked.primary).toBe("Aller à #4110");
+        expect(blocked.primary).toBe("Suivre le correctif #4110");
         expect(blocked.facts).toContain("Dependency security / Scan dependencies → #4110");
-        expect(wordPhrase(state({ pr: scan, security: blockedBy(fixInFlight) }).status.line)).toBe(
-            "Rien à faire ici · reprend seule après la fusion de #4110"
-        );
+        expect(
+            wordPhrase(state({ pr: scan, security: blockedBy({ ...fixInFlight, state: "ready" }) }).status.line)
+        ).toBe("Le correctif : prêt à fusionner");
         const alert = words({ pr: scan, security: blockedBy(null) });
         expect(alert.sentence).toBe("Bloquée par l'alerte de sécurité ci-dessus");
         expect(alert.primary).toBe("Voir l'alerte");

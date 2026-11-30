@@ -9172,6 +9172,11 @@
         "validate": {
             "inGroup": "Dans la fusion groupée en cours vers {base} : elle sera fusionnée à son tour. Annulez la fusion pour la reprendre.",
             "groupRunning": "Une fusion groupée vers {base} est en cours ; fusionner celle-ci maintenant peut obliger les suivantes à être rebasées.",
+            "fixFirst": "Le correctif {fix} passe en premier : un correctif obligatoire est en cours sur {base}.",
+            "fixFirstNoRef": "Un correctif obligatoire est en cours sur {base} : il passe en premier.",
+            "agentWorking": "{name} travaille encore dessus : suivez-le, ou arrêtez-le d'abord.",
+            "ciRunning": "Ses vérifications tournent encore : attendez-les.",
+            "mergeChecking": "GitHub vérifie encore la fusion : attendez.",
             "button": "Valider",
             "title": "Rebaser et fusionner : ouvre la feuille Valider avec le plan",
             "draft": "Brouillon : passez-le d'abord en prêt pour la revue.",
@@ -9391,7 +9396,6 @@
             "groupTakeOut": "Retirer de la fusion groupée",
             "disabledTitle": "{action} : {reason}",
             "confirm": {
-                "agentWorking": "{name} travaille encore sur cette branche.",
                 "noReport": "Pas encore de rapport de test.",
                 "validateAnyway": "Valider quand même",
                 "mergeAnyway": "Fusionner quand même",
@@ -9414,8 +9418,9 @@
                 },
                 "interrupted": "Travail interrompu",
                 "conflicts": "Conflits avec {base}",
-                "securityBlocked": "Bloquée par un correctif de sécurité : #{number}",
-                "securityBlockedNoRef": "Bloquée par un correctif de sécurité",
+                "fixWaits": "En attente du correctif {fix}",
+                "fixWaitsNoRef": "En attente du correctif de sécurité",
+                "fixMerge": "Correctif de sécurité · à fusionner d'abord",
                 "securityAlert": "Bloquée par l'alerte de sécurité ci-dessus",
                 "failing": "CI en échec : {names}",
                 "changes": "Modifications demandées",
@@ -9456,6 +9461,9 @@
                 "securityNoDeps": "elle ne touche à aucun fichier de dépendances : l'analyse échoue, pas à cause d'elle",
                 "securityFix": "correctif de sécurité",
                 "securityFixAuto": "correctif de sécurité lancé tout seul",
+                "fixHeld": "un correctif obligatoire est en cours sur {base} : il passe en premier",
+                "fixMerge": "les autres pull requests vers {base} l'attendent",
+                "fixMergeAlone": "il corrige {base}",
                 "approval": "GitHub attend une approbation",
                 "reasons": "{reasons}",
                 "yours": "à vous",
@@ -9494,7 +9502,24 @@
                 "seeAlert": "Voir l'alerte",
                 "stopSecurityFix": "Arrêter le correctif de sécurité",
                 "goTo": "Aller à #{number}",
+                "followFix": "Suivre le correctif #{number}",
+                "mergeFixFirst": "Fusionner le correctif d'abord",
                 "markReadyMenu": "Passer en revue : la PR quitte le brouillon"
+            },
+            "fixName": {
+                "both": "#{ticket} · PR #{pr}",
+                "pr": "PR #{pr}",
+                "ticket": "#{ticket}"
+            },
+            "fixState": {
+                "ready": "prêt à fusionner",
+                "needsYou": "vous attend",
+                "waiting": "attend une place pour démarrer",
+                "external": "quelqu'un d'autre s'en occupe, MoltenTerm le suit",
+                "working": "{name} travaille dessus",
+                "workingSince": "{name} travaille dessus · {elapsed}",
+                "workingAnon": "un agent travaille dessus",
+                "workingAnonSince": "un agent travaille dessus · {elapsed}"
             },
             "ciRun": {
                 "notStarted": "La CI locale n'a pas démarré."
@@ -9555,8 +9580,8 @@
                 "agentSince": "{name} travaille dessus · {elapsed}",
                 "agentProbably": "Un agent y travaille probablement",
                 "merge": "GitHub vérifie la fusion",
-                "securityBlocked": "Rien à faire ici · reprend seule après la fusion de #{number}",
                 "securityBlockedNoRef": "Rien à faire ici · reprend seule après la fusion du correctif",
+                "fix": "Le correctif : {state}",
                 "why": {
                     "agentWaiting": "{name} attend votre réponse",
                     "waitingOn": "attend la fusion de #{number}",
@@ -9596,6 +9621,7 @@
             "anAgent": "Un agent",
             "ticket": "ticket #{ticket}",
             "goToCard": "Afficher la carte de #{number}",
+            "prRef": "#{ticket} · PR #{pr}",
             "go": "Y aller",
             "stop": "Arrêter",
             "stopTitle": "Arrête l'agent. Ce correctif n'est pas relancé tout seul pour ces avis.",
