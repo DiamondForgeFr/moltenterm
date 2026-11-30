@@ -69,7 +69,7 @@
     /* A figure an element asked to colour (#2473), in its own colour, set inline. */
     .df-tip-accent {
         font-variant-numeric: tabular-nums;
-        font-weight: 600;
+        font-weight: var(--df-weight-semibold);
     }
 
     @keyframes df-tip-rise {

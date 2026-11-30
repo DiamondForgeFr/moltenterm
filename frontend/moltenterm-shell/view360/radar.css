@@ -200,7 +200,7 @@
     border-radius: var(--df-radius-lg);
     background: var(--mt-surface-3);
     border: 1px solid var(--mt-line-2);
-    box-shadow: 0 10px 24px rgb(0 0 0 / 0.6);
+    box-shadow: 0 10px 24px color-mix(in srgb, var(--mt-sink) 60%, transparent);
     font-family: var(--mt-ui-font);
     pointer-events: none;
     z-index: 1;
@@ -351,7 +351,7 @@
     z-index: 2;
     border-color: color-mix(in srgb, var(--mt-text-1) 30%, transparent);
     color: var(--mt-text-1);
-    --mt-strip-cast: 0 8px 18px -8px rgb(0 0 0 / 0.8);
+    --mt-strip-cast: 0 8px 18px -8px color-mix(in srgb, var(--mt-sink) 80%, transparent);
     transition: none;
     cursor: grabbing;
 }
@@ -535,23 +535,23 @@ i.mt-strip-glyph {
 .mt-strip-tabs .mt-radar-window,
 .mt-radar-ticks,
 .mt-strip-plus {
-    box-shadow: 0 4px 12px -6px rgb(0 0 0 / 0.55);
+    box-shadow: 0 4px 12px -6px color-mix(in srgb, var(--mt-sink) 55%, transparent);
 }
 
 .mt-light .mt-strip-tabs .mt-radar-window,
 .mt-light .mt-radar-ticks,
 .mt-light .mt-strip-plus {
-    box-shadow: 0 4px 12px -6px rgb(31 26 21 / 0.22);
+    box-shadow: 0 4px 12px -6px color-mix(in srgb, var(--mt-text-1) 22%, transparent);
 }
 
 /* A tab outside the visible area casts its own shadow; one inside sits in the frame, which casts it. Only the cast
    layer changes, so the liseré stays on a focused tab wherever it is. */
 .mt-strip-tabs > .mt-strip-tab:not(.dragging) {
-    --mt-strip-cast: 0 4px 12px -6px rgb(0 0 0 / 0.55);
+    --mt-strip-cast: 0 4px 12px -6px color-mix(in srgb, var(--mt-sink) 55%, transparent);
 }
 
 .mt-light .mt-strip-tabs > .mt-strip-tab:not(.dragging) {
-    --mt-strip-cast: 0 4px 12px -6px rgb(31 26 21 / 0.22);
+    --mt-strip-cast: 0 4px 12px -6px color-mix(in srgb, var(--mt-text-1) 22%, transparent);
 }
 
 /* The previewed tab rises a few pixels (AC14), transform only; under reduced motion it stays put. */
@@ -613,5 +613,5 @@ i.mt-strip-glyph {
 }
 
 .mt-light .mt-radar-card {
-    box-shadow: 0 10px 24px rgb(31 26 21 / 0.22);
+    box-shadow: 0 10px 24px color-mix(in srgb, var(--mt-text-1) 22%, transparent);
 }

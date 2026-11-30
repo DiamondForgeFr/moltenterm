@@ -177,7 +177,9 @@ describe("the bath's reflection", () => {
         expect(rim).toMatch(/inset: 0;/);
         expect(rim).not.toMatch(/height:/);
         expect(rim).toMatch(/clip-path: var\(--ribbon-clip\);/);
-        expect(rim).toMatch(/linear-gradient\(180deg, rgba\(255, 215, 140, 0\.85\), rgba\(255, 160, 60, 0\) 9px\)/);
+        expect(rim).toMatch(
+            /linear-gradient\(\s*in srgb 180deg,\s*color-mix\(in srgb, var\(--mt-forge-rim\) 85%, transparent\),\s*transparent 9px\s*\)/
+        );
         expect(rim).toMatch(/mix-blend-mode: screen;/);
     });
 

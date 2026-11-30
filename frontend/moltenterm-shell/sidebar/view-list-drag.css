@@ -22,7 +22,7 @@
     background: var(--mt-action);
     color: var(--mt-action-fg);
     font-size: var(--mt-text-11);
-    font-weight: 600;
+    font-weight: var(--mt-weight-semibold);
     white-space: nowrap;
     pointer-events: none;
 }

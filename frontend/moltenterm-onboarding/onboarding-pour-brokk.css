@@ -29,7 +29,7 @@
     align-items: center;
     justify-content: center;
     font-size: var(--mt-text-48);
-    font-weight: 600;
+    font-weight: var(--mt-weight-semibold);
     color: var(--mt-text-2);
     background: var(--pour-iron-2);
 }
@@ -73,7 +73,7 @@
 
 .mt-pour-brokk-idea-text b {
     color: var(--mt-text-1);
-    font-weight: 600;
+    font-weight: var(--mt-weight-semibold);
     font-size: var(--mt-text-15);
 }
 
@@ -106,7 +106,7 @@
     letter-spacing: 0.12em;
     text-transform: uppercase;
     color: var(--mt-text-3);
-    font-weight: 600;
+    font-weight: var(--mt-weight-semibold);
 }
 
 .mt-pour-brokk-graph > svg {
@@ -180,7 +180,7 @@
 .mt-pour-brokk-plate[data-centre] {
     max-width: 150px;
     font-size: var(--mt-text-12);
-    font-weight: 600;
+    font-weight: var(--mt-weight-semibold);
     border-color: var(--pour-molten);
     box-shadow: 0 0 14px color-mix(in srgb, var(--pour-molten) 45%, transparent);
     animation-delay: 800ms;

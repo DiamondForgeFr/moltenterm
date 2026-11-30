@@ -89,7 +89,7 @@
 
 .mt-uw-day[data-today="true"] {
     color: var(--mt-text-1);
-    font-weight: 600;
+    font-weight: var(--mt-weight-semibold);
 }
 
 /* The session ring (#2473): a thin circle, 2 px of stroke, round today's letter. It stands on the letter without a box of
@@ -409,7 +409,7 @@ button.mt-uw-logo:focus-visible {
 
 .mt-uw-pct {
     color: var(--mt-uw-pace, var(--mt-text-1));
-    font-weight: 600;
+    font-weight: var(--mt-weight-semibold);
     font-variant-numeric: tabular-nums;
     text-align: right;
     white-space: nowrap;

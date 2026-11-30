@@ -21,7 +21,7 @@
     color: var(--ribbon-ink, var(--mt-text-inverse));
     font-family: var(--font-sans);
     font-size: var(--mt-text-12);
-    font-weight: 600;
+    font-weight: var(--mt-weight-semibold);
     line-height: 1;
     white-space: nowrap;
     isolation: isolate;
@@ -70,7 +70,11 @@
 .mt-ribbon-rim {
     inset: 0;
     clip-path: var(--ribbon-clip);
-    background: linear-gradient(180deg, rgba(255, 215, 140, 0.85), rgba(255, 160, 60, 0) 9px);
+    background: linear-gradient(
+        in srgb 180deg,
+        color-mix(in srgb, var(--mt-forge-rim) 85%, transparent),
+        transparent 9px
+    );
     mix-blend-mode: screen;
 }
 
@@ -79,7 +83,11 @@
     right: 30px;
     bottom: 100%;
     height: 16px;
-    background: radial-gradient(ellipse at 40% 0%, rgba(255, 170, 70, 0.28), rgba(255, 140, 40, 0) 70%);
+    background: radial-gradient(
+        in srgb ellipse at 40% 0%,
+        color-mix(in srgb, var(--mt-forge-halo) 28%, transparent),
+        transparent 70%
+    );
 }
 
 @keyframes mt-ribbon-breathe {
@@ -106,7 +114,12 @@
     z-index: -1;
     pointer-events: none;
     clip-path: var(--ribbon-clip);
-    background: linear-gradient(90deg, rgba(255, 170, 60, 0), rgba(255, 150, 40, 0.55) 55%, rgba(255, 236, 170, 0.95));
+    background: linear-gradient(
+        in srgb 90deg,
+        transparent,
+        color-mix(in srgb, var(--mt-forge-glow) 55%, transparent) 55%,
+        color-mix(in srgb, var(--mt-forge-tip) 95%, transparent)
+    );
     mix-blend-mode: screen;
     opacity: 0.8;
 }

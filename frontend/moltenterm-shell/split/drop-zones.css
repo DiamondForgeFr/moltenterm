@@ -58,7 +58,7 @@
     padding: 3px 9px;
     overflow: hidden;
     border-radius: var(--mt-radius-panel);
-    background: color-mix(in srgb, var(--mt-accent) 85%, black);
+    background: color-mix(in srgb, var(--mt-accent) 85%, var(--mt-black));
     color: var(--mt-accent-fg);
     font-size: var(--mt-text-12);
     font-weight: var(--mt-weight-semibold);

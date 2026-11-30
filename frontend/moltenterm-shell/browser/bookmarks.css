@@ -423,7 +423,7 @@
 
 .molten-bm-crumb[aria-current="location"] {
     color: var(--mt-text-1);
-    font-weight: 600;
+    font-weight: var(--mt-weight-semibold);
 }
 
 .molten-bm-chevron {
@@ -497,7 +497,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-weight: 500;
+    font-weight: var(--mt-weight-medium);
 }
 
 .molten-bm-item-text {

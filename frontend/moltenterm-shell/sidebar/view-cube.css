@@ -215,7 +215,7 @@
     position: absolute;
     inset: 0;
     border-radius: inherit;
-    background-color: rgb(0 0 0 / 0.42);
+    background-color: color-mix(in srgb, var(--mt-sink) 42%, transparent);
     opacity: 0;
     pointer-events: none;
     transition: opacity var(--mt-duration-cube, 300ms) var(--mt-ease-cube, ease-in-out);
