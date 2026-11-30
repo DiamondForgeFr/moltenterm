@@ -6,8 +6,10 @@ package shellexec
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/wavetermdev/waveterm/pkg/blocklogger"
 	"github.com/wavetermdev/waveterm/pkg/jobcontroller"
@@ -37,11 +39,28 @@ const localJobCwdVarName = "MOLTEN_JOB_CWD"
 const localJobLauncherBody = `cd -- "$` + localJobCwdVarName + `" 2>/dev/null || cd; unset ` + localJobCwdVarName + `; exec "$0" "$@"`
 const localJobZsh = "/bin/zsh"
 
-func localJobLauncher() (string, string) {
-	if _, err := os.Stat(localJobZsh); err == nil {
-		return localJobZsh, "trap - HUP; " + localJobLauncherBody
+// localJobBody is the launcher's script, which also unsets the variables a default account of an agent removes (#2687):
+// a job's environment can only set variables, and the job manager started from a wavesrv whose own environment holds
+// CLAUDE_CONFIG_DIR would hand it to a workspace that uses the agent's default folder. Only valid names are unset.
+func localJobBody(unset []string) string {
+	var names []string
+	for _, name := range unset {
+		if shellutil.IsValidEnvVarName(name) {
+			names = append(names, name)
+		}
 	}
-	return "/bin/sh", localJobLauncherBody
+	if len(names) == 0 {
+		return localJobLauncherBody
+	}
+	return `cd -- "$` + localJobCwdVarName + `" 2>/dev/null || cd; unset ` + localJobCwdVarName + " " + strings.Join(names, " ") + `; exec "$0" "$@"`
+}
+
+func localJobLauncher(unset []string) (string, string) {
+	body := localJobBody(unset)
+	if _, err := os.Stat(localJobZsh); err == nil {
+		return localJobZsh, "trap - HUP; " + body
+	}
+	return "/bin/sh", body
 }
 
 func localJobShellArgs(shellPath string, cmdStr string, cmdOpts CommandOptsType) []string {
@@ -70,9 +89,10 @@ func localJobShellArgs(shellPath string, cmdStr string, cmdOpts CommandOptsType)
 	return shellOpts
 }
 
-// LocalJobLaunch is what the job manager starts for a local shell: the launcher, then the shell and its arguments.
-func LocalJobLaunch(shellPath string, shellArgs []string) (string, []string) {
-	launcher, body := localJobLauncher()
+// LocalJobLaunch is what the job manager starts for a local shell: the launcher, then the shell and its arguments. The
+// variables of unset are removed from its environment first.
+func LocalJobLaunch(shellPath string, shellArgs []string, unset ...string) (string, []string) {
+	launcher, body := localJobLauncher(unset)
 	return launcher, append([]string{"-c", body, shellPath}, shellArgs...)
 }
 
@@ -114,6 +134,9 @@ func StartLocalShellJob(ctx context.Context, logCtx context.Context, termSize wa
 	if browser := moltenBrowserEnv(); browser != "" {
 		env[shellutil.BrowserVarName] = browser
 	}
+	if cmdStr != "" {
+		maps.Copy(env, accountEnvOf(cmdOpts.SwapToken))
+	}
 	env[localJobCwdVarName] = cwd
 	env[LocalJobProtocolVarName] = strconv.Itoa(LocalJobProtocol)
 	// An interactive shell gets MoltenTerm's managed environment from the integration scripts: its generation tells
@@ -126,7 +149,7 @@ func StartLocalShellJob(ctx context.Context, logCtx context.Context, termSize wa
 		termSize.Cols = shellutil.DefaultTermCols
 	}
 	shellutil.AddTokenSwapEntry(cmdOpts.SwapToken)
-	cmd, args := LocalJobLaunch(shellPath, shellArgs)
+	cmd, args := LocalJobLaunch(shellPath, shellArgs, cmdOpts.SwapToken.UnsetEnv...)
 	blocklogger.Debugf(logCtx, "[conndebug] durable local shell:%s args:%v cwd:%s\n", shellPath, shellArgs, cwd)
 	jobId, err := jobcontroller.StartJob(ctx, jobcontroller.StartJobParams{
 		ConnName: wshrpc.LocalConnName,

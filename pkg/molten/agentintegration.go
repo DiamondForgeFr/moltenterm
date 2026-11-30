@@ -103,12 +103,16 @@ type IntegrationItem struct {
 
 // AgentIntegrationReport is what the launcher tells of one run. StepAside: nothing was added, and why.
 type AgentIntegrationReport struct {
-	BlockId   string `json:"blockid"`
-	Agent     string `json:"agent"`
-	RealPath  string `json:"realpath"`
-	Pid       int    `json:"pid,omitempty"`
-	Settings  string `json:"settings,omitempty"`
-	McpConfig string `json:"mcpconfig,omitempty"`
+	BlockId  string `json:"blockid"`
+	Agent    string `json:"agent"`
+	RealPath string `json:"realpath"`
+	Pid      int    `json:"pid,omitempty"`
+	// ConfigDir is the configuration folder the run really uses (CLAUDE_CONFIG_DIR, CODEX_HOME, as the launcher sees them,
+	// a typed CLAUDE_CONFIG_DIR=… claude included): "" when the variable is unset, so the agent's default folder. Nil for
+	// an agent with no such variable and for a report from a launcher that did not say (#2687).
+	ConfigDir *string `json:"configdir,omitempty"`
+	Settings  string  `json:"settings,omitempty"`
+	McpConfig string  `json:"mcpconfig,omitempty"`
 	// Args: the arguments added before the user's when the run gets no file (Codex's -c overrides).
 	Args    []string          `json:"args,omitempty"`
 	Added   []IntegrationItem `json:"added,omitempty"`
@@ -180,6 +184,12 @@ type AgentIntegrationRun struct {
 	// BrowserReason: why the launcher left the browser server out (Browser skipped), in English and by its code.
 	BrowserReason     string      `json:"browserreason,omitempty"`
 	BrowserReasonText *uimsg.Text `json:"browserreasontext,omitempty"`
+	// The account the run really uses (FR-ACCT-007, #2687): the folder its launcher reported mapped to an account, or the
+	// account its shell started on when no launcher reported. AccountUnknown: a folder that matches no account.
+	AccountId      string `json:"accountid,omitempty"`
+	ConfigDir      string `json:"configdir,omitempty"`
+	AccountSource  string `json:"accountsource,omitempty"`
+	AccountUnknown bool   `json:"accountunknown,omitempty"`
 }
 
 type AgentIntegrationRuns struct {

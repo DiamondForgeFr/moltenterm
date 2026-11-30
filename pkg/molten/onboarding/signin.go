@@ -152,6 +152,16 @@ func cleanNote(note string) string {
 // SignInBlockMeta is the sign-in terminal: a command block, kept open when the command ends so its last words stay
 // readable, in the login shell's PATH where the detection found the agent.
 func SignInBlockMeta(id string, note string, pathList string) (waveobj.MetaMapType, error) {
+	meta, err := signInTerminalMeta(id, note, pathList, nil)
+	if err != nil {
+		return nil, err
+	}
+	meta[SignInBlockMetaKey] = id
+	return meta, nil
+}
+
+// signInTerminalMeta is the terminal both sign-ins share: extraEnv joins the PATH in the block's cmd:env.
+func signInTerminalMeta(id string, note string, pathList string, extraEnv map[string]any) (waveobj.MetaMapType, error) {
 	line, err := signInLine(id)
 	if err != nil {
 		return nil, err
@@ -168,10 +178,16 @@ func SignInBlockMeta(id string, note string, pathList string) (waveobj.MetaMapTy
 		waveobj.MetaKey_CmdRunOnce: true,
 		// molten-open needs the pane's wsh channel to send a sign-in page to the browser panel (FR-BRW-007, #2176).
 		waveobj.MetaKey_CmdJwt: true,
-		SignInBlockMetaKey:     id,
 	}
+	env := map[string]any{}
 	if pathList != "" {
-		meta[waveobj.MetaKey_CmdEnv] = map[string]any{"PATH": pathList}
+		env["PATH"] = pathList
+	}
+	for k, v := range extraEnv {
+		env[k] = v
+	}
+	if len(env) > 0 {
+		meta[waveobj.MetaKey_CmdEnv] = env
 	}
 	return meta, nil
 }

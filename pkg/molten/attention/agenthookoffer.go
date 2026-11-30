@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentaccounts"
 	"github.com/wavetermdev/waveterm/pkg/panichandler"
 	"github.com/wavetermdev/waveterm/pkg/wavebase"
 	"github.com/wavetermdev/waveterm/pkg/waveobj"
@@ -25,6 +26,12 @@ func hookOfferEnv() (molten.AgentEnv, error) {
 		return molten.AgentEnv{}, err
 	}
 	return molten.AgentEnv{Home: home, DataDir: wavebase.GetWaveDataDir(), Getenv: os.Getenv}, nil
+}
+
+// hookOfferEnvOf is the environment of a pane's agent (#2687): wavesrv's own with the account its shell started on, so the
+// offer reads and writes that account's settings, never ~/.claude's for a pane on another account.
+func hookOfferEnvOf(ctx context.Context, blockId string) (molten.AgentEnv, error) {
+	return agentaccounts.EnvForBlock(ctx, blockId)
 }
 
 // An agent whose hooks reported once is set up, even where the offer cannot look (a settings folder set in the
@@ -60,7 +67,7 @@ func AgentHookOffer(ctx context.Context, blockId string) (molten.AgentHookOffer,
 		offer.Agent, offer.AgentName, offer.Reason = run.Agent, molten.AgentDisplayName(run.Agent), molten.HookOfferRemote
 		return offer, nil
 	}
-	env, err := hookOfferEnv()
+	env, err := hookOfferEnvOf(ctx, blockId)
 	if err != nil {
 		return offer, err
 	}
@@ -112,7 +119,7 @@ func mutateAgentHook(ctx context.Context, req molten.AgentHookMutationRequest, r
 	if offer.Agent == "" || !offer.Persistent {
 		return molten.AgentHookMutationResult{}, fmt.Errorf("managed hook mutation is only available for a local agent run with a hook file")
 	}
-	env, err := hookOfferEnv()
+	env, err := hookOfferEnvOf(ctx, req.BlockId)
 	if err != nil {
 		return molten.AgentHookMutationResult{}, err
 	}

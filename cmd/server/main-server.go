@@ -600,6 +600,8 @@ func main() {
 	molten.StartAgentGuideSync()
 	// MOLTENTERM-PATCH (#161): first run, skip variable, onboarding route
 	wcore.StartMoltenFirstRun()
+	// MOLTENTERM-PATCH (#2687): the windows manage the accounts of the coding agents
+	wcore.StartAgentAccountsRoute()
 	wcore.StartWorkspaceIconSweep() // MOLTENTERM-PATCH (#295): imported icons no workspace references
 	// MOLTENTERM-PATCH (#358): the windows move workspaces in the rail
 	wcore.StartWorkspaceOrderRoute()

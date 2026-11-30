@@ -20,6 +20,26 @@ if ($waveterm_swaptoken_output -and $waveterm_swaptoken_output -ne "") {
 Remove-Variable -Name waveterm_swaptoken_output
 Remove-Item Env:WAVETERM_SWAPTOKEN
 
+# MOLTENTERM-PATCH (#2687): the agent accounts. The token above set the folder variable of the account this terminal
+# starts on after the profile; the pin removes it for the default account, and says so for an account that is not set up
+# on this computer. MOLTENTERM_PIN_<variable> is the folder, "-" to unset it, or "?" and the agent's name.
+if ($env:MOLTENTERM_PINNED) {
+    foreach ($_moltenterm_v in ($env:MOLTENTERM_PINNED -split ' ')) {
+        if (-not $_moltenterm_v) { continue }
+        $_moltenterm_val = [Environment]::GetEnvironmentVariable("MOLTENTERM_PIN_$_moltenterm_v")
+        if (-not $_moltenterm_val) { continue }
+        if ($_moltenterm_val -eq '-') {
+            Remove-Item -Path "Env:$_moltenterm_v" -ErrorAction SilentlyContinue
+        } elseif ($_moltenterm_val.StartsWith('?')) {
+            [Console]::Error.WriteLine("MoltenTerm: this terminal's $($_moltenterm_val.Substring(1)) account is not set up on this computer.")
+        } else {
+            [Environment]::SetEnvironmentVariable($_moltenterm_v, $_moltenterm_val)
+        }
+    }
+    Remove-Variable -Name _moltenterm_v, _moltenterm_val -ErrorAction SilentlyContinue
+}
+# MOLTENTERM-PATCH-END (#2687)
+
 # Load Wave completions
 wsh completion powershell | Out-String | Invoke-Expression
 

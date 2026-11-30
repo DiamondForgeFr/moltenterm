@@ -5,6 +5,10 @@
 if (( $+functions[_moltenterm_agentpath] )); then
   _moltenterm_agentpath
 fi
+# MOLTENTERM-PATCH (#2687): ~/.zlogin may export an agent's folder variable too; the terminal's account goes back
+if (( $+functions[_moltenterm_accounts] )); then
+  _moltenterm_accounts
+fi
 
 # Unset ZDOTDIR only if it hasn't been modified
 if [ "$ZDOTDIR" = "$WAVETERM_ZDOTDIR" ]; then

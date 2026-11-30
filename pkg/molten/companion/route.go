@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentaccounts"
 	"github.com/wavetermdev/waveterm/pkg/molten/attention"
 	"github.com/wavetermdev/waveterm/pkg/molten/localroute"
 	"github.com/wavetermdev/waveterm/pkg/molten/proctree"
@@ -282,7 +283,7 @@ var defaultManager *Manager
 // Start registers the companion's route; wavesrv calls it once at startup, after the agent states.
 func Start() {
 	SetConfiguredRoots(func() map[string][]string {
-		return wconfig.GetWatcher().GetFullConfig().Settings.AgentSessionRoots
+		return agentaccounts.WithAccountFolders(wconfig.GetWatcher().GetFullConfig().Settings.AgentSessionRoots)
 	})
 	m := MakeManager()
 	m.planDir = planDirUnder(wavebase.GetWaveDataDir())

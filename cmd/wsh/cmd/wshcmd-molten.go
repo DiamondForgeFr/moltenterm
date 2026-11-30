@@ -23,6 +23,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentaccounts"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentlaunch"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentparts"
 	"github.com/wavetermdev/waveterm/pkg/util/utilfn"
@@ -1222,6 +1223,17 @@ func moltenAgentRemoveRun(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+	// The guides live in each account's folder too (FR-ACCT-008, #2687).
+	for _, agent := range agentaccounts.Agents() {
+		if agent.ProfileId != profile.Id || !agent.GuidesInFolder {
+			continue
+		}
+		for _, folder := range moltenAccountFolders(agent) {
+			if _, folderRemoved, err := profile.Remove(agentaccounts.WithFolder(env, agent, folder)); err == nil {
+				removed = removed || folderRemoved
+			}
+		}
+	}
 	// Without this, the next start would install them again (FR-ONB-006).
 	if err := molten.SetAgentDeclined(env.DataDir, profile.Id, true); err != nil {
 		return err
@@ -1437,7 +1449,7 @@ var moltenBuiltinHelp = [][2]string{
 	{"morph design <mod-id> [--name <title>]", "open the mod design view: a guiding panel to the right of this terminal, in its tab (a second call focuses it)"},
 	{"morph design show", "the design as the panel shows it: steps, questions and the developer's answers, plan, draft"},
 	{"morph design step|ask|answer|plan|draft", "keep the design panel in step with the conversation (details: morph-design.md in molten docs)"},
-	{"bug search <words>","find MoltenTerm issues about a bug, open and fixed, with what to do"},
+	{"bug search <words>", "find MoltenTerm issues about a bug, open and fixed, with what to do"},
 	{"bug report --title … --what …", "prepare a MoltenTerm bug report; --yes files it once you approved"},
 	{"bug comment <issue> --what …", "add your case to an existing MoltenTerm issue; --yes posts it"},
 	{"release plan [--rc|--public]", "the next release of this project, the milestone it ships and its open issues"},
