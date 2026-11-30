@@ -3922,6 +3922,7 @@
         },
         "choice": {
             "cicd_runs": {
+                "live": "Live",
                 "local": "Local CI",
                 "remote": "Remote CI",
                 "cd": "CD"
@@ -5251,6 +5252,7 @@
             "viewName": "CI/CD",
             "frameTitle": "CI/CD",
             "tab": {
+                "live": "Live",
                 "local": "CI local",
                 "remote": "CI remote",
                 "cd": "CD",
@@ -5262,7 +5264,85 @@
             "noJob": "The pipeline declares no CI job (ci.jobs).",
             "warning": "warning: {warning}",
             "projectLinkTitle": "Open Project: Run CI on develop, Build local, Release, Clean branches and the release summary live there",
-            "project": "Project"
+            "project": "Project",
+            "live": {
+                "title": "Pipeline",
+                "loading": "Reading the project's runs…",
+                "empty": "Nothing runs, neither on this computer nor on GitHub.",
+                "emptyLocal": "Nothing runs on this computer.",
+                "emptyHint": "Start an action from the bar above.",
+                "here": "This computer",
+                "github": "GitHub",
+                "preparing": "Preparing…",
+                "cancelled": "cancelled",
+                "interrupted": "interrupted",
+                "failedGeneric": "failed",
+                "failedStep": "{step} failed",
+                "failedSub": "step “{sub}” failed",
+                "queued": "queued",
+                "approval": "approval",
+                "since": "for {age}",
+                "noLog": "GitHub gives the log of a job once it has ended.",
+                "jobsGreen": {
+                    "one": "{count} job green",
+                    "other": "{count} jobs green"
+                },
+                "pill": {
+                    "running": "{count} running",
+                    "failed": "{count} failed",
+                    "waiting": "{count} waiting",
+                    "rest": "At rest",
+                    "restSince": "· last {ago}",
+                    "tip": {
+                        "running": {
+                            "one": "{count} run going",
+                            "other": "{count} runs going"
+                        },
+                        "failed": {
+                            "one": "{count} run failed",
+                            "other": "{count} runs failed"
+                        },
+                        "waiting": {
+                            "one": "{count} run waiting",
+                            "other": "{count} runs waiting"
+                        },
+                        "rest": "Nothing runs for the project"
+                    }
+                },
+                "band": {
+                    "running": "Running",
+                    "waiting": "Waiting",
+                    "recent": "Finished recently",
+                    "history": "All the history"
+                },
+                "name": {
+                    "ci": "Local CI · {where}",
+                    "ciBare": "Local CI",
+                    "githubPr": "GitHub Actions · {workflow} of PR #{number}",
+                    "githubBranch": "GitHub Actions · {workflow} · {branch}",
+                    "compactPr": "{workflow} · PR #{number}",
+                    "compactEvent": "{workflow} · {branch} ({event})"
+                },
+                "ctx": {
+                    "branchSha": "{branch} @ {sha}",
+                    "branch": "branch {branch}",
+                    "tag": "tag {tag}"
+                },
+                "action": {
+                    "rerunFailed": "Rerun the failure",
+                    "rerunFailedTip": "Rerun the failed jobs on GitHub",
+                    "dismiss": "Dismiss",
+                    "dismissTip": "Take this run off the queue",
+                    "ticket": "#{number}",
+                    "ticketTip": "Open ticket #{number} on GitHub",
+                    "pr": "PR #{number}",
+                    "prTip": "Open pull request #{number} on GitHub",
+                    "github": "On GitHub",
+                    "openGithub": "Open the run on GitHub",
+                    "followRelease": "Follow the release",
+                    "followReleaseTip": "Open the release's detail in Project"
+                }
+            }
         },
         "common": {
             "starting": "Starting…",

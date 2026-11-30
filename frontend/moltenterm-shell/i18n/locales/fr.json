@@ -3922,6 +3922,7 @@
         },
         "choice": {
             "cicd_runs": {
+                "live": "En direct",
                 "local": "CI locale",
                 "remote": "CI distante",
                 "cd": "CD"
@@ -5251,6 +5252,7 @@
             "viewName": "CI/CD",
             "frameTitle": "CI/CD",
             "tab": {
+                "live": "En direct",
                 "local": "CI locale",
                 "remote": "CI distante",
                 "cd": "CD",
@@ -5262,7 +5264,85 @@
             "noJob": "Le pipeline ne déclare aucun job de CI (ci.jobs).",
             "warning": "avertissement : {warning}",
             "projectLinkTitle": "Ouvrir Projet : Lancer la CI sur develop, Build local, Release, Nettoyer les branches et le résumé de release s'y trouvent",
-            "project": "Projet"
+            "project": "Projet",
+            "live": {
+                "title": "Pipeline",
+                "loading": "Lecture des exécutions du projet…",
+                "empty": "Aucun job ne tourne, ni sur cet ordinateur ni sur GitHub.",
+                "emptyLocal": "Aucun job ne tourne sur cet ordinateur.",
+                "emptyHint": "Lancez une action depuis la barre ci-dessus.",
+                "here": "Cet ordinateur",
+                "github": "GitHub",
+                "preparing": "Préparation…",
+                "cancelled": "annulée",
+                "interrupted": "interrompue",
+                "failedGeneric": "en échec",
+                "failedStep": "{step} en échec",
+                "failedSub": "étape « {sub} » en échec",
+                "queued": "en file",
+                "approval": "approbation",
+                "since": "depuis {age}",
+                "noLog": "GitHub donne le journal d'un job une fois qu'il est terminé.",
+                "jobsGreen": {
+                    "one": "{count} job vert",
+                    "other": "{count} jobs verts"
+                },
+                "pill": {
+                    "running": "{count} en cours",
+                    "failed": "{count} en échec",
+                    "waiting": "{count} en attente",
+                    "rest": "Au repos",
+                    "restSince": "· dernier {ago}",
+                    "tip": {
+                        "running": {
+                            "one": "{count} exécution en cours",
+                            "other": "{count} exécutions en cours"
+                        },
+                        "failed": {
+                            "one": "{count} exécution en échec",
+                            "other": "{count} exécutions en échec"
+                        },
+                        "waiting": {
+                            "one": "{count} exécution en attente",
+                            "other": "{count} exécutions en attente"
+                        },
+                        "rest": "Rien ne tourne pour le projet"
+                    }
+                },
+                "band": {
+                    "running": "En cours",
+                    "waiting": "En attente",
+                    "recent": "Terminés récemment",
+                    "history": "Tout l'historique"
+                },
+                "name": {
+                    "ci": "CI locale · {where}",
+                    "ciBare": "CI locale",
+                    "githubPr": "GitHub Actions · {workflow} de la PR #{number}",
+                    "githubBranch": "GitHub Actions · {workflow} · {branch}",
+                    "compactPr": "{workflow} · PR #{number}",
+                    "compactEvent": "{workflow} · {branch} ({event})"
+                },
+                "ctx": {
+                    "branchSha": "{branch} @ {sha}",
+                    "branch": "branche {branch}",
+                    "tag": "tag {tag}"
+                },
+                "action": {
+                    "rerunFailed": "Relancer l'échec",
+                    "rerunFailedTip": "Relancer les jobs en échec sur GitHub",
+                    "dismiss": "Masquer",
+                    "dismissTip": "Retirer cette exécution de la file",
+                    "ticket": "#{number}",
+                    "ticketTip": "Ouvrir le ticket #{number} sur GitHub",
+                    "pr": "PR #{number}",
+                    "prTip": "Ouvrir la pull request #{number} sur GitHub",
+                    "github": "Sur GitHub",
+                    "openGithub": "Ouvrir l'exécution sur GitHub",
+                    "followRelease": "Suivre la release",
+                    "followReleaseTip": "Ouvrir le détail de la release dans Projet"
+                }
+            }
         },
         "common": {
             "starting": "Démarrage…",
