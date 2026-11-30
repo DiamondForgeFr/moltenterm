@@ -26,7 +26,7 @@ vi.mock("@/app/store/wps", () => ({
 
 const dir = fileURLToPath(new URL(".", import.meta.url));
 const css = readFileSync(`${dir}sidebar.css`, "utf8");
-const sidebarSrc = readFileSync(`${dir}workspace-sidebar.tsx`, "utf8");
+const sidebarSrc = readFileSync(`${dir}sidebar-workspace-dots.tsx`, "utf8");
 const rippleSrc = readFileSync(`${dir}workspace-dot-ripple.ts`, "utf8");
 const rippleTextSrc = readFileSync(`${dir}workspace-dot-popover-model.ts`, "utf8");
 

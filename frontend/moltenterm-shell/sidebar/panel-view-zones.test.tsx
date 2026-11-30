@@ -19,7 +19,8 @@ import { PanelHit } from "./panel-view-model";
 import { freshViewsAtom, panelViewDragAtom } from "./panel-view-store";
 import { panelSideClass, useFreshClass, usePanelZone } from "./panel-view-zones";
 import { sidebarDragAtom } from "./sidebar-drag";
-import { OtherProjectZones, TemporaryViews } from "./workspace-sidebar";
+import { TemporaryViews } from "./sidebar-views";
+import { OtherProjectZones } from "./workspace-sidebar";
 
 vi.mock("@/util/fetchutil", () => ({ fetch: () => new Promise(() => {}) }));
 

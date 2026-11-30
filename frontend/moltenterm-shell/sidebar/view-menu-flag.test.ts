@@ -11,7 +11,16 @@ import en from "../i18n/locales/en.json";
 import fr from "../i18n/locales/fr.json";
 
 const menuSrc = fs.readFileSync(path.resolve(__dirname, "../../app/tab/tabcontextmenu.ts"), "utf8");
-const sidebarSrc = fs.readFileSync(path.join(__dirname, "workspace-sidebar.tsx"), "utf8");
+const sidebarSrc = [
+    "workspace-sidebar.tsx",
+    "sidebar-header.tsx",
+    "sidebar-tiles.tsx",
+    "sidebar-top-row.tsx",
+    "sidebar-views.tsx",
+    "sidebar-window-row.tsx",
+]
+    .map((file) => fs.readFileSync(path.join(__dirname, file), "utf8"))
+    .join("\n");
 
 describe("the view menu's tab leftovers (#1287)", () => {
     it("offers no flag and draws none", () => {

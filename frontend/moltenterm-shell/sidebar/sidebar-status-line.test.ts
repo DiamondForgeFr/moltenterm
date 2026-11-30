@@ -33,7 +33,7 @@ describe("the sidebar's status line chip (DS-SHELL-127, #1293)", () => {
     // #2476 (FR-SHELL-159, FR-SHELL-160): the branch, CI and pull request moved into the panels' headers, and the
     // ribbon took the line's left.
     it("draws no branch line any more: the context's ribbon is on its left, the build badge on its right", () => {
-        const source = readFileSync(new URL("./workspace-sidebar.tsx", import.meta.url), "utf8");
+        const source = readFileSync(new URL("./sidebar-status-line.tsx", import.meta.url), "utf8");
         expect(source).not.toMatch(/BranchSection|sidebar-branch|useFocusedPane/);
         expect(source).toMatch(/data-testid="sidebar-status-line"[\s\S]{0,200}<ContextRibbonHost mode="sidebar"/);
         expect(source).toMatch(/data-testid="build-badge"/);

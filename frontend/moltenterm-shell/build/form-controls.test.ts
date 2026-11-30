@@ -48,7 +48,7 @@ export const RawFieldAllowed: Record<string, string> = {
     // Written in two parts: agent-note-privacy.test.ts reads every file for that module's name.
     ["frontend/moltenterm-shell/sidebar/agent-" + "note-ui.tsx"]: "an inline note editor that replaces a row's text in place",
     "frontend/moltenterm-shell/sidebar/view-folders-ui.tsx": "an inline rename editor that replaces a row's text in place",
-    "frontend/moltenterm-shell/sidebar/workspace-sidebar.tsx": "an inline rename editor that replaces a row's text in place",
+    "frontend/moltenterm-shell/sidebar/sidebar-tiles.tsx": "an inline rename editor that replaces a row's text in place",
 };
 
 // Files that draw their own role="radio" or role="tab" buttons: file → why they are not a segmented track or a tab strip.
@@ -63,7 +63,8 @@ export const OwnRadioAllowed: Record<string, string> = {
     "frontend/moltenterm-shell/reviews/agent-choice-dialog.tsx": "a list of agents to pick: rows with a radio dot",
     "frontend/moltenterm-shell/library/materials-section.tsx": "scope chips, one of which opens a listbox",
     "frontend/moltenterm-shell/library/library.tsx": "the Library's side navigation: a vertical tab list with its own up and down keys",
-    "frontend/moltenterm-shell/sidebar/workspace-sidebar.tsx": "the sidebar's views: application navigation chrome",
+    "frontend/moltenterm-shell/sidebar/sidebar-pin-page.tsx": "the sidebar's views: application navigation chrome",
+    "frontend/moltenterm-shell/sidebar/sidebar-workspace-dots.tsx": "the sidebar's views: application navigation chrome",
     "frontend/moltenterm-shell/boss/brokk-group.tsx": "Brokk's panel tabs: application navigation chrome",
     "frontend/moltenterm-shell/view360/carpet-tabs.tsx": "the carpet strip's tabs: application navigation chrome",
     "frontend/moltenterm-shell/mission/release-setup-analyse.tsx": "release setup's radio cards: #2641 redraws them as blocks",

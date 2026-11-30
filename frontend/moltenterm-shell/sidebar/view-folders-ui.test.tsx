@@ -21,7 +21,7 @@ import { pinTabWorkspace } from "../tab-workspace";
 import { ViewFolder, ViewFoldersMetaKey } from "./view-folders-model";
 import { FolderGrid, FolderRow, gridMove } from "./view-folders-ui";
 import type { ListDrag, ListDragState } from "./view-list-drag";
-import { TemporaryViews } from "./workspace-sidebar";
+import { TemporaryViews } from "./sidebar-views";
 
 vi.mock("@/util/fetchutil", () => ({ fetch: () => new Promise(() => {}) }));
 
@@ -326,8 +326,10 @@ describe("the folders' style", () => {
                     (line) => /from "\.\/view-folders-(ui|ops|edit)"/.test(line) && !line.startsWith("import type")
                 );
         const sidebar = fs.readFileSync(path.join(__dirname, "workspace-sidebar.tsx"), "utf8");
+        const views = fs.readFileSync(path.join(__dirname, "sidebar-views.tsx"), "utf8");
         expect(valueImports(sidebar)).toEqual([]);
-        expect(sidebar).toContain('import("./view-folders-ui")');
+        expect(valueImports(views)).toEqual([]);
+        expect(views).toContain('import("./view-folders-ui")');
         for (const eager of ["view-list-drag.ts", "view-folders-store.ts", "view-folders-model.ts"]) {
             expect(valueImports(fs.readFileSync(path.join(__dirname, eager), "utf8")), eager).toEqual([]);
         }
