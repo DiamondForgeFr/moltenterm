@@ -365,6 +365,7 @@
         margin-left: auto;
         letter-spacing: normal;
         text-transform: none;
+        font-weight: var(--df-weight-regular);
     }
 
     /* ── Fact row ────────────────────────────────────────────────────────────────────────────────────────────────────

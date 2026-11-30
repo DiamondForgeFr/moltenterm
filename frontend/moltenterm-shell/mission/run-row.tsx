@@ -397,7 +397,7 @@ export function RunSteps({ row, title }: { row: BandRow; title?: string }) {
     const tc = useTCount();
     const steps = row.phases.map(
         (phase): TimelineStep => ({
-            text: phase.label,
+            text: phase.lane ? `${phase.label} · ${phase.lane}` : phase.label,
             status: PhaseStep[phase.status],
             meta: phase.status === "done" || phase.status === "todo" ? "" : phase.progress,
         })
