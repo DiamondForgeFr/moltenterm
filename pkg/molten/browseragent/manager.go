@@ -58,6 +58,10 @@ type agentTab struct {
 	download  *permissionRequest
 	createdAt time.Time
 	confirmed bool
+	// privateConfirmed: the developer shared this tab, in the window, while its page was private or discreet and confirmed
+	// it (#2727). A tab of a private page without it is refused and released: a page that turned private after the agent
+	// got it is no longer the agent's.
+	privateConfirmed bool
 	// engaged: the agent acts on the tab, so it shows the control bar and emain watches it. A tab the user shared
 	// engages on the agent's first call on it (FR-BRW-011).
 	engaged    bool
@@ -102,13 +106,14 @@ type sessionInfo struct {
 
 // tabInfo is a copy of an agent tab, read outside the lock.
 type tabInfo struct {
-	id        int64
-	key       TabKey
-	origin    string
-	state     string
-	createdAt time.Time
-	confirmed bool
-	engaged   bool
+	id               int64
+	key              TabKey
+	origin           string
+	state            string
+	createdAt        time.Time
+	confirmed        bool
+	privateConfirmed bool
+	engaged          bool
 }
 
 type Manager struct {
@@ -427,19 +432,34 @@ func (m *Manager) syncControl(key TabKey) {
 	mu := &m.controlLocks[hash.Sum32()%uint32(len(m.controlLocks))]
 	mu.Lock()
 	defer mu.Unlock()
-	m.env.SetControl(key, m.controlActive(key))
+	controlled, privateConfirmed := m.controlActive(key)
+	m.env.SetControl(key, controlled, privateConfirmed)
 }
 
-func (m *Manager) controlActive(key TabKey) bool {
+// controlActive says whether an agent drives the tab, and whether the developer confirmed sharing it while its page is
+// private: emain lets a private page be driven only with that (#2727).
+func (m *Manager) controlActive(key TabKey) (bool, bool) {
 	m.lock.Lock()
 	defer m.lock.Unlock()
 	s := m.sessions[m.owners[key]]
 	if s != nil {
 		if t := s.tabFor(key); t != nil {
-			return t.state == TabStateActive && t.controlled
+			return t.state == TabStateActive && t.controlled, t.privateConfirmed
 		}
 	}
-	return false
+	return false, false
+}
+
+// releasePrivate takes a tab from the agent that holds it, as Stop does: its calls are cancelled, emain is told, the panel
+// drops the control bar and the page stays open as the developer's (#2727).
+func (m *Manager) releasePrivate(key TabKey, sessionId string) {
+	_, info, released, _ := m.applyControl(key, ControlStop, sessionId)
+	if !released {
+		return
+	}
+	m.syncControl(key)
+	m.publishPanel(key.PanelId)
+	m.logf("%s session=%s agent=%q control=released (the page is private)\n", logPrefix, shortId(info.id), info.agentName)
 }
 
 func cancelCallsLocked(t *agentTab) {
@@ -677,7 +697,8 @@ func (m *Manager) listTabs(sessionId string) []tabInfo {
 }
 
 func (t *agentTab) info() tabInfo {
-	return tabInfo{id: t.id, key: t.key, origin: t.origin, state: t.state, createdAt: t.createdAt, confirmed: t.confirmed, engaged: t.engaged}
+	return tabInfo{id: t.id, key: t.key, origin: t.origin, state: t.state, createdAt: t.createdAt, confirmed: t.confirmed,
+		privateConfirmed: t.privateConfirmed, engaged: t.engaged}
 }
 
 func (m *Manager) confirmTab(sessionId string, tabId int64) {

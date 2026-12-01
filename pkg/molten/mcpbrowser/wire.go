@@ -112,6 +112,9 @@ const (
 	ErrTooManyRedirects  = "The page redirected too many times"
 	ErrNothingToReload   = "This tab shows no web page to load again: open one with navigate first"
 	ErrCallCancelled     = "The call was cancelled"
+	// ErrPrivatePage answers a call on a page that is private or discreet and was not shared by the developer's confirmed act
+	// (#2727): a page that turned private after the agent got it is released, and the agent is told so in these words.
+	ErrPrivatePage = "This page is private: only the developer can share it with you, from MoltenTerm"
 	// ErrLookalikeRefused answers a navigation MoltenTerm held because the domain imitates one the user knows (FR-BRW-024).
 	ErrLookalikeRefused = "MoltenTerm refused this page: its domain looks like another the user knows. Only the user can open it, from the tab; do not try again"
 

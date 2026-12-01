@@ -92,6 +92,7 @@ import {
     installMoltentermPrivateSessions,
     isPrivateContents,
     isPrivateSession,
+    onBlockConverted,
     onPrivateFamilyCleared,
     PrivateConvertChannel,
     privateFamilyCount,
@@ -463,6 +464,24 @@ describe("a page turns private, discreet or back to normal (#2727)", () => {
         expect(familyOfBlock("b10")).toBeNull();
         expect(session.clearStorageData).toHaveBeenCalledTimes(1);
         expect(await convert("b11", { to: "normal" })).toEqual({ ok: true, partition: "" });
+    });
+
+    it("tells the listeners, before it answers, that a panel moved to another session, and not when nothing moved", async () => {
+        const seen: string[] = [];
+        const off = onBlockConverted((blockId) => seen.push(blockId));
+        await convert("m1", { to: "private" });
+        const { partition } = sessionForBlock("m2");
+        expect(partition).toBeTruthy();
+        await convert("m2", { to: "normal" });
+        pageOnSession(20, Mocks.defaultSession, "https://app.facturo.example/", 99);
+        await convert("m3", { to: "discreet", webContentsId: 20 });
+        const source = Mocks.defaultSession;
+        source.cookies.get.mockRejectedValueOnce(new Error("copy"));
+        pageOnSession(21, source, "https://app.facturo.example/");
+        await convert("m4", { to: "discreet", webContentsId: 21 });
+        await convert("m5", { to: "persist:x" });
+        off();
+        expect(seen).toEqual(["m1", "m2"]);
     });
 
     it("refuses what is not a request", async () => {

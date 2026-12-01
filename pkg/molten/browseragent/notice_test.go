@@ -58,7 +58,7 @@ func TestTakeOverAndGiveBackReachTheAgent(t *testing.T) {
 	sa := hello(t, m, "proc:a", "tok-a", "a")
 	share(t, m, sa, false)
 	call(m, "proc:a", sa, mcpbrowser.ToolTabsContext, `{}`)
-	env.SetControl(userTab, true)
+	env.SetControl(userTab, true, false)
 	control(t, m, ControlTakeOver)
 	if env.controlled(userTab) {
 		t.Fatalf("after Take over the page is the user's again in emain")

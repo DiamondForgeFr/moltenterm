@@ -118,6 +118,7 @@ describe("the question before an open page moves to a private session", () => {
         to: "discreet",
         host: "app.facturo.example",
         sharedWith: "",
+        openedBy: "",
         answer: () => {},
         ...patch,
     });
@@ -154,6 +155,12 @@ describe("the question before an open page moves to a private session", () => {
         expect(shared).toContain("Sharing with Victoire ends.");
         const alone = words(renderToStaticMarkup(<PrivateConvertDialog ask={convert()} />));
         expect(alone).not.toContain("Sharing with");
+    });
+
+    it("says the agent that opened the page itself loses it too, in its own words", () => {
+        const text = words(renderToStaticMarkup(<PrivateConvertDialog ask={convert({ openedBy: "Victoire" })} />));
+        expect(text).toContain("Victoire opened this page and loses it");
+        expect(text).not.toContain("Sharing with");
     });
 
     it("names no site when the page has none", () => {

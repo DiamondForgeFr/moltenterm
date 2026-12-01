@@ -163,6 +163,20 @@ export class ReconnectCoordinator {
         this.publish();
     }
 
+    // A tab that changed session (private, discreet or normal, #2727) no longer waits to be shared: the share queued for
+    // it ends here. A request that only waited for the agent to be idle, with no other tab to share, is withdrawn; one
+    // that already reconnects the agent goes on with that, and shares nothing.
+    dropTarget(targetKey: string): void {
+        for (const [blockId, run] of Array.from(this.runs)) {
+            if (!run.targets.delete(targetKey) || run.targets.size > 0 || run.view.state !== "queued") {
+                continue;
+            }
+            this.end(run);
+            this.runs.delete(blockId);
+        }
+        this.publish();
+    }
+
     // "Try again" of a failure noticed somewhere else than on the row (a toast).
     retry(blockId: string): void {
         const run = this.runs.get(blockId);
@@ -295,6 +309,13 @@ export class ReconnectCoordinator {
         run.checking = true;
         try {
             const target = run.targets.values().next().value as ShareTarget;
+            if (target == null) {
+                // Every tab it was to share changed session meanwhile (#2727): the agent reconnects, nothing is shared.
+                this.end(run);
+                this.runs.delete(run.input.blockId);
+                this.publish();
+                return;
+            }
             const sessions = await target.sessions();
             if (run.ended || run.stage !== stage) {
                 return;

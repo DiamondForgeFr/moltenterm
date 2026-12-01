@@ -573,20 +573,31 @@ export class BrowserAgentModel {
     }
 
     control(browserTabId: string, action: AgentControlAction): void {
+        fireAndForget(() => this.controlAndWait(browserTabId, action));
+    }
+
+    // Whether wavesrv applied the action: the bar shows its state again when it did not.
+    async controlAndWait(browserTabId: string, action: AgentControlAction): Promise<boolean> {
         this.stateVersion++;
         globalStore.set(this.tabsAtom, applyControl(this.tabs(), browserTabId, action));
-        fireAndForget(async () => {
-            try {
-                await TabRpcClient.wshRpcCall(
-                    BrowserAgentControlCommand,
-                    { blockid: this.blockId, browsertabid: browserTabId, action },
-                    { route: BrowserAgentRouteId, timeout: ControlTimeoutMs }
-                );
-            } catch (e) {
-                console.log("browser agents: control failed", action, e);
-                await this.loadSnapshot(true);
-            }
-        });
+        try {
+            await TabRpcClient.wshRpcCall(
+                BrowserAgentControlCommand,
+                { blockid: this.blockId, browsertabid: browserTabId, action },
+                { route: BrowserAgentRouteId, timeout: ControlTimeoutMs }
+            );
+            return true;
+        } catch (e) {
+            console.log("browser agents: control failed", action, e);
+            await this.loadSnapshot(true);
+            return false;
+        }
+    }
+
+    // Takes the tab from the agent that holds it, whatever the way it got it, and says whether wavesrv did (#2727: a page
+    // that turns private or discreet is released first, and the conversion goes on only when it was).
+    stop(browserTabId: string): Promise<boolean> {
+        return this.controlAndWait(browserTabId, "stop");
     }
 
     answer(browserTabId: string, requestId: string, decision: PermissionDecision): void {

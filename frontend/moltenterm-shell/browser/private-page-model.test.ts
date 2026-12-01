@@ -74,8 +74,12 @@ vi.mock("@/app/store/wshrpcutil", () => ({
 vi.mock("./lookalike-known", () => ({ startLookalikeKnownSync: () => {} }));
 
 import { initGlobalAtoms } from "@/app/store/global-atoms";
+import en from "../i18n/locales/en.json";
+import { Toasts } from "../toast-store";
 import { OriginShared } from "./browser-agent";
 import { BrowserTabsMetaKey, MoltentermBrowserView } from "./browser-model";
+import { shareTargetKey } from "./browser-reconnect-store";
+import { browserReconnects } from "./browser-reconnect-wire";
 import { BrowserViewModel } from "./browser-view-model";
 import {
     BrowserHandoffMetaKey,
@@ -554,7 +558,7 @@ describe("an open page turns private, discreet or back to normal (#2727)", () =>
         model.agents.tabs = (() => ({
             [tabId]: { browsertabid: tabId, agentname: "Victoire", origin: OriginShared, state: "idle" },
         })) as any;
-        model.controlAgent = ((id: string, action: string) => order.push(`${action}:${id}`)) as any;
+        model.agents.stop = (async (id: string) => (order.push(`stop:${id}`), true)) as any;
         const convert = m.api.moltentermPrivateConvert;
         m.api.moltentermPrivateConvert = async (blockId: string, request: any) => {
             order.push("convert");
@@ -566,6 +570,189 @@ describe("an open page turns private, discreet or back to normal (#2727)", () =>
         await settle();
         expect(order).toEqual([`stop:${tabId}`, "convert"]);
         expect(globalStore.get(model.noticeAtom)).toContain("Victoire");
+    });
+
+    // #2727, review: an agent keeps control of a page it opened itself unless the conversion ends it too.
+    it("ends the hold of an agent that opened the page itself, not only one it was shared with", async () => {
+        const { model, tabId } = await normalPage("c15");
+        const order: string[] = [];
+        model.agents.tabs = (() => ({
+            [tabId]: { browsertabid: tabId, agentname: "Victoire", origin: "opened", state: "active" },
+        })) as any;
+        model.agents.stop = (async (id: string) => (order.push(`stop:${id}`), true)) as any;
+        const convert = m.api.moltentermPrivateConvert;
+        m.api.moltentermPrivateConvert = async (blockId: string, request: any) => {
+            order.push("convert");
+            return convert(blockId, request);
+        };
+        model.askConvert("discreet", tabId);
+        const ask = globalStore.get(model.convertAskAtom);
+        expect(ask.openedBy).toBe("Victoire");
+        expect(ask.sharedWith).toBe("");
+        ask.answer({ confirmed: true, eraseTraces: true });
+        await settle();
+        expect(order).toEqual([`stop:${tabId}`, "convert"]);
+        expect(globalStore.get(model.noticeAtom)).toContain("Victoire");
+    });
+
+    it("stops whichever agent holds the page when it goes back to normal too", async () => {
+        blockOf("c16", privateBlockDef("private").meta as any);
+        const model = modelFor("c16");
+        await settle();
+        const tabId = model.state().activeId;
+        model.setState({ tabs: [{ id: tabId, url: Site }], activeId: tabId });
+        const stops: string[] = [];
+        model.agents.tabs = (() => ({
+            [tabId]: { browsertabid: tabId, agentname: "Victoire", origin: OriginShared, state: "active" },
+        })) as any;
+        model.agents.stop = (async (id: string) => (stops.push(id), true)) as any;
+        model.revertToNormal();
+        await settle();
+        expect(stops).toEqual([tabId]);
+        expect(globalStore.get(model.modeAtom)).toBeNull();
+    });
+
+    it("leaves the page as it was, and says so, when the agent's hold could not be ended", async () => {
+        const { model, tabId } = await normalPage("c17");
+        model.agents.tabs = (() => ({
+            [tabId]: { browsertabid: tabId, agentname: "Victoire", origin: "opened", state: "active" },
+        })) as any;
+        model.agents.stop = (async () => false) as any;
+        expect(await model.convertMode(tabId, "private", { eraseTraces: true })).toBe(false);
+        expect(converts).toEqual([]);
+        expect(erases).toEqual([]);
+        expect(globalStore.get(model.modeAtom)).toBeNull();
+        expect(globalStore.get(model.partitionAtom)).toBe("");
+        expect(metaOf("c17")[BrowserModeMetaKey]).toBeUndefined();
+        expect(globalStore.get(model.noticeAtom)).toBe(en.browser.private.stopFailed);
+    });
+
+    it("never claims the agent's hold ended when nothing held the page", async () => {
+        const { model, tabId } = await normalPage("c18");
+        let stopped = false;
+        model.agents.stop = (async () => ((stopped = true), true)) as any;
+        await model.convertMode(tabId, "private", { eraseTraces: false });
+        expect(stopped).toBe(false);
+        expect(globalStore.get(model.noticeAtom)).not.toMatch(/Sharing|ended|no longer/);
+    });
+
+    // #2727, review: a confirmation is the answer of the real dialog, never a flag a path passes on.
+    describe("the confirmation to share a private page", () => {
+        const agent = { blockId: "term", agentName: "Victoire", sessionId: "s1" } as any;
+
+        async function privatePage(id: string) {
+            blockOf(id, privateBlockDef("private").meta as any);
+            const model = modelFor(id);
+            await settle();
+            const tabId = model.state().activeId;
+            model.setState({ tabs: [{ id: tabId, url: Site }], activeId: tabId });
+            return { model, tabId };
+        }
+
+        it("is asked for a share that was queued while the page was normal and runs once it is private", async () => {
+            const { model, tabId } = await normalPage("g1");
+            // The reconnect's own callback: a share the developer queued on a normal page, with no grant to give.
+            const queued = () => model.shareTab(tabId, agent, false, false);
+            await model.convertMode(tabId, "private", { eraseTraces: false });
+            queued();
+            await settle();
+            const ask = globalStore.get(model.privateAskAtom);
+            expect(ask).toMatchObject({ kind: "share", name: "Victoire" });
+            expect(m.shares).toEqual([]);
+            ask.answer(false);
+            await settle();
+            expect(m.shares).toEqual([]);
+        });
+
+        it("goes through with the confirmation only after the developer answered the dialog", async () => {
+            const { model, tabId } = await privatePage("g2");
+            model.shareTab(tabId, agent, false, false);
+            await settle();
+            expect(m.shares).toEqual([]);
+            globalStore.get(model.privateAskAtom).answer(true);
+            await settle();
+            expect(m.shares).toHaveLength(1);
+            expect(m.shares[0].data.privateconfirmed).toBe(true);
+        });
+
+        it("uses the grant of a dialog the developer answered, once, while the page has not changed session", async () => {
+            const { model, tabId } = await privatePage("g3");
+            const answered = model.askPrivate("share", "Victoire", tabId);
+            globalStore.get(model.privateAskAtom).answer(true);
+            const grant = await answered;
+            expect(grant).not.toBeNull();
+            model.shareTab(tabId, agent, false, false, grant);
+            await settle();
+            expect(globalStore.get(model.privateAskAtom)).toBeNull();
+            expect(m.shares).toHaveLength(1);
+            expect(m.shares[0].data.privateconfirmed).toBe(true);
+        });
+
+        it("gives no grant for a no, for a question withdrawn, and for a page that changed session meanwhile", async () => {
+            const { model, tabId } = await privatePage("g7");
+            const refused = model.askPrivate("share", "Victoire", tabId);
+            globalStore.get(model.privateAskAtom).answer(false);
+            expect(await refused).toBeNull();
+            const withdrawn = model.askPrivate("share", "Victoire", tabId);
+            model.askPrivate("comment", "", tabId);
+            expect(await withdrawn).toBeNull();
+            const changed = model.askPrivate("share", "Victoire", tabId);
+            const ask = globalStore.get(model.privateAskAtom);
+            model.privateEpoch++;
+            ask.answer(true);
+            expect(await changed).toBeNull();
+        });
+
+        it("drops a grant when the page changes session in between: it asks again", async () => {
+            const { model, tabId } = await privatePage("g4");
+            const answered = model.askPrivate("share", "Victoire", tabId);
+            globalStore.get(model.privateAskAtom).answer(true);
+            const grant = await answered;
+            await model.convertMode(tabId, "normal", { eraseTraces: false });
+            await model.convertMode(tabId, "private", { eraseTraces: false });
+            model.shareTab(tabId, agent, false, false, grant);
+            await settle();
+            expect(globalStore.get(model.privateAskAtom)).toMatchObject({ kind: "share" });
+            expect(m.shares).toEqual([]);
+        });
+
+        it("keeps the Move toast of a share from claiming a confirmation the page changed under", async () => {
+            const { model, tabId } = await privatePage("g5");
+            model.agents.share = (async () => ({ result: "move", holder: "Jérôme" })) as any;
+            model.shareTab(tabId, agent, false, false);
+            await settle();
+            globalStore.get(model.privateAskAtom).answer(true);
+            await settle();
+            const toastId = `molten-share-move-g5-${tabId}`;
+            const toast = Toasts.getInstance()
+                .stack()
+                .find((entry) => entry.id === toastId);
+            expect(toast).toBeDefined();
+            const shared: any[] = [];
+            model.agents.share = (async (...args: any[]) => (shared.push(args), { result: "shared" })) as any;
+            await model.convertMode(tabId, "normal", { eraseTraces: false });
+            expect(
+                Toasts.getInstance()
+                    .stack()
+                    .find((entry) => entry.id === toastId)
+            ).toBeUndefined();
+            toast.actions.find((action) => action.id === "move").run();
+            await settle();
+            expect(shared.every((args) => args[3] !== true)).toBe(true);
+        });
+
+        it("ends the reconnects waiting to share the tab, and the question still open", async () => {
+            const { model, tabId } = await normalPage("g6");
+            const dropped: string[] = [];
+            const coordinator = browserReconnects();
+            const drop = vi
+                .spyOn(coordinator, "dropTarget")
+                .mockImplementation((key: string) => void dropped.push(key));
+            model.confirmPrivate("share", "Victoire", tabId);
+            await model.convertMode(tabId, "private", { eraseTraces: false });
+            expect(dropped).toEqual([shareTargetKey("g6", tabId)]);
+            drop.mockRestore();
+        });
     });
 
     it("goes back to normal with no question: the default session, the real pages saved again, the mode gone", async () => {

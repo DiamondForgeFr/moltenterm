@@ -5,10 +5,20 @@ import { createHmac } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const Mocks = vi.hoisted(() => ({ fromId: vi.fn(), on: vi.fn(), popupOpener: vi.fn() }));
+const Mocks = vi.hoisted(() => ({
+    fromId: vi.fn(),
+    on: vi.fn(),
+    popupOpener: vi.fn(),
+    isPrivate: vi.fn(),
+    converted: [] as ((blockId: string) => void)[],
+}));
 vi.mock("electron", () => ({ webContents: { fromId: Mocks.fromId }, ipcMain: { on: Mocks.on } }));
 vi.mock("./authkey", () => ({ AuthKey: "test-auth-key" }));
 vi.mock("./moltenterm-popups", () => ({ popupOpenerIdOf: Mocks.popupOpener }));
+vi.mock("./moltenterm-private-sessions", () => ({
+    isPrivateContents: Mocks.isPrivate,
+    onBlockConverted: (listener: (blockId: string) => void) => Mocks.converted.push(listener),
+}));
 
 const Token = createHmac("sha256", "test-auth-key").update("molten:browseragent").digest("hex");
 
@@ -36,6 +46,9 @@ describe("browser agent takeover and input", () => {
         Mocks.on.mockReset();
         Mocks.popupOpener.mockReset();
         Mocks.popupOpener.mockReturnValue(null);
+        Mocks.isPrivate.mockReset();
+        Mocks.isPrivate.mockReturnValue(false);
+        Mocks.converted.length = 0;
         contents = new Map();
         attached = false;
         session = new EventEmitter();
@@ -633,5 +646,92 @@ describe("browser agent takeover and input", () => {
         wc.getURL = () => "https://example.com/login";
         wc.emit("destroyed");
         expect(agent.hostsBrowserPage(1)).toBe(false);
+    });
+
+    // #2727: Electron main knows which pages live in a private session, and drives one only when wavesrv says the developer
+    // shared that tab and confirmed it, whatever wavesrv or the window believe of the panel at the time.
+    describe("a page of a private session", () => {
+        // Refused either at the call (the page is private and was not confirmed) or earlier (the control already ended).
+        const Refused = /private|not under agent control/;
+        const control = (extra: Record<string, unknown> = {}) =>
+            agent.setBrowserAgentControl({
+                blockid: "panel",
+                browsertabid: "agent-tab",
+                controlled: true,
+                token: Token,
+                ...extra,
+            } as any);
+
+        it("is no longer driven once its page turned private without the developer's confirmation", async () => {
+            await agent.runBrowserAgentCdp(call());
+            expect(wc.debugger.attach).toHaveBeenCalledTimes(1);
+            wc.debugger.sendCommand.mockClear();
+            Mocks.isPrivate.mockImplementation((page: unknown) => page === wc);
+            control();
+            await vi.advanceTimersByTimeAsync(0);
+            await expect(agent.runBrowserAgentCdp(call())).rejects.toThrow(Refused);
+            expect(wc.debugger.sendCommand).not.toHaveBeenCalled();
+            expect(wc.debugger.detach).toHaveBeenCalled();
+            expect(agent.hostsControlledTab(1)).toBe(false);
+        });
+
+        it("refuses a call and never attaches when the control that reaches it holds no confirmation", async () => {
+            Mocks.isPrivate.mockImplementation((page: unknown) => page === wc);
+            await expect(agent.runBrowserAgentCdp(call())).rejects.toThrow(Refused);
+            expect(wc.debugger.attach).not.toHaveBeenCalled();
+            expect(wc.debugger.sendCommand).not.toHaveBeenCalled();
+            expect(agent.isAgentControlledContents(wc.id)).toBe(false);
+        });
+
+        it("is driven when the developer shared it with the confirmation, and not once wavesrv says otherwise", async () => {
+            Mocks.isPrivate.mockImplementation((page: unknown) => page === wc);
+            control({ privateconfirmed: true });
+            await agent.runBrowserAgentCdp(call());
+            expect(wc.debugger.sendCommand).toHaveBeenCalledWith("Page.getNavigationHistory", {});
+            control();
+            await vi.advanceTimersByTimeAsync(0);
+            await expect(agent.runBrowserAgentCdp(call())).rejects.toThrow(Refused);
+        });
+
+        it("takes a confirmation only from a control message that comes with wavesrv's token", async () => {
+            Mocks.isPrivate.mockImplementation((page: unknown) => page === wc);
+            agent.setBrowserAgentControl({
+                blockid: "panel",
+                browsertabid: "agent-tab",
+                controlled: true,
+                privateconfirmed: true,
+                token: "0".repeat(64),
+            } as any);
+            await expect(agent.runBrowserAgentCdp(call())).rejects.toThrow(Refused);
+        });
+
+        it("loses its confirmation and its driver when the panel changes session", async () => {
+            Mocks.isPrivate.mockImplementation((page: unknown) => page === wc);
+            control({ privateconfirmed: true });
+            await agent.runBrowserAgentCdp(call());
+            expect(Mocks.converted).toHaveLength(1);
+            Mocks.converted[0]("panel");
+            await vi.advanceTimersByTimeAsync(0);
+            expect(agent.hostsControlledTab(1)).toBe(false);
+            expect(wc.debugger.detach).toHaveBeenCalled();
+            await expect(agent.runBrowserAgentCdp(call())).rejects.toThrow("not under agent control");
+            control();
+            await expect(agent.runBrowserAgentCdp(call())).rejects.toThrow(Refused);
+        });
+
+        it("keeps the driver of another panel when a panel changes session", async () => {
+            Mocks.converted[0]("another-panel");
+            await vi.advanceTimersByTimeAsync(0);
+            await agent.runBrowserAgentCdp(call());
+            expect(agent.hostsControlledTab(1)).toBe(true);
+        });
+
+        it("is not driven by a stale control when its webview mounts again in a private session", async () => {
+            const page = addPage(50);
+            Mocks.isPrivate.mockImplementation((p: unknown) => p === page);
+            registerPage("panel", "agent-tab", page);
+            await expect(agent.runBrowserAgentCdp(call())).rejects.toThrow(Refused);
+            expect(agent.isAgentControlledContents(page.id)).toBe(false);
+        });
     });
 });

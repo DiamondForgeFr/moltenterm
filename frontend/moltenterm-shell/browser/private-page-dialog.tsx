@@ -11,6 +11,10 @@ import { MoltenButton } from "../suite/button";
 
 export type PrivateAskKind = "share" | "comment";
 
+// The developer's yes to a private page's question (#2727), kept by whoever goes on to share it: a share that asked for no
+// question, or whose page changed session since, has none. Only the dialog gives one (askPrivate in the panel's model).
+export type PrivateGrant = { epoch: number };
+
 // What the dialog is asked about: the agent (share), the site the page shows, and the answer to give back.
 export type PrivateAsk = {
     kind: PrivateAskKind;

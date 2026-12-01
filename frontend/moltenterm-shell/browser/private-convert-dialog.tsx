@@ -17,11 +17,13 @@ import { ModeDiscreet, type PrivateMode } from "./private-page";
 
 export type PrivateConvertAnswer = { confirmed: boolean; eraseTraces: boolean };
 
-// to: the mode the page moves to. host: the site the page shows. sharedWith: the agent the page is shared with, or "".
+// to: the mode the page moves to. host: the site the page shows. sharedWith: the agent the developer shared the page with,
+// or "". openedBy: the agent that opened the page itself, or "". Either way the agent loses the page.
 export type PrivateConvertAsk = {
     to: PrivateMode;
     host: string;
     sharedWith: string;
+    openedBy: string;
     answer: (result: PrivateConvertAnswer) => void;
 };
 
@@ -64,6 +66,7 @@ export function PrivateConvertDialog({ ask }: { ask: PrivateConvertAsk }) {
                 {discreet ? <li>{t("browser.private.confirmDiscreetCopy", { site })}</li> : null}
                 <li>{t("browser.private.confirmLost")}</li>
                 {ask.sharedWith ? <li>{t("browser.private.confirmSharingEnds", { name: ask.sharedWith })}</li> : null}
+                {ask.openedBy ? <li>{t("browser.private.confirmAgentEnds", { name: ask.openedBy })}</li> : null}
             </ul>
             <CheckRow
                 checked={erase}

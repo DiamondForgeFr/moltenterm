@@ -37,12 +37,12 @@ func TestMoveToFullSessionKeepsOriginalHolder(t *testing.T) {
 	}
 }
 
-func (e *delayedGateEnv) SetControl(key TabKey, controlled bool) {
+func (e *delayedGateEnv) SetControl(key TabKey, controlled bool, privateConfirmed bool) {
 	if controlled == e.blocked {
 		close(e.entered)
 		<-e.resume
 	}
-	e.fakeEnv.SetControl(key, controlled)
+	e.fakeEnv.SetControl(key, controlled, privateConfirmed)
 }
 
 func waitForControlState(t *testing.T, m *Manager, sessionId string, controlled bool) {

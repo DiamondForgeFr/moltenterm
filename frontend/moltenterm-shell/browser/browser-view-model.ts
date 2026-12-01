@@ -41,7 +41,7 @@ import { splitMenuItems } from "../split/split-menu";
 import { TabActivity } from "../tab-activity";
 import { isShowing } from "../tab-activity-model";
 import { PanelMeta, panelTitle } from "../tab-identity";
-import { showToast } from "../toast-store";
+import { dismissToast, showToast } from "../toast-store";
 import { isOffCarpet } from "../view360/offcarpet-model";
 import { AddressHold, takeAddressFocus } from "./address-focus";
 import { showAgentAsk, showAgentPage, type AgentShowTarget } from "./agent-show";
@@ -141,7 +141,8 @@ import {
     updateTab,
 } from "./browser-model";
 import { pageOpenTarget, WindowOpenSystem, WindowOpenTab, type SignInBar } from "./browser-popup";
-import { reconnectActionsFor } from "./browser-reconnect-wire";
+import { shareTargetKey } from "./browser-reconnect-store";
+import { browserReconnects, reconnectActionsFor } from "./browser-reconnect-wire";
 import { menuPartsAt } from "./browser-row-folds";
 import {
     browserLinkInfos,
@@ -187,7 +188,7 @@ import {
     type PrivateConvertAnswer,
 } from "./private-page";
 import type { PrivateConvertAsk } from "./private-convert-dialog";
-import type { PrivateAsk, PrivateAskKind } from "./private-page-dialog";
+import type { PrivateAsk, PrivateAskKind, PrivateGrant } from "./private-page-dialog";
 import { isSearchPage, searchEngineInfo, SearchEngineNoteKey, searchNoteDue, webSearchTemplate } from "./search-engine";
 import { BrowserSignInModel } from "./signin-bar";
 import { ClearCacheKind, ClearSiteKind, siteOriginOf } from "./site-data";
@@ -237,6 +238,8 @@ export class BrowserViewModel implements ViewModel {
     modeOverrideAtom = atom(null) as PrimitiveAtom<{ mode: PrivateMode }>;
     // The question before an open page moves to a private or discreet session (#2727).
     convertAskAtom = atom(null) as PrimitiveAtom<PrivateConvertAsk>;
+    // Bumped each time the page changes session: a yes given to share it before (a grant) is no longer one (#2727).
+    privateEpoch = 0;
     // The origins this panel showed since it opened or last changed session: what "erase this tab's traces" drops the icons
     // of. Memory only.
     shownOrigins = new Set<string>();
@@ -413,13 +416,13 @@ export class BrowserViewModel implements ViewModel {
         if (siteOriginOf(tab.url) == null) {
             return;
         }
-        const holder = this.agents.tabs()[tabId];
-        const sharedWith = isSharedTab(holder) ? agentCallName(holder, t("browser.agent.anAgent")) : "";
+        const hold = this.agentHoldOf(tabId);
         globalStore.get(this.convertAskAtom)?.answer({ confirmed: false, eraseTraces: false });
         globalStore.set(this.convertAskAtom, {
             to,
             host: privateHostOf(tab.url),
-            sharedWith,
+            sharedWith: hold?.shared ? hold.name : "",
+            openedBy: hold != null && !hold.shared ? hold.name : "",
             answer: (result) => {
                 globalStore.set(this.convertAskAtom, null);
                 if (result.confirmed) {
@@ -434,10 +437,22 @@ export class BrowserViewModel implements ViewModel {
         fireAndForget(() => this.convertMode(this.state().activeId, "normal", { eraseTraces: false }));
     }
 
+    // The agent that holds the page, whether the developer shared it or the agent opened it, null when none does.
+    agentHoldOf(tabId: string): { name: string; shared: boolean } {
+        const holder = this.agents.tabs()[tabId];
+        if (holder == null) {
+            return null;
+        }
+        return { name: agentCallName(holder, t("browser.agent.anAgent")), shared: isSharedTab(holder) };
+    }
+
     // The page moves to another session (#2727). main makes it (copying the site's sign-in for the discreet mode, from the
-    // webview of the page) and the webview is mounted again on it, at the address the page shows. The sharing with an agent
-    // ends before anything moves. The panel saves only the start page from then on (or its real pages again for a normal
-    // one), and what MoltenTerm kept of the page is erased when asked. A conversion that fails leaves the page where it was.
+    // webview of the page) and the webview is mounted again on it, at the address the page shows. Nothing an agent held in
+    // the old session follows: whatever agent holds the page (shared, or opened by the agent) is stopped first and the
+    // conversion goes on only when wavesrv did it, the confirmations given for the page and the shares and reconnects
+    // waiting on it end, and the question about it is withdrawn. The panel saves only the start page from then on (or its
+    // real pages again for a normal one), and what MoltenTerm kept of the page is erased when asked. A conversion that fails
+    // leaves the page where it was.
     async convertMode(tabId: string, to: PrivateMode | "normal", opts: { eraseTraces: boolean }): Promise<boolean> {
         const tab = this.findTab(tabId);
         const from = this.mode();
@@ -450,10 +465,11 @@ export class BrowserViewModel implements ViewModel {
             this.showNotice(t("browser.private.convertFailed"));
             return false;
         }
-        const holder = this.agents.tabs()[tabId];
-        const sharedWith = isSharedTab(holder) ? agentCallName(holder, t("browser.agent.anAgent")) : "";
-        if (sharedWith) {
-            this.controlAgent(tabId, "stop");
+        this.endShareStateOf(tabId);
+        const hold = this.agentHoldOf(tabId);
+        if (hold != null && !(await this.agents.stop(tabId))) {
+            this.showNotice(t("browser.private.stopFailed"));
+            return false;
         }
         let answer: PrivateConvertAnswer = null;
         try {
@@ -492,17 +508,33 @@ export class BrowserViewModel implements ViewModel {
                 console.log("molten browser: the traces of the page were not erased");
             }
         }
-        this.showNotice(this.convertedNotice(next, erase, sharedWith));
+        this.showNotice(this.convertedNotice(next, erase, hold));
         return true;
     }
 
-    convertedNotice(mode: PrivateMode, erased: boolean, sharedWith: string): string {
+    // What waits on the page's old session ends: the confirmations given for it, the reconnects that were to share it, the
+    // Move question of a share, and the question about it still open (#2727).
+    endShareStateOf(tabId: string): void {
+        this.privateEpoch++;
+        browserReconnects().dropTarget(shareTargetKey(this.blockId, tabId));
+        dismissToast(this.moveToastId(tabId));
+        globalStore.get(this.privateAskAtom)?.answer(false);
+    }
+
+    moveToastId(tabId: string): string {
+        return `molten-share-move-${this.blockId}-${tabId}`;
+    }
+
+    convertedNotice(mode: PrivateMode, erased: boolean, hold: { name: string; shared: boolean } = null): string {
         if (mode == null) {
             return t("browser.private.revertedNormal");
         }
         const word = t(mode === ModeDiscreet ? "browser.private.modeWordDiscreet" : "browser.private.modeWordPrivate");
         const text = t(erased ? "browser.private.converted" : "browser.private.convertedKept", { mode: word });
-        return sharedWith ? `${text} ${t("browser.private.sharingEnded", { name: sharedWith })}` : text;
+        if (hold == null) {
+            return text;
+        }
+        return `${text} ${t(hold.shared ? "browser.private.sharingEnded" : "browser.private.agentEnded", { name: hold.name })}`;
     }
 
     // The panel's "Privacy" entries, in the "⋯" menu: what the page can become, and the way back. A page with no web address
@@ -558,8 +590,16 @@ export class BrowserViewModel implements ViewModel {
         if (this.mode() == null) {
             return Promise.resolve(true);
         }
+        return this.askPrivate(kind, agentName, tabId).then((grant) => grant != null);
+    }
+
+    // The dialog itself: the developer's yes comes back as a grant, null for a no, for a question withdrawn and for a
+    // page that changed session while it was open. Nothing else makes one, so a share carries a confirmation only when
+    // the developer gave it for this page as it is now (#2727).
+    askPrivate(kind: PrivateAskKind, agentName: string, tabId = this.state().activeId): Promise<PrivateGrant> {
+        const epoch = this.privateEpoch;
         const url = this.findTab(tabId)?.url ?? "";
-        return new Promise<boolean>((resolve) => {
+        return new Promise<PrivateGrant>((resolve) => {
             globalStore.get(this.privateAskAtom)?.answer(false);
             globalStore.set(this.privateAskAtom, {
                 kind,
@@ -567,7 +607,7 @@ export class BrowserViewModel implements ViewModel {
                 host: privateHostOf(url),
                 answer: (confirmed: boolean) => {
                     globalStore.set(this.privateAskAtom, null);
-                    resolve(confirmed);
+                    resolve(confirmed && epoch === this.privateEpoch ? { epoch } : null);
                 },
             });
         });
@@ -1651,11 +1691,13 @@ export class BrowserViewModel implements ViewModel {
         const agents = tab.engine ? [] : await this.loadShareAgents();
         const engineLabel = tab.engine ? engineName(tab.engine, globalStore.get(this.engines.listAtom)) : "";
         const mode = this.mode();
+        let reconnectGrant: PrivateGrant = null;
         const reconnect = reconnectActionsFor({
             panelBlockId: this.blockId,
             tabId: tab.id,
             sessions: () => this.agents.listSessions(),
-            share: (agent, sessionId, tell) => this.shareTab(tab.id, { ...agent, sessionId }, tell, false, true),
+            share: (agent, sessionId, tell) =>
+                this.shareTab(tab.id, { ...agent, sessionId }, tell, false, reconnectGrant ?? undefined),
         });
         return shareMenuItems(tab, this.agents.tabs()[tab.id] ?? null, agents, engineLabel, {
             share: (agent, tell) => this.shareTab(tab.id, agent, tell, false),
@@ -1664,7 +1706,9 @@ export class BrowserViewModel implements ViewModel {
             holder: atom((get) => get(this.agents.tabsAtom)[tab.id] ?? null),
             privateMode: mode ?? undefined,
             // A reconnect that shares on its own asks before it starts, so the agent is not restarted for a page the
-            // developer will not share (#2727).
+            // developer will not share (#2727). The yes it gets is the grant its share carries, and only while the page
+            // keeps its session; a page that is normal when it starts asks nothing and, if it turned private by the time the
+            // agent is back, asks then.
             reconnect:
                 mode == null
                     ? reconnect
@@ -1672,7 +1716,9 @@ export class BrowserViewModel implements ViewModel {
                           ...reconnect,
                           start: (agent, plan) =>
                               fireAndForget(async () => {
-                                  if (await this.confirmPrivate("share", agent.agentName, tab.id)) {
+                                  const answered = await this.askPrivate("share", agent.agentName, tab.id);
+                                  if (answered != null) {
+                                      reconnectGrant = answered;
                                       reconnect.start(agent, plan);
                                   }
                               }),
@@ -1681,17 +1727,22 @@ export class BrowserViewModel implements ViewModel {
     }
 
     // Sharing a tab another agent holds asks first (AC5); Share and tell then types the line wavesrv builds (AC6). A
-    // private or discreet page asks the developer first too, and wavesrv refuses it without that confirmation (#2727):
-    // confirmed says the question was asked already (the reconnect asks before it starts).
-    shareTab(id: string, agent: ShareAgent, tell: boolean, move: boolean, confirmed = false): void {
+    // private or discreet page asks the developer first too, and wavesrv refuses it without that confirmation (#2727): the
+    // confirmation wavesrv is sent is the answer of the dialog, given now or by a grant that is still good (the reconnect
+    // asked before it started, the Move question follows the share that asked), never a flag a path passes on.
+    shareTab(id: string, agent: ShareAgent, tell: boolean, move: boolean, grant?: PrivateGrant): void {
         fireAndForget(async () => {
             const isPrivate = this.mode() != null;
-            if (isPrivate && !confirmed && !(await this.confirmPrivate("share", agent.agentName, id))) {
-                return;
+            let held: PrivateGrant = grant != null && grant.epoch === this.privateEpoch ? grant : null;
+            if (isPrivate && held == null) {
+                held = await this.askPrivate("share", agent.agentName, id);
+                if (held == null) {
+                    return;
+                }
             }
             let res: ShareResult;
             try {
-                res = await this.agents.share(id, agent.sessionId, move, isPrivate);
+                res = await this.agents.share(id, agent.sessionId, move, isPrivate && held != null);
             } catch (e) {
                 this.showNotice(t("browser.notice.shareFailed", { error: errorText(e) }));
                 return;
@@ -1700,7 +1751,7 @@ export class BrowserViewModel implements ViewModel {
                 const holder = res.holder || t("browser.share.anotherAgent");
                 const question = moveQuestion(holder, agent.agentName);
                 showToast({
-                    id: `molten-share-move-${this.blockId}-${id}`,
+                    id: this.moveToastId(id),
                     kind: "info",
                     title: question.title,
                     message: question.message,
@@ -1709,7 +1760,7 @@ export class BrowserViewModel implements ViewModel {
                         {
                             id: "move",
                             label: t("browser.share.move"),
-                            run: () => this.shareTab(id, agent, tell, true, true),
+                            run: () => this.shareTab(id, agent, tell, true, isPrivate ? (held ?? undefined) : undefined),
                         },
                         { id: "keep", label: t("browser.share.keepWith", { holder }), run: () => {} },
                     ],
