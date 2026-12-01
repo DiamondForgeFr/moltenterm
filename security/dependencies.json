@@ -455,6 +455,27 @@
             "owner": "AGachet",
             "action": "No fixed version exists (2.3.2 is the latest 2.x, 4.0.7 the latest on 2026-11-17); move the docs chain to a fixed release when one ships.",
             "reviewBy": "2027-02-03"
+        },
+        {
+            "ecosystem": "npm",
+            "id": "GHSA-25mm-r35j-6hgm",
+            "package": "tar",
+            "version": "7.5.22",
+            "occurrence": "node_modules/tar",
+            "affectedRange": ">=7.5.22 <8.0.0",
+            "surface": "developer-build-install",
+            "reachability": "locked",
+            "severity": "high",
+            "advisoryFingerprint": "328a63ef6cc1655262fd53f0b844ee5e77a66d3acfeb9b047356f9e3ad25363f",
+            "targets": ["npm"],
+            "applicability": "not-applicable",
+            "impact": "low",
+            "input": "The three tar callers of the lockfile: node-gyp 12.4.0 lib/install.js (under @electron/rebuild) calls the async tar.extract({ file, strip, filter, onwarn, cwd }) and pipes the downloaded Node headers into the async tar.extract({ strip, cwd, filter, onwarn }) stream; app-builder-lib 26.17.0 out/util/electronGet.js calls the async tar.extract({ file, cwd, strip }) and out/targets/archive.js only tar.create",
+            "reason": "The hang needs the synchronous stream extractor: a directly constructed UnpackSync, or the stream returned by tar.x({ sync: true }) without a file option, whose end/finish/close are awaited. No caller passes sync: true and none constructs UnpackSync; the async Unpack stream and the file-based extraction are explicitly unaffected by the advisory. The application code (frontend, emain) imports no tar. tar 8.0.0, the only fixed release, is a new API (no Node.js streams, no sync option, no callbacks, Node 22 or later), so an override would break both consumers.",
+            "evidence": ["security/TRIAGE.md", "https://github.com/advisories/GHSA-25mm-r35j-6hgm", "https://github.com/DiamondForgeFr/moltenterm/issues/2742"],
+            "owner": "AGachet",
+            "action": "No fixed 7.x release exists (7.5.24 is the latest 7.x on 2026-12-01); move to tar 8 when node-gyp and app-builder-lib support it, reassess if a build tool starts a synchronous stream extraction.",
+            "reviewBy": "2027-02-03"
         }
     ],
     "exceptions": []
