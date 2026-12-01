@@ -27,6 +27,7 @@ import { ViewPins } from "../sidebar/view-pins-store";
 import { StateMark } from "../state-mark";
 import { MoltenButton } from "../suite/button";
 import { EmptyLine } from "../suite/empty-line";
+import { GroupHeader } from "../suite/group-header";
 import { InlineConfirm } from "../suite/inline-confirm";
 import { Tag } from "../suite/labels";
 import { PopoverSurface } from "../suite/popover";
@@ -1747,9 +1748,11 @@ export function MaterialsSection({ view, failed, query }: { view: MaterialsView;
                                 role="group"
                                 aria-label={g.labelKey ? t(`library.materials.day.${g.labelKey}`) : g.label}
                             >
-                                <div className="mt-lib-day">
-                                    {g.labelKey ? t(`library.materials.day.${g.labelKey}`) : g.label}
-                                </div>
+                                <GroupHeader
+                                    form="label"
+                                    className="px-2.5"
+                                    title={g.labelKey ? t(`library.materials.day.${g.labelKey}`) : g.label}
+                                />
                                 <div className={cards ? "mt-lib-cards" : "contents"}>
                                     {g.items.map((m) => {
                                         // The panel carries the questions and the title field of the material it shows.
