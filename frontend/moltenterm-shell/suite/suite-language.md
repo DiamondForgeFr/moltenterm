@@ -169,7 +169,7 @@ formatted times are the caller's. Another surface of the suite takes them as the
   or failed for a step in that state, or `timeQuiet`), the bar, the done
   steps folded into one line that opens (`doneShown` keeps some listed), the step that runs washed in its state with its
   `meta`, and the steps to come, on a rail that turns at the step that runs. A step is `{ text, status, meta?, trail?,
-  attrs? }`: `status` is `pending`, `in_progress`, `completed`, `waiting` or `failed`; `trail` is what stands beside the
+attrs? }`: `status` is `pending`, `in_progress`, `completed`, `waiting` or `failed`; `trail` is what stands beside the
   step (the chip of who works on it, the arrow tag of a step handed on); `attrs` are `data-*` the caller reads. `words`
   gives the marks' names and the fold's line, `mark` replaces the kit's mark with the app's (`step-mark.tsx`: the state
   mark whose arc turns), `testIds` name the parts. A surface sets two slots on the timeline when its look needs them:
@@ -186,7 +186,10 @@ formatted times are the caller's. Another surface of the suite takes them as the
 - **`SegmentedControl compact`**. Icons only: a segment that has a `mark` loses its words, which become its `aria-label`
   and its tip, or always with `compact="always"`. A compact control stands in a host of its own (`.df-seg-host`), which
   declares `container-type: inline-size`, takes the room the row leaves it (`flex: 1 1 0`) and keeps the control at its end:
-  the words give way when that room is under 36 rem (`ControlsCompactBelow`, in `controls.css`). The host is the container,
+  the words give way when they do not fit that room (#2699). They are measured, never a width of the kit's, because what
+  they need is the app's to choose and the language's to change (four French tab names need 375 px): `fit-seg.ts` shows the
+  words, reads the control's width against the host's, and sets `data-fit-icons` on the control, which `controls.css` reads;
+  it fits again when the host's size, the words or the fonts change, before paint. The host is the container,
   never the window or a panel, so it works under any panel, and, being a container, never grows with the control. The row
   that holds it lets the other items take their own width (a project label that shrinks and truncates, not `flex-1`). The
   chosen segment keeps its fill and its liseré; a segment with no mark keeps its words. A compact control's segments carry

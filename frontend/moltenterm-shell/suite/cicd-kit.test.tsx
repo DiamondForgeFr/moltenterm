@@ -11,7 +11,7 @@ import { join } from "path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { BarPlace, BarTool } from "./bar-tool";
-import { ControlsCompactBelow, SegmentedControl } from "./controls";
+import { SegmentedControl } from "./controls";
 import { FactRow } from "./fact-row";
 import { GroupHeader } from "./group-header";
 import { StepBar, StepTimeline, type TimelineStep } from "./step-timeline";
@@ -484,16 +484,17 @@ describe("SegmentedControl, compact (#2694)", () => {
         );
     });
 
-    it("drops the words under 36 rem of the host's room, or always when it is told to", () => {
+    it("drops the words when they do not fit the host's room (measured, #2699), or always when it is told to", () => {
         const sheet = css("controls.css");
-        expect(ControlsCompactBelow).toBe("36rem");
+        // No width of the kit's decides it: no container query, no constant (four French tab names need 375 px, a longer
+        // language more). fit-seg.ts sets data-fit-icons, which the sheet reads.
+        expect(sheet).not.toMatch(/@container \(max-width/);
         expect(sheet).toMatch(
-            /@container \(max-width: 36rem\)\s*\{\s*\.df-seg\[data-compact\] > \.df-seg-btn\[data-mark\] > \.df-seg-label\s*\{\s*display: none;/
-        );
-        expect(sheet).toMatch(
-            /\.df-seg\[data-compact="always"\] > \.df-seg-btn\[data-mark\] > \.df-seg-label\s*\{\s*display: none;/
+            /\.df-seg\[data-compact="always"\] > \.df-seg-btn\[data-mark\] > \.df-seg-label,\s*\.df-seg\[data-compact\]\[data-fit-icons\] > \.df-seg-btn\[data-mark\] > \.df-seg-label\s*\{\s*display: none;/
         );
         expect(render("always")).toContain('data-compact="always"');
+        expect(render(true)).toContain('data-compact=""');
+        expect(render(true)).not.toContain("data-fit-icons");
     });
 });
 
