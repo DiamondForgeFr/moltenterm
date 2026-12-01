@@ -8703,6 +8703,16 @@
         }
     },
     "reviewsAgents": {
+        "summary": {
+            "upcoming": {
+                "one": "{count} à venir",
+                "other": "{count} à venir"
+            },
+            "leftovers": {
+                "one": "{count} à nettoyer",
+                "other": "{count} à nettoyer"
+            }
+        },
         "agent": "Agent",
         "background": "Agent en arrière-plan",
         "busyOn": "occupé sur #{number}",
@@ -9288,7 +9298,6 @@
         "noneDrafts": "Aucune pull request en brouillon vers",
         "merged": {
             "title": "Fusionnées récemment",
-            "window": "{days} derniers jours",
             "none": "Aucune pull request fusionnée dans {target} ces {days} derniers jours.",
             "error": "Les pull requests fusionnées n'ont pas pu être lues.",
             "openTitle": "Ouvrir la PR #{number} sur GitHub",
@@ -10217,15 +10226,45 @@
         },
         "sections": {
             "yours": "Intervention requise",
-            "yoursHint": "bloquées tant que vous n'agissez pas",
             "ready": "Prêtes à fusionner",
             "readyHint": "CI verte, rien d'ouvert",
             "waiting": "En cours",
-            "waitingHint": "quelque chose tourne",
             "agents": "Aux agents",
-            "agentsHint": "rien ne tourne, rien pour vous",
             "none": "Aucune pull request ouverte vers",
             "working": "Du travail est en cours dans cette section"
+        },
+        "summary": {
+            "yours": {
+                "one": "{count} pull request vous attend",
+                "other": "{count} pull requests vous attendent"
+            },
+            "oldest": "changement le plus ancien {age}",
+            "drafts": {
+                "one": "{count} brouillon",
+                "other": "{count} brouillons"
+            },
+            "ready": {
+                "one": "{count} prête",
+                "other": "{count} prêtes"
+            },
+            "first": "première dans l'ordre de fusion : {number}",
+            "running": {
+                "one": "{count} en cours",
+                "other": "{count} en cours"
+            },
+            "agents": {
+                "one": "{count} chez son agent",
+                "other": "{count} chez leurs agents"
+            },
+            "waitsOn": {
+                "one": "{count} attend une autre pull request",
+                "other": "{count} attendent une autre pull request"
+            },
+            "merged": {
+                "one": "{count} fusionnée ces {days} derniers jours",
+                "other": "{count} fusionnées ces {days} derniers jours"
+            },
+            "latest": "la dernière {age}"
         }
     },
     "sessions": {
@@ -11402,6 +11441,16 @@
             "delete": "Supprimer",
             "deleteConfirm": "Supprimer cette note ?",
             "byAgent": "Expliquée par {agent}",
+            "summary": {
+                "count": {
+                    "one": "{count} note",
+                    "other": "{count} notes"
+                },
+                "matching": {
+                    "one": "{count} correspond au filtre",
+                    "other": "{count} correspondent au filtre"
+                }
+            },
             "openLine": "Ouvrir le fichier à cette ligne, tel qu'après le merge de la PR ou sur la branche de base",
             "emptyLine": "aucune. Gardez une explication de l'IA depuis une vue Revue : elle reste ici après le merge."
         }

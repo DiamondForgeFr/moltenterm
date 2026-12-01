@@ -44,6 +44,10 @@ function motionsOf(el: Element, ids = [MotionId, ArriveId]): Animation[] {
 // The first opaque background behind the list: cards are transparent, and two crossing cards would mix their text. A
 // transparent window (a translucent theme) has none: the app's main background then.
 function surfaceOf(el: HTMLElement): string {
+    // The cards stand in blocks (#2641): they move over the block's surface, not over the ground of the host of blocks.
+    if (el.closest(".df-tile-room") != null) {
+        return "var(--df-surface)";
+    }
     for (let at = el; at != null; at = at.parentElement) {
         const bg = getComputedStyle(at).backgroundColor;
         if (bg.startsWith("rgb(")) {

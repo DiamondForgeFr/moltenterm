@@ -19,8 +19,10 @@ import { useT, useTCount } from "../i18n/i18n";
 import { openWebLink } from "../open-web-link";
 import { showPanel } from "../review/review-panels";
 import { keptButtonLabel, lossLines, panelLines } from "../review/review-stepper";
+import { BarTool } from "../suite/bar-tool";
 import { MoltenButton } from "../suite/button";
-import { DominoLoader } from "../suite/suite";
+import { BlockRows, DominoLoader } from "../suite/suite";
+import { suiteIcon } from "../suite/suite-icons";
 import { RailColours, SentenceClasses } from "./reviews-card";
 import { LeftoverAsks, useLeftoverAsks } from "./reviews-leftover-asks";
 import { heldByLiveOwner, unreachableOwner } from "./reviews-leftover-owner-model";
@@ -35,7 +37,8 @@ import {
 } from "./reviews-leftovers-model";
 import type { ReviewsAnswer } from "./reviews-model";
 import { ReviewsFolds, sectionOpen } from "./reviews-order-store";
-import { SectionHeading } from "./reviews-section-heading";
+import { ReviewsSection } from "./reviews-section";
+import { leftoversSummary } from "./reviews-summary";
 import type { UpcomingAnswer, UpcomingLeftover } from "./reviews-upcoming-model";
 
 const PartIcons: Record<string, string> = {
@@ -128,6 +131,7 @@ export function LeftoversView({
     onToggle: (open: boolean) => void;
 }) {
     const t = useT();
+    const tCount = useTCount();
     const model = LeftoversModel.getInstance();
     const cleanup = useAtomValue(model.statesAtom);
     const all = useAtomValue(model.allAtom);
@@ -136,51 +140,47 @@ export function LeftoversView({
     const confirming = targets.find((x) => stateOf(x).confirm != null);
     const anyBusy = targets.some((x) => stateOf(x).busy);
     return (
-        <section className="flex flex-col gap-2" aria-label={t("reviewsAgents.leftovers.title")}>
-            <SectionHeading
+        <>
+            <ReviewsSection
+                icon={suiteIcon("delete")}
                 title={t("reviewsAgents.leftovers.title")}
                 count={items.length}
-                hint={t("reviewsAgents.leftovers.hint")}
+                summary={leftoversSummary({ t, tc: tCount }, items.length)}
                 open={open}
                 onToggle={() => onToggle(!open)}
                 testId="reviews-leftovers-toggle"
-            >
-                {items.length > 1 ? (
-                    <MoltenButton
-                        variant="secondary"
-                        type="button"
-                        className="flex h-[26px] shrink-0 items-center gap-1.5 px-2.5 py-0 whitespace-nowrap"
-                        disabled={anyBusy}
-                        onClick={() => model.askAll(targets)}
-                        data-testid="reviews-leftovers-all"
-                    >
-                        {t("reviewsAgents.leftovers.cleanAll")}
-                    </MoltenButton>
-                ) : null}
-            </SectionHeading>
-            {open ? (
-                <div
-                    className="overflow-clip rounded-4 border border-border [overflow-clip-margin:1px]"
-                    role="list"
-                    data-testid="reviews-leftovers"
-                >
-                    {items.map((item) => (
-                        <LeftoverCard
-                            key={`${item.target.dir}:${item.target.leftover.branch}`}
-                            target={item.target}
-                            state={stateOf(item.target)}
-                            repoUrl={item.repoUrl}
-                            mark={item.mark}
+                actions={
+                    items.length > 1 ? (
+                        <BarTool
+                            label={t("reviewsAgents.leftovers.cleanAll")}
+                            text={t("reviewsAgents.leftovers.cleanAll")}
+                            disabled={anyBusy}
+                            onClick={() => model.askAll(targets)}
+                            testId="reviews-leftovers-all"
                         />
-                    ))}
-                </div>
-            ) : null}
+                    ) : undefined
+                }
+            >
+                {open ? (
+                    <BlockRows role="list" data-testid="reviews-leftovers">
+                        {items.map((item) => (
+                            <LeftoverCard
+                                key={`${item.target.dir}:${item.target.leftover.branch}`}
+                                target={item.target}
+                                state={stateOf(item.target)}
+                                repoUrl={item.repoUrl}
+                                mark={item.mark}
+                            />
+                        ))}
+                    </BlockRows>
+                ) : null}
+            </ReviewsSection>
             {confirming != null ? (
                 <ConfirmDialog target={confirming} confirm={stateOf(confirming).confirm} />
             ) : all != null ? (
                 <AllDialog targets={all} projects={projectNames(items)} />
             ) : null}
-        </section>
+        </>
     );
 }
 
@@ -247,7 +247,7 @@ function LeftoverCard({
             role="listitem"
             data-branch={leftover.branch}
             data-tone="wait"
-            className="relative flex flex-col gap-1 border-b border-border py-2.5 pr-3 pl-[15px] last:border-b-0"
+            className="relative flex flex-col gap-1 px-4 py-2.5"
             data-testid="reviews-leftover"
         >
             <span className="absolute inset-y-0 left-0 w-[3px]" style={{ background: RailColours.wait }} aria-hidden />

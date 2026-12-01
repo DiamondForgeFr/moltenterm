@@ -9,13 +9,18 @@
 
 import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
+import { History } from "lucide-react";
 import { lazy, Suspense, useMemo, useState } from "react";
 import { modelDisplayName } from "../companion/companion-proportion";
 import { TFunction, useT, useTCount } from "../i18n/i18n";
 import { openWebLink } from "../open-web-link";
 import { useReviewNotes } from "../review/review-notes";
+import { BarTool } from "../suite/bar-tool";
 import { MoltenButton } from "../suite/button";
+import { EmptyLine } from "../suite/empty-line";
 import { PanelToolbar } from "../suite/panel-toolbar";
+import { BlockRows } from "../suite/suite";
+import { suiteIcon } from "../suite/suite-icons";
 import { ago, when } from "../time-format";
 import { LaunchBackButton } from "./reviews-launch";
 import { ticketLinkUrl } from "./reviews-links-model";
@@ -23,8 +28,9 @@ import { MergedDays, MergedOpenPref, notesByPr, ReviewMergedPr } from "./reviews
 import { mergedByQueueText, mergeKey, ReviewsMerges } from "./reviews-merges";
 import type { ReviewsAnswer } from "./reviews-model";
 import { NumberLink } from "./reviews-number-link";
-import { SectionHeading } from "./reviews-section-heading";
+import { ReviewsSection } from "./reviews-section";
 import { MergedGroup, MergedGroupRows, mergedGroups, mergedTitle, mergedWho } from "./reviews-sections-model";
+import { mergedSummary } from "./reviews-summary";
 
 // The merged history (#960) loads on its first opening: most views never open it.
 export const MergedHistoryWindow = lazy(() =>
@@ -42,6 +48,7 @@ export function MergedSection({
     defaultOpen?: boolean;
 }) {
     const t = useT();
+    const tCount = useTCount();
     const pref = MergedOpenPref.getInstance();
     const chosen = useAtomValue(pref.openAtom);
     const open = chosen ?? defaultOpen;
@@ -53,47 +60,44 @@ export function MergedSection({
     const [history, setHistory] = useState<string>(null);
     const [shown, setShown] = useState<number>(null);
     return (
-        <section className="flex flex-col gap-2" aria-label={t("reviews.merged.title")} data-testid="reviews-merged">
-            <SectionHeading
+        <>
+            <ReviewsSection
+                icon={suiteIcon("merged")}
                 title={t("reviews.merged.title")}
                 count={merged.length}
-                hint={t("reviews.merged.window", { days: MergedDays })}
+                summary={mergedSummary({ t, tc: tCount }, merged, MergedDays, Date.now())}
                 open={open}
                 onToggle={() => pref.set(!open)}
                 testId="reviews-merged-toggle"
+                data-testid="reviews-merged"
+                actions={
+                    // On the line, folded or not (#1070): a link under the list went unseen.
+                    <BarTool
+                        label={t("reviews.merged.all")}
+                        tip={t("reviews.merged.allTitle", { target: answer.target })}
+                        icon={History}
+                        text={t("reviews.merged.all")}
+                        onClick={() => setHistory("")}
+                        onKeyDown={(e) => e.stopPropagation()}
+                        testId="reviews-merged-all"
+                    />
+                }
             >
-                {/* On the heading line, collapsed or not (#1070): a link under the list went unseen. */}
-                <MoltenButton
-                    variant="secondary"
-                    size="sm"
-                    type="button"
-                    onClick={() => setHistory("")}
-                    onKeyDown={(e) => e.stopPropagation()}
-                    className="flex shrink-0 items-center gap-1.5 text-12 leading-5 font-normal"
-                    data-tip={t("reviews.merged.allTitle", { target: answer.target })}
-                    data-testid="reviews-merged-all"
-                >
-                    <i className="fa fa-solid fa-clock-rotate-left text-11 text-accent" aria-hidden />
-                    {t("reviews.merged.all")}
-                </MoltenButton>
-            </SectionHeading>
-            {open && answer.mergederror ? (
-                <p className="text-11 text-muted" data-tip={answer.mergederror}>
-                    {t("reviews.merged.error")}
-                </p>
-            ) : null}
-            {!open ? null : merged.length === 0 ? (
-                answer.mergederror ? null : (
-                    <p
-                        className="rounded-4 border border-border px-3 py-3 text-13 leading-5 text-muted"
-                        data-testid="reviews-merged-empty"
-                    >
-                        {t("reviews.merged.none", { target: answer.target, days: MergedDays })}
+                {open && answer.mergederror ? (
+                    <p className="text-11 text-muted" data-tip={answer.mergederror}>
+                        {t("reviews.merged.error")}
                     </p>
-                )
-            ) : (
-                <div className="overflow-clip rounded-4 border border-border [overflow-clip-margin:1px]" role="list">
-                    {groups.map((group) => (
+                ) : null}
+                {!open ? null : merged.length === 0 ? (
+                    answer.mergederror ? null : (
+                        <BlockRows>
+                            <EmptyLine as="p" pad="block" loose data-testid="reviews-merged-empty">
+                                {t("reviews.merged.none", { target: answer.target, days: MergedDays })}
+                            </EmptyLine>
+                        </BlockRows>
+                    )
+                ) : (
+                    groups.map((group) => (
                         <MergedGroupView
                             key={group.key}
                             group={group}
@@ -105,9 +109,9 @@ export function MergedSection({
                             onShowNotes={onShowNotes}
                             onHistory={() => setHistory(group.key)}
                         />
-                    ))}
-                </div>
-            )}
+                    ))
+                )}
+            </ReviewsSection>
             {history != null ? (
                 <Suspense fallback={null}>
                     <MergedHistoryWindow
@@ -120,7 +124,7 @@ export function MergedSection({
                     />
                 </Suspense>
             ) : null}
-        </section>
+        </>
     );
 }
 
@@ -169,8 +173,13 @@ export function MergedGroupView({
               : "";
     const stopKeys = (e: React.KeyboardEvent) => e.stopPropagation();
     return (
-        <div role="group" aria-label={groupTitle(t, group)} data-testid="reviews-merged-group" data-group={group.key}>
-            <PanelToolbar tone="well" density="tight" size="meta" className="leading-4">
+        <BlockRows
+            role="group"
+            aria-label={groupTitle(t, group)}
+            data-testid="reviews-merged-group"
+            data-group={group.key}
+        >
+            <PanelToolbar tone="well" density="tight" size="meta" className="border-b-0 leading-4">
                 {mark}
                 <b className="min-w-0 truncate font-semibold text-secondary">{groupTitle(t, group)}</b>
                 <span className="shrink-0 text-muted tabular-nums">{group.prs.length}</span>
@@ -204,7 +213,7 @@ export function MergedGroupView({
                 />
             ))}
             {more > 0 ? (
-                <PanelToolbar density="tight" size="meta" className="leading-4 text-muted">
+                <PanelToolbar density="tight" size="meta" className="border-b-0 leading-4 text-muted">
                     <span>{tCount("reviews.merged.more", more)}</span>
                     <span className="flex-1" />
                     <MoltenButton
@@ -221,7 +230,7 @@ export function MergedGroupView({
                     </MoltenButton>
                 </PanelToolbar>
             ) : null}
-        </div>
+        </BlockRows>
     );
 }
 
@@ -279,7 +288,7 @@ function MergedRow({
                     onToggle();
                 }}
                 className={cn(
-                    "flex min-w-0 cursor-pointer items-center gap-2 border-b border-border px-3 py-1.5 text-12 leading-5 outline-none last:border-b-0 hover:bg-hover focus-visible:bg-hover",
+                    "flex min-w-0 cursor-pointer items-center gap-2 px-4 py-1.5 text-12 leading-5 outline-none hover:bg-hover focus-visible:bg-hover",
                     open && "bg-hover/60"
                 )}
                 data-testid="reviews-merged-row"
@@ -333,7 +342,7 @@ function MergedRow({
                     layout="wrap"
                     tone="well"
                     size="meta"
-                    className="pl-8 leading-4 text-muted"
+                    className="border-b-0 pl-8 leading-4 text-muted"
                     data-testid="reviews-merged-detail"
                 >
                     <MoltenButton

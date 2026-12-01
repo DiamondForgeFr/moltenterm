@@ -40,7 +40,8 @@ export type SuiteTabs = {
     more?: { label: string; title?: string; onOpen: (e: React.MouseEvent<HTMLButtonElement>) => void };
 };
 
-export type SectionBlockProps = Omit<React.HTMLAttributes<HTMLElement>, "title"> & {
+export type SectionBlockProps = Omit<React.HTMLAttributes<HTMLElement>, "title" | "onToggle"> & {
+    ref?: React.Ref<HTMLElement>;
     // The label chip on the top line, on the left; a block without one has no label on its line.
     title?: string;
     // A count pill after the label, on the left of the top line (#2629).
@@ -505,7 +506,12 @@ export function SectionBlock({
                                     id={headingId}
                                     fold={
                                         folds
-                                            ? { open, onToggle: () => onToggle?.(!open), controls: bodyId, props: foldProps }
+                                            ? {
+                                                  open,
+                                                  onToggle: () => onToggle?.(!open),
+                                                  controls: bodyId,
+                                                  props: foldProps,
+                                              }
                                             : undefined
                                     }
                                 >
@@ -663,7 +669,7 @@ export function LoadingState({
 }
 
 // Rows flush with the block's edges, divided by hairlines; they close the block.
-export function BlockRows({ children, className, ...rest }: React.HTMLAttributes<HTMLDivElement>) {
+export function BlockRows({ children, className, ...rest }: React.ComponentPropsWithRef<"div">) {
     return (
         <div {...rest} className={joinClasses("df-block-rows", className)}>
             {children}

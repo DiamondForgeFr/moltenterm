@@ -92,7 +92,7 @@ function ContextBlock({
     description?: string;
     className?: string;
     children: React.ReactNode;
-} & Omit<React.HTMLAttributes<HTMLElement>, "title">) {
+} & Omit<React.HTMLAttributes<HTMLElement>, "title" | "onToggle">) {
     return (
         <SectionBlock
             {...rest}

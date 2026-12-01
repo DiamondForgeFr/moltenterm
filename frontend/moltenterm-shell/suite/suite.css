@@ -711,6 +711,12 @@
         border-top: 0;
     }
 
+    /* Rows that follow rows (the groups of a list, #2641) join flush: the bottom margin of the first is the block's padding,
+       taken back here, so the second's hairline is the only line between them. */
+    .df-block-body > .df-block-rows + .df-block-rows {
+        margin-top: calc(var(--df-block-pad) - var(--df-block-content-gap));
+    }
+
     .df-block[data-untitled] > .df-block-body > .df-block-rows:first-child {
         margin-top: calc(var(--df-block-pad) * -1);
         border-radius: var(--df-radius-lg);
