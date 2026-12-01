@@ -86,7 +86,6 @@ import { CicdPlan, CicdTrigger, useCicdPlan } from "./cicd-live-client";
 import { WorkflowRun } from "./github";
 import { MissionRouteId, useCiState, useMissionRuns } from "./mission-client";
 import { MissionSnapshot, PipelineDef } from "./mission-model";
-import { RowMark } from "./run-row";
 
 const JobsTimeoutMs = 15000;
 // A job's "in 6 h" and "3 h ago" move slowly; a job that runs shows its seconds.
@@ -219,7 +218,12 @@ function AskAgent({ dir, target, agents }: { dir: string; target: DescribeTarget
 function StatusText({ status }: { status: JobStatus }) {
     const t = useT();
     const running = status.kind === "running";
-    const mark = running ? <RowMark tone="working" /> : <StateMark kind={status.kind} />;
+    // run-row.tsx stays out of this tab's code: it is imported by the Project band's lazy view alone (running-band.test.tsx).
+    const mark = running ? (
+        <DominoLoader className="mt-dominos-icon text-[var(--mt-state-running)]" />
+    ) : (
+        <StateMark kind={status.kind} />
+    );
     const text = running ? <span className="text-[var(--mt-state-running)]">{status.text}</span> : status.text;
     if (!status.url) {
         return (
