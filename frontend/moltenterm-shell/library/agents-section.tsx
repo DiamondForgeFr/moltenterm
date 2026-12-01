@@ -22,7 +22,8 @@ import { hasProviderMark, ProviderMark } from "../provider-marks/provider-mark";
 import { SidebarGlyph } from "../sidebar/sidebar-icons";
 import { StateMark } from "../state-mark";
 import { MoltenButton } from "../suite/button";
-import { DominoLoader } from "../suite/suite";
+import { BlockBarButton, DominoLoader, SectionBlock } from "../suite/suite";
+import { suiteIcon, type SuiteIconName } from "../suite/suite-icons";
 import { ChoosePath, LibraryChooseLook } from "./agents-choose";
 import {
     agentStatusKind,
@@ -126,12 +127,22 @@ function AgentList({ rows, jobs }: { rows: LibraryAgent[]; jobs: Record<string, 
     );
 }
 
-function Block({ title, children, testId }: { title: string; children: React.ReactNode; testId?: string }) {
+// A block of the agent's page (#2641): the suite's SectionBlock, its words in the body's own rhythm.
+function Block({
+    title,
+    icon,
+    children,
+    testId,
+}: {
+    title: string;
+    icon: SuiteIconName;
+    children: React.ReactNode;
+    testId?: string;
+}) {
     return (
-        <section className="mt-lib-agblock" data-testid={testId}>
-            <h4>{title}</h4>
-            {children}
-        </section>
+        <SectionBlock icon={suiteIcon(icon)} title={title} data-testid={testId}>
+            <div className="mt-lib-agbody">{children}</div>
+        </SectionBlock>
     );
 }
 
@@ -181,7 +192,7 @@ function ProfileBlock({ agent }: { agent: OnboardingAgent }) {
     }
     const beyond = BeyondCodeKinds.filter((k) => profile.beyondcode?.[k]);
     return (
-        <Block title={t("library.agents.sections.profile")} testId="library-agent-profile">
+        <Block title={t("library.agents.sections.profile")} icon="ask" testId="library-agent-profile">
             <dl className="mt-lib-agfacts">
                 {profile.models?.length ? (
                     <>
@@ -301,14 +312,14 @@ export function WorksBlock({ card }: { card: PourAgentCard }) {
         );
     }
     return (
-        <Block title={t("library.agents.sections.works")} testId="library-agent-works">
+        <Block title={t("library.agents.sections.works")} icon="verification" testId="library-agent-works">
             <TriedLine name={card.name} tried={card.tried} plain />
             <div data-slot="what-works-1685">{body}</div>
         </Block>
     );
 }
 
-function LinksBlock({ card, agent }: { card: PourAgentCard; agent: OnboardingAgent }) {
+export function LinksBlock({ card, agent }: { card: PourAgentCard; agent: OnboardingAgent }) {
     const t = useT();
     const links: [string, string][] = [
         [agent.site, "library.agents.links.site"],
@@ -321,7 +332,7 @@ function LinksBlock({ card, agent }: { card: PourAgentCard; agent: OnboardingAge
         return null;
     }
     return (
-        <Block title={t("library.agents.sections.links")} testId="library-agent-links">
+        <Block title={t("library.agents.sections.links")} icon="connections" testId="library-agent-links">
             <div className="flex flex-wrap gap-x-4 gap-y-1">
                 {shown.map(([href, key]) => (
                     <ExternalLink key={key} href={href}>
@@ -363,7 +374,7 @@ export function InstallBlock({ card, job }: { card: PourAgentCard; job: CliInsta
     }
     const running = phase === "running";
     return (
-        <Block title={t("library.agents.sections.install")} testId="library-agent-install">
+        <Block title={t("library.agents.sections.install")} icon="install" testId="library-agent-install">
             {card.install.length === 0 ? (
                 <p>{t("library.agents.install.none", { name: card.name })}</p>
             ) : (
@@ -626,7 +637,7 @@ export function UninstallBlock({
         );
     }
     return (
-        <Block title={t("library.agents.sections.uninstall")} testId="library-agent-uninstall">
+        <Block title={t("library.agents.sections.uninstall")} icon="delete" testId="library-agent-uninstall">
             {body}
             <TrashReport job={job} />
         </Block>
@@ -640,7 +651,7 @@ export function StatusBlock({ card, agent }: { card: PourAgentCard; agent: Onboa
     const runs = useAtomValue(AgentSignInModel.getInstance().runsAtom);
     const account = t(`onboarding.pour.agents.account.${card.account}`, { provider: card.provider });
     return (
-        <Block title={t("library.agents.sections.status")} testId="library-agent-state">
+        <Block title={t("library.agents.sections.status")} icon="info" testId="library-agent-state">
             <div className="flex flex-wrap items-center gap-2">
                 <StatusChip card={card} />
                 <TriedChip name={card.name} tried={card.tried} testId="library-agent-page-tried" />
@@ -672,7 +683,7 @@ function AgentPage({ row, job }: { row: LibraryAgent; job: CliInstallStatus }) {
     const { card, agent } = row;
     const model = LibraryAgentsModel.getInstance();
     return (
-        <div className="mt-lib-agpage" data-testid="library-agent-page" data-agent={card.id}>
+        <div className="mt-lib-agpage df-tile-room" data-testid="library-agent-page" data-agent={card.id}>
             <button
                 type="button"
                 className="mt-lib-link self-start"
@@ -685,16 +696,18 @@ function AgentPage({ row, job }: { row: LibraryAgent; job: CliInstallStatus }) {
             <div className="flex items-center gap-3">
                 <AgentPic id={card.id} />
                 <div className="min-w-0">
-                    <h4 className="text-15 font-semibold text-primary">{card.name}</h4>
+                    <h2 className="text-15 font-semibold text-primary">{card.name}</h2>
                     <code className="font-mono text-11 text-secondary">$ {card.command}</code>
                 </div>
             </div>
-            <StatusBlock card={card} agent={agent} />
-            <ProfileBlock agent={agent} />
-            <WorksBlock card={card} />
-            <LinksBlock card={card} agent={agent} />
-            <InstallBlock card={card} job={installStatus(job)} />
-            <UninstallBlock card={card} agent={agent} job={uninstallStatus(job)} />
+            <div className="flex flex-col">
+                <StatusBlock card={card} agent={agent} />
+                <ProfileBlock agent={agent} />
+                <WorksBlock card={card} />
+                <LinksBlock card={card} agent={agent} />
+                <InstallBlock card={card} job={installStatus(job)} />
+                <UninstallBlock card={card} agent={agent} job={uninstallStatus(job)} />
+            </div>
         </div>
     );
 }
@@ -703,12 +716,11 @@ function ChoosePanel({ rows, state }: { rows: LibraryAgent[]; state: ChooseState
     const t = useT();
     const model = LibraryAgentsModel.getInstance();
     return (
-        <section className="mt-lib-agblock" data-testid="library-choose" data-lib-escape="">
-            <div className="flex items-center justify-between gap-2">
-                <h4>{t("library.agents.choose.title")}</h4>
-                <button
-                    type="button"
-                    className="mt-lib-link"
+        <SectionBlock
+            icon={suiteIcon("help")}
+            title={t("library.agents.choose.title")}
+            actions={
+                <BlockBarButton
                     data-testid="library-choose-close"
                     onClick={() => model.closeChoose()}
                     onKeyDown={(e) => {
@@ -718,29 +730,34 @@ function ChoosePanel({ rows, state }: { rows: LibraryAgent[]; state: ChooseState
                     }}
                 >
                     {t("library.agents.choose.close")}
-                </button>
+                </BlockBarButton>
+            }
+            data-testid="library-choose"
+            data-lib-escape=""
+        >
+            <div className="mt-lib-agbody">
+                <ChoosePath
+                    rows={rows}
+                    state={state}
+                    look={LibraryChooseLook}
+                    testId="library-choose"
+                    action={(row) => (
+                        <button
+                            type="button"
+                            className="mt-lib-btn"
+                            data-testid="library-choose-open"
+                            onClick={() => model.open(row.card.id)}
+                        >
+                            {t("library.agents.choose.openPage")}
+                        </button>
+                    )}
+                    onAnswer={(answers) => model.answerChoose(answers)}
+                    onBack={() => model.backChoose()}
+                    onRestart={() => model.startChoose()}
+                />
+                <p className="text-11 text-secondary">{t("library.agents.choose.private")}</p>
             </div>
-            <ChoosePath
-                rows={rows}
-                state={state}
-                look={LibraryChooseLook}
-                testId="library-choose"
-                action={(row) => (
-                    <button
-                        type="button"
-                        className="mt-lib-btn"
-                        data-testid="library-choose-open"
-                        onClick={() => model.open(row.card.id)}
-                    >
-                        {t("library.agents.choose.openPage")}
-                    </button>
-                )}
-                onAnswer={(answers) => model.answerChoose(answers)}
-                onBack={() => model.backChoose()}
-                onRestart={() => model.startChoose()}
-            />
-            <p className="text-11 text-secondary">{t("library.agents.choose.private")}</p>
-        </section>
+        </SectionBlock>
     );
 }
 
