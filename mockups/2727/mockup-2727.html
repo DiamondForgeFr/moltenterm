@@ -1,0 +1,565 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pages privées et discrètes</title>
+<script>
+// ?theme=light or #light shows the light theme; the default follows the system.
+(function () {
+    var q = new URLSearchParams(location.search).get("theme") || location.hash.replace("#", "");
+    if (q === "light" || q === "dark") document.documentElement.setAttribute("data-theme", q);
+})();
+</script>
+<style>
+/* Tokens copied from frontend/moltenterm-shell/tokens.css and moltenterm-shell.css (dark, then light). Nothing below
+   uses a colour that is not one of these: the sink and the veil for washes, the action orange for actions only, the
+   workspace colour (--mt-place) for the place (the selected liseré, the view dot). */
+:root {
+    --mt-surface-0: #141210; --mt-surface-1: #1a1815; --mt-surface-2: #23201c; --mt-surface-3: #2b2723;
+    --mt-text-1: #f2ede6; --mt-text-2: #c3bbb1; --mt-text-3: #a0968b;
+    --mt-line-1: color-mix(in srgb, #f2ede6 8%, transparent); --mt-line-2: color-mix(in srgb, #f2ede6 14%, transparent);
+    --mt-line-control: #857b70;
+    --mt-state-blocked: #ee4f6b; --mt-state-blocked-text: #ff8a9a; --mt-state-running: #ffb547; --mt-state-ready: #4cc38a;
+    --mt-state-draft: #8e8780; --mt-state-waiting: #b59cf5; --mt-state-warning: #e8d46a; --mt-state-info: #7faee6;
+    --mt-action: #ff7c0d; --mt-action-fg: #1c0f04; --mt-action-text: #ff9a45;
+    --mt-place: #4fb3a9;
+    --mt-veil: #ffffff; --mt-sink: #000000;
+    --mt-radius-control: 4px; --mt-radius-panel: 6px;
+    --mt-weight-regular: 400; --mt-weight-medium: 500; --mt-weight-semibold: 600;
+    --df-tile-heat: var(--mt-state-running);
+    --df-tile-edge: color-mix(in srgb, var(--df-tile-heat) 45%, transparent);
+    --df-tile-from: color-mix(in srgb, var(--df-tile-heat) 26%, var(--mt-surface-3));
+    --df-tile-to: color-mix(in srgb, var(--df-tile-heat) 12%, var(--mt-surface-2));
+    --df-tile-fg: color-mix(in srgb, var(--df-tile-heat) 80%, var(--mt-text-1));
+    /* The private modes' row: the sink over the panel's surface, stronger for Privée than for Discrète. */
+    --pv-row-private: color-mix(in srgb, var(--mt-sink) 34%, var(--mt-surface-1));
+    --pv-row-discreet: color-mix(in srgb, var(--mt-sink) 17%, var(--mt-surface-1));
+    color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) {
+        --mt-surface-0: #efeae3; --mt-surface-1: #f8f5f0; --mt-surface-2: #ffffff; --mt-surface-3: #ffffff;
+        --mt-text-1: #1f1a15; --mt-text-2: #4d453d; --mt-text-3: #6b6158;
+        --mt-line-1: color-mix(in srgb, #1f1a15 9%, transparent); --mt-line-2: color-mix(in srgb, #1f1a15 16%, transparent);
+        --mt-line-control: #8c8278;
+        --mt-state-blocked: #b42e4a; --mt-state-blocked-text: #b42e4a; --mt-state-running: #b86e00; --mt-state-ready: #1e7f52;
+        --mt-state-draft: #77706a; --mt-state-waiting: #6e52c8; --mt-state-warning: #765a00; --mt-state-info: #2f66b0;
+        --mt-action-text: #a84a00; --mt-place: #2c8c83;
+        --mt-veil: #1f1a15; --mt-sink: #b5aca2;
+        color-scheme: light;
+    }
+}
+:root[data-theme="light"] {
+    --mt-surface-0: #efeae3; --mt-surface-1: #f8f5f0; --mt-surface-2: #ffffff; --mt-surface-3: #ffffff;
+    --mt-text-1: #1f1a15; --mt-text-2: #4d453d; --mt-text-3: #6b6158;
+    --mt-line-1: color-mix(in srgb, #1f1a15 9%, transparent); --mt-line-2: color-mix(in srgb, #1f1a15 16%, transparent);
+    --mt-line-control: #8c8278;
+    --mt-state-blocked: #b42e4a; --mt-state-blocked-text: #b42e4a; --mt-state-running: #b86e00; --mt-state-ready: #1e7f52;
+    --mt-state-draft: #77706a; --mt-state-waiting: #6e52c8; --mt-state-warning: #765a00; --mt-state-info: #2f66b0;
+    --mt-action-text: #a84a00; --mt-place: #2c8c83;
+    --mt-veil: #1f1a15; --mt-sink: #b5aca2;
+    color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+    background: var(--mt-surface-0); color: var(--mt-text-1);
+    font: 12px/1.4 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+    padding: 24px 16px 40px;
+}
+.page { max-width: 1440px; margin: 0 auto; }
+h1 { font-size: 20px; font-weight: var(--mt-weight-semibold); margin: 0 0 4px; }
+.lede { color: var(--mt-text-2); margin: 0 0 20px; max-width: 900px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 640px), 1fr)); gap: 28px 24px; }
+.frame { min-width: 0; }
+.cap { display: flex; gap: 8px; align-items: baseline; margin: 0 0 8px; }
+.cap b { font-size: 13px; font-weight: var(--mt-weight-semibold); }
+.cap span { color: var(--mt-text-3); font-size: 11px; }
+.note { color: var(--mt-text-3); font-size: 11px; margin: 6px 2px 0; }
+svg.i { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+svg.i.s12 { width: 12px; height: 12px; }
+svg.i.s11 { width: 11px; height: 11px; }
+svg.i.s16 { width: 16px; height: 16px; }
+
+/* ── the panel ── */
+.panel { position: relative; border: 1px solid var(--mt-line-2); border-radius: var(--mt-radius-panel); background: var(--mt-surface-1); overflow: hidden; }
+.panel.selected { box-shadow: inset 3px 0 0 var(--mt-place); }
+.row { height: 32px; display: flex; align-items: center; gap: 4px; padding: 0 4px; border-bottom: 1px solid var(--mt-line-2); background: var(--mt-surface-1); }
+.row[data-mode="private"] { background: var(--pv-row-private); }
+.row[data-mode="discreet"] { background: var(--pv-row-discreet); }
+.ib { width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--mt-radius-control); color: var(--mt-text-2); flex: none; }
+.ib.hover { background: color-mix(in srgb, var(--mt-text-1) 10%, transparent); color: var(--mt-text-1); }
+.addr { display: flex; align-items: center; gap: 6px; height: 24px; min-width: 0; flex: 1; padding: 0 6px; border-radius: var(--mt-radius-control); }
+.addr .host { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fav { width: 14px; height: 14px; border-radius: 3px; flex: none; display: inline-flex; align-items: center; justify-content: center; font-size: 9px; font-weight: var(--mt-weight-semibold); color: var(--mt-surface-1); background: var(--mt-text-3); }
+.lock { color: var(--mt-text-2); display: inline-flex; }
+.drag { flex: 0 0 18px; height: 100%; }
+.sep { width: 1px; height: 16px; background: var(--mt-line-2); margin: 0 2px; }
+.endbtns { display: flex; gap: 2px; padding: 0 2px; }
+
+/* ── Tag (suite/labels.css) ── */
+.tag { display: inline-flex; align-items: center; gap: 4px; height: 18px; padding: 0 6px; border: 1px solid var(--mt-line-2); border-radius: var(--mt-radius-control); color: var(--mt-text-2); font-size: 11px; font-weight: var(--mt-weight-medium); line-height: 1; white-space: nowrap; flex: none; }
+.tag svg { width: 11px; height: 11px; }
+/* The two modes' tags: the neutral Tag; Privée over the sink, Discrète outlined only, so they differ without a colour. */
+.tag.private { background: color-mix(in srgb, var(--mt-sink) 30%, transparent); color: var(--mt-text-1); }
+.tag.discreet { border-style: dashed; }
+.tag.agent { color: var(--mt-text-2); }
+
+/* ── page content ── */
+.content { position: relative; height: 300px; background: var(--mt-surface-2); overflow: hidden; }
+.content.tall { height: 340px; }
+.site { height: 100%; display: flex; flex-direction: column; background: var(--mt-surface-2); }
+.site-top { height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 16px; border-bottom: 1px solid var(--mt-line-1); }
+.site-logo { width: 20px; height: 20px; border-radius: 5px; background: var(--mt-text-3); }
+.site-name { font-weight: var(--mt-weight-semibold); font-size: 13px; }
+.site-user { margin-left: auto; display: flex; align-items: center; gap: 6px; color: var(--mt-text-2); }
+.avatar { width: 22px; height: 22px; border-radius: 50%; background: var(--mt-text-3); color: var(--mt-surface-2); display: inline-flex; align-items: center; justify-content: center; font-size: 10px; font-weight: var(--mt-weight-semibold); }
+.site-body { padding: 18px 16px; display: grid; gap: 10px; }
+.skel { height: 10px; border-radius: 3px; background: color-mix(in srgb, var(--mt-veil) 8%, transparent); }
+.skel.w60 { width: 60%; } .skel.w80 { width: 80%; } .skel.w40 { width: 40%; }
+.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 6px; }
+.card { height: 64px; border: 1px solid var(--mt-line-1); border-radius: var(--mt-radius-panel); background: color-mix(in srgb, var(--mt-veil) 3%, transparent); }
+
+/* ── start page of a private page ── */
+.start { height: 100%; overflow: hidden; padding: 18px 22px 16px 26px; background: var(--mt-surface-1); }
+.start-head { display: flex; gap: 12px; align-items: center; margin-bottom: 18px; }
+.start-head h2 { margin: 0; font-size: 15px; font-weight: var(--mt-weight-semibold); }
+.start-head p { margin: 2px 0 0; color: var(--mt-text-2); }
+.blocks { display: grid; grid-template-columns: 1fr 1fr; gap: 22px 18px; }
+
+/* ── SectionBlock (suite.tsx): the line, the chip on the top border, the brass tile on the corner ── */
+.sblock { position: relative; border: 1px solid var(--mt-line-2); border-radius: var(--mt-radius-panel); padding: 16px 12px 10px 22px; }
+.sblock .chip { position: absolute; top: -9px; left: 20px; height: 18px; padding: 0 6px; background: var(--mt-surface-1); color: var(--mt-text-2); font-size: 11px; font-weight: var(--mt-weight-medium); line-height: 18px; border: 1px solid var(--mt-line-2); border-radius: var(--mt-radius-control); }
+.sblock .tile { position: absolute; top: -12px; left: -12px; width: 24px; height: 24px; border-radius: var(--mt-radius-panel); display: flex; align-items: center; justify-content: center; border: 1px solid var(--df-tile-edge); background: linear-gradient(160deg, var(--df-tile-from), var(--df-tile-to)); color: var(--df-tile-fg); }
+.sblock ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
+.sblock li { display: flex; gap: 7px; align-items: flex-start; color: var(--mt-text-2); }
+.sblock li svg { margin-top: 1px; color: var(--mt-text-3); }
+.bigtile { width: 36px; height: 36px; border-radius: var(--mt-radius-panel); display: flex; align-items: center; justify-content: center; border: 1px solid var(--df-tile-edge); background: linear-gradient(160deg, var(--df-tile-from), var(--df-tile-to)); color: var(--df-tile-fg); flex: none; }
+
+/* ── Callout (suite/labels.css) ── */
+.callout { display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; border: 1px solid var(--mt-line-2); border-radius: var(--mt-radius-control); background: color-mix(in srgb, var(--mt-text-1) 5%, transparent); color: var(--mt-text-2); font-size: 12px; line-height: 16px; }
+.callout > svg { color: var(--mt-state-info); margin-top: 1px; }
+.callout.compact { gap: 6px; padding: 5px 8px; font-size: 11px; }
+.callout.warning { border-color: color-mix(in srgb, var(--mt-state-warning) 40%, transparent); background: color-mix(in srgb, var(--mt-state-warning) 8%, transparent); }
+.callout.warning > svg { color: var(--mt-state-warning); }
+.callout b { color: var(--mt-text-1); font-weight: var(--mt-weight-medium); }
+.bar { padding: 6px 8px; border-bottom: 1px solid var(--mt-line-2); background: var(--mt-surface-1); }
+
+/* ── MoltenButton ── */
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border-radius: var(--mt-radius-panel); font: inherit; font-size: 12px; font-weight: var(--mt-weight-medium); border: 1px solid transparent; cursor: pointer; }
+.btn.sm { height: 24px; padding: 0 8px; border-radius: var(--mt-radius-control); font-size: 11px; }
+.btn.primary { background: var(--mt-action); color: var(--mt-action-fg); }
+.btn.secondary { background: transparent; color: var(--mt-text-1); border-color: var(--mt-line-2); }
+.btn.ghost { background: transparent; color: var(--mt-text-2); }
+.btn.link { background: transparent; color: var(--mt-action-text); padding: 0; height: auto; }
+
+/* ── menus (menu-surface) ── */
+.menu { width: 300px; background: var(--mt-surface-3); border: 1px solid var(--mt-line-2); border-radius: var(--mt-radius-panel); padding: 4px; box-shadow: 0 8px 24px color-mix(in srgb, var(--mt-sink) 45%, transparent); }
+.menu .sec { padding: 6px 8px 3px; color: var(--mt-text-3); font-size: 11px; font-weight: var(--mt-weight-medium); }
+.mi { display: flex; gap: 8px; align-items: flex-start; padding: 5px 8px; border-radius: var(--mt-radius-control); color: var(--mt-text-1); }
+.mi > svg { margin-top: 1px; color: var(--mt-text-2); }
+.mi .t { flex: 1; min-width: 0; }
+.mi .sub { display: block; color: var(--mt-text-3); font-size: 11px; line-height: 15px; margin-top: 1px; }
+.mi .kb { color: var(--mt-text-3); font-size: 11px; white-space: nowrap; }
+.mi.hover { background: color-mix(in srgb, var(--mt-text-1) 10%, transparent); }
+.mi.off { color: var(--mt-text-3); }
+.mi .chev { color: var(--mt-text-3); }
+.menu hr { border: 0; border-top: 1px solid var(--mt-line-2); margin: 4px 2px; }
+
+/* ── dialog (DialogFrameClass) ── */
+.scrim { position: absolute; inset: 0; background: color-mix(in srgb, var(--mt-sink) 40%, transparent); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.dialog { width: 460px; max-width: 100%; background: var(--mt-surface-3); border: 1px solid var(--mt-line-2); border-radius: var(--mt-radius-panel); box-shadow: 0 12px 32px color-mix(in srgb, var(--mt-sink) 50%, transparent); padding: 16px; display: grid; gap: 12px; }
+.dialog h3 { margin: 0; font-size: 13px; font-weight: var(--mt-weight-semibold); display: flex; align-items: center; gap: 8px; }
+.dialog p { margin: 0; color: var(--mt-text-2); }
+.dialog .actions { display: flex; justify-content: flex-end; gap: 8px; }
+.dialog ul { margin: 0; padding-left: 18px; color: var(--mt-text-2); display: grid; gap: 3px; }
+.check { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--mt-line-2); border-radius: var(--mt-radius-control); }
+.box { width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--mt-line-control); flex: none; margin-top: 1px; display: inline-flex; align-items: center; justify-content: center; }
+.box.on { background: var(--mt-action); border-color: var(--mt-action); color: var(--mt-action-fg); }
+.check .t b { display: block; font-weight: var(--mt-weight-medium); color: var(--mt-text-1); }
+.check .t span { color: var(--mt-text-3); font-size: 11px; }
+
+/* ── the 360 view's tab strip (carpet-tabs.tsx) ── */
+.strip { display: flex; align-items: stretch; height: 30px; background: var(--mt-surface-0); border: 1px solid var(--mt-line-2); border-radius: var(--mt-radius-panel); overflow: hidden; }
+.stab { display: flex; align-items: center; gap: 6px; padding: 0 10px; min-width: 0; max-width: 190px; border-right: 1px solid var(--mt-line-1); color: var(--mt-text-2); }
+.stab .ttl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stab.sel { background: var(--mt-surface-1); color: var(--mt-text-1); box-shadow: inset 0 -2px 0 var(--mt-place); }
+.stab .x { color: var(--mt-text-3); margin-left: 2px; }
+.stab .mode { color: var(--mt-text-1); }
+.stab.private { background: color-mix(in srgb, var(--mt-sink) 30%, var(--mt-surface-0)); }
+.stab .ag { width: 14px; height: 14px; border-radius: 50%; background: color-mix(in srgb, var(--mt-veil) 12%, transparent); color: var(--mt-text-1); font-size: 9px; display: inline-flex; align-items: center; justify-content: center; }
+.stab.plus { color: var(--mt-text-3); border-right: 0; }
+.carpet { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+.ccard { border: 1px solid var(--mt-line-2); border-radius: var(--mt-radius-panel); overflow: hidden; background: var(--mt-surface-1); }
+.ccard .r { height: 22px; display: flex; align-items: center; gap: 5px; padding: 0 6px; border-bottom: 1px solid var(--mt-line-2); font-size: 11px; color: var(--mt-text-2); white-space: nowrap; overflow: hidden; }
+.ccard .r[data-mode="private"] { background: var(--pv-row-private); }
+.ccard .r[data-mode="discreet"] { background: var(--pv-row-discreet); }
+.ccard .b { height: 74px; background: var(--mt-surface-2); display: flex; align-items: center; justify-content: center; color: var(--mt-text-3); }
+.ccard .b.thumb { background: linear-gradient(var(--mt-surface-2), var(--mt-surface-2)) padding-box; }
+.ccard .b .mini { width: 70%; display: grid; gap: 5px; }
+.ccard .b.veiled { flex-direction: column; gap: 4px; font-size: 11px; }
+
+/* ── sidebar + menu context ── */
+.side { width: 220px; background: var(--mt-surface-0); border: 1px solid var(--mt-line-2); border-radius: var(--mt-radius-panel); padding: 8px; }
+.side .v { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: var(--mt-radius-control); color: var(--mt-text-2); }
+.side .v.sel { background: var(--mt-surface-2); color: var(--mt-text-1); box-shadow: inset 0 -2px 0 var(--mt-place); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--mt-place); flex: none; }
+.plusbtn { margin-top: 6px; display: inline-flex; }
+.pair { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
+.cmdp { width: 330px; background: var(--mt-surface-3); border: 1px solid var(--mt-line-2); border-radius: var(--mt-radius-panel); padding: 8px; }
+.cmdp .search { height: 28px; border: 1px solid var(--mt-line-2); border-radius: var(--mt-radius-control); display: flex; align-items: center; gap: 6px; padding: 0 8px; color: var(--mt-text-1); margin-bottom: 6px; }
+.cmdp .grp { color: var(--mt-text-3); font-size: 11px; font-weight: var(--mt-weight-medium); padding: 6px 4px 3px; }
+.cmdp .mi.sel { background: var(--mt-surface-2); box-shadow: inset 0 -2px 0 var(--mt-action); }
+mark { background: color-mix(in srgb, var(--mt-action) 22%, transparent); color: inherit; border-radius: 2px; }
+.toolkey { display: inline-flex; gap: 2px; }
+.kbd { display: inline-flex; align-items: center; height: 16px; padding: 0 4px; border: 1px solid var(--mt-line-2); border-radius: 3px; color: var(--mt-text-3); font-size: 10px; }
+@media (max-width: 700px) { .blocks { grid-template-columns: 1fr; } .carpet { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+    <symbol id="i-msg" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+    <symbol id="i-reload" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="M11.5 2.3a.5.5 0 0 1 1 0l2.3 4.7a2 2 0 0 0 1.5 1.1l5.2.8a.5.5 0 0 1 .3.9l-3.8 3.6a2 2 0 0 0-.6 1.8l.9 5.2a.5.5 0 0 1-.8.6l-4.6-2.5a2 2 0 0 0-1.9 0L5.4 21a.5.5 0 0 1-.8-.6l.9-5.2a2 2 0 0 0-.6-1.8L1.2 9.8a.5.5 0 0 1 .3-.9l5.2-.8a2 2 0 0 0 1.5-1.1z"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4"/><path d="m15.4 6.5-6.8 4"/></symbol>
+    <symbol id="i-out" viewBox="0 0 24 24"><path d="M21 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h6"/><path d="m21 3-9 9"/><path d="M15 3h6v6"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></symbol>
+    <symbol id="i-carpet" viewBox="0 0 24 24"><rect width="7" height="18" x="3" y="3" rx="1"/><rect width="7" height="18" x="14" y="3" rx="1"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 21v-7"/><path d="M4 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M20 21v-5"/><path d="M20 12V3"/><path d="M2 14h4"/><path d="M10 8h4"/><path d="M18 16h4"/></symbol>
+    <symbol id="i-max" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+    <symbol id="i-hat" viewBox="0 0 24 24"><path d="M14 18a2 2 0 0 0-4 0"/><path d="m19 11-2.11-6.657a2 2 0 0 0-2.752-1.148l-1.276.61A2 2 0 0 1 12 4H8.5a2 2 0 0 0-1.925 1.456L5 11"/><path d="M2 11h20"/><circle cx="17" cy="18" r="3"/><circle cx="7" cy="18" r="3"/></symbol>
+    <symbol id="i-eyeoff" viewBox="0 0 24 24"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></symbol>
+    <symbol id="i-term" viewBox="0 0 24 24"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></symbol>
+    <symbol id="i-cols" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 3v18"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
+    <symbol id="i-warn" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></symbol>
+    <symbol id="i-cookie" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 10 10 4 4 0 0 1-5-5 4 4 0 0 1-5-5"/><path d="M8.5 8.5v.01"/><path d="M16 15.5v.01"/><path d="M12 12v.01"/><path d="M11 17v.01"/><path d="M7 14v.01"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></symbol>
+    <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></symbol>
+    <symbol id="i-server" viewBox="0 0 24 24"><rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 6h.01"/><path d="M6 18h.01"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></symbol>
+  </defs>
+</svg>
+
+<div class="page">
+  <h1>Pages privées et discrètes</h1>
+  <p class="lede">Maquette #2727, données inventées. Une <b>page privée</b> part d'une session vide en mémoire : il faudra se reconnecter aux sites. Une <b>page discrète</b> garde la connexion au site de la page : le site vous reconnaît toujours, mais rien ne reste sur cet ordinateur. Les deux ont leur propre session, effacée à la fermeture.</p>
+
+  <div class="grid">
+
+    <!-- 1. Opening -->
+    <section class="frame">
+      <div class="cap"><b>1. Ouvrir une page privée</b><span>menu + de la barre latérale, palette de commandes</span></div>
+      <div class="pair">
+        <div class="side">
+          <div class="v sel"><span class="dot"></span>Facturation</div>
+          <div class="v"><span class="dot" style="opacity:.5"></span>Revue de code</div>
+          <div class="menu" style="width:240px;margin-top:8px">
+            <div class="sec">Dans cette vue</div>
+            <div class="mi"><svg class="i"><use href="#i-term"/></svg><span class="t">Terminal</span></div>
+            <div class="mi"><svg class="i"><use href="#i-globe"/></svg><span class="t">Page web</span></div>
+            <div class="mi hover"><svg class="i"><use href="#i-hat"/></svg><span class="t">Page privée<span class="sub">Session vide, rien n'est gardé</span></span><span class="kb">⇧⌘N</span></div>
+            <div class="mi"><svg class="i"><use href="#i-user"/></svg><span class="t">Agent</span><svg class="i s12 chev"><use href="#i-chev"/></svg></div>
+            <div class="mi"><svg class="i"><use href="#i-cols"/></svg><span class="t">Autre panneau</span><svg class="i s12 chev"><use href="#i-chev"/></svg></div>
+            <div class="sec">Dans Facturation</div>
+            <div class="mi"><svg class="i"><use href="#i-plus"/></svg><span class="t">Nouvelle vue</span><span class="kb">⌘N</span></div>
+          </div>
+        </div>
+        <div class="cmdp">
+          <div class="search"><svg class="i s12"><use href="#i-search"/></svg>priv</div>
+          <div class="grp">Panneaux</div>
+          <div class="mi sel"><svg class="i"><use href="#i-hat"/></svg><span class="t">Nouvelle page <mark>priv</mark>ée<span class="sub">Une page web dans une session vide, effacée à la fermeture</span></span><span class="kb">⇧⌘N</span></div>
+          <div class="grp">Cette page · app.facturo.example</div>
+          <div class="mi"><svg class="i"><use href="#i-eyeoff"/></svg><span class="t">Passer en discret<span class="sub">Garde votre connexion à ce site, n'enregistre plus rien</span></span></div>
+          <div class="mi"><svg class="i"><use href="#i-hat"/></svg><span class="t">Passer en <mark>priv</mark>é<span class="sub">Recharge la page sans vos connexions</span></span></div>
+          <div class="grp">Onglets</div>
+          <div class="mi"><svg class="i"><use href="#i-plus"/></svg><span class="t">Nouvelle page <mark>priv</mark>ée à droite</span></div>
+        </div>
+      </div>
+      <p class="note">⇧⌘N (Ctrl+Maj+N) ouvre la page privée, comme la fenêtre privée d'un navigateur ; « Nouvelle fenêtre » passe à ⌥⌘N (question ouverte). Un lien ouvert depuis une page privée ouvre une page privée à droite.</p>
+    </section>
+
+    <!-- 2. A private page: toolbar + start page -->
+    <section class="frame">
+      <div class="cap"><b>2. Une page privée, sa page de départ</b><span>la marque dans la barre, ce qui est gardé ou non</span></div>
+      <div class="panel selected">
+        <div class="row" data-mode="private">
+          <span class="ib"><svg class="i s12"><use href="#i-left"/></svg></span>
+          <span class="ib"><svg class="i s12"><use href="#i-right"/></svg></span>
+          <span class="ib"><svg class="i s12"><use href="#i-msg"/></svg></span>
+          <span class="ib"><svg class="i s12"><use href="#i-reload"/></svg></span>
+          <span class="tag private" data-tip="Page privée : session vide en mémoire, effacée à la fermeture"><svg class="i"><use href="#i-hat"/></svg>Privée</span>
+          <div class="addr"><span class="host">Page privée</span></div>
+          <span class="drag"></span>
+          <span class="ib"><svg class="i s12"><use href="#i-more"/></svg></span>
+          <div class="endbtns"><span class="ib"><svg class="i s12"><use href="#i-book"/></svg></span><span class="ib"><svg class="i s12"><use href="#i-carpet"/></svg></span><span class="ib"><svg class="i s12"><use href="#i-sliders"/></svg></span><span class="ib"><svg class="i s12"><use href="#i-max"/></svg></span><span class="ib"><svg class="i s12"><use href="#i-x"/></svg></span></div>
+        </div>
+        <div class="content tall">
+          <div class="start">
+            <div class="start-head">
+              <span class="bigtile"><svg class="i s16"><use href="#i-hat"/></svg></span>
+              <div><h2>Page privée</h2><p>Une session vide, à elle seule : vous n'êtes connecté à aucun site. Tapez une adresse dans le champ du haut.</p></div>
+            </div>
+            <div class="blocks">
+              <div class="sblock"><span class="tile"><svg class="i s12"><use href="#i-eyeoff"/></svg></span><span class="chip">Rien ne reste</span>
+                <ul>
+                  <li><svg class="i s12"><use href="#i-history"/></svg>Ni adresse gardée, ni aperçu dans la vue 360, ni icône de site</li>
+                  <li><svg class="i s12"><use href="#i-cookie"/></svg>Ni cookies, ni données des sites, ni cache</li>
+                  <li><svg class="i s12"><use href="#i-key"/></svg>Ni connexions, ni autorisations accordées</li>
+                  <li><svg class="i s12"><use href="#i-power"/></svg>Fermer la page ou quitter MoltenTerm efface tout</li>
+                </ul>
+              </div>
+              <div class="sblock"><span class="tile"><svg class="i s12"><use href="#i-eye"/></svg></span><span class="chip">Reste visible</span>
+                <ul>
+                  <li><svg class="i s12"><use href="#i-download"/></svg>Les fichiers téléchargés, dans Téléchargements</li>
+                  <li><svg class="i s12"><use href="#i-bookmark"/></svg>Les favoris que vous ajoutez</li>
+                  <li><svg class="i s12"><use href="#i-server"/></svg>Les sites, votre réseau et votre fournisseur voient vos visites</li>
+                  <li><svg class="i s12"><use href="#i-share"/></svg>Un agent ne la voit que si vous la partagez</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Conversion menu on a normal page -->
+    <section class="frame">
+      <div class="cap"><b>3. Convertir une page ouverte</b><span>menu « ⋯ » d'une page normale</span></div>
+      <div class="panel" style="height:388px">
+        <div class="row">
+          <span class="ib"><svg class="i s12"><use href="#i-left"/></svg></span>
+          <span class="ib"><svg class="i s12"><use href="#i-right"/></svg></span>
+          <span class="ib"><svg class="i s12"><use href="#i-msg"/></svg></span>
+          <span class="ib"><svg class="i s12"><use href="#i-reload"/></svg></span>
+          <span class="ib"><svg class="i s12"><use href="#i-star"/></svg></span>
+          <span class="lock"><svg class="i s12"><use href="#i-lock"/></svg></span>
+          <div class="addr"><span class="fav">F</span><span class="host">app.facturo.example</span></div>
+          <span class="tag agent"><span class="ag" style="width:12px;height:12px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:8px;background:color-mix(in srgb,var(--mt-veil) 12%,transparent)">V</span>Victoire</span>
+          <span class="drag"></span>
+          <span class="ib"><svg class="i s12"><use href="#i-share"/></svg></span>
+          <span class="ib hover"><svg class="i s12"><use href="#i-more"/></svg></span>
+          <div class="endbtns"><span class="ib"><svg class="i s12"><use href="#i-carpet"/></svg></span><span class="ib"><svg class="i s12"><use href="#i-sliders"/></svg></span><span class="ib"><svg class="i s12"><use href="#i-x"/></svg></span></div>
+        </div>
+        <div class="content tall">
+          <div class="site"><div class="site-top"><span class="site-logo"></span><span class="site-name">Facturo</span><span class="site-user"><span class="avatar">CM</span>camille@atelier.example</span></div>
+          <div class="site-body"><div class="skel w60"></div><div class="skel w80"></div><div class="cards"><div class="card"></div><div class="card"></div><div class="card"></div></div></div></div>
+          <div class="menu" style="position:absolute;right:58px;top:4px;width:320px">
+            <div class="mi"><svg class="i"><use href="#i-out"/></svg><span class="t">Copier le lien</span></div>
+            <div class="mi"><svg class="i"><use href="#i-share"/></svg><span class="t">Partager avec…</span><svg class="i s12 chev"><use href="#i-chev"/></svg></div>
+            <hr>
+            <div class="sec">Confidentialité</div>
+            <div class="mi hover"><svg class="i"><use href="#i-eyeoff"/></svg><span class="t">Passer en discret…<span class="sub">Vous restez connecté à facturo.example ; MoltenTerm efface les traces de cet onglet et n'enregistre plus rien</span></span></div>
+            <div class="mi"><svg class="i"><use href="#i-hat"/></svg><span class="t">Passer en privé…<span class="sub">Recharge la page dans une session vide : vous devrez vous reconnecter</span></span></div>
+            <hr>
+            <div class="mi"><svg class="i"><use href="#i-out"/></svg><span class="t">Ouvrir dans Firefox</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4a. Confirmation: discreet -->
+    <section class="frame">
+      <div class="cap"><b>4a. Confirmer « Passer en discret »</b><span>connexion gardée, traces effacées</span></div>
+      <div class="panel" style="height:420px">
+        <div class="row"><span class="ib"><svg class="i s12"><use href="#i-left"/></svg></span><span class="ib"><svg class="i s12"><use href="#i-right"/></svg></span><span class="lock"><svg class="i s12"><use href="#i-lock"/></svg></span><div class="addr"><span class="fav">F</span><span class="host">app.facturo.example</span></div></div>
+        <div class="content" style="height:386px">
+          <div class="site"><div class="site-top"><span class="site-logo"></span><span class="site-name">Facturo</span><span class="site-user"><span class="avatar">CM</span></span></div><div class="site-body"><div class="skel w60"></div><div class="skel w80"></div></div></div>
+          <div class="scrim">
+            <div class="dialog" role="dialog" aria-labelledby="d1">
+              <h3 id="d1"><svg class="i"><use href="#i-eyeoff"/></svg>Passer cette page en discret ?</h3>
+              <p>La page se recharge dans une session à elle, en mémoire. <b style="color:var(--mt-text-1);font-weight:var(--mt-weight-medium)">facturo.example vous reconnaît toujours ; rien ne reste sur cet ordinateur.</b></p>
+              <ul>
+                <li>Vos cookies et le stockage de facturo.example et de ses sous-domaines sont copiés, ceux d'aucun autre site.</li>
+                <li>Le formulaire en cours et la position dans la page sont perdus.</li>
+                <li>Le partage avec Victoire prend fin ; elle en est prévenue.</li>
+              </ul>
+              <div class="check"><span class="box on"><svg class="i s11"><use href="#i-check"/></svg></span><span class="t"><b>Effacer les traces de cet onglet</b><span>Son adresse et son titre enregistrés, son aperçu dans la vue 360, l'icône du site, et l'adresse de la page dans vos téléchargements. Les cookies et le cache de votre session normale ne sont pas touchés.</span></span></div>
+              <div class="callout warning compact"><svg class="i s12"><use href="#i-warn"/></svg><span>Vous déconnecter dans la page discrète peut aussi vous déconnecter ailleurs. Certains sites très protégés vous déconnectent partout s'ils voient la même session deux fois.</span></div>
+              <div class="actions"><button class="btn secondary">Annuler</button><button class="btn primary">Passer en discret</button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4b. Confirmation: private -->
+    <section class="frame">
+      <div class="cap"><b>4b. Confirmer « Passer en privé »</b><span>session vide, il faudra se reconnecter</span></div>
+      <div class="panel" style="height:420px">
+        <div class="row"><span class="ib"><svg class="i s12"><use href="#i-left"/></svg></span><span class="ib"><svg class="i s12"><use href="#i-right"/></svg></span><span class="lock"><svg class="i s12"><use href="#i-lock"/></svg></span><div class="addr"><span class="fav">F</span><span class="host">app.facturo.example</span></div></div>
+        <div class="content" style="height:386px">
+          <div class="site"><div class="site-top"><span class="site-logo"></span><span class="site-name">Facturo</span><span class="site-user"><span class="avatar">CM</span></span></div><div class="site-body"><div class="skel w60"></div><div class="skel w80"></div></div></div>
+          <div class="scrim">
+            <div class="dialog" role="dialog" aria-labelledby="d2">
+              <h3 id="d2"><svg class="i"><use href="#i-hat"/></svg>Passer cette page en privé ?</h3>
+              <p>La page se recharge dans une session vide, à elle seule. <b style="color:var(--mt-text-1);font-weight:var(--mt-weight-medium)">Vous devrez vous reconnecter aux sites.</b> Votre connexion dans les pages normales ne change pas.</p>
+              <ul>
+                <li>Le formulaire en cours et la position dans la page sont perdus.</li>
+                <li>Le partage avec Victoire prend fin ; elle en est prévenue.</li>
+              </ul>
+              <div class="check"><span class="box on"><svg class="i s11"><use href="#i-check"/></svg></span><span class="t"><b>Effacer les traces de cet onglet</b><span>Son adresse et son titre enregistrés, son aperçu dans la vue 360, l'icône du site, et l'adresse de la page dans vos téléchargements.</span></span></div>
+              <div class="actions"><button class="btn secondary">Annuler</button><button class="btn primary">Passer en privé</button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. After conversion: discreet -->
+    <section class="frame">
+      <div class="cap"><b>5. La page après conversion</b><span>discrète, toujours connectée</span></div>
+      <div class="panel selected">
+        <div class="row" data-mode="discreet">
+          <span class="ib"><svg class="i s12"><use href="#i-left"/></svg></span>
+          <span class="ib"><svg class="i s12"><use href="#i-right"/></svg></span>
+          <span class="ib"><svg class="i s12"><use href="#i-msg"/></svg></span>
+          <span class="ib"><svg class="i s12"><use href="#i-reload"/></svg></span>
+          <span class="ib"><svg class="i s12"><use href="#i-star"/></svg></span>
+          <span class="tag discreet" data-tip="Page discrète : le site vous reconnaît, rien ne reste sur cet ordinateur"><svg class="i"><use href="#i-eyeoff"/></svg>Discrète</span>
+          <span class="lock"><svg class="i s12"><use href="#i-lock"/></svg></span>
+          <div class="addr"><span class="fav">F</span><span class="host">app.facturo.example</span></div>
+          <span class="drag"></span>
+          <span class="ib"><svg class="i s12"><use href="#i-share"/></svg></span>
+          <span class="ib"><svg class="i s12"><use href="#i-more"/></svg></span>
+          <div class="endbtns"><span class="ib"><svg class="i s12"><use href="#i-carpet"/></svg></span><span class="ib"><svg class="i s12"><use href="#i-sliders"/></svg></span><span class="ib"><svg class="i s12"><use href="#i-x"/></svg></span></div>
+        </div>
+        <div class="bar"><div class="callout compact"><svg class="i s12"><use href="#i-info"/></svg><span>Page passée en discret : les traces de cet onglet sont effacées. Le partage avec Victoire a pris fin.</span></div></div>
+        <div class="content">
+          <div class="site"><div class="site-top"><span class="site-logo"></span><span class="site-name">Facturo</span><span class="site-user"><span class="avatar">CM</span>camille@atelier.example</span></div>
+          <div class="site-body"><div class="skel w60"></div><div class="skel w80"></div><div class="skel w40"></div><div class="cards"><div class="card"></div><div class="card"></div><div class="card"></div></div></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. Back to normal, from a discreet page -->
+    <section class="frame">
+      <div class="cap"><b>6. Revenir en normal</b><span>menu « ⋯ » d'une page discrète ou privée</span></div>
+      <div class="panel" style="height:300px">
+        <div class="row" data-mode="discreet">
+          <span class="ib"><svg class="i s12"><use href="#i-left"/></svg></span>
+          <span class="ib"><svg class="i s12"><use href="#i-right"/></svg></span>
+          <span class="tag discreet"><svg class="i"><use href="#i-eyeoff"/></svg>Discrète</span>
+          <span class="lock"><svg class="i s12"><use href="#i-lock"/></svg></span>
+          <div class="addr"><span class="fav">F</span><span class="host">app.facturo.example</span></div>
+          <span class="drag"></span>
+          <span class="ib hover"><svg class="i s12"><use href="#i-more"/></svg></span>
+          <div class="endbtns"><span class="ib"><svg class="i s12"><use href="#i-x"/></svg></span></div>
+        </div>
+        <div class="content" style="height:266px">
+          <div class="site"><div class="site-top"><span class="site-logo"></span><span class="site-name">Facturo</span></div><div class="site-body"><div class="skel w60"></div><div class="skel w80"></div></div></div>
+          <div class="menu" style="position:absolute;right:30px;top:4px;width:330px">
+            <div class="mi"><svg class="i"><use href="#i-out"/></svg><span class="t">Copier le lien</span></div>
+            <hr>
+            <div class="sec">Confidentialité · page discrète</div>
+            <div class="mi hover"><svg class="i"><use href="#i-undo"/></svg><span class="t">Revenir en normal<span class="sub">Recharge l'adresse dans votre session habituelle et efface la session discrète</span></span></div>
+            <div class="mi"><svg class="i"><use href="#i-hat"/></svg><span class="t">Passer en privé…<span class="sub">Recharge la page dans une session vide : vous devrez vous reconnecter</span></span></div>
+          </div>
+        </div>
+      </div>
+      <p class="note">Revenir en normal ne demande pas de confirmation quand rien n'est perdu ; la page normale suit les règles d'enregistrement habituelles dès son retour.</p>
+    </section>
+
+    <!-- 7. 360 view -->
+    <section class="frame">
+      <div class="cap"><b>7. Dans la vue 360</b><span>onglets du tapis et cartes : chaque mode a sa marque</span></div>
+      <div class="strip">
+        <div class="stab"><span class="fav">G</span><span class="ttl">Tableau de bord</span></div>
+        <div class="stab private sel"><svg class="i s12 mode"><use href="#i-hat"/></svg><span class="ttl">Privée · compte.banque-sud.example</span><svg class="i s11 x"><use href="#i-x"/></svg></div>
+        <div class="stab"><svg class="i s12 mode"><use href="#i-eyeoff"/></svg><span class="ttl">Discrète · Facturo</span></div>
+        <div class="stab"><span class="fav">D</span><span class="ttl">docs.atelier.example</span><span class="ag">V</span></div>
+        <div class="stab plus"><svg class="i s12"><use href="#i-plus"/></svg></div>
+      </div>
+      <div class="carpet">
+        <div class="ccard"><div class="r"><span class="fav">G</span>Tableau de bord</div><div class="b"><div class="mini"><div class="skel w80"></div><div class="skel w60"></div><div class="skel w40"></div></div></div></div>
+        <div class="ccard" style="box-shadow: inset 0 -2px 0 var(--mt-place)"><div class="r" data-mode="private"><span class="tag private" style="height:16px;padding:0 4px"><svg class="i"><use href="#i-hat"/></svg>Privée</span>compte.banque-sud.example</div><div class="b veiled"><svg class="i s16"><use href="#i-hat"/></svg><span>Aperçu non gardé</span></div></div>
+        <div class="ccard"><div class="r" data-mode="discreet"><span class="tag discreet" style="height:16px;padding:0 4px"><svg class="i"><use href="#i-eyeoff"/></svg>Discrète</span>Facturo</div><div class="b veiled"><svg class="i s16"><use href="#i-eyeoff"/></svg><span>Aperçu non gardé</span></div></div>
+      </div>
+      <p class="note">Une page privée ou discrète n'a ni favicon enregistrée ni aperçu capturé : la carte montre la marque de son mode. Le titre vit en mémoire seulement.</p>
+    </section>
+
+    <!-- 8. Share menu on a private page -->
+    <section class="frame">
+      <div class="cap"><b>8. Partager une page privée avec un agent</b><span>le menu le dit, le partage demande une confirmation</span></div>
+      <div class="pair">
+        <div class="menu" style="width:310px">
+          <div class="mi off"><span class="t">Non partagé avec un agent</span></div>
+          <div class="mi off"><svg class="i"><use href="#i-hat"/></svg><span class="t">Page privée : un agent ne la voit pas<span class="sub">La partager lui montre la page connectée avec votre session privée</span></span></div>
+          <hr>
+          <div class="sec">Partager avec…</div>
+          <div class="mi hover"><svg class="i"><use href="#i-share"/></svg><span class="t">Victoire · Claude Code…<span class="sub">Demande votre confirmation</span></span></div>
+          <div class="mi"><span style="width:14px"></span><span class="t">Partager et prévenir Victoire…</span></div>
+          <hr>
+          <div class="mi"><svg class="i"><use href="#i-share"/></svg><span class="t">Jérôme · Codex…<span class="sub">Demande votre confirmation</span></span></div>
+        </div>
+        <div class="panel" style="flex:1;min-width:300px;height:300px">
+          <div class="scrim" style="position:relative;height:100%">
+            <div class="dialog" role="dialog" aria-labelledby="d3" style="width:400px">
+              <h3 id="d3"><svg class="i"><use href="#i-hat"/></svg>Partager cette page privée avec Victoire ?</h3>
+              <p>Victoire pourra :</p>
+              <ul>
+                <li>lire compte.banque-sud.example et ce que la page affiche, connectée avec votre session privée ;</li>
+                <li>y cliquer, y saisir du texte et en faire des captures ;</li>
+                <li>ouvrir d'autres pages de cette session.</li>
+              </ul>
+              <p>Ce qu'elle lit peut rester dans sa conversation, hors de MoltenTerm.</p>
+              <div class="actions"><button class="btn secondary">Annuler</button><button class="btn primary">Partager la page privée</button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 9. After a restart -->
+    <section class="frame">
+      <div class="cap"><b>9. Après un redémarrage</b><span>la page revient vide, sur sa page de départ</span></div>
+      <div class="panel">
+        <div class="row" data-mode="private">
+          <span class="ib"><svg class="i s12"><use href="#i-left"/></svg></span>
+          <span class="ib"><svg class="i s12"><use href="#i-right"/></svg></span>
+          <span class="ib"><svg class="i s12"><use href="#i-msg"/></svg></span>
+          <span class="ib"><svg class="i s12"><use href="#i-reload"/></svg></span>
+          <span class="tag private"><svg class="i"><use href="#i-hat"/></svg>Privée</span>
+          <div class="addr"><span class="host">Page privée</span></div>
+          <span class="drag"></span>
+          <span class="ib"><svg class="i s12"><use href="#i-more"/></svg></span>
+          <div class="endbtns"><span class="ib"><svg class="i s12"><use href="#i-carpet"/></svg></span><span class="ib"><svg class="i s12"><use href="#i-sliders"/></svg></span><span class="ib"><svg class="i s12"><use href="#i-x"/></svg></span></div>
+        </div>
+        <div class="bar"><div class="callout compact"><svg class="i s12"><use href="#i-info"/></svg><span>MoltenTerm a redémarré : la session de cette page privée a été effacée, sans garder son adresse. <span class="btn link">Fermer la page</span></span></div></div>
+        <div class="content" style="height:250px">
+          <div class="start">
+            <div class="start-head">
+              <span class="bigtile"><svg class="i s16"><use href="#i-hat"/></svg></span>
+              <div><h2>Page privée</h2><p>Une session vide, à elle seule : vous n'êtes connecté à aucun site. Tapez une adresse dans le champ du haut.</p></div>
+            </div>
+            <div class="sblock" style="max-width:360px"><span class="tile"><svg class="i s12"><use href="#i-eyeoff"/></svg></span><span class="chip">Rien ne reste</span>
+              <ul><li><svg class="i s12"><use href="#i-power"/></svg>Fermer la page ou quitter MoltenTerm efface tout</li></ul>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="note">Une page discrète revient elle aussi en page privée vide : sa connexion copiée n'a jamais été écrite sur le disque.</p>
+    </section>
+
+  </div>
+</div>
+</body>
+</html>
