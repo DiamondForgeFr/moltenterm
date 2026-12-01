@@ -4,8 +4,8 @@
 // The History and the Builds and releases tabs of the CI/CD panel (#2699, epic #2693, mockup v5) on invented data (the project
 // orbit-notes): the panel's one-line header over the tab, drawn by the app's own components with the panel's data as props and
 // a stub of the commands. ?tab=history|builds (default history), ?scene=default|local|failed|github|empty|loading|open-ci|
-// open-github|open-trunk|open-trunk-red|open-build|notes shows one state, ?w=N the width of the panel in px (default 1180),
-// ?theme=light, ?lang=fr. The day is today at noon, whatever the clock says, so the groups are the same on every run.
+// open-github|open-trunk|open-trunk-red|open-build|notes shows one state, ?w=N the width of the panel in px (default 1180,
+// "fluid" follows the window, for the gutter sweep), ?theme=light, ?lang=fr. The day is today at noon, whatever the clock says, so the groups are the same on every run.
 
 import { useState } from "react";
 import { I18nModel } from "../../moltenterm-shell/i18n/i18n";
@@ -32,7 +32,7 @@ if (query.get("theme") === "light") {
 }
 const Tab = (query.get("tab") === "builds" ? "builds" : "history") as CicdTabId;
 const Scene = query.get("scene") ?? "default";
-const Width = Number(query.get("w")) || 1180;
+const Width = query.get("w") === "fluid" ? "100%" : Number(query.get("w")) || 1180;
 
 const Noon = new Date();
 Noon.setHours(12, 0, 0, 0);

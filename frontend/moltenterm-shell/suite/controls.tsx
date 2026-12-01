@@ -5,8 +5,9 @@
 // exclusive segments (a radio group, or the tabs of a panel) with the arrow keys. Plain React over controls.css, like the
 // rest of the kit: no app import, no Tailwind class. Text comes from the caller.
 
-import { useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import "./controls.css";
+import { type FitSegController, startFitSeg } from "./fit-seg";
 import { joinClasses, nextToggleIndex, toggleTabStop } from "./suite";
 
 // The switch's track and knob, nothing else: the picture of an on/off setting. A row that is itself the switch
@@ -79,15 +80,43 @@ type SegmentedControlBase<T extends string> = {
 };
 
 // Icons only (#2694): a segment that has a mark loses its words, which become its accessible name and its tip; the chosen
-// one keeps its fill and its liseré. true: when the room the row leaves the control is under ControlsCompactBelow, "always":
-// whatever the room. A segment with no mark keeps its words. The control's own host measures that room, so it works under
-// any panel: see "The CI/CD kit pieces" in suite-language.md.
+// one keeps its fill and its liseré. true: when the words do not fit the room the row leaves the control (#2699: they are
+// measured against it, never a width of the kit's, fit-seg.ts), "always": whatever the room. A segment with no mark keeps
+// its words. The control's own host is that room, so it works under any panel: see "The CI/CD kit pieces" in
+// suite-language.md.
 export type SegmentedControlProps<T extends string> = SegmentedControlBase<T> &
     ({ compact?: false; segments: Segment<T>[] } | { compact: true | "always"; segments: NamedSegment<T>[] });
 
-// The room under which a compact control shows icons only (controls.css, @container). A container query cannot read a
-// variable, so the number lives there; this is the one place that says it for the people who read the code.
-export const ControlsCompactBelow = "36rem";
+// Keeps a compact control fitted to its host while it is mounted: the first fit before paint, then whenever the host's size
+// or the control's words change (fit-seg.ts).
+function useFittedSegments(
+    hostRef: React.RefObject<HTMLDivElement>,
+    controlRef: React.RefObject<HTMLDivElement>,
+    enabled: boolean
+) {
+    const fit = useRef<FitSegController | null>(null);
+    useLayoutEffect(() => {
+        const host = hostRef.current;
+        const control = controlRef.current;
+        if (!enabled || host == null || control == null) {
+            fit.current?.stop();
+            fit.current = null;
+            return;
+        }
+        if (fit.current == null) {
+            fit.current = startFitSeg(control, host);
+        } else {
+            fit.current.update();
+        }
+    });
+    useLayoutEffect(
+        () => () => {
+            fit.current?.stop();
+            fit.current = null;
+        },
+        []
+    );
+}
 
 function textOf(segment: Segment<string>): string | undefined {
     return typeof segment.label === "string" ? segment.label : segment.title;
@@ -132,6 +161,8 @@ export function SegmentedControl<T extends string>({
     segments: given,
 }: SegmentedControlProps<T>) {
     const groupRef = useRef<HTMLDivElement>(null);
+    const hostRef = useRef<HTMLDivElement>(null);
+    useFittedSegments(hostRef, groupRef, compact === true);
     const segments: Segment<T>[] = given;
     const tabs = variant === "tabs";
     const enabled = segments.filter((s) => !s.disabled);
@@ -192,7 +223,13 @@ export function SegmentedControl<T extends string>({
             })}
         </div>
     );
-    // The host is the control's own container: it takes the room the row leaves it, and the words give way under
-    // ControlsCompactBelow of it, so no panel has to be a container for the control to shrink.
-    return compact === true ? <div className="df-seg-host">{control}</div> : control;
+    // The host is the control's own container: it takes the room the row leaves it, and the words give way when they do not
+    // fit it (useFittedSegments), so no panel has to be a container for the control to shrink.
+    return compact === true ? (
+        <div ref={hostRef} className="df-seg-host">
+            {control}
+        </div>
+    ) : (
+        control
+    );
 }
