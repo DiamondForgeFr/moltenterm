@@ -24,11 +24,13 @@ import { DialogFrame } from "../dialog-frame";
 import { useLocale, useT } from "../i18n/i18n";
 import { agentDisplayName, AgentGlyph, WorkingDominoes } from "../sidebar/sidebar-agents";
 import { MoltenButton } from "../suite/button";
+import { SectionBlock } from "../suite/suite";
+import { suiteIcon } from "../suite/suite-icons";
 import { TabActivity, whileShown } from "../tab-activity";
 import { when } from "../time-format";
 import { startedAgo, subagentDuration, subagentKindKey, subagentRows, type SubagentRow } from "./agent-info-model";
 import { AgentInfoModel } from "./agent-info-store";
-import { Fact, SectionTitle } from "./agent-info-window";
+import { Fact } from "./agent-info-window";
 
 const DetailTimeoutMs = 5000;
 const TickMs = 15000;
@@ -118,6 +120,7 @@ export function SubagentInfoWindow({
             title={row?.name || t("agentInfo.subagent")}
             subtitle={parentName ? t("agentInfo.sub.of", { name: parentName }) : undefined}
             widthClass="w-[560px]"
+            suite
             onBackdrop={onClose}
             onEscape={onClose}
             buttons={
@@ -183,12 +186,15 @@ export function SubagentInfoWindow({
                             />
                         </div>
                         {lastMessage ? (
-                            <section data-testid="subagent-info-last">
-                                <h5 className={SectionTitle}>{t("agentInfo.sub.lastMessage")}</h5>
+                            <SectionBlock
+                                icon={suiteIcon("ask")}
+                                title={t("agentInfo.sub.lastMessage")}
+                                data-testid="subagent-info-last"
+                            >
                                 <div className="max-h-[220px] overflow-y-auto rounded-4 bg-veil/[0.05] px-3 py-2 text-12 whitespace-pre-wrap text-secondary">
                                     {lastMessage}
                                 </div>
-                            </section>
+                            </SectionBlock>
                         ) : null}
                         {transcript ? (
                             <MoltenButton

@@ -2,26 +2,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // The summary line of each Reviews section (#2641): what the section holds, in a few words under its label, computed from
-// data the surface already has, so that no band or row touches the line. A part with nothing to say is left out, never
-// written as zero, and a section with nothing to say at all has no summary (undefined), never a filler. The parts are
-// joined with the " · " the group headers use. The words are keys (reviews.summary.*, reviewsAgents.summary.*,
-// review.notes.summary.*); the ages go through time-format.ts.
+// data the surface already has, so that no band or row touches the line (summary-line.ts holds the rule). The words are
+// keys (reviews.summary.*, reviewsAgents.summary.*, review.notes.summary.*); the ages go through time-format.ts.
 
+import { summaryLine as line, type SummaryWords } from "../summary-line";
 import { ago } from "../time-format";
 
-export type SummaryWords = {
-    t: (key: string, vars?: Record<string, string | number>) => string;
-    tc: (key: string, count: number, vars?: Record<string, string | number>) => string;
-};
-
-type Part = string | false | null | undefined;
-
-const Separator = " · ";
-
-function line(parts: Part[]): string | undefined {
-    const kept = parts.filter((p): p is string => typeof p === "string" && p !== "");
-    return kept.length === 0 ? undefined : kept.join(Separator);
-}
+export type { SummaryWords };
 
 function times(values: (string | undefined)[]): number[] {
     return values.map((v) => Date.parse(v ?? "")).filter((ms) => Number.isFinite(ms));

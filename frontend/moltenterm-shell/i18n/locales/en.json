@@ -12912,6 +12912,51 @@
         }
     },
     "agentInfo": {
+        "summary": {
+            "out": {
+                "one": "{name} asked {count} agent for work",
+                "other": "{name} asked {count} agents for work"
+            },
+            "in": {
+                "one": "{count} agent handed work to {name}",
+                "other": "{count} agents handed work to {name}"
+            },
+            "shared": {
+                "one": "{count} page you shared",
+                "other": "{count} pages you shared"
+            },
+            "opened": {
+                "one": "{count} opened by {name}",
+                "other": "{count} opened by {name}"
+            },
+            "openedNone": "none opened by {name} on its own",
+            "servers": {
+                "one": "{count} MCP server",
+                "other": "{count} MCP servers"
+            },
+            "allConnected": "all connected",
+            "notConnected": {
+                "one": "{count} not connected",
+                "other": "{count} not connected"
+            },
+            "skills": {
+                "one": "{count} skill",
+                "other": "{count} skills"
+            },
+            "plugins": {
+                "one": "{count} plugin",
+                "other": "{count} plugins"
+            },
+            "readOnly": "read only",
+            "subWorking": {
+                "one": "{count} at work",
+                "other": "{count} at work"
+            },
+            "subDone": {
+                "one": "{count} done",
+                "other": "{count} done"
+            }
+        },
         "title": "Everything about {name}",
         "everything": "Everything about {name}",
         "plugTitle": "Everything about {name}: tool, model, links, MCP servers and connections",
