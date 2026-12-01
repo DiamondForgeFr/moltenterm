@@ -78,6 +78,7 @@ import {
     installMoltentermClientCertificateHandler,
 } from "./moltenterm-client-certificates"; // MOLTENTERM-PATCH (#1979)
 import { installMoltentermHttpAuthHandler } from "./moltenterm-http-auth"; // MOLTENTERM-PATCH (#2726)
+import { initMoltentermPrivateSessions, installMoltentermPrivateSessions } from "./moltenterm-private-sessions"; // MOLTENTERM-PATCH (#2727)
 import { initMoltentermScreen } from "./moltenterm-screen"; // MOLTENTERM-PATCH (#1083)
 import { initMoltentermSystemIdle } from "./moltenterm-system-idle"; // MOLTENTERM-PATCH (#1958)
 import { initMoltentermSystemNotify } from "./moltenterm-system-notify"; // MOLTENTERM-PATCH (#605)
@@ -459,6 +460,7 @@ async function appMain() {
     installMoltentermSitePermissionHandlers(); // MOLTENTERM-PATCH (#663): what pages may use, before any page loads
     installMoltentermClientCertificateHandler(); // MOLTENTERM-PATCH (#1979): no page gets a client certificate the user did not pick
     installMoltentermHttpAuthHandler(); // MOLTENTERM-PATCH (#2726): a 401 or a proxy's 407 asks the developer in the tab, never a page
+    installMoltentermPrivateSessions(); // MOLTENTERM-PATCH (#2727): the in-memory sessions of private pages, before any page loads
     installMoltentermConnection(); // MOLTENTERM-PATCH (#1980): how each page is served, observed before any page loads
     setLookalikeAgentProbe(isAgentControlledContents); // MOLTENTERM-PATCH (#2482)
     installMoltentermLookalike(); // MOLTENTERM-PATCH (#2482): a navigation to a lookalike domain is held before it is sent
@@ -479,6 +481,7 @@ async function appMain() {
     initMoltentermTheme(fullConfig); // MOLTENTERM-PATCH (#1341): nativeTheme.themeSource follows moltenterm:theme, live
     initMoltentermSitePermissions(fullConfig); // MOLTENTERM-PATCH (#663): the remembered site permissions, live
     initMoltentermClientCertificates(fullConfig); // MOLTENTERM-PATCH (#1979): the remembered certificate per site, live
+    initMoltentermPrivateSessions(); // MOLTENTERM-PATCH (#2727): a private session is cleared when its last panel closes
     initMoltentermDownloads(fullConfig); // MOLTENTERM-PATCH (#1992): the downloads of the web pages, their history and their notifications
     initMoltentermColleague(); // MOLTENTERM-PATCH (#2221): Brokk's kind colleague, one run for every tab and window
     checkIfRunningUnderARM64Translation(fullConfig);
