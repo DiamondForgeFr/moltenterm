@@ -12,6 +12,7 @@ import type { BrowserErrorModel } from "../browser/browser-error";
 import type { BrowserLifecycleModel } from "../browser/browser-lifecycle";
 import type { BrowserLoadModel } from "../browser/browser-loading";
 import { MoltentermBrowserView, readBrowserState, type BrowserState } from "../browser/browser-model";
+import { isPrivateBrowserMeta } from "../browser/private-page";
 import { activePageTab, carpetPageModel } from "./carpet-page-store";
 import { ColumnPanel, plainPanel } from "./carpet-thumb-state";
 
@@ -33,6 +34,9 @@ export function readLivePanel(blockId: string): ColumnPanel {
     const meta = block?.meta as Record<string, any>;
     if (meta?.view !== MoltentermBrowserView) {
         return plainPanel(blockId);
+    }
+    if (isPrivateBrowserMeta(meta)) {
+        return { ...plainPanel(blockId), page: true, private: true, ready: false };
     }
     const model = pageModelOf(blockId);
     const tab = activePageTab(

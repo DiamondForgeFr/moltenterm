@@ -17,6 +17,7 @@ import { t } from "../i18n/i18n";
 import { serverText } from "../i18n/server-text";
 import { AgentSession, AgentTab, OriginShared } from "./browser-agent";
 import { isStartPage, type BrowserTab } from "./browser-model";
+import { isPrivateStartPage, type PrivateMode } from "./private-page";
 import {
     reconnectPlan,
     reconnectRow,
@@ -133,6 +134,9 @@ export type ShareActions = {
     reconnect?: ReconnectActions;
     // The tab's holder as it is now: the menu's first rows follow it while a reconnect shares the tab.
     holder?: Atom<AgentTab>;
+    // The mode of the panel's page when it is private or discreet (#2727): the menu says agents do not see it, and each
+    // agent's entry says it asks for a confirmation.
+    privateMode?: PrivateMode;
 };
 
 // What the menu knows of the agents' launch: the running agents' integration and the settings now.
@@ -332,7 +336,7 @@ export function unshareableReason(tab: BrowserTab, engineLabel: string): string 
         return t("browser.share.openElsewhere", { browser: engineLabel || t("browser.share.anotherBrowser") });
     }
     // The start page has no web content of its own: an agent would get nothing to read (#1554).
-    if (isStartPage(tab.url)) {
+    if (isStartPage(tab.url) || isPrivateStartPage(tab.url)) {
         return t("browser.share.startPage");
     }
     return "";
@@ -419,7 +423,11 @@ function agentEntries(agent: ShareAgent, actions: ShareActions): ContextMenuItem
     } else {
         tell.click = () => actions.share(agent, true);
     }
-    return [{ label, click: () => actions.share(agent, false) }, tell];
+    const share: ContextMenuItem = { label, click: () => actions.share(agent, false) };
+    if (actions.privateMode != null) {
+        share.sublabel = t("browser.private.shareAsks");
+    }
+    return [share, tell];
 }
 
 // The tab menu's and the toolbar button's items (AC1, #947): the tab's sharing state, Stop sharing on a shared tab,
@@ -448,6 +456,16 @@ export function shareMenuItems(
     const follows =
         followed != null && actions.reconnect != null && (agents ?? []).some((a) => !a.sessionId && a.reconnect);
     const menu: ContextMenuItem[] = [stateRow(holder)];
+    if (actions.privateMode != null && !isSharedTab(holder)) {
+        menu.push({
+            label: t(
+                actions.privateMode === "discreet" ? "browser.private.shareRowDiscreet" : "browser.private.shareRow"
+            ),
+            sublabel: t("browser.private.shareRowHint"),
+            icon: "user-secret",
+            enabled: false,
+        });
+    }
     if (follows) {
         menu[0].live = atom((get) => stateRow(get(followed)));
         menu.push({

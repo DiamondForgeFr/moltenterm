@@ -61,22 +61,34 @@ export function CountBadge({
     );
 }
 
-export const TagTones = ["neutral", "accent", "success", "warning", "danger"] as const;
+export const TagTones = ["neutral", "accent", "success", "warning", "danger", "sunk"] as const;
 
 export type TagTone = (typeof TagTones)[number];
 
+// The edge: solid by default, dashed for a label that says "not quite" (a page that is discreet, not private, #2727).
+export const TagPatterns = ["solid", "dashed"] as const;
+
+export type TagPattern = (typeof TagPatterns)[number];
+
 // A short word or two about what stands next to it: a kind, a status, a version's channel. Neutral by default; success,
 // warning and danger take their state's colour; accent is the action's orange and is only for what is an action's
-// outcome, never for a plain status (orange marks actions, #1319). A tag has one shape: 18 px, the control radius, 11 px.
+// outcome, never for a plain status (orange marks actions, #1319); sunk is a neutral label pressed into the surface, in
+// the theme's sink, for what is set apart (a private page). A tag has one shape: 18 px, the control radius, 11 px.
 export function Tag({
     tone = "neutral",
+    pattern = "solid",
     icon: Icon,
     className,
     children,
     ...rest
-}: React.HTMLAttributes<HTMLSpanElement> & { tone?: TagTone; icon?: SuiteIcon }) {
+}: React.HTMLAttributes<HTMLSpanElement> & { tone?: TagTone; pattern?: TagPattern; icon?: SuiteIcon }) {
     return (
-        <span {...rest} className={joinClasses("df-tag", className)} data-tone={tone}>
+        <span
+            {...rest}
+            className={joinClasses("df-tag", className)}
+            data-tone={tone}
+            data-pattern={pattern === "solid" ? undefined : pattern}
+        >
             {Icon ? <Icon aria-hidden /> : null}
             {children}
         </span>

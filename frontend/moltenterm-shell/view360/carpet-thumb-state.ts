@@ -26,6 +26,8 @@ export type ColumnPanel = {
     crashed: boolean;
     // The webview was dropped to save resources, or is coming back.
     unloaded: boolean;
+    // A private or discreet page (#2727): never captured, and its tag holds no address.
+    private?: boolean;
 };
 
 export function plainPanel(blockId: string): ColumnPanel {
@@ -59,6 +61,9 @@ export function tagUrl(url: string): string {
 }
 
 export function panelTag(p: ColumnPanel): string {
+    if (p.private) {
+        return `${p.blockId}@private`;
+    }
     return p.page ? `${p.blockId}@${tagUrl(p.url)}` : p.blockId;
 }
 
@@ -67,6 +72,9 @@ export function columnTag(panels: ColumnPanel[]): string {
 }
 
 export function panelCapturable(p: ColumnPanel): boolean {
+    if (p.private) {
+        return false;
+    }
     if (!p.page) {
         return true;
     }
@@ -87,7 +95,9 @@ export function columnFlatSkipTop(panels: ColumnPanel[]): number {
 
 // What a change of panel state is compared by: a title or a favicon changing is not one.
 export function panelFactsKey(p: ColumnPanel): string {
-    return [p.blockId, p.page, p.url, p.ready, p.handedOff, p.loading, p.failed, p.crashed, p.unloaded].join("\u0001");
+    return [p.blockId, p.page, p.private === true, p.url, p.ready, p.handedOff, p.loading, p.failed, p.crashed, p.unloaded].join(
+        "\u0001"
+    );
 }
 
 export type TrackerDeps = {

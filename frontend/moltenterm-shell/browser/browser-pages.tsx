@@ -8,6 +8,7 @@ import { Button } from "@/app/element/button";
 import { getSettingsKeyAtom } from "@/app/store/global";
 import { cn } from "@/util/util";
 import { useAtomValue } from "jotai";
+import { lazy, Suspense } from "react";
 import { faviconsAtom } from "../favicon/favicon-store";
 import { useT } from "../i18n/i18n";
 import { DominoLoader } from "../suite/suite";
@@ -18,6 +19,7 @@ import { BrowserTab, isStartPage } from "./browser-model";
 import { BrowserStartPage } from "./browser-start-page";
 import type { BrowserViewModel } from "./browser-view-model";
 import { LookalikePage } from "./lookalike-page";
+import { isPrivateStartPage } from "./private-page";
 
 // What a handed-off entry shows: the page lives in the installed browser, with the ways back.
 export function HandoffPage({ model, tab }: { model: BrowserViewModel; tab: BrowserTab }) {
@@ -94,6 +96,24 @@ export function ActiveStartPage({ model, tabId }: { model: BrowserViewModel; tab
         return null;
     }
     return <BrowserStartPage />;
+}
+
+// The start page of a private or discreet panel (#2727), drawn over the shown tab's empty page while it stays on it. It
+// loads the first time a private panel shows, so the code stays out of the JS every tab view loads up front.
+const PrivateStartPage = lazy(() => import("./private-start-page").then((m) => ({ default: m.PrivateStartPage })));
+
+export function ActivePrivateStartPage({ model, tabId }: { model: BrowserViewModel; tabId: string }) {
+    const state = useAtomValue(model.stateAtom);
+    const mode = useAtomValue(model.modeAtom);
+    const tab = state.tabs.find((t) => t.id === tabId);
+    if (mode == null || tab == null || tab.engine || !isPrivateStartPage(tab.url)) {
+        return null;
+    }
+    return (
+        <Suspense fallback={null}>
+            <PrivateStartPage mode={mode} />
+        </Suspense>
+    );
 }
 
 // The shown tab's failed page, drawn over its webview (DS-SHELL-092); the failed URL stays in the address bar.

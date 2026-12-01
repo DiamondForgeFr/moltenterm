@@ -1,11 +1,12 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { useAtomValue } from "jotai";
+import { useAtomValue, type Atom } from "jotai";
 import { lazy, Suspense } from "react";
 import type { BrowserAgentModel } from "./browser-agent";
 import { ClientCertificateModel } from "./client-certificate-store";
 import { HttpAuthModel } from "./http-auth-store";
+import type { PrivateAsk } from "./private-page-dialog";
 import { SitePermissionModel } from "./site-permission-store";
 
 // Loaded on demand: these bars only show once a page asks (a site permission, a client certificate, a sign-in), so their
@@ -16,6 +17,21 @@ const ClientCertificateBar = lazy(() =>
     import("./client-certificate-bar").then((m) => ({ default: m.ClientCertificateBar }))
 );
 const HttpAuthDialog = lazy(() => import("./http-auth-dialog").then((m) => ({ default: m.HttpAuthDialog })));
+
+// The confirmation before a private page is handed to an agent (#2727): loaded the first time one is asked.
+const PrivateAskDialog = lazy(() => import("./private-page-dialog").then((m) => ({ default: m.PrivateAskDialog })));
+
+export function PrivateAskHost({ atom }: { atom: Atom<PrivateAsk> }) {
+    const ask = useAtomValue(atom);
+    if (ask == null) {
+        return null;
+    }
+    return (
+        <Suspense fallback={null}>
+            <PrivateAskDialog ask={ask} />
+        </Suspense>
+    );
+}
 
 export function SitePermissionHost({ permissions, tabId }: { permissions: SitePermissionModel; tabId: string }) {
     const asks = useAtomValue(permissions.asksAtom);

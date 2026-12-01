@@ -192,6 +192,17 @@
         --df-tag-fg: var(--df-state-blocked-text);
     }
 
+    /* Pressed into the surface: the theme's sink, which turns round in the light theme, and the neutral text. */
+    .df-tag[data-tone="sunk"] {
+        --df-tag-edge: var(--df-line);
+        --df-tag-fill: color-mix(in srgb, var(--df-sink) 34%, transparent);
+        --df-tag-fg: var(--df-text);
+    }
+
+    .df-tag[data-pattern="dashed"] {
+        border-style: dashed;
+    }
+
     /* ── Callout ────────────────────────────────────────────────────────────────────────────────────────────────────
        A banner in a tone: danger (what went wrong), warning (what to watch), info (what is so). An icon, a wash of the
        tone and its border; the text takes the tone's colour for a short message, the secondary text for a longer one

@@ -12,6 +12,7 @@ import { agentCallName } from "../agent-state-model";
 import { AgentStates } from "../agent-state-store";
 import { browserTabTitle, MoltentermBrowserView, readBrowserState } from "../browser/browser-model";
 import { SignInWaitingAtom } from "../browser/http-auth-store";
+import { isPrivateBrowserMeta } from "../browser/private-page";
 import { I18nModel } from "../i18n/i18n";
 import { MoltentermNotifications } from "../notifications-store";
 import { PanelMeta, panelIcon, panelTitle } from "../tab-identity";
@@ -50,6 +51,10 @@ export function radarColumns(rootNode: LayoutNode, layout: CarpetLayout): RadarC
 function pageTitle(meta: Record<string, any>): string {
     if (meta?.view !== MoltentermBrowserView) {
         return "";
+    }
+    // A private or discreet page is named by its mode (#2727).
+    if (isPrivateBrowserMeta(meta)) {
+        return panelTitle(meta);
     }
     const state = readBrowserState(meta, "");
     return browserTabTitle(state.tabs.find((tab) => tab.id === state.activeId));

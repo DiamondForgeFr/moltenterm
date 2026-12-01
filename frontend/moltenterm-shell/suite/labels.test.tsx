@@ -91,6 +91,15 @@ describe("Tag (#2645)", () => {
         expect(html).toMatch(/<\/svg>draft<\/span>$/);
     });
 
+    it("is pressed into the surface by the theme's sink, and dashed when it says not quite (#2727)", () => {
+        expect(renderToStaticMarkup(<Tag tone="sunk" pattern="dashed">x</Tag>)).toBe(
+            '<span class="df-tag" data-tone="sunk" data-pattern="dashed">x</span>'
+        );
+        expect(renderToStaticMarkup(<Tag pattern="solid">x</Tag>)).not.toContain("data-pattern");
+        expect(rule('.df-tag[data-tone="sunk"]')).toContain("var(--df-sink)");
+        expect(rule('.df-tag[data-pattern="dashed"]')).toContain("border-style: dashed;");
+    });
+
     it("has one shape, 18 px with the control radius, and a rule for every tone", () => {
         const base = rule(".df-tag");
         expect(base).toContain("height: var(--df-tag-height);");

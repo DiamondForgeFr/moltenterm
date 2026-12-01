@@ -31,6 +31,18 @@ describe("tab identity (FR-SHELL-056, DS-SHELL-098)", () => {
         expect(panelIcon(null)).toBe(DefaultTabIcon);
     });
 
+    it("names a private or discreet page by its mode, never by the site it shows (#2727)", () => {
+        const shown = {
+            view: "molten-browser",
+            url: "https://bank.invented.example/",
+            "molten:browser:tabs": [{ id: "a", url: "https://bank.invented.example/account", title: "Invented account" }],
+        };
+        expect(panelTitle({ ...shown, "molten:browser:mode": "private" })).toBe("Private page");
+        expect(panelTitle({ ...shown, "molten:browser:mode": "discreet" })).toBe("Discreet page");
+        expect(panelViewName({ ...shown, "molten:browser:mode": "private" })).toBe("Private page");
+        expect(panelTitle(shown)).toBe("bank.invented.example");
+    });
+
     it("names a panel after what it shows", () => {
         expect(panelTitle({ view: "term", "cmd:cwd": "/Users/me/src/moltenterm/" }, "/Users/me")).toBe("moltenterm");
         expect(panelTitle({ view: "term", "cmd:cwd": "/Users/me" }, "/Users/me")).toBe("~");
