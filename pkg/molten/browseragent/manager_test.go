@@ -21,21 +21,23 @@ import (
 // fakeEnv is a small MoltenTerm: terminals and browser panels in tabs of workspaces, tokens naming terminals, and
 // what emain and the panels were told.
 type fakeEnv struct {
-	lock          sync.Mutex
-	tokens        map[string]string
-	blocks        map[string]BlockLocation
-	panels        map[string]*Panel
-	agentNames    map[string]string
-	control       map[TabKey]bool
-	published     []PanelState
-	cdpCalls      []string
-	closed        []TabKey
-	cdpBlock      chan struct{}
-	cdpStarted    chan struct{}
-	nextPanel     int
-	sites         map[string]string
-	frameConsents map[string]string
-	siteWrites    []string
+	lock       sync.Mutex
+	tokens     map[string]string
+	blocks     map[string]BlockLocation
+	panels     map[string]*Panel
+	agentNames map[string]string
+	control    map[TabKey]bool
+	// privateControl: whether the last SetControl of a tab said the developer confirmed its private page (#2727).
+	privateControl map[TabKey]bool
+	published      []PanelState
+	cdpCalls       []string
+	closed         []TabKey
+	cdpBlock       chan struct{}
+	cdpStarted     chan struct{}
+	nextPanel      int
+	sites          map[string]string
+	frameConsents  map[string]string
+	siteWrites     []string
 	// cdpFn plays the page for the reading tools; without it only Page.getNavigationHistory answers.
 	cdpFn func(key TabKey, method string, params any) (json.RawMessage, error)
 	// typed: the lines typed into terminals ("block: line"); typeRefusal makes TypeLine refuse with it.
@@ -283,10 +285,14 @@ func (e *fakeEnv) Cdp(ctx context.Context, key TabKey, method string, params any
 	return json.Marshal(map[string]any{"currentIndex": 0, "entries": []any{map[string]any{"url": page.Url, "title": "live:" + page.Title}}})
 }
 
-func (e *fakeEnv) SetControl(key TabKey, controlled bool) {
+func (e *fakeEnv) SetControl(key TabKey, controlled bool, privateConfirmed bool) {
 	e.lock.Lock()
 	defer e.lock.Unlock()
 	e.control[key] = controlled
+	if e.privateControl == nil {
+		e.privateControl = map[TabKey]bool{}
+	}
+	e.privateControl[key] = privateConfirmed
 }
 
 func (e *fakeEnv) TypeLine(ctx context.Context, blockId string, line string) TypeLineResult {

@@ -56,7 +56,10 @@ type EmainControlRequest struct {
 	BlockId      string `json:"blockid"`
 	BrowserTabId string `json:"browsertabid"`
 	Controlled   bool   `json:"controlled"`
-	Token        string `json:"token"`
+	// PrivateConfirmed: the developer shared this tab while its page is private, and confirmed it (#2727). emain drives a
+	// page of a private session only with it, whatever wavesrv's own copy of the panel says.
+	PrivateConfirmed bool   `json:"privateconfirmed,omitempty"`
+	Token            string `json:"token"`
 }
 
 var emainToken = sync.OnceValue(func() string {
@@ -298,12 +301,13 @@ func (waveEnv) Cdp(ctx context.Context, key TabKey, method string, params any) (
 	}
 }
 
-func (waveEnv) SetControl(key TabKey, controlled bool) {
+func (waveEnv) SetControl(key TabKey, controlled bool, privateConfirmed bool) {
 	wshclient.GetBareRpcClient().SendCommand(EmainControlCommand, EmainControlRequest{
-		BlockId:      key.PanelId,
-		BrowserTabId: key.BrowserTabId,
-		Controlled:   controlled,
-		Token:        emainToken(),
+		BlockId:          key.PanelId,
+		BrowserTabId:     key.BrowserTabId,
+		Controlled:       controlled,
+		PrivateConfirmed: controlled && privateConfirmed,
+		Token:            emainToken(),
 	}, &wshrpc.RpcOpts{Route: wshutil.ElectronRoute})
 }
 

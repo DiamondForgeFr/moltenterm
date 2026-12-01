@@ -120,7 +120,7 @@ func resultSentence(result mcpbrowser.CallResult) string {
 		mcpbrowser.ErrOptionNotFound, mcpbrowser.ErrResizeBounds, mcpbrowser.ErrBatchActions, mcpbrowser.ErrBatchNested,
 		mcpbrowser.ErrActionDenied, mcpbrowser.ErrActionTimeout, mcpbrowser.ErrInputFailed, mcpbrowser.ErrPageChanged, mcpbrowser.ErrRefOutside,
 		mcpbrowser.ErrTooManyKeys, mcpbrowser.ErrClipboardKey, mcpbrowser.ErrNothingToReload, mcpbrowser.ErrCallCancelled,
-		mcpbrowser.ErrLookalikeRefused,
+		mcpbrowser.ErrLookalikeRefused, mcpbrowser.ErrPrivatePage,
 	}
 	if slices.Contains(fixed, result.Content[0].Text) {
 		return result.Content[0].Text
@@ -238,6 +238,13 @@ func (m *Manager) resolveTab(ctx context.Context, s sessionInfo, loc BlockLocati
 	}
 	if panel.WorkspaceId != loc.WorkspaceId {
 		return resolvedTab{}, mcpbrowser.ErrNotYourTab
+	}
+	// A private or discreet page is an agent's only when the developer shared it with the private confirmation (#2727). A
+	// page that turned private after the agent got it (one it opened, one shared while it was normal) is released at once,
+	// whatever the window did before: nothing of it is read, listed or driven.
+	if panel.Private && !info.privateConfirmed {
+		m.releasePrivate(info.key, s.id)
+		return resolvedTab{}, mcpbrowser.ErrPrivatePage
 	}
 	page, inPanel := panel.findTab(info.key.BrowserTabId)
 	if !inPanel {

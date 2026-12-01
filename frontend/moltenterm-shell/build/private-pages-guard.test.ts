@@ -137,6 +137,21 @@ describe("Electron main knows the private sessions wherever it records a page (#
         expect(copy).not.toMatch(/console\./);
     });
 
+    // An agent drives a page of a private session only when the developer shared that tab with the private confirmation
+    // (#2727). Main knows the session as a fact of its own: the control that applies a drive, the call that attaches the
+    // debugger and the end of a panel's session each ask it.
+    it("has the agent's control and DevTools paths ask main whether the page is in a private session", () => {
+        const agent = main.find((f) => f.path === "emain/moltenterm-browseragent.ts").text;
+        expect(agent).toMatch(/isPrivateContents\(/);
+        const control = agent.slice(agent.indexOf("function applyControl("), agent.indexOf("function placeId("));
+        expect(control).toMatch(/privateRefused\(key, wc\)/);
+        const cdp = agent.slice(agent.indexOf("export async function runBrowserAgentCdp("), agent.indexOf("function noteHeldButton("));
+        expect(cdp.indexOf("privateRefused(key, wc)")).toBeGreaterThan(0);
+        expect(cdp.indexOf("privateRefused(key, wc)")).toBeLessThan(cdp.indexOf("attachDebugger(wc)"));
+        expect(cdp.indexOf("privateRefused(key, wc)")).toBeLessThan(cdp.indexOf("runOperation(wc"));
+        expect(agent).toMatch(/onBlockConverted\(/);
+    });
+
     it("logs nothing when a page's traces are erased, and keeps no file of its own", () => {
         const erase = main.find((f) => f.path === "emain/moltenterm-private-erase.ts").text;
         expect(erase).not.toMatch(/console\.|getWaveDataDir\(|writeFile/);

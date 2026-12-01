@@ -12,6 +12,7 @@ import { nativeImage, type WebContents } from "electron";
 import { markHeld, noteAgentDownload } from "./moltenterm-download-hold";
 import { onAppIpc, onGuestIpc } from "./moltenterm-privileged-ipc";
 import { popupOpenerIdOf } from "./moltenterm-popups";
+import { isPrivateContents, onBlockConverted } from "./moltenterm-private-sessions"; // MOLTENTERM-PATCH (#2727)
 import { liveWebContentsFromId } from "./moltenterm-webcontents-id";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { AuthKey } from "./authkey";
@@ -93,7 +94,15 @@ const RegistrationWaitMs = 5000;
 const RegistrationPollMs = 50;
 
 export type CdpCallData = { blockid: string; browsertabid: string; method: string; params?: any; token: string };
-export type ControlData = { blockid: string; browsertabid: string; controlled: boolean; token: string };
+// privateconfirmed: the developer shared this tab while its page is private and confirmed it (#2727).
+export type ControlData = {
+    blockid: string;
+    browsertabid: string;
+    controlled: boolean;
+    privateconfirmed?: boolean;
+    token: string;
+};
+export const PrivateRefusedMessage = "This page is private: only the developer can share it with an agent";
 // Asks wavesrv whether a download a controlled tab started may go on; resolves to the user's answer, with the agent's
 // name when it is an Allow (the Downloads section shows who started the file, #1992).
 export type DownloadAnswer = boolean | { allow: boolean; agentname?: string };
@@ -113,6 +122,10 @@ type Registration = {
 
 const registry = new Map<string, Registration>();
 const controlled = new Set<string>();
+// The tabs wavesrv says the developer shared while their page is private, and confirmed (#2727). A page of a private
+// session is driven only for these, whatever else is known of the panel: the session is main's own fact, so a page that
+// turned private cannot be driven on a control that predates it.
+const privateShared = new Set<string>();
 // A controlled opener's identity outlives its webContents so a child download cannot escape when that opener is gone.
 const controlledRegistrations = new Map<string, Registration>();
 const watchers = new Map<number, () => void>();
@@ -370,9 +383,32 @@ export function webviewOwner(wcId: number): { blockId: string; browserTabId: str
         : { blockId: reg.blockId, browserTabId: reg.browserTabId, tabId: reg.tabId, workspaceId: reg.workspaceId };
 }
 
+function privateRefused(key: string, wc: WebContents): boolean {
+    return wc != null && isPrivateContents(wc) && !privateShared.has(key);
+}
+
+// A panel moved to another session: what its agent held in the old one ends, whatever wavesrv last said (#2727).
+function revokeControlOfBlock(blockId: string): void {
+    const prefix = `${blockId}/`;
+    for (const key of Array.from(privateShared)) {
+        if (key.startsWith(prefix)) {
+            privateShared.delete(key);
+        }
+    }
+    for (const key of Array.from(controlled)) {
+        if (key.startsWith(prefix)) {
+            controlled.delete(key);
+            applyControl(key);
+        }
+    }
+}
+
 function applyControl(key: string): void {
     const reg = registry.get(key);
     const wc = reg ? liveContents(reg.webContentsId) : null;
+    if (controlled.has(key) && privateRefused(key, wc)) {
+        controlled.delete(key);
+    }
     if (controlled.has(key)) {
         if (reg != null) {
             controlledRegistrations.set(key, reg);
@@ -466,6 +502,11 @@ export function setBrowserAgentControl(data: ControlData): void {
         return;
     }
     const key = webviewKey(data.blockid, data.browsertabid);
+    if (data.controlled && data.privateconfirmed === true) {
+        privateShared.add(key);
+    } else {
+        privateShared.delete(key);
+    }
     if (data.controlled) {
         controlled.add(key);
     } else {
@@ -512,6 +553,10 @@ export async function runBrowserAgentCdp(data: CdpCallData): Promise<any> {
     // The wait may have outlived the agent's control of the tab.
     if (!controlled.has(key)) {
         throw new Error("This tab is not under agent control");
+    }
+    if (privateRefused(key, wc)) {
+        applyControl(key);
+        throw new Error(PrivateRefusedMessage);
     }
     if (operation) {
         return runOperation(wc, data.method, data.params);
@@ -983,4 +1028,5 @@ export function initMoltentermBrowserAgent(ask: DownloadAsk): void {
     askDownload = ask;
     onAppIpc(WebviewRegisteredChannel, register);
     onGuestIpc(WebviewInputChannel, pageInput);
+    onBlockConverted(revokeControlOfBlock); // MOLTENTERM-PATCH (#2727)
 }

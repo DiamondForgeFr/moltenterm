@@ -59,6 +59,7 @@ const familyByBlock = new Map<string, string>();
 const familyByPartition = new Map<string, string>();
 const familyBySession = new WeakMap<electron.Session, PrivateFamily>();
 const clearedListeners = new Set<(family: PrivateFamily) => void>();
+const convertedListeners = new Set<(blockId: string) => void>();
 let installed = false;
 
 // A name Electron keeps in memory (no `persist:`), unique to one session.
@@ -125,6 +126,23 @@ export function onPrivateFamilyCleared(listener: (family: PrivateFamily) => void
     return () => clearedListeners.delete(listener);
 }
 
+// Told, before the window hears the answer, that a panel moved to another session: private, discreet or back to normal
+// (#2727). What a panel's agent held in the old session (control of its pages, a confirmed share) does not follow it.
+export function onBlockConverted(listener: (blockId: string) => void): () => void {
+    convertedListeners.add(listener);
+    return () => convertedListeners.delete(listener);
+}
+
+function notifyConverted(blockId: string): void {
+    for (const listener of convertedListeners) {
+        try {
+            listener(blockId);
+        } catch {
+            console.log("private pages: a listener of the conversion failed");
+        }
+    }
+}
+
 // The session of a panel: the one it has, the one of the panel it opens from, or a new empty one. A panel that has none
 // and asks for the discreet mode (after a restart: the copy it had was never on disk) gets a private session, whatever
 // mode its block saved.
@@ -157,6 +175,7 @@ export async function convertBlock(
 ): Promise<PrivateConvertAnswer> {
     const old = familyOfBlock(blockId);
     if (to === "normal") {
+        notifyConverted(blockId);
         if (old != null) {
             await releaseBlock(blockId);
         }
@@ -175,6 +194,7 @@ export async function convertBlock(
             return { ok: false, error: "copy" };
         }
     }
+    notifyConverted(blockId);
     if (old != null) {
         old.blocks.delete(blockId);
         familyByBlock.delete(blockId);

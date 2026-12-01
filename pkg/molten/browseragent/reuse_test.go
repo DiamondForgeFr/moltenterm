@@ -585,7 +585,7 @@ func TestThePageThatChangedWhileTheDeveloperWasAskedIsNotHandedOver(t *testing.T
 func TestAPageAnotherAgentHoldsIsNeitherAskedNorTaken(t *testing.T) {
 	w := makeReuseWorld(t)
 	other := hello(t, w.m, "proc:b", "tok-b", "codex")
-	shared := w.m.shareTab(other, TabKey{PanelId: "p2", BrowserTabId: "docs-tab"}, false, "docs.example")
+	shared := w.m.shareTab(other, TabKey{PanelId: "p2", BrowserTabId: "docs-tab"}, false, "docs.example", false)
 	if shared.result != shareAdded {
 		t.Fatalf("share: %+v", shared)
 	}

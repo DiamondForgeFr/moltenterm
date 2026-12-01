@@ -243,8 +243,9 @@ type Env interface {
 	// Cdp runs one DevTools method on the tab's webview through emain's allow-list (DS-BRW-012).
 	Cdp(ctx context.Context, key TabKey, method string, params any) (json.RawMessage, error)
 	// SetControl tells emain whether a tab is driven by an agent: takeover detection, no background throttling,
-	// and detaching the debugger when control ends.
-	SetControl(key TabKey, controlled bool)
+	// and detaching the debugger when control ends. privateConfirmed says the developer shared the tab while its page is
+	// private and confirmed it: emain drives a page of a private session only with that (#2727).
+	SetControl(key TabKey, controlled bool, privateConfirmed bool)
 	Publish(state PanelState)
 	// AgentSites is browser:agentsites, the stored site decisions (site to allow or block).
 	AgentSites() map[string]string

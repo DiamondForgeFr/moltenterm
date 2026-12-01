@@ -224,7 +224,7 @@ func (m *Manager) Share(ctx context.Context, source string, req ShareRequest) (S
 		return ShareResult{}, shareError(refusal)
 	}
 	key := TabKey{PanelId: req.BlockId, BrowserTabId: req.BrowserTabId}
-	outcome := m.shareTab(s.id, key, req.Move, siteOf(page.Url))
+	outcome := m.shareTab(s.id, key, req.Move, siteOf(page.Url), panel.Private && req.PrivateConfirmed)
 	switch outcome.result {
 	case shareHeld:
 		return ShareResult{Result: ShareResultMove, AgentName: s.agentName, Holder: outcome.holder.agentName}, nil
@@ -241,6 +241,8 @@ func (m *Manager) Share(ctx context.Context, source string, req ShareRequest) (S
 		// emain paused the tab on the user's input; sharing it again hands it back, as Give back does.
 		m.syncControl(key)
 		m.logf("%s session=%s agent=%q control=giveback (shared again)\n", logPrefix, shortId(s.id), s.agentName)
+	} else if outcome.privateChanged {
+		m.syncControl(key)
 	}
 	m.publishPanel(key.PanelId)
 	if outcome.tabId != 0 {
@@ -273,12 +275,16 @@ type shareOutcome struct {
 	moved  bool
 	// resumed: the session held the tab, taken over by the user; sharing it again gave it back (#971).
 	resumed bool
-	holder  sessionInfo
+	// privateChanged: the session held the tab and the share changed whether the developer confirmed its private page
+	// (#2727): emain is told again.
+	privateChanged bool
+	holder         sessionInfo
 }
 
 // shareTab takes the tab from its holder (with move) and adds it to the session, in one step so no call can slip in
-// between. A share always leaves the tab active for the session (#971).
-func (m *Manager) shareTab(sessionId string, key TabKey, move bool, site string) shareOutcome {
+// between. A share always leaves the tab active for the session (#971). privateConfirmed: the page is private and the
+// developer confirmed the share (#2727); the tab is the agent's only on that condition once its page is private.
+func (m *Manager) shareTab(sessionId string, key TabKey, move bool, site string, privateConfirmed bool) shareOutcome {
 	m.lock.Lock()
 	defer m.lock.Unlock()
 	s := m.sessions[sessionId]
@@ -289,8 +295,13 @@ func (m *Manager) shareTab(sessionId string, key TabKey, move bool, site string)
 	if holderId, held := m.owners[key]; held {
 		if holderId == sessionId {
 			t := s.tabFor(key)
-			if t == nil || t.state != TabStateTakenOver {
+			if t == nil {
 				return shareOutcome{result: shareKept}
+			}
+			privateChanged := t.privateConfirmed != privateConfirmed
+			t.privateConfirmed = privateConfirmed
+			if t.state != TabStateTakenOver {
+				return shareOutcome{result: shareKept, privateChanged: privateChanged}
 			}
 			t.state = TabStateActive
 			t.controlled = true
@@ -336,6 +347,8 @@ func (m *Manager) shareTab(sessionId string, key TabKey, move bool, site string)
 		createdAt: now,
 		confirmed: true,
 		calls:     make(map[int64]context.CancelFunc),
+
+		privateConfirmed: privateConfirmed,
 	}
 	m.owners[key] = sessionId
 	s.addNotice(m.nextTabId, noteSharedJustNow, sharedNotice(m.nextTabId, site))

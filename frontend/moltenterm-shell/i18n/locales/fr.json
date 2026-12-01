@@ -3083,6 +3083,7 @@
             "confirmPrivateBody": "La page se recharge dans une session vide, à elle seule. Vous devrez vous reconnecter aux sites. Votre connexion dans les pages normales ne change pas.",
             "confirmLost": "Le formulaire en cours et la position dans la page sont perdus.",
             "confirmSharingEnds": "Le partage avec {name} prend fin.",
+            "confirmAgentEnds": "Cette page, ouverte par {name}, ne lui sera plus accessible : il ne pourra plus la lire ni agir dessus.",
             "eraseTraces": "Effacer les traces de cet onglet",
             "eraseTracesHint": "Son adresse et son titre enregistrés, son aperçu dans la vue 360, l'icône du site, et l'adresse de la page dans vos téléchargements. Les cookies et le cache de votre session normale ne sont pas touchés.",
             "discreetRisk": "Vous déconnecter dans la page discrète peut aussi vous déconnecter ailleurs. Certains sites très protégés vous déconnectent partout s'ils voient la même session deux fois.",
@@ -3094,6 +3095,8 @@
             "convertedKept": "Page passée en {mode}.",
             "revertedNormal": "Page revenue en normal : elle s'est rechargée dans votre session habituelle.",
             "sharingEnded": "Le partage avec {name} a pris fin.",
+            "agentEnded": "Cette page n'est plus accessible à {name}.",
+            "stopFailed": "MoltenTerm n'a pas pu reprendre cette page à l'agent qui la tient : la page reste comme elle était.",
             "convertFailed": "MoltenTerm n'a pas pu changer la session de cette page : la page reste comme elle était."
         },
         "searchNote": {

@@ -3083,6 +3083,7 @@
             "confirmPrivateBody": "The page reloads in an empty session of its own. You will have to sign in to sites again. Your normal pages stay signed in.",
             "confirmLost": "The form in progress and the position in the page are lost.",
             "confirmSharingEnds": "Sharing with {name} ends.",
+            "confirmAgentEnds": "{name} opened this page and loses it: it can no longer read it or act on it.",
             "eraseTraces": "Erase this tab's traces",
             "eraseTracesHint": "Its saved address and title, its 360 view preview, the site's icon, and the page address in your downloads. Your normal session's cookies and cache are not touched.",
             "discreetRisk": "Signing out in the discreet page can sign you out elsewhere too. Some very secure sites sign you out everywhere when they see the same session twice.",
@@ -3094,6 +3095,8 @@
             "convertedKept": "Page made {mode}.",
             "revertedNormal": "Page back to normal: it reloaded in your usual session.",
             "sharingEnded": "Sharing with {name} ended.",
+            "agentEnded": "{name} no longer has this page.",
+            "stopFailed": "MoltenTerm could not take this page back from the agent that holds it: the page stays as it was.",
             "convertFailed": "MoltenTerm could not change this page's session: the page stays as it was."
         },
         "searchNote": {

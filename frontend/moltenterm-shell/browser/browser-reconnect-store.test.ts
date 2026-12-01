@@ -523,6 +523,64 @@ describe("one request per agent", () => {
         expect(h.view()?.state).toBe("waitingsession");
     });
 
+    // #2727: a tab that turned private or normal no longer waits to be shared.
+    it("withdraws a request that only waited for the agent when its only tab changes session", async () => {
+        const h = harness();
+        h.setState("working");
+        const target = h.target();
+        h.coordinator.start(h.request({ target }));
+        await settle();
+        expect(h.view()).toMatchObject({ state: "queued" });
+        h.coordinator.dropTarget(target.key);
+        expect(h.view()).toBeUndefined();
+        h.setState("idle");
+        await settle();
+        expect(h.fake.restart).not.toHaveBeenCalled();
+        expect(target.share).not.toHaveBeenCalled();
+        expect(h.live()).toEqual([]);
+    });
+
+    it("keeps the other tabs of a request when one tab changes session, and shares only those", async () => {
+        const h = harness();
+        h.setState("working");
+        const first = h.target("t1");
+        const second = h.target("t2");
+        h.coordinator.start(h.request({ target: first }));
+        h.coordinator.start(h.request({ target: second }));
+        await settle();
+        h.coordinator.dropTarget(first.key);
+        expect(h.view()).toMatchObject({ state: "queued", targets: [second.key] });
+        h.setState("idle");
+        await settle();
+        h.openSession("s-new");
+        h.setLink("connected");
+        await settle();
+        expect(first.share).not.toHaveBeenCalled();
+        expect(second.share).toHaveBeenCalledWith("s-new");
+    });
+
+    it("lets a reconnect in flight finish with nothing to share, and says nothing was shared", async () => {
+        const h = harness();
+        const target = h.target();
+        h.coordinator.start(h.request({ plan: "mcpreconnect", target }));
+        await settle();
+        expect(h.view()).toMatchObject({ state: "reconnecting" });
+        h.coordinator.dropTarget(target.key);
+        h.openSession("s-new");
+        h.setLink("connected");
+        await settle();
+        expect(target.share).not.toHaveBeenCalled();
+        expect(h.fake.notify).not.toHaveBeenCalled();
+        expect(h.view()).toBeUndefined();
+        expect(h.live()).toEqual([]);
+    });
+
+    it("knows no tab it was never asked to share", async () => {
+        const h = harness();
+        h.coordinator.dropTarget(shareTargetKey("web-1", "nothing"));
+        expect(h.view()).toBeUndefined();
+    });
+
     it("starts again from a shared request when the agent loses its browser again", async () => {
         const h = harness();
         h.coordinator.start(h.request());
