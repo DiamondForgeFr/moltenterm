@@ -43,12 +43,15 @@ export const OpPageText = "Molten.pageText";
 export const OpCapture = "Molten.capture";
 export const OpInspect = "Molten.inspect";
 export const OpSetField = "Molten.setField";
+// Whether the tab waits for the developer's HTTP sign-in, and for which host: two fields, never a credential (#2726).
+export const OpHttpAuthState = "Molten.httpAuthState";
 export const MoltenOperations: ReadonlySet<string> = new Set([
     OpNavigate,
     OpPageText,
     OpCapture,
     OpInspect,
     OpSetField,
+    OpHttpAuthState,
 ]);
 
 export function isMoltenOperation(method: unknown): boolean {

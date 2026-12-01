@@ -37,6 +37,7 @@ import {
     nativeMouseSignature,
     navigateParams,
     OpCapture,
+    OpHttpAuthState,
     OpInspect,
     OpNavigate,
     OpPageText,
@@ -62,6 +63,7 @@ import {
     endAgentNavigation,
     LookalikeRefusalCode,
 } from "./moltenterm-lookalike-agent"; // MOLTENTERM-PATCH (#2482)
+import { httpAuthStateOf, onHttpAuthAsked, SignInWaitingCode } from "./moltenterm-http-auth-agent";
 
 // Sent by frontend/moltenterm-shell/browser/browser-webview.tsx when a tab's webview is ready.
 export const WebviewRegisteredChannel = "moltenterm-webview-registered";
@@ -695,6 +697,7 @@ function navigateOp(wc: WebContents, raw: any): Promise<NavigateOutcome> {
         let started = false;
         let finished = false;
         let redirect = "";
+        let waitingForSignIn = false;
         // A history move is stopped too when the entry's server now redirects elsewhere.
         let current = params.url ?? params.history?.expect;
         const onNavigate = (_e: Electron.Event, _url: string, code: number) => {
@@ -715,6 +718,7 @@ function navigateOp(wc: WebContents, raw: any): Promise<NavigateOutcome> {
             }
             finished = true;
             clearTimeout(timer);
+            offAsked();
             wc.off("did-navigate", onNavigate);
             wc.off("did-start-loading", onStart);
             wc.off("did-fail-load", onFail);
@@ -730,6 +734,12 @@ function navigateOp(wc: WebContents, raw: any): Promise<NavigateOutcome> {
             endAgentNavigation(wc.id);
             if (agentNavigationWasHeld(wc.id)) {
                 resolve({ url: wc.getURL(), title: "", status: 0, error: LookalikeRefusalCode });
+                return;
+            }
+            // MOLTENTERM-PATCH (#2726): the page asks for a sign-in only the developer can give: the agent is told to wait,
+            // and the question stays open in the tab.
+            if (waitingForSignIn) {
+                resolve({ url: current ?? wc.getURL(), title: "", status: 0, error: SignInWaitingCode });
                 return;
             }
             if (redirect !== "") {
@@ -761,6 +771,12 @@ function navigateOp(wc: WebContents, raw: any): Promise<NavigateOutcome> {
             finish();
         };
         const timer = setTimeout(finish, params.timeoutMs);
+        const offAsked = onHttpAuthAsked((webContentsId) => {
+            if (webContentsId === wc.id) {
+                waitingForSignIn = true;
+                finish();
+            }
+        });
         wc.on("will-redirect", onRedirect);
         wc.on("did-navigate", onNavigate);
         wc.on("did-start-loading", onStart);
@@ -901,6 +917,8 @@ function runOperation(wc: WebContents, method: string, params: any): Promise<any
             return inspectOp(wc, params);
         case OpSetField:
             return setFieldOp(wc, params);
+        case OpHttpAuthState:
+            return Promise.resolve(httpAuthStateOf(wc.id));
     }
     return Promise.reject(new Error("unknown operation"));
 }

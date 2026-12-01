@@ -185,6 +185,38 @@ describe("browser agent takeover and input", () => {
         expect(marks).toEqual([`begin ${wc.id}`, `end ${wc.id}`]);
     });
 
+    // #2726: a page behind HTTP authentication waits for the developer's sign-in, which an agent can neither see nor give.
+    it("settles the agent's navigation as waiting for the developer when its tab asks for a sign-in", async () => {
+        const httpAuth = await import("./moltenterm-http-auth-agent");
+        wc.loadURL = vi.fn(() => new Promise<void>(() => {}));
+        const pending = agent.runBrowserAgentCdp(
+            call("Molten.navigate", { url: "https://intranet.exemple.dev/", timeoutms: 30000 })
+        );
+        await vi.advanceTimersByTimeAsync(0);
+        expect(wc.loadURL).toHaveBeenCalledWith("https://intranet.exemple.dev/");
+        httpAuth.noteHttpAuthAsked(wc.id + 100);
+        httpAuth.noteHttpAuthAsked(wc.id);
+        // Not the timeout: the clock stayed where it was.
+        await expect(pending).resolves.toMatchObject({ status: 0, error: httpAuth.SignInWaitingCode });
+        expect(httpAuth.SignInWaitingCode).toBe("ERR_SIGNIN_WAITING");
+    });
+
+    it("answers what the agent may know of a sign-in with a flag and a host, never a credential", async () => {
+        const httpAuth = await import("./moltenterm-http-auth-agent");
+        expect(await agent.runBrowserAgentCdp(call("Molten.httpAuthState"))).toEqual({ waiting: false, host: "" });
+        httpAuth.setHttpAuthProbe(() => ({
+            waiting: true,
+            host: "intranet.exemple.dev",
+            user: "camille.martin",
+            password: "pw-2726",
+        }));
+        const state = await agent.runBrowserAgentCdp(call("Molten.httpAuthState"));
+        expect(state).toEqual({ waiting: true, host: "intranet.exemple.dev" });
+        expect(JSON.stringify(state)).not.toContain("pw-2726");
+        expect(JSON.stringify(state)).not.toContain("camille");
+        httpAuth.setHttpAuthProbe(() => ({ waiting: false, host: "" }));
+    });
+
     // #971: taking over is explicit; the user's click or key never reaches the page and never stops the agent.
     it("holds back the user's click and key, tells the window, and keeps the agent driving", async () => {
         const click = { preventDefault: vi.fn() };

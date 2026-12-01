@@ -77,6 +77,7 @@ import {
     initMoltentermClientCertificates,
     installMoltentermClientCertificateHandler,
 } from "./moltenterm-client-certificates"; // MOLTENTERM-PATCH (#1979)
+import { installMoltentermHttpAuthHandler } from "./moltenterm-http-auth"; // MOLTENTERM-PATCH (#2726)
 import { initMoltentermScreen } from "./moltenterm-screen"; // MOLTENTERM-PATCH (#1083)
 import { initMoltentermSystemIdle } from "./moltenterm-system-idle"; // MOLTENTERM-PATCH (#1958)
 import { initMoltentermSystemNotify } from "./moltenterm-system-notify"; // MOLTENTERM-PATCH (#605)
@@ -457,6 +458,7 @@ async function appMain() {
     initMoltentermI18nIpc(); // MOLTENTERM-PATCH (#623): the OS languages for the renderers, their resolved language
     installMoltentermSitePermissionHandlers(); // MOLTENTERM-PATCH (#663): what pages may use, before any page loads
     installMoltentermClientCertificateHandler(); // MOLTENTERM-PATCH (#1979): no page gets a client certificate the user did not pick
+    installMoltentermHttpAuthHandler(); // MOLTENTERM-PATCH (#2726): a 401 or a proxy's 407 asks the developer in the tab, never a page
     installMoltentermConnection(); // MOLTENTERM-PATCH (#1980): how each page is served, observed before any page loads
     setLookalikeAgentProbe(isAgentControlledContents); // MOLTENTERM-PATCH (#2482)
     installMoltentermLookalike(); // MOLTENTERM-PATCH (#2482): a navigation to a lookalike domain is held before it is sent

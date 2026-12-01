@@ -223,6 +223,9 @@ contextBridge.exposeInMainWorld("api", {
     // MOLTENTERM-PATCH (#1979): the user's pick of a client certificate for a site (emain/moltenterm-client-certificates.ts)
     moltentermClientCertificateAnswer: (requestId: string, decision: string, fingerprint?: string) =>
         ipcRenderer.send("moltenterm-client-certificate-answer", requestId, decision, fingerprint),
+    // MOLTENTERM-PATCH (#2726): the developer's sign-in to a page behind HTTP authentication (emain/moltenterm-http-auth.ts)
+    moltentermHttpAuthAnswer: (requestId: string, decision: string, username?: string, password?: string) =>
+        ipcRenderer.send("moltenterm-http-auth-answer", requestId, decision, username, password),
     // MOLTENTERM-PATCH (#1980): the connection state main keeps for a page (emain/moltenterm-connection.ts)
     moltentermConnectionGet: (webContentsId: number) => ipcRenderer.invoke("moltenterm-connection-get", webContentsId),
     // MOLTENTERM-PATCH (#2482): the lookalike warning (emain/moltenterm-lookalike.ts): the addresses the window knows, the
@@ -444,6 +447,23 @@ ipcRenderer.on("moltenterm-client-certificate-done", (e, requestId) => {
     window.dispatchEvent(
         new CustomEvent("moltenterm-client-certificate-done", { detail: { requestid: requestId } })
     );
+});
+
+// MOLTENTERM-PATCH (#2726): a page asks for a user name and a password (emain/moltenterm-http-auth.ts). Same path as the
+// certificate question: the panel tab's webview shows the dialog, a webview no panel handles cancels the request.
+ipcRenderer.on("moltenterm-http-auth-ask", (e, requestId, webContentsId, ask) => {
+    const source = webviewByContentsId(webContentsId);
+    const event = new CustomEvent("moltenterm-http-auth", {
+        detail: ask,
+        cancelable: true,
+    });
+    const handled = source != null && !source.dispatchEvent(event);
+    if (!handled) {
+        ipcRenderer.send("moltenterm-http-auth-answer", requestId, "dismiss");
+    }
+});
+ipcRenderer.on("moltenterm-http-auth-done", (e, requestId) => {
+    window.dispatchEvent(new CustomEvent("moltenterm-http-auth-done", { detail: { requestid: requestId } }));
 });
 
 // MOLTENTERM-PATCH (#2482): a navigation of a page was held as a lookalike domain (emain/moltenterm-lookalike.ts); the
