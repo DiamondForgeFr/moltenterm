@@ -48,6 +48,7 @@ vi.mock("./moltenterm-popups", () => ({
     popupGuestOf: (id: number) => Mocks.popupGuests.get(id) ?? null,
 }));
 
+import { MaxJoinedRequests, MaxPendingPerTab } from "../frontend/moltenterm-shell/browser/http-auth";
 import {
     HttpAuthAnswerChannel,
     HttpAuthAskChannel,
@@ -55,7 +56,13 @@ import {
     installMoltentermHttpAuthHandler,
     pendingHttpAuthOf,
 } from "./moltenterm-http-auth";
-import { httpAuthStateOf, onHttpAuthAsked } from "./moltenterm-http-auth-agent";
+import {
+    beginAgentHttpNavigation,
+    endAgentHttpNavigation,
+    httpAuthStateOf,
+    isAgentNavigating,
+    onHttpAuthAsked,
+} from "./moltenterm-http-auth-agent";
 
 const Password = "pw-2726-☃-secret";
 const User = "camille.martin";
@@ -72,6 +79,8 @@ function contents(type: string, url: string, host?: any): any {
     wc.sent = [] as any[][];
     wc.send = (...args: any[]) => wc.sent.push(args);
     Mocks.contents.set(wc.id, wc);
+    // Electron tells the app of every page when it is created, before it loads anything.
+    Mocks.appListeners.get("web-contents-created")({}, wc);
     return wc;
 }
 
@@ -82,6 +91,10 @@ function tab(url = "https://intranet.exemple.dev/"): { host: any; guest: any } {
 
 type Challenge = {
     url?: string;
+    // The request is the navigation of the main frame that is in flight (the default). Anything else, a sub-resource or an
+    // iframe, is a request the page makes: say so with false.
+    mainFrame?: boolean;
+    // What Electron's isRequestForNavigation says: true for the main frame, and for the navigation of an iframe too.
     navigation?: boolean;
     first?: boolean;
     proxy?: boolean;
@@ -96,10 +109,15 @@ function challenge(wc: any, c: Challenge = {}) {
     const event = { preventDefault: vi.fn() };
     const callback = vi.fn();
     const url = c.url ?? "https://intranet.exemple.dev/private";
+    const mainFrame = c.mainFrame ?? true;
+    if (mainFrame && wc != null) {
+        // A hop of the navigation in flight: it tells the page's address and leaves what the page remembers alone.
+        wc.emit("did-redirect-navigation", { isMainFrame: true, url });
+    }
     Mocks.appListeners.get("login")(
         event,
         wc,
-        { url, pid: 1, isRequestForNavigation: c.navigation ?? true, firstAuthAttempt: c.first ?? true },
+        { url, pid: 1, isRequestForNavigation: c.navigation ?? mainFrame, firstAuthAttempt: c.first ?? true },
         {
             isProxy: c.proxy ?? false,
             scheme: c.scheme ?? "basic",
@@ -254,14 +272,14 @@ describe("HTTP authentication in the browser panel (#2726)", () => {
 
     it("counts one wrong password once, whatever number of requests it was refused for", () => {
         const { host, guest } = tab();
-        const a = challenge(guest, { navigation: false, url: "https://intranet.exemple.dev/a.js" });
-        const b = challenge(guest, { navigation: false, url: "https://intranet.exemple.dev/b.js" });
+        const a = challenge(guest, { mainFrame: false, url: "https://intranet.exemple.dev/a.js" });
+        const b = challenge(guest, { mainFrame: false, url: "https://intranet.exemple.dev/b.js" });
         expect(asks(host)).toHaveLength(1);
         answer(host, asks(host)[0][1], "signin", User, "wrong");
         expect(a.callback).toHaveBeenCalledWith(User, "wrong");
         expect(b.callback).toHaveBeenCalledWith(User, "wrong");
-        challenge(guest, { first: false, navigation: false, url: "https://intranet.exemple.dev/a.js" });
-        challenge(guest, { first: false, navigation: false, url: "https://intranet.exemple.dev/b.js" });
+        challenge(guest, { first: false, mainFrame: false, url: "https://intranet.exemple.dev/a.js" });
+        challenge(guest, { first: false, mainFrame: false, url: "https://intranet.exemple.dev/b.js" });
         expect(asks(host)).toHaveLength(2);
         expect(asks(host)[1][3]).toMatchObject({ refused: true, left: 2 });
     });
@@ -270,7 +288,7 @@ describe("HTTP authentication in the browser panel (#2726)", () => {
         const { host, guest } = tab();
         challenge(guest);
         answer(host, asks(host)[0][1], "dismiss");
-        const later = challenge(guest, { navigation: false, url: "https://intranet.exemple.dev/api.json" });
+        const later = challenge(guest, { mainFrame: false, url: "https://intranet.exemple.dev/api.json" });
         expect(later.callback.mock.calls).toEqual([[]]);
         expect(asks(host)).toHaveLength(1);
         navigate(guest);
@@ -285,7 +303,7 @@ describe("HTTP authentication in the browser panel (#2726)", () => {
             host: "proxy.exemple.dev",
             port: 3128,
             url: "https://docs.exemple.dev/guide",
-            navigation: false,
+            mainFrame: false,
         });
         expect(asks(host)[0][3]).toMatchObject({
             host: "proxy.exemple.dev:3128",
@@ -298,14 +316,14 @@ describe("HTTP authentication in the browser panel (#2726)", () => {
     it("cancels a sub-resource of another origin without asking, and asks for the page's own", () => {
         const { host, guest } = tab();
         const foreign = challenge(guest, {
-            navigation: false,
+            mainFrame: false,
             url: "https://tracker.exemple.dev/pixel.gif",
             host: "tracker.exemple.dev",
         });
         expect(foreign.event.preventDefault).toHaveBeenCalled();
         expect(foreign.callback.mock.calls).toEqual([[]]);
         expect(asks(host)).toEqual([]);
-        challenge(guest, { navigation: false, url: "https://intranet.exemple.dev/api.json" });
+        challenge(guest, { mainFrame: false, url: "https://intranet.exemple.dev/api.json" });
         expect(asks(host)).toHaveLength(1);
     });
 
@@ -343,13 +361,13 @@ describe("HTTP authentication in the browser panel (#2726)", () => {
     it("asks one question for the requests of the same server at once, and answers them all", () => {
         const { host, guest } = tab();
         const first = challenge(guest);
-        const second = challenge(guest, { navigation: false, url: "https://intranet.exemple.dev/app.css" });
+        const second = challenge(guest, { mainFrame: false, url: "https://intranet.exemple.dev/app.css" });
         expect(asks(host)).toHaveLength(1);
         answer(host, asks(host)[0][1], "signin", User, Password);
         expect(first.callback).toHaveBeenCalledWith(User, Password);
         expect(second.callback).toHaveBeenCalledWith(User, Password);
-        const other = challenge(guest, { realm: "Another realm" });
-        expect(other.callback).not.toHaveBeenCalled();
+        const later = challenge(guest, { mainFrame: false, url: "https://intranet.exemple.dev/app.js" });
+        expect(later.callback).not.toHaveBeenCalled();
         expect(asks(host)).toHaveLength(2);
     });
 
@@ -434,14 +452,26 @@ describe("HTTP authentication in the browser panel (#2726)", () => {
 
     it("leaves no listener on a tab that was answered", () => {
         const { host, guest } = tab();
-        const before = guest.listenerCount("did-start-navigation");
+        const tracked = ["did-start-navigation", "did-redirect-navigation", "destroyed"].map((name) => [
+            name,
+            guest.listenerCount(name),
+        ]);
+        const hostBefore = ["did-start-navigation", "destroyed", "render-process-gone"].map((name) => [
+            name,
+            host.listenerCount(name),
+        ]);
         challenge(guest);
+        expect(guest.listenerCount("destroyed")).toBe(tracked[2][1] + 1);
         answer(host, asks(host)[0][1], "dismiss");
-        expect(guest.listenerCount("did-start-navigation")).toBe(before + 1);
-        expect(guest.listenerCount("destroyed")).toBe(1);
-        expect(host.listenerCount("did-start-navigation")).toBe(0);
-        expect(host.listenerCount("destroyed")).toBe(0);
-        expect(host.listenerCount("render-process-gone")).toBe(0);
+        expect(
+            ["did-start-navigation", "did-redirect-navigation", "destroyed"].map((name) => [
+                name,
+                guest.listenerCount(name),
+            ])
+        ).toEqual(tracked);
+        expect(
+            ["did-start-navigation", "destroyed", "render-process-gone"].map((name) => [name, host.listenerCount(name)])
+        ).toEqual(hostBefore);
     });
 
     it("cancels, never throws into Electron, when the window does not take the question", () => {
@@ -453,6 +483,350 @@ describe("HTTP authentication in the browser panel (#2726)", () => {
         const { callback } = challenge(guest);
         expect(callback.mock.calls).toEqual([[]]);
         expect(pendingHttpAuthOf(guest.id)).toBeNull();
+    });
+});
+
+// A page cannot stack questions: it is one question per page and server whatever realm its requests claim, a few per tab
+// at most, and a cancel closes the others of that server in the tab (the independent review of #2729).
+describe("a page cannot stack questions (#2726)", () => {
+    const cancelled = (c: { callback: { mock: { calls: unknown[][] } } }) => c.callback.mock.calls;
+
+    it("asks one question for a page's server, whatever realm each of its requests claims", () => {
+        const { host, guest } = tab();
+        const hostBefore = host.listenerCount("destroyed");
+        const requests = Array.from({ length: 20 }, (_, i) =>
+            challenge(guest, { realm: `realm ${i}`, mainFrame: i === 0, url: `https://intranet.exemple.dev/r${i}` })
+        );
+        expect(asks(host)).toHaveLength(1);
+        expect(host.listenerCount("destroyed")).toBe(hostBefore + 1);
+        answer(host, asks(host)[0][1], "signin", User, Password);
+        for (const request of requests) {
+            expect(request.callback).toHaveBeenCalledWith(User, Password);
+        }
+    });
+
+    it("holds a bounded number of requests on one question, and cancels the rest", () => {
+        const { host, guest } = tab();
+        const requests = Array.from({ length: MaxJoinedRequests + 10 }, (_, i) =>
+            challenge(guest, { mainFrame: i === 0, url: `https://intranet.exemple.dev/r${i}` })
+        );
+        expect(asks(host)).toHaveLength(1);
+        for (const request of requests.slice(MaxJoinedRequests)) {
+            expect(cancelled(request)).toEqual([[]]);
+        }
+        for (const request of requests.slice(0, MaxJoinedRequests)) {
+            expect(cancelled(request)).toEqual([]);
+        }
+        answer(host, asks(host)[0][1], "signin", User, Password);
+        for (const request of requests.slice(0, MaxJoinedRequests)) {
+            expect(request.callback).toHaveBeenCalledWith(User, Password);
+        }
+    });
+
+    it("holds a few questions in a tab at most, and cancels the others without a word", () => {
+        const { host, guest } = tab();
+        const hostBefore = host.listenerCount("destroyed");
+        const proxies = Array.from({ length: MaxPendingPerTab + 5 }, (_, i) =>
+            challenge(guest, {
+                proxy: true,
+                host: `proxy${i}.exemple.dev`,
+                port: 3128,
+                mainFrame: false,
+                url: "https://intranet.exemple.dev/x",
+            })
+        );
+        expect(asks(host)).toHaveLength(MaxPendingPerTab);
+        expect(host.listenerCount("destroyed")).toBe(hostBefore + MaxPendingPerTab);
+        for (const proxy of proxies.slice(0, MaxPendingPerTab)) {
+            expect(cancelled(proxy)).toEqual([]);
+        }
+        for (const proxy of proxies.slice(MaxPendingPerTab)) {
+            expect(cancelled(proxy)).toEqual([[]]);
+        }
+        const other = tab();
+        challenge(other.guest);
+        expect(asks(other.host)).toHaveLength(1);
+        answer(host, asks(host)[0][1], "dismiss");
+        challenge(guest, { proxy: true, host: "proxy-later.exemple.dev", port: 3128, mainFrame: false });
+        expect(asks(host)).toHaveLength(MaxPendingPerTab + 1);
+    });
+
+    it("cancels the other questions of the server in the tab when the developer cancels one", () => {
+        const { host, guest } = tab();
+        const popup = contents("window", "https://intranet.exemple.dev/popup");
+        Mocks.popupGuests.set(popup.id, guest);
+        const page = challenge(guest);
+        const fromPopup = challenge(popup);
+        const proxy = challenge(guest, {
+            proxy: true,
+            host: "proxy.exemple.dev",
+            port: 3128,
+            mainFrame: false,
+            url: "https://intranet.exemple.dev/x",
+        });
+        expect(asks(host)).toHaveLength(3);
+        const [pageAsk, popupAsk] = [asks(host)[0][1], asks(host)[1][1]];
+        answer(host, pageAsk, "dismiss");
+        expect(cancelled(page)).toEqual([[]]);
+        expect(cancelled(fromPopup)).toEqual([[]]);
+        expect(cancelled(proxy)).toEqual([]);
+        expect(
+            dones(host)
+                .map((done) => done[1])
+                .sort()
+        ).toEqual([pageAsk, popupAsk].sort());
+        expect(cancelled(challenge(guest, { first: false }))).toEqual([[]]);
+        expect(cancelled(challenge(popup))).toEqual([[]]);
+        expect(asks(host)).toHaveLength(3);
+        expect(pendingHttpAuthOf(guest.id)).toMatchObject({ host: "proxy.exemple.dev:3128", proxy: true });
+    });
+});
+
+// Whose request a challenge is: only the main frame's own navigation in flight, or a request of the origin of the page
+// shown, raises the dialog. isRequestForNavigation is also true for an iframe's navigation (the independent review).
+describe("whose request raises the dialog (#2726)", () => {
+    const frame = (overrides: Challenge = {}): Challenge => ({
+        mainFrame: false,
+        navigation: true,
+        url: "https://tracker.exemple.dev/frame",
+        host: "tracker.exemple.dev",
+        ...overrides,
+    });
+
+    it("cancels an iframe of another origin, though Electron calls it a navigation", () => {
+        const { host, guest } = tab();
+        const request = challenge(guest, frame());
+        expect(request.event.preventDefault).toHaveBeenCalled();
+        expect(request.callback.mock.calls).toEqual([[]]);
+        expect(asks(host)).toEqual([]);
+    });
+
+    it("asks for an iframe of the page's own origin", () => {
+        const { host, guest } = tab();
+        challenge(guest, frame({ url: "https://intranet.exemple.dev/frame", host: "intranet.exemple.dev" }));
+        expect(asks(host)).toHaveLength(1);
+        expect(asks(host)[0][3]).toMatchObject({ host: "intranet.exemple.dev" });
+    });
+
+    it("asks for the main frame's navigation to another origin, and for nothing else of that origin", () => {
+        const { host, guest } = tab();
+        guest.emit("did-start-navigation", {
+            isMainFrame: true,
+            isSameDocument: false,
+            url: "https://other.exemple.dev/login#top",
+        });
+        const iframe = challenge(guest, frame());
+        expect(iframe.callback.mock.calls).toEqual([[]]);
+        const sibling = challenge(guest, frame({ url: "https://other.exemple.dev/ad", host: "other.exemple.dev" }));
+        expect(sibling.callback.mock.calls).toEqual([[]]);
+        const main = challenge(guest, frame({ url: "https://other.exemple.dev/login", host: "other.exemple.dev" }));
+        expect(main.callback).not.toHaveBeenCalled();
+        expect(asks(host)).toHaveLength(1);
+        expect(asks(host)[0][3]).toMatchObject({ host: "other.exemple.dev" });
+    });
+
+    it("follows the main frame's redirects, and asks at the address the navigation has reached", () => {
+        const { host, guest } = tab();
+        guest.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false, url: "https://a.exemple.dev/" });
+        guest.emit("did-redirect-navigation", { isMainFrame: false, url: "https://frame.exemple.dev/" });
+        guest.emit("did-redirect-navigation", { isMainFrame: true, url: "https://b.exemple.dev/home" });
+        const stale = challenge(guest, frame({ url: "https://a.exemple.dev/", host: "a.exemple.dev" }));
+        expect(stale.callback.mock.calls).toEqual([[]]);
+        const reached = challenge(guest, frame({ url: "https://b.exemple.dev/home", host: "b.exemple.dev" }));
+        expect(reached.callback).not.toHaveBeenCalled();
+        expect(asks(host)[0][3]).toMatchObject({ host: "b.exemple.dev" });
+    });
+
+    it("stops answering for a navigation once it has committed or failed", () => {
+        for (const settle of [
+            (wc: any) => wc.emit("did-navigate", {}, "https://other.exemple.dev/", 401),
+            (wc: any) => wc.emit("did-fail-load", {}, -3, "ERR_ABORTED", "https://other.exemple.dev/", true),
+        ]) {
+            const { host, guest } = tab();
+            guest.emit("did-start-navigation", {
+                isMainFrame: true,
+                isSameDocument: false,
+                url: "https://other.exemple.dev/",
+            });
+            settle(guest);
+            const late = challenge(guest, frame({ url: "https://other.exemple.dev/", host: "other.exemple.dev" }));
+            expect(late.callback.mock.calls).toEqual([[]]);
+            expect(asks(host)).toEqual([]);
+        }
+        const { host, guest } = tab();
+        guest.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false, url: "https://x.exemple.dev/" });
+        guest.emit("did-fail-load", {}, -3, "ERR_ABORTED", "https://frame.exemple.dev/", false);
+        challenge(guest, frame({ url: "https://x.exemple.dev/", host: "x.exemple.dev" }));
+        expect(asks(host)).toHaveLength(1);
+    });
+
+    it("asks for a popup's own navigation in its opener's tab, and cancels its iframes of another origin", () => {
+        const { host, guest } = tab();
+        const popup = contents("window", "https://intranet.exemple.dev/popup");
+        Mocks.popupGuests.set(popup.id, guest);
+        const iframe = challenge(popup, frame());
+        expect(iframe.callback.mock.calls).toEqual([[]]);
+        expect(asks(host)).toEqual([]);
+        const own = challenge(popup);
+        expect(own.callback).not.toHaveBeenCalled();
+        expect(asks(host)).toHaveLength(1);
+        expect(asks(host)[0][2]).toBe(guest.id);
+    });
+
+    it("keeps asking for a proxy, which is the network's own", () => {
+        const { host, guest } = tab();
+        challenge(guest, frame({ proxy: true, host: "proxy.exemple.dev", port: 3128 }));
+        expect(asks(host)).toHaveLength(1);
+        expect(asks(host)[0][3]).toMatchObject({ proxy: true, host: "proxy.exemple.dev:3128" });
+    });
+});
+
+// A question belongs to the page that asked it: a popup's closes with the popup or with the tab it shows in, never with
+// its opener's own moves, and an opener's is not closed by its popup's.
+describe("a popup's question follows the popup (#2726)", () => {
+    const popupOf = (guest: any) => {
+        const popup = contents("window", "https://intranet.exemple.dev/popup");
+        Mocks.popupGuests.set(popup.id, guest);
+        return popup;
+    };
+
+    it("is closed by the popup being closed, and leaves its opener's question alone", () => {
+        const { host, guest } = tab();
+        const popup = popupOf(guest);
+        const page = challenge(guest);
+        const fromPopup = challenge(popup);
+        expect(asks(host)).toHaveLength(2);
+        popup.emit("destroyed");
+        expect(fromPopup.callback.mock.calls).toEqual([[]]);
+        expect(page.callback).not.toHaveBeenCalled();
+        expect(dones(host).map((done) => done[1])).toEqual([asks(host)[1][1]]);
+    });
+
+    it("is closed by the popup's own navigation, not by its opener's", () => {
+        const { host, guest } = tab();
+        const popup = popupOf(guest);
+        const page = challenge(guest);
+        const fromPopup = challenge(popup);
+        navigate(guest);
+        expect(page.callback.mock.calls).toEqual([[]]);
+        expect(fromPopup.callback).not.toHaveBeenCalled();
+        navigate(popup);
+        expect(fromPopup.callback.mock.calls).toEqual([[]]);
+        expect(dones(host)).toHaveLength(2);
+    });
+
+    it("is closed with the tab it shows in", () => {
+        const { guest } = tab();
+        const popup = popupOf(guest);
+        const fromPopup = challenge(popup);
+        guest.emit("destroyed");
+        expect(fromPopup.callback.mock.calls).toEqual([[]]);
+    });
+
+    it("leaves no listener on the popup or its opener once answered", () => {
+        const { host, guest } = tab();
+        const popup = popupOf(guest);
+        const counts = (wc: any) =>
+            ["did-start-navigation", "did-redirect-navigation", "destroyed"].map((name) => wc.listenerCount(name));
+        const [popupBefore, guestBefore] = [counts(popup), counts(guest)];
+        challenge(popup);
+        answer(host, asks(host)[0][1], "dismiss");
+        expect(counts(popup)).toEqual(popupBefore);
+        expect(counts(guest)).toEqual(guestBefore);
+    });
+
+    it("remembers a popup's cancel for the popup only", () => {
+        const { host, guest } = tab();
+        const popup = popupOf(guest);
+        challenge(popup);
+        answer(host, asks(host)[0][1], "dismiss");
+        expect(challenge(popup).callback.mock.calls).toEqual([[]]);
+        navigate(popup);
+        challenge(popup);
+        expect(asks(host)).toHaveLength(2);
+    });
+});
+
+// Only the developer's own navigation gives the dialog back: an agent that navigates again and again cannot raise it
+// after a cancel, nor win the tries a wrong password used up (the independent review).
+describe("what an agent's navigations leave alone (#2726)", () => {
+    it("keeps the cancel across them, and gives the dialog back to the developer's own navigation", () => {
+        const { host, guest } = tab();
+        challenge(guest);
+        answer(host, asks(host)[0][1], "dismiss");
+        for (let i = 0; i < 3; i++) {
+            beginAgentHttpNavigation(guest.id);
+            navigate(guest);
+            const again = challenge(guest);
+            expect(again.callback.mock.calls).toEqual([[]]);
+            endAgentHttpNavigation(guest.id);
+        }
+        expect(asks(host)).toHaveLength(1);
+        navigate(guest);
+        challenge(guest);
+        expect(asks(host)).toHaveLength(2);
+    });
+
+    it("keeps the third refusal's silence across them", () => {
+        const { host, guest } = tab();
+        challenge(guest);
+        answer(host, asks(host)[0][1], "signin", User, "wrong-1");
+        challenge(guest, { first: false });
+        answer(host, asks(host)[1][1], "signin", User, "wrong-2");
+        challenge(guest, { first: false });
+        answer(host, asks(host)[2][1], "signin", User, "wrong-3");
+        expect(challenge(guest, { first: false }).callback.mock.calls).toEqual([[]]);
+        beginAgentHttpNavigation(guest.id);
+        navigate(guest);
+        expect(challenge(guest).callback.mock.calls).toEqual([[]]);
+        endAgentHttpNavigation(guest.id);
+        expect(asks(host)).toHaveLength(3);
+    });
+
+    it("keeps the count of wrong passwords across them: a new request does not give the tries back", () => {
+        const { host, guest } = tab();
+        challenge(guest);
+        answer(host, asks(host)[0][1], "signin", User, "wrong-1");
+        challenge(guest, { first: false });
+        answer(host, asks(host)[1][1], "signin", User, "wrong-2");
+        challenge(guest, { first: false });
+        expect(asks(host)[2][3]).toMatchObject({ refused: true, left: 1 });
+        beginAgentHttpNavigation(guest.id);
+        navigate(guest);
+        const again = challenge(guest);
+        expect(again.callback).not.toHaveBeenCalled();
+        expect(asks(host)).toHaveLength(4);
+        expect(asks(host)[3][3]).toMatchObject({ refused: true, left: 1, user: User });
+        endAgentHttpNavigation(guest.id);
+        answer(host, asks(host)[3][1], "signin", User, "wrong-3");
+        expect(challenge(guest, { first: false }).callback.mock.calls).toEqual([[]]);
+        expect(asks(host)).toHaveLength(4);
+    });
+
+    it("gives the tries back to the developer's own navigation, and once the credentials were accepted", () => {
+        const { host, guest } = tab();
+        challenge(guest);
+        answer(host, asks(host)[0][1], "signin", User, "wrong-1");
+        challenge(guest, { first: false });
+        expect(asks(host)[1][3]).toMatchObject({ refused: true, left: 2 });
+        navigate(guest);
+        challenge(guest);
+        expect(asks(host)[2][3]).toMatchObject({ refused: false, left: 3, user: "" });
+        answer(host, asks(host)[2][1], "signin", User, Password);
+        challenge(guest, { mainFrame: false, url: "https://intranet.exemple.dev/other-realm" });
+        expect(asks(host)[3][3]).toMatchObject({ refused: false, left: 3, user: "" });
+    });
+
+    it("marks an agent's navigation for as long as it loads, and for each of several", () => {
+        expect(isAgentNavigating(900)).toBe(false);
+        beginAgentHttpNavigation(900);
+        beginAgentHttpNavigation(900);
+        endAgentHttpNavigation(900);
+        expect(isAgentNavigating(900)).toBe(true);
+        endAgentHttpNavigation(900);
+        expect(isAgentNavigating(900)).toBe(false);
+        endAgentHttpNavigation(900);
+        expect(isAgentNavigating(900)).toBe(false);
     });
 });
 
@@ -616,10 +990,11 @@ describe("the source of the handler", () => {
     });
 
     it("never names the password except to hand it to the callback", () => {
-        const uses = source.split("\n").filter((line) => /\bpass\b/.test(line) && !/^\s*\/\//.test(line));
+        const uses = source.split("\n").filter((line) => /\b(pass|password)\b/.test(line) && !/^\s*\/\//.test(line));
+        expect(uses.length).toBeGreaterThan(0);
         for (const line of uses) {
             expect(line, line).toMatch(
-                /answer\.pass|pass: unknown|validHttpAuthAnswer\(decision, user, pass\)|\(username, password\)|callback\(username, password\)/
+                /answer\.pass|pass: unknown|validHttpAuthAnswer\(decision, user, pass\)|password\?: string\) => void|\(username, password\) =>|callback\(username, password\)/
             );
         }
     });

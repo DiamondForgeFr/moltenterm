@@ -5,7 +5,12 @@
 // challenge, so a site behind a user name and a password only shows its refusal. This handler asks the developer in
 // the tab instead (a page that opened in a popup asks in its opener's tab), and hands the credentials to that one
 // request: nothing is stored, and Chromium keeps what was accepted for the session by itself. MoltenTerm's own
-// renderers, a request from no page and a page no panel shows get the cancel Electron gave them before.
+// renderers, a request from no page and a page no panel shows get the cancel Electron gave them before, and so does a
+// request that is not the page's own: an iframe or a sub-resource of another origin (frontend/moltenterm-shell/browser/http-auth.ts).
+//
+// A page cannot stack questions. One question waits per page and server (the server's realm is the server's own word and
+// is no part of it), a tab holds a few at most, a cancel cancels the others of that server in the tab, and a question
+// belongs to the page that asked it: a popup's closes with the popup, not with its opener.
 //
 // The question travels like the client certificate's (emain/moltenterm-client-certificates.ts): main sends it to the
 // renderer holding the tab's webview, whose preload hands it to the webview element; the panel's dialog answers. The
@@ -26,13 +31,15 @@ import {
     LoginAuthInfo,
     LoginDetails,
     makeAuthRecord,
+    MaxJoinedRequests,
+    MaxPendingPerTab,
     nextAttempt,
     noteDeclined,
     noteGiven,
     requestScheme,
     validHttpAuthAnswer,
 } from "../frontend/moltenterm-shell/browser/http-auth";
-import { noteHttpAuthAsked, setHttpAuthProbe } from "./moltenterm-http-auth-agent";
+import { isAgentNavigating, noteHttpAuthAsked, setHttpAuthProbe } from "./moltenterm-http-auth-agent";
 import { onAppIpc } from "./moltenterm-privileged-ipc";
 import { isAppRenderer, panelGuestOf } from "./moltenterm-site-permissions";
 import { liveWebContentsFromId } from "./moltenterm-webcontents-id";
@@ -47,15 +54,18 @@ export const HttpAuthDoneChannel = "moltenterm-http-auth-done";
 // A question nobody answers cancels the request this time, so the page's request settles.
 const AskTimeoutMs = 5 * 60 * 1000;
 
-const MaxRealmChars = 256;
-
 type LoginCallback = (username?: string, password?: string) => void;
 
+type NavigationDetails = { isMainFrame?: boolean; isSameDocument?: boolean; url?: string };
+
 type PendingAsk = {
+    id: string;
     key: string;
     authority: string;
     hostId: number;
+    // The panel tab the question shows in, and the page that raised it (the tab's page, or a popup it opened).
     guestId: number;
+    sourceId: number;
     display: string;
     proxy: boolean;
     callbacks: LoginCallback[];
@@ -63,12 +73,13 @@ type PendingAsk = {
     release: () => void;
 };
 
-// What main remembers of a tab's challenges, per authority, until the tab is gone. In memory only.
-type GuestState = { records: Map<string, AuthRecord> };
+// What main remembers of one page's challenges until the page is gone, in memory only: per authority, the refusals and the
+// cancel; and the address of the main frame's navigation in flight, which says whose request a challenge is.
+type PageState = { records: Map<string, AuthRecord>; mainFrameUrl: string };
 
 const pending = new Map<string, PendingAsk>();
 const pendingByKey = new Map<string, string>();
-const guests = new Map<number, GuestState>();
+const pages = new Map<number, PageState>();
 let installed = false;
 
 // Electron settles a challenge once: a second call must not throw into a listener of the main process.
@@ -91,21 +102,54 @@ function once(callback: LoginCallback): LoginCallback {
     };
 }
 
-function guestState(guest: electron.WebContents): GuestState {
-    const known = guests.get(guest.id);
+// Followed from the creation of every page, so the first navigation of a page is known when its challenge comes.
+function trackPage(wc: electron.WebContents): PageState {
+    const known = pages.get(wc.id);
     if (known != null) {
         return known;
     }
-    const state: GuestState = { records: new Map() };
-    guests.set(guest.id, state);
-    // A page loaded again may ask again: the cancel and the three refusals last until the next main-frame document.
-    guest.on("did-start-navigation", (details: { isMainFrame?: boolean; isSameDocument?: boolean }) => {
-        if (details?.isMainFrame && !details.isSameDocument) {
+    const state: PageState = { records: new Map(), mainFrameUrl: null };
+    pages.set(wc.id, state);
+    wc.on("did-start-navigation", (details: NavigationDetails) => {
+        if (!details?.isMainFrame || details.isSameDocument) {
+            return;
+        }
+        state.mainFrameUrl = typeof details.url === "string" ? details.url : null;
+        // A page the developer loads again may ask again. A navigation an agent starts gives nothing back: it could
+        // otherwise raise the dialog after a cancel, and win the tries a wrong password used up, as often as it likes.
+        if (!isAgentNavigating(wc.id)) {
             state.records.clear();
         }
     });
-    guest.once("destroyed", () => guests.delete(guest.id));
+    wc.on("did-redirect-navigation", (details: NavigationDetails) => {
+        if (details?.isMainFrame && typeof details.url === "string") {
+            state.mainFrameUrl = details.url;
+        }
+    });
+    const settled = () => {
+        state.mainFrameUrl = null;
+    };
+    wc.on("did-navigate", settled);
+    wc.on(
+        "did-fail-load",
+        (_event: unknown, _code: number, _description: string, _url: string, isMainFrame: boolean) => {
+            if (isMainFrame) {
+                settled();
+            }
+        }
+    );
+    wc.once("destroyed", () => pages.delete(wc.id));
     return state;
+}
+
+function pendingCountOf(guestId: number): number {
+    let count = 0;
+    for (const ask of pending.values()) {
+        if (ask.guestId === guestId) {
+            count++;
+        }
+    }
+    return count;
 }
 
 function finish(requestId: string, answer: HttpAuthAnswer, byUser = false): void {
@@ -117,7 +161,7 @@ function finish(requestId: string, answer: HttpAuthAnswer, byUser = false): void
     pendingByKey.delete(ask.key);
     clearTimeout(ask.timer);
     ask.release();
-    const state = guests.get(ask.guestId);
+    const state = pages.get(ask.sourceId);
     if (state != null) {
         const record = state.records.get(ask.authority) ?? makeAuthRecord();
         if (answer.decision === HttpAuthSignIn) {
@@ -139,6 +183,14 @@ function finish(requestId: string, answer: HttpAuthAnswer, byUser = false): void
             callback();
         }
     }
+    // The developer said no to this server in this tab: no other question of it stays open behind the one they closed.
+    if (byUser) {
+        for (const other of Array.from(pending.values())) {
+            if (other.guestId === ask.guestId && other.authority === ask.authority) {
+                finish(other.id, answer, true);
+            }
+        }
+    }
 }
 
 function authorityOf(authInfo: LoginAuthInfo): string {
@@ -156,6 +208,7 @@ function siteOf(url: string): string {
 }
 
 function openAsk(
+    source: electron.WebContents,
     guest: electron.WebContents,
     host: electron.WebContents,
     ask: HttpAuthAsk,
@@ -165,24 +218,31 @@ function openAsk(
 ): void {
     const requestId = ask.requestid;
     const dismiss: HttpAuthAnswer = { decision: HttpAuthDismiss };
-    // The request that raised the question dies with its navigation: a question left behind would be stale.
-    const onNavigate = (details: { isMainFrame?: boolean; isSameDocument?: boolean }) => {
+    // The request that raised the question dies with its page's navigation: a question left behind would be stale. A popup's
+    // question follows the popup, never its opener's own moves; the tab it shows in going away takes it too.
+    const onNavigate = (details: NavigationDetails) => {
         if (details?.isMainFrame && !details.isSameDocument) {
             finish(requestId, dismiss);
         }
     };
     const onGone = () => finish(requestId, dismiss);
-    guest.on("did-start-navigation", onNavigate);
-    guest.once("destroyed", onGone);
+    const popup = source !== guest;
+    source.on("did-start-navigation", onNavigate);
+    source.once("destroyed", onGone);
+    if (popup) {
+        guest.once("destroyed", onGone);
+    }
     // The window that asked reloaded or crashed: nothing is left to answer, and a webview of it is gone with it.
     host.on("did-start-navigation", onNavigate);
     host.once("destroyed", onGone);
     host.once("render-process-gone", onGone);
     pending.set(requestId, {
+        id: requestId,
         key,
         authority,
         hostId: host.id,
         guestId: guest.id,
+        sourceId: source.id,
         display: ask.host,
         proxy: ask.proxy,
         callbacks: [callback],
@@ -191,8 +251,11 @@ function openAsk(
             finish(requestId, dismiss);
         }, AskTimeoutMs),
         release: () => {
-            guest.off("did-start-navigation", onNavigate);
-            guest.off("destroyed", onGone);
+            source.off("did-start-navigation", onNavigate);
+            source.off("destroyed", onGone);
+            if (popup) {
+                guest.off("destroyed", onGone);
+            }
             host.off("did-start-navigation", onNavigate);
             host.off("destroyed", onGone);
             host.off("render-process-gone", onGone);
@@ -225,20 +288,29 @@ function handleLogin(
         callback();
         return;
     }
-    if (!httpAuthMayAsk(details, authInfo, wc.getURL())) {
+    const page = trackPage(wc);
+    if (!httpAuthMayAsk(details, authInfo, wc.getURL(), page.mainFrameUrl)) {
         callback();
         return;
     }
     const authority = authorityOf(authInfo);
-    const key = `${guest.id}|${authority}|${String(authInfo.realm ?? "").slice(0, MaxRealmChars)}`;
+    const key = `${wc.id}|${authority}`;
     const existing = pendingByKey.get(key);
     if (existing != null && pending.has(existing)) {
-        pending.get(existing).callbacks.push(callback);
+        const joined = pending.get(existing);
+        if (joined.callbacks.length >= MaxJoinedRequests) {
+            callback();
+            return;
+        }
+        joined.callbacks.push(callback);
         return;
     }
-    const state = guestState(guest);
-    const plan = nextAttempt(state.records.get(authority) ?? makeAuthRecord(), details.firstAuthAttempt);
-    state.records.set(authority, plan.record);
+    if (pendingCountOf(guest.id) >= MaxPendingPerTab) {
+        callback();
+        return;
+    }
+    const plan = nextAttempt(page.records.get(authority) ?? makeAuthRecord(), details.firstAuthAttempt);
+    page.records.set(authority, plan.record);
     if (plan.action !== "ask") {
         callback();
         return;
@@ -260,7 +332,7 @@ function handleLogin(
         left: plan.left,
         user: plan.user,
     };
-    openAsk(guest, host, ask, authority, key, callback);
+    openAsk(wc, guest, host, ask, authority, key, callback);
 }
 
 function onLogin(
@@ -309,6 +381,9 @@ export function installMoltentermHttpAuthHandler(): void {
         return;
     }
     installed = true;
+    electron.app.on("web-contents-created", (_event, wc) => {
+        trackPage(wc);
+    });
     electron.app.on("login", onLogin);
     onAppIpc(HttpAuthAnswerChannel, onAnswer);
     setHttpAuthProbe((guestId) => {

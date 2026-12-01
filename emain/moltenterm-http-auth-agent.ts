@@ -36,6 +36,29 @@ export function onHttpAuthAsked(listener: (webContentsId: number) => void): () =
     };
 }
 
+// The navigations an agent started, while they load (beginAgentNavigation marks them for the lookalike warning too). The
+// HTTP auth module keeps what it remembers of a tab's refusals and cancels across them: only the developer's own
+// navigation gives the dialog back, so an agent that navigates again and again can neither raise it after a cancel nor
+// win the tries a wrong password used up.
+const agentNavigations = new Map<number, number>();
+
+export function beginAgentHttpNavigation(webContentsId: number): void {
+    agentNavigations.set(webContentsId, (agentNavigations.get(webContentsId) ?? 0) + 1);
+}
+
+export function endAgentHttpNavigation(webContentsId: number): void {
+    const left = (agentNavigations.get(webContentsId) ?? 0) - 1;
+    if (left > 0) {
+        agentNavigations.set(webContentsId, left);
+        return;
+    }
+    agentNavigations.delete(webContentsId);
+}
+
+export function isAgentNavigating(webContentsId: number): boolean {
+    return agentNavigations.has(webContentsId);
+}
+
 export function noteHttpAuthAsked(webContentsId: number): void {
     for (const listener of Array.from(listeners)) {
         listener(webContentsId);

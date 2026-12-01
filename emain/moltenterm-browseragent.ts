@@ -63,7 +63,13 @@ import {
     endAgentNavigation,
     LookalikeRefusalCode,
 } from "./moltenterm-lookalike-agent"; // MOLTENTERM-PATCH (#2482)
-import { httpAuthStateOf, onHttpAuthAsked, SignInWaitingCode } from "./moltenterm-http-auth-agent";
+import {
+    beginAgentHttpNavigation,
+    endAgentHttpNavigation,
+    httpAuthStateOf,
+    onHttpAuthAsked,
+    SignInWaitingCode,
+} from "./moltenterm-http-auth-agent";
 
 // Sent by frontend/moltenterm-shell/browser/browser-webview.tsx when a tab's webview is ready.
 export const WebviewRegisteredChannel = "moltenterm-webview-registered";
@@ -719,6 +725,7 @@ function navigateOp(wc: WebContents, raw: any): Promise<NavigateOutcome> {
             finished = true;
             clearTimeout(timer);
             offAsked();
+            endAgentHttpNavigation(wc.id);
             wc.off("did-navigate", onNavigate);
             wc.off("did-start-loading", onStart);
             wc.off("did-fail-load", onFail);
@@ -784,6 +791,7 @@ function navigateOp(wc: WebContents, raw: any): Promise<NavigateOutcome> {
         wc.on("did-stop-loading", onStop);
         wc.on("did-navigate-in-page", onInPage);
         beginAgentNavigation(wc.id); // MOLTENTERM-PATCH (#2482)
+        beginAgentHttpNavigation(wc.id);
         if (params.url != null) {
             wc.loadURL(params.url).then(finish, finish);
             return;
