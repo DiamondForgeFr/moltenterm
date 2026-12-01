@@ -41,6 +41,8 @@ import { CommentButton } from "./comment-button";
 import { ConnectionButton } from "./connection-button";
 import { shownAddressHost, shownHost } from "./lookalike";
 import { PageAddressFrame } from "./page-address-frame";
+import { PrivateModeTag } from "./private-page-mark";
+import { isPrivateStartPage } from "./private-page";
 import { TestContextChip } from "./test-context";
 
 // A tab's favicon, or the falling dominoes in the working colour while its page loads; a page that failed shows a warning.
@@ -155,9 +157,11 @@ function PageAddress({ model, tab }: { model: BrowserViewModel; tab: BrowserTab 
     // A host that mixes scripts shows in its xn-- form (FR-BRW-024 AC6); the button beside it replaces the tab's icon
     // while it shows, but a page still loading keeps its loader.
     const hold = model.lookalike.holdOf(tab.id);
-    const host = isStartPage(tab.url)
-        ? t("browser.start.address")
-        : shownHost(browserTabTitle({ id: tab.id, url: tab.url }) || tab.url, hold != null) || tab.url;
+    const host = isPrivateStartPage(tab.url)
+        ? t("browser.private.address")
+        : isStartPage(tab.url)
+          ? t("browser.start.address")
+          : shownHost(browserTabTitle({ id: tab.id, url: tab.url }) || tab.url, hold != null) || tab.url;
     const shownUrl = shownAddressHost(addressOfPage(tab.url), hold != null);
     const iconHidden = connection != null && !loads[tab.id]?.loading;
     const keys = formatShortcutById("top-field");
@@ -232,6 +236,7 @@ export function BrowserNavBar({ model, state }: { model: BrowserViewModel; state
     const loads = useAtomValue(model.loads.loadsAtom);
     const agentTabs = useAtomValue(model.agents.tabsAtom);
     const topField = useAtomValue(SidebarModel.getInstance().enabledAtom);
+    const mode = useAtomValue(model.modeAtom);
     const loading = !active?.engine && !!loads[state.activeId]?.loading;
     useEffect(() => {
         if (!editing) {
@@ -261,6 +266,7 @@ export function BrowserNavBar({ model, state }: { model: BrowserViewModel; state
     return (
         <div
             ref={rowRef}
+            data-mode={mode ?? undefined}
             className="molten-browser-row relative flex h-8 shrink-0 items-center gap-1 border-b border-border px-1 overflow-hidden"
         >
             {navButton(
@@ -314,6 +320,7 @@ export function BrowserNavBar({ model, state }: { model: BrowserViewModel; state
                     onAnnotate={model.canAnnotate(active?.id) ? () => model.startAnnotate(active.id) : undefined}
                 />
             </span>
+            {mode != null ? <PrivateModeTag mode={mode} /> : null}
             <ConnectionControl model={model} tab={active} />
             {topField ? (
                 <PageAddress model={model} tab={active} />

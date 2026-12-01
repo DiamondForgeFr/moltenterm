@@ -26,15 +26,16 @@ import { AgentActionCueOverlay, AgentControlBar } from "./agent-control-bar";
 import { AgentPermissionBar } from "./agent-permission-bar";
 import { CommentEntry } from "./annotate-entry";
 import { annotateLayers, AnnotateSession, closedTabs } from "./annotate-session";
-import { ClientCertificateHost, HttpAuthHost, SitePermissionHost } from "./ask-bar-hosts";
+import { ClientCertificateHost, HttpAuthHost, PrivateAskHost, SitePermissionHost } from "./ask-bar-hosts";
 import { BookmarkPopoverHost } from "./bookmark-buttons";
-import { BrowserNotice, SearchNote } from "./browser-info-bars";
+import { BrowserNotice, PrivateRestartNote, SearchNote } from "./browser-info-bars";
 import { shouldRestore } from "./browser-lifecycle";
 import { browserTabTitle, MoltentermBrowserView } from "./browser-model";
 import { BrowserNavBar } from "./browser-nav-bar";
 import {
     ActiveErrorPage,
     ActiveLookalikePage,
+    ActivePrivateStartPage,
     ActiveStartPage,
     HandoffPage,
     ReloadingPlaceholder,
@@ -106,6 +107,7 @@ export function BrowserView({ model }: ViewComponentProps<BrowserViewModel>) {
     const agentTabs = useAtomValue(model.agents.tabsAtom);
     const offCarpet = useAtomValue(offCarpetAtom(model.blockId));
     const inspectors = useAtomValue(model.inspector.entriesAtom);
+    const partition = useAtomValue(model.partitionAtom);
     const panelOpen = useAtomValue(model.bookmarkPanelAtom);
     const viewShown = isShowing(activity);
     const activeTab = state.tabs.find((tab) => tab.id === state.activeId);
@@ -171,6 +173,7 @@ export function BrowserView({ model }: ViewComponentProps<BrowserViewModel>) {
         <div className="molten-browser relative flex h-full w-full flex-col">
             <BrowserNavBar model={model} state={state} />
             <BrowserNotice model={model} />
+            <PrivateRestartNote model={model} />
             <SearchNote model={model} />
             <SignInRefusalBar
                 signIn={model.signIn}
@@ -202,7 +205,7 @@ export function BrowserView({ model }: ViewComponentProps<BrowserViewModel>) {
                                 tab.id === state.activeId ? (
                                     <HandoffPage key={tab.id} model={model} tab={tab} />
                                 ) : null
-                            ) : discarded[tab.id] != null ? null : (
+                            ) : discarded[tab.id] != null || partition == null ? null : (
                                 <GatedPage
                                     key={tab.id}
                                     model={model}
@@ -211,11 +214,13 @@ export function BrowserView({ model }: ViewComponentProps<BrowserViewModel>) {
                                     remembered={localPages}
                                 >
                                     <TabWebview
+                                        key={`${tab.id}|${partition}`}
                                         model={model}
                                         tab={tab}
                                         active={tab.id === state.activeId}
                                         shown={viewShown && tab.id === state.activeId}
                                         offCarpet={offCarpet}
+                                        partition={partition}
                                     />
                                 </GatedPage>
                             )
@@ -224,6 +229,7 @@ export function BrowserView({ model }: ViewComponentProps<BrowserViewModel>) {
                             <ReloadingPlaceholder model={model} tab={model.findTab(state.activeId)} />
                         ) : null}
                         <ActiveStartPage model={model} tabId={state.activeId} />
+                        <ActivePrivateStartPage model={model} tabId={state.activeId} />
                         <ActiveErrorPage model={model} tabId={state.activeId} />
                         <ActiveLookalikePage model={model} tabId={state.activeId} />
                         <HttpAuthHost
@@ -277,6 +283,7 @@ export function BrowserView({ model }: ViewComponentProps<BrowserViewModel>) {
                 }
             />
             <ClearDataDialogHost model={model} />
+            <PrivateAskHost atom={model.privateAskAtom} />
             <CommentEntry session={model.annotate} activeTabId={state.activeId} />
         </div>
     );

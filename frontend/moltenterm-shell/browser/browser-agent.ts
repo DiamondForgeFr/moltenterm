@@ -631,19 +631,37 @@ export class BrowserAgentModel {
         });
     }
 
-    async share(browserTabId: string, sessionId: string, move: boolean): Promise<ShareResult> {
+    // privateConfirmed: the developer confirmed in the window that this agent may read this private or discreet page
+    // (#2727); wavesrv refuses a private page without it.
+    async share(
+        browserTabId: string,
+        sessionId: string,
+        move: boolean,
+        privateConfirmed?: boolean
+    ): Promise<ShareResult> {
         return await TabRpcClient.wshRpcCall(
             BrowserAgentShareCommand,
-            { blockid: this.blockId, browsertabid: browserTabId, sessionid: sessionId, move },
+            {
+                blockid: this.blockId,
+                browsertabid: browserTabId,
+                sessionid: sessionId,
+                move,
+                ...(privateConfirmed ? { privateconfirmed: true } : {}),
+            },
             { route: BrowserAgentRouteId, timeout: ControlTimeoutMs }
         );
     }
 
-    // wavesrv builds the line from the panel's tab and types it: the window sends no text.
-    async shareTell(browserTabId: string): Promise<ShareTellResult> {
+    // wavesrv builds the line from the panel's tab and types it: the window sends no text, except for a private page,
+    // whose saved tab holds no address (#2727).
+    async shareTell(browserTabId: string, page?: { url: string; title?: string }): Promise<ShareTellResult> {
         return await TabRpcClient.wshRpcCall(
             BrowserAgentShareTellCommand,
-            { blockid: this.blockId, browsertabid: browserTabId },
+            {
+                blockid: this.blockId,
+                browsertabid: browserTabId,
+                ...(page != null ? { pageurl: page.url, pagetitle: page.title ?? "" } : {}),
+            },
             { route: BrowserAgentRouteId, timeout: ShareTellTimeoutMs }
         );
     }

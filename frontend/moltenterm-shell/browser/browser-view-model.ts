@@ -119,6 +119,7 @@ import {
     BrowserNoticeMetaKey,
     BrowserState,
     BrowserTab,
+    BrowserTabsMetaKey,
     browserTabTitle,
     closeTab,
     consumeCloseRequestsMeta,
@@ -131,7 +132,9 @@ import {
     readBrowserState,
     readCloseRequests,
     readOpenRequests,
+    readPrivateBrowserState,
     readShowRequests,
+    sameSavedTabs,
     setTabEngine,
     splitOutTabs,
     StartPageUrl,
@@ -165,6 +168,20 @@ import { choiceEngineId, EngineChoice } from "./link-choice";
 import { canRememberLocalPage, isLocalPage, localPageOf, LocalPagesKey, withRememberedLocalPage } from "./local-page";
 import { isLookalikeHold } from "./lookalike";
 import { startLookalikeKnownSync } from "./lookalike-known";
+import {
+    BrowserJoinMetaKey,
+    BrowserModeMetaKey,
+    browserModeOf,
+    privateBlockDef,
+    PrivateMode,
+    PrivateSessionAnswer,
+    privateSessionApi,
+    privateHostOf,
+    PrivateTransientKeys,
+    takePrivateUrl,
+    BrowserHandoffMetaKey,
+} from "./private-page";
+import type { PrivateAsk, PrivateAskKind } from "./private-page-dialog";
 import { isSearchPage, searchEngineInfo, SearchEngineNoteKey, searchNoteDue, webSearchTemplate } from "./search-engine";
 import { BrowserSignInModel } from "./signin-bar";
 import { ClearCacheKind, ClearSiteKind, siteOriginOf } from "./site-data";
@@ -205,6 +222,16 @@ export class BrowserViewModel implements ViewModel {
     noticeAtom = atom(null) as PrimitiveAtom<string>;
     // The name of the default search engine, while the one-time note about it shows (#2312).
     searchNoteAtom = atom(null) as PrimitiveAtom<string>;
+    // The mode the panel's block declares (#2727): null for a normal page.
+    modeAtom: Atom<PrivateMode>;
+    // The session of a private or discreet panel: "" for a normal panel, null while Electron main makes it. The webview
+    // mounts once the name is known, since a partition cannot change after the webview attached.
+    partitionAtom: PrimitiveAtom<string>;
+    // MoltenTerm restarted since this private panel last ran: its session was erased, and the panel says so (#2727).
+    restartedAtom = atom(false) as PrimitiveAtom<boolean>;
+    // The confirmation before a private page is handed to an agent, to read or to comment on (#2727): one question at a
+    // time, answered by the developer in the dialog and never by anything else.
+    privateAskAtom = atom(null) as PrimitiveAtom<PrivateAsk>;
     linkCopy = new LinkCopy();
     engines = BrowserEngineModel.getInstance();
     // Sign-in refusals per tab (FR-BRW-003).
@@ -259,7 +286,9 @@ export class BrowserViewModel implements ViewModel {
         );
         this.layoutNode = nodeModel as Partial<NodeModel>;
         this.blockAtom = makeBlockAtom(blockId);
+        this.modeAtom = atom((get) => browserModeOf(get(this.blockAtom)?.meta));
         this.stateAtom = atom(this.initialState()) as PrimitiveAtom<BrowserState>;
+        this.partitionAtom = atom(this.mode() == null ? "" : null) as PrimitiveAtom<string>;
         this.connectionViewAtom = atom((get) => {
             const state = get(this.stateAtom);
             const tab = state.tabs.find((t) => t.id === state.activeId);
@@ -290,7 +319,87 @@ export class BrowserViewModel implements ViewModel {
         this.takeInitialNotice();
         this.takeInitialAsk();
         this.splitOutSavedTabs();
+        this.startPrivateSession();
         fireAndForget(() => this.engines.ensureLoaded());
+    }
+
+    // "private", "discreet", or null for a normal page, as the block says now.
+    mode(): PrivateMode {
+        return browserModeOf(globalStore.get(this.blockAtom)?.meta);
+    }
+
+    // The session of a private or discreet panel (#2727): Electron main makes it, or finds the one this panel holds, and
+    // the webview waits for its name. The panel a link was opened from, when there is one, shares its session. A block
+    // that saved a page before this run, with no session left to find, tells the developer MoltenTerm restarted.
+    startPrivateSession(): void {
+        const meta = globalStore.get(this.blockAtom)?.meta ?? {};
+        const mode = browserModeOf(meta);
+        if (mode == null) {
+            return;
+        }
+        const join = typeof meta[BrowserJoinMetaKey] === "string" ? (meta[BrowserJoinMetaKey] as string) : undefined;
+        const hadPage = Array.isArray(meta[BrowserTabsMetaKey]);
+        const transient: Record<string, null> = {};
+        for (const key of PrivateTransientKeys) {
+            if (meta[key] != null) {
+                transient[key] = null;
+            }
+        }
+        fireAndForget(async () => {
+            let answer: PrivateSessionAnswer = null;
+            try {
+                answer = await privateSessionApi(getApi()).moltentermPrivateSession?.(this.blockId, { mode, join });
+            } catch {
+                console.log("molten browser: the private session was not made");
+            }
+            if (answer == null || typeof answer.partition !== "string" || answer.partition === "") {
+                this.showNotice(t("browser.private.sessionFailed"));
+                return;
+            }
+            const update: Record<string, any> = { ...transient };
+            if (answer.mode !== mode) {
+                update[BrowserModeMetaKey] = answer.mode;
+            }
+            if (Object.keys(update).length > 0) {
+                try {
+                    await RpcApi.SetMetaCommand(TabRpcClient, {
+                        oref: makeORef("block", this.blockId),
+                        meta: update as MetaType,
+                    });
+                } catch {
+                    console.log("molten browser: the private panel's meta was not updated");
+                }
+            }
+            if (answer.fresh && hadPage) {
+                globalStore.set(this.restartedAtom, true);
+            }
+            globalStore.set(this.partitionAtom, answer.partition);
+        });
+    }
+
+    dismissRestarted(): void {
+        globalStore.set(this.restartedAtom, false);
+    }
+
+    // Asks the developer whether an agent may have this private page, naming what it will see. True at once for a normal
+    // page. A second question while one is open answers the first with no.
+    confirmPrivate(kind: PrivateAskKind, agentName: string, tabId = this.state().activeId): Promise<boolean> {
+        if (this.mode() == null) {
+            return Promise.resolve(true);
+        }
+        const url = this.findTab(tabId)?.url ?? "";
+        return new Promise<boolean>((resolve) => {
+            globalStore.get(this.privateAskAtom)?.answer(false);
+            globalStore.set(this.privateAskAtom, {
+                kind,
+                name: agentName,
+                host: privateHostOf(url),
+                answer: (confirmed: boolean) => {
+                    globalStore.set(this.privateAskAtom, null);
+                    resolve(confirmed);
+                },
+            });
+        });
     }
 
     // A panel saved with several tabs before panels showed one page (#1187): each other tab becomes a panel to its
@@ -358,13 +467,33 @@ export class BrowserViewModel implements ViewModel {
             }
             return;
         }
+        const mode = this.mode();
         fireAndForget(() =>
             this.createBeside(
-                besideBlockDef({ url, downloadOpener: opts?.downloadOpener }, opts),
+                mode != null
+                    ? privateBlockDef(mode, { url, joinBlockId: this.blockId })
+                    : besideBlockDef({ url, downloadOpener: opts?.downloadOpener }, opts),
                 this.blockId,
                 opts?.focus !== false
             )
         );
+    }
+
+    // A private page's links stay in its session (#2727): the new panel joins it, and holds the address in the window's
+    // memory, never in the block meta.
+    openPrivateBeside(url?: string, focus = true): void {
+        const mode = this.mode();
+        if (mode == null) {
+            return;
+        }
+        fireAndForget(() =>
+            this.createBeside(privateBlockDef(mode, { url, joinBlockId: this.blockId }), this.blockId, focus)
+        );
+    }
+
+    // "New private page to the right" and a link's "Open in a private page": a session of its own, never this panel's.
+    openNewPrivatePage(url?: string, focus = true): void {
+        fireAndForget(() => this.createBeside(privateBlockDef("private", { url }), this.blockId, focus));
     }
 
     // The shown page goes to url (the top field's Enter, FR-SHELL-083); a handed-off entry reopens there. An address
@@ -485,7 +614,8 @@ export class BrowserViewModel implements ViewModel {
     // chose one now get Brave Search where Google was. Remembered in a hidden setting as soon as it shows, so a restart
     // or another panel never shows it again.
     noteSearch(url: string): void {
-        if (globalStore.get(this.searchNoteAtom) != null) {
+        // The note is remembered in a setting: a private page leaves no mark there (#2727).
+        if (globalStore.get(this.searchNoteAtom) != null || this.mode() != null) {
             return;
         }
         const template = webSearchTemplate();
@@ -612,7 +742,8 @@ export class BrowserViewModel implements ViewModel {
             console.log("molten browser: a page's link to a non-web page dropped");
             return;
         }
-        if (!this.engines.needsRouting(url)) {
+        // A private page's link never goes to the installed browser on its own: no site rule applies (#2727).
+        if (this.mode() != null || !this.engines.needsRouting(url)) {
             this.newTab(url, downloadOpener);
             return;
         }
@@ -726,8 +857,9 @@ export class BrowserViewModel implements ViewModel {
                       click: () => fireAndForget(() => this.handOffTab(tab.id)),
                   },
               ];
-        // The site's choices under its name (FR-SHELL-054): the heading says which site they are about.
-        if (site != null) {
+        // The site's choices under its name (FR-SHELL-054): the heading says which site they are about. A private page
+        // offers none: "always open this site in" is a rule saved in the settings (#2727).
+        if (site != null && this.mode() == null) {
             const always = routed.engine !== "" && routed.engine !== EngineApp;
             menu.push({
                 label: t("browser.menu.alwaysOpenIn", {
@@ -855,6 +987,13 @@ export class BrowserViewModel implements ViewModel {
         // A page's link to a file or a data: page never becomes a tab (#663); Copy link address still works.
         if (pageOpenTarget(url) === WindowOpenTab) {
             menu.push({ label: t("browser.menu.openLinkNewTab"), icon: "plus", click: () => this.newTab(url) });
+            if (this.mode() == null) {
+                menu.push({
+                    label: t("browser.private.openLink"),
+                    icon: "user-secret",
+                    click: () => this.openNewPrivatePage(url),
+                });
+            }
         }
         if (chosen != null && siteOf(url) != null) {
             menu.push({
@@ -889,6 +1028,9 @@ export class BrowserViewModel implements ViewModel {
     initialState(): BrowserState {
         const blockAtom = makeBlockAtom(this.blockId);
         const meta = globalStore.get(blockAtom)?.meta ?? {};
+        if (browserModeOf(meta) != null) {
+            return readPrivateBrowserState(meta, takePrivateUrl(meta[BrowserHandoffMetaKey]) ?? undefined);
+        }
         const defaultUrl = globalStore.get(getSettingsKeyAtom("web:defaulturl")) || FallbackUrl;
         return readBrowserState(meta, defaultUrl);
     }
@@ -917,10 +1059,16 @@ export class BrowserViewModel implements ViewModel {
             clearTimeout(this.persistTimer);
         }
         this.persistTimer = null;
+        const mode = this.mode();
+        const meta = browserMeta(this.state(), mode);
+        // A private panel saves one page, the start page, whatever it shows: the same save is not sent again (#2727).
+        if (mode != null && sameSavedTabs(globalStore.get(this.blockAtom)?.meta, meta)) {
+            return;
+        }
         fireAndForget(() =>
             RpcApi.SetMetaCommand(TabRpcClient, {
                 oref: makeORef("block", this.blockId),
-                meta: browserMeta(this.state()),
+                meta,
             })
         );
     }
@@ -953,6 +1101,10 @@ export class BrowserViewModel implements ViewModel {
 
     // "New page beside" of the command panel and "Open link in new tab": a page beside this panel (#1187).
     newTab(url?: string, downloadOpener?: BrowserDownloadOpener): void {
+        if (this.mode() != null && !url) {
+            this.openPrivateBeside();
+            return;
+        }
         const defaultUrl = globalStore.get(getSettingsKeyAtom("web:defaulturl")) || FallbackUrl;
         this.openBeside(url || defaultUrl, { downloadOpener });
     }
@@ -1114,6 +1266,10 @@ export class BrowserViewModel implements ViewModel {
     duplicateTab(id: string): void {
         const tab = this.findTab(id);
         if (tab == null) {
+            return;
+        }
+        if (this.mode() != null) {
+            this.openPrivateBeside(isBlankPage(tab.url) ? undefined : tab.url);
             return;
         }
         fireAndForget(() =>
@@ -1307,26 +1463,48 @@ export class BrowserViewModel implements ViewModel {
         }
         const agents = tab.engine ? [] : await this.loadShareAgents();
         const engineLabel = tab.engine ? engineName(tab.engine, globalStore.get(this.engines.listAtom)) : "";
+        const mode = this.mode();
+        const reconnect = reconnectActionsFor({
+            panelBlockId: this.blockId,
+            tabId: tab.id,
+            sessions: () => this.agents.listSessions(),
+            share: (agent, sessionId, tell) => this.shareTab(tab.id, { ...agent, sessionId }, tell, false, true),
+        });
         return shareMenuItems(tab, this.agents.tabs()[tab.id] ?? null, agents, engineLabel, {
             share: (agent, tell) => this.shareTab(tab.id, agent, tell, false),
             stopSharing: () => this.controlAgent(tab.id, "stop"),
             openAgentSettings: () => fireAndForget(() => openSettingsSection("agents")),
             holder: atom((get) => get(this.agents.tabsAtom)[tab.id] ?? null),
-            reconnect: reconnectActionsFor({
-                panelBlockId: this.blockId,
-                tabId: tab.id,
-                sessions: () => this.agents.listSessions(),
-                share: (agent, sessionId, tell) => this.shareTab(tab.id, { ...agent, sessionId }, tell, false),
-            }),
+            privateMode: mode ?? undefined,
+            // A reconnect that shares on its own asks before it starts, so the agent is not restarted for a page the
+            // developer will not share (#2727).
+            reconnect:
+                mode == null
+                    ? reconnect
+                    : {
+                          ...reconnect,
+                          start: (agent, plan) =>
+                              fireAndForget(async () => {
+                                  if (await this.confirmPrivate("share", agent.agentName, tab.id)) {
+                                      reconnect.start(agent, plan);
+                                  }
+                              }),
+                      },
         });
     }
 
-    // Sharing a tab another agent holds asks first (AC5); Share and tell then types the line wavesrv builds (AC6).
-    shareTab(id: string, agent: ShareAgent, tell: boolean, move: boolean): void {
+    // Sharing a tab another agent holds asks first (AC5); Share and tell then types the line wavesrv builds (AC6). A
+    // private or discreet page asks the developer first too, and wavesrv refuses it without that confirmation (#2727):
+    // confirmed says the question was asked already (the reconnect asks before it starts).
+    shareTab(id: string, agent: ShareAgent, tell: boolean, move: boolean, confirmed = false): void {
         fireAndForget(async () => {
+            const isPrivate = this.mode() != null;
+            if (isPrivate && !confirmed && !(await this.confirmPrivate("share", agent.agentName, id))) {
+                return;
+            }
             let res: ShareResult;
             try {
-                res = await this.agents.share(id, agent.sessionId, move);
+                res = await this.agents.share(id, agent.sessionId, move, isPrivate);
             } catch (e) {
                 this.showNotice(t("browser.notice.shareFailed", { error: errorText(e) }));
                 return;
@@ -1341,7 +1519,11 @@ export class BrowserViewModel implements ViewModel {
                     message: question.message,
                     stays: true,
                     actions: [
-                        { id: "move", label: t("browser.share.move"), run: () => this.shareTab(id, agent, tell, true) },
+                        {
+                            id: "move",
+                            label: t("browser.share.move"),
+                            run: () => this.shareTab(id, agent, tell, true, true),
+                        },
                         { id: "keep", label: t("browser.share.keepWith", { holder }), run: () => {} },
                     ],
                 });
@@ -1355,7 +1537,10 @@ export class BrowserViewModel implements ViewModel {
 
     async tellAgent(id: string, agent: ShareAgent): Promise<void> {
         try {
-            const res = await this.agents.shareTell(id);
+            // A private page's saved tab holds no address: the window, which the developer just confirmed the share in,
+            // names the page for the line (wavesrv reads it for a private panel only).
+            const page = this.mode() != null ? this.findTab(id) : null;
+            const res = await this.agents.shareTell(id, page == null ? undefined : { url: page.url, title: page.title });
             showToast({
                 kind: res?.sent ? "info" : "warning",
                 title: t(res?.sent ? "browser.share.shared" : "browser.share.sharedNothingTyped", {
@@ -1478,6 +1663,16 @@ export class BrowserViewModel implements ViewModel {
     startAnnotate(tabId = this.state().activeId): boolean {
         if (!this.canAnnotate(tabId)) {
             return false;
+        }
+        // Comments are handed to an agent with the page they are about: a private page asks first, as sharing it does
+        // (#2727). The key is taken whatever the answer.
+        if (this.mode() != null && !this.annotate.isOpen(tabId)) {
+            fireAndForget(async () => {
+                if (await this.confirmPrivate("comment", "", tabId)) {
+                    this.annotate.start(tabId, this.findTab(tabId)?.url ?? "");
+                }
+            });
+            return true;
         }
         return this.annotate.start(tabId, this.findTab(tabId).url);
     }
@@ -1682,6 +1877,7 @@ export class BrowserViewModel implements ViewModel {
         const routed = siteEngine(sites, tab.url);
         return {
             tab,
+            mode: this.mode(),
             tabCount: state.tabs.length,
             zoom: tab.engine ? null : this.zoomPercent(),
             list: globalStore.get(this.engines.listAtom),

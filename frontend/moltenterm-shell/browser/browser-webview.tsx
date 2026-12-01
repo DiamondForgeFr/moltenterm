@@ -86,12 +86,16 @@ export function TabWebview({
     active,
     shown,
     offCarpet,
+    partition,
 }: {
     model: BrowserViewModel;
     tab: BrowserTab;
     active: boolean;
     shown: boolean;
     offCarpet: boolean;
+    // The in-memory session of a private or discreet panel (#2727), which Electron main named. A partition cannot change
+    // once the webview attached, so a panel that changes session mounts a webview again (the view keys it by this name).
+    partition?: string;
 }) {
     const ref = useRef<WebviewTag>(null);
     // The page's first load ended (loaded, failed, or its process gone): until then a workspace switch's frame keeps
@@ -456,6 +460,7 @@ export function TabWebview({
     return (
         <webview
             ref={ref as any}
+            partition={partition || undefined}
             src={initialUrl}
             data-blockid={model.blockId}
             data-browsertab={tab.id}

@@ -12,6 +12,7 @@ import * as WOS from "@/app/store/wos";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { fireAndForget } from "@/util/util";
 import { MoltentermBrowserView, readBrowserState } from "../browser/browser-model";
+import { isPrivateBrowserMeta } from "../browser/private-page";
 import { MaterialPanelCaptureCommand, MaterialsRoute } from "./materials-model";
 
 const PreviewView = "preview";
@@ -27,6 +28,10 @@ export function shownByPanel(meta: Record<string, any>): ShownByPanel {
         return null;
     }
     if (meta.view === MoltentermBrowserView) {
+        // A private or discreet page is never offered to a material: its capture is never taken either (#2727).
+        if (isPrivateBrowserMeta(meta)) {
+            return null;
+        }
         const state = readBrowserState(meta, meta.url ?? "");
         const tab = state.tabs.find((t) => t.id === state.activeId);
         return tab?.url ? { urls: [tab.url] } : null;

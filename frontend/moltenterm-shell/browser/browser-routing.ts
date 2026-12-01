@@ -28,6 +28,7 @@ import {
 } from "./browser-model";
 import { withFocusHandoff } from "./focus-handoff";
 import { choiceSite } from "./link-choice";
+import { isPrivateBrowserMeta } from "./private-page";
 
 // What BrowserViewModel offers here, without importing the view (which imports the global store).
 type BrowserPanelModel = ViewModel & {
@@ -45,6 +46,15 @@ function browserPanelsOfTab(tab: Tab): string[] {
     return (tab?.blockids ?? []).filter((blockId) => {
         const block = WOS.getObjectValue<Block>(WOS.makeORef("block", blockId));
         return block?.meta?.view === MoltentermBrowserView;
+    });
+}
+
+// The browser panels a link may land in: a private or discreet panel never takes a page from a terminal or an agent
+// (#2727), and is never the one a link goes to by default.
+export function linkTargetPanelsOfTab(tab: Tab): string[] {
+    return browserPanelsOfTab(tab).filter((blockId) => {
+        const block = WOS.getObjectValue<Block>(WOS.makeORef("block", blockId));
+        return !isPrivateBrowserMeta(block?.meta);
     });
 }
 
@@ -83,7 +93,7 @@ export function openInAppBrowserPanel(url: string): Promise<void> {
 
 async function openInBrowserPanelNow(url: string, stayInApp?: boolean): Promise<void> {
     const tab = currentTab();
-    const targetId = pickBrowserPanel(browserPanelsOfTab(tab), tab?.meta?.[BrowserRecentMetaKey]);
+    const targetId = pickBrowserPanel(linkTargetPanelsOfTab(tab), tab?.meta?.[BrowserRecentMetaKey]);
     const model = targetId ? browserPanelModel(targetId) : null;
     const { route, notice } = stayInApp ? { route: null, notice: null } : await routeToInstalledBrowser(url);
     if (route != null && route.engine !== EngineApp) {
@@ -109,7 +119,7 @@ export function openLaunchInBrowserPanel(url: string, serves: (tabUrl: string) =
     return withFocusHandoff(async () => {
         const tab = currentTab();
         const panels: PanelTabs[] = [];
-        for (const blockId of browserPanelsOfTab(tab)) {
+        for (const blockId of linkTargetPanelsOfTab(tab)) {
             const model = browserPanelModel(blockId);
             if (model != null && typeof model.showUrlInTab === "function") {
                 panels.push({ blockId, state: model.state() });
@@ -140,7 +150,7 @@ export function browserPanelForAction(originBlockId: string): string {
     if (originBlockId && panels.includes(originBlockId)) {
         return originBlockId;
     }
-    return pickBrowserPanel(panels, tab?.meta?.[BrowserRecentMetaKey]);
+    return pickBrowserPanel(linkTargetPanelsOfTab(tab), tab?.meta?.[BrowserRecentMetaKey]);
 }
 
 // The palette's "Open in <browser>" (FR-BRW-002): hands the panel's active page off.
@@ -158,7 +168,7 @@ type HandOffModel = { handOffActiveTab: () => Promise<void> };
 // Called by a browser panel when it gains focus: the tab remembers it as the target of the next link.
 export function noteBrowserPanelFocus(blockId: string): void {
     const tab = currentTab();
-    if (tab == null) {
+    if (tab == null || isPrivateBrowserMeta(WOS.getObjectValue<Block>(WOS.makeORef("block", blockId))?.meta)) {
         return;
     }
     const recent = noteBrowserFocus(tab.meta?.[BrowserRecentMetaKey], blockId);

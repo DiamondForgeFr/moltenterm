@@ -5,6 +5,7 @@
 // functions: the view applies them and writes the result. Since #1187 (FR-SHELL-083) a panel shows one page: what
 // opened a tab opens a panel beside it, and the list holds that one page.
 
+import { isPrivateStartPage, PrivateMode, PrivateStartUrl } from "./private-page";
 import { searchUrl, webSearchTemplate } from "./search-engine";
 
 // must match BrowserView, BrowserTabsMetaKey, BrowserActiveMetaKey, BrowserOpenKeyPrefix and BrowserRecentMetaKey in
@@ -137,6 +138,14 @@ export function readBrowserState(meta: Record<string, any>, defaultUrl: string, 
     return { tabs, activeId: tabs.some((t) => t.id === active) ? active : tabs[0].id };
 }
 
+// The state of a private or discreet panel: its saved tab keeps its id and nothing else. The panel starts on the private
+// start page, or on the address its opener handed over in memory.
+export function readPrivateBrowserState(meta: Record<string, any>, url?: string, newId = makeTabId): BrowserState {
+    const saved = readBrowserState(meta, PrivateStartUrl, newId);
+    const shown = saved.tabs.find((t) => t.id === saved.activeId) ?? saved.tabs[0];
+    return { tabs: [{ id: shown.id, url: url || PrivateStartUrl }], activeId: shown.id };
+}
+
 // Every web page Moltenterm opens gets a browser panel, never Wave's web view without tabs (#132). The panel opens
 // meta "url" as its single tab.
 export function browserBlockDef(url: string, notice?: string, askEngine?: boolean): BlockDef {
@@ -224,12 +233,12 @@ export function isStartPage(url: string): boolean {
 // An empty page a new page may replace instead of opening beside it.
 export function isBlankPage(url: string): boolean {
     const text = (url ?? "").trim();
-    return text === "" || text === "about:blank" || text === StartPageUrl;
+    return text === "" || text === "about:blank" || text === StartPageUrl || isPrivateStartPage(text);
 }
 
-// What the address field shows: nothing for the start page, which has no address of its own.
+// What the address field shows: nothing for the start pages, which have no address of their own.
 export function addressOfPage(url: string): string {
-    return isStartPage(url) ? "" : (url ?? "");
+    return isStartPage(url) || isPrivateStartPage(url) ? "" : (url ?? "");
 }
 
 // Where a link opened inside Moltenterm goes (#140): the most recently focused browser panel of the tab that still
@@ -370,7 +379,16 @@ export function consumeShowRequestsMeta(consumed: BrowserShowRequest[]): Record<
     return rtn;
 }
 
-export function browserMeta(state: BrowserState): Record<string, any> {
+// What a panel saves of its tabs. A private or discreet panel saves one tab on the private start page, with no title,
+// engine or flag, whatever it shows (#2727): its address, title and history stay in the window's memory, and a restart
+// brings the panel back on an empty page.
+export function browserMeta(state: BrowserState, mode?: PrivateMode): Record<string, any> {
+    if (mode != null) {
+        return {
+            [BrowserTabsMetaKey]: [{ id: state.activeId, url: PrivateStartUrl }],
+            [BrowserActiveMetaKey]: state.activeId,
+        };
+    }
     return {
         [BrowserTabsMetaKey]: state.tabs.map((t) => {
             const saved: Record<string, any> = { id: t.id, url: t.url };
@@ -391,6 +409,14 @@ export function browserMeta(state: BrowserState): Record<string, any> {
         }),
         [BrowserActiveMetaKey]: state.activeId,
     };
+}
+
+// Whether the tabs a block already saves are the ones browserMeta would write: a private panel writes nothing again.
+export function sameSavedTabs(saved: Record<string, any>, next: Record<string, any>): boolean {
+    return (
+        JSON.stringify(saved?.[BrowserTabsMetaKey] ?? null) === JSON.stringify(next?.[BrowserTabsMetaKey] ?? null) &&
+        (saved?.[BrowserActiveMetaKey] ?? null) === (next?.[BrowserActiveMetaKey] ?? null)
+    );
 }
 
 // id: the tab's id when it is chosen elsewhere (an agent's tab, FR-BRW-008).

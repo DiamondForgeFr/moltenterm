@@ -4,6 +4,7 @@
 // The calm bars under the navigation row: a notice with its dismiss button, and the note that says which engine a
 // search used (#2312).
 
+import { uxCloseBlock } from "@/app/store/keymodel";
 import { fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useT } from "../i18n/i18n";
@@ -30,6 +31,41 @@ export function BrowserNotice({ model }: { model: BrowserViewModel }) {
                 variant="ghost"
                 aria-label={t("common.dismiss")}
                 onClick={() => model.dismissNotice()}
+                className="shrink-0 px-1 py-0"
+            >
+                <i className="fa fa-solid fa-xmark text-11" />
+            </MoltenButton>
+        </div>
+    );
+}
+
+// MoltenTerm restarted since this private page last ran (#2727): its session was erased and its address never kept, so
+// it opens on its start page. The way to close it is in the note.
+export function PrivateRestartNote({ model }: { model: BrowserViewModel }) {
+    const t = useT();
+    const restarted = useAtomValue(model.restartedAtom);
+    if (!restarted) {
+        return null;
+    }
+    return (
+        <div
+            role="status"
+            data-testid="browser-private-restarted"
+            className="molten-browser-notice flex shrink-0 items-center gap-2 border-b border-border px-2 py-1 text-12 text-secondary"
+        >
+            <i className="fa fa-solid fa-circle-info shrink-0 text-[var(--mt-state-info)]" />
+            <span className="min-w-0 flex-1">
+                {t("browser.private.restarted")}
+                {" · "}
+                <MoltenButton type="button" variant="link" tone="accent" onClick={() => uxCloseBlock(model.blockId)}>
+                    {t("browser.private.closePage")}
+                </MoltenButton>
+            </span>
+            <MoltenButton
+                type="button"
+                variant="ghost"
+                aria-label={t("common.dismiss")}
+                onClick={() => model.dismissRestarted()}
                 className="shrink-0 px-1 py-0"
             >
                 <i className="fa fa-solid fa-xmark text-11" />
