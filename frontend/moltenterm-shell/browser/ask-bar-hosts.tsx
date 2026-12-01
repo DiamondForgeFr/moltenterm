@@ -3,16 +3,19 @@
 
 import { useAtomValue } from "jotai";
 import { lazy, Suspense } from "react";
+import type { BrowserAgentModel } from "./browser-agent";
 import { ClientCertificateModel } from "./client-certificate-store";
+import { HttpAuthModel } from "./http-auth-store";
 import { SitePermissionModel } from "./site-permission-store";
 
-// Loaded on demand: these bars only show once a page asks (a site permission, a client certificate), so their code
-// stays out of the JS every tab view loads up front (NFR-PERF-003, bundle.initialJsMB). Their click guard starts when
+// Loaded on demand: these bars only show once a page asks (a site permission, a client certificate, a sign-in), so their
+// code stays out of the JS every tab view loads up front (NFR-PERF-003, bundle.initialJsMB). Their click guard starts when
 // they mount, after the load.
 const SitePermissionBar = lazy(() => import("./site-permission-bar").then((m) => ({ default: m.SitePermissionBar })));
 const ClientCertificateBar = lazy(() =>
     import("./client-certificate-bar").then((m) => ({ default: m.ClientCertificateBar }))
 );
+const HttpAuthDialog = lazy(() => import("./http-auth-dialog").then((m) => ({ default: m.HttpAuthDialog })));
 
 export function SitePermissionHost({ permissions, tabId }: { permissions: SitePermissionModel; tabId: string }) {
     const asks = useAtomValue(permissions.asksAtom);
@@ -40,6 +43,30 @@ export function ClientCertificateHost({
     return (
         <Suspense fallback={null}>
             <ClientCertificateBar certificates={certificates} tabId={tabId} />
+        </Suspense>
+    );
+}
+
+// The sign-in a page behind HTTP authentication asks for (#2726): a card over the page area, so it is mounted in the
+// panel's pages, not in the slot of the bars.
+export function HttpAuthHost({
+    httpAuth,
+    agents,
+    tabId,
+    focused,
+}: {
+    httpAuth: HttpAuthModel;
+    agents: BrowserAgentModel;
+    tabId: string;
+    focused: boolean;
+}) {
+    const asks = useAtomValue(httpAuth.asksAtom);
+    if (!(asks[tabId]?.length > 0)) {
+        return null;
+    }
+    return (
+        <Suspense fallback={null}>
+            <HttpAuthDialog httpAuth={httpAuth} agents={agents} tabId={tabId} focused={focused} />
         </Suspense>
     );
 }

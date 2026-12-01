@@ -241,3 +241,30 @@ describe("the note on a page the agent shows", () => {
         expect(controlBarView(tab({ origin: "shared", engaged: false }), false, true)).toBeNull();
     });
 });
+
+// #2726: the page waits for the developer's HTTP sign-in, which is what the agent waits for.
+describe("the bar of an agent whose page waits for a sign-in", () => {
+    afterEach(() => I18nModel.getInstance().setLanguageSetting("en"));
+
+    it("says the page waits for the sign-in to a host, in place of the last action and the shown note", () => {
+        const waiting = controlBarView(tab({ agentname: "Arthur" }), false, true, "intranet.exemple.dev");
+        expect(waiting.detail).toBe("Waits for you to sign in to intranet.exemple.dev");
+        expect(controlBarView(tab({ agentname: "Arthur" })).detail).toBe("Opened this tab");
+        expect(controlBarView(tab({ agentname: "Arthur" }), false, false, "").detail).toBe("Opened this tab");
+    });
+
+    it("lets the hint about a held click come first, and leaves a taken-over tab alone", () => {
+        expect(controlBarView(tab({ agentname: "Arthur" }), true, false, "intranet.exemple.dev").detail).toBe(
+            "Arthur is using this tab: Take over to use it"
+        );
+        const taken = controlBarView(tab({ agentname: "Arthur", state: "takenover" }), false, false, "intranet.exemple.dev");
+        expect(taken.detail).not.toContain("sign in");
+    });
+
+    it("reads in French", () => {
+        I18nModel.getInstance().setLanguageSetting("fr");
+        expect(controlBarView(tab({ agentname: "Arthur" }), false, false, "intranet.exemple.dev").detail).toBe(
+            "Attend votre connexion à intranet.exemple.dev"
+        );
+    });
+});

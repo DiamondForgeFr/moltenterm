@@ -3321,6 +3321,23 @@
             "use": "Utiliser ce certificat",
             "without": "Continuer sans certificat"
         },
+        "httpAuth": {
+            "aria": "Connexion demandée par {host}",
+            "title": "Se connecter",
+            "titleProxy": "Se connecter au proxy",
+            "asks": "{origin} demande un nom d'utilisateur et un mot de passe.",
+            "asksProxy": "Le proxy {proxy} demande un nom d'utilisateur et un mot de passe.",
+            "insecure": "Connexion non chiffrée : ce nom d'utilisateur et ce mot de passe pourront être lus sur le réseau.",
+            "proxyNote": "Ces identifiants vont au proxy de votre réseau, pas au site {site}. Ils servent à toutes les pages qui passent par lui.",
+            "proxyNoteBare": "Ces identifiants vont au proxy de votre réseau. Ils servent à toutes les pages qui passent par lui.",
+            "refused": "Identifiants refusés. Encore {left} essais avant que la demande soit annulée.",
+            "refusedLast": "Identifiants refusés. Encore un essai avant que la demande soit annulée.",
+            "agentWaiting": "{name} attend que vous vous connectiez. Un agent ne voit pas ce formulaire et ne peut pas y répondre.",
+            "agentDetail": "Attend votre connexion à {host}",
+            "user": "Nom d'utilisateur",
+            "password": "Mot de passe",
+            "submit": "Se connecter"
+        },
         "engine": {
             "yourBrowser": "votre navigateur",
             "showHereTitle": "Afficher cette page dans le panneau de MoltenTerm",

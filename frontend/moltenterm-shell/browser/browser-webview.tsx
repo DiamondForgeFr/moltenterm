@@ -22,6 +22,7 @@ import { BrowserDownloadOpener, BrowserTab, updateTab } from "./browser-model";
 import type { BrowserViewModel } from "./browser-view-model";
 import { isCertificateAsk } from "./client-certificate-store";
 import { InsecurePasswordChannel, isConnectionState } from "./connection-security";
+import { isHttpAuthAsk } from "./http-auth";
 import { allowedWhenNavigated } from "./local-page";
 import { isLookalikeHold } from "./lookalike";
 import { isSiteAsk } from "./site-permission-store";
@@ -165,6 +166,13 @@ export function TabWebview({
             model.clientCertificates.add(tab.id, e.detail);
         };
         const onClientCertificateDone = (e: any) => model.clientCertificates.remove(e.detail?.requestid);
+        // A page behind HTTP authentication asks for a user name and a password (emain/moltenterm-http-auth.ts, #2726).
+        const onHttpAuth = (e: any) => {
+            if (!isHttpAuthAsk(e.detail)) return;
+            e.preventDefault();
+            model.httpAuth.add(tab.id, e.detail);
+        };
+        const onHttpAuthDone = (e: any) => model.httpAuth.remove(e.detail?.requestid);
         const onTitle = (e: any) => model.setState(updateTab(model.state(), tab.id, { title: e.title }));
         // emain turns window.open and target=_blank into this event (emain/preload.ts dispatches it to this webview).
         const onNewWindow = (e: any) => {
@@ -385,6 +393,8 @@ export function TabWebview({
         window.addEventListener("moltenterm-site-permission-done", onSitePermissionDone);
         webview.addEventListener("moltenterm-client-certificate", onClientCertificate);
         window.addEventListener("moltenterm-client-certificate-done", onClientCertificateDone);
+        webview.addEventListener("moltenterm-http-auth", onHttpAuth);
+        window.addEventListener("moltenterm-http-auth-done", onHttpAuthDone);
         webview.addEventListener("moltenterm-connection", onConnection);
         webview.addEventListener("moltenterm-lookalike-held", onLookalikeHeld);
         webview.addEventListener("did-start-navigation", onStartNavigation);
@@ -426,6 +436,8 @@ export function TabWebview({
             window.removeEventListener("moltenterm-site-permission-done", onSitePermissionDone);
             webview.removeEventListener("moltenterm-client-certificate", onClientCertificate);
             window.removeEventListener("moltenterm-client-certificate-done", onClientCertificateDone);
+            webview.removeEventListener("moltenterm-http-auth", onHttpAuth);
+            window.removeEventListener("moltenterm-http-auth-done", onHttpAuthDone);
             webview.removeEventListener("moltenterm-connection", onConnection);
             webview.removeEventListener("moltenterm-lookalike-held", onLookalikeHeld);
             webview.removeEventListener("did-start-navigation", onStartNavigation);

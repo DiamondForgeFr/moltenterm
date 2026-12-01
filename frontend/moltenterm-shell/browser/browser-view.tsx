@@ -26,7 +26,7 @@ import { AgentActionCueOverlay, AgentControlBar } from "./agent-control-bar";
 import { AgentPermissionBar } from "./agent-permission-bar";
 import { CommentEntry } from "./annotate-entry";
 import { annotateLayers, AnnotateSession, closedTabs } from "./annotate-session";
-import { ClientCertificateHost, SitePermissionHost } from "./ask-bar-hosts";
+import { ClientCertificateHost, HttpAuthHost, SitePermissionHost } from "./ask-bar-hosts";
 import { BookmarkPopoverHost } from "./bookmark-buttons";
 import { BrowserNotice, SearchNote } from "./browser-info-bars";
 import { shouldRestore } from "./browser-lifecycle";
@@ -192,7 +192,7 @@ export function BrowserView({ model }: ViewComponentProps<BrowserViewModel>) {
             <SitePermissionHost permissions={model.sitePermissions} tabId={state.activeId} />
             <ClientCertificateHost certificates={model.clientCertificates} tabId={state.activeId} />
             <AgentPermissionBar agents={model.agents} tabId={state.activeId} />
-            <AgentControlBar agents={model.agents} tabId={state.activeId} />
+            <AgentControlBar agents={model.agents} tabId={state.activeId} signIns={model.httpAuth} />
             {/* The bookmarks manager is a drawer over this row (#2612), never a place in it: the page keeps its size. */}
             <div className="relative flex min-h-0 min-w-0 flex-1 flex-row" data-testid="browser-page-row">
                 <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", inspecting && "molten-browser-inspecting")}>
@@ -226,6 +226,12 @@ export function BrowserView({ model }: ViewComponentProps<BrowserViewModel>) {
                         <ActiveStartPage model={model} tabId={state.activeId} />
                         <ActiveErrorPage model={model} tabId={state.activeId} />
                         <ActiveLookalikePage model={model} tabId={state.activeId} />
+                        <HttpAuthHost
+                            httpAuth={model.httpAuth}
+                            agents={model.agents}
+                            tabId={state.activeId}
+                            focused={isFocused}
+                        />
                         <AgentActionCueOverlay agents={model.agents} tabId={state.activeId} />
                         <AnnotateMount
                             session={model.annotate}

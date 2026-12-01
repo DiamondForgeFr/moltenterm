@@ -223,11 +223,7 @@ export function httpAuthView(ask: HttpAuthAsk): HttpAuthView {
         sentenceKey: ask.proxy ? "browser.httpAuth.asksProxy" : "browser.httpAuth.asks",
         insecure: !ask.proxy && ask.scheme === "http",
         proxyNote: ask.proxy,
-        refusedKey: !ask.refused
-            ? ""
-            : ask.left <= 1
-              ? "browser.httpAuth.refusedLast"
-              : "browser.httpAuth.refused",
+        refusedKey: !ask.refused ? "" : ask.left <= 1 ? "browser.httpAuth.refusedLast" : "browser.httpAuth.refused",
         focus: ask.refused ? "password" : "user",
     };
 }
