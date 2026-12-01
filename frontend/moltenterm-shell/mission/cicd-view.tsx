@@ -12,8 +12,6 @@ import { atom, useAtomValue } from "jotai";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { CicdRunsKey } from "../widget-options";
-import { pathBaseName } from "../workspace-project";
-import { AdapterSteps } from "./adapter-steps";
 import { CiJobsTab } from "./ci-jobs-panel";
 import { CicdHeader } from "./cicd-header";
 import { CicdTabRequestAtom, CicdViewType } from "./cicd-open";
@@ -119,20 +117,6 @@ function CicdContent({
     const t = useT();
     const runs = useMissionRuns(project.dir);
     const report = snapshot?.pipeline;
-    const pipeline = report?.valid ? report.pipeline : null;
-    const projectName = project.facts?.name ?? pathBaseName(project.dir);
-    // The adapter steps a pipeline declares for a section stay where their tab was until the pipeline's Actions list them
-    // (#2697): under Builds and releases for cd, under the History for cilocal and ciremote.
-    const steps = (section: "cilocal" | "ciremote" | "cd") => (
-        <AdapterSteps
-            dir={project.dir}
-            projectName={projectName}
-            pipeline={pipeline}
-            runs={runs}
-            section={section}
-            git={snapshot?.git}
-        />
-    );
     return (
         <>
             <CicdHeader project={project} snapshot={snapshot} refresh={refresh} tab={tab} setTab={setTab} />
@@ -169,8 +153,6 @@ function CicdContent({
                             refresh={refresh}
                         />
                     </Suspense>
-                    {steps("cilocal")}
-                    {steps("ciremote")}
                     {report?.warnings?.length ? (
                         <div className="text-11 text-muted">
                             {report.warnings.map((w) => (
@@ -185,7 +167,6 @@ function CicdContent({
                     <Suspense fallback={null}>
                         <CicdBuildsTab snapshot={snapshot} runs={runs} />
                     </Suspense>
-                    {steps("cd")}
                 </div>
             ) : null}
             {tab === "jobs" ? (
