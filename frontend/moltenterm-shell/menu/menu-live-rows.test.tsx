@@ -132,7 +132,7 @@ describe("the action at a row's end", () => {
         expect(html.startsWith("<div ")).toBe(true);
         expect(html).toContain('role="menuitem"');
         expect(html).toContain('class="molten-menu-action"');
-        expect(html).toMatch(/<button[^>]*class="molten-btn molten-btn-sm"[^>]*tabindex="-1"/);
+        expect(html).toMatch(/<button[^>]*class="molten-btn molten-btn-sm inline-flex[^"]*"[^>]*tabindex="-1"/);
         expect(html).toContain("Restart and share");
         expect(html.match(/<button/g)).toHaveLength(1);
         expect(html).not.toContain("molten-menu-shortcut");
@@ -140,7 +140,7 @@ describe("the action at a row's end", () => {
 
     it("is the quiet button for Cancel", () => {
         const html = row({ label: "Cancel", kind: "secondary" });
-        expect(html).toMatch(/<button[^>]*class="molten-btn-secondary molten-btn-sm"/);
+        expect(html).toMatch(/<button[^>]*class="molten-btn-secondary molten-btn-sm inline-flex[^"]*"/);
     });
 
     it("is the domino of a wait, named for assistive technology", () => {

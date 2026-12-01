@@ -362,6 +362,7 @@ function MenuAction({ action }: { action: ContextMenuItem["action"] }) {
             size="sm"
             type="button"
             tabIndex={-1}
+            className="inline-flex items-center gap-[5px]"
         >
             {Icon ? <Icon size={11} aria-hidden="true" /> : null}
             {action.label}
