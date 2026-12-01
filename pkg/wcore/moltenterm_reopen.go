@@ -48,6 +48,11 @@ func captureReopen(ctx context.Context, req reopen.RecordRequest) (reopen.Entry,
 		if err != nil {
 			return reopen.Entry{}, err
 		}
+		// A private or discreet page is not kept to be opened again: its session ends with it (#2727).
+		if molten.IsPrivateBrowser(block.Meta) {
+			e.Skip = true
+			return e, nil
+		}
 		meta := withResumeAgent(req.BlockId, reopen.CleanMeta(block.Meta))
 		e.Target.Name = reopen.PaneName(meta)
 		place, indexArr := reopen.PanePlacement(root, req.BlockId)
@@ -63,7 +68,8 @@ func captureReopen(ctx context.Context, req reopen.RecordRequest) (reopen.Entry,
 			return nil, false
 		}
 		block, _ := wstore.DBGet[*waveobj.Block](ctx, blockId)
-		if block == nil {
+		// A private or discreet page is left out of a closed tab, as of a closed pane (#2727).
+		if block == nil || molten.IsPrivateBrowser(block.Meta) {
 			return nil, false
 		}
 		return withResumeAgent(blockId, reopen.CleanMeta(block.Meta)), true
@@ -74,6 +80,9 @@ func captureReopen(ctx context.Context, req reopen.RecordRequest) (reopen.Entry,
 		Index:  max(slices.Index(ws.TabIds, req.TabId), 0),
 		Meta:   moltenTabMetaWithProject(ws, req.TabId, reopen.CleanMeta(tab.Meta)),
 		Leaves: reopen.LayoutLeaves(root, focused, metaOf),
+	}
+	if len(e.Tab.Leaves) == 0 && len(tab.BlockIds) > 0 {
+		e.Skip = true
 	}
 	return e, nil
 }

@@ -136,6 +136,7 @@ var droppedPrefixes = []string{
 	"molten:browser:keepfocus",
 	"molten:browser:notice",
 	"molten:browser:recent",
+	"molten:browser:private:",
 	"molten:origin",
 	"molten:agenttab",
 	"molten:pipelineterm",
@@ -233,6 +234,8 @@ var openKeys = map[string]bool{
 	AgentSlotMetaKey:           true,
 	browserTabsMetaKey:         true,
 	"molten:browser:active":    true,
+	// a pinned private page opens private again, in a session of its own (#2727); its saved page is the start page
+	"molten:browser:mode": true,
 }
 
 // NoCommands makes a configured panel safe to open without a click (#1760): a view a project shows for the first time

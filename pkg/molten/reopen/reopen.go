@@ -218,6 +218,8 @@ type Entry struct {
 	Target Target `json:"target"`
 	Pane   *Pane  `json:"pane,omitempty"`
 	Tab    *Tab   `json:"tab,omitempty"`
+	// Skip: the close is not kept (Record pushes nothing). A pane that held a private or discreet page (#2727).
+	Skip bool `json:"-"`
 }
 
 // Pane is a closed pane: its block's meta and where it sat, beside a panel that stays.

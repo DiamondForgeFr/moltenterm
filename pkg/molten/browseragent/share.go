@@ -38,6 +38,9 @@ const (
 	errShareNoPage       = "Open a page in this tab first"
 	errShareTooManyTabs  = "This agent already holds too many tabs"
 	errSharePanelUnknown = "MoltenTerm could not read the browser panel"
+	// ErrPrivateNotConfirmed: a private or discreet page is shared only after the developer confirmed it in the window
+	// (#2727). Agents read this sentence, so it stays English.
+	ErrPrivateNotConfirmed = "This page is private: it is shared only after the developer confirms it in MoltenTerm"
 )
 
 // ListRequest names the panel whose tab's agents are listed.
@@ -63,6 +66,9 @@ type ShareRequest struct {
 	BrowserTabId string `json:"browsertabid"`
 	SessionId    string `json:"sessionid"`
 	Move         bool   `json:"move,omitempty"`
+	// PrivateConfirmed: the developer confirmed, in the window, that this agent may read this private or discreet page
+	// (#2727). A private page is refused without it.
+	PrivateConfirmed bool `json:"privateconfirmed,omitempty"`
 }
 
 type ShareResult struct {
@@ -75,6 +81,10 @@ type ShareResult struct {
 type ShareTellRequest struct {
 	BlockId      string `json:"blockid"`
 	BrowserTabId string `json:"browsertabid"`
+	// PageUrl and PageTitle: a private page's saved tab holds no address (#2727), so the window that shared it names the
+	// page for the line it types. They are read only for a private panel, and the line cuts the address as for any page.
+	PageUrl   string `json:"pageurl,omitempty"`
+	PageTitle string `json:"pagetitle,omitempty"`
 }
 
 type ShareTellResult struct {
@@ -138,6 +148,8 @@ func shareError(msg string) error {
 		text = uimsg.Make("browser.share.toomanytabs")
 	case errSharePanelUnknown:
 		text = uimsg.Make("browser.share.panelunknown")
+	case ErrPrivateNotConfirmed:
+		text = uimsg.Make("browser.share.privatenotconfirmed")
 	}
 	return &uimsg.Error{Text: text, Message: msg}
 }
@@ -199,6 +211,10 @@ func (m *Manager) Share(ctx context.Context, source string, req ShareRequest) (S
 	}
 	if page.Engine != "" {
 		return ShareResult{}, shareError(errShareOtherEngine)
+	}
+	// A private page is shared only by the developer's confirmed act: not Undo, not a reconnect that shares on its own.
+	if panel.Private && !req.PrivateConfirmed {
+		return ShareResult{}, shareError(ErrPrivateNotConfirmed)
 	}
 	s, ok := m.sessionById(req.SessionId)
 	if !ok {
@@ -381,6 +397,10 @@ func (m *Manager) ShareTell(ctx context.Context, source string, req ShareTellReq
 	page, ok := panel.findTab(req.BrowserTabId)
 	if !ok {
 		return ShareTellResult{}, shareError(errShareTabGone)
+	}
+	if panel.Private {
+		page.Url = req.PageUrl
+		page.Title = req.PageTitle
 	}
 	line, ok := shareLine(page)
 	if !ok {
