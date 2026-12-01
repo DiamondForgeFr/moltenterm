@@ -79,7 +79,9 @@ Unset, the kit falls back to `--df-accent`, as Notulia does. The terminal stays 
   - `CountBadge` is the count on an icon's corner (the rail), in a state's colour, with a bare-dot form.
   - `Tag` is a short static label: 18 px, the control radius, 11 px medium, no capitals, an optional icon. Tones:
     neutral, accent (only what pushes a choice: orange marks actions, so a status such as "latest" or "prepared" is
-    neutral or success), success, warning, danger.
+    neutral or success), success, warning, danger, running (what goes on now: the running heat on its edge and wash, the
+    word in the secondary text, a `DominoLoader` inside in the heat; the terminal header's CI verdict while the CI runs,
+    #2740).
   - `Callout` is a banner in a tone (danger, warning, info: an orange tint that only informs is info), with an icon, a
     `busy` form (the inline dominoes), a `compact` size and a `plain` text colour for long content; a short message
     takes the tone's colour.

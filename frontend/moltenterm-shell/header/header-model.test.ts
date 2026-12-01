@@ -212,10 +212,31 @@ describe("the branch line in a terminal's header (FR-SHELL-160)", () => {
         expect(branch).toMatchObject({ ahead: 0, dirty: false });
     });
 
-    it("opens the CI/CD view from the verdict, and titles it with the verdict", () => {
+    it("opens the local CI from the verdict, which carries its commit and names it in its title (#2740)", () => {
+        const ci = { status: "failure", label: "failed", iconClass: "fa-circle-xmark text-error" };
+        const sha = "3f9c2a1d5e7b8c04a6f1d2e3b4c5d6e7f8091a2b";
+        const part = termContextParts({ ...input, sha, ci }).find((p) => p.key === "ci");
+        expect(part).toMatchObject({ click: "ci", ci, sha });
+        expect(part.title).toBe("Local CI failed on this commit (3f9c2a1)\nOpen the local CI");
+        expect(
+            termContextParts({ ...input, sha, ahead: 2, dirty: true, ci }).find((p) => p.key === "branch").title
+        ).toBe("MoltenTerm\ndevelop, 2 commits ahead");
+    });
+
+    it.each([
+        ["success", "Local CI passed on this commit (3f9c2a1)\nOpen the local CI"],
+        ["failure", "Local CI failed on this commit (3f9c2a1)\nOpen the local CI"],
+        ["running", "Local CI running on this commit (3f9c2a1)\nOpen the local CI"],
+    ])("says what the %s verdict is about, on one line, then where a click leads", (status, title) => {
+        const ci = { status, label: status, iconClass: "" };
+        const part = termContextParts({ ...input, sha: "3f9c2a1d5e7b", ci }).find((p) => p.key === "ci");
+        expect(part.title).toBe(title);
+    });
+
+    it("keeps the status bar's wording for a verdict that has no commit", () => {
         const ci = { status: "failure", label: "failed", iconClass: "fa-circle-xmark text-error" };
         const part = termContextParts({ ...input, ci }).find((p) => p.key === "ci");
-        expect(part).toMatchObject({ click: "ci", ci });
+        expect(part).toMatchObject({ click: "ci", ci, sha: undefined });
         expect(part.title).toBe("failed on this code\nOpen CI/CD");
     });
 

@@ -92,12 +92,27 @@ describe("Tag (#2645)", () => {
     });
 
     it("is pressed into the surface by the theme's sink, and dashed when it says not quite (#2727)", () => {
-        expect(renderToStaticMarkup(<Tag tone="sunk" pattern="dashed">x</Tag>)).toBe(
-            '<span class="df-tag" data-tone="sunk" data-pattern="dashed">x</span>'
-        );
+        expect(
+            renderToStaticMarkup(
+                <Tag tone="sunk" pattern="dashed">
+                    x
+                </Tag>
+            )
+        ).toBe('<span class="df-tag" data-tone="sunk" data-pattern="dashed">x</span>');
         expect(renderToStaticMarkup(<Tag pattern="solid">x</Tag>)).not.toContain("data-pattern");
         expect(rule('.df-tag[data-tone="sunk"]')).toContain("var(--df-sink)");
         expect(rule('.df-tag[data-pattern="dashed"]')).toContain("border-style: dashed;");
+    });
+
+    it("has a running tone for what goes on now: the running heat on its edge and wash, the word in the secondary text (#2740)", () => {
+        expect(renderToStaticMarkup(<Tag tone="running">CI</Tag>)).toBe(
+            '<span class="df-tag" data-tone="running">CI</span>'
+        );
+        const running = rule('.df-tag[data-tone="running"]');
+        expect(running).toContain("--df-tag-edge: color-mix(in srgb, var(--df-state-running) 45%, transparent);");
+        expect(running).toContain("--df-tag-fill: color-mix(in srgb, var(--df-state-running) 10%, transparent);");
+        expect(running).toContain("--df-tag-fg: var(--df-text-secondary);");
+        expect(rule('.df-tag[data-tone="running"] > .df-domino-loader')).toContain("color: var(--df-state-running);");
     });
 
     it("has one shape, 18 px with the control radius, and a rule for every tone", () => {

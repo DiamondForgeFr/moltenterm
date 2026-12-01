@@ -21,6 +21,7 @@ import {
     historyEmptyKey,
     historyGithubUrl,
     historyLogJob,
+    historyRunForSha,
     historyRuns,
     historyTimeText,
     localHistoryRun,
@@ -283,6 +284,57 @@ describe("the history: every run the panel knows, the newest first", () => {
     it("stands a run where it ended, else where it started", () => {
         expect(runAt(ciHistoryRun(ciRun("x")))).toBe(at(0, 9, 6));
         expect(runAt(ciHistoryRun(ciRun("y", { status: "running", finishedat: undefined })))).toBe(at(0, 9));
+    });
+});
+
+describe("the local CI's run of a commit, which the header's CI verdict is about (#2740)", () => {
+    const Sha = "3f9c2a1d5e7b8c04a6f1d2e3b4c5d6e7f8091a2b";
+    const ci: CiState = {
+        runs: [
+            ciRun("old", { sha: Sha, status: "failure", startedat: at(1, 11), finishedat: at(1, 11, 6) }),
+            ciRun("new", { sha: Sha, startedat: at(0, 9), finishedat: at(0, 9, 6) }),
+            ciRun("other", { sha: "b81e07d00000000", startedat: at(0, 10), finishedat: at(0, 10, 6) }),
+        ],
+        branches: [],
+    };
+    const github = {
+        state: "ok",
+        runs: [ghRun(7, { headSha: Sha, createdAt: new Date(at(0, 11)).toISOString() })],
+        workflows: [],
+    } as MissionGithub;
+    const history = historyRuns(ci, [runRecord("b1", { commit: Sha })], github);
+
+    it("is the newest run of the local CI on that commit", () => {
+        expect(historyRunForSha(history, Sha).id).toBe("ci:new");
+        expect(historyRunForSha([...history].reverse(), Sha).id).toBe("ci:new");
+    });
+
+    it("leaves GitHub's runs and this computer's builds of the same commit to themselves", () => {
+        expect(
+            historyRunForSha(
+                history.filter((r) => r.source !== "ci"),
+                Sha
+            )
+        ).toBeNull();
+    });
+
+    it("takes a short sha for the commit it begins, from seven characters", () => {
+        expect(historyRunForSha(history, "3f9c2a1").id).toBe("ci:new");
+        expect(historyRunForSha(history, Sha.slice(0, 12)).id).toBe("ci:new");
+        expect(historyRunForSha(history, "3f9c2a")).toBeNull();
+    });
+
+    it("is null when the CI has not run on the commit, or when there is no commit", () => {
+        expect(historyRunForSha(history, "0123456789abcdef")).toBeNull();
+        expect(historyRunForSha(history, "")).toBeNull();
+        expect(historyRunForSha(history, undefined)).toBeNull();
+        expect(historyRunForSha(null, Sha)).toBeNull();
+    });
+
+    it("never takes a run with no commit for the commit asked", () => {
+        const bare = historyRuns({ runs: [ciRun("x", { sha: "" })], branches: [] }, [], null);
+        expect(historyRunForSha(bare, "")).toBeNull();
+        expect(historyRunForSha(bare, Sha)).toBeNull();
     });
 });
 

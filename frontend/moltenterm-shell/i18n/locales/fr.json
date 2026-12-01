@@ -7751,7 +7751,15 @@
             "connectedLocalHost": "Connecté à cet ordinateur ({host})",
             "clickToSwitch": "Cliquez pour changer de connexion",
             "switchConnection": "Changer de connexion",
-            "unlinkMissing": "Délier ce terminal du worktree manquant"
+            "unlinkMissing": "Délier ce terminal du worktree manquant",
+            "dirty": "Modifications non commitées",
+            "ci": {
+                "tag": "CI",
+                "passed": "CI locale réussie sur ce commit ({sha})",
+                "failed": "CI locale en échec sur ce commit ({sha})",
+                "running": "CI locale en cours sur ce commit ({sha})",
+                "open": "Ouvrir la CI locale"
+            }
         },
         "hold": {
             "closeLabel": "Fermer la vue ; maintenez avec le pointeur ou activez pour confirmer",

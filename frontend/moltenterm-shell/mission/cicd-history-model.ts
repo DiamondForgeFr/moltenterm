@@ -219,6 +219,31 @@ export function historyRuns(ci: CiState, runs: readonly RunRecord[], github: Mis
     return all.sort((a, b) => runAt(b) - runAt(a) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
 }
 
+// A short sha stands for the commit it begins: seven characters tell one from another in a project's history.
+const ShaPrefixMin = 7;
+
+function sameCommit(a: string, b: string): boolean {
+    if (!a || !b) {
+        return false;
+    }
+    return a === b || (Math.min(a.length, b.length) >= ShaPrefixMin && (a.startsWith(b) || b.startsWith(a)));
+}
+
+// The local CI's newest run of a commit: what the header's CI verdict is about (#2740). null when the CI has not run on it
+// (the verdict may come from another commit of the same code).
+export function historyRunForSha<T extends CicdRun>(runs: readonly T[], sha: string): T {
+    let newest: T = null;
+    for (const run of runs ?? []) {
+        if (run.source !== "ci" || !sameCommit(run.sha, sha)) {
+            continue;
+        }
+        if (newest == null || runAt(run) > runAt(newest)) {
+            newest = run;
+        }
+    }
+    return newest;
+}
+
 export function runMatches(run: CicdRun, filter: HistoryFilter): boolean {
     switch (filter) {
         case "local":

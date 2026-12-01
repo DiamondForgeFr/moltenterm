@@ -7751,7 +7751,15 @@
             "connectedLocalHost": "Connected to this computer ({host})",
             "clickToSwitch": "Click to switch connection",
             "switchConnection": "Switch connection",
-            "unlinkMissing": "Unlink this terminal from the missing worktree"
+            "unlinkMissing": "Unlink this terminal from the missing worktree",
+            "dirty": "Uncommitted changes",
+            "ci": {
+                "tag": "CI",
+                "passed": "Local CI passed on this commit ({sha})",
+                "failed": "Local CI failed on this commit ({sha})",
+                "running": "Local CI running on this commit ({sha})",
+                "open": "Open the local CI"
+            }
         },
         "hold": {
             "closeLabel": "Close view; hold with the pointer or activate to confirm",

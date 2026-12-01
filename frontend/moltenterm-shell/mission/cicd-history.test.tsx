@@ -460,6 +460,49 @@ describe("a run unfolded", () => {
     });
 });
 
+describe("the run a caller asks for (the header's CI verdict, #2740)", () => {
+    // c1 and c2 ran on the same commit, c1 the newer; GitHub's gh:1 ran on it too.
+    const Sha = "9f8e7d6aaaa";
+
+    function expanded(html: string): string[] {
+        return [...html.matchAll(/<button[^>]*aria-expanded="true"[^>]*data-testid="cicd-history-log-toggle"/g)].map(
+            (m) => m[0]
+        );
+    }
+
+    it("unfolds the local CI's newest run of the commit, on its jobs as steps and the code it ran on", () => {
+        const html = render({ filter: "local", focus: { sha: Sha, at: 1 } });
+        expect(expanded(html)).toHaveLength(1);
+        const facts = html.match(/data-testid="cicd-history-facts"[^>]*>(.*?)<\/p>/)?.[1] ?? "";
+        expect(facts).toContain("tree tree123");
+        expect(facts).toMatch(/· c1$/);
+        expect(html).toContain('data-testid="run-row-steps"');
+    });
+
+    it("unfolds no other run: not the older run of the commit, not GitHub's run of it, not a build", () => {
+        const html = render({ filter: "all", focus: { sha: Sha, at: 1 } });
+        expect(expanded(html)).toHaveLength(1);
+        expect(html.match(/data-testid="cicd-history-facts"/g)).toHaveLength(1);
+        expect(html).not.toContain("github log line");
+    });
+
+    it("takes the commit by its short sha", () => {
+        const html = render({ filter: "local", focus: { sha: Sha.slice(0, 7), at: 1 } });
+        expect(expanded(html)).toHaveLength(1);
+    });
+
+    it("leaves every row folded when the CI has not run on the commit, or when the ask is for a part of the tab", () => {
+        expect(expanded(render({ filter: "local", focus: { sha: "0123456789abcdef", at: 1 } }))).toEqual([]);
+        expect(expanded(render({ filter: "local", focus: { section: "trunk", at: 1 } }))).toEqual([]);
+        expect(expanded(render({ filter: "local" }))).toEqual([]);
+    });
+
+    it("does not unfold a run the filter leaves out", () => {
+        const html = render({ filter: "github", focus: { sha: Sha, at: 1 } });
+        expect(expanded(html)).toEqual([]);
+    });
+});
+
 describe("the trunk and release branches' CI", () => {
     it("heads each branch with a band naming it and its roles, then its latest run of each workflow", () => {
         const html = render();

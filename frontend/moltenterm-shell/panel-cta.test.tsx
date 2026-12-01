@@ -97,6 +97,21 @@ describe("the release card's link to the CI (Release run)", () => {
         await openCicdTab("live");
         expect(env.opened).toEqual([{ view: CicdViewType, origin: undefined }]);
     });
+
+    it("keeps the commit whose local CI run the panel brings into view (#2740), and none for a call that names none", async () => {
+        const { CicdTabRequestAtom } = await import("./mission/cicd-open");
+        const { globalStore } = await import("@/app/store/jotaiStore");
+        const origin = { blockId: "block-term", newView: false };
+        await openCicdTab("local", origin, "3f9c2a1d5e7b");
+        expect(env.opened).toEqual([{ view: CicdViewType, origin }]);
+        expect(globalStore.get(CicdTabRequestAtom)).toMatchObject({
+            tab: "history",
+            filter: "local",
+            sha: "3f9c2a1d5e7b",
+        });
+        await openCicdTab({ tab: "history", section: "trunk" }, origin);
+        expect(globalStore.get(CicdTabRequestAtom).sha).toBeUndefined();
+    });
 });
 
 describe("Integration, opened from the CI/CD panel, a page's test context or the pipeline setup", () => {

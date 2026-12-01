@@ -9,7 +9,7 @@
 // one line, with where it ran, how long it took, when and one action.
 
 import { cn, fireAndForget } from "@/util/util";
-import { ReactNode, useEffect, useRef, useState } from "react";
+import { ReactNode, Ref, useEffect, useRef, useState } from "react";
 import { useT, useTCount } from "../i18n/i18n";
 import { StateMark } from "../state-mark";
 import { stepMark } from "../step-mark";
@@ -232,6 +232,8 @@ export type RunRowProps = {
     place?: ReactNode;
     timeText?: string;
     age?: string;
+    // Compact only: the row's own element, for a caller that brings it into view (#2740).
+    rowRef?: Ref<HTMLDivElement>;
 };
 
 export function RunRow(props: RunRowProps) {
@@ -324,11 +326,24 @@ function FullRunRow({
 
 // A run that ended or waits, on one line: its mark, its name and what it ran on, where it ran, how long it took, when, and
 // one action. The time and the age give way under 40 rem of the row's container.
-function CompactRunRow({ row, now, actions, children, testId, extra, mark, place, timeText, age }: RunRowProps) {
+function CompactRunRow({
+    row,
+    now,
+    actions,
+    children,
+    testId,
+    extra,
+    mark,
+    place,
+    timeText,
+    age,
+    rowRef,
+}: RunRowProps) {
     const t = useT();
     const took = timeText ?? (row.startedat > 0 ? duration((row.endedat > 0 ? row.endedat : now) - row.startedat) : "");
     return (
         <div
+            ref={rowRef}
             className="flex flex-col"
             data-testid={testId ?? "run-row"}
             data-kind={row.kind}

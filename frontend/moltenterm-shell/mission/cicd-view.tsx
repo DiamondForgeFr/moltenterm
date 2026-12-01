@@ -16,7 +16,7 @@ import { CiJobsTab } from "./ci-jobs-panel";
 import { CicdHeader } from "./cicd-header";
 import { CicdTabRequestAtom, CicdViewType } from "./cicd-open";
 import { ReviewsLine } from "./cicd-reviews-line";
-import { type CicdTabId, cicdTarget, type HistoryFilter, type HistorySection } from "./cicd-tabs";
+import { type CicdTabId, cicdTarget, type HistoryFilter, type HistoryFocus } from "./cicd-tabs";
 import { useMissionRuns } from "./mission-client";
 import { ActiveProject, MissionFrame, PipelineBanner } from "./mission-frame";
 import { tAtom } from "./mission-i18n";
@@ -61,17 +61,26 @@ function CicdView({ blockId }: ViewComponentProps<CicdViewModel>) {
     const target = cicdTarget(useAtomValue(getOverrideConfigAtom(blockId, CicdRunsKey as keyof SettingsType)));
     const [tab, setTab] = useState<CicdTabId>(target.tab);
     const [filter, setFilter] = useState<HistoryFilter>(target.filter ?? "all");
-    const [focus, setFocus] = useState<{ section: HistorySection; at: number }>(null);
+    const [focus, setFocus] = useState<HistoryFocus>(null);
     const request = useAtomValue(CicdTabRequestAtom);
     useEffect(() => {
         setTab(target.tab);
         setFilter(target.filter ?? "all");
     }, [target.tab, target.filter]);
+    // What a caller asked to bring into view is for the History it opened: another tab, then History again, shows it as
+    // the developer left it. Declared before the request's effect, which sets the tab and the focus together.
+    useEffect(() => {
+        if (tab !== "history") {
+            setFocus(null);
+        }
+    }, [tab]);
     useEffect(() => {
         if (request != null && Date.now() - request.at < TabRequestFreshMs) {
             setTab(request.tab);
             setFilter(request.filter ?? "all");
-            setFocus(request.section ? { section: request.section, at: request.at } : null);
+            setFocus(
+                request.section || request.sha ? { section: request.section, sha: request.sha, at: request.at } : null
+            );
         }
     }, [request?.at]);
     return (
@@ -112,7 +121,7 @@ function CicdContent({
     setTab: (tab: CicdTabId) => void;
     filter: HistoryFilter;
     setFilter: (filter: HistoryFilter) => void;
-    focus: { section: HistorySection; at: number };
+    focus: HistoryFocus;
 }) {
     const t = useT();
     const runs = useMissionRuns(project.dir);

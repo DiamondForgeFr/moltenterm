@@ -15,8 +15,7 @@ import { useEffect, useMemo, useState } from "react";
 import { readBuildInfo, readRuntimeChannel } from "./build/current-build";
 import { useLocale, useT } from "./i18n/i18n";
 import { KeepAwakeStatusItem } from "./keepawake-cup";
-import { MoltentermCicdView } from "./mission/cicd-view";
-import { openMoltentermView } from "./open-view";
+import { openCicdTab } from "./mission/cicd-open";
 import { openWebLink } from "./open-web-link";
 import { usePaneStatus, useWarmLinkedProject } from "./pane-status";
 import { openProjectOverview } from "./project/project-tab";
@@ -76,7 +75,6 @@ function linkedIconSource(ws: Workspace, folderLogo: string): WorkspaceIconSourc
 
 function PaneSection({ pane, ws, tree }: { pane: PaneView; ws: Workspace; tree: TreeMarker }) {
     const t = useT();
-    const openView = (view: string) => fireAndForget(() => openMoltentermView(view));
     return (
         <span className="flex min-w-0 items-center gap-2">
             <span className="flex min-w-0 items-center gap-1" data-tip={pane.projectTitle}>
@@ -106,7 +104,7 @@ function PaneSection({ pane, ws, tree }: { pane: PaneView; ws: Workspace; tree: 
                     type="button"
                     className={ItemButton}
                     data-tip={t("status.ci.title", { label: pane.ci.label })}
-                    onClick={() => openView(MoltentermCicdView)}
+                    onClick={() => fireAndForget(() => openCicdTab("local", undefined, pane.sha))}
                 >
                     {pane.ci.status === "running" ? (
                         <DominoLoader className="text-accent" />
