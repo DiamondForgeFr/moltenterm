@@ -171,6 +171,14 @@ describe("makePaneView", () => {
         );
     });
 
+    it("carries the commit the tree is at, which the CI verdict is about (#2740), and none while the probe has not answered", () => {
+        expect(makePaneView(devState.dir, devState, linkedWs).sha).toBe("4f2a9c0d11");
+        expect(makePaneView("/code/molten/pkg", null, linkedWs).sha).toBe("");
+        expect(makePaneView("/r", { dir: "/r", detached: true, sha: "abcdef1234" }, workspace({})).sha).toBe(
+            "abcdef1234"
+        );
+    });
+
     it("names another repository after itself, not after the workspace", () => {
         const other: PaneState = {
             dir: "/code/other",
