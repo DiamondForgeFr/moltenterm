@@ -886,11 +886,14 @@ export function labelColumnWidth(names: readonly string[]): number {
     return Math.round(Math.min(LabelColumnMax, Math.max(LabelColumnMin, longest * LabelChar + LabelColumnPad)));
 }
 
-// Opaque, so the plot passes under it: the panel's fill is half black over the app's background, which it matches.
+// Opaque, so the plot passes under it: half the theme's sink over the app's background, a sunk surface in both themes.
+// The sink, never --mt-black, which stays black in the light theme and turned the column mid-grey (#2734). The trunk's
+// name is pulled towards the main text in the light theme only (--mt-tone-ink is unset in dark), so it reads at 4.5:1 on
+// that column; the dark theme keeps the line's own blue.
 function LineLabels({ model, geo, width }: { model: LineMapModel; geo: LineMapGeometry; width: number }) {
     return (
         <div
-            className="sticky left-0 z-[1] shrink-0 border-r border-line bg-[color-mix(in_srgb,var(--color-background)_50%,var(--mt-black))]"
+            className="sticky left-0 z-[1] shrink-0 border-r border-line bg-[color-mix(in_srgb,var(--color-background)_50%,var(--mt-sink))]"
             style={{ width, height: geo.height }}
             data-testid="line-map-labels"
         >
@@ -899,7 +902,9 @@ function LineLabels({ model, geo, width }: { model: LineMapModel; geo: LineMapGe
                     key={l.name}
                     className={cn(
                         "absolute right-2 left-2 truncate text-12 leading-4 font-semibold",
-                        l.trunk ? "text-[var(--mt-chart-1)]" : "text-secondary"
+                        l.trunk
+                            ? "text-[color-mix(in_srgb,var(--mt-chart-1)_70%,var(--mt-tone-ink,var(--mt-chart-1)))]"
+                            : "text-secondary"
                     )}
                     style={{ top: l.y - 8 }}
                     data-tip={l.name}
