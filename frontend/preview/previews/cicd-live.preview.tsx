@@ -439,14 +439,12 @@ const env: CicdLiveEnv = {
 // What starts an action does nothing here: the controls are drawn as the app draws them, a card opening under the ones that
 // choose first.
 const ActionsEnv = {
-    Trigger: ({ view, render }: ActionTriggerProps) => (
-        <>
-            {render({
-                onClick: () => {},
-                opens: view.mode === "launch" && view.asks === "menu" ? { open: false } : undefined,
-            })}
-        </>
-    ),
+    Trigger: ({ view, render }: ActionTriggerProps) => {
+        const menu = view.mode === "launch" && view.asks === "menu";
+        const control = render({ onClick: () => {}, opens: menu ? { open: false } : undefined });
+        // The cards of the CI, the builds and the release draw this wrapper under their control, as the app's do.
+        return menu ? <div className="relative">{control}</div> : <>{control}</>;
+    },
 };
 
 const project = {
