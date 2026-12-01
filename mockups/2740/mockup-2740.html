@@ -1,0 +1,843 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Header CI mark</title>
+<style>
+/* Mockup #2740. Every colour below is a token copied from frontend/moltenterm-shell/tokens.css and
+   moltenterm-shell.css (dark :root and :root.mt-light), mapped to the kit's --df-* slots as tokens.css maps them.
+   Header geometry from block.scss and header/header.css; Tag, StatusDot and dominoes from suite/labels.css and suite.css. */
+:root {
+    --mt-ui-font: "IBM Plex Sans", "Inter", -apple-system, "Segoe UI", sans-serif;
+    --mt-mono: "Hack", "SF Mono", Menlo, Consolas, monospace;
+    --mt-text-11: 11px;
+    --mt-text-12: 12px;
+    --mt-text-13: 13px;
+    --mt-text-15: 15px;
+    --mt-text-20: 20px;
+    --mt-weight-regular: 400;
+    --mt-weight-medium: 500;
+    --mt-weight-semibold: 600;
+    --mt-radius-control: 4px;
+    --mt-radius-panel: 6px;
+    --mt-place: #ff7c0d;
+    --mt-action: #ff7c0d;
+    /* Today's worktree chip (worktree-model.ts WorktreeColors[0], Tailwind violet-300 / violet-400): an existing
+       element drawn as it is, not a new colour. */
+    --tw-violet-300: oklch(81.1% 0.111 293.571);
+    --tw-violet-400: oklch(70.2% 0.183 293.541);
+}
+
+.th-dark {
+    color-scheme: dark;
+    --mt-surface-0: #141210;
+    --mt-surface-1: #1a1815;
+    --mt-surface-2: #23201c;
+    --mt-surface-3: #2b2723;
+    --mt-surface-term: #100e0c;
+    --mt-text-1: #f2ede6;
+    --mt-text-2: #c3bbb1;
+    --mt-text-3: #a0968b;
+    --mt-line-1: color-mix(in srgb, #f2ede6 8%, transparent);
+    --mt-line-2: color-mix(in srgb, #f2ede6 14%, transparent);
+    --mt-state-blocked: #ee4f6b;
+    --mt-state-blocked-text: #ff8a9a;
+    --mt-state-running: #ffb547;
+    --mt-state-ready: #4cc38a;
+    --mt-state-draft: #8e8780;
+    --mt-state-warning: #e8d46a;
+    --mt-action-text: #ff9442;
+    --mt-accent: var(--mt-action);
+    --mt-veil: #ffffff;
+    --mt-sink: #000000;
+    --mt-shadow-command: inset 0 1px 0 color-mix(in srgb, #ffffff 4%, transparent), 0 16px 40px color-mix(in srgb, #000000 50%, transparent);
+    --wt-fg: var(--tw-violet-300);
+}
+
+.th-light {
+    color-scheme: light;
+    --mt-surface-0: #efeae3;
+    --mt-surface-1: #f8f5f0;
+    --mt-surface-2: #ffffff;
+    --mt-surface-3: #ffffff;
+    --mt-surface-term: #ffffff;
+    --mt-text-1: #1f1a15;
+    --mt-text-2: #4d453d;
+    --mt-text-3: #6b6158;
+    --mt-line-1: color-mix(in srgb, #1f1a15 9%, transparent);
+    --mt-line-2: color-mix(in srgb, #1f1a15 16%, transparent);
+    --mt-state-blocked: #b42e4a;
+    --mt-state-blocked-text: #b42e4a;
+    --mt-state-running: #b86e00;
+    --mt-state-ready: #1e7f52;
+    --mt-state-draft: #77706a;
+    --mt-state-warning: #765a00;
+    --mt-action-text: #a84a00;
+    --mt-accent: var(--mt-action-text);
+    --mt-veil: #1f1a15;
+    --mt-sink: #b5aca2;
+    --mt-shadow-command: inset 0 1px 0 color-mix(in srgb, #ffffff 60%, transparent), 0 16px 40px color-mix(in srgb, #1f1a15 20%, transparent);
+    /* Tailwind's violet-300 on a light panel is what the app draws today (no light variant for the chip). */
+    --wt-fg: var(--tw-violet-400);
+}
+
+.th-dark,
+.th-light {
+    --mt-text-main: var(--mt-text-1);
+    --mt-text-secondary: var(--mt-text-2);
+    --mt-text-muted: var(--mt-text-3);
+    --mt-neutral-line: var(--mt-text-1);
+    --color-hover: color-mix(in srgb, var(--mt-neutral-line) 10%, transparent);
+    /* The kit's slots, as tokens.css maps them. */
+    --df-line: var(--mt-line-2);
+    --df-text-secondary: var(--mt-text-2);
+    --df-state-blocked: var(--mt-state-blocked);
+    --df-state-blocked-text: var(--mt-state-blocked-text);
+    --df-state-running: var(--mt-state-running);
+    --df-state-ready: var(--mt-state-ready);
+    --df-state-draft: var(--mt-state-draft);
+    --df-radius-lg: var(--mt-radius-control);
+    --df-text-meta: var(--mt-text-11);
+    --df-weight-medium: var(--mt-weight-medium);
+    --df-tip-bg: var(--mt-surface-3);
+    --df-tip-fg: var(--mt-text-1);
+    --df-tip-line: var(--mt-line-2);
+    --df-tip-shadow: var(--mt-shadow-command);
+    background: var(--mt-surface-0);
+    color: var(--mt-text-1);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+    margin: 0;
+    background: #141210;
+    font-family: var(--mt-ui-font);
+}
+
+html.only-light,
+html.only-light body { background: #efeae3; }
+
+svg.ic {
+    display: inline-block;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+/* ── Page ─────────────────────────────────────────────────────────────────────────────────────────────────── */
+.theme {
+    padding: 28px 32px 36px;
+}
+
+.page-head h1 {
+    margin: 0 0 4px;
+    font-size: var(--mt-text-20);
+    font-weight: var(--mt-weight-semibold);
+}
+
+.page-head p,
+.note {
+    margin: 0 0 6px;
+    max-width: 1100px;
+    font-size: var(--mt-text-12);
+    line-height: 18px;
+    color: var(--mt-text-2);
+}
+
+.note b { color: var(--mt-text-1); font-weight: var(--mt-weight-semibold); }
+
+h2 {
+    margin: 26px 0 10px;
+    font-size: var(--mt-text-15);
+    font-weight: var(--mt-weight-semibold);
+}
+
+h3 {
+    margin: 18px 0 8px;
+    font-size: var(--mt-text-12);
+    font-weight: var(--mt-weight-semibold);
+    color: var(--mt-text-3);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+}
+
+.grid {
+    display: grid;
+    gap: 14px 22px;
+    align-items: start;
+}
+
+.grid.normal { grid-template-columns: 118px repeat(3, 600px); }
+.grid.narrow { grid-template-columns: 118px repeat(3, 300px); }
+
+.col-head {
+    font-size: var(--mt-text-12);
+    font-weight: var(--mt-weight-semibold);
+    color: var(--mt-text-2);
+}
+
+.col-head small {
+    display: block;
+    font-weight: var(--mt-weight-regular);
+    color: var(--mt-text-3);
+}
+
+.col-head.rec { color: var(--mt-action-text); }
+
+.row-label {
+    padding-top: 8px;
+    font-size: var(--mt-text-12);
+    color: var(--mt-text-2);
+}
+
+.row-label small { display: block; color: var(--mt-text-3); }
+
+/* ── Panel and header (block.scss, header.css) ───────────────────────────────────────────────────────────── */
+.block {
+    position: relative;
+    padding: 1px;
+    border-radius: var(--mt-radius-panel);
+    box-shadow:
+        inset 0 0 0 1px color-mix(in srgb, var(--mt-place) 55%, transparent),
+        inset 0 0 12px -4px color-mix(in srgb, var(--mt-place) 45%, transparent);
+}
+
+.block-inner {
+    overflow: hidden;
+    border-radius: var(--mt-radius-panel);
+    background: var(--mt-surface-1);
+}
+
+.hdr {
+    position: relative;
+    display: flex;
+    height: 28px;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 5px 4px 7px;
+    border-bottom: 1px solid var(--mt-line-2);
+    font: var(--mt-weight-semibold) var(--mt-text-12) / normal var(--mt-ui-font);
+    container-type: inline-size;
+    container-name: molten-header;
+}
+
+.iconview {
+    display: flex;
+    min-width: 17px;
+    max-width: 45%;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 8px;
+    overflow: hidden;
+}
+
+@container molten-header (max-width: 339px) {
+    .iconview { flex-shrink: 1; }
+}
+
+.vicon {
+    display: inline-flex;
+    width: 16px;
+    color: var(--mt-text-1);
+    opacity: 0.5;
+}
+
+.title {
+    min-width: 0;
+    padding: 0 4px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--mt-text-main);
+}
+
+.ctx {
+    display: flex;
+    min-width: 0;
+    flex-shrink: 4;
+    align-items: center;
+    gap: 4px;
+    overflow: hidden;
+    font-size: var(--mt-text-12);
+    font-weight: var(--mt-weight-regular);
+    color: var(--mt-text-muted);
+    white-space: nowrap;
+}
+
+.part {
+    display: inline-flex;
+    min-width: 0;
+    align-items: center;
+    gap: 4px;
+    overflow: hidden;
+}
+
+.part + .part::before {
+    content: "·";
+    padding-right: 4px;
+}
+
+.part.model { gap: 0; }
+
+button.part {
+    margin: 0;
+    padding: 0 4px;
+    border: 0;
+    border-radius: var(--mt-radius-control);
+    background: none;
+    color: inherit;
+    font: inherit;
+    line-height: 18px;
+    cursor: pointer;
+}
+
+button.part.hovered {
+    background: var(--color-hover);
+    color: var(--mt-text-main);
+}
+
+.trunc {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ahead { flex-shrink: 0; color: var(--mt-text-muted); }
+
+.dirty { flex-shrink: 0; color: var(--mt-state-warning); }
+
+.ci-before-ok { color: var(--mt-state-ready); }
+.ci-before-ko { color: var(--mt-state-blocked); }
+.ci-before-run { color: var(--mt-accent); }
+
+/* The worktree chip (worktree-ui.tsx WorktreeChip), unchanged. */
+.wtchip {
+    display: inline-flex;
+    min-width: 4.5rem;
+    max-width: 14rem;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 4px;
+    padding: 0 6px;
+    border: 1px solid color-mix(in srgb, var(--tw-violet-400) 50%, transparent);
+    border-radius: var(--mt-radius-control);
+    background: color-mix(in srgb, var(--tw-violet-400) 10%, transparent);
+    color: var(--wt-fg);
+    font-size: var(--mt-text-11);
+    line-height: 16px;
+}
+
+.spacer { flex: 1 1 auto; min-width: 0; }
+
+.end {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 2px;
+}
+
+.end span {
+    display: inline-flex;
+    width: 20px;
+    height: 20px;
+    align-items: center;
+    justify-content: center;
+    color: var(--mt-text-2);
+}
+
+/* The working segment (header.css .molten-header-working), shown at one beat. */
+.working {
+    position: absolute;
+    right: 0;
+    bottom: -1px;
+    left: 0;
+    height: 2px;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.working::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--mt-state-running);
+    opacity: 0.4;
+}
+
+.working::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 25%;
+    background: var(--mt-state-running);
+    transform: translateX(100%);
+}
+
+.term {
+    height: 34px;
+    padding: 8px 10px;
+    background: var(--mt-surface-term);
+    font: var(--mt-text-12) / 18px var(--mt-mono);
+    color: var(--mt-text-2);
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+/* ── Kit: Tag, StatusDot, dominoes (suite/labels.css, suite/suite.css) ───────────────────────────────────── */
+.df-tag {
+    --df-tag-edge: var(--df-line);
+    --df-tag-fill: transparent;
+    --df-tag-fg: var(--df-text-secondary);
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 4px;
+    height: 18px;
+    padding: 0 6px;
+    border: 1px solid var(--df-tag-edge);
+    border-radius: var(--df-radius-lg);
+    background: var(--df-tag-fill);
+    color: var(--df-tag-fg);
+    font-size: var(--df-text-meta);
+    font-weight: var(--df-weight-medium);
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.df-tag > svg { width: 11px; height: 11px; }
+
+.df-tag[data-tone="success"] {
+    --df-tag-edge: color-mix(in srgb, var(--df-state-ready) 45%, transparent);
+    --df-tag-fill: color-mix(in srgb, var(--df-state-ready) 10%, transparent);
+    --df-tag-fg: var(--df-state-ready);
+}
+
+.df-tag[data-tone="danger"] {
+    --df-tag-edge: color-mix(in srgb, var(--df-state-blocked) 45%, transparent);
+    --df-tag-fill: color-mix(in srgb, var(--df-state-blocked) 10%, transparent);
+    --df-tag-fg: var(--df-state-blocked-text);
+}
+
+/* Proposed: the running tone (plan, open question 1). Edge and fill from the running heat, the word in the secondary
+   text (running is a mark colour, not a text colour in light), the dominoes in the heat. */
+.df-tag[data-tone="running"] {
+    --df-tag-edge: color-mix(in srgb, var(--df-state-running) 45%, transparent);
+    --df-tag-fill: color-mix(in srgb, var(--df-state-running) 10%, transparent);
+    --df-tag-fg: var(--df-text-secondary);
+}
+
+.df-tag[data-tone="running"] .df-domino-loader,
+.df-tag .df-domino-loader.is-running {
+    color: var(--df-state-running);
+}
+
+.df-tag .df-domino-loader { width: 26px; }
+
+/* Proposed: under 340 px the tag drops its word (header.css container rule). */
+@container molten-header (max-width: 339px) {
+    .ci-word { display: none; }
+    .df-tag.ci-tag { padding: 0 3px; }
+}
+
+button.part.is-ci {
+    flex-shrink: 0;
+    padding: 0;
+}
+
+.df-status-dot {
+    display: inline-block;
+    flex-shrink: 0;
+    width: 8px;
+    height: 8px;
+    border-radius: 9999px;
+}
+
+.df-status-dot[data-state="ready"] { background: var(--df-state-ready); }
+
+.df-status-dot[data-state="blocked"] {
+    border-radius: 0;
+    transform: rotate(45deg) scale(0.82);
+    background: var(--df-state-blocked);
+}
+
+.df-domino-loader {
+    position: relative;
+    display: inline-block;
+    flex-shrink: 0;
+    width: 32px;
+    height: 14px;
+    vertical-align: middle;
+}
+
+.df-domino-loader > span {
+    position: absolute;
+    top: calc(50% - 1px);
+    height: 2px;
+    width: 8px;
+    background: currentColor;
+    transform: rotate(var(--still, 0deg));
+}
+
+.df-domino-loader > span:nth-child(1) { left: 0; }
+.df-domino-loader > span:nth-child(2) { left: 3px; --still: 13deg; }
+.df-domino-loader > span:nth-child(3) { left: 6px; --still: 26deg; }
+.df-domino-loader > span:nth-child(4) { left: 9px; --still: 39deg; }
+.df-domino-loader > span:nth-child(5) { left: 12px; --still: 51deg; }
+.df-domino-loader > span:nth-child(6) { left: 15px; --still: 64deg; }
+.df-domino-loader > span:nth-child(7) { left: 18px; --still: 77deg; }
+.df-domino-loader > span:nth-child(8) { left: 21px; --still: 90deg; }
+
+/* ── Tips (suite/tips.css) ───────────────────────────────────────────────────────────────────────────────── */
+.tip-stage {
+    position: relative;
+    padding-bottom: 74px;
+}
+
+.df-tip {
+    position: absolute;
+    max-width: 320px;
+    padding: 5px 8px;
+    border: 1px solid var(--df-tip-line);
+    border-radius: var(--mt-radius-control);
+    background: var(--df-tip-bg);
+    box-shadow: var(--df-tip-shadow);
+    color: var(--df-tip-fg);
+    font-size: var(--mt-text-12);
+    font-weight: var(--mt-weight-regular);
+    line-height: 1.45;
+    white-space: pre-line;
+}
+
+.tip-caption {
+    margin-top: 6px;
+    font-size: var(--mt-text-11);
+    color: var(--mt-text-3);
+    white-space: pre-line;
+}
+
+.tips {
+    display: grid;
+    grid-template-columns: repeat(3, 600px);
+    gap: 18px 22px;
+}
+
+.tip-cell .lbl {
+    margin-bottom: 6px;
+    font-size: var(--mt-text-12);
+    font-weight: var(--mt-weight-semibold);
+    color: var(--mt-text-2);
+}
+
+/* ── CI/CD view sketch (where the click lands) ───────────────────────────────────────────────────────────── */
+.lands {
+    display: grid;
+    grid-template-columns: repeat(2, 520px);
+    gap: 22px;
+}
+
+.cicd {
+    border: 1px solid var(--mt-line-2);
+    border-radius: var(--mt-radius-panel);
+    background: var(--mt-surface-1);
+    overflow: hidden;
+}
+
+.cicd-tabs {
+    display: flex;
+    gap: 2px;
+    padding: 6px 8px 0;
+    border-bottom: 1px solid var(--mt-line-1);
+    font-size: var(--mt-text-12);
+    color: var(--mt-text-3);
+}
+
+.cicd-tabs span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: var(--mt-radius-control) var(--mt-radius-control) 0 0;
+}
+
+.cicd-tabs span.sel {
+    color: var(--mt-text-1);
+    box-shadow: inset 0 -2px 0 var(--mt-action);
+}
+
+.cicd-body {
+    padding: 8px;
+    font-size: var(--mt-text-12);
+    color: var(--mt-text-2);
+}
+
+.run {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: var(--mt-radius-control);
+}
+
+.run.sel { background: var(--color-hover); }
+
+.run .meta { margin-left: auto; color: var(--mt-text-3); font-size: var(--mt-text-11); }
+
+.run .sha { font-family: var(--mt-mono); color: var(--mt-text-3); font-size: var(--mt-text-11); }
+
+.verdict {
+    margin-top: 8px;
+    font-size: var(--mt-text-12);
+    color: var(--mt-text-2);
+}
+
+.verdict b { font-weight: var(--mt-weight-semibold); color: var(--mt-text-1); }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const Icons = {
+    terminal: '<path d="m7 11 2-2-2-2"/><path d="M11 13h4"/><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/>',
+    branch: '<line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>',
+    fork: '<circle cx="12" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><path d="M18 9v2c0 .6-.4 1-1 1H7c-.6 0-1-.4-1-1V9"/><path d="M12 12v3"/>',
+    check: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+    xcircle: '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>',
+    sliders: '<line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/>',
+    layers: '<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
+    maximize: '<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" x2="14" y1="3" y2="10"/><line x1="3" x2="10" y1="21" y2="14"/>',
+    x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+    laptop: '<path d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16"/>',
+    cloud: '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>',
+    box: '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
+    list: '<path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/>',
+};
+
+function ic(name, size) {
+    return `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true">${Icons[name]}</svg>`;
+}
+
+// Today's Font Awesome solid circle marks (fa-circle-check / fa-circle-xmark), drawn filled with the panel showing through.
+function faSolid(kind) {
+    const mark = kind === "ok" ? '<path d="m8.5 12.2 2.4 2.4 4.6-4.8"/>' : '<path d="m9 9 6 6"/><path d="m15 9-6 6"/>';
+    return `<svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true" style="flex:none"><circle cx="12" cy="12" r="11" fill="currentColor"/><g fill="none" stroke="var(--mt-surface-1)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">${mark}</g></svg>`;
+}
+
+function dominos(extra) {
+    return `<span class="df-domino-loader ${extra || ""}" aria-hidden="true">${"<span></span>".repeat(8)}</span>`;
+}
+
+const Sha = "3f9c2a1";
+
+const States = {
+    success: { label: "Success", sub: "worktree, clean", chip: true, branch: "feature/42-cart", ahead: 0, dirty: false, ci: "success", pr: "#128", working: false },
+    failure: { label: "Failure", sub: "main tree, clean", chip: false, branch: "develop", ahead: 0, dirty: false, ci: "failure", pr: "", working: false },
+    running: { label: "Running", sub: "agent working too", chip: true, branch: "feature/42-cart", ahead: 0, dirty: false, ci: "running", pr: "#128", working: true },
+    dirty: { label: "Dirty + ahead", sub: "↑2 and ●, CI passed", chip: false, branch: "develop", ahead: 2, dirty: true, ci: "success", pr: "", working: false },
+};
+
+function ciBefore(ci) {
+    if (ci === "running") {
+        return dominos("ci-before-run");
+    }
+    return `<span class="${ci === "success" ? "ci-before-ok" : "ci-before-ko"}" style="display:inline-flex">${faSolid(ci === "success" ? "ok" : "ko")}</span>`;
+}
+
+function ciAfterA(ci) {
+    const word = '<span class="ci-word">CI</span>';
+    if (ci === "running") {
+        return `<span class="df-tag ci-tag" data-tone="running">${dominos()}${word}</span>`;
+    }
+    const tone = ci === "success" ? "success" : "danger";
+    return `<span class="df-tag ci-tag" data-tone="${tone}">${ic(ci === "success" ? "check" : "xcircle", 11)}${word}</span>`;
+}
+
+function ciAfterB(ci) {
+    const word = '<span class="ci-word">CI</span>';
+    if (ci === "running") {
+        return `<span class="df-tag ci-tag">${dominos("is-running")}${word}</span>`;
+    }
+    return `<span class="df-tag ci-tag"><span class="df-status-dot" data-state="${ci === "success" ? "ready" : "blocked"}"></span>${word}</span>`;
+}
+
+function header(stateKey, variant, opts) {
+    const s = States[stateKey];
+    const o = opts || {};
+    const parts = [];
+    if (!o.plain) {
+        parts.push('<span class="part model">Opus · high</span>');
+    }
+    parts.push('<span class="part"><span class="trunc">shop-web</span></span>');
+    if (s.chip) {
+        parts.push(`<span class="part"><span class="wtchip">${ic("fork", 11)}<span class="trunc">cart-42</span></span></span>`);
+    }
+    const dirtyAttr = o.target === "dirty" ? ' data-target="1"' : "";
+    parts.push(
+        `<button class="part" type="button">${ic("branch", 11)}<span class="trunc">${s.branch}</span>` +
+            (s.ahead > 0 ? `<span class="ahead">↑${s.ahead}</span>` : "") +
+            (s.dirty ? `<span class="dirty"${dirtyAttr}>●</span>` : "") +
+            "</button>"
+    );
+    const ciAttr = o.target === "ci" ? ' data-target="1"' : "";
+    if (variant === "before") {
+        parts.push(`<button class="part" type="button"${ciAttr}>${ciBefore(s.ci)}</button>`);
+    } else {
+        const body = variant === "a" ? ciAfterA(s.ci) : ciAfterB(s.ci);
+        parts.push(`<button class="part is-ci${o.hover ? " hovered" : ""}" type="button"${ciAttr}>${body}</button>`);
+    }
+    if (s.pr) {
+        parts.push(`<button class="part" type="button">${s.pr}</button>`);
+    }
+    const narrow = o.width < 340;
+    const end = narrow
+        ? `<span>${ic("more", 14)}</span><span>${ic("layers", 14)}</span><span>${ic("sliders", 14)}</span><span>${ic("x", 14)}</span>`
+        : `<span>${ic("layers", 14)}</span><span>${ic("sliders", 14)}</span><span>${ic("maximize", 14)}</span><span>${ic("x", 14)}</span>`;
+    return (
+        `<div class="block" style="width:${o.width}px"><div class="block-inner">` +
+        '<div class="hdr">' +
+        `<div class="iconview"><span class="vicon">${ic("terminal", 16)}</span><span class="title">${o.plain ? "Terminal" : "Ada"}</span></div>` +
+        `<div class="ctx">${parts.join("")}</div>` +
+        '<div class="spacer"></div>' +
+        `<div class="end">${end}</div>` +
+        (s.working ? '<span class="working"></span>' : "") +
+        "</div>" +
+        `<div class="term">~/code/shop-web ${s.branch} $</div>` +
+        "</div></div>"
+    );
+}
+
+const Columns = [
+    { key: "before", head: "Before", sub: "today: bare icon, no word" },
+    { key: "a", head: "After · A (recommended)", sub: "toned Tag: icon + CI", rec: true },
+    { key: "b", head: "After · B", sub: "neutral Tag: StatusDot + CI" },
+];
+
+function grid(width, cls, plain) {
+    let html = `<div class="grid ${cls}"><div></div>`;
+    for (const c of Columns) {
+        html += `<div class="col-head${c.rec ? " rec" : ""}">${c.head}<small>${c.sub}</small></div>`;
+    }
+    for (const key of Object.keys(States)) {
+        const s = States[key];
+        html += `<div class="row-label">${s.label}<small>${s.sub}</small></div>`;
+        for (const c of Columns) {
+            html += `<div>${header(key, c.key, { width, plain })}</div>`;
+        }
+    }
+    return html + "</div>";
+}
+
+const TipTexts = {
+    beforeSuccess: { en: "CI passed on this code\nOpen CI/CD", fr: "CI réussie sur ce code\nOuvrir CI/CD" },
+    success: { en: `Local CI passed on this commit (${Sha})\nOpen the local CI`, fr: `CI locale réussie sur ce commit (${Sha})\nOuvrir la CI locale` },
+    failure: { en: `Local CI failed on this commit (${Sha})\nOpen the local CI`, fr: `CI locale en échec sur ce commit (${Sha})\nOuvrir la CI locale` },
+    running: { en: `Local CI running on this commit (${Sha})\nOpen the local CI`, fr: `CI locale en cours sur ce commit (${Sha})\nOuvrir la CI locale` },
+    dirty: { en: "Uncommitted changes", fr: "Modifications non commitées" },
+    dirtyBefore: { en: "shop-web\n2 commits on no remote\nuncommitted changes", fr: "" },
+};
+
+function tipCell(label, stateKey, variant, target, text, keys) {
+    return (
+        '<div class="tip-cell">' +
+        `<div class="lbl">${label}</div>` +
+        `<div class="tip-stage">${header(stateKey, variant, { width: 600, target, hover: target === "ci" && variant !== "before" })}` +
+        `<div class="df-tip">${text.en}</div></div>` +
+        `<div class="tip-caption">${text.fr ? "fr: " + text.fr.replace("\n", " / ") : ""}${keys ? "\nkeys: " + keys : ""}</div>` +
+        "</div>"
+    );
+}
+
+function lands() {
+    const tab = (icon, name, sel) => `<span class="${sel ? "sel" : ""}">${ic(icon, 12)}${name}</span>`;
+    const tabs = (local) =>
+        `<div class="cicd-tabs">${tab("laptop", "Local CI", local)}${tab("cloud", "Remote CI", !local)}${tab("box", "CD", false)}${tab("list", "Jobs", false)}</div>`;
+    const before =
+        '<div class="cicd">' +
+        tabs(false) +
+        '<div class="cicd-body">' +
+        `<div class="run sel">${ic("cloud", 12)}GitHub · ci.yml on develop<span class="meta">2 h ago</span></div>` +
+        `<div class="run">${ic("cloud", 12)}GitHub · nightly<span class="meta">yesterday</span></div>` +
+        '<div class="verdict">Lands on <b>Remote CI</b> (the panel\'s <code>cicd:runs</code> default): not the verdict the mark showed.</div>' +
+        "</div></div>";
+    const after =
+        '<div class="cicd">' +
+        tabs(true) +
+        '<div class="cicd-body">' +
+        `<div class="run sel"><span class="ci-before-ok" style="display:inline-flex">${faSolid("ok")}</span>feature/42-cart <span class="sha">${Sha}</span><span class="meta">14:03 · 3 min 05</span></div>` +
+        `<div class="run"><span class="ci-before-ko" style="display:inline-flex">${faSolid("ko")}</span>feature/42-cart <span class="sha">b81e07d</span><span class="meta">11:40 · 2 min 51</span></div>` +
+        `<div class="verdict">Lands on <b>Local CI</b>, the run of commit <b>${Sha}</b> selected; <code>cicd:runs</code> is left as it was.</div>` +
+        "</div></div>";
+    return `<div class="lands"><div><h3>Before: click on the mark</h3>${before}</div><div><h3>After: click on the mark</h3>${after}</div></div>`;
+}
+
+function themeSection(theme) {
+    const light = theme === "light";
+    return (
+        `<section class="theme th-${theme}" id="${theme}">` +
+        '<div class="page-head">' +
+        `<h1>#2740 · Terminal header: the CI mark (${light ? "light" : "dark"} theme)</h1>` +
+        "<p>Today the header shows a bare check after the branch: nothing says CI, and its click opens the CI/CD view on GitHub's runs. " +
+        "After: a small kit <b>Tag</b> that says CI with its state on the heat scale, the click opens the <b>local</b> CI on the current commit, " +
+        "and the yellow dot gets a tip of its own. Everything else is unchanged: project, worktree chip, branch, ↑N, the dot, the PR number, " +
+        "the end buttons and the working segment (running row).</p>" +
+        (light
+            ? '<p class="note">Light theme with a light terminal theme. A terminal in a dark terminal theme keeps the dark header in the light theme (decision 7, <code>data-mt-dark-surface</code>): the dark sheet applies to it.</p>'
+            : "") +
+        '<p class="note"><b>Recommendation: A.</b> The tone carries the state over the whole tag, as the ticket asks ("the heat scale colours"); the icon\'s shape keeps it readable without colour. ' +
+        "B is quieter, but its 8 px dot is the only state signal and reads weakly in a muted 12 px line. " +
+        "A needs one kit addition: a <code>running</code> tone for <code>Tag</code> (edge and wash from <code>--df-state-running</code>, word in the secondary text, dominoes in the heat).</p>" +
+        "</div>" +
+        "<h2>Normal width (600 px panel, agent terminal)</h2>" +
+        grid(600, "normal", false) +
+        "<h2>Narrow width (300 px panel, plain terminal)</h2>" +
+        '<p class="note">A plain terminal (no agent, no model part). Drawn with the real flex rules: at 300 px every context part shrinks in proportion, so today the context is crushed to dots and the CI icon is clipped; after, the tag never shrinks and stays whole. Under 340 px (the width where the header already folds its buttons into ⋯) the tag drops its word and keeps its mark, tone and frame; it never clips mid-tag. ' +
+        "Project and branch truncate as today. FR-SHELL-160: the verdict gives way before the branch.</p>" +
+        grid(300, "narrow", true) +
+        "<h2>Tooltips (as TipHost draws them, en; fr below)</h2>" +
+        '<div class="tips">' +
+        tipCell("Before · CI mark", "success", "before", "ci", TipTexts.beforeSuccess, "status.ci.title") +
+        tipCell("After · success", "success", "a", "ci", TipTexts.success, "shell.header.ci.passed + shell.header.ci.open") +
+        tipCell("After · failure", "failure", "a", "ci", TipTexts.failure, "shell.header.ci.failed + shell.header.ci.open") +
+        tipCell("After · running", "running", "a", "ci", TipTexts.running, "shell.header.ci.running + shell.header.ci.open") +
+        tipCell("Before · yellow dot", "dirty", "before", "dirty", TipTexts.dirtyBefore, "none of its own: the branch's tip shows") +
+        tipCell("After · yellow dot", "dirty", "a", "dirty", TipTexts.dirty, "shell.header.dirty (data-tip + aria-label)") +
+        "</div>" +
+        '<p class="note">The CI tip is also the button\'s aria-label. The "CI" word is the key <code>shell.header.ci.tag</code>.</p>' +
+        "<h2>Where the click lands (behaviour)</h2>" +
+        lands() +
+        "</section>"
+    );
+}
+
+const only = new URLSearchParams(location.search).get("only");
+const themes = only === "dark" || only === "light" ? [only] : ["dark", "light"];
+if (only === "light") {
+    document.documentElement.classList.add("only-light");
+}
+document.getElementById("root").innerHTML = themes.map(themeSection).join("");
+
+// Each tip stands under the element it belongs to, as TipHost places it (below, centred, kept inside the stage).
+for (const stage of document.querySelectorAll(".tip-stage")) {
+    const target = stage.querySelector("[data-target]");
+    const tip = stage.querySelector(".df-tip");
+    if (!target || !tip) {
+        continue;
+    }
+    const sr = stage.getBoundingClientRect();
+    const tr = target.getBoundingClientRect();
+    const width = tip.offsetWidth;
+    let left = tr.left - sr.left + tr.width / 2 - width / 2;
+    left = Math.max(0, Math.min(left, sr.width - width));
+    tip.style.left = `${left}px`;
+    tip.style.top = `${tr.bottom - sr.top + 6}px`;
+}
+</script>
+</body>
+</html>
