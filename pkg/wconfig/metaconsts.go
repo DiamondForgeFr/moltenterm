@@ -185,6 +185,7 @@ const (
 	ConfigKey_MoltentermCodingAgent          = "moltenterm:codingagent"
 	ConfigKey_MoltentermReviewsSort          = "moltenterm:reviewssort"
 	ConfigKey_MoltentermReviewsFolds         = "moltenterm:reviewsfolds"
+	ConfigKey_MoltentermCicdActions          = "moltenterm:cicdactions"
 	ConfigKey_MoltentermSettingsTab          = "moltenterm:settingstab"
 	ConfigKey_MoltentermMaterialsSeen        = "moltenterm:materialsseen"
 	ConfigKey_MoltentermBrowserInspectorSize = "moltenterm:browserinspectorsize"
