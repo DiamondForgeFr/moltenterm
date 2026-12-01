@@ -128,7 +128,7 @@ function menuOf({ n, situations }: Cast): ContextMenuItem[] {
     const who = Object.keys(situations) as Who[];
     const sessions = who
         .filter((w) => situations[w] === "connected")
-        .map((w) => ({ blockid: idOf(n, w), sessionid: `s-${idOf(n, w)}` }));
+        .map((w) => ({ blockid: idOf(n, w), sessionid: `s-${idOf(n, w)}`, agentname: stateOf(n, w).agentname }));
     const agents = shareAgents(
         who.map((w) => stateOf(n, w)),
         sessions,
