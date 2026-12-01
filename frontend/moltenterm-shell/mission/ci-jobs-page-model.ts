@@ -235,7 +235,7 @@ export function nextScheduled(jobs: readonly CicdJob[], now: number): NextSchedu
 
 // ---- A row ----
 
-export type FactIcon =
+export type FactSymbol =
     | "schedule"
     | "manual"
     | "pullrequest"
@@ -246,12 +246,12 @@ export type FactIcon =
     | "event"
     | "condition";
 
-export type RelationIcon = "after" | "call" | "security" | "release" | "tag" | "ci";
+export type RelationSymbol = "after" | "call" | "security" | "release" | "tag" | "ci";
 
 // code: an expression the words cannot say, shown after the text as it is.
-export type JobFact = { icon: FactIcon; text: string; tip?: string; code?: string };
+export type JobFact = { symbol: FactSymbol; text: string; tip?: string; code?: string };
 
-export type JobRelation = { icon: RelationIcon; text: string; tip?: string };
+export type JobRelation = { symbol: RelationSymbol; text: string; tip?: string };
 
 export type StatusKind = "running" | "ready" | "blocked" | "waiting" | "draft";
 
@@ -292,7 +292,7 @@ function lowerFirst(text: string): string {
     return text[0].toLowerCase() + text.slice(1);
 }
 
-function eventIcon(trigger: WorkflowTrigger): FactIcon {
+function eventIcon(trigger: WorkflowTrigger): FactSymbol {
     switch (trigger.event) {
         case "schedule":
             return "schedule";
@@ -327,9 +327,9 @@ function alsoFact(trigger: WorkflowTrigger): JobFact {
         const text = trigger.inputs?.length
             ? t("mc.jobs.page.alsoByHandInputs", { inputs: andList(trigger.inputs) })
             : t("mc.jobs.page.alsoByHand");
-        return { icon: "manual", text };
+        return { symbol: "manual", text };
     }
-    return { icon: eventIcon(trigger), text: t("mc.jobs.page.also", { what: lowerFirst(triggerWords(trigger)) }) };
+    return { symbol: eventIcon(trigger), text: t("mc.jobs.page.also", { what: lowerFirst(triggerWords(trigger)) }) };
 }
 
 // A schedule's line: its words, when it runs next, and in the tip the cron itself with its time in UTC.
@@ -346,7 +346,7 @@ export function scheduleFacts(job: CicdJob, now: number): JobFact[] {
         ]
             .filter(Boolean)
             .join(" · ");
-        return { icon: "schedule", text, tip };
+        return { symbol: "schedule", text, tip };
     });
 }
 
@@ -354,18 +354,18 @@ export function scheduleFacts(job: CicdJob, now: number): JobFact[] {
 function manualFact(job: CicdJob, action: CicdAction): JobFact {
     switch (job.kind) {
         case "build":
-            return { icon: "manual", text: t("mc.jobs.page.manual.build") };
+            return { symbol: "manual", text: t("mc.jobs.page.manual.build") };
         case "release":
-            return { icon: "manual", text: t("mc.jobs.page.manual.release") };
+            return { symbol: "manual", text: t("mc.jobs.page.manual.release") };
         case "sync":
-            return { icon: "manual", text: t("mc.jobs.page.manual.sync") };
+            return { symbol: "manual", text: t("mc.jobs.page.manual.sync") };
         case "deploy":
             return {
-                icon: "manual",
+                symbol: "manual",
                 text: t(deployAsks(job, action) ? "mc.jobs.page.manual.deployAsks" : "mc.jobs.page.manual.deploy"),
             };
     }
-    return { icon: "manual", text: t("mc.jobs.page.manual.step") };
+    return { symbol: "manual", text: t("mc.jobs.page.manual.step") };
 }
 
 function deployAsks(job: CicdJob, action: CicdAction): boolean {
@@ -384,19 +384,19 @@ export function triggerFacts(job: CicdJob, now: number, action?: CicdAction): Jo
     } else if (job.trigger === "event") {
         for (const tr of triggers) {
             facts.push(
-                tr.event === "workflow_dispatch" ? alsoFact(tr) : { icon: eventIcon(tr), text: triggerWords(tr) }
+                tr.event === "workflow_dispatch" ? alsoFact(tr) : { symbol: eventIcon(tr), text: triggerWords(tr) }
             );
         }
     } else {
-        facts.push(...triggers.map((tr) => ({ icon: eventIcon(tr), text: triggerWords(tr) })));
+        facts.push(...triggers.map((tr) => ({ symbol: eventIcon(tr), text: triggerWords(tr) })));
     }
     if (job.if) {
         const words = conditionWords(job.if);
         const label = t("mc.jobs.page.onlyIf");
         facts.push(
             words
-                ? { icon: "condition", text: labelled(label, words) }
-                : { icon: "condition", text: label, code: stripExpression(job.if) }
+                ? { symbol: "condition", text: labelled(label, words) }
+                : { symbol: "condition", text: label, code: stripExpression(job.if) }
         );
     }
     return facts;
@@ -473,25 +473,25 @@ export function jobRelations(
             .map((j) => ({ id: j.key, name: j.name, line: 0 }));
         const after = needsWords(job.needs, siblings);
         if (after) {
-            relations.push({ icon: "after", text: t("mc.jobs.page.after", { jobs: after }) });
+            relations.push({ symbol: "after", text: t("mc.jobs.page.after", { jobs: after }) });
         }
         if (job.uses) {
             relations.push({
-                icon: "call",
+                symbol: "call",
                 text: t("mc.jobs.page.calls", { workflow: usesName(job.uses) }),
                 tip: job.uses,
             });
         }
         if (isSecurityScan(job, ctx.securityChecks)) {
             relations.push({
-                icon: "security",
+                symbol: "security",
                 text: t("mc.jobs.page.security"),
                 tip: t("mc.jobs.page.securityTip"),
             });
         }
         if (ctx.hasRelease && isTagWorkflow(job)) {
             relations.push({
-                icon: "release",
+                symbol: "release",
                 text: t("mc.jobs.page.releaseWaits"),
                 tip: t("mc.jobs.page.releaseWaitsTip"),
             });
@@ -501,7 +501,7 @@ export function jobRelations(
         const before = laneBefore(job, ctx.jobs);
         if (before.length > 0) {
             relations.push({
-                icon: "after",
+                symbol: "after",
                 text: t("mc.jobs.page.after", { jobs: before[before.length - 1].name }),
                 tip: t("mc.jobs.page.laneTip", { lane: job.lane, jobs: andList(before.map((j) => j.name)) }),
             });
@@ -510,7 +510,7 @@ export function jobRelations(
     if (job.kind === "build" && job.verifies) {
         const local = job.verifies === "ci-local";
         relations.push({
-            icon: "ci",
+            symbol: "ci",
             text: t(local ? "mc.jobs.page.verifiesLocal" : "mc.jobs.page.verifies"),
             tip: t(local ? "mc.jobs.page.verifiesLocalTip" : "mc.jobs.page.verifiesTip"),
         });
@@ -518,7 +518,7 @@ export function jobRelations(
     if (job.kind === "release") {
         const files = tagWorkflowFiles(ctx.jobs);
         if (files.length > 0) {
-            relations.push({ icon: "tag", text: t("mc.jobs.page.pushesTag", { workflows: andList(files) }) });
+            relations.push({ symbol: "tag", text: t("mc.jobs.page.pushesTag", { workflows: andList(files) }) });
         }
     }
     return relations;
