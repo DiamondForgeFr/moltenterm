@@ -65,7 +65,7 @@ import {
     MissionJobsCommand,
 } from "./ci-jobs-model";
 import {
-    FactIcon,
+    FactSymbol,
     filterJobs,
     groupJobs,
     JobBand,
@@ -78,7 +78,7 @@ import {
     JobStatus,
     localCiNote,
     localJobLasts,
-    RelationIcon,
+    RelationSymbol,
     summarize,
 } from "./ci-jobs-page-model";
 import { CiRunRecord } from "./ci-model";
@@ -95,7 +95,7 @@ const RunningClockMs = 1000;
 
 const IconClass = "size-3.5 shrink-0";
 
-const FactIcons: Record<FactIcon, SuiteIcon> = {
+const FactSymbols: Record<FactSymbol, SuiteIcon> = {
     schedule: CalendarClock,
     manual: Hand,
     pullrequest: GitPullRequest,
@@ -107,7 +107,7 @@ const FactIcons: Record<FactIcon, SuiteIcon> = {
     condition: Filter,
 };
 
-const RelationIcons: Record<RelationIcon, SuiteIcon> = {
+const RelationSymbols: Record<RelationSymbol, SuiteIcon> = {
     after: ArrowRight,
     call: Workflow,
     security: ShieldCheck,
@@ -291,7 +291,7 @@ function JobRowView({
                 ) : undefined)
             }
             facts={model.facts.map((fact) => {
-                const Icon = FactIcons[fact.icon];
+                const Icon = FactSymbols[fact.symbol];
                 return {
                     icon: <Icon className={IconClass} aria-hidden />,
                     text: fact.code ? (
@@ -308,7 +308,7 @@ function JobRowView({
                 model.relations.length > 0 ? (
                     <>
                         {model.relations.map((relation) => (
-                            <Tag key={relation.text} icon={RelationIcons[relation.icon]} data-tip={relation.tip}>
+                            <Tag key={relation.text} icon={RelationSymbols[relation.symbol]} data-tip={relation.tip}>
                                 {relation.text}
                             </Tag>
                         ))}

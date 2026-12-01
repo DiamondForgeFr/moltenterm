@@ -412,7 +412,7 @@ describe("a cron in words of this computer's time", () => {
     it("gives a schedule's line its next run, and its tip the cron and the next run's moment", () => {
         const [line] = scheduleFacts(Nightly, Now);
         expect(line.text).toBe("Every night at 04:00 · next in 16 h");
-        expect(line.icon).toBe("schedule");
+        expect(line.symbol).toBe("schedule");
         expect(line.tip).toContain(`cron ${DailyCron(4)}, read in UTC.`);
         expect(line.tip).toContain("next run");
         expect(scheduleFacts(Lint, Now)).toEqual([]);
@@ -460,27 +460,27 @@ describe("in French", () => {
 
 describe("what starts a job, in words", () => {
     it("says a periodic job's other triggers after its schedule", () => {
-        expect(triggerFacts(Nightly, Now).map((f) => [f.icon, f.text])).toEqual([
+        expect(triggerFacts(Nightly, Now).map((f) => [f.symbol, f.text])).toEqual([
             ["schedule", "Every night at 04:00 · next in 16 h"],
             ["manual", "also by hand"],
         ]);
-        expect(triggerFacts(Security, Now).map((f) => [f.icon, f.text])).toEqual([
+        expect(triggerFacts(Security, Now).map((f) => [f.symbol, f.text])).toEqual([
             ["schedule", "Every Monday at 07:00 · next in 4 d"],
             ["pullrequest", "also on pull requests, only when package-lock.json or go.sum change"],
         ]);
     });
 
     it("says each event of an event job, and its condition when it has one", () => {
-        expect(triggerFacts(Lint, Now).map((f) => [f.icon, f.text])).toEqual([
+        expect(triggerFacts(Lint, Now).map((f) => [f.symbol, f.text])).toEqual([
             ["pullrequest", "On pull requests to develop or main"],
             ["push", "On push to develop or main"],
         ]);
         const facts = triggerFacts(Build, Now);
         expect(facts[facts.length - 1]).toEqual({
-            icon: "condition",
+            symbol: "condition",
             text: "Only if: on a push and on the branch develop",
         });
-        expect(triggerFacts(ReleaseBuild, Now).map((f) => [f.icon, f.text])).toEqual([
+        expect(triggerFacts(ReleaseBuild, Now).map((f) => [f.symbol, f.text])).toEqual([
             ["tag", "On push of tags v*"],
             ["pullrequest", "On pull requests, only when release.yml change"],
             ["manual", "also by hand"],
@@ -490,11 +490,11 @@ describe("what starts a job, in words", () => {
     it("shows a condition it cannot read as the expression itself", () => {
         const odd = wf("a.yml", "x", "event", [Pr], { if: "${{ github.event.number > 3 }}" });
         const fact = triggerFacts(odd, Now).pop();
-        expect(fact).toEqual({ icon: "condition", text: "Only if", code: "github.event.number > 3" });
+        expect(fact).toEqual({ symbol: "condition", text: "Only if", code: "github.event.number > 3" });
     });
 
     it("says how a workflow started by hand asks for its inputs", () => {
-        expect(triggerFacts(Dispatched, Now).map((f) => [f.icon, f.text])).toEqual([
+        expect(triggerFacts(Dispatched, Now).map((f) => [f.symbol, f.text])).toEqual([
             ["manual", "By hand (Run workflow on GitHub), asking for since"],
         ]);
     });
@@ -534,7 +534,7 @@ describe("what a job waits for and what waits for it", () => {
     it("says a reusable workflow it calls, with its path in the tip", () => {
         const caller = wf("ci.yml", "build", "event", [Pr], { uses: "./.github/workflows/build.yml@main" });
         expect(jobRelations(caller, base)).toEqual([
-            { icon: "call", text: "calls build.yml", tip: "./.github/workflows/build.yml@main" },
+            { symbol: "call", text: "calls build.yml", tip: "./.github/workflows/build.yml@main" },
         ]);
     });
 
@@ -547,7 +547,7 @@ describe("what a job waits for and what waits for it", () => {
         expect(isSecurityScan(Security, [])).toBe(false);
         expect(isSecurityScan(Gold, ["*"])).toBe(false);
         expect(
-            jobRelations(Security, { ...base, securityChecks: ["Dependency security / Scan"] }).map((r) => r.icon)
+            jobRelations(Security, { ...base, securityChecks: ["Dependency security / Scan"] }).map((r) => r.symbol)
         ).toEqual(["security"]);
     });
 
@@ -556,12 +556,14 @@ describe("what a job waits for and what waits for it", () => {
         expect(jobRelations(ReleaseBuild, { ...base, hasRelease: false })).toEqual([]);
         expect(jobRelations(Lint, base)).toEqual([]);
         expect(tagWorkflowFiles(AllJobs)).toEqual(["release.yml"]);
-        expect(jobRelations(Release, base)).toEqual([{ icon: "tag", text: "pushes the tag that starts release.yml" }]);
+        expect(jobRelations(Release, base)).toEqual([
+            { symbol: "tag", text: "pushes the tag that starts release.yml" },
+        ]);
         expect(jobRelations(Release, { ...base, jobs: [Release] })).toEqual([]);
     });
 
     it("says a build that checks with the CI first, and how", () => {
-        expect(jobRelations(Gold, base)[0]).toMatchObject({ icon: "ci", text: "checks with the CI first" });
+        expect(jobRelations(Gold, base)[0]).toMatchObject({ symbol: "ci", text: "checks with the CI first" });
         const local = job({ ...Gold, verifies: "ci-local" });
         expect(jobRelations(local, base)[0]).toMatchObject({ text: "checks with the local CI first" });
         expect(jobRelations(job({ ...Gold, verifies: "" }), base)).toEqual([]);
