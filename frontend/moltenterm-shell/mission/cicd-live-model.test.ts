@@ -281,7 +281,7 @@ describe("the steps of a run", () => {
 
     it("has no step before a build's phases are known", () => {
         expect(cicdPhases(run("b", { source: "build", preparing: true }), Now)).toEqual([]);
-        expect(cicdBandRow(run("b", { source: "build", preparing: true }), Now).note).toBe("Preparing…");
+        expect(cicdBandRow(run("b", { source: "build", preparing: true }), Now).note).toBe("Preparing the build");
     });
 });
 
