@@ -152,7 +152,7 @@ type SettingsType struct {
 	CompanionTicketSummaries bool `json:"companion:ticketsummaries,omitempty" jsonschema_description:"Explain each ticket of the active milestone in one sentence in the interface language, written by the project's coding agent with a small model, at most 24 times a day. Off by default; turned on from the companion's offer or here, with a confirmation"`
 	// MOLTENTERM-PATCH (#403): the All line maps and All CI/CD panels scopes of their command panel options (FR-SHELL-049).
 	LineMapAnimation *bool  `json:"linemap:animation,omitempty" jsonschema_description:"Whether the line map panels animate (the load sequence and the moving trains); reduced motion turns it off anyway"`
-	CicdRuns         string `json:"cicd:runs,omitempty" jsonschema:"enum=local,enum=remote,enum=cd" jsonschema_description:"Which runs a CI/CD panel shows: local CI, remote CI or CD (default remote)"`
+	CicdRuns         string `json:"cicd:runs,omitempty" jsonschema:"enum=live,enum=history,enum=builds" jsonschema_description:"Which tab a CI/CD panel opens on: what runs now, the history of the runs, or the builds and releases (default live). The values local, remote and cd, saved before the panel's tabs changed, open the history or the builds"`
 
 	EditorMinimapEnabled      bool    `json:"editor:minimapenabled,omitempty"`
 	EditorStickyScrollEnabled bool    `json:"editor:stickyscrollenabled,omitempty"`

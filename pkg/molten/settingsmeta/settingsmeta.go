@@ -287,7 +287,7 @@ var settings = []Setting{
 
 	// Mission Control
 	{Key: "linemap:animation", Section: SectionMission, Group: "Line map", Label: "Animate the line map", Description: "Play the load sequence and the moving trains; reduced motion turns it off.", Control: ControlToggle, Default: true},
-	{Key: "cicd:runs", Section: SectionMission, Group: "CI/CD", Label: "Runs shown", Description: "Which runs a CI/CD panel shows first.", Control: ControlSelect, Default: "remote", Options: []Option{{Value: "local", Label: "Local CI"}, {Value: "remote", Label: "Remote CI"}, {Value: "cd", Label: "CD"}}},
+	{Key: "cicd:runs", Section: SectionMission, Group: "CI/CD", Label: "Runs shown", Description: "Which runs a CI/CD panel shows first.", Control: ControlSelect, Default: "live", Options: []Option{{Value: "live", Label: "Live"}, {Value: "history", Label: "History"}, {Value: "builds", Label: "Builds and releases"}}},
 
 	// Keyboard
 	{Key: "app:globalhotkey", Section: SectionKeyboard, Group: "Keys", Label: "Global shortcut", Description: "A system-wide shortcut that brings MoltenTerm to the front.", Control: ControlText},

@@ -292,7 +292,7 @@ export function cicdSections(ctx: PanelContext): PanelSection[] {
                     type: "choice",
                     label: t("cmdpanel.cicd.runsShown"),
                     icon: "list-check",
-                    keywords: ["local", "remote", "cd", "tab"],
+                    keywords: ["live", "history", "builds", "releases", "tab"],
                     defaultValue: CicdRunsDefault,
                     options: choiceOptions("cicd:runs", CicdRunsChoices),
                     scopes: [

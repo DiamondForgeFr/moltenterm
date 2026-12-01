@@ -5,6 +5,7 @@
 // (block meta for This panel, settings for All <kind>) and the pure rules the views apply. Kept apart from the views
 // and the providers, so both read the same keys and the rules are tested without a window.
 
+import { cicdTarget } from "./mission/cicd-tabs";
 import type { DurableSession } from "./sessions/sessions-model";
 import { checkPathInside } from "./workspace-project";
 
@@ -12,19 +13,20 @@ import { checkPathInside } from "./workspace-project";
 export const LineMapDaysMetaKey = "linemap:days";
 export const LineMapAnimationKey = "linemap:animation";
 
-// CI/CD: the runs the panel shows (its tab).
+// CI/CD: the runs the panel shows (its tab). A value saved before #2699 (local, remote, cd) lands on the tab that holds what
+// that one held, through the panel's tab model (mission/cicd-tabs.ts).
 export const CicdRunsKey = "cicd:runs";
 export const CicdRunsChoices = [
     { value: "live", label: "Live", icon: "bolt" },
-    { value: "local", label: "Local CI", icon: "laptop-code" },
-    { value: "remote", label: "Remote CI", icon: "cloud" },
-    { value: "cd", label: "CD", icon: "box" },
+    { value: "history", label: "History", icon: "clock-rotate-left" },
+    { value: "builds", label: "Builds and releases", icon: "cubes" },
 ] as const;
 export type CicdRuns = (typeof CicdRunsChoices)[number]["value"];
 export const CicdRunsDefault: CicdRuns = "live";
 
 export function cicdRuns(value: unknown): CicdRuns {
-    return CicdRunsChoices.some((c) => c.value === value) ? (value as CicdRuns) : CicdRunsDefault;
+    const { tab } = cicdTarget(value);
+    return CicdRunsChoices.some((c) => c.value === tab) ? (tab as CicdRuns) : CicdRunsDefault;
 }
 
 // Project: the branches its line map draws.
