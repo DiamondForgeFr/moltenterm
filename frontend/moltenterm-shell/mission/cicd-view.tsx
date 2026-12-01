@@ -7,7 +7,7 @@
 
 import type { BlockNodeModel } from "@/app/block/blocktypes";
 import { getOverrideConfigAtom } from "@/app/store/global";
-import { fireAndForget } from "@/util/util";
+import { cn, fireAndForget } from "@/util/util";
 import { atom, useAtomValue } from "jotai";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useT } from "../i18n/i18n";
@@ -157,7 +157,7 @@ function CicdContent({
                     </Suspense>
                 </div>
             ) : (
-                <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-auto p-3">
+                <div className={cn("flex min-h-0 flex-1 flex-col gap-5 overflow-auto", tab !== "jobs" && "p-3")}>
                     {tab === "local" ? (
                         <LocalCiTab
                             project={project}

@@ -1,15 +1,38 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The CI/CD panel's Jobs tab (#637): the project's CI jobs, remote (GitHub Actions workflows) then local (the
-// pipeline's ci.jobs), each with what it is for and when it runs. Read-only: a click opens the job in its file, and a
-// job without a description can be described by the workspace's agent, as a change the developer reviews. The
-// catalogue is read when the tab opens and again when the snapshot says a workflow file or the pipeline changed.
+// The CI/CD panel's Jobs tab (#637, redesigned by trigger in #2698, epic #2693): every job of the project filed once under
+// how it starts, in three blocks (on a schedule, by hand, on an event), each job a FactRow with what it is for, when it
+// runs in words, what it waits for, its last result and how long it usually takes. The kit draws it (SectionBlock,
+// GroupHeader band, FactRow, SearchField, SegmentedControl); the rules that file the jobs and word the rows are in
+// ci-jobs-page-model.ts. The tab only reads: a job is opened at its line in its file, a job without a description can be
+// described by the workspace's agent, as a change the developer reviews, and what someone starts has its Run. The plan is
+// read when the tab opens and again when a workflow file, the pipeline or a run changes.
 
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+    ArrowRight,
+    CalendarClock,
+    Cloud,
+    FileCode,
+    Filter,
+    GitCommitHorizontal,
+    GitPullRequest,
+    Hand,
+    Laptop,
+    ListChecks,
+    MessageSquare,
+    Play,
+    Rocket,
+    ShieldCheck,
+    Tag as TagIcon,
+    Wand2,
+    Workflow,
+    Zap,
+} from "lucide-react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { agentCallName, agentLabel, AgentStateInfo } from "../agent-state-model";
 import { AgentStates } from "../agent-state-store";
 import { useT } from "../i18n/i18n";
@@ -17,37 +40,87 @@ import { serverErrorText, serverText } from "../i18n/server-text";
 import { MenuPopover } from "../menu/menu-popover";
 import { openWebLink } from "../open-web-link";
 import { workspaceAgents } from "../project/project-model";
+import { BlockTag } from "../settings/settings-scope";
+import { StateMark } from "../state-mark";
 import { MoltenButton } from "../suite/button";
-import { Callout } from "../suite/labels";
-import { DominoLoader } from "../suite/suite";
+import { SegmentedControl } from "../suite/controls";
+import { EmptyLine } from "../suite/empty-line";
+import { FactRow } from "../suite/fact-row";
+import { SearchField } from "../suite/fields";
+import { GroupHeader } from "../suite/group-header";
+import { Callout, Tag } from "../suite/labels";
+import { PanelToolbar } from "../suite/panel-toolbar";
+import { BlockRows, DominoLoader, SectionBlock, SuiteIcon } from "../suite/suite";
+import { whileShown } from "../tab-activity";
 import { openFileInPreview } from "../term-copy/term-copy";
-import { ago } from "../time-format";
-import { CiIcon, githubRunIconState, LocalCiIcon } from "./ci-icon";
+import { everyInPanel, usePanelBlockId } from "../view360/offcarpet-model";
+import { pathBaseName } from "../workspace-project";
+import { useJobLauncher } from "./ci-jobs-launch";
 import {
-    CatalogueJob,
-    CatalogueLocal,
-    CatalogueLocalJob,
     CatalogueWorkflow,
     CiCatalogue,
-    conditionWords,
     describeOutcome,
     JobDescribeResult,
-    jobLabel,
-    lastWorkflowRun,
-    localAfterWords,
-    localWhenWords,
     MissionJobDescribeCommand,
     MissionJobsCommand,
-    needsWords,
-    stripExpression,
-    triggerWords,
 } from "./ci-jobs-model";
-import { CiStatus } from "./ci-model";
-import { BlockHeader } from "./cicd-panels";
-import { MissionRouteId, useCiState } from "./mission-client";
-import { MissionSnapshot } from "./mission-model";
+import {
+    FactIcon,
+    filterJobs,
+    groupJobs,
+    JobBand,
+    JobBandId,
+    JobFilter,
+    JobFilters,
+    jobRow,
+    JobRowContext,
+    JobRowModel,
+    JobStatus,
+    localCiNote,
+    localJobLasts,
+    RelationIcon,
+    summarize,
+} from "./ci-jobs-page-model";
+import { CiRunRecord } from "./ci-model";
+import { CicdPlan, CicdTrigger, useCicdPlan } from "./cicd-live-client";
+import { WorkflowRun } from "./github";
+import { MissionRouteId, useCiState, useMissionRuns } from "./mission-client";
+import { MissionSnapshot, PipelineDef } from "./mission-model";
+import { RowMark } from "./run-row";
 
 const JobsTimeoutMs = 15000;
+// A job's "in 6 h" and "3 h ago" move slowly; a job that runs shows its seconds.
+const IdleClockMs = 30000;
+const RunningClockMs = 1000;
+
+const IconClass = "size-3.5 shrink-0";
+
+const FactIcons: Record<FactIcon, SuiteIcon> = {
+    schedule: CalendarClock,
+    manual: Hand,
+    pullrequest: GitPullRequest,
+    push: GitCommitHorizontal,
+    tag: TagIcon,
+    comment: MessageSquare,
+    workflow: Workflow,
+    event: Zap,
+    condition: Filter,
+};
+
+const RelationIcons: Record<RelationIcon, SuiteIcon> = {
+    after: ArrowRight,
+    call: Workflow,
+    security: ShieldCheck,
+    release: Rocket,
+    tag: TagIcon,
+    ci: ListChecks,
+};
+
+const BlockIcons: Record<CicdTrigger, SuiteIcon> = {
+    schedule: CalendarClock,
+    manual: Hand,
+    event: Zap,
+};
 
 type DescribeTarget = { kind: "workflow" | "local"; file?: string; job: string };
 
@@ -65,15 +138,6 @@ function askDescribe(dir: string, blockId: string, target: DescribeTarget): Prom
 
 function openAt(path: string, line: number, fromBlockId: string) {
     fireAndForget(() => openFileInPreview({ path, line: line > 0 ? line : undefined, conn: "" }, fromBlockId));
-}
-
-function Fact({ label, children }: { label: string; children: React.ReactNode }) {
-    return (
-        <div className="flex gap-2 text-12 leading-5">
-            <span className="w-14 shrink-0 text-muted">{label}</span>
-            <span className="min-w-0 flex-1 text-secondary">{children}</span>
-        </div>
-    );
 }
 
 function AskAgent({ dir, target, agents }: { dir: string; target: DescribeTarget; agents: AgentStateInfo[] }) {
@@ -98,13 +162,14 @@ function AskAgent({ dir, target, agents }: { dir: string; target: DescribeTarget
     };
     const noAgent = agents.length === 0;
     return (
-        <div className="flex flex-col gap-1">
+        <span className="flex flex-col items-start gap-1">
             <MoltenButton
                 ref={buttonRef}
                 variant="secondary"
+                size="sm"
                 type="button"
                 disabled={noAgent || busy}
-                data-tip={noAgent ? t("mc.jobs.ui.askNoAgent") : undefined}
+                data-tip={noAgent ? t("mc.jobs.ui.askNoAgent") : t("mc.jobs.ui.askTip")}
                 onClick={(e) => {
                     e.stopPropagation();
                     if (agents.length === 1) {
@@ -113,10 +178,10 @@ function AskAgent({ dir, target, agents }: { dir: string; target: DescribeTarget
                     }
                     setAnchor(buttonRef.current);
                 }}
-                className="flex w-fit items-center gap-1.5 px-2 py-0.5"
+                className="inline-flex w-fit items-center gap-1.5"
                 data-testid="ci-job-ask"
             >
-                {busy ? <DominoLoader /> : <i className="fa fa-solid fa-wand-magic-sparkles text-11" />}
+                {busy ? <DominoLoader /> : <Wand2 className={IconClass} aria-hidden />}
                 {t("mc.jobs.ui.ask")}
             </MoltenButton>
             {outcome ? (
@@ -147,258 +212,396 @@ function AskAgent({ dir, target, agents }: { dir: string; target: DescribeTarget
                     ))}
                 </MenuPopover>
             ) : null}
-        </div>
+        </span>
     );
 }
 
-function JobHead({
-    title,
-    id,
-    status,
-    onOpen,
-}: {
-    title: string;
-    id: string;
-    status?: React.ReactNode;
-    onOpen: () => void;
-}) {
+function StatusText({ status }: { status: JobStatus }) {
     const t = useT();
-    return (
-        <div className="flex items-center justify-between gap-2">
-            <button
-                type="button"
-                onClick={onOpen}
-                data-tip={t("mc.jobs.ui.openFile")}
-                className="flex min-w-0 cursor-pointer items-center gap-2 text-left text-13 leading-5 font-medium text-primary hover:underline"
-                data-testid="ci-job-open"
-            >
-                <span className="truncate">{title}</span>
-                {id && id !== title ? <code className="shrink-0 text-11 font-normal text-muted">{id}</code> : null}
-            </button>
-            <div className="flex shrink-0 items-center gap-2">
-                {status}
-                <MoltenButton
-                    variant="icon"
-                    type="button"
-                    onClick={onOpen}
-                    aria-label={t("mc.jobs.ui.openFile")}
-                    data-tip={t("mc.jobs.ui.openFile")}
-                >
-                    <i className="fa fa-solid fa-file-code text-11" aria-hidden />
-                </MoltenButton>
-            </div>
-        </div>
-    );
-}
-
-function Description({ text, ask }: { text: string; ask: React.ReactNode }) {
-    const t = useT();
-    if (text) {
-        return <div className="text-12 leading-5 whitespace-pre-line text-secondary">{text}</div>;
+    const running = status.kind === "running";
+    const mark = running ? <RowMark tone="working" /> : <StateMark kind={status.kind} />;
+    const text = running ? <span className="text-[var(--mt-state-running)]">{status.text}</span> : status.text;
+    if (!status.url) {
+        return (
+            <span className="inline-flex items-center gap-1.5" data-tip={status.tip}>
+                {mark}
+                {text}
+            </span>
+        );
     }
     return (
-        <div className="flex flex-col gap-1">
-            <span className="text-12 text-muted italic">{t("mc.jobs.ui.noDescription")}</span>
-            {ask}
-        </div>
+        <MoltenButton
+            variant="link"
+            type="button"
+            onClick={() => fireAndForget(() => openWebLink(status.url))}
+            className="inline-flex items-center gap-1.5"
+            data-tip={[status.tip, t("mc.jobs.page.status.openRun")].filter(Boolean).join("\n")}
+        >
+            {mark}
+            {text}
+        </MoltenButton>
     );
 }
 
-function WorkflowJob({
+function JobRowView({
+    model,
     dir,
-    workflow,
-    job,
-    agents,
     blockId,
+    agents,
+    running,
+    onRun,
 }: {
+    model: JobRowModel;
     dir: string;
-    workflow: CatalogueWorkflow;
-    job: CatalogueJob;
-    agents: AgentStateInfo[];
     blockId: string;
+    agents: AgentStateInfo[];
+    // The action this job starts is already running.
+    running: boolean;
+    onRun: (event: React.MouseEvent) => void;
 }) {
     const t = useT();
-    const condition = job.if ? conditionWords(job.if) : null;
-    const after = needsWords(job.needs, workflow.jobs);
+    const PlaceIcon = model.place === "local" ? Laptop : Cloud;
+    const runTip = running
+        ? t("mc.jobs.page.runningTip")
+        : model.launch === "release"
+          ? t("mc.jobs.page.runReleaseTip")
+          : model.launchAsks
+            ? t("mc.jobs.page.runAsksTip")
+            : t("mc.jobs.page.runTip");
     return (
-        <div className="flex flex-col gap-1 border-b border-border px-3 py-2 last:border-b-0" data-testid="ci-job">
-            <JobHead title={jobLabel(job)} id={job.id} onOpen={() => openAt(workflow.path, job.line, blockId)} />
-            <Description
-                text={job.description}
-                ask={
-                    <AskAgent
-                        dir={dir}
-                        target={{ kind: "workflow", file: workflow.file, job: job.id }}
-                        agents={agents}
-                    />
-                }
-            />
-            {after ? <Fact label={t("mc.jobs.ui.afterLabel")}>{after}</Fact> : null}
-            {job.if ? (
-                <Fact label={t("mc.jobs.ui.onlyIfLabel")}>
-                    {condition ?? <code className="text-11">{stripExpression(job.if)}</code>}
-                </Fact>
-            ) : null}
-            {job.uses ? (
-                <Fact label={t("mc.jobs.ui.reusable")}>
-                    <code className="text-11">{job.uses}</code>
-                </Fact>
-            ) : null}
-        </div>
-    );
-}
-
-function WorkflowBlock({
-    dir,
-    workflow,
-    snapshot,
-    agents,
-    blockId,
-}: {
-    dir: string;
-    workflow: CatalogueWorkflow;
-    snapshot: MissionSnapshot;
-    agents: AgentStateInfo[];
-    blockId: string;
-}) {
-    const t = useT();
-    const last = lastWorkflowRun(snapshot?.github?.runs, workflow);
-    return (
-        <div className="overflow-hidden rounded-4 border border-border" data-testid="ci-workflow">
-            <div className="flex flex-col gap-1 border-b border-border bg-hover/40 px-3 py-2">
-                <div className="flex items-center justify-between gap-2">
-                    <button
-                        type="button"
-                        onClick={() => openAt(workflow.path, 1, blockId)}
-                        data-tip={t("mc.jobs.ui.openFile")}
-                        className="flex min-w-0 cursor-pointer items-center gap-2 text-left text-13 leading-5 font-semibold text-primary hover:underline"
-                    >
-                        <i className="fa fa-solid fa-cloud text-11 text-muted" />
-                        <span className="truncate">{workflow.name || workflow.file}</span>
-                        <code className="shrink-0 text-11 font-normal text-muted">{workflow.file}</code>
-                    </button>
-                    {last ? (
+        <FactRow
+            density={model.compact ? "compact" : "comfortable"}
+            lead={model.lane ? <Tag>{model.lane}</Tag> : null}
+            title={model.title}
+            meta={
+                <>
+                    {model.place ? <Tag icon={PlaceIcon}>{t(`mc.jobs.page.place.${model.place}`)}</Tag> : null}
+                    <code className="text-(length:--df-text-meta) font-mono text-muted" data-tip={model.idTip}>
+                        {model.idText}
+                    </code>
+                </>
+            }
+            description={
+                model.description ??
+                (model.ask ? (
+                    <span className="flex flex-col items-start gap-1.5">
+                        <span className="text-muted italic">{t("mc.jobs.ui.noDescription")}</span>
+                        <AskAgent dir={dir} target={model.ask} agents={agents} />
+                    </span>
+                ) : undefined)
+            }
+            facts={model.facts.map((fact) => {
+                const Icon = FactIcons[fact.icon];
+                return {
+                    icon: <Icon className={IconClass} aria-hidden />,
+                    text: fact.code ? (
+                        <>
+                            {fact.text} <code className="text-(length:--df-text-meta) font-mono">{fact.code}</code>
+                        </>
+                    ) : (
+                        fact.text
+                    ),
+                    tip: fact.tip,
+                };
+            })}
+            relations={
+                model.relations.length > 0 ? (
+                    <>
+                        {model.relations.map((relation) => (
+                            <Tag key={relation.text} icon={RelationIcons[relation.icon]} data-tip={relation.tip}>
+                                {relation.text}
+                            </Tag>
+                        ))}
+                    </>
+                ) : undefined
+            }
+            status={
+                <>
+                    <StatusText status={model.status} />
+                    {model.usual ? (
+                        <span className="text-muted" data-tip={t("mc.jobs.page.status.usualTip")}>
+                            · {model.usual}
+                        </span>
+                    ) : null}
+                </>
+            }
+            actions={
+                <>
+                    {model.launch ? (
                         <MoltenButton
-                            variant="link"
+                            variant="secondary"
+                            size="sm"
                             type="button"
-                            onClick={() => fireAndForget(() => openWebLink(last.url))}
-                            className="flex shrink-0 items-center gap-1"
-                            data-tip={t("mc.jobs.ui.lastRunTitle", { title: last.displayTitle ?? "" })}
+                            disabled={running}
+                            onClick={onRun}
+                            className="inline-flex items-center gap-1.5"
+                            data-tip={runTip}
+                            data-testid="ci-job-run"
                         >
-                            <CiIcon state={githubRunIconState(last.status, last.conclusion)} />
-                            {t("mc.jobs.ui.lastRun", { when: ago(last.createdAt) })}
+                            <Play className="size-3" aria-hidden />
+                            {t(model.launchAsks ? "mc.jobs.page.runAsks" : "mc.jobs.page.run")}
                         </MoltenButton>
                     ) : null}
-                </div>
-                {workflow.description ? (
-                    <div className="text-12 leading-5 whitespace-pre-line text-secondary">{workflow.description}</div>
-                ) : null}
-                {workflow.error ? (
-                    <Callout tone="danger">
-                        {t("mc.jobs.ui.unreadable", { error: serverText(workflow.errortext, workflow.error) })}
-                    </Callout>
-                ) : null}
-                {workflow.triggers.length > 0 ? (
-                    <Fact label={t("mc.jobs.ui.whenLabel")}>
-                        <ul className="flex flex-col">
-                            {workflow.triggers.map((t, i) => (
-                                <li key={`${t.event}-${i}`}>{triggerWords(t)}</li>
-                            ))}
-                        </ul>
-                    </Fact>
-                ) : null}
-            </div>
-            {workflow.jobs.map((job) => (
-                <WorkflowJob key={job.id} dir={dir} workflow={workflow} job={job} agents={agents} blockId={blockId} />
-            ))}
-        </div>
+                    <MoltenButton
+                        variant="icon"
+                        type="button"
+                        disabled={!model.open}
+                        onClick={() => model.open && openAt(model.open.path, model.open.line, blockId)}
+                        aria-label={t("mc.jobs.ui.openFile")}
+                        data-tip={t("mc.jobs.ui.openFile")}
+                        data-testid="ci-job-open"
+                    >
+                        <FileCode className={IconClass} aria-hidden />
+                    </MoltenButton>
+                </>
+            }
+            data-testid="ci-job"
+        />
     );
 }
 
-// The status each local job ended with in the most recent run that ran it.
-function lastLocalStatuses(runs: { jobs: { name: string; status: CiStatus }[] }[]): Map<string, CiStatus> {
-    const out = new Map<string, CiStatus>();
-    for (const run of runs ?? []) {
-        for (const job of run.jobs ?? []) {
-            if (!out.has(job.name) && job.status !== "queued") {
-                out.set(job.name, job.status);
-            }
-        }
-    }
-    return out;
-}
-
-function LocalBlock({
-    dir,
-    local,
-    agents,
-    blockId,
-}: {
-    dir: string;
-    local: CatalogueLocal;
+export type CiJobsPageProps = {
+    plan: CicdPlan;
+    catalogue: CiCatalogue;
+    ciRuns: readonly CiRunRecord[];
+    workflowRuns: readonly WorkflowRun[];
+    pipeline: PipelineDef;
+    pipelinePath: string;
+    now: number;
     agents: AgentStateInfo[];
+    dir: string;
     blockId: string;
-}) {
+    query: string;
+    filter: JobFilter;
+    onQuery: (query: string) => void;
+    onFilter: (filter: JobFilter) => void;
+    // Starts what a manual job names; the job's action is "running" while its last run is.
+    onRun: (job: CicdPlan["jobs"][number], kind: JobRowModel["launch"], event: React.MouseEvent) => void;
+    // A failure to say above the blocks (a launch that did not start).
+    notice?: React.ReactNode;
+};
+
+function bandTitleKey(id: JobBandId): string {
+    return `mc.jobs.page.bands.${id}`;
+}
+
+function SummaryBar({
+    plan,
+    jobs,
+    now,
+    query,
+    filter,
+    onQuery,
+    onFilter,
+}: Pick<CiJobsPageProps, "plan" | "now" | "query" | "filter" | "onQuery" | "onFilter"> & { jobs: CicdPlan["jobs"] }) {
     const t = useT();
-    const { state } = useCiState(dir);
-    const statuses = useMemo(() => lastLocalStatuses(state?.runs), [state?.runs]);
-    const lanes = useMemo(() => {
-        const out: { lane: string; jobs: CatalogueLocalJob[] }[] = [];
-        for (const job of local.jobs) {
-            let entry = out.find((l) => l.lane === job.lane);
-            if (entry == null) {
-                entry = { lane: job.lane, jobs: [] };
-                out.push(entry);
-            }
-            entry.jobs.push(job);
-        }
-        return out;
-    }, [local.jobs]);
+    const summary = summarize(jobs, plan.jobs.length, now);
     return (
-        <div className="flex flex-col gap-2">
-            <Fact label={t("mc.jobs.ui.whenLabel")}>
-                {localWhenWords(local)}
-                {local.statuses === "github" ? t("mc.jobs.ui.githubStatuses") : ""}
-            </Fact>
-            {lanes.map(({ lane, jobs }) => (
-                <div key={lane} className="overflow-hidden rounded-4 border border-border" data-testid="ci-lane">
-                    <div className="border-b border-border bg-hover/40 px-3 py-1.5 text-12 font-semibold text-secondary">
-                        {t("mc.jobs.ui.lane", { lane })}
-                    </div>
-                    {jobs.map((job) => {
-                        const status = statuses.get(job.name);
-                        const after = localAfterWords(job, local);
-                        return (
-                            <div
-                                key={job.name}
-                                className="flex flex-col gap-1 border-b border-border px-3 py-2 last:border-b-0"
-                                data-testid="ci-job"
-                            >
-                                <JobHead
-                                    title={`${job.order}. ${job.title || job.name}`}
-                                    id={job.name}
-                                    status={status ? <LocalCiIcon status={status} /> : null}
-                                    onOpen={() => openAt(local.path, job.line, blockId)}
-                                />
-                                <Description
-                                    text={job.description}
-                                    ask={
-                                        <AskAgent dir={dir} target={{ kind: "local", job: job.name }} agents={agents} />
-                                    }
-                                />
-                                {after ? <Fact label={t("mc.jobs.ui.afterLabel")}>{after}</Fact> : null}
-                                {job.run ? (
-                                    <Fact label={t("mc.jobs.ui.runsLabel")}>
-                                        <code className="text-11 break-all">{job.run}</code>
-                                    </Fact>
-                                ) : null}
-                            </div>
-                        );
-                    })}
-                </div>
-            ))}
+        <div className="sticky top-0 z-10 bg-(--block-bg-color)">
+            <PanelToolbar
+                layout="wrap"
+                density="snug"
+                tone="note"
+                className="gap-x-4 gap-y-2 px-4"
+                data-testid="ci-jobs-summary"
+            >
+                <span className="min-w-0 text-(length:--df-text-row) text-secondary" data-testid="ci-jobs-counts">
+                    <span className="font-semibold text-primary">{summary.jobs}</span>
+                    {summary.parts.map((part) => ` · ${part}`).join("")}
+                    {summary.next ? (
+                        <>
+                            {" · "}
+                            {summary.next.label} <span className="text-primary">{summary.next.value}</span>
+                        </>
+                    ) : null}
+                </span>
+                <span className="ml-auto flex flex-wrap items-center gap-2">
+                    <SearchField
+                        value={query}
+                        onChange={(e) => onQuery(e.target.value)}
+                        onClear={() => onQuery("")}
+                        clearLabel={t("common.clearSearch")}
+                        placeholder={t("mc.jobs.page.search")}
+                        aria-label={t("mc.jobs.page.search")}
+                        className="w-48"
+                    />
+                    <SegmentedControl
+                        size="sm"
+                        compact
+                        label={t("mc.jobs.page.filter.label")}
+                        segments={JobFilters.map((value) => ({
+                            value,
+                            label: t(`mc.jobs.page.filter.${value}`),
+                            mark:
+                                value === "local" ? (
+                                    <Laptop className={IconClass} aria-hidden />
+                                ) : value === "github" ? (
+                                    <Cloud className={IconClass} aria-hidden />
+                                ) : undefined,
+                        }))}
+                        selected={filter}
+                        onSelect={onFilter}
+                    />
+                </span>
+            </PanelToolbar>
         </div>
     );
+}
+
+export function CiJobsPage(props: CiJobsPageProps) {
+    const { plan, catalogue, ciRuns, workflowRuns, pipeline, pipelinePath, now, agents, dir, blockId, query, filter } =
+        props;
+    const t = useT();
+    const shown = useMemo(() => filterJobs(plan.jobs, query, filter), [plan.jobs, query, filter]);
+    const blocks = useMemo(() => groupJobs(shown), [shown]);
+    const ctx: JobRowContext = useMemo(
+        () => ({
+            now,
+            jobs: plan.jobs,
+            actions: plan.actions,
+            workflows: new Map((catalogue?.workflows ?? []).map((wf) => [wf.file, wf] as const)),
+            workflowRuns,
+            locals: localJobLasts(ciRuns),
+            pipelinePath,
+            securityChecks: pipeline?.ci?.security?.checks ?? [],
+            hasRelease: (pipeline?.release?.rc?.length ?? 0) + (pipeline?.release?.public?.length ?? 0) > 0,
+        }),
+        [now, plan, catalogue, workflowRuns, ciRuns, pipelinePath, pipeline]
+    );
+    const models = useMemo(() => new Map(shown.map((job) => [job.id, jobRow(job, ctx)] as const)), [shown, ctx]);
+    const localNote = useMemo(
+        () =>
+            localCiNote(
+                plan.jobs.filter((job) => job.kind === "local"),
+                plan.jobs,
+                plan.statuses === "github"
+            ),
+        [plan]
+    );
+    const unreadable = (catalogue?.workflows ?? []).filter((wf) => wf.error);
+    const undescribed = [...models.values()].some((model) => model.ask);
+    const notices = [
+        props.notice,
+        plan.present && !plan.valid && plan.errors?.length ? (
+            <Callout key="problems" tone="warning" compact>
+                {t("mc.jobs.page.pipelineProblems", { errors: plan.errors.join(" ") })}
+            </Callout>
+        ) : null,
+        ...unreadable.map((wf: CatalogueWorkflow) => (
+            <Callout key={wf.file} tone="danger" compact>
+                {t("mc.jobs.ui.unreadable", { error: `${wf.file}: ${serverText(wf.errortext, wf.error)}` })}
+            </Callout>
+        )),
+        undescribed && agents.length === 0 ? (
+            <Callout key="noagent" compact>
+                {t("mc.jobs.ui.askNoAgent")}
+            </Callout>
+        ) : null,
+    ].filter(Boolean);
+    const row = (jobId: string) => {
+        const job = shown.find((j) => j.id === jobId);
+        const model = models.get(jobId);
+        return (
+            <JobRowView
+                key={jobId}
+                model={model}
+                dir={dir}
+                blockId={blockId}
+                agents={agents}
+                running={model.launch != null && job.last?.state === "running"}
+                onRun={(event) => props.onRun(job, model.launch, event)}
+            />
+        );
+    };
+    const band = (bandOfBlock: JobBand) => {
+        const head = (
+            <GroupHeader
+                form="band"
+                title={t(bandTitleKey(bandOfBlock.id))}
+                count={bandOfBlock.jobs.length}
+                inset={16}
+            />
+        );
+        const rows = <BlockRows>{bandOfBlock.jobs.map((job) => row(job.id))}</BlockRows>;
+        if (bandOfBlock.id !== "local") {
+            return (
+                <Fragment key={bandOfBlock.id}>
+                    {head}
+                    {rows}
+                </Fragment>
+            );
+        }
+        // The note belongs to the band: it stands under its head without the body's gap, as the head and the rows do.
+        return (
+            <div key={bandOfBlock.id}>
+                {head}
+                <p className="pt-3 pb-3 text-(length:--df-text-row) text-secondary" data-testid="ci-jobs-local-note">
+                    {localNote}
+                </p>
+                {rows}
+            </div>
+        );
+    };
+    return (
+        <div className="flex min-w-0 flex-col" data-testid="ci-jobs">
+            <SummaryBar
+                plan={plan}
+                jobs={shown}
+                now={now}
+                query={query}
+                filter={filter}
+                onQuery={props.onQuery}
+                onFilter={props.onFilter}
+            />
+            <div className="df-tile-room flex min-w-0 flex-col gap-6 py-5">
+                {notices.length > 0 ? <div className="flex flex-col gap-2">{notices}</div> : null}
+                {plan.jobs.length === 0 ? <EmptyLine pad="lg">{t("mc.jobs.page.none")}</EmptyLine> : null}
+                {plan.jobs.length > 0 && blocks.length === 0 ? (
+                    <EmptyLine pad="lg" data-testid="ci-jobs-nomatch">
+                        {t("mc.jobs.page.noMatch")}
+                    </EmptyLine>
+                ) : null}
+                {blocks.map((block) => (
+                    <SectionBlock
+                        key={block.trigger}
+                        title={t(`mc.jobs.page.blocks.${block.trigger}.title`)}
+                        icon={BlockIcons[block.trigger]}
+                        count={<BlockTag>{block.count}</BlockTag>}
+                        description={t(`mc.jobs.page.blocks.${block.trigger}.note`)}
+                        data-testid={`ci-jobs-block-${block.trigger}`}
+                    >
+                        {block.trigger === "schedule" ? (
+                            <BlockRows>{block.bands.flatMap((b) => b.jobs).map((job) => row(job.id))}</BlockRows>
+                        ) : (
+                            block.bands.map(band)
+                        )}
+                    </SectionBlock>
+                ))}
+            </div>
+        </div>
+    );
+}
+
+function useJobsClock(running: boolean): number {
+    const panelId = usePanelBlockId();
+    const [now, setNow] = useState(Date.now());
+    useEffect(() => {
+        setNow(Date.now());
+        return everyInPanel(
+            panelId,
+            whileShown(running ? RunningClockMs : IdleClockMs),
+            () => setNow(Date.now()),
+            "mission-jobs-clock"
+        );
+    }, [panelId, running]);
+    return now;
+}
+
+function runsStamp(runs: readonly { id: string; state?: string; status?: string }[]): string {
+    return (runs ?? [])
+        .slice(0, 12)
+        .map((run) => `${run.id}:${run.state ?? run.status}`)
+        .join(",");
 }
 
 export function CiJobsTab({
@@ -415,10 +618,24 @@ export function CiJobsTab({
     const t = useT();
     const [catalogue, setCatalogue] = useState<CiCatalogue>(null);
     const [error, setError] = useState<string>(null);
-    const stamp = snapshot?.workflowsstamp ?? "";
-    const ciKey = JSON.stringify(snapshot?.pipeline?.pipeline?.ci ?? null);
+    const [query, setQuery] = useState("");
+    const [filter, setFilter] = useState<JobFilter>("all");
     const agentData = useAtomValue(AgentStates.getInstance().dataAtom);
     const agents = useMemo(() => workspaceAgents(agentData.states, workspaceId), [agentData, workspaceId]);
+    const missionRuns = useMissionRuns(dir);
+    const { state: ci } = useCiState(dir);
+    const workflowsStamp = snapshot?.workflowsstamp ?? "";
+    const pipeline = snapshot?.pipeline?.valid ? snapshot.pipeline.pipeline : null;
+    const pipelineKey = JSON.stringify(pipeline ?? null);
+    // What moves a job's row: the files, the pipeline, GitHub's runs, and the local runs and builds starting or ending.
+    const planStamp = [
+        workflowsStamp,
+        pipelineKey,
+        snapshot?.githubat ?? 0,
+        runsStamp(missionRuns),
+        runsStamp(ci?.runs),
+    ].join("|");
+    const { plan } = useCicdPlan(dir, planStamp);
     useEffect(() => {
         if (!dir) {
             return;
@@ -440,41 +657,56 @@ export function CiJobsTab({
         return () => {
             cancelled = true;
         };
-    }, [dir, stamp, ciKey]);
-    if (error && catalogue == null) {
-        return <Callout tone="danger">{error}</Callout>;
-    }
-    if (catalogue == null) {
-        return <Callout busy>{t("mc.jobs.ui.loading")}</Callout>;
-    }
-    const undescribed =
-        catalogue.workflows.some((wf) => wf.jobs.some((j) => !j.description)) ||
-        (catalogue.local?.jobs ?? []).some((j) => !j.description);
-    return (
-        <div className="flex flex-col gap-5" data-testid="ci-jobs">
-            {undescribed && agents.length === 0 ? <Callout>{t("mc.jobs.ui.askNoAgent")}</Callout> : null}
-            <section className="flex flex-col gap-2">
-                <BlockHeader title={t("mc.jobs.ui.remoteTitle")} hint={t("mc.jobs.ui.remoteHint")} />
-                {catalogue.workflows.length === 0 ? <Callout>{t("mc.jobs.ui.noWorkflows")}</Callout> : null}
-                {catalogue.workflows.map((wf) => (
-                    <WorkflowBlock
-                        key={wf.file}
-                        dir={dir}
-                        workflow={wf}
-                        snapshot={snapshot}
-                        agents={agents}
-                        blockId={blockId}
-                    />
-                ))}
-            </section>
-            <section className="flex flex-col gap-2">
-                <BlockHeader title={t("mc.jobs.ui.localTitle")} hint={t("mc.jobs.ui.localHint")} />
-                {catalogue.local == null || catalogue.local.jobs.length === 0 ? (
-                    <Callout>{t("mc.jobs.ui.noLocal")}</Callout>
+    }, [dir, workflowsStamp]);
+    const projectName = snapshot?.pipeline?.pipeline?.name || pathBaseName(dir);
+    const launcher = useJobLauncher({ dir, projectName, snapshot, runs: missionRuns });
+    const going = (plan?.jobs ?? []).some((job) => job.last?.state === "running") || ci?.running != null;
+    const now = useJobsClock(going);
+    if (plan == null) {
+        return (
+            <div className="df-tile-room py-5">
+                {error ? (
+                    <Callout tone="danger">{t("mc.jobs.ui.loadFailed", { error })}</Callout>
                 ) : (
-                    <LocalBlock dir={dir} local={catalogue.local} agents={agents} blockId={blockId} />
+                    <Callout busy>{t("mc.jobs.ui.loading")}</Callout>
                 )}
-            </section>
-        </div>
+            </div>
+        );
+    }
+    return (
+        <>
+            <CiJobsPage
+                plan={plan}
+                catalogue={catalogue}
+                ciRuns={ci?.runs ?? []}
+                workflowRuns={snapshot?.github?.runs ?? []}
+                pipeline={pipeline}
+                pipelinePath={snapshot?.pipeline?.path ?? ""}
+                now={now}
+                agents={agents}
+                dir={dir}
+                blockId={blockId}
+                query={query}
+                filter={filter}
+                onQuery={setQuery}
+                onFilter={setFilter}
+                onRun={(job, kind, event) => launcher.run(job, kind, event)}
+                notice={
+                    launcher.error ? (
+                        <Callout tone="danger" compact>
+                            <MoltenButton
+                                variant="link"
+                                type="button"
+                                onClick={launcher.clearError}
+                                className="text-left"
+                            >
+                                {launcher.error}
+                            </MoltenButton>
+                        </Callout>
+                    ) : null
+                }
+            />
+            {launcher.dialogs}
+        </>
     );
 }
