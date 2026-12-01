@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // Starting and following a project's declared builds (FR-MC-006, DS-MC-005): the trust prompt the first run of a
-// project's commands asks for, the log a run's panels read, and the list of recent builds. The build's row in the
-// overview's band is build-run-row.tsx (#2188).
+// project's commands asks for and the log a run's panels read. The build's row in the overview's band is
+// build-run-row.tsx (#2188), the list of recent builds is the Builds and releases tab's (cicd-builds.tsx, #2699).
 
 import { getApi } from "@/app/store/global";
 import { fireAndForget } from "@/util/util";
@@ -16,12 +16,11 @@ import { MoltenButton } from "../suite/button";
 import { Tag, type TagTone } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { whileShown } from "../tab-activity";
-import { ago } from "../time-format";
 import { everyInPanel, usePanelBlockId } from "../view360/offcarpet-model";
 import { pathParent } from "../workspace-project";
 import { BuildManifest } from "./builds-model";
 import { missionBuilds, missionLog, missionRun, missionTrust } from "./mission-client";
-import { logTail, RunRecord, RunState, RunStateLabels, UntrustedInfo } from "./mission-model";
+import { RunRecord, RunState, RunStateLabels, UntrustedInfo } from "./mission-model";
 
 const StateTones: Record<RunState, TagTone> = {
     running: "neutral",
@@ -180,37 +179,6 @@ export function showBuildInFolder(run: RunRecord) {
     openPath(pathParent(run.artifact));
 }
 
-// The artifact a build produced: opened (an app starts), or shown in the system's file manager through its folder.
-export function ArtifactActions({ run }: { run: RunRecord }) {
-    const t = useT();
-    if (!run.artifact || run.state !== "success") {
-        return null;
-    }
-    return (
-        <>
-            <MoltenButton
-                variant="secondary"
-                type="button"
-                onClick={() => openPath(run.artifact)}
-                className="px-2 py-1"
-                data-tip={run.artifact}
-            >
-                <i className="fa fa-solid fa-play mr-1 text-11" />
-                {t("common.open")}
-            </MoltenButton>
-            <MoltenButton
-                variant="secondary"
-                type="button"
-                onClick={() => openPath(pathParent(run.artifact))}
-                className="px-2 py-1"
-            >
-                <i className="fa fa-solid fa-folder-open mr-1 text-11" />
-                {t("mc.builds.showInFolder")}
-            </MoltenButton>
-        </>
-    );
-}
-
 // The log of a run, read from where the last read stopped, every second while the run goes on.
 export function useRunLog(run: RunRecord): string {
     const [text, setText] = useState("");
@@ -278,62 +246,3 @@ export function useDeliveredManifest(dir: string, run: RunRecord): BuildManifest
     return manifest;
 }
 
-export function RecentBuilds({ runs }: { runs: RunRecord[] }) {
-    const t = useT();
-    const builds = (runs ?? []).filter((r) => r.kind === "build").slice(0, 10);
-    if (builds.length === 0) {
-        return <p className="p-3 text-13 leading-5 text-muted">{t("mc.builds.noLocalBuild")}</p>;
-    }
-    return (
-        <>
-            {builds.map((run) => (
-                <BuildHistoryRow key={run.id} run={run} />
-            ))}
-        </>
-    );
-}
-
-function BuildLog({ run }: { run: RunRecord }) {
-    const t = useT();
-    const lines = logTail(useRunLog(run), 2000);
-    return (
-        <pre className="mt-2 max-h-[50vh] overflow-auto rounded-6 border border-border bg-sink/30 px-2 py-1.5 font-mono text-11 leading-relaxed whitespace-pre-wrap text-secondary">
-            {lines.length === 0 ? t("mc.run.noOutput") : lines.join("\n")}
-        </pre>
-    );
-}
-
-function BuildHistoryRow({ run }: { run: RunRecord }) {
-    const t = useT();
-    const [log, setLog] = useState(false);
-    return (
-        <div className="border-b border-border px-3 py-2 last:border-b-0" data-testid="build-history-row">
-            <div className="flex flex-wrap items-center gap-2">
-                <RunStateBadge state={run.state} />
-                <span className="min-w-0 flex-1 truncate text-13 leading-5 text-primary" data-tip={run.command}>
-                    {run.title}
-                </span>
-                {run.commit ? (
-                    <code
-                        className="text-11 text-muted"
-                        data-tip={t("mc.builds.builtFromCommit", { commit: run.commit })}
-                    >
-                        {run.commit.slice(0, 7)}
-                    </code>
-                ) : null}
-                <span className="text-12 text-muted">{ago(run.startedat)}</span>
-                <ArtifactActions run={run} />
-                <MoltenButton
-                    variant="secondary"
-                    type="button"
-                    onClick={() => setLog(!log)}
-                    className="px-2 py-1"
-                    aria-expanded={log}
-                >
-                    {log ? t("mc.run.less") : t("mc.run.log")}
-                </MoltenButton>
-            </div>
-            {log ? <BuildLog run={run} /> : null}
-        </div>
-    );
-}

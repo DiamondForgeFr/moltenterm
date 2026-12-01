@@ -402,15 +402,16 @@ function timelineTime(current: RowPhase | undefined, t: ReturnType<typeof useT>)
 
 // A run's steps as the suite's step timeline (#2694): the head ("CI LOCALE · 3 / 6" and how long the step has gone), the
 // bar, the done steps folded into one line, the step that runs washed in its state, and the ones to come. title is the
-// head's word, the run's name by default.
-export function RunSteps({ row, title }: { row: BandRow; title?: string }) {
+// head's word, the run's name by default. A run that goes says what only its running step has to say (its progress); a run
+// that ended says how long each of its steps took, when its phases carry it (fullMeta, #2699: the trunk's CI jobs).
+export function RunSteps({ row, title, fullMeta }: { row: BandRow; title?: string; fullMeta?: boolean }) {
     const t = useT();
     const tc = useTCount();
     const steps = row.phases.map(
         (phase): TimelineStep => ({
             text: phase.lane ? `${phase.label} · ${phase.lane}` : phase.label,
             status: PhaseStep[phase.status],
-            meta: phase.status === "done" || phase.status === "todo" ? "" : phase.progress,
+            meta: !fullMeta && (phase.status === "done" || phase.status === "todo") ? "" : phase.progress,
         })
     );
     return (

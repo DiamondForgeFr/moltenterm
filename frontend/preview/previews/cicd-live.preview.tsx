@@ -27,6 +27,7 @@ import type {
     CicdStep,
 } from "../../moltenterm-shell/mission/cicd-live-client";
 import { CicdLiveEnv, CicdLiveEnvProvider, CicdPipeline } from "../../moltenterm-shell/mission/cicd-live-pipeline";
+import type { CicdTabId } from "../../moltenterm-shell/mission/cicd-tabs";
 import "../../moltenterm-shell/molten-button.css";
 import "../../moltenterm-shell/moltenterm-shell.css";
 import "../../moltenterm-shell/suite/button.css";
@@ -455,7 +456,7 @@ const project = {
 const snapshot = { git: { trunk: "develop" }, gitat: Now, githubat: Now } as never;
 
 export default function CicdLivePreview() {
-    const [tab, setTab] = useState<"live" | "local" | "remote" | "cd" | "jobs">("live");
+    const [tab, setTab] = useState<CicdTabId>("live");
     const live = Scene in Scenes ? Scenes[Scene] : Scenes.live;
     const steps = Scene === "steps" ? [ci.id, release.id] : [];
     const views = useMemo(() => cicdActionViews(plan, live?.lasts, Repo), [live]);

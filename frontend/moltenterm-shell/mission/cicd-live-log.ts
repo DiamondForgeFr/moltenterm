@@ -22,6 +22,9 @@ export type CicdRunLog = {
     text: string;
     // false: no log can be read now (a GitHub job that still runs): the row says when it will be.
     shown: boolean;
+    // A GitHub run's log, as gh gave it (#2699): only the steps that failed, and cut to its end when it was too long.
+    failedonly?: boolean;
+    truncated?: boolean;
 };
 
 // The job of a local CI run whose log goes beside the steps: the one that runs, else the one that failed, else the last.
@@ -42,16 +45,20 @@ function plain(text: string): string {
         .join("");
 }
 
-export function useCicdRunLog(dir: string, run: CicdRun): CicdRunLog {
+// picked: the job of a local CI run the developer chose to read (#2699, the History's run detail); the log of the job the
+// run is at otherwise.
+export function useCicdRunLog(dir: string, run: CicdRun, picked?: string): CicdRunLog {
     const [text, setText] = useState("");
+    const [flags, setFlags] = useState<{ failedonly?: boolean; truncated?: boolean }>({});
     const offset = useRef(0);
     const panelId = usePanelBlockId();
     const github = run.source === "github";
     const going = run.state === "running";
-    const job = run.source === "ci" ? cicdLogJob(run) : "";
+    const job = run.source === "ci" ? (picked ?? cicdLogJob(run)) : "";
     const waiting = github && cicdIsGoing(run);
     useEffect(() => {
         setText("");
+        setFlags({});
         offset.current = 0;
     }, [run.id, job]);
     useEffect(() => {
@@ -65,6 +72,7 @@ export function useCicdRunLog(dir: string, run: CicdRun): CicdRunLog {
                     const log = await githubRunLog(dir, Number(run.ref), cicdIsRed(run));
                     if (!cancelled) {
                         setText(log?.text ?? "");
+                        setFlags({ failedonly: log?.failedonly, truncated: log?.truncated });
                     }
                 } catch (e) {
                     console.log("CI/CD run log:", e?.message ?? e);
@@ -104,5 +112,5 @@ export function useCicdRunLog(dir: string, run: CicdRun): CicdRunLog {
             stop();
         };
     }, [dir, run.id, run.source, run.ref, job, going, github, waiting, panelId]);
-    return { text, shown: !waiting };
+    return { text, shown: !waiting, ...flags };
 }

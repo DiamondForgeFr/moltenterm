@@ -947,9 +947,9 @@
                 "label": "Runs shown",
                 "description": "Which runs a CI/CD panel shows first.",
                 "options": {
-                    "local": "Local CI",
-                    "remote": "Remote CI",
-                    "cd": "CD"
+                    "live": "Live",
+                    "history": "History",
+                    "builds": "Builds and releases"
                 }
             },
             "editor:minimapenabled": {
@@ -3967,9 +3967,8 @@
         "choice": {
             "cicd_runs": {
                 "live": "Live",
-                "local": "Local CI",
-                "remote": "Remote CI",
-                "cd": "CD"
+                "history": "History",
+                "builds": "Builds and releases"
             },
             "project_branches": {
                 "all": "All",
@@ -4989,7 +4988,6 @@
                 "neutral": "skipped or cancelled",
                 "warning": "needs attention"
             },
-            "logs": "Logs",
             "rerun": "Rerun",
             "rerunLater": "Rerun (once the run under way ends)",
             "openCommit": "Open the commit on GitHub",
@@ -5297,16 +5295,52 @@
             "frameTitle": "CI/CD",
             "tab": {
                 "live": "Live",
-                "local": "CI local",
-                "remote": "CI remote",
-                "cd": "CD",
-                "jobs": "Jobs"
+                "jobs": "Jobs",
+                "history": "History",
+                "builds": "Builds and releases"
             },
-            "localCi": "Local CI",
-            "localCiHint": "the project's own checks, on this computer",
             "connectFirst": "Local CI runs the jobs the pipeline declares; connect the pipeline first.",
             "noJob": "The pipeline declares no CI job (ci.jobs).",
             "warning": "warning: {warning}",
+            "history": {
+                "title": "History",
+                "hint": "Everything that ran for the project, here and on GitHub (CI, builds, releases, deployments).",
+                "filters": "Filter the runs",
+                "filter": {
+                    "all": "All",
+                    "local": "This computer",
+                    "github": "GitHub",
+                    "failed": "Failures"
+                },
+                "pickJob": "Jobs of the run",
+                "logOf": "Log of {job}",
+                "durationUnknown": "unknown",
+                "state": {
+                    "running": "running",
+                    "queued": "queued",
+                    "waiting": "waiting for approval",
+                    "success": "passed",
+                    "failure": "failed",
+                    "cancelled": "cancelled",
+                    "interrupted": "interrupted",
+                    "neutral": "skipped"
+                },
+                "empty": {
+                    "all": "No run yet.",
+                    "local": "No run on this computer yet. Start one from the project, or run molten ci run in a terminal of the project.",
+                    "github": "No run on GitHub yet.",
+                    "failed": "No run failed."
+                },
+                "trunk": {
+                    "title": "Trunk and release",
+                    "hint": "The latest run of each workflow on the trunk and the release branches, and how long it usually takes.",
+                    "usually": "usually ~{usual}"
+                },
+                "scheduled": {
+                    "title": "Scheduled",
+                    "hint": "Local times, and GitHub may start them late."
+                }
+            },
             "projectLinkTitle": "Open Project: Run CI on develop, Build local, Release, Clean branches and the release summary live there",
             "project": "Project",
             "live": {
@@ -5665,7 +5699,6 @@
             "fetchFailed": "Fetching failed: building the last fetched trunk.",
             "phasesLabel": "Phases of the local build",
             "noLocalBuild": "No local build yet: start one from Project › Build local.",
-            "builtFromCommit": "Built from {commit}",
             "verify": {
                 "github": {
                     "one": "Verified by GitHub CI · run {run} · {count} job green on {sha}",
@@ -5926,22 +5959,17 @@
             "noReviewWaiting": "No pull request waiting for review",
             "toReviews": "Integration",
             "toReviewsTitle": "Open the Integration panel: the pull requests, their checks and the order to review them",
-            "branchesTitle": "Trunk and release branches",
-            "branchesHint": "the CI a release waits on · the latest run of each workflow",
             "role": {
                 "trunk": "trunk",
                 "release": "release"
             },
             "noBranchRun": "No run on {branch} yet.",
-            "jobsOf": "The jobs of {workflow}",
             "elapsedUsually": "{elapsed}, usually ~{usual}",
             "tookUsually": "{elapsed} (usually ~{usual})",
             "failedStepsList": "Failed: {steps}",
             "awaitedBy": "Awaited by the release {tag}",
             "awaitedTitle": "The release is waiting for this run: show it in the Project view",
             "openOnGithub": "Open on GitHub",
-            "scheduledTitle": "Scheduled jobs",
-            "scheduledHint": "local times · GitHub may start them hours late",
             "noScheduled": "No scheduled workflow.",
             "scheduledOnGithub": "Scheduled on GitHub, no local file",
             "unknownDuration": "Unknown duration",
@@ -5949,16 +5977,11 @@
             "failedSteps": "The failed steps",
             "wholeLog": "The whole log",
             "itsEnd": ", its end",
-            "runOn": "{workflow} on {branch}",
-            "hideLog": "Hide the log",
             "rerunLater": "Rerun (once the run ends)",
             "rerunFailed": "Rerun the failed jobs",
             "rerunQuestion": "Run {workflow} on {branch} again on GitHub?",
             "rerunFailedQuestion": "Run the failed jobs of {workflow} on {branch} again on GitHub?",
-            "rerunFailedShort": "Rerun failed jobs",
-            "recentTitle": "Recent jobs",
-            "recentHint": "hover a job for its log, a rerun or GitHub",
-            "noRecent": "No recent job."
+            "rerunFailedShort": "Rerun failed jobs"
         },
         "registry": {
             "kind": {
@@ -5986,14 +6009,11 @@
             "noTag": "No version tagged yet."
         },
         "ciLocal": {
-            "jobLog": "Job log",
-            "noOutputYet": "(no output yet)",
             "noBranch": "no branch",
             "detached": "detached at {sha}",
             "detachedOn": "detached at {sha} ({branches})",
             "tree": "tree",
             "prepare": "Prepare",
-            "runOn": "Local CI run on {branch}",
             "rerunQuestion": "Run the local CI on {branch} again? Only what is not green yet runs.",
             "reading": "Reading the local CI…",
             "hint": "molten ci run · verdicts kept per code, only what is not green reruns",

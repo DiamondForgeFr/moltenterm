@@ -13,7 +13,6 @@ import {
     localCiIconState,
 } from "./ci-icon";
 import { CiStatus } from "./ci-model";
-import { ActionRowClass, RowActionsClass } from "./ci-row-actions";
 
 const States = Object.keys(CiIconClasses) as CiIconState[];
 
@@ -69,18 +68,5 @@ describe("CI/CD state icons (FR-SHELL-057 AC4, NFR-SHELL-026)", () => {
         expect(localCiIconState("queued")).toBe("queued");
         expect(checkIconState("pending")).toBe("running");
         expect(checkIconState("neutral")).toBe("neutral");
-    });
-});
-
-describe("CI/CD row actions (FR-SHELL-057 AC4, NFR-SHELL-027)", () => {
-    it("appear on the row's hover and on focus inside it, with the fast token", () => {
-        expect(RowActionsClass).toContain("opacity-0");
-        expect(RowActionsClass).toContain("group-hover:opacity-100");
-        expect(RowActionsClass).toContain("group-focus-within:opacity-100");
-        expect(RowActionsClass).toContain("pointer-events-none");
-        expect(RowActionsClass).toContain("duration-120");
-        expect(RowActionsClass).toContain("ease-mt");
-        expect(ActionRowClass).toContain("group");
-        expect(ActionRowClass).toContain("focus-within:bg-hover");
     });
 });

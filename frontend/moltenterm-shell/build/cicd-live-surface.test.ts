@@ -125,7 +125,7 @@ describe("the panel's header and its default tab (#2696)", () => {
     it("is one line with the suite's compact tab strip, En direct first, and Lucide icons on its tabs", () => {
         expect(Header).toMatch(/<SegmentedControl[\s\S]*?variant="tabs"[\s\S]*?compact/);
         expect(Header).toContain("oneLine");
-        expect(Header.indexOf('id: "live"')).toBeLessThan(Header.indexOf('id: "local"'));
+        expect(Header.indexOf('id: "live"')).toBeLessThan(Header.indexOf('id: "jobs"'));
         expect(Header).toContain('from "lucide-react"');
         expect(Header).toContain("<entry.icon");
         expect(View).toContain("<CicdHeader");
@@ -133,7 +133,7 @@ describe("the panel's header and its default tab (#2696)", () => {
 
     it("opens on En direct unless a command panel's choice says another tab", () => {
         expect(Options).toContain('export const CicdRunsDefault: CicdRuns = "live"');
-        expect(Options.indexOf('value: "live"')).toBeLessThan(Options.indexOf('value: "local"'));
+        expect(Options.indexOf('value: "live"')).toBeLessThan(Options.indexOf('value: "history"'));
     });
 
     it("keeps the other panels' header as it was: the one-line header is a choice of the panel that asks it", () => {
@@ -143,9 +143,11 @@ describe("the panel's header and its default tab (#2696)", () => {
         }
     });
 
-    it("leaves the tabs that exist reachable until the panel's own tabs replace them (#2699)", () => {
-        for (const id of ["local", "remote", "cd", "jobs"]) {
-            expect(Header).toContain(`id: "${id}"`);
+    it("has the four tabs of #2699, in order, and none of the three they replaced", () => {
+        const ids = [...Header.matchAll(/\{ id: "(\w+)", labelKey/g)].map((m) => m[1]);
+        expect(ids).toEqual(["live", "jobs", "history", "builds"]);
+        for (const id of ["local", "remote", "cd"]) {
+            expect(Header).not.toContain(`id: "${id}"`);
         }
     });
 });
