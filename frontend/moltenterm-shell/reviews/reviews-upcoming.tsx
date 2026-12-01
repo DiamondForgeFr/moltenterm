@@ -23,8 +23,10 @@ import { resumeUpcoming } from "../review/review-client";
 import { showPanel } from "../review/review-panels";
 import { StateMark } from "../state-mark";
 import { MoltenButton } from "../suite/button";
+import { EmptyLine } from "../suite/empty-line";
 import { Tag } from "../suite/labels";
-import { DominoLoader } from "../suite/suite";
+import { BlockRows, DominoLoader } from "../suite/suite";
+import { suiteIcon } from "../suite/suite-icons";
 import { duration } from "../time-format";
 import { AgentBar, useMinuteNow } from "./reviews-agent-bar";
 import { RailColours, SentenceClasses, ToneMarks } from "./reviews-card";
@@ -36,9 +38,10 @@ import type { ReviewsAnswer } from "./reviews-model";
 import { NumberLink } from "./reviews-number-link";
 import { ReviewsFolds, sectionOpen } from "./reviews-order-store";
 import { branchOwner, inScope, type ScopeNames } from "./reviews-owners-model";
-import { SectionHeading } from "./reviews-section-heading";
+import { ReviewsSection } from "./reviews-section";
 import { upcomingEntries, UpcomingEntry, UpcomingItem, upcomingWaitingCount } from "./reviews-sections-model";
 import { ReviewsModel } from "./reviews-store";
+import { upcomingSummary } from "./reviews-summary";
 import { useUpcomingAnswer, useUpcomingWatch } from "./reviews-upcoming-client";
 import {
     afterPrText,
@@ -226,30 +229,34 @@ export function UpcomingView({
     const t = useT();
     const tCount = useTCount();
     return (
-        <section className="flex flex-col gap-2" aria-label={t("reviewsAgents.upcoming.title")}>
-            <SectionHeading
-                title={t("reviewsAgents.upcoming.title")}
-                count={count}
-                hint={waiting > 0 ? tCount("reviewsAgents.upcoming.waitingHint", waiting) : undefined}
-                open={open}
-                onToggle={onToggle}
-                testId="reviews-upcoming-toggle"
-            />
+        <ReviewsSection
+            icon={suiteIcon("tasks")}
+            title={t("reviewsAgents.upcoming.title")}
+            count={count}
+            summary={typeof count === "number" ? upcomingSummary({ t, tc: tCount }, count, waiting) : undefined}
+            open={open}
+            onToggle={onToggle}
+            testId="reviews-upcoming-toggle"
+        >
+            {open && ticketsError ? (
+                <div className="text-11 text-muted" data-tip={ticketsErrorTitle}>
+                    {t("reviewsAgents.upcoming.ticketsError")}
+                </div>
+            ) : null}
             {!open || !ready ? null : cards.length === 0 ? (
-                <p
-                    className="rounded-4 border border-border px-3 py-3 text-13 leading-5 text-muted"
-                    data-testid="reviews-upcoming-empty"
-                    data-tip={emptyTitle || undefined}
-                >
-                    {t("reviewsAgents.upcoming.none")}
-                </p>
+                <BlockRows>
+                    <EmptyLine
+                        as="p"
+                        pad="block"
+                        loose
+                        data-testid="reviews-upcoming-empty"
+                        data-tip={emptyTitle || undefined}
+                    >
+                        {t("reviewsAgents.upcoming.none")}
+                    </EmptyLine>
+                </BlockRows>
             ) : (
-                <div
-                    ref={listRef}
-                    className="overflow-clip rounded-4 border border-border [overflow-clip-margin:1px]"
-                    role="list"
-                    data-testid="reviews-upcoming"
-                >
+                <BlockRows ref={listRef} role="list" data-testid="reviews-upcoming">
                     {cards.map((card) =>
                         card.entry.kind === "session" ? (
                             <SessionCard
@@ -273,14 +280,9 @@ export function UpcomingView({
                             />
                         )
                     )}
-                </div>
+                </BlockRows>
             )}
-            {open && ticketsError ? (
-                <div className="text-11 text-muted" data-tip={ticketsErrorTitle}>
-                    {t("reviewsAgents.upcoming.ticketsError")}
-                </div>
-            ) : null}
-        </section>
+        </ReviewsSection>
     );
 }
 
@@ -442,7 +444,7 @@ function UpcomingRow({
             }}
             aria-current={marked || undefined}
             className={cn(
-                "relative flex cursor-pointer flex-col gap-1 border-b border-border py-2.5 pr-3 pl-[15px] outline-none last:border-b-0 hover:bg-hover focus-visible:bg-hover",
+                "relative flex cursor-pointer flex-col gap-1 px-4 py-2.5 outline-none hover:bg-hover focus-visible:bg-hover",
                 marked && "bg-hover/60 ring-2 ring-accent/70 ring-inset"
             )}
             data-tip={panel ? t("reviewsAgents.upcoming.openAgent") : t("reviewsAgents.upcoming.openTicket")}
@@ -618,7 +620,7 @@ function SessionCard({
                 e.preventDefault();
                 goThere();
             }}
-            className="relative flex cursor-pointer flex-col gap-1 border-b border-border py-2.5 pr-3 pl-[15px] outline-none last:border-b-0 hover:bg-hover focus-visible:bg-hover"
+            className="relative flex cursor-pointer flex-col gap-1 px-4 py-2.5 outline-none hover:bg-hover focus-visible:bg-hover"
             data-tip={t("reviewsAgents.upcoming.openAgent")}
             data-testid="reviews-upcoming-session"
         >
@@ -675,7 +677,7 @@ function SessionCard({
                     </MoltenButton>
                 </div>
             </div>
-            <div className="-mx-3 -mb-2.5 mt-1 flex flex-col border-t border-border bg-sink/10">
+            <div className="-mx-4 -mb-2.5 mt-1 flex flex-col border-t border-border bg-sink/10">
                 {entry.items.map((item) => (
                     <SessionLine
                         key={item.branch.branch}
@@ -723,7 +725,7 @@ function SessionLine({ item, now, url, marked }: { item: UpcomingItem; now: numb
                 fireAndForget(() => openWebLink(url));
             }}
             className={cn(
-                "flex min-w-0 items-center gap-2 border-b border-border/60 px-3 py-1.5 pl-[15px] text-11 leading-4 text-muted outline-none last:border-b-0",
+                "flex min-w-0 items-center gap-2 px-4 py-1.5 text-11 leading-4 text-muted outline-none",
                 url && "cursor-pointer hover:text-secondary",
                 marked && "ring-2 ring-accent/70 ring-inset"
             )}

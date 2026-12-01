@@ -298,7 +298,7 @@ export function AllProjectsList({
                     )}
                 </MoltenButton>
             </PanelToolbar>
-            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-3">
+            <div className="df-tile-room flex min-h-0 flex-1 flex-col gap-4 overflow-auto py-3">
                 <AllProblemLines problems={problems} marks={marks} />
                 {lanes.map((lane) => (
                     <AllLane key={lane.turn} lane={lane} facts={facts} marks={marks} edges={edges} onOpen={open} />
@@ -310,7 +310,7 @@ export function AllProjectsList({
                     onToggle={() => setRevealed((v) => !v)}
                 />
                 {sources.length > 0 ? (
-                    <>
+                    <div className="flex flex-col">
                         <AllUpcomingSection sources={sources} names={view.names} marks={marks} />
                         <AllNotesSection sources={sources} blockId={blockId} ask={notesAsk} marks={marks} />
                         <AllMergedSection
@@ -320,7 +320,7 @@ export function AllProjectsList({
                                 setNotesAsk({ filter: text, projectId: source.project.id, at: Date.now() })
                             }
                         />
-                    </>
+                    </div>
                 ) : null}
                 <AllLaunchDialogs sources={sources} />
             </div>

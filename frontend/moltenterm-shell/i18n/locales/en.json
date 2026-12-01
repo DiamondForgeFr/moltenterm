@@ -8622,6 +8622,16 @@
         }
     },
     "reviewsAgents": {
+        "summary": {
+            "upcoming": {
+                "one": "{count} coming",
+                "other": "{count} coming"
+            },
+            "leftovers": {
+                "one": "{count} to clean up",
+                "other": "{count} to clean up"
+            }
+        },
         "agent": "Agent",
         "background": "Background agent",
         "busyOn": "busy on #{number}",
@@ -9207,7 +9217,6 @@
         "noneDrafts": "No draft pull request towards",
         "merged": {
             "title": "Recently merged",
-            "window": "last {days} days",
             "none": "No pull request merged into {target} in the last {days} days.",
             "error": "The merged pull requests could not be read.",
             "openTitle": "Open PR #{number} on GitHub",
@@ -10136,15 +10145,45 @@
         },
         "sections": {
             "yours": "Needs you",
-            "yoursHint": "stuck until you act",
             "ready": "Ready to merge",
             "readyHint": "CI green, nothing open",
             "waiting": "In progress",
-            "waitingHint": "something runs",
             "agents": "With the agents",
-            "agentsHint": "nothing runs, nothing for you",
             "none": "No pull request open into",
             "working": "Work in progress in this section"
+        },
+        "summary": {
+            "yours": {
+                "one": "{count} pull request waits for you",
+                "other": "{count} pull requests wait for you"
+            },
+            "oldest": "oldest change {age}",
+            "drafts": {
+                "one": "{count} draft",
+                "other": "{count} drafts"
+            },
+            "ready": {
+                "one": "{count} ready",
+                "other": "{count} ready"
+            },
+            "first": "first in the merge order: {number}",
+            "running": {
+                "one": "{count} run",
+                "other": "{count} runs"
+            },
+            "agents": {
+                "one": "{count} with its agent",
+                "other": "{count} with their agents"
+            },
+            "waitsOn": {
+                "one": "{count} waits on another pull request",
+                "other": "{count} wait on another pull request"
+            },
+            "merged": {
+                "one": "{count} merged in the last {days} days",
+                "other": "{count} merged in the last {days} days"
+            },
+            "latest": "latest {age}"
         }
     },
     "sessions": {
@@ -11322,7 +11361,17 @@
             "deleteConfirm": "Delete this note?",
             "byAgent": "Explained by {agent}",
             "openLine": "Open the file at this line, as of the merged PR or the base branch",
-            "emptyLine": "none. Keep an AI explanation from a Review view: it stays here after the merge."
+            "emptyLine": "none. Keep an AI explanation from a Review view: it stays here after the merge.",
+            "summary": {
+                "count": {
+                    "one": "{count} note",
+                    "other": "{count} notes"
+                },
+                "matching": {
+                    "one": "{count} matches the filter",
+                    "other": "{count} match the filter"
+                }
+            }
         }
     },
     "server": {

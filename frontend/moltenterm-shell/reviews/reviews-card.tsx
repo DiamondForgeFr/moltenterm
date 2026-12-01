@@ -498,7 +498,7 @@ export function ReviewRow({
             }}
             onFocus={onSelect}
             className={cn(
-                "group relative flex cursor-pointer flex-col gap-1 border-b border-border py-2.5 pr-3 pl-[15px] outline-none last:border-b-0 hover:bg-hover focus-visible:bg-hover",
+                "group relative flex cursor-pointer flex-col gap-1 px-4 py-2.5 outline-none hover:bg-hover focus-visible:bg-hover",
                 selected && "bg-hover/60",
                 marked && "ring-2 ring-accent/70 ring-inset",
                 relationClass(relation?.role)

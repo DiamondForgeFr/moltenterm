@@ -77,7 +77,7 @@ export function LeftoverOwnerCard({
             data-state={card.kind}
             data-tone={card.tone}
             data-turn={card.turn}
-            className="relative flex flex-col gap-1 border-b border-border py-2.5 pr-3 pl-[15px] last:border-b-0"
+            className="relative flex flex-col gap-1 px-4 py-2.5"
             data-testid="reviews-leftover-owner"
         >
             <span

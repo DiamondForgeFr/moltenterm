@@ -10,7 +10,7 @@ import { Markdown } from "@/app/element/markdown";
 import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useT } from "../i18n/i18n";
+import { useT, useTCount } from "../i18n/i18n";
 import { errorPhrase, Phrase, useWordPhrase } from "../i18n/phrase";
 import { citedLine } from "../review/review-answers";
 import { FileLink, parseFileLink } from "../review/review-model";
@@ -27,10 +27,13 @@ import {
 import { MoltenButton } from "../suite/button";
 import { SearchField, TextField } from "../suite/fields";
 import { Tag } from "../suite/labels";
+import { BlockRows } from "../suite/suite";
+import { suiteIcon } from "../suite/suite-icons";
 import { openFileInPreview } from "../term-copy/term-copy";
 import { ago } from "../time-format";
 import { ReviewsFolds, sectionOpen } from "./reviews-order-store";
-import { SectionHeading } from "./reviews-section-heading";
+import { ReviewsSection } from "./reviews-section";
+import { notesSummary } from "./reviews-summary";
 
 type NotesProps = { dir: string; repo: string; blockId: string };
 
@@ -117,13 +120,14 @@ export function NotesView({
     sectionRef?: React.RefObject<HTMLElement>;
 }) {
     const t = useT();
+    const tCount = useTCount();
     const [openKey, setOpenKey] = useState<string>(null);
     // Without any note, one quiet line (#1061, FR-REV-027 AC8): the section shows once it has content.
     if (loaded && total === 0 && !error) {
         return (
             <section
                 ref={sectionRef}
-                className="flex min-w-0 items-baseline gap-1.5 text-12 leading-5"
+                className="mt-8 flex min-w-0 items-baseline gap-1.5 text-12 leading-5"
                 aria-label={t("review.notes.title")}
                 data-testid="reviews-notes"
             >
@@ -135,33 +139,30 @@ export function NotesView({
         );
     }
     return (
-        <section
+        <ReviewsSection
             ref={sectionRef}
-            className="flex flex-col gap-2"
-            aria-label={t("review.notes.title")}
+            icon={suiteIcon("notes")}
+            title={t("review.notes.title")}
+            count={loaded ? total : ""}
+            summary={notesSummary({ t, tc: tCount }, total, items.length, filter.trim() !== "")}
+            open={open}
+            onToggle={onToggle}
+            testId="reviews-notes-toggle"
             data-testid="reviews-notes"
         >
-            <SectionHeading
-                title={t("review.notes.title")}
-                count={loaded ? total : ""}
-                open={open}
-                onToggle={onToggle}
-                testId="reviews-notes-toggle"
-            >
-                {total > 0 && open ? (
-                    <SearchField
-                        value={filter}
-                        onChange={(e) => onFilter(e.target.value)}
-                        onKeyDown={(e) => e.stopPropagation()}
-                        placeholder={t("review.notes.filter")}
-                        aria-label={t("review.notes.filter")}
-                        clearLabel={t("common.clearSearch")}
-                        onClear={() => onFilter("")}
-                        className="h-6 w-56"
-                        data-testid="reviews-notes-filter"
-                    />
-                ) : null}
-            </SectionHeading>
+            {total > 0 && open ? (
+                <SearchField
+                    value={filter}
+                    onChange={(e) => onFilter(e.target.value)}
+                    onKeyDown={(e) => e.stopPropagation()}
+                    placeholder={t("review.notes.filter")}
+                    aria-label={t("review.notes.filter")}
+                    clearLabel={t("common.clearSearch")}
+                    onClear={() => onFilter("")}
+                    className="h-6 w-56"
+                    data-testid="reviews-notes-filter"
+                />
+            ) : null}
             {!open ? null : error ? (
                 <p className="text-12 text-danger">{t("review.notes.readFailed", { error })}</p>
             ) : null}
@@ -169,7 +170,7 @@ export function NotesView({
                 <p className="text-12 text-muted">{t("review.notes.noMatch")}</p>
             ) : null}
             {open && items.length > 0 ? (
-                <div className="overflow-hidden rounded-4 border border-border" role="list">
+                <BlockRows role="list">
                     {items.map((item) => {
                         const key = `${item.dir}:${item.note.id}`;
                         return (
@@ -186,9 +187,9 @@ export function NotesView({
                             />
                         );
                     })}
-                </div>
+                </BlockRows>
             ) : null}
-        </section>
+        </ReviewsSection>
     );
 }
 
@@ -216,7 +217,7 @@ function NoteRow({
             onClick={onToggle}
             aria-expanded={open}
             className={cn(
-                "flex cursor-pointer items-start gap-2 px-3 py-2 text-left hover:bg-hover",
+                "flex cursor-pointer items-start gap-2 px-4 py-2 text-left hover:bg-hover",
                 mark != null && "min-w-0 flex-1"
             )}
             data-testid="reviews-note-toggle"
@@ -246,17 +247,12 @@ function NoteRow({
         </button>
     );
     return (
-        <div
-            role="listitem"
-            className="flex flex-col border-b border-border last:border-b-0"
-            data-testid="reviews-note"
-            data-id={note.id}
-        >
+        <div role="listitem" className="flex flex-col" data-testid="reviews-note" data-id={note.id}>
             {mark != null ? (
                 // The mark is a button of its own: it sits beside the row's button, never inside it.
                 <div className="flex items-start hover:bg-hover">
                     {toggle}
-                    <div className="shrink-0 py-2 pr-3">{mark}</div>
+                    <div className="shrink-0 py-2 pr-4">{mark}</div>
                 </div>
             ) : (
                 toggle
@@ -313,7 +309,7 @@ function NoteBody({
     };
     const anchor = note.anchor;
     return (
-        <div className="flex flex-col gap-2 px-3 pt-1 pb-3 pl-8 text-12" data-testid="reviews-note-body">
+        <div className="flex flex-col gap-2 px-4 pt-1 pb-3 pl-9 text-12" data-testid="reviews-note-body">
             {renaming ? (
                 <RenameForm
                     title={note.title}

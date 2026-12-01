@@ -7,16 +7,20 @@
 // the sections' headings and empty texts are drawn by the same components too, so an empty section says so once, not
 // once per project.
 
-import { cn, fireAndForget } from "@/util/util";
+import { fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import type { ChainEdge } from "../agent-chain-store";
 import { AgentStates } from "../agent-state-store";
-import { useT } from "../i18n/i18n";
+import { useT, useTCount } from "../i18n/i18n";
 import { useWordPhrase } from "../i18n/phrase";
 import { serverText } from "../i18n/server-text";
 import { reviewProjectCommands } from "../mission/trust-approval";
 import { MoltenButton } from "../suite/button";
+import { EmptyLine } from "../suite/empty-line";
+import { GroupHeader } from "../suite/group-header";
+import { BlockRows } from "../suite/suite";
+import { suiteIcon } from "../suite/suite-icons";
 import { openProjectSheet } from "../workspace-edit";
 import {
     allLeftovers,
@@ -46,7 +50,8 @@ import { OwnerChip } from "./reviews-owners";
 import { ownerFacts, type ScopeNames } from "./reviews-owners-model";
 import { ProjectMark } from "./reviews-project-mark";
 import type { ProjectLane, ProjectPrRow } from "./reviews-projects-model";
-import { SectionHeading } from "./reviews-section-heading";
+import { ReviewsSection } from "./reviews-section";
+import { mergedSummary } from "./reviews-summary";
 import { UpcomingCard, UpcomingView } from "./reviews-upcoming";
 
 // Every section reads the project's marks the same way: the facts of the project, and the choice a click makes.
@@ -202,6 +207,7 @@ export function AllMergedSection({
     onShowNotes: (filter: string, source: AllSource) => void;
 }) {
     const t = useT();
+    const tCount = useTCount();
     const pref = MergedOpenPref.getInstance();
     const open = useAtomValue(pref.openAtom) ?? true;
     const groups = useMemo(() => allMergedGroups(sources), [sources]);
@@ -209,36 +215,37 @@ export function AllMergedSection({
     const failed = sources.filter((s) => !!s.answer?.mergederror);
     const [history, setHistory] = useState<History>(null);
     const [shown, setShown] = useState<{ group: string; number: number }>(null);
+    const mergedPrs = useMemo(() => groups.flatMap((entry) => entry.group.prs), [groups]);
     return (
-        <section className="flex flex-col gap-2" aria-label={t("reviews.merged.title")} data-testid="reviews-merged">
-            <SectionHeading
+        <>
+            <ReviewsSection
+                icon={suiteIcon("merged")}
                 title={t("reviews.merged.title")}
                 count={count}
-                hint={t("reviews.merged.window", { days: MergedDays })}
+                summary={mergedSummary({ t, tc: tCount }, mergedPrs, MergedDays, Date.now())}
                 open={open}
                 onToggle={() => pref.set(!open)}
                 testId="reviews-merged-toggle"
-            />
-            {open && failed.length > 0 ? (
-                <p
-                    className="text-11 text-muted"
-                    data-tip={failed.map((s) => `${markOf(s, false).label}: ${s.answer.mergederror}`).join("\n")}
-                >
-                    {t("reviews.merged.error")}
-                </p>
-            ) : null}
-            {!open ? null : groups.length === 0 ? (
-                failed.length > 0 ? null : (
+                data-testid="reviews-merged"
+            >
+                {open && failed.length > 0 ? (
                     <p
-                        className="rounded-4 border border-border px-3 py-3 text-13 leading-5 text-muted"
-                        data-testid="reviews-merged-empty"
+                        className="text-11 text-muted"
+                        data-tip={failed.map((s) => `${markOf(s, false).label}: ${s.answer.mergederror}`).join("\n")}
                     >
-                        {t("reviews.projects.mergedNone", { days: MergedDays })}
+                        {t("reviews.merged.error")}
                     </p>
-                )
-            ) : (
-                <div className="overflow-clip rounded-4 border border-border [overflow-clip-margin:1px]" role="list">
-                    {groups.map((entry) => (
+                ) : null}
+                {!open ? null : groups.length === 0 ? (
+                    failed.length > 0 ? null : (
+                        <BlockRows>
+                            <EmptyLine as="p" pad="block" loose data-testid="reviews-merged-empty">
+                                {t("reviews.projects.mergedNone", { days: MergedDays })}
+                            </EmptyLine>
+                        </BlockRows>
+                    )
+                ) : (
+                    groups.map((entry) => (
                         <MergedGroupOf
                             key={entry.key}
                             entry={entry}
@@ -254,9 +261,9 @@ export function AllMergedSection({
                             onShowNotes={(filter) => onShowNotes(filter, entry.source)}
                             onHistory={() => setHistory({ source: entry.source, initial: entry.group.key })}
                         />
-                    ))}
-                </div>
-            )}
+                    ))
+                )}
+            </ReviewsSection>
             {history != null ? (
                 <Suspense fallback={null}>
                     <MergedHistoryWindow
@@ -269,7 +276,7 @@ export function AllMergedSection({
                     />
                 </Suspense>
             ) : null}
-        </section>
+        </>
     );
 }
 
@@ -398,14 +405,7 @@ export function AllLane({
             aria-label={t(TurnTitleKeys[lane.turn])}
             data-testid={`reviews-all-lane-${lane.turn}`}
         >
-            <h4
-                className={cn(
-                    "m-0 text-11 font-semibold tracking-[0.08em] uppercase",
-                    lane.turn === "yours" ? "text-[var(--mt-state-waiting)]" : "text-muted"
-                )}
-            >
-                {t(TurnTitleKeys[lane.turn])} · {lane.rows.length}
-            </h4>
+            <GroupHeader form="label" title={t(TurnTitleKeys[lane.turn])} count={lane.rows.length} />
             <div className="flex flex-col gap-1.5" role="list">
                 {lane.rows.map((row) => (
                     <div
