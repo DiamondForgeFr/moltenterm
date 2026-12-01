@@ -154,6 +154,9 @@
         "satori": {
             ".": "0.33.5",
             "fflate": "0.7.5"
+        },
+        "sockjs@0.3.24": {
+            "websocket-driver": "0.8.0"
         }
     },
     "packageManager": "npm@10.9.2",
