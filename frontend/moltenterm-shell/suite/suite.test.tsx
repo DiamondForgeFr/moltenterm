@@ -135,6 +135,110 @@ describe("DiamondForge suite kit (#658)", () => {
         );
     });
 
+    // #2641: a folding block's chip is its toggle. A block that is not collapsible is drawn as it always was.
+    it("draws a folding block's chip as the toggle, the chevron before the name, and leaves other blocks as they were (#2641)", () => {
+        const plain = renderToStaticMarkup(<SectionBlock title="Needs you">x</SectionBlock>);
+        const open = renderToStaticMarkup(
+            <SectionBlock title="Needs you" collapsible open foldProps={{ "data-testid": "fold" }}>
+                x
+            </SectionBlock>
+        );
+        expect(plain).not.toContain("df-chip-fold");
+        expect(plain).not.toContain("aria-expanded");
+        expect(plain).not.toContain("data-folded");
+        expect(plain).not.toContain(' hidden=""');
+        expect(plain).toContain('<div class="df-block-body">x</div>');
+        const bodyId = /<div id="([^"]+)" class="df-block-body"/.exec(open)?.[1];
+        expect(bodyId).toBeTruthy();
+        expect(open).toMatch(
+            new RegExp(
+                `<span class="df-chip" data-fold=""><h3 id="[^"]+" class="df-chip-text"><button data-testid="fold" type="button" class="df-chip-fold" aria-expanded="true" aria-controls="${bodyId}"><svg[^>]*class="[^"]*df-fold-mark[^"]*"[^>]*aria-hidden="true"[^>]*>.*</svg><span class="df-chip-fold-text">Needs you</span></button></h3></span>`
+            )
+        );
+        expect(open).not.toContain("data-folded");
+        const aria = /<section aria-labelledby="([^"]+)"/.exec(open)?.[1];
+        expect(open).toContain(`<h3 id="${aria}" class="df-chip-text">`);
+    });
+
+    it("folds to the line alone: the section is marked, its body is hidden, the chip and the count stay (#2641)", () => {
+        const html = renderToStaticMarkup(
+            <SectionBlock
+                title="In progress"
+                icon={suiteIcon("ci")}
+                count={<BlockCount>2</BlockCount>}
+                summary="2 runs"
+                collapsible
+                open={false}
+            >
+                <BlockRows>
+                    <div>row</div>
+                </BlockRows>
+            </SectionBlock>
+        );
+        expect(html).toContain('data-folded=""');
+        expect(html).toContain('aria-expanded="false"');
+        expect(html).toMatch(/class="df-block-body" hidden=""/);
+        expect(html).toContain('class="df-icon-tile"');
+        expect(html).toContain('<span class="df-count">2</span>');
+        expect(html).not.toContain("data-summary");
+    });
+
+    it("keeps the fold the caller's: a block is collapsible only with a title, and the toggle asks for the opposite state (#2641)", () => {
+        const untitled = renderToStaticMarkup(
+            <SectionBlock aria-label="Rows" collapsible open={false}>
+                x
+            </SectionBlock>
+        );
+        expect(untitled).not.toContain("data-folded");
+        expect(untitled).not.toContain("df-chip-fold");
+    });
+
+    it("draws the summary as the body's first line, with its whole text as the tip, and marks the block (#2641)", () => {
+        const html = renderToStaticMarkup(
+            <SectionBlock title="Needs you" summary="2 pull requests wait for you" description="Intro.">
+                <BlockRows>
+                    <div>row</div>
+                </BlockRows>
+            </SectionBlock>
+        );
+        expect(html).toContain('data-summary=""');
+        expect(html).toMatch(
+            /<div class="df-block-body"><p class="df-block-summary" data-tip="2 pull requests wait for you">2 pull requests wait for you<\/p><p class="df-block-desc">Intro\.<\/p>/
+        );
+        expect(renderToStaticMarkup(<SectionBlock title="Branches">x</SectionBlock>)).not.toContain("df-block-summary");
+    });
+
+    it("reads the summary's look from its five slots only, and the fold's motion from the suite's duration (#2641)", () => {
+        const css = readFileSync(join(KitDir, "suite.css"), "utf8");
+        const surfaces = readFileSync(join(KitDir, "suite-surfaces.css"), "utf8");
+        const rule = (text: string, selector: string) => {
+            const start = text.indexOf(`${selector} {`);
+            expect(start, selector).toBeGreaterThan(-1);
+            return text.slice(start, text.indexOf("}", start)).replace(/\s+/g, " ");
+        };
+        const summary = rule(css, ".df-block-summary");
+        expect(summary).toContain("color: var(--df-block-summary-fg);");
+        expect(summary).toContain("font-size: var(--df-block-summary-size);");
+        expect(summary).toContain("line-height: var(--df-block-summary-leading);");
+        expect(summary).toContain("text-overflow: ellipsis;");
+        expect(summary).toContain("white-space: nowrap;");
+        expect(rule(css, ".df-block[data-summary]")).toContain(
+            "padding-top: calc(var(--df-chip-height) / 2 + var(--df-block-summary-top));"
+        );
+        for (const slot of ["top", "gap", "size", "leading", "fg"]) {
+            expect(css).toContain(`--df-block-summary-${slot}:`);
+        }
+        expect(css).toContain(".df-block-body > .df-block-summary + .df-block-rows {");
+        expect(rule(css, ".df-block-body > .df-block-summary + .df-block-rows")).toContain(
+            "margin-top: calc(var(--df-block-summary-gap) - var(--df-block-content-gap));"
+        );
+        expect(rule(surfaces, '.df-block-body > .df-block-summary + .df-group-header[data-form="band"]')).toContain(
+            "margin-top: calc(var(--df-block-summary-gap) - var(--df-block-content-gap));"
+        );
+        expect(rule(css, ".df-fold-mark")).toContain("transition: transform var(--df-duration-fast) ease;");
+        expect(css).toMatch(/prefers-reduced-motion: reduce\) \{\s*\.df-fold-mark \{\s*transition: none;/);
+    });
+
     // #2416, #2629: a block's tabs sit in the bar on the right of its line, beside its label. The chosen tab is the bar's
     // button fill (no chip, no liseré), the others are buttons, one tab stop on the chosen one, and the block is named by
     // the caller, not by a heading.

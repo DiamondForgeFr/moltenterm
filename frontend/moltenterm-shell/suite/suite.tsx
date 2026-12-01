@@ -5,7 +5,7 @@
 // moves as is into the shared UI kit. Text comes from the caller (each app owns its translations); icons are
 // components, the suite's Lucide set (suite-icons.ts).
 
-import { Check } from "lucide-react";
+import { Check, ChevronRight } from "lucide-react";
 import { useId, useLayoutEffect, useRef } from "react";
 import { type FitBarController, FitSelector, startFitBar } from "./fit-bar";
 import { type Box, type Frame, holeOf, ruleClip, surfaceClip } from "./line-geometry";
@@ -58,6 +58,20 @@ export type SectionBlockProps = Omit<React.HTMLAttributes<HTMLElement>, "title">
     tone?: "danger";
     // The chip upper-cases its label; "as-is" keeps a name whose case matters (a secret, a path).
     titleCase?: "upper" | "as-is";
+    // A folding block (#2641): the label chip is the toggle, with a chevron before the name, and a folded block keeps only
+    // its line (tile, chip, count, bar). The caller owns the state: `open` (true unless told otherwise) and `onToggle`.
+    collapsible?: boolean;
+    open?: boolean;
+    onToggle?: (open: boolean) => void;
+    // Attributes of the fold button (a test id, an event handler of the caller's), for a block that is collapsible.
+    foldProps?: Omit<
+        React.ButtonHTMLAttributes<HTMLButtonElement>,
+        "type" | "className" | "aria-expanded" | "aria-controls"
+    > & { "data-testid"?: string };
+    // One compact line of muted text under the label (#2641): what the block holds in a few words, for a block whose
+    // content opens on rows or a group band, so that none of them touches the line. It goes with the body when folded,
+    // and a line cut short shows its whole text through the tip.
+    summary?: string;
     children?: React.ReactNode;
 };
 
@@ -322,20 +336,54 @@ export function BlockTile({ children, className, ...rest }: React.HTMLAttributes
     );
 }
 
+export type BlockFold = {
+    open: boolean;
+    onToggle: () => void;
+    // The id of the body the chip folds.
+    controls?: string;
+    props?: SectionBlockProps["foldProps"];
+};
+
 // The label chip of a block's line: the block's name, in capitals. heading is the level of the name, one per section.
+// fold (#2641) makes the chip the block's fold toggle: the name is a button inside the heading, with a chevron before it
+// that turns down while the block is open. The button's name is the title, so the kit holds no text of its own.
 export function BlockChip({
     id,
     heading: Heading = "h3",
+    fold,
     children,
 }: {
     id?: string;
     heading?: "h2" | "h3";
+    fold?: BlockFold;
     children: React.ReactNode;
 }) {
+    if (fold == null) {
+        return (
+            <span className="df-chip">
+                <Heading id={id} className="df-chip-text">
+                    {children}
+                </Heading>
+            </span>
+        );
+    }
     return (
-        <span className="df-chip">
+        <span className="df-chip" data-fold="">
             <Heading id={id} className="df-chip-text">
-                {children}
+                <button
+                    {...fold.props}
+                    type="button"
+                    className="df-chip-fold"
+                    aria-expanded={fold.open}
+                    aria-controls={fold.controls}
+                    onClick={(e) => {
+                        fold.props?.onClick?.(e);
+                        fold.onToggle();
+                    }}
+                >
+                    <ChevronRight className="df-fold-mark" strokeWidth={2.5} aria-hidden />
+                    <span className="df-chip-fold-text">{children}</span>
+                </button>
             </Heading>
         </span>
     );
@@ -414,12 +462,20 @@ export function SectionBlock({
     glow,
     tone,
     titleCase,
+    collapsible,
+    open = true,
+    onToggle,
+    foldProps,
+    summary,
     children,
     className,
     ...rest
 }: SectionBlockProps) {
     const headingId = useId();
+    const bodyId = useId();
     const named = !!title || tabs != null;
+    const folds = !!collapsible && !!title;
+    const folded = folds && !open;
     const topBar = tabs != null ? <BlockTabs tabs={tabs} /> : actions != null ? <BlockBar>{actions}</BlockBar> : null;
     return (
         <section
@@ -431,6 +487,8 @@ export function SectionBlock({
             data-footer={footer ? "" : undefined}
             data-tone={tone}
             data-chip-case={titleCase === "as-is" ? "as-is" : undefined}
+            data-summary={summary && !folded ? "" : undefined}
+            data-folded={folded ? "" : undefined}
         >
             <GlowRing on={glow} />
             {Icon ? (
@@ -443,7 +501,16 @@ export function SectionBlock({
                     start={
                         title ? (
                             <>
-                                <BlockChip id={headingId}>{title}</BlockChip>
+                                <BlockChip
+                                    id={headingId}
+                                    fold={
+                                        folds
+                                            ? { open, onToggle: () => onToggle?.(!open), controls: bodyId, props: foldProps }
+                                            : undefined
+                                    }
+                                >
+                                    {title}
+                                </BlockChip>
                                 {count}
                             </>
                         ) : null
@@ -451,7 +518,12 @@ export function SectionBlock({
                     bar={topBar}
                 />
             ) : null}
-            <div className="df-block-body">
+            <div id={folds ? bodyId : undefined} className="df-block-body" hidden={folded || undefined}>
+                {summary ? (
+                    <p className="df-block-summary" data-tip={summary}>
+                        {summary}
+                    </p>
+                ) : null}
                 {description ? <p className="df-block-desc">{description}</p> : null}
                 {children}
             </div>

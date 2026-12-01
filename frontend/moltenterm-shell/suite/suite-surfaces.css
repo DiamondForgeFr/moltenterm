@@ -352,6 +352,11 @@
         margin-top: calc(var(--df-block-pad) - var(--df-block-pad-top));
     }
 
+    /* A band under the block's summary stands one summary gap below it, never glued to the line. */
+    .df-block-body > .df-block-summary + .df-group-header[data-form="band"] {
+        margin-top: calc(var(--df-block-summary-gap) - var(--df-block-content-gap));
+    }
+
     /* The rows a band heads follow it with no gap and no second hairline: the band is their head, not a block of its own. */
     .df-block-body > .df-group-header[data-form="band"] + .df-block-rows {
         margin-top: calc(var(--df-block-content-gap) * -1);

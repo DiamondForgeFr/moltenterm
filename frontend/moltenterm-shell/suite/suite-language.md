@@ -57,7 +57,8 @@ Unset, the kit falls back to `--df-accent`, as Notulia does. The terminal stays 
 
 - Components (`suite.tsx`): `SectionBlock` (title chip, or `tabs` in the pocket instead of the chip: the selected tab
   is the label chip, the others are off chips, an optional "+N" chip last; `icon`, `description`, `footer` straddling
-  the bottom border, `glow`, `tone="danger"`, `titleCase="as-is"`), `BlockRows`, `OptionList` + `OptionRow`, `RadioDot`, `ToggleGroup`,
+  the bottom border, `glow`, `tone="danger"`, `titleCase="as-is"`, and for a folding section `collapsible` / `open` /
+  `onToggle` and a `summary` line, #2641), `BlockRows`, `OptionList` + `OptionRow`, `RadioDot`, `ToggleGroup`,
   `GlowRing`, `SuiteSignature` (the "MoltenTerm 1.0.0 · A DiamondForge product" line, #740: the app passes its name,
   version and translated label; it sits only in quiet places, the end of Settings' sidebar and under the version in
   the version history, never in the status bar or the tab bar).
@@ -247,6 +248,24 @@ a tile, a line, a selection or a button.
 - `build/section-block-tile.test.ts` guards the tile rule: it fails when a stylesheet recolours a tile, when the recipe
   is written twice, when a component draws a tile of its own, when a component other than the band carries a heat, and
   when a listed host loses its room.
+- **A section that folds is `collapsible`** (#2641): `SectionBlock collapsible open onToggle`. The label chip is the
+  toggle (`h3 > button`, `aria-expanded`, `aria-controls` the body), with a chevron inside the chip before the name that
+  turns down while the block is open; the whole chip is the hit area. The caller owns the state. A folded block keeps only
+  its line (the tile, the chip, the count pill, the bar) and drops its frame, fill, light and body; `BlockLine` keeps
+  measuring, so the gaps stay cut. A section never draws its own chevron, heading or fold button (`foldProps` takes a test
+  id or a handler for the button).
+- **A list inside a block is `BlockRows`** (#2641): rows flush with the block's edges, divided by hairlines, never a
+  `border-b last:border-b-0` of its own and never a bordered `rounded` box in the body. The rows of a group sit under a
+  `GroupHeader form="band"`, one `BlockRows` per group.
+- **A block whose body opens on rows or a group band opens with its `summary`** (#2641): one line of muted text (11 px)
+  under the label chip, computed from what the surface already holds, so no band or row touches the line. It is read from
+  the five `--df-block-summary-*` slots (`top`, `gap`, `size`, `leading`, `fg`; `tokens.css` maps the MoltenTerm
+  values in both themes), cut with an ellipsis when too long, and its whole text is in the tip. It goes with the body when
+  the block folds. The count pill keeps the count alone (plus the dominoes while the section works). A block that has
+  nothing useful to say gets no summary and no filler: its body starts at the block's padding. A summary is not the
+  `description`, which stays the kit's intro line for a form.
+- **Sub-headings in a block's body are `GroupHeader`** (#2656, #2641): `form="band"` for a group of rows, `form="label"`
+  for the small caps over a list of cards or fields. No surface writes small capitals of its own.
 
 ### On the line (#2625, #2629, #2636)
 
