@@ -357,7 +357,7 @@ export function ChoicesStep({
             {bare ? null : <FlowDiagram model={flowModel(draft, channel, options.tagprefix)} />}
             {bare ? null : <FlowReasons draft={draft} options={options} />}
             <div className="grid grid-cols-1 gap-x-6 @min-[40rem]:grid-cols-2 @min-[80rem]:grid-cols-3">
-                <SetupBlock title={t("mc.setup.choices.branchModel")} icon="git">
+                <SetupBlock title={t("mc.setup.choices.branchModel")} concept="git">
                     <Choices
                         name="branchmodel"
                         choices={draft.branchmodels}
@@ -380,7 +380,7 @@ export function ChoicesStep({
                     />
                     <ReconcileCheck draft={draft} options={options} onChange={onChange} />
                 </SetupBlock>
-                <SetupBlock title={t("mc.setup.choices.merge")} icon="merged" learned={marked("merge")}>
+                <SetupBlock title={t("mc.setup.choices.merge")} concept="merged" learned={marked("merge")}>
                     <Choices
                         name="merge"
                         choices={draft.merges}
@@ -389,7 +389,7 @@ export function ChoicesStep({
                         labelOf={(id) => t(`mc.setup.merge.${id}`)}
                     />
                 </SetupBlock>
-                <SetupBlock title={t("mc.setup.choices.tags")} icon="tags" learned={marked("tagprefix", "rcformat")}>
+                <SetupBlock title={t("mc.setup.choices.tags")} concept="tags" learned={marked("tagprefix", "rcformat")}>
                     <label className="flex items-center gap-2 text-12 text-secondary">
                         {t("mc.setup.choices.tagPrefix")}
                         <TextField
@@ -408,7 +408,7 @@ export function ChoicesStep({
                         labelOf={(id) => t(`mc.setup.rcFormat.${id}`, { prefix: options.tagprefix })}
                     />
                 </SetupBlock>
-                <SetupBlock title={t("mc.setup.choices.notes")} icon="notes" learned={marked("notes")}>
+                <SetupBlock title={t("mc.setup.choices.notes")} concept="notes" learned={marked("notes")}>
                     <label className="flex items-center gap-2 text-12 text-secondary">
                         {t("mc.setup.choices.notesPath")}
                         <TextField
@@ -438,7 +438,7 @@ export function ChoicesStep({
                         />
                     ))}
                 </SetupBlock>
-                <SetupBlock title={t("mc.setup.choices.workflows")} icon="ci">
+                <SetupBlock title={t("mc.setup.choices.workflows")} concept="ci">
                     {ciWorkflows.map((w) => (
                         <Check
                             key={w.file}
@@ -486,7 +486,7 @@ export function ChoicesStep({
                 </SetupBlock>
                 <SetupBlock
                     title={t("mc.setup.choices.after")}
-                    icon="release"
+                    concept="release"
                     learned={marked("milestone", "syncback")}
                 >
                     <Check
@@ -506,7 +506,7 @@ export function ChoicesStep({
             </div>
             <SetupBlock
                 title={t("mc.setup.choices.manual")}
-                icon="yourTurn"
+                concept="yourTurn"
                 description={t("mc.setup.choices.manualHint")}
             >
                 {options.manual.map((m) => (

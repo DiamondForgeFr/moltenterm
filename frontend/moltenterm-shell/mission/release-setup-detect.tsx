@@ -94,7 +94,7 @@ export function DetectStep({
         <div className="grid grid-cols-1 gap-x-6 @min-[48rem]:grid-cols-2" data-testid="setup-detect">
             <SetupBlock
                 title={t("mc.setup.detect.typeTitle")}
-                icon="appType"
+                concept="appType"
                 description={t("mc.setup.detect.typeIntro")}
                 role="radiogroup"
                 aria-label={t("mc.setup.detect.typeTitle")}
@@ -114,7 +114,7 @@ export function DetectStep({
             </SetupBlock>
             <SetupBlock
                 title={t("mc.setup.detect.pipelineTitle")}
-                icon="ci"
+                concept="ci"
                 description={t("mc.setup.detect.pipelineIntro")}
             >
                 {error ? (

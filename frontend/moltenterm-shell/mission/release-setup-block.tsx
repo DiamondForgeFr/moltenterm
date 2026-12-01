@@ -12,16 +12,16 @@ import { suiteIcon, type SuiteIconName } from "../suite/suite-icons";
 
 export type SetupBlockProps = Omit<SectionBlockProps, "title" | "icon" | "count" | "tabs" | "actions" | "footer"> & {
     title: string;
-    icon: SuiteIconName;
+    concept: SuiteIconName;
     // The choices of the block still hold a value learned from the developer's earlier runs.
     learned?: boolean;
 };
 
-export function SetupBlock({ title, icon, learned, children, className, ...rest }: SetupBlockProps) {
+export function SetupBlock({ title, concept, learned, children, className, ...rest }: SetupBlockProps) {
     return (
         <SectionBlock
             {...rest}
-            icon={suiteIcon(icon)}
+            icon={suiteIcon(concept)}
             title={title}
             count={learned ? <PrefillPill /> : undefined}
             className={joinClasses("min-w-0", className)}

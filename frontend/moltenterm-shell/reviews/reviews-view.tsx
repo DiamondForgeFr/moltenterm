@@ -368,7 +368,7 @@ function Loading() {
 
 // The sections by turn (#1061): the icon on each block's corner; its title is TurnTitleKeys', its words under it are its
 // summary (reviews-summary.ts).
-const TurnSectionIcons: Record<CardTurn, SuiteIcon> = {
+const TurnSectionGlyphs: Record<CardTurn, SuiteIcon> = {
     yours: suiteIcon("yourTurn"),
     ready: suiteIcon("release"),
     waiting: suiteIcon("ci"),
@@ -921,7 +921,7 @@ function ReviewsList({
                             return (
                                 <ReviewsSection
                                     key={section.turn}
-                                    icon={TurnSectionIcons[section.turn]}
+                                    icon={TurnSectionGlyphs[section.turn]}
                                     title={t(TurnTitleKeys[section.turn])}
                                     count={count > 0 ? count : undefined}
                                     summary={

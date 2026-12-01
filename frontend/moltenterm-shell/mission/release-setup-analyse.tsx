@@ -271,7 +271,7 @@ export function AnalyseStep({
             <div className="grid grid-cols-1 gap-x-6 @min-[56rem]:grid-cols-[3fr_2fr]">
                 <SetupBlock
                     title={t("mc.setup.analyse.understood")}
-                    icon="verification"
+                    concept="verification"
                     description={t("mc.setup.analyse.understoodIntro")}
                 >
                     <ol className="flex flex-col gap-1.5" data-testid="setup-points">
@@ -295,7 +295,7 @@ export function AnalyseStep({
                             ? t("mc.setup.analyse.adjustTitle", { n: numbers[point.key] })
                             : t("mc.setup.analyse.adjustNone")
                     }
-                    icon="configuration"
+                    concept="configuration"
                     data-testid="setup-adjust"
                 >
                     {!point ? (
