@@ -91,6 +91,9 @@ export const PermissionModeAction = "permissionmode";
 export const InterruptAction = "interrupt";
 export const EffortAction = "effort";
 export const ModelAction = "model";
+// Claude Code's typed reconnect of MoltenTerm's browser server (#2724), used by the browser's share menu; not a row of
+// the command panel.
+export const McpReconnectAction = "mcpreconnect";
 
 export type AgentCommandDef = {
     action: string;

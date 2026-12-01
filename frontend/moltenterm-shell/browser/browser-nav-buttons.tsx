@@ -13,6 +13,7 @@ import { AgentStates } from "../agent-state-store";
 import { Pill } from "../header/pill";
 import { t, useLocale, useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
+import { DominoLoader } from "../suite/suite";
 import {
     agentSiteDecision,
     AgentTab,
@@ -23,6 +24,9 @@ import {
 } from "./browser-agent";
 import { browserIconClass, EngineApp, engineName, siteEngine, siteOf } from "./browser-engine";
 import { BrowserTab } from "./browser-model";
+import { reconnectButtonText, reconnectWaitingBlock } from "./browser-reconnect";
+import { shareTargetKey } from "./browser-reconnect-store";
+import { browserReconnects } from "./browser-reconnect-wire";
 import { isSharedTab, noAgentReason, ofTab, shareLabel, shareStateText, unshareableReason } from "./browser-share";
 import type { BrowserViewModel } from "./browser-view-model";
 
@@ -119,6 +123,7 @@ export function ShareButton({ model, tab }: { model: BrowserViewModel; tab: Brow
     const sessions = useAtomValue(model.agents.sessionsAtom);
     const tabBlockIds = useAtomValue(model.tabBlockIdsAtom);
     const agentTabs = useAtomValue(model.agents.tabsAtom);
+    const reconnects = useAtomValue(browserReconnects().dataAtom);
     useEffect(() => {
         model.agents.refreshSessions();
     }, [model, agentData, tabBlockIds]);
@@ -129,6 +134,15 @@ export function ShareButton({ model, tab }: { model: BrowserViewModel; tab: Brow
     const running = ofTab(agentStatesOfWorkspace(agentData, workspace?.oid), tabBlockIds).filter(
         (s) => s.agent || s.agentname
     );
+    // A reconnect that will share this tab runs: the wait stays visible with the menu closed (#2724).
+    const waitingBlock = reconnectWaitingBlock(reconnects, shareTargetKey(model.blockId, tab.id));
+    const waiting = waitingBlock != null;
+    const waitingName = waiting
+        ? agentCallName(
+              running.find((s) => s.blockid === waitingBlock),
+              ""
+          )
+        : "";
     const reason =
         unshareableReason(tab, tab.engine ? engineName(tab.engine, list) : "") ||
         (running.length === 0 && ofTab(sessions, tabBlockIds).length === 0 ? noAgentReason() : "");
@@ -140,7 +154,11 @@ export function ShareButton({ model, tab }: { model: BrowserViewModel; tab: Brow
             type="button"
             aria-label={label}
             aria-disabled={reason ? true : undefined}
-            data-tip={t("browser.share.buttonTitle", { action: reason || label, state })}
+            data-tip={
+                waiting
+                    ? reconnectButtonText(waitingName)
+                    : t("browser.share.buttonTitle", { action: reason || label, state })
+            }
             onMouseEnter={() => model.agents.refreshSessions()}
             onClick={(e) => {
                 if (!reason) {
@@ -154,7 +172,11 @@ export function ShareButton({ model, tab }: { model: BrowserViewModel; tab: Brow
                 reason ? "opacity-40" : "cursor-pointer hover:bg-hover hover:text-primary"
             )}
         >
-            <i className="fa fa-solid fa-share-nodes text-12" />
+            {waiting ? (
+                <DominoLoader className="mt-dominos-node" />
+            ) : (
+                <i className="fa fa-solid fa-share-nodes text-12" />
+            )}
             {named ? <span className="molten-fold-1 truncate">{label}</span> : null}
         </button>
     );

@@ -136,11 +136,21 @@ export function layoutMenuItems(items: ContextMenuItem[], opts: { developer?: bo
     });
 }
 
+// A native menu draws no button, mark or tag at a row's end (#2724): the action's words join the sublabel. A done mark
+// says what the sublabel already says.
+function nativeAction(item: ContextMenuItem): ContextMenuItem {
+    if (item.action == null) {
+        return item;
+    }
+    const words = item.action.kind === "done" ? "" : item.action.label;
+    return { ...item, sublabel: [item.sublabel, words].filter((s) => !!s).join(" · ") || undefined, action: undefined };
+}
+
 // The same layout at every depth, for the native menus (app:nativecontextmenu), which take the menu whole.
 export function layoutMenuTree(items: ContextMenuItem[], opts: { developer?: boolean } = {}): ContextMenuItem[] {
-    return layoutMenuItems(items, opts).map((item) =>
-        item.submenu ? { ...item, submenu: layoutMenuTree(item.submenu, opts) } : item
-    );
+    return layoutMenuItems(items, opts)
+        .map(nativeAction)
+        .map((item) => (item.submenu ? { ...item, submenu: layoutMenuTree(item.submenu, opts) } : item));
 }
 
 // A menu asked for from the keyboard (the host's Shift+F10 or Menu key, or a button pressed with Enter or Space: a
@@ -148,6 +158,19 @@ export function layoutMenuTree(items: ContextMenuItem[], opts: { developer?: boo
 export function menuOpenedByKeyboard(event: { type?: string; detail?: number }, fromKeys: boolean): boolean {
     if (fromKeys) return true;
     return event?.type === "click" && event.detail === 0;
+}
+// A row that stays open runs its own click and leaves the menu as it is; any other goes through the host's selection,
+// which closes the menu and gives the focus back (#2724).
+export function activateMenuItem(item: ContextMenuItem, select: (item: ContextMenuItem) => void): void {
+    if (item.stays) {
+        item.click?.();
+        return;
+    }
+    select(item);
+}
+// The keys a button answers by itself: a row that holds a button of its own is not one.
+export function activatesRow(key: string): boolean {
+    return key === "Enter" || key === " ";
 }
 export function actionableMenuItem(item: ContextMenuItem): boolean {
     return item.enabled !== false && item.type !== "header" && item.type !== "separator";
