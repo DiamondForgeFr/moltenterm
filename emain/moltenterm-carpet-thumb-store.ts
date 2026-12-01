@@ -170,6 +170,27 @@ export class CarpetThumbStore {
         });
     }
 
+    // A panel that turned private (#2727): the thumbnail of every column that held it goes, whatever address it was taken
+    // at. The tag of a column is its panels' ids, each followed by its address for a page.
+    removeByBlock(blockId: string): Promise<number> {
+        return this.enqueue(async () => {
+            let removed = 0;
+            for (const [key, entry] of Array.from(this.entries.entries())) {
+                const panels = entry.tag.split("|");
+                if (!panels.some((p) => p === blockId || p.startsWith(blockId + "@"))) {
+                    continue;
+                }
+                this.entries.delete(key);
+                await fs.rm(this.filePath(key), { force: true });
+                removed++;
+            }
+            if (removed > 0) {
+                await this.flush();
+            }
+            return removed;
+        });
+    }
+
     // Resolves when everything asked so far is done.
     idle(): Promise<void> {
         return this.enqueue(async () => {});

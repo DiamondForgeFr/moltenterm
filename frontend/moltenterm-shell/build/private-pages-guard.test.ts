@@ -126,6 +126,21 @@ describe("Electron main knows the private sessions wherever it records a page (#
             expect(args, args).toMatch(/^(?:"[^"$`]*"|[A-Z]\w*)$/);
         }
     });
+
+    // A discreet page starts from a copy of the site's sign-in (#2727): the normal session is read and never written,
+    // so no page of the discreet session can sign the developer out of, or change, what the normal session holds.
+    it("only reads the normal session when it copies a site's sign-in into a discreet one", () => {
+        const copy = main.find((f) => f.path === "emain/moltenterm-private-copy.ts").text;
+        expect(copy).toMatch(/source\.cookies\.get\(/);
+        expect(copy).not.toMatch(/source\.(?:cookies\.(?:set|remove)|clearStorageData|clearCache|flushStorageData)\(/);
+        expect(copy).toMatch(/target\.cookies\.set\(/);
+        expect(copy).not.toMatch(/console\./);
+    });
+
+    it("logs nothing when a page's traces are erased, and keeps no file of its own", () => {
+        const erase = main.find((f) => f.path === "emain/moltenterm-private-erase.ts").text;
+        expect(erase).not.toMatch(/console\.|getWaveDataDir\(|writeFile/);
+    });
 });
 
 // ---- wavesrv: what reads a panel's saved page -----------------------------------------------------------------------

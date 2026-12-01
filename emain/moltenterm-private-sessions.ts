@@ -19,19 +19,26 @@ import { randomUUID } from "crypto";
 import * as electron from "electron";
 import { ClientCertificateStore } from "../frontend/moltenterm-shell/browser/client-certificate";
 import {
+    ModeDiscreet,
     ModePrivate,
     partitionNameVerdict,
+    PrivateConvertAnswer,
     PrivateMode,
     PrivatePartitionPrefix,
     PrivateSessionAnswer,
     validBlockId,
+    validConvertRequest,
     validSessionRequest,
 } from "../frontend/moltenterm-shell/browser/private-page";
 import { SitePermissionStore } from "../frontend/moltenterm-shell/browser/site-permission";
+import { copySiteSignIn } from "./moltenterm-private-copy";
 import { handleAppIpc } from "./moltenterm-privileged-ipc";
+import { liveWebContentsFromId } from "./moltenterm-webcontents-id";
 
 // renderer -> main (invoke): (blockId, { mode, join? }) -> { partition, mode, fresh }
 export const PrivateSessionChannel = "moltenterm-private-session";
+// renderer -> main (invoke): (blockId, { to, webContentsId? }) -> { ok, partition?, mode?, error? }
+export const PrivateConvertChannel = "moltenterm-private-convert";
 
 export const ClearLogLine = "private pages: a session was cleared";
 
@@ -136,6 +143,49 @@ export function sessionForBlock(blockId: string, join?: string): PrivateSessionA
     return { partition: family.partition, mode: family.mode, fresh: true };
 }
 
+// The page being converted: the session it lives in, and the address it shows (read from the page itself by main).
+export type ConvertSource = { session: electron.Session; url: string };
+
+// Moves a panel to another session (#2727). "normal" leaves the private session, which goes with it when it was the last
+// panel of its family. "private" opens an empty one. "discreet" opens one seeded with the sign-in of the page's site, copied
+// from the session the page lives in, which must be a normal one; when the copy fails nothing moves, so a page never
+// becomes private (and signed out) when the developer asked for discreet.
+export async function convertBlock(
+    blockId: string,
+    to: PrivateMode | "normal",
+    source: ConvertSource
+): Promise<PrivateConvertAnswer> {
+    const old = familyOfBlock(blockId);
+    if (to === "normal") {
+        if (old != null) {
+            await releaseBlock(blockId);
+        }
+        return { ok: true, partition: "" };
+    }
+    if (to === ModeDiscreet && (old != null || source?.session == null || isPrivateSession(source.session))) {
+        return { ok: false, error: "source" };
+    }
+    const family = makeFamily(to);
+    if (to === ModeDiscreet) {
+        try {
+            await copySiteSignIn(source.session, family.session, source.url, Date.now());
+        } catch {
+            console.log("private pages: the sign-in could not be copied");
+            await clearFamily(family);
+            return { ok: false, error: "copy" };
+        }
+    }
+    if (old != null) {
+        old.blocks.delete(blockId);
+        familyByBlock.delete(blockId);
+        if (old.blocks.size === 0) {
+            void clearFamily(old);
+        }
+    }
+    addBlock(family, blockId);
+    return { ok: true, partition: family.partition, mode: to };
+}
+
 // The session's storage, cache, sign-ins and connections go, and nothing keeps pointing at it.
 export async function clearFamily(family: PrivateFamily): Promise<void> {
     if (families.get(family.id) !== family) {
@@ -228,6 +278,25 @@ export function installMoltentermPrivateSessions(): void {
         }
         return sessionForBlock(blockId, valid.join);
     });
+    handleAppIpc(
+        PrivateConvertChannel,
+        async (event, blockId: unknown, request: unknown): Promise<PrivateConvertAnswer> => {
+            const valid = validConvertRequest(request);
+            if (!validBlockId(blockId) || valid == null) {
+                return { ok: false, error: "request" };
+            }
+            let source: ConvertSource = null;
+            if (valid.to === ModeDiscreet) {
+                // The page to copy from is a webview of the calling window, read for its own address: the request names no address.
+                const page = liveWebContentsFromId(valid.webContentsId);
+                if (page == null || page.getType() !== "webview" || page.hostWebContents?.id !== event.sender.id) {
+                    return { ok: false, error: "source" };
+                }
+                source = { session: page.session, url: page.getURL() };
+            }
+            return convertBlock(blockId, valid.to, source);
+        }
+    );
     electron.app.on("before-quit", () => {
         void clearAllFamilies();
     });

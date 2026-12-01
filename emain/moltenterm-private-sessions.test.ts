@@ -13,6 +13,23 @@ const Mocks = vi.hoisted(() => {
         const s: any = {
             name,
             jar: new Map<string, string>(),
+            // The cookies the session holds, for the conversion's copy: each one is { name, domain, ... }.
+            cookieList: [] as any[],
+            cookies: {
+                get: vi.fn(async (filter: { url?: string }) =>
+                    filter?.url == null
+                        ? [...s.cookieList]
+                        : s.cookieList.filter((c: any) => new URL(filter.url).hostname === c.domain.replace(/^\./, ""))
+                ),
+                set: vi.fn(async (details: any) => {
+                    s.cookieList.push({
+                        name: details.name,
+                        value: details.value,
+                        domain: details.domain ?? details.url,
+                    });
+                }),
+                remove: vi.fn(async () => {}),
+            },
             clearStorageData: vi.fn(async () => s.jar.clear()),
             clearCache: vi.fn(async () => {}),
             clearAuthCache: vi.fn(async () => {}),
@@ -39,6 +56,7 @@ const Mocks = vi.hoisted(() => {
         handlers: new Map<string, (...args: any[]) => any>(),
         appListeners: new Map<string, (...args: any[]) => void>(),
         blockClose: null as ((event: any) => void) | null,
+        pages: new Map<number, any>(),
     };
 });
 
@@ -60,6 +78,9 @@ vi.mock("@/app/store/wps", () => ({
 vi.mock("./moltenterm-privileged-ipc", () => ({
     handleAppIpc: (channel: string, handler: (...args: any[]) => any) => Mocks.handlers.set(channel, handler),
 }));
+vi.mock("./moltenterm-webcontents-id", () => ({
+    liveWebContentsFromId: (id: unknown) => Mocks.pages.get(id as number) ?? null,
+}));
 
 import {
     allowsWebviewPartition,
@@ -72,6 +93,7 @@ import {
     isPrivateContents,
     isPrivateSession,
     onPrivateFamilyCleared,
+    PrivateConvertChannel,
     privateFamilyCount,
     privatePartitionName,
     PrivateSessionChannel,
@@ -305,5 +327,149 @@ describe("clearing a private session (#2727)", () => {
         for (const line of lines) {
             expect(line).not.toMatch(/invented|secret|token|bank|https?:/);
         }
+    });
+});
+
+// An open page of the calling window: a webview on a session, showing an address.
+function pageOnSession(id: number, session: any, url: string, hostId = Event.sender.id): any {
+    const page = {
+        id,
+        session,
+        getType: () => "webview",
+        hostWebContents: { id: hostId },
+        getURL: () => url,
+        isDestroyed: () => false,
+    };
+    Mocks.pages.set(id, page);
+    return page;
+}
+
+function convert(blockId: unknown, request: unknown): Promise<any> {
+    return Mocks.handlers.get(PrivateConvertChannel)(Event, blockId, request);
+}
+
+const FacturoCookie = (name: string, domain: string) => ({
+    name,
+    value: `invented-${name}`,
+    domain,
+    hostOnly: !domain.startsWith("."),
+    path: "/",
+    secure: true,
+    httpOnly: true,
+    session: true,
+    sameSite: "lax",
+});
+
+describe("a page turns private, discreet or back to normal (#2727)", () => {
+    it("goes private into an empty session of its own, with nothing copied", async () => {
+        const normal = Mocks.defaultSession;
+        normal.cookieList = [FacturoCookie("sid", "app.facturo.example")];
+        const answer = await convert("b1", { to: "private" });
+        expect(answer).toMatchObject({ ok: true, mode: "private" });
+        expect(answer.partition).toMatch(/^moltenterm-private-/);
+        const session = Mocks.made.get(answer.partition);
+        expect(session.cookieList).toEqual([]);
+        expect(normal.cookies.get).not.toHaveBeenCalled();
+        expect(familyOfBlock("b1").mode).toBe("private");
+        expect(allowsWebviewPartition(answer.partition)).toBe(true);
+    });
+
+    it("goes discreet with the site's cookies and no other site's, read from the page's own session", async () => {
+        const source = Mocks.defaultSession;
+        source.cookies.get.mockClear();
+        source.cookieList = [
+            FacturoCookie("app", "app.facturo.example"),
+            FacturoCookie("site", ".facturo.example"),
+            FacturoCookie("other", "autre.example"),
+        ];
+        pageOnSession(10, source, "https://app.facturo.example/invoices?x=1");
+        const answer = await convert("b2", { to: "discreet", webContentsId: 10 });
+        expect(answer).toMatchObject({ ok: true, mode: "discreet" });
+        const session = Mocks.made.get(answer.partition);
+        expect(session.cookies.set.mock.calls.map((c: any) => c[0].name).sort()).toEqual(["app", "site"]);
+        expect(source.cookies.set).not.toHaveBeenCalled();
+        expect(source.cookies.remove).not.toHaveBeenCalled();
+        expect(familyOfBlock("b2").mode).toBe("discreet");
+    });
+
+    it("reads the page's address from the page, never from the request", async () => {
+        const source = Mocks.defaultSession;
+        source.cookieList = [FacturoCookie("app", "app.facturo.example"), FacturoCookie("planted", "planted.example")];
+        pageOnSession(11, source, "https://app.facturo.example/");
+        const answer = await convert("b3", { to: "discreet", webContentsId: 11, pageUrl: "https://planted.example/" });
+        const session = Mocks.made.get(answer.partition);
+        expect(session.cookies.set.mock.calls.map((c: any) => c[0].name)).toEqual(["app"]);
+    });
+
+    it("refuses a discreet page that comes from a page of another window, from nothing, or from a private session", async () => {
+        const source = Mocks.defaultSession;
+        pageOnSession(12, source, "https://app.facturo.example/", 99);
+        expect(await convert("b4", { to: "discreet", webContentsId: 12 })).toEqual({ ok: false, error: "source" });
+        expect(await convert("b4", { to: "discreet" })).toEqual({ ok: false, error: "source" });
+        expect(await convert("b4", { to: "discreet", webContentsId: 404 })).toEqual({ ok: false, error: "source" });
+        const own = sessionForBlock("b5");
+        pageOnSession(13, Mocks.made.get(own.partition), "https://app.facturo.example/");
+        expect(await convert("b6", { to: "discreet", webContentsId: 13 })).toEqual({ ok: false, error: "source" });
+        expect(familyOfBlock("b4")).toBeNull();
+        expect(familyOfBlock("b6")).toBeNull();
+    });
+
+    it("never offers the discreet mode to a page that is already private or discreet", async () => {
+        sessionForBlock("b7");
+        pageOnSession(14, Mocks.defaultSession, "https://app.facturo.example/");
+        expect(await convert("b7", { to: "discreet", webContentsId: 14 })).toEqual({ ok: false, error: "source" });
+    });
+
+    it("leaves the page where it was when the copy fails, and clears what it began", async () => {
+        const source = Mocks.defaultSession;
+        source.cookies.get.mockRejectedValueOnce(new Error("https://app.facturo.example invented-app"));
+        pageOnSession(15, source, "https://app.facturo.example/");
+        const before = privateFamilyCount();
+        expect(await convert("b8", { to: "discreet", webContentsId: 15 })).toEqual({ ok: false, error: "copy" });
+        expect(familyOfBlock("b8")).toBeNull();
+        expect(privateFamilyCount()).toBe(before);
+        for (const call of log.mock.calls) {
+            expect(call.join(" ")).not.toMatch(/invented|facturo|https?:/);
+        }
+    });
+
+    it("moves a discreet page to a private one in a new session, clearing the old one when it was the last", async () => {
+        const source = Mocks.defaultSession;
+        source.cookieList = [FacturoCookie("app", "app.facturo.example")];
+        pageOnSession(16, source, "https://app.facturo.example/");
+        const discreet = await convert("b9", { to: "discreet", webContentsId: 16 });
+        const discreetSession = Mocks.made.get(discreet.partition);
+        const priv = await convert("b9", { to: "private" });
+        expect(priv.partition).not.toBe(discreet.partition);
+        expect(familyOfBlock("b9").mode).toBe("private");
+        await vi.waitFor(() => expect(discreetSession.clearStorageData).toHaveBeenCalledTimes(1), { timeout: 30000 });
+        expect(allowsWebviewPartition(discreet.partition)).toBe(false);
+        expect(Mocks.made.get(priv.partition).cookieList).toEqual([]);
+    });
+
+    it("keeps the old session while another panel of its family holds it", async () => {
+        const first = sessionForBlock("opener");
+        sessionForBlock("link", "opener");
+        const answer = await convert("link", { to: "private" });
+        expect(answer.partition).not.toBe(first.partition);
+        expect(familyOfBlock("opener").partition).toBe(first.partition);
+        expect(Mocks.made.get(first.partition).clearStorageData).not.toHaveBeenCalled();
+    });
+
+    it("goes back to normal on the default partition, clearing the session it leaves", async () => {
+        const { partition } = sessionForBlock("b10");
+        const session = Mocks.made.get(partition);
+        expect(await convert("b10", { to: "normal" })).toEqual({ ok: true, partition: "" });
+        expect(familyOfBlock("b10")).toBeNull();
+        expect(session.clearStorageData).toHaveBeenCalledTimes(1);
+        expect(await convert("b11", { to: "normal" })).toEqual({ ok: true, partition: "" });
+    });
+
+    it("refuses what is not a request", async () => {
+        for (const bad of [null, "private", {}, { to: "persist:x" }, { to: 3 }]) {
+            expect(await convert("b12", bad)).toEqual({ ok: false, error: "request" });
+        }
+        expect(await convert("", { to: "private" })).toEqual({ ok: false, error: "request" });
+        expect(await convert(5, { to: "private" })).toEqual({ ok: false, error: "request" });
     });
 });

@@ -21,12 +21,28 @@ import { handleAppIpc } from "./moltenterm-privileged-ipc";
 
 const ThumbFolder = "carpet-thumbs";
 
+let thumbStore: CarpetThumbStore = null;
+
+// The thumbnails of a panel that turned private are erased (#2727); how many columns lost one.
+export async function removeCarpetThumbsOfBlock(blockId: string): Promise<number> {
+    if (thumbStore == null) {
+        return 0;
+    }
+    try {
+        return await thumbStore.removeByBlock(blockId);
+    } catch (e) {
+        logFailure("erase", e);
+        return 0;
+    }
+}
+
 function logFailure(what: string, e: unknown) {
     console.log(`carpet thumbnails: ${what} failed`, e instanceof Error ? e.message : String(e));
 }
 
 export function initMoltentermCarpetThumbs() {
     const store = new CarpetThumbStore(path.join(getWaveDataDir(), ThumbFolder));
+    thumbStore = store;
     handleAppIpc(CarpetThumbPutChannel, async (_event, req) => {
         const put = parseThumbPut(req);
         if (put == null) {

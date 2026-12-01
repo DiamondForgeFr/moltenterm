@@ -307,3 +307,40 @@ describe("isFlatBitmap (a frame of one flat colour is never kept)", () => {
         expect(isFlatBitmap(heading)).toBe(false);
     });
 });
+
+describe("CarpetThumbStore.removeByBlock (a page that turned private, #2727)", () => {
+    it("drops the thumbnail of every column that held the panel, whatever address it was taken at", async () => {
+        const store = new CarpetThumbStore(dir, clock);
+        await store.put("colA", "panelX@https://a.invented.example/|panelY", jpeg(100, 1), 640, 400, now);
+        await store.put("colB", "panelZ|panelX", jpeg(100, 2), 640, 400, now);
+        await store.put("colC", "panelY@https://b.invented.example/?q=panelX", jpeg(100, 3), 640, 400, now);
+        expect(await store.removeByBlock("panelX")).toBe(2);
+        expect(
+            await store.getMany([
+                { key: "colA", tag: "panelX@https://a.invented.example/|panelY" },
+                { key: "colB", tag: "panelZ|panelX" },
+            ])
+        ).toEqual({});
+        const left = await store.getMany([{ key: "colC", tag: "panelY@https://b.invented.example/?q=panelX" }]);
+        expect(left.colC.data[10]).toBe(3);
+        expect(await names()).toEqual([thumbFileName("colC"), ThumbIndexName]);
+    });
+
+    it("does not take a panel whose id only starts like the one asked", async () => {
+        const store = new CarpetThumbStore(dir, clock);
+        await store.put("col", "panelXL@https://a.invented.example/", jpeg(100), 640, 400, now);
+        expect(await store.removeByBlock("panelX")).toBe(0);
+        expect(Object.keys(await store.getMany([{ key: "col", tag: "panelXL@https://a.invented.example/" }]))).toEqual([
+            "col",
+        ]);
+    });
+
+    it("keeps the erasing across a restart", async () => {
+        const first = new CarpetThumbStore(dir, clock);
+        await first.put("col", "panelX@https://a.invented.example/", jpeg(100), 640, 400, now);
+        await first.removeByBlock("panelX");
+        const second = new CarpetThumbStore(dir, clock);
+        expect(await second.getMany([{ key: "col", tag: "panelX@https://a.invented.example/" }])).toEqual({});
+        expect(await fs.readFile(path.join(dir, ThumbIndexName), "utf8")).not.toContain("invented");
+    });
+});
