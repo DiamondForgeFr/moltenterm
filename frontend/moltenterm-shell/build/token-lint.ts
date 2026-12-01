@@ -282,7 +282,7 @@ const TimeRe = /^-?\d*\.?\d+m?s$/;
 // The DiamondForge suite kit (suite/suite.css, #658) reads its own --df-* slots, which tokens.css maps onto the
 // --mt-* scale: a kit size, weight or duration is a token too.
 function badFontSize(value: string): boolean {
-    return !/^(?:var\(--mt-(?:text|icon)-\d+\)|var\(--df-(?:btn-)?text-[a-z-]+\)|inherit|initial|unset|100%|1em)(?:\s*!important)?$/.test(
+    return !/^(?:var\(--mt-(?:text|icon)-\d+\)|var\(--df-(?:(?:btn-)?text-[a-z-]+|block-summary-size)\)|inherit|initial|unset|100%|1em)(?:\s*!important)?$/.test(
         value
     );
 }
