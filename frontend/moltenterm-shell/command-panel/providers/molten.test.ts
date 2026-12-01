@@ -313,10 +313,10 @@ describe("MoltenTerm widget options (FR-SHELL-049-AC4..AC6, DS-SHELL-090, TC-SHE
 
     it("chooses the CI/CD runs at both scopes and the Project branches for this panel", async () => {
         const cicd = find(collectPanel(ctx("molten-cicd", []), MoltenProviders).sections, "cicd:runs");
-        expect(cicd.options.map((o: any) => o.value)).toEqual(["live", "local", "remote", "cd"]);
+        expect(cicd.options.map((o: any) => o.value)).toEqual(["live", "history", "builds"]);
         expect(effectiveValue(cicd)).toBe("live");
-        await setItemValue(cicd, "local", "kind");
-        expect(state.settingsWrites).toEqual([{ "cicd:runs": "local" }]);
+        await setItemValue(cicd, "history", "kind");
+        expect(state.settingsWrites).toEqual([{ "cicd:runs": "history" }]);
 
         const branches = find(collectPanel(ctx("molten-timeline", []), MoltenProviders).sections, "project:branches");
         expect(branches.scopes.map((s: any) => s.scope)).toEqual(["panel"]);

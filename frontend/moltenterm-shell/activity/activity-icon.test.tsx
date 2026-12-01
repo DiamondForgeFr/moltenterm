@@ -378,11 +378,11 @@ describe("an agent that waits for the developer (#2294)", () => {
 });
 
 describe("where a click on a row goes", () => {
-    it("opens an agent's pane, the Integration panel for a pull request, the CI panel's local tab", async () => {
+    it("opens an agent's pane, the Integration panel for a pull request, the CI panel's live tab", async () => {
         await openActivity({ type: "agent", blockid: "b9", tabid: "t", workspaceid: "w" });
         await openActivity({ type: "pr-ci", dir: "/work/p", number: 12 });
         await openActivity({ type: "local-ci", dir: "/work/p" });
-        expect(m.went).toEqual(["agent:b9", "view:molten-reviews", "cicd:local"]);
+        expect(m.went).toEqual(["agent:b9", "view:molten-reviews", "cicd:live"]);
     });
 
     it("opens the project's tab for a build, the project overview when it has none", async () => {

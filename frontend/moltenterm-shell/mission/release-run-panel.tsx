@@ -585,8 +585,8 @@ function UnformattedNote({ format }: { format: ReleaseFormat }) {
     );
 }
 
-// The CI the release waits on, in the CI/CD panel's Remote tab: beside the panel this card is in, in the same view; a new
-// view only with Shift held (#1844, FR-SHELL-139 AC13).
+// The CI the release waits on, in the CI/CD panel's History tab, on the trunk and release branches' CI (#2699): beside the
+// panel this card is in, in the same view; a new view only with Shift held (#1844, FR-SHELL-139 AC13).
 export function ShowCiButton() {
     const t = useT();
     const origin = usePanelOrigin();
@@ -597,7 +597,7 @@ export function ShowCiButton() {
             size="sm"
             type="button"
             className="flex items-center gap-1 rounded-6"
-            onClick={(e) => fireAndForget(() => openCicdTab("remote", origin(e)))}
+            onClick={(e) => fireAndForget(() => openCicdTab({ tab: "history", section: "trunk" }, origin(e)))}
             data-tip={hint(t("mc.releaseRun.showCi"))}
             data-testid="release-run-show-ci"
         >

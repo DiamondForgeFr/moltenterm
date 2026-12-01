@@ -768,11 +768,11 @@
         "cicd:runs": {
           "type": "string",
           "enum": [
-            "local",
-            "remote",
-            "cd"
+            "live",
+            "history",
+            "builds"
           ],
-          "description": "Which runs a CI/CD panel shows: local CI, remote CI or CD (default remote)",
+          "description": "Which tab a CI/CD panel opens on: what runs now, the history of the runs, or the builds and releases (default live). The values local, remote and cd, saved before the panel's tabs changed, open the history or the builds",
           "x-moltenterm": {
             "section": "mission",
             "group": "CI/CD",
@@ -781,19 +781,19 @@
             "control": "select",
             "options": [
               {
-                "value": "local",
-                "label": "Local CI"
+                "value": "live",
+                "label": "Live"
               },
               {
-                "value": "remote",
-                "label": "Remote CI"
+                "value": "history",
+                "label": "History"
               },
               {
-                "value": "cd",
-                "label": "CD"
+                "value": "builds",
+                "label": "Builds and releases"
               }
             ],
-            "default": "remote",
+            "default": "live",
             "order": 107
           }
         },

@@ -73,17 +73,28 @@ describe("the origin of a call to action", () => {
 });
 
 describe("the release card's link to the CI (Release run)", () => {
-    it("opens the CI/CD panel from the panel the card is in, and keeps the Remote tab it asks for", async () => {
+    it("opens the CI/CD panel from the panel the card is in, on the History tab's trunk and release CI (#2699)", async () => {
         const origin = { blockId: "block-project", newView: false };
-        await openCicdTab("remote", origin);
+        await openCicdTab({ tab: "history", section: "trunk" }, origin);
         expect(env.opened).toEqual([{ view: CicdViewType, origin }]);
         const { CicdTabRequestAtom } = await import("./mission/cicd-open");
         const { globalStore } = await import("@/app/store/jotaiStore");
-        expect(globalStore.get(CicdTabRequestAtom)).toMatchObject({ tab: "remote" });
+        expect(globalStore.get(CicdTabRequestAtom)).toMatchObject({ tab: "history", section: "trunk" });
+    });
+
+    it("lands a retired tab name on the tab that holds what it held", async () => {
+        const { CicdTabRequestAtom } = await import("./mission/cicd-open");
+        const { globalStore } = await import("@/app/store/jotaiStore");
+        await openCicdTab("remote");
+        expect(globalStore.get(CicdTabRequestAtom)).toMatchObject({ tab: "history", filter: "github" });
+        await openCicdTab("local");
+        expect(globalStore.get(CicdTabRequestAtom)).toMatchObject({ tab: "history", filter: "local" });
+        await openCicdTab("cd");
+        expect(globalStore.get(CicdTabRequestAtom)).toMatchObject({ tab: "builds" });
     });
 
     it("stays an app action without an origin", async () => {
-        await openCicdTab("remote");
+        await openCicdTab("live");
         expect(env.opened).toEqual([{ view: CicdViewType, origin: undefined }]);
     });
 });
