@@ -59,7 +59,7 @@ Two dependency-specific overrides are deliberately bounded:
 minimatch and glob are moved by range overrides (#1913). GHSA-g3hv-75wg-m249 (minimatch `>=7.0.0 <11.0.1`) and
 GHSA-3g3m-2fjr-6pw4 (glob `>=9.0.0 <=14.0.1`) have no fix on the 9.x and 10.x lines, and no current release of a
 consumer asks for a fixed one. The root `package.json` overrides `minimatch@>=7.0.0 <12.0.0` to 11.0.4 and
-`glob@>=9.0.0 <15.0.0` to 14.0.3. npm applies a ranged key to every dependency whose requested range meets it: the
+`glob@>=9.0.0 <15.0.0` to 14.0.6 (14.0.3 until #2720). npm applies a ranged key to every dependency whose requested range meets it: the
 `^9`/`^10` requests move, while the 3.x and 5.x copies (outside the advisory, on an older API) and glob 7 keep their
 versions. Each key's range must contain its own value: npm 10.9.2 matches a key against the edge's current spec,
 which is the override's value once applied, so a key bounded at the advisory's fix (`<11.0.1`) drops the override
@@ -86,6 +86,15 @@ that follows it in the Info.plist files. Workspace discovery, package normalisat
 `directories.man`, `gypfile`, readme), docs globs, remark-cli and eslint-mdx on the docs, and the electron-builder
 file filters give the same results. A new consumer of an affected line is moved too: qualify it when it enters the
 lock, and drop each override once every consumer asks for a fixed version.
+
+The glob override moved to 14.0.6 for GHSA-qxr8-q827-836c (#2720: ignore patterns expanded braces without the
+`braceExpandMax` bound applied to the search patterns; affected `>=13.0.5 <=14.0.5`). 14.0.6 asks for
+`minimatch ^11.0.5`, but the minimatch override keeps it on 11.0.4, one more step outside a declared range. The fix
+needs only what 11.0.4 already has: the `braceExpandMax` option, which 11.0.4 hands to brace-expansion 5.0.12 as its
+`max` bound and checks while it builds the glob parts, and `escape(…, { magicalBraces })`, which glob's `Ignore`
+uses for its root. A local check built glob 14.0.6's `Ignore` over eight groups of ten alternatives (10^8 expansions)
+on that tree and got 10,000 matchers in under 100 ms. Moving minimatch to 11.0.5 or later, which also serves
+app-builder-lib, @electron/universal and typescript-estree, needs its own qualification and is not part of this fix.
 
 Lock resolution initially hit npm 10.9.2's internal Arborist `edgesOut` null error when introducing Vitest 4.
 An isolated npm 11.16.0 resolved the peers; npm 10.9.2 then reconciled the lock and reproduced clean `npm ci`.

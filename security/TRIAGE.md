@@ -121,3 +121,10 @@ must reassess those source/deployment changes even when scanner metadata remains
   14.0.3. The 3.x/5.x minimatch copies and the glob 7.2.3 copies are outside both ranges and npm no longer reports
   them, so the fifteen dated reviews of #1621 are removed. Drop the overrides once every consumer asks for fixed
   versions.
+- cross-spawn 7.0.6; [GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m), and glob 14.0.3;
+  [GHSA-qxr8-q827-836c](https://github.com/advisories/GHSA-qxr8-q827-836c) (#2720, 2026-12-01). The lockfile moves
+  the single cross-spawn copy (eslint, execa, builder-util, @malept/cross-spawn-promise, all `^7.0.x`) to 7.1.2, the
+  latest of the fixed 7.1 line; its changes are confined to the Windows cmd.exe escaping and batch-file detection.
+  The glob range override moves from 14.0.3 to 14.0.6, which passes `braceExpandMax` (default 10,000) to the
+  Minimatch objects of its ignore patterns. The glob 7.2.3 copies are outside the advisory's `>=13.0.5 <=14.0.5`
+  range. `UPGRADES.md` records why minimatch stays on 11.0.4.
