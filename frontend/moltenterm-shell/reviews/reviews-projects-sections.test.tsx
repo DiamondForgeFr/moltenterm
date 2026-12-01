@@ -386,8 +386,8 @@ describe("the views stay apart", () => {
     const ProjectsSource = readFileSync(new URL("./reviews-projects.tsx", import.meta.url), "utf8");
 
     it("draws a project's own view as before, with no mark on its cards", () => {
-        expect(ViewSource).toContain("<ProjectTail ");
-        expect(ViewSource).toContain("<NoneOpenLine ");
+        expect(ViewSource).toMatch(/<ProjectTail\s/);
+        expect(ViewSource).toMatch(/<NoneOpenLine\s/);
         expect(ViewSource).not.toMatch(/import \{[^}]*\b(UpcomingSection|MergedSection|NotesSection)\b/);
         expect(ViewSource).not.toContain("ProjectMark");
         expect(ViewSource).not.toContain("reviews-all-");
