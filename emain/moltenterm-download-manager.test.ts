@@ -635,6 +635,95 @@ describe("the file (FR-MC-019 AC8)", () => {
     });
 });
 
+describe("a download of a private page (#2727)", () => {
+    const privateSource = (family = "fam1", over: Partial<DownloadSource> = {}) =>
+        webSource({ privateFamily: family, ...over });
+
+    it("is listed with no page address or title, and marked private, the file's own address and name kept", async () => {
+        const h = makeHarness();
+        const record = await start(h, new FakeItem(), privateSource());
+        expect(record).toMatchObject({
+            private: true,
+            name: "report.pdf",
+            url: "https://example.com/files/report.pdf",
+            pageUrl: "",
+            pageTitle: "",
+        });
+    });
+
+    it("never reaches the history file, which a normal download beside it still does", async () => {
+        const h = makeHarness();
+        h.manager.willDownload({}, new FakeItem("https://example.com/a.pdf", "a.pdf"), webSource());
+        h.manager.willDownload({}, new FakeItem("https://example.com/b.pdf", "b.pdf"), privateSource());
+        await settle();
+        h.manager.flushSync();
+        const syncs = h.log.sync[h.log.sync.length - 1];
+        expect(syncs.map((r) => r.name)).toEqual(["a.pdf"]);
+        h.fire(SaveDelayMs);
+        await settle();
+        for (const saved of h.log.saved) {
+            expect(saved.some((r) => r.private === true || r.name === "b.pdf")).toBe(false);
+        }
+        expect(JSON.stringify([...h.log.saved, ...h.log.sync])).not.toContain("b.pdf");
+    });
+
+    it("marks its file with no address to carry away", async () => {
+        const marks: { url: string; pageUrl: string }[] = [];
+        const h = makeHarness({
+            mark: async (_file, url, pageUrl) => {
+                marks.push({ url, pageUrl });
+            },
+        });
+        const item = new FakeItem();
+        await start(h, item, privateSource());
+        item.received = 1000;
+        item.emit("done", "completed");
+        await settle();
+        await settle();
+        expect(marks).toEqual([{ url: "", pageUrl: "" }]);
+    });
+
+    it("goes when its session is cleared, with a running one cancelled, and leaves the others and the file", async () => {
+        const h = makeHarness();
+        const gone = new FakeItem("https://example.com/p.pdf", "p.pdf");
+        const kept = new FakeItem("https://example.com/n.pdf", "n.pdf");
+        const other = new FakeItem("https://example.com/o.pdf", "o.pdf");
+        h.manager.willDownload({}, gone, privateSource("fam1"));
+        h.manager.willDownload({}, kept, webSource());
+        h.manager.willDownload({}, other, privateSource("fam2"));
+        await settle();
+        expect(h.manager.dropPrivate("fam1")).toBe(1);
+        expect(gone.calls).toEqual(["cancel"]);
+        expect(h.manager.snapshot().items.map((r) => r.name).sort()).toEqual(["n.pdf", "o.pdf"]);
+        expect(h.manager.dropPrivate("fam1")).toBe(0);
+        expect(h.files.size).toBe(0);
+    });
+
+    it("starts again in its own session only, never in the default one", async () => {
+        const own: string[] = [];
+        const h = makeHarness();
+        const item = new FakeItem();
+        await start(h, item, privateSource("fam1", { startAgain: (url) => (own.push(url), true) }));
+        item.emit("done", "cancelled");
+        h.manager.dropPrivate("nobody");
+        const id = h.manager.snapshot().items[0].id;
+        expect((await h.manager.act({ id, action: "retry" })).ok).toBe(true);
+        expect(own).toEqual(["https://example.com/files/report.pdf"]);
+        expect(h.log.restarts).toEqual([]);
+    });
+
+    it("forgets the page of a panel's downloads when the page turns private, and keeps the record", async () => {
+        const h = makeHarness();
+        const item = new FakeItem();
+        await start(h, item);
+        expect(h.manager.snapshot().items[0].pageUrl).toBe(Origin.pageUrl);
+        expect(h.manager.forgetPageOf("block1")).toBe(1);
+        expect(h.manager.snapshot().items[0]).toMatchObject({ pageUrl: "", pageTitle: "", name: "report.pdf" });
+        expect(h.manager.forgetPageOf("block1")).toBe(0);
+        expect(h.manager.forgetPageOf("another")).toBe(0);
+    });
+});
+
 function recordShape(id: string) {
     return {
         id,

@@ -27,6 +27,7 @@ import { DownloadManager, DownloadSource, ItemLike } from "./moltenterm-download
 import { markDownloadedFile, realMarkDeps } from "./moltenterm-download-mark";
 import { DownloadStore } from "./moltenterm-download-store";
 import { isPanelPopup, popupGuestOf } from "./moltenterm-popups";
+import { familyOfSession, onPrivateFamilyCleared } from "./moltenterm-private-sessions";
 import { handleAppIpc } from "./moltenterm-privileged-ipc";
 
 // The windows reach these through emain/preload.ts (moltentermDownloads*): keep the names in step.
@@ -130,6 +131,7 @@ function describeSource(wc: electron.WebContents, url: string): DownloadSource {
     const tabView = host == null ? null : getWaveTabViewByWebContentsId(host.id);
     const waveWindow = tabView == null ? null : getWaveWindowById(tabView.waveWindowId);
     const session = wc.session;
+    const family = familyOfSession(session);
     return {
         web: true,
         origin: {
@@ -137,9 +139,10 @@ function describeSource(wc: electron.WebContents, url: string): DownloadSource {
             tabId: owner?.tabId || tabView?.waveTabId || "",
             blockId: owner?.blockId ?? "",
             browserTabId: owner?.browserTabId ?? "",
-            pageUrl: wc.getURL(),
-            pageTitle: wc.getTitle(),
+            pageUrl: family == null ? wc.getURL() : "",
+            pageTitle: family == null ? wc.getTitle() : "",
         },
+        privateFamily: family?.id,
         hostId: host?.id ?? 0,
         agent: takeAgentDownload(wc.id, url),
         startAgain: (address) => {
@@ -233,6 +236,7 @@ export function initMoltentermDownloads(fullConfig: { settings?: unknown }): voi
     });
     hookSession(electron.session.defaultSession);
     electron.app.on("session-created", (session) => hookSession(session));
+    onPrivateFamilyCleared((family) => manager.dropPrivate(family.id));
     electron.app.on("before-quit", () => manager.flushSync());
     electron.app.on("will-quit", () => manager.flushSync());
     waveEventSubscribeSingle({

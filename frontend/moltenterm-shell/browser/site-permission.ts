@@ -150,6 +150,24 @@ export function withDecision(
     return { ...(store ?? {}), [site]: next };
 }
 
+// What a private session's pages are told (#2727): the blocks remembered in the settings still apply, since a block is a
+// promise to keep a site out, and an allow remembered in the settings is asked again, since it would tell the site that
+// this is the same person. The answers given in the session itself are added, and last only as long as it does.
+export function privateSessionStore(remembered: SitePermissionStore, answered: SitePermissionStore): SitePermissionStore {
+    const rtn: SitePermissionStore = {};
+    for (const site of Object.keys(remembered ?? {})) {
+        for (const kind of SitePermissionKinds) {
+            if (decisionOf(remembered, site, kind) === DecisionBlock) {
+                rtn[site] = { ...(rtn[site] ?? {}), [kind]: DecisionBlock };
+            }
+        }
+    }
+    for (const [site, kinds] of Object.entries(answered ?? {})) {
+        rtn[site] = { ...(rtn[site] ?? {}), ...kinds };
+    }
+    return rtn;
+}
+
 // The decisions kept for a site, in the order of the kinds: allowed, blocked, or none (the page asks again).
 export function siteDecisions(store: SitePermissionStore, site: string): { kind: string; decision: string }[] {
     return SitePermissionKinds.map((kind) => {

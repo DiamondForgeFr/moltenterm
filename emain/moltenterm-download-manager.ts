@@ -60,6 +60,9 @@ export type DownloadSource = {
     startAgain: (url: string) => boolean;
     // The Files panel's Download (#2163): the row names the connection, not the local stream's host.
     files?: { connection: string };
+    // The id of the private session the page lives in (#2727): the record stays in memory, with no page address or title,
+    // and goes when that session is cleared (dropPrivate).
+    privateFamily?: string;
 };
 
 export type DownloadEventLike = { defaultPrevented?: boolean };
@@ -100,6 +103,7 @@ export class DownloadManager {
     private live = new Map<string, ItemLike>();
     private hosts = new Map<string, number>();
     private starts = new Map<string, (url: string) => boolean>();
+    private families = new Map<string, string>();
     private restarts = new Map<string, string>();
     private reserved = new Set<string>();
     private resumed = new Set<string>();
@@ -137,10 +141,15 @@ export class DownloadManager {
         return this.records.filter(isActive).length;
     }
 
+    // What the history file may hold: never a download of a private page (#2727).
+    private savable(): DownloadRecord[] {
+        return this.records.filter((r) => r.private !== true);
+    }
+
     flushSync(): void {
         this.clearTimerOf("saveTimer");
         try {
-            this.deps.store.saveSync(this.records);
+            this.deps.store.saveSync(this.savable());
         } catch (e) {
             console.log("downloads: saving the history failed", e instanceof Error ? e.message : String(e));
         }
@@ -228,8 +237,9 @@ export class DownloadManager {
                 tabId: source.origin.tabId ?? "",
                 blockId: source.origin.blockId ?? "",
                 browserTabId: source.origin.browserTabId ?? "",
-                pageUrl: source.origin.pageUrl ?? "",
-                pageTitle: source.origin.pageTitle ?? "",
+                pageUrl: source.privateFamily != null ? "" : (source.origin.pageUrl ?? ""),
+                pageTitle: source.privateFamily != null ? "" : (source.origin.pageTitle ?? ""),
+                ...(source.privateFamily != null ? { private: true } : {}),
             };
             this.records.unshift(record);
             this.records = pruneRecords(this.records, now);
@@ -238,6 +248,9 @@ export class DownloadManager {
         this.live.set(id, item);
         this.hosts.set(id, source.hostId);
         this.starts.set(id, source.startAgain);
+        if (source.privateFamily != null) {
+            this.families.set(id, source.privateFamily);
+        }
         this.resumed.delete(id);
         this.told.delete(id);
         item.on("updated", (_event, state) => this.updated(id, item, state));
@@ -333,7 +346,9 @@ export class DownloadManager {
         if (mode != null && this.deps.platform !== "win32" && hasExecuteBit(mode)) {
             record.executable = true;
         }
-        await this.deps.mark(record.path, record.url, record.pageUrl).catch(() => null);
+        // A private page's file is marked as coming from the internet and says no more: no address in an attribute the
+        // file carries away (#2727).
+        await this.deps.mark(record.path, record.private === true ? "" : record.url, record.pageUrl).catch(() => null);
         this.touch(true);
         this.deps.tell(this.hosts.get(record.id) ?? 0, { ...record }, "done");
     }
@@ -347,8 +362,55 @@ export class DownloadManager {
         this.live.delete(record.id);
         this.hosts.delete(record.id);
         this.starts.delete(record.id);
+        this.families.delete(record.id);
         this.records = this.records.filter((r) => r.id !== record.id);
         this.touch(true);
+    }
+
+    // A private session was cleared (#2727): its downloads leave the list, and one still running stops, since the
+    // session that carries it is gone. The files stay where they were saved.
+    dropPrivate(familyId: string): number {
+        const gone = this.records.filter((r) => this.families.get(r.id) === familyId);
+        for (const record of gone) {
+            const item = this.live.get(record.id);
+            if (item != null && isActive(record)) {
+                this.live.delete(record.id);
+                try {
+                    item.cancel();
+                } catch {
+                    console.log("downloads: a private download could not be cancelled");
+                }
+            }
+            this.release(record);
+            this.live.delete(record.id);
+            this.hosts.delete(record.id);
+            this.starts.delete(record.id);
+            this.families.delete(record.id);
+        }
+        if (gone.length === 0) {
+            return 0;
+        }
+        const ids = new Set(gone.map((r) => r.id));
+        this.records = this.records.filter((r) => !ids.has(r.id));
+        this.touch(true);
+        return gone.length;
+    }
+
+    // The page address and title of one panel's downloads are forgotten: a page that turns private leaves no trace in the
+    // list (#2727). The record and the file stay, which the developer asked for.
+    forgetPageOf(blockId: string): number {
+        let count = 0;
+        for (const record of this.records) {
+            if (record.blockId === blockId && (record.pageUrl !== "" || record.pageTitle !== "")) {
+                record.pageUrl = "";
+                record.pageTitle = "";
+                count += 1;
+            }
+        }
+        if (count > 0) {
+            this.touch(true);
+        }
+        return count;
     }
 
     // ---- what the user asks -----------------------------------------------------------------------------------------
@@ -448,7 +510,12 @@ export class DownloadManager {
     }
 
     private startAgain(record: DownloadRecord): DownloadActResult {
-        const start = this.starts.get(record.id) ?? this.deps.startAgain;
+        // A private download starts again in its own session, never in the default one, which would send the address with
+        // the developer's usual cookies (#2727).
+        const start = this.starts.get(record.id) ?? (record.private === true ? null : this.deps.startAgain);
+        if (start == null) {
+            return { ok: false, error: "failed" };
+        }
         this.restarts.set(record.url, record.id);
         let started = false;
         try {
@@ -584,7 +651,7 @@ export class DownloadManager {
         }
         this.saveTimer = this.deps.setTimer(() => {
             this.saveTimer = null;
-            this.deps.store.save(this.records).catch((e) => {
+            this.deps.store.save(this.savable()).catch((e) => {
                 console.log("downloads: saving the history failed", e instanceof Error ? e.message : String(e));
             });
         }, SaveDelayMs);
