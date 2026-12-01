@@ -314,6 +314,10 @@ describe("surfaces that host blocks leave room for the tiles", () => {
         ["frontend/moltenterm-shell/dialog-frame.tsx", "df-tile-room [--df-tile-room:9px]"],
         ["frontend/moltenterm-shell/settings/settings-page.tsx", "df-tile-room flex w-full"],
         ["frontend/moltenterm-shell/project/project-view.tsx", "df-tile-room flex flex-col gap-3 py-3"],
+        ["frontend/moltenterm-shell/reviews/reviews-view.tsx", "df-tile-room relative flex min-h-0 flex-1 flex-col"],
+        ["frontend/moltenterm-shell/reviews/reviews-projects.tsx", "df-tile-room flex min-h-0 flex-1 flex-col"],
+        ["frontend/moltenterm-shell/library/agents-section.tsx", "mt-lib-agpage df-tile-room"],
+        ["frontend/moltenterm-shell/library/features-in-test-section.tsx", "mt-lib-agpage df-tile-room"],
     ])("%s carries %s", (file, classes) => {
         expect(read(file).includes(classes), `${file} lost ${classes}`).toBe(true);
     });
@@ -323,6 +327,9 @@ describe("surfaces that host blocks leave room for the tiles", () => {
         ["frontend/moltenterm-shell/dialog-frame.tsx", /df-tile-room[^"]*\bpx-\d/],
         ["frontend/moltenterm-shell/settings/settings-page.tsx", /df-tile-room[^"]*\bpx-\d/],
         ["frontend/moltenterm-shell/project/project-view.tsx", /df-tile-room[^"]*\bpx-\d/],
+        ["frontend/moltenterm-shell/reviews/reviews-view.tsx", /df-tile-room[^"]*\bpx-\d/],
+        ["frontend/moltenterm-shell/reviews/reviews-projects.tsx", /df-tile-room[^"]*\bpx-\d/],
+        ["frontend/moltenterm-shell/library/agents-section.tsx", /df-tile-room[^"]*\bpx-\d/],
     ])("%s keeps a side padding of its own off the same element, which would win over the room", (file, ownPadding) => {
         expect(ownPadding.test(read(file)), `${file} pads its sides itself`).toBe(false);
     });

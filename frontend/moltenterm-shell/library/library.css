@@ -425,14 +425,6 @@
     color: var(--color-primary);
 }
 
-/* Sent to AI. */
-.mt-lib-day {
-    padding: 10px 10px 4px;
-    color: var(--mt-lib-fg-3);
-    font-size: var(--mt-text-11);
-    letter-spacing: 0.07em;
-    text-transform: uppercase;
-}
 
 .mt-lib-airow {
     display: flex;

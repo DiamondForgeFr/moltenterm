@@ -26,6 +26,7 @@ import {
 } from "../review/review-notes";
 import { MoltenButton } from "../suite/button";
 import { SearchField, TextField } from "../suite/fields";
+import { GroupHeader } from "../suite/group-header";
 import { Tag } from "../suite/labels";
 import { BlockRows } from "../suite/suite";
 import { suiteIcon } from "../suite/suite-icons";
@@ -337,7 +338,7 @@ function NoteBody({
             ) : null}
             {note.question ? (
                 <div className="flex flex-col gap-0.5">
-                    <span className="text-10 font-medium text-muted uppercase">{t("review.answers.youAsked")}</span>
+                    <GroupHeader form="label" title={t("review.answers.youAsked")} />
                     <span className="whitespace-pre-wrap text-secondary">{note.question}</span>
                 </div>
             ) : null}
@@ -358,7 +359,7 @@ function NoteBody({
             ) : null}
             {sources.length > 0 ? (
                 <div className="flex flex-col gap-0.5 text-11 text-muted">
-                    <span className="text-10 font-medium uppercase">{t("review.answers.sourcesTitle")}</span>
+                    <GroupHeader form="label" title={t("review.answers.sourcesTitle")} />
                     <ul className="flex list-disc flex-col gap-0.5 pl-4">
                         {sources.map((s) => (
                             <li key={s}>
