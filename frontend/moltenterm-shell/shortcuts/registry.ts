@@ -163,7 +163,7 @@ export const Shortcuts: Shortcut[] = [
         keywords: ["add panel", "pointer", "beside", "terminal", "web page", "chooser"],
     },
     // #2727: a browser's private window key, at the level of a panel: a web page in a session of its own, in memory.
-    // The key was New Window's, which moved to ⌥⌘N (Ctrl+Alt+N off macOS) in the app menu.
+    // The key was New Window's, which moved to ⌥⌘N (Ctrl+Shift+Alt+N off macOS) in the app menu.
     {
         id: "new-private-page",
         label: "New private page",

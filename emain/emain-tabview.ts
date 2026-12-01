@@ -25,6 +25,7 @@ import { watchGuestFavicons } from "./moltenterm-favicons"; // MOLTENTERM-PATCH 
 import { attachWebviewWindowOpen } from "./moltenterm-popups"; // MOLTENTERM-PATCH (#207)
 import { observeConnectionGuest } from "./moltenterm-connection"; // MOLTENTERM-PATCH (#1980)
 import { observeLookalikeGuest } from "./moltenterm-lookalike"; // MOLTENTERM-PATCH (#2482)
+import { NewWindowWaveKey } from "./moltenterm-new-window-keys"; // MOLTENTERM-PATCH (#2727)
 import { acquireViewForTab, noteTabViewDestroyed, noteTabViewDestroying } from "./moltenterm-tabview-host"; // MOLTENTERM-PATCH (#461)
 import { opaqueBackground } from "./moltenterm-theme"; // MOLTENTERM-PATCH (#1341)
 
@@ -35,8 +36,9 @@ function handleWindowsMenuAccelerators(
 ): boolean {
     const waveWindow = getWaveWindowById(tabView.waveWindowId);
 
-    // MOLTENTERM-PATCH (#2727): New Window moved from Ctrl+Shift+N, which opens a private page, to Ctrl+Alt+N
-    if (checkKeyPressed(waveEvent, "Ctrl:Alt:n")) {
+    // MOLTENTERM-PATCH (#2727): New Window moved from Ctrl+Shift+N, which opens a private page, to Ctrl+Shift+Alt+N (a Ctrl and Alt
+    // chord is AltGr+N on keyboards that have an AltGr key)
+    if (checkKeyPressed(waveEvent, NewWindowWaveKey)) {
         createNewWaveWindow();
         return true;
     }

@@ -3085,7 +3085,7 @@
             "confirmSharingEnds": "Le partage avec {name} prend fin.",
             "confirmAgentEnds": "Cette page, ouverte par {name}, ne lui sera plus accessible : il ne pourra plus la lire ni agir dessus.",
             "eraseTraces": "Effacer les traces de cet onglet",
-            "eraseTracesHint": "Son adresse et son titre enregistrés, son aperçu dans la vue 360, l'icône du site, et l'adresse de la page dans vos téléchargements. Les cookies et le cache de votre session normale ne sont pas touchés.",
+            "eraseTracesHint": "Son adresse et son titre enregistrés, son aperçu dans la vue 360, l'icône du site, et les adresses de la page et des fichiers dans vos téléchargements (les fichiers restent). Les cookies et le cache de votre session normale ne sont pas touchés.",
             "discreetRisk": "Vous déconnecter dans la page discrète peut aussi vous déconnecter ailleurs. Certains sites très protégés vous déconnectent partout s'ils voient la même session deux fois.",
             "confirmDiscreet": "Passer en discret",
             "confirmPrivate": "Passer en privé",

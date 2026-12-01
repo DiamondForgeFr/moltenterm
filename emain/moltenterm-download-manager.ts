@@ -396,14 +396,16 @@ export class DownloadManager {
         return gone.length;
     }
 
-    // The page address and title of one panel's downloads are forgotten: a page that turns private leaves no trace in the
-    // list (#2727). The record and the file stay, which the developer asked for.
+    // The page address and title of one panel's downloads are forgotten, and the address the file was asked from, which is
+    // the site's too: a page that turns private leaves no address in the list (#2727). The record, the file and the site it
+    // came from stay, which the developer asked for; without its address a record cannot be copied or started again.
     forgetPageOf(blockId: string): number {
         let count = 0;
         for (const record of this.records) {
-            if (record.blockId === blockId && (record.pageUrl !== "" || record.pageTitle !== "")) {
+            if (record.blockId === blockId && (record.pageUrl !== "" || record.pageTitle !== "" || record.url !== "")) {
                 record.pageUrl = "";
                 record.pageTitle = "";
+                record.url = "";
                 count += 1;
             }
         }
@@ -513,7 +515,7 @@ export class DownloadManager {
         // A private download starts again in its own session, never in the default one, which would send the address with
         // the developer's usual cookies (#2727).
         const start = this.starts.get(record.id) ?? (record.private === true ? null : this.deps.startAgain);
-        if (start == null) {
+        if (start == null || record.url === "") {
             return { ok: false, error: "failed" };
         }
         this.restarts.set(record.url, record.id);

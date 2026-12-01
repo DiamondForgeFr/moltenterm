@@ -37,6 +37,7 @@ import {
 import { contextMenuRole } from "./moltenterm-contextmenu-policy";
 import { mt, onMainLocaleChange } from "./moltenterm-i18n"; // MOLTENTERM-PATCH (#623): the menus follow app:language
 import { makeMoltentermGettingStartedMenuItem } from "./moltenterm-onboarding"; // MOLTENTERM-PATCH (#161)
+import { NewWindowMenuAccelerator } from "./moltenterm-new-window-keys"; // MOLTENTERM-PATCH (#2727)
 import { onAppIpc } from "./moltenterm-privileged-ipc"; // MOLTENTERM-PATCH (#806)
 import { makeMoltentermSafeModeMenuItem } from "./moltenterm-safemode"; // MOLTENTERM-PATCH (#20)
 import { makeMoltentermSidebarMenuItem } from "./moltenterm-sidebar-menu"; // MOLTENTERM-PATCH (#1279)
@@ -169,7 +170,7 @@ function makeFileMenu(
     const fileMenu: Electron.MenuItemConstructorOptions[] = [
         {
             label: mt("appMenu.newWindow"), // MOLTENTERM-PATCH (#623)
-            accelerator: "CommandOrControl+Alt+N", // MOLTENTERM-PATCH (#2727): Shift+N is the new private page's, as in a browser
+            accelerator: NewWindowMenuAccelerator(unamePlatform === "darwin"), // MOLTENTERM-PATCH (#2727): Shift+N is the new private page's, as in a browser; off macOS a Ctrl and Alt chord is AltGr+N
             click: () => fireAndForget(callbacks.createNewWaveWindow),
         },
         {
