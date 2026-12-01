@@ -61,6 +61,8 @@ function makeTarget(s: BrowserCommandState) {
         setEngine: record("engine"),
         newTab: record("newtab"),
         openNewPrivatePage: record("newprivate"),
+        askConvert: record("convert"),
+        revertToNormal: record("revert"),
         duplicateTab: record("duplicate"),
         closeTab: record("close"),
         closeOtherTabs: record("closeothers"),
@@ -126,7 +128,45 @@ describe("Browser provider (FR-SHELL-051 AC1, DS-SHELL-090)", () => {
             "Reload",
             "Zoom",
             "Copy link",
+            "Go discreet…",
+            "Go private…",
         ]);
+    });
+
+    it("offers what a page can become: both modes from a normal web page, nothing from a page with no address (#2727)", async () => {
+        const { target, calls } = makeTarget(makeState());
+        const sections = browserSections(makeCtx(target));
+        expect(item(sections, "browser:backtonormal")).toBeUndefined();
+        await (item(sections, "browser:todiscreet") as PanelAction).run();
+        await (item(sections, "browser:toprivate") as PanelAction).run();
+        expect(calls).toEqual(["convert discreet", "convert private"]);
+        const blank = makeTarget(makeState({ site: null, tab: { id: "t1", url: "about:blank" } }));
+        const blankSections = browserSections(makeCtx(blank.target));
+        for (const id of ["browser:todiscreet", "browser:toprivate", "browser:backtonormal"]) {
+            expect(item(blankSections, id)).toBeUndefined();
+        }
+    });
+
+    it("offers the way back from a private page, and from a discreet one the private mode too, never the discreet one (#2727)", async () => {
+        const priv = makeTarget(makeState({ mode: "private" }));
+        const privSections = browserSections(makeCtx(priv.target));
+        await (item(privSections, "browser:backtonormal") as PanelAction).run();
+        expect(priv.calls).toEqual(["revert"]);
+        expect(item(privSections, "browser:todiscreet")).toBeUndefined();
+        expect(item(privSections, "browser:toprivate")).toBeUndefined();
+        const discreet = makeTarget(makeState({ mode: "discreet" }));
+        const discreetSections = browserSections(makeCtx(discreet.target));
+        expect(item(discreetSections, "browser:backtonormal")).toBeDefined();
+        expect(item(discreetSections, "browser:toprivate")).toBeDefined();
+        expect(item(discreetSections, "browser:todiscreet")).toBeUndefined();
+    });
+
+    it("offers no mode to a page handed off to another browser (#2727)", () => {
+        const { target } = makeTarget(makeState({ tab: { id: "t1", url: "https://example.com/a", engine: "brave" } }));
+        const sections = browserSections(makeCtx(target));
+        for (const id of ["browser:todiscreet", "browser:toprivate", "browser:backtonormal"]) {
+            expect(item(sections, id)).toBeUndefined();
+        }
     });
 
     it("runs the page and tab actions on the shown tab", async () => {

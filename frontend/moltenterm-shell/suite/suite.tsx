@@ -672,6 +672,8 @@ export type CheckRowProps = {
     label: React.ReactNode;
     // A line under the label.
     description?: React.ReactNode;
+    // The description is a sentence that says what the row does (what an option erases): it wraps instead of being cut.
+    descriptionWraps?: boolean;
     // What stands before the label: a marker, an icon.
     lead?: React.ReactNode;
     // What belongs to the row at its end, outside the label so that using it never toggles the row.
@@ -688,6 +690,7 @@ export function CheckRow({
     onChange,
     label,
     description,
+    descriptionWraps,
     lead,
     trailing,
     disabled,
@@ -699,6 +702,7 @@ export function CheckRow({
             className={joinClasses("df-check-row", className)}
             data-checked={checked ? "" : undefined}
             data-disabled={disabled ? "" : undefined}
+            data-wraps={descriptionWraps ? "" : undefined}
             data-option={value}
         >
             <label className="df-check-main">

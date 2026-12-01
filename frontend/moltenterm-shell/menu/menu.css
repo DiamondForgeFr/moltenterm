@@ -78,9 +78,12 @@
     flex-direction: column;
     white-space: nowrap;
 }
+/* A long sublabel (#2727: what "Go discreet" keeps and erases) wraps under its label instead of stretching the menu. */
 .molten-menu-sublabel {
     font-size: var(--mt-text-11);
     color: inherit;
+    white-space: normal;
+    max-width: 38ch;
 }
 /* A hint (#2688) sits on the label's line, muted: an account's folder, its sign-in. */
 .molten-menu-label[data-inline] {

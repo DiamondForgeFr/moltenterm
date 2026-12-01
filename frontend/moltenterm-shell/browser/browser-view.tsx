@@ -26,7 +26,13 @@ import { AgentActionCueOverlay, AgentControlBar } from "./agent-control-bar";
 import { AgentPermissionBar } from "./agent-permission-bar";
 import { CommentEntry } from "./annotate-entry";
 import { annotateLayers, AnnotateSession, closedTabs } from "./annotate-session";
-import { ClientCertificateHost, HttpAuthHost, PrivateAskHost, SitePermissionHost } from "./ask-bar-hosts";
+import {
+    ClientCertificateHost,
+    HttpAuthHost,
+    PrivateAskHost,
+    PrivateConvertHost,
+    SitePermissionHost,
+} from "./ask-bar-hosts";
 import { BookmarkPopoverHost } from "./bookmark-buttons";
 import { BrowserNotice, PrivateRestartNote, SearchNote } from "./browser-info-bars";
 import { shouldRestore } from "./browser-lifecycle";
@@ -284,6 +290,7 @@ export function BrowserView({ model }: ViewComponentProps<BrowserViewModel>) {
             />
             <ClearDataDialogHost model={model} />
             <PrivateAskHost atom={model.privateAskAtom} />
+            <PrivateConvertHost atom={model.convertAskAtom} />
             <CommentEntry session={model.annotate} activeTabId={state.activeId} />
         </div>
     );

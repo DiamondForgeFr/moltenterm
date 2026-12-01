@@ -74,6 +74,7 @@ vi.mock("@/app/store/wshrpcutil", () => ({
 vi.mock("./lookalike-known", () => ({ startLookalikeKnownSync: () => {} }));
 
 import { initGlobalAtoms } from "@/app/store/global-atoms";
+import { OriginShared } from "./browser-agent";
 import { BrowserTabsMetaKey, MoltentermBrowserView } from "./browser-model";
 import { BrowserViewModel } from "./browser-view-model";
 import {
@@ -409,5 +410,196 @@ describe("handing a private page to an agent (#2727)", () => {
         globalStore.get(model.privateAskAtom).answer(true);
         await settle();
         expect(started).toEqual([tabId]);
+    });
+});
+
+describe("an open page turns private, discreet or back to normal (#2727)", () => {
+    const Site = "https://app.facturo.example/invoices/4242?token=tok-invented-9";
+    const Partition = "moltenterm-private-bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+    const converts: { blockId: string; request: any }[] = [];
+    const erases: { blockId: string; request: any }[] = [];
+    let convertAnswer: any;
+
+    beforeEach(() => {
+        converts.length = 0;
+        erases.length = 0;
+        convertAnswer = null;
+        m.api.moltentermPrivateConvert = async (blockId: string, request: any) => {
+            converts.push({ blockId, request });
+            return (
+                convertAnswer ??
+                (request.to === "normal"
+                    ? { ok: true, partition: "" }
+                    : { ok: true, partition: Partition, mode: request.to })
+            );
+        };
+        m.api.moltentermPrivateErase = async (blockId: string, request: any) => {
+            erases.push({ blockId, request });
+            return { ok: true, carpet: 1, icons: 1, downloads: 0 };
+        };
+    });
+
+    async function normalPage(id: string) {
+        blockOf(id, { url: Site });
+        const model = modelFor(id);
+        await settle();
+        const tabId = model.state().activeId;
+        model.setState({ tabs: [{ id: tabId, url: Site, title: "Invoice 4242" }], activeId: tabId });
+        model.webviews.set(tabId, { getWebContentsId: () => 77 } as any);
+        return { model, tabId };
+    }
+
+    it("goes private: a session of its own, the page saved as the start page, and the traces erased when asked", async () => {
+        const { model, tabId } = await normalPage("c1");
+        m.metaWrites.length = 0;
+        expect(await model.convertMode(tabId, "private", { eraseTraces: true })).toBe(true);
+        expect(converts).toEqual([{ blockId: "c1", request: { to: "private", webContentsId: 77 } }]);
+        expect(globalStore.get(model.modeAtom)).toBe("private");
+        expect(globalStore.get(model.partitionAtom)).toBe(Partition);
+        expect(metaOf("c1")[BrowserModeMetaKey]).toBe("private");
+        expect(metaOf("c1").url).toBe(PrivateStartUrl);
+        expect(metaOf("c1")[BrowserTabsMetaKey]).toEqual([{ id: tabId, url: PrivateStartUrl }]);
+        expect(JSON.stringify([m.metaWrites, metaOf("c1")])).not.toMatch(/facturo|tok-invented|Invoice 4242/);
+        expect(erases).toEqual([{ blockId: "c1", request: { origins: ["https://app.facturo.example"] } }]);
+        expect(globalStore.get(model.noticeAtom)).toBeTruthy();
+    });
+
+    it("keeps what it recorded when the developer unchecks the erasing, and still saves nothing more", async () => {
+        const { model, tabId } = await normalPage("c2");
+        m.metaWrites.length = 0;
+        await model.convertMode(tabId, "private", { eraseTraces: false });
+        expect(erases).toEqual([]);
+        expect(metaOf("c2")[BrowserTabsMetaKey]).toEqual([{ id: tabId, url: PrivateStartUrl }]);
+        expect(JSON.stringify(m.metaWrites)).not.toContain("facturo");
+    });
+
+    it("goes discreet from a normal page, asking main to copy the site's sign-in from this very page", async () => {
+        const { model, tabId } = await normalPage("c3");
+        await model.convertMode(tabId, "discreet", { eraseTraces: true });
+        expect(converts[0].request).toEqual({ to: "discreet", webContentsId: 77 });
+        expect(globalStore.get(model.modeAtom)).toBe("discreet");
+        expect(metaOf("c3")[BrowserModeMetaKey]).toBe("discreet");
+        expect(metaOf("c3")[BrowserTabsMetaKey]).toEqual([{ id: tabId, url: PrivateStartUrl }]);
+    });
+
+    it("never goes discreet from a private page, which has no sign-in to copy", async () => {
+        blockOf("c4", privateBlockDef("private").meta as any);
+        const model = modelFor("c4");
+        await settle();
+        const tabId = model.state().activeId;
+        model.setState({ tabs: [{ id: tabId, url: Site }], activeId: tabId });
+        expect(await model.convertMode(tabId, "discreet", { eraseTraces: true })).toBe(false);
+        model.askConvert("discreet", tabId);
+        expect(globalStore.get(model.convertAskAtom)).toBeNull();
+        expect(converts).toEqual([]);
+    });
+
+    it("asks first, naming the site, and moves nothing until the developer confirms", async () => {
+        const { model, tabId } = await normalPage("c5");
+        model.askConvert("private", tabId);
+        const ask = globalStore.get(model.convertAskAtom);
+        expect(ask).toMatchObject({ to: "private", host: "app.facturo.example", sharedWith: "" });
+        await settle();
+        expect(converts).toEqual([]);
+        ask.answer({ confirmed: true, eraseTraces: true });
+        await settle();
+        expect(globalStore.get(model.convertAskAtom)).toBeNull();
+        expect(converts).toHaveLength(1);
+        expect(erases).toHaveLength(1);
+    });
+
+    it("moves nothing when the developer cancels", async () => {
+        const { model, tabId } = await normalPage("c6");
+        model.askConvert("discreet", tabId);
+        globalStore.get(model.convertAskAtom).answer({ confirmed: false, eraseTraces: true });
+        await settle();
+        expect(converts).toEqual([]);
+        expect(erases).toEqual([]);
+        expect(globalStore.get(model.modeAtom)).toBeNull();
+    });
+
+    it("offers nothing for a page that is not a web address", async () => {
+        blockOf("c7", {});
+        const model = modelFor("c7");
+        await settle();
+        const tabId = model.state().activeId;
+        model.setState({ tabs: [{ id: tabId, url: "about:blank" }], activeId: tabId });
+        model.askConvert("private", tabId);
+        expect(globalStore.get(model.convertAskAtom)).toBeNull();
+        expect(model.privacyMenuItems(model.state().tabs[0])).toEqual([]);
+    });
+
+    it("stays where it was, says so, and erases nothing when main cannot change the session", async () => {
+        const { model, tabId } = await normalPage("c8");
+        convertAnswer = { ok: false, error: "copy" };
+        expect(await model.convertMode(tabId, "private", { eraseTraces: true })).toBe(false);
+        expect(globalStore.get(model.modeAtom)).toBeNull();
+        expect(globalStore.get(model.partitionAtom)).toBe("");
+        expect(metaOf("c8")[BrowserModeMetaKey]).toBeUndefined();
+        expect(erases).toEqual([]);
+        expect(globalStore.get(model.noticeAtom)).toBeTruthy();
+    });
+
+    it("stays where it was in a window that cannot change the session", async () => {
+        const { model, tabId } = await normalPage("c9");
+        m.api.moltentermPrivateConvert = undefined;
+        expect(await model.convertMode(tabId, "private", { eraseTraces: true })).toBe(false);
+        expect(globalStore.get(model.modeAtom)).toBeNull();
+        expect(globalStore.get(model.noticeAtom)).toBeTruthy();
+    });
+
+    it("ends the sharing with an agent before the page moves, and names the agent", async () => {
+        const { model, tabId } = await normalPage("c10");
+        const order: string[] = [];
+        model.agents.tabs = (() => ({
+            [tabId]: { browsertabid: tabId, agentname: "Victoire", origin: OriginShared, state: "idle" },
+        })) as any;
+        model.controlAgent = ((id: string, action: string) => order.push(`${action}:${id}`)) as any;
+        const convert = m.api.moltentermPrivateConvert;
+        m.api.moltentermPrivateConvert = async (blockId: string, request: any) => {
+            order.push("convert");
+            return convert(blockId, request);
+        };
+        model.askConvert("private", tabId);
+        expect(globalStore.get(model.convertAskAtom).sharedWith).toBe("Victoire");
+        globalStore.get(model.convertAskAtom).answer({ confirmed: true, eraseTraces: true });
+        await settle();
+        expect(order).toEqual([`stop:${tabId}`, "convert"]);
+        expect(globalStore.get(model.noticeAtom)).toContain("Victoire");
+    });
+
+    it("goes back to normal with no question: the default session, the real pages saved again, the mode gone", async () => {
+        blockOf("c11", privateBlockDef("private").meta as any);
+        const model = modelFor("c11");
+        await settle();
+        const tabId = model.state().activeId;
+        model.setState({ tabs: [{ id: tabId, url: Site, title: "Invoice 4242" }], activeId: tabId });
+        model.revertToNormal();
+        await settle();
+        expect(converts).toEqual([{ blockId: "c11", request: { to: "normal", webContentsId: undefined } }]);
+        expect(globalStore.get(model.modeAtom)).toBeNull();
+        expect(globalStore.get(model.partitionAtom)).toBe("");
+        expect(metaOf("c11")[BrowserModeMetaKey]).toBeUndefined();
+        expect(metaOf("c11")[BrowserTabsMetaKey]).toEqual([{ id: tabId, url: Site, title: "Invoice 4242" }]);
+        expect(erases).toEqual([]);
+    });
+
+    it("lists what the page can become: both modes from a normal page, normal and private from a discreet one", async () => {
+        const { model } = await normalPage("c12");
+        const tab = model.state().tabs[0];
+        expect(model.privacyMenuItems(tab).map((item) => item.label)).toEqual(["Go discreet…", "Go private…"]);
+        blockOf("c13", privateBlockDef("discreet").meta as any);
+        m.sessionAnswer = { ...m.sessionAnswer, mode: "discreet", fresh: false };
+        const discreet = modelFor("c13");
+        await settle();
+        expect(discreet.privacyMenuItems(discreet.state().tabs[0]).map((item) => item.label)).toEqual([
+            "Back to normal",
+            "Go private…",
+        ]);
+        m.sessionAnswer = { ...m.sessionAnswer, mode: "private" };
+        blockOf("c14", privateBlockDef("private").meta as any);
+        const priv = modelFor("c14");
+        await settle();
+        expect(priv.privacyMenuItems(priv.state().tabs[0]).map((item) => item.label)).toEqual(["Back to normal"]);
     });
 });

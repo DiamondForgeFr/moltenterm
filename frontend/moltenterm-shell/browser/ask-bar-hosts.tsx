@@ -6,6 +6,7 @@ import { lazy, Suspense } from "react";
 import type { BrowserAgentModel } from "./browser-agent";
 import { ClientCertificateModel } from "./client-certificate-store";
 import { HttpAuthModel } from "./http-auth-store";
+import type { PrivateConvertAsk } from "./private-convert-dialog";
 import type { PrivateAsk } from "./private-page-dialog";
 import { SitePermissionModel } from "./site-permission-store";
 
@@ -29,6 +30,23 @@ export function PrivateAskHost({ atom }: { atom: Atom<PrivateAsk> }) {
     return (
         <Suspense fallback={null}>
             <PrivateAskDialog ask={ask} />
+        </Suspense>
+    );
+}
+
+// The confirmation before an open page moves to a private or discreet session (#2727): loaded the first time one is asked.
+const PrivateConvertDialog = lazy(() =>
+    import("./private-convert-dialog").then((m) => ({ default: m.PrivateConvertDialog }))
+);
+
+export function PrivateConvertHost({ atom }: { atom: Atom<PrivateConvertAsk> }) {
+    const ask = useAtomValue(atom);
+    if (ask == null) {
+        return null;
+    }
+    return (
+        <Suspense fallback={null}>
+            <PrivateConvertDialog ask={ask} />
         </Suspense>
     );
 }

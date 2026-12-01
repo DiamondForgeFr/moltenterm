@@ -14,6 +14,7 @@ vi.mock("react-dom", async (importOriginal) => {
     return { ...actual, createPortal: (node: React.ReactNode) => node };
 });
 
+import { PrivateConvertDialog, type PrivateConvertAsk } from "./private-convert-dialog";
 import { PrivateAskDialog, type PrivateAsk } from "./private-page-dialog";
 import { PrivateModeTag } from "./private-page-mark";
 import { PrivateStartPage } from "./private-start-page";
@@ -108,6 +109,55 @@ describe("the question before an agent reads a private page", () => {
 
     it("names no site when the page has none", () => {
         const text = words(renderToStaticMarkup(<PrivateAskDialog ask={ask({ host: "" })} />));
+        expect(text).toContain("this page");
+    });
+});
+
+describe("the question before an open page moves to a private session", () => {
+    const convert = (patch: Partial<PrivateConvertAsk> = {}): PrivateConvertAsk => ({
+        to: "discreet",
+        host: "app.facturo.example",
+        sharedWith: "",
+        answer: () => {},
+        ...patch,
+    });
+
+    it("says for the discreet mode what is copied, what is lost, what can go wrong, and erases the traces by default", () => {
+        const html = renderToStaticMarkup(<PrivateConvertDialog ask={convert()} />);
+        const text = words(html);
+        expect(text).toContain("Make this page discreet?");
+        expect(text).toContain("app.facturo.example");
+        expect(text).toContain("cookies for app.facturo.example and its subdomains are copied");
+        expect(text).toContain("form in progress");
+        expect(text).toContain("Signing out in the discreet page can sign you out elsewhere too");
+        expect(text).toContain("Erase this tab's traces");
+        expect(text).not.toContain("Sharing with");
+        expect(html).toMatch(/aria-checked="true"|checked=""/);
+        expect(html).toContain('data-testid="private-convert-risk"');
+        expect(html).toMatch(
+            /data-testid="private-convert-cancel"[^>]*autofocus|autofocus=""[^>]*data-testid="private-convert-cancel"/
+        );
+        expect(text).toContain("Go discreet");
+    });
+
+    it("says for the private mode that the session is empty, copies nothing and warns of nothing about it", () => {
+        const text = words(renderToStaticMarkup(<PrivateConvertDialog ask={convert({ to: "private" })} />));
+        expect(text).toContain("Make this page private?");
+        expect(text).toContain("empty session");
+        expect(text).not.toContain("are copied");
+        expect(text).not.toContain("sign you out elsewhere");
+        expect(text).toContain("Go private");
+    });
+
+    it("names the agent whose sharing ends, and only when the page is shared", () => {
+        const shared = words(renderToStaticMarkup(<PrivateConvertDialog ask={convert({ sharedWith: "Victoire" })} />));
+        expect(shared).toContain("Sharing with Victoire ends.");
+        const alone = words(renderToStaticMarkup(<PrivateConvertDialog ask={convert()} />));
+        expect(alone).not.toContain("Sharing with");
+    });
+
+    it("names no site when the page has none", () => {
+        const text = words(renderToStaticMarkup(<PrivateConvertDialog ask={convert({ host: "" })} />));
         expect(text).toContain("this page");
     });
 });
