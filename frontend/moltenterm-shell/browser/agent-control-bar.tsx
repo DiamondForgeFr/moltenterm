@@ -9,20 +9,35 @@
 
 import { Button } from "@/app/element/button";
 import { cn } from "@/util/util";
-import { useAtomValue } from "jotai";
+import { atom, PrimitiveAtom, useAtomValue } from "jotai";
 import { useEffect, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
 import { InfoBar } from "../suite/info-bar";
 import { Tag } from "../suite/labels";
 import { ActionCueMs, activeCue, BrowserAgentModel, controlBarView, permissionBarView } from "./browser-agent";
+import type { HttpAuthAsk } from "./http-auth";
+import type { HttpAuthModel } from "./http-auth-store";
 
-export function AgentControlBar({ agents, tabId }: { agents: BrowserAgentModel; tabId: string }) {
+// A bar without a model of sign-ins reads none.
+const NoAsksAtom = atom({}) as PrimitiveAtom<Record<string, HttpAuthAsk[]>>;
+
+export function AgentControlBar({
+    agents,
+    tabId,
+    signIns,
+}: {
+    agents: BrowserAgentModel;
+    tabId: string;
+    // The tab's sign-in questions: while one is open, the line says the agent waits for it (#2726).
+    signIns?: HttpAuthModel;
+}) {
     const t = useT();
     const tabs = useAtomValue(agents.tabsAtom);
     const held = useAtomValue(agents.heldAtom);
     const shown = useAtomValue(agents.shownAtom);
-    const view = controlBarView(tabs[tabId], held[tabId] === true, shown[tabId] === true);
+    const asks = useAtomValue(signIns?.asksAtom ?? NoAsksAtom);
+    const view = controlBarView(tabs[tabId], held[tabId] === true, shown[tabId] === true, asks[tabId]?.[0]?.host ?? "");
     // The site permission bar takes this slot while the agent waits for the user's answer.
     if (view == null || permissionBarView(tabs[tabId]) != null) {
         return null;

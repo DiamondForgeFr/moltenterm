@@ -199,8 +199,9 @@ export function agentShowedPage(tabs: AgentTabs, seen: ShownStamps): boolean {
 // The bar of a controlled tab, or null when no agent controls it (DS-BRW-011). Taking over is the user's explicit act
 // (#971): the bar offers Take over, and says so when emain just held back the user's click or key (held). For a few
 // seconds after the agent put the page in front of the developer, the bar says why it came into view (shown, #1994);
-// the hint about the held click comes first, since it answers something the developer just did.
-export function controlBarView(tab: AgentTab, held = false, shown = false): ControlBarView {
+// the hint about the held click comes first, since it answers something the developer just did. While the page waits for
+// the developer's sign-in (signInHost names the host, #2726), the line says so: that is what the agent is waiting for.
+export function controlBarView(tab: AgentTab, held = false, shown = false, signInHost = ""): ControlBarView {
     if (tab == null) {
         return null;
     }
@@ -227,9 +228,11 @@ export function controlBarView(tab: AgentTab, held = false, shown = false): Cont
         title: t("browser.agent.controlling", { name }),
         detail: held
             ? t("browser.agent.heldHint", { name })
-            : noted
-              ? t("browser.agent.showsYou", { name })
-              : serverText(tab.actiontext, tab.action ?? ""),
+            : signInHost !== ""
+              ? t("browser.httpAuth.agentDetail", { host: signInHost })
+              : noted
+                ? t("browser.agent.showsYou", { name })
+                : serverText(tab.actiontext, tab.action ?? ""),
         viewport,
         held,
         shown: noted,

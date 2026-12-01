@@ -4,10 +4,10 @@
 import { describe, expect, it } from "vitest";
 import {
     authorityText,
+    HttpAuthAsk,
     httpAuthKeyAction,
     httpAuthMayAsk,
     httpAuthView,
-    HttpAuthAsk,
     isHttpAuthAsk,
     makeAuthRecord,
     MaxHttpAuthRefusals,
@@ -35,7 +35,9 @@ describe("which challenges may raise the dialog (#2726)", () => {
 
     it("lets a proxy and a navigation ask, whatever the page", () => {
         expect(httpAuthMayAsk({ url: "https://other.exemple.dev/x" }, { isProxy: true }, page)).toBe(true);
-        expect(httpAuthMayAsk({ url: "https://other.exemple.dev/", isRequestForNavigation: true }, {}, page)).toBe(true);
+        expect(httpAuthMayAsk({ url: "https://other.exemple.dev/", isRequestForNavigation: true }, {}, page)).toBe(
+            true
+        );
     });
 
     it("lets a sub-resource of the page's own origin ask", () => {
@@ -84,7 +86,9 @@ describe("how the host is named (#2726)", () => {
     it("brackets an IPv6 address and drops control characters", () => {
         expect(authorityText("::1", 8080, "http", false)).toBe("[::1]:8080");
         expect(authorityText("[::1]", 8080, "http", false)).toBe("[::1]:8080");
-        expect(authorityText("host\u0007.exemple.dev\n", 443, "https", false)).not.toMatch(/[\u0000-\u001f]/);
+        const cleaned = authorityText("host\u0007.exemple.dev\n", 443, "https", false);
+        expect(Array.from(cleaned).filter((ch) => ch.charCodeAt(0) < 0x20)).toEqual([]);
+        expect(cleaned).toContain("exemple.dev");
         expect(authorityText("", 443, "https", false)).toBe("");
         expect(authorityText(undefined, 443, "https", false)).toBe("");
     });

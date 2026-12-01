@@ -175,6 +175,15 @@ describe("attentionByBlock", () => {
         expect(attentionByBlock({}, [approval])).toEqual({ b4: "answer" });
         expect(attentionByBlock({}, [{ ...approval, resolved: 3 }])).toEqual({});
     });
+
+    // #2726: a page waiting for the developer's sign-in, in a tab or a panel that is out of sight.
+    it("flags a panel that holds a sign-in question, as waiting for an answer, until none is left", () => {
+        expect(attentionByBlock({}, [], { b5: 1 })).toEqual({ b5: "answer" });
+        expect(attentionByBlock({}, [], { b5: 2, b6: 0 })).toEqual({ b5: "answer" });
+        expect(attentionByBlock({}, [], {})).toEqual({});
+        expect(attentionByBlock({}, [notif({ blockid: "b5" })], { b5: 1 })).toEqual({ b5: "answer" });
+        expect(attentionByBlock(states, [], { b5: 1 })).toEqual({ b1: "answer", b5: "answer" });
+    });
 });
 
 describe("stepCarpetColumn", () => {

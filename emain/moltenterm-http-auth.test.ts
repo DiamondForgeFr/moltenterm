@@ -1,9 +1,11 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { readFileSync } from "node:fs";
 import { EventEmitter } from "events";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { configurePrivilegedIpc } from "./moltenterm-privileged-ipc";
 
 const Mocks = vi.hoisted(() => ({
@@ -29,7 +31,15 @@ vi.mock("electron", () => ({
 vi.mock("@/app/store/wps", () => ({ waveEventSubscribeSingle: () => {} }));
 // Any call of the RPC client is recorded: the password must never be in one.
 vi.mock("@/app/store/wshclientapi", () => ({
-    RpcApi: new Proxy({}, { get: (_t, name) => (...args: any[]) => Mocks.rpcCalls.push([String(name), ...args]) }),
+    RpcApi: new Proxy(
+        {},
+        {
+            get:
+                (_t, name) =>
+                (...args: any[]) =>
+                    Mocks.rpcCalls.push([String(name), ...args]),
+        }
+    ),
 }));
 vi.mock("./emain-wsh", () => ({ ElectronWshClient: {} }));
 vi.mock("./moltenterm-external-links", () => ({ allowPageExternalLaunch: async () => false }));
@@ -38,7 +48,6 @@ vi.mock("./moltenterm-popups", () => ({
     popupGuestOf: (id: number) => Mocks.popupGuests.get(id) ?? null,
 }));
 
-import { httpAuthStateOf, onHttpAuthAsked } from "./moltenterm-http-auth-agent";
 import {
     HttpAuthAnswerChannel,
     HttpAuthAskChannel,
@@ -46,6 +55,7 @@ import {
     installMoltentermHttpAuthHandler,
     pendingHttpAuthOf,
 } from "./moltenterm-http-auth";
+import { httpAuthStateOf, onHttpAuthAsked } from "./moltenterm-http-auth-agent";
 
 const Password = "pw-2726-☃-secret";
 const User = "camille.martin";
@@ -443,6 +453,84 @@ describe("HTTP authentication in the browser panel (#2726)", () => {
         const { callback } = challenge(guest);
         expect(callback.mock.calls).toEqual([[]]);
         expect(pendingHttpAuthOf(guest.id)).toBeNull();
+    });
+});
+
+// A server of the test's own, on this computer, that wants invented Basic credentials: it plays Chromium's side of the
+// exchange (a 401, the credentials given to the callback sent again, a 401 again with firstAuthAttempt false).
+describe("against a local server that asks for credentials (#2726)", () => {
+    const Wanted = "Basic " + Buffer.from(`${User}:${Password}`).toString("base64");
+    let server: http.Server;
+    let port = 0;
+
+    beforeAll(async () => {
+        server = http.createServer((req, res) => {
+            if (req.headers.authorization === Wanted) {
+                res.writeHead(200, { "Content-Type": "text/plain" });
+                res.end("the page");
+                return;
+            }
+            res.writeHead(401, { "WWW-Authenticate": 'Basic realm="Recette"', "Content-Type": "text/plain" });
+            res.end("This site is locked.");
+        });
+        await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+        port = (server.address() as AddressInfo).port;
+    });
+
+    afterAll(async () => {
+        server.closeAllConnections();
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+    });
+
+    const get = async (credentials?: [string, string]): Promise<{ status: number; www: string | null }> => {
+        const headers: Record<string, string> = { Connection: "close" };
+        if (credentials != null) {
+            headers.Authorization = "Basic " + Buffer.from(`${credentials[0]}:${credentials[1]}`).toString("base64");
+        }
+        const response = await fetch(`http://127.0.0.1:${port}/private`, { headers });
+        await response.text();
+        return { status: response.status, www: response.headers.get("www-authenticate") };
+    };
+
+    it("signs in after one refusal: the second try gets the page", async () => {
+        const { host, guest } = tab(`http://127.0.0.1:${port}/`);
+        const url = `http://127.0.0.1:${port}/private`;
+        const ask = (first: boolean) =>
+            challenge(guest, { url, host: "127.0.0.1", port, first, realm: "Recette", navigation: true });
+
+        const locked = await get();
+        expect(locked.status).toBe(401);
+        expect(locked.www).toContain("Basic");
+        const first = ask(true);
+        expect(asks(host)[0][3]).toMatchObject({ host: `127.0.0.1:${port}`, scheme: "http", proxy: false });
+        answer(host, asks(host)[0][1], "signin", User, "not-the-password");
+        const refused = await get(first.callback.mock.calls[0] as [string, string]);
+        expect(refused.status).toBe(401);
+
+        const second = ask(false);
+        expect(asks(host)[1][3]).toMatchObject({ refused: true, left: 2, user: User });
+        answer(host, asks(host)[1][1], "signin", User, Password);
+        const accepted = await get(second.callback.mock.calls[0] as [string, string]);
+        expect(accepted.status).toBe(200);
+    });
+
+    it("gives up after three refusals, and the page shows what the server sent", async () => {
+        const { host, guest } = tab(`http://127.0.0.1:${port}/`);
+        const url = `http://127.0.0.1:${port}/private`;
+        let outcome = { status: 0, www: null as string | null };
+        let tries = 0;
+        let callback = challenge(guest, { url, host: "127.0.0.1", port, first: true }).callback;
+        while (asks(host).length > tries) {
+            answer(host, asks(host)[tries][1], "signin", User, `wrong-${tries}`);
+            outcome = await get(callback.mock.calls[0] as [string, string]);
+            expect(outcome.status).toBe(401);
+            tries++;
+            callback = challenge(guest, { url, host: "127.0.0.1", port, first: false }).callback;
+        }
+        expect(tries).toBe(3);
+        expect(callback.mock.calls).toEqual([[]]);
+        const body = await get();
+        expect(body.status).toBe(401);
     });
 });
 

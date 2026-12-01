@@ -156,6 +156,7 @@ import { BrowserView } from "./browser-view";
 import type { PageSecurityApi } from "./browser-webview";
 import { type ClearDataRequest } from "./clear-data-dialog";
 import { ClientCertificateModel } from "./client-certificate-store";
+import { HttpAuthModel } from "./http-auth-store";
 import { ConnectionModel, connectionView, ConnectionView, LookalikeModel } from "./connection-store";
 import { BrowserChoiceModel } from "./engine-choice-bar";
 import { blockIdOfORef, focusWhenPlaced } from "./focus-placed";
@@ -211,6 +212,8 @@ export class BrowserViewModel implements ViewModel {
     sitePermissions = new SitePermissionModel();
     // The client certificate a site asks for, per tab (#1979).
     clientCertificates = new ClientCertificateModel();
+    // The user name and password a page behind HTTP authentication asks for, per tab (#2726).
+    httpAuth: HttpAuthModel;
     // Load state and favicon per tab (#210).
     loads = new BrowserLoadModel();
     // The page that failed to load per tab, drawn as MoltenTerm's error page (FR-SHELL-051).
@@ -244,6 +247,7 @@ export class BrowserViewModel implements ViewModel {
 
     constructor({ blockId, nodeModel, tabModel }: ViewModelInitType) {
         this.blockId = blockId;
+        this.httpAuth = new HttpAuthModel(blockId);
         this.annotate.webviewOf = (tabId) => this.webviews.get(tabId);
         if (takeAddressFocus(blockId)) {
             this.addressHold.start();
@@ -529,6 +533,7 @@ export class BrowserViewModel implements ViewModel {
         this.signIn.forget(id);
         this.sitePermissions.forgetTab(id);
         this.clientCertificates.forgetTab(id);
+        this.httpAuth.forgetTab(id);
         this.connection.forgetTab(id);
         this.lookalike.clear(id);
         this.loads.forget(id);
@@ -1085,6 +1090,7 @@ export class BrowserViewModel implements ViewModel {
         this.signIn.forget(id);
         this.sitePermissions.forgetTab(id);
         this.clientCertificates.forgetTab(id);
+        this.httpAuth.forgetTab(id);
         this.connection.forgetTab(id);
         this.lookalike.clear(id);
         this.loads.forget(id);
@@ -1903,6 +1909,7 @@ export class BrowserViewModel implements ViewModel {
         }
         this.lifecycle.dispose();
         this.agents.dispose();
+        this.httpAuth.dispose();
         this.linkCopy.dispose();
         this.addressHold.stop();
         this.offInspectorGone?.();

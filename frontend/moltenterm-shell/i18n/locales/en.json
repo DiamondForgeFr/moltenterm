@@ -3321,6 +3321,23 @@
             "use": "Use this certificate",
             "without": "Continue without a certificate"
         },
+        "httpAuth": {
+            "aria": "Sign-in requested by {host}",
+            "title": "Sign in",
+            "titleProxy": "Sign in to the proxy",
+            "asks": "{origin} asks for a user name and a password.",
+            "asksProxy": "The proxy {proxy} asks for a user name and a password.",
+            "insecure": "Unencrypted connection: this user name and password could be read on the network.",
+            "proxyNote": "These credentials go to your network's proxy, not to {site}. They serve every page that goes through it.",
+            "proxyNoteBare": "These credentials go to your network's proxy. They serve every page that goes through it.",
+            "refused": "Credentials refused. {left} more tries before the request is cancelled.",
+            "refusedLast": "Credentials refused. One more try before the request is cancelled.",
+            "agentWaiting": "{name} waits for you to sign in. An agent does not see this form and cannot answer it.",
+            "agentDetail": "Waits for you to sign in to {host}",
+            "user": "User name",
+            "password": "Password",
+            "submit": "Sign in"
+        },
         "engine": {
             "yourBrowser": "your browser",
             "showHereTitle": "Show this page in MoltenTerm's panel",
