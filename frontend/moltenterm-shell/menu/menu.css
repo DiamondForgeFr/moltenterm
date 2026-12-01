@@ -99,6 +99,21 @@
     font-size: var(--mt-text-12);
     color: var(--mt-action-text);
 }
+/* A button, a busy mark or a tag at the row's end (#2724), on the row's own line: a layout rule only, the kit draws it. */
+.molten-menu-action {
+    margin-left: 16px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+}
+/* A row that changes in place says its state in its sublabel (#2724): calm by default, the heat's blocked text on a failure. */
+.molten-menu-sublabel[data-tone="muted"] {
+    color: var(--mt-text-2);
+}
+.molten-menu-sublabel[data-tone="danger"] {
+    color: var(--mt-state-blocked-text);
+}
 /* A row that only says something (#2688): readable, not dimmed like a disabled action. */
 .molten-menu-item[data-note]:disabled {
     opacity: 1;

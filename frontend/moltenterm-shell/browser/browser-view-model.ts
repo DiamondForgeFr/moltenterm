@@ -20,6 +20,7 @@ import { isMacOS } from "@/util/platformutil";
 import { fireAndForget } from "@/util/util";
 import type { WebviewTag } from "electron";
 import { atom, Atom, PrimitiveAtom } from "jotai";
+import { currentFeatureMatrix } from "../agent-info/agent-features-model";
 import { loadIntegrationRuns, type AgentIntegrationRun } from "../agent-integration-runs";
 import { AgentLinks } from "../agent-links/agent-links-store";
 import { agentStatesOfWorkspace } from "../agent-state-model";
@@ -137,8 +138,10 @@ import {
     updateTab,
 } from "./browser-model";
 import { pageOpenTarget, WindowOpenSystem, WindowOpenTab, type SignInBar } from "./browser-popup";
+import { reconnectActionsFor } from "./browser-reconnect-wire";
 import { menuPartsAt } from "./browser-row-folds";
 import {
+    browserLinkInfos,
     browserLinkStates,
     ListFailure,
     listFailureOf,
@@ -1281,11 +1284,13 @@ export class BrowserViewModel implements ViewModel {
             );
         }
         const settings = globalStore.get(atoms.settingsAtom) as Record<string, unknown>;
-        const links = browserLinkStates(globalStore.get(AgentLinks.getInstance().dataAtom));
+        const linkData = globalStore.get(AgentLinks.getInstance().dataAtom);
         return shareAgents(states, sessions, (id) => panelTitle(metas.get(id) as PanelMeta), {
             runs,
             settings,
-            links,
+            links: browserLinkStates(linkData),
+            linkInfos: browserLinkInfos(linkData),
+            matrix: currentFeatureMatrix(),
             listFailure,
         });
     }
@@ -1300,6 +1305,13 @@ export class BrowserViewModel implements ViewModel {
             share: (agent, tell) => this.shareTab(tab.id, agent, tell, false),
             stopSharing: () => this.controlAgent(tab.id, "stop"),
             openAgentSettings: () => fireAndForget(() => openSettingsSection("agents")),
+            holder: atom((get) => get(this.agents.tabsAtom)[tab.id] ?? null),
+            reconnect: reconnectActionsFor({
+                panelBlockId: this.blockId,
+                tabId: tab.id,
+                sessions: () => this.agents.listSessions(),
+                share: (agent, sessionId, tell) => this.shareTab(tab.id, { ...agent, sessionId }, tell, false),
+            }),
         });
     }
 

@@ -19,6 +19,9 @@ func TestAgentCommandTables(t *testing.T) {
 				t.Errorf("%s: %s twice", agent, c.Action)
 			}
 			seen[c.Action] = true
+			if c.Action == ActionMcpReconnect {
+				continue
+			}
 			if c.Kind == CommandSlash && (!strings.HasPrefix(c.Text, "/") || strings.ContainsAny(c.Text, " \r\n\x1b")) {
 				t.Errorf("%s: %s is not one slash command: %q", agent, c.Action, c.Text)
 			}
@@ -34,8 +37,27 @@ func TestAgentCommandTables(t *testing.T) {
 	if _, ok := FindAgentCommand("claude", ActionDiff); ok {
 		t.Errorf("diff is a Codex command")
 	}
+	if _, ok := FindAgentCommand("claude", ActionMcpReconnect); !ok {
+		t.Errorf("reconnecting a server in a running session is a Claude Code command")
+	}
+	for _, agent := range []string{"codex", "kimi"} {
+		if _, ok := FindAgentCommand(agent, ActionMcpReconnect); ok {
+			t.Errorf("%s has no typed form to reconnect a server in a running session", agent)
+		}
+	}
 	if AgentCommands("gemini") != nil {
 		t.Errorf("an agent without a table has no commands")
+	}
+}
+
+// #2724: the share menu's "Reconnect and share" types this one line, whose server is the browser's.
+func TestMcpReconnectTypesTheBrowserServersName(t *testing.T) {
+	c, ok := FindAgentCommand("claude", ActionMcpReconnect)
+	if !ok || c.Kind != CommandSlash || c.Text != "/mcp reconnect molten-browser" {
+		t.Fatalf("got %+v", c)
+	}
+	if !c.ClearsLine() {
+		t.Errorf("the line is cleared first, so an unsent draft must be refused by moltenagentinput")
 	}
 }
 

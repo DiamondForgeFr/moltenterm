@@ -223,10 +223,18 @@ declare global {
         // MOLTENTERM-PATCH (#2688): a state mark in the icon's place (the heat scale's dot), a muted word after the label on
         // the same line, an action word at the row's end (the row's click does it) and a row that only says something. The
         // native menus fold the hint and the action into the sublabel and drop the others.
-        dot?: "ready" | "draft" | "running";
+        dot?: "ready" | "draft" | "running" | "waiting";
         hint?: string;
         trail?: string;
         note?: boolean;
+        // MOLTENTERM-PATCH (#2724): a row that changes in place. stays: its click runs and the menu stays open; live: the row
+        // as it is now (its fields replace this item's own), read from a store; action: a button, a busy mark or a done tag at
+        // the row's end, which the row's own click does; tone: the sublabel's colour. A native menu cannot change once shown:
+        // it takes a live row as it is when it opens, and folds the action's words into the sublabel.
+        stays?: boolean;
+        live?: jotai.Atom<ContextMenuItem>;
+        action?: { label: string; kind?: "primary" | "secondary" | "busy" | "done"; icon?: "rotate" | "plug" };
+        tone?: "muted" | "danger";
     };
 
     type KeyPressDecl = {

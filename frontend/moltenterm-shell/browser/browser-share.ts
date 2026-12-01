@@ -7,6 +7,8 @@
 // moving and the Share and tell line all happen in wavesrv (pkg/molten/browseragent/share.go); these rules only build
 // the menu.
 
+import { atom, type Atom } from "jotai";
+import type { FeatureMatrix } from "../agent-info/agent-features-model";
 import { runsByBlock, type AgentIntegrationRun } from "../agent-integration-runs";
 import { BrowserServer, type BlockLinks, type LinkState } from "../agent-links/agent-links-model";
 import { agentCallName, agentLabel, agentPromptState, type AgentStateInfo } from "../agent-state-model";
@@ -15,6 +17,13 @@ import { t } from "../i18n/i18n";
 import { serverText } from "../i18n/server-text";
 import { AgentSession, AgentTab, OriginShared } from "./browser-agent";
 import { isStartPage, type BrowserTab } from "./browser-model";
+import {
+    reconnectPlan,
+    reconnectRow,
+    type BrowserLinkInfo,
+    type ReconnectPlan,
+    type ReconnectRequestView,
+} from "./browser-reconnect";
 
 export type ShareSession = AgentSession;
 
@@ -48,16 +57,32 @@ export function listFailureOf(err: unknown): ListFailure {
 // The state of each pane's molten-browser link as the terminal's connections show it (FR-CONT-022): the share menu
 // reads the same registry as the card, so the two never disagree (#1541). A connected link wins over an older one.
 export function browserLinkStates(data: Record<string, BlockLinks>): Record<string, LinkState> {
-    const rank: Record<LinkState, number> = { connected: 4, reconnecting: 3, stopped: 2, broken: 1, legacy: 0 };
     const rtn: Record<string, LinkState> = {};
+    for (const [blockId, info] of Object.entries(browserLinkInfos(data))) {
+        rtn[blockId] = info.state;
+    }
+    return rtn;
+}
+
+// The molten-browser link of each pane as the registry says it (its key, whether MoltenTerm can reconnect it, the
+// version its MCP client said): what decides whether an agent that lost its browser can get it back without a restart.
+// A connected link wins over an older one.
+export function browserLinkInfos(data: Record<string, BlockLinks>): Record<string, BrowserLinkInfo> {
+    const rank: Record<LinkState, number> = { connected: 4, reconnecting: 3, stopped: 2, broken: 1, legacy: 0 };
+    const rtn: Record<string, BrowserLinkInfo> = {};
     for (const [blockId, links] of Object.entries(data ?? {})) {
         for (const agent of links?.agents ?? []) {
             for (const link of agent.links ?? []) {
                 if (link.server !== BrowserServer || link.state == null) {
                     continue;
                 }
-                if (rtn[blockId] == null || rank[link.state] > rank[rtn[blockId]]) {
-                    rtn[blockId] = link.state;
+                if (rtn[blockId] == null || rank[link.state] > rank[rtn[blockId].state]) {
+                    rtn[blockId] = {
+                        key: link.key,
+                        state: link.state,
+                        controllable: link.controllable,
+                        clientversion: link.clientversion,
+                    };
                 }
             }
         }
@@ -83,12 +108,31 @@ export type ShareAgent = {
     // Without a session: why, and the launcher's reason when it left the browser out.
     link?: BrowserLink;
     linkReason?: string;
+    // The one action that gives the agent its browser (#2724), absent when none helps: reconnect and restart, and the
+    // stopped link a reconnect would take.
+    reconnect?: ReconnectPlan;
+    linkKey?: string;
+};
+
+// What a row that reconnects an agent shows: the request's state and the agent's own, read from the stores.
+export type ReconnectLive = { request?: ReconnectRequestView; agentState?: string };
+
+// The run of "Reconnect and share" and "Restart and share", given by the browser panel (browser-reconnect-store.ts).
+export type ReconnectActions = {
+    start: (agent: ShareAgent, plan: ReconnectPlan) => void;
+    cancel: (agent: ShareAgent) => void;
+    // "Share and tell" once the tab is shared with the agent's new session.
+    tell: (agent: ShareAgent, sessionId: string) => void;
+    live: (blockId: string) => Atom<ReconnectLive>;
 };
 
 export type ShareActions = {
     share: (agent: ShareAgent, tell: boolean) => void;
     stopSharing: () => void;
     openAgentSettings: () => void;
+    reconnect?: ReconnectActions;
+    // The tab's holder as it is now: the menu's first rows follow it while a reconnect shares the tab.
+    holder?: Atom<AgentTab>;
 };
 
 // What the menu knows of the agents' launch: the running agents' integration and the settings now.
@@ -96,6 +140,9 @@ export type ShareIntegration = {
     runs?: AgentIntegrationRun[];
     settings?: Record<string, unknown>;
     links?: Record<string, LinkState>;
+    // The pane's molten-browser link in full: whether MoltenTerm can reconnect it, and its client's version.
+    linkInfos?: Record<string, BrowserLinkInfo>;
+    matrix?: FeatureMatrix;
     listFailure?: ListFailure;
 };
 
@@ -207,6 +254,18 @@ export function shareAgents(
             if (agent.link === "skipped") {
                 agent.linkReason = serverText(run.browserreasontext, run.browserreason ?? "");
             }
+            const linkInfo = integration?.linkInfos?.[info.blockid];
+            const plan = reconnectPlan({
+                agentId: info.agent,
+                link: agent.link,
+                reasonCode: run?.browserreasontext?.code,
+                linkInfo,
+                matrix: integration?.matrix,
+            });
+            if (plan !== "none") {
+                agent.reconnect = plan;
+                agent.linkKey = linkInfo?.key;
+            }
         }
         rtn.push(agent);
     }
@@ -302,10 +361,52 @@ export function shareControlReason(tab: BrowserTab, engineLabel: string, agents:
     return unshareableReason(tab, engineLabel) || ((agents ?? []).length === 0 ? noAgentReason() : "");
 }
 
+// The entries of an agent that has no browser session and that MoltenTerm can give one (#2724): its row, in the state of
+// its request, with the action at its end; and "Share and tell" under it once the tab is shared. Both follow the request
+// while the menu stays open. The "tell" row is part of the menu from the start and hidden by its live atom: a menu is
+// laid out once, and a row cannot join it later.
+function reconnectEntries(agent: ShareAgent, plan: ReconnectPlan, reconnect: ReconnectActions): ContextMenuItem[] {
+    const facts = {
+        label: agentEntryLabel(agent),
+        name: agent.agentName,
+        link: agent.link,
+        linkReason: agent.linkReason,
+        plan,
+    };
+    const handlers = { start: () => reconnect.start(agent, plan), cancel: () => reconnect.cancel(agent) };
+    const row = (live: ReconnectLive) => reconnectRow(facts, live?.request, handlers);
+    const tellLabel = t("browser.share.andTell", { name: agent.agentName });
+    const tell = (live: ReconnectLive): ContextMenuItem => {
+        const sessionId = live?.request?.state === "shared" ? live.request.sessionId : null;
+        if (!sessionId) {
+            return { label: tellLabel, stays: true, visible: false };
+        }
+        const shared: ShareAgent = { ...agent, sessionId, state: live.agentState };
+        const item: ContextMenuItem = { label: tellLabel, visible: true };
+        const why = tellReason(shared);
+        if (why) {
+            item.enabled = false;
+            item.sublabel = why;
+        } else {
+            item.click = () => reconnect.tell(shared, sessionId);
+        }
+        return item;
+    };
+    const view = reconnect.live(agent.blockId);
+    return [
+        { ...row(null), live: atom((get) => row(get(view))) },
+        { label: tellLabel, live: atom((get) => tell(get(view))) },
+    ];
+}
+
 // One agent's entries: the share itself, then its "and tell" right under it (#947: one list, never two). An agent
-// without a browser session is one disabled entry saying why and how to fix it.
+// without a browser session is one disabled entry saying why and how to fix it, or, when MoltenTerm can give it its
+// browser, a row with the action that does (#2724).
 function agentEntries(agent: ShareAgent, actions: ShareActions): ContextMenuItem[] {
     const label = agentEntryLabel(agent);
+    if (!agent.sessionId && agent.reconnect && agent.reconnect !== "none" && actions.reconnect) {
+        return reconnectEntries(agent, agent.reconnect, actions.reconnect);
+    }
     const why = unconnectedReason(agent);
     if (why) {
         return [{ label, enabled: false, sublabel: why }];
@@ -331,15 +432,30 @@ export function shareMenuItems(
     engineLabel: string,
     actions: ShareActions
 ): ContextMenuItem[] {
-    const menu: ContextMenuItem[] = [
-        { label: shareStateText(holder), icon: isSharedTab(holder) ? "share-nodes" : undefined, enabled: false },
-    ];
-    if (isSharedTab(holder)) {
+    const stateRow = (h: AgentTab): ContextMenuItem => ({
+        label: shareStateText(h),
+        icon: isSharedTab(h) ? "share-nodes" : undefined,
+        enabled: false,
+    });
+    const stopRow = (h: AgentTab): ContextMenuItem => ({
+        label: t("browser.share.stop", { name: agentCallName(h, t("browser.agent.anAgent")) }),
+        icon: "link-slash",
+        click: () => actions.stopSharing(),
+    });
+    // While a reconnect shares the tab with an agent, the menu stays open and its first rows follow the tab's holder:
+    // "Not shared" turns to "Shared with Albane" and "Stop sharing" appears.
+    const followed = actions.holder;
+    const follows =
+        followed != null && actions.reconnect != null && (agents ?? []).some((a) => !a.sessionId && a.reconnect);
+    const menu: ContextMenuItem[] = [stateRow(holder)];
+    if (follows) {
+        menu[0].live = atom((get) => stateRow(get(followed)));
         menu.push({
-            label: t("browser.share.stop", { name: agentCallName(holder, t("browser.agent.anAgent")) }),
-            icon: "link-slash",
-            click: () => actions.stopSharing(),
+            ...stopRow(holder),
+            live: atom((get) => ({ ...stopRow(get(followed)), visible: isSharedTab(get(followed)) })),
         });
+    } else if (isSharedTab(holder)) {
+        menu.push(stopRow(holder));
     }
     const reason = shareControlReason(tab, engineLabel, agents);
     if (reason) {
