@@ -9,7 +9,7 @@ import type { BlockNodeModel } from "@/app/block/blocktypes";
 import { getOverrideConfigAtom } from "@/app/store/global";
 import { fireAndForget } from "@/util/util";
 import { atom, useAtomValue } from "jotai";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { openMoltentermView } from "../open-view";
 import { usePanelOrigin } from "../panel-cta";
@@ -22,7 +22,6 @@ import { AdapterSteps } from "./adapter-steps";
 import { CiJobsTab } from "./ci-jobs-panel";
 import { LocalCiRunner } from "./ci-local-panel";
 import { CicdHeader, CicdTabId } from "./cicd-header";
-import { CicdLiveTab } from "./cicd-live-tab";
 import { CicdTabRequestAtom, CicdViewType } from "./cicd-open";
 import { BlockHeader, CdTab, RemoteCiTab } from "./cicd-panels";
 import { useMissionRuns } from "./mission-client";
@@ -31,6 +30,10 @@ import { tAtom } from "./mission-i18n";
 import { MissionSnapshot, PipelineReport } from "./mission-model";
 
 export const MoltentermCicdView = CicdViewType;
+
+// The live tab's rows (the run rows, the steps and the kit under them) are code the entry bundle does not carry: the tab
+// loads when the panel shows it (#2696).
+const CicdLiveTab = lazy(() => import("./cicd-live-tab").then((m) => ({ default: m.CicdLiveTab })));
 
 // A request from elsewhere to show a tab (openCicdTab) counts for this long: a panel created by it reads it on mount.
 const TabRequestFreshMs = 10000;
@@ -149,7 +152,9 @@ function CicdContent({
             <CicdHeader project={project} snapshot={snapshot} refresh={refresh} tab={tab} setTab={setTab} />
             {tab === "live" ? (
                 <div className="df-tile-room flex min-h-0 flex-1 flex-col gap-6 overflow-auto py-5">
-                    <CicdLiveTab project={project} snapshot={snapshot} onShowHistory={() => setTab("remote")} />
+                    <Suspense fallback={null}>
+                        <CicdLiveTab project={project} snapshot={snapshot} onShowHistory={() => setTab("remote")} />
+                    </Suspense>
                 </div>
             ) : (
                 <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-auto p-3">

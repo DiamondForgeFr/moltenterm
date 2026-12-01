@@ -106,12 +106,14 @@ function RowSteps({
     picked,
     onPick,
     testIdPrefix,
+    bar = true,
 }: {
     row: BandRow;
     label: string;
     picked?: string;
     onPick?: (id: string) => void;
     testIdPrefix?: string;
+    bar?: boolean;
 }) {
     const t = useT();
     const line = currentLine(row);
@@ -122,7 +124,7 @@ function RowSteps({
     const tip = pickedText ? line.text : row.note && row.note !== line.text ? row.note : line.text;
     return (
         <div className="flex min-w-0 flex-col gap-1.5">
-            {row.phases.length > 0 ? (
+            {bar && row.phases.length > 0 ? (
                 <StepBar
                     steps={barSteps(row.phases, testIdPrefix)}
                     label={label}
@@ -219,6 +221,9 @@ export type RunRowProps = {
     testId?: string;
     // Under the actions' line, an error of an action.
     extra?: ReactNode;
+    // The row unfolds its steps under itself (RunUnfolded, #2696): the timeline's own bar takes the place of the row's bar
+    // and its line, and the column stays so the time and the actions keep theirs.
+    stepsUnfolded?: boolean;
     // compact: a run that ended or waits, on one line (#2694). The row's own steps are not drawn: they are what it unfolds.
     density?: "comfortable" | "compact";
     // Compact only: the mark in place of the tone's (a finished run is ready), where it ran (a Tag), how long it took when
@@ -244,9 +249,12 @@ function FullRunRow({
     phaseTestIdPrefix,
     testId,
     extra,
+    stepsUnfolded,
 }: RunRowProps) {
     const t = useT();
-    const hasBar = row.phases.length > 0 || !!row.note || !!row.verification;
+    // Unfolded steps keep one line of the row: why a run stopped, which the timeline does not say.
+    const failureLine = !!stepsUnfolded && row.tone === "failed" && !!row.note;
+    const hasBar = (!stepsUnfolded && (row.phases.length > 0 || !!row.note)) || failureLine || !!row.verification;
     return (
         <div className="flex flex-col py-3" data-testid={testId ?? "run-row"} data-kind={row.kind} data-tone={row.tone}>
             {/* One column on a narrow pane (name, bar, time, actions), then the actions beside the name and the time
@@ -276,13 +284,16 @@ function FullRunRow({
                         !hasBar && "hidden @min-[56rem]:block"
                     )}
                 >
-                    <RowSteps
-                        row={row}
-                        label={phasesLabel}
-                        picked={picked}
-                        onPick={onPick}
-                        testIdPrefix={phaseTestIdPrefix}
-                    />
+                    {stepsUnfolded && !failureLine ? null : (
+                        <RowSteps
+                            row={row}
+                            label={phasesLabel}
+                            picked={picked}
+                            onPick={onPick}
+                            testIdPrefix={phaseTestIdPrefix}
+                            bar={!stepsUnfolded}
+                        />
+                    )}
                     <RowNote text={row.verification} testId="run-row-verification" />
                 </div>
                 <div

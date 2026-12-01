@@ -104,6 +104,22 @@ describe("the live tab follows the live answer of wavesrv (#2695, #2696)", () =>
     });
 });
 
+describe("the live tab stays out of the entry bundle (#2696)", () => {
+    // views.ts registers the CI/CD view statically, so everything cicd-view.tsx imports statically is in the entry bundle,
+    // which is budgeted (scripts/perf): the tab, its rows and the kit under them load when the panel shows it.
+    it("is imported by cicd-view.tsx through a dynamic import, and by no other file statically", () => {
+        expect(View).toMatch(/lazy\(\(\) => import\("\.\/cicd-live-tab"\)/);
+        expect(View).not.toMatch(/from "\.\/cicd-live-(?:tab|pipeline|model|log)"/);
+        expect(Tab).toContain('from "./cicd-live-pipeline"');
+        for (const [name, source] of [
+            ["cicd-header.tsx", Header],
+            ["mission-frame.tsx", Frame],
+        ]) {
+            expect(source, `${name} imports the live tab`).not.toMatch(/from "\.\/cicd-live-/);
+        }
+    });
+});
+
 describe("the panel's header and its default tab (#2696)", () => {
     it("is one line with the suite's compact tab strip, En direct first, and Lucide icons on its tabs", () => {
         expect(Header).toMatch(/<SegmentedControl[\s\S]*?variant="tabs"[\s\S]*?compact/);
