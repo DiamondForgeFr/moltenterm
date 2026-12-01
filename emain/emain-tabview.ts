@@ -35,7 +35,8 @@ function handleWindowsMenuAccelerators(
 ): boolean {
     const waveWindow = getWaveWindowById(tabView.waveWindowId);
 
-    if (checkKeyPressed(waveEvent, "Ctrl:Shift:n")) {
+    // MOLTENTERM-PATCH (#2727): New Window moved from Ctrl+Shift+N, which opens a private page, to Ctrl+Alt+N
+    if (checkKeyPressed(waveEvent, "Ctrl:Alt:n")) {
         createNewWaveWindow();
         return true;
     }

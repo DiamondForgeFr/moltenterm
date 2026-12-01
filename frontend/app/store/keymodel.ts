@@ -37,6 +37,7 @@ import { registerCommandPaletteKeys } from "../../moltenterm-shell/palette/palet
 import { recordPaneClose, reopenKeys, reopenLastClosed } from "../../moltenterm-shell/reopen/reopen-store"; // MOLTENTERM-PATCH (#512)
 import { stepFind } from "../../moltenterm-shell/shortcuts/find-step"; // MOLTENTERM-PATCH (#1759)
 import { stepPanel } from "../../moltenterm-shell/shortcuts/panel-step"; // MOLTENTERM-PATCH (#1759)
+import { openNewPrivatePage } from "../../moltenterm-shell/browser/private-page-open"; // MOLTENTERM-PATCH (#2727)
 import { registerWindowKeys } from "../../moltenterm-shell/shortcuts/window-keys"; // MOLTENTERM-PATCH (#1759)
 import { keyboardFocusInTerminalOrEditor } from "../../moltenterm-shell/shortcuts/window-keys-focus"; // MOLTENTERM-PATCH (#1759)
 import { registerSidebarKeys } from "../../moltenterm-shell/sidebar/sidebar-keys"; // MOLTENTERM-PATCH (#1183)
@@ -884,6 +885,7 @@ function registerGlobalKeys() {
         newPanel: () => {
             fireAndForget(handleCmdT);
         },
+        newPrivatePage: openNewPrivatePage, // MOLTENTERM-PATCH (#2727): ⇧⌘N, Ctrl+Shift+N off macOS
         newView: openNewView,
         closePanel: genericClose,
         closeView: simpleCloseStaticTab,

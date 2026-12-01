@@ -162,6 +162,26 @@ export const Shortcuts: Shortcut[] = [
         keys: "Cmd:t",
         keywords: ["add panel", "pointer", "beside", "terminal", "web page", "chooser"],
     },
+    // #2727: a browser's private window key, at the level of a panel: a web page in a session of its own, in memory.
+    // The key was New Window's, which moved to ⌥⌘N (Ctrl+Alt+N off macOS) in the app menu.
+    {
+        id: "new-private-page",
+        label: "New private page",
+        category: "Panels",
+        scope: "global",
+        keys: "Cmd:Shift:n",
+        keywords: ["private", "incognito", "anonymous", "web page", "new panel"],
+    },
+    {
+        id: "new-private-page-ctrl",
+        label: "New private page (outside a terminal or editor)",
+        category: "Panels",
+        scope: "global",
+        keys: "Ctrl:Shift:n",
+        keywords: ["private", "incognito", "anonymous", "web page", "new panel"],
+        notMac: true,
+        outsideTerminalOrEditor: true,
+    },
     { id: "close-panel", label: "Close the panel", category: "Panels", scope: "global", keys: "Cmd:w" },
     // #1759: off macOS the browser's Ctrl keys beside the Alt ones, wherever a terminal does not need them
     // (FR-SHELL-139 AC8).

@@ -169,7 +169,7 @@ function makeFileMenu(
     const fileMenu: Electron.MenuItemConstructorOptions[] = [
         {
             label: mt("appMenu.newWindow"), // MOLTENTERM-PATCH (#623)
-            accelerator: "CommandOrControl+Shift+N",
+            accelerator: "CommandOrControl+Alt+N", // MOLTENTERM-PATCH (#2727): Shift+N is the new private page's, as in a browser
             click: () => fireAndForget(callbacks.createNewWaveWindow),
         },
         {

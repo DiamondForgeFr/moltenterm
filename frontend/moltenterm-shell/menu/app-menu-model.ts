@@ -11,6 +11,7 @@ export const AppMenuCommandChannel = "moltenterm-app-menu-command";
 export const AppMenuCommands = [
     "newview",
     "newpanel",
+    "newprivate",
     "closeview",
     "reopen",
     "nextview",
@@ -32,6 +33,7 @@ export type AppMenuCommand = (typeof AppMenuCommands)[number];
 export const AppMenuCommandShortcuts: Partial<Record<AppMenuCommand, string>> = {
     newview: "new-tab",
     newpanel: "new-panel",
+    newprivate: "new-private-page",
     closeview: "close-tab",
     reopen: "reopen-closed",
     nextview: "next-tab",

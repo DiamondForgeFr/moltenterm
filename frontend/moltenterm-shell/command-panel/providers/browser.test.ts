@@ -60,6 +60,7 @@ function makeTarget(s: BrowserCommandState) {
         openExternally: record("external"),
         setEngine: record("engine"),
         newTab: record("newtab"),
+        openNewPrivatePage: record("newprivate"),
         duplicateTab: record("duplicate"),
         closeTab: record("close"),
         closeOtherTabs: record("closeothers"),
