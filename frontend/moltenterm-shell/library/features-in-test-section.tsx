@@ -15,6 +15,8 @@ import { useNarrowing } from "../build/features-narrowing";
 import type { GatedFeatureId } from "../build/gated-features";
 import { useT } from "../i18n/i18n";
 import { Switch } from "../suite/controls";
+import { SectionBlock } from "../suite/suite";
+import { suiteIcon } from "../suite/suite-icons";
 import { featureRows, type FeatureRow } from "./features-in-test-model";
 
 function FeatureItem({
@@ -29,35 +31,35 @@ function FeatureItem({
     const t = useT();
     const name = t(row.labelKey, { name: bossName });
     return (
-        <li
-            className="mt-lib-agblock mt-lib-feat"
-            data-testid="features-row"
-            data-feature={row.id}
-            data-state={row.state}
-        >
-            <div className="mt-lib-feat-main">
-                <strong className="mt-lib-feat-name">{name}</strong>
-                <p>{t(row.descriptionKey, { name: bossName })}</p>
-                <div className="mt-lib-feat-meta">
-                    <span>{t("featuresInTest.openOn")}</span>
-                    {row.channels.map((channel) => (
-                        <span key={channel} className="mt-lib-feat-chip" data-testid="features-channel">
-                            {t(`build.channels.${channel}`)}
-                        </span>
-                    ))}
-                    <span data-testid="features-ticket">{t("featuresInTest.ticket", { number: row.ticket })}</span>
+        <li className="list-none" data-testid="features-row" data-feature={row.id} data-state={row.state}>
+            <SectionBlock icon={suiteIcon("power")} title={name}>
+                <div className="mt-lib-feat">
+                    <div className="mt-lib-feat-main">
+                        <p>{t(row.descriptionKey, { name: bossName })}</p>
+                        <div className="mt-lib-feat-meta">
+                            <span>{t("featuresInTest.openOn")}</span>
+                            {row.channels.map((channel) => (
+                                <span key={channel} className="mt-lib-feat-chip" data-testid="features-channel">
+                                    {t(`build.channels.${channel}`)}
+                                </span>
+                            ))}
+                            <span data-testid="features-ticket">
+                                {t("featuresInTest.ticket", { number: row.ticket })}
+                            </span>
+                        </div>
+                    </div>
+                    <div className="mt-lib-feat-side">
+                        <span data-testid="features-state">{t(`featuresInTest.state.${row.state}`)}</span>
+                        <Switch
+                            on={row.on}
+                            disabled={row.locked}
+                            aria-label={t("featuresInTest.switchLabel", { name })}
+                            data-testid="features-switch"
+                            onChange={() => onSwitch(row.id, row.on)}
+                        />
+                    </div>
                 </div>
-            </div>
-            <div className="mt-lib-feat-side">
-                <span data-testid="features-state">{t(`featuresInTest.state.${row.state}`)}</span>
-                <Switch
-                    on={row.on}
-                    disabled={row.locked}
-                    aria-label={t("featuresInTest.switchLabel", { name })}
-                    data-testid="features-switch"
-                    onChange={() => onSwitch(row.id, row.on)}
-                />
-            </div>
+            </SectionBlock>
         </li>
     );
 }
@@ -78,21 +80,26 @@ export function FeaturesInTestPage({
 }) {
     const t = useT();
     return (
-        <div className="mt-lib-agpage" data-testid="library-features">
-            <section className="mt-lib-agblock mt-lib-feat" data-testid="features-public">
-                <div className="mt-lib-feat-main">
-                    <strong className="mt-lib-feat-name">{t("featuresInTest.publicVersion.label")}</strong>
-                    <p>{t("featuresInTest.publicVersion.description")}</p>
+        <div className="mt-lib-agpage df-tile-room" data-testid="library-features">
+            <SectionBlock
+                icon={suiteIcon("visibleArea")}
+                title={t("featuresInTest.publicVersion.label")}
+                data-testid="features-public"
+            >
+                <div className="mt-lib-feat">
+                    <div className="mt-lib-feat-main">
+                        <p>{t("featuresInTest.publicVersion.description")}</p>
+                    </div>
+                    <div className="mt-lib-feat-side">
+                        <Switch
+                            on={publicVersion}
+                            aria-label={t("featuresInTest.publicVersion.label")}
+                            data-testid="features-public-switch"
+                            onChange={onPublicVersion}
+                        />
+                    </div>
                 </div>
-                <div className="mt-lib-feat-side">
-                    <Switch
-                        on={publicVersion}
-                        aria-label={t("featuresInTest.publicVersion.label")}
-                        data-testid="features-public-switch"
-                        onChange={onPublicVersion}
-                    />
-                </div>
-            </section>
+            </SectionBlock>
             <ul className="mt-lib-feat-list" aria-label={t("featuresInTest.list")}>
                 {rows.map((row) => (
                     <FeatureItem key={row.id} row={row} bossName={bossName} onSwitch={onSwitch} />

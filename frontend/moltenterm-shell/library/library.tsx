@@ -53,11 +53,12 @@ import { GlobalPinMetaKey, isProjectTab, PinMetaKey } from "../sidebar/view-pins
 import { ViewPins } from "../sidebar/view-pins-store";
 import { MoltenButton } from "../suite/button";
 import { SearchField } from "../suite/fields";
+import { GroupHeader } from "../suite/group-header";
+import { PopoverSurface } from "../suite/popover";
 import { panelIcon, tabDisplayName } from "../tab-identity";
 import { TabAgentMark, useTabIdentity } from "../tab-identity-ui";
 import { when } from "../time-format";
 import { showToast } from "../toast-store";
-import { PopoverSurface } from "../suite/popover";
 import { colourChoiceCss, colourChoiceForeground, colourStops } from "../workspace-colour";
 import { workspaceShownName } from "../workspace-default-name";
 import { readWorkspaceProject } from "../workspace-project";
@@ -319,10 +320,15 @@ function WorkspaceColumn({ entry }: { entry: WorkspaceRailEntry }) {
             ) : null}
             {agents.length > 0 ? (
                 <>
-                    <div className="mt-lib-sect">
-                        <span>{t("library.workspaces.agents")}</span>
-                        <span>{live > 0 ? tc("library.workspaces.live", live) : t("library.workspaces.resting")}</span>
-                    </div>
+                    <GroupHeader
+                        form="label"
+                        title={t("library.workspaces.agents")}
+                        actions={
+                            <span className="ml-auto">
+                                {live > 0 ? tc("library.workspaces.live", live) : t("library.workspaces.resting")}
+                            </span>
+                        }
+                    />
                     {agents.map((info) => (
                         <button
                             key={info.blockid}
@@ -349,10 +355,11 @@ function WorkspaceColumn({ entry }: { entry: WorkspaceRailEntry }) {
             ) : null}
             {split.temporary.length > 0 ? (
                 <>
-                    <div className="mt-lib-sect">
-                        <span>{t("library.workspaces.openViews")}</span>
-                        <span>{split.temporary.length}</span>
-                    </div>
+                    <GroupHeader
+                        form="label"
+                        title={t("library.workspaces.openViews")}
+                        actions={<span className="ml-auto">{split.temporary.length}</span>}
+                    />
                     {split.temporary.map((id) => (
                         <LibraryViewRow key={id} workspaceId={entry.id} tabId={id} active={id === activeTabId} />
                     ))}

@@ -21,6 +21,7 @@ import {
     Clock,
     Database,
     DatabaseBackup,
+    Download,
     ExternalLink,
     Eye,
     FileBraces,
@@ -168,6 +169,7 @@ export const SuiteIcons = {
     info: p(Info),
     appType: p(Monitor),
     tags: p(Tags),
+    install: p(Download),
 } satisfies Record<string, SuiteIconEntry>;
 
 export type SuiteIconName = keyof typeof SuiteIcons;
