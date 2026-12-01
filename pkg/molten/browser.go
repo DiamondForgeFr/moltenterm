@@ -41,7 +41,25 @@ const (
 	// block meta: the panel was created for a page from BROWSER; it leaves the focus in the terminal (FR-BRW-007).
 	// Must match BrowserKeepFocusMetaKey in frontend/moltenterm-shell/browser/browser-model.ts.
 	BrowserKeepFocusMetaKey = "molten:browser:keepfocus"
+	// block meta: the panel is a private or discreet page (#2727), "private" or "discreet". Its saved tabs hold no
+	// address and no title (the page lives in the window's memory), and no terminal, agent or recorder takes it for a
+	// panel to open a page in or to keep. Must match BrowserModeMetaKey in frontend/moltenterm-shell/browser/private-page.ts.
+	BrowserModeMetaKey = "molten:browser:mode"
+	// BrowserModePrivate and BrowserModeDiscreet are the two values of BrowserModeMetaKey.
+	BrowserModePrivate  = "private"
+	BrowserModeDiscreet = "discreet"
+	// the page a private panel saves in place of its own. Must match PrivateStartUrl in
+	// frontend/moltenterm-shell/browser/private-page.ts.
+	BrowserPrivateStartUrl = "about:blank#moltenterm-private"
 )
+
+// IsPrivateBrowser tells whether a browser panel's block meta declares a private or discreet page. Every Go recorder of a
+// panel's page asks it before it keeps an address, a title or a picture, and every pick of a panel to open a page in skips
+// such a panel. Must match isPrivateBrowserMeta in frontend/moltenterm-shell/browser/private-page.ts.
+func IsPrivateBrowser(blockMeta waveobj.MetaMapType) bool {
+	mode := blockMeta.GetString(BrowserModeMetaKey, "")
+	return mode == BrowserModePrivate || mode == BrowserModeDiscreet
+}
 
 // PickBrowserPanel returns the browser panel a link opened inside Moltenterm goes to (#140): the most recently
 // focused one of the tab that still exists, else the tab's last one (never focused since a restart), else "" (a new

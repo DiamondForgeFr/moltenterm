@@ -83,6 +83,9 @@ func Record(ctx context.Context, store Store, stacks *Stacks, req RecordRequest)
 	if err != nil {
 		return RecordResult{}, err
 	}
+	if e.Skip {
+		return RecordResult{}, nil
+	}
 	if e.Id == "" {
 		e.Id = uuid.NewString()
 	}

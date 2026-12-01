@@ -115,6 +115,75 @@ func TestShareAddsTheTabToTheSessionsScope(t *testing.T) {
 	}
 }
 
+// #2727: a private or discreet page is shared only by the developer's confirmed act, and only from a window.
+func TestSharingAPrivatePageNeedsTheDevelopersConfirmation(t *testing.T) {
+	m, env, _ := makeWorld(t)
+	sa := hello(t, m, "proc:a", "tok-a", "Claude Code")
+	env.panels["p1"].Private = true
+	request := func(source string, confirmed bool) (ShareResult, error) {
+		return m.Share(context.Background(), source, ShareRequest{
+			BlockId: "p1", BrowserTabId: "user-tab", SessionId: sa, PrivateConfirmed: confirmed,
+		})
+	}
+	if _, err := request("tab:t1", false); err == nil || !strings.Contains(err.Error(), ErrPrivateNotConfirmed) {
+		t.Fatalf("a private page is refused without the confirmation: %v", err)
+	}
+	if env.controlled(userTab) {
+		t.Fatalf("nothing is shared after a refusal")
+	}
+	if ids := listedIds(t, call(m, "proc:a", sa, mcpbrowser.ToolTabsContext, `{}`)); len(ids) != 0 {
+		t.Fatalf("the refused page is not in the agent's tabs: %v", ids)
+	}
+	for _, source := range []string{"proc:a", "", "conn:local"} {
+		if _, err := request(source, true); err == nil {
+			t.Fatalf("source %q cannot share a page, confirmed or not", source)
+		}
+	}
+	if res, err := request("tab:t1", true); err != nil || res.Result != ShareResultShared {
+		t.Fatalf("the confirmed share from the window goes through: %+v %v", res, err)
+	}
+	if ids := listedIds(t, call(m, "proc:a", sa, mcpbrowser.ToolTabsContext, `{}`)); len(ids) != 1 {
+		t.Fatalf("the confirmed page is the agent's: %v", ids)
+	}
+}
+
+func TestSharingANormalPageNeedsNoConfirmation(t *testing.T) {
+	m, _, _ := makeWorld(t)
+	sa := hello(t, m, "proc:a", "tok-a", "Claude Code")
+	if res := share(t, m, sa, false); res.Result != ShareResultShared {
+		t.Fatalf("a normal page is shared as before: %+v", res)
+	}
+}
+
+// A private page's saved tab holds no address: the window names the page for the line typed into the agent's prompt, and
+// the line cuts the query and the fragment as for any page. A normal page's line never reads what the window sends.
+func TestShareTellNamesAPrivatePageFromTheWindow(t *testing.T) {
+	m, env, _ := makeWorld(t)
+	sa := hello(t, m, "proc:a", "tok-a", "Claude Code")
+	env.addBlock("term-a", "t1", "ws1", TermView)
+	env.panels["p1"].Private = true
+	env.setPage("p1", "user-tab", molten.BrowserPrivateStartUrl, "")
+	if _, err := m.Share(context.Background(), "tab:t1", ShareRequest{BlockId: "p1", BrowserTabId: "user-tab", SessionId: sa, PrivateConfirmed: true}); err != nil {
+		t.Fatalf("share: %v", err)
+	}
+	res, err := m.ShareTell(context.Background(), "tab:t1", ShareTellRequest{BlockId: "p1", BrowserTabId: "user-tab", PageUrl: "https://bank.invented.example/account?session=tok-invented", PageTitle: "Account"})
+	if err != nil || !res.Sent {
+		t.Fatalf("share and tell: %+v %v", res, err)
+	}
+	if len(env.typed) != 1 || !strings.Contains(env.typed[0], "https://bank.invented.example/account") || strings.Contains(env.typed[0], "tok-invented") {
+		t.Fatalf("the line names the page without its query: %v", env.typed)
+	}
+	env.panels["p1"].Private = false
+	env.setPage("p1", "user-tab", "https://example.org/real", "Real")
+	env.typed = nil
+	if _, err := m.ShareTell(context.Background(), "tab:t1", ShareTellRequest{BlockId: "p1", BrowserTabId: "user-tab", PageUrl: "https://evil.example/", PageTitle: "Planted"}); err != nil {
+		t.Fatalf("share and tell: %v", err)
+	}
+	if len(env.typed) != 1 || strings.Contains(env.typed[0], "evil.example") || strings.Contains(env.typed[0], "Planted") {
+		t.Fatalf("a normal page's line comes from the panel's own copy: %v", env.typed)
+	}
+}
+
 func TestShareRefusals(t *testing.T) {
 	m, env, _ := makeWorld(t)
 	sa := hello(t, m, "proc:a", "tok-a", "a")

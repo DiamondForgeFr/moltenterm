@@ -122,7 +122,8 @@ func (waveEnv) TabPanels(ctx context.Context, tabId string) ([]string, any, erro
 		if err != nil || block == nil {
 			continue
 		}
-		if block.Meta.GetString(waveobj.MetaKey_View, "") == molten.BrowserView {
+		// An agent's new page never lands beside a private or discreet panel (#2727).
+		if block.Meta.GetString(waveobj.MetaKey_View, "") == molten.BrowserView && !molten.IsPrivateBrowser(block.Meta) {
 			panels = append(panels, blockId)
 		}
 	}
@@ -145,7 +146,7 @@ func (waveEnv) ReadPanel(ctx context.Context, panelId string) (Panel, bool, erro
 	if err != nil {
 		return Panel{}, false, nil
 	}
-	return Panel{BlockId: panelId, TabId: tabId, WorkspaceId: wsId, Tabs: molten.BrowserPanelTabs(block.Meta)}, true, nil
+	return Panel{BlockId: panelId, TabId: tabId, WorkspaceId: wsId, Tabs: molten.BrowserPanelTabs(block.Meta), Private: molten.IsPrivateBrowser(block.Meta)}, true, nil
 }
 
 func (waveEnv) WorkspacePanels(ctx context.Context, workspaceId string) ([]WorkspacePanel, error) {
@@ -167,6 +168,11 @@ func (waveEnv) WorkspacePanels(ctx context.Context, workspaceId string) ([]Works
 		for _, blockId := range tab.BlockIds {
 			block, err := wstore.DBGet[*waveobj.Block](ctx, blockId)
 			if err != nil || block == nil || block.Meta.GetString(waveobj.MetaKey_View, "") != molten.BrowserView {
+				continue
+			}
+			// The pages an agent may list or reuse are the developer's normal ones: a private or discreet panel is out of
+			// every listing, whether it is shared or not (#2727). A page shared with it is read through its own tab.
+			if molten.IsPrivateBrowser(block.Meta) {
 				continue
 			}
 			order++

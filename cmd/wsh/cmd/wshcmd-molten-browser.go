@@ -31,7 +31,8 @@ func openPagesOf(tabId string, blocks []wshrpc.BlocksListEntry, recent any) []mo
 	var rtn []molten.OpenPage
 	order := 0
 	for _, b := range blocks {
-		if b.TabId != tabId || b.Meta.GetString(waveobj.MetaKey_View, "") != molten.BrowserView {
+		// A private or discreet page is nobody's to show, reuse or read (#2727).
+		if b.TabId != tabId || b.Meta.GetString(waveobj.MetaKey_View, "") != molten.BrowserView || molten.IsPrivateBrowser(b.Meta) {
 			continue
 		}
 		order++
@@ -113,7 +114,8 @@ func queueInBrowserPanel(tabId string, requestMeta func(id string) waveobj.MetaM
 	}
 	var panels []string
 	for _, b := range blocks {
-		if b.TabId != tabId || b.Meta.GetString(waveobj.MetaKey_View, "") != molten.BrowserView {
+		// A page opened from a terminal never lands in a private or discreet panel (#2727).
+		if b.TabId != tabId || b.Meta.GetString(waveobj.MetaKey_View, "") != molten.BrowserView || molten.IsPrivateBrowser(b.Meta) {
 			continue
 		}
 		panels = append(panels, b.BlockId)

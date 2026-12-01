@@ -61,6 +61,9 @@ type Panel struct {
 	TabId       string
 	WorkspaceId string
 	Tabs        []molten.BrowserPanelTab
+	// Private: a private or discreet page (#2727). Its saved tabs hold no address: an agent never lists it, reuses it or
+	// opens a page in it, and it is shared only after the developer's confirmation.
+	Private bool
 }
 
 // WorkspacePanel is a browser panel of the workspace with where it is (#2333).
