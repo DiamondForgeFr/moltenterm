@@ -261,7 +261,7 @@ describe("the unfolded Actions section (#2697)", () => {
         };
         expect(row("ci")).toContain("@min-[60rem]:col-start-1");
         expect(row("workflow:nightly.yml")).toContain("@min-[60rem]:col-start-2");
-        expect(html).toContain("@min-[60rem]:grid-cols-2");
+        expect(html).toContain("@min-[60rem]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]");
         expect(row("workflow:nightly.yml")).toContain("@min-[60rem]:border-t-0");
     });
 
@@ -305,7 +305,7 @@ describe("the unfolded Actions section (#2697)", () => {
                 <CicdActionsSection views={views} live={live()} now={Now} />
             </CicdActionsEnvContext.Provider>
         );
-        expect(html).not.toContain("@min-[60rem]:grid-cols-2");
+        expect(html).not.toContain("@min-[60rem]:grid-cols-");
         expect(html).not.toContain("@min-[60rem]:border-r");
     });
 });
