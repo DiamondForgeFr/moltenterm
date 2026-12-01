@@ -596,6 +596,10 @@ describe("a job's last result", () => {
             ...more,
         });
         expect(lastStatus(running({ progress: 0.6 }), Now)).toMatchObject({ kind: "running", text: "running · 60 %" });
+        // The share moves with the clock when the usual time is known, whatever the answer said when it was built.
+        expect(lastStatus(running({ progress: 0.1, startedat: Now - 5 * Min, usualms: 10 * Min }), Now).text).toBe(
+            "running · 50 %"
+        );
         expect(lastStatus(running({ step: "notarize" }), Now).text).toBe("running · notarize");
         expect(lastStatus(running({ tag: "rc-1.0.0" }), Now).text).toBe("rc-1.0.0 running");
         expect(lastStatus(running({}), Now).text).toBe("running · 1 min 51");
