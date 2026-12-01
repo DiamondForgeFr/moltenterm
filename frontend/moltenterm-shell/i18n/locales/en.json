@@ -5342,6 +5342,70 @@
                     "followRelease": "Follow the release",
                     "followReleaseTip": "Open the release's detail in Project"
                 }
+            },
+            "actions": {
+                "title": "Actions",
+                "here": "On this computer",
+                "github": "On GitHub",
+                "unfold": "Show the actions",
+                "fold": "Fold the actions",
+                "automatic": "Automatic",
+                "automaticTip": "Started by GitHub's own events: nothing to launch from here",
+                "dismissError": "Dismiss",
+                "launchFailed": "{title} did not start: {reason}",
+                "ci": {
+                    "title": "Local CI",
+                    "run": "Run the CI on {branch}"
+                },
+                "release": {
+                    "title": "Release"
+                },
+                "sync": {
+                    "title": "Sync {project}"
+                },
+                "what": {
+                    "ci": "Runs the CI jobs on a branch; only what is not green yet.",
+                    "build": "Builds the project from its trunk.",
+                    "release": "Prepares the next version, candidate or public.",
+                    "step": "A step of the pipeline, run on this computer.",
+                    "deploy": "Deploys the checked-out branch to {environment}.",
+                    "deployAsks": "Deploys the checked-out branch to {environment}. Asks first.",
+                    "sync": "Brings this project up to date with {project}.",
+                    "workflowHand": "A GitHub workflow you can also start by hand.",
+                    "workflowAuto": "A GitHub workflow started by events: push, pull request."
+                },
+                "state": {
+                    "never": "never run",
+                    "running": "running",
+                    "runningOn": "running on {branch}",
+                    "runningPercent": "running · {percent} %",
+                    "runningStep": "running · {step}",
+                    "runningStepPercent": "running · {step} · {percent} %",
+                    "queued": "queued",
+                    "waiting": "waiting for approval",
+                    "success": "succeeded {age}",
+                    "failure": "failed {age}",
+                    "interrupted": "interrupted {age}",
+                    "cancelled": "cancelled {age}",
+                    "ended": "ended"
+                },
+                "tip": {
+                    "launch": "Click to start it",
+                    "launchAsks": "Click to start it: it asks first",
+                    "launchMenu": "Click to choose and start it",
+                    "follow": "Click to show its run",
+                    "held": "{title} is running: click to show its run",
+                    "github": "Click to open it on GitHub",
+                    "noGithub": "This project has no GitHub address to open it on"
+                },
+                "button": {
+                    "run": "Run",
+                    "runAsks": "Run…",
+                    "build": "Build",
+                    "sync": "Sync",
+                    "follow": "Follow",
+                    "github": "On GitHub"
+                }
             }
         },
         "common": {

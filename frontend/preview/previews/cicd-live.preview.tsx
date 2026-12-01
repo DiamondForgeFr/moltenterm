@@ -5,26 +5,31 @@
 // panel's one-line header over the Pipeline block, drawn by the app's own components with a live answer as props and a
 // stub of the commands. ?scene=live|steps|empty|rest|waiting|github|loading shows one state (default live: five runs, two
 // waiting, four recent), ?w=N the width of the panel in px (default 1180), ?theme=light, ?lang=fr, ?actions=0 leaves the
-// block's bar empty (the bar's tools are #2697's: a stub of them stands in by default, as the mockup draws them),
-// ?open=1 puts the actions' band back above the runs.
+// block's bar empty, ?open=1 unfolds the Actions section above the runs. The bar and the section are the app's own
+// components (#2697) over an invented plan and the answer's last runs; what starts an action is a stub that does nothing.
 
-import { ChevronDown, Cloud, Globe, Hammer, Laptop, ListChecks, Moon, Rocket, Server } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { I18nModel } from "../../moltenterm-shell/i18n/i18n";
+import {
+    ActionTriggerProps,
+    CicdActionsBar,
+    CicdActionsEnvContext,
+    CicdActionsSection,
+} from "../../moltenterm-shell/mission/cicd-actions";
+import { cicdActionViews } from "../../moltenterm-shell/mission/cicd-actions-model";
 import { CicdHeader } from "../../moltenterm-shell/mission/cicd-header";
-import type { CicdLive, CicdRun, CicdStep } from "../../moltenterm-shell/mission/cicd-live-client";
+import type {
+    CicdAction,
+    CicdLast,
+    CicdLive,
+    CicdPlan,
+    CicdRun,
+    CicdStep,
+} from "../../moltenterm-shell/mission/cicd-live-client";
 import { CicdLiveEnv, CicdLiveEnvProvider, CicdPipeline } from "../../moltenterm-shell/mission/cicd-live-pipeline";
-import { RowMark } from "../../moltenterm-shell/mission/run-row";
 import "../../moltenterm-shell/molten-button.css";
 import "../../moltenterm-shell/moltenterm-shell.css";
-import { StateMark } from "../../moltenterm-shell/state-mark";
-import { BarPlace, BarTool } from "../../moltenterm-shell/suite/bar-tool";
-import { MoltenButton } from "../../moltenterm-shell/suite/button";
 import "../../moltenterm-shell/suite/button.css";
-import { FactRow } from "../../moltenterm-shell/suite/fact-row";
-import { GroupHeader } from "../../moltenterm-shell/suite/group-header";
-import { Tag } from "../../moltenterm-shell/suite/labels";
-import { BlockRows } from "../../moltenterm-shell/suite/suite";
 
 const query = new URLSearchParams(globalThis.location?.search);
 if (query.get("lang")) {
@@ -251,6 +256,104 @@ const recent: CicdRun[] = [
     },
 ];
 
+// What the pipeline lets the developer start (#2697): the actions of the plan, as wavesrv's answer names them.
+const actions: CicdAction[] = [
+    { id: "ci", kind: "ci", place: "local" },
+    {
+        id: "build:gold",
+        kind: "build",
+        place: "local",
+        targetid: "gold",
+        title: "Gold",
+        variant: "gold",
+        description: "Compiles and installs the gold version from develop.",
+    },
+    { id: "release", kind: "release", place: "local", channels: ["rc", "public"] },
+    {
+        id: "step:deploy-preprod",
+        kind: "deploy",
+        place: "local",
+        targetid: "deploy-preprod",
+        title: "Deploy to preprod",
+        environment: "preprod",
+    },
+    {
+        id: "step:deploy-prod",
+        kind: "deploy",
+        place: "local",
+        targetid: "deploy-prod",
+        title: "Deploy to production",
+        environment: "production",
+    },
+    {
+        id: "workflow:nightly.yml",
+        kind: "workflow",
+        place: "github",
+        targetid: "nightly.yml",
+        title: "Nightly",
+        file: "nightly.yml",
+        dispatch: true,
+        description: "All the suites on GitHub, without waiting for 03:00.",
+    },
+    {
+        id: "workflow:ci.yml",
+        kind: "workflow",
+        place: "github",
+        targetid: "ci.yml",
+        title: "CI",
+        file: "ci.yml",
+        automatic: true,
+        description: "Starts by itself on every push and pull request.",
+    },
+];
+
+const plan: CicdPlan = { dir: "/projects/orbit-notes", at: Now, valid: true, present: true, actions, jobs: [] };
+
+function last(state: CicdLast["state"], over: Partial<CicdLast> = {}): CicdLast {
+    return { state, progress: -1, ...over };
+}
+
+// The last run of each action while things go: the CI, the gold build, the release and the CI on the pull request run, the
+// nightly failed, the deploys went through.
+const BusyLasts: Record<string, CicdLast> = {
+    ci: last("running", { runid: ci.id, source: "ci", startedat: ci.startedat, usualms: ci.usualms, progress: 0.59 }),
+    "build:gold": last("running", {
+        runid: gold.id,
+        source: "build",
+        step: "Package",
+        startedat: gold.startedat,
+        usualms: gold.usualms,
+        progress: 0.6,
+    }),
+    release: last("running", { source: "release", step: "notarize", startedat: release.startedat, tag: "v1.0.0-rc.1" }),
+    "step:deploy-preprod": last("success", { startedat: Now - 26 * Hour, finishedat: Now - 26 * Hour }),
+    "step:deploy-prod": last("success", { startedat: Now - 72 * Hour, finishedat: Now - 72 * Hour }),
+    "workflow:nightly.yml": last("failure", {
+        runid: nightly.id,
+        source: "github",
+        startedat: Now - 8 * Hour,
+        finishedat: Now - 8 * Hour,
+    }),
+    "workflow:ci.yml": last("running", {
+        runid: githubPr.id,
+        source: "github",
+        startedat: githubPr.startedat,
+        usualms: githubPr.usualms,
+        progress: 0.78,
+    }),
+};
+
+// At rest: every last run ended, the nightly's red.
+const IdleLasts: Record<string, CicdLast> = {
+    ci: last("success", { startedat: Now - 3 * Hour - 6 * Min, finishedat: Now - 3 * Hour }),
+    "build:gold": last("success", { startedat: Now - 50 * Hour - 9 * Min, finishedat: Now - 50 * Hour }),
+    release: last("success", { startedat: Now - 9 * 24 * Hour, finishedat: Now - 9 * 24 * Hour }),
+    "step:deploy-preprod": BusyLasts["step:deploy-preprod"],
+    "step:deploy-prod": BusyLasts["step:deploy-prod"],
+    "workflow:nightly.yml": BusyLasts["workflow:nightly.yml"],
+    "workflow:ci.yml": last("success", { startedat: Now - 3 * Hour - 9 * Min, finishedat: Now - 3 * Hour }),
+};
+
 function answer(over: Partial<CicdLive>): CicdLive {
     return {
         dir: "/projects/orbit-notes",
@@ -262,7 +365,7 @@ function answer(over: Partial<CicdLive>): CicdLive {
         queued: [],
         recent,
         summary: { running: 0, failed: 0, queued: 0, lastendat: Now - 3 * Hour },
-        lasts: {},
+        lasts: IdleLasts,
         ...over,
     };
 }
@@ -272,11 +375,13 @@ const Scenes: Record<string, CicdLive> = {
         runs: [nightly, ci, githubPr, release, gold],
         queued: [queued, approval],
         summary: { running: 4, failed: 1, queued: 2, lastendat: Now },
+        lasts: BusyLasts,
     }),
     steps: answer({
         runs: [nightly, ci, githubPr, release, gold],
         queued: [queued, approval],
         summary: { running: 4, failed: 1, queued: 2, lastendat: Now },
+        lasts: BusyLasts,
     }),
     empty: answer({}),
     rest: answer({ recent: [], summary: { running: 0, failed: 0, queued: 0 } }),
@@ -289,6 +394,7 @@ const Scenes: Record<string, CicdLive> = {
         runs: [ci, gold],
         recent: recent.filter((run) => run.place === "local"),
         summary: { running: 2, failed: 0, queued: 0, lastendat: Now - 3 * Hour },
+        lasts: { ci: BusyLasts.ci, "build:gold": BusyLasts["build:gold"] },
     }),
     loading: null,
 };
@@ -330,71 +436,18 @@ const env: CicdLiveEnv = {
     showHistory: () => {},
 };
 
-// A stand-in for the pipeline's actions (#2697): the bar the mockup draws, so the block's line is seen as it will be.
-function ActionBarStub({ idle }: { idle: boolean }) {
-    const ready = <StateMark kind="ready" />;
-    const going = (mark: React.ReactNode) => (idle ? ready : mark);
-    const working = <RowMark tone="working" />;
-    const fr = query.get("lang") === "fr";
-    return (
+// What starts an action does nothing here: the controls are drawn as the app draws them, a card opening under the ones that
+// choose first.
+const ActionsEnv = {
+    Trigger: ({ view, render }: ActionTriggerProps) => (
         <>
-            <BarPlace icon={Laptop} label={fr ? "Sur cet ordinateur" : "On this computer"} />
-            <BarTool
-                label={fr ? "CI locale" : "Local CI"}
-                icon={ListChecks}
-                text={fr ? "CI locale" : "Local CI"}
-                mark={going(working)}
-            />
-            <BarTool label="Gold" icon={Hammer} text="Gold" mark={going(working)} />
-            <BarTool label="Release" icon={Rocket} text="Release" mark={going(working)} />
-            <BarTool label={fr ? "Préprod" : "Preprod"} icon={Server} text={fr ? "Préprod" : "Preprod"} mark={ready} />
-            <BarTool label="Prod" icon={Globe} text="Prod" mark={ready} />
-            <BarPlace icon={Cloud} label={fr ? "Sur GitHub" : "On GitHub"} />
-            <BarTool label="Nightly" icon={Moon} text="Nightly" mark={<StateMark kind="blocked" />} />
-            <BarTool label={fr ? "Toutes les actions" : "All the actions"} expanded={Open}>
-                <ChevronDown className="df-bar-icon" aria-hidden />
-            </BarTool>
+            {render({
+                onClick: () => {},
+                opens: view.mode === "launch" && view.asks === "menu" ? { open: false } : undefined,
+            })}
         </>
-    );
-}
-
-// A stand-in for the Actions section (#2697) that stands above the runs while the actions are unfolded.
-function ActionsSectionStub() {
-    const fr = query.get("lang") === "fr";
-    const action = (name: string, what: string, label: string) => (
-        <FactRow
-            key={name}
-            density="compact"
-            title={name}
-            meta={<Tag icon={Laptop}>{fr ? "Cet ordinateur" : "This computer"}</Tag>}
-            description={what}
-            actions={
-                <MoltenButton variant="secondary" size="sm" type="button">
-                    {label}
-                </MoltenButton>
-            }
-        />
-    );
-    return (
-        <>
-            <GroupHeader form="band" title="Actions" count={2} inset={16} first />
-            <BlockRows>
-                {action(
-                    fr ? "CI locale" : "Local CI",
-                    fr
-                        ? "Lance les jobs du pipeline sur cet ordinateur."
-                        : "Runs the pipeline's jobs on this computer.",
-                    fr ? "Lancer" : "Run"
-                )}
-                {action(
-                    "Gold",
-                    fr ? "Construit l'app locale depuis develop." : "Builds the local app from develop.",
-                    fr ? "Construire" : "Build"
-                )}
-            </BlockRows>
-        </>
-    );
-}
+    ),
+};
 
 const project = {
     workspace: { oid: "w1" } as Workspace,
@@ -407,7 +460,7 @@ export default function CicdLivePreview() {
     const [tab, setTab] = useState<"live" | "local" | "remote" | "cd" | "jobs">("live");
     const live = Scene in Scenes ? Scenes[Scene] : Scenes.live;
     const steps = Scene === "steps" ? [ci.id, release.id] : [];
-    const idle = Scene === "empty" || Scene === "rest" || Scene === "waiting";
+    const views = useMemo(() => cicdActionViews(plan, live?.lasts, Repo), [live]);
     return (
         <div
             className="@container flex flex-col overflow-hidden tabular-nums bg-(--block-bg-color) text-foreground"
@@ -417,15 +470,29 @@ export default function CicdLivePreview() {
             <CicdHeader project={project} snapshot={snapshot} refresh={() => {}} tab={tab} setTab={setTab} />
             <div className="df-tile-room flex min-h-0 flex-1 flex-col gap-6 overflow-auto py-5">
                 <CicdLiveEnvProvider value={env}>
-                    <CicdPipeline
-                        live={live}
-                        now={Now}
-                        github={Repo}
-                        actions={WithActions ? <ActionBarStub idle={idle} /> : undefined}
-                        actionsOpen={Open}
-                        actionsSection={Open ? <ActionsSectionStub /> : undefined}
-                        unfolded={steps}
-                    />
+                    <CicdActionsEnvContext.Provider value={ActionsEnv}>
+                        <CicdPipeline
+                            live={live}
+                            now={Now}
+                            github={Repo}
+                            actions={
+                                WithActions ? (
+                                    <CicdActionsBar
+                                        views={views}
+                                        live={live}
+                                        now={Now}
+                                        open={Open}
+                                        onToggle={() => {}}
+                                    />
+                                ) : undefined
+                            }
+                            actionsOpen={Open}
+                            actionsSection={
+                                Open ? <CicdActionsSection views={views} live={live} now={Now} /> : undefined
+                            }
+                            unfolded={steps}
+                        />
+                    </CicdActionsEnvContext.Provider>
                 </CicdLiveEnvProvider>
             </div>
         </div>

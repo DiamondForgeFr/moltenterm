@@ -27,7 +27,7 @@ const BusyClockMs = 1000;
 const RestClockMs = 30000;
 
 // The clock the rows read: every second while something runs or waits, every half minute at rest ("last one 3 h ago").
-function useLiveClock(live: CicdLive): number {
+export function useLiveClock(live: CicdLive): number {
     const panelId = usePanelBlockId();
     const busy = (live?.summary?.running ?? 0) + (live?.summary?.queued ?? 0) > 0;
     const [now, setNow] = useState(Date.now());

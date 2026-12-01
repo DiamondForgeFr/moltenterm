@@ -10,7 +10,7 @@ import { cn, fireAndForget } from "@/util/util";
 import { useEffect, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
-import { MenuPopover } from "../menu/menu-popover";
+import { MenuPopover, type MenuTrigger } from "../menu/menu-popover";
 import { MoltenButton } from "../suite/button";
 import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
@@ -32,12 +32,18 @@ export function BuildLocalMenu({
     running,
     onBuild,
     onShowRun,
+    only,
+    trigger,
 }: {
     dir: string;
     projectName: string;
     running: RunRecord;
     onBuild: (buildId: string) => Promise<string>;
     onShowRun: () => void;
+    // The CI/CD panel's action of one build (#2697): the card offers that build alone, already chosen, under the caller's own
+    // button.
+    only?: string;
+    trigger?: MenuTrigger;
 }) {
     const t = useT();
     const [open, setOpen] = useState(false);
@@ -53,7 +59,7 @@ export function BuildLocalMenu({
         if (!open) {
             return;
         }
-        setChoice(null);
+        setChoice(only ?? null);
         setError(null);
         setFetching(true);
         let cancelled = false;
@@ -76,7 +82,7 @@ export function BuildLocalMenu({
         return () => {
             cancelled = true;
         };
-    }, [open, dir]);
+    }, [open, dir, only]);
 
     if (running != null) {
         return (
@@ -92,7 +98,7 @@ export function BuildLocalMenu({
         );
     }
 
-    const builds = facts?.builds ?? [];
+    const builds = (facts?.builds ?? []).filter((b) => only == null || b.id === only);
     const chosen = builds.find((b) => b.id === choice);
     const now = Date.now();
     const launch = () =>
@@ -116,16 +122,20 @@ export function BuildLocalMenu({
         });
     return (
         <div ref={setAnchor} className="relative">
-            <MoltenButton
-                variant="secondary"
-                type="button"
-                onClick={() => setOpen(!open)}
-                aria-expanded={open}
-                className="flex items-center gap-2 whitespace-nowrap"
-            >
-                <i className="fa fa-solid fa-hammer text-11" />
-                {t("mc.builds.buildLocal")}
-            </MoltenButton>
+            {trigger ? (
+                trigger({ open, toggle: () => setOpen(!open) })
+            ) : (
+                <MoltenButton
+                    variant="secondary"
+                    type="button"
+                    onClick={() => setOpen(!open)}
+                    aria-expanded={open}
+                    className="flex items-center gap-2 whitespace-nowrap"
+                >
+                    <i className="fa fa-solid fa-hammer text-11" />
+                    {t("mc.builds.buildLocal")}
+                </MoltenButton>
+            )}
             {open ? (
                 <MenuPopover anchor={anchor} onClose={() => setOpen(false)} className="flex w-80 flex-col gap-2">
                     {builds.length === 0 && !fetching ? (
