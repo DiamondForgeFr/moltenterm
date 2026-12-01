@@ -200,7 +200,7 @@ export function MissionHeader({
             density="roomy"
             className={oneLine ? "min-w-0 flex-nowrap gap-2" : undefined}
         >
-            <div className={cn("flex min-w-0 items-baseline gap-2", oneLine && "flex-1")}>
+            <div className="flex min-w-0 items-baseline gap-2">
                 <span className="truncate text-12 text-secondary" data-tip={read?.title ?? project.dir}>
                     {name}
                     {read ? ` · ${read.trunk}` : ""}
@@ -211,7 +211,9 @@ export function MissionHeader({
                     </span>
                 ) : null}
             </div>
-            <div className={cn("flex items-center gap-2", oneLine ? "shrink-0" : "ml-auto")}>
+            {/* On one line the group takes the room the project's name leaves it: a compact control in it is measured
+                against the part of that room it gets (suite-language.md, "SegmentedControl compact"). */}
+            <div className={cn("flex items-center gap-2", oneLine ? "min-w-0 flex-1 justify-end" : "ml-auto")}>
                 {children}
                 <span className={cn("text-11 text-muted", oneLine && "hidden whitespace-nowrap @min-[48rem]:inline")}>
                     {updated}
