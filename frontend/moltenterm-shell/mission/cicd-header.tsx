@@ -37,7 +37,7 @@ function ProjectLink() {
             variant="ghost"
             type="button"
             onClick={(e) => fireAndForget(() => openMoltentermView(MoltentermProjectView, origin(e)))}
-            className="flex items-center gap-1.5 px-2 py-1"
+            className="flex shrink-0 items-center gap-1.5 px-2 py-1"
             data-tip={hint(t("mc.cicd.projectLinkTitle"))}
         >
             <i className="fa fa-solid fa-diagram-project text-11" />
@@ -67,7 +67,6 @@ export function CicdHeader({
                 variant="tabs"
                 label={t("mc.cicd.frameTitle")}
                 compact
-                className="shrink-0"
                 segments={CicdTabs.map((entry) => ({
                     value: entry.id,
                     label: t(entry.labelKey),
