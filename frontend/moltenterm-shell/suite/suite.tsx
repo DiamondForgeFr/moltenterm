@@ -73,6 +73,8 @@ export type SectionBlockProps = Omit<React.HTMLAttributes<HTMLElement>, "title" 
     // content opens on rows or a group band, so that none of them touches the line. It goes with the body when folded,
     // and a line cut short shows its whole text through the tip.
     summary?: string;
+    // What the tip says when it says more than the line (the whole sentence a part of the summary is cut from).
+    summaryTip?: string;
     children?: React.ReactNode;
 };
 
@@ -468,6 +470,7 @@ export function SectionBlock({
     onToggle,
     foldProps,
     summary,
+    summaryTip,
     children,
     className,
     ...rest
@@ -526,7 +529,7 @@ export function SectionBlock({
             ) : null}
             <div id={folds ? bodyId : undefined} className="df-block-body" hidden={folded || undefined}>
                 {summary ? (
-                    <p className="df-block-summary" data-tip={summary}>
+                    <p className="df-block-summary" data-tip={summaryTip ?? summary}>
                         {summary}
                     </p>
                 ) : null}

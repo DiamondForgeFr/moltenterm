@@ -12830,6 +12830,51 @@
         }
     },
     "agentInfo": {
+        "summary": {
+            "out": {
+                "one": "{name} a demandé du travail à {count} agent",
+                "other": "{name} a demandé du travail à {count} agents"
+            },
+            "in": {
+                "one": "{count} agent a confié du travail à {name}",
+                "other": "{count} agents ont confié du travail à {name}"
+            },
+            "shared": {
+                "one": "{count} page que vous avez partagée",
+                "other": "{count} pages que vous avez partagées"
+            },
+            "opened": {
+                "one": "{count} ouverte par {name}",
+                "other": "{count} ouvertes par {name}"
+            },
+            "openedNone": "aucune ouverte par {name} d'elle-même",
+            "servers": {
+                "one": "{count} serveur MCP",
+                "other": "{count} serveurs MCP"
+            },
+            "allConnected": "tous connectés",
+            "notConnected": {
+                "one": "{count} non connecté",
+                "other": "{count} non connectés"
+            },
+            "skills": {
+                "one": "{count} compétence",
+                "other": "{count} compétences"
+            },
+            "plugins": {
+                "one": "{count} extension",
+                "other": "{count} extensions"
+            },
+            "readOnly": "lecture seule",
+            "subWorking": {
+                "one": "{count} au travail",
+                "other": "{count} au travail"
+            },
+            "subDone": {
+                "one": "{count} terminé",
+                "other": "{count} terminés"
+            }
+        },
         "title": "Tout sur {name}",
         "everything": "Tout sur {name}",
         "plugTitle": "Tout sur {name} : outil, modèle, liens, serveurs MCP et connexions",
