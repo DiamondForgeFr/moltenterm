@@ -216,6 +216,8 @@ describe("the runs", () => {
         expect(html).toContain('data-testid="cicd-live-log"');
         expect(html).toContain("line two");
         expect(html).toMatch(/CI LOCAL|Local CI/);
+        expect(html.match(/class="df-step-bar"/g)).toHaveLength(1);
+        expect(html).not.toContain("run-row-current");
         const folded = render(live({ runs: [local], summary: { running: 1, failed: 0, queued: 0 } }));
         expect(folded).not.toContain("run-row-unfolded");
     });

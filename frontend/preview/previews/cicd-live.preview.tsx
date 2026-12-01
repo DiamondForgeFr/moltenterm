@@ -8,7 +8,7 @@
 // block's bar empty (the bar's tools are #2697's: a stub of them stands in by default, as the mockup draws them),
 // ?open=1 puts the actions' band back above the runs.
 
-import { Cloud, Globe, Hammer, Laptop, ListChecks, Moon, Rocket, Server } from "lucide-react";
+import { ChevronDown, Cloud, Globe, Hammer, Laptop, ListChecks, Moon, Rocket, Server } from "lucide-react";
 import { useState } from "react";
 import { I18nModel } from "../../moltenterm-shell/i18n/i18n";
 import { CicdHeader } from "../../moltenterm-shell/mission/cicd-header";
@@ -19,7 +19,12 @@ import "../../moltenterm-shell/molten-button.css";
 import "../../moltenterm-shell/moltenterm-shell.css";
 import { StateMark } from "../../moltenterm-shell/state-mark";
 import { BarPlace, BarTool } from "../../moltenterm-shell/suite/bar-tool";
+import { MoltenButton } from "../../moltenterm-shell/suite/button";
 import "../../moltenterm-shell/suite/button.css";
+import { FactRow } from "../../moltenterm-shell/suite/fact-row";
+import { GroupHeader } from "../../moltenterm-shell/suite/group-header";
+import { Tag } from "../../moltenterm-shell/suite/labels";
+import { BlockRows } from "../../moltenterm-shell/suite/suite";
 
 const query = new URLSearchParams(globalThis.location?.search);
 if (query.get("lang")) {
@@ -330,16 +335,63 @@ function ActionBarStub({ idle }: { idle: boolean }) {
     const ready = <StateMark kind="ready" />;
     const going = (mark: React.ReactNode) => (idle ? ready : mark);
     const working = <RowMark tone="working" />;
+    const fr = query.get("lang") === "fr";
     return (
         <>
-            <BarPlace icon={Laptop} label="On this computer" />
-            <BarTool label="Local CI" icon={ListChecks} text="Local CI" mark={going(working)} />
-            <BarTool label="Gold build" icon={Hammer} text="Gold" mark={going(working)} />
+            <BarPlace icon={Laptop} label={fr ? "Sur cet ordinateur" : "On this computer"} />
+            <BarTool
+                label={fr ? "CI locale" : "Local CI"}
+                icon={ListChecks}
+                text={fr ? "CI locale" : "Local CI"}
+                mark={going(working)}
+            />
+            <BarTool label="Gold" icon={Hammer} text="Gold" mark={going(working)} />
             <BarTool label="Release" icon={Rocket} text="Release" mark={going(working)} />
-            <BarTool label="Preprod" icon={Server} text="Preprod" mark={ready} />
+            <BarTool label={fr ? "Préprod" : "Preprod"} icon={Server} text={fr ? "Préprod" : "Preprod"} mark={ready} />
             <BarTool label="Prod" icon={Globe} text="Prod" mark={ready} />
-            <BarPlace icon={Cloud} label="On GitHub" />
+            <BarPlace icon={Cloud} label={fr ? "Sur GitHub" : "On GitHub"} />
             <BarTool label="Nightly" icon={Moon} text="Nightly" mark={<StateMark kind="blocked" />} />
+            <BarTool label={fr ? "Toutes les actions" : "All the actions"} expanded={Open}>
+                <ChevronDown className="df-bar-icon" aria-hidden />
+            </BarTool>
+        </>
+    );
+}
+
+// A stand-in for the Actions section (#2697) that stands above the runs while the actions are unfolded.
+function ActionsSectionStub() {
+    const fr = query.get("lang") === "fr";
+    const action = (name: string, what: string, label: string) => (
+        <FactRow
+            key={name}
+            density="compact"
+            title={name}
+            meta={<Tag icon={Laptop}>{fr ? "Cet ordinateur" : "This computer"}</Tag>}
+            description={what}
+            actions={
+                <MoltenButton variant="secondary" size="sm" type="button">
+                    {label}
+                </MoltenButton>
+            }
+        />
+    );
+    return (
+        <>
+            <GroupHeader form="band" title="Actions" count={2} inset={16} first />
+            <BlockRows>
+                {action(
+                    fr ? "CI locale" : "Local CI",
+                    fr
+                        ? "Lance les jobs du pipeline sur cet ordinateur."
+                        : "Runs the pipeline's jobs on this computer.",
+                    fr ? "Lancer" : "Run"
+                )}
+                {action(
+                    "Gold",
+                    fr ? "Construit l'app locale depuis develop." : "Builds the local app from develop.",
+                    fr ? "Construire" : "Build"
+                )}
+            </BlockRows>
         </>
     );
 }
@@ -371,6 +423,7 @@ export default function CicdLivePreview() {
                         github={Repo}
                         actions={WithActions ? <ActionBarStub idle={idle} /> : undefined}
                         actionsOpen={Open}
+                        actionsSection={Open ? <ActionsSectionStub /> : undefined}
                         unfolded={steps}
                     />
                 </CicdLiveEnvProvider>

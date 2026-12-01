@@ -278,3 +278,22 @@ describe("what a run row unfolds (#2694)", () => {
         expect(renderToStaticMarkup(<LogToggle open={false} onToggle={() => {}} />)).toContain('aria-expanded="false"');
     });
 });
+
+describe("a row that unfolds its steps (#2696)", () => {
+    it("gives its bar and its line to the timeline, and keeps its time and its actions", () => {
+        const folded = render(row());
+        expect(folded).toContain('data-testid="run-row-current"');
+        const open = render(row(), { stepsUnfolded: true, actions: <button data-testid="act">Log</button> });
+        expect(open).not.toContain("df-step-bar");
+        expect(open).not.toContain("run-row-current");
+        expect(open).toContain('data-testid="run-row-time"');
+        expect(open).toContain('data-testid="act"');
+        expect(open).toContain("@min-[56rem]:grid-cols-[minmax(0,13rem)_minmax(9rem,1fr)_auto_auto]");
+    });
+
+    it("keeps why a run stopped, which the timeline does not say, and draws no bar for it", () => {
+        const red = render(row({ tone: "failed", note: "Full suites: 3 tests failed" }), { stepsUnfolded: true });
+        expect(red).toContain("Full suites: 3 tests failed");
+        expect(red).not.toContain("df-step-bar");
+    });
+});

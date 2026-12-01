@@ -197,6 +197,7 @@ function RunningRow({
             row={row}
             now={now}
             testId="cicd-live-run"
+            stepsUnfolded={open && hasSteps}
             phasesLabel={t("mc.run.steps.label", { name: row.name })}
             actions={
                 <>
