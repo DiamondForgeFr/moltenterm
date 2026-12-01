@@ -39,6 +39,12 @@ targets. These numbers describe scanner evidence, not an exploit count or a clai
 No shipped-runtime finding remains: the sprintf-js advisory was withdrawn and GO-2026-5932 is resolved by upgrade
 (both below).
 
+## Application build tooling
+
+| Locked dependency / advisory | Concrete condition and current caller | Disposition / owned action |
+| --- | --- | --- |
+| tar 7.5.22, single occurrence (node-gyp 12.4.0 under @electron/rebuild, app-builder-lib 26.17.0); [GHSA-25mm-r35j-6hgm](https://github.com/advisories/GHSA-25mm-r35j-6hgm) (#2742, 2026-12-01) | The stream never ends after a failing entry only in the **synchronous stream** extractor: a directly constructed `UnpackSync`, or the stream of `tar.x({ sync: true })` without `file`. node-gyp's `install.js` calls the async `tar.extract({ file, … })` and pipes the downloaded headers into the async `tar.extract({ … })` stream; app-builder-lib's `electronGet.js` calls the async `tar.extract({ file, cwd, strip })` and `archive.js` only `tar.create`. None passes `sync: true` or constructs `UnpackSync`, and the advisory excludes the async and file-based paths. `frontend` and `emain` import no tar. The only fix is tar 8.0.0, a new API (web streams, no `sync` option, no callbacks), so an override would break both consumers. | Condition nonapplicable; move to tar 8 when node-gyp and app-builder-lib support it, reassess if a build tool starts a synchronous stream extraction. |
+
 ## Documentation/tooling boundary
 
 The resolved paths below originate only in the `docs` workspace. The Taskfile's `docsite:build:public` is a separate
@@ -128,3 +134,7 @@ must reassess those source/deployment changes even when scanner metadata remains
   The glob range override moves from 14.0.3 to 14.0.6, which passes `braceExpandMax` (default 10,000) to the
   Minimatch objects of its ignore patterns. The glob 7.2.3 copies are outside the advisory's `>=13.0.5 <=14.0.5`
   range. `UPGRADES.md` records why minimatch stays on 11.0.4.
+- websocket-driver 0.8.0; [GHSA-7487-9gcw-9w8w](https://github.com/advisories/GHSA-7487-9gcw-9w8w) and
+  [GHSA-v674-7268-hvqh](https://github.com/advisories/GHSA-v674-7268-hvqh) (#2742, 2026-12-01). Docs-only
+  (sockjs under webpack-dev-server, and faye-websocket's `>=0.5.1`). The scoped `sockjs@0.3.24` override moves from
+  0.8.0 to the fixed 0.8.1, a patch with the same dependencies; the lockfile holds a single 0.8.1 copy.
