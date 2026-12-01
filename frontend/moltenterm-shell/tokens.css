@@ -481,6 +481,13 @@
     --df-text-row: var(--mt-text-12);
     --df-text-meta: var(--mt-text-11);
     --df-text-toggle: var(--mt-text-12);
+    /* The summary line of a block (suite/suite.css, #2641): 11 px in the muted text of each theme, 8 px under the label
+       chip and 8 px above the first band or rows. */
+    --df-block-summary-top: 8px;
+    --df-block-summary-gap: 8px;
+    --df-block-summary-size: var(--mt-text-11);
+    --df-block-summary-leading: 16px;
+    --df-block-summary-fg: var(--mt-text-3);
     --df-weight-regular: var(--mt-weight-regular);
     --df-weight-medium: var(--mt-weight-medium);
     --df-weight-semibold: var(--mt-weight-semibold);

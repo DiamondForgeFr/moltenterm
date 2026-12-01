@@ -5,14 +5,15 @@
 // a settings-like block with a footer, a block with tabs on its label and a block without a tile, so every form of the
 // label on the line shows on one page. ?theme=light shows the light theme.
 
-import { AppWindow, Bookmark, KeyRound, ListChecks, Plus, Trash2 } from "lucide-react";
+import { AppWindow, Bookmark, Hand, KeyRound, ListChecks, PackageCheck, Plus, Trash2, Workflow } from "lucide-react";
 import { useState } from "react";
 import "../../moltenterm-shell/browser/bookmarks.css";
 import "../../moltenterm-shell/molten-button.css";
 import "../../moltenterm-shell/moltenterm-shell.css";
 import { MoltenButton } from "../../moltenterm-shell/suite/button";
 import "../../moltenterm-shell/suite/button.css";
-import { BlockRows, CheckRow, SectionBlock } from "../../moltenterm-shell/suite/suite";
+import { GroupHeader } from "../../moltenterm-shell/suite/group-header";
+import { BlockCount, BlockRows, CheckRow, DominoLoader, SectionBlock } from "../../moltenterm-shell/suite/suite";
 
 const query = new URLSearchParams(globalThis.location?.search);
 if (query.get("theme") === "light") {
@@ -131,6 +132,66 @@ function NoTileSample() {
     );
 }
 
+function FoldSample() {
+    const [open, setOpen] = useState<Record<string, boolean>>({ needs: true, running: false, ready: true });
+    const toggle = (key: string) => (next: boolean) => setOpen({ ...open, [key]: next });
+    return (
+        <>
+            <SectionBlock
+                icon={Hand}
+                title="Needs you"
+                count={<BlockCount>2</BlockCount>}
+                summary="2 pull requests wait for you · oldest change 2 h ago · 1 draft"
+                collapsible
+                open={open.needs}
+                onToggle={toggle("needs")}
+                foldProps={{ "data-testid": "sample-fold-needs" }}
+            >
+                <GroupHeader form="band" title="Ada" count={1} />
+                <BlockRows>
+                    <div className={RowClass}>#412 Export notes as Markdown</div>
+                </BlockRows>
+                <GroupHeader form="band" title="Linus" count={1} />
+                <BlockRows>
+                    <div className={RowClass}>#407 Sync tags across devices</div>
+                </BlockRows>
+            </SectionBlock>
+            <SectionBlock
+                icon={Workflow}
+                title="In progress"
+                count={
+                    <BlockCount>
+                        1<DominoLoader />
+                    </BlockCount>
+                }
+                summary="1 runs · CI on #420, 6 of 9 jobs"
+                collapsible
+                open={open.running}
+                onToggle={toggle("running")}
+                foldProps={{ "data-testid": "sample-fold-running" }}
+            >
+                <BlockRows>
+                    <div className={RowClass}>#415 Faster search index</div>
+                </BlockRows>
+            </SectionBlock>
+            <SectionBlock
+                icon={PackageCheck}
+                title="Ready to merge"
+                count={<BlockCount>1</BlockCount>}
+                summary="1 ready · CI green, nothing open · first in the merge order: #409"
+                collapsible
+                open={open.ready}
+                onToggle={toggle("ready")}
+                foldProps={{ "data-testid": "sample-fold-ready" }}
+            >
+                <BlockRows>
+                    <div className={RowClass}>#403 Offline drafts</div>
+                </BlockRows>
+            </SectionBlock>
+        </>
+    );
+}
+
 export function SectionBlocksPreview() {
     return (
         <div className="flex flex-wrap items-start gap-10 p-6" data-testid="section-blocks-preview">
@@ -139,6 +200,9 @@ export function SectionBlocksPreview() {
                 <TabsSample />
                 <FooterSample />
                 <NoTileSample />
+            </div>
+            <div className="df-tile-room flex w-[30rem] flex-col" data-testid="sample-fold">
+                <FoldSample />
             </div>
         </div>
     );

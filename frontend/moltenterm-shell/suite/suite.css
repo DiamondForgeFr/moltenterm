@@ -55,6 +55,14 @@
     --df-block-pad: 20px;
     --df-block-pad-top: 40px;
     --df-block-content-gap: 16px;
+    /* The block's summary (#2641): one compact line of muted text under the label chip, for a block whose content opens on
+       rows or a group band. Its slots: the gap from the chip down to it, from it down to the first band or rows, its size,
+       its line height and its colour. */
+    --df-block-summary-top: 8px;
+    --df-block-summary-gap: 8px;
+    --df-block-summary-size: var(--df-text-meta);
+    --df-block-summary-leading: 16px;
+    --df-block-summary-fg: var(--df-text-muted);
     /* The block's line (#2629): the label, the tabs and the actions sit on it, 28 px tall, centred on the 1 px border.
        Its bar is the same 28 px, and a button in it is 20 px with 3 px all round to the bar's edge. */
     --df-line-height: 28px;
@@ -258,6 +266,43 @@
         font-size: var(--df-text-desc);
         line-height: 1.4;
         color: var(--df-text-muted);
+    }
+
+    /* The summary (#2641): a block that has one starts it a little under the chip, instead of at the block's padding, and
+       the first band or rows follow it a little lower. A line too long for its place is cut with an ellipsis. */
+    .df-block[data-summary] {
+        padding-top: calc(var(--df-chip-height) / 2 + var(--df-block-summary-top));
+    }
+
+    .df-block-summary {
+        margin: 0;
+        overflow: hidden;
+        color: var(--df-block-summary-fg);
+        font-size: var(--df-block-summary-size);
+        line-height: var(--df-block-summary-leading);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .df-block-body > .df-block-summary + .df-block-rows {
+        margin-top: calc(var(--df-block-summary-gap) - var(--df-block-content-gap));
+    }
+
+    /* A folded block (#2641) keeps its line only: the tile, the chip, the count and the bar stay where they are, and the
+       frame, the fill, the light and the body go. BlockLine keeps measuring its items, so the gaps stay cut. */
+    .df-block[data-folded] {
+        padding-top: calc(var(--df-line-height) / 2);
+        padding-bottom: 0;
+    }
+
+    .df-block[data-folded]::before {
+        border-color: transparent;
+        background: transparent;
+    }
+
+    .df-block[data-folded] > .df-glow,
+    .df-block[data-folded] > .df-block-body {
+        display: none;
     }
 
     /* The block's line (#2629): one row across the top line, from the label's place to the block's right border (the
@@ -501,6 +546,69 @@
     .df-chip > .df-chip-text {
         overflow: hidden;
         text-overflow: ellipsis;
+    }
+
+    /* A folding block's chip (#2641): the name is a button that fills the chip, a chevron before it turning down while the
+       block is open. The chip gives its padding to the button, so the whole chip is the toggle. */
+    .df-chip[data-fold] {
+        padding: 0;
+    }
+
+    .df-chip[data-fold] > .df-chip-text {
+        display: flex;
+        min-width: 0;
+        height: 100%;
+    }
+
+    .df-chip-fold {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        height: 100%;
+        margin: 0;
+        padding: 0 var(--df-chip-pad) 0 calc(var(--df-chip-pad) - 3px);
+        border: 0;
+        border-radius: inherit;
+        background: transparent;
+        color: inherit;
+        cursor: pointer;
+        font: inherit;
+        letter-spacing: inherit;
+        text-transform: inherit;
+        white-space: nowrap;
+    }
+
+    .df-chip-fold:focus-visible {
+        outline: 2px solid color-mix(in srgb, var(--df-accent-fg) 60%, transparent);
+        outline-offset: -3px;
+    }
+
+    .df-chip-fold-text {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .df-fold-mark {
+        flex: none;
+        width: 12px;
+        height: 12px;
+        transition: transform var(--df-duration-fast) ease;
+    }
+
+    .df-chip-fold[aria-expanded="true"] > .df-fold-mark {
+        transform: rotate(90deg);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .df-fold-mark {
+            transition: none;
+        }
+    }
+
+    .df-reduced-motion .df-fold-mark {
+        transition: none !important;
     }
 
     /* Tabs of a block (#2416, #2629) sit in the bar on the right of the line, not on the label's place: the chosen one
