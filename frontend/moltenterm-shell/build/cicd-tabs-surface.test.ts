@@ -123,9 +123,9 @@ describe("the new tabs stay out of the entry bundle (#2699)", () => {
     });
 });
 
-// Every function of the three tabs the panel had, and where it went. A row that has a marker in a file keeps that function in
-// the sources; a row that has none is held by the pipeline's Actions (#2697), which this ticket does not touch: the three old
-// tabs are retired only here, and the Actions must be merged first (the PR says so).
+// Every function of the three tabs the panel had, and where it went. A row has a marker in the file that keeps that function
+// in the sources: the History and Builds and releases tabs, or the pipeline's Actions (#2697) for the branch picker, Run all
+// again, Run and the pipeline's steps and deploys.
 type Place = { was: string; file: string; markers: RegExp[] };
 
 const Places: Place[] = [
@@ -160,8 +160,11 @@ const Places: Place[] = [
     { was: "CD: the release's or the milestone's page", file: "mission/cicd-builds.tsx", markers: [/data-testid="registry-open"/, /mc\.registry\.openMilestone/, /mc\.registry\.openRelease/] },
     { was: "CD: the builds made from a tag's commit, the milestone's issues, latest and draft", file: "mission/cicd-builds.tsx", markers: [/mc\.registry\.built"/, /mc\.registry\.issuesClosed/, /mc\.registry\.latest/, /mc\.registry\.draft/] },
     { was: "CD: why GitHub's releases are not there", file: "mission/cicd-builds-tab.tsx", markers: [/githubStateMessage\(github\)/] },
-    { was: "CD: the adapter steps of the cd section", file: "mission/cicd-view.tsx", markers: [/steps\("cd"\)/] },
-    { was: "CI local and CI remote: the adapter steps of their sections", file: "mission/cicd-view.tsx", markers: [/steps\("cilocal"\)/, /steps\("ciremote"\)/] },
+    { was: "CI local: the branch picker, marked by what the CI says of each branch", file: "mission/cicd-actions-launch.tsx", markers: [/aria-label=\{t\("mc\.ciLocal\.branch"\)\}/, /branchMark\(branchCi\(state, b\.name\)\.status\)/] },
+    { was: "CI local: Run all again", file: "mission/cicd-actions-launch.tsx", markers: [/label=\{t\("mc\.ciLocal\.runAll"\)\}/, /ciRun\(dir, onBranch, forceRun\)/] },
+    { was: "CI local: the trust prompt of a run on a branch", file: "mission/cicd-actions-launch.tsx", markers: [/<TrustPrompt/, /missionTrust\(dir, pending\.info\.hash\)/] },
+    { was: "CI local, CI remote and CD: the adapter steps of every section, run through the trust rule", file: "mission/cicd-actions-launch.tsx", markers: [/startAsync\("step", view\.action\.targetid\)/] },
+    { was: "CD: a deploy, asked first like the CD tab did", file: "mission/cicd-actions-launch.tsx", markers: [/useConfirmedDeploy\(revision/, /askDeploy\(cicdDeployTarget\(view\.action\)\)/] },
     { was: "Header: the link to Project", file: "mission/cicd-header.tsx", markers: [/function ProjectLink/, /MoltentermProjectView/] },
     { was: "Live: \"All the history\" opens the History", file: "mission/cicd-view.tsx", markers: [/onShowHistory=\{\(\) => \{\s*setFilter\("all"\);\s*setTab\("history"\);/] },
     { was: "The activity popover's local CI row opens the Live tab", file: "activity/activity-open.ts", markers: [/openCicdTab\("live"\)/] },
@@ -187,12 +190,22 @@ describe("no function of the CI local, CI remote and CD tabs is lost (#2699)", (
         expect(Header).not.toMatch(/mc\.cicd\.tab\.(?:local|remote|cd)/);
     });
 
-    it("keeps the functions the Actions of #2697 take over out of this panel's tabs: the branch picker, Run all again, Run", () => {
+    it("keeps the functions the Actions of #2697 hold out of this panel's tabs: the branch picker, Run all again, Run", () => {
         // They were the CI local tab's head. The pipeline's Actions give them (Actions > Local CI, its branch menu with the
-        // same marks, "Run all again"); until they are merged this PR is not.
+        // same marks, "Run all again"), checked above in the Actions' launcher.
         for (const source of [History, HistoryTab, View]) {
             expect(source).not.toMatch(/mc\.ciLocal\.runAll|mc\.ciLocal\.branch"/);
         }
+    });
+
+    it("draws the adapter steps nowhere in the panel's tabs: every step and deploy of the pipeline is an Action", () => {
+        // The tabs listed the steps of their section (cilocal, ciremote, cd) under their rows. The pipeline's plan makes an
+        // action of every step whatever its section, and a step with an environment is a deploy asked first (#2697).
+        expect(View).not.toMatch(/AdapterSteps|adapter-steps|steps\("/);
+        const plan = readRoot("pkg/molten/mission/cicd_plan.go");
+        expect(plan).toMatch(/for _, step := range pipeline\.Steps \{\s*id := CicdActionStep \+ ":" \+ step\.Id/);
+        expect(plan).toContain("Variant: step.Section");
+        expect(plan).toContain("Environment: step.Environment");
     });
 });
 
