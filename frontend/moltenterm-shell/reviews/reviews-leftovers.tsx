@@ -153,6 +153,7 @@ export function LeftoversView({
                     items.length > 1 ? (
                         <BarTool
                             label={t("reviewsAgents.leftovers.cleanAll")}
+                            icon={suiteIcon("delete")}
                             text={t("reviewsAgents.leftovers.cleanAll")}
                             disabled={anyBusy}
                             onClick={() => model.askAll(targets)}

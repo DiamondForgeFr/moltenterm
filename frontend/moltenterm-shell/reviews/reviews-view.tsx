@@ -848,178 +848,198 @@ function ReviewsList({
         batchVisible ? "batch" : "",
         shown ? queue.steps.map((s) => `${s.number}${s.merged ? "m" : ""}`).join(" ") : "",
     ].join("|");
+    // A narrow panel keeps less room round its blocks (5 px, as the Settings page does on a narrow page): the tiles still
+    // clear its edge, and a card keeps the width its tags need.
     return (
-        <div
-            ref={listRef}
-            className="df-tile-room relative flex min-h-0 flex-1 flex-col gap-4 overflow-auto py-3"
-            onKeyDown={onKeyDown}
-            onMouseOver={onPointerOver}
-            onMouseLeave={() => setHovered(null)}
-            data-role="molten-reviews"
-        >
-            <OwnersFilterHost
-                filter={filter}
-                view={view}
-                owners={ownerCounts}
-                hidden={scoped.hidden.length + elsewhere.hidden}
-            />
-            <ForecastLinks
-                listRef={listRef}
-                source={hot.length > 0 ? active : null}
-                targets={relations.partners.map((p) => p.number)}
-                edgeText={edgeText}
-            />
-            {answer.prserror ? (
-                <Callout tone="danger">{t("reviews.prsError", { error: answer.prserror })}</Callout>
-            ) : null}
-            <LaunchBar dir={dir} mergedNumbers={mergedNumbers} trunk={answer.target} />
-            <LaunchDialogs trunk={answer.target} />
-            {answer.reportserror ? (
-                <div className="text-11 text-muted" data-tip={answer.reportserror}>
-                    {t("reviews.reportsError")}
-                </div>
-            ) : null}
-            {securityBlocks.length > 0 ? (
-                <Suspense fallback={null}>
-                    {securityBlocks.map((view) => (
-                        <SecurityFixBlock
-                            key={view.key}
-                            view={view}
-                            answer={answer}
-                            dir={dir}
-                            repo={answer.repo}
-                            trunk={answer.target}
-                            now={ctx.now}
-                            onGoToCard={goToCard}
-                            onValidate={(pr) => model.openValidate(dir, pr, answer.repo, blockId)}
-                            onAssistedReview={(pr) =>
-                                fireAndForget(() => model.openAssistedReview(dir, pr, answer.repo))
-                            }
-                            onLater={() => SecurityFixHiddenStore.getInstance().later(dir, view.key)}
-                            onDismiss={() => SecurityFixHiddenStore.getInstance().dismiss(dir, mergedFixKey(view.fix))}
-                        />
-                    ))}
-                </Suspense>
-            ) : null}
-            {bannerOnTop ? <BatchBanner run={batchRun} ids={shownIds} /> : null}
-            {queueTurn == null ? queueBlock : null}
-            {sections.length === 0 ? <NoneOpenLine target={answer.target} hidden={scoped.hidden.length > 0} /> : null}
-            <div className="relative flex flex-col">
-                <CardMotion dir={dir} layout={motionLayout} merged={mergedNumbers} around={motionAround}>
-                    {sections.map((section) => {
-                        const isOpen = turnOpen(section.turn);
-                        const turnLeftovers = leftoverTurns[section.turn] ?? [];
-                        const count = section.prs.length + turnLeftovers.length;
-                        const groups = leadGroups[section.turn];
-                        return (
-                            <ReviewsSection
-                                key={section.turn}
-                                icon={TurnSectionIcons[section.turn]}
-                                title={t(TurnTitleKeys[section.turn])}
-                                count={count > 0 ? count : undefined}
-                                summary={
-                                    turnSummary(section.turn, section.prs) ??
-                                    (turnLeftovers.length > 0
-                                        ? leftoversSummary(words, turnLeftovers.length)
-                                        : undefined)
-                                }
-                                open={isOpen}
-                                onToggle={() => ReviewsFolds.getInstance().set(section.turn, !isOpen)}
-                                testId={`reviews-section-${section.turn}-toggle`}
-                                working={
-                                    section.prs.some((pr) => cards[pr.number]?.works)
-                                        ? t("reviews.sections.working")
-                                        : undefined
-                                }
-                                actions={
-                                    section.turn === checkTurn ? (
-                                        <CheckAgentsButton check={check} scope={groupScope} count={listed.length} />
-                                    ) : undefined
-                                }
-                                data-testid={`reviews-section-${section.turn}`}
-                            >
-                                {section.turn === checkTurn ? <CheckAgentsReport check={check} /> : null}
-                                {section.turn === queueTurn ? queueBlock : null}
-                                {section.turn === "waiting" && bannerInWaiting ? (
-                                    <BatchBanner run={batchRun} ids={shownIds} />
-                                ) : null}
-                                {section.turn === "waiting" && batchPointer ? (
-                                    <BatchPointer run={batchRun} ids={shownIds} />
-                                ) : null}
-                                {isOpen && count > 0 ? (
-                                    <>
-                                        {groups
-                                            ? groups.map((group) => {
-                                                  const folded = groupFolded(section.turn, group);
-                                                  return (
-                                                      <Fragment key={`group:${group.lead}`}>
-                                                          <LeadGroupHeader
-                                                              lead={group.lead}
-                                                              subs={group.subs}
-                                                              count={group.rows.length}
-                                                              onFilter={
-                                                                  group.lead === NoLead
-                                                                      ? undefined
-                                                                      : () => view.only(group.lead)
-                                                              }
-                                                              open={
-                                                                  group.lead === NoLead && groups.length > 1
-                                                                      ? !folded
-                                                                      : undefined
-                                                              }
-                                                              onToggle={
-                                                                  group.lead === NoLead && groups.length > 1
-                                                                      ? () => setNoAgentOpen((v) => !v)
-                                                                      : undefined
-                                                              }
-                                                          />
-                                                          {folded ? null : (
-                                                              <BlockRows
-                                                                  role="list"
-                                                                  data-testid={`reviews-section-${section.turn}-list`}
-                                                              >
-                                                                  {group.rows.map((pr) => (
-                                                                      <ReviewRow key={pr.number} {...rowProps(pr)} />
-                                                                  ))}
-                                                              </BlockRows>
-                                                          )}
-                                                      </Fragment>
-                                                  );
-                                              })
-                                            : null}
-                                        {groups == null || turnLeftovers.length > 0 ? (
-                                            <BlockRows role="list" data-testid={`reviews-section-${section.turn}-list`}>
-                                                {groups == null
-                                                    ? section.prs.map((pr) => (
-                                                          <ReviewRow key={pr.number} {...rowProps(pr)} />
-                                                      ))
-                                                    : null}
-                                                {turnLeftovers.map((row) => (
-                                                    <LeftoverOwnerCard
-                                                        key={`leftover:${row.leftover.branch}`}
-                                                        dir={dir}
-                                                        row={row}
-                                                        repoUrl={answer.url}
-                                                        filled={filled === `leftover:${row.leftover.branch}`}
-                                                    />
-                                                ))}
-                                            </BlockRows>
-                                        ) : null}
-                                    </>
-                                ) : null}
-                            </ReviewsSection>
-                        );
-                    })}
-                </CardMotion>
-                <OthersWaitLine
-                    local={hiddenWaiting.length}
-                    elsewhere={elsewhere.waits}
-                    revealed={revealed}
-                    onToggle={() => setRevealed((v) => !v)}
-                    onOpenProject={(id) => ReviewsProjectFilter.getInstance().choose(workspaceId, id)}
-                    className="mt-8"
+        <div className="@container/reviews flex min-h-0 flex-1 flex-col">
+            <div
+                ref={listRef}
+                className="df-tile-room relative flex min-h-0 flex-1 flex-col gap-4 overflow-auto py-3 @max-[28rem]/reviews:[--df-tile-room:5px]"
+                onKeyDown={onKeyDown}
+                onMouseOver={onPointerOver}
+                onMouseLeave={() => setHovered(null)}
+                data-role="molten-reviews"
+            >
+                <OwnersFilterHost
+                    filter={filter}
+                    view={view}
+                    owners={ownerCounts}
+                    hidden={scoped.hidden.length + elsewhere.hidden}
                 />
-                <ProjectTail dir={dir} answer={answer} blockId={blockId} names={view.names} defaultOpen={bottomOpen} />
+                <ForecastLinks
+                    listRef={listRef}
+                    source={hot.length > 0 ? active : null}
+                    targets={relations.partners.map((p) => p.number)}
+                    edgeText={edgeText}
+                />
+                {answer.prserror ? (
+                    <Callout tone="danger">{t("reviews.prsError", { error: answer.prserror })}</Callout>
+                ) : null}
+                <LaunchBar dir={dir} mergedNumbers={mergedNumbers} trunk={answer.target} />
+                <LaunchDialogs trunk={answer.target} />
+                {answer.reportserror ? (
+                    <div className="text-11 text-muted" data-tip={answer.reportserror}>
+                        {t("reviews.reportsError")}
+                    </div>
+                ) : null}
+                {securityBlocks.length > 0 ? (
+                    <Suspense fallback={null}>
+                        {securityBlocks.map((view) => (
+                            <SecurityFixBlock
+                                key={view.key}
+                                view={view}
+                                answer={answer}
+                                dir={dir}
+                                repo={answer.repo}
+                                trunk={answer.target}
+                                now={ctx.now}
+                                onGoToCard={goToCard}
+                                onValidate={(pr) => model.openValidate(dir, pr, answer.repo, blockId)}
+                                onAssistedReview={(pr) =>
+                                    fireAndForget(() => model.openAssistedReview(dir, pr, answer.repo))
+                                }
+                                onLater={() => SecurityFixHiddenStore.getInstance().later(dir, view.key)}
+                                onDismiss={() =>
+                                    SecurityFixHiddenStore.getInstance().dismiss(dir, mergedFixKey(view.fix))
+                                }
+                            />
+                        ))}
+                    </Suspense>
+                ) : null}
+                {bannerOnTop ? <BatchBanner run={batchRun} ids={shownIds} /> : null}
+                {queueTurn == null ? queueBlock : null}
+                {sections.length === 0 ? (
+                    <NoneOpenLine target={answer.target} hidden={scoped.hidden.length > 0} />
+                ) : null}
+                <div className="relative flex flex-col">
+                    <CardMotion dir={dir} layout={motionLayout} merged={mergedNumbers} around={motionAround}>
+                        {sections.map((section) => {
+                            const isOpen = turnOpen(section.turn);
+                            const turnLeftovers = leftoverTurns[section.turn] ?? [];
+                            const count = section.prs.length + turnLeftovers.length;
+                            const groups = leadGroups[section.turn];
+                            return (
+                                <ReviewsSection
+                                    key={section.turn}
+                                    icon={TurnSectionIcons[section.turn]}
+                                    title={t(TurnTitleKeys[section.turn])}
+                                    count={count > 0 ? count : undefined}
+                                    summary={
+                                        turnSummary(section.turn, section.prs) ??
+                                        (turnLeftovers.length > 0
+                                            ? leftoversSummary(words, turnLeftovers.length)
+                                            : undefined)
+                                    }
+                                    open={isOpen}
+                                    onToggle={() => ReviewsFolds.getInstance().set(section.turn, !isOpen)}
+                                    testId={`reviews-section-${section.turn}-toggle`}
+                                    working={
+                                        section.prs.some((pr) => cards[pr.number]?.works)
+                                            ? t("reviews.sections.working")
+                                            : undefined
+                                    }
+                                    actions={
+                                        section.turn === checkTurn ? (
+                                            <CheckAgentsButton check={check} scope={groupScope} count={listed.length} />
+                                        ) : undefined
+                                    }
+                                    data-testid={`reviews-section-${section.turn}`}
+                                >
+                                    {section.turn === checkTurn ? <CheckAgentsReport check={check} /> : null}
+                                    {section.turn === queueTurn ? queueBlock : null}
+                                    {section.turn === "waiting" && bannerInWaiting ? (
+                                        <BatchBanner run={batchRun} ids={shownIds} />
+                                    ) : null}
+                                    {section.turn === "waiting" && batchPointer ? (
+                                        <BatchPointer run={batchRun} ids={shownIds} />
+                                    ) : null}
+                                    {isOpen && count > 0 ? (
+                                        <>
+                                            {groups
+                                                ? groups.map((group) => {
+                                                      const folded = groupFolded(section.turn, group);
+                                                      return (
+                                                          <Fragment key={`group:${group.lead}`}>
+                                                              <LeadGroupHeader
+                                                                  lead={group.lead}
+                                                                  subs={group.subs}
+                                                                  count={group.rows.length}
+                                                                  onFilter={
+                                                                      group.lead === NoLead
+                                                                          ? undefined
+                                                                          : () => view.only(group.lead)
+                                                                  }
+                                                                  open={
+                                                                      group.lead === NoLead && groups.length > 1
+                                                                          ? !folded
+                                                                          : undefined
+                                                                  }
+                                                                  onToggle={
+                                                                      group.lead === NoLead && groups.length > 1
+                                                                          ? () => setNoAgentOpen((v) => !v)
+                                                                          : undefined
+                                                                  }
+                                                              />
+                                                              {folded ? null : (
+                                                                  <BlockRows
+                                                                      role="list"
+                                                                      data-testid={`reviews-section-${section.turn}-list`}
+                                                                  >
+                                                                      {group.rows.map((pr) => (
+                                                                          <ReviewRow
+                                                                              key={pr.number}
+                                                                              {...rowProps(pr)}
+                                                                          />
+                                                                      ))}
+                                                                  </BlockRows>
+                                                              )}
+                                                          </Fragment>
+                                                      );
+                                                  })
+                                                : null}
+                                            {groups == null || turnLeftovers.length > 0 ? (
+                                                <BlockRows
+                                                    role="list"
+                                                    data-testid={`reviews-section-${section.turn}-list`}
+                                                >
+                                                    {groups == null
+                                                        ? section.prs.map((pr) => (
+                                                              <ReviewRow key={pr.number} {...rowProps(pr)} />
+                                                          ))
+                                                        : null}
+                                                    {turnLeftovers.map((row) => (
+                                                        <LeftoverOwnerCard
+                                                            key={`leftover:${row.leftover.branch}`}
+                                                            dir={dir}
+                                                            row={row}
+                                                            repoUrl={answer.url}
+                                                            filled={filled === `leftover:${row.leftover.branch}`}
+                                                        />
+                                                    ))}
+                                                </BlockRows>
+                                            ) : null}
+                                        </>
+                                    ) : null}
+                                </ReviewsSection>
+                            );
+                        })}
+                    </CardMotion>
+                    <OthersWaitLine
+                        local={hiddenWaiting.length}
+                        elsewhere={elsewhere.waits}
+                        revealed={revealed}
+                        onToggle={() => setRevealed((v) => !v)}
+                        onOpenProject={(id) => ReviewsProjectFilter.getInstance().choose(workspaceId, id)}
+                        className="mt-8"
+                    />
+                    <ProjectTail
+                        dir={dir}
+                        answer={answer}
+                        blockId={blockId}
+                        names={view.names}
+                        defaultOpen={bottomOpen}
+                    />
+                </div>
             </div>
         </div>
     );

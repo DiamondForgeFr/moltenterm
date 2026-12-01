@@ -39,7 +39,8 @@ if (params.get("theme") === "light") {
 }
 const french = language === "fr";
 const text = (en: string, fr: string) => (french ? fr : en);
-const width = Number(params.get("w")) || 1080;
+// Literal classes, so Tailwind finds them: ?w=760 is the narrow dialog.
+const WidthClass = params.get("w") === "760" ? "w-[760px]" : "w-[1080px]";
 
 const Now = Date.now();
 const Hour = 3_600_000;
@@ -142,7 +143,7 @@ export function AgentInfoPreview() {
                 <DialogFrame
                     role="agent-info-preview"
                     title={text("Everything about Ada", "Tout sur Ada")}
-                    widthClass={`w-[${width}px]`}
+                    widthClass={WidthClass}
                     suite
                     onBackdrop={() => {}}
                     onEscape={() => {}}
