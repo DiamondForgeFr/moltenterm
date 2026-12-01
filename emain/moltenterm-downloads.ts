@@ -217,6 +217,12 @@ function makeManager(): DownloadManager {
     });
 }
 
+// The page address and title of a panel's download records are forgotten when the panel turns private (#2727); the records
+// and the files stay. How many records changed.
+export function forgetDownloadPagesOfBlock(blockId: string): number {
+    return manager == null ? 0 : manager.forgetPageOf(blockId);
+}
+
 export function initMoltentermDownloads(fullConfig: { settings?: unknown }): void {
     if (manager != null) {
         return;

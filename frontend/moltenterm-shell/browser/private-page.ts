@@ -162,9 +162,59 @@ export function partitionNameVerdict(name: string, known: (name: string) => bool
     return text === bare && isPrivatePartitionName(text) && known(text);
 }
 
+// ---- conversion: an open page moves to a private or discreet session, or back to the normal one ----------------------------
+
+// renderer to main (invoke): (blockId, request) -> PrivateConvertAnswer
+export type PrivateConvertRequest = {
+    // The mode to move to: "normal" leaves the private session.
+    to: PrivateMode | "normal";
+    // The page being converted, whose session a discreet page copies the site's sign-in from. Main reads the address from
+    // the page itself, never from the request.
+    webContentsId?: number;
+};
+
+// partition: the session to mount the page on, "" for the normal one. error: a code, never a page's data.
+export type PrivateConvertAnswer = { ok: boolean; partition?: string; mode?: PrivateMode; error?: string };
+
+export const ConvertTargets = [ModePrivate, ModeDiscreet, "normal"] as const;
+
+export function validConvertRequest(value: unknown): PrivateConvertRequest {
+    const req = value as PrivateConvertRequest;
+    if (req == null || typeof req !== "object" || !(ConvertTargets as readonly unknown[]).includes(req.to)) {
+        return null;
+    }
+    const id = req.webContentsId;
+    return { to: req.to, webContentsId: typeof id === "number" && Number.isInteger(id) && id > 0 ? id : undefined };
+}
+
+// renderer to main (invoke): (blockId, request) -> PrivateEraseAnswer. What MoltenTerm already kept of a page that turns
+// private: its 360 carpet preview, the icon of the sites it showed, and the page address in its downloads' records.
+export type PrivateEraseRequest = {
+    // The origins the panel showed, whose cached icons are dropped.
+    origins: string[];
+};
+
+export type PrivateEraseAnswer = { ok: boolean; carpet: number; icons: number; downloads: number };
+
+const MaxEraseOrigins = 32;
+const MaxOriginLength = 300;
+
+export function validEraseRequest(value: unknown): PrivateEraseRequest {
+    const req = value as PrivateEraseRequest;
+    if (req == null || typeof req !== "object" || !Array.isArray(req.origins)) {
+        return null;
+    }
+    const origins = req.origins
+        .filter((o): o is string => typeof o === "string" && o !== "" && o.length <= MaxOriginLength)
+        .slice(0, MaxEraseOrigins);
+    return { origins };
+}
+
 // What the preload exposes (emain/preload.ts, #2727), cast the way client-certificate-store.ts casts its own.
 export type PrivateSessionApi = {
     moltentermPrivateSession?: (blockId: string, request: PrivateSessionRequest) => Promise<PrivateSessionAnswer>;
+    moltentermPrivateConvert?: (blockId: string, request: PrivateConvertRequest) => Promise<PrivateConvertAnswer>;
+    moltentermPrivateErase?: (blockId: string, request: PrivateEraseRequest) => Promise<PrivateEraseAnswer>;
 };
 
 export function privateSessionApi(api: unknown): PrivateSessionApi {

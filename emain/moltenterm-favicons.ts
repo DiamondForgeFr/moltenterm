@@ -173,6 +173,24 @@ export async function clearFaviconCache(): Promise<number> {
     }
 }
 
+// The cached icons of the sites a panel showed, dropped when the panel turns private (#2727); a cache, read again when needed.
+export async function dropFaviconsOfOrigins(origins: string[]): Promise<number> {
+    const valid = origins.map((o) => originOfPage(o)).filter((o): o is string => o != null);
+    if (valid.length === 0) {
+        return 0;
+    }
+    try {
+        const count = await faviconStore().dropOrigins(valid);
+        if (count > 0) {
+            sendToWindows(FaviconsClearedChannel);
+        }
+        return count;
+    } catch (e) {
+        logFailure("erase", e);
+        return 0;
+    }
+}
+
 export function initMoltentermFavicons() {
     handleAppIpc(FaviconReadChannel, async (_event, origins) => {
         try {

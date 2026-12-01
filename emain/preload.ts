@@ -229,6 +229,11 @@ contextBridge.exposeInMainWorld("api", {
     // MOLTENTERM-PATCH (#2727): the in-memory session of a private page's panel (emain/moltenterm-private-sessions.ts)
     moltentermPrivateSession: (blockId: string, request: unknown) =>
         ipcRenderer.invoke("moltenterm-private-session", blockId, request),
+    // a page that turns private or discreet, or back to normal, and what it asks to erase of its traces
+    moltentermPrivateConvert: (blockId: string, request: unknown) =>
+        ipcRenderer.invoke("moltenterm-private-convert", blockId, request),
+    moltentermPrivateErase: (blockId: string, request: unknown) =>
+        ipcRenderer.invoke("moltenterm-private-erase", blockId, request),
     // MOLTENTERM-PATCH (#1980): the connection state main keeps for a page (emain/moltenterm-connection.ts)
     moltentermConnectionGet: (webContentsId: number) => ipcRenderer.invoke("moltenterm-connection-get", webContentsId),
     // MOLTENTERM-PATCH (#2482): the lookalike warning (emain/moltenterm-lookalike.ts): the addresses the window knows, the

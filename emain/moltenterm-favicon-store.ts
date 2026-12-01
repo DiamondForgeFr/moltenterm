@@ -206,4 +206,23 @@ export class FaviconStore {
     origins(): Promise<string[]> {
         return this.serial(async () => Object.keys(await this.load()));
     }
+
+    // The icons of some origins (#2727, a page that turned private): a cache, so what is dropped is read again when
+    // needed. Returns how many were kept.
+    dropOrigins(origins: string[]): Promise<number> {
+        return this.serial(async () => {
+            const entries = await this.load();
+            let count = 0;
+            for (const origin of origins) {
+                if (entries[origin] != null) {
+                    await this.drop(entries, origin);
+                    count++;
+                }
+            }
+            if (count > 0) {
+                await this.save(entries);
+            }
+            return count;
+        });
+    }
 }

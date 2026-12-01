@@ -138,3 +138,32 @@ describe("the favicon store", () => {
         expect((await store.origins()).sort()).toEqual([Linear, Mail, Notion].sort());
     });
 });
+
+describe("FaviconStore.dropOrigins (a page that turned private, #2727)", () => {
+    it("drops the icons of the origins named, their files included, and keeps the others", async () => {
+        const store = new FaviconStore(dir, {}, clock);
+        await store.put(Notion, `${Notion}/i.png`, "image/png", png(10));
+        await store.put(Linear, `${Linear}/i.png`, "image/png", png(10));
+        await store.put(Mail, `${Mail}/i.png`, "image/png", png(10));
+        expect(await store.dropOrigins([Notion, Mail, "https://never.seen.example"])).toBe(2);
+        expect(await store.origins()).toEqual([Linear]);
+        const files = await fs.readdir(dir);
+        expect(files).not.toContain(faviconFileName(Notion));
+        expect(files).not.toContain(faviconFileName(Mail));
+        expect(files).toContain(faviconFileName(Linear));
+    });
+
+    it("answers zero and writes nothing when none of the origins is kept", async () => {
+        const store = new FaviconStore(dir, {}, clock);
+        await store.put(Notion, `${Notion}/i.png`, "image/png", png(10));
+        const before = await fs.readFile(path.join(dir, FaviconIndexName), "utf8");
+        expect(await store.dropOrigins([Linear])).toBe(0);
+        expect(await fs.readFile(path.join(dir, FaviconIndexName), "utf8")).toBe(before);
+    });
+
+    it("keeps the dropping across a restart", async () => {
+        await new FaviconStore(dir, {}, clock).put(Notion, `${Notion}/i.png`, "image/png", png(10));
+        await new FaviconStore(dir, {}, clock).dropOrigins([Notion]);
+        expect(await new FaviconStore(dir, {}, clock).origins()).toEqual([]);
+    });
+});

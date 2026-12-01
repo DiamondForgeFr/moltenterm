@@ -132,6 +132,7 @@
         "tailwind-merge": "^3.5.0",
         "three": "^0.186.1",
         "throttle-debounce": "^5.0.2",
+        "tldts": "^7.6.4",
         "unist-util-visit": "^5.1.0",
         "use-device-pixel-ratio": "^1.1.2",
         "uuid": "^13.0.2",

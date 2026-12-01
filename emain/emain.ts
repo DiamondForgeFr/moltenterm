@@ -78,6 +78,7 @@ import {
     installMoltentermClientCertificateHandler,
 } from "./moltenterm-client-certificates"; // MOLTENTERM-PATCH (#1979)
 import { installMoltentermHttpAuthHandler } from "./moltenterm-http-auth"; // MOLTENTERM-PATCH (#2726)
+import { installMoltentermPrivateErase } from "./moltenterm-private-erase"; // MOLTENTERM-PATCH (#2727)
 import { initMoltentermPrivateSessions, installMoltentermPrivateSessions } from "./moltenterm-private-sessions"; // MOLTENTERM-PATCH (#2727)
 import { initMoltentermScreen } from "./moltenterm-screen"; // MOLTENTERM-PATCH (#1083)
 import { initMoltentermSystemIdle } from "./moltenterm-system-idle"; // MOLTENTERM-PATCH (#1958)
@@ -461,6 +462,7 @@ async function appMain() {
     installMoltentermClientCertificateHandler(); // MOLTENTERM-PATCH (#1979): no page gets a client certificate the user did not pick
     installMoltentermHttpAuthHandler(); // MOLTENTERM-PATCH (#2726): a 401 or a proxy's 407 asks the developer in the tab, never a page
     installMoltentermPrivateSessions(); // MOLTENTERM-PATCH (#2727): the in-memory sessions of private pages, before any page loads
+    installMoltentermPrivateErase(); // MOLTENTERM-PATCH (#2727): what a page that turns private asks to be erased of its traces
     installMoltentermConnection(); // MOLTENTERM-PATCH (#1980): how each page is served, observed before any page loads
     setLookalikeAgentProbe(isAgentControlledContents); // MOLTENTERM-PATCH (#2482)
     installMoltentermLookalike(); // MOLTENTERM-PATCH (#2482): a navigation to a lookalike domain is held before it is sent
