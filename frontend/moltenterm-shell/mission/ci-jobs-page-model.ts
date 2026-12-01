@@ -22,7 +22,7 @@ import {
     WorkflowTrigger,
 } from "./ci-jobs-model";
 import { ciRunLabel, CiRunRecord, CiStatus } from "./ci-model";
-import type { CicdAction, CicdJob, CicdLast, CicdTrigger } from "./cicd-live-client";
+import { cicdProgress, type CicdAction, type CicdJob, type CicdLast, type CicdTrigger } from "./cicd-live-client";
 import { isProductionLike } from "./deploy-model";
 import { nextRuns, parseCron, WorkflowRun } from "./github";
 
@@ -561,9 +561,11 @@ export function lastStatus(last: CicdLast, now: number, tip?: string, url?: stri
             if (last.tag) {
                 return { kind: "running", text: t("mc.jobs.page.status.runningTag", { tag: last.tag }), ...base };
             }
+            // The answer's progress is the share at the moment it was built: the clock moves it on.
+            const progress = cicdProgress(last, now);
             const detail =
-                last.progress >= 0
-                    ? `${Math.round(last.progress * 100)} %`
+                progress >= 0
+                    ? `${Math.round(progress * 100)} %`
                     : last.step || (last.startedat ? duration(now - last.startedat, "precise") : "");
             return { kind: "running", text: detail ? `${running} · ${detail}` : running, ...base };
         }
