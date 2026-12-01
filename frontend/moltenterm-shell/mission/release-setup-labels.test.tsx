@@ -54,7 +54,7 @@ const draft = {
 
 function render(o: SetupOptions): string {
     return renderToStaticMarkup(
-        <LabelsSection draft={draft} options={o} onChange={() => {}} sectionClass="" titleClass="" />
+        <LabelsSection draft={draft} options={o} onChange={() => {}} />
     );
 }
 

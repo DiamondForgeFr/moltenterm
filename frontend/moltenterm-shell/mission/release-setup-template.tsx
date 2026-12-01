@@ -14,8 +14,8 @@ import { MoltenButton } from "../suite/button";
 import { SelectField, TextField } from "../suite/fields";
 import { Callout, Tag } from "../suite/labels";
 import { when } from "../time-format";
+import { SetupBlock } from "./release-setup-block";
 import { setupSaveTemplate } from "./release-setup-client";
-import { BlockClass, ChipClass } from "./release-setup-detect";
 import { FlowDiagram } from "./release-setup-diagram";
 import { flowModel, SetupChannel, SetupDraft, SetupOptions } from "./release-setup-model";
 import { AppTypes, SetupAppType } from "./release-setup-stepper";
@@ -198,10 +198,12 @@ export function TemplateStep({
     const targetNames = all.publish.map((id) => t(`mc.setup.describe.target.${id}`)).join(", ");
     return (
         <div className="flex flex-col gap-3" data-testid="setup-template">
-            <div className="grid grid-cols-1 gap-3 @min-[48rem]:grid-cols-2">
-                <div className={BlockClass}>
-                    <span className={ChipClass}>{t("mc.setup.template.saveTitle")}</span>
-                    <p className="text-12 text-secondary">{t("mc.setup.template.saveIntro")}</p>
+            <div className="grid grid-cols-1 gap-x-6 @min-[48rem]:grid-cols-2">
+                <SetupBlock
+                    title={t("mc.setup.template.saveTitle")}
+                    icon="backup"
+                    description={t("mc.setup.template.saveIntro")}
+                >
                     <label className="flex flex-col gap-1 text-12 text-secondary">
                         <span>{t("mc.setup.template.name")}</span>
                         <TextField
@@ -277,10 +279,12 @@ export function TemplateStep({
                             </span>
                         </div>
                     </div>
-                </div>
-                <div className={BlockClass}>
-                    <span className={ChipClass}>{t("mc.setup.template.previewTitle")}</span>
-                    <p className="text-12 text-secondary">{t("mc.setup.template.previewIntro")}</p>
+                </SetupBlock>
+                <SetupBlock
+                    title={t("mc.setup.template.previewTitle")}
+                    icon="overview"
+                    description={t("mc.setup.template.previewIntro")}
+                >
                     {channels.map((c) => (
                         <div key={c} className="flex flex-col gap-1">
                             <div className="text-11 text-muted">{t(`mc.setup.flow.${c}`)}</div>
@@ -301,7 +305,7 @@ export function TemplateStep({
                             })}
                         </li>
                     </ul>
-                </div>
+                </SetupBlock>
             </div>
             {form.error ? (
                 <Callout tone="danger" role="alert">

@@ -58,10 +58,6 @@ export const TagAllowed: Record<string, string> = {
         "the set-by chip sits on the filled warning bar and takes the bar's text colour",
     "frontend/moltenterm-shell/sidebar/sidebar-workspace-dots.tsx":
         "the letter chip is a key-like indicator in the main text colour",
-    "frontend/moltenterm-shell/mission/release-setup-detect.tsx":
-        "ChipClass titles a block of the release setup; the suite's section block replaces it (#2641)",
-    "frontend/moltenterm-shell/mission/release-setup-update.tsx": "ChipClass titles a block of the release setup (#2641)",
-    "frontend/moltenterm-shell/mission/release-setup-analyse.tsx": "ChipClass titles a block of the release setup (#2641)",
     "frontend/moltenterm-shell/reviews/merged-history-window.tsx":
         "Chip is the base class of the window's button chips (a filter, a link), which are controls",
 };

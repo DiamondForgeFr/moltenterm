@@ -14,16 +14,17 @@ import { serverErrorText } from "../i18n/server-text";
 import { LearnedSection } from "../learning/learned-section";
 import { learnFromRun } from "../learning/learning-client";
 import { applyPrefill, runLabel, stillPrefilled, WorkflowPipelineSetup } from "../learning/learning-model";
-import { PrefillMark } from "../learning/prefill-mark";
 import { useLearned } from "../learning/use-learned";
 import { MotionClass } from "../molten-motion";
 import { usePanelOrigin } from "../panel-cta";
 import { MoltenButton } from "../suite/button";
 import { SegmentedControl } from "../suite/controls";
 import { SelectField, TextArea, TextField } from "../suite/fields";
+import { GroupHeader } from "../suite/group-header";
 import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { analysePipeline, optionsOfAnswers, PointAnswers, sameOptions } from "./release-setup-analyse-model";
+import { SetupBlock } from "./release-setup-block";
 import { BoardSection, useBoardText, useSetupBoard } from "./release-setup-board";
 import { acceptedBy, acceptedKeys, boardSteps, openItems, previewDraft } from "./release-setup-board-model";
 import {
@@ -86,23 +87,6 @@ import { canSaveTemplate, SetupTemplateFit } from "./release-setup-template-mode
 import { UpdateFilesNote, updateReady, useSetupCheck } from "./release-setup-update";
 
 export const NewTicketChoice: SetupTicketChoice = { ticket: 0, create: true, title: "" };
-
-const SectionClass = "flex flex-col gap-2 rounded-6 border border-border p-3";
-const SectionTitle = "text-12 font-medium text-primary";
-
-// A block's title, with the mark of a choice the learning filled in (FR-LRN-004): it stays while the field holds the
-// value learned from the earlier runs.
-function SectionHead({ title, marked }: { title: string; marked?: boolean }) {
-    if (!marked) {
-        return <div className={SectionTitle}>{title}</div>;
-    }
-    return (
-        <div className="flex flex-wrap items-center gap-2">
-            <span className={SectionTitle}>{title}</span>
-            <PrefillMark />
-        </div>
-    );
-}
 
 function Check({
     checked,
@@ -372,9 +356,8 @@ export function ChoicesStep({
             ) : null}
             {bare ? null : <FlowDiagram model={flowModel(draft, channel, options.tagprefix)} />}
             {bare ? null : <FlowReasons draft={draft} options={options} />}
-            <div className="grid grid-cols-1 gap-3 @min-[40rem]:grid-cols-2 @min-[80rem]:grid-cols-3">
-                <div className={SectionClass}>
-                    <div className={SectionTitle}>{t("mc.setup.choices.branchModel")}</div>
+            <div className="grid grid-cols-1 gap-x-6 @min-[40rem]:grid-cols-2 @min-[80rem]:grid-cols-3">
+                <SetupBlock title={t("mc.setup.choices.branchModel")} icon="git">
                     <Choices
                         name="branchmodel"
                         choices={draft.branchmodels}
@@ -396,9 +379,8 @@ export function ChoicesStep({
                         }
                     />
                     <ReconcileCheck draft={draft} options={options} onChange={onChange} />
-                </div>
-                <div className={SectionClass}>
-                    <SectionHead title={t("mc.setup.choices.merge")} marked={marked("merge")} />
+                </SetupBlock>
+                <SetupBlock title={t("mc.setup.choices.merge")} icon="merged" learned={marked("merge")}>
                     <Choices
                         name="merge"
                         choices={draft.merges}
@@ -406,9 +388,8 @@ export function ChoicesStep({
                         onChange={(id) => onChange({ ...options, merge: id })}
                         labelOf={(id) => t(`mc.setup.merge.${id}`)}
                     />
-                </div>
-                <div className={SectionClass}>
-                    <SectionHead title={t("mc.setup.choices.tags")} marked={marked("tagprefix", "rcformat")} />
+                </SetupBlock>
+                <SetupBlock title={t("mc.setup.choices.tags")} icon="tags" learned={marked("tagprefix", "rcformat")}>
                     <label className="flex items-center gap-2 text-12 text-secondary">
                         {t("mc.setup.choices.tagPrefix")}
                         <TextField
@@ -426,9 +407,8 @@ export function ChoicesStep({
                         onChange={(id) => onChange({ ...options, rcformat: id })}
                         labelOf={(id) => t(`mc.setup.rcFormat.${id}`, { prefix: options.tagprefix })}
                     />
-                </div>
-                <div className={SectionClass}>
-                    <SectionHead title={t("mc.setup.choices.notes")} marked={marked("notes")} />
+                </SetupBlock>
+                <SetupBlock title={t("mc.setup.choices.notes")} icon="notes" learned={marked("notes")}>
                     <label className="flex items-center gap-2 text-12 text-secondary">
                         {t("mc.setup.choices.notesPath")}
                         <TextField
@@ -457,9 +437,8 @@ export function ChoicesStep({
                             hint={t("mc.setup.choices.changelogHint")}
                         />
                     ))}
-                </div>
-                <div className={SectionClass}>
-                    <div className={SectionTitle}>{t("mc.setup.choices.workflows")}</div>
+                </SetupBlock>
+                <SetupBlock title={t("mc.setup.choices.workflows")} icon="ci">
                     {ciWorkflows.map((w) => (
                         <Check
                             key={w.file}
@@ -504,9 +483,12 @@ export function ChoicesStep({
                             />
                         );
                     })}
-                </div>
-                <div className={SectionClass}>
-                    <SectionHead title={t("mc.setup.choices.after")} marked={marked("milestone", "syncback")} />
+                </SetupBlock>
+                <SetupBlock
+                    title={t("mc.setup.choices.after")}
+                    icon="release"
+                    learned={marked("milestone", "syncback")}
+                >
                     <Check
                         checked={options.syncback}
                         disabled={options.branchmodel === "single"}
@@ -519,18 +501,14 @@ export function ChoicesStep({
                         onChange={(on) => onChange({ ...options, milestone: on })}
                         label={t("mc.setup.choices.milestone")}
                     />
-                </div>
-                <LabelsSection
-                    draft={draft}
-                    options={options}
-                    onChange={onChange}
-                    sectionClass={SectionClass}
-                    titleClass={SectionTitle}
-                />
+                </SetupBlock>
+                <LabelsSection draft={draft} options={options} onChange={onChange} />
             </div>
-            <div className={SectionClass}>
-                <div className={SectionTitle}>{t("mc.setup.choices.manual")}</div>
-                <p className="text-11 text-muted">{t("mc.setup.choices.manualHint")}</p>
+            <SetupBlock
+                title={t("mc.setup.choices.manual")}
+                icon="yourTurn"
+                description={t("mc.setup.choices.manualHint")}
+            >
                 {options.manual.map((m) => (
                     <div key={m.id} className="flex items-start gap-2 text-12" data-testid="setup-manual-row">
                         <i className="fa fa-solid fa-hand mt-0.5 text-11 text-accent" />
@@ -551,7 +529,7 @@ export function ChoicesStep({
                     </div>
                 ))}
                 <ManualForm draft={draft} options={options} onAdd={onChange} />
-            </div>
+            </SetupBlock>
         </div>
     );
 }
@@ -1368,16 +1346,13 @@ export function ReleaseSetup({
                                         draft={draft}
                                         options={updating ? { ...options, ...(check?.options ?? {}) } : options}
                                         onChange={updating ? upd.adjust : change}
-                                        sectionClass={SectionClass}
-                                        titleClass={SectionTitle}
                                     />
                                 )
                             }
                             allChoices={
                                 <fieldset disabled className="flex flex-col gap-3" data-testid="setup-all-choices">
-                                    <legend className="mb-2 text-11 font-medium text-secondary uppercase">
-                                        {t("mc.setup.analyse.allChoices")}
-                                    </legend>
+                                    <legend className="sr-only">{t("mc.setup.analyse.allChoices")}</legend>
+                                    <GroupHeader form="label" title={t("mc.setup.analyse.allChoices")} aria-hidden />
                                     {updating ? (
                                         <ChoicesStep
                                             draft={draft}

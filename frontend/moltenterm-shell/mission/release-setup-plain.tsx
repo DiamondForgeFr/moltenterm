@@ -14,6 +14,7 @@ import { Pill } from "../header/pill";
 import { useT } from "../i18n/i18n";
 import { flowClass, MotionClass, useFlowList, useGlowPass } from "../molten-motion";
 import { MoltenButton } from "../suite/button";
+import { GroupHeader } from "../suite/group-header";
 import { SectionBlock } from "../suite/suite";
 import { suiteIcon } from "../suite/suite-icons";
 import { BoardCards, BoardSection, SetupBoard } from "./release-setup-board";
@@ -445,9 +446,7 @@ function TechnicalDetails({
                 <div className="mt-2 flex flex-col gap-3">
                     {channels.map((plain) => (
                         <div key={plain.channel} className="flex flex-col gap-2">
-                            <div className="text-11 font-medium text-secondary uppercase">
-                                {t(`mc.setup.plain.channel.${plain.channel}`)}
-                            </div>
+                            <GroupHeader form="label" title={t(`mc.setup.plain.channel.${plain.channel}`)} />
                             <FlowDiagram
                                 model={flowModel(
                                     {
@@ -490,9 +489,7 @@ function TechnicalDetails({
                     ))}
                     {sources.length > 0 ? (
                         <div className="flex flex-col gap-1">
-                            <div className="text-11 font-medium text-secondary uppercase">
-                                {t("mc.setup.plain.technical.sources")}
-                            </div>
+                            <GroupHeader form="label" title={t("mc.setup.plain.technical.sources")} />
                             <ul className="flex flex-col gap-0.5 font-mono text-11 text-muted">
                                 {sources.map(([key, s]) => (
                                     <li key={key} className="wrap-anywhere">

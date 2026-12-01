@@ -13,9 +13,11 @@ import { useT, useTCount } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
 import { openWebLink } from "../open-web-link";
 import { MoltenButton } from "../suite/button";
+import { GroupHeader } from "../suite/group-header";
 import { Callout, Tag } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { DiffView } from "./release-setup";
+import { SetupBlock } from "./release-setup-block";
 import { setupPrReady, setupPrStatus } from "./release-setup-client";
 import { FlowDiagram } from "./release-setup-diagram";
 import {
@@ -51,7 +53,6 @@ import { AgentAvailability, AgentProposal } from "./release-setup-proposal";
 import { FlowReasons } from "./release-setup-reasons";
 import { techDocFile, useTechDocPlan } from "./release-setup-techdoc";
 
-const BlockClass = "flex min-w-0 flex-col gap-2 rounded-6 border border-border p-3";
 const FollowMs = 15000;
 
 // The versions fields the list names in words; any other one shows its key.
@@ -79,7 +80,7 @@ function BeforeAfter({ before, after }: { before?: string; after?: string }) {
         <div className="grid gap-2 @min-[40rem]:grid-cols-2">
             {before ? (
                 <div className="flex min-w-0 flex-col gap-1">
-                    <span className="text-11 text-muted uppercase">{t("mc.setup.prepared.before")}</span>
+                    <GroupHeader form="label" title={t("mc.setup.prepared.before")} />
                     <pre className="overflow-auto rounded-4 bg-sink/30 p-2 font-mono text-11 whitespace-pre-wrap text-secondary">
                         {before}
                     </pre>
@@ -87,7 +88,7 @@ function BeforeAfter({ before, after }: { before?: string; after?: string }) {
             ) : null}
             {after ? (
                 <div className="flex min-w-0 flex-col gap-1">
-                    <span className="text-11 text-muted uppercase">{t("mc.setup.prepared.after")}</span>
+                    <GroupHeader form="label" title={t("mc.setup.prepared.after")} />
                     <pre className="overflow-auto rounded-4 bg-sink/30 p-2 font-mono text-11 whitespace-pre-wrap text-secondary">
                         {after}
                     </pre>
@@ -439,11 +440,12 @@ function CommandsBlock({ current, proposed }: { current: string; proposed: strin
     const t = useT();
     const commands = useMemo(() => newCommands(current, proposed), [current, proposed]);
     return (
-        <div className={BlockClass} data-testid="prepared-commands">
-            <Tag tone="accent" className="self-start">
-                {t("mc.setup.prepared.commandsTitle")}
-            </Tag>
-            <p className="text-11 text-muted">{t("mc.setup.prepared.commandsDesc")}</p>
+        <SetupBlock
+            title={t("mc.setup.prepared.commandsTitle")}
+            icon="shell"
+            description={t("mc.setup.prepared.commandsDesc")}
+            data-testid="prepared-commands"
+        >
             {commands.length === 0 ? (
                 <p className="text-11 text-secondary">{t("mc.setup.prepared.commandsNone")}</p>
             ) : (
@@ -458,7 +460,7 @@ function CommandsBlock({ current, proposed }: { current: string; proposed: strin
                     ))}
                 </ul>
             )}
-        </div>
+        </SetupBlock>
     );
 }
 
@@ -548,15 +550,13 @@ export function PrFollow({
                 ? "text-danger"
                 : "text-secondary";
     return (
-        <div
-            className={BlockClass}
+        <SetupBlock
+            title={t("mc.setup.prepared.followTitle", { number })}
+            icon="review"
             data-testid="prepared-follow"
             data-state={status?.state ?? ""}
             data-checks={status?.checks ?? ""}
         >
-            <Tag tone="accent" className="self-start">
-                {t("mc.setup.prepared.followTitle", { number })}
-            </Tag>
             <p className={cn("text-12", tone)} data-testid="prepared-follow-line">
                 {status == null ? <DominoLoader className="mr-1.5" /> : null}
                 {status == null
@@ -611,7 +611,7 @@ export function PrFollow({
                     </MoltenButton>
                 ) : null}
             </div>
-        </div>
+        </SetupBlock>
     );
 }
 
@@ -717,13 +717,9 @@ export function PreparedStep({
             ? t("mc.setup.review.bySaaSFoundry")
             : t("mc.setup.review.byMoltenTerm");
     const block = (title: string, desc: string, children: ReactNode, testId?: string) => (
-        <div className={BlockClass} data-testid={testId}>
-            <Tag tone="accent" className="self-start">
-                {title}
-            </Tag>
-            <p className="text-11 text-muted">{desc}</p>
+        <SetupBlock title={title} icon="files" description={desc} data-testid={testId}>
             {children}
-        </div>
+        </SetupBlock>
     );
     return (
         <div className="@container flex flex-col gap-3" data-testid="setup-prepared">
@@ -789,27 +785,29 @@ export function PreparedStep({
                                     </ul>
                                 </Callout>
                             ) : null}
-                            <div className="flex flex-col gap-1" data-testid="prepared-agent">
-                                <span className="text-12 font-medium text-primary">
-                                    {t("mc.setup.prepared.agentTitle")}
-                                </span>
-                                {writing ? (
-                                    <p className="text-11 text-muted">{t("mc.setup.prepared.agentClosed")}</p>
-                                ) : (
-                                    <AgentProposal
-                                        key={draft.proposed}
-                                        dir={dir}
-                                        draftText={draft.proposed}
-                                        onResult={onRefined}
-                                        onBusy={onRefining}
-                                        initialRequest={initialRequest}
-                                        agent={agent}
-                                    />
-                                )}
-                            </div>
                         </>,
                         "prepared-changes"
                     )}
+                    <SetupBlock
+                        title={t("mc.setup.prepared.agentTitle")}
+                        icon="agent"
+                        glow={!writing && refined != null}
+                        data-testid="prepared-agent"
+                    >
+                        {writing ? (
+                            <p className="text-11 text-muted">{t("mc.setup.prepared.agentClosed")}</p>
+                        ) : (
+                            <AgentProposal
+                                key={draft.proposed}
+                                dir={dir}
+                                draftText={draft.proposed}
+                                onResult={onRefined}
+                                onBusy={onRefining}
+                                initialRequest={initialRequest}
+                                agent={agent}
+                            />
+                        )}
+                    </SetupBlock>
                     <CommandsBlock current={draft.current} proposed={proposed} />
                     <Sources draft={draft} />
                 </div>

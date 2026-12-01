@@ -8,6 +8,7 @@ import { cn } from "@/util/util";
 import { useT, useTCount } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
 import { Callout } from "../suite/labels";
+import { SetupBlock } from "./release-setup-block";
 import {
     dismissedLabel,
     diverged,
@@ -190,14 +191,10 @@ export function LabelsSection({
     draft,
     options,
     onChange,
-    sectionClass,
-    titleClass,
 }: {
     draft: SetupDraft;
     options: SetupOptions;
     onChange: (o: SetupOptions) => void;
-    sectionClass: string;
-    titleClass: string;
 }) {
     const t = useT();
     const labels = draft.facts.labels ?? [];
@@ -205,8 +202,7 @@ export function LabelsSection({
         return null;
     }
     return (
-        <div className={sectionClass} data-testid="setup-labels">
-            <div className={titleClass}>{t("mc.setup.choices.labels")}</div>
+        <SetupBlock title={t("mc.setup.choices.labels")} icon="ribbon" data-testid="setup-labels">
             <p className="text-11 text-muted">
                 {t("mc.setup.choices.labelsHint", { version: draft.facts.currentversion ?? "" })}
             </p>
@@ -267,6 +263,6 @@ export function LabelsSection({
                     </div>
                 );
             })}
-        </div>
+        </SetupBlock>
     );
 }

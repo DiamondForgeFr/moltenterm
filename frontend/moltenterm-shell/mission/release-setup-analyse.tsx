@@ -21,12 +21,10 @@ import {
     PointSource,
     PointText,
 } from "./release-setup-analyse-model";
+import { SetupBlock } from "./release-setup-block";
 import { FlowDiagram } from "./release-setup-diagram";
 import type { SetupChannel, SetupChoice, SetupDraft } from "./release-setup-model";
 import type { SetupSurvey } from "./release-setup-stepper";
-
-const BlockClass = "flex min-w-0 flex-col gap-2 rounded-6 border border-border p-3";
-const ChipClass = "self-start rounded-4 border border-border px-1.5 py-0.5 text-10 tracking-wide text-muted uppercase";
 
 function usePointText() {
     const t = useT();
@@ -270,10 +268,12 @@ export function AnalyseStep({
                 />
             )}
             <FlowDiagram model={model} selected={selected} onSelect={setSelected} />
-            <div className="grid grid-cols-1 gap-3 @min-[56rem]:grid-cols-[3fr_2fr]">
-                <div className={BlockClass}>
-                    <span className={ChipClass}>{t("mc.setup.analyse.understood")}</span>
-                    <p className="text-12 text-secondary">{t("mc.setup.analyse.understoodIntro")}</p>
+            <div className="grid grid-cols-1 gap-x-6 @min-[56rem]:grid-cols-[3fr_2fr]">
+                <SetupBlock
+                    title={t("mc.setup.analyse.understood")}
+                    icon="verification"
+                    description={t("mc.setup.analyse.understoodIntro")}
+                >
                     <ol className="flex flex-col gap-1.5" data-testid="setup-points">
                         {points.map((p) => (
                             <PointRow
@@ -288,13 +288,16 @@ export function AnalyseStep({
                             />
                         ))}
                     </ol>
-                </div>
-                <div className={BlockClass} data-testid="setup-adjust">
-                    <span className={ChipClass}>
-                        {point
+                </SetupBlock>
+                <SetupBlock
+                    title={
+                        point
                             ? t("mc.setup.analyse.adjustTitle", { n: numbers[point.key] })
-                            : t("mc.setup.analyse.adjustNone")}
-                    </span>
+                            : t("mc.setup.analyse.adjustNone")
+                    }
+                    icon="configuration"
+                    data-testid="setup-adjust"
+                >
                     {!point ? (
                         <p className="text-12 text-secondary">{t("mc.setup.analyse.adjustHint")}</p>
                     ) : !adjustable ? (
@@ -321,7 +324,7 @@ export function AnalyseStep({
                         </>
                     )}
                     <p className="text-11 text-muted">{t("mc.setup.analyse.agentLater")}</p>
-                </div>
+                </SetupBlock>
             </div>
         </div>
     );
