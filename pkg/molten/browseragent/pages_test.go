@@ -34,6 +34,8 @@ type fakePage struct {
 	navParams []map[string]any
 	// onRead runs when the tree is read: a page script moving away meanwhile.
 	onRead func(p *fakePage)
+	// waitingHost makes emain answer that the tab waits for the developer's HTTP sign-in, for this host (#2726).
+	waitingHost string
 }
 
 func makeFakePage() *fakePage {
@@ -114,6 +116,8 @@ func (p *fakePage) cdp(key TabKey, method string, params any) (json.RawMessage, 
 		return json.Marshal(map[string]any{"root": map[string]any{"backendNodeId": 1}})
 	case opPageText:
 		return json.Marshal(map[string]any{"text": p.text, "length": len([]rune(p.text)), "source": "main", "title": "Doc <title>"})
+	case opHttpAuthState:
+		return json.Marshal(map[string]any{"waiting": p.waitingHost != "", "host": p.waitingHost})
 	case "Page.getLayoutMetrics":
 		return json.Marshal(map[string]any{"cssLayoutViewport": map[string]any{"clientWidth": 1280, "clientHeight": 800}})
 	case opCapture:
@@ -312,6 +316,58 @@ func TestNavigateToAHeldLookalikeIsAFixedRefusal(t *testing.T) {
 	}
 	if w.page.current() != blankUrl {
 		t.Fatalf("the tab never moved: %s", w.page.current())
+	}
+}
+
+// A page behind HTTP authentication waits for the developer's sign-in (#2726): emain reports ERR_SIGNIN_WAITING, and the
+// agent gets a "waiting for the developer" status that says only the user can answer. It is not an error, it names no
+// way to give a credential, and a reading tool on that tab says the same instead of reading the page before it.
+func TestNavigateToAPageThatAsksForASignInWaitsForTheDeveloper(t *testing.T) {
+	w := makePageWorld(t)
+	w.page.navErrors["https://intranet.exemple.dev/"] = signInWaitingCode
+	pending := w.callAsync(mcpbrowser.ToolNavigate, w.args(`"url":"https://intranet.exemple.dev/"`))
+	p := w.prompt(t)
+	w.answer(t, p, DecisionOnce)
+	r := waitResult(t, pending)
+	if r.IsError {
+		t.Fatalf("a page that waits is not a failure: %s", text(r))
+	}
+	out := text(r)
+	if !strings.Contains(out, `"status":"`+mcpbrowser.ReuseWaitingStatus+`"`) || !strings.Contains(out, mcpbrowser.SignInWaitingText) {
+		t.Fatalf("the agent is told to wait for the developer: %s", out)
+	}
+	if !strings.Contains(out, `"site":"intranet.exemple.dev"`) {
+		t.Fatalf("it names the host and nothing else of the page: %s", out)
+	}
+	if strings.Contains(out, "untrusted-page-content") {
+		t.Fatalf("no page text comes back: %s", out)
+	}
+}
+
+func TestReadingATabThatWaitsForASignInSaysSoAndReadsNothing(t *testing.T) {
+	w := makePageWorld(t)
+	w.navigateAllowed(t, "https://intranet.exemple.dev/")
+	w.page.waitingHost = "intranet.exemple.dev:8443"
+	before := w.page.calls("Accessibility.getFullAXTree") + w.page.calls(opPageText)
+	for _, tool := range []string{mcpbrowser.ToolReadPage, mcpbrowser.ToolGetPageText} {
+		r := w.call(tool, w.args(``))
+		if r.IsError {
+			t.Fatalf("%s on a tab that waits is not a failure: %s", tool, text(r))
+		}
+		out := text(r)
+		if !strings.Contains(out, mcpbrowser.ReuseWaitingStatus) || !strings.Contains(out, mcpbrowser.SignInWaitingText) {
+			t.Fatalf("%s: the agent is told to wait: %s", tool, out)
+		}
+		if !strings.Contains(out, `"site":"intranet.exemple.dev"`) || strings.Contains(out, "8443") {
+			t.Fatalf("%s: the host without its port, nothing else: %s", tool, out)
+		}
+	}
+	if after := w.page.calls("Accessibility.getFullAXTree") + w.page.calls(opPageText); after != before {
+		t.Fatalf("the page before the sign-in is never read: %d reads", after-before)
+	}
+	w.page.waitingHost = ""
+	if r := w.call(mcpbrowser.ToolReadPage, w.args(``)); r.IsError || strings.Contains(text(r), mcpbrowser.SignInWaitingText) {
+		t.Fatalf("a tab that no longer waits reads as before: %s", text(r))
 	}
 }
 
