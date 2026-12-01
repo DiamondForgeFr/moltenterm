@@ -1,0 +1,309 @@
+// Copyright 2026, DiamondForge
+// SPDX-License-Identifier: AGPL-3.0-only
+
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+// A session as Electron keeps it: a partition without `persist:` is one object in memory per name, a `persist:` one is
+// another. The fake holds a cookie jar so isolation is read from what a session holds, not from a name.
+const Mocks = vi.hoisted(() => {
+    const made = new Map<string, any>();
+    const created: any[] = [];
+    const sessionCreated: ((session: any) => void)[] = [];
+    const makeSession = (name: string) => {
+        const s: any = {
+            name,
+            jar: new Map<string, string>(),
+            clearStorageData: vi.fn(async () => s.jar.clear()),
+            clearCache: vi.fn(async () => {}),
+            clearAuthCache: vi.fn(async () => {}),
+            clearHostResolverCache: vi.fn(async () => {}),
+            closeAllConnections: vi.fn(async () => {}),
+        };
+        created.push(s);
+        return s;
+    };
+    return {
+        made,
+        created,
+        sessionCreated,
+        defaultSession: makeSession("default"),
+        fromPartition: (name: string) => {
+            let s = made.get(name);
+            if (s == null) {
+                s = makeSession(name);
+                made.set(name, s);
+                for (const fn of sessionCreated) fn(s);
+            }
+            return s;
+        },
+        handlers: new Map<string, (...args: any[]) => any>(),
+        appListeners: new Map<string, (...args: any[]) => void>(),
+        blockClose: null as ((event: any) => void) | null,
+    };
+});
+
+vi.mock("electron", () => ({
+    session: { defaultSession: Mocks.defaultSession, fromPartition: Mocks.fromPartition },
+    app: {
+        on: (event: string, fn: any) => {
+            if (event === "session-created") Mocks.sessionCreated.push(fn);
+            else Mocks.appListeners.set(event, fn);
+        },
+    },
+}));
+vi.mock("@/app/store/wps", () => ({
+    waveEventSubscribeSingle: (sub: { eventType: string; handler: (event: any) => void }) => {
+        if (sub.eventType === "blockclose") Mocks.blockClose = sub.handler;
+        return () => {};
+    },
+}));
+vi.mock("./moltenterm-privileged-ipc", () => ({
+    handleAppIpc: (channel: string, handler: (...args: any[]) => any) => Mocks.handlers.set(channel, handler),
+}));
+
+import {
+    allowsWebviewPartition,
+    clearAllFamilies,
+    ClearLogLine,
+    familyOfBlock,
+    familyOfContents,
+    initMoltentermPrivateSessions,
+    installMoltentermPrivateSessions,
+    isPrivateContents,
+    isPrivateSession,
+    onPrivateFamilyCleared,
+    privateFamilyCount,
+    privatePartitionName,
+    PrivateSessionChannel,
+    releaseBlock,
+    sessionForBlock,
+} from "./moltenterm-private-sessions";
+
+const Event = { sender: { id: 1 } };
+
+function ask(blockId: unknown, request: unknown): any {
+    return Mocks.handlers.get(PrivateSessionChannel)(Event, blockId, request);
+}
+
+function pageOf(session: any): any {
+    return { session, isDestroyed: () => false };
+}
+
+beforeAll(() => {
+    installMoltentermPrivateSessions();
+    initMoltentermPrivateSessions();
+});
+
+let log: ReturnType<typeof vi.spyOn>;
+
+beforeEach(async () => {
+    log = vi.spyOn(console, "log").mockImplementation(() => {});
+    await clearAllFamilies();
+    log.mockClear();
+    Mocks.created.forEach((s) => {
+        s.clearStorageData.mockClear();
+        s.clearCache.mockClear();
+        s.clearAuthCache.mockClear();
+        s.clearHostResolverCache.mockClear();
+        s.closeAllConnections.mockClear();
+    });
+});
+
+describe("the partition of a private session (#2727)", () => {
+    it("is unique, a uuid under the private prefix, and never one Electron keeps on disk", () => {
+        const names = new Set<string>();
+        for (let i = 0; i < 20; i++) {
+            const name = privatePartitionName();
+            expect(name).toMatch(/^moltenterm-private-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+            expect(name.startsWith("persist:")).toBe(false);
+            names.add(name);
+        }
+        expect(names.size).toBe(20);
+    });
+
+    it("is made by main for the panel that asks, and the panel gets the same one again", () => {
+        const first = sessionForBlock("b1");
+        expect(first.fresh).toBe(true);
+        expect(first.mode).toBe("private");
+        expect(Mocks.made.has(first.partition)).toBe(true);
+        const again = sessionForBlock("b1");
+        expect(again).toEqual({ ...first, fresh: false });
+    });
+
+    it("gives two panels two sessions with no shared object, and none is the default session", () => {
+        const a = sessionForBlock("a");
+        const b = sessionForBlock("b");
+        expect(a.partition).not.toBe(b.partition);
+        const sessionA = Mocks.made.get(a.partition);
+        const sessionB = Mocks.made.get(b.partition);
+        expect(sessionA).not.toBe(sessionB);
+        expect(sessionA).not.toBe(Mocks.defaultSession);
+        expect(sessionB).not.toBe(Mocks.defaultSession);
+    });
+
+    it("keeps a cookie of one private panel from another, and from the normal session", () => {
+        const a = Mocks.made.get(sessionForBlock("a").partition);
+        const b = Mocks.made.get(sessionForBlock("b").partition);
+        a.jar.set("sid", "invented-value");
+        expect(a.jar.get("sid")).toBe("invented-value");
+        expect(b.jar.has("sid")).toBe(false);
+        expect(Mocks.defaultSession.jar.has("sid")).toBe(false);
+    });
+
+    it("lets a panel opened from a private one join its session, and a new private page start its own", () => {
+        const opener = sessionForBlock("opener");
+        const joined = sessionForBlock("link", "opener");
+        expect(joined.partition).toBe(opener.partition);
+        expect(joined.fresh).toBe(false);
+        const other = sessionForBlock("other");
+        expect(other.partition).not.toBe(opener.partition);
+        expect(familyOfBlock("link")).toBe(familyOfBlock("opener"));
+    });
+
+    it("never joins a panel that holds no session, nor itself", () => {
+        const alone = sessionForBlock("x", "nobody");
+        expect(alone.fresh).toBe(true);
+        const self = sessionForBlock("y", "y");
+        expect(self.fresh).toBe(true);
+        expect(privateFamilyCount()).toBe(2);
+    });
+
+    it("recognises the pages of a private session by their session, popups included", () => {
+        const answer = sessionForBlock("a");
+        const session = Mocks.made.get(answer.partition);
+        expect(isPrivateSession(session)).toBe(true);
+        expect(isPrivateSession(Mocks.defaultSession)).toBe(false);
+        expect(isPrivateContents(pageOf(session))).toBe(true);
+        expect(isPrivateContents(pageOf(Mocks.defaultSession))).toBe(false);
+        expect(familyOfContents(pageOf(session))).toBe(familyOfBlock("a"));
+    });
+});
+
+describe("the window's request for a session", () => {
+    it("answers a valid request with a partition, and refuses anything else", () => {
+        const answer = ask("block-1", { mode: "private" });
+        expect(answer.partition).toMatch(/^moltenterm-private-/);
+        expect(ask("", { mode: "private" })).toBeNull();
+        expect(ask(42, { mode: "private" })).toBeNull();
+        expect(ask("x".repeat(300), { mode: "private" })).toBeNull();
+        expect(ask("block-2", { mode: "persist:evil" })).toBeNull();
+        expect(ask("block-2", null)).toBeNull();
+        expect(ask("block-2", "private")).toBeNull();
+    });
+
+    it("answers a discreet panel that has no copy to come from with a private session (after a restart)", () => {
+        const answer = ask("block-restart", { mode: "discreet" });
+        expect(answer.mode).toBe("private");
+        expect(answer.fresh).toBe(true);
+    });
+
+    it("joins the opener only when the request names a block that holds a session", () => {
+        const opener = ask("opener", { mode: "private" });
+        const joined = ask("link", { mode: "private", join: "opener" });
+        expect(joined.partition).toBe(opener.partition);
+        const alone = ask("lonely", { mode: "private", join: "nobody" });
+        expect(alone.partition).not.toBe(opener.partition);
+    });
+});
+
+describe("the webview attach check (#2727)", () => {
+    it("keeps today's rules for the default and the other partitions", () => {
+        expect(allowsWebviewPartition("")).toBe(true);
+        expect(allowsWebviewPartition(undefined)).toBe(true);
+        expect(allowsWebviewPartition("persist:somewhere")).toBe(true);
+    });
+
+    it("accepts a private name main made, and only while its session lives", async () => {
+        const { partition } = sessionForBlock("a");
+        expect(allowsWebviewPartition(partition)).toBe(true);
+        await releaseBlock("a");
+        expect(allowsWebviewPartition(partition)).toBe(false);
+    });
+
+    it("refuses a private name main did not make, and any private session asked to be kept on disk", () => {
+        const { partition } = sessionForBlock("a");
+        expect(allowsWebviewPartition("moltenterm-private-x")).toBe(false);
+        expect(allowsWebviewPartition(privatePartitionName())).toBe(false);
+        expect(allowsWebviewPartition(`persist:${partition}`)).toBe(false);
+        expect(allowsWebviewPartition("persist:moltenterm-private-x")).toBe(false);
+        expect(allowsWebviewPartition(`${partition} `)).toBe(false);
+    });
+});
+
+describe("clearing a private session (#2727)", () => {
+    it("clears the storage, the cache, the sign-ins and the connections once, when the last panel closes", async () => {
+        const { partition } = sessionForBlock("a");
+        const session = Mocks.made.get(partition);
+        session.jar.set("sid", "invented-value");
+        await releaseBlock("a");
+        expect(session.clearStorageData).toHaveBeenCalledTimes(1);
+        expect(session.clearCache).toHaveBeenCalledTimes(1);
+        expect(session.clearAuthCache).toHaveBeenCalledTimes(1);
+        expect(session.clearHostResolverCache).toHaveBeenCalledTimes(1);
+        expect(session.closeAllConnections).toHaveBeenCalledTimes(1);
+        expect(session.jar.size).toBe(0);
+        expect(familyOfBlock("a")).toBeNull();
+        expect(privateFamilyCount()).toBe(0);
+    });
+
+    it("clears nothing while another panel of the family lives", async () => {
+        const { partition } = sessionForBlock("opener");
+        sessionForBlock("link", "opener");
+        const session = Mocks.made.get(partition);
+        await releaseBlock("opener");
+        expect(session.clearStorageData).not.toHaveBeenCalled();
+        expect(familyOfBlock("link")).not.toBeNull();
+        await releaseBlock("link");
+        expect(session.clearStorageData).toHaveBeenCalledTimes(1);
+    });
+
+    it("clears when wavesrv says the block closed, and ignores a block that holds no session", async () => {
+        const { partition } = sessionForBlock("a");
+        const session = Mocks.made.get(partition);
+        Mocks.blockClose({ data: "not-a-private-block" });
+        Mocks.blockClose({ data: 12 });
+        Mocks.blockClose({});
+        await Promise.resolve();
+        expect(session.clearStorageData).not.toHaveBeenCalled();
+        Mocks.blockClose({ data: "a" });
+        await vi.waitFor(() => expect(session.clearStorageData).toHaveBeenCalledTimes(1), { timeout: 30000 });
+    });
+
+    it("clears every session at quit", async () => {
+        const a = Mocks.made.get(sessionForBlock("a").partition);
+        const b = Mocks.made.get(sessionForBlock("b").partition);
+        Mocks.appListeners.get("before-quit")();
+        await vi.waitFor(
+            () => {
+                expect(a.clearStorageData).toHaveBeenCalledTimes(1);
+                expect(b.clearStorageData).toHaveBeenCalledTimes(1);
+            },
+            { timeout: 30000 }
+        );
+        expect(privateFamilyCount()).toBe(0);
+    });
+
+    it("tells the listeners, once, which session is gone", async () => {
+        const seen: string[] = [];
+        const off = onPrivateFamilyCleared((family) => seen.push(family.partition));
+        const { partition } = sessionForBlock("a");
+        await releaseBlock("a");
+        await releaseBlock("a");
+        off();
+        expect(seen).toEqual([partition]);
+    });
+
+    it("keeps clearing the rest when one step fails, and says so without naming anything", async () => {
+        const { partition } = sessionForBlock("a");
+        const session = Mocks.made.get(partition);
+        session.clearCache.mockRejectedValueOnce(new Error("https://bank.invented.example/secret?token=abc"));
+        await releaseBlock("a");
+        expect(session.clearAuthCache).toHaveBeenCalledTimes(1);
+        expect(session.closeAllConnections).toHaveBeenCalledTimes(1);
+        const lines = log.mock.calls.map((call) => call.join(" "));
+        expect(lines).toContain(ClearLogLine);
+        for (const line of lines) {
+            expect(line).not.toMatch(/invented|secret|token|bank|https?:/);
+        }
+    });
+});

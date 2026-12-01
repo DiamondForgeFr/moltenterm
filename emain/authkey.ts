@@ -21,6 +21,7 @@ import {
     stripBackendCredentials,
     TrustedAppCallers,
 } from "./moltenterm-app-auth-policy";
+import { allowsWebviewPartition } from "./moltenterm-private-sessions"; // MOLTENTERM-PATCH (#2727)
 import { hardenWebviewAttach, webviewPreloadFile } from "./moltenterm-webview-attach-policy"; // MOLTENTERM-PATCH (#1961)
 import { configureAppCsp, CspViolationLog, cspModeFromEnv, isBuilderContents } from "./moltenterm-app-csp"; // MOLTENTERM-PATCH (#1977)
 
@@ -89,6 +90,12 @@ export function registerTrustedAppContents(contents: Electron.WebContents): void
     contents.on("will-attach-webview", (event, preferences, params) => {
         const partition = params.partition || "";
         if (partition === AppSessionPartition || partition === `persist:${AppSessionPartition}`) {
+            event.preventDefault();
+            return;
+        }
+        // MOLTENTERM-PATCH (#2727): a private session is only the one Electron main made for the panel: no other private
+        // name, and never one kept on disk (a `persist:` name).
+        if (!allowsWebviewPartition(partition)) {
             event.preventDefault();
             return;
         }
