@@ -29,6 +29,7 @@ import {
     pickIconAddress,
     sniffIcon,
 } from "./moltenterm-favicon-wire";
+import { isPrivateContents } from "./moltenterm-private-sessions";
 import { handleAppIpc } from "./moltenterm-privileged-ipc";
 
 const FaviconFolder = "favicons";
@@ -117,7 +118,8 @@ function tellWindows(origin: string, url: string, dark: boolean | undefined) {
 // Keeps the icon the page declared. force: the caller asks for it again whatever was kept (a bookmark added from the
 // page); otherwise an icon read recently at the same address is left as it is.
 async function captureIcon(wc: electron.WebContents, force: boolean): Promise<boolean> {
-    if (wc.isDestroyed()) {
+    // A private page's icon is never kept on disk, a bookmark of the page included (#2727).
+    if (wc.isDestroyed() || isPrivateContents(wc)) {
         return false;
     }
     const origin = originOfPage(wc.getURL());
@@ -150,6 +152,9 @@ async function captureIcon(wc: electron.WebContents, force: boolean): Promise<bo
 
 // Called for every web page guest: its icon is read when the page declares it, and again when it changes.
 export function watchGuestFavicons(wc: electron.WebContents) {
+    if (isPrivateContents(wc)) {
+        return;
+    }
     wc.on("page-favicon-updated", (_event, favicons) => {
         declared.set(wc, favicons);
         void captureIcon(wc, false);

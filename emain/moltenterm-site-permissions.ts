@@ -16,6 +16,7 @@ import { randomUUID } from "crypto";
 import * as electron from "electron";
 import { onAppIpc } from "./moltenterm-privileged-ipc";
 import {
+    privateSessionStore,
     checkPermission,
     classifyPermissionRequest,
     DecisionAllow,
@@ -34,6 +35,7 @@ import {
 import { ElectronWshClient } from "./emain-wsh";
 import { allowPageExternalLaunch } from "./moltenterm-external-links";
 import { isPanelPopup, popupGuestOf } from "./moltenterm-popups";
+import { familyOfContents, familyOfSession, PrivateFamily } from "./moltenterm-private-sessions";
 import { liveWebContentsFromId } from "./moltenterm-webcontents-id";
 
 // main -> the renderer holding the webview: (requestId, guestWebContentsId, site, kinds)
@@ -49,6 +51,8 @@ const AskTimeoutMs = 5 * 60 * 1000;
 type PendingAsk = {
     key: string;
     hostId: number;
+    // The session an answer is remembered in, when the page lives in a private one: never the settings (#2727).
+    family: PrivateFamily;
     site: string;
     kinds: string[];
     answers: ((granted: boolean) => void)[];
@@ -101,7 +105,11 @@ function finish(requestId: string, decision: string): void {
     pendingByKey.delete(ask.key);
     clearTimeout(ask.timer);
     if (decision === DecisionAllow || decision === DecisionBlock) {
-        persist(withDecision(store, ask.site, ask.kinds, decision));
+        if (ask.family != null) {
+            ask.family.permissions = withDecision(ask.family.permissions, ask.site, ask.kinds, decision);
+        } else {
+            persist(withDecision(store, ask.site, ask.kinds, decision));
+        }
     }
     const host = liveWebContentsFromId(ask.hostId);
     if (host != null) {
@@ -112,7 +120,7 @@ function finish(requestId: string, decision: string): void {
     }
 }
 
-function ask(guest: electron.WebContents, site: string, kinds: string[]): Promise<boolean> {
+function ask(guest: electron.WebContents, site: string, kinds: string[], family: PrivateFamily): Promise<boolean> {
     const host = guest.hostWebContents;
     if (host == null || host.isDestroyed()) {
         return Promise.resolve(false);
@@ -128,6 +136,7 @@ function ask(guest: electron.WebContents, site: string, kinds: string[]): Promis
         pending.set(requestId, {
             key,
             hostId: host.id,
+            family,
             site,
             kinds,
             answers: [resolve],
@@ -156,7 +165,8 @@ export async function decidePageRequest(
         return false;
     }
     const site = permissionSite(details?.requestingUrl || wc.getURL());
-    const remembered = rememberedVerdict(store, site, rule.kinds);
+    const family = familyOfContents(wc);
+    const remembered = rememberedVerdict(storeFor(family), site, rule.kinds);
     if (remembered.verdict !== VerdictAsk) {
         return remembered.verdict === VerdictAllow;
     }
@@ -164,7 +174,12 @@ export async function decidePageRequest(
     if (guest == null || guest.isDestroyed()) {
         return false;
     }
-    return ask(guest, site, remembered.kinds);
+    return ask(guest, site, remembered.kinds, family);
+}
+
+// What the page's decisions are read from: the settings for a normal page, the session's own for a private one.
+function storeFor(family: PrivateFamily): SitePermissionStore {
+    return family == null ? store : privateSessionStore(store, family.permissions);
 }
 
 function hookSession(session: electron.Session): void {
@@ -190,7 +205,7 @@ function hookSession(session: electron.Session): void {
         if (wc != null && isAppRenderer(wc)) {
             return true;
         }
-        return checkPermission(store, permission, requestingOrigin, (details as any)?.mediaType);
+        return checkPermission(storeFor(familyOfSession(session)), permission, requestingOrigin, (details as any)?.mediaType);
     });
     // Pages never reach USB, HID or serial devices.
     session.setDevicePermissionHandler(() => false);

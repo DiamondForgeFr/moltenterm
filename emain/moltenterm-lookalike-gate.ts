@@ -60,7 +60,9 @@ export class LookalikeGate {
     }
 
     // The navigation to hold, or null to let it go. A held navigation is kept for the guest until the next one commits.
-    check(wcId: number, address: string): LookalikeHold {
+    // allowedHere: the domains the developer continued to in the guest's own private session (#2727), which never reach
+    // the file.
+    check(wcId: number, address: string, allowedHere?: (domain: string) => boolean): LookalikeHold {
         let url: URL;
         try {
             url = new URL(address);
@@ -71,7 +73,7 @@ export class LookalikeGate {
             return null;
         }
         const domain = domainOfAddress(address);
-        if (domain == null || this.store.isAllowed(domain)) {
+        if (domain == null || this.store.isAllowed(domain) || allowedHere?.(domain) === true) {
             return null;
         }
         const match = this.indexNow().find(url.hostname);
@@ -100,22 +102,31 @@ export class LookalikeGate {
         return this.holds.get(wcId)?.agent === true;
     }
 
-    // The developer continued: the domain opens without the warning from now on. Returns what was held.
-    continueTo(wcId: number): LookalikeHold {
+    // The developer continued: the domain opens without the warning from now on. Returns what was held. remember: where a
+    // private session keeps it, instead of the file.
+    continueTo(wcId: number, remember?: (domain: string) => void): LookalikeHold {
         const hold = this.holds.get(wcId) ?? null;
         if (hold == null) {
             return null;
         }
         this.holds.delete(wcId);
-        this.store.allow(hold.domain);
+        if (remember != null) {
+            remember(hold.domain);
+        } else {
+            this.store.allow(hold.domain);
+        }
         return hold;
     }
 
     // The page the guest shows changed: a hold is over, and entering a domain is a visit to it. An agent's pages, and the
     // pages of a guest an agent is navigating, never count, so a page an agent is led to does not become one the
-    // developer knows.
-    noteCommitted(wcId: number, address: string, agentControlled: boolean): void {
+    // developer knows. A private page's visits count for nothing (#2727): the count is a record of where the developer
+    // goes.
+    noteCommitted(wcId: number, address: string, agentControlled: boolean, isPrivate = false): void {
         this.holds.delete(wcId);
+        if (isPrivate) {
+            return;
+        }
         const domain = domainOfAddress(address);
         if (domain == null) {
             this.lastDomain.delete(wcId);

@@ -6,6 +6,7 @@ import {
     checkPermission,
     classifyPermissionRequest,
     permissionSite,
+    privateSessionStore,
     rememberedVerdict,
     siteDecisions,
     sitePermissionWhatKey,
@@ -131,5 +132,47 @@ describe("site permissions of the browser panel (#663)", () => {
         expect(sitePermissionWhatKey(["microphone"])).toBe("browser.sitePermission.what.microphone");
         expect(sitePermissionWhatKey(["location"])).toBe("browser.sitePermission.what.location");
         expect(sitePermissionWhatKey(["notifications"])).toBe("browser.sitePermission.what.notifications");
+    });
+});
+
+describe("the decisions a private session sees (#2727)", () => {
+    const remembered = {
+        "meet.example.com": { camera: "allow", microphone: "block" },
+        "ads.example.com": { notifications: "block" },
+        "maps.example.com": { location: "allow" },
+    };
+
+    it("keeps the blocks remembered in the settings and asks again for what they allow", () => {
+        expect(privateSessionStore(remembered, {})).toEqual({
+            "meet.example.com": { microphone: "block" },
+            "ads.example.com": { notifications: "block" },
+        });
+        expect(rememberedVerdict(privateSessionStore(remembered, {}), "meet.example.com", ["camera"])).toEqual({
+            verdict: "ask",
+            kinds: ["camera"],
+        });
+        expect(
+            rememberedVerdict(privateSessionStore(remembered, {}), "meet.example.com", ["camera", "microphone"])
+        ).toEqual({ verdict: "deny" });
+    });
+
+    it("adds what the session was told, which lasts as long as it does", () => {
+        const answered = { "meet.example.com": { camera: "allow" }, "new.example.com": { location: "allow" } };
+        const store = privateSessionStore(remembered, answered);
+        expect(rememberedVerdict(store, "meet.example.com", ["camera"])).toEqual({ verdict: "allow" });
+        expect(rememberedVerdict(store, "new.example.com", ["location"])).toEqual({ verdict: "allow" });
+        expect(checkPermission(store, "geolocation", "https://new.example.com")).toBe(true);
+        expect(checkPermission(store, "geolocation", "https://maps.example.com")).toBe(false);
+        expect(rememberedVerdict(privateSessionStore(remembered, {}), "new.example.com", ["location"]).verdict).toBe(
+            "ask"
+        );
+    });
+
+    it("never changes what it was given, and reads nothing from a store that is not one", () => {
+        const before = JSON.stringify(remembered);
+        privateSessionStore(remembered, { "x.example.com": { camera: "allow" } });
+        expect(JSON.stringify(remembered)).toBe(before);
+        expect(privateSessionStore(undefined, undefined)).toEqual({});
+        expect(privateSessionStore(null, null)).toEqual({});
     });
 });

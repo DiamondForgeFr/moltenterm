@@ -15,6 +15,7 @@ import { getWaveDataDir } from "./emain-platform";
 import { setAgentNavigationHooks } from "./moltenterm-lookalike-agent";
 import { LookalikeGate } from "./moltenterm-lookalike-gate";
 import { LookalikeStore } from "./moltenterm-lookalike-store";
+import { familyOfContents, isPrivateContents } from "./moltenterm-private-sessions";
 import { handleAppIpc, onAppIpc } from "./moltenterm-privileged-ipc";
 import { liveWebContentsFromId } from "./moltenterm-webcontents-id";
 
@@ -57,7 +58,8 @@ function onBeforeRequest(
             callback({});
             return;
         }
-        const hold = theGate().check(guest.id, details.url);
+        const family = familyOfContents(guest);
+        const hold = theGate().check(guest.id, details.url, family == null ? undefined : (d) => family.lookalikeAllowed.has(d));
         if (hold != null) {
             console.log("lookalike: held a navigation");
             // A navigation a page starts is cancelled without a failed load the panel could hear, so main says so.
@@ -97,7 +99,7 @@ function guestOf(
 // A page the guest shows is the developer's visit, unless an agent is behind it.
 export function observeLookalikeGuest(guest: electron.WebContents): void {
     const id = guest.id;
-    guest.on("did-navigate", (_event, url) => theGate().noteCommitted(id, url, agentProbe(id)));
+    guest.on("did-navigate", (_event, url) => theGate().noteCommitted(id, url, agentProbe(id), isPrivateContents(guest)));
     guest.once("destroyed", () => gate?.forget(id));
 }
 
@@ -120,8 +122,10 @@ export function installMoltentermLookalike(): void {
     });
     onAppIpc(LookalikeContinueChannel, (event, webContentsId: unknown) => {
         const guest = guestOf(event, webContentsId);
-        if (guest != null) {
-            gate?.continueTo(guest.id);
+        if (guest == null) {
+            return;
         }
+        const family = familyOfContents(guest);
+        gate?.continueTo(guest.id, family == null ? undefined : (domain) => family.lookalikeAllowed.add(domain));
     });
 }

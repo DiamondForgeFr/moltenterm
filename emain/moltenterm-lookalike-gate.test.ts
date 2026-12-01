@@ -193,3 +193,29 @@ describe("the domains opened often (#2482)", () => {
         expect(gate.holdOf(2)).toBeNull();
     });
 });
+
+describe("a private page (#2727)", () => {
+    it("counts no visit, however often it enters a domain, and still ends a hold", () => {
+        for (let i = 0; i < 12; i++) {
+            gate.noteCommitted(1, "https://site.dev/", false, true);
+            gate.noteCommitted(1, "https://other.dev/", false, true);
+        }
+        store.flush();
+        expect(store.frequent()).toEqual([]);
+        expect(fs.readdirSync(dir).filter((f) => f.includes("visits"))).toEqual([]);
+        gate.check(1, "https://paypa1.com/");
+        gate.noteCommitted(1, "https://example.org/", false, true);
+        expect(gate.holdOf(1)).toBeNull();
+    });
+
+    it("keeps the domain it continued to in its own session, never in the file", () => {
+        const here = new Set<string>();
+        expect(gate.check(1, "https://paypa1.com/", (d) => here.has(d))).not.toBeNull();
+        expect(gate.continueTo(1, (domain) => here.add(domain))).toMatchObject({ domain: "paypa1.com" });
+        expect(gate.check(1, "https://paypa1.com/other", (d) => here.has(d))).toBeNull();
+        expect(gate.check(2, "https://paypa1.com/")).not.toBeNull();
+        store.flush();
+        expect(store.isAllowed("paypa1.com")).toBe(false);
+        expect(new LookalikeStore(dir).isAllowed("paypa1.com")).toBe(false);
+    });
+});
