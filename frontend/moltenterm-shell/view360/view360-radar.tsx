@@ -34,12 +34,13 @@ import { CarpetStrip, StripDrag, StripHandlers } from "./carpet-tabs";
 import {
     carpetMoveAction,
     carpetTabMenu,
-    dropIndex,
     NoShare,
     panelNamesLine,
     rovingColumnId,
     shareLine,
     stepIndex,
+    stripDropAt,
+    StripGeometry,
     stripLayout,
     StripPlusPx,
     StripText,
@@ -87,9 +88,6 @@ type TabDrag = {
     pointerId: number;
     columnId: string;
     startX: number;
-    rowLeft: number;
-    rects: DOMRect[];
-    frame: DOMRect;
     moved: boolean;
 };
 
@@ -152,6 +150,28 @@ function useIntentState<T>(): [T, (next: T) => void] {
 
 function centerOf(r: DOMRect): number {
     return r.left + r.width / 2;
+}
+
+// The x offset a tab is drawn at by a drag (its translateX), so its slot is read without it.
+function dragOffsetOf(el: HTMLElement): number {
+    const transform = getComputedStyle(el).transform;
+    if (!transform || transform === "none") {
+        return 0;
+    }
+    return new DOMMatrixReadOnly(transform).m41;
+}
+
+// The strip as it is drawn now (#2730): each tab's slot by its column, the visible area, the left of the tab list.
+function measureStrip(row: HTMLElement): StripGeometry {
+    const tabs = Array.from(row.querySelectorAll<HTMLElement>(".mt-strip-tab")).map((el) => {
+        const rect = el.getBoundingClientRect();
+        const offset = el.classList.contains("dragging") ? dragOffsetOf(el) : 0;
+        return { columnId: el.dataset.column, left: rect.left - offset, right: rect.right - offset };
+    });
+    const frame = row.querySelector<HTMLElement>(".mt-radar-window")?.getBoundingClientRect() ?? null;
+    // The drop mark is drawn inside the tab list, after the automatic-360 mark.
+    const list = row.querySelector<HTMLElement>(".mt-strip-tabs") ?? row;
+    return { tabs, frame, listLeft: list.getBoundingClientRect().left };
 }
 
 export const View360Radar = memo(({ layoutModel, layout }: { layoutModel: LayoutModel; layout: CarpetLayout }) => {
@@ -400,37 +420,20 @@ export const View360Radar = memo(({ layoutModel, layout }: { layoutModel: Layout
     };
 
     // ---- dragging a tab reorders the carpet, or shows the panel dropped in the visible area (AC5) ----
+    // Read from the strip as it is drawn at each move and at the drop, never from the press (#2730).
     const dropAt = (d: TabDrag, x: number) => {
-        const index = dropIndex(d.rects.map(centerOf), x);
-        const n = d.rects.length;
-        const edge = index < n ? d.rects[index].left - TabGapPx / 2 : d.rects[n - 1].right + TabGapPx / 2;
-        const inFrame = d.frame != null && x >= d.frame.left && x <= d.frame.right;
-        return { index, markX: edge - d.rowLeft, inFrame };
+        const row = rowRef.current;
+        return row == null ? null : stripDropAt(measureStrip(row), d.columnId, x - d.startX, x);
     };
     const onTabPointerDown = (tick: RadarTick, e: React.PointerEvent<HTMLElement>) => {
         e.stopPropagation();
         if (e.button !== 0) {
             return;
         }
-        const row = rowRef.current;
-        if (row == null) {
+        if (rowRef.current == null) {
             return;
         }
-        const rects = Array.from(row.querySelectorAll<HTMLElement>(".mt-strip-tab")).map((el) =>
-            el.getBoundingClientRect()
-        );
-        const frame = row.querySelector<HTMLElement>(".mt-radar-window")?.getBoundingClientRect() ?? null;
-        // The drop mark is drawn inside the tab list, after the automatic-360 mark.
-        const list = row.querySelector<HTMLElement>(".mt-strip-tabs") ?? row;
-        tabDragRef.current = {
-            pointerId: e.pointerId,
-            columnId: tick.columnId,
-            startX: e.clientX,
-            rowLeft: list.getBoundingClientRect().left,
-            rects,
-            frame,
-            moved: false,
-        };
+        tabDragRef.current = { pointerId: e.pointerId, columnId: tick.columnId, startX: e.clientX, moved: false };
         e.currentTarget.setPointerCapture(e.pointerId);
     };
     const onTabPointerMove = (e: React.PointerEvent<HTMLElement>) => {
@@ -446,7 +449,7 @@ export const View360Radar = memo(({ layoutModel, layout }: { layoutModel: Layout
             setHover(null);
         }
         const at = dropAt(d, e.clientX);
-        setDrag({ columnId: d.columnId, dx: e.clientX - d.startX, markX: at.markX, inFrame: at.inFrame });
+        setDrag({ columnId: d.columnId, dx: e.clientX - d.startX, markX: at?.markX ?? 0, inFrame: !!at?.inFrame });
     };
     const onTabPointerUp = (e: React.PointerEvent<HTMLElement>) => {
         const d = tabDragRef.current;
@@ -463,11 +466,16 @@ export const View360Radar = memo(({ layoutModel, layout }: { layoutModel: Layout
             return;
         }
         const tick = ticks.find((t) => t.columnId === d.columnId);
-        if (tick == null) {
+        const at = dropAt(d, e.clientX);
+        if (tick == null || at == null || at.index === -1) {
             return;
         }
-        const at = dropAt(d, e.clientX);
-        moveTo(tick, at.index, at.inFrame);
+        // By the column it goes before: the strip measured is the one drawn, which the ticks of this render may not be.
+        const toIndex = at.beforeId == null ? columnIds.length : columnIds.indexOf(at.beforeId);
+        if (toIndex === -1) {
+            return;
+        }
+        moveTo(tick, toIndex, at.inFrame);
     };
 
     const handlers: StripHandlers = {
