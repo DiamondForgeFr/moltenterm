@@ -5896,28 +5896,149 @@
         },
         "jobs": {
             "ui": {
-                "remoteTitle": "Remote CI / CD",
-                "remoteHint": "GitHub Actions workflows, read from .github/workflows",
-                "localTitle": "Local CI",
-                "localHint": "the pipeline's ci.jobs, by lane, in order",
-                "noWorkflows": "The project has no GitHub Actions workflow (.github/workflows).",
-                "noLocal": "The pipeline declares no local CI job (ci.jobs).",
-                "noDescription": "No description",
+                "noDescription": "No description yet",
                 "ask": "Ask the agent to describe it",
                 "askNoAgent": "No coding agent in this workspace: start one to ask it.",
                 "askPick": "Which agent writes it?",
-                "whenLabel": "When",
-                "afterLabel": "After",
-                "onlyIfLabel": "Only if",
-                "runsLabel": "Runs",
-                "reusable": "Calls",
-                "lastRun": "last run {when}",
+                "askTip": "The workspace's agent writes the description in the file; you review the change",
                 "lastRunTitle": "Last run: {title}",
-                "openFile": "Open the file at this job",
-                "lane": "Lane {lane}",
+                "openFile": "Open the job at its line in its file",
                 "loading": "Reading the CI files…",
                 "unreadable": "Unreadable file: {error}",
-                "githubStatuses": "; each verdict also shows on GitHub as local-<job>"
+                "loadFailed": "The jobs could not be read: {error}"
+            },
+            "page": {
+                "in": "in {time}",
+                "also": "also {what}",
+                "alsoByHand": "also by hand",
+                "alsoByHandInputs": "also by hand, asking for {inputs}",
+                "onlyIf": "Only if",
+                "after": "after {jobs}",
+                "calls": "calls {workflow}",
+                "security": "pipeline security scan",
+                "securityTip": "Declared in ci.security: MoltenTerm reads its failures on pull requests.",
+                "releaseWaits": "the release waits for it",
+                "releaseWaitsTip": "A tag the release pushes starts this workflow, and the release waits for its run.",
+                "laneTip": "In the {lane} lane, after {jobs}: a failure stops the rest of the lane.",
+                "verifies": "checks with the CI first",
+                "verifiesTip": "verify: ci. A green GitHub run of the same commit, else the local CI.",
+                "verifiesLocal": "checks with the local CI first",
+                "verifiesLocalTip": "verify: ci-local. The local CI always runs, even when GitHub already checked this commit.",
+                "pushesTag": "pushes the tag that starts {workflows}",
+                "search": "Search a job",
+                "filter": {
+                    "label": "Where it runs",
+                    "all": "All",
+                    "local": "This computer",
+                    "github": "GitHub"
+                },
+                "place": {
+                    "local": "This computer",
+                    "github": "GitHub"
+                },
+                "summary": {
+                    "jobs": {
+                        "one": "{count} job",
+                        "other": "{count} jobs"
+                    },
+                    "shown": {
+                        "one": "{count} of {total} jobs",
+                        "other": "{count} of {total} jobs"
+                    },
+                    "periodic": {
+                        "one": "{count} periodic",
+                        "other": "{count} periodic"
+                    },
+                    "event": "{count} on event",
+                    "manual": {
+                        "one": "{count} manual",
+                        "other": "{count} manual"
+                    },
+                    "next": "next scheduled run:"
+                },
+                "blocks": {
+                    "schedule": {
+                        "title": "Periodic",
+                        "note": "They start on their own at a set time. Local times; GitHub may start them late."
+                    },
+                    "manual": {
+                        "title": "Manual",
+                        "note": "Started from here (Actions), by an agent or before a build."
+                    },
+                    "event": {
+                        "title": "On event",
+                        "note": "They start when something happens in the repository: a pull request, a merge, a tag."
+                    }
+                },
+                "bands": {
+                    "local": "Local CI",
+                    "pipeline": "Builds, deploys and release",
+                    "dispatch": "Workflows started by hand on GitHub",
+                    "pullrequests": "Pull requests and merges",
+                    "tags": "Version tag",
+                    "events": "Other events"
+                },
+                "localCi": {
+                    "jobs": {
+                        "one": "{count} job",
+                        "other": "{count} jobs"
+                    },
+                    "laneCount": {
+                        "one": "{count} lane",
+                        "other": "{count} lanes"
+                    },
+                    "lanes": "A run starts the {jobs} in {lanes} side by side, those of a lane in order; only the jobs not yet green for this code run again.",
+                    "oneLane": "A run starts the jobs one after the other; only the jobs not yet green for this code run again.",
+                    "started": "Started from here or by an agent (molten ci run)",
+                    "startedBuilds": "Started from here, by an agent (molten ci run) or before the {builds} build",
+                    "verdicts": "each verdict is published on GitHub (local-<job>)"
+                },
+                "schedule": {
+                    "line": "{when} · next {next}",
+                    "everyNight": "Every night at {at}",
+                    "everyDay": "Every day at {at}",
+                    "everyWeekday": "Every weekday at {at}",
+                    "everyDays": "Every {days} at {at}",
+                    "tip": "cron {cron}, read in UTC. GitHub may start it late.",
+                    "tipNext": "next run {next}"
+                },
+                "manual": {
+                    "build": "By hand, from Actions or the Project's header",
+                    "step": "By hand, from Actions",
+                    "deploy": "By hand",
+                    "deployAsks": "By hand, after confirmation",
+                    "release": "By hand, each step after the preparation on a click",
+                    "sync": "By hand, when the dependency is behind"
+                },
+                "status": {
+                    "never": "never run",
+                    "running": "running",
+                    "runningTag": "{tag} running",
+                    "queued": "queued",
+                    "waiting": "waiting",
+                    "success": "passed {when}",
+                    "failure": "failed {when}",
+                    "cancelled": "cancelled {when}",
+                    "interrupted": "interrupted {when}",
+                    "neutral": "ended without a verdict {when}",
+                    "localGreen": "green on {on}",
+                    "localRed": "red on {on}",
+                    "localCancelled": "cancelled on {on}",
+                    "localInterrupted": "interrupted on {on}",
+                    "usual": "~{time}",
+                    "usualTip": "Usual duration: the median of its last green runs",
+                    "workflowTip": "Last run of the workflow {workflow}",
+                    "openRun": "Open the run on GitHub"
+                },
+                "run": "Run",
+                "runAsks": "Run…",
+                "runTip": "Run it from here",
+                "runAsksTip": "Asks for confirmation first",
+                "runReleaseTip": "The Project's Release menu picks the version and the channel",
+                "runningTip": "Already running",
+                "none": "This project declares no job: no GitHub Actions workflow (.github/workflows), no local CI job (ci.jobs), no build or step in its pipeline.",
+                "noMatch": "No job matches.",
+                "pipelineProblems": "The pipeline file has problems, so its local jobs, builds and steps are not listed: {errors}"
             },
             "list": {
                 "or": "{first} or {last}",
@@ -6088,11 +6209,6 @@
                 "commitMessageNot": "the commit message does not contain \"{value}\"",
                 "contains": "{ref} contains \"{value}\"",
                 "containsNot": "{ref} does not contain \"{value}\""
-            },
-            "local": {
-                "when": "Each time you or an agent run the local CI (Run CI, or molten ci run)",
-                "whenBuilds": "{when}, and before the {builds} build",
-                "after": "{jobs}, in the {lane} lane (a failure stops the rest of the lane)"
             },
             "outcome": {
                 "unreachable": "Nothing was sent: MoltenTerm could not reach the agent.",

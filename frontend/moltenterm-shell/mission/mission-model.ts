@@ -178,6 +178,8 @@ export type PipelineDef = {
         jobs: (PipelineCommand & { name: string; title?: string; lane?: string; description?: string })[];
         prepare?: PipelineCommand;
         statuses?: string;
+        // The checks that are the project's dependency or security scan (ci.security).
+        security?: { checks: string[] };
     };
     builds?: (PipelineCommand & {
         id: string;
