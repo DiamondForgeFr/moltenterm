@@ -6,26 +6,25 @@
 // icons and their words become their names and tips. Kept apart from the view so the preview server draws it alone.
 
 import { fireAndForget } from "@/util/util";
-import { Activity, Cloud, Laptop, ListChecks, Package } from "lucide-react";
+import { Activity, Boxes, History, ListChecks } from "lucide-react";
 import { useT } from "../i18n/i18n";
 import { openMoltentermView } from "../open-view";
 import { useNewViewHint, usePanelOrigin } from "../panel-cta";
 import { MoltentermProjectView } from "../project/project-model";
 import { MoltenButton } from "../suite/button";
 import { SegmentedControl } from "../suite/controls";
+import type { CicdTabId } from "./cicd-tabs";
 import { ActiveProject, MissionHeader } from "./mission-frame";
 import type { MissionSnapshot } from "./mission-model";
 
-// "En direct" opens first (#2696). The four tabs after it stay until the panel's own tabs replace them (#2699).
-export const CicdTabs = [
+// The panel's four tabs (#2699): Live opens first (#2696), then Jobs, History and Builds and releases. The tab model is
+// cicd-tabs.ts, which also lands the names the panel had before (CI local, CI remote, CD) on these.
+export const CicdTabs: readonly { id: CicdTabId; labelKey: string; icon: typeof Activity }[] = [
     { id: "live", labelKey: "mc.cicd.tab.live", icon: Activity },
-    { id: "local", labelKey: "mc.cicd.tab.local", icon: Laptop },
-    { id: "remote", labelKey: "mc.cicd.tab.remote", icon: Cloud },
-    { id: "cd", labelKey: "mc.cicd.tab.cd", icon: Package },
     { id: "jobs", labelKey: "mc.cicd.tab.jobs", icon: ListChecks },
-] as const;
-
-export type CicdTabId = (typeof CicdTabs)[number]["id"];
+    { id: "history", labelKey: "mc.cicd.tab.history", icon: History },
+    { id: "builds", labelKey: "mc.cicd.tab.builds", icon: Boxes },
+];
 
 // The overview the view already shows, else beside this panel, in the same view (#1844, FR-SHELL-139 AC13).
 function ProjectLink() {

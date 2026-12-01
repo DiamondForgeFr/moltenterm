@@ -1,12 +1,15 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
+// The trunk and release branches' CI as the panel reads it (#836) and the line to Integration at the top of the Live tab: the
+// pull requests that wait for a review, and how long a job or a run takes. The blocks that draw them are the History's
+// (cicd-history.test.tsx), which replaced the CI remote tab (#2699).
+
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { t } from "../i18n/i18n";
 import { BranchCiAnswer, jobElapsedMs, runElapsedMs, waitingReviewCount } from "./branch-ci";
-import { BranchesCiList, finishedRunDuration, ReviewsLine, ScheduledBlock } from "./cicd-panels";
-import { PullRequest, WorkflowRun } from "./github";
+import { ReviewsLine } from "./cicd-reviews-line";
+import { PullRequest } from "./github";
 import { MissionGithub } from "./mission-model";
 
 const now = Date.parse("2026-10-16T10:04:30Z");
@@ -105,7 +108,7 @@ const answer: BranchCiAnswer = {
     ],
 };
 
-describe("remote CI tab: trunk and release branches (#836)", () => {
+describe("the branches' CI and the pull requests waiting (#836)", () => {
     it("counts the pull requests waiting for review as Reviews lists them", () => {
         const prs = [
             pr(1),
@@ -116,12 +119,35 @@ describe("remote CI tab: trunk and release branches (#836)", () => {
         ];
         expect(waitingReviewCount(prs, "develop")).toBe(2);
         expect(waitingReviewCount(prs, "")).toBe(0);
+    });
+
+    it("says it in a line at the top of the Live tab, and opens Integration (#2699: the CI remote tab's first line)", () => {
+        const prs = [pr(1), pr(2), pr(3, { isDraft: true })];
         const html = renderToStaticMarkup(
             <ReviewsLine github={{ state: "ok", prs, workflows: [] } as MissionGithub} target="develop" dir="/p" />
         );
         expect(html).toContain('data-count="2"');
         expect(html).toContain("2 pull requests waiting for review");
+        expect(html).toContain("Integration");
         expect(html).not.toContain("PR 1");
+    });
+
+    it("says none waits, and draws nothing while GitHub is not read or the pull requests cannot be", () => {
+        const none = renderToStaticMarkup(
+            <ReviewsLine github={{ state: "ok", prs: [], workflows: [] } as MissionGithub} target="develop" dir="/p" />
+        );
+        expect(none).toContain('data-count="0"');
+        expect(none).toContain("No pull request waiting for review");
+        expect(renderToStaticMarkup(<ReviewsLine github={null} target="develop" dir="/p" />)).toBe("");
+        expect(
+            renderToStaticMarkup(
+                <ReviewsLine
+                    github={{ state: "ok", workflows: [], errors: { prs: "rate limited" } } as MissionGithub}
+                    target="develop"
+                    dir="/p"
+                />
+            )
+        ).toBe("");
     });
 
     it("times a running job and a finished run", () => {
@@ -140,64 +166,5 @@ describe("remote CI tab: trunk and release branches (#836)", () => {
         expect(runElapsedMs(flat, now)).toBe(9 * 60000);
         const bare = { ...flat, jobs: [] };
         expect(runElapsedMs(bare, now)).toBeNull();
-        const html = renderToStaticMarkup(
-            <BranchesCiList
-                dir="/p"
-                answer={{ ...answer, branches: [{ ...answer.branches[1], runs: [bare] }] }}
-                error={null}
-                now={now}
-                onRefresh={() => {}}
-                onShowRelease={() => {}}
-            />
-        );
-        expect(html).toContain("Unknown duration");
-        expect(html).not.toContain(">0 s<");
-        expect(finishedRunDuration(t, flat)).toBe("Unknown duration");
-        expect(finishedRunDuration(t, finished)).toBe("9 min 00");
-    });
-
-    it("says a workflow is scheduled on GitHub when no local file declares it (FR-SHELL-100)", () => {
-        const nightly = {
-            databaseId: 7,
-            workflowName: "Nightly e2e",
-            event: "schedule",
-            status: "completed",
-            conclusion: "failure",
-            headBranch: "develop",
-            displayTitle: "Nightly e2e",
-            createdAt: "2026-10-16T02:00:00Z",
-            updatedAt: "2026-10-16T02:20:00Z",
-            url: "https://github.com/o/r/actions/runs/7",
-        };
-        const scheduled = (runs: WorkflowRun[]) =>
-            renderToStaticMarkup(
-                <ScheduledBlock github={{ state: "ok", prs: [], runs, workflows: [] } as MissionGithub} />
-            );
-        const html = scheduled([nightly]);
-        expect(html).toContain("Nightly e2e");
-        expect(html).toContain("Scheduled on GitHub, no local file");
-        expect(html).not.toContain("No scheduled workflow.");
-        expect(scheduled([])).toContain("No scheduled workflow.");
-    });
-
-    it("leads with each branch's latest runs: jobs, a running job against its usual time, failed steps, the release waiting", () => {
-        const html = renderToStaticMarkup(
-            <BranchesCiList
-                dir="/p"
-                answer={answer}
-                error={null}
-                now={now}
-                onRefresh={() => {}}
-                onShowRelease={() => {}}
-            />
-        );
-        expect(html).toContain('data-branch="develop"');
-        expect(html).toContain('data-branch="main"');
-        expect(html).toContain("Perf budgets");
-        expect(html).toContain("3 min 30, usually ~8 min");
-        expect(html).toContain("Failed: go test");
-        expect(html).toContain("Awaited by the release v1.0.0-4");
-        expect(html.indexOf('data-branch="develop"')).toBeLessThan(html.indexOf('data-branch="main"'));
-        expect(html.match(/data-testid="ci-branch-awaited"/g)).toHaveLength(1);
     });
 });

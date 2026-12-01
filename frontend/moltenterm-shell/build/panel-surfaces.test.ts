@@ -74,7 +74,6 @@ export const OtherBars: Record<string, string> = {
         "a command surface: the palette's own header row and its chips, with the command surface's fainter line",
     [`${Shell}/settings/settings-view.tsx`]: "the settings header row: a fixed row height and the surface's fainter line",
     [`${Shell}/palette/command-palette.tsx`]: "a command surface: the palette's input row",
-    [`${Shell}/mission/cicd-panels.tsx`]: "a group head of the CI/CD list, which #2641 moves onto the suite's blocks",
     [`${Shell}/browser/browser-nav-bar.tsx`]: "the browser's own toolbar (browser-view.tsx before #2648 split it)",
     [`${Shell}/browser/browser-info-bars.tsx`]:
         "the browser's two notice bars (browser-view.tsx before #2648 split it), which are the InfoBar's",

@@ -1150,9 +1150,9 @@
                 "label": "Exécutions affichées",
                 "description": "Les exécutions qu'un panneau CI/CD affiche d'abord.",
                 "options": {
-                    "local": "CI locale",
-                    "remote": "CI distante",
-                    "cd": "CD"
+                    "live": "En direct",
+                    "history": "Historique",
+                    "builds": "Builds et releases"
                 }
             },
             "editor:minimapenabled": {
@@ -3967,9 +3967,8 @@
         "choice": {
             "cicd_runs": {
                 "live": "En direct",
-                "local": "CI locale",
-                "remote": "CI distante",
-                "cd": "CD"
+                "history": "Historique",
+                "builds": "Builds et releases"
             },
             "project_branches": {
                 "all": "Toutes",
@@ -4989,7 +4988,6 @@
                 "neutral": "ignoré ou annulé",
                 "warning": "demande votre attention"
             },
-            "logs": "Journaux",
             "rerun": "Relancer",
             "rerunLater": "Relancer (une fois l'exécution en cours terminée)",
             "openCommit": "Ouvrir le commit sur GitHub",
@@ -5297,13 +5295,49 @@
             "frameTitle": "CI/CD",
             "tab": {
                 "live": "En direct",
-                "local": "CI locale",
-                "remote": "CI distante",
-                "cd": "CD",
-                "jobs": "Jobs"
+                "jobs": "Jobs",
+                "history": "Historique",
+                "builds": "Builds et releases"
             },
-            "localCi": "CI locale",
-            "localCiHint": "les vérifications du projet, sur cet ordinateur",
+            "history": {
+                "title": "Historique",
+                "hint": "Tout ce qui a tourné pour le projet, ici et sur GitHub (CI, builds, releases, déploiements).",
+                "filters": "Filtrer les exécutions",
+                "filter": {
+                    "all": "Tout",
+                    "local": "Cet ordinateur",
+                    "github": "GitHub",
+                    "failed": "Échecs"
+                },
+                "pickJob": "Jobs de l'exécution",
+                "logOf": "Journal de {job}",
+                "durationUnknown": "inconnue",
+                "state": {
+                    "running": "en cours",
+                    "queued": "en file",
+                    "waiting": "en attente d'approbation",
+                    "success": "réussi",
+                    "failure": "échoué",
+                    "cancelled": "annulé",
+                    "interrupted": "interrompu",
+                    "neutral": "ignoré"
+                },
+                "empty": {
+                    "all": "Aucune exécution pour l'instant.",
+                    "local": "Aucune exécution sur cet ordinateur pour l'instant. Lancez-en une depuis le projet, ou exécutez molten ci run dans un terminal du projet.",
+                    "github": "Aucune exécution sur GitHub pour l'instant.",
+                    "failed": "Aucune exécution n'a échoué."
+                },
+                "trunk": {
+                    "title": "Tronc et release",
+                    "hint": "Le dernier passage de chaque workflow sur le tronc et les branches de release, et sa durée habituelle.",
+                    "usually": "d'habitude ~{usual}"
+                },
+                "scheduled": {
+                    "title": "Planifiés",
+                    "hint": "Heures locales, et GitHub peut les lancer avec du retard."
+                }
+            },
             "connectFirst": "La CI locale lance les jobs que déclare le pipeline : connectez d'abord le pipeline.",
             "noJob": "Le pipeline ne déclare aucun job de CI (ci.jobs).",
             "warning": "avertissement : {warning}",
@@ -5665,7 +5699,6 @@
             "fetchFailed": "Échec de la récupération : compilation du dernier tronc récupéré.",
             "phasesLabel": "Phases du build local",
             "noLocalBuild": "Aucun build local pour l'instant : lancez-en un depuis Projet › Build local.",
-            "builtFromCommit": "Compilé depuis {commit}",
             "verify": {
                 "github": {
                     "one": "Vérifié par la CI de GitHub · passage {run} · {count} job vert sur {sha}",
@@ -5926,22 +5959,17 @@
             "noReviewWaiting": "Aucune pull request en attente de revue",
             "toReviews": "Intégration",
             "toReviewsTitle": "Ouvrir le panneau Intégration : les pull requests, leurs vérifications et l'ordre pour les relire",
-            "branchesTitle": "Branches de tronc et de release",
-            "branchesHint": "la CI qu'attend une release · la dernière exécution de chaque workflow",
             "role": {
                 "trunk": "tronc",
                 "release": "release"
             },
             "noBranchRun": "Aucune exécution sur {branch} pour l'instant.",
-            "jobsOf": "Les jobs de {workflow}",
             "elapsedUsually": "{elapsed}, d'habitude ~{usual}",
             "tookUsually": "{elapsed} (d'habitude ~{usual})",
             "failedStepsList": "En échec : {steps}",
             "awaitedBy": "Attendue par la release {tag}",
             "awaitedTitle": "La release attend cette exécution : l'afficher dans la vue Projet",
             "openOnGithub": "Ouvrir sur GitHub",
-            "scheduledTitle": "Jobs planifiés",
-            "scheduledHint": "heures locales · GitHub peut les lancer avec des heures de retard",
             "noScheduled": "Aucun workflow planifié.",
             "scheduledOnGithub": "Planifié sur GitHub, pas de fichier local",
             "unknownDuration": "Durée inconnue",
@@ -5949,16 +5977,11 @@
             "failedSteps": "Les étapes en échec",
             "wholeLog": "Le journal complet",
             "itsEnd": ", sa fin",
-            "runOn": "{workflow} sur {branch}",
-            "hideLog": "Masquer le journal",
             "rerunLater": "Relancer (une fois l'exécution terminée)",
             "rerunFailed": "Relancer les jobs en échec",
             "rerunQuestion": "Relancer {workflow} sur {branch} sur GitHub ?",
             "rerunFailedQuestion": "Relancer les jobs en échec de {workflow} sur {branch} sur GitHub ?",
-            "rerunFailedShort": "Relancer les jobs en échec",
-            "recentTitle": "Jobs récents",
-            "recentHint": "survolez un job pour son journal, une relance ou GitHub",
-            "noRecent": "Aucun job récent."
+            "rerunFailedShort": "Relancer les jobs en échec"
         },
         "registry": {
             "kind": {
@@ -5986,14 +6009,11 @@
             "noTag": "Aucune version taguée pour l'instant."
         },
         "ciLocal": {
-            "jobLog": "Journal du job",
-            "noOutputYet": "(aucune sortie pour l'instant)",
             "noBranch": "aucune branche",
             "detached": "détaché sur {sha}",
             "detachedOn": "détaché sur {sha} ({branches})",
             "tree": "arbre",
             "prepare": "Préparation",
-            "runOn": "Exécution de la CI locale sur {branch}",
             "rerunQuestion": "Relancer la CI locale sur {branch} ? Seul ce qui n'est pas encore vert repasse.",
             "reading": "Lecture de la CI locale…",
             "hint": "molten ci run · verdicts gardés par code, seul ce qui n'est pas vert repasse",
