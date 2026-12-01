@@ -14,7 +14,9 @@ import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
 import { MoltenButton } from "../suite/button";
 import { SegmentedControl } from "../suite/controls";
+import { GroupHeader } from "../suite/group-header";
 import { Callout, Tag } from "../suite/labels";
+import { SetupBlock } from "./release-setup-block";
 import { setupCheck } from "./release-setup-client";
 import { FlowDiagram } from "./release-setup-diagram";
 import {
@@ -29,10 +31,6 @@ import {
     SetupOptions,
     setupReasonText,
 } from "./release-setup-model";
-
-const SectionClass = "flex flex-col gap-2 rounded-6 border border-border p-3";
-const SectionTitle = "text-12 font-medium text-primary";
-const ChipClass = "self-start rounded-4 border border-border px-1.5 py-0.5 text-10 tracking-wide text-muted uppercase";
 
 // The badge colours of the diagram (release-setup-diagram.tsx ChangeColors), as Tailwind classes.
 const KindClass: Record<SetupChange["kind"], string> = {
@@ -244,9 +242,10 @@ function ChangeRow({
                 <div className="grid gap-2 @min-[40rem]:grid-cols-2">
                     {change.before ? (
                         <div className="flex min-w-0 flex-col gap-1">
-                            <span className="text-11 text-muted uppercase">
-                                {change.local ? t("mc.setup.update.committed") : t("mc.setup.update.before")}
-                            </span>
+                            <GroupHeader
+                                form="label"
+                                title={change.local ? t("mc.setup.update.committed") : t("mc.setup.update.before")}
+                            />
                             <pre className="overflow-auto rounded-4 bg-sink/30 p-2 font-mono text-11 whitespace-pre-wrap text-secondary">
                                 {change.before}
                             </pre>
@@ -254,9 +253,10 @@ function ChangeRow({
                     ) : null}
                     {change.after ? (
                         <div className="flex min-w-0 flex-col gap-1">
-                            <span className="text-11 text-muted uppercase">
-                                {change.local ? t("mc.setup.update.yourEdit") : t("mc.setup.update.after")}
-                            </span>
+                            <GroupHeader
+                                form="label"
+                                title={change.local ? t("mc.setup.update.yourEdit") : t("mc.setup.update.after")}
+                            />
                             <pre className="overflow-auto rounded-4 bg-sink/30 p-2 font-mono text-11 whitespace-pre-wrap text-secondary">
                                 {change.after}
                             </pre>
@@ -287,14 +287,15 @@ export function UpdateChanges({
         return null;
     }
     return (
-        <div className={SectionClass} data-testid="update-changes">
-            <div className="flex flex-wrap items-baseline gap-2">
-                <span className={SectionTitle}>{t("mc.setup.update.changes")}</span>
-                <span className="text-11 text-muted">{t("mc.setup.update.changesHint")}</span>
-            </div>
+        <SetupBlock
+            title={t("mc.setup.update.changes")}
+            icon="updates"
+            description={t("mc.setup.update.changesHint")}
+            data-testid="update-changes"
+        >
             {groups.map(({ group, changes }) => (
                 <div key={group} className="flex flex-col gap-1.5" data-testid={`update-group-${group}`}>
-                    <div className="text-11 text-muted">{t(`mc.setup.update.group.${group}`)}</div>
+                    <GroupHeader form="label" title={t(`mc.setup.update.group.${group}`)} />
                     <ul className="flex flex-col gap-1.5">
                         {changes.map((c) => (
                             <ChangeRow
@@ -309,7 +310,7 @@ export function UpdateChanges({
                     </ul>
                 </div>
             ))}
-        </div>
+        </SetupBlock>
     );
 }
 
@@ -371,7 +372,7 @@ export function UpdateStep({
             <UpdateHeadline check={check} />
             <div className="flex flex-col gap-2">
                 <div className="flex flex-wrap items-center gap-2">
-                    <span className={ChipClass}>{t("mc.setup.update.declared")}</span>
+                    <GroupHeader form="label" title={t("mc.setup.update.declared")} />
                     <SegmentedControl<SetupChannel>
                         variant="tabs"
                         size="sm"

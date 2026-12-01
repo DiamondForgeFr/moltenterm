@@ -14,6 +14,7 @@ import { SelectField, TextField } from "../suite/fields";
 import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { DiffView } from "./release-setup";
+import { SetupBlock } from "./release-setup-block";
 import { setupPrState, setupTickets } from "./release-setup-client";
 import {
     prNamesOf,
@@ -25,8 +26,6 @@ import {
     SetupTicketChoice,
 } from "./release-setup-model";
 
-const SectionClass = "flex flex-col gap-2 rounded-6 border border-border p-3";
-const SectionTitle = "text-12 font-medium text-primary";
 const PollMs = 400;
 
 export const PipelineFile = ".molten/project.json";
@@ -407,7 +406,7 @@ export function PrPanel({
     onAgain: () => void;
 }) {
     const t = useT();
-    const panel = useRef<HTMLDivElement>(null);
+    const panel = useRef<HTMLElement>(null);
     // The block sits under the diff: the progress and the outcome are brought into view.
     useEffect(() => {
         if (job?.id) {
@@ -419,10 +418,9 @@ export function PrPanel({
     }
     if (!plan.git) {
         return (
-            <div className={SectionClass} data-testid="setup-pr">
-                <div className={SectionTitle}>{t("mc.setup.pr.title")}</div>
+            <SetupBlock title={t("mc.setup.pr.title")} icon="review" data-testid="setup-pr">
                 <p className="text-12 text-warning">{t("mc.setup.pr.noGit")}</p>
-            </div>
+            </SetupBlock>
         );
     }
     const live = job != null && job.failure == null ? job : null;
@@ -431,15 +429,19 @@ export function PrPanel({
     // After a failure the ticket can change (a branch that already exists takes another ticket).
     const locked = busy || (job?.finished && job.failure == null);
     return (
-        <div className={SectionClass} data-testid="setup-pr" ref={panel}>
-            <div className={SectionTitle}>{t("mc.setup.pr.title")}</div>
-            <p className="text-11 text-muted">
-                {plan.ongithub
+        <SetupBlock
+            title={t("mc.setup.pr.title")}
+            icon="review"
+            description={
+                plan.ongithub
                     ? t("mc.setup.pr.desc")
                     : plan.remote === false
                       ? t("mc.setup.pr.descNoRemote")
-                      : t("mc.setup.pr.descPatch")}
-            </p>
+                      : t("mc.setup.pr.descPatch")
+            }
+            data-testid="setup-pr"
+            ref={panel}
+        >
             <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 text-12">
                 {plan.ticketrequired ? (
                     <>
@@ -481,7 +483,7 @@ export function PrPanel({
                     {error}
                 </p>
             ) : null}
-        </div>
+        </SetupBlock>
     );
 }
 

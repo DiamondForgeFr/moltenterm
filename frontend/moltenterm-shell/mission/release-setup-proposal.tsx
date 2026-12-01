@@ -12,6 +12,7 @@ import { useT, useTCount } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
 import { MoltenButton } from "../suite/button";
 import { TextArea } from "../suite/fields";
+import { GroupHeader } from "../suite/group-header";
 import { Callout, Tag } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { setupApply, setupPrompt, setupRefine } from "./release-setup-client";
@@ -69,7 +70,7 @@ function ChangeCard({
                 <div className="grid gap-2 @min-[40rem]:grid-cols-2">
                     {change.oldtext ? (
                         <div className="flex min-w-0 flex-col gap-1">
-                            <span className="text-11 text-muted uppercase">{t("mc.setup.update.before")}</span>
+                            <GroupHeader form="label" title={t("mc.setup.update.before")} />
                             <pre className="overflow-auto rounded-4 bg-sink/30 p-2 font-mono text-11 whitespace-pre-wrap text-secondary">
                                 {change.oldtext}
                             </pre>
@@ -77,7 +78,7 @@ function ChangeCard({
                     ) : null}
                     {change.newtext ? (
                         <div className="flex min-w-0 flex-col gap-1">
-                            <span className="text-11 text-muted uppercase">{t("mc.setup.update.after")}</span>
+                            <GroupHeader form="label" title={t("mc.setup.update.after")} />
                             <pre className="overflow-auto rounded-4 bg-sink/30 p-2 font-mono text-11 whitespace-pre-wrap text-secondary">
                                 {change.newtext}
                             </pre>
@@ -109,7 +110,7 @@ export function ProposalCards({
     const by = refined.agentname;
     const count = refined.changes.length;
     return (
-        <div className="flex flex-col gap-2 rounded-6 border border-accent/40 p-3" data-testid="setup-proposal">
+        <div className="flex flex-col gap-2" data-testid="setup-proposal">
             <div className="flex flex-wrap items-center gap-2 text-12">
                 <Tag tone="accent">{t("mc.setup.proposal.pill")}</Tag>
                 <span className="text-secondary">
@@ -279,7 +280,7 @@ export function AgentProposal({
         );
     }
     return (
-        <div className="flex flex-col gap-2 rounded-6 border border-border p-3" data-testid="setup-ask">
+        <div className="flex flex-col gap-2" data-testid="setup-ask">
             {noAgent ? (
                 <Callout tone="warning" plain data-testid="setup-no-agent">
                     <div className="flex flex-col gap-0.5">

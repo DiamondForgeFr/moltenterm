@@ -13,6 +13,7 @@ import { PrefillMark } from "../learning/prefill-mark";
 import { SelectField, TextArea } from "../suite/fields";
 import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
+import { SetupBlock } from "./release-setup-block";
 import {
     branchChoices,
     describeDefaults,
@@ -24,7 +25,7 @@ import {
     toggledTarget,
     withRc,
 } from "./release-setup-describe-model";
-import { BlockClass, ChipClass, Option } from "./release-setup-detect";
+import { Option } from "./release-setup-detect";
 import { FlowDiagram } from "./release-setup-diagram";
 import { flowModel, SetupChannel, SetupDraft, SetupOptions } from "./release-setup-model";
 import type { SetupAppType } from "./release-setup-stepper";
@@ -167,9 +168,13 @@ export function DescribeStep({
     };
     return (
         <div className="flex flex-col gap-3" data-testid="setup-describe">
-            <div className={BlockClass} role="radiogroup" aria-label={t("mc.setup.describe.fromTitle")}>
-                <span className={ChipClass}>{t("mc.setup.describe.fromTitle")}</span>
-                <p className="text-12 text-secondary">{t("mc.setup.describe.fromIntro")}</p>
+            <SetupBlock
+                title={t("mc.setup.describe.fromTitle")}
+                icon="wizard"
+                description={t("mc.setup.describe.fromIntro")}
+                role="radiogroup"
+                aria-label={t("mc.setup.describe.fromTitle")}
+            >
                 {forgotten ? (
                     <Callout compact role="status" data-testid="setup-template-forgotten">
                         {t("mc.setup.template.forgottenKept", { name: forgotten })}
@@ -235,11 +240,13 @@ export function DescribeStep({
                     sub={t("mc.setup.describe.wordsSub")}
                     testId="setup-from-words"
                 />
-            </div>
-            <div className="grid grid-cols-1 gap-3 @min-[48rem]:grid-cols-2">
-                <div className={BlockClass}>
-                    <span className={ChipClass}>{t("mc.setup.describe.yourTitle")}</span>
-                    <p className="text-12 text-secondary">{t("mc.setup.describe.yourIntro")}</p>
+            </SetupBlock>
+            <div className="grid grid-cols-1 gap-x-6 @min-[48rem]:grid-cols-2">
+                <SetupBlock
+                    title={t("mc.setup.describe.yourTitle")}
+                    icon="git"
+                    description={t("mc.setup.describe.yourIntro")}
+                >
                     <Field label={t("mc.setup.describe.trunk")}>
                         <SelectField
                             value={options.trunk ?? ""}
@@ -307,10 +314,12 @@ export function DescribeStep({
                             ))
                         )}
                     </div>
-                </div>
-                <div className={BlockClass}>
-                    <span className={ChipClass}>{t("mc.setup.describe.rcTitle")}</span>
-                    <p className="text-12 text-secondary">{t("mc.setup.describe.rcIntro")}</p>
+                </SetupBlock>
+                <SetupBlock
+                    title={t("mc.setup.describe.rcTitle")}
+                    icon="release"
+                    description={t("mc.setup.describe.rcIntro")}
+                >
                     <div
                         className="flex flex-col gap-1.5"
                         role="radiogroup"
@@ -344,7 +353,7 @@ export function DescribeStep({
                             <FlowDiagram model={flowModel(draft, c, prefix)} />
                         </div>
                     ))}
-                </div>
+                </SetupBlock>
             </div>
             {children ? (
                 <details

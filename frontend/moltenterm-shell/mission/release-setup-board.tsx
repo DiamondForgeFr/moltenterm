@@ -13,6 +13,7 @@ import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
 import { flowClass, useFlowList } from "../molten-motion";
 import { MoltenButton } from "../suite/button";
+import { GroupHeader } from "../suite/group-header";
 import { MissionRouteId } from "./mission-client";
 import {
     acceptedKeys,
@@ -378,7 +379,7 @@ export function BoardSection({ board, items }: { board: SetupBoard; items: Board
     return (
         <div className="flex flex-col gap-1.5" data-testid="board-section">
             <div className="flex flex-col gap-0.5">
-                <span className="text-11 font-medium text-secondary uppercase">{t("mc.setup.board.title")}</span>
+                <GroupHeader form="label" title={t("mc.setup.board.title")} />
                 <span className="text-11 text-muted">{t("mc.setup.board.hint")}</span>
             </div>
             {board.error ? (

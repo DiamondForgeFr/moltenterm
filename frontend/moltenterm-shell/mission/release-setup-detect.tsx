@@ -7,12 +7,9 @@
 import { cn } from "@/util/util";
 import { useT, useTCount } from "../i18n/i18n";
 import { Callout, Tag, type TagTone } from "../suite/labels";
+import { SetupBlock } from "./release-setup-block";
 import type { SetupSource } from "./release-setup-model";
 import { AppTypes, SetupAppType, SetupPath, SetupSurvey, SurveyRow, surveyRows } from "./release-setup-stepper";
-
-export const BlockClass = "flex min-w-0 flex-col gap-2 rounded-6 border border-border p-3";
-export const ChipClass =
-    "self-start rounded-4 border border-border px-1.5 py-0.5 text-10 tracking-wide text-muted uppercase";
 
 const RowMark: Record<SurveyRow["state"], { glyph: string; className: string }> = {
     ok: { glyph: "✓", className: "border-success/50 text-success" },
@@ -94,10 +91,14 @@ export function DetectStep({
     const rows = survey ? surveyRows(survey, pipelineRef) : [];
     const recommended = survey?.recommended ?? "analyse";
     return (
-        <div className="grid grid-cols-1 gap-3 @min-[48rem]:grid-cols-2" data-testid="setup-detect">
-            <div className={BlockClass} role="radiogroup" aria-label={t("mc.setup.detect.typeTitle")}>
-                <span className={ChipClass}>{t("mc.setup.detect.typeTitle")}</span>
-                <p className="text-12 text-secondary">{t("mc.setup.detect.typeIntro")}</p>
+        <div className="grid grid-cols-1 gap-x-6 @min-[48rem]:grid-cols-2" data-testid="setup-detect">
+            <SetupBlock
+                title={t("mc.setup.detect.typeTitle")}
+                icon="appType"
+                description={t("mc.setup.detect.typeIntro")}
+                role="radiogroup"
+                aria-label={t("mc.setup.detect.typeTitle")}
+            >
                 {AppTypes.map((type) => (
                     <Option
                         key={type}
@@ -110,10 +111,12 @@ export function DetectStep({
                         testId={`setup-type-${type}`}
                     />
                 ))}
-            </div>
-            <div className={BlockClass}>
-                <span className={ChipClass}>{t("mc.setup.detect.pipelineTitle")}</span>
-                <p className="text-12 text-secondary">{t("mc.setup.detect.pipelineIntro")}</p>
+            </SetupBlock>
+            <SetupBlock
+                title={t("mc.setup.detect.pipelineTitle")}
+                icon="ci"
+                description={t("mc.setup.detect.pipelineIntro")}
+            >
                 {error ? (
                     <p className="text-12 text-warning" role="alert">
                         {t("mc.setup.detect.unread", { error })}
@@ -166,7 +169,7 @@ export function DetectStep({
                         testId="setup-path-describe"
                     />
                 </div>
-            </div>
+            </SetupBlock>
         </div>
     );
 }
