@@ -5,14 +5,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { I18nModel } from "../i18n/i18n";
 import {
     CatalogueJob,
-    CatalogueLocal,
     conditionWords,
     cronWords,
     describeOutcome,
     jobLabel,
     lastWorkflowRun,
-    localAfterWords,
-    localWhenWords,
     needsWords,
     triggerWords,
 } from "./ci-jobs-model";
@@ -184,29 +181,6 @@ describe("jobs", () => {
         expect(needsWords(jobs[3].needs, jobs)).toBe("Release tag, macOS (arm64, x64) and Linux (arch)");
         expect(needsWords(["gone"], jobs)).toBe("gone");
         expect(needsWords([], jobs)).toBeNull();
-    });
-
-    it("tells when and after what a local job runs", () => {
-        const local: CatalogueLocal = {
-            path: "/p/.molten/project.json",
-            verifybuilds: ["Gold"],
-            jobs: [
-                { name: "ledger", title: "Patch ledger", lane: "quick", order: 1 },
-                { name: "typecheck", title: "TypeScript", lane: "frontend", order: 1 },
-                { name: "lint", title: "ESLint", lane: "frontend", order: 2 },
-                { name: "vitest", lane: "frontend", order: 3 },
-            ],
-        };
-        expect(localWhenWords(local)).toBe(
-            "Each time you or an agent run the local CI (Run CI, or molten ci run), and before the Gold build"
-        );
-        expect(localWhenWords({ path: "", jobs: [] })).toBe(
-            "Each time you or an agent run the local CI (Run CI, or molten ci run)"
-        );
-        expect(localAfterWords(local.jobs[0], local)).toBeNull();
-        expect(localAfterWords(local.jobs[3], local)).toBe(
-            "TypeScript and ESLint, in the frontend lane (a failure stops the rest of the lane)"
-        );
     });
 
     it("finds a workflow's last run by its name", () => {

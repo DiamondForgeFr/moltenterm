@@ -137,7 +137,7 @@ function orList(items: readonly string[]): string {
     return joined(items, "or");
 }
 
-function andList(items: readonly string[]): string {
+export function andList(items: readonly string[]): string {
     return joined(items, "and");
 }
 
@@ -686,25 +686,11 @@ export function needsWords(needs: readonly string[], jobs: readonly CatalogueJob
     return andList(needs.map((id) => (byId.has(id) ? jobLabel(byId.get(id)) : id)));
 }
 
-// When a local CI job runs: there is no event, only who starts the local CI.
-export function localWhenWords(local: CatalogueLocal): string {
-    const when = t("mc.jobs.local.when");
-    if (!local?.verifybuilds?.length) {
-        return when;
-    }
-    return t("mc.jobs.local.whenBuilds", { when, builds: andList(local.verifybuilds) });
-}
-
-export function localAfterWords(job: CatalogueLocalJob, local: CatalogueLocal): string {
-    const before = (local?.jobs ?? []).filter((j) => j.lane === job.lane && j.order < job.order);
-    if (before.length === 0) {
-        return null;
-    }
-    return t("mc.jobs.local.after", { jobs: andList(before.map((j) => j.title || j.name)), lane: job.lane });
-}
-
 // The last run of a workflow among the recent ones gh listed, matched by the workflow's name.
-export function lastWorkflowRun(runs: readonly WorkflowRun[], workflow: CatalogueWorkflow): WorkflowRun {
+export function lastWorkflowRun(
+    runs: readonly WorkflowRun[],
+    workflow: Pick<CatalogueWorkflow, "file" | "name">
+): WorkflowRun {
     const name = workflow?.name || workflow?.file;
     let best: WorkflowRun = null;
     for (const run of runs ?? []) {
