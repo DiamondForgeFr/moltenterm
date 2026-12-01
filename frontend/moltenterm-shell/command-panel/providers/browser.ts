@@ -13,6 +13,7 @@ import { isMacOS } from "@/util/platformutil";
 import type { AgentControlAction, AgentTab, ControlBarView } from "../../browser/browser-agent";
 import type { BrowserList } from "../../browser/browser-engine";
 import type { BrowserTab } from "../../browser/browser-model";
+import type { PrivateMode } from "../../browser/private-page";
 import {
     CustomEngineId,
     DefaultSearchSettingKey,
@@ -34,6 +35,8 @@ export const BrowserZoomStep = 10;
 
 export type BrowserCommandState = {
     tab: BrowserTab;
+    // "private" or "discreet" when the page is one (#2727), else null.
+    mode?: PrivateMode;
     tabCount: number;
     // The page's zoom in percent, or null while the page has no webview yet.
     zoom: number;
@@ -64,6 +67,8 @@ export type BrowserCommandTarget = {
     openExternally(id: string): void;
     setEngine(id: string, engine: string): void;
     newTab(url?: string): void;
+    // A private page in a session of its own, to the right of this panel (#2727).
+    openNewPrivatePage(url?: string, focus?: boolean): void;
     duplicateTab(id: string): void;
     closeTab(id: string): void;
     closeOtherTabs(id: string): void;
@@ -187,6 +192,14 @@ function tabItems(bt: BrowserCommandTarget, s: BrowserCommandState): PanelItem[]
             label: t("cmdpanel.browser.newPageBeside"),
             icon: "plus",
             run: () => bt.newTab(),
+        },
+        {
+            id: "browser:newprivatetab",
+            type: "action",
+            label: t("browser.private.newPageBeside"),
+            icon: "user-secret",
+            keywords: ["private", "incognito", "anonymous"],
+            run: () => bt.openNewPrivatePage(),
         },
         {
             id: "browser:duplicatetab",

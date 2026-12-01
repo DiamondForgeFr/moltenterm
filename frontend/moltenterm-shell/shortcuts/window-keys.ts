@@ -19,6 +19,8 @@ type KeyHandler = (e: WaveKeyboardEvent) => boolean;
 
 export type WindowKeyActions = {
     newPanel: () => void;
+    // A web page in a session of its own, to the right of the focused panel (#2727).
+    newPrivatePage: () => void;
     newView: () => void;
     closePanel: () => void;
     closeView: () => void;
@@ -85,6 +87,9 @@ function runnerOf(id: string, a: WindowKeyActions): () => boolean {
     switch (id) {
         case "new-panel-ctrl":
             return ran(a.newPanel);
+        case "new-private-page":
+        case "new-private-page-ctrl":
+            return ran(a.newPrivatePage);
         case "new-tab-ctrl":
             return ran(a.newView);
         case "close-panel-ctrl":

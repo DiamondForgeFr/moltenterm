@@ -5,6 +5,7 @@
 // web page, an agent, another panel; in the workspace: a view, a project; and a new workspace. The panels and the
 // agents are the new view chooser's (FR-SHELL-089): every agent preset MoltenTerm knows, never a hard-coded provider.
 
+import { PrivatePageEntryId } from "../browser/private-page";
 import { TerminalChoiceId, WebPageChoiceId } from "../newview/new-view-model";
 import { fillsPanel, PaletteEntry } from "../palette/palette-model";
 
@@ -33,8 +34,9 @@ function inThisView(actions: PlusMenuActions, t: TFn): ContextMenuItem[] {
     const panels = actions.choices.filter((e) => fillsPanel(e.run));
     const terminal = panels.find((e) => e.id === TerminalChoiceId);
     const web = panels.find((e) => e.id === WebPageChoiceId);
+    const privatePage = panels.find((e) => e.id === PrivatePageEntryId);
     const agents = panels.filter((e) => e.group === "agents");
-    const others = panels.filter((e) => e !== terminal && e !== web && e.group !== "agents");
+    const others = panels.filter((e) => e !== terminal && e !== web && e !== privatePage && e.group !== "agents");
     const items: ContextMenuItem[] = [];
     if (terminal != null) {
         items.push({ ...entryItem(terminal, actions), label: t("sidebar.plus.terminal"), icon: "terminal", section });
@@ -42,6 +44,15 @@ function inThisView(actions: PlusMenuActions, t: TFn): ContextMenuItem[] {
     }
     if (web != null) {
         items.push({ ...entryItem(web, actions), label: t("sidebar.plus.webPage"), icon: "globe", section });
+    }
+    if (privatePage != null) {
+        items.push({
+            ...entryItem(privatePage, actions),
+            label: t("browser.private.plusItem"),
+            sublabel: t("browser.private.plusHint"),
+            icon: "user-secret",
+            section,
+        });
     }
     if (agents.length === 1) {
         items.push({

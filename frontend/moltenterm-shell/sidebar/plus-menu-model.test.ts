@@ -3,6 +3,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { layoutMenuItems } from "../menu/menu-model";
+import { PrivatePageEntryId } from "../browser/private-page";
 import type { PaletteEntry } from "../palette/palette-model";
 import { agentCommandOf, PlusMenuActions, plusMenuItems } from "./plus-menu-model";
 
@@ -70,6 +71,27 @@ describe("the + menu (FR-SHELL-107)", () => {
             "# sidebar.plus.workspaces",
             "sidebar.plus.newWorkspace",
         ]);
+    });
+
+    it("offers a private page right after the web page, and keeps it out of the other panels (#2727)", () => {
+        const withPrivate = [...choices];
+        withPrivate.splice(2, 0, { ...widget(PrivatePageEntryId, "New private page"), icon: "user-secret" });
+        const menu = actions(withPrivate);
+        const items = plusMenuItems(menu, t);
+        expect(shown(items).slice(0, 5)).toEqual([
+            "# sidebar.plus.inThisView",
+            "sidebar.plus.terminal",
+            "sidebar.plus.webPage",
+            "browser.private.plusItem",
+            "sidebar.plus.agent ›",
+        ]);
+        const entry = items.find((i) => i.label === "browser.private.plusItem");
+        expect(entry.sublabel).toBe("browser.private.plusHint");
+        expect(entry.icon).toBe("user-secret");
+        entry.click();
+        expect(menu.onOpenHere).toHaveBeenCalledWith(withPrivate[2]);
+        const others = items.find((i) => i.label === "sidebar.plus.otherPanel");
+        expect(others.submenu.map((i) => i.label)).toEqual(["Sessions"]);
     });
 
     it("lists every agent preset and the other panels, never the Project view, and opens a pick in this view", () => {
