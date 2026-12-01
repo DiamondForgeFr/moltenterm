@@ -9,8 +9,9 @@
 
 import { atoms, getConnStatusAtom, globalStore, refocusNode } from "@/app/store/global";
 import { getWaveObjectAtom, makeORef } from "@/app/store/wos";
-import { cn, fireAndForget, isLocalConnName, makeIconClass, NullAtom, useAtomValueSafe } from "@/util/util";
+import { cn, isLocalConnName, makeIconClass, NullAtom, useAtomValueSafe } from "@/util/util";
 import { Atom, PrimitiveAtom, useAtomValue } from "jotai";
+import { CircleCheck, CircleX } from "lucide-react";
 import type { ReactElement, RefObject } from "react";
 import { useEffect } from "react";
 import { AgentHookOfferHost } from "../agent-hooks-host";
@@ -24,30 +25,27 @@ import {
     type AgentStateInfo,
 } from "../agent-state-model";
 import { useBlockAgentState } from "../agent-state-ui";
-import type { PanelOrigin } from "../app-panel-model";
 import { openCommandPanel } from "../command-panel/command-panel-store";
 import { sessionTooltipLine } from "../companion/companion-model";
 import { toggleCompanion } from "../companion/companion-open";
 import { CompanionSessions } from "../companion/companion-session-store";
 import { useContextOf } from "../contexts/context-store";
 import { useT } from "../i18n/i18n";
-import { MoltentermCicdView } from "../mission/cicd-view";
-import { openMoltentermView } from "../open-view";
-import { openWebLink } from "../open-web-link";
 import { usePaneStatus } from "../pane-status";
 import { usePanelOrigin } from "../panel-cta";
-import { openProjectOverview } from "../project/project-tab";
 import { hasMultiAccount, paneAccountView, type PaneAccountView } from "../settings/agent-accounts-model";
 import { usePaneAccount } from "../settings/agent-accounts-pane";
 import { useAccountsActive, useAgentAccounts } from "../settings/agent-accounts-store";
 import { formatShortcutById } from "../shortcuts/format";
 import { blockFolder, makePaneView } from "../status-bar-model";
+import { Tag } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { TermUpdateHost } from "../termupdate/termupdate-ui";
 import { useWorkingBeat } from "../working-beat";
 import { readWorktreeDismissed, readWorktreeLink, TreeMarker, treeMarker, worktreeOffer } from "../worktree-model";
 import { unlinkWorktree } from "../worktree-store";
 import { WorktreeChip } from "../worktree-ui";
+import { runContextClick } from "./context-click";
 import { HeaderAccount } from "./header-account";
 import {
     agentErrorPill,
@@ -213,6 +211,7 @@ export function useMoltenHeader(input: MoltenHeaderInput): MoltenHeaderState {
                   branch: tree.pane.branch,
                   branchTitle: tree.pane.branchTitle,
                   marker: tree.marker,
+                  sha: tree.pane.sha,
                   ahead: tree.pane.ahead,
                   dirty: tree.pane.dirty,
                   ci: tree.pane.ci,
@@ -274,29 +273,35 @@ type LeadProps = {
     preIcon: ReactElement;
 };
 
-// What each click of a context part opens: the sidebar's branch line did the same (FR-SHELL-160). The CI/CD view opens
-// beside the panel whose header was clicked (#1844).
-function runContextClick(part: HeaderContextPart, origin: PanelOrigin) {
-    switch (part.click) {
-        case "overview":
-            fireAndForget(openProjectOverview);
-            return;
-        case "ci":
-            fireAndForget(() => openMoltentermView(MoltentermCicdView, origin));
-            return;
-        case "pr":
-            fireAndForget(() => openWebLink(part.pr.url));
-            return;
+// The CI verdict as the header's tag (#2740): the word CI with the state's mark, in the state's tone of the heat scale. A
+// narrow header drops the word and keeps the mark, the tone and the frame (header.css); the button's name says the rest.
+function CiTag({ status }: { status: string }) {
+    const t = useT();
+    const word = <span className="molten-header-ci-word">{t("shell.header.ci.tag")}</span>;
+    if (status === "running") {
+        return (
+            <Tag tone="running" className="molten-header-ci-tag">
+                <DominoLoader />
+                {word}
+            </Tag>
+        );
     }
+    const passed = status === "success";
+    return (
+        <Tag
+            tone={passed ? "success" : "danger"}
+            icon={passed ? CircleCheck : CircleX}
+            className="molten-header-ci-tag"
+        >
+            {word}
+        </Tag>
+    );
 }
 
 function ContextPartBody({ part }: { part: HeaderContextPart }) {
+    const t = useT();
     if (part.ci != null) {
-        return part.ci.status === "running" ? (
-            <DominoLoader className="text-accent" />
-        ) : (
-            <i className={cn("fa fa-solid text-11", part.ci.iconClass)} aria-hidden />
-        );
+        return <CiTag status={part.ci.status} />;
     }
     return (
         <>
@@ -306,7 +311,16 @@ function ContextPartBody({ part }: { part: HeaderContextPart }) {
             {part.key === "branch" ? <i className="fa fa-solid fa-code-branch text-11" aria-hidden /> : null}
             <span className="truncate">{part.text}</span>
             {part.ahead > 0 ? <span className="shrink-0 text-muted">↑{part.ahead}</span> : null}
-            {part.dirty ? <span className="shrink-0 text-warning">●</span> : null}
+            {part.dirty ? (
+                <span
+                    className="shrink-0 text-warning"
+                    role="img"
+                    data-tip={t("shell.header.dirty")}
+                    aria-label={t("shell.header.dirty")}
+                >
+                    ●
+                </span>
+            ) : null}
         </>
     );
 }
@@ -324,7 +338,10 @@ function ContextPart({ part }: { part: HeaderContextPart }) {
         return (
             <button
                 type="button"
-                className="molten-header-context-part molten-header-link cursor-pointer px-1"
+                className={cn(
+                    "molten-header-context-part molten-header-link cursor-pointer",
+                    part.ci != null ? "is-ci" : "px-1"
+                )}
                 data-tip={part.title}
                 aria-label={part.ci != null ? part.title : undefined}
                 data-testid={`molten-header-${part.key}`}

@@ -23,7 +23,7 @@ import { HistoryEnv, HistoryEnvProvider, HistoryView } from "./cicd-history";
 import { ciPipelineFact, historyRuns, scheduledLines } from "./cicd-history-model";
 import { useCicdRunLog } from "./cicd-live-log";
 import { cicdIsGoing } from "./cicd-live-model";
-import type { HistoryFilter, HistorySection } from "./cicd-tabs";
+import type { HistoryFilter, HistoryFocus } from "./cicd-tabs";
 import { ciRun, githubRunRerun, missionTrust, useCiState } from "./mission-client";
 import type { ActiveProject } from "./mission-frame";
 import { githubStateMessage, type MissionSnapshot, type RunRecord, type UntrustedInfo } from "./mission-model";
@@ -38,8 +38,8 @@ export type CicdHistoryTabProps = {
     runs: RunRecord[];
     filter: HistoryFilter;
     onFilter: (filter: HistoryFilter) => void;
-    // The part of the tab a caller opened it for.
-    focus?: { section: HistorySection; at: number };
+    // The part of the tab, or the commit's run, a caller opened it for.
+    focus?: HistoryFocus;
     // Reads the snapshot again (a GitHub run was started again).
     refresh: () => void;
 };

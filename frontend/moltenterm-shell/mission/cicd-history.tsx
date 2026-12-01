@@ -47,6 +47,7 @@ import {
     historyGithubUrl,
     historyLogJob,
     type HistoryRun,
+    historyRunForSha,
     historyTimeText,
     type ScheduledLine,
     type TrunkBranch,
@@ -59,7 +60,7 @@ import type { CicdPlace, CicdStepStatus } from "./cicd-live-client";
 import type { CicdRunLog } from "./cicd-live-log";
 import { cicdBandRow, cicdCompactRow, cicdStateMark, cicdStepsTitle } from "./cicd-live-model";
 import { RunMark } from "./cicd-run-mark";
-import { type HistoryFilter, HistoryFilters, type HistorySection } from "./cicd-tabs";
+import { type HistoryFilter, HistoryFilters, type HistoryFocus } from "./cicd-tabs";
 import { describeCron } from "./github";
 import { RowInsetClass, RunLogArea, RunRow, RunSteps, RunUnfolded } from "./run-row";
 import { saysOf } from "./run-row-model";
@@ -217,20 +218,32 @@ function HistoryRow({
     github,
     line,
     open: initiallyOpen,
+    focusAt,
 }: {
     run: HistoryRun;
     now: number;
     github: string;
     line?: TrunkLine;
     open?: boolean;
+    // A caller asked for this run (the header's CI verdict, #2740): it unfolds and comes into view, once per ask.
+    focusAt?: number;
 }) {
     const t = useT();
     const env = useHistoryEnv();
-    const [open, setOpen] = useState(initiallyOpen ?? false);
+    const [open, setOpen] = useState((initiallyOpen ?? false) || focusAt != null);
     const [confirming, setConfirming] = useState(false);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string>(null);
     const rerunRef = useRef<HTMLButtonElement>(null);
+    const rowRef = useRef<HTMLDivElement>(null);
+    // A row drawn for the ask is unfolded from its first draw; one already on screen unfolds when a new ask comes.
+    useEffect(() => {
+        if (focusAt == null) {
+            return;
+        }
+        setOpen(true);
+        rowRef.current?.scrollIntoView({ block: "start" });
+    }, [focusAt]);
     const compact = cicdCompactRow(run, now);
     const row = line != null ? { ...compact.row, context: trunkContext(line) } : compact.row;
     const url = historyGithubUrl(run, github);
@@ -279,6 +292,7 @@ function HistoryRow({
             now={now}
             density="compact"
             phasesLabel=""
+            rowRef={rowRef}
             testId="cicd-history-run"
             mark={<RunMark state={run.state} />}
             place={<PlaceTag place={run.place} />}
@@ -384,6 +398,8 @@ export type HistoryBlockProps = {
     githubNote: string;
     // Run ids unfolded at first (the preview and the tests); the developer opens the others with Log.
     unfolded?: readonly string[];
+    // A caller asked for the local CI's run of a commit: that run unfolds and comes into view.
+    focus?: HistoryFocus;
 };
 
 export function HistoryBlock({
@@ -395,9 +411,11 @@ export function HistoryBlock({
     pipelineFact,
     githubNote,
     unfolded,
+    focus,
 }: HistoryBlockProps) {
     const t = useT();
     const days = groupByDay(filterHistory(runs ?? [], filter), now);
+    const focused = focus?.sha ? historyRunForSha(runs, focus.sha) : null;
     return (
         <SectionBlock
             title={t("mc.cicd.history.title")}
@@ -472,6 +490,7 @@ export function HistoryBlock({
                                     now={now}
                                     github={github}
                                     open={unfolded?.includes(run.id)}
+                                    focusAt={run.id === focused?.id ? focus.at : undefined}
                                 />
                             ))}
                         </BlockRows>
@@ -622,8 +641,9 @@ export function ScheduledBlock({ lines, now }: ScheduledBlockProps) {
 export type HistoryViewProps = HistoryBlockProps & {
     trunk: { answer: BranchCiAnswer; error: unknown };
     scheduled: ScheduledLine[];
-    // A caller that opened the tab for one part of it (the release card's link to the CI it waits on).
-    focus?: { section: HistorySection; at: number };
+    // A caller that opened the tab for one part of it (the release card's link to the CI it waits on) or for a commit's run
+    // (the header's CI verdict).
+    focus?: HistoryFocus;
 };
 
 // The tab: the history, then the trunk and release CI and the scheduled workflows. The last two are GitHub's: they are left out
@@ -639,7 +659,7 @@ export function HistoryView({ trunk, scheduled, focus, ...history }: HistoryView
     }, [focus?.at, githubReadable, loaded]);
     return (
         <div className="flex min-w-0 flex-col gap-6" data-testid="cicd-history-tab">
-            <HistoryBlock {...history} />
+            <HistoryBlock {...history} focus={focus} />
             {githubReadable ? (
                 <>
                     <div ref={trunkRef}>

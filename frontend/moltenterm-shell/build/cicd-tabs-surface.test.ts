@@ -216,11 +216,16 @@ describe("a tab opened from elsewhere, or saved in the settings, lands on the ta
         expect(CicdRunsDefault).toBe("live");
     });
 
-    it("gives the view the filter and the section a request names, and reads the setting through the tab model", () => {
+    it("gives the view the filter, the section and the commit a request names, and reads the setting through the tab model", () => {
         expect(View).toContain("cicdTarget(useAtomValue(getOverrideConfigAtom(blockId, CicdRunsKey");
         expect(View).toMatch(/setFilter\(request\.filter \?\? "all"\)/);
-        expect(View).toMatch(/setFocus\(request\.section \?/);
+        expect(View).toMatch(/setFocus\(\s*request\.section \|\| request\.sha \?/);
         expect(Open).toContain("asCicdTarget(request)");
+    });
+
+    it("never writes the panel's saved tab when a request names a commit: the view keeps the request to itself (#2740)", () => {
+        expect(Open).not.toMatch(/CicdRunsKey|setSetting|SetConfig|SetMetaCommand/);
+        expect(View).not.toMatch(/setSetting|SetConfig|SetMetaCommand/);
     });
 
     it("keeps the setting's list the same in the settings screen (Go) as in the command panel (TypeScript)", () => {

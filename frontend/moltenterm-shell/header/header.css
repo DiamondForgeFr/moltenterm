@@ -38,6 +38,13 @@
     gap: 0;
 }
 
+/* The CI verdict is a Tag (#2740): it carries its own padding and never shrinks, so the project and the branch give way
+   first (FR-SHELL-160) and the tag is never clipped in the middle. */
+.molten-header-context-part.is-ci {
+    flex-shrink: 0;
+    padding: 0;
+}
+
 .molten-header-context-part + .molten-header-context-part::before {
     content: "·";
     padding-right: var(--mt-space-4);
@@ -331,6 +338,16 @@ button.molten-header-link:focus-visible {
 @container molten-header (max-width: 339px) {
     .block-frame-default-header .block-frame-default-header-iconview {
         flex-shrink: 1 !important;
+    }
+
+    /* Where the header already folds its buttons, the CI tag drops its word and keeps its mark, its tone and its frame
+       (#2740): the button's name and its tip still say what it is. */
+    .molten-header-ci-word {
+        display: none;
+    }
+
+    .molten-header-ci-tag {
+        padding: 0 3px;
     }
 }
 

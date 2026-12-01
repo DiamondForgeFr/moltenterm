@@ -192,6 +192,20 @@
         --df-tag-fg: var(--df-state-blocked-text);
     }
 
+    /* What goes on now (#2740): the running heat on the edge and the wash, as success and danger are drawn. The word stays
+       in the secondary text, since the running colour is a mark's and not a text's (the light theme's amber is under
+       4.5:1 on white); only the dominoes inside take the heat, and fit the tag's 18 px. */
+    .df-tag[data-tone="running"] {
+        --df-tag-edge: color-mix(in srgb, var(--df-state-running) 45%, transparent);
+        --df-tag-fill: color-mix(in srgb, var(--df-state-running) 10%, transparent);
+        --df-tag-fg: var(--df-text-secondary);
+    }
+
+    .df-tag[data-tone="running"] > .df-domino-loader {
+        width: 26px;
+        color: var(--df-state-running);
+    }
+
     /* Pressed into the surface: the theme's sink, which turns round in the light theme, and the neutral text. */
     .df-tag[data-tone="sunk"] {
         --df-tag-edge: var(--df-line);

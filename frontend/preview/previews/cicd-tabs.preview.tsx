@@ -4,7 +4,8 @@
 // The History and the Builds and releases tabs of the CI/CD panel (#2699, epic #2693, mockup v5) on invented data (the project
 // orbit-notes): the panel's one-line header over the tab, drawn by the app's own components with the panel's data as props and
 // a stub of the commands. ?tab=history|builds (default history), ?scene=default|local|failed|github|empty|loading|open-ci|
-// open-github|open-trunk|open-trunk-red|open-build|notes shows one state, ?w=N the width of the panel in px (default 1180,
+// open-github|open-trunk|open-trunk-red|open-build|notes|focus-header shows one state (focus-header: what the terminal header's CI
+// verdict opens, #2740, this computer's runs with the run of that commit unfolded), ?w=N the width of the panel in px (default 1180,
 // "fluid" follows the window, for the gutter sweep), ?theme=light, ?lang=fr. The day is today at noon, whatever the clock says, so the groups are the same on every run.
 
 import { useState } from "react";
@@ -15,7 +16,12 @@ import { BuildsEnv, BuildsEnvProvider, BuildsView } from "../../moltenterm-shell
 import { CicdHeader } from "../../moltenterm-shell/mission/cicd-header";
 import { HistoryEnv, HistoryEnvProvider, HistoryView } from "../../moltenterm-shell/mission/cicd-history";
 import { historyRuns, scheduledLines } from "../../moltenterm-shell/mission/cicd-history-model";
-import { type CicdTabId, type HistoryFilter, isHistoryFilter } from "../../moltenterm-shell/mission/cicd-tabs";
+import {
+    type CicdTabId,
+    type HistoryFilter,
+    type HistoryFocus,
+    isHistoryFilter,
+} from "../../moltenterm-shell/mission/cicd-tabs";
 import type { WorkflowRun } from "../../moltenterm-shell/mission/github";
 import type { MissionGithub, RunRecord } from "../../moltenterm-shell/mission/mission-model";
 import type { RegistryRow } from "../../moltenterm-shell/mission/tag-registry";
@@ -461,6 +467,11 @@ const OpenRuns: Record<string, string[]> = {
     "open-trunk-red": ["gh:9061:1"],
 };
 
+// A caller's ask for a commit's local CI run (the header's CI verdict): the run of the red commit unfolds and comes into view.
+// The panel is as tall as a panel of the app, so its body scrolls under its header, which is where the run is brought to.
+const Focus: Record<string, HistoryFocus> = { "focus-header": { sha: "a1b2c3d4e5f", at: 1 } };
+const FocusFrameHeight = 660;
+
 function History({ filter, setFilter }: { filter: HistoryFilter; setFilter: (f: HistoryFilter) => void }) {
     const empty = Scene === "empty";
     const unreadable = Scene === "github";
@@ -483,6 +494,7 @@ function History({ filter, setFilter }: { filter: HistoryFilter; setFilter: (f: 
                 trunk={{ answer: Scene === "open-trunk-red" ? trunkRed : trunkAnswer, error: null }}
                 scheduled={scheduledLines(empty ? ({ ...github, runs: [] } as MissionGithub) : github, new Date(Now))}
                 unfolded={OpenRuns[Scene]}
+                focus={Focus[Scene]}
             />
         </HistoryEnvProvider>
     );
@@ -523,12 +535,18 @@ export default function CicdTabsPreview() {
     const [tab, setTab] = useState<CicdTabId>(Tab);
     const initial = query.get("filter");
     const [filter, setFilter] = useState<HistoryFilter>(
-        isHistoryFilter(initial) ? initial : Scene === "local" ? "local" : Scene === "failed" ? "failed" : "all"
+        isHistoryFilter(initial)
+            ? initial
+            : Scene === "local" || Scene === "focus-header"
+              ? "local"
+              : Scene === "failed"
+                ? "failed"
+                : "all"
     );
     return (
         <div
             className="@container flex flex-col overflow-hidden tabular-nums bg-(--block-bg-color) text-foreground"
-            style={{ width: Width }}
+            style={{ width: Width, height: Scene === "focus-header" ? FocusFrameHeight : undefined }}
             data-testid="cicd-tabs-frame"
         >
             <CicdHeader project={project} snapshot={snapshot} refresh={() => {}} tab={tab} setTab={setTab} />

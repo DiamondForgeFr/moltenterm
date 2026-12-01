@@ -24,6 +24,10 @@ export type HistorySection = "trunk";
 // What shows when a panel opens: a tab, the history's filter and the part of it to bring into view.
 export type CicdTarget = { tab: CicdTabId; filter?: HistoryFilter; section?: HistorySection };
 
+// What a caller asked the History tab to bring into view, and when it asked (a new ask has a new time): a part of the tab, or
+// the local CI's run of a commit, which unfolds (#2740).
+export type HistoryFocus = { section?: HistorySection; sha?: string; at: number };
+
 // The names the panel's tabs had until #2699, as they may still be saved in the settings or asked by a caller. The local CI
 // tab listed the runs of this computer and the remote one those of GitHub: the history, filtered the same way. The CD tab
 // is Builds and releases.

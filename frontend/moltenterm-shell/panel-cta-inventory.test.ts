@@ -16,6 +16,7 @@ const ShellDir = fileURLToPath(new URL(".", import.meta.url));
 // Calls inside a panel, which must pass the panel they are in.
 const InPanelFiles = [
     "browser/version-card.tsx",
+    "header/context-click.ts",
     "header/panel-header.tsx",
     "mission/ci-jobs-launch.tsx",
     "mission/cicd-header.tsx",

@@ -61,7 +61,7 @@ export function CountBadge({
     );
 }
 
-export const TagTones = ["neutral", "accent", "success", "warning", "danger", "sunk"] as const;
+export const TagTones = ["neutral", "accent", "success", "warning", "danger", "running", "sunk"] as const;
 
 export type TagTone = (typeof TagTones)[number];
 
@@ -72,8 +72,10 @@ export type TagPattern = (typeof TagPatterns)[number];
 
 // A short word or two about what stands next to it: a kind, a status, a version's channel. Neutral by default; success,
 // warning and danger take their state's colour; accent is the action's orange and is only for what is an action's
-// outcome, never for a plain status (orange marks actions, #1319); sunk is a neutral label pressed into the surface, in
-// the theme's sink, for what is set apart (a private page). A tag has one shape: 18 px, the control radius, 11 px.
+// outcome, never for a plain status (orange marks actions, #1319); running is what goes on now (the header's CI verdict
+// while the CI runs): the heat scale's running colour on the edge and the wash, the word in the secondary text, and a
+// DominoLoader inside takes the heat; sunk is a neutral label pressed into the surface, in the theme's sink, for what is
+// set apart (a private page). A tag has one shape: 18 px, the control radius, 11 px.
 export function Tag({
     tone = "neutral",
     pattern = "solid",

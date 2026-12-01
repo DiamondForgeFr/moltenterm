@@ -7,7 +7,7 @@
 
 import { agentCallName, agentLabel, type AgentStateInfo } from "../agent-state-model";
 import { labelled, t } from "../i18n/i18n";
-import type { CiVerdictView, PaneState } from "../status-bar-model";
+import { type CiVerdictView, type PaneState, shortSha } from "../status-bar-model";
 import { statusBarMarker, type TreeMarker } from "../worktree-model";
 
 export const QuestionMaxChars = 48;
@@ -206,8 +206,8 @@ export function pickHeaderPill(candidates: HeaderPillSpec[]): HeaderPillSpec {
     return best;
 }
 
-// What a click on a context part does: the branch opens the project overview, the CI verdict the CI/CD view, the pull
-// request number the pull request (the clicks the sidebar's branch line had, FR-SHELL-160).
+// What a click on a context part does: the branch opens the project overview, the CI verdict the local CI of its commit in
+// the CI/CD view, the pull request number the pull request (the clicks the sidebar's branch line had, FR-SHELL-160).
 export type HeaderContextClick = "overview" | "ci" | "pr";
 
 export type HeaderContextPart = {
@@ -223,8 +223,27 @@ export type HeaderContextPart = {
     ahead?: number;
     dirty?: boolean;
     ci?: CiVerdictView;
+    // The commit the CI verdict is about: the run the click brings into view.
+    sha?: string;
     pr?: { number: number; url: string; title: string; draft?: boolean };
 };
+
+// Dictionary keys: what the CI verdict says in the header, by state.
+const CiVerdictTitles: Record<string, string> = {
+    success: "shell.header.ci.passed",
+    failure: "shell.header.ci.failed",
+    running: "shell.header.ci.running",
+};
+
+// The verdict's text, the tip and the name of its button: what the CI says of which commit, then where a click leads. A
+// verdict with no commit keeps the status bar's wording.
+export function ciPartTitle(ci: CiVerdictView, sha: string): string {
+    const key = CiVerdictTitles[ci.status];
+    if (!key || !sha) {
+        return t("status.ci.title", { label: ci.label });
+    }
+    return `${t(key, { sha: shortSha(sha) })}\n${t("shell.header.ci.open")}`;
+}
 
 // A local terminal's context (FR-SHELL-052, FR-SHELL-160): the project (or the folder), then what the sidebar's branch
 // line showed, once: the worktree chip, the branch with its ahead count and dirty dot, the CI verdict and the pull
@@ -236,6 +255,7 @@ export function termContextParts(input: {
     branch: string;
     branchTitle?: string;
     marker: TreeMarker;
+    sha?: string;
     ahead?: number;
     dirty?: boolean;
     ci?: CiVerdictView;
@@ -262,8 +282,14 @@ export function termContextParts(input: {
         });
     }
     if (input.ci) {
-        const title = t("status.ci.title", { label: input.ci.label });
-        parts.push({ key: "ci", text: input.ci.label, title, click: "ci", ci: input.ci });
+        parts.push({
+            key: "ci",
+            text: input.ci.label,
+            title: ciPartTitle(input.ci, input.sha),
+            click: "ci",
+            ci: input.ci,
+            sha: input.sha || undefined,
+        });
     }
     if (input.pr) {
         parts.push({
