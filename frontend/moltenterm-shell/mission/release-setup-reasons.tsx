@@ -202,7 +202,7 @@ export function LabelsSection({
         return null;
     }
     return (
-        <SetupBlock title={t("mc.setup.choices.labels")} icon="ribbon" data-testid="setup-labels">
+        <SetupBlock title={t("mc.setup.choices.labels")} concept="ribbon" data-testid="setup-labels">
             <p className="text-11 text-muted">
                 {t("mc.setup.choices.labelsHint", { version: draft.facts.currentversion ?? "" })}
             </p>

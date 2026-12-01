@@ -289,7 +289,7 @@ export function UpdateChanges({
     return (
         <SetupBlock
             title={t("mc.setup.update.changes")}
-            icon="updates"
+            concept="updates"
             description={t("mc.setup.update.changesHint")}
             data-testid="update-changes"
         >

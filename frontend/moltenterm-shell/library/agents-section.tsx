@@ -130,17 +130,17 @@ function AgentList({ rows, jobs }: { rows: LibraryAgent[]; jobs: Record<string, 
 // A block of the agent's page (#2641): the suite's SectionBlock, its words in the body's own rhythm.
 function Block({
     title,
-    icon,
+    concept,
     children,
     testId,
 }: {
     title: string;
-    icon: SuiteIconName;
+    concept: SuiteIconName;
     children: React.ReactNode;
     testId?: string;
 }) {
     return (
-        <SectionBlock icon={suiteIcon(icon)} title={title} data-testid={testId}>
+        <SectionBlock icon={suiteIcon(concept)} title={title} data-testid={testId}>
             <div className="mt-lib-agbody">{children}</div>
         </SectionBlock>
     );
@@ -192,7 +192,7 @@ function ProfileBlock({ agent }: { agent: OnboardingAgent }) {
     }
     const beyond = BeyondCodeKinds.filter((k) => profile.beyondcode?.[k]);
     return (
-        <Block title={t("library.agents.sections.profile")} icon="ask" testId="library-agent-profile">
+        <Block title={t("library.agents.sections.profile")} concept="ask" testId="library-agent-profile">
             <dl className="mt-lib-agfacts">
                 {profile.models?.length ? (
                     <>
@@ -312,7 +312,7 @@ export function WorksBlock({ card }: { card: PourAgentCard }) {
         );
     }
     return (
-        <Block title={t("library.agents.sections.works")} icon="verification" testId="library-agent-works">
+        <Block title={t("library.agents.sections.works")} concept="verification" testId="library-agent-works">
             <TriedLine name={card.name} tried={card.tried} plain />
             <div data-slot="what-works-1685">{body}</div>
         </Block>
@@ -332,7 +332,7 @@ export function LinksBlock({ card, agent }: { card: PourAgentCard; agent: Onboar
         return null;
     }
     return (
-        <Block title={t("library.agents.sections.links")} icon="connections" testId="library-agent-links">
+        <Block title={t("library.agents.sections.links")} concept="connections" testId="library-agent-links">
             <div className="flex flex-wrap gap-x-4 gap-y-1">
                 {shown.map(([href, key]) => (
                     <ExternalLink key={key} href={href}>
@@ -374,7 +374,7 @@ export function InstallBlock({ card, job }: { card: PourAgentCard; job: CliInsta
     }
     const running = phase === "running";
     return (
-        <Block title={t("library.agents.sections.install")} icon="install" testId="library-agent-install">
+        <Block title={t("library.agents.sections.install")} concept="install" testId="library-agent-install">
             {card.install.length === 0 ? (
                 <p>{t("library.agents.install.none", { name: card.name })}</p>
             ) : (
@@ -637,7 +637,7 @@ export function UninstallBlock({
         );
     }
     return (
-        <Block title={t("library.agents.sections.uninstall")} icon="delete" testId="library-agent-uninstall">
+        <Block title={t("library.agents.sections.uninstall")} concept="delete" testId="library-agent-uninstall">
             {body}
             <TrashReport job={job} />
         </Block>
@@ -651,7 +651,7 @@ export function StatusBlock({ card, agent }: { card: PourAgentCard; agent: Onboa
     const runs = useAtomValue(AgentSignInModel.getInstance().runsAtom);
     const account = t(`onboarding.pour.agents.account.${card.account}`, { provider: card.provider });
     return (
-        <Block title={t("library.agents.sections.status")} icon="info" testId="library-agent-state">
+        <Block title={t("library.agents.sections.status")} concept="info" testId="library-agent-state">
             <div className="flex flex-wrap items-center gap-2">
                 <StatusChip card={card} />
                 <TriedChip name={card.name} tried={card.tried} testId="library-agent-page-tried" />

@@ -104,7 +104,7 @@ export function TechDocChanges({ dir, text, kind }: { dir: string; text: string;
     }
     const counts = techDocCounts(plan);
     return (
-        <SetupBlock title={t("mc.setup.techdoc.title")} icon="notes" data-testid="setup-techdoc">
+        <SetupBlock title={t("mc.setup.techdoc.title")} concept="notes" data-testid="setup-techdoc">
             {plan?.proposed ? (
                 <div className="flex flex-wrap items-center gap-2">
                     <Tag>{plan.current ? t("mc.setup.techdoc.updated") : t("mc.setup.techdoc.new")}</Tag>

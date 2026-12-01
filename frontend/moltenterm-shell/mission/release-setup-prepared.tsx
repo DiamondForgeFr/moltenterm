@@ -442,7 +442,7 @@ function CommandsBlock({ current, proposed }: { current: string; proposed: strin
     return (
         <SetupBlock
             title={t("mc.setup.prepared.commandsTitle")}
-            icon="shell"
+            concept="shell"
             description={t("mc.setup.prepared.commandsDesc")}
             data-testid="prepared-commands"
         >
@@ -552,7 +552,7 @@ export function PrFollow({
     return (
         <SetupBlock
             title={t("mc.setup.prepared.followTitle", { number })}
-            icon="review"
+            concept="review"
             data-testid="prepared-follow"
             data-state={status?.state ?? ""}
             data-checks={status?.checks ?? ""}
@@ -717,7 +717,7 @@ export function PreparedStep({
             ? t("mc.setup.review.bySaaSFoundry")
             : t("mc.setup.review.byMoltenTerm");
     const block = (title: string, desc: string, children: ReactNode, testId?: string) => (
-        <SetupBlock title={title} icon="files" description={desc} data-testid={testId}>
+        <SetupBlock title={title} concept="files" description={desc} data-testid={testId}>
             {children}
         </SetupBlock>
     );
@@ -790,7 +790,7 @@ export function PreparedStep({
                     )}
                     <SetupBlock
                         title={t("mc.setup.prepared.agentTitle")}
-                        icon="agent"
+                        concept="agent"
                         glow={!writing && refined != null}
                         data-testid="prepared-agent"
                     >

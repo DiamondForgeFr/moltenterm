@@ -170,7 +170,7 @@ export function DescribeStep({
         <div className="flex flex-col gap-3" data-testid="setup-describe">
             <SetupBlock
                 title={t("mc.setup.describe.fromTitle")}
-                icon="wizard"
+                concept="wizard"
                 description={t("mc.setup.describe.fromIntro")}
                 role="radiogroup"
                 aria-label={t("mc.setup.describe.fromTitle")}
@@ -244,7 +244,7 @@ export function DescribeStep({
             <div className="grid grid-cols-1 gap-x-6 @min-[48rem]:grid-cols-2">
                 <SetupBlock
                     title={t("mc.setup.describe.yourTitle")}
-                    icon="git"
+                    concept="git"
                     description={t("mc.setup.describe.yourIntro")}
                 >
                     <Field label={t("mc.setup.describe.trunk")}>
@@ -317,7 +317,7 @@ export function DescribeStep({
                 </SetupBlock>
                 <SetupBlock
                     title={t("mc.setup.describe.rcTitle")}
-                    icon="release"
+                    concept="release"
                     description={t("mc.setup.describe.rcIntro")}
                 >
                     <div

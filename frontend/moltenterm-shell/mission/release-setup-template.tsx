@@ -201,7 +201,7 @@ export function TemplateStep({
             <div className="grid grid-cols-1 gap-x-6 @min-[48rem]:grid-cols-2">
                 <SetupBlock
                     title={t("mc.setup.template.saveTitle")}
-                    icon="backup"
+                    concept="backup"
                     description={t("mc.setup.template.saveIntro")}
                 >
                     <label className="flex flex-col gap-1 text-12 text-secondary">
@@ -282,7 +282,7 @@ export function TemplateStep({
                 </SetupBlock>
                 <SetupBlock
                     title={t("mc.setup.template.previewTitle")}
-                    icon="overview"
+                    concept="overview"
                     description={t("mc.setup.template.previewIntro")}
                 >
                     {channels.map((c) => (

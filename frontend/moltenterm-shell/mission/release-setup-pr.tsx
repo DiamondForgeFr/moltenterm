@@ -418,7 +418,7 @@ export function PrPanel({
     }
     if (!plan.git) {
         return (
-            <SetupBlock title={t("mc.setup.pr.title")} icon="review" data-testid="setup-pr">
+            <SetupBlock title={t("mc.setup.pr.title")} concept="review" data-testid="setup-pr">
                 <p className="text-12 text-warning">{t("mc.setup.pr.noGit")}</p>
             </SetupBlock>
         );
@@ -431,7 +431,7 @@ export function PrPanel({
     return (
         <SetupBlock
             title={t("mc.setup.pr.title")}
-            icon="review"
+            concept="review"
             description={
                 plan.ongithub
                     ? t("mc.setup.pr.desc")
