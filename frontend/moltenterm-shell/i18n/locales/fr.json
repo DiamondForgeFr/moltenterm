@@ -5606,10 +5606,6 @@
                 }
             }
         },
-        "steps": {
-            "title": "Étapes du projet",
-            "hint": "déclarées par le pipeline du projet"
-        },
         "trust": {
             "title": "Lancer les commandes de {project} ?",
             "body": "MoltenTerm les lance dans {dir}, avec vos droits. Il redemande chaque fois qu'elles changent.",

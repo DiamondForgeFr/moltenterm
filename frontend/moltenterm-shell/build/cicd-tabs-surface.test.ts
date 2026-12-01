@@ -30,7 +30,6 @@ const View = read("mission/cicd-view.tsx");
 const Header = read("mission/cicd-header.tsx");
 const Frame = read("mission/mission-frame.tsx");
 const Open = read("mission/cicd-open.ts");
-const Panels = read("mission/cicd-panels.tsx");
 const TabFiles = {
     "cicd-history.tsx": History,
     "cicd-builds.tsx": Builds,
@@ -182,11 +181,10 @@ describe("no function of the CI local, CI remote and CD tabs is lost (#2699)", (
     }
 
     it("keeps the three old tabs out of the sources, and none of their components or files", () => {
-        for (const gone of ["mission/ci-local-panel.tsx"]) {
+        for (const gone of ["mission/ci-local-panel.tsx", "mission/cicd-panels.tsx"]) {
             expect(existsSync(join(Root, Shell, gone)), `${gone} is still there`).toBe(false);
         }
         expect(View).not.toMatch(/LocalCiRunner|RemoteCiTab|CdTab|LocalCiTab/);
-        expect(Panels).not.toMatch(/RemoteCiTab|CdTab|BranchesCiList|ScheduledBlock|RecentRunsBlock|RegistryLine/);
         expect(Header).not.toMatch(/mc\.cicd\.tab\.(?:local|remote|cd)/);
     });
 

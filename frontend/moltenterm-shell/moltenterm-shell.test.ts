@@ -376,7 +376,6 @@ const IndicatorSources = [
     "mission/build-local-menu.tsx",
     "mission/cicd-builds.tsx",
     "mission/cicd-history.tsx",
-    "mission/cicd-panels.tsx",
     "mission/cicd-run-mark.tsx",
     "mission/line-map.tsx",
     "mission/mission-frame.tsx",
