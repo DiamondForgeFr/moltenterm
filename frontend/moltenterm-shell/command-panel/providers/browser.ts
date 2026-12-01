@@ -69,6 +69,9 @@ export type BrowserCommandTarget = {
     newTab(url?: string): void;
     // A private page in a session of its own, to the right of this panel (#2727).
     openNewPrivatePage(url?: string, focus?: boolean): void;
+    // The page turns private or discreet after a confirmation, or goes back to the normal session at once (#2727).
+    askConvert(to: PrivateMode): void;
+    revertToNormal(): void;
     duplicateTab(id: string): void;
     closeTab(id: string): void;
     closeOtherTabs(id: string): void;
@@ -162,6 +165,42 @@ function pageItems(bt: BrowserCommandTarget, s: BrowserCommandState): PanelItem[
             keywords: ["external", "handoff", "installed browser"],
             run: () => bt.openExternally(tab.id),
         });
+    }
+    // What the page can become: private or discreet from a normal web page, back to normal from either (#2727).
+    if (!handedOff) {
+        if (s.mode != null) {
+            items.push({
+                id: "browser:backtonormal",
+                type: "action",
+                label: t("browser.private.toNormal"),
+                detail: t("browser.private.toNormalHint"),
+                icon: "rotate-left",
+                keywords: ["private", "discreet", "normal", "leave"],
+                run: () => bt.revertToNormal(),
+            });
+        }
+        if (s.mode == null && s.site != null) {
+            items.push({
+                id: "browser:todiscreet",
+                type: "action",
+                label: t("browser.private.toDiscreet"),
+                detail: t("browser.private.toDiscreetHint", { site: s.site }),
+                icon: "eye-slash",
+                keywords: ["private", "discreet", "incognito", "keep signed in"],
+                run: () => bt.askConvert("discreet"),
+            });
+        }
+        if (s.mode !== "private" && (s.site != null || s.mode === "discreet")) {
+            items.push({
+                id: "browser:toprivate",
+                type: "action",
+                label: t("browser.private.toPrivate"),
+                detail: t("browser.private.toPrivateHint"),
+                icon: "user-secret",
+                keywords: ["private", "incognito", "anonymous", "empty session"],
+                run: () => bt.askConvert("private"),
+            });
+        }
     }
     // Choosing among browsers only means something with more than one installed.
     const browsers = s.list?.browsers ?? [];

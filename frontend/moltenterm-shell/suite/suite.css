@@ -819,6 +819,12 @@
         color: var(--df-text-muted);
     }
 
+    .df-check-row[data-wraps] .df-check-desc {
+        overflow: visible;
+        text-overflow: clip;
+        white-space: normal;
+    }
+
     .df-check-lead {
         display: flex;
         flex-shrink: 0;

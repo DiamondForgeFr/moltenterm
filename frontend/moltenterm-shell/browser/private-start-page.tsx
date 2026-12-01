@@ -49,7 +49,7 @@ export function PrivateStartPage({ mode }: { mode: PrivateMode }) {
         <PaneOverlay
             tone="page"
             level={1}
-            className="molten-browser-start molten-browser-private-start overflow-auto"
+            className="molten-browser-start molten-browser-private-start @container/page overflow-auto"
             data-testid="browser-private-start-page"
             data-mode={mode}
         >

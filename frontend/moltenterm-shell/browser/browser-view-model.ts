@@ -23,7 +23,7 @@ import { atom, Atom, PrimitiveAtom } from "jotai";
 import { currentFeatureMatrix } from "../agent-info/agent-features-model";
 import { loadIntegrationRuns, type AgentIntegrationRun } from "../agent-integration-runs";
 import { AgentLinks } from "../agent-links/agent-links-store";
-import { agentStatesOfWorkspace } from "../agent-state-model";
+import { agentCallName, agentStatesOfWorkspace } from "../agent-state-model";
 import { AgentStates } from "../agent-state-store";
 import { openHeaderCommandPanel } from "../command-panel/block-menus";
 import type { BrowserCommandState } from "../command-panel/providers/browser";
@@ -146,6 +146,7 @@ import { menuPartsAt } from "./browser-row-folds";
 import {
     browserLinkInfos,
     browserLinkStates,
+    isSharedTab,
     ListFailure,
     listFailureOf,
     moveQuestion,
@@ -169,18 +170,23 @@ import { canRememberLocalPage, isLocalPage, localPageOf, LocalPagesKey, withReme
 import { isLookalikeHold } from "./lookalike";
 import { startLookalikeKnownSync } from "./lookalike-known";
 import {
+    BrowserHandoffMetaKey,
     BrowserJoinMetaKey,
     BrowserModeMetaKey,
     browserModeOf,
+    ModeDiscreet,
+    ModePrivate,
     privateBlockDef,
+    privateHostOf,
     PrivateMode,
     PrivateSessionAnswer,
     privateSessionApi,
-    privateHostOf,
+    PrivateStartUrl,
     PrivateTransientKeys,
     takePrivateUrl,
-    BrowserHandoffMetaKey,
+    type PrivateConvertAnswer,
 } from "./private-page";
+import type { PrivateConvertAsk } from "./private-convert-dialog";
 import type { PrivateAsk, PrivateAskKind } from "./private-page-dialog";
 import { isSearchPage, searchEngineInfo, SearchEngineNoteKey, searchNoteDue, webSearchTemplate } from "./search-engine";
 import { BrowserSignInModel } from "./signin-bar";
@@ -188,6 +194,9 @@ import { ClearCacheKind, ClearSiteKind, siteOriginOf } from "./site-data";
 import { SitePermissionModel } from "./site-permission-store";
 
 const PersistDelayMs = 400;
+
+// The origins a normal page showed that a conversion remembers, at most (#2727).
+const MaxShownOrigins = 32;
 
 // Without a home page set (web:defaulturl), a new browser opens MoltenTerm's start page, never a site (FR-SHELL-110).
 const FallbackUrl = StartPageUrl;
@@ -222,8 +231,15 @@ export class BrowserViewModel implements ViewModel {
     noticeAtom = atom(null) as PrimitiveAtom<string>;
     // The name of the default search engine, while the one-time note about it shows (#2312).
     searchNoteAtom = atom(null) as PrimitiveAtom<string>;
-    // The mode the panel's block declares (#2727): null for a normal page.
+    // The mode the panel's block declares (#2727): null for a normal page. A conversion sets it at once, before the block's
+    // meta comes back from wavesrv, so nothing is saved in the old mode meanwhile.
     modeAtom: Atom<PrivateMode>;
+    modeOverrideAtom = atom(null) as PrimitiveAtom<{ mode: PrivateMode }>;
+    // The question before an open page moves to a private or discreet session (#2727).
+    convertAskAtom = atom(null) as PrimitiveAtom<PrivateConvertAsk>;
+    // The origins this panel showed since it opened or last changed session: what "erase this tab's traces" drops the icons
+    // of. Memory only.
+    shownOrigins = new Set<string>();
     // The session of a private or discreet panel: "" for a normal panel, null while Electron main makes it. The webview
     // mounts once the name is known, since a partition cannot change after the webview attached.
     partitionAtom: PrimitiveAtom<string>;
@@ -286,7 +302,10 @@ export class BrowserViewModel implements ViewModel {
         );
         this.layoutNode = nodeModel as Partial<NodeModel>;
         this.blockAtom = makeBlockAtom(blockId);
-        this.modeAtom = atom((get) => browserModeOf(get(this.blockAtom)?.meta));
+        this.modeAtom = atom((get) => {
+            const override = get(this.modeOverrideAtom);
+            return override != null ? override.mode : browserModeOf(get(this.blockAtom)?.meta);
+        });
         this.stateAtom = atom(this.initialState()) as PrimitiveAtom<BrowserState>;
         this.partitionAtom = atom(this.mode() == null ? "" : null) as PrimitiveAtom<string>;
         this.connectionViewAtom = atom((get) => {
@@ -325,7 +344,7 @@ export class BrowserViewModel implements ViewModel {
 
     // "private", "discreet", or null for a normal page, as the block says now.
     mode(): PrivateMode {
-        return browserModeOf(globalStore.get(this.blockAtom)?.meta);
+        return globalStore.get(this.modeAtom);
     }
 
     // The session of a private or discreet panel (#2727): Electron main makes it, or finds the one this panel holds, and
@@ -379,6 +398,158 @@ export class BrowserViewModel implements ViewModel {
 
     dismissRestarted(): void {
         globalStore.set(this.restartedAtom, false);
+    }
+
+    // ---- an open page turns private or discreet, and back (#2727) -------------------------------------------------------
+
+    // "Go private…" and "Go discreet…": the question first, naming what is lost and what is erased. The discreet mode is
+    // offered to a normal page only (a private session has no sign-in to copy).
+    askConvert(to: PrivateMode, tabId = this.state().activeId): void {
+        const tab = this.findTab(tabId);
+        const from = this.mode();
+        if (tab == null || tab.engine || from === to || (to === ModeDiscreet && from != null)) {
+            return;
+        }
+        if (siteOriginOf(tab.url) == null) {
+            return;
+        }
+        const holder = this.agents.tabs()[tabId];
+        const sharedWith = isSharedTab(holder) ? agentCallName(holder, t("browser.agent.anAgent")) : "";
+        globalStore.get(this.convertAskAtom)?.answer({ confirmed: false, eraseTraces: false });
+        globalStore.set(this.convertAskAtom, {
+            to,
+            host: privateHostOf(tab.url),
+            sharedWith,
+            answer: (result) => {
+                globalStore.set(this.convertAskAtom, null);
+                if (result.confirmed) {
+                    fireAndForget(() => this.convertMode(tabId, to, { eraseTraces: result.eraseTraces }));
+                }
+            },
+        });
+    }
+
+    // "Back to normal" asks nothing: the page loads again in the usual session, and the one it leaves is cleared.
+    revertToNormal(): void {
+        fireAndForget(() => this.convertMode(this.state().activeId, "normal", { eraseTraces: false }));
+    }
+
+    // The page moves to another session (#2727). main makes it (copying the site's sign-in for the discreet mode, from the
+    // webview of the page) and the webview is mounted again on it, at the address the page shows. The sharing with an agent
+    // ends before anything moves. The panel saves only the start page from then on (or its real pages again for a normal
+    // one), and what MoltenTerm kept of the page is erased when asked. A conversion that fails leaves the page where it was.
+    async convertMode(tabId: string, to: PrivateMode | "normal", opts: { eraseTraces: boolean }): Promise<boolean> {
+        const tab = this.findTab(tabId);
+        const from = this.mode();
+        const next: PrivateMode = to === "normal" ? null : to;
+        const api = privateSessionApi(getApi());
+        if (tab == null || tab.engine || from === next || (next === ModeDiscreet && from != null)) {
+            return false;
+        }
+        if (api.moltentermPrivateConvert == null) {
+            this.showNotice(t("browser.private.convertFailed"));
+            return false;
+        }
+        const holder = this.agents.tabs()[tabId];
+        const sharedWith = isSharedTab(holder) ? agentCallName(holder, t("browser.agent.anAgent")) : "";
+        if (sharedWith) {
+            this.controlAgent(tabId, "stop");
+        }
+        let answer: PrivateConvertAnswer = null;
+        try {
+            answer = await api.moltentermPrivateConvert(this.blockId, {
+                to,
+                webContentsId: this.webContentsIdOf(tabId) ?? undefined,
+            });
+        } catch {
+            console.log("molten browser: the page could not change session");
+        }
+        if (answer?.ok !== true || typeof answer.partition !== "string") {
+            this.showNotice(t("browser.private.convertFailed"));
+            return false;
+        }
+        const origins = Array.from(this.shownOrigins);
+        globalStore.set(this.modeOverrideAtom, { mode: next });
+        // The block's own address key held the page the panel opened on: a private panel keeps the start page there.
+        const modeMeta: Record<string, any> =
+            next == null ? { [BrowserModeMetaKey]: null } : { [BrowserModeMetaKey]: next, url: PrivateStartUrl };
+        try {
+            await RpcApi.SetMetaCommand(TabRpcClient, {
+                oref: makeORef("block", this.blockId),
+                meta: modeMeta as MetaType,
+            });
+        } catch {
+            console.log("molten browser: the panel's mode was not saved");
+        }
+        this.persistNow();
+        this.shownOrigins.clear();
+        globalStore.set(this.partitionAtom, answer.partition);
+        const erase = next != null && opts.eraseTraces;
+        if (erase) {
+            try {
+                await api.moltentermPrivateErase?.(this.blockId, { origins });
+            } catch {
+                console.log("molten browser: the traces of the page were not erased");
+            }
+        }
+        this.showNotice(this.convertedNotice(next, erase, sharedWith));
+        return true;
+    }
+
+    convertedNotice(mode: PrivateMode, erased: boolean, sharedWith: string): string {
+        if (mode == null) {
+            return t("browser.private.revertedNormal");
+        }
+        const word = t(mode === ModeDiscreet ? "browser.private.modeWordDiscreet" : "browser.private.modeWordPrivate");
+        const text = t(erased ? "browser.private.converted" : "browser.private.convertedKept", { mode: word });
+        return sharedWith ? `${text} ${t("browser.private.sharingEnded", { name: sharedWith })}` : text;
+    }
+
+    // The panel's "Privacy" entries, in the "⋯" menu: what the page can become, and the way back. A page with no web address
+    // cannot become private (there is no session to move); a private one can always go back.
+    privacyMenuItems(tab: BrowserTab): ContextMenuItem[] {
+        const mode = this.mode();
+        if (tab == null || tab.engine) {
+            return [];
+        }
+        const site = privateHostOf(tab.url) || t("browser.private.shareThisPage");
+        const web = siteOriginOf(tab.url) != null;
+        const section = t(
+            mode == null
+                ? "browser.private.section"
+                : mode === ModeDiscreet
+                  ? "browser.private.sectionDiscreet"
+                  : "browser.private.sectionPrivate"
+        );
+        const items: ContextMenuItem[] = [];
+        if (mode != null) {
+            items.push({
+                label: t("browser.private.toNormal"),
+                sublabel: t("browser.private.toNormalHint"),
+                icon: "rotate-left",
+                section,
+                click: () => this.revertToNormal(),
+            });
+        }
+        if (mode == null && web) {
+            items.push({
+                label: t("browser.private.toDiscreet"),
+                sublabel: t("browser.private.toDiscreetHint", { site }),
+                icon: "eye-slash",
+                section,
+                click: () => this.askConvert(ModeDiscreet, tab.id),
+            });
+        }
+        if (mode !== ModePrivate && (web || mode === ModeDiscreet)) {
+            items.push({
+                label: t("browser.private.toPrivate"),
+                sublabel: t("browser.private.toPrivateHint"),
+                icon: "user-secret",
+                section,
+                click: () => this.askConvert(ModePrivate, tab.id),
+            });
+        }
+        return items;
     }
 
     // Asks the developer whether an agent may have this private page, naming what it will see. True at once for a normal
@@ -938,6 +1109,10 @@ export class BrowserViewModel implements ViewModel {
                 });
             }
             menu.push(...(await this.shareItems(tab)));
+            const privacy = this.privacyMenuItems(tab);
+            if (privacy.length > 0) {
+                menu.push({ type: "separator" }, ...privacy);
+            }
             const engine = this.engineMenuItems(tab);
             if (engine.length > 0) {
                 menu.push({ type: "separator" }, ...engine);
@@ -1047,11 +1222,23 @@ export class BrowserViewModel implements ViewModel {
         if (next === this.state()) {
             return;
         }
+        this.noteShownOrigin(next);
         globalStore.set(this.stateAtom, next);
         if (this.persistTimer != null) {
             clearTimeout(this.persistTimer);
         }
         this.persistTimer = setTimeout(() => this.persistNow(), PersistDelayMs);
+    }
+
+    // The origins a normal page showed, kept in memory so that turning it private can drop their cached icons.
+    noteShownOrigin(state: BrowserState): void {
+        if (this.mode() != null || this.shownOrigins.size >= MaxShownOrigins) {
+            return;
+        }
+        const origin = siteOriginOf(state.tabs.find((tab) => tab.id === state.activeId)?.url)?.origin;
+        if (origin) {
+            this.shownOrigins.add(origin);
+        }
     }
 
     persistNow(): void {
