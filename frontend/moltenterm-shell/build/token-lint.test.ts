@@ -217,6 +217,19 @@ describe("design tokens lint (FR-SHELL-044 AC1, TC-SHELL-093)", () => {
         ).toHaveLength(count);
     });
 
+    it.each([
+        ['<div className="bg-[color-mix(in_srgb,var(--color-background)_50%,var(--mt-black))]" />', 1],
+        ['<div className="bg-[color-mix(in_srgb,var(--mt-white)_10%,var(--mt-surface-1))]" />', 1],
+        ['<div className="bg-[color-mix(in_srgb,var(--color-background)_50%,var(--mt-sink))]" />', 0],
+        ['<div className="bg-[color-mix(in_srgb,var(--mt-chart-1)_55%,var(--mt-white))]" />', 0],
+        [".a { background: color-mix(in srgb, var(--block-bg-color) 60%, var(--mt-black)); }", 1],
+        [".a { background: color-mix(in srgb, var(--mt-surface-2) 90%, var(--mt-veil)); }", 0],
+        [".a { background: color-mix(in oklab, var(--mt-action) 62%, var(--mt-black)); }", 0],
+    ])("a theme surface mixed with a fixed white or black %s → %i finding(s) (#2734)", (src, count) => {
+        const lint = src.startsWith(".") ? lintCss("moltenterm-shell/x.css", src) : lintTs("moltenterm-shell/x.tsx", src);
+        expect(lint.filter((f) => f.rule.startsWith("a theme surface"))).toHaveLength(count);
+    });
+
     it("keeps the few colours a stylesheet or a scene may write, each with its reason", () => {
         const button = ".molten-btn { --molten-hi-1: color-mix(in srgb, var(--molten-base) 80%, rgb(255, 246, 222)); }";
         expect(lintCss("moltenterm-shell/suite/button.css", button)).toEqual([]);

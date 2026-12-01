@@ -197,6 +197,19 @@ function rawMixEnds(text: string): { literal: string; index: number }[] {
     return ends;
 }
 
+const SurfaceMixRule = "a theme surface mixed with --mt-black or --mt-white (use the sink or the veil)";
+const ThemeSurfaceVar = /var\(\s*--(?:color-background|mt-surface-\d|block-bg-color)\b/;
+const FixedEndVar = /var\(\s*--mt-(?:black|white)\s*\)/;
+
+// A theme surface darkened or lightened with --mt-black or --mt-white: those stay the same in every theme, so the mix
+// turns mid-grey in the other one (#2734). The sink and the veil turn around with the theme. A tint mixed towards white
+// or black (a colour, not a surface) is fine.
+function surfaceFixedMixes(text: string): { literal: string; index: number }[] {
+    return colorMixCalls(text)
+        .filter(({ args }) => ThemeSurfaceVar.test(args) && FixedEndVar.test(args))
+        .map(({ args, index }) => ({ literal: `color-mix(${args})`, index }));
+}
+
 export function lintTs(file: string, source: string): TokenFinding[] {
     const src = stripTsComments(source);
     const colourData = ColourDataFiles[file.split("\\").join("/")] != null;
@@ -204,6 +217,9 @@ export function lintTs(file: string, source: string): TokenFinding[] {
     if (!colourData) {
         for (const { literal, index } of rawMixEnds(src)) {
             findings.push({ file, line: lineOf(src, index), literal, rule: RawEndRule });
+        }
+        for (const { literal, index } of surfaceFixedMixes(src)) {
+            findings.push({ file, line: lineOf(src, index), literal, rule: SurfaceMixRule });
         }
     }
     for (const { rule, re, bad, colour } of TsRules) {
@@ -384,6 +400,9 @@ function colourFindings(file: string, src: string): TokenFinding[] {
 export function lintCss(file: string, source: string): TokenFinding[] {
     const src = stripCssComments(source);
     const findings: TokenFinding[] = colourFindings(file, src);
+    for (const { literal, index } of surfaceFixedMixes(src)) {
+        findings.push({ file, line: lineOf(src, index), literal, rule: SurfaceMixRule });
+    }
     const add = (d: Decl, literal: string, rule: string) =>
         findings.push({ file, line: lineOf(src, d.index), literal: `${d.prop}: ${literal}`, rule });
     for (const d of cssDeclarations(src)) {
