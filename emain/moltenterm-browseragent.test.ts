@@ -194,10 +194,13 @@ describe("browser agent takeover and input", () => {
         );
         await vi.advanceTimersByTimeAsync(0);
         expect(wc.loadURL).toHaveBeenCalledWith("https://intranet.exemple.dev/");
+        // The navigation is the agent's while it loads: the HTTP auth module keeps its refusals and cancels across it.
+        expect(httpAuth.isAgentNavigating(wc.id)).toBe(true);
         httpAuth.noteHttpAuthAsked(wc.id + 100);
         httpAuth.noteHttpAuthAsked(wc.id);
         // Not the timeout: the clock stayed where it was.
         await expect(pending).resolves.toMatchObject({ status: 0, error: httpAuth.SignInWaitingCode });
+        expect(httpAuth.isAgentNavigating(wc.id)).toBe(false);
         expect(httpAuth.SignInWaitingCode).toBe("ERR_SIGNIN_WAITING");
     });
 

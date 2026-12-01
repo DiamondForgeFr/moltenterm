@@ -19,6 +19,11 @@ export const MaxCredentialLength = 4096;
 // The third refusal for the same host cancels the request, and the dialog stops coming back until the page is loaded again.
 export const MaxHttpAuthRefusals = 3;
 
+// What a tab may hold at once, so a page cannot stack questions without limit: the questions waiting in it (its server, a
+// proxy, a popup), and the requests that wait on one question.
+export const MaxPendingPerTab = 3;
+export const MaxJoinedRequests = 50;
+
 const MaxHostChars = 255;
 
 export type HttpAuthScheme = "http" | "https";
@@ -80,18 +85,46 @@ export function requestScheme(url: unknown): HttpAuthScheme {
     }
 }
 
-// Whether a challenge may raise the dialog. A proxy always may. A server may when the request is a navigation, or when it
-// comes from the page's own origin; a sub-resource of another origin (an image or a script on a third host) is cancelled
-// without a word, as Chrome does, so no page can raise a prompt named after a host the user never opened.
-export function httpAuthMayAsk(details: LoginDetails, authInfo: LoginAuthInfo, pageUrl: string): boolean {
+// A web address without its fragment, for telling whether two requests are for the same document.
+function requestKey(url: unknown): string {
+    if (typeof url !== "string") {
+        return null;
+    }
+    try {
+        const u = new URL(url);
+        if (u.protocol !== "http:" && u.protocol !== "https:") {
+            return null;
+        }
+        u.hash = "";
+        return u.href;
+    } catch {
+        return null;
+    }
+}
+
+// Whether a challenge may raise the dialog. A proxy always may: it is the network's own, named as such. A server may when
+// the request is the navigation of the main frame that is in flight (mainFrameUrl, which main tracks from the page's
+// did-start-navigation and did-redirect-navigation), or when it comes from the origin of the page shown, a frame or a
+// sub-resource of its own. Everything else is cancelled without a word, as Chrome does: isRequestForNavigation is also
+// true for the navigation of an iframe, so it says nothing of whose request it is, and a page could otherwise raise a
+// prompt named after a host the user never opened.
+export function httpAuthMayAsk(
+    details: LoginDetails,
+    authInfo: LoginAuthInfo,
+    pageUrl: string,
+    mainFrameUrl: string
+): boolean {
     if (authInfo?.isProxy === true) {
         return true;
     }
-    if (details?.isRequestForNavigation === true) {
+    const request = requestKey(details?.url);
+    if (request == null) {
+        return false;
+    }
+    if (details?.isRequestForNavigation === true && request === requestKey(mainFrameUrl)) {
         return true;
     }
-    const request = webOrigin(details?.url);
-    return request != null && request === webOrigin(pageUrl);
+    return webOrigin(details?.url) === webOrigin(pageUrl);
 }
 
 function cleanText(value: unknown): string {
@@ -148,11 +181,13 @@ export type AttemptPlan =
 
 // What to do with a challenge. firstAuthAttempt is false when the server or proxy refused the credentials this request
 // carried. Several requests may be refused for one wrong password: the refusal counts once, for the credentials given.
+// A new request gives the tries back only when the credentials given were accepted (a challenge that is not their refusal
+// came after them): a page, or an agent, that makes a new request cannot reset the count of wrong passwords by it.
 export function nextAttempt(record: AuthRecord, firstAuthAttempt: boolean): AttemptPlan {
     if (record.stopped || record.declined) {
         return { action: "cancel", record };
     }
-    if (firstAuthAttempt !== false) {
+    if (firstAuthAttempt !== false && record.gave) {
         const fresh = { ...record, refusals: 0, gave: false, lastUser: "" };
         return { action: "ask", record: fresh, refused: false, left: MaxHttpAuthRefusals, user: "" };
     }

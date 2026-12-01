@@ -33,15 +33,31 @@ const Ask: HttpAuthAsk = {
 describe("which challenges may raise the dialog (#2726)", () => {
     const page = "https://intranet.exemple.dev/app";
 
-    it("lets a proxy and a navigation ask, whatever the page", () => {
-        expect(httpAuthMayAsk({ url: "https://other.exemple.dev/x" }, { isProxy: true }, page)).toBe(true);
-        expect(httpAuthMayAsk({ url: "https://other.exemple.dev/", isRequestForNavigation: true }, {}, page)).toBe(
-            true
-        );
+    it("lets a proxy ask, whatever the request", () => {
+        expect(httpAuthMayAsk({ url: "https://other.exemple.dev/x" }, { isProxy: true }, page, null)).toBe(true);
     });
 
-    it("lets a sub-resource of the page's own origin ask", () => {
-        expect(httpAuthMayAsk({ url: "https://intranet.exemple.dev/api.json" }, {}, page)).toBe(true);
+    it("lets the main frame's navigation in flight ask, wherever it goes, and not a navigation that is not it", () => {
+        const main = "https://other.exemple.dev/login";
+        expect(httpAuthMayAsk({ url: main, isRequestForNavigation: true }, {}, page, main)).toBe(true);
+        expect(httpAuthMayAsk({ url: main + "#top", isRequestForNavigation: true }, {}, page, main)).toBe(true);
+        expect(httpAuthMayAsk({ url: main, isRequestForNavigation: true }, {}, page, main + "?next=1")).toBe(false);
+        expect(httpAuthMayAsk({ url: main }, {}, page, main)).toBe(false);
+        expect(httpAuthMayAsk({ url: main, isRequestForNavigation: true }, {}, page, null)).toBe(false);
+    });
+
+    it("cancels the navigation of an iframe of another origin, which Electron also calls a navigation", () => {
+        const main = "https://other.exemple.dev/login";
+        const frame = { url: "https://tracker.exemple.dev/frame", isRequestForNavigation: true };
+        expect(httpAuthMayAsk(frame, {}, page, null)).toBe(false);
+        expect(httpAuthMayAsk(frame, {}, page, main)).toBe(false);
+    });
+
+    it("lets an iframe and a sub-resource of the page's own origin ask", () => {
+        expect(httpAuthMayAsk({ url: "https://intranet.exemple.dev/api.json" }, {}, page, null)).toBe(true);
+        expect(
+            httpAuthMayAsk({ url: "https://intranet.exemple.dev/frame", isRequestForNavigation: true }, {}, page, null)
+        ).toBe(true);
     });
 
     it("cancels a sub-resource of another origin, host, port or scheme without a word", () => {
@@ -52,10 +68,11 @@ describe("which challenges may raise the dialog (#2726)", () => {
             "intranet.exemple.dev",
             "",
         ]) {
-            expect(httpAuthMayAsk({ url }, {}, page), url).toBe(false);
+            expect(httpAuthMayAsk({ url }, {}, page, null), url).toBe(false);
+            expect(httpAuthMayAsk({ url, isRequestForNavigation: true }, {}, page, null), url).toBe(false);
         }
-        expect(httpAuthMayAsk({ url: "https://intranet.exemple.dev/x" }, {}, "about:blank")).toBe(false);
-        expect(httpAuthMayAsk(null, null, page)).toBe(false);
+        expect(httpAuthMayAsk({ url: "https://intranet.exemple.dev/x" }, {}, "about:blank", null)).toBe(false);
+        expect(httpAuthMayAsk(null, null, page, null)).toBe(false);
     });
 
     it("reads the scheme of the request", () => {
@@ -124,14 +141,28 @@ describe("the refusals of one authority (#2726)", () => {
         expect(second.record.refusals).toBe(1);
     });
 
-    it("starts over on a fresh request, and over a page loaded again", () => {
+    it("gives the tries back to a new request only once the credentials given were accepted", () => {
         const given = noteGiven(makeAuthRecord(), "u");
+        const accepted = nextAttempt(given, true);
+        expect(accepted).toMatchObject({ action: "ask", refused: false, left: 3, user: "" });
         const refused = nextAttempt(given, false);
-        const fresh = nextAttempt(refused.record, true);
-        expect(fresh).toMatchObject({ action: "ask", refused: false, left: 3, user: "" });
+        const again = nextAttempt(refused.record, true);
+        expect(again).toMatchObject({ action: "ask", refused: true, left: 2, user: "u" });
+        const twice = nextAttempt(noteGiven({ ...again.record, refusals: 2 }, "u"), true);
+        expect(twice).toMatchObject({ action: "ask", refused: false, left: 3 });
         const stopped = nextAttempt(noteGiven({ ...makeAuthRecord(), refusals: 2 }, "u"), false);
         expect(stopped.action).toBe("stop");
-        expect(nextAttempt(noteNavigation(), true).action).toBe("ask");
+    });
+
+    it("keeps the count of wrong passwords over any number of new requests, until the page is loaded again", () => {
+        let record = noteGiven(makeAuthRecord(), "u");
+        record = nextAttempt(record, false).record;
+        for (let i = 0; i < 5; i++) {
+            const plan = nextAttempt(record, true);
+            expect(plan).toMatchObject({ action: "ask", refused: true, left: 2, user: "u" });
+            record = plan.record;
+        }
+        expect(nextAttempt(noteNavigation(), true)).toMatchObject({ action: "ask", refused: false, left: 3 });
     });
 
     it("stays silent once the user cancelled, until the page is loaded again", () => {
