@@ -5386,6 +5386,70 @@
                     "followRelease": "Suivre la release",
                     "followReleaseTip": "Ouvrir le détail de la release dans Projet"
                 }
+            },
+            "actions": {
+                "title": "Actions",
+                "here": "Sur cet ordinateur",
+                "github": "Sur GitHub",
+                "unfold": "Afficher les actions",
+                "fold": "Replier les actions",
+                "automatic": "Automatique",
+                "automaticTip": "Lancé par les événements de GitHub : rien à lancer d'ici",
+                "dismissError": "Masquer",
+                "launchFailed": "{title} n'a pas démarré : {reason}",
+                "ci": {
+                    "title": "CI locale",
+                    "run": "Lancer la CI sur {branch}"
+                },
+                "release": {
+                    "title": "Release"
+                },
+                "sync": {
+                    "title": "Synchroniser {project}"
+                },
+                "what": {
+                    "ci": "Lance les jobs de CI sur une branche ; seuls les non verts.",
+                    "build": "Construit le projet depuis son tronc.",
+                    "release": "Prépare la prochaine version, candidate ou publique.",
+                    "step": "Une étape du pipeline, lancée sur cet ordinateur.",
+                    "deploy": "Déploie la branche extraite sur {environment}.",
+                    "deployAsks": "Déploie la branche extraite sur {environment}. Demande confirmation.",
+                    "sync": "Met ce projet à jour avec {project}.",
+                    "workflowHand": "Un workflow GitHub que l'on peut aussi lancer à la main.",
+                    "workflowAuto": "Un workflow GitHub lancé par des événements : push, pull request."
+                },
+                "state": {
+                    "never": "jamais lancé",
+                    "running": "en cours",
+                    "runningOn": "en cours sur {branch}",
+                    "runningPercent": "en cours · {percent} %",
+                    "runningStep": "en cours · {step}",
+                    "runningStepPercent": "en cours · {step} · {percent} %",
+                    "queued": "en file",
+                    "waiting": "attend une approbation",
+                    "success": "réussi {age}",
+                    "failure": "échec {age}",
+                    "interrupted": "interrompu {age}",
+                    "cancelled": "annulé {age}",
+                    "ended": "terminé"
+                },
+                "tip": {
+                    "launch": "Cliquer pour le lancer",
+                    "launchAsks": "Cliquer pour le lancer : il demande confirmation",
+                    "launchMenu": "Cliquer pour choisir et le lancer",
+                    "follow": "Cliquer pour voir son exécution",
+                    "held": "{title} est en cours : cliquer pour voir son exécution",
+                    "github": "Cliquer pour l'ouvrir sur GitHub",
+                    "noGithub": "Ce projet n'a pas d'adresse GitHub où l'ouvrir"
+                },
+                "button": {
+                    "run": "Lancer",
+                    "runAsks": "Lancer…",
+                    "build": "Construire",
+                    "sync": "Synchroniser",
+                    "follow": "Suivre",
+                    "github": "Sur GitHub"
+                }
             }
         },
         "common": {

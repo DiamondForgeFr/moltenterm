@@ -426,8 +426,8 @@ describe("a CI run's row, one segment per job (#2613)", () => {
 });
 
 // The entry bundle is budgeted (scripts/perf): what only the band uses stays out of it. The row modules are imported by
-// the band's own files, which running-band.tsx imports lazily, and by the CI/CD panel's live tab (#2696), which cicd-view.tsx
-// imports lazily (build/cicd-live-surface.test.ts guards that).
+// the band's own files, which running-band.tsx imports lazily, and by the CI/CD panel's live tab (#2696) and its actions
+// (#2697), which cicd-view.tsx imports lazily through the host (build/cicd-live-surface.test.ts guards that).
 describe("the band's code stays out of the entry bundle (#2188)", () => {
     const shell = fileURLToPath(new URL("..", import.meta.url));
     const sources = (readdirSync(shell, { recursive: true }) as string[])
@@ -444,6 +444,7 @@ describe("the band's code stays out of the entry bundle (#2188)", () => {
     it("is imported by the lazy view and its rows only", () => {
         expect(runRowImporters).toEqual([
             "mission/build-run-row.tsx",
+            "mission/cicd-actions.tsx",
             "mission/cicd-live-pipeline.tsx",
             "mission/release-run-row.tsx",
             "project/running-band-view.tsx",

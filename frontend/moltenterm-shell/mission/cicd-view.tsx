@@ -32,8 +32,8 @@ import { MissionSnapshot, PipelineReport } from "./mission-model";
 export const MoltentermCicdView = CicdViewType;
 
 // The live tab's rows (the run rows, the steps and the kit under them) are code the entry bundle does not carry: the tab
-// loads when the panel shows it (#2696).
-const CicdLiveTab = lazy(() => import("./cicd-live-tab").then((m) => ({ default: m.CicdLiveTab })));
+// loads when the panel shows it (#2696), with the pipeline's actions plugged into its slots (#2697).
+const CicdLiveHost = lazy(() => import("./cicd-live-host").then((m) => ({ default: m.CicdLiveHost })));
 
 // A request from elsewhere to show a tab (openCicdTab) counts for this long: a panel created by it reads it on mount.
 const TabRequestFreshMs = 10000;
@@ -153,7 +153,7 @@ function CicdContent({
             {tab === "live" ? (
                 <div className="df-tile-room flex min-h-0 flex-1 flex-col gap-6 overflow-auto py-5">
                     <Suspense fallback={null}>
-                        <CicdLiveTab project={project} snapshot={snapshot} onShowHistory={() => setTab("remote")} />
+                        <CicdLiveHost project={project} snapshot={snapshot} onShowHistory={() => setTab("remote")} />
                     </Suspense>
                 </div>
             ) : (

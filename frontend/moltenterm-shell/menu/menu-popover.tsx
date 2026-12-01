@@ -12,6 +12,10 @@ import { Popover } from "../suite/popover";
 
 const EdgePadding = 8;
 
+// What a menu that opens under a button of its caller's gives it to draw: whether the card is open and the click that
+// opens or closes it (#2697: the CI/CD panel's action bar and rows open the Build and Release cards under their own buttons).
+export type MenuTrigger = (control: { open: boolean; toggle: () => void }) => React.ReactNode;
+
 // The pane holding the button: the menu stays inside it, else inside the window.
 function paneOf(el: Element): Element {
     return el?.closest("[data-blockid]") ?? document.body;

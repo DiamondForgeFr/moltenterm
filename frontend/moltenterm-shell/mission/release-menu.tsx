@@ -11,7 +11,7 @@ import { cn, fireAndForget } from "@/util/util";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
-import { MenuPopover } from "../menu/menu-popover";
+import { MenuPopover, type MenuTrigger } from "../menu/menu-popover";
 import { nextStation } from "../project/next-station-model";
 import { MoltenButton } from "../suite/button";
 import { TextField } from "../suite/fields";
@@ -55,6 +55,7 @@ export function ReleaseMenu({
     milestones,
     onStarted,
     onShowRelease,
+    trigger,
 }: {
     dir: string;
     projectName: string;
@@ -65,6 +66,8 @@ export function ReleaseMenu({
     milestones?: readonly Milestone[];
     onStarted: () => void;
     onShowRelease: () => void;
+    // The CI/CD panel's Release action (#2697): the card opens under the caller's own button.
+    trigger?: MenuTrigger;
 }) {
     const t = useT();
     const [open, setOpen] = useState(false);
@@ -276,16 +279,20 @@ export function ReleaseMenu({
             : t("mc.releaseMenu.public");
     return (
         <div ref={setAnchor} className="relative">
-            <MoltenButton
-                variant="secondary"
-                type="button"
-                onClick={() => setOpen(!open)}
-                aria-expanded={open}
-                className="flex items-center gap-2 whitespace-nowrap"
-            >
-                <i className="fa fa-solid fa-rocket text-11" />
-                {t("mc.releaseMenu.release")}
-            </MoltenButton>
+            {trigger ? (
+                trigger({ open, toggle: () => setOpen(!open) })
+            ) : (
+                <MoltenButton
+                    variant="secondary"
+                    type="button"
+                    onClick={() => setOpen(!open)}
+                    aria-expanded={open}
+                    className="flex items-center gap-2 whitespace-nowrap"
+                >
+                    <i className="fa fa-solid fa-rocket text-11" />
+                    {t("mc.releaseMenu.release")}
+                </MoltenButton>
+            )}
             {open ? (
                 <MenuPopover anchor={anchor} onClose={() => setOpen(false)} className="flex w-80 flex-col gap-2">
                     {missingSetup ? <ReleaseSetupButton onOpen={() => openSetup()} /> : null}
