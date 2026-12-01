@@ -381,7 +381,6 @@ export function StepsCard({ project, projectName, pipeline, runs }: ProjectCardP
                 pipeline={pipeline}
                 runs={runs}
                 section={OverviewSection}
-                bare={true}
             />
         </div>
     );

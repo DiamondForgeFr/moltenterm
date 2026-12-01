@@ -9,7 +9,6 @@ import { useState } from "react";
 import { useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
 import { ago } from "../time-format";
-import { BlockHeader } from "./cicd-panels";
 import { useConfirmedDeploy } from "./deploy-menu";
 import { deployRevision, deployTarget } from "./deploy-model";
 import { missionCancel, missionClose } from "./mission-client";
@@ -47,14 +46,12 @@ function StepRow({
     runs,
     busy,
     onRun,
-    stacked,
 }: {
     step: { id: string; title: string };
     last: RunRecord;
     runs: RunRecord[];
     busy: boolean;
     onRun: () => void;
-    stacked?: boolean;
 }) {
     const t = useT();
     const [logMode, setLogMode] = useState<RunLogMode>("auto");
@@ -99,40 +96,22 @@ function StepRow({
             {t("mc.run.run")}
         </MoltenButton>
     );
-    if (stacked) {
-        return (
-            <div
-                className="flex flex-col gap-1.5 border-b border-border py-2.5 first:pt-0 last:border-b-0 last:pb-0"
-                data-testid={`adapter-step-${step.id}`}
-            >
-                <div className="flex min-w-0 items-center gap-2">
-                    <span className="min-w-0 flex-1 truncate text-13 text-primary" data-tip={step.title}>
-                        {step.title}
-                    </span>
-                    {last ? <RunStateBadge state={last.state} /> : null}
-                </div>
-                <div className="flex items-center gap-1.5">
-                    <span className="min-w-0 flex-1 truncate text-12 text-muted">
-                        {last ? when : t("mc.run.notRunYet")}
-                    </span>
-                    {logButtons}
-                    {runButton}
-                </div>
-                {showLog ? <LastLines run={last} full={full} /> : null}
-            </div>
-        );
-    }
     return (
-        <div className="border-b border-border px-3 py-2 last:border-b-0" data-testid={`adapter-step-${step.id}`}>
-            <div className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 truncate text-13 leading-5 text-primary">{step.title}</span>
-                {last ? (
-                    <>
-                        <RunStateBadge state={last.state} />
-                        <span className="text-12 text-muted">{when}</span>
-                        {logButtons}
-                    </>
-                ) : null}
+        <div
+            className="flex flex-col gap-1.5 border-b border-border py-2.5 first:pt-0 last:border-b-0 last:pb-0"
+            data-testid={`adapter-step-${step.id}`}
+        >
+            <div className="flex min-w-0 items-center gap-2">
+                <span className="min-w-0 flex-1 truncate text-13 text-primary" data-tip={step.title}>
+                    {step.title}
+                </span>
+                {last ? <RunStateBadge state={last.state} /> : null}
+            </div>
+            <div className="flex items-center gap-1.5">
+                <span className="min-w-0 flex-1 truncate text-12 text-muted">
+                    {last ? when : t("mc.run.notRunYet")}
+                </span>
+                {logButtons}
                 {runButton}
             </div>
             {showLog ? <LastLines run={last} full={full} /> : null}
@@ -146,7 +125,6 @@ export function AdapterSteps({
     pipeline,
     runs,
     section,
-    bare,
     git,
 }: {
     dir: string;
@@ -154,13 +132,9 @@ export function AdapterSteps({
     pipeline: PipelineDef;
     runs: RunRecord[];
     section: PipelineSection;
-    // Inside a card that already frames and titles it (the Project overview's Project steps card): each step on two
-    // lines, which fits a quarter of the row.
-    bare?: boolean;
     // What a deploy takes, named when a step's environment asks first (#559).
     git?: MissionGit;
 }) {
-    const t = useT();
     const { start, prompt, error, clearError } = useStartRun(dir, projectName);
     const { deploy, dialog } = useConfirmedDeploy(deployRevision(git), (stepId) => start("step", stepId));
     const steps = (pipeline?.steps ?? []).filter((s) => s.section === section);
@@ -170,8 +144,7 @@ export function AdapterSteps({
     const anyRunning = (runs ?? []).some((r) => r.kind === "step" && r.state === "running");
     return (
         <section className="flex flex-col gap-2">
-            {bare ? null : <BlockHeader title={t("mc.steps.title")} hint={t("mc.steps.hint")} />}
-            <div className={cn("overflow-hidden", !bare && "rounded-4 border border-border")}>
+            <div className="overflow-hidden">
                 {steps.map((step) => (
                     <StepRow
                         key={`${step.id}:${lastRun(runs, step.id)?.id ?? ""}`}
@@ -180,7 +153,6 @@ export function AdapterSteps({
                         runs={runs}
                         busy={anyRunning}
                         onRun={() => deploy(deployTarget(step, runs))}
-                        stacked={bare}
                     />
                 ))}
             </div>

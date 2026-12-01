@@ -5525,10 +5525,6 @@
                 }
             }
         },
-        "steps": {
-            "title": "Project steps",
-            "hint": "declared by the project's pipeline"
-        },
         "trust": {
             "title": "Run {project}'s commands?",
             "body": "MoltenTerm runs them in {dir}, with your rights. It asks again whenever they change.",
