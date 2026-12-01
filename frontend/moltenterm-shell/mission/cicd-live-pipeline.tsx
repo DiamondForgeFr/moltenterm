@@ -33,7 +33,7 @@ import { MoltenButton } from "../suite/button";
 import { EmptyLine } from "../suite/empty-line";
 import { GroupHeader } from "../suite/group-header";
 import { Callout, Tag } from "../suite/labels";
-import { BlockRows, LoadingState, SectionBlock } from "../suite/suite";
+import { BlockRows, DominoLoader, LoadingState, SectionBlock } from "../suite/suite";
 import { ago } from "../time-format";
 import type { CicdLive, CicdRun } from "./cicd-live-client";
 import type { CicdRunLog } from "./cicd-live-log";
@@ -74,7 +74,7 @@ function useCicdEnv(): CicdLiveEnv {
 }
 
 const Icon = "size-3.5 shrink-0";
-const RowButton = "inline-flex items-center gap-1.5 rounded-4";
+const ActionLayout = "inline-flex items-center gap-1.5 rounded-4";
 
 // The column a run row's text stands on, after its state mark (px): the band heads put their name on it too.
 const RunInset = 38;
@@ -205,7 +205,7 @@ function RunningRow({
                         <MoltenButton
                             variant="secondary"
                             type="button"
-                            className={RowButton}
+                            className={ActionLayout}
                             disabled={locked}
                             aria-busy={lock.pending === "rerun"}
                             data-tip={t("mc.cicd.live.action.rerunFailedTip")}
@@ -220,7 +220,7 @@ function RunningRow({
                         <MoltenButton
                             variant="secondary"
                             type="button"
-                            className={RowButton}
+                            className={ActionLayout}
                             data-tip={t(
                                 link.kind === "pr" ? "mc.cicd.live.action.prTip" : "mc.cicd.live.action.ticketTip",
                                 {
@@ -244,7 +244,7 @@ function RunningRow({
                         <MoltenButton
                             variant="secondary"
                             type="button"
-                            className={RowButton}
+                            className={ActionLayout}
                             data-tip={t("mc.cicd.live.action.followReleaseTip")}
                             onClick={() => env.followRelease()}
                             data-testid="cicd-live-follow-release"
@@ -257,13 +257,13 @@ function RunningRow({
                         <MoltenButton
                             variant="secondary"
                             type="button"
-                            className={RowButton}
+                            className={ActionLayout}
                             disabled={locked}
                             aria-busy={lock.pending === "cancel"}
                             onClick={() => act("cancel", () => env.cancel(run), true)}
                             data-testid="cicd-live-cancel"
                         >
-                            <Square className={Icon} aria-hidden />
+                            {lock.pending === "cancel" ? <DominoLoader /> : <Square className={Icon} aria-hidden />}
                             {lock.pending === "cancel" ? t("mc.run.cancelling") : t("common.cancel")}
                         </MoltenButton>
                     ) : null}
