@@ -678,6 +678,11 @@ func CollectGit(ctx context.Context, run Runner, dir string, fetch bool) (*GitSn
 			snap.Merges = g.merges(baseRef, b.Commits)
 		}
 	}
+	// #2732: pr-assets only grows and is never merged; read as work, it would be a pull request that never ends. Clean
+	// branches reads the branches tools keep on its own.
+	for name := range toolBranches(dir) {
+		skip[name] = true
+	}
 	long := g.longLivedOf([]string{snap.Trunk, snap.Release}, molten.RcBranchPattern(dir))
 	snap.Branches = append(snap.Branches, g.featureBranches(baseRef, skip, long)...)
 	snap.Tags = g.tags()
