@@ -78,6 +78,12 @@ function useActionsEnv(): CicdActionsEnv {
 
 const Icon = "size-3.5 shrink-0";
 
+// From 60 rem of the block the section has two columns, this computer's actions taking three fifths as the mockup draws it:
+// they are the ones with a purpose line to read, and GitHub's few rows fit in the rest. Dense, so each column fills from the
+// top whatever the order of the rows.
+const TwoColumns =
+    "@min-[60rem]:grid @min-[60rem]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @min-[60rem]:grid-flow-dense";
+
 function iconOf(view: CicdActionView): SuiteIcon {
     switch (view.kind) {
         case "ci":
@@ -324,7 +330,7 @@ export function CicdActionsSection({ views, live, now, error, onDismissError }: 
                 </BlockRows>
             ) : null}
             <BlockRows
-                className={cn(twoColumns && "@min-[60rem]:grid @min-[60rem]:grid-cols-2 @min-[60rem]:grid-flow-dense")}
+                className={cn(twoColumns && TwoColumns)}
                 data-testid="cicd-actions-rows"
             >
                 {here.map((view) => (
