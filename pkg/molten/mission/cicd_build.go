@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/ticketref"
 )
 
 // How the live answer is made from what the sources say: every run converted, then the runs going, the runs waiting,
@@ -245,7 +246,7 @@ func (c *Cicd) gather(dir string) cicdGathered {
 
 	trunk, release := cicdBranchesOf(dir, snap, haveSnap)
 	prs := prsByBranch(snap, haveSnap)
-	ticketRes := branchTicketRes(readBranchNaming(dir))
+	ticketRes := ticketref.For(dir)
 	annotate := func(run CicdRun) CicdRun {
 		if session != nil && run.Source == CicdSourceGithub && run.Branch == session.Tag {
 			run.Tag = session.Tag
@@ -263,7 +264,7 @@ func (c *Cicd) gather(dir string) cicdGathered {
 		// names is not one of this project's tickets.
 		fork := run.Source == CicdSourceGithub && isPullRequestEvent(run.Event) && run.Pr == nil
 		if run.Ticket == 0 && !fork {
-			run.Ticket = ticketOfBranch(run.Branch, ticketRes)
+			run.Ticket = ticketRes.Branch(run.Branch)
 		}
 		return run
 	}
