@@ -15,7 +15,7 @@ export const LineMapAnimationKey = "linemap:animation";
 // CI/CD: the runs the panel shows (its tab).
 export const CicdRunsKey = "cicd:runs";
 export const CicdRunsChoices = [
-    { value: "live", label: "Live", icon: "wave-pulse" },
+    { value: "live", label: "Live", icon: "bolt" },
     { value: "local", label: "Local CI", icon: "laptop-code" },
     { value: "remote", label: "Remote CI", icon: "cloud" },
     { value: "cd", label: "CD", icon: "box" },

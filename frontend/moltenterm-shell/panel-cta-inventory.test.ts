@@ -17,6 +17,8 @@ const ShellDir = fileURLToPath(new URL(".", import.meta.url));
 const InPanelFiles = [
     "browser/version-card.tsx",
     "header/panel-header.tsx",
+    "mission/cicd-header.tsx",
+    "mission/cicd-live-tab.tsx",
     "mission/cicd-open.ts",
     "mission/cicd-panels.tsx",
     "mission/cicd-view.tsx",
