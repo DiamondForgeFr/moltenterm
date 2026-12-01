@@ -249,11 +249,12 @@ describe("Windows and Linux: the browser's Ctrl keys outside a terminal or an ed
         expect(dispatch(map, { key: "ArrowRight", alt: true })).toBeUndefined();
     });
 
-    it("takes no Ctrl key a terminal needs and no other, such as Ctrl+Shift+T (reopen) or Ctrl+Alt+N (New Window)", () => {
+    it("takes no Ctrl key a terminal needs and no other, such as Ctrl+Shift+T (reopen) or Ctrl+Shift+Alt+N (New Window)", () => {
         const { actions } = fakeActions(false);
         const map = windowKeyBindings(false, actions);
         expect(dispatch(map, { key: "T", ctrl: true, shift: true })).toBeUndefined();
         expect(dispatch(map, { key: "n", ctrl: true, alt: true })).toBeUndefined();
+        expect(dispatch(map, { key: "N", ctrl: true, shift: true, alt: true })).toBeUndefined();
         expect(dispatch(map, { key: "r", ctrl: true })).toBeUndefined();
         expect(dispatch(map, { key: "f", ctrl: true })).toBeUndefined();
     });

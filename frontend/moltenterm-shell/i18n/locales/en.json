@@ -3085,7 +3085,7 @@
             "confirmSharingEnds": "Sharing with {name} ends.",
             "confirmAgentEnds": "{name} opened this page and loses it: it can no longer read it or act on it.",
             "eraseTraces": "Erase this tab's traces",
-            "eraseTracesHint": "Its saved address and title, its 360 view preview, the site's icon, and the page address in your downloads. Your normal session's cookies and cache are not touched.",
+            "eraseTracesHint": "Its saved address and title, its 360 view preview, the site's icon, and the page and file addresses in your downloads (the files stay). Your normal session's cookies and cache are not touched.",
             "discreetRisk": "Signing out in the discreet page can sign you out elsewhere too. Some very secure sites sign you out everywhere when they see the same session twice.",
             "confirmDiscreet": "Go discreet",
             "confirmPrivate": "Go private",

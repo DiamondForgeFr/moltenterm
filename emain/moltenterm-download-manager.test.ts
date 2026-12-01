@@ -722,6 +722,21 @@ describe("a download of a private page (#2727)", () => {
         expect(h.manager.forgetPageOf("block1")).toBe(0);
         expect(h.manager.forgetPageOf("another")).toBe(0);
     });
+
+    // #2727, review: the address the file was asked from is the site's address too, so erasing the traces of a page drops it.
+    it("forgets the file's own address too, and cannot start that download again", async () => {
+        const h = makeHarness();
+        const item = new FakeItem();
+        await start(h, item);
+        const id = h.manager.snapshot().items[0].id;
+        expect(h.manager.snapshot().items[0].url).not.toBe("");
+        expect(h.manager.forgetPageOf("block1")).toBe(1);
+        expect(h.manager.snapshot().items[0]).toMatchObject({ url: "", pageUrl: "", pageTitle: "" });
+        expect(JSON.stringify(h.manager.snapshot())).not.toContain(Origin.pageUrl);
+        expect(JSON.stringify(h.manager.snapshot().items[0].url)).toBe('""');
+        const outcome = await h.manager.act({ id, action: "retry" });
+        expect(outcome).toEqual({ ok: false, error: "failed" });
+    });
 });
 
 function recordShape(id: string) {
