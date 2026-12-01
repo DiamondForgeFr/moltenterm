@@ -8,7 +8,8 @@
 // ?section=bar|runs|unfolded|facts|header|timeline shows one part (default: all), ?w=N the width of the frame in px
 // (default 1180), ?theme=light, ?lang=fr, ?bar=tight|narrow only shows the bar's block at that width, ?fluid=1 with
 // ?section=bar one pipeline block as wide as the window, which the gutter sweep resizes to prove the fitting in pixels at
-// every width: --surface page --page "preview=suite-run-kit&section=bar&fluid=1&lang=en".
+// every width: --surface page --page "preview=suite-run-kit&section=bar&fluid=1&lang=en". ?picked=prepare|cut|build the
+// release row's phase picked on its bar (the pressed segment's liseré, the line naming it).
 
 import {
     Activity,
@@ -367,6 +368,8 @@ function Runs() {
                     now={Now}
                     phasesLabel="Steps of the release"
                     actions={actions(false)}
+                    picked={query.get("picked") ?? undefined}
+                    onPick={() => {}}
                     testId="kit-run-release"
                 />
                 <RunRow
@@ -483,7 +486,11 @@ function Unfolded() {
 
 function Timeline() {
     return (
-        <div className="@container flex flex-col gap-8" style={{ width: Math.min(Width, 520) }}>
+        <div
+            className="@container flex flex-col gap-8"
+            style={{ width: Math.min(Width, 520) }}
+            data-testid="kit-timelines"
+        >
             <StepTimeline
                 title="Local CI"
                 label="Steps of the local CI"
@@ -542,6 +549,7 @@ function Timeline() {
                     { text: "Publish", status: "pending" },
                 ]}
                 time="failed"
+                timeTone="failed"
                 words={{
                     done: "Done",
                     current: "Step in progress",
