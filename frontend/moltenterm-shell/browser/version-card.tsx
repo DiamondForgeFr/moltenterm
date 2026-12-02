@@ -368,10 +368,7 @@ function PrSection({ data, onOpenReviews, onOpenPr, onAnnotate }: VersionCardVie
               ? { dir: data.upcoming.dir, branch: data.upcoming.branch }
               : null;
     return (
-        <section
-            className="flex flex-col gap-2 rounded-4 border border-border px-2.5 py-2"
-            data-testid="browser-version-pr"
-        >
+        <section className="flex flex-col gap-2" data-testid="browser-version-pr">
             {pr != null ? (
                 <div className="flex min-w-0 items-baseline gap-1.5 leading-4" data-tip={pr.title}>
                     <span className="shrink-0 font-medium text-primary">#{pr.number}</span>
@@ -568,7 +565,7 @@ function StopConfirm({
     return (
         <div
             role="group"
-            className="mx-2 flex flex-col gap-2 rounded-4 border border-border bg-surface-2 px-2.5 py-2"
+            className="mx-2 flex flex-col gap-2 border-t border-border pt-2"
             data-testid="browser-version-stop-confirm"
         >
             <p className="leading-4 text-primary">

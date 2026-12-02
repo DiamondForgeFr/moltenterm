@@ -18,7 +18,10 @@ import { lastChange, unfinished } from "./brainstorm-model";
 import { ResumeCard } from "./brainstorm-resume-card";
 import { BrainstormModel, BrainstormSummary } from "./brainstorm-store";
 
-const Card = "flex flex-col gap-1.5 rounded-4 border border-border p-2 text-12";
+// Brokk's question waits for the developer: a flat row of his talk window, told by the action's rail on its left (#2760),
+// as his other questions (.mt-brokk-question).
+const Card =
+    "flex flex-col gap-1.5 border-l-[3px] border-[color-mix(in_srgb,var(--mt-action)_55%,transparent)] py-1 pl-3 text-12";
 
 // The question before a forget, in his talk window and in the widget: the title, its last change, what becomes of the
 // folder, and the two answers. Where the system has no trash, or wavesrv has not said yet that it has one, it says the

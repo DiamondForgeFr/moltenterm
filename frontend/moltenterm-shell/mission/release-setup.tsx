@@ -193,10 +193,7 @@ function ManualForm({
         setText("");
     };
     return (
-        <div
-            className="flex flex-col gap-1.5 rounded-4 border border-dashed border-border p-2"
-            data-testid="setup-manual-form"
-        >
+        <div className="flex flex-col gap-1.5 border-t border-border pt-2" data-testid="setup-manual-form">
             <TextField
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}

@@ -33,10 +33,7 @@ function ChangeCard({
     const [open, setOpen] = useState(false);
     const title = change.op === "versions" ? t("mc.setup.update.versionsTitle") : change.title || change.id;
     return (
-        <li
-            className="flex flex-col gap-1.5 rounded-4 border border-border px-2.5 py-2"
-            data-testid={`proposal-change-${change.key}`}
-        >
+        <li className="flex flex-col gap-1.5 py-2" data-testid={`proposal-change-${change.key}`}>
             <div className="flex flex-wrap items-center gap-2">
                 <input
                     type="checkbox"
@@ -132,7 +129,7 @@ export function ProposalCards({
                 </MoltenButton>
             </div>
             {refined.changes.length > 0 ? (
-                <ul className="flex flex-col gap-1.5">
+                <ul className="flex flex-col divide-y divide-border">
                     {refined.changes.map((c) => (
                         <ChangeCard
                             key={c.key}

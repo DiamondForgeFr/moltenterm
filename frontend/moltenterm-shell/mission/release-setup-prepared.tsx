@@ -301,7 +301,7 @@ function PipelineFileCard({
     const format = fixed ? false : proposesFormat(draft, options);
     const dropped = (options.nocheck ?? []).filter((id) => checks.includes(id));
     return (
-        <div className="flex flex-col rounded-4 border border-border" data-testid="prepared-file-pipeline">
+        <div className="flex flex-col py-1" data-testid="prepared-file-pipeline">
             <div className="flex flex-wrap items-center gap-1.5 px-2.5 py-2">
                 <code className="font-mono text-12 text-primary">{file.path}</code>
                 <StatusPill status={file.status} />
@@ -400,7 +400,7 @@ function OtherFileCard({ file }: { file: PreparedFile }) {
     const t = useT();
     const [open, setOpen] = useState(file.kind === "whole" && !file.collapsed);
     return (
-        <div className="flex flex-col rounded-4 border border-border" data-testid={`prepared-file-${file.kind}`}>
+        <div className="flex flex-col py-1" data-testid={`prepared-file-${file.kind}`}>
             <div className="flex flex-wrap items-center gap-1.5 px-2.5 py-2">
                 <code className="font-mono text-12 text-primary">{file.path}</code>
                 <StatusPill status={file.status} />
@@ -745,7 +745,7 @@ export function PreparedStep({
                         t("mc.setup.prepared.changesDesc"),
                         <>
                             <p className="text-12 text-secondary">{who}</p>
-                            <div className="flex flex-col gap-2" data-testid="prepared-files">
+                            <div className="flex flex-col divide-y divide-border" data-testid="prepared-files">
                                 {files.map((file) =>
                                     file.kind === "pipeline" ? (
                                         <PipelineFileCard

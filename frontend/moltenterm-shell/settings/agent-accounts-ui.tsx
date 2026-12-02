@@ -244,7 +244,7 @@ export function AddAccountActions({ form, onCancel }: { form: AddAccountState; o
     );
 }
 
-// The add form inside a block (the workspace sheet, Manage contexts, Settings): in a box, its buttons under it.
+// The add form inside a block (the workspace sheet, Manage contexts, Settings): flat under a hairline, its buttons under it.
 export function InlineAddAccount({
     agent,
     list,
@@ -261,7 +261,7 @@ export function InlineAddAccount({
     const form = useAddAccount(agent, list, workspaceId, onDone);
     return (
         <form
-            className="flex min-w-0 flex-col rounded-4 border border-border p-3.5"
+            className="flex min-w-0 flex-col border-t border-border pt-3.5"
             onSubmit={(e) => {
                 e.preventDefault();
                 form.submit();

@@ -732,7 +732,10 @@ function TabCloseRowView({
     const view = row.plan ? closePlanView(row.plan) : null;
     const name = pathName(row.path);
     return (
-        <div className="flex flex-col gap-2 rounded-4 border border-border px-3 py-2" data-role="molten-worktree-row">
+        <div
+            className="flex flex-col gap-2 border-b border-border py-2 last:border-b-0"
+            data-role="molten-worktree-row"
+        >
             <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                     <div className="truncate font-semibold text-primary">{name}</div>

@@ -92,7 +92,7 @@ export function HandoffBriefView({ item, from, to }: { item: ToHandleItem; from:
     return (
         <div
             id={briefId(item)}
-            className="flex flex-col gap-2 rounded-4 border border-line bg-surface-2 px-2.5 py-2 text-11 text-secondary"
+            className="flex flex-col gap-2 border-t border-line pt-2 text-11 text-secondary"
             data-testid="boss-card-handoff-brief"
         >
             <section>

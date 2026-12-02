@@ -1,10 +1,10 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The batch merge's banner and pointer, and the merge queue, inside a section's block (#2753): a flat row of the block, its
-// state told by the rail on its left, with no outline and no tint of its own. On the panel's ground the banner and the queue
-// stay cards. The rows are read as markup, so a framed form coming back fails here, next to the guard that reads the sources
-// (build/no-frame-in-frame.test.ts).
+// The batch merge's banner and pointer, the merge queue and the line after a merge, inside a section's block (#2753, #2760): a
+// flat row of the block, its state told by the rail on its left, with no outline and no tint of its own. On the panel's
+// ground the banner, the queue and the line stay cards. The rows are read as markup, so a framed form coming back fails here,
+// next to the guard that reads the sources (build/no-frame-in-frame.test.ts).
 
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -12,7 +12,7 @@ import { I18nModel } from "../i18n/i18n";
 import { BatchBanner, BatchPointer } from "./reviews-batch";
 import type { BatchItem, BatchRun } from "./reviews-batch-model";
 import type { ReviewPr } from "./reviews-model";
-import { MergeQueueBlock } from "./reviews-queue";
+import { AfterMergeLine, MergeQueueBlock } from "./reviews-queue";
 import type { MergeQueue } from "./reviews-queue-model";
 import { RailColours } from "./reviews-rail";
 
@@ -125,6 +125,29 @@ describe("the batch merge and the queue are rows inside a block (#2753)", () => 
         expect(hasRail(html)).toBe(true);
         expect(html).toContain(RailColours.draft);
         expect(html).toContain('data-testid="reviews-batch-pointer-goto"');
+    });
+
+    it("draws the line after a merge as a row of its block with the ready rail, and as a banner on the ground (#2760)", () => {
+        const line = (inBlock: boolean) =>
+            renderToStaticMarkup(
+                <AfterMergeLine
+                    after={{ merged: [2753, 2748], needs: [], read: 0 }}
+                    busy={false}
+                    onHandOver={() => {}}
+                    onClose={() => {}}
+                    inBlock={inBlock}
+                />
+            );
+        const row = line(true);
+        expect(rootClass(row)).toContain("px-4");
+        expect(rootClass(row)).not.toMatch(/(?:^|\s)(?:border|rounded)[-\w]*/);
+        expect(rootClass(row)).not.toContain("bg-");
+        expect(hasRail(row)).toBe(true);
+        expect(row).toContain(RailColours.ready);
+        expect(row).toContain('data-testid="reviews-after-merge-later"');
+        const banner = line(false);
+        expect(rootClass(banner)).toContain("border-l-[3px]");
+        expect(hasRail(banner)).toBe(false);
     });
 
     it("draws the merge queue as a row of its block with its rail, and as a card on the ground", () => {

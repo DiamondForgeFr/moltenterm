@@ -273,26 +273,36 @@ a tile, a line, a selection or a button.
 - **Sub-headings in a block's body are `GroupHeader`** (#2656, #2641): `form="band"` for a group of rows, `form="label"`
   for the small caps over a list of cards or fields. No surface writes small capitals of its own.
 
-### No frame inside a frame (#2753)
+### No frame inside a frame (#2753, #2760)
 
 A surface that is framed already holds flat content. The frames are a `SectionBlock`, a dialog, a popover and a panel's
 card: each has its own outline, so a second bordered, rounded box in its body adds noise for nothing and looks dated.
 
 - **What goes inside a frame:** rows divided by the block's hairlines (`BlockRows`, never a `border-b last:border-b-0` or
   a bordered list of your own), groups headed by `GroupHeader` (`band` over rows, `label` over fields), and plain text
-  or fields. One thing that stands for itself and needs a place (an agent's batch merge, the merge queue, a notice) is a
-  row of the block: `px-4 py-2.5` like a `ReviewRow`, the state told by the 3 px rail on its left (`RailColours`) and by
-  its mark, never by an outline and a tint of its own.
+  or fields. One thing that stands for itself and needs a place (an agent's batch merge, the merge queue, the line after a
+  merge, a notice, Brokk's question, a permission strip) is a row of the block: `px-4 py-2.5` like a `ReviewRow`, the
+  state told by the 3 px rail on its left (`RowRail` and `RailColours`, or a `::before` of the same width) and by its mark,
+  never by an outline and a tint of its own. A choice among siblings in a block is a row with a wash, the way an
+  `OptionRow` is, never a card with a border.
 - **What keeps its outline:** a button (`MoltenButton`), an input, a `Tag`, a `CountBadge`, a key, a swatch, a tile or a
-  mark of a fixed size, an image, a code or output well (monospace), a `Callout` (a banner tinted by its state: it is a
-  message, not a frame), and a surface that floats over the page (a popover, a toast, a toolbar, a highlight ring: it is
-  the frame itself).
+  mark of a fixed size, an image or a drawing that scrolls, a code or output well (monospace), and a surface that floats
+  over the page (a popover, a toast, a toolbar, a highlight ring: it is the frame itself).
+- **A banner is a box on a page's ground only.** A `Callout` is a banner tinted by its state: on a page's ground (outside
+  any frame) it keeps its box. Inside a block, a popover or a confirm it is a flat row, written once in `suite/labels.css`
+  (`.df-block .df-callout`): no border, no radius, no wash, its tone told by the rail on its left (`--df-callout-icon`) and
+  by its icon. Directly in a block's body it runs flush with the block between two hairlines; in `BlockRows` it is one of
+  the rows. A caller writes `<Callout>` and nothing more; it never draws its own tinted box (`border-warning/40
+  bg-warning/10`), which the guard reads as a frame.
 - **One form per place.** A component that stands on a page's ground (above or under the blocks) may be a framed card; the
-  same component inside a block is a flat row. It takes the place as a prop (`inBlock`), never a second component.
-- **Exceptions** are listed in `build/no-frame-in-frame.test.ts`, each with its reason and how many boxes the file may
-  draw: `Allowed` for a box that is not nested (it stands on a page's ground, or it is a field with an outline of its own),
-  `OwnedElsewhere` for one another ticket is moving, and `Remaining` for the surfaces not yet flattened, a list that only
-  shrinks. The guard reads class lists; a card drawn in a stylesheet follows the same rule.
+  same component inside a block is a flat row. It takes the place as a prop (`inBlock`), never a second component. A card
+  written in a stylesheet takes the flat form as a rule of the frame (`.df-block .mt-lib-pcard`), which the guard finds.
+- **Exceptions** are listed in `build/no-frame-in-frame.test.ts`, each with its reason: `Allowed` for a class-list box
+  that is not nested (it stands on a page's ground, or it is a field with an outline of its own), with how many boxes the
+  file may draw, and `AllowedCss` for a stylesheet rule that draws a card, by file and selector. A new box in either list
+  fails the guard, and so does an entry that is stale. The guard reads class lists (`.tsx`) and the shell's stylesheets
+  (`build/no-frame-in-frame-css.ts`: a border or an inset ring and a card radius, unless the rule is placed or lifted, a
+  fixed size, a control, a pill or a code well).
 
 ### On the line (#2625, #2629, #2636)
 

@@ -359,6 +359,25 @@
     line-height: 1.5;
 }
 
+/* In a block (the agent chooser's suggestions) a card is no frame inside its frame (#2760): the cards are rows of the
+   block, one under the other, divided by its hairlines. */
+.df-block .mt-lib-pcards {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+}
+
+.df-block .mt-lib-pcard {
+    padding: 10px 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+}
+
+.df-block .mt-lib-pcard + .mt-lib-pcard {
+    border-top: 1px solid color-mix(in srgb, var(--df-line) 60%, transparent);
+}
+
 .mt-lib-pic {
     display: flex;
     width: 28px;

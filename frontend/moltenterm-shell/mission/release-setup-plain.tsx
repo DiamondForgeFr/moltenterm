@@ -457,12 +457,9 @@ function TechnicalDetails({
                                     draft.options?.tagprefix || draft.facts?.tagprefix || ""
                                 )}
                             />
-                            <ol className="flex flex-col gap-1.5">
+                            <ol className="flex flex-col divide-y divide-border">
                                 {plain.steps.map((step) => (
-                                    <li
-                                        key={step.n}
-                                        className="flex flex-col gap-1 rounded-4 border border-border px-2 py-1.5"
-                                    >
+                                    <li key={step.n} className="flex flex-col gap-1 py-1.5">
                                         <span className="text-12 text-primary">
                                             {step.n}. {stepText(t, step)}
                                         </span>

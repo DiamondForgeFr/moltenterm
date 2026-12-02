@@ -62,14 +62,10 @@ export const TagAllowed: Record<string, string> = {
         "Chip is the base class of the window's button chips (a filter, a link), which are controls",
 };
 
-// file -> why a tinted box is not a callout (a selection, a status card, a panel with its own buttons).
-export const BoxAllowed: Record<string, string> = {
-    "frontend/moltenterm-shell/mission/release-setup-board.tsx": "the board's change card, an accent-washed card",
-    "frontend/moltenterm-shell/mission/release-setup-template.tsx":
-        "the chosen place of the template step: a selected option card, not a message",
-    "frontend/moltenterm-shell/review/review-validate.tsx":
-        "the override box holds the checkbox that overrides the check: a control",
-};
+// file -> why a tinted box is not a callout (a selection, a status card, a panel with its own buttons). Empty since #2760: a
+// tinted box inside a block is a frame inside a frame (build/no-frame-in-frame.test.ts), and the setup board's cards, the
+// template step's choices and the override of the validation are flat rows or washes with no outline.
+export const BoxAllowed: Record<string, string> = {};
 
 function sourceFiles(): string[] {
     const files: string[] = [];

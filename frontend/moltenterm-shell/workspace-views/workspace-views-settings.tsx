@@ -209,7 +209,7 @@ function PanelChips({ views, i }: { views: TemplateView[]; i: number }) {
             </div>
             {adding ? (
                 <div
-                    className="flex flex-wrap gap-1 rounded-4 border border-line p-1.5"
+                    className="flex flex-wrap gap-1 py-1"
                     role="group"
                     aria-label={t("workspaceViews.settings.addPanel")}
                     data-testid="workspace-view-panel-kinds"
@@ -247,7 +247,7 @@ function ViewDetails({ views, i, onRemoved }: { views: TemplateView[]; i: number
         }
     };
     return (
-        <div className="flex flex-col gap-2 rounded-4 border border-line px-3 py-2.5" data-template-details={i}>
+        <div className="flex flex-col gap-2 border-t border-line px-3 py-2.5" data-template-details={i}>
             <div className="flex min-w-0 items-center gap-2">
                 <TextField
                     key={`${i}:${name}`}

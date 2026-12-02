@@ -410,7 +410,7 @@ export function MergedHistoryWindow({
                                     >
                                         {formatLongDay(group.day)}
                                     </h3>
-                                    <div className="overflow-clip rounded-4 border border-border" role="list">
+                                    <div className="overflow-clip border-y border-border" role="list">
                                         {group.prs.map((pr) => (
                                             <HistoryRow
                                                 key={pr.number}

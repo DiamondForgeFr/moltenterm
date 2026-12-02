@@ -88,7 +88,7 @@ export function LogWatchPickDialog({
                 ref={listRef}
                 role="radiogroup"
                 aria-label={t("logwatch.pick.agents")}
-                className="df-option-list max-h-[320px] overflow-auto rounded-4 border border-border"
+                className="df-option-list max-h-[320px] overflow-auto border-y border-border"
                 onKeyDown={onListKeyDown}
                 data-testid="logwatch-pick"
             >
