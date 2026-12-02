@@ -469,7 +469,7 @@ func (r *Runs) launchAt(dir, project string, command TrustedCommand, artifact st
 	// The supervisor records the run's end separately, even after a MoltenTerm restart.
 	cmd := r.supervisedCommand(rec)
 	cmd.Dir = filepath.Join(project, rec.Cwd)
-	cmd.Env = commandEnv()
+	cmd.Env = stepEnv()
 	for k, v := range command.Env {
 		cmd.Env = append(cmd.Env, k+"="+v)
 	}

@@ -624,7 +624,7 @@ func (g *Groups) removeLeftoverTrees(ctx context.Context, s depSync, parent stri
 }
 
 func syncEnv(s depSync, tree string, runId string) []string {
-	return append(commandEnv(), "MOLTEN_DEP_SOURCE_DIR="+tree, "MOLTEN_DEP_SOURCE_COMMIT="+s.tip, "MOLTEN_DEP_PROJECT="+s.sourceName,
+	return append(stepEnv(), "MOLTEN_DEP_SOURCE_DIR="+tree, "MOLTEN_DEP_SOURCE_COMMIT="+s.tip, "MOLTEN_DEP_PROJECT="+s.sourceName,
 		"MOLTEN_RUN_ID="+runId)
 }
 

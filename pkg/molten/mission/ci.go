@@ -902,7 +902,7 @@ func shortSha(sha string) string {
 
 func ciJobEnv(extra map[string]string) []string {
 	var env []string
-	for _, kv := range commandEnv() {
+	for _, kv := range stepEnv() {
 		if strings.HasPrefix(kv, "NO_COLOR=") || strings.HasPrefix(kv, "CI=") {
 			continue
 		}
