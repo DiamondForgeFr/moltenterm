@@ -782,42 +782,47 @@ function ReviewsList({
     // section shown.
     const checkTurn = sections.some((s) => s.turn === "waiting") ? "waiting" : sections[0]?.turn;
     const queueTurn = queueSectionOf(sections);
-    const queueBlock = (
-        <>
-            <AfterMergeLine
-                after={afterMerge}
-                busy={handing}
-                onHandOver={handOver}
-                onClose={() => model.closeAfterMerge(dir)}
+    // The queue is a flat row of its section's block, or a card on the panel's ground when no section holds it (#2753).
+    const queueBlock = (inBlock: boolean) => {
+        const mergeQueue = shown ? (
+            <MergeQueueBlock
+                queue={queue}
+                prs={listed}
+                base={answer.target}
+                status={status}
+                hot={hot}
+                canMerge={queueFree && queueCanMerge(queue)}
+                free={queueFree || queuePrs.length === 0}
+                onStep={goToCard}
+                onChoose={(number, inGroup) => model.setInGroupMerge(dir, number, inGroup)}
+                onMerge={() => setConfirming(true)}
+                scope={groupScope}
+                calm={securityFilled != null}
+                inBlock={inBlock}
             />
-            {shown ? (
-                <MergeQueueBlock
-                    queue={queue}
-                    prs={listed}
-                    base={answer.target}
-                    status={status}
-                    hot={hot}
-                    canMerge={queueFree && queueCanMerge(queue)}
-                    free={queueFree || queuePrs.length === 0}
-                    onStep={goToCard}
-                    onChoose={(number, inGroup) => model.setInGroupMerge(dir, number, inGroup)}
-                    onMerge={() => setConfirming(true)}
-                    scope={groupScope}
-                    calm={securityFilled != null}
+        ) : null;
+        return (
+            <>
+                <AfterMergeLine
+                    after={afterMerge}
+                    busy={handing}
+                    onHandOver={handOver}
+                    onClose={() => model.closeAfterMerge(dir)}
                 />
-            ) : null}
-            {confirming && plannedBatch != null ? (
-                <BatchConfirmDialog
-                    plan={plannedBatch}
-                    dir={dir}
-                    repo={answer.repo}
-                    base={answer.target}
-                    onStart={startBatch}
-                    onCancel={() => setConfirming(false)}
-                />
-            ) : null}
-        </>
-    );
+                {mergeQueue != null && inBlock ? <BlockRows>{mergeQueue}</BlockRows> : mergeQueue}
+                {confirming && plannedBatch != null ? (
+                    <BatchConfirmDialog
+                        plan={plannedBatch}
+                        dir={dir}
+                        repo={answer.repo}
+                        base={answer.target}
+                        onStart={startBatch}
+                        onCancel={() => setConfirming(false)}
+                    />
+                ) : null}
+            </>
+        );
+    };
     const bottomOpen = long !== true;
     const words = { t, tc: tCount };
     const firstInOrder = shown ? listed.find((pr) => ranks[pr.number] === 1)?.number : undefined;
@@ -907,7 +912,7 @@ function ReviewsList({
                     </Suspense>
                 ) : null}
                 {bannerOnTop ? <BatchBanner run={batchRun} ids={shownIds} /> : null}
-                {queueTurn == null ? queueBlock : null}
+                {queueTurn == null ? queueBlock(false) : null}
                 {sections.length === 0 ? (
                     <NoneOpenLine target={answer.target} hidden={scoped.hidden.length > 0} />
                 ) : null}
@@ -946,12 +951,15 @@ function ReviewsList({
                                     data-testid={`reviews-section-${section.turn}`}
                                 >
                                     {section.turn === checkTurn ? <CheckAgentsReport check={check} /> : null}
-                                    {section.turn === queueTurn ? queueBlock : null}
-                                    {section.turn === "waiting" && bannerInWaiting ? (
-                                        <BatchBanner run={batchRun} ids={shownIds} />
-                                    ) : null}
-                                    {section.turn === "waiting" && batchPointer ? (
-                                        <BatchPointer run={batchRun} ids={shownIds} />
+                                    {section.turn === queueTurn ? queueBlock(true) : null}
+                                    {section.turn === "waiting" && (bannerInWaiting || batchPointer) ? (
+                                        <BlockRows>
+                                            {bannerInWaiting ? (
+                                                <BatchBanner run={batchRun} ids={shownIds} inBlock />
+                                            ) : (
+                                                <BatchPointer run={batchRun} ids={shownIds} />
+                                            )}
+                                        </BlockRows>
                                     ) : null}
                                     {isOpen && count > 0 ? (
                                         <>

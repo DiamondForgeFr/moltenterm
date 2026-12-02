@@ -54,23 +54,16 @@ import { OwnerChip } from "./reviews-owners";
 import type { OwnerFacts } from "./reviews-owners-model";
 import { QueuedAskLine } from "./reviews-queue";
 import { CardRelation, groupMergeAction } from "./reviews-queue-model";
+import { RailColours } from "./reviews-rail";
 import { cardInputOf } from "./reviews-sections-model";
 import { settleAll, settleFromCard } from "./reviews-settle-client";
 import { ReviewsModel } from "./reviews-store";
 import type { PrTaskKind } from "./reviews-task-model";
 import { stopSecurityFixOf } from "./security-fix-block-actions";
 
-// The card's edge by heat (FR-SHELL-116, the theme's Integration mockup): what runs glows at 60 %, so the edge stays
-// calmer than a blocked or a ready one.
-export const RailColours: Record<CardTone, string> = {
-    ready: "var(--mt-state-ready)",
-    you: "var(--mt-state-waiting)",
-    agent: "color-mix(in srgb, var(--mt-state-running) 60%, transparent)",
-    broken: "var(--mt-state-blocked)",
-    running: "color-mix(in srgb, var(--mt-state-running) 60%, transparent)",
-    draft: "var(--mt-line-2)",
-    wait: "var(--mt-line-2)",
-};
+// The card's edge by heat (FR-SHELL-116, the theme's Integration mockup) lives in reviews-rail.tsx, which the batch merge's
+// and the queue's rows share (#2753).
+export { RailColours };
 
 export const SentenceClasses: Record<CardTone, string> = {
     ready: "text-[var(--mt-state-ready)]",

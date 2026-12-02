@@ -29,6 +29,7 @@ import {
     QueueMinSteps,
     shownNumber,
 } from "./reviews-queue-model";
+import { RowRail } from "./reviews-rail";
 
 function stop(e: React.SyntheticEvent) {
     e.stopPropagation();
@@ -47,7 +48,11 @@ export function MergeQueueBlock({
     onMerge,
     scope,
     calm,
+    inBlock,
 }: {
+    // The queue sits in a section's block: a flat row of it with its rail (#2753), no card of its own. Out of a block (on the
+    // panel's ground) it is a card.
+    inBlock?: boolean;
     // The view's filter (FR-REV-034 AC8): the merge acts on the shown list, and its label says whose.
     scope?: ScopeLabel;
     // The security fix block holds the panel's one filled button (FR-REV-036 AC17): this one is calm then.
@@ -97,10 +102,16 @@ export function MergeQueueBlock({
             ref={blockRef}
             role="group"
             aria-label={t("reviews.queue.aria")}
-            className="grid gap-1.5 rounded-4 border border-[var(--mt-line-2)] bg-[var(--mt-surface-2)] px-2.5 py-2"
+            className={cn(
+                "grid gap-1.5",
+                inBlock
+                    ? "relative px-4 py-2.5"
+                    : "rounded-4 border border-[var(--mt-line-2)] bg-[var(--mt-surface-2)] px-2.5 py-2"
+            )}
             onKeyDown={stop}
             data-testid="reviews-queue"
         >
+            {inBlock ? <RowRail tone="ready" /> : null}
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-12">
                 <b className="font-semibold">{t("reviews.queue.title")}</b>
                 {cost ? (

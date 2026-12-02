@@ -127,7 +127,7 @@ export function LaunchLogDialog({
             {current?.run ? <code className="text-11 break-all text-muted">{current.run}</code> : null}
             <pre
                 ref={preRef}
-                className="max-h-[50vh] min-h-32 overflow-auto rounded-4 border border-border bg-surface-1 p-2 text-11 leading-4 whitespace-pre-wrap"
+                className="max-h-[50vh] min-h-32 overflow-auto rounded-4 border border-border bg-surface-1 p-2 font-mono text-11 leading-4 whitespace-pre-wrap"
                 data-testid="reviews-launch-log"
             >
                 {text || t("reviews.launch.logEmpty")}

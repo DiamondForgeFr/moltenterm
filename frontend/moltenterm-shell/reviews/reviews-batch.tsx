@@ -44,6 +44,8 @@ import {
     methodText,
     ShownIds,
 } from "./reviews-batch-model";
+import type { CardTone } from "./reviews-card-model";
+import { RowRail } from "./reviews-rail";
 
 const MarkTones: Record<string, TagTone> = {
     success: "success",
@@ -299,11 +301,11 @@ export function BatchConfirmDialog({
             }
         >
             <div className="flex flex-col gap-3 text-12 leading-5" data-testid="reviews-batch-confirm">
-                <ol className="flex max-h-56 flex-col overflow-auto rounded-4 border border-border">
+                <ol className="flex max-h-56 flex-col overflow-auto border-y border-border">
                     {plan.steps.map((step) => (
                         <li
                             key={step.pr.number}
-                            className="flex items-baseline gap-2 border-b border-border px-2.5 py-1.5 last:border-b-0"
+                            className="flex items-baseline gap-2 border-b border-border py-1.5 last:border-b-0"
                             data-testid="reviews-batch-confirm-pr"
                             data-pr={step.pr.number}
                         >
@@ -371,7 +373,9 @@ export function BatchConfirmDialog({
 // Cancel validation until its merge starts, Stop and the way to the agent's terminal; the summary once it ended, until
 // Hide.
 // ids: the number each PR's card shows (#1108), by PR number.
-export function BatchBanner({ run, ids }: { run: BatchRun; ids?: ShownIds }) {
+// inBlock: the banner of an ended queue sits in "In progress" as a flat row of the block, its state told by the rail on its
+// left (#2753); the banner of a running queue heads the page and stays a card on the panel's ground.
+export function BatchBanner({ run, ids, inBlock }: { run: BatchRun; ids?: ShownIds; inBlock?: boolean }) {
     const t = useT();
     useLocale();
     const word = useWordPhrase();
@@ -400,23 +404,29 @@ export function BatchBanner({ run, ids }: { run: BatchRun; ids?: ShownIds }) {
     };
     const model = BatchRuns.getInstance();
     const needsYou = run.items.some((it) => it.state === "failed" || it.waiting);
+    const allMerged = run.state === "done" && run.items.every((it) => it.state === "merged");
     const tone = needsYou
         ? "border-warning/50 bg-warning/10"
         : active
           ? "border-accent/40 bg-accent/5"
-          : run.state === "done" && run.items.every((it) => it.state === "merged")
+          : allMerged
             ? "border-success/40 bg-success/10"
             : "border-border bg-hover/40";
+    const rail: CardTone = needsYou ? "you" : active ? "running" : allMerged ? "ready" : "draft";
     const steps = batchShownSteps(run);
     const cancel = batchCancelKeys(run);
     return (
         <div
-            className={cn("flex flex-col gap-1.5 rounded-4 border px-3 py-2 text-12 leading-5", tone)}
+            className={cn(
+                "flex flex-col gap-1.5 text-12 leading-5",
+                inBlock ? "relative px-4 py-2.5" : cn("rounded-4 border px-3 py-2", tone)
+            )}
             role="status"
             aria-live="polite"
             data-testid="reviews-batch-banner"
             data-state={run.state}
         >
+            {inBlock ? <RowRail tone={rail} /> : null}
             <div className="flex min-w-0 items-center gap-2">
                 {active && current != null ? (
                     <DominoLoader className="text-accent" />
@@ -552,9 +562,10 @@ export function BatchPointer({ run, ids }: { run: BatchRun; ids?: ShownIds }) {
     const name = agent?.firstname || run.agentname || t("reviews.batch.yourAgent");
     return (
         <div
-            className="flex min-w-0 items-center gap-2 rounded-4 border border-border px-3 py-1.5 text-11 leading-5 text-secondary"
+            className="relative flex min-w-0 items-center gap-2 px-4 py-2.5 text-11 leading-5 text-secondary"
             data-testid="reviews-batch-pointer"
         >
+            <RowRail tone="draft" />
             <i className="fa fa-solid fa-layer-group text-11 text-muted" aria-hidden />
             <span className="min-w-0 grow truncate">
                 <span className="font-medium text-primary">{batchHeadline(run, agent?.firstname, ids)}</span>
