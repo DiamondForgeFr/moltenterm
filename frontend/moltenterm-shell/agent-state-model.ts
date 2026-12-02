@@ -92,7 +92,24 @@ export type ResourcesSlots = {
     holders: ResourcesHeavyRun[];
     queued: ResourcesHeavyRun[];
     outside: ResourcesHeavyRun[];
+    // What the run times say of a wider slot, by kind of heavy command (#2773): advice only.
+    width?: ResourcesWidthNote[];
 };
+
+// must match WidthNote in pkg/molten/resources/learn.go: the narrowest and the widest width a kind of heavy command ran at,
+// their median run times in ms, and whether the wider one was clearly faster.
+export type ResourcesWidthNote = {
+    kind: string;
+    narrow: number;
+    wide: number;
+    narrowms: number;
+    widems: number;
+    helps: boolean;
+};
+
+// Where a share of the budget comes from (pkg/molten/resources FromDefault, FromMeasured, FromLearned): the formula's own
+// default, the agents at work now, or what this computer learned of its own agents.
+export type ResourcesShareFrom = "default" | "measured" | "learned";
 
 // must match Agents in pkg/molten/resources/view.go
 export type ResourcesAgents = {
@@ -102,9 +119,29 @@ export type ResourcesAgents = {
     reason?: string;
     perslot: number;
     permem: number;
+    // Where those two come from, and since when what was learned was taken (Unix ms, absent unless learned) (#2773).
+    permemfrom?: ResourcesShareFrom;
+    permemsince?: number;
+    perslotfrom?: ResourcesShareFrom;
+    perslotsince?: number;
     measured: number;
     mem?: number;
 };
+
+// must match Setting in pkg/molten/resources/settings.go: whether the developer's number is in force, what is in use and what
+// automatic gives with the other settings as they are. The memory is in bytes.
+export type ResourcesSetting = { set: boolean; value: number; auto: number };
+
+// must match SettingsView in pkg/molten/resources/settings.go (#2773)
+export type ResourcesSettings = {
+    reservecores: ResourcesSetting;
+    reservemem: ResourcesSetting;
+    slots: ResourcesSetting;
+    agents: ResourcesSetting;
+};
+
+// must match Disk in pkg/molten/resources/disk.go: the volume the data lives on, absent when it could not be read.
+export type ResourcesDisk = { data?: { free: number; total: number }; low: boolean };
 
 // must match View in pkg/molten/resources/view.go
 export type ResourcesView = {
@@ -113,6 +150,8 @@ export type ResourcesView = {
     reserve: { cores: number; mem: number };
     slots: ResourcesSlots;
     agents: ResourcesAgents;
+    settings?: ResourcesSettings;
+    disk?: ResourcesDisk;
     advice?: string;
 };
 

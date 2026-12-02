@@ -35,6 +35,7 @@ import {
     type ResourcesBlock,
     type ResourcesRow,
 } from "./companion-resources-model";
+import { ResourcesSettingsTool, type ResourceSettingWriter } from "./companion-resources-settings";
 import "./companion-resources.css";
 import { SectionTiles } from "./companion-section-tiles";
 import "./companion-work.css";
@@ -50,8 +51,8 @@ const MeterIcons = { cpu: Cpu, mem: MemoryStick };
 type Reading = { view: ResourcesView; failed: boolean };
 
 // The reading, asked while the block's panel is on screen and never otherwise. A reading given (the preview, the tests) is
-// shown as it is and asks nothing.
-function useReading(given: ResourcesView): Reading {
+// shown as it is and asks nothing. `again` counts the times the block wants it read at once (a setting was written).
+function useReading(given: ResourcesView, again: number): Reading {
     const panelId = usePanelBlockId();
     const [reading, setReading] = useState<Reading>({ view: null, failed: false });
     useEffect(() => {
@@ -68,7 +69,7 @@ function useReading(given: ResourcesView): Reading {
             shown: () => onScreen(panelId),
             schedule: (ask) => everyInPanel(panelId, whileShown(ResourcesPollMs), ask, "companion-resources"),
         });
-    }, [given, panelId]);
+    }, [given, panelId, again]);
     return given != null ? { view: given, failed: false } : reading;
 }
 
@@ -191,7 +192,7 @@ export function AgentsLine({ block, defaultOpen = false }: { block: ResourcesBlo
 }
 
 // The body of the block for a reading: what the model worked out, drawn with the suite's pieces.
-export function ResourcesBody({ block }: { block: ResourcesBlock }) {
+export function ResourcesBody({ block, howOpen }: { block: ResourcesBlock; howOpen?: boolean }) {
     const t = useT();
     const { sentence, heavy } = block;
     return (
@@ -199,6 +200,11 @@ export function ResourcesBody({ block }: { block: ResourcesBlock }) {
             {block.warning ? (
                 <Callout tone="warning" compact data-testid="companion-resources-warning">
                     {block.warning}
+                </Callout>
+            ) : null}
+            {block.diskWarning ? (
+                <Callout tone="warning" compact data-testid="companion-resources-disk">
+                    {block.diskWarning}
                 </Callout>
             ) : null}
             <p className="mt-cres-say" data-testid="companion-resources-say">
@@ -244,7 +250,7 @@ export function ResourcesBody({ block }: { block: ResourcesBlock }) {
                 </BlockRows>
             )}
             <GroupHeader form="band" className="mt-cres-band" title={t("companion.resources.agents.title")} />
-            <AgentsLine block={block} />
+            <AgentsLine block={block} defaultOpen={howOpen} />
         </>
     );
 }
@@ -256,14 +262,27 @@ export type ResourcesSectionProps = {
     // that says no workspace, by its agent's first name.
     fixture?: ResourcesView;
     states?: AgentStatesData;
+    // How a number of the gear is written (the settings, by default): given by the preview and the tests.
+    onWrite?: ResourceSettingWriter;
+    // The gear's popover starts open, and so does "How it is worked out": the preview.
+    settingsOpen?: boolean;
+    howOpen?: boolean;
 };
 
-export function ResourcesSection({ workspaceId, fixture, states }: ResourcesSectionProps) {
+export function ResourcesSection({
+    workspaceId,
+    fixture,
+    states,
+    onWrite,
+    settingsOpen,
+    howOpen,
+}: ResourcesSectionProps) {
     const t = useT();
     const locale = useLocale();
     const ref = useRef<HTMLElement>(null);
     const narrow = useNarrow(ref);
-    const reading = useReading(fixture);
+    const [again, setAgain] = useState(0);
+    const reading = useReading(fixture, again);
     const stored = useAtomValue(AgentStates.getInstance().dataAtom);
     const elsewhere = useMemo(() => elsewhereNames(states ?? stored, workspaceId), [states, stored, workspaceId]);
     const view = reading.view;
@@ -301,14 +320,22 @@ export function ResourcesSection({ workspaceId, fixture, states }: ResourcesSect
                 )
             }
             tools={
-                <BlockTool
-                    label={t("companion.resources.processes")}
-                    onClick={openProcesses}
-                    marker="resources-processes"
-                    testId="companion-resources-processes"
-                >
-                    <ListTree strokeWidth={2} aria-hidden />
-                </BlockTool>
+                <>
+                    <BlockTool
+                        label={t("companion.resources.processes")}
+                        onClick={openProcesses}
+                        marker="resources-processes"
+                        testId="companion-resources-processes"
+                    >
+                        <ListTree strokeWidth={2} aria-hidden />
+                    </BlockTool>
+                    <ResourcesSettingsTool
+                        view={view}
+                        onChanged={() => setAgain((n) => n + 1)}
+                        write={onWrite}
+                        defaultOpen={settingsOpen}
+                    />
+                </>
             }
             summary={block?.summary}
             uncapped
@@ -316,7 +343,7 @@ export function ResourcesSection({ workspaceId, fixture, states }: ResourcesSect
             data-testid="companion-resources-block"
         >
             {block != null ? (
-                <ResourcesBody block={block} />
+                <ResourcesBody block={block} howOpen={howOpen} />
             ) : reading.failed ? (
                 <EmptyLine loose data-testid="companion-resources-unavailable">
                     {t("companion.resources.unavailable")}

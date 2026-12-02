@@ -695,7 +695,11 @@
             "lines": "lignes",
             "min": "min",
             "ms": "ms",
-            "MB": "Mo"
+            "MB": "Mo",
+            "GB": "Go",
+            "cores": "cœurs",
+            "slots": "places",
+            "agents": "agents"
         },
         "shortcuts": {
             "title": "Raccourcis",
@@ -816,6 +820,7 @@
             "appBuilder": "Créateur d'apps",
             "360View": "Vue 360",
             "codingAgent": "Agent de code",
+            "resources": "Ressources",
             "newViews": "Nouvelles vues",
             "sidebar": "Barre latérale",
             "theme": "Thème",
@@ -1519,6 +1524,22 @@
             "moltenterm:providersusedays": {
                 "label": "Jours d'usage récent",
                 "description": "Un agent installé utilisé dans ces derniers jours passe en tête des listes d'agents et des jauges du contremaître. Les autres sont repliés sous « Autres agents », et les jauges les masquent."
+            },
+            "molten:resources:reservecores": {
+                "label": "Cœurs gardés pour vous",
+                "description": "Cœurs laissés à vos applications. Vide : calculé."
+            },
+            "molten:resources:reservemem": {
+                "label": "Mémoire gardée pour vous",
+                "description": "Mémoire laissée à vos applications. Vide : calculée."
+            },
+            "molten:resources:slots": {
+                "label": "Travaux lourds à la fois",
+                "description": "Tests et builds complets à la fois. Vide : calculé."
+            },
+            "molten:resources:agents": {
+                "label": "Agents à la fois",
+                "description": "Agents qui travaillent ensemble. Vide : calculé."
             },
             "moltenterm:codingagent": {
                 "label": "Agent de code par défaut",
@@ -2518,7 +2539,8 @@
                 "loaded": "Cet ordinateur est chargé ({load} par cœur) : aucun nouveau travail lourd ne démarre avant qu'il se calme. Rien n'est arrêté.",
                 "loadedUnknown": "Cet ordinateur est chargé : aucun nouveau travail lourd ne démarre avant qu'il se calme. Rien n'est arrêté.",
                 "memory": "Cet ordinateur manque de mémoire : aucun nouveau travail lourd ne démarre avant que ça se détende. Rien n'est arrêté.",
-                "busy": "Cet ordinateur est occupé : aucun nouveau travail lourd ne démarre avant qu'il se calme. Rien n'est arrêté."
+                "busy": "Cet ordinateur est occupé : aucun nouveau travail lourd ne démarre avant qu'il se calme. Rien n'est arrêté.",
+                "disk": "Il ne reste que {value} Go là où MoltenTerm garde ses données : les builds et les tests peuvent échouer faute d'espace disque."
             },
             "say": {
                 "room": {
@@ -2626,6 +2648,27 @@
                 "of": "{working} au travail sur {max} possibles",
                 "more": "{count} de plus"
             },
+            "settings": {
+                "tool": "Réglages des ressources",
+                "title": "Ressources",
+                "hint": "Un nombre l'emporte sur le calcul. Vide, c'est automatique.",
+                "auto": "auto : {value}",
+                "error": "Ce réglage n'a pas pu être enregistré.",
+                "value": {
+                    "cores": {
+                        "one": "{value} cœur",
+                        "other": "{value} cœurs"
+                    },
+                    "slots": {
+                        "one": "{value} place",
+                        "other": "{value} places"
+                    },
+                    "agents": {
+                        "one": "{value} agent",
+                        "other": "{value} agents"
+                    }
+                }
+            },
             "how": {
                 "button": "Comment c'est calculé",
                 "cores": {
@@ -2637,7 +2680,17 @@
                     "other": "Un test complet prend sinon tous les cœurs : {count} places de {threads} cœurs chacune, et chaque travail lourd tourne avec une priorité plus basse que vos applications."
                 },
                 "memory": "{total} Go, dont {reserve} gardés pour vous ; un agent prend environ {per} Go avec ses outils.",
+                "memoryMeasured": "{total} Go, dont {reserve} gardés pour vous ; un agent prend environ {per} Go avec ses outils, mesurés sur les agents au travail en ce moment.",
+                "memoryLearned": "{total} Go, dont {reserve} gardés pour vous ; un agent prend environ {per} Go avec ses outils, appris de vos propres agents depuis le {since}.",
                 "agents": "Un agent passe environ un tiers de son temps en tests et builds : {perslot} agents par place, soit {max}.",
+                "agentsLearned": "Vos agents passent environ {share} % de leur temps en tests et builds, appris depuis le {since} : {perslot} agents par place, soit {max}.",
+                "set": {
+                    "line": "Réglé par vous, ce qui l'emporte sur le calcul : {list}.",
+                    "reservecores": "{value} gardés pour vous (auto : {auto})",
+                    "reservemem": "{value} de mémoire gardés pour vous (auto : {auto})",
+                    "slots": "{value} (auto : {auto})",
+                    "agents": "{value} à la fois (auto : {auto})"
+                },
                 "unknown": {
                     "one": "Cet ordinateur n'a pas pu être lu : MoltenTerm applique le choix prudent, {count} place de travail lourd et {max} agents au plus.",
                     "other": "Cet ordinateur n'a pas pu être lu : MoltenTerm applique le choix prudent, {count} places de travail lourd et {max} agents au plus."

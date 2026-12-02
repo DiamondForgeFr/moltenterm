@@ -621,6 +621,7 @@
             "otherSettings": "Other settings",
             "360View": "360 view",
             "codingAgent": "Coding agent",
+            "resources": "Resources",
             "newViews": "New views",
             "sidebar": "Sidebar",
             "theme": "Theme",
@@ -1325,6 +1326,22 @@
                 "label": "Days of recent use",
                 "description": "Installed agents used within these days lead the agent lists and the foreman's gauges; the others fold away."
             },
+            "molten:resources:reservecores": {
+                "label": "Cores kept for you",
+                "description": "Cores left to your own apps. Empty: worked out."
+            },
+            "molten:resources:reservemem": {
+                "label": "Memory kept for you",
+                "description": "Memory left to your own apps. Empty: worked out."
+            },
+            "molten:resources:slots": {
+                "label": "Heavy commands at once",
+                "description": "Full test suites and builds at once. Empty: worked out."
+            },
+            "molten:resources:agents": {
+                "label": "Agents at once",
+                "description": "Agents working together. Empty: worked out."
+            },
             "moltenterm:codingagent": {
                 "label": "Default coding agent",
                 "description": "The agent MoltenTerm starts for reviews, release notes and the companion when a project chose none.",
@@ -1463,7 +1480,11 @@
             "lines": "lines",
             "min": "min",
             "ms": "ms",
-            "MB": "MB"
+            "MB": "MB",
+            "GB": "GB",
+            "cores": "cores",
+            "slots": "slots",
+            "agents": "agents"
         },
         "shortcuts": {
             "title": "Shortcuts",
@@ -2518,7 +2539,8 @@
                 "loaded": "This computer is loaded ({load} per core): no new heavy work starts until it calms down. Nothing is stopped.",
                 "loadedUnknown": "This computer is loaded: no new heavy work starts until it calms down. Nothing is stopped.",
                 "memory": "This computer is short of memory: no new heavy work starts until it eases. Nothing is stopped.",
-                "busy": "This computer is busy: no new heavy work starts until it calms down. Nothing is stopped."
+                "busy": "This computer is busy: no new heavy work starts until it calms down. Nothing is stopped.",
+                "disk": "Only {value} GB are free where MoltenTerm keeps its data: builds and test runs may fail for want of disk space."
             },
             "say": {
                 "room": {
@@ -2637,10 +2659,41 @@
                     "other": "A full test run would otherwise take every core: {count} slots of {threads} cores each, and every heavy run has a lower priority than your apps."
                 },
                 "memory": "{total} GB, {reserve} kept for you; an agent takes about {per} GB with its tools.",
+                "memoryMeasured": "{total} GB, {reserve} kept for you; an agent takes about {per} GB with its tools, measured on the agents at work now.",
+                "memoryLearned": "{total} GB, {reserve} kept for you; an agent takes about {per} GB with its tools, learned from your own agents since {since}.",
                 "agents": "An agent spends about a third of its time in tests and builds: {perslot} agents per slot, so {max}.",
+                "agentsLearned": "Your agents spend about {share}% of their time in tests and builds, learned since {since}: {perslot} agents per slot, so {max}.",
+                "set": {
+                    "line": "Set by you, which wins over the formula: {list}.",
+                    "reservecores": "{value} kept for you (auto: {auto})",
+                    "reservemem": "{value} of memory kept for you (auto: {auto})",
+                    "slots": "{value} (auto: {auto})",
+                    "agents": "{value} at once (auto: {auto})"
+                },
                 "unknown": {
                     "one": "This computer could not be read, so MoltenTerm uses the safe default: {count} heavy-work slot and {max} agents at most.",
                     "other": "This computer could not be read, so MoltenTerm uses the safe default: {count} heavy-work slots and {max} agents at most."
+                }
+            },
+            "settings": {
+                "tool": "Resources settings",
+                "title": "Resources",
+                "hint": "A number wins over the formula. Empty is automatic.",
+                "auto": "auto: {value}",
+                "error": "This setting could not be saved.",
+                "value": {
+                    "cores": {
+                        "one": "{value} core",
+                        "other": "{value} cores"
+                    },
+                    "slots": {
+                        "one": "{value} slot",
+                        "other": "{value} slots"
+                    },
+                    "agents": {
+                        "one": "{value} agent",
+                        "other": "{value} agents"
+                    }
                 }
             }
         },
