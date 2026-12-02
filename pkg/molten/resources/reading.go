@@ -36,6 +36,11 @@ type sources struct {
 	// processes is the process table; rss one process's resident bytes.
 	processes func() (*proctree.Table, error)
 	rss       func(pid int32) (int64, bool)
+	// args, cwd and cpu are what the look for heavy commands outside the queue reads of a process: its arguments and the
+	// variables asked for, its folder, and the processor time it used (#2771). Nil: not read.
+	args func(pid int32, env ...string) (proctree.Args, bool)
+	cwd  func(pid int32) string
+	cpu  func(pid int32) (time.Duration, bool)
 	// monitor keeps the verdict "loaded" and its hysteresis: the activity strip's, so the strip and the budget agree.
 	monitor *machineload.Monitor
 	now     func() time.Time
@@ -50,6 +55,9 @@ func systemSources() sources {
 		swap:      systemSwap,
 		processes: proctree.Read,
 		rss:       systemRss,
+		args:      proctree.ReadArgs,
+		cwd:       proctree.Cwd,
+		cpu:       systemCpu,
 		monitor:   machineload.Default,
 		now:       time.Now,
 		wait:      time.Sleep,
@@ -80,6 +88,11 @@ func systemRss(pid int32) (int64, bool) {
 	return info.VmRSS, true
 }
 
+func systemCpu(pid int32) (time.Duration, bool) {
+	cpu, ok := proctree.ReadCpu(pid)
+	return cpu.Total(), ok
+}
+
 // cpuState is the last look at the processors.
 type cpuState struct {
 	has     bool
@@ -96,6 +109,8 @@ type Reader struct {
 	lock  sync.Mutex
 	cpu   cpuState
 	heavy atomic.Pointer[func() HeavyWork]
+	// outside is the look for heavy commands that hold no place (#2771), which reads the process table when it is asked to.
+	outside outsideState
 }
 
 func makeReader(src sources) *Reader {

@@ -30,7 +30,8 @@
 //	    "max": 2, "ceiling": 2, "inuse": 0,        heavy-work places; how many may run at once now; how many run
 //	    "threads": 3,                              the width of one heavy run (GOMAXPROCS, VITEST_MAX_WORKERS)
 //	    "open": true, "reason": "",                false with "machinebusy": no heavy run starts beside another (the first still does)
-//	    "holders": [], "queued": [], "outside": []   rows (HeavyRun); empty until slots (#2767) and the sweep for runs outside the queue exist
+//	    "holders": [], "queued": [], "outside": []   rows (HeavyRun): who holds a place, who waits for one, who runs with none (#2771)
+//	    "outsideunavailable": true                   only when the process table cannot be read here: "outside" is empty for lack of looking
 //	  },
 //	  "agents": {
 //	    "working": 4, "max": 6, "available": 2,    agents at work (sub-agents included); the most the computer takes; what may start
@@ -141,7 +142,12 @@ type Slots struct {
 	// The rows are never null.
 	Holders []HeavyRun `json:"holders"`
 	Queued  []HeavyRun `json:"queued"`
+	// Outside are the heavy commands that run with no place (an agent that typed `go test ./...`, a command whose wrapper
+	// was killed, a build that ran when wavesrv started again): named, counted in the ceiling, never stopped (#2771).
 	Outside []HeavyRun `json:"outside"`
+	// OutsideUnavailable is told, as true, when the process table cannot be read here (a system that gives none): Outside
+	// is then empty for lack of looking. It is absent otherwise.
+	OutsideUnavailable bool `json:"outsideunavailable,omitempty"`
 }
 
 // Agents are how many agents work and how many the computer takes.

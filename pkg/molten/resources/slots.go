@@ -259,7 +259,7 @@ func SlotLines(s Slots) []string {
 		fmt.Sprintf("places: %d, ceiling %d now, %d in use, %d threads each, %s", s.Max, s.Ceiling, s.InUse, s.Threads, openWords(s)),
 	}
 	lines = append(lines, slotRows(s)...)
-	if len(s.Holders) == 0 && len(s.Queued) == 0 && len(s.Outside) == 0 {
+	if len(s.Holders) == 0 && len(s.Queued) == 0 && len(s.Outside) == 0 && !s.OutsideUnavailable {
 		lines = append(lines, "no heavy command holds a place, waits or runs outside the queue")
 	}
 	return lines
@@ -277,6 +277,9 @@ func slotRows(s Slots) []string {
 	}
 	for _, run := range s.Outside {
 		lines = append(lines, "outside the queue: "+RunWords(run))
+	}
+	if s.OutsideUnavailable {
+		lines = append(lines, "outside the queue: not looked for, this system gives no process table")
 	}
 	return lines
 }

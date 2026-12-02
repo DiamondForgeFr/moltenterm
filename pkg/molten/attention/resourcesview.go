@@ -16,7 +16,8 @@ func ResourcesView() resources.View {
 }
 
 // resourceRuns hands the runs of the agents whose process runs over to the budget. The states' own state is the main
-// session's: a lead that ended its turn is not at work, but its live sub-agents are.
+// session's: a lead that ended its turn is not at work, but its live sub-agents are. The first name and the terminal name the
+// heavy commands the agent runs outside the queue (#2771).
 func resourceRuns(runs []molten.AgentRunInfo) []resources.AgentRun {
 	rtn := make([]resources.AgentRun, 0, len(runs))
 	for _, run := range runs {
@@ -28,6 +29,8 @@ func resourceRuns(runs []molten.AgentRunInfo) []resources.AgentRun {
 			PidStartMs: run.PidStartMs,
 			Working:    run.State == molten.AgentStateWorking,
 			Subagents:  run.Subagents,
+			Name:       run.FirstName,
+			BlockId:    run.BlockId,
 		})
 	}
 	return rtn
