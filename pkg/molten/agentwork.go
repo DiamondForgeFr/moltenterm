@@ -3,25 +3,28 @@
 
 package molten
 
+import "github.com/wavetermdev/waveterm/pkg/molten/jobline"
+
 // What an agent's sub-agents work on (#2502, FR-SHELL-018, FR-SHELL-084, FR-BOSS-009 AC85): the one fact the agent
 // states, the companion and the activity popover share. wavesrv's companion reads it from the sub-agents' own files;
 // pkg/molten/subagentwork keeps it per agent terminal, and the agent states publish it with the agent's state.
 
 // The kinds of background job a sub-agent's command is named by. A window words each under activity.job.<kind>;
 // JobCommand is any command the classifier does not know. Must match frontend/moltenterm-shell/activity/activity-model.ts.
+// The classifier is pkg/molten/jobline's, which the heavy-work slots share (#2767): these are its kinds.
 const (
-	JobVitest        = "vitest"
-	JobGoTest        = "gotest"
-	JobTests         = "tests"
-	JobAffected      = "affected"
-	JobBuildFrontend = "buildfrontend"
-	JobBuildBackend  = "buildbackend"
-	JobBuild         = "build"
-	JobPerf          = "perf"
-	JobCheck         = "check"
-	JobNpmRun        = "npmrun"
-	JobMoltenCi      = "moltenci"
-	JobCommand       = "command"
+	JobVitest        = jobline.KindVitest
+	JobGoTest        = jobline.KindGoTest
+	JobTests         = jobline.KindTests
+	JobAffected      = jobline.KindAffected
+	JobBuildFrontend = jobline.KindBuildFrontend
+	JobBuildBackend  = jobline.KindBuildBackend
+	JobBuild         = jobline.KindBuild
+	JobPerf          = jobline.KindPerf
+	JobCheck         = jobline.KindCheck
+	JobNpmRun        = jobline.KindNpmRun
+	JobMoltenCi      = jobline.KindMoltenCi
+	JobCommand       = jobline.KindCommand
 )
 
 // BackgroundJob is a command a sub-agent left running in the background, or a monitor it armed, that has not reported
