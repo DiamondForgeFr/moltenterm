@@ -8,7 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { assertCoverage, evaluatePolicy, expectedGoScopes, fingerprint, markdownReport, normalizeGo, normalizeNpm, npmInventory, parseGoStream, validateElectronLifecycle, validatePolicy } from "./policy.mjs";
+import { assertCoverage, evaluatePolicy, expectedGoScopes, fingerprint, markdownReport, normalizeGo, normalizeNpm, npmFixedVersion, npmInventory, parseGoStream, validateElectronLifecycle, validatePolicy } from "./policy.mjs";
 
 const clone = (value) => structuredClone(value);
 const base = JSON.parse(fs.readFileSync(new URL("../../security/dependencies.json", import.meta.url)));
@@ -162,6 +162,43 @@ test("npm meta-vulnerability graph is retained but only original leaf occurrence
     assert.throws(() => npm(raw), /cannot reach a leaf/);
     raw.vulnerabilities.parentB.via.push("app");
     assert.equal(npm(raw).findings.length, 1, "cycles are supported when they reach an actual advisory");
+});
+
+test("npm findings carry the version that clears the advisory for the installed occurrence (#2748)", () => {
+    assert.equal(npmFixedVersion("<2.0.0", "1.0.0"), "2.0.0");
+    assert.equal(npmFixedVersion(">=1.0.0 <1.4.2 || >=2.0.0 <2.1.1", "2.0.5"), "2.1.1");
+    assert.equal(npmFixedVersion(">=1.0.0 <1.4.2 || >=2.0.0 <2.1.1", "1.2.0"), "1.4.2");
+    assert.equal(npmFixedVersion(">= 7.0.0 < 7.5.23", "v7.5.22"), "7.5.23");
+    assert.equal(npmFixedVersion("<2", "1.9.9"), "2.0.0");
+    assert.equal(npmFixedVersion("<=1.0.0", "1.0.0"), "", "an inclusive bound names no version that is clear");
+    assert.equal(npmFixedVersion("<2.0.0", "2.0.0"), "", "an installed version outside the range has no fix to name");
+    assert.equal(npmFixedVersion("*", "1.0.0"), "");
+    assert.equal(npmFixedVersion(">=1.0.0", "1.0.0"), "");
+    assert.equal(npmFixedVersion("<2.0.0-rc.1", "1.0.0"), "2.0.0-rc.1");
+    for (const garbage of ["", "not a range", "<$(rm -rf /)", "<1.0.0 && x", undefined, null, 42]) assert.equal(npmFixedVersion(garbage, "1.0.0"), "", String(garbage));
+    for (const installed of ["", "main", undefined]) assert.equal(npmFixedVersion("<2.0.0", installed), "");
+    const [finding] = npm().findings;
+    assert.equal(finding.fixedVersion, "2.0.0");
+    const unbounded = { ...advisory, range: "<=1.0.0" };
+    assert.equal(npm(audit("app", unbounded)).findings[0].fixedVersion, "");
+});
+
+test("an assessment written before #2748 still matches an npm or Go finding", () => {
+    const [found] = npm().findings;
+    const reviewed = disposition(found, { applicability: "not-applicable" });
+    assert.equal(evaluate([found], [reviewed]).exitCode, 0);
+    const [module] = go().findings;
+    assert.equal(evaluate([module], [disposition(module, { applicability: "not-applicable" })]).exitCode, 0);
+});
+
+test("a Go finding keeps the advisory's publication date when it is a date", () => {
+    const published = records(); published[2].osv.published = "2026-11-24T18:03:00Z";
+    assert.equal(go(published).findings[0].published, "2026-11-24T18:03:00Z");
+    for (const bad of ["yesterday", "", 5, null, "2026-13-45T99:00:00Z"]) {
+        const r = records(); r[2].osv.published = bad;
+        assert.equal(go(r).findings[0].published, undefined, String(bad));
+    }
+    assert.equal(go().findings[0].published, undefined, "an advisory with no date gets none");
 });
 
 test("npm retrieval errors, incomplete data and invalid counts never mean clean", () => {

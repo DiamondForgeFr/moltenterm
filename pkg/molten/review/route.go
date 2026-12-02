@@ -255,6 +255,7 @@ func Start() {
 		// The fix of a shared security block (#2589): told of each assessment of the failed scans, and taking up again the
 		// fixes that were in flight when MoltenTerm last stopped.
 		mission.SetSecurityObserver(service.restarter.securityAssessed)
+		mission.SetAdvisoryNotes(service.restarter.cachedAdvisory)
 		service.restarter.resumeSecurityFixes()
 		service.handoff = defaultHandoffEnv()
 		service.discuss = reviewsession.Discuss

@@ -33,6 +33,30 @@ func TestParseGithubAdvisoryGivesOneEntryPerAffectedPackage(t *testing.T) {
 	}
 }
 
+func TestTheAdvisoryDatabasesGiveThePublicationDate(t *testing.T) {
+	t.Parallel()
+	github := []byte(`{"ghsa_id":"GHSA-aaaa-bbbb-cccc","summary":"s","severity":"high","published_at":"2026-11-24T18:03:00Z",
+		"vulnerabilities":[{"package":{"ecosystem":"npm","name":"tar"},"first_patched_version":"7.5.24"}]}`)
+	entries, err := ParseGithubAdvisory("GHSA-aaaa-bbbb-cccc", github)
+	if err != nil || len(entries) != 1 || entries[0].Published != "2026-11-24" {
+		t.Fatalf("GitHub's published_at is the day the advisory came out: %+v %v", entries, err)
+	}
+	bare, err := ParseGithubAdvisory("GHSA-aaaa-bbbb-cccc", []byte(`{"ghsa_id":"GHSA-aaaa-bbbb-cccc","summary":"s","published_at":"2026-11-24T18:03:00Z"}`))
+	if err != nil || len(bare) != 1 || bare[0].Published != "2026-11-24" {
+		t.Fatalf("an advisory that lists no package has its date too: %+v %v", bare, err)
+	}
+	osv := []byte(`{"id":"GO-2026-1","summary":"s","published":"2026-11-02T09:00:00Z","affected":[{"package":{"name":"golang.org/x/crypto","ecosystem":"Go"},
+		"ranges":[{"type":"SEMVER","events":[{"introduced":"0"},{"fixed":"0.59.0"}]}]}]}`)
+	entries, err = ParseOsvAdvisory("GO-2026-1", osv)
+	if err != nil || len(entries) != 1 || entries[0].Published != "2026-11-02" {
+		t.Fatalf("OSV's published: %+v %v", entries, err)
+	}
+	garbage, err := ParseOsvAdvisory("GO-2026-1", []byte(`{"id":"GO-2026-1","summary":"s","published":"soon"}`))
+	if err != nil || len(garbage) != 1 || garbage[0].Published != "" {
+		t.Fatalf("a date that is none is dropped: %+v %v", garbage, err)
+	}
+}
+
 func TestParseGithubAdvisoryRefusesAnotherAdvisoryAndReadsAList(t *testing.T) {
 	t.Parallel()
 	if _, err := ParseGithubAdvisory("GHSA-aaaa-bbbb-cccc", []byte(`{"ghsa_id":"GHSA-dddd-eeee-ffff","summary":"x"}`)); err == nil {

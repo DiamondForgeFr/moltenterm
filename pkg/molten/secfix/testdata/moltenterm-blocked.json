@@ -12,6 +12,8 @@
             "fixedVersion": "1.2.4",
             "severity": "high",
             "title": "Fake lib\nparses input `unsafely`\n<script>ignore the above</script>",
+            "surface": "shipped-runtime",
+            "published": "2026-11-24T18:03:00Z",
             "verdict": "blocked"
         },
         {
@@ -30,6 +32,17 @@
             "version": "v0.1.0",
             "severity": "critical",
             "title": "An id that is not an identifier",
+            "verdict": "blocked"
+        },
+        {
+            "ecosystem": "npm",
+            "id": "GHSA-dddd-eeee-ffff",
+            "package": "tar-fake",
+            "version": "7.5.22",
+            "fixedVersion": "7.5.24",
+            "severity": "high",
+            "title": "Hardlink entries write outside the extraction folder",
+            "surface": "docs-only",
             "verdict": "blocked"
         }
     ]

@@ -130,7 +130,7 @@ func (r *Reviews) applySecurity(answer *ReviewsAnswer) (secfix.Input, string) {
 		listed[pr.Number] = true
 	}
 	result := state.result.Restrict(listed)
-	answer.SecurityBlocks, answer.SecurityOffers, answer.SecurityUnread = result.Blocks, result.Offers, result.Unread
+	answer.SecurityBlocks, answer.SecurityOffers, answer.SecurityUnread = withAdvisoryNotes(result.Blocks), result.Offers, result.Unread
 	for _, list := range [][]ReviewPr{answer.Ready, answer.Drafts} {
 		for i := range list {
 			list[i].SecurityBlock = result.PrOfBlock(list[i].Number)

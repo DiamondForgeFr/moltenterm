@@ -130,6 +130,52 @@ export function npmInventory(lock, policy) {
     }]));
 }
 
+// A version's numbers and prerelease tags, as semver orders them. Null when the text is no version.
+function versionOf(value) {
+    const match = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(typeof value === "string" ? value.trim() : "");
+    return match ? { numbers: [Number(match[1]), Number(match[2] ?? 0), Number(match[3] ?? 0)], tags: match[4] ? match[4].split(".") : [] } : null;
+}
+
+function compareVersions(a, b) {
+    for (let i = 0; i < 3; i++) if (a.numbers[i] !== b.numbers[i]) return a.numbers[i] < b.numbers[i] ? -1 : 1;
+    if (!a.tags.length || !b.tags.length) return a.tags.length === b.tags.length ? 0 : a.tags.length ? -1 : 1;
+    for (let i = 0; i < Math.max(a.tags.length, b.tags.length); i++) {
+        const [x, y] = [a.tags[i], b.tags[i]];
+        if (x === undefined || y === undefined) return x === undefined ? -1 : 1;
+        if (x === y) continue;
+        const [numeric, other] = [/^\d+$/.test(x), /^\d+$/.test(y)];
+        if (numeric && other) return Number(x) < Number(y) ? -1 : 1;
+        if (numeric !== other) return numeric ? -1 : 1;
+        return x < y ? -1 : 1;
+    }
+    return 0;
+}
+
+// The version an npm advisory is fixed in, for the installed occurrence: the audit's range ("<2.0.0", ">=1.0.0 <1.4.2 ||
+// >=2.0.0 <2.1.1") says which versions are vulnerable, so the clause that holds the installed version ends where the fix
+// starts. npm audit gives no fixed version of its own (its `fixAvailable` names the package to install, often a parent
+// of the vulnerable one), and an inclusive bound ("<=1.0.0") or no upper bound names none, so the answer is then empty.
+export function npmFixedVersion(range, installed) {
+    const version = versionOf(installed);
+    if (!version || typeof range !== "string") return "";
+    const comparator = /^(<=|>=|<|>|=)?(v?\d+(?:\.\d+){0,2}(?:-[0-9A-Za-z.-]+)?)$/;
+    for (const clause of range.split("||")) {
+        const parsed = clause.replace(/(<=|>=|<|>|=)\s+/g, "$1").trim().split(/\s+/).map((token) => comparator.exec(token));
+        if (parsed.some((match) => !match)) continue;
+        let holds = true, inclusive = false, upper = null;
+        for (const [, operator = "=", bound] of parsed) {
+            const limit = versionOf(bound);
+            const order = compareVersions(version, limit);
+            holds = holds && { "<": order < 0, "<=": order <= 0, ">": order > 0, ">=": order >= 0, "=": order === 0 }[operator];
+            inclusive = inclusive || operator === "<=";
+            if (operator === "<" && (!upper || compareVersions(limit, upper) < 0)) upper = limit;
+        }
+        if (!holds || inclusive || !upper) continue;
+        return `${upper.numbers.join(".")}${upper.tags.length ? `-${upper.tags.join(".")}` : ""}`;
+    }
+    return "";
+}
+
 export function normalizeNpm(raw, exitCode, lock, policy) {
     let audit;
     try { audit = JSON.parse(raw); } catch { fail("npm audit returned malformed JSON"); }
@@ -155,6 +201,7 @@ export function normalizeNpm(raw, exitCode, lock, policy) {
                     package: name, version: pkg.version, occurrence, target: "npm", reachability: "locked",
                     severity: via.severity, affectedRange: via.range, source: via.url, title: via.title,
                     advisoryFingerprint: fingerprint(via), surface: classified?.surface ?? "needs-review", paths: classified?.paths ?? [],
+                    fixedVersion: npmFixedVersion(via.range, pkg.version),
                 });
             }
         }
@@ -246,6 +293,7 @@ export function normalizeGo(raw, exitCode, scope, policy, goVersion) {
             severity: severities.includes(severity) ? severity : "unknown", severityVectors: advisory.severity ?? [],
             affectedRange: JSON.stringify(advisory.affected?.map((entry) => ({ package: entry.package?.name, ranges: entry.ranges }))), source: `https://pkg.go.dev/vuln/${advisory.id}`, title: advisory.summary,
             advisoryFingerprint: fingerprint(advisory), surface: "shipped-runtime", trace, fixedVersion: finding.fixed_version ?? "",
+            ...(typeof advisory.published === "string" && Number.isFinite(Date.parse(advisory.published)) ? { published: advisory.published } : {}),
         });
     }
     return { findings, config, sbom: sboms[0] };

@@ -144,6 +144,8 @@ type moltentermReport struct {
 		FixedVersion string `json:"fixedVersion"`
 		Severity     string `json:"severity"`
 		Title        string `json:"title"`
+		Surface      string `json:"surface"`
+		Published    string `json:"published"`
 		Verdict      string `json:"verdict"`
 	} `json:"findings"`
 }
@@ -160,6 +162,7 @@ func parseMoltenterm(data []byte) (Reading, error) {
 		if !ok {
 			continue
 		}
+		advisory = advisory.withDetails(finding.Surface, finding.Published)
 		all = append(all, advisory)
 		if finding.Verdict == "blocked" {
 			blocked = append(blocked, advisory)
@@ -177,6 +180,7 @@ type govulnMessage struct {
 	Osv *struct {
 		Id               string `json:"id"`
 		Summary          string `json:"summary"`
+		Published        string `json:"published"`
 		DatabaseSpecific struct {
 			Severity string `json:"severity"`
 		} `json:"database_specific"`
@@ -193,7 +197,7 @@ type govulnMessage struct {
 }
 
 func parseGovulncheck(data []byte) (Reading, error) {
-	type osvInfo struct{ summary, severity string }
+	type osvInfo struct{ summary, severity, published string }
 	infos := map[string]osvInfo{}
 	var called, imported []Advisory
 	decoder := json.NewDecoder(bytes.NewReader(data))
@@ -212,7 +216,7 @@ func parseGovulncheck(data []byte) (Reading, error) {
 		}
 		messages++
 		if message.Osv != nil {
-			infos[NormalizeId(message.Osv.Id)] = osvInfo{message.Osv.Summary, message.Osv.DatabaseSpecific.Severity}
+			infos[NormalizeId(message.Osv.Id)] = osvInfo{message.Osv.Summary, message.Osv.DatabaseSpecific.Severity, message.Osv.Published}
 		}
 		if message.Finding == nil || len(message.Finding.Trace) == 0 {
 			continue
@@ -240,6 +244,7 @@ func parseGovulncheck(data []byte) (Reading, error) {
 		if info, ok := infos[chosen[i].Id]; ok {
 			chosen[i].Summary = CleanLine(info.summary, maxFieldRunes)
 			chosen[i].Severity = cleanSeverity(info.severity)
+			chosen[i].Published = cleanDate(info.published)
 		}
 	}
 	return Reading{Advisories: chosen}, nil
@@ -272,7 +277,6 @@ func parseNpmAudit(data []byte) (Reading, error) {
 	}
 	var advisories []Advisory
 	for key, vulnerability := range report.Vulnerabilities {
-		fixed := npmFixedVersion(vulnerability.FixAvailable)
 		for _, raw := range vulnerability.Via {
 			var via struct {
 				Source   json.Number `json:"source"`
@@ -280,6 +284,7 @@ func parseNpmAudit(data []byte) (Reading, error) {
 				Title    string      `json:"title"`
 				Url      string      `json:"url"`
 				Severity string      `json:"severity"`
+				Range    string      `json:"range"`
 			}
 			// A string in via names the package the vulnerability comes through: the advisory is on that package.
 			if json.Unmarshal(raw, &via) != nil {
@@ -299,6 +304,10 @@ func parseNpmAudit(data []byte) (Reading, error) {
 			severity := via.Severity
 			if severity == "" {
 				severity = vulnerability.Severity
+			}
+			fixed := npmFixedVersion(vulnerability.FixAvailable, name)
+			if fixed == "" {
+				fixed = rangeFixedVersion(via.Range, "")
 			}
 			if advisory, ok := makeAdvisory(id, "npm", name, "", fixed, severity, via.Title); ok {
 				advisories = append(advisories, advisory)
@@ -320,12 +329,15 @@ func parseNpmAudit(data []byte) (Reading, error) {
 	return Reading{Advisories: advisories}, nil
 }
 
-// npmFixedVersion reads fixAvailable: true or false says nothing of a version, an object names the one to move to.
-func npmFixedVersion(raw json.RawMessage) string {
+// npmFixedVersion reads fixAvailable: true or false says nothing of a version, an object names the package to install and
+// its version. That package is often a direct parent of the vulnerable one (a bump of pacote, for a flaw in tar), so its
+// version is the fix of the vulnerable package only when it names that package.
+func npmFixedVersion(raw json.RawMessage, pkg string) string {
 	var fix struct {
+		Name    string `json:"name"`
 		Version string `json:"version"`
 	}
-	if json.Unmarshal(raw, &fix) != nil {
+	if json.Unmarshal(raw, &fix) != nil || fix.Name != pkg {
 		return ""
 	}
 	return fix.Version
@@ -334,6 +346,7 @@ func npmFixedVersion(raw json.RawMessage) string {
 type osvVulnerability struct {
 	Id               string `json:"id"`
 	Summary          string `json:"summary"`
+	Published        string `json:"published"`
 	DatabaseSpecific struct {
 		Severity string `json:"severity"`
 	} `json:"database_specific"`
@@ -369,7 +382,7 @@ func parseOsv(data []byte) (Reading, error) {
 			for _, vulnerability := range pkg.Vulnerabilities {
 				fixed := osvFixedVersion(vulnerability, pkg.Package.Name)
 				if advisory, ok := makeAdvisory(vulnerability.Id, pkg.Package.Ecosystem, pkg.Package.Name, pkg.Package.Version, fixed, vulnerability.DatabaseSpecific.Severity, vulnerability.Summary); ok {
-					advisories = append(advisories, advisory)
+					advisories = append(advisories, advisory.withDetails("", vulnerability.Published))
 				}
 			}
 		}
