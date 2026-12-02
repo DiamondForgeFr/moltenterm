@@ -155,7 +155,7 @@ export function AgentChoiceDialog({ pending }: { pending: PendingChoice }) {
                 <div
                     role="radiogroup"
                     aria-label={t("agentChoice.how")}
-                    className="df-option-list overflow-hidden rounded-4 border border-border"
+                    className="df-option-list overflow-hidden border-b border-[color-mix(in_srgb,var(--df-line)_60%,transparent)]"
                     onKeyDown={onOptionsKeyDown}
                     data-testid="agent-choice-options"
                 >

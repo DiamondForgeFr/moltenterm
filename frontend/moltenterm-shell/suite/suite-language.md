@@ -28,7 +28,8 @@ because its identity is the most finished: `src/index.css` (`.glow-ring`, the ra
 - **One icon set.** Lucide, one icon per concept (`suite-icons.ts`). A concept Notulia already draws keeps Notulia's
   icon. A concept only MoltenTerm has is marked `proposed` until the kit settles it.
 - **Flat surfaces.** Hairline borders, no gradients on cards, no heavy shadows. Depth comes from the border and the
-  accent, not from elevation.
+  accent, not from elevation. Never a frame inside a frame (#2753, "No frame inside a frame" below): a framed surface
+  holds flat rows.
 
 ## What stays MoltenTerm
 
@@ -268,6 +269,27 @@ a tile, a line, a selection or a button.
   `description`, which stays the kit's intro line for a form.
 - **Sub-headings in a block's body are `GroupHeader`** (#2656, #2641): `form="band"` for a group of rows, `form="label"`
   for the small caps over a list of cards or fields. No surface writes small capitals of its own.
+
+### No frame inside a frame (#2753)
+
+A surface that is framed already holds flat content. The frames are a `SectionBlock`, a dialog, a popover and a panel's
+card: each has its own outline, so a second bordered, rounded box in its body adds noise for nothing and looks dated.
+
+- **What goes inside a frame:** rows divided by the block's hairlines (`BlockRows`, never a `border-b last:border-b-0` or
+  a bordered list of your own), groups headed by `GroupHeader` (`band` over rows, `label` over fields), and plain text
+  or fields. One thing that stands for itself and needs a place (an agent's batch merge, the merge queue, a notice) is a
+  row of the block: `px-4 py-2.5` like a `ReviewRow`, the state told by the 3 px rail on its left (`RailColours`) and by
+  its mark, never by an outline and a tint of its own.
+- **What keeps its outline:** a button (`MoltenButton`), an input, a `Tag`, a `CountBadge`, a key, a swatch, a tile or a
+  mark of a fixed size, an image, a code or output well (monospace), a `Callout` (a banner tinted by its state: it is a
+  message, not a frame), and a surface that floats over the page (a popover, a toast, a toolbar, a highlight ring: it is
+  the frame itself).
+- **One form per place.** A component that stands on a page's ground (above or under the blocks) may be a framed card; the
+  same component inside a block is a flat row. It takes the place as a prop (`inBlock`), never a second component.
+- **Exceptions** are listed in `build/no-frame-in-frame.test.ts`, each with its reason and how many boxes the file may
+  draw: `Allowed` for a box that is not nested (it stands on a page's ground, or it is a field with an outline of its own),
+  `OwnedElsewhere` for one another ticket is moving, and `Remaining` for the surfaces not yet flattened, a list that only
+  shrinks. The guard reads class lists; a card drawn in a stylesheet follows the same rule.
 
 ### On the line (#2625, #2629, #2636)
 

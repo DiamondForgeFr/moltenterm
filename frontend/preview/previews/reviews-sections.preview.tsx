@@ -5,12 +5,14 @@
 // to merge, With the agents, then Upcoming, Leftovers to clean up and Recently merged, and in All projects the Notes block.
 // The frame holds the real list (ReviewsList) over an answer made here, so every card, band, row and button is the
 // product's own. ?lang=fr shows French, ?theme=light the light theme, ?w= the panel's width (600 by default), ?h= its height,
-// ?fold=yours,ready folds those sections.
+// ?fold=yours,ready folds those sections, ?batch=running|ended|pointer adds a group merge (#2753).
 
 import { AgentStates } from "../../moltenterm-shell/agent-state-store";
 import { I18nModel } from "../../moltenterm-shell/i18n/i18n";
 import { sourceOf } from "../../moltenterm-shell/reviews/reviews-all-model";
 import { AllNotesSection } from "../../moltenterm-shell/reviews/reviews-all-sections";
+import { BatchRuns } from "../../moltenterm-shell/reviews/reviews-batch-client";
+import type { BatchItem, BatchRun } from "../../moltenterm-shell/reviews/reviews-batch-model";
 import { ReviewsAnswers } from "../../moltenterm-shell/reviews/reviews-client";
 import type { ReviewCheck, ReviewPr, ReviewsAnswer } from "../../moltenterm-shell/reviews/reviews-model";
 import { ReviewsFolds } from "../../moltenterm-shell/reviews/reviews-order-store";
@@ -222,10 +224,74 @@ function seed() {
     });
 }
 
+function batchItem(number: number, state: BatchItem["state"], extra: Partial<BatchItem> = {}): BatchItem {
+    return {
+        number,
+        headref: `feature/${number}-work`,
+        headoid: `h${number}`.padEnd(40, "0"),
+        title: text("A change of the group", "Un changement du groupe"),
+        method: "merge",
+        source: "batch",
+        state,
+        ...extra,
+    };
+}
+
+// ?batch=running shows the banner of a group merge that runs; ?batch=ended the banner of one that ended; ?batch=pointer
+// the one-line pointer a finished, hidden group merge leaves while its agent's session is open.
+function seedBatch(kind: string | null) {
+    const base = {
+        id: "preview-batch",
+        dir: Dir,
+        repo: "exemple/atelier",
+        base: "develop",
+        method: "merge",
+        ciruns: 1,
+        agent: "claude",
+        agentname: "Claude Code",
+        blockid: "ada",
+        startedat: Now - 20 * Minute,
+    };
+    const run: BatchRun | null =
+        kind === "running"
+            ? {
+                  ...base,
+                  state: "running",
+                  current: 1,
+                  items: [
+                      batchItem(403, "merged", { endedat: Now - 8 * Minute }),
+                      batchItem(415, "rebasing", { rebases: 1, startedat: Now - 5 * Minute }),
+                      batchItem(412, "queued"),
+                  ],
+              }
+            : kind === "ended"
+              ? {
+                    ...base,
+                    state: "done",
+                    current: -1,
+                    endedat: Now - 2 * Minute,
+                    items: [batchItem(415, "merged"), batchItem(412, "merged")],
+                }
+              : kind === "pointer"
+                ? {
+                      ...base,
+                      state: "done",
+                      current: -1,
+                      dismissed: true,
+                      endedat: Now - 2 * Minute,
+                      items: [batchItem(415, "merged"), batchItem(412, "merged")],
+                  }
+                : null;
+    if (run != null) {
+        BatchRuns.getInstance().store(Dir, "develop", run);
+    }
+}
+
 for (const turn of (params.get("fold") ?? "").split(",").filter(Boolean)) {
     ReviewsFolds.getInstance().set(turn as never, false);
 }
 seed();
+seedBatch(params.get("batch"));
 ReviewsAnswers.getInstance().store(answer);
 
 const filter = new OwnersFilter("preview-reviews-sections");

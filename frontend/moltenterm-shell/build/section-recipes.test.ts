@@ -34,7 +34,6 @@ const CardAllowed: Record<string, string> = {
         "the technical-details disclosure of the plain flow: a details, not a section",
     "frontend/moltenterm-shell/mission/release-setup-board.tsx":
         "the board's change card, an accent-washed card of content",
-    "frontend/moltenterm-shell/reviews/reviews-batch.tsx": "the batch merge's dialog and banner: not a section",
     "frontend/moltenterm-shell/reviews/reviews-owners.tsx":
         "OthersWaitLine: a calm dashed note under the list, not a section",
 };

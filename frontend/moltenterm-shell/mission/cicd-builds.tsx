@@ -257,7 +257,7 @@ function RegistryItem({
             />
             {notes && row.notes ? (
                 <pre
-                    className="mx-4 mb-3 max-h-64 overflow-auto rounded-6 border border-border bg-sink/30 px-2 py-1.5 font-sans text-12 leading-relaxed whitespace-pre-wrap text-secondary"
+                    className="mx-4 mb-3 max-h-64 overflow-auto rounded-4 bg-sink/30 px-2 py-1.5 font-sans text-12 leading-relaxed whitespace-pre-wrap text-secondary"
                     data-testid="registry-notes"
                 >
                     {row.notes}
