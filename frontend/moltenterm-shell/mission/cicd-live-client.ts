@@ -135,6 +135,9 @@ export type CicdRun = {
     verify?: BuildVerify;
     error?: string;
     errortext?: ServerText;
+    // Why a local CI run's jobs wait: their lane has no heavy-work slot yet (#2768). Absent once every lane has one.
+    wait?: string;
+    waittext?: ServerText;
     // A local run still going: stopped by missionCancel (a build, a step) or ciCancel (the CI).
     cancel?: boolean;
     rerun?: CicdRerunKey;

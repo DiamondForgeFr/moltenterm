@@ -289,11 +289,14 @@ export type CicdActionsSectionProps = {
     // Why a launch did not start, said once at the top of the section until it is dismissed.
     error?: string;
     onDismissError?: () => void;
+    // The question a build asks when every heavy-work slot is taken (#2768), drawn by the launcher: the section only gives it
+    // its place, under the band.
+    ask?: ReactNode;
 };
 
 // The Actions section, above the runs while the actions are unfolded: its band, then one row per action. From 60 rem of the
 // block, this computer's actions stand on the left and GitHub's on the right; below, one column.
-export function CicdActionsSection({ views, live, now, error, onDismissError }: CicdActionsSectionProps) {
+export function CicdActionsSection({ views, live, now, error, onDismissError, ask }: CicdActionsSectionProps) {
     const t = useT();
     const here = views.filter((view) => view.place === "local");
     const github = views.filter((view) => view.place === "github");
@@ -329,6 +332,7 @@ export function CicdActionsSection({ views, live, now, error, onDismissError }: 
                     </div>
                 </BlockRows>
             ) : null}
+            {ask != null ? <BlockRows data-testid="cicd-actions-ask">{ask}</BlockRows> : null}
             <BlockRows
                 className={cn(twoColumns && TwoColumns)}
                 data-testid="cicd-actions-rows"

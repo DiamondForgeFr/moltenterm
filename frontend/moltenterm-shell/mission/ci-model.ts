@@ -18,6 +18,9 @@ export type CiJobRecord = {
     startedat?: number;
     finishedat?: number;
     exit?: number;
+    // Why a queued job has not started: its lane waits for a heavy-work slot (#2768).
+    wait?: string;
+    waittext?: ServerText;
 };
 
 export type CiRunRecord = {

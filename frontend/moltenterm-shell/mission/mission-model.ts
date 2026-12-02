@@ -10,6 +10,7 @@ import type { ServerText } from "../i18n/server-text";
 import { DefaultTagPrefix } from "../releases/versions";
 import { GithubRelease, Milestone, PullRequest, WorkflowRun } from "./github";
 import { labelRecord } from "./mission-i18n";
+import type { SlotBusy } from "./slot-ask-model";
 
 export type RawCommit = {
     sha: string;
@@ -387,7 +388,13 @@ export type ManualCheckFailure = {
 // type and subject are its newest commit's in the range, why it is listed (#1717).
 export type CoverageItem = { ticket?: number; text: string; url?: string; type?: string; subject?: string };
 
-export type RunResult = { run?: RunRecord; untrusted?: UntrustedInfo; unproved?: ManualCheckFailure };
+export type RunResult = {
+    run?: RunRecord;
+    untrusted?: UntrustedInfo;
+    unproved?: ManualCheckFailure;
+    // Every heavy-work slot is taken and the window asks the developer what to do: nothing started (#2768).
+    busy?: SlotBusy;
+};
 
 export type LogChunk = { text: string; size: number };
 

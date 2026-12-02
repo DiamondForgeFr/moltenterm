@@ -28,6 +28,8 @@ import type {
 } from "../../moltenterm-shell/mission/cicd-live-client";
 import { CicdLiveEnv, CicdLiveEnvProvider, CicdPipeline } from "../../moltenterm-shell/mission/cicd-live-pipeline";
 import type { CicdTabId } from "../../moltenterm-shell/mission/cicd-tabs";
+import { SlotAsk } from "../../moltenterm-shell/mission/slot-ask";
+import type { SlotBusy } from "../../moltenterm-shell/mission/slot-ask-model";
 import "../../moltenterm-shell/molten-button.css";
 import "../../moltenterm-shell/moltenterm-shell.css";
 import "../../moltenterm-shell/suite/button.css";
@@ -43,6 +45,17 @@ const Scene = query.get("scene") ?? "live";
 const Width = Number(query.get("w")) || 1180;
 const WithActions = query.get("actions") !== "0";
 const Open = query.get("open") === "1";
+// ?ask=1 shows the question a build asks while every heavy-work slot is taken (#2768), at the top of the open section.
+const Ask = query.get("ask") === "1";
+const Busy: SlotBusy = {
+    holders: [
+        { agent: "Hilda", ticket: 2758, kind: "vitest" },
+        { agent: "Sven", ticket: 2761, kind: "gotest" },
+    ],
+    inuse: 2,
+    ceiling: 2,
+    open: true,
+};
 
 const Now = Date.now();
 const Min = 60_000;
@@ -487,7 +500,23 @@ export default function CicdLivePreview() {
                             }
                             actionsOpen={Open}
                             actionsSection={
-                                Open ? <CicdActionsSection views={views} live={live} now={Now} /> : undefined
+                                Open ? (
+                                    <CicdActionsSection
+                                        views={views}
+                                        live={live}
+                                        now={Now}
+                                        ask={
+                                            Ask ? (
+                                                <SlotAsk
+                                                    busy={Busy}
+                                                    onAnswer={() => {}}
+                                                    onCancel={() => {}}
+                                                    className="mx-4 my-2"
+                                                />
+                                            ) : undefined
+                                        }
+                                    />
+                                ) : undefined
                             }
                             unfolded={steps}
                         />

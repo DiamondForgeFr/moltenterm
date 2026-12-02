@@ -41,6 +41,8 @@ import type { PipelineDef, UntrustedInfo } from "./mission-model";
 import { PendingLock, usePendingLock } from "./pending-action";
 import { ReleaseMenu } from "./release-menu";
 import { TrustPrompt, useStartRun } from "./runs-view";
+import { SlotAsk } from "./slot-ask";
+import type { SlotAnswer, SlotBusy } from "./slot-ask-model";
 
 // What a launch started from here waits for before it is followed: the live answer that names its run.
 const FollowWindowMs = 15000;
@@ -60,6 +62,8 @@ function CiLaunchCard({ dir, projectName, onStarted }: { dir: string; projectNam
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string>(null);
     const [untrusted, setUntrusted] = useState<{ info: UntrustedInfo; branch: string; force: boolean }>(null);
+    // Every heavy-work slot is taken: the run asks the developer before it waits (#2768).
+    const [asked, setAsked] = useState<{ busy: SlotBusy; branch: string; force: boolean }>(null);
     useEffect(() => {
         if (branch == null && state?.current) {
             setBranch(state.current);
@@ -74,16 +78,21 @@ function CiLaunchCard({ dir, projectName, onStarted }: { dir: string; projectNam
     }
     const branches = state.branches ?? [];
     const running = state.running != null;
-    const start = (onBranch: string, forceRun: boolean) =>
+    const start = (onBranch: string, forceRun: boolean, place?: SlotAnswer) =>
         fireAndForget(async () => {
             setBusy(true);
             setError(null);
             try {
-                const result = await ciRun(dir, onBranch, forceRun);
+                const result = await ciRun(dir, onBranch, forceRun, { ask: true, place });
                 if (result?.untrusted) {
                     setUntrusted({ info: result.untrusted, branch: onBranch, force: forceRun });
                     return;
                 }
+                if (result?.busy) {
+                    setAsked({ busy: result.busy, branch: onBranch, force: forceRun });
+                    return;
+                }
+                setAsked(null);
                 onStarted();
             } catch (e) {
                 setError(serverErrorText(e));
@@ -129,7 +138,16 @@ function CiLaunchCard({ dir, projectName, onStarted }: { dir: string; projectNam
                 {busy ? <DominoLoader className="mr-1.5" /> : null}
                 {t("mc.cicd.actions.ci.run", { branch: branch || HeadRef })}
             </MoltenButton>
-            {error ? <div className="text-12 text-danger">{error}</div> : null}
+            {asked != null ? (
+                <SlotAsk
+                    busy={asked.busy}
+                    starting={busy}
+                    error={error}
+                    onAnswer={(place) => start(asked.branch, asked.force, place)}
+                    onCancel={() => setAsked(null)}
+                />
+            ) : null}
+            {error && asked == null ? <div className="text-12 text-danger">{error}</div> : null}
             {untrusted != null ? (
                 <TrustPrompt
                     projectName={projectName}
@@ -287,6 +305,8 @@ export type CicdLaunchState = {
     // Why a launch did not start, until dismissed.
     error: string;
     dismissError: () => void;
+    // The question a build asks when every heavy-work slot is taken, null when none is asked (#2768).
+    ask: ReactNode;
 };
 
 // The launch machinery of the Actions for one project: the launchers' state, the prompts they raise, the lock that keeps one
@@ -319,7 +339,6 @@ export function useCicdLaunch({
     const t = useT();
     // The lock holds from the click until the live answer moves, so the same click is not offered again before the run reads.
     const lock = usePendingLock(live?.rev);
-    const { startAsync, prompt, error: stepError, clearError } = useStartRun(dir, projectName);
     const [failure, setFailure] = useState<string>(null);
     const [following, setFollowing] = useState<{ id: string; at: number }>(null);
     const fail = useCallback(
@@ -353,6 +372,23 @@ export function useCicdLaunch({
         },
         [reload]
     );
+    // A build asks before it waits for a heavy-work slot (#2768); once the developer answered, the build is followed like any
+    // launch.
+    const {
+        startAsync,
+        prompt,
+        ask,
+        error: stepError,
+        clearError,
+    } = useStartRun(dir, projectName, {
+        asks: true,
+        onAnswered: (kind, id) => {
+            const view = views.find((other) => other.kind === kind && other.action.targetid === id);
+            if (view) {
+                started(view);
+            }
+        },
+    });
     const runStep = useCallback(
         (view: CicdActionView) =>
             fireAndForget(async () => {
@@ -433,5 +469,6 @@ export function useCicdLaunch({
             setFailure(null);
             clearError();
         },
+        ask,
     };
 }

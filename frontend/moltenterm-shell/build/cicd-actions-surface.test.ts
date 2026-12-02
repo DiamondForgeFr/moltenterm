@@ -110,7 +110,7 @@ describe("the Actions draw nothing of the kit by hand (#2697)", () => {
 
 describe("an action starts through the launchers the app has (#2697)", () => {
     it("starts the CI with ciRun and the trust prompt, a build with the Build card, a release with the Release card", () => {
-        expect(Launch).toMatch(/ciRun\(dir, onBranch, forceRun\)/);
+        expect(Launch).toMatch(/ciRun\(dir, onBranch, forceRun, \{ ask: true, place \}\)/);
         expect(Launch).toMatch(/missionTrust\(dir, pending\.info\.hash\)/);
         expect(Launch).toContain("<TrustPrompt");
         expect(Launch).toMatch(/<BuildLocalMenu[\s\S]*?only=\{view\.action\.targetid\}[\s\S]*?trigger=\{control\}/);
@@ -118,7 +118,7 @@ describe("an action starts through the launchers the app has (#2697)", () => {
     });
 
     it("runs a step and a deploy through the runner of the CD tab, with its confirmation, and a sync through syncDependency", () => {
-        expect(Launch).toContain("useStartRun(dir, projectName)");
+        expect(Launch).toMatch(/useStartRun\(dir, projectName, \{\s*asks: true,/);
         expect(Launch).toMatch(/useConfirmedDeploy\(revision,/);
         expect(Launch).toMatch(/startAsync\("step", view\.action\.targetid\)/);
         expect(Launch).toMatch(/syncDependency\(dir, \{ index: cicdSyncIndex\(view\.action\) \}\)/);
