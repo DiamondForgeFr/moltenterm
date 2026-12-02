@@ -1171,7 +1171,7 @@ func launchTargetLabel(target LaunchTarget) string {
 func (l *Launches) stepCommand(state *LaunchState, step LaunchStep, logFile *os.File) *exec.Cmd {
 	cmd := exec.Command("/bin/sh", "-c", step.Run)
 	cmd.Dir = filepath.Join(state.ServeDir, filepath.FromSlash(step.Cwd))
-	env := commandEnv()
+	env := stepEnv()
 	if state.AppDir != "" {
 		env = launchAppEnv(env, state.AppDir)
 	}

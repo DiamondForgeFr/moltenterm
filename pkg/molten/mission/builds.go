@@ -510,7 +510,7 @@ func stalledJobs(run CiRunRecord) []string {
 }
 
 func buildEnv(extra map[string]string, rec RunRecord) []string {
-	env := commandEnv()
+	env := stepEnv()
 	for k, v := range extra {
 		env = append(env, k+"="+v)
 	}
