@@ -7,6 +7,9 @@ package resources
 
 import (
 	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/shirou/gopsutil/v4/cpu"
 	"github.com/shirou/gopsutil/v4/load"
@@ -17,14 +20,50 @@ import (
 // What both systems do the same way: the load averages and the processors' time through gopsutil, the priority through
 // setpriority, and the process table for liveness.
 
-// unixLowerPriority lowers this process's nice value to SlotNice, so that the commands it starts after it inherit it. A
-// process that is reniced already, or that is not allowed to, keeps the value it has (setpriority refuses to lower a nice
-// value without the right to): the command then runs as politely as the wrapper already was.
+// unixLowerPriority lowers this thread's nice value to SlotNice, so that the commands it starts after it inherit it. A
+// thread that is politer than that already keeps its value, which root could otherwise raise to SlotNice; one that is not
+// allowed to change it keeps the value it has: the command then runs as politely as the wrapper already was.
+//
+// Where the scheduler groups tasks by session (Linux with autogroups, most desktop distributions), nice only weighs
+// tasks of the same group against each other: the command's session is its terminal's, so it still yields to its own
+// terminal's other work, and to nothing in another session. The wrapper does not change the group (a write to
+// /proc/self/autogroup would lower the whole terminal, the agent's shell included).
 func unixLowerPriority() error {
-	if err := unix.Setpriority(unix.PRIO_PROCESS, 0, SlotNice); err != nil {
+	return lowerNice(currentNice, func(nice int) error {
+		return unix.Setpriority(unix.PRIO_PROCESS, 0, nice)
+	})
+}
+
+// lowerNice sets the nice value to SlotNice unless the current one is as high already. current and set are the system's,
+// or a test's.
+func lowerNice(current func() (int, error), set func(nice int) error) error {
+	if nice, err := current(); err == nil && nice >= SlotNice {
+		return nil
+	}
+	if err := set(SlotNice); err != nil {
 		return fmt.Errorf("%w: %v", ErrNoPriority, err)
 	}
 	return nil
+}
+
+// ForegroundGroupIsOurs tells whether the terminal on fd has this process's group in the foreground: a Ctrl+C there
+// reached every process of the group, a command that shares the wrapper's group included. A descriptor that is no
+// terminal (a redirected input) or a job in the background is not.
+func ForegroundGroupIsOurs(fd uintptr) bool {
+	foreground, err := unix.IoctlGetInt(int(fd), unix.TIOCGPGRP)
+	return err == nil && foreground == unix.Getpgrp()
+}
+
+// Reraise ends this process by sig, as the command that ended by it did. A shell that runs the wrapper in a loop reads that
+// as an interrupt and stops the loop, which an exit code 130 does not make it do. It says whether the signal was sent; a
+// process that survives it (the signal was ignored at its start) goes on to exit with the command's code.
+func Reraise(sig os.Signal) bool {
+	s, ok := sig.(syscall.Signal)
+	if !ok {
+		return false
+	}
+	signal.Reset(s)
+	return syscall.Kill(syscall.Getpid(), s) == nil
 }
 
 func unixLiveness() Liveness {

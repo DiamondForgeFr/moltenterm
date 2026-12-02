@@ -39,6 +39,14 @@ func runHelper(mode string) int {
 	case mode == "sleep":
 		time.Sleep(10 * time.Minute)
 		return 0
+	case mode == "reraise":
+		// A wrapper that caught the signal ends by it all the same.
+		signal.Notify(make(chan os.Signal, 1), syscall.SIGTERM)
+		if !Reraise(syscall.SIGTERM) {
+			return 97
+		}
+		time.Sleep(time.Minute)
+		return 96
 	case strings.HasPrefix(mode, "exit:"):
 		code, _ := strconv.Atoi(strings.TrimPrefix(mode, "exit:"))
 		return code

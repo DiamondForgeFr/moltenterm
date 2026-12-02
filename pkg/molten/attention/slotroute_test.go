@@ -42,6 +42,16 @@ func oneSlotBroker() *resources.Broker {
 	})
 }
 
+// testWorkspaceOf: the terminals of two workspaces, as the database would say.
+func testWorkspaceOf(blockId string) string {
+	return map[string]string{"block-1": "ws-1", "block-2": "ws-2", "block-3": "ws-1"}[blockId]
+}
+
+// slotCall answers a slot command with the broker given and the states and workspaces of the test.
+func slotCall(ctx context.Context, broker *resources.Broker, runs func() []molten.AgentRunInfo, command string, caller localroute.Caller, data any) (any, error) {
+	return handleSlotCommand(ctx, slotEnv{broker: broker, runs: runs, workspaceOf: testWorkspaceOf, wait: time.Minute}, command, caller, data)
+}
+
 func agentsAtWork() []molten.AgentRunInfo {
 	return []molten.AgentRunInfo{
 		{BlockId: "block-1", Agent: "claude", Running: true, Pid: 200, FirstName: "Hilda"},
@@ -67,16 +77,46 @@ func TestAHeavyRunIsNamedByTheAgentThatRunsIt(t *testing.T) {
 		{"a name nobody gave", resources.Holder{Agent: "Mallory", BlockId: "block-2"}, localroute.Caller{BlockId: "block-1"}, "Hilda", "block-1"},
 		{"a terminal the caller's token does not name", resources.Holder{BlockId: "block-2"}, localroute.Caller{}, "", ""},
 	} {
-		got := nameSlotHolder(tc.holder, tc.caller, runs)
+		got := nameSlotHolder(tc.holder, tc.caller, runs, testWorkspaceOf)
 		if got.Agent != tc.agent || got.BlockId != tc.block {
 			t.Errorf("%s: agent %q block %q, want %q %q", tc.name, got.Agent, got.BlockId, tc.agent, tc.block)
 		}
 	}
 }
 
+// A window names the holders of its workspace exactly: the workspace is the database's for the caller's own terminal, never
+// what the request says.
+func TestAHeavyRunCarriesTheWorkspaceOfItsTerminal(t *testing.T) {
+	t.Parallel()
+	broker := oneSlotBroker()
+	held := resources.SlotRequest{Holder: resources.Holder{Pid: int32(os.Getpid()), Kind: "vitest", WorkspaceId: "ws-forged", BlockId: "block-2"}}
+	if _, err := slotCall(context.Background(), broker, agentsAtWork, molten.SlotAcquireCommand, localroute.Caller{BlockId: "block-1", IsLocalTerminal: true}, held); err != nil {
+		t.Fatal(err)
+	}
+	queued := resources.SlotRequest{Holder: resources.Holder{Pid: int32(os.Getpid()), Kind: "gotest"}}
+	answer, err := slotCall(context.Background(), broker, agentsAtWork, molten.SlotAcquireCommand, localroute.Caller{BlockId: "block-2", IsLocalTerminal: true}, queued)
+	if err != nil {
+		t.Fatal(err)
+	}
+	work := broker.Heavy()
+	if len(work.Holders) != 1 || work.Holders[0].WorkspaceId != "ws-1" || len(work.Queued) != 1 || work.Queued[0].WorkspaceId != "ws-2" {
+		t.Errorf("each row names its terminal's workspace: %+v", work)
+	}
+	if st := answer.(resources.SlotStatus); len(st.Holders) != 1 || st.Holders[0].WorkspaceId != "ws-1" {
+		t.Errorf("and so does an answer: %+v", st.Holders)
+	}
+
+	if got := nameSlotHolder(resources.Holder{WorkspaceId: "ws-forged"}, localroute.Caller{}, nil, testWorkspaceOf); got.WorkspaceId != "" {
+		t.Errorf("a caller with no terminal of its own has no workspace: %+v", got)
+	}
+	if got := nameSlotHolder(resources.Holder{}, localroute.Caller{BlockId: "block-9"}, nil, testWorkspaceOf); got.WorkspaceId != "" {
+		t.Errorf("a terminal the database does not know has none: %+v", got)
+	}
+}
+
 func TestWhatACallerSaysOfItselfIsBounded(t *testing.T) {
 	t.Parallel()
-	got := nameSlotHolder(resources.Holder{Ticket: -5, Kind: strings.Repeat("k", 100), Branch: strings.Repeat("é", 300)}, localroute.Caller{}, nil)
+	got := nameSlotHolder(resources.Holder{Ticket: -5, Kind: strings.Repeat("k", 100), Branch: strings.Repeat("é", 300)}, localroute.Caller{}, nil, nil)
 	if got.Ticket != 0 || len(got.Kind) != maxSlotKind || len(got.Branch) > maxSlotBranch || !strings.HasSuffix(got.Branch, "é") {
 		t.Errorf("a ticket is a number, a kind a word, a branch a ref that never ends inside a letter: %+v", got)
 	}
@@ -86,7 +126,7 @@ func TestTheFirstRequestHoldsAPlaceNamedByItsAgent(t *testing.T) {
 	t.Parallel()
 	broker := oneSlotBroker()
 	caller := localroute.Caller{BlockId: "block-1", IsLocalTerminal: true}
-	answer, err := handleSlotCommand(context.Background(), broker, agentsAtWork, time.Minute, molten.SlotAcquireCommand, caller,
+	answer, err := slotCall(context.Background(), broker, agentsAtWork, molten.SlotAcquireCommand, caller,
 		resources.SlotRequest{Holder: resources.Holder{Pid: int32(os.Getpid()), AgentPid: 200, Ticket: 2758, Kind: "vitest"}})
 	if err != nil {
 		t.Fatal(err)
@@ -105,7 +145,7 @@ func TestARequestThatWaitsAsksAgainAndGetsThePlaceWhenItIsFreed(t *testing.T) {
 	broker := oneSlotBroker()
 	caller := localroute.Caller{BlockId: "block-2", IsLocalTerminal: true}
 	ask := func(ctx context.Context, req resources.SlotRequest) resources.SlotStatus {
-		answer, err := handleSlotCommand(ctx, broker, agentsAtWork, time.Minute, molten.SlotAcquireCommand, caller, req)
+		answer, err := slotCall(ctx, broker, agentsAtWork, molten.SlotAcquireCommand, caller, req)
 		if err != nil {
 			t.Error(err)
 		}
@@ -124,14 +164,14 @@ func TestARequestThatWaitsAsksAgainAndGetsThePlaceWhenItIsFreed(t *testing.T) {
 	go func() {
 		out <- ask(context.Background(), resources.SlotRequest{Id: waiting.Id, Seen: waiting.Stamp, Holder: resources.Holder{Pid: 12, Kind: "vitest", AgentPid: 300}})
 	}()
-	released, err := handleSlotCommand(context.Background(), broker, agentsAtWork, time.Minute, molten.SlotReleaseCommand, caller, resources.SlotReleaseRequest{Id: first.Id})
+	released, err := slotCall(context.Background(), broker, agentsAtWork, molten.SlotReleaseCommand, caller, resources.SlotReleaseRequest{Id: first.Id})
 	if err != nil || released.(resources.SlotReleased).Released != true {
 		t.Fatalf("the holder gives its place back: %+v %v", released, err)
 	}
 	if st := settledSlot(t, out); st.State != resources.SlotGranted || st.Id != waiting.Id {
 		t.Errorf("its next ask is answered when it changed: the place is its: %+v", st)
 	}
-	again, _ := handleSlotCommand(context.Background(), broker, agentsAtWork, time.Minute, molten.SlotReleaseCommand, caller, resources.SlotReleaseRequest{Id: first.Id})
+	again, _ := slotCall(context.Background(), broker, agentsAtWork, molten.SlotReleaseCommand, caller, resources.SlotReleaseRequest{Id: first.Id})
 	if again.(resources.SlotReleased).Released {
 		t.Error("a place is given back once")
 	}
@@ -146,7 +186,7 @@ func TestAnAskThatNothingChangesEndsWhenItsWaitEnds(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	out := make(chan resources.SlotStatus, 1)
 	go func() {
-		answer, _ := handleSlotCommand(ctx, broker, nil, time.Minute, molten.SlotAcquireCommand, caller, resources.SlotRequest{Id: waiting.Id, Seen: waiting.Stamp, Holder: resources.Holder{Pid: 12}})
+		answer, _ := slotCall(ctx, broker, nil, molten.SlotAcquireCommand, caller, resources.SlotRequest{Id: waiting.Id, Seen: waiting.Stamp, Holder: resources.Holder{Pid: 12}})
 		out <- answer.(resources.SlotStatus)
 	}()
 	cancel()
@@ -159,7 +199,7 @@ func TestAPlaceThatWasLostIsAskedForAnew(t *testing.T) {
 	t.Parallel()
 	broker := oneSlotBroker()
 	caller := localroute.Caller{IsLocalTerminal: true}
-	answer, err := handleSlotCommand(context.Background(), broker, nil, time.Minute, molten.SlotAcquireCommand, caller,
+	answer, err := slotCall(context.Background(), broker, nil, molten.SlotAcquireCommand, caller,
 		resources.SlotRequest{Id: "s9-lost", Seen: "waiting:1", Holder: resources.Holder{Pid: 12, Kind: "vitest"}})
 	if err != nil {
 		t.Fatal(err)
@@ -174,7 +214,7 @@ func TestAHolderThatRenewsAfterARestartGetsItsPlaceBack(t *testing.T) {
 	broker := oneSlotBroker()
 	caller := localroute.Caller{IsLocalTerminal: true}
 	broker.Enter(resources.SlotRequest{Holder: resources.Holder{Pid: 11}})
-	answer, err := handleSlotCommand(context.Background(), broker, nil, time.Minute, molten.SlotRenewCommand, caller,
+	answer, err := slotCall(context.Background(), broker, nil, molten.SlotRenewCommand, caller,
 		resources.SlotRequest{Id: "s1-before", Held: true, Holder: resources.Holder{Pid: 12, Kind: "vitest"}})
 	if err != nil {
 		t.Fatal(err)
@@ -182,7 +222,7 @@ func TestAHolderThatRenewsAfterARestartGetsItsPlaceBack(t *testing.T) {
 	if st := answer.(resources.SlotStatus); st.State != resources.SlotGranted || st.Id != "s1-before" || st.InUse != 2 {
 		t.Errorf("the command that runs keeps its place, over the ceiling: %+v", st)
 	}
-	lost, _ := handleSlotCommand(context.Background(), broker, nil, time.Minute, molten.SlotRenewCommand, caller, resources.SlotRequest{Id: "s5-never", Holder: resources.Holder{Pid: 13}})
+	lost, _ := slotCall(context.Background(), broker, nil, molten.SlotRenewCommand, caller, resources.SlotRequest{Id: "s5-never", Holder: resources.Holder{Pid: 13}})
 	if lost.(resources.SlotStatus).State != resources.SlotGone {
 		t.Errorf("without the claim an unknown place is gone: %+v", lost)
 	}
@@ -190,7 +230,7 @@ func TestAHolderThatRenewsAfterARestartGetsItsPlaceBack(t *testing.T) {
 
 func TestAnUnknownSlotCommandIsAnError(t *testing.T) {
 	t.Parallel()
-	if _, err := handleSlotCommand(context.Background(), oneSlotBroker(), nil, time.Minute, "moltenslotnothing", localroute.Caller{}, nil); err == nil {
+	if _, err := slotCall(context.Background(), oneSlotBroker(), nil, "moltenslotnothing", localroute.Caller{}, nil); err == nil {
 		t.Error("an error")
 	}
 	if isSlotCommand("moltenresources") || !isSlotCommand(molten.SlotAcquireCommand) || !isSlotCommand(molten.SlotRenewCommand) || !isSlotCommand(molten.SlotReleaseCommand) {

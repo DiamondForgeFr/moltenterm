@@ -5,6 +5,8 @@
 
 package resources
 
+import "os"
+
 // Any other system (Windows until its own file exists) reads nothing but the logical cores and the memory, and the budget
 // takes its safe default: one heavy command at a time and three agents. Everything keeps working: a heavy command still
 // waits its turn through `molten slot run`, but runs at the priority it has, nothing says when its wrapper ends (its place
@@ -17,3 +19,10 @@ package resources
 func systemPlatform() platform {
 	return unknownPlatform{}
 }
+
+// ForegroundGroupIsOurs: no system here tells which group a terminal has in the foreground, so an interrupt is always
+// passed on to the command.
+func ForegroundGroupIsOurs(uintptr) bool { return false }
+
+// Reraise: no system here ends a process by the signal that ended a command, so the wrapper exits with the command's code.
+func Reraise(os.Signal) bool { return false }

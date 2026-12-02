@@ -49,9 +49,30 @@ const (
 	SlotRefused = "refused"
 
 	// SlotEnvVar names the place a command runs in: a wrapper sets it for its command, and a nested `molten slot run` that
-	// sees it runs in the same place and never waits.
-	SlotEnvVar = "MOLTEN_SLOT"
+	// sees it runs in the same place and never waits. SlotOwnerEnvVar names the process that holds that place (the wrapper:
+	// "<pid>:<start in ms>"): wavesrv that started again does not know the place, and joins the nested run when its owner runs.
+	SlotEnvVar      = "MOLTEN_SLOT"
+	SlotOwnerEnvVar = "MOLTEN_SLOT_OWNER"
 )
+
+// FormatSlotOwner is the value of SlotOwnerEnvVar for the wrapper process pid, started at startMs.
+func FormatSlotOwner(pid int32, startMs int64) string {
+	return strconv.Itoa(int(pid)) + ":" + strconv.FormatInt(startMs, 10)
+}
+
+// ParseSlotOwner reads a SlotOwnerEnvVar: 0 and 0 for one that is not a pid, a colon and a start time.
+func ParseSlotOwner(value string) (int32, int64) {
+	pidText, startText, ok := strings.Cut(strings.TrimSpace(value), ":")
+	if !ok {
+		return 0, 0
+	}
+	pid, err := strconv.ParseInt(pidText, 10, 32)
+	start, startErr := strconv.ParseInt(startText, 10, 64)
+	if err != nil || startErr != nil || pid <= 0 || start < 0 {
+		return 0, 0
+	}
+	return int32(pid), start
+}
 
 // Holder says who a heavy run belongs to. Pid and PidStartMs name the process whose end gives the place back (the
 // wrapper's; for `molten slot acquire` the script's shell); the rest is what the companion shows. A command line is never
@@ -60,6 +81,8 @@ type Holder struct {
 	Pid        int32  `json:"pid,omitempty"`
 	PidStartMs int64  `json:"pidstart,omitempty"`
 	BlockId    string `json:"blockid,omitempty"`
+	// WorkspaceId is the block's workspace, set by wavesrv from the caller's token.
+	WorkspaceId string `json:"workspaceid,omitempty"`
 	// AgentPid is the coding agent whose shell tool runs the command (found by walking the wrapper's parents), Agent its
 	// first name (set by wavesrv, which knows the agents' states).
 	AgentPid int32  `json:"agentpid,omitempty"`
@@ -85,8 +108,12 @@ type SlotRequest struct {
 	// Detached: no wrapper renews the place (`molten slot acquire`): it lasts as long as the process Pid, so the system
 	// must be able to tell whether that process runs (SlotRefused otherwise).
 	Detached bool `json:"detached,omitempty"`
-	// Nested is the MOLTEN_SLOT the caller was started with.
-	Nested string `json:"nested,omitempty"`
+	// Nested is the MOLTEN_SLOT the caller was started with, and NestedPid and NestedStartMs the process that owns that
+	// place (the wrapper that started the caller's parents, MOLTEN_SLOT_OWNER). When wavesrv lost the place (it started again)
+	// and its owner still runs, the caller joins it all the same: it would otherwise wait behind its own parent.
+	Nested        string `json:"nested,omitempty"`
+	NestedPid     int32  `json:"nestedpid,omitempty"`
+	NestedStartMs int64  `json:"nestedstart,omitempty"`
 }
 
 // SlotStatus is wavesrv's answer: where a request stands, and what the places are now. Stamp changes when the request's
@@ -107,6 +134,11 @@ type SlotStatus struct {
 	// Holders are the places held now, for the waiting line.
 	Holders []HeavyRun `json:"holders"`
 }
+
+// SlotRetryDelays is how long a wrapper that is queued waits before it asks again after an answer failed, one delay for each
+// try: together they run about as long as a lease (SlotLeaseTTL), after which its place in the queue is gone anyway and the
+// command runs without one.
+var SlotRetryDelays = []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second, 16 * time.Second, 16 * time.Second}
 
 // SlotReleaseRequest gives a place back, or leaves the queue.
 type SlotReleaseRequest struct {
@@ -135,6 +167,8 @@ func kindWords(kind string) string {
 		return "local CI"
 	case "npmrun":
 		return "npm script"
+	case "e2e":
+		return "browser tests"
 	case "affected":
 		return "affected tests"
 	case "check":

@@ -31,7 +31,11 @@ type fakeProcs struct {
 type fakeProcess struct {
 	exit     chan int
 	signaled chan os.Signal
+	// endedBy is the signal that ended the command, set before the exit code is fed.
+	endedBy os.Signal
 }
+
+func (p *fakeProcess) Signaled() os.Signal { return p.endedBy }
 
 func makeFakeProcs() *fakeProcs {
 	return &fakeProcs{startedCh: make(chan struct{}), process: &fakeProcess{exit: make(chan int, 1), signaled: make(chan os.Signal, 8)}}
@@ -143,7 +147,7 @@ func TestAWidthTheCallerSetIsNeverMadeWider(t *testing.T) {
 		{"not a number is replaced", []string{"GOMAXPROCS=all"}, map[string]string{"GOMAXPROCS": "3", "VITEST_MAX_WORKERS": "3"}},
 		{"zero is replaced", []string{"GOMAXPROCS=0"}, map[string]string{"GOMAXPROCS": "3", "VITEST_MAX_WORKERS": "3"}},
 	} {
-		got := RunEnv(append([]string{"PATH=/bin"}, tc.env...), "s2-y", 3)
+		got := RunEnv(append([]string{"PATH=/bin"}, tc.env...), "s2-y", "", 3)
 		cmd := &exec.Cmd{Env: got}
 		env := envOf(cmd)
 		for name, want := range tc.want {
@@ -165,12 +169,34 @@ func TestAWidthTheCallerSetIsNeverMadeWider(t *testing.T) {
 
 func TestAPlaceNamedByTheCallerIsReplaced(t *testing.T) {
 	t.Parallel()
-	got := RunEnv([]string{"PATH=/bin", SlotEnvVar + "=s1-old"}, "s2-new", 0)
-	if !slices.Equal(got, []string{"PATH=/bin", SlotEnvVar + "=s2-new"}) {
-		t.Errorf("the command runs in the place it was given: %v", got)
+	got := RunEnv([]string{"PATH=/bin", SlotEnvVar + "=s1-old", SlotOwnerEnvVar + "=11:1"}, "s2-new", "22:2", 0)
+	if !slices.Equal(got, []string{"PATH=/bin", SlotEnvVar + "=s2-new", SlotOwnerEnvVar + "=22:2"}) {
+		t.Errorf("the command runs in the place it was given, held by the wrapper that runs it: %v", got)
 	}
-	if got := RunEnv([]string{"PATH=/bin", SlotEnvVar + "=s1-old"}, "", 0); !slices.Equal(got, []string{"PATH=/bin"}) {
-		t.Errorf("a run that holds no place names none: %v", got)
+	if got := RunEnv([]string{"PATH=/bin", SlotEnvVar + "=s1-old", SlotOwnerEnvVar + "=11:1"}, "", "", 0); !slices.Equal(got, []string{"PATH=/bin"}) {
+		t.Errorf("a run that holds no place names none, and no owner either: %v", got)
+	}
+	if got := RunEnv([]string{"PATH=/bin", SlotEnvVar + "=s1-old", SlotOwnerEnvVar + "=11:1"}, "s1-old", "", 0); !slices.Equal(got, []string{"PATH=/bin", SlotOwnerEnvVar + "=11:1", SlotEnvVar + "=s1-old"}) {
+		t.Errorf("a run inside a place its caller holds keeps its owner: %v", got)
+	}
+}
+
+func TestTheOwnerOfAPlaceSurvivesTheEnvironment(t *testing.T) {
+	t.Parallel()
+	value := FormatSlotOwner(4242, 1_700_000_000_123)
+	if value != "4242:1700000000123" {
+		t.Errorf("a pid, a colon, a start time in milliseconds: %q", value)
+	}
+	if pid, start := ParseSlotOwner(value); pid != 4242 || start != 1_700_000_000_123 {
+		t.Errorf("it reads back: %d %d", pid, start)
+	}
+	for _, bad := range []string{"", "4242", ":5", "x:5", "4242:x", "0:5", "-3:5", "4242:-1", "4242:5:6"} {
+		if pid, start := ParseSlotOwner(bad); pid != 0 || start != 0 {
+			t.Errorf("%q names no owner: %d %d", bad, pid, start)
+		}
+	}
+	if pid, start := ParseSlotOwner(" 7:0 "); pid != 7 || start != 0 {
+		t.Errorf("a start time that is unknown is 0: %d %d", pid, start)
 	}
 }
 
@@ -270,21 +296,61 @@ func TestSignalsReachTheCommandAndNeverStopIt(t *testing.T) {
 	}
 }
 
-func TestATerminalsInterruptIsNotPassedOnTwice(t *testing.T) {
+// An interrupt that the terminal drove into the wrapper's whole group reached the command already; one that came any other
+// way (a `kill`, a harness, a job in the background, an input that is redirected) did not.
+func TestAnInterruptIsPassedOnUnlessTheTerminalsGroupGotIt(t *testing.T) {
 	t.Parallel()
+	got := make(chan bool, 4)
 	procs := makeFakeProcs()
-	out, signals := run(procs, RunSpec{Argv: []string{"go", "test"}, Terminal: true})
+	out, signals := run(procs, RunSpec{Argv: []string{"go", "test"}, GroupGotIt: func() bool { return <-got }})
 	settled(t, procs.startedCh2())
+
+	got <- true
 	signals <- os.Interrupt
 	signals <- syscall.SIGTERM
-	if got := settled(t, procs.process.signaled); got != syscall.SIGTERM {
-		t.Fatalf("the terminal's Ctrl+C reached the command with the wrapper's process group; a terminate is the wrapper's alone: %v", got)
+	if first := settled(t, procs.process.signaled); first != syscall.SIGTERM {
+		t.Fatalf("the terminal's Ctrl+C reached the command with the wrapper's group; a terminate is the wrapper's alone: %v", first)
+	}
+	got <- false
+	signals <- os.Interrupt
+	if second := settled(t, procs.process.signaled); second != os.Interrupt {
+		t.Fatalf("the job moved to the background: an interrupt sent to the wrapper alone is passed on: %v", second)
 	}
 	if len(procs.process.signaled) != 0 {
 		t.Errorf("nothing else was passed on: %d", len(procs.process.signaled))
 	}
 	procs.process.exit <- 130
 	settled(t, out)
+
+	// Without a way to ask, as in a run with no terminal, the interrupt goes through.
+	plain := makeFakeProcs()
+	out, signals = run(plain, RunSpec{Argv: []string{"go", "test"}})
+	settled(t, plain.startedCh2())
+	signals <- os.Interrupt
+	if only := settled(t, plain.process.signaled); only != os.Interrupt {
+		t.Errorf("%v", only)
+	}
+	plain.process.exit <- 130
+	settled(t, out)
+}
+
+func TestTheSignalThatEndedTheCommandIsInTheResult(t *testing.T) {
+	t.Parallel()
+	procs := makeFakeProcs()
+	procs.process.endedBy = syscall.SIGINT
+	out, _ := run(procs, RunSpec{Argv: []string{"go", "test"}})
+	settled(t, procs.startedCh2())
+	procs.process.exit <- 130
+	if res := settled(t, out); res.Signal != syscall.SIGINT || res.Code != 130 {
+		t.Errorf("a command that an interrupt ended says so: %+v", res)
+	}
+	ended := makeFakeProcs()
+	out, _ = run(ended, RunSpec{Argv: []string{"go", "test"}})
+	settled(t, ended.startedCh2())
+	ended.process.exit <- 130
+	if res := settled(t, out); res.Signal != nil {
+		t.Errorf("one that exited with 130 by itself did not: %+v", res)
+	}
 }
 
 // The fallback of a system nobody wrote a file for runs a real command, on every system: no priority change, nothing that

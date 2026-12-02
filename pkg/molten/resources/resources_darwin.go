@@ -49,6 +49,11 @@ func (darwinPlatform) cpuTimes() (cpuTimes, bool)            { return unixCpuTim
 // The kernel has no processor pressure.
 func (darwinPlatform) cpuPressure() (float64, bool) { return 0, false }
 
+// currentNice is this process's nice value: getpriority gives it as it is.
+func currentNice() (int, error) {
+	return unix.Getpriority(unix.PRIO_PROCESS, 0)
+}
+
 func (darwinPlatform) lowerPriority() error { return unixLowerPriority() }
 func (darwinPlatform) liveness() Liveness   { return unixLiveness() }
 

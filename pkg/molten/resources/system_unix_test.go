@@ -7,6 +7,7 @@ package resources
 
 import (
 	"bufio"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -199,6 +200,80 @@ func TestARealWrapperNarrowsItsCommandAndPassesItsExitCode(t *testing.T) {
 	failing := startWrapper(t, "exit:7", 3)
 	if err := failing.cmd.Wait(); err == nil || failing.cmd.ProcessState.ExitCode() != 7 {
 		t.Errorf("the command's own exit code is the wrapper's: %v", err)
+	}
+}
+
+// The priority of a process that is politer than a slot asks for already is not raised to it, which a process allowed to
+// (root) would otherwise do.
+func TestLoweringThePriorityNeverRaisesIt(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		current int
+		err     error
+		wantSet bool
+	}{
+		{"normal", 0, nil, true},
+		{"a little polite", 5, nil, true},
+		{"as polite as asked", SlotNice, nil, false},
+		{"politer than asked", 19, nil, false},
+		{"above normal", -5, nil, true},
+		{"unreadable: try", 0, errors.New("no"), true},
+	} {
+		var set []int
+		err := lowerNice(func() (int, error) { return tc.current, tc.err }, func(nice int) error {
+			set = append(set, nice)
+			return nil
+		})
+		if err != nil || (len(set) == 1) != tc.wantSet || (tc.wantSet && set[0] != SlotNice) {
+			t.Errorf("%s: set %v, error %v", tc.name, set, err)
+		}
+	}
+	err := lowerNice(func() (int, error) { return 0, nil }, func(int) error { return syscall.EPERM })
+	if !errors.Is(err, ErrNoPriority) {
+		t.Errorf("a refused change is told as such: %v", err)
+	}
+}
+
+func TestTheNiceOfAThreadIsReadAsANiceValue(t *testing.T) {
+	t.Parallel()
+	nice, err := currentNice()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := niceOf(t, int32(os.Getpid())); nice != want {
+		t.Errorf("what the kernel gives is turned into the nice value ps shows: %d, ps says %d", nice, want)
+	}
+}
+
+func TestOnlyATerminalOfTheWrappersGroupGotAnInterrupt(t *testing.T) {
+	t.Parallel()
+	null, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer null.Close()
+	if ForegroundGroupIsOurs(null.Fd()) {
+		t.Error("a redirected input is no terminal: nothing reached the command with the wrapper")
+	}
+	if ForegroundGroupIsOurs(^uintptr(0)) {
+		t.Error("no such descriptor")
+	}
+}
+
+// The wrapper ends the way its command did: a shell's loop reads a command that an interrupt ended as a reason to stop.
+func TestAWrapperEndsByTheSignalItRaisesAgain(t *testing.T) {
+	t.Parallel()
+	cmd := exec.Command(os.Args[0])
+	cmd.Env = append(os.Environ(), helperEnv+"=reraise")
+	err := cmd.Run()
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) {
+		t.Fatalf("it ended with a signal, not by itself: %v", err)
+	}
+	status, ok := exitErr.Sys().(syscall.WaitStatus)
+	if !ok || !status.Signaled() || status.Signal() != syscall.SIGTERM {
+		t.Errorf("ended by the signal, not by an exit code that looks like it: %v", exitErr)
 	}
 }
 

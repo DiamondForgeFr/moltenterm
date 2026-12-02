@@ -12,7 +12,6 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/localroute"
 	"github.com/wavetermdev/waveterm/pkg/molten/machineload"
-	"github.com/wavetermdev/waveterm/pkg/molten/resources"
 	"github.com/wavetermdev/waveterm/pkg/util/utilfn"
 	"github.com/wavetermdev/waveterm/pkg/wavebase"
 	"github.com/wavetermdev/waveterm/pkg/wps"
@@ -57,7 +56,7 @@ var agentRoute = localroute.Route{
 	},
 	Handler: func(ctx context.Context, command string, caller localroute.Caller, data any) (any, error) {
 		if isSlotCommand(command) {
-			return handleSlotCommand(ctx, resources.DefaultBroker, AgentRuns, resources.SlotPollWait, command, caller, data)
+			return handleSlotCommand(ctx, systemSlotEnv(), command, caller, data)
 		}
 		return handleAgentCommand(command, caller, data)
 	},
