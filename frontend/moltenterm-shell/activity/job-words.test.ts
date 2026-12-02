@@ -21,7 +21,7 @@ import {
 
 const fakeT = (key: string, vars?: Record<string, string | number>) => (vars ? `${key}${JSON.stringify(vars)}` : key);
 // Read at collection time, where a loaded machine costs no test its 5 s.
-const GoSource = readFileSync(new URL("../../../pkg/molten/agentwork.go", import.meta.url), "utf8");
+const GoSource = readFileSync(new URL("../../../pkg/molten/jobline/classify.go", import.meta.url), "utf8");
 
 function wordsOf(dict: any, key: string): string {
     return key.split(".").reduce((node, part) => node?.[part], dict.activity);
@@ -53,8 +53,8 @@ describe("the words of a job", () => {
         expect(wordsOf(enLocale, "sub.jobMore")).toContain("{count}");
     });
 
-    it("keeps the kinds in step with pkg/molten/agentwork.go", () => {
-        const goKinds = [...GoSource.matchAll(/^\s+Job\w+\s+=\s+"([a-z]+)"$/gm)].map((m) => m[1]).sort();
+    it("keeps the kinds in step with pkg/molten/jobline/classify.go", () => {
+        const goKinds = [...GoSource.matchAll(/^\s+Kind\w+\s+=\s+"([a-z]+)"$/gm)].map((m) => m[1]).sort();
         expect(goKinds).toEqual([...JobKinds].sort());
     });
 

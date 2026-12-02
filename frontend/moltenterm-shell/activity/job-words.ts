@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // What a sub-agent waits for, in plain words (#2502, FR-SHELL-018, FR-BOSS-009 AC85): wavesrv names each background
-// command a sub-agent left running by its kind (pkg/molten/agentwork.go, from the program the command starts); the
+// command a sub-agent left running by its kind (pkg/molten/jobline/classify.go, from the program the command starts); the
 // popover, the sidebar's lead row and the companion's Agents at work word it here, in the interface language. The
 // command line itself never reaches a window. Pure over the translation function, so a test drives it with a fake.
 
@@ -10,7 +10,7 @@ import type { BackgroundJob } from "../agent-state-model";
 
 type JobT = (key: string, vars?: Record<string, string | number>) => string;
 
-// must match the Job* constants in pkg/molten/agentwork.go
+// must match the Kind* constants in pkg/molten/jobline/classify.go (pkg/molten/agentwork.go's Job* are its kinds)
 export const JobKinds = [
     "vitest",
     "gotest",
