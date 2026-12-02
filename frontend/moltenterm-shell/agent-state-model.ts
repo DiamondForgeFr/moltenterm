@@ -56,6 +56,8 @@ export type ResourcesHeavyRun = {
     // The workspace of the terminal the command runs in, read from the caller's own token: absent when wavesrv does not
     // know that terminal.
     workspaceid?: string;
+    // The developer chose to run it anyway (#2768), so it holds a place over the ceiling (holders only).
+    over?: boolean;
     since?: number;
     position?: number;
     cores?: number;
