@@ -72,8 +72,44 @@ func programWords(words []string) []string {
 			if len(words) > 0 && isNumberWord(words[0]) {
 				words = words[1:]
 			}
+		case path.Base(word) == "molten":
+			inner := slotRunCommand(words)
+			if inner == nil {
+				return words
+			}
+			words = inner
 		default:
 			return words
+		}
+	}
+	return nil
+}
+
+// slotRunCommand returns the command that `molten slot run [flags] [--] <command>` runs, nil when words are not that: a
+// command wrapped in a heavy-work slot (#2772) is named by what it runs, as the background job words and the service reader
+// need (the hook of an agent puts the wrapper before each heavy command it recognises). The first word that is no flag
+// starts the command, as `molten slot run` reads it.
+func slotRunCommand(words []string) []string {
+	if len(words) < 3 || words[1] != "slot" || words[2] != "run" {
+		return nil
+	}
+	rest := words[3:]
+	for len(rest) > 0 {
+		word := rest[0]
+		switch {
+		case word == "--":
+			return rest[1:]
+		case word == "--no-wait" || word == "--wide":
+			rest = rest[1:]
+		case word == "--kind" || word == "--ticket" || word == "--subagent":
+			if len(rest) < 2 {
+				return nil
+			}
+			rest = rest[2:]
+		case strings.HasPrefix(word, "--kind=") || strings.HasPrefix(word, "--ticket=") || strings.HasPrefix(word, "--subagent="):
+			rest = rest[1:]
+		default:
+			return rest
 		}
 	}
 	return nil
