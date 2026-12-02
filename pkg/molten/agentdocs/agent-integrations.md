@@ -13,14 +13,30 @@ your settings files are only read, and what is added lives in MoltenTerm's data 
 
 | Agent | Added to the run | How |
 | --- | --- | --- |
-| Claude Code | Agent state hooks (working, waiting, done; the `Notification` hook only for the notifications that wait for you, not the idle reminder a minute after a turn ends), the session link (`SessionStart`), the sub-agents (`SubagentStart`, `SubagentStop`), a sub-agent's own `molten agent plan` (`PreToolUse` on the `Bash` calls that run it), the status line relay around your own status line (for the plan usage gauges), the coffee approvals hook, the MoltenTerm browser server | `--settings <file>` and `--mcp-config <file>`, added before your arguments |
-| Codex | The same state hooks (`SessionStart`, `UserPromptSubmit`, `PostToolUse`, `Stop`, `SubagentStart`, `SubagentStop`) and the coffee approvals hook, which Codex runs once you trust them in `/hooks`; until then, a notify wrapper that runs your own `notify` first, then reports done and links the session; Codex's own notifications for what waits for you (approvals, questions), sent to the pane whatever the focus; the MoltenTerm browser server | `-c hooks.<Event>=...`, `-c notify=...`, `-c tui.notifications=...` and `-c mcp_servers.molten-browser...`, added before your arguments |
+| Claude Code | Agent state hooks (working, waiting, done; the `Notification` hook only for the notifications that wait for you, not the idle reminder a minute after a turn ends), the session link (`SessionStart`), the sub-agents (`SubagentStart`, `SubagentStop`), a sub-agent's own `molten agent plan` and the heavy commands (`PreToolUse` on the `Bash` calls that run them: see "Heavy commands" below), the status line relay around your own status line (for the plan usage gauges), the coffee approvals hook, the MoltenTerm browser server | `--settings <file>` and `--mcp-config <file>`, added before your arguments |
+| Codex | The same state hooks (`SessionStart`, `UserPromptSubmit`, `PostToolUse`, `Stop`, `SubagentStart`, `SubagentStop`), a `PreToolUse` hook on the shell calls that runs the heavy commands through a heavy-work slot ("Heavy commands" below) and the coffee approvals hook, which Codex runs once you trust them in `/hooks`; until then, a notify wrapper that runs your own `notify` first, then reports done and links the session; Codex's own notifications for what waits for you (approvals, questions), sent to the pane whatever the focus; the MoltenTerm browser server | `-c hooks.<Event>=...`, `-c notify=...`, `-c tui.notifications=...` and `-c mcp_servers.molten-browser...`, added before your arguments |
 
 Both agents' hooks run the same command, `molten agent hook --agent <claude|codex>`: Claude Code and Codex give a
 hook the same JSON input, and the handler reads the event from it (`hook_event_name`). Codex trusts a hook against
 its exact definition, which MoltenTerm never changes: trust MoltenTerm's hooks once in Codex's `/hooks` (the first
 run warns that hooks need review) and every later run uses them. MoltenTerm never trusts them for you and never
 passes `--dangerously-bypass-hook-trust`.
+
+**Heavy commands.** A full test suite, a build or a browser test takes every core it is given, and the guides ask an agent to
+run them through `molten slot run` (`molten docs`, "heavy-work"). The `PreToolUse` hook does it for the agent, in Claude
+Code and in Codex: it hands the agent's `Bash` call back with `molten slot run --kind <tests|build|e2e> --` before each
+command it recognises (`go test`, `vitest` and `npx vitest`, `npm|pnpm|yarn|bun test` and `run test*`, `playwright test`,
+`task test*`, `build*`, `package*` and `perf*`) and, in a sub-agent, `--subagent <its id>`: the sub-agent's shell is its lead's,
+so only the hook can say which of them runs the command. Nothing else of the line changes, quotes, pipes, redirections and a
+`cd` that the agent's shell keeps for its next call included; a line the hook cannot read with certainty, a service
+(`npm run dev`, `vitest --watch`), `molten ci run` and a line that already runs `molten slot` are left as they are. Nothing is
+refused: `MOLTEN_SLOT_HOOK=context` in the agent's environment makes the hook ask the agent, in a line it reads, to run the
+command through `molten slot run` instead of changing the call, and `MOLTEN_SLOT_HOOK=off` leaves it alone. A call inside a
+slot (`MOLTEN_SLOT` set) or where `molten` is not on the `PATH` is left alone too. Claude Code evaluates your permission rules
+against the changed call, which has `molten slot run` before the command: an allow, ask or deny rule written for `go test` no
+longer matches it. Codex takes the hook
+only once you trust it in `/hooks` (it is `PreToolUse` on `^Bash$`), and an event you have hooks of your own for gets none
+of MoltenTerm's, as for the others.
 
 The MoltenTerm browser server also carries `list_agents` and `send_to_agent`: tell an agent "send this to Jérôme"
 and it hands its work to the agent of that first name with a brief (goal, context, files, links) written in

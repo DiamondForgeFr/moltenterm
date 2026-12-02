@@ -69,7 +69,7 @@ func TestSubagentPlanCommandRefusesAnUnsafeId(t *testing.T) {
 func TestPreToolUseOutputHandsBackTheSubagentsCall(t *testing.T) {
 	t.Parallel()
 	input := ReadHookInput(strings.NewReader(preToolUseInput("a4e95569a24e07cb3", `molten agent plan set "Read the ticket"`)))
-	out, ok := PreToolUseOutput(input)
+	out, ok := ClaudePreToolUseOutput(input, slotTestEnv(nil))
 	if !ok {
 		t.Fatal("a sub-agent's plan call was not changed")
 	}
@@ -100,13 +100,13 @@ func TestPreToolUseOutputLeavesTheLeadAndOtherCallsAlone(t *testing.T) {
 	t.Parallel()
 	inputs := map[string]string{
 		"the lead's plan call":          preToolUseInput("", "molten agent plan done 3"),
-		"a sub-agent's other command":   preToolUseInput("a4e9", "go test ./pkg/..."),
+		"a sub-agent's other command":   preToolUseInput("a4e9", "git status"),
 		"another tool":                  strings.Replace(preToolUseInput("a4e9", "molten agent plan done 3"), `"tool_name":"Bash"`, `"tool_name":"Monitor"`, 1),
 		"another event":                 strings.Replace(preToolUseInput("a4e9", "molten agent plan done 3"), `"PreToolUse"`, `"PostToolUse"`, 1),
 		"a sub-agent with an unsafe id": preToolUseInput("a;b", "molten agent plan done 3"),
 	}
 	for name, raw := range inputs {
-		if out, ok := PreToolUseOutput(ReadHookInput(strings.NewReader(raw))); ok {
+		if out, ok := ClaudePreToolUseOutput(ReadHookInput(strings.NewReader(raw)), slotTestEnv(nil)); ok {
 			t.Errorf("%s: printed %s", name, out)
 		}
 	}
@@ -116,13 +116,8 @@ func TestPreToolUseOutputLeavesTheLeadAndOtherCallsAlone(t *testing.T) {
 func TestRunHookAnswersAPreToolUseWithoutReporting(t *testing.T) {
 	t.Parallel()
 	var stdout, stderr bytes.Buffer
-	env := Env{
-		Getenv: func(key string) string {
-			return map[string]string{"WAVETERM_JWT": "not-a-jwt", "WAVETERM_BLOCKID": "block-1"}[key]
-		},
-		Stdin:  strings.NewReader(preToolUseInput("a4e9", "molten agent plan done 2")),
-		Stdout: &stdout, Stderr: &stderr,
-	}
+	env := slotTestEnv(map[string]string{"WAVETERM_JWT": "not-a-jwt", "WAVETERM_BLOCKID": "block-1"})
+	env.Stdin, env.Stdout, env.Stderr = strings.NewReader(preToolUseInput("a4e9", "molten agent plan done 2")), &stdout, &stderr
 	handled, code := runHook(HookArgs{Agent: "claude"}, env)
 	if !handled || code != 0 || stderr.Len() != 0 {
 		t.Fatalf("handled %v, code %d, stderr %q", handled, code, stderr.String())

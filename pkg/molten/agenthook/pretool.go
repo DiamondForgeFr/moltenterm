@@ -4,7 +4,6 @@
 package agenthook
 
 import (
-	"encoding/json"
 	"regexp"
 	"strings"
 )
@@ -17,6 +16,10 @@ import (
 // `molten agent plan <op>` it runs (updatedInput): the call then works on the sub-agent's own plan, never the lead's.
 // The lead's calls are left as they are. The flag goes after the operation, so a permission rule such as
 // `Bash(molten agent plan set:*)` still matches the changed command.
+//
+// The same hook runs the heavy commands of a call through a heavy-work slot (heavyhook.go, #2772). Claude Code runs every
+// handler that matches in parallel and keeps one changed input when several change the call, so every handler of the
+// hook answers with all the changes: whichever finishes last says the same.
 
 const (
 	HookEventPreToolUse = "PreToolUse"
@@ -80,38 +83,4 @@ func SubagentPlanCommand(command string, agentId string) (string, bool) {
 func namesSubagent(rest string) bool {
 	trimmed := strings.TrimLeft(rest, " \t")
 	return strings.HasPrefix(trimmed, planSubagentFlag+" ") || strings.HasPrefix(trimmed, planSubagentFlag+"=")
-}
-
-// PreToolUseOutput is what the hook prints for a PreToolUse: the sub-agent's Bash call with its plan commands named
-// after it, as Claude Code's hookSpecificOutput.updatedInput (the whole input, every other field as it came). No
-// permissionDecision: the changed call goes through the user's permission rules as any other. ok is false, and the hook
-// prints nothing, for the lead's calls and anything else.
-func PreToolUseOutput(input HookInput) ([]byte, bool) {
-	if input.HookEventName != HookEventPreToolUse || input.AgentId == "" || input.ToolName != ClaudeBashTool || len(input.ToolInput) == 0 {
-		return nil, false
-	}
-	var toolInput map[string]json.RawMessage
-	if json.Unmarshal([]byte(input.ToolInput), &toolInput) != nil {
-		return nil, false
-	}
-	var command string
-	if json.Unmarshal(toolInput["command"], &command) != nil {
-		return nil, false
-	}
-	changed, ok := SubagentPlanCommand(command, input.AgentId)
-	if !ok {
-		return nil, false
-	}
-	raw, err := json.Marshal(changed)
-	if err != nil {
-		return nil, false
-	}
-	toolInput["command"] = raw
-	out, err := json.Marshal(map[string]any{
-		"hookSpecificOutput": map[string]any{"hookEventName": HookEventPreToolUse, "updatedInput": toolInput},
-	})
-	if err != nil {
-		return nil, false
-	}
-	return out, true
 }

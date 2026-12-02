@@ -20,7 +20,8 @@ import (
 // the hash of its definition: the command text never carries the event.
 //
 // It prints nothing: the agents may add a hook's standard output to the model's context. The one exception is
-// Claude Code's PreToolUse in a sub-agent, answered with the sub-agent's changed plan call (pretool.go, #2585).
+// PreToolUse on a Bash call, answered with the changed call: a sub-agent's plan call named after it (Claude Code,
+// pretool.go, #2585) and the heavy commands run through a slot (Claude Code and Codex, heavyhook.go, #2772).
 
 // must match pkg/molten (checked by its tests)
 const (
@@ -114,8 +115,12 @@ func runHook(ha HookArgs, env Env) (bool, int) {
 	}
 	input := ReadHookInput(env.Stdin)
 	if input.HookEventName == HookEventPreToolUse {
-		// Nothing to report: the answer is the sub-agent's changed call, or nothing (pretool.go).
-		if out, ok := PreToolUseOutput(input); ok && env.Stdout != nil {
+		// Nothing to report: the answer is the changed call, or nothing (pretool.go, heavyhook.go).
+		answer := ClaudePreToolUseOutput
+		if ha.Agent == codexAgentId {
+			answer = CodexPreToolUseOutput
+		}
+		if out, ok := answer(input, env); ok && env.Stdout != nil {
 			env.Stdout.Write(out)
 		}
 		return true, 0

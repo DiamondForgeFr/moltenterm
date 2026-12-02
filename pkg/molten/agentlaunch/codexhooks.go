@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agenthook"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 )
 
@@ -36,6 +37,24 @@ var codexWaitingNotifications = []string{"approval-requested", "plan-mode-prompt
 // codexHookValue is a -c value for one event: one matcher group without a matcher (every occurrence), one command.
 func codexHookValue(command string, timeout int) string {
 	return fmt.Sprintf("[{hooks=[{type=%s,command=%s,timeout=%d}]}]", tomlString("command"), tomlString(command), timeout)
+}
+
+// codexMatchedHookValue is codexHookValue for a group that matches the tools whose name the matcher (a regular expression)
+// matches.
+func codexMatchedHookValue(matcher string, command string, timeout int) string {
+	return fmt.Sprintf("[{matcher=%s,hooks=[{type=%s,command=%s,timeout=%d}]}]", tomlString(matcher), tomlString("command"), tomlString(command), timeout)
+}
+
+// codexBashMatcher is the tool name of Codex's shell commands in a hook (`tool_name: "Bash"`).
+const codexBashMatcher = "^Bash$"
+
+// codexPreToolUseHook is the hook that runs a heavy command through a heavy-work slot (#2772, agenthook/heavyhook.go): the
+// same handler as every other, on the shell calls only. Codex has no `if` for a hook, so it runs for each shell call, as
+// its PostToolUse hook does, and answers at once for the calls that run no heavy command. Like the others, it runs once the
+// developer trusted it in /hooks; its definition (event, matcher, command, timeout) must not change from one run or version
+// to the next, or Codex asks for the trust again.
+func codexPreToolUseHook() molten.AgentHookEntry {
+	return molten.AgentHookEntry{Event: agenthook.HookEventPreToolUse, Matcher: codexBashMatcher, Command: molten.CodexStateHookCommand, Timeout: molten.CodexStateHookTimeout}
 }
 
 // eventHooksWhere names the first file (config.toml or hooks.json) with hooks of its own for an event, and whether one
@@ -125,7 +144,7 @@ func planCodexStateHooks(ctx LaunchContext, args codexArgs, config codexConfig, 
 		return skipAll(say(uimsg.Make("integration.reason.fileunreadable", "where", where), where+" could not be read"))
 	}
 	var rtn, added []string
-	for _, h := range molten.AgentStateHooks(molten.AgentIdCodex) {
+	for _, h := range append(molten.AgentStateHooks(molten.AgentIdCodex), codexPreToolUseHook()) {
 		match := molten.IsAgentStateHookCommand
 		if h.Event == molten.ClaudeSessionHookEvent {
 			match = molten.IsAgentSessionHookCommand
@@ -140,7 +159,11 @@ func planCodexStateHooks(ctx LaunchContext, args codexArgs, config codexConfig, 
 			continue
 		}
 		added = append(added, h.Event)
-		rtn = append(rtn, codexConfigFlag, codexHooksKey+"."+h.Event+"="+codexHookValue(h.Command, h.Timeout))
+		value := codexHookValue(h.Command, h.Timeout)
+		if h.Matcher != "" {
+			value = codexMatchedHookValue(h.Matcher, h.Command, h.Timeout)
+		}
+		rtn = append(rtn, codexConfigFlag, codexHooksKey+"."+h.Event+"="+value)
 	}
 	if len(added) == 0 {
 		return nil
