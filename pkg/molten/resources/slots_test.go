@@ -24,6 +24,7 @@ func TestAHeavyRunIsNamedInPlainWords(t *testing.T) {
 		{HeavyRun{Agent: "Ingrid", Kind: "buildfrontend"}, "Ingrid frontend build"},
 		{HeavyRun{Ticket: 12, Kind: "moltenci"}, "#12 local CI"},
 		{HeavyRun{Kind: "npmrun"}, "npm script"},
+		{HeavyRun{Agent: "Olaf", Kind: "e2e"}, "Olaf browser tests"},
 		{HeavyRun{Kind: "tests"}, "tests"},
 		{HeavyRun{}, "a heavy run"},
 	} {
@@ -106,8 +107,8 @@ func TestTheSlotLinesAreOneFactALine(t *testing.T) {
 func TestTheRequestAndTheAnswerAreFlatLowercaseJson(t *testing.T) {
 	t.Parallel()
 	req := SlotRequest{
-		Holder: Holder{Pid: 400, PidStartMs: 5000, BlockId: "b", AgentPid: 200, Agent: "Hilda", Ticket: 2758, Branch: "feature/2758-x", Kind: "vitest"},
-		Id:     "s1-a", Seen: "waiting:2", NoWait: true, Held: true, Detached: true, Nested: "s0-z",
+		Holder: Holder{Pid: 400, PidStartMs: 5000, BlockId: "b", WorkspaceId: "ws-1", AgentPid: 200, Agent: "Hilda", Ticket: 2758, Branch: "feature/2758-x", Kind: "vitest"},
+		Id:     "s1-a", Seen: "waiting:2", NoWait: true, Held: true, Detached: true, Nested: "s0-z", NestedPid: 300, NestedStartMs: 4000,
 	}
 	raw, err := json.Marshal(req)
 	if err != nil {
@@ -117,7 +118,7 @@ func TestTheRequestAndTheAnswerAreFlatLowercaseJson(t *testing.T) {
 	if err := json.Unmarshal(raw, &fields); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"pid", "pidstart", "blockid", "agentpid", "agent", "ticket", "branch", "kind", "id", "seen", "nowait", "held", "detached", "nested"} {
+	for _, name := range []string{"pid", "pidstart", "blockid", "workspaceid", "agentpid", "agent", "ticket", "branch", "kind", "id", "seen", "nowait", "held", "detached", "nested", "nestedpid", "nestedstart"} {
 		if _, ok := fields[name]; !ok {
 			t.Errorf("the request has %q, flat: %s", name, raw)
 		}

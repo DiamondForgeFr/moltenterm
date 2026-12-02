@@ -29,7 +29,7 @@
 //	  "slots": {
 //	    "max": 2, "ceiling": 2, "inuse": 0,        heavy-work places; how many may run at once now; how many run
 //	    "threads": 3,                              the width of one heavy run (GOMAXPROCS, VITEST_MAX_WORKERS)
-//	    "open": true, "reason": "",                false with "machinebusy": no new heavy run starts
+//	    "open": true, "reason": "",                false with "machinebusy": no heavy run starts beside another (the first still does)
 //	    "holders": [], "queued": [], "outside": []   rows (HeavyRun); empty until slots (#2767) and the sweep for runs outside the queue exist
 //	  },
 //	  "agents": {
@@ -99,7 +99,7 @@ type Reserve struct {
 // HeavyRun is a heavy command: one that holds a place, waits for one or runs outside the queue. Only the fields that
 // mean something for its list are set.
 type HeavyRun struct {
-	// Id names a held place (holders only).
+	// Id names a held place or a queued request (the id its wrapper asks with); a run outside the queue has none.
 	Id string `json:"id,omitempty"`
 	// Agent is the first name of the agent that runs it, Ticket the ticket of its worktree, Kind what it is (the job
 	// classifier's words: vitest, gotest, build, e2e...), Branch the branch of its worktree.
@@ -107,6 +107,9 @@ type HeavyRun struct {
 	Ticket int    `json:"ticket,omitempty"`
 	Kind   string `json:"kind,omitempty"`
 	Branch string `json:"branch,omitempty"`
+	// WorkspaceId is the workspace of the terminal the command runs in, read from the caller's own token (#2767): a
+	// window names the holders of its workspace exactly, and counts the others.
+	WorkspaceId string `json:"workspaceid,omitempty"`
 	// Since is when it started or began to wait, in unix milliseconds.
 	Since int64 `json:"since,omitempty"`
 	// Position is its place in the queue, 1 for the next (queued only).

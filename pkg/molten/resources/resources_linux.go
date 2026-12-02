@@ -9,6 +9,8 @@ import (
 	"os"
 	"os/exec"
 	"syscall"
+
+	"golang.org/x/sys/unix"
 )
 
 const (
@@ -42,6 +44,13 @@ func (p linuxPlatform) memoryPressure() string {
 		return PressureUnknown
 	}
 	return memoryPressureOf(some)
+}
+
+// currentNice is the nice value of the thread that asks: the system call gives 20 minus it (1 to 40), which the library of
+// the system turns back and x/sys does not.
+func currentNice() (int, error) {
+	prio, err := unix.Getpriority(unix.PRIO_PROCESS, 0)
+	return 20 - prio, err
 }
 
 func (linuxPlatform) lowerPriority() error { return unixLowerPriority() }

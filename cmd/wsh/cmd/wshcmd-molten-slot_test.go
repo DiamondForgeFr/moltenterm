@@ -140,6 +140,7 @@ type fakeSlotProcs struct {
 	lock     sync.Mutex
 	lowerErr error
 	cmd      *exec.Cmd
+	endedBy  os.Signal
 	exit     chan int
 	signaled chan os.Signal
 }
@@ -165,6 +166,18 @@ func (p *fakeSlotProcs) Wait() (int, error) {
 	code := <-p.exit
 	p.log.add("end")
 	return code, nil
+}
+
+func (p *fakeSlotProcs) Signaled() os.Signal {
+	p.lock.Lock()
+	defer p.lock.Unlock()
+	return p.endedBy
+}
+
+func (p *fakeSlotProcs) endBy(sig os.Signal) {
+	p.lock.Lock()
+	defer p.lock.Unlock()
+	p.endedBy = sig
 }
 
 func (p *fakeSlotProcs) Signal(sig os.Signal) error {
@@ -202,6 +215,8 @@ type slotLab struct {
 	lock       sync.Mutex
 	identified []resources.IdentifyOptions
 	environ    map[string]string
+	paused     []time.Duration
+	reraised   []os.Signal
 }
 
 func makeSlotLab(answers ...resources.SlotStatus) *slotLab {
@@ -234,6 +249,17 @@ func makeSlotLab(answers ...resources.SlotStatus) *slotLab {
 		notes:   &l.notes,
 		signals: l.signals,
 		renew:   l.renew,
+		// No wait on a clock: the pause is recorded and over.
+		pause: func(_ context.Context, d time.Duration) {
+			l.lock.Lock()
+			defer l.lock.Unlock()
+			l.paused = append(l.paused, d)
+		},
+		reraise: func(sig os.Signal) {
+			l.lock.Lock()
+			defer l.lock.Unlock()
+			l.reraised = append(l.reraised, sig)
+		},
 	}
 	return l
 }
@@ -384,7 +410,9 @@ func TestTheWaitingLinePrintsOnlyWhenThePlaceChanges(t *testing.T) {
 	}
 }
 
-func TestACommandInsideAPlaceRunsInItAndWaitsForNothing(t *testing.T) {
+// A script that took a slot with `molten slot acquire` runs its commands in it through `slot run`: nobody narrowed or lowered
+// them before, since the script's own shell is no wrapper.
+func TestACommandInsideAPlaceRunsInItNarrowedAndLoweredAndWaitsForNothing(t *testing.T) {
 	t.Parallel()
 	l := makeSlotLab(resources.SlotStatus{Id: "s1-a", State: resources.SlotJoined, Threads: 3, InUse: 1, Ceiling: 2, Max: 2, Open: true, Stamp: "joined:0"})
 	l.setenv("MOLTEN_SLOT", "s1-a")
@@ -394,16 +422,33 @@ func TestACommandInsideAPlaceRunsInItAndWaitsForNothing(t *testing.T) {
 	if env["MOLTEN_SLOT"] != "s1-a" {
 		t.Errorf("it runs in the place it was given: %v", env)
 	}
-	if _, ok := env["GOMAXPROCS"]; ok {
-		t.Errorf("its width is the one it inherits: %v", env)
+	if env["GOMAXPROCS"] != "3" || env["VITEST_MAX_WORKERS"] != "3" {
+		t.Errorf("it is as narrow as the place says: %v", env)
 	}
 	l.procs.exit <- 0
 	slotSettled(t, out)
 	if reqs := l.client.requests(); len(reqs) != 1 || reqs[0].Nested != "s1-a" {
 		t.Errorf("the request names the place it is in: %+v", reqs)
 	}
-	if got := l.log.events(); !slices.Equal(got, []string{"acquire", "start", "end"}) {
-		t.Errorf("it lowers nothing again and gives nothing back, the place is its caller's: %v", got)
+	if got := l.log.events(); !slices.Equal(got, []string{"acquire", "lower", "start", "end"}) {
+		t.Errorf("it is lowered before it starts, and gives nothing back, the place is its caller's: %v", got)
+	}
+}
+
+func TestACommandInsideAPlaceKeepsItsWidthWithWide(t *testing.T) {
+	t.Parallel()
+	l := makeSlotLab(resources.SlotStatus{Id: "s1-a", State: resources.SlotJoined, Threads: 3, InUse: 1, Ceiling: 2, Max: 2, Open: true, Stamp: "joined:0"})
+	l.setenv("MOLTEN_SLOT", "s1-a")
+	out := l.start(slotRunOptions{Argv: []string{"npx", "vitest", "run"}, Wide: true})
+	l.log.until(t, "start")
+	env := l.procs.env()
+	if _, ok := env["GOMAXPROCS"]; ok || env["MOLTEN_SLOT"] != "s1-a" {
+		t.Errorf("--wide sets no width, and the place is still named: %v", env)
+	}
+	l.procs.exit <- 0
+	slotSettled(t, out)
+	if !slices.Contains(l.log.events(), "lower") {
+		t.Errorf("the priority is lowered all the same: %v", l.log.events())
 	}
 }
 
@@ -432,7 +477,10 @@ func TestACommandRunsWithoutASlotWhenMoltenTermCannotBeAsked(t *testing.T) {
 func TestACommandRunsWithoutASlotWhenMoltenTermStopsAnswering(t *testing.T) {
 	t.Parallel()
 	l := makeSlotLab(waiting("s1-a", 1, 2))
-	l.client.failAt = map[int]error{1: errors.New("connection closed")}
+	l.client.failAt = map[int]error{}
+	for i := 1; i <= len(resources.SlotRetryDelays)+1; i++ {
+		l.client.failAt[i] = errors.New("connection closed")
+	}
 	out := l.start(slotRunOptions{Argv: []string{"go", "test"}})
 	l.log.until(t, "start")
 	l.procs.exit <- 0
@@ -517,10 +565,10 @@ func TestTheRunIsNamedByWhatItIs(t *testing.T) {
 	}
 }
 
-func TestAnInterruptReachesTheCommandOnceEvenFromATerminal(t *testing.T) {
+func TestAnInterruptReachesTheCommandOnceWhenTheTerminalsGroupGotIt(t *testing.T) {
 	t.Parallel()
 	l := makeSlotLab(granted("s1-a"))
-	l.deps.terminal = true
+	l.deps.groupGotIt = func() bool { return true }
 	out := l.start(slotRunOptions{Argv: []string{"go", "test"}})
 	l.log.until(t, "start")
 	l.signals <- os.Interrupt
@@ -531,6 +579,150 @@ func TestAnInterruptReachesTheCommandOnceEvenFromATerminal(t *testing.T) {
 	l.procs.exit <- 143
 	if code := slotSettled(t, out); code != 143 {
 		t.Errorf("exit %d", code)
+	}
+}
+
+// Redirected input, a harness, a `kill` and a job in the background are no Ctrl+C of the terminal: the command did not get it.
+func TestAnInterruptSentToTheWrapperAloneIsPassedOn(t *testing.T) {
+	t.Parallel()
+	l := makeSlotLab(granted("s1-a"))
+	l.deps.groupGotIt = func() bool { return false }
+	out := l.start(slotRunOptions{Argv: []string{"go", "test"}})
+	l.log.until(t, "start")
+	l.signals <- os.Interrupt
+	if got := slotSettled(t, l.procs.signaled); got != os.Interrupt {
+		t.Errorf("passed on: %v", got)
+	}
+	l.procs.exit <- 130
+	slotSettled(t, out)
+}
+
+// A queued request that wavesrv stopped answering is asked again with a back-off before it gives its place up: every waiter
+// that ran at once would be the overload the queue is there for.
+func TestAQueuedRequestAsksAgainWithABackOffWhenWavesrvFails(t *testing.T) {
+	t.Parallel()
+	l := makeSlotLab(waiting("s1-a", 1, 2), waiting("s1-a", 1, 2), waiting("s1-a", 1, 2), granted("s1-a"))
+	l.client.failAt = map[int]error{1: errors.New("busy"), 2: errors.New("busy")}
+	out := l.start(slotRunOptions{Argv: []string{"go", "test"}})
+	l.log.until(t, "start")
+	l.procs.exit <- 0
+	if code := slotSettled(t, out); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if !slices.Equal(l.paused, resources.SlotRetryDelays[:2]) {
+		t.Errorf("one back-off for each failure: %v", l.paused)
+	}
+	if !slices.Contains(l.log.events(), "lower") || strings.Contains(l.notes.String(), "without one") {
+		t.Errorf("it kept its place in the queue and ran in its turn: %v %q", l.log.events(), l.notes.String())
+	}
+	if reqs := l.client.requests(); len(reqs) != 4 || reqs[0].Id != "" || reqs[1].Id != "s1-a" || reqs[2].Id != "s1-a" || reqs[3].Id != "s1-a" {
+		t.Errorf("each retry is the same request: %+v", reqs)
+	}
+}
+
+func TestAQueuedRequestRunsWithoutASlotOnlyAfterAboutALease(t *testing.T) {
+	t.Parallel()
+	l := makeSlotLab(waiting("s1-a", 1, 2))
+	l.client.failAt = map[int]error{}
+	for i := 1; i <= len(resources.SlotRetryDelays)+1; i++ {
+		l.client.failAt[i] = errors.New("gone")
+	}
+	out := l.start(slotRunOptions{Argv: []string{"go", "test"}})
+	l.log.until(t, "start")
+	l.procs.exit <- 0
+	slotSettled(t, out)
+	if !slices.Equal(l.paused, resources.SlotRetryDelays) {
+		t.Errorf("every back-off was waited, once: %v", l.paused)
+	}
+	var total time.Duration
+	for _, d := range l.paused {
+		total += d
+	}
+	if total < resources.SlotLeaseTTL {
+		t.Errorf("about as long as the lease that keeps its place: %v", total)
+	}
+	if !strings.Contains(l.notes.String(), "could not ask MoltenTerm for a heavy-work slot (gone): running the command without one") {
+		t.Errorf("then it says so and runs: %q", l.notes.String())
+	}
+	if slices.Contains(l.log.events(), "lower") {
+		t.Errorf("without a slot, so unchanged: %v", l.log.events())
+	}
+}
+
+func TestARequestMoltenTermNeverAnsweredRunsAtOnce(t *testing.T) {
+	t.Parallel()
+	l := makeSlotLab()
+	l.client.failAt = map[int]error{0: errors.New("no route")}
+	out := l.start(slotRunOptions{Argv: []string{"go", "test"}})
+	l.log.until(t, "start")
+	l.procs.exit <- 0
+	slotSettled(t, out)
+	if len(l.paused) != 0 {
+		t.Errorf("MoltenTerm out of reach from the start: no waiting for it: %v", l.paused)
+	}
+}
+
+func TestACommandInsideAWrappersPlaceIsGivenItsOwnerToJoinAfterARestart(t *testing.T) {
+	t.Parallel()
+	l := makeSlotLab(granted("s1-a"))
+	out := l.start(slotRunOptions{Argv: []string{"go", "test"}})
+	l.log.until(t, "start")
+	if got := l.procs.env()["MOLTEN_SLOT_OWNER"]; got != resources.FormatSlotOwner(400, 5000) {
+		t.Errorf("the command is told which process holds its place: %q", got)
+	}
+	l.procs.exit <- 0
+	slotSettled(t, out)
+
+	inner := makeSlotLab(resources.SlotStatus{Id: "s1-lost", State: resources.SlotJoined, Threads: 3, Stamp: "joined:0"})
+	inner.setenv("MOLTEN_SLOT", "s1-lost")
+	inner.setenv("MOLTEN_SLOT_OWNER", "4242:1700")
+	inner.deps.environ = append(inner.deps.environ, "MOLTEN_SLOT=s1-lost", "MOLTEN_SLOT_OWNER=4242:1700")
+	done := inner.start(slotRunOptions{Argv: []string{"npx", "vitest", "run"}})
+	inner.log.until(t, "start")
+	if got := inner.procs.env()["MOLTEN_SLOT_OWNER"]; got != "4242:1700" {
+		t.Errorf("a run inside a place keeps the owner it was given: %q", got)
+	}
+	inner.procs.exit <- 0
+	slotSettled(t, done)
+	reqs := inner.client.requests()
+	if len(reqs) != 1 || reqs[0].Nested != "s1-lost" || reqs[0].NestedPid != 4242 || reqs[0].NestedStartMs != 1700 {
+		t.Errorf("the request names the owner of the place, which wavesrv can find running: %+v", reqs)
+	}
+
+	bare := makeSlotLab(resources.SlotStatus{State: resources.SlotBusy, Stamp: "busy:0"})
+	bare.setenv("MOLTEN_SLOT_OWNER", "4242:1700")
+	runSlot(bare.deps, slotRunOptions{Argv: []string{"go", "test"}, NoWait: true})
+	if reqs := bare.client.requests(); reqs[0].Nested != "" || reqs[0].NestedPid != 0 {
+		t.Errorf("an owner with no place is a leftover: %+v", reqs[0])
+	}
+}
+
+// A shell's loop stops on a command that an interrupt killed, and goes on after one that exited 130: the wrapper ends the
+// way its command did, once the place is back.
+func TestTheWrapperEndsByTheSignalThatEndedItsCommand(t *testing.T) {
+	t.Parallel()
+	l := makeSlotLab(granted("s1-a"))
+	l.procs.endBy(syscall.SIGINT)
+	out := l.start(slotRunOptions{Argv: []string{"go", "test"}})
+	l.log.until(t, "start")
+	l.procs.exit <- 130
+	if code := slotSettled(t, out); code != 130 {
+		t.Errorf("exit %d", code)
+	}
+	if len(l.reraised) != 1 || l.reraised[0] != syscall.SIGINT {
+		t.Errorf("the same signal is raised again: %v", l.reraised)
+	}
+	if got := l.log.events(); got[len(got)-1] != "release s1-a" {
+		t.Errorf("after the place was given back: %v", got)
+	}
+
+	plain := makeSlotLab(granted("s1-a"))
+	done := plain.start(slotRunOptions{Argv: []string{"go", "test"}})
+	plain.log.until(t, "start")
+	plain.procs.exit <- 130
+	slotSettled(t, done)
+	if len(plain.reraised) != 0 {
+		t.Errorf("a command that exited with 130 by itself is no interrupted one: %v", plain.reraised)
 	}
 }
 

@@ -33,29 +33,49 @@ func isSlotCommand(command string) bool {
 	return false
 }
 
-// handleSlotCommand answers a slot command with the broker given, the agents' runs as they are now and the longest an
-// acquire waits for its place to change before it answers again. A request that waits asks again each time it is answered:
-// that is what renews its lease.
-func handleSlotCommand(ctx context.Context, broker *resources.Broker, runs func() []molten.AgentRunInfo, wait time.Duration, command string, caller localroute.Caller, data any) (any, error) {
+// slotEnv is what a slot command is answered with: the broker, the agents' runs as they are now, the workspace of a
+// terminal, and the longest an acquire waits for its place to change before it answers again. A request that waits asks
+// again each time it is answered: that is what renews its lease.
+type slotEnv struct {
+	broker      *resources.Broker
+	runs        func() []molten.AgentRunInfo
+	workspaceOf func(blockId string) string
+	wait        time.Duration
+}
+
+// systemSlotEnv is wavesrv's: its own broker and states, and the workspace the database says a block is in.
+func systemSlotEnv() slotEnv {
+	return slotEnv{broker: resources.DefaultBroker, runs: AgentRuns, workspaceOf: workspaceOfBlock, wait: resources.SlotPollWait}
+}
+
+func workspaceOfBlock(blockId string) string {
+	_, wsId, err := locateBlock(blockId)
+	if err != nil {
+		return ""
+	}
+	return wsId
+}
+
+func handleSlotCommand(ctx context.Context, env slotEnv, command string, caller localroute.Caller, data any) (any, error) {
 	switch command {
 	case molten.SlotAcquireCommand:
-		req, err := slotRequest(data, caller, runs)
+		req, err := slotRequest(data, caller, env)
 		if err != nil {
 			return nil, err
 		}
-		return slotAcquire(ctx, broker, req, wait), nil
+		return slotAcquire(ctx, env.broker, req, env.wait), nil
 	case molten.SlotRenewCommand:
-		req, err := slotRequest(data, caller, runs)
+		req, err := slotRequest(data, caller, env)
 		if err != nil {
 			return nil, err
 		}
-		return broker.Renew(req), nil
+		return env.broker.Renew(req), nil
 	case molten.SlotReleaseCommand:
 		var req resources.SlotReleaseRequest
 		if err := utilfn.ReUnmarshal(&req, data); err != nil {
 			return nil, err
 		}
-		return resources.SlotReleased{Released: broker.Release(req.Id)}, nil
+		return resources.SlotReleased{Released: env.broker.Release(req.Id)}, nil
 	}
 	return nil, fmt.Errorf("unknown slot command %q", command)
 }
@@ -77,22 +97,27 @@ func slotAcquire(ctx context.Context, broker *resources.Broker, req resources.Sl
 }
 
 // slotRequest reads what the wrapper asks and puts what wavesrv knows of it in its place: the terminal is the one the
-// caller's token was issued to, never the one the request names, and the agent's first name is the states' own.
-func slotRequest(data any, caller localroute.Caller, runs func() []molten.AgentRunInfo) (resources.SlotRequest, error) {
+// caller's token was issued to, never the one the request names, its workspace the database's, and the agent's first name
+// the states' own.
+func slotRequest(data any, caller localroute.Caller, env slotEnv) (resources.SlotRequest, error) {
 	var req resources.SlotRequest
 	if err := utilfn.ReUnmarshal(&req, data); err != nil {
 		return req, err
 	}
 	var agentRuns []molten.AgentRunInfo
-	if runs != nil {
-		agentRuns = runs()
+	if env.runs != nil {
+		agentRuns = env.runs()
 	}
-	req.Holder = nameSlotHolder(req.Holder, caller, agentRuns)
+	req.Holder = nameSlotHolder(req.Holder, caller, agentRuns, env.workspaceOf)
 	return req, nil
 }
 
-func nameSlotHolder(h resources.Holder, caller localroute.Caller, runs []molten.AgentRunInfo) resources.Holder {
+func nameSlotHolder(h resources.Holder, caller localroute.Caller, runs []molten.AgentRunInfo, workspaceOf func(blockId string) string) resources.Holder {
 	h.BlockId = caller.BlockId
+	h.WorkspaceId = ""
+	if h.BlockId != "" && workspaceOf != nil {
+		h.WorkspaceId = workspaceOf(h.BlockId)
+	}
 	h.Agent = agentNameFor(h, runs)
 	h.Ticket = max(h.Ticket, 0)
 	h.Kind = cutText(h.Kind, maxSlotKind)

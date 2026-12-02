@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
-	"golang.org/x/term"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/gitwatch"
@@ -197,8 +196,14 @@ type slotDeps struct {
 	signals <-chan os.Signal
 	// renew ticks when the leases are to be renewed.
 	renew <-chan time.Time
-	// terminal: the wrapper's input is a terminal.
-	terminal bool
+	// groupGotIt tells whether an interrupt that just arrived reached the command with the wrapper (the terminal's
+	// foreground group is the wrapper's). Nil: it did not.
+	groupGotIt func() bool
+	// pause waits d before a request is made again after wavesrv failed to answer it, or until ctx ends. Nil: no wait.
+	pause func(ctx context.Context, d time.Duration)
+	// reraise ends the wrapper by the signal that ended its command, once the place is given back. Nil: it exits with the
+	// command's code.
+	reraise func(sig os.Signal)
 }
 
 type slotRunOptions struct {
@@ -250,8 +255,24 @@ func getSlot(deps slotDeps, req resources.SlotRequest) slotWait {
 	}()
 	var w slotWait
 	printed := ""
+	retries := 0
 	st, err := deps.client.Acquire(ctx, req)
-	for err == nil && st.State == resources.SlotWaiting {
+	for {
+		// A request that is queued does not give up its place at the first error: wavesrv is busy or starting again, and
+		// every waiter that ran at once would be the overload the queue is there for. It is asked again, with a back-off, for
+		// about as long as its lease lives. A first request that fails is MoltenTerm out of reach: the command runs.
+		if err != nil && req.Id != "" && ctx.Err() == nil && retries < len(resources.SlotRetryDelays) {
+			if deps.pause != nil {
+				deps.pause(ctx, resources.SlotRetryDelays[retries])
+			}
+			retries++
+			st, err = deps.client.Acquire(ctx, req)
+			continue
+		}
+		if err != nil || st.State != resources.SlotWaiting {
+			break
+		}
+		retries = 0
 		if st.Stamp != printed {
 			deps.note("%s", resources.WaitLine(st))
 			printed, w.waited = st.Stamp, true
@@ -287,7 +308,7 @@ func getSlot(deps slotDeps, req resources.SlotRequest) slotWait {
 
 // runSlot is `molten slot run`: it returns the exit code.
 func runSlot(deps slotDeps, opts slotRunOptions) int {
-	spec := resources.RunSpec{Argv: opts.Argv, Env: deps.environ, Stdin: deps.stdin, Stdout: deps.stdout, Stderr: deps.stderr, Terminal: deps.terminal}
+	spec := resources.RunSpec{Argv: opts.Argv, Env: deps.environ, Stdin: deps.stdin, Stdout: deps.stdout, Stderr: deps.stderr, GroupGotIt: deps.groupGotIt}
 	if deps.client == nil {
 		deps.note("heavy-work slots are not available here (%v): running the command without one", deps.clientErr)
 		return runWithoutSlot(deps, spec)
@@ -297,7 +318,11 @@ func runSlot(deps slotDeps, opts slotRunOptions) int {
 		kind, _ = jobline.Classify(strings.Join(opts.Argv, " "))
 	}
 	holder := deps.identify(resources.IdentifyOptions{Kind: kind, Ticket: opts.Ticket})
-	wait := getSlot(deps, resources.SlotRequest{Holder: holder, NoWait: opts.NoWait, Nested: deps.getenv(resources.SlotEnvVar)})
+	req := resources.SlotRequest{Holder: holder, NoWait: opts.NoWait, Nested: deps.getenv(resources.SlotEnvVar)}
+	if req.Nested != "" {
+		req.NestedPid, req.NestedStartMs = resources.ParseSlotOwner(deps.getenv(resources.SlotOwnerEnvVar))
+	}
+	wait := getSlot(deps, req)
 	switch {
 	case wait.signal != nil:
 		return signalCode(wait.signal)
@@ -311,7 +336,12 @@ func runSlot(deps slotDeps, opts slotRunOptions) int {
 		deps.note("%s", resources.BusyLine(st))
 		return resources.ExitNoSlot
 	case resources.SlotJoined:
-		spec.SlotId = st.Id
+		// The place is held by the caller, which may be no wrapper (a script that took it with `slot acquire`): the command
+		// is narrowed and lowered here. Under a wrapper both are done already and are idempotent.
+		spec.SlotId, spec.LowerPriority = st.Id, true
+		if !opts.Wide {
+			spec.Threads = st.Threads
+		}
 		return finishRun(deps, resources.Run(deps.procs, spec, deps.signals))
 	case resources.SlotGranted:
 	default:
@@ -322,6 +352,7 @@ func runSlot(deps slotDeps, opts slotRunOptions) int {
 		deps.note("heavy-work slot granted: running the command now")
 	}
 	spec.SlotId, spec.LowerPriority = st.Id, true
+	spec.SlotOwner = resources.FormatSlotOwner(holder.Pid, holder.PidStartMs)
 	if !opts.Wide {
 		spec.Threads = st.Threads
 	}
@@ -335,9 +366,15 @@ func runWithoutSlot(deps slotDeps, spec resources.RunSpec) int {
 	return finishRun(deps, resources.Run(deps.procs, spec, deps.signals))
 }
 
+// finishRun is the wrapper's end, once the place is given back: it says why the command did not start, and ends by the
+// signal that ended the command (a shell's loop stops on an interrupt only when its command was killed by it, not when it
+// exited 130). A wrapper that survives the signal exits with the command's code.
 func finishRun(deps slotDeps, res resources.RunResult) int {
 	if res.Err != nil {
 		deps.note("%v", res.Err)
+	}
+	if res.Signal != nil && deps.reraise != nil {
+		deps.reraise(res.Signal)
 	}
 	return res.Code
 }
@@ -513,7 +550,15 @@ func moltenSlotSystemDeps() slotDeps {
 		notes:    WrappedStderr,
 		signals:  signals,
 		renew:    time.NewTicker(resources.SlotRenewEvery).C,
-		terminal: term.IsTerminal(int(os.Stdin.Fd())),
+		// Asked when an interrupt arrives: a job moves between the foreground and the background.
+		groupGotIt: func() bool { return resources.ForegroundGroupIsOurs(os.Stdin.Fd()) },
+		pause: func(ctx context.Context, d time.Duration) {
+			select {
+			case <-time.After(d):
+			case <-ctx.Done():
+			}
+		},
+		reraise: func(sig os.Signal) { resources.Reraise(sig) },
 	}
 	if moltenSlotRpcErr != nil {
 		deps.clientErr = moltenSlotRpcErr

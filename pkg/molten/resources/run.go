@@ -35,6 +35,8 @@ const (
 type Process interface {
 	// Wait returns the command's exit code, 128 plus the signal's number when a signal ended it. It returns once.
 	Wait() (int, error)
+	// Signaled is the signal that ended the command, nil when it ended by itself. It is asked after Wait.
+	Signaled() os.Signal
 	// Signal passes a signal to the command, not to its children.
 	Signal(sig os.Signal) error
 }
@@ -70,11 +72,16 @@ func (s systemProcs) Start(cmd *exec.Cmd) (Process, error) {
 }
 
 type cmdProcess struct {
-	cmd *exec.Cmd
+	cmd    *exec.Cmd
+	signal os.Signal
 }
 
 func (p *cmdProcess) Signal(sig os.Signal) error {
 	return p.cmd.Process.Signal(sig)
+}
+
+func (p *cmdProcess) Signaled() os.Signal {
+	return p.signal
 }
 
 func (p *cmdProcess) Wait() (int, error) {
@@ -85,6 +92,7 @@ func (p *cmdProcess) Wait() (int, error) {
 	var exitErr *exec.ExitError
 	if errors.As(err, &exitErr) {
 		if status, ok := exitErr.Sys().(syscall.WaitStatus); ok && status.Signaled() {
+			p.signal = status.Signal()
 			return 128 + int(status.Signal()), nil
 		}
 		return exitErr.ExitCode(), nil
@@ -101,21 +109,29 @@ type RunSpec struct {
 	Stdin  io.Reader
 	Stdout io.Writer
 	Stderr io.Writer
-	// SlotId is the place the command runs in (SlotEnvVar), "" for none.
-	SlotId string
+	// SlotId is the place the command runs in (SlotEnvVar), "" for none. SlotOwner is the process that holds it
+	// (SlotOwnerEnvVar), "" to leave what the environment says: a run inside a place its caller holds keeps the owner it was
+	// given.
+	SlotId    string
+	SlotOwner string
 	// Threads is the width of the command: 0 leaves it as it is (`--wide`, or no place).
 	Threads int
 	// LowerPriority: lower the wrapper's priority first. False for a command that runs with no place of its own.
 	LowerPriority bool
-	// Terminal: the wrapper's input is a terminal. Its Ctrl+C reaches the command already (same process group): an
-	// interrupt is then not passed on a second time.
-	Terminal bool
+	// GroupGotIt tells, when an interrupt arrives, whether it reached the command with the wrapper: the wrapper's input is
+	// a terminal whose foreground group is the wrapper's, so its Ctrl+C went to every process of the group, the command's
+	// too. The interrupt is then not passed on a second time. Nil: it did not (a harness, a `kill`, a run in the
+	// background), and the interrupt is passed on.
+	GroupGotIt func() bool
 }
 
 // RunResult says how the run went.
 type RunResult struct {
 	// Code is the command's exit code, or what a shell gives a command it cannot run.
 	Code int
+	// Signal is the signal that ended the command, nil when it ended by itself: a wrapper that ends the same way tells its
+	// own parent that the command was interrupted, which a shell's loop reads to stop.
+	Signal os.Signal
 	// PriorityLowered: the wrapper's priority was lowered before the command started. When it was not, Priority says why
 	// (a system with no such notion, or not allowed to): the command runs all the same.
 	PriorityLowered bool
@@ -125,11 +141,17 @@ type RunResult struct {
 }
 
 // RunEnv is the environment of a heavy command: the one given, narrowed to threads when it is above 0, and naming its
-// place. A width the caller set already and that is narrower stays: a run is never made wider.
-func RunEnv(env []string, slotId string, threads int) []string {
+// place and the process that holds it. A width the caller set already and that is narrower stays: a run is never made
+// wider. With no place, the command is told of none, a leftover included.
+func RunEnv(env []string, slotId string, owner string, threads int) []string {
 	rtn := slicesWithout(env, SlotEnvVar)
-	if slotId != "" {
+	if slotId == "" {
+		rtn = slicesWithout(rtn, SlotOwnerEnvVar)
+	} else {
 		rtn = append(rtn, SlotEnvVar+"="+slotId)
+		if owner != "" {
+			rtn = append(slicesWithout(rtn, SlotOwnerEnvVar), SlotOwnerEnvVar+"="+owner)
+		}
 	}
 	if threads <= 0 {
 		return rtn
@@ -179,7 +201,7 @@ func Run(procs Procs, spec RunSpec, signals <-chan os.Signal) RunResult {
 	}
 	cmd := exec.Command(spec.Argv[0], spec.Argv[1:]...)
 	cmd.Dir = spec.Dir
-	cmd.Env = RunEnv(spec.Env, spec.SlotId, spec.Threads)
+	cmd.Env = RunEnv(spec.Env, spec.SlotId, spec.SlotOwner, spec.Threads)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = spec.Stdin, spec.Stdout, spec.Stderr
 	if spec.LowerPriority {
 		res.Priority = procs.LowerPriority()
@@ -194,6 +216,7 @@ func Run(procs Procs, spec RunSpec, signals <-chan os.Signal) RunResult {
 	done := make(chan struct{})
 	go func() {
 		res.Code, res.Err = proc.Wait()
+		res.Signal = proc.Signaled()
 		close(done)
 	}()
 	for {
@@ -201,7 +224,7 @@ func Run(procs Procs, spec RunSpec, signals <-chan os.Signal) RunResult {
 		case <-done:
 			return res
 		case sig := <-signals:
-			if sig == os.Interrupt && spec.Terminal {
+			if sig == os.Interrupt && spec.GroupGotIt != nil && spec.GroupGotIt() {
 				continue
 			}
 			_ = proc.Signal(sig)

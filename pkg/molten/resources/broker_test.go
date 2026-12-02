@@ -29,18 +29,24 @@ type lab struct {
 	t      *testing.T
 	broker *Broker
 
-	lock     sync.Mutex
-	clock    time.Time
-	limits   BrokerLimits
-	states   map[int32]string
-	hasLive  bool
-	usage    map[string]Usage
-	measured [][]HolderRef
+	lock       sync.Mutex
+	clock      time.Time
+	limits     BrokerLimits
+	states     map[int32]string
+	hasLive    bool
+	unreadable bool
+	usage      map[string]Usage
+	measured   [][]HolderRef
 }
 
 func makeLab(t *testing.T, ceiling int) *lab {
+	return makeLabAt(t, ceiling, time.Unix(1_800_000_000, 0))
+}
+
+// makeLabAt starts the clock at start: the broker's token, which tells its ids from another broker's, comes from it.
+func makeLabAt(t *testing.T, ceiling int, start time.Time) *lab {
 	l := &lab{
-		t: t, clock: time.Unix(1_800_000_000, 0), hasLive: true, states: map[int32]string{}, usage: map[string]Usage{},
+		t: t, clock: start, hasLive: true, states: map[int32]string{}, usage: map[string]Usage{},
 		limits: BrokerLimits{Max: ceiling, Ceiling: ceiling, Threads: 3, Open: true},
 	}
 	l.broker = MakeBroker(BrokerConfig{
@@ -55,6 +61,9 @@ func makeLab(t *testing.T, ceiling int) *lab {
 			defer l.lock.Unlock()
 			if !l.hasLive {
 				return func(int32, int64) string { return ProcessUnknown }
+			}
+			if l.unreadable {
+				return func(int32, int64) string { return ProcessUnreadable }
 			}
 			states := map[int32]string{}
 			for pid, state := range l.states {
@@ -112,6 +121,13 @@ func (l *lab) blind() {
 	l.lock.Lock()
 	defer l.lock.Unlock()
 	l.hasLive = false
+}
+
+// tableUnreadable: the system can tell, but the process table could not be read this time.
+func (l *lab) tableUnreadable(unreadable bool) {
+	l.lock.Lock()
+	defer l.lock.Unlock()
+	l.unreadable = unreadable
 }
 
 func request(agent string, pid int32, ticket int, kind string) SlotRequest {
@@ -211,13 +227,18 @@ func TestACeilingBelowOneIsOne(t *testing.T) {
 	}
 }
 
-func TestNothingNewStartsWhileTheComputerIsClosed(t *testing.T) {
+// A closed computer (loaded, short of memory) lets nothing start beyond the first heavy run: work never stops for good.
+func TestAClosedComputerQueuesEverythingButTheFirstRun(t *testing.T) {
 	t.Parallel()
 	l := makeLab(t, 2)
 	l.setLimits(BrokerLimits{Max: 2, Ceiling: 2, Threads: 3, Open: false, Reason: ReasonMachineBusy})
-	waiting := l.broker.Enter(request("Hilda", 101, 1, "vitest"))
+	first := l.broker.Enter(request("Hilda", 101, 1, "vitest"))
+	if first.State != SlotGranted {
+		t.Fatalf("nothing is held: the first run goes, whatever the computer says: %+v", first)
+	}
+	waiting := l.broker.Enter(request("Sven", 102, 2, "gotest"))
 	if waiting.State != SlotWaiting || waiting.Open || waiting.Reason != ReasonMachineBusy {
-		t.Fatalf("a closed computer queues the request and says why: %+v", waiting)
+		t.Fatalf("a closed computer queues the next request and says why: %+v", waiting)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -227,6 +248,30 @@ func TestNothingNewStartsWhileTheComputerIsClosed(t *testing.T) {
 	l.broker.Sweep()
 	if st := settled(t, out); st.State != SlotGranted {
 		t.Errorf("the computer is open again: the waiter goes first: %+v", st)
+	}
+}
+
+// A queue behind a closed computer never stays stuck with no place in use: the head goes each time the places are all free.
+func TestTheQueueNeverStaysStuckWithNothingHeld(t *testing.T) {
+	t.Parallel()
+	l := makeLab(t, 2)
+	l.setLimits(BrokerLimits{Max: 2, Ceiling: 2, Threads: 3, Open: false, Reason: ReasonMachineBusy})
+	a := l.broker.Enter(request("Hilda", 101, 1, "vitest"))
+	b := l.broker.Enter(request("Sven", 102, 2, "gotest"))
+	c := l.broker.Enter(request("Ingrid", 103, 3, "tests"))
+	if a.State != SlotGranted || b.State != SlotWaiting || c.State != SlotWaiting || c.Position != 2 {
+		t.Fatalf("one runs, two wait: %+v %+v %+v", a, b, c)
+	}
+	l.broker.Release(a.Id)
+	if st := l.broker.Status(b.Id); st.State != SlotGranted {
+		t.Errorf("the run ended and nothing is held: the next goes though the computer is still closed: %+v", st)
+	}
+	if st := l.broker.Status(c.Id); st.State != SlotWaiting || st.Position != 1 {
+		t.Errorf("and the last one waits for it: %+v", st)
+	}
+	l.broker.Release(b.Id)
+	if st := l.broker.Status(c.Id); st.State != SlotGranted {
+		t.Errorf("then it goes: %+v", st)
 	}
 }
 
@@ -441,13 +486,14 @@ func TestNoWaitSaysBusyAtOnce(t *testing.T) {
 
 func TestNoWaitDoesNotJumpTheQueue(t *testing.T) {
 	t.Parallel()
-	l := makeLab(t, 1)
-	l.setLimits(BrokerLimits{Max: 1, Ceiling: 1, Threads: 3, Open: false, Reason: ReasonMachineBusy})
+	l := makeLab(t, 2)
+	l.setLimits(BrokerLimits{Max: 2, Ceiling: 2, Threads: 3, Open: false, Reason: ReasonMachineBusy})
+	holder := l.broker.Enter(request("Hilda", 101, 1, "vitest"))
 	first := l.broker.Enter(request("Sven", 102, 2, "gotest"))
-	if first.State != SlotWaiting {
-		t.Fatalf("the computer is closed: %+v", first)
+	if holder.State != SlotGranted || first.State != SlotWaiting {
+		t.Fatalf("the computer is closed: one runs, one waits: %+v %+v", holder, first)
 	}
-	l.setLimits(BrokerLimits{Max: 1, Ceiling: 1, Threads: 3, Open: true})
+	l.setLimits(BrokerLimits{Max: 2, Ceiling: 2, Threads: 3, Open: true})
 	again := request("Ingrid", 103, 3, "tests")
 	again.NoWait = true
 	if st := l.broker.Enter(again); st.State != SlotBusy {
@@ -465,8 +511,8 @@ func TestAHolderAsksAgainForItsPlaceAfterTheBrokerStartedAgain(t *testing.T) {
 	claim := request("Hilda", 101, 1, "vitest")
 	claim.Id, claim.Held = before.Id, true
 
-	restarted := makeLab(t, 1)
-	restarted.broker.Release(restarted.broker.Enter(request("Olaf", 104, 4, "tests")).Id)
+	// Another broker's ids carry another token: they never name the place of the one before.
+	restarted := makeLabAt(t, 1, time.Unix(1_800_100_000, 0))
 	other := restarted.broker.Enter(request("Sven", 102, 2, "gotest"))
 	if other.State != SlotGranted {
 		t.Fatalf("the restarted broker's own holder: %+v", other)

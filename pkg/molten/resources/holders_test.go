@@ -123,9 +123,14 @@ func TestLivenessSaysRunningEndedOrUnknown(t *testing.T) {
 			t.Errorf("pid %d started %d: %s, want %s", tc.pid, tc.start, got, tc.want)
 		}
 	}
-	blind := tableLiveness(func() (*proctree.Table, error) { return nil, proctree.ErrUnsupported })
-	if got := blind(400, 5000); got != ProcessUnknown {
-		t.Errorf("a system with no process table says nothing: %s", got)
+	for _, failure := range []error{proctree.ErrUnsupported, errors.New("cannot allocate memory")} {
+		unreadable := tableLiveness(func() (*proctree.Table, error) { return nil, failure })
+		if got := unreadable(400, 5000); got != ProcessUnreadable {
+			t.Errorf("a table that could not be read says so, and is no news of any process (%v): %s", failure, got)
+		}
+	}
+	if got := tableLiveness(func() (*proctree.Table, error) { return nil, nil })(400, 5000); got != ProcessUnreadable {
+		t.Errorf("no table is a table that could not be read: %s", got)
 	}
 }
 

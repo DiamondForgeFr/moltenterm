@@ -18,8 +18,9 @@ type BrokerLimits struct {
 	Max     int
 	Ceiling int
 	Threads int
-	// Open: a new heavy command may start. False while the computer is loaded or short of memory: a place already held is
-	// never taken back, but no new one is granted.
+	// Open: more than one heavy command may run. False while the computer is loaded or short of memory: a place already
+	// held is never taken back and no second one is granted, but the first is, so that work never stops for good and a
+	// queue never stays stuck with nothing in use.
 	Open   bool
 	Reason string
 }
@@ -73,7 +74,8 @@ type slotEntry struct {
 // state and a lock: the clock, the process table, the machine and the measures are given (BrokerConfig), and a waiting
 // request blocks on a channel, never on a timer.
 //
-//   - A place is never taken back: when the ceiling drops, nothing new is granted until enough are given back.
+//   - A place is never taken back: when the ceiling drops, nothing new is granted until enough are given back. A closed
+//     computer grants the first place and no more (BrokerLimits.Open).
 //   - A place belongs to a process (the wrapper's, the script's shell for `molten slot acquire`). The process ending frees it
 //     at the next sweep, which any request makes when the last one is older than SweepEvery, and Sweep makes at once. Where
 //     the system cannot tell, the lease frees it: a wrapper renews its lease every SlotRenewEvery.
@@ -91,6 +93,9 @@ type Broker struct {
 	cores   float64
 	changed chan struct{}
 	dirty   bool
+	// released remembers the ids given back for one lease: a renewal that was on its way when its place was given back
+	// must not hold it again.
+	released map[string]time.Time
 }
 
 // MakeBroker is a Broker with no place held and nobody waiting.
@@ -112,7 +117,7 @@ func MakeBroker(cfg BrokerConfig) *Broker {
 	// The token tells a place of this broker from one that a wavesrv of before knew: a MOLTEN_SLOT left in a terminal's
 	// environment must not name another place after a restart.
 	token := strconv.FormatInt(cfg.Now().UnixMilli()%46656, 36)
-	return &Broker{cfg: cfg, token: token, changed: make(chan struct{})}
+	return &Broker{cfg: cfg, token: token, changed: make(chan struct{}), released: map[string]time.Time{}}
 }
 
 // look is what a request reads before it takes the lock: the machine and the process table are read with no lock held.
@@ -159,7 +164,7 @@ func (b *Broker) sweepDue() bool {
 // Position), SlotJoined (the request runs inside the place its Nested names), SlotBusy (NoWait, and none is free) or
 // SlotRefused (Detached, on a system that cannot tell when the process ends).
 func (b *Broker) Enter(req SlotRequest) SlotStatus {
-	l := b.look(true, req.Detached)
+	l := b.look(true, req.Detached || (req.Nested != "" && req.NestedPid > 0))
 	b.lock.Lock()
 	defer b.lock.Unlock()
 	now := b.cfg.Now()
@@ -169,6 +174,11 @@ func (b *Broker) Enter(req SlotRequest) SlotStatus {
 		if e := b.heldLocked(req.Nested); e != nil {
 			return b.statusLocked(e.id, SlotJoined, 0, l.limits)
 		}
+		// wavesrv started again and lost the place, which its owner claims again within a lease: a run under that owner
+		// that queued would wait behind its own parent, which waits for it.
+		if req.NestedPid > 0 && l.alive != nil && l.alive(req.NestedPid, req.NestedStartMs) == ProcessRunning {
+			return b.statusLocked(req.Nested, SlotJoined, 0, l.limits)
+		}
 	}
 	if req.Detached && (l.alive == nil || l.alive(req.Pid, req.PidStartMs) == ProcessUnknown) {
 		return b.statusLocked("", SlotRefused, 0, l.limits)
@@ -176,7 +186,7 @@ func (b *Broker) Enter(req SlotRequest) SlotStatus {
 	if req.Held {
 		return b.claimLocked(now, req, l.limits)
 	}
-	if req.NoWait && !(len(b.queue) == 0 && l.limits.Open && len(b.held) < l.limits.Ceiling) {
+	if req.NoWait && !(len(b.queue) == 0 && b.mayGrantLocked(l.limits)) {
 		return b.statusLocked("", SlotBusy, 0, l.limits)
 	}
 	e := &slotEntry{id: b.mintLocked(), holder: req.Holder, asked: now, lease: now.Add(b.cfg.LeaseTTL), detached: req.Detached}
@@ -191,15 +201,7 @@ func (b *Broker) Enter(req SlotRequest) SlotStatus {
 // call. An id the broker does not know is SlotGone.
 func (b *Broker) Watch(ctx context.Context, id string, seen string) SlotStatus {
 	for {
-		l := b.look(true, false)
-		b.lock.Lock()
-		now := b.cfg.Now()
-		b.sweepLocked(now, l)
-		b.renewLocked(id, now)
-		b.settleLocked(now, l.limits)
-		st := b.idStatusLocked(id, l.limits)
-		wake := b.changed
-		b.lock.Unlock()
+		st, wake := b.watchOnce(id, b.look(true, false))
 		if st.State != SlotWaiting || st.Stamp != seen {
 			return st
 		}
@@ -209,6 +211,18 @@ func (b *Broker) Watch(ctx context.Context, id string, seen string) SlotStatus {
 			return st
 		}
 	}
+}
+
+// watchOnce renews the request, settles the queue and says where the request stands, with the channel that closes when
+// anything changes next.
+func (b *Broker) watchOnce(id string, l look) (SlotStatus, <-chan struct{}) {
+	b.lock.Lock()
+	defer b.lock.Unlock()
+	now := b.cfg.Now()
+	b.sweepLocked(now, l)
+	b.renewLocked(id, now)
+	b.settleLocked(now, l.limits)
+	return b.idStatusLocked(id, l.limits), b.changed
 }
 
 // Acquire is Enter then Watch until the place is held: onWait is called with each state of the queue (not for the same
@@ -253,6 +267,7 @@ func (b *Broker) Renew(req SlotRequest) SlotStatus {
 // Release gives a place back, or leaves the queue. It says whether there was one.
 func (b *Broker) Release(id string) bool {
 	if !b.knows(id) {
+		b.forget(id)
 		return false
 	}
 	l := b.look(true, false)
@@ -260,8 +275,40 @@ func (b *Broker) Release(id string) bool {
 	defer b.lock.Unlock()
 	now := b.cfg.Now()
 	released := b.removeLocked(id)
+	b.rememberReleasedLocked(id, now)
 	b.settleLocked(now, l.limits)
 	return released
+}
+
+// forget remembers the id of a release that found nothing: a wavesrv that started again does not know the place its
+// wrapper gives back, and a renewal of that wrapper may follow.
+func (b *Broker) forget(id string) {
+	b.lock.Lock()
+	defer b.lock.Unlock()
+	b.rememberReleasedLocked(id, b.cfg.Now())
+}
+
+// maxReleased bounds what is remembered: a lease is long, and ids are cheap.
+const maxReleased = 1024
+
+func (b *Broker) rememberReleasedLocked(id string, now time.Time) {
+	if id == "" {
+		return
+	}
+	for old, at := range b.released {
+		if now.Sub(at) >= b.cfg.LeaseTTL || now.Sub(at) < 0 {
+			delete(b.released, old)
+		}
+	}
+	if len(b.released) >= maxReleased {
+		clear(b.released)
+	}
+	b.released[id] = now
+}
+
+func (b *Broker) wasReleasedLocked(id string, now time.Time) bool {
+	at, ok := b.released[id]
+	return ok && now.Sub(at) >= 0 && now.Sub(at) < b.cfg.LeaseTTL
 }
 
 // Sweep frees the places and the queue spots whose process ended, and those whose lease ran out, now. Requests do it when
@@ -280,8 +327,18 @@ func (b *Broker) Sweep() {
 func (b *Broker) Heavy() HeavyWork {
 	// The limits are read only when somebody waits: a place freed by the sweep is then granted. With none waiting the
 	// machine is not read at all, and Heavy stays cheap.
-	l := b.look(b.hasQueue(), false)
+	refs := b.heldRefs(b.look(b.hasQueue(), false))
+	var usage map[string]Usage
+	if b.cfg.Measure != nil && len(refs) > 0 {
+		usage = b.cfg.Measure(refs)
+	}
+	return b.heavyRows(usage)
+}
+
+// heldRefs sweeps, settles the queue and says which places are held, for the measure.
+func (b *Broker) heldRefs(l look) []HolderRef {
 	b.lock.Lock()
+	defer b.lock.Unlock()
 	now := b.cfg.Now()
 	b.sweepLocked(now, l)
 	b.settleLocked(now, l.limits)
@@ -289,13 +346,11 @@ func (b *Broker) Heavy() HeavyWork {
 	for _, e := range b.held {
 		refs = append(refs, HolderRef{Id: e.id, Pid: e.holder.Pid, PidStartMs: e.holder.PidStartMs})
 	}
-	b.lock.Unlock()
+	return refs
+}
 
-	var usage map[string]Usage
-	if b.cfg.Measure != nil && len(refs) > 0 {
-		usage = b.cfg.Measure(refs)
-	}
-
+// heavyRows lists the held places with what they take, and the queue, and keeps the cores of the places for the ceiling.
+func (b *Broker) heavyRows(usage map[string]Usage) HeavyWork {
 	b.lock.Lock()
 	defer b.lock.Unlock()
 	work := HeavyWork{}
@@ -336,7 +391,7 @@ func (b *Broker) hasQueue() bool {
 }
 
 func heavyRun(e *slotEntry) HeavyRun {
-	return HeavyRun{Id: e.id, Agent: e.holder.Agent, Ticket: e.holder.Ticket, Kind: e.holder.Kind, Branch: e.holder.Branch}
+	return HeavyRun{Id: e.id, Agent: e.holder.Agent, Ticket: e.holder.Ticket, Kind: e.holder.Kind, Branch: e.holder.Branch, WorkspaceId: e.holder.WorkspaceId}
 }
 
 func (b *Broker) mintLocked() string {
@@ -369,6 +424,9 @@ func (b *Broker) queuedLocked(id string) (*slotEntry, int) {
 // the ceiling: the command runs, and a place that runs is never taken back.
 func (b *Broker) claimLocked(now time.Time, req SlotRequest, limits BrokerLimits) SlotStatus {
 	id := req.Id
+	if b.wasReleasedLocked(id, now) {
+		return b.statusLocked(id, SlotGone, 0, limits)
+	}
 	if !validSlotId(id) || b.heldLocked(id) != nil {
 		id = b.mintLocked()
 	} else if e, _ := b.queuedLocked(id); e != nil {
@@ -410,9 +468,16 @@ func (b *Broker) removeLocked(id string) bool {
 	return false
 }
 
-// grantLocked hands the places to the queue, first come first served, while the computer is open and the ceiling allows.
+// mayGrantLocked: another place may be held. The ceiling allows it, and the computer is open, except for the first place:
+// a closed computer (loaded, short of memory) holds back what comes beyond one heavy run, never the one, so that work
+// never stops for good and a queue never stays stuck with no place in use.
+func (b *Broker) mayGrantLocked(limits BrokerLimits) bool {
+	return len(b.held) < limits.Ceiling && (limits.Open || len(b.held) == 0)
+}
+
+// grantLocked hands the places to the queue, first come first served, while mayGrantLocked says so.
 func (b *Broker) grantLocked(now time.Time, limits BrokerLimits) {
-	for len(b.queue) > 0 && limits.Open && len(b.held) < limits.Ceiling {
+	for len(b.queue) > 0 && b.mayGrantLocked(limits) {
 		e := b.queue[0]
 		b.queue = slices.Delete(b.queue, 0, 1)
 		e.granted = now
@@ -452,7 +517,9 @@ func (b *Broker) sweepLocked(now time.Time, l look) {
 //   - a request in the queue that stopped asking is gone, its process running or not;
 //   - a grant its wrapper never claimed is gone for the same reason;
 //   - a place that runs is kept while its process runs, however late its renewals are (a computer that slept renews late);
-//   - a place whose process the system cannot see is released by its lease alone.
+//   - a place whose process the system cannot see at all is released by its lease alone, but a script's place, which
+//     nobody renews, never is (a system that cannot see its process does not hold a place for it);
+//   - a process table that could not be read this time says nothing of anybody: the places stay.
 func (b *Broker) goneLocked(e *slotEntry, now time.Time, alive Liveness, held bool) bool {
 	state := ProcessUnknown
 	if alive != nil && e.holder.Pid > 0 {
@@ -467,7 +534,7 @@ func (b *Broker) goneLocked(e *slotEntry, now time.Time, alive Liveness, held bo
 	if !held || !e.claimed {
 		return true
 	}
-	return state == ProcessUnknown
+	return state == ProcessUnknown && !e.detached
 }
 
 // entryStatusLocked is where an entry stands now, and marks a held place as claimed: the answer tells its wrapper.
