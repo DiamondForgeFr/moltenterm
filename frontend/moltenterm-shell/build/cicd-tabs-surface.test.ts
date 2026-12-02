@@ -160,7 +160,7 @@ const Places: Place[] = [
     { was: "CD: the builds made from a tag's commit, the milestone's issues, latest and draft", file: "mission/cicd-builds.tsx", markers: [/mc\.registry\.built"/, /mc\.registry\.issuesClosed/, /mc\.registry\.latest/, /mc\.registry\.draft/] },
     { was: "CD: why GitHub's releases are not there", file: "mission/cicd-builds-tab.tsx", markers: [/githubStateMessage\(github\)/] },
     { was: "CI local: the branch picker, marked by what the CI says of each branch", file: "mission/cicd-actions-launch.tsx", markers: [/aria-label=\{t\("mc\.ciLocal\.branch"\)\}/, /branchMark\(branchCi\(state, b\.name\)\.status\)/] },
-    { was: "CI local: Run all again", file: "mission/cicd-actions-launch.tsx", markers: [/label=\{t\("mc\.ciLocal\.runAll"\)\}/, /ciRun\(dir, onBranch, forceRun\)/] },
+    { was: "CI local: Run all again", file: "mission/cicd-actions-launch.tsx", markers: [/label=\{t\("mc\.ciLocal\.runAll"\)\}/, /ciRun\(dir, onBranch, forceRun, /] },
     { was: "CI local: the trust prompt of a run on a branch", file: "mission/cicd-actions-launch.tsx", markers: [/<TrustPrompt/, /missionTrust\(dir, pending\.info\.hash\)/] },
     { was: "CI local, CI remote and CD: the adapter steps of every section, run through the trust rule", file: "mission/cicd-actions-launch.tsx", markers: [/startAsync\("step", view\.action\.targetid\)/] },
     { was: "CD: a deploy, asked first like the CD tab did", file: "mission/cicd-actions-launch.tsx", markers: [/useConfirmedDeploy\(revision/, /askDeploy\(cicdDeployTarget\(view\.action\)\)/] },
