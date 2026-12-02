@@ -69,7 +69,7 @@
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 156
+            "order": 160
           }
         },
         "app:globalhotkey": {
@@ -88,7 +88,7 @@
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 172
+            "order": 176
           }
         },
         "app:defaultnewblock": {
@@ -229,7 +229,7 @@
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 157
+            "order": 161
           }
         },
         "term:fontsize": {
@@ -868,7 +868,7 @@
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 158
+            "order": 162
           }
         },
         "web:openlinksinternally": {
@@ -1082,35 +1082,35 @@
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 159
+            "order": 163
           }
         },
         "autoupdate:enabled": {
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 166
+            "order": 170
           }
         },
         "autoupdate:intervalms": {
           "type": "number",
           "x-moltenterm": {
             "hidden": true,
-            "order": 167
+            "order": 171
           }
         },
         "autoupdate:installonquit": {
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 168
+            "order": 172
           }
         },
         "autoupdate:channel": {
           "type": "string",
           "x-moltenterm": {
             "hidden": true,
-            "order": 169
+            "order": 173
           }
         },
         "markdown:fontsize": {
@@ -1393,7 +1393,7 @@
           "description": "Each workspace's sidebar on the left replaces the tab bar, the workspace rail and the status bar; false brings the tab bar, the rail and the status bar back",
           "x-moltenterm": {
             "hidden": true,
-            "order": 173
+            "order": 177
           }
         },
         "app:newviewopen": {
@@ -2058,7 +2058,7 @@
           "description": "Coding agents (claude, codex) that Brokk's usage grid always shows, even when they were not used for 7 days and their plan is not paid. Set from a row's menu in the grid and from the Not used lately list",
           "x-moltenterm": {
             "hidden": true,
-            "order": 182
+            "order": 186
           }
         },
         "boss:usagehide": {
@@ -2069,7 +2069,7 @@
           "description": "Coding agents (claude, codex) that Brokk's usage grid never shows, even on a paid plan. Set from a row's menu in the grid",
           "x-moltenterm": {
             "hidden": true,
-            "order": 183
+            "order": 187
           }
         },
         "boss:brainstormsdir": {
@@ -2126,6 +2126,86 @@
             "unit": "days",
             "default": 7,
             "order": 154
+          }
+        },
+        "molten:resources:reservecores": {
+          "type": "integer",
+          "maximum": 32,
+          "minimum": 1,
+          "description": "The processor cores MoltenTerm keeps for your own apps before it budgets heavy work (1 to 32, and fewer than this computer has). Unset, auto or out of range: a quarter of the cores, at least 2",
+          "x-moltenterm": {
+            "section": "agents",
+            "group": "Resources",
+            "label": "Cores kept for you",
+            "description": "Cores left to your own apps. Empty: worked out.",
+            "control": "number",
+            "range": {
+              "min": 1,
+              "max": 32,
+              "step": 1
+            },
+            "unit": "cores",
+            "order": 155
+          }
+        },
+        "molten:resources:reservemem": {
+          "type": "integer",
+          "maximum": 512,
+          "minimum": 1,
+          "description": "The memory MoltenTerm keeps for your own apps before it budgets heavy work, in GiB (1 to 512, and less than this computer has). Unset, auto or out of range: a fifth of the memory, at least 4 GiB",
+          "x-moltenterm": {
+            "section": "agents",
+            "group": "Resources",
+            "label": "Memory kept for you",
+            "description": "Memory left to your own apps. Empty: worked out.",
+            "control": "number",
+            "range": {
+              "min": 1,
+              "max": 512,
+              "step": 1
+            },
+            "unit": "GB",
+            "order": 156
+          }
+        },
+        "molten:resources:slots": {
+          "type": "integer",
+          "maximum": 8,
+          "minimum": 1,
+          "description": "How many heavy commands (full test suites, builds, browser tests) may run at once (1 to 8). A number wins over the formula, never below 1. Unset, auto or out of range: worked out from the cores and the memory",
+          "x-moltenterm": {
+            "section": "agents",
+            "group": "Resources",
+            "label": "Heavy commands at once",
+            "description": "Full test suites and builds at once. Empty: worked out.",
+            "control": "number",
+            "range": {
+              "min": 1,
+              "max": 8,
+              "step": 1
+            },
+            "unit": "slots",
+            "order": 157
+          }
+        },
+        "molten:resources:agents": {
+          "type": "integer",
+          "maximum": 32,
+          "minimum": 1,
+          "description": "How many agents may work at once (1 to 32). A number wins over the formula. Unset, auto or out of range: worked out from the heavy-work places, the memory and what this computer learned of your agents",
+          "x-moltenterm": {
+            "section": "agents",
+            "group": "Resources",
+            "label": "Agents at once",
+            "description": "Agents working together. Empty: worked out.",
+            "control": "number",
+            "range": {
+              "min": 1,
+              "max": 32,
+              "step": 1
+            },
+            "unit": "agents",
+            "order": 158
           }
         },
         "moltenterm:settingsreveal": {
@@ -2265,7 +2345,7 @@
                 "label": "Off"
               }
             ],
-            "order": 155
+            "order": 159
           }
         },
         "moltenterm:codingagent": {
@@ -2309,7 +2389,7 @@
           "description": "How the Integration panel sorts its pull requests: state (by state, the default when unset) or merge (the suggested merge order, which reruns the fewest CI runs). Set by the panel's switch",
           "x-moltenterm": {
             "hidden": true,
-            "order": 174
+            "order": 178
           }
         },
         "moltenterm:reviewsfolds": {
@@ -2320,7 +2400,7 @@
           "description": "The Integration panel's sections the developer opened (true) or folded (false), by section: yours, ready, agents, blocked, waiting, notes, leftovers, upcoming, merged. A section not listed follows its default. Set by the sections' headers",
           "x-moltenterm": {
             "hidden": true,
-            "order": 175
+            "order": 179
           }
         },
         "moltenterm:cicdactions": {
@@ -2331,7 +2411,7 @@
           "description": "The projects whose Pipeline actions the CI/CD panel shows unfolded (true), by project folder. A project not listed has them folded into the bar on the block's line. Set by the bar's chevron",
           "x-moltenterm": {
             "hidden": true,
-            "order": 176
+            "order": 180
           }
         },
         "moltenterm:settingstab": {
@@ -2339,7 +2419,7 @@
           "description": "The tab the Settings screen opens on: the one the developer chose last (overview when unset). Set by the screen's tabs",
           "x-moltenterm": {
             "hidden": true,
-            "order": 177
+            "order": 181
           }
         },
         "moltenterm:materialsseen": {
@@ -2350,7 +2430,7 @@
           "description": "When the developer last saw each project's materials, by project, in milliseconds since 1970: newer materials are counted as new in the library. Set by opening the materials section",
           "x-moltenterm": {
             "hidden": true,
-            "order": 178
+            "order": 182
           }
         },
         "moltenterm:browserinspectorsize": {
@@ -2358,7 +2438,7 @@
           "description": "The share of a web page panel's page area its docked developer tools take, from 0.15 to 0.85 (0.4 when unset or out of range). Set by dragging the tools' divider",
           "x-moltenterm": {
             "hidden": true,
-            "order": 179
+            "order": 183
           }
         },
         "moltenterm:searchenginenote": {
@@ -2366,7 +2446,7 @@
           "description": "Whether the one-time note about the default search engine was shown in a web page panel (Searches use Brave Search, with a way to change it). Set by the panel the first time it shows the note",
           "x-moltenterm": {
             "hidden": true,
-            "order": 180
+            "order": 184
           }
         },
         "moltenterm:annotatehint": {
@@ -2374,28 +2454,28 @@
           "description": "Whether the comment mode of a web page panel already showed its first-use hint (Draw, frame or click an element to comment on it. Escape to leave). Set by the mode the first time it starts",
           "x-moltenterm": {
             "hidden": true,
-            "order": 181
+            "order": 185
           }
         },
         "widget:*": {
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 160
+            "order": 164
           }
         },
         "widget:showhelp": {
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 171
+            "order": 175
           }
         },
         "window:*": {
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 161
+            "order": 165
           }
         },
         "window:fullscreenonlaunch": {
@@ -2716,21 +2796,21 @@
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 162
+            "order": 166
           }
         },
         "telemetry:enabled": {
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 170
+            "order": 174
           }
         },
         "conn:*": {
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 163
+            "order": 167
           }
         },
         "conn:askbeforewshinstall": {
@@ -2773,7 +2853,7 @@
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 164
+            "order": 168
           }
         },
         "debug:pprofport": {
@@ -2826,7 +2906,7 @@
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 165
+            "order": 169
           }
         },
         "tsunami:scaffoldpath": {

@@ -6,7 +6,9 @@ sentence. When `agents.available` is 0, `agents.reason` says why: `machinebusy` 
 memory) or `agentlimit` (the agents fill the places it has). Do the work yourself or wait and ask again: nothing is stopped
 for you. The numbers are this computer's own and change from one look to the next: read them again before each batch of
 agents. A field the system does not give is absent, never guessed; with `machine.known` at `false` the safe default applies
-(1 heavy command at a time, 3 agents).
+(1 heavy command at a time, 3 agents). The developer can set the budget by hand: `settings` says which numbers are set and
+what automatic would give. `slots.width` says when a wider slot would not help a kind of command, so `--wide` rarely pays,
+and `disk.low` at `true` means builds and test runs may fail for want of disk space.
 
 Run every full test suite, build or browser test through `molten slot run -- <command>`. It waits for a heavy-work slot,
 runs the command with `GOMAXPROCS` and `VITEST_MAX_WORKERS` set to the width of a slot (`slots.threads`) and at a lower

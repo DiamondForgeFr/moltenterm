@@ -1075,6 +1075,7 @@ func StartAgentStates() {
 		loadIntegrationReports()
 		defaultAgentStates.ensureNames()
 		defaultAgentStates.afterFlush = defaultOverBudget.poke
+		startResources()
 		go defaultAgentStates.run()
 		go defaultAgentStates.runSettle()
 		startAgentUse()

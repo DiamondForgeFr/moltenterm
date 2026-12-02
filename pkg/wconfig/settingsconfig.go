@@ -294,6 +294,13 @@ type SettingsType struct {
 	// MOLTENTERM-PATCH (#2431): the days of recent use that put an installed agent in use (frontend/moltenterm-shell/agent-info/providers-in-use.ts).
 	MoltentermProvidersUseDays *int64 `json:"moltenterm:providersusedays,omitempty" jsonschema_description:"The days of recent use that put an installed agent in use: it leads the agent lists and Brokk's usage gauges, the others are folded under Other agents and hidden from the gauges. 7 when unset"`
 
+	// MOLTENTERM-PATCH (#2773): the budget of heavy work and of agents, by hand when the formula is too strict or too loose (FR-SHELL-161, pkg/molten/resources).
+	// Pointers: unset is automatic, and so is the word auto or any value out of range, since a number of another type is skipped on read.
+	MoltenResourcesReserveCores *int64 `json:"molten:resources:reservecores,omitempty" jsonschema:"minimum=1,maximum=32" jsonschema_description:"The processor cores MoltenTerm keeps for your own apps before it budgets heavy work (1 to 32, and fewer than this computer has). Unset, auto or out of range: a quarter of the cores, at least 2"`
+	MoltenResourcesReserveMem   *int64 `json:"molten:resources:reservemem,omitempty" jsonschema:"minimum=1,maximum=512" jsonschema_description:"The memory MoltenTerm keeps for your own apps before it budgets heavy work, in GiB (1 to 512, and less than this computer has). Unset, auto or out of range: a fifth of the memory, at least 4 GiB"`
+	MoltenResourcesSlots        *int64 `json:"molten:resources:slots,omitempty" jsonschema:"minimum=1,maximum=8" jsonschema_description:"How many heavy commands (full test suites, builds, browser tests) may run at once (1 to 8). A number wins over the formula, never below 1. Unset, auto or out of range: worked out from the cores and the memory"`
+	MoltenResourcesAgents       *int64 `json:"molten:resources:agents,omitempty" jsonschema:"minimum=1,maximum=32" jsonschema_description:"How many agents may work at once (1 to 32). A number wins over the formula. Unset, auto or out of range: worked out from the heavy-work places, the memory and what this computer learned of your agents"`
+
 	// MOLTENTERM-PATCH (#1407): the molten reveal of a settings block opened in the library (FR-SHELL-088, frontend/moltenterm-shell/library/settings-reveal.ts).
 	MoltentermSettingsReveal *bool `json:"moltenterm:settingsreveal,omitempty" jsonschema_description:"A settings block opened in the library is revealed by molten flows that cool and break open, under 700 ms; false, or reduced motion, fades it in instead"`
 

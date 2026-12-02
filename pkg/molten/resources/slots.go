@@ -93,6 +93,8 @@ type Holder struct {
 	Ticket   int    `json:"ticket,omitempty"`
 	Branch   string `json:"branch,omitempty"`
 	Kind     string `json:"kind,omitempty"`
+	// Wide: the command keeps its own width (`--wide`), so its run time says nothing of the width a place gives (#2773).
+	Wide bool `json:"wide,omitempty"`
 }
 
 // SlotRequest is what `molten slot run` and `molten slot acquire` ask wavesrv, and ask again while they wait or hold a

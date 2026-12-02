@@ -356,6 +356,13 @@ var settings = []Setting{
 	// Agents, providers in use (#2431): the days of recent use that put an installed agent in use, first in the lists.
 	{Key: "moltenterm:providersusedays", Section: SectionAgents, Group: "Coding agent", Label: "Days of recent use", Description: "Installed agents used within these days lead the agent lists and Brokk's gauges; the others fold away.", Control: ControlNumber, Range: rng(1, 30, 1), Unit: "days", Default: 7},
 
+	// Agents, Resources (#2773, FR-SHELL-161): the budget of heavy work and of agents, by hand. An empty field is automatic, and
+	// the screen says what automatic is worth on this computer (ResourceSettingKeys in settings/resources-settings-model.ts).
+	{Key: "molten:resources:reservecores", Section: SectionAgents, Group: "Resources", Label: "Cores kept for you", Description: "Cores left to your own apps. Empty: worked out.", Control: ControlNumber, Range: rng(1, 32, 1), Unit: "cores"},
+	{Key: "molten:resources:reservemem", Section: SectionAgents, Group: "Resources", Label: "Memory kept for you", Description: "Memory left to your own apps. Empty: worked out.", Control: ControlNumber, Range: rng(1, 512, 1), Unit: "GB"},
+	{Key: "molten:resources:slots", Section: SectionAgents, Group: "Resources", Label: "Heavy commands at once", Description: "Full test suites and builds at once. Empty: worked out.", Control: ControlNumber, Range: rng(1, 8, 1), Unit: "slots"},
+	{Key: "molten:resources:agents", Section: SectionAgents, Group: "Resources", Label: "Agents at once", Description: "Agents working together. Empty: worked out.", Control: ControlNumber, Range: rng(1, 32, 1), Unit: "agents"},
+
 	// Terminal accessibility (#808): append to preserve existing row orders; the screen groups it under Behaviour.
 	{Key: "moltenterm:terminalscreenreader", Section: SectionTerminal, Group: "Behaviour", Label: "Screen reader support", Description: "Automatic follows system detection. On and Off override it, without restarting terminals.", Control: ControlSelect, Options: []Option{{Value: "auto", Label: "Automatic"}, {Value: "on", Label: "On"}, {Value: "off", Label: "Off"}}},
 

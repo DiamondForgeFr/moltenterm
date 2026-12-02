@@ -37,7 +37,11 @@ type BrokerConfig struct {
 	// Measure reads what the process trees of the held places take (cores busy, memory resident), by place id. Nil: nothing
 	// is measured, and the places use no cores.
 	Measure func(refs []HolderRef) map[string]Usage
-	Now     func() time.Time
+	// Done is told of each heavy command that gave its place back itself (a place freed by the sweep is not a run that
+	// ended: it may have been killed), with no lock held. It feeds what is learned of the width that helps (#2773). Nil: nobody
+	// is told.
+	Done func(done HeavyDone)
+	Now  func() time.Time
 	// LeaseTTL and SweepEvery default to SlotLeaseTTL and SlotSweepEvery.
 	LeaseTTL   time.Duration
 	SweepEvery time.Duration
@@ -72,6 +76,8 @@ type slotEntry struct {
 	// because the developer chose to run anyway.
 	developer bool
 	over      bool
+	// threads is the width the place gave its command when it was granted.
+	threads int
 }
 
 // Broker holds the heavy-work places: first come, first served, up to the ceiling the computer allows now. It is pure
@@ -278,13 +284,33 @@ func (b *Broker) Release(id string) bool {
 		return false
 	}
 	l := b.look(true, false)
+	released, done := b.release(id, l)
+	if done != nil && b.cfg.Done != nil {
+		b.cfg.Done(*done)
+	}
+	return released
+}
+
+// release gives the place back, and says which run it was when it was a run that held a place for long enough to count.
+func (b *Broker) release(id string, l look) (bool, *HeavyDone) {
 	b.lock.Lock()
 	defer b.lock.Unlock()
 	now := b.cfg.Now()
+	done := b.doneLocked(id, now)
 	released := b.removeLocked(id)
 	b.rememberReleasedLocked(id, now)
 	b.settleLocked(now, l.limits)
-	return released
+	return released, done
+}
+
+// doneLocked is the run of a held place: its kind, the width it ran at and how long it held the place. A command that kept
+// its own width has none to tell of.
+func (b *Broker) doneLocked(id string, now time.Time) *HeavyDone {
+	e := b.heldLocked(id)
+	if e == nil || e.holder.Wide || e.threads <= 0 || e.granted.IsZero() {
+		return nil
+	}
+	return &HeavyDone{Kind: e.holder.Kind, Threads: e.threads, Ms: now.Sub(e.granted).Milliseconds()}
 }
 
 // forget remembers the id of a release that found nothing: a wavesrv that started again does not know the place its
@@ -439,7 +465,7 @@ func (b *Broker) claimLocked(now time.Time, req SlotRequest, limits BrokerLimits
 	} else if e, _ := b.queuedLocked(id); e != nil {
 		id = b.mintLocked()
 	}
-	e := &slotEntry{id: id, holder: req.Holder, asked: now, granted: now, lease: now.Add(b.cfg.LeaseTTL), claimed: true, detached: req.Detached}
+	e := &slotEntry{id: id, holder: req.Holder, asked: now, granted: now, lease: now.Add(b.cfg.LeaseTTL), claimed: true, detached: req.Detached, threads: limits.Threads}
 	b.held = append(b.held, e)
 	b.dirty = true
 	return b.statusLocked(e.id, SlotGranted, 0, limits)
@@ -488,6 +514,7 @@ func (b *Broker) grantLocked(now time.Time, limits BrokerLimits) {
 		e := b.queue[0]
 		b.queue = slices.Delete(b.queue, 0, 1)
 		e.granted = now
+		e.threads = limits.Threads
 		e.lease = now.Add(b.cfg.LeaseTTL)
 		e.claimed = false
 		b.held = append(b.held, e)

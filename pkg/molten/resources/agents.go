@@ -52,6 +52,7 @@ func (r *Reader) sampleAgents(runs []AgentRun, processes func() (*proctree.Table
 		return sample
 	}
 	sample.Measured = len(trees)
+	sample.Trees = trees
 	for _, bytes := range trees {
 		sample.Mem += bytes
 	}
