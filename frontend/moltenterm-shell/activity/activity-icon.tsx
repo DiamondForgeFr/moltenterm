@@ -11,7 +11,7 @@
 import { cn, fireAndForget, makeIconClass } from "@/util/util";
 import { Activity } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { MachineLoad } from "../agent-state-model";
+import type { MachineLoad, ResourcesView } from "../agent-state-model";
 import { useT, useTCount } from "../i18n/i18n";
 import { serverText } from "../i18n/server-text";
 import { useMinuteNow } from "../reviews/reviews-agent-bar";
@@ -35,6 +35,7 @@ import {
 } from "./activity-model";
 import { openActivity } from "./activity-open";
 import { useActivity } from "./activity-store";
+import { useResources } from "./resources-watch";
 
 export const ActivityOpenDelayMs = 150;
 export const ActivityCloseDelayMs = 250;
@@ -96,9 +97,26 @@ function ActivitySubButton({
     );
 }
 
-// The discreet strip of a loaded machine (#2502): the pulse glyph and one sentence, in the warm tone, never red.
-export function ActivityLoadStrip({ words }: { words: ActivityWords }) {
-    const text = words.t("activity.load.warning");
+// The heavy-work slots the strip says are taken (#2769), from the same reading the companion's Resources block draws.
+export function slotsTaken(resources: ResourcesView): { inuse: number; ceiling: number } {
+    const slots = resources?.slots;
+    return slots != null && slots.ceiling > 0 ? { inuse: slots.inuse, ceiling: slots.ceiling } : null;
+}
+
+// The discreet strip of a loaded machine (#2502): the pulse glyph and one sentence, in the warm tone, never red. With the
+// slots' reading it adds how many heavy-work slots are taken ("2 slots of 2 taken", #2769).
+export function ActivityLoadStrip({
+    words,
+    slots,
+}: {
+    words: ActivityWords;
+    slots?: { inuse: number; ceiling: number };
+}) {
+    const warning = words.t("activity.load.warning");
+    const text =
+        slots == null
+            ? warning
+            : `${warning} · ${words.tc("activity.load.slots", slots.inuse, { ceiling: slots.ceiling })}`;
     return (
         <div className="mt-act-load" role="status" aria-label={text} data-testid="activity-load">
             <Activity size={13} strokeWidth={2} aria-hidden />
@@ -114,11 +132,13 @@ export function ActivityPopoverBody({
     words,
     onGo,
     load,
+    resources,
 }: {
     summary: ActivitySummary;
     words: ActivityWords;
     onGo: (row: ActivityRow) => void;
     load?: MachineLoad;
+    resources?: ResourcesView;
 }) {
     const groups = activityGroups(summary, words);
     return (
@@ -178,7 +198,7 @@ export function ActivityPopoverBody({
                     {words.t("activity.popover.none")}
                 </div>
             ) : null}
-            {showsLoadWarning(load) ? <ActivityLoadStrip words={words} /> : null}
+            {showsLoadWarning(load) ? <ActivityLoadStrip words={words} slots={slotsTaken(resources)} /> : null}
         </>
     );
 }
@@ -217,6 +237,7 @@ function ActivityPopover({
     );
     // Asked only while the popover shows: it unmounts with it.
     const load = useMachineLoad();
+    const resources = useResources();
     return (
         <Popover
             anchor={anchor}
@@ -238,7 +259,13 @@ function ActivityPopover({
                 }
             }}
         >
-            <ActivityPopoverBody summary={summary} words={words} onGo={(row) => onGo(row.target)} load={load} />
+            <ActivityPopoverBody
+                summary={summary}
+                words={words}
+                onGo={(row) => onGo(row.target)}
+                load={load}
+                resources={resources}
+            />
         </Popover>
     );
 }

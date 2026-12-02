@@ -1,0 +1,160 @@
+/* Copyright 2026, DiamondForge */
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/* The suite's meter (#2769): one thing shared out, drawn as a track of parts in order (what takes it, what is left) with a
+   ceiling marked on it and every part named in words under it. It reads only the suite's slots: the heat scale
+   (--df-state-*, labels.css) for what a part is, the veil (--df-veil) for the track and for what no state names, the
+   text slots for the words. No part rests on its colour alone: the legend says each one, and the track's label says
+   them all to assistive technology. The same file serves any app of the suite: the app maps --df-state-* and --df-veil
+   once, on its :root. */
+
+@layer theme, base, components, utilities;
+
+/* The veil raises a wash over the surface a meter sits on: the text colour until an app maps its own. */
+:where(:root) {
+    --df-veil: var(--df-text);
+}
+
+@layer components {
+    .df-meter {
+        display: flex;
+        min-width: 0;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .df-meter-head {
+        display: flex;
+        min-width: 0;
+        align-items: center;
+        gap: 6px;
+        color: var(--df-text-secondary);
+        font-size: var(--df-text-desc);
+    }
+
+    .df-meter-icon {
+        width: 13px;
+        height: 13px;
+        flex: none;
+        color: var(--df-text-muted);
+    }
+
+    .df-meter-name {
+        color: var(--df-text);
+        font-weight: var(--df-weight-medium);
+    }
+
+    /* What it reads now, on the right: one line, cut with an ellipsis when it is too long for its place. */
+    .df-meter-sum {
+        min-width: 0;
+        margin-left: auto;
+        overflow: hidden;
+        color: var(--df-text-muted);
+        font-variant-numeric: tabular-nums;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    /* The mark overhangs the track, so the track does not clip. */
+    .df-meter-track {
+        position: relative;
+        display: flex;
+        height: 8px;
+        overflow: visible;
+        border-radius: var(--df-radius-sm);
+        background: color-mix(in srgb, var(--df-veil) 7%, transparent);
+    }
+
+    .df-meter-part {
+        height: 100%;
+    }
+
+    .df-meter-part:first-child {
+        border-radius: var(--df-radius-sm) 0 0 var(--df-radius-sm);
+    }
+
+    .df-meter-part + .df-meter-part {
+        box-shadow: inset 1px 0 0 var(--df-surface);
+    }
+
+    .df-meter-part[data-part="running"],
+    .df-meter-swatch[data-part="running"] {
+        background: var(--df-state-running);
+    }
+
+    .df-meter-part[data-part="running-soft"],
+    .df-meter-swatch[data-part="running-soft"] {
+        background: color-mix(in srgb, var(--df-state-running) 55%, var(--df-surface));
+    }
+
+    .df-meter-part[data-part="warning"],
+    .df-meter-swatch[data-part="warning"] {
+        background: var(--df-state-warning);
+    }
+
+    .df-meter-part[data-part="ready"],
+    .df-meter-swatch[data-part="ready"] {
+        background: var(--df-state-ready);
+    }
+
+    .df-meter-part[data-part="blocked"],
+    .df-meter-swatch[data-part="blocked"] {
+        background: var(--df-state-blocked);
+    }
+
+    .df-meter-part[data-part="info"],
+    .df-meter-swatch[data-part="info"] {
+        background: var(--df-state-info);
+    }
+
+    /* What no state names (the developer's own apps): the veil, never a state's colour. */
+    .df-meter-part[data-part="neutral"],
+    .df-meter-swatch[data-part="neutral"] {
+        background: color-mix(in srgb, var(--df-veil) 30%, transparent);
+    }
+
+    /* What is left is the track itself, so only its legend key is drawn: an outline. */
+    .df-meter-swatch[data-part="free"] {
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--df-veil) 30%, transparent);
+    }
+
+    /* The ceiling: a thin mark across the track, with a hit area wider than itself for its tip. */
+    .df-meter-mark {
+        position: absolute;
+        top: -3px;
+        bottom: -3px;
+        width: 2px;
+        margin-left: -1px;
+        border-radius: var(--df-radius-sm);
+        background: var(--df-text);
+    }
+
+    .df-meter-mark::before {
+        content: "";
+        position: absolute;
+        inset: -2px -6px;
+    }
+
+    .df-meter-legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 2px 12px;
+        color: var(--df-text-muted);
+        font-size: var(--df-text-meta);
+        font-variant-numeric: tabular-nums;
+    }
+
+    .df-meter-legend-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        white-space: nowrap;
+    }
+
+    .df-meter-swatch {
+        width: 8px;
+        height: 8px;
+        flex: none;
+        border-radius: 0;
+    }
+}

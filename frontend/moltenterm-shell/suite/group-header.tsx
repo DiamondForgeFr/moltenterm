@@ -22,8 +22,8 @@ export type GroupHeaderProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
     mark?: ReactNode;
     // The name. A string is truncated on one line; a node (a link to the place) is laid out as it is.
     title: ReactNode;
-    // How many rows the group holds.
-    count?: number;
+    // How many rows the group holds, or what the group counts in words ("2 slots of 2", #2769).
+    count?: number | string;
     // The word the header wears when the group is where the user is ("This workspace").
     current?: string;
     // What can be done with the whole group, after everything else; it places itself (ml-auto).

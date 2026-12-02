@@ -49,6 +49,7 @@ function shown(): string {
 type Write = { oref: string; meta: Record<string, { layout?: SectionPlacement[]; filesopen?: boolean }> };
 const written = (n: number): Write => setMeta.mock.calls[n][1];
 const defaultOrder = DefaultCompanionLayout.map((p) => p.id).join(",");
+const Last = DefaultCompanionLayout.length - 1;
 
 // The writes of one test settle before the next one starts: a pending write holds the layout it saved.
 const pending: (() => void)[] = [];
@@ -80,7 +81,7 @@ describe("the companion's saved layout (#2395)", () => {
 
     it("writes the layout in the client's meta with the other choices, and shows it at once", async () => {
         globalStore.set(metaAtom(), { [CompanionPrefsMetaKey]: { filesopen: true } });
-        const arranged = setSectionHidden(moveSection(DefaultCompanionLayout, 7, 0), "answer", true);
+        const arranged = setSectionHidden(moveSection(DefaultCompanionLayout, Last, 0), "answer", true);
         saveCompanionLayout(arranged);
         expect(setMeta).toHaveBeenCalledTimes(1);
         expect(written(0).oref).toBe("client:c1");
@@ -88,12 +89,12 @@ describe("the companion's saved layout (#2395)", () => {
         expect(prefs.filesopen).toBe(true);
         expect(prefs.layout.map((p) => p.id)).toEqual(arranged.map((p) => p.id));
         expect(prefs.layout.find((p) => p.id === "answer")).toEqual({ id: "answer", span: "flow", hidden: true });
-        expect(shown()).toBe("files,permission,tasks,agents,usage,topics,answer!,task");
+        expect(shown()).toBe("files,permission,tasks,agents,resources,usage,topics,answer!,task");
         await settleWrites();
     });
 
     it("writes nothing for the layout already in force", async () => {
-        const arranged = moveSection(DefaultCompanionLayout, 7, 0);
+        const arranged = moveSection(DefaultCompanionLayout, Last, 0);
         saveCompanionLayout(arranged);
         saveCompanionLayout(arranged.map((p) => ({ ...p })));
         expect(setMeta).toHaveBeenCalledTimes(1);
@@ -101,19 +102,20 @@ describe("the companion's saved layout (#2395)", () => {
         globalStore.set(metaAtom(), { [CompanionPrefsMetaKey]: { layout: arranged } });
         saveCompanionLayout(arranged);
         expect(setMeta).toHaveBeenCalledTimes(1);
-        expect(shown()).toBe("files,permission,tasks,agents,usage,topics,answer,task");
+        expect(shown()).toBe("files,permission,tasks,agents,resources,usage,topics,answer,task");
         globalStore.set(metaAtom(), {});
     });
 
     it("keeps the layout across a restart: it is read back from the client's meta, in every companion", () => {
-        const arranged = setSectionHidden(moveSection(DefaultCompanionLayout, 4, 0), "files", true);
+        const topics = DefaultCompanionLayout.findIndex((p) => p.id === "topics");
+        const arranged = setSectionHidden(moveSection(DefaultCompanionLayout, topics, 0), "files", true);
         globalStore.set(metaAtom(), { [CompanionPrefsMetaKey]: { filesopen: false, layout: arranged } });
-        expect(shown()).toBe("topics,permission,tasks,agents,usage,answer,task,files!");
+        expect(shown()).toBe("topics,permission,tasks,agents,resources,usage,answer,task,files!");
         globalStore.set(metaAtom(), {});
     });
 
     it("stores the default layout as no layout, so a reset leaves nothing of the arrangement", async () => {
-        const arranged = moveSection(DefaultCompanionLayout, 7, 0);
+        const arranged = moveSection(DefaultCompanionLayout, Last, 0);
         globalStore.set(metaAtom(), { [CompanionPrefsMetaKey]: { filesopen: true, layout: arranged } });
         saveCompanionLayout(resetLayout());
         expect(setMeta).toHaveBeenCalledTimes(1);
@@ -136,7 +138,26 @@ describe("the companion's saved layout (#2395)", () => {
                 ],
             },
         });
-        expect(shown()).toBe("files,tasks,permission,agents,usage,topics,answer,task");
+        expect(shown()).toBe("files,tasks,permission,agents,resources,usage,topics,answer,task");
+        globalStore.set(metaAtom(), {});
+    });
+
+    it("gives a layout saved before the Resources block that block, right after the agents at work (#2769)", () => {
+        globalStore.set(metaAtom(), {
+            [CompanionPrefsMetaKey]: {
+                layout: [
+                    { id: "files", span: "flow" },
+                    { id: "agents", span: "flow" },
+                    { id: "answer", span: "flow", hidden: true },
+                    { id: "usage", span: "flow" },
+                    { id: "topics", span: "flow" },
+                    { id: "task", span: "flow" },
+                    { id: "tasks", span: "flow" },
+                    { id: "permission", span: "full" },
+                ],
+            },
+        });
+        expect(shown()).toBe("files,agents,resources,answer!,usage,topics,task,tasks,permission");
         globalStore.set(metaAtom(), {});
     });
 });

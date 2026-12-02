@@ -95,13 +95,31 @@ Unset, the kit falls back to `--df-accent`, as Notulia does. The terminal stays 
     `density` (`tight`, `snug`, `roomy`: 4, 6 or 8 px above and below), `tone` (`plain`, `well`, `note`) and `size`
     (`meta`, `desc`). A width or a kept metric (`gap-1.5`, `pl-8`) goes in `className`.
   - `GroupHeader` is the head of a group of rows: a mark (`GroupSwatch` or an icon), the name (a string truncates, a node
-    is laid out as it is), the count, `current` (the word of the place the user is in) and `actions`. `form="row"` is a
+    is laid out as it is), the count (a number, or what the group counts in words: "2 slots of 2", #2769), `current` (the
+    word of the place the user is in) and `actions`. `form="row"` is a
     line of a table, the count a `Tag`; `form="label"` is small muted capitals, the count a plain number;
     `form="band"` is the head of a group of rows across its block (#2694, see "The CI/CD kit pieces" below).
   - `OptionTile` is one tile of an exclusive set: `selected`, `face` (`bare`, `line`, `card`) and `role` (radio, option,
     button, img: the state attribute follows it). The chosen tile carries the selected liseré (`--df-selected-line`) over
     a 10 % accent wash and never an edge of its own colour (DS-SHELL-156); its size and layout are `className`.
   - `build/panel-surfaces.test.ts` fails when a surface draws a bar, a group head or a chosen tile's ring by hand.
+- **`Meter`** (`meter.tsx` over `meter.css`, #2769, FR-SHELL-162): one thing shared out (the processor's cores, the memory),
+  drawn as a track of parts in order with a ceiling marked on it and every part named in words under it. The head is its
+  `name`, an optional `icon` and a `summary` on the right ("8.3 cores of 10", cut with an ellipsis when too long); the track
+  is 8 px high in the veil at 7 %, with `parts` (`{ id, tone, value, legend }`) drawn in order at their share of `total`
+  (`meterWidths`: a part past the total is scaled with the others, so the parts never fill more than the track), and
+  `mark` (`{ at, tip }`: a 2 px line across the track at the ceiling, with a wider hit area for its tip, `data-tip`). The
+  tones are the heat scale's slots (`--df-state-*`): `running`, `running-soft` (the same, paler: a share of what runs),
+  `warning` (what runs outside the rules), `ready`, `blocked`, `info`, and `neutral` and `free`, the veil's: `neutral` is what
+  no state names (30 % of `--df-veil`), `free` is what is left, which is the track itself, so only its legend key is drawn,
+  as an outline. A part never rests on its colour alone: the legend names each part with its figure (a wrapped line of
+  keys), and the track is `role="img"` with `label`, which says the parts and the ceiling in one sentence. The kit says no
+  word and imports nothing of the app; the numbers, the words and the tones are the caller's. `--df-veil` is a slot an app
+  maps once (MoltenTerm: `--mt-veil`, which turns around in the light theme); unset it is `--df-text`. A bar of one value
+  that fills towards completion (a download) is a progress bar, not a meter. `build/meter-guard.test.ts` fails when a surface
+  draws a meter by hand (the kit's classes outside the kit, a stylesheet for a track or a mark, a `role="meter"`, a
+  stacked track of percentage spans) and `suite/meter.test.tsx` reads the component. The companion's Resources block draws
+  its processor and memory with it.
 - The CI/CD kit pieces (#2694, epic #2638, "The CI/CD kit pieces" below): `BarTool` and `BarPlace` (`bar-tool.tsx`), the
   fitting `BlockBar` (`fit-bar.ts`), `StepBar` and `StepTimeline` (`step-timeline.tsx`), `GroupHeader form="band"`,
   `SegmentedControl compact` and `FactRow` (`fact-row.tsx`).

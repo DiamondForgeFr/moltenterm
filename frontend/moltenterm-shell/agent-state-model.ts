@@ -40,6 +40,77 @@ export type SubagentWork = {
 // must match Reading in pkg/molten/machineload/machineload.go
 export type MachineLoad = { known: boolean; load1?: number; cores?: number; percore?: number; loaded?: boolean };
 
+// What this computer takes (#2766, #2767, FR-SHELL-161): the companion's Resources block and the activity popover's strip
+// read it, only while they show.
+export const ResourcesCommand = "moltenresources";
+
+// must match HeavyRun in pkg/molten/resources/view.go: a heavy command that holds a place, waits for one or runs outside
+// the queue. Only the fields that mean something for its list are set; since is when it started or began to waiting
+// (Unix ms), cores and mem what its process tree takes now (cores busy, bytes resident).
+export type ResourcesHeavyRun = {
+    id?: string;
+    agent?: string;
+    ticket?: number;
+    kind?: string;
+    branch?: string;
+    since?: number;
+    position?: number;
+    cores?: number;
+    mem?: number;
+};
+
+// must match Machine in pkg/molten/resources/view.go: a number the system did not give is absent, never guessed.
+export type ResourcesMachine = {
+    known: boolean;
+    cores: number;
+    perfcores?: number;
+    load1?: number;
+    load5?: number;
+    percore?: number;
+    cpubusy?: number;
+    cpupressure?: number;
+    memtotal?: number;
+    memavailable?: number;
+    swapused?: number;
+    pressure: "normal" | "warn" | "critical" | "unknown";
+    loaded: boolean;
+};
+
+// must match Slots in pkg/molten/resources/view.go
+export type ResourcesSlots = {
+    max: number;
+    ceiling: number;
+    inuse: number;
+    threads: number;
+    open: boolean;
+    reason?: string;
+    holders: ResourcesHeavyRun[];
+    queued: ResourcesHeavyRun[];
+    outside: ResourcesHeavyRun[];
+};
+
+// must match Agents in pkg/molten/resources/view.go
+export type ResourcesAgents = {
+    working: number;
+    max: number;
+    available: number;
+    reason?: string;
+    perslot: number;
+    permem: number;
+    measured: number;
+    mem?: number;
+};
+
+// must match View in pkg/molten/resources/view.go
+export type ResourcesView = {
+    at: number;
+    machine: ResourcesMachine;
+    reserve: { cores: number; mem: number };
+    slots: ResourcesSlots;
+    agents: ResourcesAgents;
+    advice?: string;
+};
+
 // How long a done agent's pane must stay in view, unfocused, before it counts as seen (#784).
 export const AgentSeenDwellMs = 1500;
 

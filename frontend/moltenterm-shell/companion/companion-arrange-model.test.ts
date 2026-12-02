@@ -32,7 +32,10 @@ import {
 } from "./companion-layout";
 
 const ids = (layout: CompanionLayout) => layout.map((p) => p.id);
-const Default = ["permission", "tasks", "agents", "usage", "topics", "answer", "task", "files"];
+const Default = ["permission", "tasks", "agents", "resources", "usage", "topics", "answer", "task", "files"];
+const Count = Default.length;
+const Last = Count - 1;
+const UsageAt = Default.indexOf("usage");
 
 describe("arranging the companion's sections (#2395, #2441)", () => {
     it("names every registered section, by the title it carries in the companion", () => {
@@ -40,24 +43,25 @@ describe("arranging the companion's sections (#2395, #2441)", () => {
     });
 
     it("moves a section to the place it is dropped, the others keeping their order", () => {
-        expect(ids(moveSection(DefaultCompanionLayout, 7, 2))).toEqual([
+        expect(ids(moveSection(DefaultCompanionLayout, Last, 2))).toEqual([
             "permission",
             "tasks",
             "files",
             "agents",
+            "resources",
             "usage",
             "topics",
             "answer",
             "task",
         ]);
-        expect(ids(moveSection(DefaultCompanionLayout, 0, 7))).toEqual([...Default.slice(1), "permission"]);
+        expect(ids(moveSection(DefaultCompanionLayout, 0, Last))).toEqual([...Default.slice(1), "permission"]);
         expect(ids(moveSection(DefaultCompanionLayout, 3, 3))).toEqual(Default);
     });
 
     it("keeps each section's span and visibility when it moves", () => {
         const layout = setSectionHidden(setSectionSpan(DefaultCompanionLayout, "files", "full"), "files", true);
-        expect(moveSection(layout, 7, 0)[0]).toEqual({ id: "files", span: "full", hidden: true });
-        expect(DefaultCompanionLayout[7]).toEqual({ id: "files", span: "flow" });
+        expect(moveSection(layout, Last, 0)[0]).toEqual({ id: "files", span: "full", hidden: true });
+        expect(DefaultCompanionLayout[Last]).toEqual({ id: "files", span: "flow" });
     });
 
     it("never loses or duplicates a section, whatever it is asked", () => {
@@ -71,7 +75,7 @@ describe("arranging the companion's sections (#2395, #2441)", () => {
         ]) {
             expect(ids(moveSection(DefaultCompanionLayout, from, to)).sort()).toEqual([...CompanionSectionIds].sort());
         }
-        expect(ids(moveSection(DefaultCompanionLayout, 2, 99))[7]).toBe("agents");
+        expect(ids(moveSection(DefaultCompanionLayout, 2, 99))[Last]).toBe("agents");
         expect(ids(moveSection(DefaultCompanionLayout, 99, 0))).toEqual(Default);
     });
 
@@ -110,7 +114,7 @@ describe("arranging the companion's sections (#2395, #2441)", () => {
     });
 
     it("goes back to the default layout, whatever was arranged", () => {
-        const arranged = setSectionHidden(moveSection(DefaultCompanionLayout, 7, 0), "answer", true);
+        const arranged = setSectionHidden(moveSection(DefaultCompanionLayout, Last, 0), "answer", true);
         expect(isDefaultLayout(arranged)).toBe(false);
         expect(isDefaultLayout(resetLayout())).toBe(true);
         expect(resetLayout()).toEqual(DefaultCompanionLayout);
@@ -121,9 +125,9 @@ describe("arranging the companion's sections (#2395, #2441)", () => {
         const saved: CompanionLayout[] = [];
         const commit = makeLayoutCommit(DefaultCompanionLayout, (layout) => saved.push(layout));
         expect(commit(DefaultCompanionLayout)).toBe(false);
-        expect(commit(moveSection(moveSection(DefaultCompanionLayout, 7, 0), 0, 7))).toBe(false);
+        expect(commit(moveSection(moveSection(DefaultCompanionLayout, Last, 0), 0, Last))).toBe(false);
         expect(saved).toHaveLength(0);
-        const arranged = setSectionHidden(moveSection(DefaultCompanionLayout, 7, 0), "answer", true);
+        const arranged = setSectionHidden(moveSection(DefaultCompanionLayout, Last, 0), "answer", true);
         expect(commit(arranged)).toBe(true);
         expect(commit(arranged)).toBe(false);
         expect(saved).toEqual([arranged]);
@@ -133,8 +137,11 @@ describe("arranging the companion's sections (#2395, #2441)", () => {
     });
 
     it("says where a section stands, for its rank and the screen reader", () => {
-        expect(positionOf(DefaultCompanionLayout, "tasks")).toEqual({ position: 2, total: 8 });
-        expect(positionOf(moveSection(DefaultCompanionLayout, 7, 0), "files")).toEqual({ position: 1, total: 8 });
+        expect(positionOf(DefaultCompanionLayout, "tasks")).toEqual({ position: 2, total: Count });
+        expect(positionOf(moveSection(DefaultCompanionLayout, Last, 0), "files")).toEqual({
+            position: 1,
+            total: Count,
+        });
     });
 
     it("takes the up and down arrows, Home and End on a handle, and no other key", () => {
@@ -163,7 +170,7 @@ describe("arranging the companion's sections (#2395, #2441)", () => {
 
     it("attaches the usage to the main agent and detaches it, at the rank, size and span it had", () => {
         const arranged = setSectionSpan(
-            moveSection(setUsageMinimal(DefaultCompanionLayout, true), 3, 1),
+            moveSection(setUsageMinimal(DefaultCompanionLayout, true), UsageAt, 1),
             "usage",
             "full"
         );
@@ -178,12 +185,12 @@ describe("arranging the companion's sections (#2395, #2441)", () => {
             attached: true,
         });
         expect(setUsageAttached(attached, false)).toEqual(arranged);
-        expect(positionOf(setUsageAttached(attached, false), "usage")).toEqual({ position: 2, total: 8 });
+        expect(positionOf(setUsageAttached(attached, false), "usage")).toEqual({ position: 2, total: Count });
     });
 
     it("keeps the choices of the usage when it moves, is hidden and shown, or goes back to the flow", () => {
         const attached = setUsageAttached(setUsageMinimal(DefaultCompanionLayout, true), true);
-        const moved = moveSection(attached, 3, 0);
+        const moved = moveSection(attached, UsageAt, 0);
         expect(moved[0]).toEqual({ id: "usage", span: "flow", minimal: true, attached: true });
         const hidden = setSectionHidden(attached, "usage", true);
         expect(usageOf(hidden)).toEqual({ shown: false, minimal: true, attached: false });
@@ -223,13 +230,13 @@ describe("arranging the companion's sections (#2395, #2441)", () => {
     });
 
     it("lets the keyboard reach any order: every section can be moved to every place", () => {
-        for (let from = 0; from < 8; from++) {
-            for (let to = 0; to < 8; to++) {
+        for (let from = 0; from < Count; from++) {
+            for (let to = 0; to < Count; to++) {
                 let layout: CompanionLayout = DefaultCompanionLayout;
                 let at = from;
                 const id = layout[from].id;
                 for (let guard = 0; guard < 20 && at !== to; guard++) {
-                    const next = handleTarget(to > at ? "ArrowDown" : "ArrowUp", at, 8);
+                    const next = handleTarget(to > at ? "ArrowDown" : "ArrowUp", at, Count);
                     layout = moveRanked(layout, id, next);
                     at = next;
                 }
@@ -249,6 +256,7 @@ describe("what the flow lays out, in both modes (#2467)", () => {
             "permission*",
             "tasks",
             "agents",
+            "resources",
             "usage",
             "topics",
             "answer",
@@ -260,10 +268,19 @@ describe("what the flow lays out, in both modes (#2467)", () => {
 
     it("puts the hidden blocks after the others while arranging, as ghosts that hold no rank, and not at all otherwise", () => {
         const hidden = setSectionHidden(setSectionHidden(DefaultCompanionLayout, "tasks", true), "answer", true);
-        expect(entryIds(hidden, false)).toEqual(["permission*", "agents", "usage", "topics", "task", "files"]);
+        expect(entryIds(hidden, false)).toEqual([
+            "permission*",
+            "agents",
+            "resources",
+            "usage",
+            "topics",
+            "task",
+            "files",
+        ]);
         expect(entryIds(hidden, true)).toEqual([
             "permission*",
             "agents",
+            "resources",
             "usage",
             "topics",
             "task",
@@ -271,7 +288,7 @@ describe("what the flow lays out, in both modes (#2467)", () => {
             "tasks~",
             "answer~",
         ]);
-        expect(rankedIds(hidden)).toEqual(["permission", "agents", "usage", "topics", "task", "files"]);
+        expect(rankedIds(hidden)).toEqual(["permission", "agents", "resources", "usage", "topics", "task", "files"]);
         // A hidden block takes no span in the flow, whatever it had.
         expect(flowEntries(setSectionSpan(hidden, "tasks", "full"), true).find((e) => e.id === "tasks").full).toBe(
             false
@@ -287,12 +304,13 @@ describe("what the flow lays out, in both modes (#2467)", () => {
 
     it("moves a section to a rank among the sections that hold one, the hidden ones staying where the list keeps them", () => {
         const hidden = setSectionHidden(DefaultCompanionLayout, "agents", true);
-        // Ranks: permission, tasks, usage, topics, answer, task, files.
+        // Ranks: permission, tasks, resources, usage, topics, answer, task, files.
         expect(ids(moveRanked(hidden, "files", 2))).toEqual([
             "permission",
             "tasks",
             "agents",
             "files",
+            "resources",
             "usage",
             "topics",
             "answer",
@@ -302,13 +320,15 @@ describe("what the flow lays out, in both modes (#2467)", () => {
             "permission",
             "tasks",
             "files",
+            "resources",
             "usage",
             "topics",
             "answer",
             "task",
         ]);
-        expect(rankedIds(moveRanked(hidden, "permission", 6))).toEqual([
+        expect(rankedIds(moveRanked(hidden, "permission", 7))).toEqual([
             "tasks",
+            "resources",
             "usage",
             "topics",
             "answer",
@@ -316,7 +336,7 @@ describe("what the flow lays out, in both modes (#2467)", () => {
             "files",
             "permission",
         ]);
-        expect(ids(moveRanked(hidden, "permission", 99))[7]).toBe("permission");
+        expect(ids(moveRanked(hidden, "permission", 99))[Last]).toBe("permission");
         expect(moveRanked(hidden, "tasks", 1)).toEqual(normalizeLayout(hidden));
     });
 
@@ -341,8 +361,8 @@ describe("what the flow lays out, in both modes (#2467)", () => {
 
     it("counts the position among the sections that hold a rank, for the screen reader", () => {
         const hidden = setSectionHidden(DefaultCompanionLayout, "agents", true);
-        expect(positionOf(hidden, "usage")).toEqual({ position: 3, total: 7 });
-        expect(positionOf(hidden, "files")).toEqual({ position: 7, total: 7 });
+        expect(positionOf(hidden, "usage")).toEqual({ position: 4, total: 8 });
+        expect(positionOf(hidden, "files")).toEqual({ position: 8, total: 8 });
     });
 
     it("says when each section that can have nothing to show shows", () => {
@@ -361,6 +381,7 @@ describe("arranging moves no block of the dashboard (#2467)", () => {
         permission: 150,
         tasks: 320,
         agents: 190,
+        resources: 340,
         usage: 230,
         topics: 170,
         answer: 280,
@@ -395,7 +416,7 @@ describe("arranging moves no block of the dashboard (#2467)", () => {
     const where = (laid: Laid, id: string) => laid.result.items.find((p) => p.id === id);
     const Layouts: Record<string, CompanionLayout> = {
         default: DefaultCompanionLayout,
-        arranged: setSectionSpan(moveSection(DefaultCompanionLayout, 7, 2), "topics", "full"),
+        arranged: setSectionSpan(moveSection(DefaultCompanionLayout, Last, 2), "topics", "full"),
         hiddenSome: setSectionHidden(setSectionHidden(DefaultCompanionLayout, "topics", true), "usage", true),
         wideAgents: setSectionSpan(DefaultCompanionLayout, "agents", "full"),
         attached: setUsageAttached(DefaultCompanionLayout, true),
@@ -476,8 +497,8 @@ describe("arranging moves no block of the dashboard (#2467)", () => {
 
 describe("dropping a dragged section (#2459)", () => {
     it("sets the rank of the section dropped in the list, the others keeping their order", () => {
-        for (let from = 0; from < 8; from++) {
-            for (let to = 0; to < 8; to++) {
+        for (let from = 0; from < Count; from++) {
+            for (let to = 0; to < Count; to++) {
                 const id = DefaultCompanionLayout[from].id;
                 const dropped = dropSection(DefaultCompanionLayout, id, { to: "list", index: to });
                 expect(dropped).toEqual(moveSection(DefaultCompanionLayout, from, to));
@@ -495,7 +516,7 @@ describe("dropping a dragged section (#2459)", () => {
     });
 
     it("attaches the usage dropped on the main agent's block, at the rank it had", () => {
-        const arranged = setUsageMinimal(moveSection(DefaultCompanionLayout, 3, 1), true);
+        const arranged = setUsageMinimal(moveSection(DefaultCompanionLayout, UsageAt, 1), true);
         const dropped = dropSection(arranged, "usage", { to: "attach" });
         expect(usageOf(dropped)).toEqual({ shown: true, minimal: true, attached: true });
         expect(ids(dropped)).toEqual(ids(arranged));
@@ -512,13 +533,13 @@ describe("dropping a dragged section (#2459)", () => {
         const attached = setUsageAttached(setUsageMinimal(DefaultCompanionLayout, true), true);
         const dropped = dropSection(attached, "usage", { to: "list", index: 1 });
         expect(usageOf(dropped)).toEqual({ shown: true, minimal: true, attached: false });
-        expect(positionOf(dropped, "usage")).toEqual({ position: 2, total: 8 });
+        expect(positionOf(dropped, "usage")).toEqual({ position: 2, total: Count });
         expect(dropped.find((p) => p.id === "usage")).toEqual({ id: "usage", span: "flow", minimal: true });
     });
 
     it("detaches it even when it is dropped at the rank it already has, since it left the main agent's block", () => {
         const attached = setUsageAttached(DefaultCompanionLayout, true);
-        const dropped = dropSection(attached, "usage", { to: "list", index: 3 });
+        const dropped = dropSection(attached, "usage", { to: "list", index: UsageAt });
         expect(usageOf(dropped).attached).toBe(false);
         expect(isDefaultLayout(dropped)).toBe(true);
     });
@@ -549,7 +570,7 @@ describe("dropping a dragged section (#2459)", () => {
         expect(saved).toEqual([afterAttach]);
         expect(ids(saved[0])[0]).toBe("files");
         expect(usageOf(saved[0]).attached).toBe(true);
-        expect(commit(dropSection(afterAttach, "usage", { to: "list", index: 3 }))).toBe(true);
+        expect(commit(dropSection(afterAttach, "usage", { to: "list", index: UsageAt }))).toBe(true);
         expect(usageOf(saved[1]).attached).toBe(false);
     });
 });
