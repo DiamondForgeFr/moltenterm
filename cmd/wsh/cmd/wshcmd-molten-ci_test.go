@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/wavetermdev/waveterm/pkg/molten/resources"
 )
 
 // #1713: a code with no verdict says why, so an agent knows whether to wait, ask for the approval or run again.
@@ -139,5 +141,41 @@ func TestFormatMoltenCiTarget(t *testing.T) {
 		if got := formatMoltenCiTarget(tc.run); got != tc.want {
 			t.Errorf("%+v: want %q, got %q", tc.run, tc.want, got)
 		}
+	}
+}
+
+// #2768: a queued job says why it has not started once its lane waits for a heavy-work place, and says it once.
+func TestMoltenCiJobLineSaysWhyAQueuedJobWaits(t *testing.T) {
+	queued := moltenCiJob{Name: "unit", Status: "queued"}
+	if line := moltenCiJobLine(queued, ""); line != "" {
+		t.Errorf("a queued job whose lane has not asked yet says nothing: %q", line)
+	}
+	waiting := moltenCiJob{Name: "unit", Status: "queued", Wait: "waiting for a heavy-work slot: 1 of 1 in use (Hilda #2758 vitest), you are next"}
+	line := moltenCiJobLine(waiting, moltenCiJobTold(queued))
+	if !strings.Contains(line, "unit") || !strings.Contains(line, "waiting for a heavy-work slot: 1 of 1 in use (Hilda #2758 vitest)") {
+		t.Errorf("the reason is told: %q", line)
+	}
+	if again := moltenCiJobLine(waiting, moltenCiJobTold(waiting)); again != "" {
+		t.Errorf("and told once: %q", again)
+	}
+	moved := moltenCiJob{Name: "unit", Status: "queued", Wait: "waiting for a heavy-work slot: 1 of 1 in use (Hilda #2758 vitest), 1 ahead of you"}
+	if changed := moltenCiJobLine(moved, moltenCiJobTold(waiting)); changed == "" {
+		t.Error("a change of place is told")
+	}
+	running := moltenCiJob{Name: "unit", Status: "running"}
+	if line := moltenCiJobLine(running, moltenCiJobTold(waiting)); !strings.Contains(line, "running") {
+		t.Errorf("then the job's own states as before: %q", line)
+	}
+}
+
+// #2768: `molten ci run` inside `molten slot run` asks wavesrv to run its first lane in the wrapper's place.
+func TestMoltenCiRunRequestCarriesThePlaceItRunsIn(t *testing.T) {
+	t.Setenv(resources.SlotEnvVar, "")
+	if req := moltenCiRunRequest("/p", "/p", nil); req["nested"] != nil {
+		t.Errorf("outside a place the request names none: %v", req)
+	}
+	t.Setenv(resources.SlotEnvVar, "s3-abc")
+	if req := moltenCiRunRequest("/p", "/p", nil); req["nested"] != "s3-abc" {
+		t.Errorf("inside a place the request names it: %v", req)
 	}
 }

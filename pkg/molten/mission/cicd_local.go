@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 )
 
 // This computer's runs as the CI/CD panel's live answer shows them (#2695): the local CI with its jobs, the builds with
@@ -131,6 +132,7 @@ func ciRunToCicd(rec CiRunRecord, usual map[string]int64) CicdRun {
 	}
 	if state == CicdStateRunning {
 		rtn.Now = nowOf(rtn.Steps)
+		rtn.Wait, rtn.WaitText = ciWaitOf(rec.Jobs)
 	}
 	if state == CicdStateFailure || state == CicdStateInterrupted {
 		rtn.Failure = failureOf(rtn.Steps)
@@ -142,6 +144,16 @@ func ciRunToCicd(rec CiRunRecord, usual map[string]int64) CicdRun {
 		}
 	}
 	return rtn
+}
+
+// ciWaitOf is why a run's jobs wait for a heavy-work place: the first queued job that says it.
+func ciWaitOf(jobs []CiJobRecord) (string, *uimsg.Text) {
+	for _, job := range jobs {
+		if job.Status == CiStateQueued && job.Wait != "" {
+			return job.Wait, job.WaitText
+		}
+	}
+	return "", nil
 }
 
 func runRunState(state string) string {

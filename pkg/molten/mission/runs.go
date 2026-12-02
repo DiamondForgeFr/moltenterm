@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/resources"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 	"github.com/wavetermdev/waveterm/pkg/panichandler"
 )
@@ -108,6 +109,12 @@ type RunRequest struct {
 	Kind    string `json:"kind"`
 	Id      string `json:"id"`
 	Version string `json:"version,omitempty"`
+	// Ask: the window asks the developer before a build that would wait for a heavy-work place (#2768), instead of queuing
+	// it; Place is the answer (SlotFirst or SlotAnyway).
+	Ask   bool   `json:"ask,omitempty"`
+	Place string `json:"place,omitempty"`
+	// Developer: a window started the run. The route sets it, never the request: a terminal's build is an agent's.
+	Developer bool `json:"-"`
 }
 
 type RunResult struct {
@@ -115,6 +122,8 @@ type RunResult struct {
 	Untrusted *UntrustedInfo `json:"untrusted,omitempty"`
 	// A manual release step's check failed (#1095): nothing is recorded until it is confirmed anyway.
 	Unproved *ManualCheckFailure `json:"unproved,omitempty"`
+	// Busy: every place is taken and the window asks the developer what to do, nothing started (#2768).
+	Busy *SlotBusy `json:"busy,omitempty"`
 }
 
 type LogChunk struct {
@@ -159,6 +168,10 @@ type Runs struct {
 	pollEvery time.Duration
 	// How long a build's git step or prepare command may take; zero is buildStepTimeout. Tests shorten it.
 	stepTimeout time.Duration
+	// slots: the heavy-work places a build takes (#2768); nil, a build never waits. places is the place each build holds, by
+	// run id, from the first heavy step of its verify to its end.
+	slots  resources.Places
+	places map[string]*buildPlace
 }
 
 func (r *Runs) pollInterval() time.Duration {
@@ -402,7 +415,11 @@ func (r *Runs) Start(req RunRequest) (RunResult, error) {
 		return RunResult{}, errAlreadyRunning(running.Title)
 	}
 	if req.Kind == RunKindBuild {
-		rec, err := r.startBuildAt(dir, project, findBuild(report.Pipeline, req.Id), req.Version)
+		ask := slotAsk{developer: req.Developer, ask: req.Ask, answer: req.Place}
+		if busy := askBusy(r.slots, ask); busy != nil {
+			return RunResult{Busy: busy}, nil
+		}
+		rec, err := r.startBuildAt(dir, project, findBuild(report.Pipeline, req.Id), req.Version, ask)
 		if err != nil {
 			return RunResult{}, err
 		}

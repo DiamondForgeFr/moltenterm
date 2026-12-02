@@ -12,6 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/resources"
 	"github.com/wavetermdev/waveterm/pkg/util/utilfn"
 	"github.com/wavetermdev/waveterm/pkg/wshrpc"
 )
@@ -39,6 +40,9 @@ const (
 type moltenCiJob struct {
 	Name   string `json:"name"`
 	Status string `json:"status"`
+	// Why a queued job has not started: its lane waits for a heavy-work place (#2768). The words stay English: an agent reads
+	// them.
+	Wait string `json:"wait,omitempty"`
 }
 
 type moltenCiRun struct {
@@ -206,6 +210,11 @@ func moltenCiRunRequest(dir string, from string, args []string) map[string]any {
 	if moltenCiOnly != "" {
 		req["only"] = strings.Split(moltenCiOnly, ",")
 	}
+	// A run started inside a heavy-work place (`molten slot run -- molten ci run`) runs its first lane in that place and
+	// takes no second one.
+	if nested := os.Getenv(resources.SlotEnvVar); nested != "" {
+		req["nested"] = nested
+	}
 	return req
 }
 
@@ -224,6 +233,26 @@ func formatMoltenCiTarget(run moltenCiRun) string {
 		return fmt.Sprintf("detached HEAD (%s)", strings.Join(run.Heads, ", "))
 	}
 	return "detached HEAD"
+}
+
+// moltenCiJobTold is what a job said last: its state, and why it waits while it does.
+func moltenCiJobTold(job moltenCiJob) string {
+	return job.Status + "|" + job.Wait
+}
+
+// moltenCiJobLine is the line to print for a job whose state or reason changed since it was last told, "" for none. A queued
+// job says nothing until its lane waits for a heavy-work place (#2768): then it says why, once per change.
+func moltenCiJobLine(job moltenCiJob, told string) string {
+	if told == moltenCiJobTold(job) {
+		return ""
+	}
+	if job.Status == "queued" {
+		if job.Wait == "" {
+			return ""
+		}
+		return fmt.Sprintf("  %-12s %s", job.Name, job.Wait)
+	}
+	return fmt.Sprintf("  %-12s %s", job.Name, job.Status)
 }
 
 func moltenCiStatusRun(cmd *cobra.Command, args []string) error {
@@ -286,10 +315,12 @@ func moltenCiRunRun(cmd *cobra.Command, args []string) error {
 			return fmt.Errorf("the local CI run %s is gone", started.Run.Id)
 		}
 		for _, job := range run.Jobs {
-			if !moltenJson && told[job.Name] != job.Status && job.Status != "queued" {
-				WriteStdout("  %-12s %s\n", job.Name, job.Status)
+			if !moltenJson {
+				if line := moltenCiJobLine(job, told[job.Name]); line != "" {
+					WriteStdout("%s\n", line)
+				}
 			}
-			told[job.Name] = job.Status
+			told[job.Name] = moltenCiJobTold(job)
 		}
 		if run.Status != moltenCiStatusRunning {
 			if run.Status != moltenCiStatusGreen {

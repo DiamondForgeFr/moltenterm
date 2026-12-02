@@ -67,11 +67,13 @@ func (r *Runs) setPreparing(runId string, preparing bool) {
 // askCancelWhilePreparing records a cancel for a build still being prepared, and says whether it was one.
 func (r *Runs) askCancelWhilePreparing(runId string) bool {
 	r.lock.Lock()
-	defer r.lock.Unlock()
 	if !r.preparing[runId] {
+		r.lock.Unlock()
 		return false
 	}
 	r.cancelAsked[runId] = true
+	r.lock.Unlock()
+	r.stopWaitingForPlace(runId)
 	return true
 }
 
@@ -111,10 +113,10 @@ func resolveTrunk(ctx context.Context, run Runner, dir string) (string, string) 
 func (r *Runs) startBuild(dir string, build molten.PipelineBuild, version string) (RunRecord, error) {
 	project := canonicalRunDir(dir)
 	r.projectDirsAt(dir, project)
-	return r.startBuildAt(dir, project, build, version)
+	return r.startBuildAt(dir, project, build, version, slotAsk{})
 }
 
-func (r *Runs) startBuildAt(dir, project string, build molten.PipelineBuild, version string) (RunRecord, error) {
+func (r *Runs) startBuildAt(dir, project string, build molten.PipelineBuild, version string, ask slotAsk) (RunRecord, error) {
 	now := r.now()
 	command, err := expandCommand(build.Run, r.buildVars(project, version))
 	if err != nil {
@@ -152,6 +154,7 @@ func (r *Runs) startBuildAt(dir, project string, build molten.PipelineBuild, ver
 	if r.publish != nil {
 		r.publish(rec)
 	}
+	r.openPlace(rec.Id, ask)
 	go r.prepareAndLaunch(rec, build)
 	return rec, nil
 }
@@ -227,6 +230,14 @@ func (r *Runs) prepareAndLaunch(rec RunRecord, build molten.PipelineBuild) {
 		panichandler.PanicHandler("molten:mission:build", recover())
 	}()
 	defer r.setPreparing(rec.Id, false)
+	// A build that never reached its command gives its place back, whatever stopped it (a panic included); one that did gives
+	// it back when its run ends (settle).
+	launched := false
+	defer func() {
+		if !launched {
+			r.dropPlace(rec.Id)
+		}
+	}()
 	file, err := os.OpenFile(r.logFile(rec.storageProject(), rec.Id), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
 	if err != nil {
 		return
@@ -234,6 +245,7 @@ func (r *Runs) prepareAndLaunch(rec RunRecord, build molten.PipelineBuild) {
 	defer file.Close()
 	b := &buildLog{r: r, rec: &rec, file: file}
 	ctx := context.Background()
+	place := r.placeOf(rec.Id)
 	tree, err := r.prepareBuildTree(ctx, b)
 	if err != nil {
 		b.say("%v", err)
@@ -247,12 +259,16 @@ func (r *Runs) prepareAndLaunch(rec RunRecord, build molten.PipelineBuild) {
 	}
 	if build.VerifiesWithCi() {
 		b.say("▶ phase: %s", molten.PipelineVerifyPhase)
-		if !r.verifyBuild(ctx, b, build) {
+		if !r.verifyBuild(ctx, b, build, place) {
 			b.finish(1)
 			return
 		}
 	}
 	if b.cancelled() {
+		b.finish(130)
+		return
+	}
+	if !place.ensure(b) {
 		b.finish(130)
 		return
 	}
@@ -265,7 +281,7 @@ func (r *Runs) prepareAndLaunch(rec RunRecord, build molten.PipelineBuild) {
 		}
 		b.say("$ %s", prepare)
 		stepCtx, cancel := context.WithTimeout(ctx, r.stepBound())
-		code, err := runBuildCommand(stepCtx, filepath.Join(tree, build.Prepare.Cwd), prepare, build.Prepare.Env, rec, file)
+		code, err := runBuildCommand(stepCtx, filepath.Join(tree, build.Prepare.Cwd), prepare, build.Prepare.Env, rec, file, place.run(false))
 		timedOut := stepCtx.Err() == context.DeadlineExceeded
 		cancel()
 		if timedOut {
@@ -287,7 +303,8 @@ func (r *Runs) prepareAndLaunch(rec RunRecord, build molten.PipelineBuild) {
 		b.finish(130)
 		return
 	}
-	r.launchBuild(b, tree, build)
+	launched = true
+	r.launchBuild(b, tree, build, place.run(true))
 }
 
 var errBuildStepTimeout = errors.New("the step took too long")
@@ -371,17 +388,18 @@ func (r *Runs) prepareBuildTree(ctx context.Context, b *buildLog) (string, error
 
 // verifyBuild says whether the build's commit is verified: by a green run of GitHub's full suites on that exact commit
 // when the build accepts one (#2277), else by the local CI.
-func (r *Runs) verifyBuild(ctx context.Context, b *buildLog, build molten.PipelineBuild) bool {
+func (r *Runs) verifyBuild(ctx context.Context, b *buildLog, build molten.PipelineBuild, place *buildPlace) bool {
 	if build.Verify == molten.PipelineBuildVerifyCiLocal {
 		b.verifyLocal("the pipeline asks for the local CI", uimsg.Make("mission.build.github.localChosen"))
 	} else if used, stopped := r.verifyByGithub(ctx, b); used || stopped {
 		return used
 	}
-	return r.verifyLocally(ctx, b)
+	return r.verifyLocally(ctx, b, place)
 }
 
-// verifyLocally runs the local CI on the build's commit (only the jobs not green yet) and says whether it is green.
-func (r *Runs) verifyLocally(ctx context.Context, b *buildLog) bool {
+// verifyLocally runs the local CI on the build's commit (only the jobs not green yet) and says whether it is green. The
+// run is inside the build's place (#2768): the build takes it first, and the run's first lane takes no second one.
+func (r *Runs) verifyLocally(ctx context.Context, b *buildLog, place *buildPlace) bool {
 	if r.ci == nil {
 		b.say("the local CI is not available")
 		return false
@@ -391,7 +409,14 @@ func (r *Runs) verifyLocally(ctx context.Context, b *buildLog) bool {
 		if b.cancelled() {
 			return false
 		}
-		res, err := r.ci.startAt(CiRunRequest{Dir: b.rec.Dir, Branch: b.rec.Commit}, b.rec.storageProject())
+		if !place.ensure(b) {
+			return false
+		}
+		req := CiRunRequest{Dir: b.rec.Dir, Branch: b.rec.Commit, carried: place.heldPlace()}
+		if place != nil {
+			req.Developer = place.ask.developer
+		}
+		res, err := r.ci.startAt(req, b.rec.storageProject())
 		switch {
 		case err != nil && strings.Contains(err.Error(), "already green"):
 			b.say("local CI already green on %s", shortSha(b.rec.Commit))
@@ -518,18 +543,23 @@ func buildEnv(extra map[string]string, rec RunRecord) []string {
 }
 
 // runBuildCommand runs a build's prepare command in its own process group: once ctx ends, the whole group is stopped.
-func runBuildCommand(ctx context.Context, cwd string, run string, env map[string]string, rec RunRecord, out *os.File) (int, error) {
+func runBuildCommand(ctx context.Context, cwd string, run string, env map[string]string, rec RunRecord, out *os.File, in jobRun) (int, error) {
 	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", run)
 	cmd.Dir = cwd
-	cmd.Env = buildEnv(env, rec)
 	cmd.Stdout = out
 	cmd.Stderr = out
 	detachRun(cmd)
+	in.prepare(cmd, buildEnv(env, rec))
 	cmd.Cancel = func() error {
 		return stopRunGroup(cmd.Process.Pid)
 	}
 	cmd.WaitDelay = buildPrepareWaitDelay
-	err := cmd.Run()
+	defer in.pinThread()()
+	err := cmd.Start()
+	if err == nil {
+		in.started(cmd.Process.Pid)
+		err = cmd.Wait()
+	}
 	if err == nil {
 		return 0, nil
 	}
@@ -540,19 +570,20 @@ func runBuildCommand(ctx context.Context, cwd string, run string, env map[string
 	return 1, err
 }
 
-func (r *Runs) launchBuild(b *buildLog, tree string, build molten.PipelineBuild) {
+func (r *Runs) launchBuild(b *buildLog, tree string, build molten.PipelineBuild, in jobRun) {
 	cmd := r.supervisedCommand(*b.rec)
 	cmd.Dir = filepath.Join(tree, build.Cwd)
-	cmd.Env = buildEnv(build.Env, *b.rec)
 	cmd.Stdout = b.file
 	cmd.Stderr = b.file
 	cmd.Stdin = nil
 	detachRun(cmd)
+	in.prepare(cmd, buildEnv(build.Env, *b.rec))
 	if err := cmd.Start(); err != nil {
 		b.say("starting %s: %v", b.rec.Title, err)
 		b.finish(1)
 		return
 	}
+	in.started(cmd.Process.Pid)
 	b.rec.Pid = cmd.Process.Pid
 	b.rec.Preparing = false
 	go cmd.Wait()

@@ -6086,6 +6086,19 @@
             "hint": "every version tag, and the versions planned in a milestone · newest first",
             "noTag": "No version tagged yet."
         },
+        "slotAsk": {
+            "taken": {
+                "one": "The heavy-work slot is taken.",
+                "other": "All {count} heavy-work slots are taken."
+            },
+            "busy": "This computer is busy, so no heavy-work slot starts until it calms down.",
+            "holders": "In use: {holders}.",
+            "unnamed": "a heavy run",
+            "first": "Go first in line",
+            "firstHint": "The run starts as soon as a slot is free, ahead of the agents' runs.",
+            "anyway": "Run anyway",
+            "anywayHint": "The run starts now, one slot over what this computer takes."
+        },
         "ciLocal": {
             "noBranch": "no branch",
             "detached": "detached at {sha}",
@@ -11904,6 +11917,10 @@
                 "notInQueue": "This run is not in the project's queue.",
                 "notRed": "Only a red run is dismissed.",
                 "stillGoing": "This run is still going: cancel it first."
+            },
+            "slot": {
+                "wait": "Waiting for a heavy-work slot: {inuse} of {ceiling} taken ({holders}).",
+                "waitBusy": "Waiting for a heavy-work slot: this computer is busy, so nothing new starts until it calms down."
             },
             "run": {
                 "noBuild": "The pipeline declares no build “{id}”.",

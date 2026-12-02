@@ -32,6 +32,9 @@ const NoGitMaintenanceConfig = "[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\
 var TestGitConfigPath string
 
 func TestMain(m *testing.M) {
+	if os.Getenv(ciHelperEnv) != "" {
+		os.Exit(runCiHelper())
+	}
 	os.Exit(ghguard.Wrap(func() int { return runWithTestGitConfig(m) }))
 }
 

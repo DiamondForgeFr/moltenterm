@@ -93,6 +93,28 @@ func (l *routeLink) handleCi(command string, data any) (any, error) {
 	return nil, fmt.Errorf("unknown mission control command %q", command)
 }
 
+// handleFrom is handle with who asked known: a run a window starts is the developer's own (#2768), which goes ahead of the
+// agents' for a heavy-work place and may ask before it waits; a terminal's run is an agent's and queues.
+func (l *routeLink) handleFrom(command string, data any, caller localroute.Caller) (any, error) {
+	switch command {
+	case CiRunCommand:
+		var req CiRunRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		req.Developer = caller.IsUi()
+		return l.ci.Start(req)
+	case RunCommand:
+		var req RunRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		req.Developer = caller.IsUi()
+		return l.runs.Start(req)
+	}
+	return l.handle(command, data)
+}
+
 type runIdRequest struct {
 	Dir   string `json:"dir"`
 	RunId string `json:"runid"`
@@ -656,7 +678,7 @@ func (l *routeLink) route() localroute.Route {
 			if isCicdCommand(command) {
 				return l.handleCicd(command, data, caller)
 			}
-			answer, err := l.handle(command, data)
+			answer, err := l.handleFrom(command, data, caller)
 			if err != nil {
 				return answer, err
 			}

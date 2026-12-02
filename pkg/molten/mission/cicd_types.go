@@ -175,6 +175,9 @@ type CicdRun struct {
 	Verify    *BuildVerify `json:"verify,omitempty"`
 	Error     string       `json:"error,omitempty"`
 	ErrorText *uimsg.Text  `json:"errortext,omitempty"`
+	// Why a local CI run's jobs wait: their lane has no heavy-work place yet (#2768). Absent once every lane has one.
+	Wait     string      `json:"wait,omitempty"`
+	WaitText *uimsg.Text `json:"waittext,omitempty"`
 	// A local run still going: stopped by moltenmissioncancel (a build, a step) or moltenmissioncicancel (the CI).
 	Cancel bool `json:"cancel,omitempty"`
 	// A GitHub run that failed: its jobs can be run again.

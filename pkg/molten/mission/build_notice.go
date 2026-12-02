@@ -105,6 +105,9 @@ func (r *Runs) claimTold(runId string) bool {
 
 // settle tells a build's end once: the record keeps Told, written before the notification goes out.
 func (r *Runs) settle(rec *RunRecord) {
+	if rec.Kind == RunKindBuild && runEnded(*rec) {
+		r.dropPlace(rec.Id)
+	}
 	if r.notify == nil || rec.Told || !runEnded(*rec) || rec.Kind != RunKindBuild || !r.claimTold(rec.Id) {
 		return
 	}
