@@ -21,7 +21,8 @@ func TestATerminalsRequestNeverGoesAheadOrOverTheCeiling(t *testing.T) {
 	broker := oneSlotBroker()
 	caller := localroute.Caller{BlockId: "block-1", IsLocalTerminal: true}
 	asked := func(data resources.SlotRequest) resources.SlotStatus {
-		answer, err := handleSlotCommand(context.Background(), broker, agentsAtWork, time.Minute, molten.SlotAcquireCommand, caller, data)
+		env := slotEnv{broker: broker, runs: agentsAtWork, wait: time.Minute}
+		answer, err := handleSlotCommand(context.Background(), env, molten.SlotAcquireCommand, caller, data)
 		if err != nil {
 			t.Fatal(err)
 		}

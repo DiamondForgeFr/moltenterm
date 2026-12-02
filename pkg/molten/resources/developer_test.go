@@ -85,8 +85,11 @@ func TestRunningAnywayWorksWhileTheComputerIsBusy(t *testing.T) {
 	t.Parallel()
 	l := makeLab(t, 2)
 	l.setLimits(BrokerLimits{Max: 2, Ceiling: 2, Threads: 3, Open: false, Reason: ReasonMachineBusy})
-	if st := l.broker.Enter(request("Hilda", 101, 1, "vitest")); st.State != SlotWaiting {
-		t.Fatalf("a busy computer queues an agent's run: %+v", st)
+	if st := l.broker.Enter(request("Hilda", 101, 1, "vitest")); st.State != SlotGranted {
+		t.Fatalf("a busy computer never holds back the first heavy run: %+v", st)
+	}
+	if st := l.broker.Enter(request("Sven", 102, 2, "gotest")); st.State != SlotWaiting {
+		t.Fatalf("but it holds back what comes beyond it: %+v", st)
 	}
 	over := l.broker.Enter(SlotRequest{Holder: Holder{Kind: "build"}, Developer: true, Over: true})
 	if over.State != SlotGranted {
@@ -105,12 +108,16 @@ func TestProbeSaysWhetherAPlaceIsFreeAndQueuesNothing(t *testing.T) {
 	if free || st.State != SlotBusy || st.InUse != 1 || len(st.Holders) != 1 || st.Holders[0].Agent != "Hilda" {
 		t.Fatalf("the places are taken and the answer names who holds them: %+v %v", st, free)
 	}
-	l.setLimits(BrokerLimits{Max: 1, Ceiling: 1, Threads: 3, Open: false, Reason: ReasonMachineBusy})
 	l.broker.Release(holder.Id)
-	if st, free := l.broker.Probe(); free || st.Open || st.Reason != ReasonMachineBusy {
-		t.Errorf("a busy computer is not free, whatever its places: %+v %v", st, free)
+	l.setLimits(BrokerLimits{Max: 2, Ceiling: 2, Threads: 3, Open: false, Reason: ReasonMachineBusy})
+	if st, free := l.broker.Probe(); !free || st.Open {
+		t.Errorf("a busy computer never holds back the first heavy run, so a place is free: %+v %v", st, free)
 	}
-	if work := l.broker.Heavy(); len(work.Queued) != 0 || len(work.Holders) != 0 {
+	l.broker.Enter(request("Sven", 102, 2761, "gotest"))
+	if st, free := l.broker.Probe(); free || st.Open || st.Reason != ReasonMachineBusy || st.State != SlotBusy {
+		t.Errorf("beyond that one a busy computer is not free, whatever its places: %+v %v", st, free)
+	}
+	if work := l.broker.Heavy(); len(work.Queued) != 0 || len(work.Holders) != 1 {
 		t.Errorf("asking holds and queues nothing: %+v", work)
 	}
 }
