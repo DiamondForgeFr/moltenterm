@@ -10,7 +10,7 @@ import type { SecurityBlock } from "./reviews-security-model";
 import type { SecurityFix, SecurityFixState, SecurityUnblockOutcome } from "./security-fix-model";
 import {
     advisoryFixedVersions,
-    advisoryVersionText,
+    compareVersions,
     mergedFixKey,
     securityFilledBlock,
     securityFixBlockViews,
@@ -454,13 +454,15 @@ describe("the fixed version of an advisory (FR-REV-036 AC12: every fixed version
         expect(advisoryFixedVersions(advisory("1.9.0", fixes))).toEqual(fixes);
     });
 
-    it("words the version column: from what is installed to what it goes to", () => {
-        expect(advisoryVersionText(advisory("1.4.0", ["1.7.0", "2.1.3"]))).toBe("1.4.0 → 1.7.0");
-        expect(advisoryVersionText(advisory("3.0.0", ["1.7.0", "2.1.3"]))).toBe("3.0.0 → 1.7.0 / 2.1.3");
-        expect(advisoryVersionText({ id: "x", version: "1.4.0", fixed: "1.7.0" })).toBe("1.4.0 → 1.7.0");
-        expect(advisoryVersionText({ id: "x", fixed: "1.7.0" })).toBe("1.7.0");
-        expect(advisoryVersionText({ id: "x", version: "1.4.0" })).toBe("1.4.0");
-        expect(advisoryVersionText({ id: "x" })).toBe("—");
+    it("orders two versions by their numbers, a version that is no number below any that is", () => {
+        expect(compareVersions("1.10.0", "1.9.0")).toBeGreaterThan(0);
+        expect(compareVersions("v2.0.0", "1.99.99")).toBeGreaterThan(0);
+        expect(compareVersions("7.5.22", "7.5.22")).toBe(0);
+        expect(compareVersions("7.5", "7.5.0")).toBe(0);
+        expect(compareVersions("6.2.1", "7.5.22")).toBeLessThan(0);
+        expect(compareVersions("main", "0.0.1")).toBeLessThan(0);
+        expect(compareVersions("0.0.1", "main")).toBeGreaterThan(0);
+        expect(compareVersions("main", "")).toBe(0);
     });
 });
 

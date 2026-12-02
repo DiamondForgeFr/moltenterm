@@ -8,12 +8,15 @@
 // security-fix-block-actions.ts's, through the calls wavesrv checks. The orange button is the panel's one filled action,
 // and the block holds it only while it needs the developer (ask, ready, needs you, failed). Numbers are PR numbers, as
 // GitHub and the Validate sheet name them, each a link to its card; a link to a card names it as the card does, its ticket
-// first when it has one ("#2700 · PR #2706", #2712).
+// first when it has one ("#2700 · PR #2706", #2712). The advisories are listed by dependency (#2748): one folded row for a
+// package, whatever the number of advisories on it, which opens on them; security-advisory-groups.ts does the grouping.
 
 import { cn, fireAndForget } from "@/util/util";
 import {
     ArrowRight,
     Bot,
+    ChevronDown,
+    ChevronRight,
     CircleStop,
     ExternalLink,
     Hourglass,
@@ -23,7 +26,7 @@ import {
     X,
     type LucideIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { codingAgentName } from "../coding-agent/coding-agent";
 import { t as translate, useLocale, useT, useTCount, type TFunction } from "../i18n/i18n";
 import { useWordPhrase, type Phrase } from "../i18n/phrase";
@@ -31,15 +34,23 @@ import { openWebLink } from "../open-web-link";
 import { showPanel } from "../review/review-panels";
 import { StateMark, type StateMarkKind } from "../state-mark";
 import { MoltenButton } from "../suite/button";
-import { Tag } from "../suite/labels";
+import { Tag, type TagTone } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { duration, when } from "../time-format";
 import { isLocalCheck, type ReviewPr, type ReviewsAnswer } from "./reviews-model";
-import type { SecurityAdvisory } from "./reviews-security-model";
+import type { SecurityAdvisory, SecuritySurface } from "./reviews-security-model";
+import {
+    advisoryLink,
+    securityDependencyGroups,
+    severityOf,
+    toggledKey,
+    UnnamedKey,
+    type SecurityDependencyGroup,
+    type SecuritySeverity,
+} from "./security-advisory-groups";
 import { launchSecurityFix, stopSecurityFixOf } from "./security-fix-block-actions";
 import { isSecurityFixStoppable, type SecurityFix } from "./security-fix-model";
 import {
-    advisoryVersionText,
     securityPrTicket,
     securityUnblockMark,
     securityUnblockRows,
@@ -104,71 +115,280 @@ function Tile({ step }: { step: SecurityBlockStep }) {
     );
 }
 
-// The module as the mockup writes it: the Go module's path says what it is, any other ecosystem is named when the set
-// holds several.
-function moduleText(advisory: SecurityAdvisory, mixed: boolean): string {
-    const name = advisory.package ?? "";
-    const ecosystem = (advisory.ecosystem ?? "").trim();
-    if (!mixed || ecosystem === "" || ecosystem.toLowerCase() === "go" || name === "") {
-        return name || ecosystem;
-    }
-    return `${ecosystem} · ${name}`;
+// How many advisories a dependency shows before "Show the N others".
+const FirstShown = 6;
+
+// The heat scale alone says how severe: critical and high take the ember, moderate the straw, the rest stay neutral. The
+// word always says it (a tone is never the only mark).
+const SeverityTones: Record<SecuritySeverity, TagTone> = {
+    critical: "danger",
+    high: "danger",
+    moderate: "warning",
+    low: "neutral",
+    info: "neutral",
+    unknown: "neutral",
+};
+
+const ReachWords: Record<SecuritySurface, string> = {
+    "shipped-runtime": "shipped",
+    "developer-build-install": "build",
+    "docs-only": "docs",
+    "needs-review": "review",
+};
+
+function SeverityTag({ severity }: { severity: SecuritySeverity }) {
+    const t = useT();
+    return (
+        <Tag tone={SeverityTones[severity]} pattern={severity === "unknown" ? "dashed" : "solid"}>
+            {t(`reviews.securityFix.severity.${severity}`)}
+        </Tag>
+    );
 }
 
-// The advisories: what each is, which module, and from which version to which (the fixed one is what the fix raises).
-function AdvisoryTable({
-    advisories,
-    raised,
+// How far the dependency reaches: the docs sit in the sink, an unclassified one is dashed, the others are plain.
+function ReachTag({ surface }: { surface: SecuritySurface | "" }) {
+    const t = useT();
+    if (surface === "") {
+        return null;
+    }
+    return (
+        <Tag
+            tone={surface === "docs-only" ? "sunk" : "neutral"}
+            pattern={surface === "needs-review" ? "dashed" : "solid"}
+        >
+            {t(`reviews.securityFix.reach.${ReachWords[surface]}`)}
+        </Tag>
+    );
+}
+
+// An advisory's page opens where the app opens every address it read (openWebLink), and the click stops there: the card
+// around it does not also run.
+export function openAdvisory(url: string, e: React.SyntheticEvent) {
+    e.stopPropagation();
+    fireAndForget(() => openWebLink(url));
+}
+
+// One advisory of an open dependency: its id as a link to its page (built from the id alone), its severity, the day it came
+// out when that is known, and its one-line summary, whole in the tip.
+function AdvisoryItem({ advisory }: { advisory: SecurityAdvisory }) {
+    const t = useT();
+    const link = advisoryLink(advisory.id);
+    const published = advisory.published ?? "";
+    const day = published ? when(published, "dayYear", { timeZone: "UTC" }) : "";
+    const linkTip = link ? t(`reviews.securityFix.advisory.link.${link.kind}`) : "";
+    return (
+        <div
+            className="border-b border-[var(--mt-line-1)] py-[5px] last:border-b-0"
+            data-testid="reviews-security-fix-advisory"
+            data-id={advisory.id}
+        >
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                {link ? (
+                    <button
+                        type="button"
+                        onClick={(e) => openAdvisory(link.url, e)}
+                        data-tip={linkTip}
+                        aria-label={`${advisory.id}: ${linkTip}`}
+                        className="inline-flex cursor-pointer items-center gap-[3px] font-mono text-11 text-primary underline decoration-[color-mix(in_srgb,var(--mt-text-1)_35%,transparent)] underline-offset-2 hover:decoration-current"
+                        data-url={link.url}
+                        data-testid="reviews-security-fix-advisory-link"
+                    >
+                        {advisory.id}
+                        <ExternalLink size={10} strokeWidth={2} aria-hidden className="text-muted" />
+                    </button>
+                ) : (
+                    <span className="font-mono text-11 text-primary">{advisory.id}</span>
+                )}
+                <SeverityTag severity={severityOf(advisory.severity)} />
+                {day ? (
+                    <time
+                        dateTime={published}
+                        data-tip={t("reviews.securityFix.advisory.published", { date: day })}
+                        className="ml-auto text-11 whitespace-nowrap text-muted"
+                    >
+                        {day}
+                    </time>
+                ) : null}
+            </div>
+            {advisory.summary ? (
+                <div className="mt-0.5 truncate text-12 leading-4 text-secondary" data-tip={advisory.summary}>
+                    {advisory.summary}
+                </div>
+            ) : null}
+        </div>
+    );
+}
+
+// What a dependency row says of its versions: from the installed one to the fixed one, what it does not know, or that a
+// review records why the advisories do not apply.
+function versionsText(t: TFunction, group: SecurityDependencyGroup, review: boolean): string {
+    if (group.name === "") {
+        return "";
+    }
+    if (review) {
+        return t("reviews.securityFix.table.notApplicable");
+    }
+    if (group.fixedKnown && group.fixed !== "") {
+        return group.installed ? `${group.installed} → ${group.fixed}` : group.fixed;
+    }
+    const unknown = t("reviews.securityFix.deps.unknownFixed");
+    return group.installed ? `${group.installed} · ${unknown}` : unknown;
+}
+
+// The row of one dependency, folded by default: its name, what is installed and what it goes to, its highest severity, how far
+// it reaches and how many advisories hold it. The row is the button that opens its advisories.
+function DependencyRow({
+    group,
+    mixed,
     review,
+    open,
+    showAll,
+    onToggle,
+    onShowAll,
 }: {
-    advisories: readonly SecurityAdvisory[];
-    // The pull request's bump: the last column says what it raises, not what is installed.
-    raised?: boolean;
-    // The fix records a review instead of raising versions (it says "not applicable").
-    review?: boolean;
+    group: SecurityDependencyGroup;
+    // the set holds several ecosystems: a name that is not a Go module's path says which one it is of
+    mixed: boolean;
+    review: boolean;
+    open: boolean;
+    showAll: boolean;
+    onToggle: () => void;
+    onShowAll: () => void;
 }) {
     const t = useT();
-    const ecosystems = new Set(advisories.map((a) => (a.ecosystem ?? "").toLowerCase()).filter(Boolean));
-    const mixed = ecosystems.size > 1;
+    const tc = useTCount();
+    const panelId = useId();
+    const unnamed = group.name === "";
+    const ecosystem = group.ecosystem.toLowerCase();
+    const name = unnamed
+        ? t("reviews.securityFix.deps.unnamed")
+        : mixed && ecosystem !== "" && ecosystem !== "go"
+          ? `${group.ecosystem} · ${group.name}`
+          : group.name;
+    const versions = versionsText(t, group, review);
+    const shown = showAll ? group.advisories : group.advisories.slice(0, FirstShown);
+    const rest = group.advisories.length - shown.length;
+    const Chevron = open ? ChevronDown : ChevronRight;
     return (
-        <table
-            className="w-full border-collapse text-11"
-            aria-label={raised ? t("reviews.securityFix.table.ariaRaised") : t("reviews.securityFix.table.aria")}
-            data-testid="reviews-security-fix-advisories"
+        <div
+            role="listitem"
+            className="border-b border-[var(--mt-line-1)] last:border-b-0"
+            data-testid="reviews-security-fix-dep"
+            data-package={group.name}
         >
-            <thead>
-                <tr className="text-left text-muted">
-                    <th className="border-b border-[var(--mt-line-1)] py-[3px] pr-2 font-medium">
-                        {t("reviews.securityFix.table.advisory")}
-                    </th>
-                    <th className="border-b border-[var(--mt-line-1)] py-[3px] pr-2 font-medium">
-                        {t("reviews.securityFix.table.module")}
-                    </th>
-                    <th className="border-b border-[var(--mt-line-1)] py-[3px] pr-2 font-medium">
-                        {review
-                            ? t("reviews.securityFix.table.review")
-                            : raised
-                              ? t("reviews.securityFix.table.raised")
-                              : t("reviews.securityFix.table.version")}
-                    </th>
-                </tr>
-            </thead>
-            <tbody>
-                {advisories.map((advisory) => (
-                    <tr key={advisory.id} className="text-secondary [&:last-child>td]:border-b-0">
-                        <td className="border-b border-[var(--mt-line-1)] py-[3px] pr-2 align-top font-mono whitespace-nowrap text-primary">
-                            {advisory.id}
-                        </td>
-                        <td className="border-b border-[var(--mt-line-1)] py-[3px] pr-2 align-top">
-                            {moduleText(advisory, mixed)}
-                        </td>
-                        <td className="border-b border-[var(--mt-line-1)] py-[3px] pr-2 align-top font-mono whitespace-nowrap">
-                            {review ? t("reviews.securityFix.table.notApplicable") : advisoryVersionText(advisory)}
-                        </td>
-                    </tr>
+            <button
+                type="button"
+                onClick={onToggle}
+                aria-expanded={open}
+                aria-controls={open ? panelId : undefined}
+                className="flex min-h-7 w-full cursor-pointer flex-wrap items-center gap-x-2 gap-y-1 rounded-4 py-1 pr-1 text-left hover:bg-veil/5"
+            >
+                <span className="inline-flex min-w-0 flex-1 items-center gap-1.5">
+                    <Chevron size={12} strokeWidth={2} aria-hidden className="shrink-0 text-muted" />
+                    <span className="min-w-0 truncate text-12 font-medium text-primary" data-tip={name}>
+                        {name}
+                    </span>
+                    {versions ? (
+                        <span className="shrink-0 font-mono text-11 whitespace-nowrap text-secondary">{versions}</span>
+                    ) : null}
+                </span>
+                <span className="inline-flex w-full flex-none items-center gap-1.5 pl-[18px] @[24rem]/deps:ml-auto @[24rem]/deps:w-auto @[24rem]/deps:pl-0">
+                    <SeverityTag severity={group.severity} />
+                    <ReachTag surface={group.surface} />
+                    <span className="text-11 whitespace-nowrap text-muted tabular-nums">
+                        {tc("reviews.securityFix.deps.count", group.advisories.length, {
+                            count: group.advisories.length,
+                        })}
+                    </span>
+                </span>
+            </button>
+            {open ? (
+                <div
+                    id={panelId}
+                    className="mb-1.5 ml-[18px] rounded-4 bg-[color-mix(in_srgb,var(--mt-sink)_18%,transparent)] px-2 py-0.5"
+                >
+                    {shown.map((advisory) => (
+                        <AdvisoryItem key={advisory.id} advisory={advisory} />
+                    ))}
+                    {rest > 0 ? (
+                        <div className="pt-1 pb-0.5">
+                            <MoltenButton
+                                variant="ghost"
+                                size="sm"
+                                type="button"
+                                onClick={onShowAll}
+                                data-testid="reviews-security-fix-advisories-more"
+                            >
+                                {tc("reviews.securityFix.deps.more", rest, { count: rest })}
+                            </MoltenButton>
+                        </div>
+                    ) : null}
+                </div>
+            ) : null}
+        </div>
+    );
+}
+
+// What the head line of the list calls its rows: still to update, raised by the pull request, or to review (the fix records
+// why the advisories do not apply instead of raising versions).
+export type DependencyListMode = "update" | "raised" | "review";
+
+const HeadKeys: Record<DependencyListMode, string> = {
+    update: "reviews.securityFix.deps.head",
+    raised: "reviews.securityFix.deps.headRaised",
+    review: "reviews.securityFix.deps.headReview",
+};
+
+// The dependencies to update, one row each (#2748): a head line that counts them and their advisories, then the rows, folded
+// until the developer opens one. What is open is the block's state, given here as props.
+export function DependencyList({
+    groups,
+    advisoryCount,
+    mode,
+    open,
+    showAll,
+    onToggle,
+    onShowAll,
+}: {
+    groups: readonly SecurityDependencyGroup[];
+    advisoryCount: number;
+    mode: DependencyListMode;
+    open: ReadonlySet<string>;
+    showAll: ReadonlySet<string>;
+    onToggle: (key: string) => void;
+    onShowAll: (key: string) => void;
+}) {
+    const t = useT();
+    const tc = useTCount();
+    const ecosystems = new Set(groups.map((g) => g.ecosystem.toLowerCase()).filter(Boolean));
+    const head = tc(HeadKeys[mode], groups.length, { count: groups.length });
+    const advisories = tc("reviews.securityFix.deps.count", advisoryCount, { count: advisoryCount });
+    return (
+        <div className="@container/deps flex min-w-0 flex-col" data-testid="reviews-security-fix-deps">
+            <div className="border-b border-[var(--mt-line-1)] pb-[3px] text-11 font-medium text-muted">
+                {`${head} · ${advisories}`}
+            </div>
+            <div
+                role="list"
+                aria-label={
+                    mode === "raised" ? t("reviews.securityFix.table.ariaRaised") : t("reviews.securityFix.table.aria")
+                }
+                className="flex flex-col"
+            >
+                {groups.map((group) => (
+                    <DependencyRow
+                        key={group.key}
+                        group={group}
+                        mixed={ecosystems.size > 1}
+                        review={mode === "review"}
+                        open={open.has(group.key)}
+                        showAll={showAll.has(group.key)}
+                        onToggle={() => onToggle(group.key)}
+                        onShowAll={() => onShowAll(group.key)}
+                    />
                 ))}
-            </tbody>
-        </table>
+            </div>
+        </div>
     );
 }
 
@@ -214,13 +434,14 @@ function agentNameOf(fix: SecurityFix): string {
     return fix?.agentname || translate("reviews.securityFix.anAgent");
 }
 
-// The sentence under the title of an ask or a fix at work: how many advisories hold what, then what the agent does.
+// The sentence under the title of an ask or a fix at work: how many dependencies are to update and what they block, then what
+// the agent does. The count is the list's rows (#2748): 17 advisories on one package are one dependency to update.
 function blocksSentence(
     tc: (key: string, count: number, vars?: Record<string, string | number>) => string,
     view: SecurityFixBlockView,
+    count: number,
     trunk: string
 ): string {
-    const count = view.advisories.length;
     if (view.prs.length === 0) {
         return tc("reviews.securityFix.blocksTrunk", count, { count, trunk });
     }
@@ -462,6 +683,11 @@ export function SecurityFixBlock({
     useLocale();
     const [busy, setBusy] = useState<string>(null);
     const [problem, setProblem] = useState<Phrase>(null);
+    // The rows the developer opened, and the ones whose six advisories he widened to all: the block's own state, kept while
+    // the answer refreshes, since a dependency keeps its key.
+    const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set([UnnamedKey]));
+    const [showAll, setShowAll] = useState<ReadonlySet<string>>(() => new Set());
+    const groups = useMemo(() => securityDependencyGroups(view.advisories), [view.advisories]);
     const { step, fix, pr, block } = view;
     const filled = view.needsYou;
     // The first time, the ask is three buttons; once he answered it, MoltenTerm only offers the fix (FR-REV-036 AC10).
@@ -505,7 +731,7 @@ export function SecurityFixBlock({
             <span className="font-normal text-muted"> · {t("reviews.securityFix.ticket", { ticket: fix.ticket })}</span>
         ) : null;
     const name = agentNameOf(fix);
-    const count = view.advisories.length;
+    const count = groups.length;
     const prCount = view.prs.length;
     let title: string;
     let sub: string;
@@ -526,7 +752,7 @@ export function SecurityFixBlock({
         }
         case "working":
             title = t("reviews.securityFix.working.title");
-            sub = `${blocksSentence(tc, view, trunk)} ${workingSentence(fix)}`;
+            sub = `${blocksSentence(tc, view, count, trunk)} ${workingSentence(fix)}`;
             break;
         case "waiting":
             title = t("reviews.securityFix.waiting.title");
@@ -563,7 +789,7 @@ export function SecurityFixBlock({
             sub = fix.reason ? reasonText(t, fix) : (fix.outcome ?? "");
             break;
     }
-    const showTable = step !== "merged";
+    const showList = step !== "merged" && groups.length > 0;
     const review = fix?.resolution === "notapplicable" && (step === "ready" || step === "working");
     const unblockLine = (step === "working" || step === "waiting" || step === "needsyou") && prCount > 0;
     const agentBar = (step === "working" || step === "needsyou") && fix != null && (fix.agentname || fix.branch);
@@ -573,7 +799,7 @@ export function SecurityFixBlock({
             aria-label={t("reviews.securityFix.aria")}
             tabIndex={-1}
             className={cn(
-                "relative flex shrink-0 flex-col gap-2 overflow-hidden rounded-4 border border-[var(--mt-line-2)] bg-[var(--mt-surface-2)] px-3 py-2.5 outline-none",
+                "@container/sfb relative flex shrink-0 flex-col gap-2 overflow-hidden rounded-4 border border-[var(--mt-line-2)] bg-[var(--mt-surface-2)] px-3 py-2.5 outline-none",
                 StepLines[step]
             )}
             data-testid="reviews-security-fix"
@@ -581,7 +807,7 @@ export function SecurityFixBlock({
             data-security-fix={view.key}
             data-filled={filled || undefined}
         >
-            <div className="flex items-start gap-2.5">
+            <div className="flex flex-wrap items-start gap-x-2.5 gap-y-1">
                 <Tile step={step} />
                 <div className="min-w-0 flex-1">
                     <div className="text-13 leading-5 font-semibold" data-testid="reviews-security-fix-title">
@@ -593,9 +819,16 @@ export function SecurityFixBlock({
                     </div>
                 </div>
                 {fix?.auto && (step === "working" || step === "needsyou" || step === "waiting") ? (
-                    <Tag data-tip={t("reviews.securityFix.autoTitle")} data-testid="reviews-security-fix-auto">
-                        {t("reviews.securityFix.auto", { time: when(fix.startedat, "clock") })}
-                    </Tag>
+                    // In a narrow block the tag goes under the title, in line with it, instead of squeezing the title
+                    // into a few words a line.
+                    <span
+                        className="order-last w-full pl-[38px] @[26rem]/sfb:order-none @[26rem]/sfb:w-auto @[26rem]/sfb:pl-0"
+                        data-testid="reviews-security-fix-auto-slot"
+                    >
+                        <Tag data-tip={t("reviews.securityFix.autoTitle")} data-testid="reviews-security-fix-auto">
+                            {t("reviews.securityFix.auto", { time: when(fix.startedat, "clock") })}
+                        </Tag>
+                    </span>
                 ) : null}
                 {step === "merged" ? (
                     <MoltenButton
@@ -610,8 +843,16 @@ export function SecurityFixBlock({
                     </MoltenButton>
                 ) : null}
             </div>
-            {showTable ? (
-                <AdvisoryTable advisories={view.advisories} raised={step === "ready"} review={review} />
+            {showList ? (
+                <DependencyList
+                    groups={groups}
+                    advisoryCount={view.advisories.length}
+                    mode={review ? "review" : step === "ready" ? "raised" : "update"}
+                    open={open}
+                    showAll={showAll}
+                    onToggle={(key) => setOpen((now) => toggledKey(now, key))}
+                    onShowAll={(key) => setShowAll((now) => new Set(now).add(key))}
+                />
             ) : null}
             {unblockLine ? (
                 <div

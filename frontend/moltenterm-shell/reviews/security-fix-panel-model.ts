@@ -68,6 +68,22 @@ function atLeast(a: [number, number, number], b: [number, number, number]): bool
     return true;
 }
 
+// Which of two versions is higher, by their numbers: negative when a is lower, positive when it is higher. A version that
+// reads as no number ("main") is lower than any that does.
+export function compareVersions(a: string, b: string): number {
+    const x = versionParts(a);
+    const y = versionParts(b);
+    if (x == null || y == null) {
+        return x == null && y == null ? 0 : x == null ? -1 : 1;
+    }
+    for (let i = 0; i < 3; i++) {
+        if (x[i] !== y[i]) {
+            return x[i] - y[i];
+        }
+    }
+    return 0;
+}
+
 // The fixed versions the panel shows for an advisory (FR-REV-036 AC12): the database lists one for each affected line of the
 // package (a 1.x and a 2.x fix, say), and the fix bumps to the one of the installed line, never below the installed version.
 // That one when it can be told; every one of them when the installed version is not known, reads as no number, or no listed
@@ -87,16 +103,6 @@ export function advisoryFixedVersions(advisory: SecurityAdvisory): string[] {
         return parts != null && versionLine(parts) === line && atLeast(parts, installed);
     });
     return own.length > 0 ? own : [...listed];
-}
-
-// The version column of an advisory: what is installed and what it goes to, "1.4.0 → 1.7.0", or "1.4.0 → 1.7.0 / 2.1.3" when
-// no fix is told to be the one. "—" when the advisory says nothing of versions.
-export function advisoryVersionText(advisory: SecurityAdvisory): string {
-    const fixed = advisoryFixedVersions(advisory);
-    if (advisory?.version && fixed.length > 0) {
-        return `${advisory.version} → ${fixed.join(" / ")}`;
-    }
-    return fixed.join(" / ") || advisory?.version || "—";
 }
 
 // The ticket of an open pull request of the answer, 0 when it has none (#2712): the block names a pull request the way its

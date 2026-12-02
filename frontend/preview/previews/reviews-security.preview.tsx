@@ -7,7 +7,11 @@
 // tag, fact and button is the product's own. #2712: ?step=5 is the afternoon of 2026-11-30 (a security fix at work, a pull
 // request green only because its scan was skipped, one blocked by the advisory alone and the fix's own), ?step=6 the same
 // once the fix is ready to merge. ?theme=light shows the light theme.
+// #2748, the advisories by dependency: ?step=7 is a fix at work for 17 advisories on one package, ?step=8 the ask for two
+// dependencies, ?step=9 the same two once the fix is ready. ?open=tar (or ?open=all) unfolds that dependency's row, ?w=340
+// narrows the frame to the panel's narrowest width.
 
+import { useEffect } from "react";
 import { AgentStates } from "../../moltenterm-shell/agent-state-store";
 import { I18nModel } from "../../moltenterm-shell/i18n/i18n";
 import { ReviewsAnswers } from "../../moltenterm-shell/reviews/reviews-client";
@@ -32,9 +36,11 @@ if (params.get("theme") === "light") {
 }
 const french = language === "fr";
 const text = (en: string, fr: string) => (french ? fr : en);
-const step = Math.min(6, Math.max(1, Number(params.get("step") ?? "1") || 1));
-// ?h= is the frame's height, for a capture of the whole list.
+const step = Math.min(9, Math.max(1, Number(params.get("step") ?? "1") || 1));
+// ?h= is the frame's height, for a capture of the whole list, ?w= its width.
 const height = Number(params.get("h")) || 860;
+const width = Number(params.get("w")) || 600;
+const openRow = params.get("open") ?? "";
 
 const Dir = "/atelier";
 const Minute = 60_000;
@@ -116,6 +122,147 @@ const Block: SecurityBlock = {
     trunkfailing: true,
     shared: true,
     prs: [4102, 4105, 4107].map((number) => ({ number, checks: [Scan], shared: true, reasons: ["trunk" as const] })),
+};
+
+// #2748: 17 advisories on tar 7.5.22, one update. Ids, summaries and dates are invented.
+const TarRows: [string, string, string, string, string][] = [
+    [
+        "GHSA-7q4m-x2vr-9hcf",
+        "high",
+        "2026-11-24",
+        "7.5.24",
+        "Crafted hardlink entries can write files outside the extraction folder",
+    ],
+    [
+        "GHSA-c3wp-5m8j-q6rx",
+        "high",
+        "2026-11-18",
+        "7.5.23",
+        "Symbolic link chains escape the target folder on case-insensitive file systems",
+    ],
+    [
+        "GHSA-h9xf-2qvm-4wc7",
+        "high",
+        "2026-10-30",
+        "7.5.23",
+        "Two entries whose names fold to the same Unicode path race onto one file",
+    ],
+    [
+        "GHSA-m2rc-8vjq-x5hp",
+        "moderate",
+        "2026-11-21",
+        "7.5.24",
+        "A long PAX header holds the parser in a loop for minutes",
+    ],
+    [
+        "GHSA-q8wv-4cxm-r7jf",
+        "moderate",
+        "2026-11-12",
+        "7.5.23",
+        "File modes from the archive are kept when the umask option is set",
+    ],
+    [
+        "GHSA-r5jh-9p2x-mw3c",
+        "moderate",
+        "2026-11-05",
+        "7.5.23",
+        "A truncated gzip stream is reported as a complete archive",
+    ],
+    [
+        "GHSA-v3qp-6hfx-2m9w",
+        "moderate",
+        "2026-10-28",
+        "7.5.23",
+        "Absolute paths are not stripped from entries with a drive letter",
+    ],
+    [
+        "GHSA-w6xc-3rjm-p8qv",
+        "moderate",
+        "2026-10-21",
+        "7.5.23",
+        "The strip option counts empty path segments, so files land one level up",
+    ],
+    [
+        "GHSA-x2fq-7wvh-c4rm",
+        "moderate",
+        "2026-10-14",
+        "7.5.23",
+        "Ownership of extracted files follows the archive when run as a service",
+    ],
+    [
+        "GHSA-f4mv-q9cw-6xrh",
+        "moderate",
+        "2026-10-09",
+        "7.5.23",
+        "Sparse file entries can claim more disk space than the archive holds",
+    ],
+    [
+        "GHSA-g7rx-2hqp-m5wc",
+        "moderate",
+        "2026-10-02",
+        "7.5.23",
+        "A directory entry replaces a symbolic link already on disk",
+    ],
+    [
+        "GHSA-j9cw-5vmq-r2xf",
+        "moderate",
+        "2026-09-26",
+        "7.5.23",
+        "Extended attributes from the archive are written without a filter",
+    ],
+    [
+        "GHSA-p3hv-8xfr-q6mw",
+        "low",
+        "2026-11-02",
+        "7.5.23",
+        "Warnings print raw entry names, control characters included",
+    ],
+    ["GHSA-r8mq-4wcx-h2vp", "low", "2026-10-19", "7.5.23", "Modification times far in the future are kept as they are"],
+    [
+        "GHSA-c6xw-9qrf-m3hj",
+        "low",
+        "2026-10-07",
+        "7.5.23",
+        "The list command follows a hardlink to a file outside the archive",
+    ],
+    [
+        "GHSA-h2vf-7mpx-q9wr",
+        "low",
+        "2026-09-30",
+        "7.5.23",
+        "A zero-length entry name is accepted and maps to the current folder",
+    ],
+    ["GHSA-m5qr-3cxw-v8hf", "low", "2026-09-17", "7.5.23", "Very deep paths exhaust the stack on old Node releases"],
+];
+
+const TarAdvisories: SecurityBlock["advisories"] = TarRows.map(([id, severity, published, fixed, summary]) => ({
+    id,
+    ecosystem: "npm",
+    package: "tar",
+    version: "7.5.22",
+    fixed,
+    severity,
+    summary,
+    published,
+    surface: "shipped-runtime" as const,
+}));
+
+const MarkdownItAdvisory: SecurityBlock["advisories"][number] = {
+    id: "GHSA-9wqm-c2xr-f5hv",
+    ecosystem: "npm",
+    package: "markdown-it",
+    version: "14.1.0",
+    fixed: "14.1.1",
+    severity: "moderate",
+    summary: "A crafted link reference makes rendering quadratic in the input length",
+    published: "2026-11-10",
+    surface: "docs-only",
+};
+
+const TarBlock: SecurityBlock = { ...Block, advisories: TarAdvisories };
+const TwoBlock: SecurityBlock = {
+    ...Block,
+    advisories: [TarAdvisories[0], TarAdvisories[1], TarAdvisories[3], MarkdownItAdvisory],
 };
 
 const Titles = {
@@ -251,8 +398,42 @@ function answerOf(which: number): ReviewsAnswer {
         target: "develop",
         githubat: Now,
     };
-    if (which >= 5) {
+    if (which === 5 || which === 6) {
         return afternoonAnswer(base, which === 6);
+    }
+    if (which === 7) {
+        const draft = pr(4110, 4109, Titles.fix, {
+            draft: true,
+            branch: FixBranch,
+            report: { state: "missing" },
+            ci: ci(checks(false, 2)),
+        });
+        return {
+            ...base,
+            ready: [exportPr, folders, favicon, sessions, tabs],
+            drafts: [draft],
+            securityblocks: [TarBlock],
+            securityfixes: [fixAt("working", { ids: TarAdvisories.map((a) => a.id) })],
+        };
+    }
+    if (which === 8) {
+        return {
+            ...base,
+            ready: [exportPr, folders, favicon, sessions, tabs],
+            drafts: [],
+            securityblocks: [TwoBlock],
+            securityfixes: [],
+        };
+    }
+    if (which === 9) {
+        const ready = pr(4110, 4109, Titles.fix, { branch: FixBranch });
+        return {
+            ...base,
+            ready: [exportPr, ready, folders, favicon, sessions, tabs],
+            drafts: [],
+            securityblocks: [TwoBlock],
+            securityfixes: [fixAt("ready", { ids: TwoBlock.advisories.map((a) => a.id) })],
+        };
     }
     if (which === 1) {
         return {
@@ -350,7 +531,7 @@ function seedAgents() {
         dir: Dir,
         branches: [],
         agents: [
-            ...(step === 2
+            ...(step === 2 || step === 7
                 ? [
                       {
                           branch: FixBranch,
@@ -387,12 +568,39 @@ ReviewsAnswers.getInstance().store(answer);
 
 const filter = new OwnersFilter("preview-reviews");
 
+// ?open= opens the named dependency's row (or every row) as a click would. The list is drawn a moment after the page and may
+// be drawn again, so a row that is still folded is clicked until it is open, and nothing is clicked once it is.
+function openWantedRows() {
+    for (const row of document.querySelectorAll<HTMLElement>('[data-testid="reviews-security-fix-dep"]')) {
+        if (openRow !== "all" && row.dataset.package !== openRow) {
+            continue;
+        }
+        const toggle = row.querySelector("button");
+        if (toggle?.getAttribute("aria-expanded") === "false") {
+            toggle.click();
+        }
+    }
+}
+
 export function ReviewsSecurityPreview() {
+    useEffect(() => {
+        if (openRow === "") {
+            return;
+        }
+        let ticks = 0;
+        const timer = setInterval(() => {
+            openWantedRows();
+            if (++ticks >= 12) {
+                clearInterval(timer);
+            }
+        }, 400);
+        return () => clearInterval(timer);
+    }, []);
     return (
         <div className="p-4" data-testid="reviews-security-preview">
             <div
                 className="flex flex-col overflow-hidden rounded-6 border border-border bg-[var(--mt-surface-1)]"
-                style={{ width: 600, height }}
+                style={{ width, height }}
             >
                 <div className="flex h-8 items-center gap-2 border-b border-border px-2.5 text-12 text-secondary">
                     <b className="font-medium text-primary">{text("Integration", "Intégration")}</b>
