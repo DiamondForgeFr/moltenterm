@@ -20,6 +20,7 @@ const (
 	KindVitest        = "vitest"
 	KindGoTest        = "gotest"
 	KindTests         = "tests"
+	KindE2e           = "e2e"
 	KindAffected      = "affected"
 	KindBuildFrontend = "buildfrontend"
 	KindBuildBackend  = "buildbackend"
@@ -53,10 +54,17 @@ func classifySegment(segment Segment) (string, string, bool) {
 	switch {
 	case program == "vitest":
 		return KindVitest, "", true
+	case program == "playwright":
+		if playwrightTest(words) {
+			return KindE2e, "", true
+		}
 	case IsRunner(program):
 		rest := SkipFlags(words[1:])
 		if len(rest) > 0 && path.Base(rest[0]) == "vitest" {
 			return KindVitest, "", true
+		}
+		if playwrightTest(rest) {
+			return KindE2e, "", true
 		}
 		return "", "", false
 	case program == "go":
@@ -115,6 +123,9 @@ func classifyNpm(program string, words []string) (string, string, bool) {
 		if len(rest) > 0 && path.Base(rest[0]) == "vitest" {
 			return KindVitest, "", true
 		}
+		if playwrightTest(rest) {
+			return KindE2e, "", true
+		}
 		return "", "", false
 	default:
 		if program == "npm" {
@@ -128,6 +139,9 @@ func classifyNpm(program string, words []string) (string, string, bool) {
 	if script == "vitest" {
 		return KindVitest, "", true
 	}
+	if isE2eScript(script) {
+		return KindE2e, "", true
+	}
 	if script == "test" || strings.HasPrefix(script, "test:") {
 		return KindTests, "", true
 	}
@@ -135,6 +149,26 @@ func classifyNpm(program string, words []string) (string, string, bool) {
 		script = script[:MaxArgLength]
 	}
 	return KindNpmRun, script, true
+}
+
+// playwrightTest: words start with Playwright's program and its test command (npx playwright test, playwright test
+// --project=chromium): the browser tests, not the install of its browsers.
+func playwrightTest(words []string) bool {
+	if len(words) == 0 || path.Base(words[0]) != "playwright" {
+		return false
+	}
+	rest := SkipFlags(words[1:])
+	return len(rest) > 0 && rest[0] == "test"
+}
+
+// isE2eScript: a script one of whose colon-separated parts is e2e (e2e, test:e2e, e2e:ci).
+func isE2eScript(name string) bool {
+	for _, part := range strings.Split(name, ":") {
+		if part == "e2e" {
+			return true
+		}
+	}
+	return false
 }
 
 // isScriptName: one word that starts with a letter or a digit and goes on with letters, digits and : _ . - (a regular
