@@ -37,6 +37,11 @@ type platform interface {
 	// afterwards inherits it. It runs on the thread that then starts the command (Run locks it): a system that keeps the
 	// priority per thread would lower no other.
 	lowerPriority() error
+	// lowerPriorityOf lowers the priority of a process group that already runs (#2768): wavesrv starts its heavy commands
+	// itself, in a session of their own, and cannot lower its own priority for them. It is the command's whole group, so
+	// that what the command started before the call is as polite as what it starts after. A group that is not one of a
+	// command of this process (0, 1) is never touched.
+	lowerPriorityOf(pgid int32) error
 	// liveness reads the process table once and answers, for a process, whether it is still the one that started at that
 	// time (a reused pid is another process): ProcessRunning, ProcessEnded or ProcessUnknown.
 	liveness() Liveness
@@ -66,7 +71,8 @@ func (unknownPlatform) cpuPressure() (float64, bool)          { return 0, false 
 
 // The slots keep working on such a system: the command runs at the priority it has, a holder is released by its lease alone
 // (liveness says nothing) and nothing stops a command with its holder.
-func (unknownPlatform) lowerPriority() error { return ErrNoPriority }
+func (unknownPlatform) lowerPriority() error             { return ErrNoPriority }
+func (unknownPlatform) lowerPriorityOf(int32) error      { return ErrNoPriority }
 func (unknownPlatform) liveness() Liveness {
 	return func(int32, int64) string { return ProcessUnknown }
 }

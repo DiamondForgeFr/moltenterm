@@ -109,6 +109,9 @@ func slotRequest(data any, caller localroute.Caller, env slotEnv) (resources.Slo
 		agentRuns = env.runs()
 	}
 	req.Holder = nameSlotHolder(req.Holder, caller, agentRuns, env.workspaceOf)
+	// The developer's priority and the place over the ceiling are the window's to ask (#2768): a terminal's request is an
+	// agent's, whatever its JSON says.
+	req.Developer, req.Over = false, false
 	return req, nil
 }
 

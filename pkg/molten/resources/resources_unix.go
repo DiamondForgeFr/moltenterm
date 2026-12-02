@@ -66,6 +66,19 @@ func Reraise(sig os.Signal) bool {
 	return syscall.Kill(syscall.Getpid(), s) == nil
 }
 
+// unixLowerPriorityOf lowers the nice value of every process of the group pgid, which the caller started in a session of its
+// own (so pgid is the command's own pid). The group 0 is the caller's own, and 1 is init's: neither is ever touched. As
+// unixLowerPriority, it never raises: a caller that is as polite as SlotNice already (the command inherited its priority)
+// leaves the group as it is.
+func unixLowerPriorityOf(pgid int32) error {
+	if pgid <= 1 {
+		return fmt.Errorf("%w: no process group to lower", ErrNoPriority)
+	}
+	return lowerNice(currentNice, func(nice int) error {
+		return unix.Setpriority(unix.PRIO_PGRP, int(pgid), nice)
+	})
+}
+
 func unixLiveness() Liveness {
 	return tableLiveness(proctree.Read)
 }
