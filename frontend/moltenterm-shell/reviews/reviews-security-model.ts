@@ -14,17 +14,25 @@ export type SecurityReason = "trunk" | "prs" | "nodependencychange";
 // must match the Cause constants in pkg/molten/secfix/advisories.go
 export type SecurityCause = "scanner-input-failure" | "report-unreadable" | "log-unreadable" | "no-advisory" | "no-job";
 
+// must match the Surface constants in pkg/molten/secfix/secfix.go
+export type SecuritySurface = "shipped-runtime" | "developer-build-install" | "docs-only" | "needs-review";
+
 // must match Advisory in pkg/molten/secfix/secfix.go
 export type SecurityAdvisory = {
     id: string;
     ecosystem?: string;
     package?: string;
+    // the installed version, or every installed version as "7.5.22, 6.2.1" when the scan found the package twice
     version?: string;
     fixed?: string;
     // every fixed version the advisory database lists, one for each affected line of the package (fixed is the first)
     fixes?: string[];
     severity?: string;
     summary?: string;
+    // how far the package reaches, when the scan's report says it
+    surface?: SecuritySurface;
+    // the day the advisory came out (YYYY-MM-DD), when the report or the advisory database said it
+    published?: string;
 };
 
 // must match BlockPr in pkg/molten/secfix/shared.go

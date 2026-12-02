@@ -10069,22 +10069,63 @@
             "auto": "started on its own · {time}",
             "autoTitle": "Started without a click, with your consent. Settings › Agents: Fix a shared security block on its own.",
             "blocks": {
-                "one": "{count} advisory on {trunk} blocks {prs}.",
-                "other": "{count} advisories on {trunk} block {prs}."
+                "one": "{count} dependency to update on {trunk} blocks {prs}.",
+                "other": "{count} dependencies to update on {trunk} block {prs}."
             },
             "blocksTrunk": {
-                "one": "{count} advisory on {trunk}.",
-                "other": "{count} advisories on {trunk}."
+                "one": "{count} dependency to update on {trunk}.",
+                "other": "{count} dependencies to update on {trunk}."
             },
             "table": {
-                "aria": "Security advisories",
+                "aria": "Dependencies with security advisories",
                 "ariaRaised": "What the pull request raises",
-                "advisory": "Advisory",
-                "module": "Module",
-                "version": "Version",
-                "raised": "Raised",
-                "review": "Review",
                 "notApplicable": "not applicable here"
+            },
+            "deps": {
+                "head": {
+                    "one": "{count} dependency to update",
+                    "other": "{count} dependencies to update"
+                },
+                "headRaised": {
+                    "one": "{count} dependency raised",
+                    "other": "{count} dependencies raised"
+                },
+                "headReview": {
+                    "one": "{count} dependency to review",
+                    "other": "{count} dependencies to review"
+                },
+                "count": {
+                    "one": "{count} advisory",
+                    "other": "{count} advisories"
+                },
+                "more": {
+                    "one": "Show the other one",
+                    "other": "Show the {count} others"
+                },
+                "unknownFixed": "fixed version unknown",
+                "unnamed": "Not identified"
+            },
+            "severity": {
+                "critical": "Critical",
+                "high": "High",
+                "moderate": "Moderate",
+                "low": "Low",
+                "info": "Info",
+                "unknown": "Severity unknown"
+            },
+            "reach": {
+                "shipped": "Shipped app",
+                "build": "Developer build",
+                "docs": "Docs only",
+                "review": "To classify"
+            },
+            "advisory": {
+                "link": {
+                    "github": "Open the advisory on GitHub",
+                    "go": "Open the advisory in the Go vulnerability database",
+                    "osv": "Open the advisory on OSV"
+                },
+                "published": "Published {date}"
             },
             "ask": {
                 "title": {
@@ -10092,9 +10133,9 @@
                     "other": "A security alert blocks {count} pull requests"
                 },
                 "titleTrunk": "A security alert blocks {trunk}",
-                "subTrunkPrs": "The dependency scan ({check}) fails on {trunk} and on {prs}. These advisories are about modules {trunk} already uses: none of these pull requests brought them.",
+                "subTrunkPrs": "The dependency scan ({check}) fails on {trunk} and on {prs}. These advisories are about dependencies {trunk} already uses: none of these pull requests brought them.",
                 "subPrs": "The dependency scan ({check}) fails on {prs}, and none of these pull requests brought these advisories.",
-                "subTrunk": "The dependency scan ({check}) fails on {trunk}. These advisories are about modules {trunk} already uses.",
+                "subTrunk": "The dependency scan ({check}) fails on {trunk}. These advisories are about dependencies {trunk} already uses.",
                 "launch": "Launch the fix",
                 "launchTitle": "Opens the ticket and starts an agent in its own copy of the repository. Nothing merges without you.",
                 "always": "Launch it on its own each time",
@@ -10106,7 +10147,7 @@
             },
             "working": {
                 "title": "Security fix in progress",
-                "bump": "{name} raises the modules to the fixed versions, then runs the local CI.",
+                "bump": "{name} raises the dependencies to the fixed versions, then runs the local CI.",
                 "review": "{name} records why these advisories do not apply here: a review with its evidence, no version bump.",
                 "preparing": "{name} prepares the fix, out of sight, in its own copy of the repository.",
                 "external": "A fix was already on its way: MoltenTerm follows it and starts nothing beside it."
@@ -10190,8 +10231,8 @@
             "stopped": {
                 "title": "Security fix stopped",
                 "sub": {
-                    "one": "You stopped it: it is not started again on its own. {count} advisory still blocks {prs}.",
-                    "other": "You stopped it: it is not started again on its own. {count} advisories still block {prs}."
+                    "one": "You stopped it: it is not started again on its own. {count} dependency still blocks {prs}.",
+                    "other": "You stopped it: it is not started again on its own. {count} dependencies still block {prs}."
                 },
                 "subTrunk": "You stopped it: it is not started again on its own for these advisories."
             },

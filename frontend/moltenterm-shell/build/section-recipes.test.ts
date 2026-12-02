@@ -61,6 +61,8 @@ const DividedAllowed: Record<string, string> = {
     "frontend/moltenterm-shell/reviews/merged-history-window.tsx": "the merged history's rows: a window",
     "frontend/moltenterm-shell/reviews/reviews-batch.tsx": "the batch merge's confirmation list: a dialog",
     "frontend/moltenterm-shell/reviews/reviews-legend.tsx": "the legend's rows: a popover",
+    "frontend/moltenterm-shell/reviews/reviews-security-fix.tsx":
+        "the dependency rows of the security fix block, and the advisories inside an open one (#2748): the body of an alert card of its own, which is no SectionBlock, inset by the card's padding and by the open row's indent, so flush rows would break the validated mockup",
 };
 
 // file → why a chevron that turns beside a title is a disclosure of a row, not the fold of a section.

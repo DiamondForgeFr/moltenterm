@@ -6,15 +6,20 @@
 // the orange one is there only while the developer is needed.
 
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { I18nModel } from "../i18n/i18n";
+import { openWebLink } from "../open-web-link";
+import { when } from "../time-format";
 import type { ReviewPr, ReviewsAnswer } from "./reviews-model";
 import { MergeQueueBlock } from "./reviews-queue";
 import type { MergeQueue } from "./reviews-queue-model";
-import { SecurityFixBlock } from "./reviews-security-fix";
-import type { SecurityBlock } from "./reviews-security-model";
+import { DependencyList, openAdvisory, SecurityFixBlock } from "./reviews-security-fix";
+import type { SecurityAdvisory, SecurityBlock } from "./reviews-security-model";
+import { securityDependencyGroups } from "./security-advisory-groups";
 import type { SecurityFix, SecurityFixState, SecurityUnblocked } from "./security-fix-model";
 import { securityFixBlockViews } from "./security-fix-panel-model";
+
+vi.mock("../open-web-link", () => ({ openWebLink: vi.fn(async () => true) }));
 
 const Scan = "Dependency security / Scan dependencies";
 const Now = Date.UTC(2026, 10, 28, 12, 0);
@@ -43,6 +48,24 @@ const Block: SecurityBlock = {
         { number: 4107, checks: [Scan], shared: true, reasons: ["trunk"] },
     ],
 };
+
+// The ticket's case: 17 advisories on one package, one update. Ids, summaries and dates are invented.
+const TarAdvisories: SecurityAdvisory[] = Array.from({ length: 17 }, (_, i) => {
+    const id = `GHSA-aaaa-bbbb-${i.toString(36).padStart(4, "0")}`;
+    return {
+        id,
+        ecosystem: "npm",
+        package: "tar",
+        version: "7.5.22",
+        fixed: i === 3 ? "7.5.24" : "7.5.23",
+        severity: i < 3 ? "high" : i < 10 ? "moderate" : "low",
+        summary: `Crafted entry number ${i} writes outside the folder`,
+        published: `2026-11-${String(24 - i).padStart(2, "0")}`,
+        surface: "shipped-runtime",
+    };
+});
+
+const TarBlock: SecurityBlock = { ...Block, advisories: TarAdvisories };
 
 function pr(number: number, extra: Partial<ReviewPr> = {}): ReviewPr {
     return {
@@ -143,8 +166,9 @@ describe("the security fix block, in English", () => {
                 "The dependency scan (Dependency security / Scan dependencies) fails on develop and on #4102, #4105, #4107."
             );
             expect(body).toContain("none of these pull requests brought them");
-            expect(body).toContain("GO-2026-9101 go.exemple.io/telemetrie 1.4.0 → 1.7.0");
-            expect(body).toContain("GHSA-xxxx-0000-yyyy npm · exemple-parser 2.1.0 → 2.1.3");
+            expect(body).toContain("3 dependencies to update · 3 advisories");
+            expect(body).toContain("go.exemple.io/telemetrie 1.4.0 → 1.7.0");
+            expect(body).toContain("npm · exemple-parser 2.1.0 → 2.1.3");
         });
 
         it("has the three buttons, the first is the panel's one orange action", () => {
@@ -183,7 +207,7 @@ describe("the security fix block, in English", () => {
             const trunkOnly = answer([], { securityblocks: [{ ...Block, prs: [] }], ready: [] });
             const body = text(html(trunkOnly));
             expect(body).toContain("A security alert blocks develop");
-            expect(body).toContain("fails on develop. These advisories are about modules develop already uses.");
+            expect(body).toContain("fails on develop. These advisories are about dependencies develop already uses.");
         });
 
         it("says the alert when the failure is shared by other pull requests rather than the trunk", () => {
@@ -215,9 +239,20 @@ describe("the security fix block, in English", () => {
             expect(markup).toContain('data-step="working"');
             const body = text(markup);
             expect(body).toContain("Security fix in progress · ticket #4109");
-            expect(body).toContain("3 advisories on develop block #4102, #4105, #4107.");
-            expect(body).toContain("Lucie raises the modules to the fixed versions, then runs the local CI.");
+            expect(body).toContain("3 dependencies to update on develop block #4102, #4105, #4107.");
+            expect(body).toContain("Lucie raises the dependencies to the fixed versions, then runs the local CI.");
             expect(body).toContain("started on its own");
+        });
+
+        it("puts the 'started on its own' tag under the title in a narrow block, so it never squeezes the title (#2748)", () => {
+            expect(markup).toMatch(/<section[^>]*class="@container\/sfb /);
+            const slot = /<span class="([^"]*)" data-testid="reviews-security-fix-auto-slot"/.exec(markup)?.[1] ?? "";
+            expect(slot).toContain("order-last");
+            expect(slot).toContain("w-full");
+            expect(slot).toContain("pl-[38px]");
+            expect(slot).toContain("@[26rem]/sfb:order-none");
+            expect(slot).toContain("@[26rem]/sfb:w-auto");
+            expect(markup).toMatch(/class="flex flex-wrap items-start gap-x-2\.5 gap-y-1"/);
         });
 
         it("shows the dominoes where an agent works, and what it will unblock, each a link to its card", () => {
@@ -309,8 +344,8 @@ describe("the security fix block, in English", () => {
             expect(body).toContain(
                 "Raises 3 dependencies to their fixed versions. CI 14/14, local CI passed, test report."
             );
-            expect(body).toContain("GO-2026-9101 go.exemple.io/telemetrie 1.4.0 → 1.7.0");
-            expect(body).toContain("Raised");
+            expect(body).toContain("3 dependencies raised · 3 advisories");
+            expect(body).toContain("go.exemple.io/telemetrie 1.4.0 → 1.7.0");
         });
 
         it("has the molten Merge button, an assisted review and GitHub", () => {
@@ -324,7 +359,9 @@ describe("the security fix block, in English", () => {
         it("says a review with its evidence instead of the versions when nothing applies", () => {
             const body = text(html(answer([{ ...ready, resolution: "notapplicable" }], { ready: a.ready })));
             expect(body).toContain("Records why these advisories do not apply here");
+            expect(body).toContain("3 dependencies to review · 3 advisories");
             expect(body).toContain("not applicable here");
+            expect(body).not.toContain("1.4.0 → 1.7.0");
         });
 
         it("raises each module to the fixed version of its installed line, or tells every one when it cannot tell", () => {
@@ -391,8 +428,8 @@ describe("the security fix block, in English", () => {
             expect(markup).toContain('aria-label="Ready"');
         });
 
-        it("has no advisories table: the work is done", () => {
-            expect(markup).not.toContain("reviews-security-fix-advisories");
+        it("has no list of dependencies: the work is done", () => {
+            expect(markup).not.toContain("reviews-security-fix-deps");
         });
 
         it("says, until the unblock step recorded anything, what the list says and that the pull requests resume", () => {
@@ -605,7 +642,7 @@ describe("the security fix block, in English", () => {
             const markup = html(answer([fix("stopped")]));
             expect(text(markup)).toContain("Security fix stopped");
             expect(text(markup)).toContain(
-                "You stopped it: it is not started again on its own. 3 advisories still block"
+                "You stopped it: it is not started again on its own. 3 dependencies still block"
             );
             expect(text(markup)).toContain("Relaunch the fix");
             expect(molten(markup)).toBe(0);
@@ -619,9 +656,225 @@ describe("the security fix block, in English", () => {
         });
     });
 
-    it("draws the advisories without a column of versions it does not know", () => {
-        const bare = answer([], { securityblocks: [{ ...Block, advisories: [{ id: "GO-2026-9101" }] }] });
-        expect(text(html(bare))).toContain("GO-2026-9101 —");
+    it("draws the advisories that name no package as one row that is open, with their ids", () => {
+        const bare = answer([], {
+            securityblocks: [{ ...Block, advisories: [{ id: "GO-2026-9101" }, { id: "CVE-2026-1234" }] }],
+        });
+        const markup = html(bare);
+        const body = text(markup);
+        expect(body).toContain("1 dependency to update · 2 advisories");
+        expect(body).toContain("Not identified");
+        expect(body).toContain("2 advisories");
+        expect(markup).toContain('aria-expanded="true"');
+        expect(markup.match(/data-testid="reviews-security-fix-advisory"/g)).toHaveLength(2);
+        expect(markup).toContain('data-url="https://pkg.go.dev/vuln/GO-2026-9101"');
+        expect(markup).toContain('data-url="https://osv.dev/vulnerability/CVE-2026-1234"');
+        expect(body).not.toContain("fixed version unknown");
+    });
+
+    describe("advisories by dependency (#2748)", () => {
+        const working = fix("working", {
+            pr: 4110,
+            ticket: 4109,
+            agentname: "Lucie",
+            agent: "claude",
+            branch: "fix/4109-tar",
+            resolution: "bump",
+            blockid: "block-1",
+            ids: TarAdvisories.map((a) => a.id),
+        });
+        const tar = answer([working], { securityblocks: [TarBlock], drafts: [pr(4110, { draft: true })] });
+        const folded = html(tar);
+        const groups = securityDependencyGroups(TarAdvisories);
+        // Every row open unless the call says otherwise; the click on a row is the block's own state, tested below.
+        const listOf = (props: Partial<React.ComponentProps<typeof DependencyList>> = {}) =>
+            renderToStaticMarkup(
+                <DependencyList
+                    groups={props.groups ?? groups}
+                    advisoryCount={TarAdvisories.length}
+                    mode="update"
+                    open={new Set((props.groups ?? groups).map((g) => g.key))}
+                    showAll={new Set()}
+                    onToggle={() => {}}
+                    onShowAll={() => {}}
+                    {...props}
+                />
+            );
+        const advisoryRows = (markup: string) => markup.split('data-testid="reviews-security-fix-advisory"').slice(1);
+
+        afterEach(() => vi.mocked(openWebLink).mockClear());
+
+        it("makes one row of 17 advisories on one package, folded, with its count, and no Module column", () => {
+            expect(folded.match(/data-testid="reviews-security-fix-dep"/g)).toHaveLength(1);
+            expect(folded).toContain('data-package="tar"');
+            expect(folded).toContain('aria-expanded="false"');
+            const body = text(folded);
+            expect(body).toContain("1 dependency to update · 17 advisories");
+            expect(body).toContain("17 advisories");
+            expect(body).toContain("tar 7.5.22 → 7.5.24");
+            expect(body).not.toContain("Module");
+            expect(body).not.toContain("Advisory Module Version");
+            expect(folded).not.toContain('data-testid="reviews-security-fix-advisory"');
+        });
+
+        it("counts dependencies in the sentences, not advisories", () => {
+            expect(text(folded)).toContain("1 dependency to update on develop blocks #4102, #4105, #4107.");
+            const ask = text(html(answer([], { securityblocks: [TarBlock] })));
+            expect(ask).toContain("A security alert blocks 3 pull requests");
+            expect(ask).toContain("1 dependency to update · 17 advisories");
+            const stopped = text(
+                html(answer([fix("stopped", { ids: TarAdvisories.map((a) => a.id) })], { securityblocks: [TarBlock] }))
+            );
+            expect(stopped).toContain("1 dependency still blocks #4102, #4105, #4107.");
+        });
+
+        it("says in the ready step that it raises one dependency, not 17", () => {
+            const ready = fix("ready", { pr: 4110, resolution: "bump", ids: TarAdvisories.map((a) => a.id) });
+            const body = text(
+                html(answer([ready], { securityblocks: [TarBlock], ready: [...answer([]).ready, pr(4110)] }))
+            );
+            expect(body).toContain("Raises 1 dependency to its fixed version.");
+            expect(body).not.toContain("Raises 17");
+            expect(body).toContain("1 dependency raised · 17 advisories");
+        });
+
+        it("shows the severity and the reach of the dependency, and what it says when no fixed version is known", () => {
+            const body = text(folded);
+            expect(body).toContain("High");
+            expect(body).toContain("Shipped app");
+            const unknown = text(
+                listOf({
+                    groups: securityDependencyGroups([{ ...TarAdvisories[0], fixed: undefined, surface: "docs-only" }]),
+                    advisoryCount: 1,
+                    open: new Set(),
+                })
+            );
+            expect(unknown).toContain("tar 7.5.22 · fixed version unknown");
+            expect(unknown).toContain("Docs only");
+        });
+
+        it("draws an advisory with its link, its severity, its day and its summary once the row is open", () => {
+            const markup = listOf();
+            const rows = advisoryRows(markup);
+            expect(rows).toHaveLength(6);
+            const first = rows[0];
+            expect(first).toContain(`data-id="${TarAdvisories[0].id}"`);
+            expect(first).toContain(`data-url="https://github.com/advisories/${TarAdvisories[0].id}"`);
+            expect(first).toContain('data-tip="Open the advisory on GitHub"');
+            expect(text(first)).toContain(TarAdvisories[0].id);
+            expect(text(first)).toContain("High");
+            expect(text(first)).toContain(TarAdvisories[0].summary);
+            expect(first).toContain(`data-tip="${TarAdvisories[0].summary}"`);
+            const day = when("2026-11-24", "dayYear", { timeZone: "UTC" });
+            expect(day).toBe("24 Nov 2026");
+            expect(text(first)).toContain(day);
+            expect(first).toContain('dateTime="2026-11-24"');
+            expect(rows.map((row) => /data-id="([^"]+)"/.exec(row)?.[1])).toEqual(
+                TarAdvisories.slice(0, 6).map((a) => a.id)
+            );
+        });
+
+        it("draws no day, and no placeholder, for an advisory whose day is not known", () => {
+            const bare = securityDependencyGroups([{ ...TarAdvisories[0], published: undefined }]);
+            const markup = listOf({ groups: bare, advisoryCount: 1 });
+            expect(markup).not.toContain("<time");
+            expect(text(markup)).not.toMatch(/Published|—|n\/a|unknown date/i);
+        });
+
+        it("shows six advisories, then the button for the 11 others, which shows them all", () => {
+            const closed = listOf();
+            expect(text(closed)).toContain("Show the 11 others");
+            expect(closed).toContain('data-testid="reviews-security-fix-advisories-more"');
+            const all = listOf({ showAll: new Set(groups.map((g) => g.key)) });
+            expect(advisoryRows(all)).toHaveLength(17);
+            expect(all).not.toContain("reviews-security-fix-advisories-more");
+            const few = securityDependencyGroups(TarAdvisories.slice(0, 6));
+            const six = listOf({ groups: few, advisoryCount: 6 });
+            expect(advisoryRows(six)).toHaveLength(6);
+            expect(six).not.toContain("reviews-security-fix-advisories-more");
+        });
+
+        it("builds each link from the advisory's id, and has none for an npm advisory number", () => {
+            const mixed = securityDependencyGroups([
+                {
+                    id: "GO-2026-9101",
+                    ecosystem: "go",
+                    package: "example.com/lib",
+                    version: "1.0.0",
+                    fixed: "1.0.1",
+                    severity: "high",
+                },
+                {
+                    id: "NPM-1099001",
+                    ecosystem: "go",
+                    package: "example.com/lib",
+                    version: "1.0.0",
+                    fixed: "1.0.1",
+                    severity: "low",
+                },
+                {
+                    id: "GHSA-aaaa-bbbb-cccc",
+                    ecosystem: "go",
+                    package: "example.com/lib",
+                    version: "1.0.0",
+                    fixed: "1.0.1",
+                    severity: "low",
+                    summary: "x https://evil.example/phish",
+                },
+            ]);
+            const markup = listOf({ groups: mixed, advisoryCount: 3 });
+            expect(markup).toContain('data-url="https://pkg.go.dev/vuln/GO-2026-9101"');
+            expect(markup).toContain('data-tip="Open the advisory in the Go vulnerability database"');
+            expect(markup).toContain('data-url="https://github.com/advisories/GHSA-aaaa-bbbb-cccc"');
+            expect(markup.match(/data-testid="reviews-security-fix-advisory-link"/g)).toHaveLength(2);
+            expect(markup).not.toContain('data-url="https://evil');
+        });
+
+        it("opens the advisory's page through the app's one way to open an address, and stops there", () => {
+            const url = `https://github.com/advisories/${TarAdvisories[0].id}`;
+            const click = { stopPropagation: vi.fn() };
+            openAdvisory(url, click as unknown as React.SyntheticEvent);
+            expect(click.stopPropagation).toHaveBeenCalledTimes(1);
+            expect(openWebLink).toHaveBeenCalledTimes(1);
+            expect(openWebLink).toHaveBeenCalledWith(url);
+        });
+
+        it("keeps the dependencies in order of severity, then reach, with the shipped app first", () => {
+            const two = answer([], {
+                securityblocks: [
+                    {
+                        ...Block,
+                        advisories: [
+                            {
+                                id: "GHSA-aaaa-bbbb-0001",
+                                ecosystem: "npm",
+                                package: "markdown-it",
+                                version: "14.1.0",
+                                fixed: "14.1.1",
+                                severity: "moderate",
+                                surface: "docs-only",
+                            },
+                            ...TarAdvisories.slice(0, 3),
+                        ],
+                    },
+                ],
+            });
+            const markup = html(two);
+            expect([...markup.matchAll(/data-package="([^"]+)"/g)].map((m) => m[1])).toEqual(["tar", "markdown-it"]);
+            expect(text(markup)).toContain("2 dependencies to update · 4 advisories");
+            expect(text(markup)).toContain("Docs only");
+        });
+
+        it("folds and unfolds the row of a dependency with the keyboard's own button", () => {
+            expect(folded).toMatch(/<button[^>]*type="button"[^>]*aria-expanded="false"/);
+            const open = listOf();
+            expect(open).toMatch(/<button[^>]*type="button"[^>]*aria-expanded="true"/);
+        });
+
+        it("names the ecosystem only when the set holds several", () => {
+            expect(text(folded)).not.toContain("npm · tar");
+            expect(text(html(answer([])))).toContain("npm · exemple-parser");
+        });
     });
 
     it("holds the panel's one orange button: the merge queue's goes calm while the block needs the developer", () => {
@@ -684,13 +937,48 @@ describe("the security fix block, in French", () => {
         expect(body).toContain("Plus tard");
     });
 
+    it("words the advisories by dependency as the mockup of #2748 does", () => {
+        const tar = answer([], { securityblocks: [TarBlock] });
+        const body = text(html(tar));
+        expect(body).toContain("1 dépendance à mettre à jour · 17 avis");
+        expect(body).toContain("17 avis");
+        expect(body).toContain("Élevée");
+        expect(body).toContain("App livrée");
+        expect(body).toContain("tar 7.5.22 → 7.5.24");
+        expect(body).not.toContain("Module");
+        const groups = securityDependencyGroups(TarAdvisories);
+        const open = renderToStaticMarkup(
+            <DependencyList
+                groups={groups}
+                advisoryCount={17}
+                mode="raised"
+                open={new Set(groups.map((g) => g.key))}
+                showAll={new Set()}
+                onToggle={() => {}}
+                onShowAll={() => {}}
+            />
+        );
+        expect(text(open)).toContain("1 dépendance montée · 17 avis");
+        expect(text(open)).toContain("Afficher les 11 autres");
+        expect(open).toContain('data-tip="Ouvrir l&#x27;avis sur GitHub"');
+        expect(text(open)).toContain(when("2026-11-24", "dayYear", { timeZone: "UTC", locale: "fr" }));
+        expect(text(open)).toContain("24 nov. 2026");
+        const ready = html(
+            answer([fix("ready", { pr: 4110, resolution: "bump" })], {
+                securityblocks: [TarBlock],
+                ready: [...answer([]).ready, pr(4110)],
+            })
+        );
+        expect(text(ready)).toContain("Monte 1 dépendance à sa version corrigée.");
+    });
+
     it("words the fix at work, ready and merged", () => {
         const working = html(
             answer([fix("working", { pr: 4110, ticket: 4109, auto: true, agentname: "Lucie", resolution: "bump" })])
         );
         expect(text(working)).toContain("Correctif de sécurité en cours · ticket #4109");
-        expect(text(working)).toContain("3 avis sur develop bloquent #4102, #4105, #4107.");
-        expect(text(working)).toContain("Lucie monte les modules aux versions corrigées, puis lance la CI locale.");
+        expect(text(working)).toContain("3 dépendances à mettre à jour sur develop bloquent #4102, #4105, #4107.");
+        expect(text(working)).toContain("Lucie monte les dépendances aux versions corrigées, puis lance la CI locale.");
         expect(text(working)).toContain("Débloquera #4102 #4105 #4107");
         expect(text(working)).toContain("lancé tout seul");
         const ready = html(answer([fix("ready", { pr: 4110 })], { ready: [...answer([]).ready, pr(4110)] }));
