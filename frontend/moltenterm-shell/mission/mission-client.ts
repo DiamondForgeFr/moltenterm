@@ -29,6 +29,7 @@ import { MissionRequests } from "./mission-requests";
 import { useMissionScope } from "./mission-scope";
 import { ReleaseChannel, ReleaseMilestone, ReleaseSession } from "./release-model";
 import { ReleaseFacts } from "./release-run";
+import type { SlotAnswer, SlotBusy } from "./slot-ask-model";
 
 // must match the names in pkg/molten/mission/collector.go
 export const MissionRouteId = "molten:mission";
@@ -263,8 +264,18 @@ function missionCall<T>(command: string, data: any): Promise<T> {
     return TabRpcClient.wshRpcCall(command, data, { route: MissionRouteId, timeout: MissionRpcTimeoutMs });
 }
 
-export function missionRun(dir: string, kind: string, id: string, version?: string): Promise<RunResult> {
-    return missionCall(MissionRunCommand, { dir, kind, id, version });
+// A run of the developer's own that would wait for a heavy-work slot (#2768): with ask, the answer is busy (nothing started)
+// and the window asks what to do; place is the developer's answer to that question.
+export type SlotAsking = { ask?: boolean; place?: SlotAnswer };
+
+export function missionRun(
+    dir: string,
+    kind: string,
+    id: string,
+    version?: string,
+    asking?: SlotAsking
+): Promise<RunResult> {
+    return missionCall(MissionRunCommand, { dir, kind, id, version, ask: asking?.ask, place: asking?.place });
 }
 
 export function missionLog(dir: string, runid: string, from: number): Promise<LogChunk> {
@@ -340,10 +351,10 @@ export function useMissionRuns(dir: string): RunRecord[] {
     return runs ?? [];
 }
 
-export type CiRunResult = { run?: CiRunRecord; untrusted?: UntrustedInfo };
+export type CiRunResult = { run?: CiRunRecord; untrusted?: UntrustedInfo; busy?: SlotBusy };
 
-export function ciRun(dir: string, branch: string, force: boolean): Promise<CiRunResult> {
-    return missionCall(MissionCiRunCommand, { dir, branch, force });
+export function ciRun(dir: string, branch: string, force: boolean, asking?: SlotAsking): Promise<CiRunResult> {
+    return missionCall(MissionCiRunCommand, { dir, branch, force, ask: asking?.ask, place: asking?.place });
 }
 
 export type GithubRunLog = { text: string; failedonly?: boolean; truncated?: boolean };

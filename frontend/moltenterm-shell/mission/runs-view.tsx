@@ -21,6 +21,8 @@ import { pathParent } from "../workspace-project";
 import { BuildManifest } from "./builds-model";
 import { missionBuilds, missionLog, missionRun, missionTrust } from "./mission-client";
 import { RunRecord, RunState, RunStateLabels, UntrustedInfo } from "./mission-model";
+import { SlotAsk } from "./slot-ask";
+import type { SlotAnswer, SlotBusy } from "./slot-ask-model";
 
 const StateTones: Record<RunState, TagTone> = {
     running: "neutral",
@@ -122,18 +124,43 @@ export function TrustPrompt({
 
 type PendingRun = { kind: string; id: string; info: UntrustedInfo };
 
+// A build the developer started while every heavy-work slot is taken (#2768): it waits for the answer.
+type AskedRun = { kind: string; id: string; busy: SlotBusy };
+
+export type StartRunOptions = {
+    // A build asks the developer before it waits for a heavy-work slot, and the question is the returned ask: the host draws
+    // it where the build was started. Without it a build queues, ahead of the agents', and says so in its row.
+    asks?: boolean;
+    // The developer answered the question and the build started.
+    onAnswered?: (kind: string, id: string) => void;
+};
+
 // Starts a declared command; the first time (or after a change) the user reviews and trusts the project's commands.
-export function useStartRun(dir: string, projectName: string) {
+export function useStartRun(dir: string, projectName: string, options?: StartRunOptions) {
     const [pending, setPending] = useState<PendingRun>(null);
+    const [asked, setAsked] = useState<AskedRun>(null);
+    const [starting, setStarting] = useState(false);
     const [error, setError] = useState<string>(null);
-    // Resolves to the error, if any; an untrusted start opens the trust prompt.
+    const asks = options?.asks === true;
+    // Whether the command started: an untrusted one opens the trust prompt and a build that would wait asks first.
+    const runCommand = async (kind: string, id: string, place?: SlotAnswer): Promise<boolean> => {
+        const asking = asks && kind === "build" ? { ask: true, place } : undefined;
+        const result = await missionRun(dir, kind, id, undefined, asking);
+        if (result?.untrusted) {
+            setPending({ kind, id, info: result.untrusted });
+            return false;
+        }
+        if (result?.busy) {
+            setAsked({ kind, id, busy: result.busy });
+            return false;
+        }
+        return true;
+    };
+    // Resolves to the error, if any.
     const startAsync = async (kind: string, id: string): Promise<string> => {
         setError(null);
         try {
-            const result = await missionRun(dir, kind, id);
-            if (result?.untrusted) {
-                setPending({ kind, id, info: result.untrusted });
-            }
+            await runCommand(kind, id);
             return "";
         } catch (e) {
             return serverErrorText(e);
@@ -152,11 +179,41 @@ export function useStartRun(dir: string, projectName: string) {
             setPending(null);
             try {
                 await missionTrust(dir, run.info.hash);
-                await missionRun(dir, run.kind, run.id);
+                await runCommand(run.kind, run.id);
             } catch (e) {
                 setError(serverErrorText(e));
             }
         });
+    const answer = (place: SlotAnswer) =>
+        fireAndForget(async () => {
+            const run = asked;
+            setStarting(true);
+            setError(null);
+            try {
+                if (await runCommand(run.kind, run.id, place)) {
+                    setAsked(null);
+                    options?.onAnswered?.(run.kind, run.id);
+                }
+            } catch (e) {
+                setError(serverErrorText(e));
+            } finally {
+                setStarting(false);
+            }
+        });
+    const ask =
+        asked != null ? (
+            <SlotAsk
+                busy={asked.busy}
+                starting={starting}
+                error={error}
+                onAnswer={answer}
+                onCancel={() => {
+                    setAsked(null);
+                    setError(null);
+                }}
+                className="mx-4 my-2"
+            />
+        ) : null;
     const prompt =
         pending != null ? (
             <TrustPrompt
@@ -167,7 +224,7 @@ export function useStartRun(dir: string, projectName: string) {
                 onCancel={() => setPending(null)}
             />
         ) : null;
-    return { start, startAsync, prompt, error, clearError: () => setError(null) };
+    return { start, startAsync, prompt, ask, error: asked != null ? null : error, clearError: () => setError(null) };
 }
 
 function openPath(path: string) {
@@ -245,4 +302,3 @@ export function useDeliveredManifest(dir: string, run: RunRecord): BuildManifest
     }, [dir, run?.id, run?.state]);
     return manifest;
 }
-

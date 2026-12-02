@@ -45,7 +45,7 @@ export function CicdLiveHost({
     const { plan } = useCicdPlan(dir, snapshot?.workflowsstamp);
     const views = useMemo(() => cicdActionViews(plan, live?.lasts, github), [plan, live?.lasts, github]);
     const [open, setOpen] = useCicdActionsOpen(dir);
-    const { launch, overlay, error, dismissError } = useCicdLaunch({
+    const { launch, overlay, error, dismissError, ask } = useCicdLaunch({
         dir,
         projectName,
         pipeline,
@@ -59,8 +59,9 @@ export function CicdLiveHost({
         open: (url) => fireAndForget(() => openWebLink(url)),
     });
     const hasActions = cicdBarViews(views).length > 0;
-    // A launch that did not start says why at the top of the section, so the section stays open until it is dismissed.
-    const unfolded = hasActions && (open || error != null);
+    // A launch that did not start says why at the top of the section, so the section stays open until it is dismissed; a build
+    // that asks what to do while every heavy-work slot is taken asks there too.
+    const unfolded = hasActions && (open || error != null || ask != null);
     const toggle = () => {
         if (unfolded) {
             dismissError();
@@ -91,6 +92,7 @@ export function CicdLiveHost({
                                     now={now}
                                     error={error}
                                     onDismissError={dismissError}
+                                    ask={ask}
                                 />
                             ) : undefined
                         }

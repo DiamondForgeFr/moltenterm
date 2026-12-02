@@ -246,6 +246,9 @@ function noteOf(run: CicdRun): string {
     if (run.state === "cancelled") {
         return t("mc.cicd.live.cancelled");
     }
+    if (run.wait && run.state === "running") {
+        return serverText(run.waittext, run.wait);
+    }
     return run.preparing ? t("mc.cicd.live.preparing") : "";
 }
 
