@@ -12,6 +12,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/localroute"
 	"github.com/wavetermdev/waveterm/pkg/molten/machineload"
+	"github.com/wavetermdev/waveterm/pkg/molten/resources"
 	"github.com/wavetermdev/waveterm/pkg/util/utilfn"
 	"github.com/wavetermdev/waveterm/pkg/wavebase"
 	"github.com/wavetermdev/waveterm/pkg/wps"
@@ -43,6 +44,9 @@ var agentRoute = localroute.Route{
 			molten.MachineLoadCommand:            localroute.AllowUi,
 			molten.ResourcesCommand:              localroute.AllowLocal,
 			molten.AgentStartAdviceCommand:       localroute.AllowUi,
+			molten.SlotAcquireCommand:            localroute.AllowLocalTerminal,
+			molten.SlotRenewCommand:              localroute.AllowLocalTerminal,
+			molten.SlotReleaseCommand:            localroute.AllowLocalTerminal,
 			molten.AgentNameLocksCommand:         localroute.AllowUi,
 			molten.AgentNameLockCommand:          localroute.AllowUi,
 			molten.AgentNameUnlockCommand:        localroute.AllowUi,
@@ -51,7 +55,10 @@ var agentRoute = localroute.Route{
 			molten.AgentIntegrationStatusCommand: localroute.AllowAny,
 		},
 	},
-	Handler: func(_ context.Context, command string, caller localroute.Caller, data any) (any, error) {
+	Handler: func(ctx context.Context, command string, caller localroute.Caller, data any) (any, error) {
+		if isSlotCommand(command) {
+			return handleSlotCommand(ctx, resources.DefaultBroker, AgentRuns, resources.SlotPollWait, command, caller, data)
+		}
 		return handleAgentCommand(command, caller, data)
 	},
 }

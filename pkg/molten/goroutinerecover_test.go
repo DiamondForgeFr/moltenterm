@@ -29,6 +29,7 @@ var goroutinesWithoutRecover = map[string]string{
 	"mission/launch.go:Launches.runPrepare":     "only waits for the process (cmd.Wait into a channel)",
 	"usage/codexappserver.go:runCodexAppServer": "only waits for the process (cmd.Wait, then close)",
 	"review/batch_run.go:BatchRunner.idle":      "only selects on two channels and cancels a context",
+	"resources/run.go:Run":                      "runs in wsh (`molten slot run`), not wavesrv, and only waits for the process (proc.Wait, then close)",
 }
 
 // TestEveryMoltenGoroutineRecovers fails when a goroutine started in

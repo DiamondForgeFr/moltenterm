@@ -6,11 +6,30 @@
 package resources
 
 import (
+	"fmt"
+
 	"github.com/shirou/gopsutil/v4/cpu"
 	"github.com/shirou/gopsutil/v4/load"
+	"github.com/wavetermdev/waveterm/pkg/molten/proctree"
+	"golang.org/x/sys/unix"
 )
 
-// What both systems read the same way, through gopsutil: the load averages and the processors' time.
+// What both systems do the same way: the load averages and the processors' time through gopsutil, the priority through
+// setpriority, and the process table for liveness.
+
+// unixLowerPriority lowers this process's nice value to SlotNice, so that the commands it starts after it inherit it. A
+// process that is reniced already, or that is not allowed to, keeps the value it has (setpriority refuses to lower a nice
+// value without the right to): the command then runs as politely as the wrapper already was.
+func unixLowerPriority() error {
+	if err := unix.Setpriority(unix.PRIO_PROCESS, 0, SlotNice); err != nil {
+		return fmt.Errorf("%w: %v", ErrNoPriority, err)
+	}
+	return nil
+}
+
+func unixLiveness() Liveness {
+	return tableLiveness(proctree.Read)
+}
 
 func unixLoadAverage() (float64, float64, bool) {
 	stat, err := load.Avg()

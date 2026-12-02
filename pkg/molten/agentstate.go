@@ -46,6 +46,12 @@ const (
 	// Whether one more agent may start without going past that budget (#2770): asked by the windows before they start an
 	// agent, answers pkg/molten/resources.StartAdvice. Advice, never a refusal: a window asks the developer and goes on.
 	AgentStartAdviceCommand = "moltenagentstartadvice"
+	// The heavy-work slots (#2767, FR-SHELL-161): `molten slot run|acquire|release` ask for a place, renew it and give it back.
+	// The answers are pkg/molten/resources' SlotStatus and SlotReleased; local terminals only, since a place is held by one
+	// of this computer's processes.
+	SlotAcquireCommand = "moltenslotacquire"
+	SlotRenewCommand   = "moltenslotrenew"
+	SlotReleaseCommand = "moltenslotrelease"
 
 	// The last first name a pane's agent had (FR-CONT-014), kept in the block's meta so a session that outlives a
 	// restart of MoltenTerm (a durable terminal) gets it back.
