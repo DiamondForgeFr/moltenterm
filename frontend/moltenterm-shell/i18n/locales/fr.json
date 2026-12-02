@@ -13516,6 +13516,7 @@
             "vitest": "tests (vitest)",
             "gotest": "tests (Go)",
             "tests": "tests",
+            "e2e": "tests de navigateur",
             "affected": "tests concernés",
             "buildfrontend": "build du frontend",
             "buildbackend": "compilation du backend",

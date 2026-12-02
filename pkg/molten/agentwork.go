@@ -16,6 +16,7 @@ const (
 	JobVitest        = jobline.KindVitest
 	JobGoTest        = jobline.KindGoTest
 	JobTests         = jobline.KindTests
+	JobE2e           = jobline.KindE2e
 	JobAffected      = jobline.KindAffected
 	JobBuildFrontend = jobline.KindBuildFrontend
 	JobBuildBackend  = jobline.KindBuildBackend

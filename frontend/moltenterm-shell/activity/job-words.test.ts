@@ -54,13 +54,14 @@ describe("the words of a job", () => {
     });
 
     it("keeps the kinds in step with pkg/molten/jobline/classify.go", () => {
-        const goKinds = [...GoSource.matchAll(/^\s+Kind\w+\s+=\s+"([a-z]+)"$/gm)].map((m) => m[1]).sort();
+        const goKinds = [...GoSource.matchAll(/^\s+Kind\w+\s+=\s+"([a-z0-9]+)"$/gm)].map((m) => m[1]).sort();
         expect(goKinds).toEqual([...JobKinds].sort());
     });
 
     it("names a job by its kind, a script with its name, and an unknown kind a command", () => {
         expect(jobLabel(fakeT, { kind: "vitest" })).toBe("activity.job.vitest");
         expect(jobLabel(fakeT, { kind: "buildbackend" })).toBe("activity.job.buildbackend");
+        expect(jobLabel(fakeT, { kind: "e2e" })).toBe("activity.job.e2e");
         expect(jobLabel(fakeT, { kind: "npmrun", arg: "lint" })).toBe('activity.job.npmrunArg{"script":"lint"}');
         expect(jobLabel(fakeT, { kind: "npmrun" })).toBe("activity.job.npmrun");
         expect(jobLabel(fakeT, { kind: "from-a-newer-wavesrv" })).toBe("activity.job.command");
@@ -68,7 +69,7 @@ describe("the words of a job", () => {
     });
 
     it("says what a sub-agent waits for from its job: tests, a build, the CI, else a command", () => {
-        expect(["vitest", "gotest", "tests", "affected", "check"].map(jobCategory)).toEqual(Array(5).fill("tests"));
+        expect(["vitest", "gotest", "tests", "e2e", "affected", "check"].map(jobCategory)).toEqual(Array(6).fill("tests"));
         expect(["buildfrontend", "buildbackend", "build", "perf"].map(jobCategory)).toEqual(Array(4).fill("build"));
         expect(jobCategory("moltenci")).toBe("ci");
         expect(["npmrun", "command", "other"].map(jobCategory)).toEqual(Array(3).fill("command"));
