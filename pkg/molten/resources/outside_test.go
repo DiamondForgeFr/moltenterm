@@ -511,8 +511,12 @@ func TestATableThatCannotBeReadOnceKeepsWhatWasSeen(t *testing.T) {
 	}
 	f.c.table, f.c.tableErr = nil, fmt.Errorf("cannot allocate memory")
 	look := f.sweep(hilda)
-	if len(look.rows) != 1 || look.unavailable {
-		t.Errorf("a failed read is not an empty table: %+v", look)
+	if len(look.rows) != 1 || look.unavailable || !look.stale {
+		t.Errorf("a failed read is not an empty table, and says it kept the last look: %+v", look)
+	}
+	f.c.table, f.c.tableErr = proctree.MakeTable(agentsTerminal(tproc(120, 110, "go", 2000))), nil
+	if look := f.sweep(hilda); look.stale {
+		t.Errorf("a table that is read again is a fresh look: %+v", look)
 	}
 }
 

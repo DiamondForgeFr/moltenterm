@@ -98,6 +98,8 @@ type outsideLook struct {
 	at          time.Time
 	// has: a look was made (or was tried, and the process table is not given here).
 	has bool
+	// stale: the process table could not be read this time, and rows are those of the last look.
+	stale bool
 }
 
 type outsideState struct {
@@ -147,7 +149,7 @@ func (r *Reader) outsideRuns(runs []AgentRun, processes func() (*proctree.Table,
 	case err != nil || table == nil:
 		// A table that could not be read this time says nothing of the commands: what was seen before stays, and the next
 		// ask looks again.
-		return outsideLook{rows: s.last.rows, has: true}
+		return outsideLook{rows: s.last.rows, has: true, stale: true}
 	default:
 		s.last = outsideLook{rows: r.lookOutside(cfg, runs, table, now), at: now, has: true}
 	}
