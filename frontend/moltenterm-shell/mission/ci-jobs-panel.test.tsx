@@ -198,6 +198,22 @@ describe("the Jobs tab's page (#2698)", () => {
         expect(html).toMatch(/aria-checked="true"[^>]*>(?:<[^>]*>)*GitHub/);
     });
 
+    // #2744: the track sat in a compact control's host, which takes only the room its row leaves it; in a row as wide as
+    // its content that room is nothing, so the track spilled leftwards over the field. The field and the track are now
+    // side by side in a row that wraps, and the row follows the counts instead of being pushed to the right.
+    // moltenterm-jobs-toolbar-sweep.mjs checks the same in pixels, at every width of the preview.
+    it("lays the search field and the track side by side in a row that wraps, never one over the other (#2744)", () => {
+        const html = render();
+        const find = html.match(/<span[^>]*data-testid="ci-jobs-find"[^>]*>/)?.[0];
+        expect(find).toBeDefined();
+        expect(find).toContain("flex-wrap");
+        expect(find).toContain("gap-2");
+        expect(find).not.toContain("ml-auto");
+        expect(html).toMatch(/data-testid="ci-jobs-find"[^>]*><div class="df-search[^"]*"/);
+        expect(html).not.toContain("df-seg-host");
+        expect(html).toMatch(/<span class="[^"]*\bgrow\b[^"]*" data-testid="ci-jobs-counts"/);
+    });
+
     it("keeps only the jobs of one place when filtered, with the counts of what shows", () => {
         const github = render({ filter: "github" });
         expect(count(github, 'data-testid="ci-job"')).toBe(4);

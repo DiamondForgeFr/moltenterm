@@ -409,7 +409,7 @@ function SummaryBar({
                 className="gap-x-4 gap-y-2 px-4"
                 data-testid="ci-jobs-summary"
             >
-                <span className="min-w-0 text-(length:--df-text-row) text-secondary" data-testid="ci-jobs-counts">
+                <span className="min-w-0 grow text-(length:--df-text-row) text-secondary" data-testid="ci-jobs-counts">
                     <span className="font-semibold text-primary">{summary.jobs}</span>
                     {summary.parts.map((part) => ` · ${part}`).join("")}
                     {summary.next ? (
@@ -419,7 +419,10 @@ function SummaryBar({
                         </>
                     ) : null}
                 </span>
-                <span className="ml-auto flex flex-wrap items-center gap-2">
+                {/* The track keeps its words and wraps under the field when the row is narrow: a compact track's host takes
+                    only the room its row leaves it, and this row is as wide as its content, so it spilled over the field
+                    (#2744). The counts grow, so the row stands at the right of their line, and at the start of its own. */}
+                <span className="flex min-w-0 flex-wrap items-center gap-2" data-testid="ci-jobs-find">
                     <SearchField
                         value={query}
                         onChange={(e) => onQuery(e.target.value)}
@@ -431,7 +434,6 @@ function SummaryBar({
                     />
                     <SegmentedControl
                         size="sm"
-                        compact
                         label={t("mc.jobs.page.filter.label")}
                         segments={JobFilters.map((value) => ({
                             value,
