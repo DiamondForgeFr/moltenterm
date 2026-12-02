@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Advisories by dependency</title>
+<!--
+  Mockup of #2748: the Integration panel's security fix block lists its advisories grouped by dependency.
+  Self-contained. Colours are the real tokens of frontend/moltenterm-shell/tokens.css and moltenterm-shell.css (dark :root
+  and :root.mt-light), the labels redraw suite/labels.css (Tag, StatusDot), the block redraws reviews-security-fix.tsx.
+  Every advisory, id, summary, date, agent name and pull request number here is invented.
+  ?theme=light switches the theme, ?lang=en the language (French by default, as the developer's interface).
+-->
+<style>
+:root {
+    --mt-surface-0: #141210; --mt-surface-1: #1a1815; --mt-surface-2: #23201c; --mt-surface-3: #2b2723;
+    --mt-text-1: #f2ede6; --mt-text-2: #c3bbb1; --mt-text-3: #a0968b;
+    --mt-line-1: rgba(242, 237, 230, 0.08); --mt-line-2: rgba(242, 237, 230, 0.14);
+    --mt-state-blocked: #ee4f6b; --mt-state-blocked-text: #ff8a9a; --mt-state-running: #ffb547; --mt-state-ready: #4cc38a;
+    --mt-state-draft: #8e8780; --mt-state-waiting: #b59cf5; --mt-state-warning: #e8d46a; --mt-state-info: #7faee6;
+    --mt-action: #ff7c0d; --mt-action-fg: #1c0f04; --mt-action-text: #ff7c0d; --mt-action-wash: rgba(255, 124, 13, 0.14);
+    --mt-veil: #ffffff; --mt-sink: #000000;
+    --mt-weight-regular: 400; --mt-weight-medium: 500; --mt-weight-semibold: 600;
+    --mt-radius-control: 4px; --mt-radius-panel: 6px;
+    --font-ui: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    --font-mono: "Hack", ui-monospace, SFMono-Regular, Menlo, monospace;
+    color-scheme: dark;
+}
+:root.mt-light {
+    color-scheme: light;
+    --mt-surface-0: #efeae3; --mt-surface-1: #f8f5f0; --mt-surface-2: #ffffff; --mt-surface-3: #ffffff;
+    --mt-text-1: #1f1a15; --mt-text-2: #4d453d; --mt-text-3: #6b6158;
+    --mt-line-1: rgba(31, 26, 21, 0.09); --mt-line-2: rgba(31, 26, 21, 0.16);
+    --mt-state-blocked: #b42e4a; --mt-state-blocked-text: #b42e4a; --mt-state-running: #b86e00; --mt-state-ready: #1e7f52;
+    --mt-state-draft: #77706a; --mt-state-waiting: #6e52c8; --mt-state-warning: #765a00; --mt-state-info: #2f66b0;
+    --mt-action-text: #a84a00; --mt-action-wash: rgba(255, 124, 13, 0.14);
+    --mt-veil: #1f1a15; --mt-sink: #b5aca2;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+    background: var(--mt-surface-0); color: var(--mt-text-1);
+    font-family: var(--font-ui); font-size: 12px; line-height: 16px;
+    padding: 24px 16px 48px;
+}
+.mono { font-family: var(--font-mono); }
+.page { max-width: 1200px; margin: 0 auto; }
+.page-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; margin-bottom: 4px; }
+.page-head h1 { font-size: 15px; line-height: 22px; font-weight: var(--mt-weight-semibold); margin: 0; }
+.page-note { color: var(--mt-text-3); font-size: 11px; max-width: 900px; margin: 0 0 20px; }
+.switch { display: inline-flex; gap: 6px; }
+.switch a { color: var(--mt-text-2); border: 1px solid var(--mt-line-2); border-radius: var(--mt-radius-control); padding: 1px 6px; font-size: 11px; text-decoration: none; }
+.switch a[aria-current="true"] { color: var(--mt-text-1); background: color-mix(in srgb, var(--mt-veil) 8%, transparent); }
+
+.row-of-shots { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; margin-bottom: 28px; }
+.shot { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.shot-caption { font-size: 11px; color: var(--mt-text-3); max-width: 560px; }
+.shot-caption b { color: var(--mt-text-2); font-weight: var(--mt-weight-semibold); }
+.stage { font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--mt-text-3); font-weight: var(--mt-weight-semibold); margin: 8px 0 10px; }
+.stage.before { color: var(--mt-state-blocked-text); }
+.stage.after { color: var(--mt-state-ready); }
+
+/* The Integration list, where the block sits at the top (surface 1, 12 px of room). */
+.panel { background: var(--mt-surface-1); border: 1px solid var(--mt-line-1); border-radius: var(--mt-radius-panel); padding: 12px; width: 560px; max-width: 100%; }
+.panel.narrow { width: 340px; }
+
+/* SecurityFixBlock: section rounded-4 border line-2 surface-2 px-3 py-2.5, the step's inset edge. */
+.sfb { position: relative; display: flex; flex-direction: column; gap: 8px; overflow: hidden; border-radius: var(--mt-radius-control); border: 1px solid var(--mt-line-2); background: var(--mt-surface-2); padding: 10px 12px; }
+.sfb[data-step="working"] { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--mt-state-running) 60%, transparent); }
+.sfb[data-step="ask"] { box-shadow: inset 3px 0 0 var(--mt-state-blocked); }
+.sfb[data-step="ready"] { box-shadow: inset 3px 0 0 var(--mt-state-ready); }
+.sfb-head { display: flex; align-items: flex-start; gap: 10px; }
+.sfb-tile { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: var(--mt-radius-control); border: 1px solid var(--mt-line-2); background: var(--mt-surface-3); }
+.sfb-tile svg { width: 16px; height: 16px; }
+.sfb-title { font-size: 13px; line-height: 20px; font-weight: var(--mt-weight-semibold); }
+.sfb-title .muted { font-weight: var(--mt-weight-regular); color: var(--mt-text-3); }
+.sfb-sub { font-size: 12px; line-height: 17px; color: var(--mt-text-2); }
+.sfb-body { min-width: 0; flex: 1; }
+.muted { color: var(--mt-text-3); }
+.secondary { color: var(--mt-text-2); }
+
+/* Today's AdvisoryTable: text-11, th muted medium, line-1 rules, ids mono in the main text. */
+table.adv { width: 100%; border-collapse: collapse; font-size: 11px; }
+table.adv th { text-align: left; color: var(--mt-text-3); font-weight: var(--mt-weight-medium); border-bottom: 1px solid var(--mt-line-1); padding: 3px 8px 3px 0; }
+table.adv td { color: var(--mt-text-2); border-bottom: 1px solid var(--mt-line-1); padding: 3px 8px 3px 0; vertical-align: top; }
+table.adv tr:last-child td { border-bottom: 0; }
+table.adv td.id { font-family: var(--font-mono); white-space: nowrap; color: var(--mt-text-1); }
+table.adv td.ver { font-family: var(--font-mono); white-space: nowrap; }
+
+.unblocks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
+.pr-chip { display: inline-flex; align-items: center; border: 1px solid var(--mt-line-2); border-radius: var(--mt-radius-control); padding: 0 5px; font-size: 11px; line-height: 16px; color: var(--mt-text-1); background: none; font-family: inherit; cursor: pointer; }
+
+.agent-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; margin: 0 -12px -10px; padding: 4px 8px 4px 14px; border-top: 1px solid color-mix(in srgb, var(--mt-line-2) 50%, transparent); background: color-mix(in srgb, var(--mt-sink) 20%, transparent); font-size: 11px; line-height: 20px; color: var(--mt-text-3); }
+.agent-bar svg { width: 12px; height: 12px; }
+.agent-bar .name { color: var(--mt-text-1); font-weight: var(--mt-weight-medium); }
+.agent-bar .status { display: inline-flex; align-items: center; gap: 4px; color: var(--mt-state-running); }
+.agent-bar .right { margin-left: auto; display: flex; gap: 4px; }
+
+.dominoes { display: inline-flex; gap: 2px; align-items: center; height: 14px; }
+.dominoes i { display: block; width: 2px; height: 8px; background: currentColor; border-radius: 1px; transform: rotate(-24deg); }
+.dominoes i:nth-child(n+3) { transform: rotate(0deg); }
+.dominoes.small { transform: scale(0.75); }
+
+/* MoltenButton (suite/button.css): primary = the action fill, secondary = a line-2 hairline, ghost = muted text. */
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: var(--mt-radius-panel); font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer; border: 1px solid transparent; background: none; color: var(--mt-text-1); }
+.btn svg { width: 12px; height: 12px; }
+.btn.primary { background: var(--mt-action); color: var(--mt-action-fg); font-weight: var(--mt-weight-medium); }
+.btn.secondary { border-color: var(--mt-line-2); }
+.btn.ghost { color: var(--mt-text-3); }
+.btn.sm { height: 20px; padding: 0 6px; border-radius: var(--mt-radius-control); font-size: 11px; }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.note { font-size: 11px; line-height: 16px; color: var(--mt-text-3); }
+
+/* Tag (suite/labels.css .df-tag): 18 px, control radius, 11 px medium; tones by the heat scale's colours. */
+.tag { --edge: var(--mt-line-2); --fill: transparent; --fg: var(--mt-text-2); display: inline-flex; flex: none; align-items: center; gap: 4px; height: 18px; padding: 0 6px; border: 1px solid var(--edge); border-radius: var(--mt-radius-control); background: var(--fill); color: var(--fg); font-size: 11px; font-weight: var(--mt-weight-medium); line-height: 1; white-space: nowrap; }
+.tag[data-tone="danger"] { --edge: color-mix(in srgb, var(--mt-state-blocked) 45%, transparent); --fill: color-mix(in srgb, var(--mt-state-blocked) 10%, transparent); --fg: var(--mt-state-blocked-text); }
+.tag[data-tone="warning"] { --edge: color-mix(in srgb, var(--mt-state-warning) 45%, transparent); --fill: color-mix(in srgb, var(--mt-state-warning) 10%, transparent); --fg: var(--mt-state-warning); }
+.tag[data-tone="sunk"] { --fill: color-mix(in srgb, var(--mt-sink) 34%, transparent); --fg: var(--mt-text-1); }
+.tag[data-pattern="dashed"] { border-style: dashed; }
+
+/* The new list: one row per dependency, folded; the advisories in an inset (the sink) once unfolded. */
+.deps { display: flex; flex-direction: column; min-width: 0; }
+.deps-head { font-size: 11px; color: var(--mt-text-3); font-weight: var(--mt-weight-medium); padding: 0 0 3px; border-bottom: 1px solid var(--mt-line-1); }
+.dep { border-bottom: 1px solid var(--mt-line-1); }
+.dep:last-child { border-bottom: 0; }
+.dep-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; width: 100%; min-height: 28px; padding: 4px 4px 4px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: var(--mt-radius-control); }
+.dep-row:hover { background: color-mix(in srgb, var(--mt-veil) 5%, transparent); }
+.dep-main { display: inline-flex; align-items: center; gap: 6px; min-width: 0; flex: 1 1 auto; }
+.chev { width: 12px; height: 12px; flex: none; color: var(--mt-text-3); }
+.pkg { color: var(--mt-text-1); font-weight: var(--mt-weight-medium); font-size: 12px; white-space: nowrap; }
+.vers { font-family: var(--font-mono); font-size: 11px; color: var(--mt-text-2); white-space: nowrap; }
+.vers .to { color: var(--mt-text-1); }
+.dep-facts { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.count { font-size: 11px; color: var(--mt-text-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.narrow .dep-facts { padding-left: 18px; }
+.advs { margin: 0 0 6px 18px; padding: 2px 8px; border-radius: var(--mt-radius-control); background: color-mix(in srgb, var(--mt-sink) 18%, transparent); }
+.adv-item { padding: 5px 0; border-bottom: 1px solid var(--mt-line-1); }
+.adv-item:last-of-type { border-bottom: 0; }
+.adv-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.adv-id { display: inline-flex; align-items: center; gap: 3px; font-family: var(--font-mono); font-size: 11px; color: var(--mt-text-1); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--mt-text-1) 35%, transparent); text-underline-offset: 2px; cursor: pointer; }
+.adv-id svg { width: 10px; height: 10px; color: var(--mt-text-3); }
+.adv-date { margin-left: auto; font-size: 11px; color: var(--mt-text-3); white-space: nowrap; }
+.adv-sum { font-size: 12px; line-height: 16px; color: var(--mt-text-2); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.more { padding: 4px 0 2px; }
+
+.spec { font-size: 11px; color: var(--mt-text-3); border-left: 2px solid var(--mt-line-2); padding-left: 8px; margin: 2px 0 0; max-width: 560px; }
+.spec code { font-family: var(--font-mono); color: var(--mt-text-2); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+        <symbol id="i-chev-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></symbol>
+        <symbol id="i-chev-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol>
+        <symbol id="i-ext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+        <symbol id="i-shield-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="M12 8v4"/><path d="M12 16h.01"/></symbol>
+        <symbol id="i-shield-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+        <symbol id="i-bot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></symbol>
+        <symbol id="i-stop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><rect x="9" y="9" width="6" height="6" rx="1"/></symbol>
+        <symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+    </defs>
+</svg>
+<div class="page" id="page"></div>
+<script>
+(function () {
+    "use strict";
+    var params = new URLSearchParams(location.search);
+    var theme = params.get("theme") === "light" ? "light" : "dark";
+    var lang = params.get("lang") === "en" ? "en" : "fr";
+    if (theme === "light") document.documentElement.classList.add("mt-light");
+    document.documentElement.lang = lang;
+
+    // The strings, as the i18n keys of the plan would hold them (reviews.securityFix.*). Today's keys are marked "today".
+    var S = {
+        fr: {
+            pageTitle: "#2748 · Avis de sécurité groupés par dépendance",
+            pageNote: "Maquette. Données inventées (identifiants GHSA, résumés, dates, agent, numéros). En haut, le bloc tel qu'il est aujourd'hui ; ensuite, une ligne par dépendance, repliée par défaut, et un exemple déplié.",
+            before: "Avant · aujourd'hui", after: "Après",
+            workingTitle: "Correctif de sécurité en cours", ticket: "ticket #2746",
+            subBefore: "17 avis sur develop bloquent #2700 · PR #2706. Sigrid monte les modules aux versions corrigées, puis lance la CI locale.",
+            subAfter1: "1 dépendance à mettre à jour sur develop bloque #2700 · PR #2706. Sigrid monte les dépendances aux versions corrigées, puis lance la CI locale.",
+            thAdvisory: "Avis", thModule: "Module", thVersion: "Version",
+            unblocks: "Débloquera", auto: "lancé tout seul · 14:02",
+            barWorking: "travaille", goThere: "Y aller", stop: "Arrêter",
+            head: function (d, n) { return d + (d > 1 ? " dépendances à mettre à jour · " : " dépendance à mettre à jour · ") + n + " avis"; },
+            headRaised: function (d, n) { return d + (d > 1 ? " dépendances montées · " : " dépendance montée · ") + n + " avis"; },
+            count: function (n) { return n + " avis"; },
+            showOthers: function (n) { return "Afficher les " + n + " autres"; },
+            sev: { critical: "Critique", high: "Élevée", moderate: "Modérée", low: "Faible", unknown: "Gravité inconnue" },
+            reach: { shipped: "App livrée", build: "Build de dév.", docs: "Docs seulement", review: "À classer" },
+            linkTip: "Ouvrir l'avis sur GitHub", published: "Publié le",
+            askTitle: "Une alerte de sécurité bloque 2 pull requests",
+            askSub: "L'analyse des dépendances (Dependency security / Scan dependencies) échoue sur #2706, #2709, et aucune de ces pull requests n'a introduit ces avis.",
+            launch: "Lancer le correctif", later: "Plus tard",
+            noteOffer: "MoltenTerm ne lance le correctif que lorsque vous le demandez. Pour qu'il parte tout seul, activez « Corriger seul un blocage de sécurité partagé » dans Réglages › Agents.",
+            readyTitle: "Fusionner #2711 débloque #2706, #2709",
+            readySub: "Monte 2 dépendances à leurs versions corrigées. CI 9/9, CI locale réussie.",
+            merge: "Fusionner #2711…", review: "Revue assistée", github: "Ouvrir sur GitHub",
+            c1: "<b>Avant.</b> Bloc « Correctif de sécurité en cours » d'aujourd'hui : 17 lignes identiques Avis / Module / Version pour une seule mise à jour (tar 7.5.22). L'identifiant n'est pas un lien, pas de résumé, ni gravité ni date ; la version corrigée manque (le rapport du scan ne la donne pas pour npm).",
+            c2: "<b>Après, replié.</b> Une ligne par dépendance : nom, installée → corrigée (la plus basse qui lève tous ses avis), gravité la plus haute (Tag), portée (app livrée, build de dév., docs seulement) et nombre d'avis. La phrase sous le titre compte les dépendances, plus les avis.",
+            c3: "<b>Après, déplié.</b> Chaque avis : identifiant en lien vers sa page (icône ↗, info-bulle), gravité, date de publication (time-format, « dayYear »), résumé d'une ligne (l'info-bulle donne le texte entier). Les avis vont du plus grave au plus récent ; six visibles, puis « Afficher les 11 autres ».",
+            c4: "<b>Bloqué, 2 dépendances.</b> L'étape « demande » (alerte qui bloque, bouton orange). Les dépendances sont triées par gravité puis portée : l'app livrée passe avant les docs.",
+            c5: "<b>Étroit (340 px).</b> La ligne passe sur deux lignes : nom et versions, puis gravité, portée et nombre, alignés sous le nom. La date reste à droite de l'avis ou passe à la ligne.",
+            c6: "<b>Prêt à fusionner.</b> L'en-tête dit « montée » ; le décompte « Monte 2 dépendances » compte enfin les dépendances, plus les avis (aujourd'hui il dirait « Monte 4 dépendances »).",
+            spec: "Lien : construit depuis l'identifiant normalisé, jamais depuis le texte du rapport — GHSA → github.com/advisories/…, GO- → pkg.go.dev/vuln/…, CVE et autres → osv.dev/vulnerability/…, NPM-n sans lien."
+        },
+        en: {
+            pageTitle: "#2748 · Security advisories grouped by dependency",
+            pageNote: "Mockup. Invented data (GHSA ids, summaries, dates, agent, numbers). First the block as it is today; then one row per dependency, folded by default, and an unfolded example.",
+            before: "Before · today", after: "After",
+            workingTitle: "Security fix in progress", ticket: "ticket #2746",
+            subBefore: "17 advisories on develop block #2700 · PR #2706. Sigrid raises the modules to the fixed versions, then runs the local CI.",
+            subAfter1: "1 dependency to update on develop blocks #2700 · PR #2706. Sigrid raises the dependencies to their fixed versions, then runs the local CI.",
+            thAdvisory: "Advisory", thModule: "Module", thVersion: "Version",
+            unblocks: "Will unblock", auto: "started on its own · 14:02",
+            barWorking: "working", goThere: "Go there", stop: "Stop",
+            head: function (d, n) { return d + (d > 1 ? " dependencies to update · " : " dependency to update · ") + n + (n > 1 ? " advisories" : " advisory"); },
+            headRaised: function (d, n) { return d + (d > 1 ? " dependencies raised · " : " dependency raised · ") + n + (n > 1 ? " advisories" : " advisory"); },
+            count: function (n) { return n + (n > 1 ? " advisories" : " advisory"); },
+            showOthers: function (n) { return "Show the " + n + " others"; },
+            sev: { critical: "Critical", high: "High", moderate: "Moderate", low: "Low", unknown: "Severity unknown" },
+            reach: { shipped: "Shipped app", build: "Developer build", docs: "Docs only", review: "To classify" },
+            linkTip: "Open the advisory on GitHub", published: "Published",
+            askTitle: "A security alert blocks 2 pull requests",
+            askSub: "The dependency scan (Dependency security / Scan dependencies) fails on #2706, #2709, and none of these pull requests brought these advisories.",
+            launch: "Launch the fix", later: "Later",
+            noteOffer: "MoltenTerm starts the fix only when you ask. To let it start on its own, turn on “Fix a shared security block on its own” in Settings › Agents.",
+            readyTitle: "Merging #2711 unblocks #2706, #2709",
+            readySub: "Raises 2 dependencies to their fixed versions. CI 9/9, local CI passed.",
+            merge: "Merge #2711…", review: "Assisted review", github: "Open on GitHub",
+            c1: "<b>Before.</b> Today's “Security fix in progress” block: 17 identical-looking Advisory / Module / Version rows for one update (tar 7.5.22). The id is no link, no summary, no severity, no date; the fixed version is missing (the scan's report does not give it for npm).",
+            c2: "<b>After, folded.</b> One row per dependency: name, installed → fixed (the lowest that clears all its advisories), highest severity (Tag), reach (shipped app, developer build, docs only) and the count. The sentence under the title counts dependencies, not advisories.",
+            c3: "<b>After, unfolded.</b> Each advisory: its id as a link to its page (↗ icon, tip), severity, publication date (time-format, “dayYear”), one-line summary (the tip holds the whole text). Most severe first, then newest; six shown, then “Show the 11 others”.",
+            c4: "<b>Blocked, 2 dependencies.</b> The ask step (the alert that blocks, the orange button). Dependencies sort by severity, then reach: the shipped app before the docs.",
+            c5: "<b>Narrow (340 px).</b> The row wraps: name and versions, then severity, reach and count, under the name. The date stays right of the advisory or wraps.",
+            c6: "<b>Ready to merge.</b> The head says “raised”; “Raises 2 dependencies” finally counts dependencies, not advisories (today it would say “Raises 4 dependencies”).",
+            spec: "Link: built from the normalized id, never from the report's text — GHSA → github.com/advisories/…, GO- → pkg.go.dev/vuln/…, CVE and others → osv.dev/vulnerability/…, NPM-n no link."
+        }
+    }[lang];
+
+    // Invented advisories. Summaries and ids are made up for the mockup.
+    var tar = [
+        ["GHSA-7q4m-x2vr-9hcf", "high", "2026-11-24", "7.5.24", "Crafted hardlink entries can write files outside the extraction folder"],
+        ["GHSA-c3wp-5m8j-q6rx", "high", "2026-11-18", "7.5.23", "Symbolic link chains escape the target folder on case-insensitive file systems"],
+        ["GHSA-h9xf-2qvm-4wc7", "high", "2026-10-30", "7.5.23", "Two entries whose names fold to the same Unicode path race onto one file"],
+        ["GHSA-m2rc-8vjq-x5hp", "moderate", "2026-11-21", "7.5.24", "A long PAX header holds the parser in a loop for minutes"],
+        ["GHSA-q8wv-4cxm-r7jf", "moderate", "2026-11-12", "7.5.23", "File modes from the archive are kept when the umask option is set"],
+        ["GHSA-r5jh-9p2x-mw3c", "moderate", "2026-11-05", "7.5.23", "A truncated gzip stream is reported as a complete archive"],
+        ["GHSA-v3qp-6hfx-2m9w", "moderate", "2026-10-28", "7.5.23", "Absolute paths are not stripped from entries with a drive letter"],
+        ["GHSA-w6xc-3rjm-p8qv", "moderate", "2026-10-21", "7.5.23", "The strip option counts empty path segments, so files land one level up"],
+        ["GHSA-x2fq-7wvh-c4rm", "moderate", "2026-10-14", "7.5.23", "Ownership of extracted files follows the archive when run as a service"],
+        ["GHSA-f4mv-q9cw-6xrh", "moderate", "2026-10-09", "7.5.23", "Sparse file entries can claim more disk space than the archive holds"],
+        ["GHSA-g7rx-2hqp-m5wc", "moderate", "2026-10-02", "7.5.23", "A directory entry replaces a symbolic link already on disk"],
+        ["GHSA-j9cw-5vmq-r2xf", "moderate", "2026-09-26", "7.5.23", "Extended attributes from the archive are written without a filter"],
+        ["GHSA-p3hv-8xfr-q6mw", "low", "2026-11-02", "7.5.23", "Warnings print raw entry names, control characters included"],
+        ["GHSA-r8mq-4wcx-h2vp", "low", "2026-10-19", "7.5.23", "Modification times far in the future are kept as they are"],
+        ["GHSA-c6xw-9qrf-m3hj", "low", "2026-10-07", "7.5.23", "The list command follows a hardlink to a file outside the archive"],
+        ["GHSA-h2vf-7mpx-q9wr", "low", "2026-09-30", "7.5.23", "A zero-length entry name is accepted and maps to the current folder"],
+        ["GHSA-m5qr-3cxw-v8hf", "low", "2026-09-17", "7.5.23", "Very deep paths exhaust the stack on old Node releases"]
+    ].map(function (a) { return { id: a[0], sev: a[1], date: a[2], fixed: a[3], summary: a[4] }; });
+    var tarThree = [tar[0], tar[1], tar[3]];
+    var markdownIt = [{ id: "GHSA-9wqm-c2xr-f5hv", sev: "moderate", date: "2026-11-10", fixed: "14.1.1", summary: "A crafted link reference makes rendering quadratic in the input length" }];
+
+    var SevRank = { critical: 5, high: 4, moderate: 3, low: 2, info: 1, unknown: 0 };
+    var SevTone = { critical: "danger", high: "danger", moderate: "warning", low: "neutral", info: "neutral", unknown: "neutral" };
+    var ReachRank = { shipped: 3, review: 2, build: 1, docs: 0 };
+
+    function versionParts(v) { var m = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?/.exec(v || ""); return m ? [+m[1], +(m[2] || 0), +(m[3] || 0)] : null; }
+    function cmp(a, b) { var x = versionParts(a), y = versionParts(b); for (var i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; }
+    function dep(name, installed, reach, advisories) {
+        var sorted = advisories.slice().sort(function (a, b) { return SevRank[b.sev] - SevRank[a.sev] || (a.date < b.date ? 1 : -1); });
+        var fixed = advisories.every(function (a) { return a.fixed; }) ? advisories.map(function (a) { return a.fixed; }).sort(cmp).pop() : "";
+        return { name: name, installed: installed, fixed: fixed, reach: reach, advisories: sorted, sev: sorted[0].sev };
+    }
+    function sortDeps(deps) { return deps.sort(function (a, b) { return SevRank[b.sev] - SevRank[a.sev] || ReachRank[b.reach] - ReachRank[a.reach] || a.name.localeCompare(b.name); }); }
+
+    function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
+    function icon(id, extra) { return '<svg class="' + (extra || "") + '" aria-hidden="true"><use href="#' + id + '"/></svg>'; }
+    function tag(text, tone, pattern) { return '<span class="tag" data-tone="' + (tone || "neutral") + '"' + (pattern ? ' data-pattern="' + pattern + '"' : "") + ">" + text + "</span>"; }
+    function sevTag(sev) { return tag(S.sev[sev], SevTone[sev], sev === "unknown" ? "dashed" : null); }
+    function reachTag(reach) { return reach === "docs" ? tag(S.reach.docs, "sunk") : reach === "review" ? tag(S.reach.review, "neutral", "dashed") : tag(S.reach[reach]); }
+    var DateFmt = new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "fr", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+    function dateText(iso) { return DateFmt.format(new Date(iso + "T00:00:00Z")); }
+    var dominoes = '<span class="dominoes" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>';
+
+    function tile(step) {
+        if (step === "working") return '<div class="sfb-tile" style="color:var(--mt-state-running)"><span class="dominoes small">' + "<i></i><i></i><i></i><i></i><i></i>" + "</span></div>";
+        if (step === "ask") return '<div class="sfb-tile" style="color:var(--mt-state-blocked)">' + icon("i-shield-alert") + "</div>";
+        return '<div class="sfb-tile" style="color:var(--mt-state-ready)">' + icon("i-shield-check") + "</div>";
+    }
+
+    function block(step, title, sub, content, extra) {
+        var b = el("section", "sfb");
+        b.dataset.step = step;
+        var head = el("div", "sfb-head");
+        head.innerHTML = tile(step) + '<div class="sfb-body"><div class="sfb-title">' + title + '</div><div class="sfb-sub">' + sub + "</div></div>" + (extra && extra.auto ? tag(S.auto) : "");
+        b.appendChild(head);
+        b.appendChild(content);
+        if (extra && extra.unblocks) b.appendChild(el("div", "unblocks", '<span class="muted">' + S.unblocks + '</span><button class="pr-chip" type="button">#2700 · PR #2706</button>'));
+        if (extra && extra.agent) {
+            b.appendChild(el("div", "agent-bar", icon("i-bot") + '<span class="name">Sigrid</span><span>Claude Code · <span class="mono">fix/2746-tar-7-5-24</span></span><span class="status"><span class="dominoes small" style="margin:0 -4px">' + "<i></i><i></i><i></i><i></i><i></i></span>" + S.barWorking + "</span><span>· 12 min</span>" +
+                '<span class="right"><button class="btn ghost sm" type="button">' + S.goThere + icon("i-arrow") + '</button><button class="btn ghost sm" type="button">' + icon("i-stop") + S.stop + "</button></span>"));
+        }
+        if (extra && extra.actions) b.appendChild(el("div", "actions", extra.actions));
+        if (extra && extra.note) b.appendChild(el("div", "note", extra.note));
+        return b;
+    }
+
+    function oldTable(advisories) {
+        var t = el("table", "adv");
+        t.innerHTML = "<thead><tr><th>" + S.thAdvisory + "</th><th>" + S.thModule + "</th><th>" + S.thVersion + "</th></tr></thead><tbody>" +
+            advisories.map(function (a) { return '<tr><td class="id">' + a.id + "</td><td>tar</td><td class=\"ver\">7.5.22</td></tr>"; }).join("") + "</tbody>";
+        return t;
+    }
+
+    function depList(deps, opts) {
+        opts = opts || {};
+        var list = el("div", "deps");
+        list.setAttribute("role", "list");
+        var total = deps.reduce(function (n, d) { return n + d.advisories.length; }, 0);
+        list.appendChild(el("div", "deps-head", (opts.raised ? S.headRaised : S.head)(deps.length, total)));
+        deps.forEach(function (d) {
+            var open = opts.open === d.name;
+            var item = el("div", "dep");
+            item.setAttribute("role", "listitem");
+            var row = el("button", "dep-row");
+            row.type = "button";
+            row.setAttribute("aria-expanded", open ? "true" : "false");
+            var to = d.fixed ? ' → <span class="to">' + d.fixed + "</span>" : "";
+            row.innerHTML = '<span class="dep-main">' + icon(open ? "i-chev-down" : "i-chev-right", "chev") + '<span class="pkg">' + d.name + '</span><span class="vers">' + d.installed + to + "</span></span>" +
+                '<span class="dep-facts">' + sevTag(d.sev) + reachTag(d.reach) + '<span class="count">' + S.count(d.advisories.length) + "</span></span>";
+            item.appendChild(row);
+            if (open) {
+                var advs = el("div", "advs");
+                var shown = d.advisories.slice(0, opts.limit || d.advisories.length);
+                shown.forEach(function (a) {
+                    advs.appendChild(el("div", "adv-item",
+                        '<div class="adv-line"><a class="adv-id" data-tip="' + S.linkTip + '">' + a.id + icon("i-ext") + "</a>" + sevTag(a.sev) +
+                        '<span class="adv-date" data-tip="' + S.published + '">' + dateText(a.date) + "</span></div>" +
+                        '<div class="adv-sum" data-tip="' + a.summary + '">' + a.summary + "</div>"));
+                });
+                var rest = d.advisories.length - shown.length;
+                if (rest > 0) advs.appendChild(el("div", "more", '<button class="btn ghost sm" type="button">' + S.showOthers(rest) + "</button>"));
+                item.appendChild(advs);
+            }
+            list.appendChild(item);
+        });
+        return list;
+    }
+
+    function shot(caption, panelClass, node) {
+        var s = el("div", "shot");
+        s.appendChild(el("div", "shot-caption", caption));
+        var p = el("div", "panel" + (panelClass ? " " + panelClass : ""));
+        p.appendChild(node);
+        s.appendChild(p);
+        return s;
+    }
+
+    var page = document.getElementById("page");
+    var qs = function (t, l) { return "?theme=" + t + (l === "en" ? "&lang=en" : ""); };
+    page.appendChild(el("div", "page-head",
+        "<h1>" + S.pageTitle + '</h1><span class="switch"><a href="' + qs("dark", lang) + '" aria-current="' + (theme === "dark") + '">dark</a><a href="' + qs("light", lang) + '" aria-current="' + (theme === "light") + '">light</a></span>' +
+        '<span class="switch"><a href="' + qs(theme, "fr") + '" aria-current="' + (lang === "fr") + '">fr</a><a href="' + qs(theme, "en") + '" aria-current="' + (lang === "en") + '">en</a></span>'));
+    page.appendChild(el("p", "page-note", S.pageNote));
+
+    var tarDep = dep("tar", "7.5.22", "shipped", tar);
+    var working = { auto: true, unblocks: true, agent: true };
+    var titleWorking = S.workingTitle + ' <span class="muted">· ' + S.ticket + "</span>";
+
+    page.appendChild(el("div", "stage before", S.before));
+    var r1 = el("div", "row-of-shots");
+    r1.appendChild(shot(S.c1, "", block("working", titleWorking, S.subBefore, oldTable(tar), working)));
+    page.appendChild(r1);
+
+    page.appendChild(el("div", "stage after", S.after));
+    var r2 = el("div", "row-of-shots");
+    r2.appendChild(shot(S.c2, "", block("working", titleWorking, S.subAfter1, depList([tarDep]), working)));
+    r2.appendChild(shot(S.c3, "", block("working", titleWorking, S.subAfter1, depList([tarDep], { open: "tar", limit: 6 }), working)));
+    page.appendChild(r2);
+
+    var two = sortDeps([dep("markdown-it", "14.1.0", "docs", markdownIt), dep("tar", "7.5.22", "shipped", tarThree)]);
+    var r3 = el("div", "row-of-shots");
+    var askActions = '<button class="btn primary" type="button">' + S.launch + '</button><button class="btn ghost" type="button">' + S.later + "</button>";
+    r3.appendChild(shot(S.c4, "", block("ask", S.askTitle, S.askSub, depList(two, { open: "tar" }), { actions: askActions, note: S.noteOffer })));
+    r3.appendChild(shot(S.c5, "narrow", block("working", titleWorking, S.subAfter1, depList([tarDep], { open: "tar", limit: 3 }), working)));
+    page.appendChild(r3);
+
+    var r4 = el("div", "row-of-shots");
+    var readyActions = '<button class="btn primary" type="button">' + S.merge + '</button><button class="btn secondary" type="button">' + S.review + '</button><button class="btn ghost" type="button">' + icon("i-ext") + S.github + "</button>";
+    r4.appendChild(shot(S.c6, "", block("ready", S.readyTitle, S.readySub, depList(two, { raised: true }), { actions: readyActions })));
+    var specShot = el("div", "shot");
+    specShot.appendChild(el("p", "spec", S.spec));
+    r4.appendChild(specShot);
+    page.appendChild(r4);
+})();
+</script>
+</body>
+</html>
