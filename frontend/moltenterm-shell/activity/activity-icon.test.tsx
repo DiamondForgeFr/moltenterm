@@ -34,8 +34,8 @@ vi.mock("../project/project-tab", () => ({
 }));
 vi.mock("../reviews/reviews-model", () => ({ MoltentermReviewsView: "molten-reviews" }));
 
-import type { MachineLoad } from "../agent-state-model";
-import { ActivityMark, ActivityPopoverBody } from "./activity-icon";
+import type { MachineLoad, ResourcesView } from "../agent-state-model";
+import { ActivityLoadStrip, ActivityMark, ActivityPopoverBody, slotsTaken } from "./activity-icon";
 import { activityGroups, ActivityWords, EmptyActivity, summarizeActivity, type ActivityItem } from "./activity-model";
 import { openActivity } from "./activity-open";
 
@@ -262,10 +262,60 @@ describe("the detail by group", () => {
         expect(render()).not.toContain("activity-load");
     });
 
-    it("asks for the load while the popover shows and never in the slot itself", () => {
+    it("adds how many heavy-work slots are taken to the strip, from the reading the Resources block draws (#2769)", () => {
+        const summary = summarizeActivity([item("Gold", "build")]);
+        const loaded: MachineLoad = { known: true, loaded: true, percore: 8 };
+        const render = (resources?: ResourcesView) =>
+            renderToStaticMarkup(
+                <ActivityPopoverBody
+                    summary={summary}
+                    words={words}
+                    onGo={() => {}}
+                    load={loaded}
+                    resources={resources}
+                />
+            );
+        const reading = (inuse: number, ceiling: number) =>
+            ({
+                slots: { max: 2, ceiling, inuse, threads: 3, open: false, holders: [], queued: [], outside: [] },
+            }) as ResourcesView;
+        expect(render(reading(2, 2))).toContain('data-testid="activity-load"');
+        expect(render(reading(2, 2))).toContain("activity.load.warning · activity.load.slots:2");
+        expect(slotsTaken(reading(2, 2))).toEqual({ inuse: 2, ceiling: 2 });
+        expect(slotsTaken(reading(0, 2))).toEqual({ inuse: 0, ceiling: 2 });
+        expect(slotsTaken(null)).toBeNull();
+        expect(slotsTaken({ slots: undefined } as ResourcesView)).toBeNull();
+        expect(slotsTaken(reading(0, 0))).toBeNull();
+        // Without a reading the strip is the one it was.
+        expect(render()).toContain("activity.load.warning");
+        expect(render()).not.toContain("activity.load.slots");
+        // The slots are said after the warning, in its own words.
+        expect(renderToStaticMarkup(<ActivityLoadStrip words={words} slots={{ inuse: 2, ceiling: 2 }} />)).toContain(
+            "activity.load.warning · activity.load.slots:2"
+        );
+    });
+
+    it("says nothing about the slots while the machine is not loaded: the strip is for a loaded machine only", () => {
+        const summary = summarizeActivity([item("Gold", "build")]);
+        const html = renderToStaticMarkup(
+            <ActivityPopoverBody
+                summary={summary}
+                words={words}
+                onGo={() => {}}
+                load={{ known: true, loaded: false, percore: 1 }}
+                resources={{ slots: { max: 2, ceiling: 2, inuse: 2 } } as ResourcesView}
+            />
+        );
+        expect(html).not.toContain("activity-load");
+        expect(html).not.toContain("activity.load.slots");
+    });
+
+    it("asks for the load and the reading while the popover shows and never in the slot itself", () => {
         expect(iconSrc).toContain("const load = useMachineLoad();");
+        expect(iconSrc).toContain("const resources = useResources();");
         const slot = iconSrc.slice(iconSrc.indexOf("export function ActivityIcon()"));
         expect(slot).not.toContain("useMachineLoad");
+        expect(slot).not.toContain("useResources");
     });
 
     it("draws the sub-agents and the strip in tokens, with a visible focus and no loop of its own", () => {

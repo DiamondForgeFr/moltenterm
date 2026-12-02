@@ -33,15 +33,17 @@ describe("the companion's sections (#2392, #2441)", () => {
             "answer",
             "task",
             "files",
+            "resources",
         ]);
         expect(DefaultCompanionLayout.map((p) => p.id).sort()).toEqual([...CompanionSectionIds].sort());
     });
 
-    it("puts what the developer acts on first: the permission request across the companion, then the pair", () => {
+    it("puts what the developer acts on first: the permission request across the companion, then the pair, then what this computer takes", () => {
         expect(DefaultCompanionLayout.map((p) => p.id)).toEqual([
             "permission",
             "tasks",
             "agents",
+            "resources",
             "usage",
             "topics",
             "answer",
@@ -59,13 +61,90 @@ describe("the companion's sections (#2392, #2441)", () => {
             { id: "agents", span: "middle" as never },
             { id: "tasks", span: "flow", hidden: true },
         ]);
-        expect(layout.slice(0, 3)).toEqual([
+        expect(layout.slice(0, 2)).toEqual([
             { id: "files", span: "full" },
             { id: "agents", span: "flow" },
-            { id: "tasks", span: "flow", hidden: true },
         ]);
+        expect(layout.find((p) => p.id === "tasks")).toEqual({ id: "tasks", span: "flow", hidden: true });
         expect(layout.map((p) => p.id).sort()).toEqual([...CompanionSectionIds].sort());
         expect(layout.find((p) => p.id === "permission")).toEqual({ id: "permission", span: "full" });
+    });
+});
+
+describe("the Resources block (#2769)", () => {
+    const ids = (layout: readonly SectionPlacement[]) => layout.map((p) => p.id);
+
+    it("is a section of the registry under a stable id, shown by default right after the agents at work", () => {
+        expect(CompanionSectionIds).toContain("resources");
+        const defaults = ids(DefaultCompanionLayout);
+        expect(defaults[defaults.indexOf("agents") + 1]).toBe("resources");
+        expect(DefaultCompanionLayout.find((p) => p.id === "resources")).toEqual({ id: "resources", span: "flow" });
+    });
+
+    it("comes to a layout stored before it at its default place, right after the agents", () => {
+        const before = [
+            { id: "permission", span: "full" },
+            { id: "tasks", span: "flow" },
+            { id: "agents", span: "flow" },
+            { id: "usage", span: "flow", minimal: true },
+            { id: "topics", span: "flow" },
+            { id: "answer", span: "flow" },
+            { id: "task", span: "flow" },
+            { id: "files", span: "flow" },
+        ];
+        const stored = readStoredLayout(before);
+        expect(ids(stored)).toEqual([
+            "permission",
+            "tasks",
+            "agents",
+            "resources",
+            "usage",
+            "topics",
+            "answer",
+            "task",
+            "files",
+        ]);
+        expect(stored.find((p) => p.id === "resources")).toEqual({ id: "resources", span: "flow" });
+        expect(stored.find((p) => p.id === "usage")).toEqual({ id: "usage", span: "flow", minimal: true });
+    });
+
+    it("follows the agents wherever the developer moved them, and keeps the order of the others", () => {
+        const moved = readStoredLayout([
+            { id: "files", span: "flow" },
+            { id: "agents", span: "flow" },
+            { id: "answer", span: "flow", hidden: true },
+            { id: "usage", span: "flow" },
+        ]);
+        const order = ids(moved);
+        expect(order.slice(0, 3)).toEqual(["files", "agents", "resources"]);
+        expect(order.indexOf("answer")).toBeGreaterThan(order.indexOf("resources"));
+        expect(moved.find((p) => p.id === "answer")).toEqual({ id: "answer", span: "flow", hidden: true });
+        expect(order.sort()).toEqual([...CompanionSectionIds].sort());
+    });
+
+    it("leaves the sections a layout holds where they are, whatever it forgets", () => {
+        expect(ids(readStoredLayout([{ id: "files", span: "flow" }])).slice(0, 1)).toEqual(["files"]);
+        const only = ids(normalizeLayout([{ id: "resources", span: "full", hidden: true }]));
+        expect(only[0]).toBe("resources");
+        expect(only.sort()).toEqual([...CompanionSectionIds].sort());
+    });
+
+    it("keeps the developer's own choice for it: wide, hidden and unfolded, through a restart", () => {
+        const saved = [{ id: "resources", span: "full", hidden: true, unfolded: true }];
+        const once = readStoredLayout(saved);
+        expect(once.find((p) => p.id === "resources")).toEqual({
+            id: "resources",
+            span: "full",
+            hidden: true,
+            unfolded: true,
+        });
+        expect(readStoredLayout(JSON.parse(JSON.stringify(once)))).toEqual(once);
+        expect(normalizeLayout(normalizeLayout(once))).toEqual(once);
+    });
+
+    it("is not a usage choice: only the usage block keeps a minimal or attached form", () => {
+        const stored = readStoredLayout([{ id: "resources", span: "flow", minimal: true, attached: true }]);
+        expect(stored.find((p) => p.id === "resources")).toEqual({ id: "resources", span: "flow" });
     });
 });
 
@@ -88,6 +167,7 @@ describe("a layout stored by #2395 (left, right and full columns)", () => {
             { id: "tasks", span: "flow" },
             { id: "permission", span: "full" },
             { id: "agents", span: "flow" },
+            { id: "resources", span: "flow" },
             { id: "usage", span: "flow" },
             { id: "topics", span: "flow" },
             { id: "task", span: "flow" },
@@ -106,6 +186,7 @@ describe("the developer's own layout (#2395, #2441)", () => {
         { id: "tasks", span: "flow" },
         { id: "permission", span: "flow" },
         { id: "agents", span: "flow" },
+        { id: "resources", span: "flow" },
         { id: "usage", span: "flow" },
         { id: "topics", span: "full" },
         { id: "task", span: "flow" },

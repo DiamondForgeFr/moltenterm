@@ -2492,6 +2492,161 @@
             "seeFinished": "voir",
             "hideFinished": "masquer"
         },
+        "resources": {
+            "title": "Ressources",
+            "processes": "Processus",
+            "unavailable": "Les ressources de cet ordinateur n'ont pas pu être lues pour l'instant.",
+            "cores": {
+                "one": "{value} cœur",
+                "other": "{value} cœurs"
+            },
+            "gb": "{value} Go",
+            "tag": {
+                "loaded": "chargé",
+                "unqueued": "+{count} hors file"
+            },
+            "summary": {
+                "computer": "Cet ordinateur",
+                "load": "charge {value} par cœur",
+                "loadUnknown": "charge inconnue",
+                "memoryNormal": "mémoire normale",
+                "memoryWarn": "mémoire juste",
+                "memoryCritical": "mémoire presque pleine",
+                "memoryUnknown": "mémoire : inconnue"
+            },
+            "callout": {
+                "loaded": "Cet ordinateur est chargé ({load} par cœur) : aucun nouveau travail lourd ne démarre avant qu'il se calme. Rien n'est arrêté.",
+                "loadedUnknown": "Cet ordinateur est chargé : aucun nouveau travail lourd ne démarre avant qu'il se calme. Rien n'est arrêté.",
+                "memory": "Cet ordinateur manque de mémoire : aucun nouveau travail lourd ne démarre avant que ça se détende. Rien n'est arrêté.",
+                "busy": "Cet ordinateur est occupé : aucun nouveau travail lourd ne démarre avant qu'il se calme. Rien n'est arrêté."
+            },
+            "say": {
+                "room": {
+                    "lead": "Vous pouvez lancer encore",
+                    "agents": {
+                        "one": "{count} agent",
+                        "other": "{count} agents"
+                    },
+                    "waits": ". Leurs tests attendront leur tour : {why}.",
+                    "free": {
+                        "one": " ; {count} travail lourd peut démarrer tout de suite.",
+                        "other": " ; {count} travaux lourds peuvent démarrer tout de suite."
+                    }
+                },
+                "why": {
+                    "taken": {
+                        "one": "la place de travail lourd est prise",
+                        "other": "les {count} places de travail lourd sont prises"
+                    },
+                    "queued": "{count} en file",
+                    "busy": "cet ordinateur est occupé"
+                },
+                "ceiling": {
+                    "strong": "N'en lancez pas d'autre pour l'instant",
+                    "tail": " : {why}.",
+                    "agents": {
+                        "one": "{count} agent sur {max}",
+                        "other": "{count} agents sur {max}"
+                    },
+                    "loaded": "cet ordinateur est chargé",
+                    "memory": "cet ordinateur manque de mémoire",
+                    "busy": "cet ordinateur est occupé",
+                    "and": ", et "
+                },
+                "unknown": {
+                    "strong": "Cet ordinateur n'a pas pu être lu",
+                    "tail": {
+                        "one": " : le choix prudent s'applique, {count} travail lourd à la fois et {max} agents au plus.",
+                        "other": " : le choix prudent s'applique, {count} travaux lourds à la fois et {max} agents au plus."
+                    }
+                }
+            },
+            "meter": {
+                "label": "{name} : {parts}",
+                "labelMark": "{name} : {parts} ; {mark}"
+            },
+            "cpu": {
+                "name": "Processeur",
+                "of": {
+                    "one": "{used} cœur sur {total}",
+                    "other": "{used} cœurs sur {total}"
+                },
+                "allTaken": "tout pris",
+                "waiting": "{count} en attente du processeur",
+                "unknown": "part occupée inconnue",
+                "mark": "Plafond du travail lourd : {at} cœurs sur {total}",
+                "legend": {
+                    "heavy": "travail lourd {value}",
+                    "unqueued": "hors file {value}",
+                    "other": "vous et vos applications {value}",
+                    "free": "libre {value}"
+                }
+            },
+            "mem": {
+                "name": "Mémoire",
+                "of": "{used} Go sur {total}",
+                "unknown": "occupation de la mémoire inconnue",
+                "mark": "Plafond : {at} Go sur {total}",
+                "legend": {
+                    "agents": "agents {value} Go",
+                    "heavy": "travail lourd {value} Go",
+                    "other": "vos applications {value} Go",
+                    "free": "libre {value} Go"
+                }
+            },
+            "heavy": {
+                "title": "Travail lourd",
+                "count": {
+                    "one": "{count} place sur {ceiling}",
+                    "other": "{count} places sur {ceiling}"
+                },
+                "none": {
+                    "one": "Aucun travail lourd en cours : la place est libre.",
+                    "other": "Aucun travail lourd en cours : les {count} places sont libres."
+                }
+            },
+            "row": {
+                "queued": "en file",
+                "waiting": "depuis {age}",
+                "startedOutside": "lancé sans place",
+                "unqueued": "hors file",
+                "elsewhere": {
+                    "one": "{count} place prise dans un autre espace",
+                    "other": "{count} places prises dans d'autres espaces"
+                }
+            },
+            "kind": {
+                "e2e": "tests de navigateur"
+            },
+            "ordinal": {
+                "one": "er",
+                "two": "e",
+                "few": "e",
+                "other": "e"
+            },
+            "agents": {
+                "title": "Agents",
+                "of": "{working} au travail sur {max} possibles",
+                "more": "{count} de plus"
+            },
+            "how": {
+                "button": "Comment c'est calculé",
+                "cores": {
+                    "one": "{cores} cœur, dont {reserve} gardés pour vous : {heavy} pour le travail lourd.",
+                    "other": "{cores} cœurs, dont {reserve} gardés pour vous : {heavy} pour le travail lourd."
+                },
+                "threads": {
+                    "one": "Un test complet prend sinon tous les cœurs : {count} place de {threads} cœurs, et chaque travail lourd tourne avec une priorité plus basse que vos applications.",
+                    "other": "Un test complet prend sinon tous les cœurs : {count} places de {threads} cœurs chacune, et chaque travail lourd tourne avec une priorité plus basse que vos applications."
+                },
+                "memory": "{total} Go, dont {reserve} gardés pour vous ; un agent prend environ {per} Go avec ses outils.",
+                "agents": "Un agent passe environ un tiers de son temps en tests et builds : {perslot} agents par place, soit {max}.",
+                "unknown": {
+                    "one": "Cet ordinateur n'a pas pu être lu : MoltenTerm applique le choix prudent, {count} place de travail lourd et {max} agents au plus.",
+                    "other": "Cet ordinateur n'a pas pu être lu : MoltenTerm applique le choix prudent, {count} places de travail lourd et {max} agents au plus."
+                }
+            }
+        },
         "proportion": {
             "pair": "{model} en effort {effort}",
             "overLabel": "Plus qu'il n'en faut pour un ticket {complexity}",
@@ -13546,7 +13701,11 @@
             "command": "une commande"
         },
         "load": {
-            "warning": "Machine très chargée : les tests vont plus lentement"
+            "warning": "Machine très chargée : les tests vont plus lentement",
+            "slots": {
+                "one": "{count} place sur {ceiling} prise",
+                "other": "{count} places sur {ceiling} prises"
+            }
         },
         "row": {
             "localCi": "CI locale",

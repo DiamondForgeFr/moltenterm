@@ -471,6 +471,9 @@
     --df-scrim: var(--mt-scrim);
     /* The panel toolbar's well (suite/suite-surfaces.css, #2656) sinks into the panel with the app's sink colour. */
     --df-sink: var(--mt-sink);
+    /* The veil raises a wash over a surface (the track and the neutral part of the suite's meter, #2769); the app's veil
+       turns around in the light theme. */
+    --df-veil: var(--mt-veil);
     /* A block's icon tile is a tile: the panel radius (#2625). */
     --df-tile-radius: var(--mt-radius-panel);
     /* The selected tab of a block's label carries the action liseré (#2625, DS-SHELL-156). */

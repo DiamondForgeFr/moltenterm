@@ -37,6 +37,9 @@ export type CompanionBlockProps = {
     tabs?: React.ReactNode;
     // Off chips after the label: a count, "Hidden".
     chips?: React.ReactNode;
+    // The summary line (#2641): what the block holds in one line under its label, before the first band or rows. Its words in
+    // full are its tip, since the line is cut when it is too long for its place.
+    summary?: string;
     tools?: React.ReactNode;
     foot?: React.ReactNode;
     tone?: "waiting";
@@ -108,7 +111,22 @@ export function useBlockMore(hidden: number, open: boolean, onToggle: () => void
 }
 
 export const CompanionBlock = forwardRef<HTMLElement, CompanionBlockProps>(function CompanionBlock(
-    { flowId, icon, label, tabs, chips, tools, foot, tone, heading = "h3", rows, className, children, ...rest },
+    {
+        flowId,
+        icon,
+        label,
+        tabs,
+        chips,
+        summary,
+        tools,
+        foot,
+        tone,
+        heading = "h3",
+        rows,
+        className,
+        children,
+        ...rest
+    },
     ref
 ) {
     const headingId = useId();
@@ -145,6 +163,7 @@ export const CompanionBlock = forwardRef<HTMLElement, CompanionBlockProps>(funct
                 data-flow-id={flowId}
                 data-tone={tone}
                 data-foot={foot ? "" : undefined}
+                data-summary={summary ? "" : undefined}
                 data-capped={cap.state.capped ? "" : undefined}
                 data-open={cap.state.open ? "" : undefined}
                 data-line={label != null || tabs != null || chips != null || toolsShown != null ? "" : undefined}
@@ -181,7 +200,16 @@ export const CompanionBlock = forwardRef<HTMLElement, CompanionBlockProps>(funct
                     />
                 ) : null}
                 <div ref={bodyRef} className="mt-cb-body" inert={chrome != null}>
-                    {children}
+                    {summary ? (
+                        <div className="df-block-body">
+                            <p className="df-block-summary" data-tip={summary}>
+                                {summary}
+                            </p>
+                            {children}
+                        </div>
+                    ) : (
+                        children
+                    )}
                 </div>
                 {foot ? (
                     <div className="mt-cb-foot" inert={chrome != null}>

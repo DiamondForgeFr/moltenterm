@@ -2492,6 +2492,161 @@
             "seeFinished": "see",
             "hideFinished": "hide"
         },
+        "resources": {
+            "title": "Resources",
+            "processes": "Processes",
+            "unavailable": "This computer's resources could not be read yet.",
+            "cores": {
+                "one": "{value} core",
+                "other": "{value} cores"
+            },
+            "gb": "{value} GB",
+            "tag": {
+                "loaded": "loaded",
+                "unqueued": "+{count} unqueued"
+            },
+            "summary": {
+                "computer": "This computer",
+                "load": "load {value} per core",
+                "loadUnknown": "load unknown",
+                "memoryNormal": "memory normal",
+                "memoryWarn": "memory tight",
+                "memoryCritical": "memory almost full",
+                "memoryUnknown": "memory: unknown"
+            },
+            "callout": {
+                "loaded": "This computer is loaded ({load} per core): no new heavy work starts until it calms down. Nothing is stopped.",
+                "loadedUnknown": "This computer is loaded: no new heavy work starts until it calms down. Nothing is stopped.",
+                "memory": "This computer is short of memory: no new heavy work starts until it eases. Nothing is stopped.",
+                "busy": "This computer is busy: no new heavy work starts until it calms down. Nothing is stopped."
+            },
+            "say": {
+                "room": {
+                    "lead": "You can launch",
+                    "agents": {
+                        "one": "{count} more agent",
+                        "other": "{count} more agents"
+                    },
+                    "waits": ". Their tests will wait their turn: {why}.",
+                    "free": {
+                        "one": "; {count} heavy run can start right away.",
+                        "other": "; {count} heavy runs can start right away."
+                    }
+                },
+                "why": {
+                    "taken": {
+                        "one": "the heavy-work slot is taken",
+                        "other": "the {count} heavy-work slots are taken"
+                    },
+                    "queued": "{count} queued",
+                    "busy": "this computer is busy"
+                },
+                "ceiling": {
+                    "strong": "Do not launch another one for now",
+                    "tail": ": {why}.",
+                    "agents": {
+                        "one": "{count} agent of {max}",
+                        "other": "{count} agents of {max}"
+                    },
+                    "loaded": "this computer is loaded",
+                    "memory": "this computer is short of memory",
+                    "busy": "this computer is busy",
+                    "and": ", and "
+                },
+                "unknown": {
+                    "strong": "This computer could not be read",
+                    "tail": {
+                        "one": ": the safe default applies, {count} heavy run at a time and {max} agents at most.",
+                        "other": ": the safe default applies, {count} heavy runs at a time and {max} agents at most."
+                    }
+                }
+            },
+            "meter": {
+                "label": "{name}: {parts}",
+                "labelMark": "{name}: {parts}; {mark}"
+            },
+            "cpu": {
+                "name": "Processor",
+                "of": {
+                    "one": "{used} core of {total}",
+                    "other": "{used} cores of {total}"
+                },
+                "allTaken": "all taken",
+                "waiting": "{count} waiting for the processor",
+                "unknown": "busy share unknown",
+                "mark": "Heavy-work ceiling: {at} cores of {total}",
+                "legend": {
+                    "heavy": "heavy work {value}",
+                    "unqueued": "unqueued {value}",
+                    "other": "you and your apps {value}",
+                    "free": "free {value}"
+                }
+            },
+            "mem": {
+                "name": "Memory",
+                "of": "{used} GB of {total}",
+                "unknown": "memory use unknown",
+                "mark": "Ceiling: {at} GB of {total}",
+                "legend": {
+                    "agents": "agents {value} GB",
+                    "heavy": "heavy work {value} GB",
+                    "other": "your apps {value} GB",
+                    "free": "free {value} GB"
+                }
+            },
+            "heavy": {
+                "title": "Heavy work",
+                "count": {
+                    "one": "{count} slot of {ceiling}",
+                    "other": "{count} slots of {ceiling}"
+                },
+                "none": {
+                    "one": "No heavy work running: the slot is free.",
+                    "other": "No heavy work running: the {count} slots are free."
+                }
+            },
+            "row": {
+                "queued": "queued",
+                "waiting": "for {age}",
+                "startedOutside": "started without a slot",
+                "unqueued": "unqueued",
+                "elsewhere": {
+                    "one": "{count} slot taken in another space",
+                    "other": "{count} slots taken in other spaces"
+                }
+            },
+            "kind": {
+                "e2e": "browser tests"
+            },
+            "ordinal": {
+                "one": "st",
+                "two": "nd",
+                "few": "rd",
+                "other": "th"
+            },
+            "agents": {
+                "title": "Agents",
+                "of": "{working} working of {max} possible",
+                "more": "{count} more"
+            },
+            "how": {
+                "button": "How it is worked out",
+                "cores": {
+                    "one": "{cores} core, {reserve} kept for you: {heavy} for heavy work.",
+                    "other": "{cores} cores, {reserve} kept for you: {heavy} for heavy work."
+                },
+                "threads": {
+                    "one": "A full test run would otherwise take every core: {count} slot of {threads} cores, and every heavy run has a lower priority than your apps.",
+                    "other": "A full test run would otherwise take every core: {count} slots of {threads} cores each, and every heavy run has a lower priority than your apps."
+                },
+                "memory": "{total} GB, {reserve} kept for you; an agent takes about {per} GB with its tools.",
+                "agents": "An agent spends about a third of its time in tests and builds: {perslot} agents per slot, so {max}.",
+                "unknown": {
+                    "one": "This computer could not be read, so MoltenTerm uses the safe default: {count} heavy-work slot and {max} agents at most.",
+                    "other": "This computer could not be read, so MoltenTerm uses the safe default: {count} heavy-work slots and {max} agents at most."
+                }
+            }
+        },
         "proportion": {
             "pair": "{model} at {effort} effort",
             "overLabel": "More than a {complexity} ticket needs",
@@ -13557,7 +13712,11 @@
             "command": "a command"
         },
         "load": {
-            "warning": "Machine very loaded: tests run slower"
+            "warning": "Machine very loaded: tests run slower",
+            "slots": {
+                "one": "{count} slot of {ceiling} taken",
+                "other": "{count} slots of {ceiling} taken"
+            }
         },
         "agents": {
             "one": "an agent",

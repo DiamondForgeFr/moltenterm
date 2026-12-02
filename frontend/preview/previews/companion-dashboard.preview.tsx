@@ -15,11 +15,12 @@
 // layout starts with hidden for the provider shown (#2462), ?hide=answer,files the sections the layout starts with
 // hidden and ?without=milestone,task,usage the blocks that have nothing to show (#2467: their ghosts, while arranging),
 // ?files=29 the session's changed files, ?answer=long a long latest answer and ?unfold=files the blocks the layout starts
-// with unfolded (#2477).
+// with unfolded (#2477), ?resources=busy|loaded|calm|unknown the reading the Resources block draws (#2769; ?hide=resources
+// leaves the block out).
 
 import { globalStore } from "@/app/store/jotaiStore";
 import { useEffect, useRef, useState } from "react";
-import type { AgentStateInfo } from "../../moltenterm-shell/agent-state-model";
+import type { AgentStateInfo, ResourcesView } from "../../moltenterm-shell/agent-state-model";
 import {
     setSectionHidden,
     setSectionUnfolded,
@@ -46,6 +47,13 @@ import { MilestonesView } from "../../moltenterm-shell/companion/companion-miles
 import { CompanionSubagent, CompanionView } from "../../moltenterm-shell/companion/companion-model";
 import type { PermitState } from "../../moltenterm-shell/companion/companion-permit-model";
 import { PermitModel } from "../../moltenterm-shell/companion/companion-permit-store";
+import {
+    busyReading,
+    calmReading,
+    loadedReading,
+    ResourcesStates,
+    unknownReading,
+} from "../../moltenterm-shell/companion/companion-resources-fixture";
 import { TaskView } from "../../moltenterm-shell/companion/companion-task-model";
 import { CompanionTips } from "../../moltenterm-shell/companion/companion-tips";
 import type { CompanionImage } from "../../moltenterm-shell/companion/companion-tips-model";
@@ -376,6 +384,18 @@ const task: TaskView = {
         { name: "Last transcript", owner: "auto", text: "- Agent: Claude Code" },
     ],
 } as TaskView;
+
+// ?resources=busy|loaded|calm|unknown (#2769): the reading of this computer the Resources block draws, on the invented
+// numbers of the validated mockup: busy (both heavy-work slots taken, one by an agent of another workspace, one run queued
+// and one outside the queue), loaded (the computer is loaded and the agents are at their ceiling), calm (nothing taken) and
+// unknown (the system tells too little).
+const ResourcesReadings: Record<string, (now: number) => ResourcesView> = {
+    busy: busyReading,
+    loaded: loadedReading,
+    calm: calmReading,
+    unknown: unknownReading,
+};
+const ResourcesReading = (ResourcesReadings[query.get("resources") ?? "busy"] ?? busyReading)(Now);
 
 // Another lead of the workspace, whose sub-agent holds #818: the milestone's "Taken by others" group.
 const bastien = leadState("bastien", "claude", "Claude Code", "Bastien");
@@ -760,6 +780,7 @@ export function CompanionDashboardPreview() {
                                 holds,
                                 usage: Without.includes("usage") ? undefined : gaugesView(usageFixture(), Now),
                                 task: Without.includes("task") ? undefined : task,
+                                resources: { view: ResourcesReading, states: ResourcesStates },
                             }}
                         />
                     </CompanionTips>

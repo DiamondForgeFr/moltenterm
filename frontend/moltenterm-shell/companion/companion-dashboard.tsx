@@ -12,7 +12,7 @@ import { Markdown } from "@/app/element/markdown";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { fireAndForget } from "@/util/util";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { AgentStateInfo } from "../agent-state-model";
+import type { AgentStateInfo, AgentStatesData, ResourcesView } from "../agent-state-model";
 import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
 import { EmptyLine } from "../suite/empty-line";
@@ -57,6 +57,7 @@ import {
 import { PermissionBlock } from "./companion-permit-block";
 import { RecentTopicsSection } from "./companion-recap";
 import { mainAgentRow } from "./companion-recap-model";
+import { ResourcesSection } from "./companion-resources";
 import { SectionTiles } from "./companion-section-tiles";
 import { TaskFrameFn, WorkspaceTaskCard, WorkspaceTaskSection } from "./companion-task";
 import { taskSessionLabel, TaskView } from "./companion-task-model";
@@ -102,6 +103,9 @@ export type DashboardFixtures = {
     holds?: CompanionWorkProps["holds"];
     usage?: GaugesView;
     task?: TaskView;
+    // The reading of this computer the Resources block draws (#2769), and the agents' states that say whose heavy runs are
+    // this workspace's.
+    resources?: { view: ResourcesView; states?: AgentStatesData };
 };
 
 type Columns = { columns: number; columnWidth: number; paired: boolean };
@@ -585,6 +589,14 @@ function DashboardFlow(
     const blocks: Partial<Record<CompanionSectionId, React.ReactNode>> = {
         permission: (
             <PermissionBlock key="permission" target={target} view={view} agentState={agentState} lead={lead} />
+        ),
+        resources: (
+            <ResourcesSection
+                key="resources"
+                workspaceId={agentState?.workspaceid ?? ""}
+                fixture={props.fixtures?.resources?.view}
+                states={props.fixtures?.resources?.states}
+            />
         ),
         usage: (
             <UsageBlock

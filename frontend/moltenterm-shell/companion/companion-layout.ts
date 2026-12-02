@@ -17,6 +17,7 @@ export const CompanionSectionIds = [
     "answer",
     "task",
     "files",
+    "resources",
 ] as const;
 
 export type CompanionSectionId = (typeof CompanionSectionIds)[number];
@@ -47,11 +48,13 @@ export type SectionPlacement = {
 export type CompanionLayout = readonly SectionPlacement[];
 
 // The defaults (#2441): what the developer acts on first (the permission request across the companion, right under
-// the hero; the milestone and the agents at work, a pair), then the usage, and the history and reference.
+// the hero; the milestone and the agents at work, a pair), then what this computer takes of them (#2769), the usage, and
+// the history and reference.
 export const DefaultCompanionLayout: CompanionLayout = [
     { id: "permission", span: "full" },
     { id: "tasks", span: "flow" },
     { id: "agents", span: "flow" },
+    { id: "resources", span: "flow" },
     { id: "usage", span: "flow" },
     { id: "topics", span: "flow" },
     { id: "answer", span: "flow" },
@@ -116,8 +119,8 @@ export function readHiddenRows(value: unknown): HiddenUsageRows {
 }
 
 // A layout as it can be used: every registered section once, in the given order; an unknown id is dropped, an unknown
-// span takes the default, a section the layout forgets takes its default place at the end. A layout stored before #2450
-// has neither usage flag: its usage block reads as full and standing on its own. One stored before #2462 hides no row,
+// span takes the default, a section the layout forgets takes its default place: at the end in the order of the defaults, or
+// where defaultPlace says. A layout stored before #2450 has neither usage flag: its usage block reads as full and standing on its own. One stored before #2462 hides no row,
 // and one stored before #2477 has every block capped.
 export function normalizeLayout(layout: readonly StoredPlacement[]): CompanionLayout {
     const known = new Set<string>(CompanionSectionIds);
@@ -144,10 +147,21 @@ export function normalizeLayout(layout: readonly StoredPlacement[]): CompanionLa
     }
     for (const p of DefaultCompanionLayout) {
         if (!seen.has(p.id)) {
-            rtn.push(p);
+            rtn.splice(defaultPlace(rtn, p.id), 0, p);
         }
     }
     return rtn;
+}
+
+// The sections added after the first layouts were stored, and the section each follows in the defaults. A layout saved before
+// one existed gets it right after that section, wherever the developer moved it, not at the bottom (the Resources block comes
+// after the agents at work, #2769). A section that is not listed takes its place in the order of the defaults, at the end.
+const FollowsInDefaults: Partial<Record<CompanionSectionId, CompanionSectionId>> = { resources: "agents" };
+
+function defaultPlace(layout: readonly SectionPlacement[], id: CompanionSectionId): number {
+    const follows = FollowsInDefaults[id];
+    const at = follows == null ? -1 : layout.findIndex((p) => p.id === follows);
+    return at >= 0 ? at + 1 : layout.length;
 }
 
 // The layout the developer stored, as it can be used; null when none was stored (or it holds nothing), which means the
