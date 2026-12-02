@@ -14,6 +14,8 @@ import (
 
 // #2502: what a background command is called, and what a sub-agent's transcript says it is waiting for.
 
+// The table of command lines is pkg/molten/jobline's (TestClassify), which the heavy-work slots share (#2767); the
+// kinds a sub-agent's job carries are the molten.Job* ones, which are jobline's.
 func TestClassifyBackgroundCommand(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -21,43 +23,12 @@ func TestClassifyBackgroundCommand(t *testing.T) {
 		kind    string
 		arg     string
 	}{
-		{"npx vitest run frontend/a.test.ts", molten.JobVitest, ""},
 		{"cd frontend && npx --no-install vitest run src/a.test.ts 2>&1 | tail -20", molten.JobVitest, ""},
-		{"./node_modules/.bin/vitest --run", molten.JobVitest, ""},
-		{"pnpm exec vitest", molten.JobVitest, ""},
-		{"yarn vitest run", molten.JobVitest, ""},
-		{"FORCE_COLOR=0 CI=1 go test ./pkg/molten/... -count=1", molten.JobGoTest, ""},
-		{"cd /work/app && go test -count=50 -run '^TestX$' ./pkg/molten/companion/", molten.JobGoTest, ""},
 		{"time go test ./...", molten.JobGoTest, ""},
-		{"task build:frontend:dev", molten.JobBuildFrontend, ""},
 		{"task build:server", molten.JobBuildBackend, ""},
-		{"task build:backend:quickdev", molten.JobBuildBackend, ""},
-		{"task build:wsh", molten.JobBuildBackend, ""},
-		{"task build:preview", molten.JobBuild, ""},
-		{"task package", molten.JobBuild, ""},
-		{"task perf:bundle", molten.JobPerf, ""},
-		{"task -v perf:quick", molten.JobPerf, ""},
-		{"task check:ts", molten.JobCheck, ""},
-		{"npm run build", molten.JobNpmRun, "build"},
 		{"npm run lint:fix -- --quiet", molten.JobNpmRun, "lint:fix"},
-		{"npm run test:pre-push", molten.JobTests, ""},
-		{"npm test", molten.JobTests, ""},
-		{"pnpm run build", molten.JobNpmRun, "build"},
-		{"yarn build", molten.JobNpmRun, "build"},
-		{"node scripts/moltenterm-affected.mjs --run", molten.JobAffected, ""},
 		{"molten ci run", molten.JobMoltenCi, ""},
-		{"/opt/app/bin/molten ci status --job frontend", molten.JobMoltenCi, ""},
-		{"caffeinate -i npx vitest run", molten.JobVitest, ""},
-		{"nohup timeout 600 go test ./... &", molten.JobGoTest, ""},
-		{`bash -c "cd app && npx vitest run"`, molten.JobVitest, ""},
-		{"echo start; npx vitest run; echo done", molten.JobVitest, ""},
-		{"bash /private/tmp/scratch/runs-2496.sh", molten.JobCommand, ""},
 		{"sleep 600", molten.JobCommand, ""},
-		{"git push origin HEAD", molten.JobCommand, ""},
-		{"go build ./...", molten.JobCommand, ""},
-		{"npm install", molten.JobCommand, ""},
-		{"task unknown-thing", molten.JobCommand, ""},
-		{"", molten.JobCommand, ""},
 	}
 	for _, tc := range cases {
 		kind, arg := classifyBackgroundCommand(tc.command)
