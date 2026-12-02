@@ -40,7 +40,7 @@ function StepReason({ run, stale }: { run: RunRecord; stale: boolean }) {
     const text = reason || (run.exit != null ? t("mc.run.endedWithCode", { code: run.exit }) : t("mc.run.noOutput"));
     return (
         <span
-            className={cn("min-w-0 truncate text-12", stale ? "text-secondary" : "text-danger")}
+            className={cn("min-w-0 truncate text-12", stale ? "text-danger/75" : "text-danger")}
             data-tip={text}
             data-testid="adapter-step-reason"
         >
@@ -91,7 +91,7 @@ function StepRow({
             >
                 {full ? t("mc.run.less") : t("mc.run.log")}
             </MoltenButton>
-            {(showLog || showReason) && !full ? (
+            {showLog && !full ? (
                 <MoltenButton variant="secondary" type="button" className="px-2 py-1" onClick={hide}>
                     {t("mc.run.hide")}
                 </MoltenButton>
@@ -126,7 +126,7 @@ function StepRow({
                 </div>
                 {step.description ? (
                     <span
-                        className="min-w-0 truncate text-12 text-secondary"
+                        className="line-clamp-2 min-w-0 text-12 text-secondary"
                         data-tip={step.description}
                         data-testid="adapter-step-description"
                     >

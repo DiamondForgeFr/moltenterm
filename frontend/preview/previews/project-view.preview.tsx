@@ -8,13 +8,14 @@
 // are part done; ci: the CI run alone), ?ci=0 without the CI run, ?ci=failed a CI run with a failed job, ?ci=trunk the CI run is on develop, ?w=N the view's width in px,
 // ?theme=light, ?lang=fr, ?steps=1 a pipeline that declares steps for the overview (the fourth card): one with a
 // description whose last run failed nine days ago, printing why (#2756), one that succeeded, one never run;
-// ?agents=1 two agents in the workspace.
+// ?agents=1 two agents in the workspace. The gold build was delivered, so its line offers Show in folder and Rebuild.
 
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { TabRpcClient } from "@/app/store/wshrpcutil";
+import { useEffect, useMemo, useState } from "react";
 import { AgentStates } from "../../moltenterm-shell/agent-state-store";
 import { I18nModel } from "../../moltenterm-shell/i18n/i18n";
-import * as AdapterStepsModule from "../../moltenterm-shell/mission/adapter-steps";
 import { CiJobRecord, CiState } from "../../moltenterm-shell/mission/ci-model";
+import { MissionBuildsCommand, MissionLogCommand } from "../../moltenterm-shell/mission/mission-client";
 import { MissionSnapshot, PipelineDef, RunRecord } from "../../moltenterm-shell/mission/mission-model";
 import { ReleaseFacts, releaseRun } from "../../moltenterm-shell/mission/release-run";
 import type { ReleaseFollow } from "../../moltenterm-shell/mission/release-run-panel";
@@ -22,6 +23,7 @@ import { BuiltinProjectCards } from "../../moltenterm-shell/project/project-buil
 import { layoutProjectCards, shownProjectCards } from "../../moltenterm-shell/project/project-cards";
 import { ProjectCardProps } from "../../moltenterm-shell/project/project-context";
 import { ProjectBody } from "../../moltenterm-shell/project/project-view";
+import { installPreviewRpc } from "../mock/preview-rpc";
 
 import "../../moltenterm-shell/molten-button.css";
 import "../../moltenterm-shell/moltenterm-shell.css";
@@ -203,10 +205,24 @@ function seedAgents() {
     ]);
 }
 
-// The steps' logs are invented here; the app reads wavesrv's. An older build without the provider renders its steps
-// as they were, for the before shots.
-const StepLogs = (AdapterStepsModule as Record<string, any>).StepLogProvider ?? Fragment;
-const stepLogValue = (run: RunRecord) => (run.id === "s0" ? ExplainLog : "");
+// What wavesrv would answer for the cards' own reads: the gold build's manifest (so its line offers Show in folder)
+// and the steps' logs. Everything else answers nothing, as in the other previews.
+function installMissionAnswers() {
+    installPreviewRpc("preview:project-view");
+    const answers: Record<string, (data: any) => unknown> = {
+        [MissionBuildsCommand]: () => ({
+            builds: [
+                { id: "gold", last: { commit: earlier.commit, builtAt: new Date(earlier.finishedat).toISOString() } },
+            ],
+        }),
+        [MissionLogCommand]: (data) => {
+            const text = data?.runid === "s0" ? ExplainLog : "";
+            return { text: data?.from > 0 ? "" : text, size: text.length };
+        },
+    };
+    TabRpcClient.wshRpcCall = ((command: string, data: any) =>
+        Promise.resolve(answers[command]?.(data) ?? null)) as typeof TabRpcClient.wshRpcCall;
+}
 
 function build(over: Partial<RunRecord> = {}): RunRecord {
     const startedat = Date.now() - 6 * Min;
@@ -232,6 +248,7 @@ const earlier = build({
     state: "success",
     startedat: Date.now() - 3 * Day,
     finishedat: Date.now() - 3 * Day + 9 * Min,
+    artifact: "/builds/gold/Orbit Notes",
     phases: ["prepare", "frontend", "verify", "package", "install"],
     phaseat: [0, 40_000, 190_000, 330_000, 480_000].map((ms) => Date.now() - 3 * Day + ms),
 });
@@ -335,6 +352,7 @@ export function ProjectViewPreview() {
     const [ready, setReady] = useState(false);
     // The app awaits the interface language before its first render; the cards read their texts when they render.
     useEffect(() => {
+        installMissionAnswers();
         seedAgents();
         I18nModel.getInstance()
             .whenReady()
@@ -352,9 +370,7 @@ export function ProjectViewPreview() {
             style={{ maxWidth: Width }}
             data-testid="project-view-preview"
         >
-            <StepLogs {...(StepLogs === Fragment ? {} : { value: stepLogValue })}>
-                <ProjectBody regions={regions} rowCards={rowCards} props={props} />
-            </StepLogs>
+            <ProjectBody regions={regions} rowCards={rowCards} props={props} />
         </div>
     );
 }

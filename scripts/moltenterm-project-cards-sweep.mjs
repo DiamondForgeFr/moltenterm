@@ -105,10 +105,7 @@ async function main() {
       await page.viewport(width, 1000);
       await page.settle(150);
       const m = await page.evaluate(`(${measure.toString()})(${MinNamePx})`);
-      const problems = [
-        ...m.spills.map((s) => `SPILL ${s}`),
-        ...m.nameless.map((s) => `NAMELESS ${s}`),
-      ];
+      const problems = [...m.spills.map((s) => `SPILL ${s}`), ...m.nameless.map((s) => `NAMELESS ${s}`)];
       if (problems.length > 0) {
         failures.push(width);
         console.log(`${width}px: ${problems.join("; ")}`);
