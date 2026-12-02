@@ -36,7 +36,7 @@ func (b *Broker) enqueueLocked(e *slotEntry) {
 func (b *Broker) overLocked(now time.Time, req SlotRequest, limits BrokerLimits) SlotStatus {
 	e := &slotEntry{
 		id: b.mintLocked(), holder: req.Holder, asked: now, granted: now, lease: now.Add(b.cfg.LeaseTTL),
-		claimed: true, detached: req.Detached, developer: true, over: true,
+		claimed: true, detached: req.Detached, developer: true, over: true, threads: limits.Threads,
 	}
 	b.held = append(b.held, e)
 	b.dirty = true

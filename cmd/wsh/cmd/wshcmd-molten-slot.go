@@ -208,6 +208,9 @@ type slotDeps struct {
 	// reraise ends the wrapper by the signal that ended its command, once the place is given back. Nil: it exits with the
 	// command's code.
 	reraise func(sig os.Signal)
+	// freeDisk is the free space of the volume the working folder is on, false when it could not be read. Nil: nothing is
+	// checked.
+	freeDisk func() (int64, bool)
 }
 
 type slotRunOptions struct {
@@ -221,6 +224,17 @@ type slotRunOptions struct {
 
 func (d slotDeps) note(format string, args ...any) {
 	fmt.Fprintf(d.notes, "molten: "+format+"\n", args...)
+}
+
+// warnLowDisk says, when a slot is asked, that the folder the command runs in is short of disk space (#2773): the command
+// still runs, since a build that fits is not stopped by a warning.
+func warnLowDisk(deps slotDeps) {
+	if deps.freeDisk == nil {
+		return
+	}
+	if free, ok := deps.freeDisk(); ok && resources.IsLowDisk(free) {
+		deps.note("warning: %s", resources.LowDiskLine(free))
+	}
 }
 
 func signalCode(sig os.Signal) int {
@@ -323,6 +337,8 @@ func runSlot(deps slotDeps, opts slotRunOptions) int {
 		kind, _ = jobline.Classify(strings.Join(opts.Argv, " "))
 	}
 	holder := deps.identify(resources.IdentifyOptions{Kind: kind, Ticket: opts.Ticket, Subagent: opts.Subagent})
+	holder.Wide = opts.Wide
+	warnLowDisk(deps)
 	req := resources.SlotRequest{Holder: holder, NoWait: opts.NoWait, Nested: deps.getenv(resources.SlotEnvVar)}
 	if req.Nested != "" {
 		req.NestedPid, req.NestedStartMs = resources.ParseSlotOwner(deps.getenv(resources.SlotOwnerEnvVar))
@@ -444,6 +460,7 @@ func acquireSlot(deps slotDeps, opts slotRunOptions) int {
 		return 1
 	}
 	holder := deps.identify(resources.IdentifyOptions{Kind: opts.Kind, Ticket: opts.Ticket, OwnerIsParent: true})
+	warnLowDisk(deps)
 	wait := getSlot(deps, resources.SlotRequest{Holder: holder, NoWait: opts.NoWait, Detached: true})
 	switch {
 	case wait.signal != nil:
@@ -568,7 +585,8 @@ func moltenSlotSystemDeps() slotDeps {
 			case <-ctx.Done():
 			}
 		},
-		reraise: func(sig os.Signal) { resources.Reraise(sig) },
+		reraise:  func(sig os.Signal) { resources.Reraise(sig) },
+		freeDisk: moltenSlotFreeDisk,
 	}
 	if moltenSlotRpcErr != nil {
 		deps.clientErr = moltenSlotRpcErr
@@ -576,6 +594,17 @@ func moltenSlotSystemDeps() slotDeps {
 	}
 	deps.client = rpcSlotClient{}
 	return deps
+}
+
+// moltenSlotFreeDisk is the free space of the volume the working folder is on: the worktree's, where a build or a test run
+// writes.
+func moltenSlotFreeDisk() (int64, bool) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return 0, false
+	}
+	volume, ok := resources.ReadVolume(cwd)
+	return volume.Free, ok
 }
 
 func moltenSlotIdentify(opts resources.IdentifyOptions) resources.Holder {

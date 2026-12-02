@@ -177,6 +177,12 @@ const (
 	ConfigKey_BossAutoApprove                = "boss:autoapprove"
 
 	ConfigKey_MoltentermProvidersUseDays     = "moltenterm:providersusedays"
+
+	ConfigKey_MoltenResourcesReserveCores    = "molten:resources:reservecores"
+	ConfigKey_MoltenResourcesReserveMem      = "molten:resources:reservemem"
+	ConfigKey_MoltenResourcesSlots           = "molten:resources:slots"
+	ConfigKey_MoltenResourcesAgents          = "molten:resources:agents"
+
 	ConfigKey_MoltentermSettingsReveal       = "moltenterm:settingsreveal"
 	ConfigKey_MoltentermTheme                = "moltenterm:theme"
 	ConfigKey_MoltentermView360              = "moltenterm:view360"

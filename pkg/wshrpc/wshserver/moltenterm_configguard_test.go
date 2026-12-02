@@ -45,6 +45,10 @@ func TestMoltenConsentConfigCallers(t *testing.T) {
 		// start its own next terminal on another account.
 		{wconfig.ConfigKey_AgentAccounts: []any{map[string]any{"id": "p8w1zd", "agent": "claude", "name": "Pro", "folder": "/tmp/pro"}}},
 		{wconfig.ConfigKey_AgentAccounts: nil},
+		// #2773: the budget of heavy work and of agents is the developer's; an agent cannot lift the ceiling that holds it.
+		{wconfig.ConfigKey_MoltenResourcesSlots: 8, wconfig.ConfigKey_MoltenResourcesAgents: 32},
+		{wconfig.ConfigKey_MoltenResourcesReserveCores: 1, wconfig.ConfigKey_MoltenResourcesReserveMem: 1},
+		{wconfig.ConfigKey_MoltenResourcesSlots: nil},
 	}
 	for _, from := range []routetest.From{e.Window(), e.Electron()} {
 		for _, meta := range consent {
@@ -76,7 +80,8 @@ func mustRefuseConsentConfig(t *testing.T, name string, err error) {
 		strings.HasPrefix(err.Error(), "refused: a terminal cannot set boss:autoapprove") ||
 		strings.HasPrefix(err.Error(), "refused: a terminal cannot set companion:ticketsummaries") ||
 		strings.HasPrefix(err.Error(), "refused: a terminal cannot set review:securityfix") ||
-		strings.HasPrefix(err.Error(), "refused: a terminal cannot set agent:accounts")) {
+		strings.HasPrefix(err.Error(), "refused: a terminal cannot set agent:accounts") ||
+		strings.HasPrefix(err.Error(), "refused: a terminal cannot set molten:resources:")) {
 		t.Errorf("%s: %v, want a refusal", name, err)
 	}
 }

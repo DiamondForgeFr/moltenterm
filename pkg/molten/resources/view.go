@@ -30,15 +30,25 @@
 //	    "max": 2, "ceiling": 2, "inuse": 0,        heavy-work places; how many may run at once now; how many run
 //	    "threads": 3,                              the width of one heavy run (GOMAXPROCS, VITEST_MAX_WORKERS)
 //	    "open": true, "reason": "",                false with "machinebusy": no heavy run starts beside another (the first still does)
-//	    "holders": [], "queued": [], "outside": []   rows (HeavyRun): who holds a place, who waits for one, who runs with none (#2771)
-//	    "outsideunavailable": true                   only when the process table cannot be read here: "outside" is empty for lack of looking
+//	    "holders": [], "queued": [], "outside": [],   rows (HeavyRun): who holds a place, who waits for one, who runs with none (#2771)
+//	    "outsideunavailable": true,                   only when the process table cannot be read here: "outside" is empty for lack of looking
+//	    "width": []                                   kinds of heavy command run at two widths, with whether the wider one was faster (#2773)
 //	  },
 //	  "agents": {
 //	    "working": 4, "max": 6, "available": 2,    agents at work (sub-agents included); the most the computer takes; what may start
 //	    "reason": "",                              "machinebusy" or "agentlimit" when available is 0
 //	    "perslot": 3, "permem": 1610612736,        agents per heavy place; the memory one agent is reckoned at
+//	    "permemfrom": "default", "perslotfrom": "default",   where those two come from: default, measured (memory only) or learned (#2773)
+//	    "permemsince": 0, "perslotsince": 0,       since when what was learned was taken, unix ms (absent unless learned)
 //	    "measured": 0, "mem": 8589934592           agents whose process tree was measured; the memory those trees take
 //	  },
+//	  "settings": {                                the developer's numbers (#2773): each says whether it is in force, what is in use, and what automatic gives
+//	    "reservecores": { "set": false, "value": 3, "auto": 3 },    cores kept for the developer's own apps
+//	    "reservemem":   { "set": false, "value": 13743895347, "auto": 13743895347 },   bytes
+//	    "slots":        { "set": true, "value": 4, "auto": 2 },     heavy-work places
+//	    "agents":       { "set": false, "value": 6, "auto": 6 }     agents at work at once
+//	  },
+//	  "disk": { "data": { "free": 412316860416, "total": 994662584320 }, "low": false },   the volume the data lives on (absent: unreadable)
 //	  "advice": "..."                              one sentence for a session to act on
 //	}
 //
@@ -148,6 +158,9 @@ type Slots struct {
 	// OutsideUnavailable is told, as true, when the process table cannot be read here (a system that gives none): Outside
 	// is then empty for lack of looking. It is absent otherwise.
 	OutsideUnavailable bool `json:"outsideunavailable,omitempty"`
+	// Width says, for each kind of heavy command run at two widths often enough, whether the wider one was clearly faster
+	// (#2773): advice only, the formula does not change with it. Never null.
+	Width []WidthNote `json:"width"`
 }
 
 // Agents are how many agents work and how many the computer takes.
@@ -159,9 +172,17 @@ type Agents struct {
 	Available int    `json:"available"`
 	Reason    string `json:"reason,omitempty"`
 	// PerSlot is the agents one heavy place serves (an agent in delivery spends about a third of its time in tests and
-	// builds); PerMem the memory one agent is reckoned at, in bytes (DefaultPerAgentMem until two were measured).
+	// builds, until this computer's own agents say how much); PerMem the memory one agent is reckoned at, in bytes
+	// (DefaultPerAgentMem until two were measured, or learned).
 	PerSlot int   `json:"perslot"`
 	PerMem  int64 `json:"permem"`
+	// PerMemFrom and PerSlotFrom say where those two come from: FromDefault, FromMeasured (the agents at work now, memory
+	// only) or FromLearned (this computer's own use, #2773), and PerMemSince and PerSlotSince since when the learned one was
+	// taken, in unix milliseconds (absent otherwise).
+	PerMemFrom   string `json:"permemfrom"`
+	PerMemSince  int64  `json:"permemsince,omitempty"`
+	PerSlotFrom  string `json:"perslotfrom"`
+	PerSlotSince int64  `json:"perslotsince,omitempty"`
 	// Measured is how many agents' process trees were measured, Mem the memory they take (absent when none was).
 	Measured int    `json:"measured"`
 	Mem      *int64 `json:"mem,omitempty"`
@@ -174,5 +195,9 @@ type View struct {
 	Reserve Reserve `json:"reserve"`
 	Slots   Slots   `json:"slots"`
 	Agents  Agents  `json:"agents"`
-	Advice  string  `json:"advice"`
+	// Settings says, for each of the developer's numbers, whether it is in force, what is in use and what automatic gives.
+	Settings SettingsView `json:"settings"`
+	// Disk is the free space of the volume the data lives on.
+	Disk   Disk   `json:"disk"`
+	Advice string `json:"advice"`
 }

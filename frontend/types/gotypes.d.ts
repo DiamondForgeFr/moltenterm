@@ -1539,6 +1539,10 @@ declare global {
         "boss:projectsdir"?: string;
         "boss:autoapprove"?: boolean;
         "moltenterm:providersusedays"?: number;
+        "molten:resources:reservecores"?: number;
+        "molten:resources:reservemem"?: number;
+        "molten:resources:slots"?: number;
+        "molten:resources:agents"?: number;
         "moltenterm:settingsreveal"?: boolean;
         "moltenterm:theme"?: string;
         "moltenterm:view360"?: string;

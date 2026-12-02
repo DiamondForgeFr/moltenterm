@@ -5,6 +5,7 @@ package resources
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -274,5 +275,236 @@ func TestBudgetKeepsItsBoundsOnEveryShape(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// #2773: the developer's numbers. A number wins over the formula, a value out of its range is automatic, and the places
+// never go below one, whatever is set.
+
+func TestEachSettingOverridesTheFormula(t *testing.T) {
+	t.Parallel()
+	m := machineOf(10, 64)
+	tests := []struct {
+		name     string
+		settings Settings
+		want     wantBudget
+	}{
+		{"nothing set", Settings{}, wantBudget{3, 13743895347, 2, 2, 3, true, "", 6, 6, ""}},
+		{"the cores kept for the developer", Settings{ReserveCores: 4}, wantBudget{4, 13743895347, 2, 2, 3, true, "", 6, 6, ""}},
+		{"the cores kept, enough to leave one place", Settings{ReserveCores: 6}, wantBudget{6, 13743895347, 1, 1, 4, true, "", 3, 3, ""}},
+		{"the memory kept for the developer", Settings{ReserveMem: 40 * GiB}, wantBudget{3, 40 * GiB, 2, 2, 3, true, "", 6, 6, ""}},
+		{"the places", Settings{Slots: 5}, wantBudget{3, 13743895347, 5, 5, 2, true, "", 15, 15, ""}},
+		{"the agents", Settings{Agents: 9}, wantBudget{3, 13743895347, 2, 2, 3, true, "", 9, 9, ""}},
+		{"the agents, fewer than the formula", Settings{Agents: 2}, wantBudget{3, 13743895347, 2, 2, 3, true, "", 2, 2, ""}},
+		{"the places and the agents together", Settings{Slots: 1, Agents: 20}, wantBudget{3, 13743895347, 1, 1, 7, true, "", 20, 20, ""}},
+		{"everything", Settings{ReserveCores: 2, ReserveMem: 8 * GiB, Slots: 3, Agents: 7}, wantBudget{2, 8 * GiB, 3, 3, 2, true, "", 7, 7, ""}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := Budget(Inputs{Machine: m, Settings: tc.settings}).want(); got != tc.want {
+				t.Errorf("budget\n got %+v\nwant %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+// A setting the formula cannot honour on this computer is automatic: a reserve that takes every core, or all the memory.
+func TestASettingThatTakesTheWholeComputerIsAutomatic(t *testing.T) {
+	t.Parallel()
+	auto := Budget(Inputs{Machine: machineOf(10, 64)}).want()
+	for name, settings := range map[string]Settings{
+		"as many cores kept as there are": {ReserveCores: 10},
+		"more cores kept than there are":  {ReserveCores: 11},
+		"all the memory kept":             {ReserveMem: 64 * GiB},
+		"more memory kept than there is":  {ReserveMem: 80 * GiB},
+		"both":                            {ReserveCores: 12, ReserveMem: 100 * GiB},
+	} {
+		if got := Budget(Inputs{Machine: machineOf(10, 64), Settings: settings}).want(); got != auto {
+			t.Errorf("%s: %+v, want the automatic budget %+v", name, got, auto)
+		}
+	}
+	// One core short of the computer is a reserve: the places never go below one.
+	view := Budget(Inputs{Machine: machineOf(10, 64), Settings: Settings{ReserveCores: 9}})
+	if view.Reserve.Cores != 9 || view.Slots.Max != 1 || view.Slots.Ceiling != 1 || view.Slots.Threads != MinThreads {
+		t.Errorf("a reserve that leaves one core: %+v %+v", view.Reserve, view.Slots)
+	}
+}
+
+func TestOutOfRangeValuesReadAsAutomatic(t *testing.T) {
+	t.Parallel()
+	n := func(v int64) *int64 { return &v }
+	tests := []struct {
+		name string
+		raw  RawSettings
+		want Settings
+	}{
+		{"nothing", RawSettings{}, Settings{}},
+		{"each number in its range", RawSettings{ReserveCores: n(4), ReserveMemGiB: n(16), Slots: n(3), Agents: n(12)}, Settings{ReserveCores: 4, ReserveMem: 16 * GiB, Slots: 3, Agents: 12}},
+		{"the ends of the ranges", RawSettings{ReserveCores: n(32), ReserveMemGiB: n(512), Slots: n(8), Agents: n(32)}, Settings{ReserveCores: 32, ReserveMem: 512 * GiB, Slots: 8, Agents: 32}},
+		{"the other ends", RawSettings{ReserveCores: n(1), ReserveMemGiB: n(1), Slots: n(1), Agents: n(1)}, Settings{ReserveCores: 1, ReserveMem: GiB, Slots: 1, Agents: 1}},
+		{"zero", RawSettings{ReserveCores: n(0), ReserveMemGiB: n(0), Slots: n(0), Agents: n(0)}, Settings{}},
+		{"negative", RawSettings{ReserveCores: n(-2), ReserveMemGiB: n(-1), Slots: n(-8), Agents: n(-1)}, Settings{}},
+		{"too many places and agents", RawSettings{Slots: n(9), Agents: n(33)}, Settings{}},
+		{"too much kept", RawSettings{ReserveCores: n(33), ReserveMemGiB: n(513)}, Settings{}},
+		{"huge", RawSettings{ReserveCores: n(1 << 40), ReserveMemGiB: n(1 << 40), Slots: n(1 << 40), Agents: n(1 << 40)}, Settings{}},
+		{"one valid among the others", RawSettings{ReserveCores: n(99), Slots: n(4), Agents: n(-3)}, Settings{Slots: 4}},
+	}
+	for _, tc := range tests {
+		if got := SettingsOf(tc.raw); got != tc.want {
+			t.Errorf("%s: %+v, want %+v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// Whatever is set, on any computer, the places never go below one and the other bounds hold.
+func TestTheSettingsNeverTakeThePlacesBelowOne(t *testing.T) {
+	t.Parallel()
+	n := func(v int64) *int64 { return &v }
+	for cores := 1; cores <= 40; cores++ {
+		for _, memGiB := range []int64{1, 4, 16, 64, 512} {
+			for _, reserve := range []int64{-1, 0, 1, 7, 32, 99} {
+				for _, slots := range []int64{-1, 0, 1, 8, 9} {
+					raw := RawSettings{ReserveCores: n(reserve), ReserveMemGiB: n(reserve * 3), Slots: n(slots), Agents: n(slots * 2)}
+					v := Budget(Inputs{Machine: machineOf(cores, memGiB), Settings: SettingsOf(raw)})
+					switch {
+					case v.Slots.Max < 1 || v.Slots.Max > MaxSlots:
+						t.Fatalf("%d cores, %d GiB, %+v: %d places", cores, memGiB, raw, v.Slots.Max)
+					case v.Slots.Ceiling < 1 || v.Slots.Ceiling > v.Slots.Max:
+						t.Fatalf("%d cores, %d GiB: ceiling %d of %d places", cores, memGiB, v.Slots.Ceiling, v.Slots.Max)
+					case v.Slots.Threads < MinThreads:
+						t.Fatalf("%d cores, %d GiB: %d threads", cores, memGiB, v.Slots.Threads)
+					case v.Agents.Max < 1:
+						t.Fatalf("%d cores, %d GiB: %d agents", cores, memGiB, v.Agents.Max)
+					}
+				}
+			}
+		}
+	}
+}
+
+// The view says, for each number, whether it is in force and what automatic would give with the others as they are.
+func TestTheViewSaysWhatEachSettingIsWorthAndWhatAutomaticGives(t *testing.T) {
+	t.Parallel()
+	m := machineOf(10, 64)
+	view := Budget(Inputs{Machine: m})
+	want := SettingsView{
+		ReserveCores: Setting{Value: 3, Auto: 3},
+		ReserveMem:   Setting{Value: 13743895347, Auto: 13743895347},
+		Slots:        Setting{Value: 2, Auto: 2},
+		Agents:       Setting{Value: 6, Auto: 6},
+	}
+	if view.Settings != want {
+		t.Errorf("nothing set:\n got %+v\nwant %+v", view.Settings, want)
+	}
+
+	view = Budget(Inputs{Machine: m, Settings: Settings{Slots: 4}})
+	if got, want := view.Settings.Slots, (Setting{Set: true, Value: 4, Auto: 2}); got != want {
+		t.Errorf("places set: %+v, want %+v", got, want)
+	}
+	// The agents follow the places in force: with 4 places the formula gives 12 agents, which is what automatic says.
+	if got, want := view.Settings.Agents, (Setting{Value: 12, Auto: 12}); got != want {
+		t.Errorf("agents left automatic follow the places set: %+v, want %+v", got, want)
+	}
+
+	view = Budget(Inputs{Machine: m, Settings: Settings{ReserveCores: 6, Agents: 20}})
+	if got, want := view.Settings.ReserveCores, (Setting{Set: true, Value: 6, Auto: 3}); got != want {
+		t.Errorf("cores kept: %+v, want %+v", got, want)
+	}
+	// With 6 cores kept the formula gives one place, so automatic is 3 agents.
+	if got, want := view.Settings.Slots, (Setting{Value: 1, Auto: 1}); got != want {
+		t.Errorf("places follow the cores kept: %+v, want %+v", got, want)
+	}
+	if got, want := view.Settings.Agents, (Setting{Set: true, Value: 20, Auto: 3}); got != want {
+		t.Errorf("agents set: %+v, want %+v", got, want)
+	}
+
+	// A setting out of what this computer has is not in force.
+	view = Budget(Inputs{Machine: m, Settings: Settings{ReserveCores: 10}})
+	if view.Settings.ReserveCores.Set || view.Settings.ReserveCores.Value != 3 {
+		t.Errorf("a reserve of every core is automatic: %+v", view.Settings.ReserveCores)
+	}
+}
+
+// A computer that tells too little takes the settings all the same: the developer's number is the one thing it can trust.
+func TestTheSettingsAlsoApplyToAComputerThatTellsTooLittle(t *testing.T) {
+	t.Parallel()
+	unknown := Machine{System: "test", Cores: 8, PerfCores: 8, MemTotal: 16 * GiB, Pressure: PressureUnknown}
+	view := Budget(Inputs{Machine: unknown, Settings: Settings{Slots: 3, Agents: 4}})
+	if view.Slots.Max != 3 || view.Agents.Max != 4 || !view.Settings.Slots.Set || view.Settings.Slots.Auto != SafeSlots || view.Settings.Agents.Auto != SafeAgents {
+		t.Errorf("the safe default is what automatic gives: %+v %+v %+v", view.Slots, view.Agents, view.Settings)
+	}
+}
+
+// #2773: what this computer learned of its own agents replaces the defaults, and the agents at work now win over it.
+func TestLearnedSharesReplaceTheDefaults(t *testing.T) {
+	t.Parallel()
+	m := machineOf(10, 64)
+	learned := Shares{PerAgentMem: 8 * GiB, MemLooks: 20, MemSince: 1764000000000, AgentsPerSlot: 4, HeavyShare: 0.25, ShareSince: 1763900000000}
+	view := Budget(Inputs{Machine: m, Shares: learned})
+	// 64 GiB less 12.8 reserved and 6 for the two places leaves 45.2: five agents at 8 GiB, under the 2 x 4 the places serve.
+	if a := view.Agents; a.Max != 5 || a.PerMem != 8*GiB || a.PerMemFrom != FromLearned || a.PerMemSince != 1764000000000 || a.PerSlot != 4 || a.PerSlotFrom != FromLearned || a.PerSlotSince != 1763900000000 {
+		t.Errorf("learned shares: %+v", a)
+	}
+
+	view = Budget(Inputs{Machine: m, Shares: Shares{AgentsPerSlot: 5}})
+	if a := view.Agents; a.Max != 10 || a.PerSlot != 5 || a.PerSlotFrom != FromLearned || a.PerMemFrom != FromDefault || a.PerMemSince != 0 {
+		t.Errorf("five agents to a place: %+v", a)
+	}
+
+	// The agents measured now are the freshest word: a learned memory does not override them.
+	view = Budget(Inputs{Machine: m, Agents: AgentSample{Measured: 3, PerAgentMem: 2 * GiB}, Shares: learned})
+	if a := view.Agents; a.PerMem != 2*GiB || a.PerMemFrom != FromMeasured || a.PerMemSince != 0 {
+		t.Errorf("measured over learned: %+v", a)
+	}
+
+	// Nothing learned is the defaults, and says so.
+	view = Budget(Inputs{Machine: m})
+	if a := view.Agents; a.PerMem != DefaultPerAgentMem || a.PerMemFrom != FromDefault || a.PerSlot != AgentsPerSlot || a.PerSlotFrom != FromDefault {
+		t.Errorf("defaults: %+v", a)
+	}
+
+	// A share nobody could trust is not used: a places-per-agent count out of its bounds.
+	for _, perSlot := range []int{-1, 0, 1, 6, 40} {
+		view = Budget(Inputs{Machine: m, Shares: Shares{AgentsPerSlot: perSlot}})
+		if view.Agents.PerSlot != AgentsPerSlot || view.Agents.PerSlotFrom != FromDefault {
+			t.Errorf("%d agents to a place is out of bounds: %+v", perSlot, view.Agents)
+		}
+	}
+}
+
+// A number set by the developer wins over what was learned.
+func TestASettingWinsOverWhatWasLearned(t *testing.T) {
+	t.Parallel()
+	view := Budget(Inputs{Machine: machineOf(10, 64), Shares: Shares{PerAgentMem: 8 * GiB, AgentsPerSlot: 2}, Settings: Settings{Agents: 9}})
+	if view.Agents.Max != 9 || view.Settings.Agents.Auto != 4 {
+		t.Errorf("agents set over what was learned: %+v %+v", view.Agents, view.Settings.Agents)
+	}
+}
+
+func TestADiskShortOfSpaceIsToldAndNeverStopsAnything(t *testing.T) {
+	t.Parallel()
+	m := machineOf(10, 64)
+	short := Budget(Inputs{Machine: m, Disk: Disk{Data: &Volume{Free: 3 * GiB, Total: 500 * GiB}}})
+	if !short.Disk.Low || short.Disk.Data == nil || short.Disk.Data.Free != 3*GiB {
+		t.Errorf("3 GiB free is short: %+v", short.Disk)
+	}
+	if !short.Slots.Open || short.Agents.Available != short.Agents.Max {
+		t.Errorf("a short disk stops nothing: %+v %+v", short.Slots, short.Agents)
+	}
+	if !strings.Contains(short.Advice, "3.0 GiB are free") {
+		t.Errorf("the advice says it: %q", short.Advice)
+	}
+	for _, free := range []int64{5 * GiB, 6 * GiB, 400 * GiB} {
+		if v := Budget(Inputs{Machine: m, Disk: Disk{Data: &Volume{Free: free, Total: 500 * GiB}}}); v.Disk.Low {
+			t.Errorf("%d GiB free is enough", free/GiB)
+		}
+	}
+	if v := Budget(Inputs{Machine: m}); v.Disk.Low || v.Disk.Data != nil || strings.Contains(v.Advice, "free on the volume") {
+		t.Errorf("a disk nobody read is not told: %+v %q", v.Disk, v.Advice)
+	}
+	// A caller that says it is low is not believed: the budget judges the numbers itself.
+	if v := Budget(Inputs{Machine: m, Disk: Disk{Low: true}}); v.Disk.Low {
+		t.Errorf("no volume, no verdict: %+v", v.Disk)
 	}
 }

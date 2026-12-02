@@ -44,23 +44,30 @@ func TestTheJsonOfAViewKeepsItsShape(t *testing.T) {
 		t.Fatal(err)
 	}
 	top := decodeObject(t, raw)
-	if got, want := keysOf(top), []string{"advice", "agents", "at", "machine", "reserve", "slots"}; !slices.Equal(got, want) {
+	if got, want := keysOf(top), []string{"advice", "agents", "at", "disk", "machine", "reserve", "settings", "slots"}; !slices.Equal(got, want) {
 		t.Errorf("the view's fields: %v, want %v", got, want)
 	}
 	groups := map[string][]string{
-		"machine": {"cores", "cpubusy", "cpupressure", "known", "load1", "load5", "loaded", "memavailable", "memtotal", "percore", "perfcores", "pressure", "swapused", "system"},
-		"reserve": {"cores", "mem"},
-		"slots":   {"ceiling", "holders", "inuse", "max", "open", "outside", "queued", "threads"},
-		"agents":  {"available", "max", "measured", "mem", "permem", "perslot", "working"},
+		"machine":  {"cores", "cpubusy", "cpupressure", "known", "load1", "load5", "loaded", "memavailable", "memtotal", "percore", "perfcores", "pressure", "swapused", "system"},
+		"reserve":  {"cores", "mem"},
+		"slots":    {"ceiling", "holders", "inuse", "max", "open", "outside", "queued", "threads", "width"},
+		"agents":   {"available", "max", "measured", "mem", "permem", "permemfrom", "perslot", "perslotfrom", "working"},
+		"settings": {"agents", "reservecores", "reservemem", "slots"},
+		"disk":     {"low"},
 	}
 	for group, want := range groups {
 		if got := keysOf(top[group].(map[string]any)); !slices.Equal(got, want) {
 			t.Errorf("%s: %v, want %v", group, got, want)
 		}
 	}
-	for _, name := range []string{"holders", "queued", "outside"} {
+	for _, name := range []string{"holders", "queued", "outside", "width"} {
 		if rows, ok := top["slots"].(map[string]any)[name].([]any); !ok || len(rows) != 0 {
 			t.Errorf("slots.%s is an empty list, never null: %v", name, top["slots"].(map[string]any)[name])
+		}
+	}
+	for name, setting := range top["settings"].(map[string]any) {
+		if got, want := keysOf(setting.(map[string]any)), []string{"auto", "set", "value"}; !slices.Equal(got, want) {
+			t.Errorf("settings.%s: %v, want %v", name, got, want)
 		}
 	}
 	if !strings.Contains(string(raw), `"at":1764673200000`) {

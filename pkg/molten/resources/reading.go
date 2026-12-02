@@ -5,6 +5,7 @@ package resources
 
 import (
 	"context"
+	"path/filepath"
 	"runtime"
 	"sync"
 	"sync/atomic"
@@ -43,8 +44,10 @@ type sources struct {
 	cpu  func(pid int32) (time.Duration, bool)
 	// monitor keeps the verdict "loaded" and its hysteresis: the activity strip's, so the strip and the budget agree.
 	monitor *machineload.Monitor
-	now     func() time.Time
-	wait    func(time.Duration)
+	// volume is the free and the total space of the volume a folder is on.
+	volume func(path string) (Volume, bool)
+	now    func() time.Time
+	wait   func(time.Duration)
 }
 
 func systemSources() sources {
@@ -59,6 +62,7 @@ func systemSources() sources {
 		cwd:       proctree.Cwd,
 		cpu:       systemCpu,
 		monitor:   machineload.Default,
+		volume:    ReadVolume,
 		now:       time.Now,
 		wait:      time.Sleep,
 	}
@@ -111,6 +115,10 @@ type Reader struct {
 	heavy atomic.Pointer[func() HeavyWork]
 	// outside is the look for heavy commands that hold no place (#2771), which reads the process table when it is asked to.
 	outside outsideState
+	// The developer's settings, what is learned of the agents and where the data lives (#2773): none until wavesrv says.
+	settings atomic.Pointer[func() Settings]
+	learner  atomic.Pointer[Learner]
+	dataDir  atomic.Pointer[func() string]
 }
 
 func makeReader(src sources) *Reader {
@@ -133,6 +141,76 @@ func (r *Reader) heavyNow() HeavyWork {
 		return (*fn)()
 	}
 	return HeavyWork{}
+}
+
+// UseSettings tells where the developer's settings are read: each budget is worked out with what they say at that moment.
+// Until then they are all automatic.
+func (r *Reader) UseSettings(fn func() Settings) {
+	r.settings.Store(&fn)
+}
+
+// SettingsNow is what the developer's settings say now.
+func (r *Reader) SettingsNow() Settings {
+	if fn := r.settings.Load(); fn != nil && *fn != nil {
+		return (*fn)()
+	}
+	return Settings{}
+}
+
+// UseLearner tells where the shares are learned and kept. Until then nothing is learned.
+func (r *Reader) UseLearner(l *Learner) {
+	r.learner.Store(l)
+}
+
+// UseDataDir tells where MoltenTerm keeps its data (the folder is asked each time, since it is only known once wavesrv has
+// started): the shares are learned into its molten folder, and the volume it lives on is read for its free space.
+func (r *Reader) UseDataDir(dir func() string) {
+	r.dataDir.Store(&dir)
+	r.UseLearner(MakeLearner(func() string {
+		if base := dir(); base != "" {
+			return filepath.Join(base, "molten", LearnedFileName)
+		}
+		return ""
+	}, r.src.now))
+}
+
+// Learner is the learner of the shares, nil until UseLearner.
+func (r *Reader) Learner() *Learner {
+	return r.learner.Load()
+}
+
+// disk reads the volume the data lives on.
+func (r *Reader) disk() Disk {
+	dir := r.dataDir.Load()
+	if dir == nil || *dir == nil || r.src.volume == nil {
+		return Disk{}
+	}
+	path := (*dir)()
+	if path == "" {
+		return Disk{}
+	}
+	volume, ok := r.src.volume(path)
+	if !ok {
+		return Disk{}
+	}
+	return Disk{Data: &volume}
+}
+
+// learn takes a look at the agents and the places for the learner, and says what has been learned: the shares of the budget.
+// A system that tells too little learns nothing, and its budget keeps the defaults.
+func (r *Reader) learn(at time.Time, m Machine, agents AgentSample, heavy HeavyWork) Shares {
+	learner := r.learner.Load()
+	if learner == nil || !m.Known {
+		return Shares{}
+	}
+	held := 0
+	for _, run := range heavy.Holders {
+		if run.Agent != "" {
+			held++
+		}
+	}
+	learner.Note(Look{At: at.UnixMilli(), Working: agents.Working, Held: held, Trees: agents.Trees})
+	return learner.Shares(at.UnixMilli())
 }
 
 // Machine looks at this computer now.
