@@ -14,7 +14,7 @@
 // Options: --base <url> (http://localhost:7129), --from/--to/--step (360, 1600, 10), --widths <px,px> (instead of the
 // range), --theme dark|light, --lang en|fr (fr, the default: the longest words). Exit code 1 when any width fails.
 
-/* global console, process, document */
+/* global console, process, document, URLSearchParams */
 
 import { launchHeadless } from "./moltenterm-headless.mjs";
 
