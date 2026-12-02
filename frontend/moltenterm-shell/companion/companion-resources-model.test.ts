@@ -7,6 +7,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { AgentStatesData, ResourcesView } from "../agent-state-model";
+import { OtherWorkspace, ThisWorkspace } from "./companion-holds-fixture";
 import { busyReading, calmReading, loadedReading, unknownReading } from "./companion-resources-fixture";
 import {
     elsewhereNames,
@@ -308,6 +309,40 @@ describe("the heavy work's rows", () => {
         expect(rows(both, { locale: "fr", elsewhere: new Set(["rémy", "lou"]) }).others).toBe(
             "2 places prises dans d'autres espaces"
         );
+    });
+
+    it("tells this workspace's holders from the others' by the workspace of their terminal, exactly", () => {
+        const heavy = rows(busy(), { workspaceId: ThisWorkspace, elsewhere: new Set() });
+        expect(heavy.rows.filter((r) => r.kind === "holder").map((r) => r.name)).toEqual(["Hilda"]);
+        expect(heavy.others).toBe("1 slot taken in another space");
+        // From the other workspace's window the same reading counts Hilda and names Rémy.
+        const other = rows(busy(), { workspaceId: OtherWorkspace, elsewhere: new Set() });
+        expect(other.rows.filter((r) => r.kind === "holder").map((r) => r.name)).toEqual(["Rémy"]);
+        expect(other.others).toBe("1 slot taken in another space");
+    });
+
+    it("lets the workspace of a holder win over the first names, which only stand in for a holder with none", () => {
+        const view = busy();
+        // Hilda's name is said to belong to another workspace's agents, but her terminal is in this one.
+        const named = rows(view, { workspaceId: ThisWorkspace, elsewhere: new Set(["hilda", "rémy"]) });
+        expect(named.rows.filter((r) => r.kind === "holder").map((r) => r.name)).toEqual(["Hilda"]);
+        // A holder in another workspace is counted whatever its agent's name says.
+        view.slots.holders[0].workspaceid = OtherWorkspace;
+        const counted = rows(view, { workspaceId: ThisWorkspace, elsewhere: new Set() });
+        expect(counted.rows.filter((r) => r.kind === "holder")).toEqual([]);
+        expect(counted.others).toBe("2 slots taken in other spaces");
+        // A holder with no workspace is told by its agent's first name, as before.
+        delete view.slots.holders[0].workspaceid;
+        delete view.slots.holders[1].workspaceid;
+        const fallback = rows(view, { workspaceId: ThisWorkspace, elsewhere: new Set(["rémy"]) });
+        expect(fallback.rows.filter((r) => r.kind === "holder").map((r) => r.name)).toEqual(["Hilda"]);
+        expect(fallback.others).toBe("1 slot taken in another space");
+    });
+
+    it("falls back on the first names too when the companion's own workspace is unknown", () => {
+        const heavy = rows(busy(), { workspaceId: "", elsewhere: new Set(["rémy"]) });
+        expect(heavy.rows.filter((r) => r.kind === "holder").map((r) => r.name)).toEqual(["Hilda"]);
+        expect(heavy.others).toBe("1 slot taken in another space");
     });
 
     it("names a holder whose agent is not known to be elsewhere, and one without an agent at all", () => {
