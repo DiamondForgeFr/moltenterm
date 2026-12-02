@@ -15,6 +15,8 @@ import { cn, fireAndForget, useAtomValueSafe } from "@/util/util";
 import { atom, PrimitiveAtom, useAtom, useAtomValue } from "jotai";
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from "react";
 import { AgentHookOffers } from "../agent-hooks-store";
+import { AgentStartConfirm } from "../agent-start/agent-start-confirm";
+import { mayStart, StartPrompt } from "../agent-start/agent-start-model";
 import { agentProviderName } from "../agent-state-model";
 import { useBlockAgentState } from "../agent-state-ui";
 import { CodingAgentModel } from "../coding-agent/coding-agent";
@@ -281,12 +283,24 @@ function CompanionPanelBody({ model }: ViewComponentProps<CompanionViewModel>) {
         }
     }, [target, view?.agent]);
     const integrationDetails = hasIntegrationDetails(view, hookOffer);
+    // Past what this computer takes, the start asks first (#2770): Start anyway runs the same start, Not now none.
+    const startPrompt = useMemo(() => new StartPrompt(), []);
+    useEffect(() => () => startPrompt.answer(false), [startPrompt]);
     const startAgent = (agent: CompanionAgent, key: string, explicit: boolean) => {
         setCustomOpen(false);
-        actions.run(t("companion.didNotStart", { name: agent.name }), () =>
-            startCompanionAgent(model.blockId, target, agent, key, explicit)
-        );
+        if (actions.busy) {
+            return;
+        }
+        fireAndForget(async () => {
+            if (!(await mayStart(startPrompt))) {
+                return;
+            }
+            actions.run(t("companion.didNotStart", { name: agent.name }), () =>
+                startCompanionAgent(model.blockId, target, agent, key, explicit)
+            );
+        });
     };
+    const startConfirm = <AgentStartConfirm prompt={startPrompt} className="mt-2 w-full text-left" />;
     const startAction: EmptyStateAction =
         plan.kind === "direct"
             ? {
@@ -340,6 +354,7 @@ function CompanionPanelBody({ model }: ViewComponentProps<CompanionViewModel>) {
                 testId="companion-noterminal"
             >
                 {customForm}
+                {startConfirm}
             </EmptyState>
         );
     }
@@ -391,6 +406,7 @@ function CompanionPanelBody({ model }: ViewComponentProps<CompanionViewModel>) {
                 testId="companion-noagent"
             >
                 {customForm}
+                {startConfirm}
             </EmptyState>
         );
     }

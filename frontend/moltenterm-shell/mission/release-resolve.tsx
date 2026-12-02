@@ -7,7 +7,9 @@
 // with the failing logs beside an agent primed with the failure). Nothing starts before the developer's click.
 
 import { fireAndForget } from "@/util/util";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { AgentStartConfirm } from "../agent-start/agent-start-confirm";
+import { mayStart, StartPrompt } from "../agent-start/agent-start-model";
 import { useT } from "../i18n/i18n";
 import { serverErrorText, serverText } from "../i18n/server-text";
 import type { AgentMode, ReviewRestartResult } from "../review/review-client";
@@ -56,6 +58,9 @@ export function ReleaseFailureActions({ phase, actions }: { phase: Phase; action
     const locked = lock.pending !== "";
     const [confirming, setConfirming] = useState(false);
     const [said, setSaid] = useState<Said>(null);
+    // Past what this computer takes, the agent's start asks first (#2770): Start anyway starts it as the click would have.
+    const startPrompt = useMemo(() => new StartPrompt(), []);
+    useEffect(() => () => startPrompt.answer(false), [startPrompt]);
     const failure = phase.failure;
     if (phase.status !== "failed" || failure == null) {
         return null;
@@ -82,6 +87,9 @@ export function ReleaseFailureActions({ phase, actions }: { phase: Phase; action
         });
     const start = (mode: AgentMode) =>
         fireAndForget(async () => {
+            if (!(await mayStart(startPrompt))) {
+                return;
+            }
             try {
                 await lock.run(LockPrefix + mode, async () => {
                     setSaid(null);
@@ -145,6 +153,7 @@ export function ReleaseFailureActions({ phase, actions }: { phase: Phase; action
                     {busy === "together" ? t("mc.releaseRun.resolve.asking") : t("mc.releaseRun.resolve.together")}
                 </MoltenButton>
             </div>
+            <AgentStartConfirm prompt={startPrompt} />
             {confirming ? (
                 <div
                     className="flex flex-wrap items-center gap-2 py-1.5 text-12 text-secondary"

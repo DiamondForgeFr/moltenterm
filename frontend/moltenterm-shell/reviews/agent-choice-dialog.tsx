@@ -4,20 +4,24 @@
 // The dialog of agent-choice.tsx (#758, #930, #2431), loaded on demand by its host: the picker only shows when an agent is
 // to start, so its code stays out of the first JavaScript every view loads (NFR-PERF-003, bundle.initialJsMB).
 
+import { globalStore } from "@/app/store/jotaiStore";
 import { cn } from "@/util/util";
 import { useAtomValue } from "jotai";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { orderProviders, preferredProviderId } from "../agent-info/providers-in-use";
 import { ProviderUseAtom } from "../agent-info/providers-in-use-use";
+import { AgentStartConfirm } from "../agent-start/agent-start-confirm";
+import { StartPrompt } from "../agent-start/agent-start-model";
 import { DialogFrame } from "../dialog-frame";
 import { useT } from "../i18n/i18n";
 import { AgentMode } from "../review/review-client";
 import { MoltenButton } from "../suite/button";
 import { SegmentedControl } from "../suite/controls";
 import { nextToggleIndex, RadioDot } from "../suite/suite";
-import { agentTabName, answerAgentChoice, ChoiceKeys, DefaultMode, PendingChoice, pickedAgent } from "./agent-choice";
+import { agentTabName, ChoiceKeys, DefaultMode, PendingChoice, pickedAgent, validateAgentChoice } from "./agent-choice";
 
-export function AgentChoiceDialog({ pending }: { pending: PendingChoice }) {
+// prompt: the question the budget asks (#2770); a dialog makes its own, a preview or a test gives the one it shows.
+export function AgentChoiceDialog({ pending, prompt: given }: { pending: PendingChoice; prompt?: StartPrompt }) {
     const t = useT();
     const defaultRef = useRef<HTMLButtonElement>(null);
     const [picked, setPicked] = useState<string>(null);
@@ -32,7 +36,17 @@ export function AgentChoiceDialog({ pending }: { pending: PendingChoice }) {
         usage.windowMs,
         preferredProviderId(pending.prAgent, pending.agents)
     );
-    const validate = () => answerAgentChoice(pending, picked, selected);
+    // Past what this computer takes, Validate asks first (#2770): Start anyway answers the dialog as Validate would have,
+    // Not now closes it with nothing started.
+    const own = useMemo(() => new StartPrompt(), []);
+    const prompt = given ?? own;
+    const asking = useAtomValue(prompt.questionAtom, { store: globalStore }) != null;
+    useEffect(() => () => prompt.answer(false), [prompt]);
+    const validate = async () => {
+        if (!asking) {
+            await validateAgentChoice(pending, picked, selected, prompt);
+        }
+    };
     useEffect(() => {
         defaultRef.current?.focus();
     }, [pending]);
@@ -66,7 +80,7 @@ export function AgentChoiceDialog({ pending }: { pending: PendingChoice }) {
             return;
         }
         e.preventDefault();
-        validate();
+        void validate();
     };
     const onOptionsKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
         const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>("button[data-option]"));
@@ -105,8 +119,8 @@ export function AgentChoiceDialog({ pending }: { pending: PendingChoice }) {
                         variant="primary"
                         type="button"
                         className="rounded-4 py-1"
-                        onClick={validate}
-                        disabled={!agent}
+                        onClick={() => void validate()}
+                        disabled={!agent || asking}
                         data-testid="agent-choice-validate"
                     >
                         {t("agentChoice.validate")}
@@ -169,13 +183,14 @@ export function AgentChoiceDialog({ pending }: { pending: PendingChoice }) {
                             text={o.text}
                             isDefault={o.mode === DefaultMode}
                             selected={o.mode === selected}
-                            disabled={!agent}
+                            disabled={!agent || asking}
                             onSelect={() => setSelected(o.mode)}
                         />
                     ))}
                 </div>
                 <p className="text-muted">{t(keys.checkout, vars)}</p>
             </div>
+            <AgentStartConfirm prompt={prompt} />
         </DialogFrame>
     );
 }

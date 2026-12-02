@@ -16,6 +16,7 @@ import { atom, PrimitiveAtom, useAtomValue } from "jotai";
 import { lazy, Suspense, useEffect } from "react";
 import { preferredProviderId } from "../agent-info/providers-in-use";
 import { refreshProviderUse } from "../agent-info/providers-in-use-use";
+import { mayStart, StartPrompt } from "../agent-start/agent-start-model";
 import { t } from "../i18n/i18n";
 import { registerNotificationGesture } from "../notifications-store";
 import { showTabFromHere } from "../opener-tab";
@@ -121,9 +122,16 @@ export class AgentChoiceModel {
     ask(req: AgentChoiceRequest): Promise<AgentChoiceAnswer> {
         globalStore.get(this.pendingAtom)?.answer(null);
         return new Promise((resolve) => {
+            // The dialog may answer twice (#2770): Not now to the question of the budget closes it, and the Validate that
+            // asked it ends there as well. Only the first answer counts, so the second never clears a newer choice.
+            let answered = false;
             globalStore.set(this.pendingAtom, {
                 ...req,
                 answer: (mode, agent) => {
+                    if (answered) {
+                        return;
+                    }
+                    answered = true;
                     globalStore.set(this.pendingAtom, null);
                     resolve(mode == null ? null : agent ? { mode, agent } : { mode });
                 },
@@ -178,6 +186,14 @@ export function answerAgentChoice(pending: PendingChoice, picked: string, mode: 
         return;
     }
     pending.answer(mode, agent && (picked != null || pending.missing) ? agent : undefined);
+}
+
+// validateAgentChoice is Validate (#2770): past what this computer takes it asks first. Start anyway answers the dialog as
+// Validate would have, Not now closes it with nothing started.
+export async function validateAgentChoice(pending: PendingChoice, picked: string, mode: AgentMode, prompt: StartPrompt) {
+    if (await mayStart(prompt, () => pending.answer(null))) {
+        answerAgentChoice(pending, picked, mode);
+    }
 }
 
 // showStartedAgent: with the developer, the window shows the agent's tab; out of sight, nothing moves.

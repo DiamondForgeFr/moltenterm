@@ -12,6 +12,7 @@ import { cn, makeIconClass } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { ReactNode, useEffect, useId } from "react";
 import { useWorkspaceName } from "../agent-info/agent-info-hooks";
+import { AgentStartConfirm } from "../agent-start/agent-start-confirm";
 import { BossBubbleModel } from "../boss/boss-store";
 import { tCount, useLocale, useT } from "../i18n/i18n";
 import { originTime } from "../reviews/agent-origin";
@@ -553,6 +554,7 @@ function HandoffReady({ name }: { name: string }) {
                 agent={preview.chosenname}
                 onRetry={retry}
             />
+            <AgentStartConfirm prompt={model.handoffPrompt} />
             {busy ? (
                 <Working step="handoff" text={t("boss.brainstorm.handoff.starting", { agent: agentName })} />
             ) : (
