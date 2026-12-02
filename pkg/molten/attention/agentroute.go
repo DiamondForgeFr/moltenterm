@@ -41,6 +41,7 @@ var agentRoute = localroute.Route{
 			molten.AgentStopSettleCommand:        localroute.AllowUi,
 			molten.AgentUseCommand:               localroute.AllowUi,
 			molten.MachineLoadCommand:            localroute.AllowUi,
+			molten.ResourcesCommand:              localroute.AllowLocal,
 			molten.AgentNameLocksCommand:         localroute.AllowUi,
 			molten.AgentNameLockCommand:          localroute.AllowUi,
 			molten.AgentNameUnlockCommand:        localroute.AllowUi,
@@ -87,6 +88,8 @@ func handleAgentCommand(command string, caller localroute.Caller, data any) (any
 		return AgentUseSummary(), nil
 	case molten.MachineLoadCommand:
 		return machineload.Default.Read(), nil
+	case molten.ResourcesCommand:
+		return ResourcesView(), nil
 	case molten.AgentNameLocksCommand:
 		return defaultAgentStates.nameLocksResult(), nil
 	case molten.AgentNameLockCommand:

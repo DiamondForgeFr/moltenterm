@@ -74,8 +74,17 @@ func Next(loaded bool, perCore float64) bool {
 // Read looks at the machine now.
 func (m *Monitor) Read() Reading {
 	average, err := m.average()
-	cores := m.cores()
-	if err != nil || cores <= 0 || average < 0 {
+	if err != nil {
+		m.forget()
+		return Reading{}
+	}
+	return m.Observe(average, m.cores())
+}
+
+// Observe is the verdict for a load average that somebody else read (pkg/molten/resources reads it system by system),
+// through the same hysteresis as Read: the strip and the budget agree on "loaded" because they share one state.
+func (m *Monitor) Observe(average float64, cores int) Reading {
+	if cores <= 0 || average < 0 {
 		m.forget()
 		return Reading{}
 	}

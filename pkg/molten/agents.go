@@ -28,6 +28,7 @@ const PipelineGuideName = "molten-pipeline"
 const BugGuideName = "molten-bug"
 const agentRequestPlaceholder = "{{REQUEST}}"
 const localCiRulePlaceholder = "{{LOCAL_CI_RULE}}"
+const heavyWorkRulePlaceholder = "{{HEAVY_WORK_RULE}}"
 const sandboxRulePlaceholder = "{{SANDBOX_RULE}}"
 const sfIdentityRulePlaceholder = "{{SF_IDENTITY_RULE}}"
 const sfAgentIdPlaceholder = "{{SF_AGENT_ID}}"
@@ -337,9 +338,27 @@ func guideSource(guide AgentGuide) (string, error) {
 }
 
 // LocalCiRule is the text telling an agent to run a project's local CI through `molten ci run`: one source for the
-// guides and for the briefing of a run.
+// guides and for the briefing of a run. It carries the heavy-work rule (HeavyWorkRule): both are about running tests.
 func LocalCiRule() (string, error) {
 	data, err := agentdocs.Files.ReadFile(agentdocs.LocalCiRuleFile)
+	if err != nil {
+		return "", err
+	}
+	body := string(data)
+	if strings.Contains(body, heavyWorkRulePlaceholder) {
+		rule, err := HeavyWorkRule()
+		if err != nil {
+			return "", err
+		}
+		body = strings.ReplaceAll(body, heavyWorkRulePlaceholder, rule)
+	}
+	return strings.TrimSpace(body), nil
+}
+
+// HeavyWorkRule is the text telling an agent to read `molten resources --json` before it starts a background agent and to
+// run heavy commands within what this computer takes (#2766).
+func HeavyWorkRule() (string, error) {
+	data, err := agentdocs.Files.ReadFile(agentdocs.HeavyWorkRuleFile)
 	return strings.TrimSpace(string(data)), err
 }
 
@@ -384,6 +403,7 @@ func expandGuideIncludes(body string) (string, error) {
 		text        func() (string, error)
 	}{
 		{localCiRulePlaceholder, LocalCiRule},
+		{heavyWorkRulePlaceholder, HeavyWorkRule},
 		{sandboxRulePlaceholder, SandboxRule},
 		{sfIdentityRulePlaceholder, SfIdentityRule},
 	}

@@ -18,6 +18,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentchoice"
 	"github.com/wavetermdev/waveterm/pkg/molten/mission"
+	"github.com/wavetermdev/waveterm/pkg/molten/resources"
 	"github.com/wavetermdev/waveterm/pkg/molten/reviewsession"
 	"github.com/wavetermdev/waveterm/pkg/molten/secfix"
 	"github.com/wavetermdev/waveterm/pkg/molten/sfticket"
@@ -55,8 +56,6 @@ const (
 	securityNoticePrefix = "molten:secfix:"
 	securityNoticeSource = "deps"
 
-	// No fix starts while this many agents work: the launch waits for a place and never makes another one leave.
-	securityAgentCap = 6
 	// A launch that failed or waits is tried again on its own after this, at most securityMaxTries times.
 	securityRetryAfter = 2 * time.Minute
 	securityMaxTries   = 3
@@ -170,9 +169,9 @@ type SecurityFixEnv struct {
 	Run sfticket.Runner
 	// ProjectWorkspace is the workspace linked to the project, "" for none (attention.ProjectWorkspace).
 	ProjectWorkspace func(ctx context.Context, dir string) string
-	// AgentsWorking counts the agents at work now; MachineLoaded says the computer is loaded.
-	AgentsWorking func() int
-	MachineLoaded func() bool
+	// Resources is what this computer takes now: whether heavy work may start and how many more agents may work
+	// (attention.ResourcesView).
+	Resources func() resources.View
 	// StopAgent ends the session of a terminal's agent; false when none ran there.
 	StopAgent func(ctx context.Context, blockId string) (bool, error)
 	// Declaration is the project's `ci.security` (the files of its dependency policy go in the brief).
@@ -373,13 +372,19 @@ func (r *Restarter) retryDue(fix secfix.Fix, force bool) bool {
 	return force || fix.RetryAt <= r.env.Now().UnixMilli()
 }
 
-// securityPlace says whether an agent may start now: not while the computer is loaded, nor while the agents at work fill
-// their places. Waiting never makes another agent leave.
+// securityPlace says whether an agent may start now: not while the computer is loaded or short of memory, nor while the
+// agents at work fill the places this computer has (its budget, pkg/molten/resources). Waiting never makes another agent
+// leave.
 func (r *Restarter) securityPlace() (string, bool) {
-	if load := r.env.SecurityFix.MachineLoaded; load != nil && load() {
+	read := r.env.SecurityFix.Resources
+	if read == nil {
+		return "", true
+	}
+	view := read()
+	if !view.Slots.Open {
 		return secfix.ReasonMachineBusy, false
 	}
-	if working := r.env.SecurityFix.AgentsWorking; working != nil && working() >= securityAgentCap {
+	if view.Agents.Available <= 0 {
 		return secfix.ReasonAgentLimit, false
 	}
 	return "", true

@@ -39,8 +39,11 @@ import "embed"
 // agent-plan.md tells an agent to publish its plan with `molten agent plan`, shown in the companion (#2430).
 // sf-identity-rule.md tells an agent its SaaSFoundryAI identity (#2514): the molten-pipeline guide includes it
 // ({{SF_IDENTITY_RULE}}), with each agent's own id.
+// heavy-work.md tells an agent to read `molten resources --json` before it starts a background agent and to run heavy
+// commands within what this computer takes (#2766, FR-SHELL-161): local-ci-rule.md includes it ({{HEAVY_WORK_RULE}}), so
+// the molten-pipeline guide holds it too.
 //
-//go:embed mod-format.md morph.md language-pack.md molten-pipeline.md molten-bug.md local-ci-rule.md sandbox-rule.md sf-identity-rule.md pipeline-format.md agent-states.md agent-integrations.md worktrees.md claude-code-parts.md review.md pr-signature.md pipeline-writing-guide.md pipeline-setup-agent.md materials.md files.md pages.md bookmarks.md learning.md morph-design.md agent-decisions.md agent-plan.md all:examples
+//go:embed mod-format.md morph.md language-pack.md molten-pipeline.md molten-bug.md local-ci-rule.md heavy-work.md sandbox-rule.md sf-identity-rule.md pipeline-format.md agent-states.md agent-integrations.md worktrees.md claude-code-parts.md review.md pr-signature.md pipeline-writing-guide.md pipeline-setup-agent.md materials.md files.md pages.md bookmarks.md learning.md morph-design.md agent-decisions.md agent-plan.md all:examples
 var Files embed.FS
 
 const ReviewGuideFile = "review.md"
@@ -51,5 +54,6 @@ const GuideFile = "morph.md"
 const PipelineGuideFile = "molten-pipeline.md"
 const BugGuideFile = "molten-bug.md"
 const LocalCiRuleFile = "local-ci-rule.md"
+const HeavyWorkRuleFile = "heavy-work.md"
 const SandboxRuleFile = "sandbox-rule.md"
 const SfIdentityRuleFile = "sf-identity-rule.md"

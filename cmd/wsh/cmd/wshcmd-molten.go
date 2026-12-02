@@ -1441,6 +1441,7 @@ var moltenBuiltinHelp = [][2]string{
 	{"task clear", "start a new task (the current checkpoint stays in the history)"},
 	{"ci run [branch] [--only <jobs>] [--force]", "run the project's local CI on a branch (default: the one checked out in this folder's worktree) through Mission Control and wait for the verdict; exit 0 green, 1 red"},
 	{"ci status [rev]", "say whether the local CI is green on a revision (exit 0 green, 1 red, 2 not run yet)"},
+	{"resources [--json]", "what this computer takes: how many heavy commands may run at once and how wide, how many more agents may start now; read it before you start a background agent (exit 0 always)"},
 	{"pipeline setup show", "from the pipeline tab's terminal: the setup screen the developer is on, its numbered steps in plain words, the open proposals"},
 	{"pipeline setup propose <change-json> --why <reason>", "propose one step or version change in the setup panel; the developer accepts or declines it there"},
 	{"pipeline setup flag <point> [--step rc/<n>] [--answer …]", "flag a point to check in the setup panel, with your proposed answer"},

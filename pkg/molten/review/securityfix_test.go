@@ -15,6 +15,7 @@ import (
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/mission"
+	"github.com/wavetermdev/waveterm/pkg/molten/resources"
 	"github.com/wavetermdev/waveterm/pkg/molten/secfix"
 	"github.com/wavetermdev/waveterm/pkg/waveobj"
 )
@@ -24,6 +25,9 @@ import (
 // clock. Nothing creates a real issue or starts a real agent.
 
 const securityTrunk = "develop"
+
+// referenceAgentsMax is what the budget gives the fixture's computer, the developer's own: 10 cores and 64 GiB take 6 agents.
+const referenceAgentsMax = 6
 
 // securityFixture is a restart fixture with the security fix's seams faked.
 type securityFixture struct {
@@ -43,8 +47,12 @@ type securityFixture struct {
 	milestones []string
 	loaded     bool
 	working    int
-	nowMs      int64
-	createErr  error
+	// machine: the computer the budget is worked out for, the developer's own (10 cores, 64 GiB: 6 agents) unless a test
+	// sets another; pressure: its memory pressure ("" is normal).
+	machine   resources.Machine
+	pressure  string
+	nowMs     int64
+	createErr error
 	// terminalErr: the terminal cannot be opened.
 	terminalErr error
 	// permissions: what the repository says of each login (admin, write, read, none); a login it does not list is unknown.
@@ -182,15 +190,10 @@ func makeSecurityFixture(t *testing.T) *securityFixture {
 			return []byte(fmt.Sprintf("Creating issue...\nIssue URL: https://github.com/%s/issues/%d\n", restartRepo, 100+f.issues)), nil
 		},
 		ProjectWorkspace: func(ctx context.Context, dir string) string { return "ws-project" },
-		AgentsWorking: func() int {
+		Resources: func() resources.View {
 			f.lock.Lock()
 			defer f.lock.Unlock()
-			return f.working
-		},
-		MachineLoaded: func() bool {
-			f.lock.Lock()
-			defer f.lock.Unlock()
-			return f.loaded
+			return f.budget()
 		},
 		StopAgent: func(ctx context.Context, blockId string) (bool, error) {
 			f.lock.Lock()
@@ -200,6 +203,20 @@ func makeSecurityFixture(t *testing.T) *securityFixture {
 		},
 	}
 	return f
+}
+
+// budget is the computer's budget with the agents at work now, as the launch reads it. The caller holds the fixture's lock.
+func (f *securityFixture) budget() resources.View {
+	machine := f.machine
+	if machine.Cores == 0 {
+		machine = resources.Machine{System: "test", Known: true, Cores: 10, PerfCores: 8, MemTotal: 64 << 30}
+	}
+	machine.Loaded = f.loaded
+	machine.Pressure = resources.PressureNormal
+	if f.pressure != "" {
+		machine.Pressure = f.pressure
+	}
+	return resources.Budget(resources.Inputs{Machine: machine, Agents: resources.AgentSample{Working: f.working}})
 }
 
 func (f *securityFixture) now() time.Time {
@@ -790,17 +807,54 @@ func TestSecurityFixWaitsForAPlace(t *testing.T) {
 	if len(f.terminalLines()) != 0 {
 		t.Fatal("it does not retry before its time")
 	}
-	f.set(func() { f.loaded, f.working = false, securityAgentCap })
+	f.set(func() { f.loaded, f.working = false, referenceAgentsMax })
 	f.advance(securityRetryAfter + time.Second)
 	f.r.securityFollowStep(context.Background(), f.dir, block.Fingerprint, st)
 	if fix = f.fix(block); fix.State != secfix.FixWaiting || fix.Reason != secfix.ReasonAgentLimit {
 		t.Fatalf("the agents fill their places: %+v", fix)
 	}
-	f.set(func() { f.working = securityAgentCap - 1 })
+	f.set(func() { f.working = referenceAgentsMax - 1 })
 	f.advance(securityRetryAfter + time.Second)
 	f.r.securityFollowStep(context.Background(), f.dir, block.Fingerprint, st)
 	if fix = f.fix(block); fix.State != secfix.FixWorking || len(f.terminalLines()) != 1 || fix.WorkspaceId != "ws-1" {
 		t.Fatalf("a place came: %+v, terminals %v", fix, f.terminalLines())
+	}
+}
+
+// #2766: the places an agent may take are the computer's budget, not a number written in the code: a small computer fills
+// at one agent, a short memory closes the launch like a load does, and the same agents on the developer's computer leave
+// room.
+func TestSecurityFixPlaceFollowsTheComputersBudget(t *testing.T) {
+	t.Parallel()
+	f := makeSecurityFixture(t)
+	block := securityBlock()
+	small := resources.Machine{System: "test", Known: true, Cores: 4, PerfCores: 4, MemTotal: 8 << 30}
+	f.set(func() { f.machine, f.working = small, 1 })
+	f.ask(block)
+	if fix := f.fix(block); fix.State != secfix.FixWaiting || fix.Reason != secfix.ReasonAgentLimit {
+		t.Fatalf("a computer with 4 cores and 8 GiB takes one agent: %+v", fix)
+	}
+	st := &securityFollowState{}
+	f.set(func() { f.working, f.pressure = 0, resources.PressureWarn })
+	f.advance(securityRetryAfter + time.Second)
+	f.r.securityFollowStep(context.Background(), f.dir, block.Fingerprint, st)
+	if fix := f.fix(block); fix.State != secfix.FixWaiting || fix.Reason != secfix.ReasonMachineBusy {
+		t.Fatalf("a memory under pressure is a busy machine: %+v", fix)
+	}
+	if len(f.terminalLines()) != 0 {
+		t.Fatalf("nothing starts while it waits: %v", f.terminalLines())
+	}
+	f.set(func() { f.pressure = "" })
+	f.advance(securityRetryAfter + time.Second)
+	f.r.securityFollowStep(context.Background(), f.dir, block.Fingerprint, st)
+	if fix := f.fix(block); fix.State != secfix.FixWorking || len(f.terminalLines()) != 1 {
+		t.Fatalf("it starts once the memory is at ease: %+v, terminals %v", fix, f.terminalLines())
+	}
+
+	g := makeSecurityFixture(t)
+	g.set(func() { g.working = 3 })
+	if res := g.ask(block); res.Status == SecurityFixWaiting {
+		t.Fatalf("3 agents leave room on the developer's computer: %+v", res)
 	}
 }
 
