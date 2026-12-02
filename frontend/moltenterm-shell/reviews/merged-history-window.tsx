@@ -11,10 +11,11 @@ import { useAtomValue } from "jotai";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DialogFrame } from "../dialog-frame";
 import { useLocale, useT, useTCount } from "../i18n/i18n";
+import { MenuSelect } from "../menu/menu-select";
 import { openWebLink } from "../open-web-link";
 import { useReviewNotes } from "../review/review-notes";
 import { MoltenButton } from "../suite/button";
-import { SearchField, SelectField, TextField } from "../suite/fields";
+import { SearchField, TextField } from "../suite/fields";
 import { Tag } from "../suite/labels";
 import { DominoLoader, LoadingState } from "../suite/suite";
 import { when } from "../time-format";
@@ -38,6 +39,30 @@ import { PrSignature } from "./pr-signature";
 import { notesByPr, shipsLabel } from "./reviews-merged-model";
 
 const Chip = "inline-flex items-center gap-1 rounded-4 border px-1.5 py-0.5 text-11 leading-4 whitespace-nowrap";
+
+// The day's heading is 24 px (4 + 16 + 4), and the list keeps that much room under its top edge: the scroll padding is
+// where a row stops and where a focused row is brought, so the heading never covers one (#2752).
+export const DayHeadClass = "h-6 leading-4";
+export const PaneSnapClass = "snap-y snap-proximity scroll-pt-6";
+
+// A filter's rows in the app menu: "any" first, then each value, the chosen one ticked.
+function choiceItems(
+    chosen: string,
+    any: string,
+    values: string[],
+    choose: (value: string) => void
+): ContextMenuItem[] {
+    return [
+        { label: any, type: "radio", checked: chosen === "", click: () => choose("") },
+        { type: "separator" },
+        ...values.map((value) => ({
+            label: value,
+            type: "radio" as const,
+            checked: chosen === value,
+            click: () => choose(value),
+        })),
+    ];
+}
 
 function formatLongDay(day: string): string {
     const d = /^\d{4}-\d{2}-\d{2}$/.test(day) ? new Date(`${day}T12:00:00`) : null;
@@ -233,41 +258,39 @@ export function MergedHistoryWindow({
                         data-testid="merged-history-search"
                         autoFocus
                     />
-                    <SelectField
-                        value={filters.milestone}
-                        onChange={(e) => setFilter({ milestone: e.target.value })}
+                    <MenuSelect
+                        items={() =>
+                            choiceItems(filters.milestone, t("reviews.history.anyMilestone"), choices.milestones, (m) =>
+                                setFilter({ milestone: m })
+                            )
+                        }
                         aria-label={t("reviews.history.milestone")}
                         className="max-w-[160px]"
                         data-testid="merged-history-milestone"
                     >
-                        <option value="">{t("reviews.history.anyMilestone")}</option>
-                        {choices.milestones.map((m) => (
-                            <option key={m} value={m}>
-                                {m}
-                            </option>
-                        ))}
-                    </SelectField>
-                    <SelectField
-                        value={filters.person}
-                        onChange={(e) => setFilter({ person: e.target.value })}
+                        <span className="min-w-0 truncate">
+                            {filters.milestone || t("reviews.history.anyMilestone")}
+                        </span>
+                    </MenuSelect>
+                    <MenuSelect
+                        items={() =>
+                            choiceItems(filters.person, t("reviews.history.anyPerson"), choices.people, (p) =>
+                                setFilter({ person: p })
+                            )
+                        }
                         aria-label={t("reviews.history.person")}
                         className="max-w-[180px]"
                         data-testid="merged-history-person"
                     >
-                        <option value="">{t("reviews.history.anyPerson")}</option>
-                        {choices.people.map((p) => (
-                            <option key={p} value={p}>
-                                {p}
-                            </option>
-                        ))}
-                    </SelectField>
+                        <span className="min-w-0 truncate">{filters.person || t("reviews.history.anyPerson")}</span>
+                    </MenuSelect>
+                    {/* The suite has no date field: the native one, in the text field's frame (fields.css, #2752). */}
                     <label className="flex items-center gap-1 text-11 text-muted">
                         {t("reviews.history.from")}
                         <TextField
                             type="date"
                             value={filters.from}
                             onChange={(e) => setFilter({ from: e.target.value })}
-                            className="cursor-pointer"
                             data-testid="merged-history-from"
                         />
                     </label>
@@ -277,7 +300,6 @@ export function MergedHistoryWindow({
                             type="date"
                             value={filters.to}
                             onChange={(e) => setFilter({ to: e.target.value })}
-                            className="cursor-pointer"
                             data-testid="merged-history-to"
                         />
                     </label>
@@ -353,12 +375,15 @@ export function MergedHistoryWindow({
                                 );
                             })}
                         </div>
+                        {/* The day's heading stays on top of the list (sticky) and is DayHeadHeight tall: the list stops
+                            with a row's top under it (snap, scroll padding), and a row focused from the keyboard is
+                            brought below it too, never under it (#2752). */}
                         <div
-                            className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-3"
+                            className={cn("min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-3", PaneSnapClass)}
                             data-testid="merged-history-pane"
                         >
                             {current ? (
-                                <div className="mb-2 flex items-baseline gap-2">
+                                <div className="mb-2 flex snap-start items-baseline gap-2">
                                     <h2 className="text-14 font-semibold text-primary">{entryLabel(current)}</h2>
                                     <span className="text-12 text-muted">
                                         {tCount("reviews.history.prs", prs.length)}
@@ -376,7 +401,13 @@ export function MergedHistoryWindow({
                             ) : null}
                             {days.map((group) => (
                                 <section key={group.day} className="mb-3">
-                                    <h3 className="sticky top-[-12px] z-[1] bg-surface-3 py-1 text-11 font-semibold tracking-wide text-muted uppercase">
+                                    <h3
+                                        className={cn(
+                                            "sticky top-[-12px] z-[1] bg-surface-3 py-1 text-11 font-semibold tracking-wide text-muted uppercase",
+                                            DayHeadClass
+                                        )}
+                                        data-testid="merged-history-day"
+                                    >
                                         {formatLongDay(group.day)}
                                     </h3>
                                     <div className="overflow-clip rounded-4 border border-border" role="list">
@@ -408,6 +439,7 @@ export function MergedHistoryWindow({
                                     })}
                                 </MoltenButton>
                             ) : null}
+                            <div className="snap-end" aria-hidden />
                         </div>
                     </div>
                 )}
@@ -437,7 +469,7 @@ function HistoryRow({ pr, notes, onShowNotes }: { pr: MergedHistoryPr; notes: nu
                 e.preventDefault();
                 openPr();
             }}
-            className="flex cursor-pointer flex-col gap-1 border-b border-border px-3 py-2 outline-none last:border-b-0 hover:bg-hover focus-visible:bg-hover"
+            className="flex cursor-pointer snap-start flex-col gap-1 border-b border-border px-3 py-2 outline-none last:border-b-0 hover:bg-hover focus-visible:bg-hover"
             data-testid="merged-history-row"
         >
             <div className="flex items-start justify-between gap-3">

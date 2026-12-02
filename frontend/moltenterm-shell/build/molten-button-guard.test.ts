@@ -42,7 +42,7 @@ export const Allowed: AllowedEntry[] = [
     { file: `${Shell}contexts/manage-contexts.tsx`, match: "border-dashed", why: "the dashed '+ New context' row of a navigation list" },
     { file: `${Shell}mission/release-run-panel.tsx`, match: "inline-flex cursor-pointer items-center gap-1 rounded-6 border", why: Anchor },
     { file: `${Shell}mission/release-setup-pr.tsx`, match: "inline-flex cursor-pointer items-center gap-1 rounded-6 border", why: Anchor },
-    { file: `${Shell}reviews/merged-history-window.tsx`, match: "flex cursor-pointer flex-col gap-1 border-b", why: Row },
+    { file: `${Shell}reviews/merged-history-window.tsx`, match: "flex cursor-pointer snap-start flex-col gap-1 border-b", why: Row },
     { file: `${Shell}reviews/reviews-merged.tsx`, match: "border-b border-border px-3 py-1.5", why: Row },
     { file: `${Shell}reviews/reviews-launch-dialogs.tsx`, match: "rounded-4 border border-border px-1.5", why: "an option of a choice with an accent border when chosen" },
     { file: `${Shell}reviews/reviews-project-mark.tsx`, match: "h-[18px]", why: "a project pill, a mark that opens its project" },
