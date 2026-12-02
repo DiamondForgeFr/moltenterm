@@ -65,10 +65,12 @@ type SubagentIdentity struct {
 	// window shows, never its first start when it sat idle between two turns.
 	TurnStart int64
 	// Evidence: the lead's process tree was read with its files, and EvidenceState is its state on that evidence alone
-	// (subagentevidence.go, #2783): at work only while a turn writes or runs a command, or background work of its own is
+	// (subagentevidence.go, #2783): at work only while its turn has a request open, or background work of its own is
 	// alive. Without it the files' own rules apply.
 	Evidence      bool
 	EvidenceState string
+	// evidenceFolder: the folder it really ran in (its worktree, else its records' cwd), never one it only named.
+	evidenceFolder string
 }
 
 // SubagentLister is an adapter that lists a session's sub-agents from their own files.
@@ -184,10 +186,6 @@ type tailFacts struct {
 	ended  bool
 	// folders: the absolute folders its latest tool calls act in, the newest first (claudeToolFolders).
 	folders []string
-	// turnStart: when its current or latest turn began (the latest message it was given), 0 when the tail holds none.
-	turnStart int64
-	// pending: its last foreground command when nothing answered it yet.
-	pending pendingCall
 }
 
 type tailCacheEntry struct {
@@ -228,7 +226,6 @@ func cachedTail(path string, info os.FileInfo, read func() (tailFacts, bool)) (t
 func claudeTailFacts(tail []byte, wantCwd bool, wantFolders bool) tailFacts {
 	var facts tailFacts
 	lines := splitLines(tail)
-	facts.turnStart, facts.pending = claudeTurnFacts(lines)
 	for i := len(lines) - 1; i >= 0; i-- {
 		if facts.model != "" && facts.effort != "" && (!wantCwd || facts.cwd != "") && (!wantFolders || len(facts.folders) >= maxClaudeWorkFolders) {
 			break
@@ -267,27 +264,49 @@ func (a *ClaudeAdapter) listSubagents(sessionPath string, e *workEvidence) []Sub
 		return nil
 	}
 	dir := claudeSubagentDir(sessionPath)
-	rtn := make([]SubagentIdentity, 0, maxIdentitySubagents)
+	type listed struct {
+		id    SubagentIdentity
+		agent string
+		facts tailFacts
+		info  os.FileInfo
+	}
+	var all []listed
+	var folders []string
 	for _, f := range claudeSubagentEntries(dir) {
-		if len(rtn) >= maxIdentitySubagents {
+		if len(all) >= maxIdentitySubagents {
 			break
 		}
 		meta, ok := readClaudeSubagentMeta(filepath.Join(dir, "agent-"+f.id+".meta.json"))
 		if !ok {
 			continue
 		}
-		id := claudeIdentity(f.id, meta, f.metaAt, f.write)
+		item := listed{id: claudeIdentity(f.id, meta, f.metaAt, f.write), agent: meta.AgentType, info: f.info}
+		folder := meta.WorktreePath
 		if f.info != nil {
-			path := filepath.Join(dir, "agent-"+f.id+".jsonl")
-			facts := claudeSubagentTail(path, f.info)
-			id.Model, id.Effort = facts.model, facts.effort
+			item.facts = claudeSubagentTail(filepath.Join(dir, "agent-"+f.id+".jsonl"), f.info)
+			if folder == "" {
+				folder = item.facts.cwd
+			}
+		}
+		folders = append(folders, folder)
+		all = append(all, item)
+	}
+	if e != nil {
+		e.shareFolders(folders)
+	}
+	rtn := make([]SubagentIdentity, 0, len(all))
+	for _, item := range all {
+		id := item.id
+		if item.info != nil {
+			path := filepath.Join(dir, "agent-"+id.AgentId+".jsonl")
+			id.Model, id.Effort = item.facts.model, item.facts.effort
+			settleClaudeWork(&id, path, item.info, item.facts, e)
 			if id.Worktree == "" {
-				id.Worktree = claudeSubagentWorkFolder(facts.cwd, facts.folders)
+				id.Worktree = claudeSubagentWorkFolder(item.facts.cwd, item.facts.folders)
 			}
 			id.FirstWrite = claudeTranscriptBegan(path)
-			settleClaudeWork(&id, path, f.info, facts, e)
 		}
-		id.Model, id.Effort = a.withAgentDefinition(id.Model, id.Effort, meta.AgentType, id.Worktree)
+		id.Model, id.Effort = a.withAgentDefinition(id.Model, id.Effort, item.agent, id.Worktree)
 		rtn = append(rtn, id)
 	}
 	return rtn
@@ -307,19 +326,42 @@ func claudeSubagentTail(path string, info os.FileInfo) tailFacts {
 
 // settleClaudeWork gives a sub-agent its turn's start and settles whether it works: on the evidence of the lead's
 // process tree when there is one (evidenceState), else by its files alone, where background work its transcript
-// started and never saw end keeps it at work (#2498).
+// started and never saw end keeps it at work (#2498), a Monitor until its timeout.
+//
+// Its turn counts from the latest message it was given in the transcript's last 512 KiB; a turn longer than that counts
+// from the first record read, never from the agent's first start (#2783). A message it was given after its finished
+// meta was written is a resume: Claude Code rewrites the meta only once the resumed turn goes on.
 func settleClaudeWork(id *SubagentIdentity, path string, info os.FileInfo, facts tailFacts, e *workEvidence) {
-	id.TurnStart = facts.turnStart
-	tasks, jobs := claudePendingTasks(path, info)
+	turn := claudeSubagentTurn(path, info)
+	id.TurnStart = turn.start
+	if id.TurnStart == 0 {
+		id.TurnStart = turn.earliest
+	}
+	id.evidenceFolder = id.Worktree
+	if id.evidenceFolder == "" {
+		id.evidenceFolder = facts.cwd
+	}
+	if id.Finished && turn.start > id.Ended {
+		id.Finished, id.Ended = false, 0
+	}
+	tasks, _ := claudePendingTasks(path, info)
 	if e != nil {
-		evidenceState(id, facts, tasks, e)
+		evidenceState(id, turn, tasks, e)
 		return
+	}
+	now := time.Now().UnixMilli()
+	var jobs []molten.BackgroundJob
+	for _, t := range tasks {
+		if t.monitor && !monitorAlive(t, now) || len(jobs) >= maxBackgroundJobs {
+			continue
+		}
+		jobs = append(jobs, t.job)
 	}
 	if id.Finished && len(jobs) > 0 {
 		id.Finished, id.Ended, id.Waiting = false, 0, true
 	}
 	if !id.Finished && len(jobs) > 0 {
-		id.Jobs = append([]molten.BackgroundJob(nil), jobs...)
+		id.Jobs = jobs
 	}
 }
 
@@ -508,6 +550,7 @@ func (m *Manager) PaneSubagents(blockId string, hooks []SubagentHookEvent) []Sub
 	var listed []SubagentIdentity
 	if el, ok := adapter.(evidenceLister); ok {
 		listed = el.listSubagents(path, m.leadEvidence(blockId))
+		applyLeadStops(listed, claudeLeadStops(path))
 	} else {
 		listed = lister.ListSubagents(path)
 	}

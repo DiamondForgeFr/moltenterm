@@ -9,6 +9,7 @@ import (
 	"os"
 	"regexp"
 	"sort"
+	"strconv"
 	"sync"
 	"time"
 
@@ -46,6 +47,9 @@ var (
 	backgroundStopRegex = regexp.MustCompile(`"message":"Successfully stopped task(?:[^"\\]|\\.)*","task_id":"([A-Za-z0-9_-]{1,64})"`)
 	toolUseIdRegex      = regexp.MustCompile(`"tool_use_id":"([^"]{1,200})"`)
 	recordStampRegex    = regexp.MustCompile(`"timestamp":"([0-9T:.\-Z+]{10,40})"`)
+	// A Monitor's launch result: {"taskId":"…","timeoutMs":900000,"persistent":false}.
+	monitorTimeoutRegex    = regexp.MustCompile(`"toolUseResult":\{"taskId":"[A-Za-z0-9_-]{1,64}"[^}]*?"timeoutMs":([0-9]{1,12})`)
+	monitorPersistentRegex = regexp.MustCompile(`"toolUseResult":\{"taskId":"[A-Za-z0-9_-]{1,64}"[^}]*?"persistent":true`)
 
 	notificationMarker   = []byte("<task-notification>")
 	launchMarkers        = [][]byte{[]byte(`"backgroundTaskId"`), []byte(`"toolUseResult":{"taskId"`)}
@@ -59,6 +63,11 @@ var (
 type backgroundTask struct {
 	id  string
 	job molten.BackgroundJob
+	// monitor: a Monitor, which holds no output file; it watches until timeoutMs after its launch, or for good when
+	// persistent (#2783).
+	monitor    bool
+	timeoutMs  int64
+	persistent bool
 }
 
 // backgroundCallLine is the part of a record that holds a tool call: its blocks, with the command and the flag.
@@ -147,7 +156,14 @@ func claudeBackgroundTasks(tail []byte) []backgroundTask {
 			if _, seen := pending[string(id)]; !seen {
 				order = append(order, string(id))
 			}
-			pending[string(id)] = backgroundTask{id: string(id), job: job}
+			task := backgroundTask{id: string(id), job: job, monitor: len(m[1]) == 0}
+			if task.monitor {
+				if t := monitorTimeoutRegex.FindSubmatch(line); t != nil {
+					task.timeoutMs, _ = strconv.ParseInt(string(t[1]), 10, 64)
+				}
+				task.persistent = monitorPersistentRegex.Match(line)
+			}
+			pending[string(id)] = task
 		}
 	}
 	rtn := make([]backgroundTask, 0, len(pending))
@@ -175,6 +191,7 @@ type backgroundCacheEntry struct {
 	mod   int64
 	tasks []backgroundTask
 	jobs  []molten.BackgroundJob
+	turn  turnFacts
 }
 
 var backgroundTails = struct {
@@ -185,17 +202,31 @@ var backgroundTails = struct {
 // claudePendingTasks reads, at most once per version of the file, the background tasks a sub-agent's transcript has
 // pending, the oldest first, and their first maxBackgroundJobs jobs. The slices are shared: callers copy what they keep.
 func claudePendingTasks(path string, info os.FileInfo) ([]backgroundTask, []molten.BackgroundJob) {
+	entry := claudeTranscriptWork(path, info)
+	return entry.tasks, entry.jobs
+}
+
+// claudeSubagentTurn is what the end of a sub-agent's transcript says of its turn (#2783), read from the same tail as
+// its background work: a long turn's beginning lies past the identity's shorter tail.
+func claudeSubagentTurn(path string, info os.FileInfo) turnFacts {
+	return claudeTranscriptWork(path, info).turn
+}
+
+// claudeTranscriptWork reads, at most once per version of the file, the end of a sub-agent's transcript for its
+// pending background work and its turn.
+func claudeTranscriptWork(path string, info os.FileInfo) backgroundCacheEntry {
 	backgroundTails.lock.Lock()
 	entry, ok := backgroundTails.entries[path]
 	backgroundTails.lock.Unlock()
 	if ok && entry.size == info.Size() && entry.mod == info.ModTime().UnixNano() {
-		return entry.tasks, entry.jobs
+		return entry
 	}
 	tail, err := readFileTail(path, subagentBackgroundTail)
 	if err != nil {
-		return nil, nil
+		return backgroundCacheEntry{}
 	}
 	tasks := claudeBackgroundTasks(tail)
+	turn := claudeTurnFacts(splitLines(tail))
 	var jobs []molten.BackgroundJob
 	for _, task := range tasks {
 		if len(jobs) >= maxBackgroundJobs {
@@ -208,18 +239,7 @@ func claudePendingTasks(path string, info os.FileInfo) ([]backgroundTask, []molt
 	if len(backgroundTails.entries) >= maxBackgroundCache {
 		backgroundTails.entries = map[string]backgroundCacheEntry{}
 	}
-	backgroundTails.entries[path] = backgroundCacheEntry{size: info.Size(), mod: info.ModTime().UnixNano(), tasks: tasks, jobs: jobs}
-	return tasks, jobs
-}
-
-// claudeBackgroundJobs is the background jobs a sub-agent's transcript has pending, the oldest first (shared slice).
-func claudeBackgroundJobs(path string, info os.FileInfo) []molten.BackgroundJob {
-	_, jobs := claudePendingTasks(path, info)
-	return jobs
-}
-
-// claudeWaitsOnBackground reads, at most once per version of the file, whether a sub-agent's transcript has background
-// work pending.
-func claudeWaitsOnBackground(path string, info os.FileInfo) bool {
-	return len(claudeBackgroundJobs(path, info)) > 0
+	entry = backgroundCacheEntry{size: info.Size(), mod: info.ModTime().UnixNano(), tasks: tasks, jobs: jobs, turn: turn}
+	backgroundTails.entries[path] = entry
+	return entry
 }
