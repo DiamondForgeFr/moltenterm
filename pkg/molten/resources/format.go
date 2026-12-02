@@ -32,7 +32,19 @@ func Advice(v View) string {
 	if s.InUse > 0 || len(s.Queued) > 0 {
 		rule += fmt.Sprintf(" Places in use now: %d of %d, %d waiting.", s.InUse, s.Ceiling, len(s.Queued))
 	}
+	if len(s.Outside) > 0 {
+		rule += fmt.Sprintf(" Outside the queue now: %s. They count against the ceiling; nothing is stopped.", runsWords(s.Outside))
+	}
 	return fmt.Sprintf("You can start %s (%d working of %d). %s", count(a.Available, "more agent"), a.Working, a.Max, rule)
+}
+
+// runsWords names heavy commands the way the waiting line does, one after the other.
+func runsWords(runs []HeavyRun) string {
+	words := make([]string, 0, len(runs))
+	for _, run := range runs {
+		words = append(words, RunWords(run))
+	}
+	return strings.Join(words, ", ")
 }
 
 // busyCause says why nothing new starts: the load, the memory, or both.

@@ -25,7 +25,9 @@ func init() {
 }
 
 // limitsOf is what the slots read: the budget's places, their width and whether the computer is open, from one look at the
-// machine at most every age. The settings of the developer's own (#2772) are not read yet: every call passes Settings{}.
+// machine at most every age. The heavy commands outside the queue (#2771) are counted in the ceiling from the last look at
+// them, which a request makes again when it is older than OutsideSweepAge. The settings of the developer's own (#2772) are
+// not read yet: every call passes Settings{}.
 func (r *Reader) limitsOf(age time.Duration) func(cores float64) BrokerLimits {
 	var lock sync.Mutex
 	var at time.Time
@@ -38,7 +40,7 @@ func (r *Reader) limitsOf(age time.Duration) func(cores float64) BrokerLimits {
 		if has && now.Sub(at) >= 0 && now.Sub(at) < age {
 			return last
 		}
-		view := Budget(Inputs{At: now.UnixMilli(), Machine: r.Machine(), Heavy: HeavyWork{Cores: cores}, Settings: Settings{}})
+		view := Budget(Inputs{At: now.UnixMilli(), Machine: r.Machine(), Heavy: HeavyWork{Cores: cores, Outside: r.outsideRecent()}, Settings: Settings{}})
 		last = BrokerLimits{Max: view.Slots.Max, Ceiling: view.Slots.Ceiling, Threads: view.Slots.Threads, Open: view.Slots.Open, Reason: view.Slots.Reason}
 		at, has = now, true
 		return last

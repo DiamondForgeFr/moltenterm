@@ -68,6 +68,9 @@ type HeavyWork struct {
 	Holders []HeavyRun
 	Queued  []HeavyRun
 	Outside []HeavyRun
+	// OutsideUnavailable: the look for heavy commands outside the queue could not read the process table (a system that
+	// gives none), so Outside is empty for lack of looking, not for lack of such commands.
+	OutsideUnavailable bool
 	// Cores are the cores the held places use: the machine's busy processors minus them are the work of others.
 	Cores float64
 }
@@ -114,14 +117,20 @@ func Budget(in Inputs) View {
 		reason = ReasonMachineBusy
 	}
 	ceiling := slots
+	// A heavy command outside the queue (#2771) is a heavy run that holds no place: it takes the width of one place at
+	// least, or the cores it is measured to use when that is more, from the places that may start.
+	runsOutside, measuredOutside := outsideCores(in.Heavy.Outside, threads)
+	over := 0.0
 	if m.Known && m.CpuBusy != nil {
 		// The reserve already stands for the developer's own work: outside work only takes cores from the heavy runs once
-		// it needs more than the reserve.
-		outside := math.Max(0, *m.CpuBusy*float64(cores)-in.Heavy.Cores)
-		if over := outside - float64(reserveCores); over > 0 {
-			fit := int(math.Floor((float64(heavyCores) - over) / float64(threads)))
-			ceiling = min(max(fit, 1), slots)
-		}
+		// it needs more than the reserve. The commands outside the queue are told apart from it: they are in the busy
+		// processors already, and count once.
+		outside := math.Max(0, *m.CpuBusy*float64(cores)-in.Heavy.Cores-measuredOutside)
+		over = math.Max(0, outside-float64(reserveCores))
+	}
+	if over > 0 || runsOutside > 0 {
+		fit := int(math.Floor((float64(heavyCores) - over - runsOutside) / float64(threads)))
+		ceiling = min(max(fit, 1), slots)
 	}
 
 	perMem := DefaultPerAgentMem
@@ -161,11 +170,23 @@ func Budget(in Inputs) View {
 		Slots: Slots{
 			Max: slots, Ceiling: ceiling, InUse: len(in.Heavy.Holders), Threads: threads, Open: open, Reason: reason,
 			Holders: rows(in.Heavy.Holders), Queued: rows(in.Heavy.Queued), Outside: rows(in.Heavy.Outside),
+			OutsideUnavailable: in.Heavy.OutsideUnavailable,
 		},
 		Agents: agents,
 	}
 	view.Advice = Advice(view)
 	return view
+}
+
+// outsideCores is what the heavy commands outside the queue take of the cores the places could have: each counts as wide as
+// a place (threads) at least, a measured wider one as wide as it is; and the cores those commands are measured to use, to
+// leave out of the other work of the computer.
+func outsideCores(runs []HeavyRun, threads int) (counted float64, measured float64) {
+	for _, run := range runs {
+		counted += math.Max(run.Cores, float64(threads))
+		measured += math.Max(run.Cores, 0)
+	}
+	return counted, measured
 }
 
 func ceilDiv(a int, b int) int {

@@ -17,15 +17,15 @@ import (
 func TestResourceRunsAreTheRunningAgentsAsTheStatesHoldThem(t *testing.T) {
 	t.Parallel()
 	runs := resourceRuns([]molten.AgentRunInfo{
-		{BlockId: "b1", Agent: "claude", Running: true, State: molten.AgentStateWorking, Subagents: 2, Pid: 410, PidStartMs: 1700},
+		{BlockId: "b1", Agent: "claude", Running: true, State: molten.AgentStateWorking, Subagents: 2, Pid: 410, PidStartMs: 1700, FirstName: "Hilda"},
 		{BlockId: "b2", Agent: "codex", Running: true, State: molten.AgentStateWaiting},
 		{BlockId: "b3", Agent: "claude", Running: true, State: molten.AgentStateIdle, Subagents: 1},
 		{BlockId: "b4", Agent: "claude", Running: false, State: molten.AgentStateWorking, Subagents: 3},
 	})
 	want := []resources.AgentRun{
-		{Pid: 410, PidStartMs: 1700, Working: true, Subagents: 2},
-		{Working: false},
-		{Working: false, Subagents: 1},
+		{Pid: 410, PidStartMs: 1700, Working: true, Subagents: 2, Name: "Hilda", BlockId: "b1"},
+		{Working: false, BlockId: "b2"},
+		{Working: false, Subagents: 1, BlockId: "b3"},
 	}
 	if len(runs) != len(want) {
 		t.Fatalf("an agent whose process ended is no agent at work: %+v", runs)
