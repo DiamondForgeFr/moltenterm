@@ -4,7 +4,7 @@
 // The CI/CD panel's Jobs tab by trigger (#2698, epic #2693, mockup v5 "jobs") on invented data (the project orbit-notes): the
 // page the tab draws (CiJobsPage) over a plan, a catalogue and the local runs, under a header like the panel's. The clock is
 // fixed on a Wednesday at 22:00 on this computer, so "next in 6 h" and "next in 4 d" read the same every time.
-// ?w=N the panel's width in px (default 1180), ?theme=light, ?lang=fr, ?query=text and ?filter=local|github narrow the list,
+// ?w=N the panel's width in px (default 1180; "fluid" follows the window, for moltenterm-jobs-toolbar-sweep.mjs), ?theme=light, ?lang=fr, ?query=text and ?filter=local|github narrow the list,
 // ?agents=0 has no coding agent in the workspace, ?empty=1 a project with no job, ?problems=1 an unreadable workflow and a
 // pipeline with problems.
 
@@ -31,7 +31,7 @@ if (query.get("lang")) {
 if (query.get("theme") === "light") {
     globalThis.document?.documentElement.classList.add("mt-light", "df-light");
 }
-const Width = Number(query.get("w")) || 1180;
+const Width = query.get("w") === "fluid" ? "100%" : Number(query.get("w")) || 1180;
 const Dir = "/projects/orbit-notes";
 const Now = new Date(2026, 0, 14, 22, 0, 0).getTime();
 const Min = 60_000;
