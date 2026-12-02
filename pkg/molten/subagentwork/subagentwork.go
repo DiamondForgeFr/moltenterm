@@ -22,9 +22,15 @@ import (
 // empties.
 const maxBlocks = 256
 
+// maxEnded bounds the ended sub-agents kept per terminal.
+const maxEnded = 64
+
 type Registry struct {
 	lock    sync.Mutex
 	byBlock map[string][]molten.SubagentWork
+	// ended: per terminal, the sub-agents its files last read as not at work (#2783), so that a hook's start that never
+	// saw its stop (an agent TaskStop ended, one that ended on background work) does not count it at work.
+	ended map[string]map[string]bool
 	// revs: the revision each terminal's work was last changed at, from one counter, so a window's view tells a change
 	// from none by comparing numbers.
 	revs     map[string]int64
@@ -33,7 +39,55 @@ type Registry struct {
 }
 
 func MakeRegistry() *Registry {
-	return &Registry{byBlock: map[string][]molten.SubagentWork{}, revs: map[string]int64{}}
+	return &Registry{byBlock: map[string][]molten.SubagentWork{}, revs: map[string]int64{}, ended: map[string]map[string]bool{}}
+}
+
+// SetEnded keeps the sub-agents of a terminal that its files read as not at work; it replaces what was kept, and tells
+// OnChange when that changed (a count that read a hook's start may drop).
+func (r *Registry) SetEnded(blockId string, ids []string) {
+	if blockId == "" {
+		return
+	}
+	if notify := r.storeEnded(blockId, ids); notify != nil {
+		notify(blockId)
+	}
+}
+
+func (r *Registry) storeEnded(blockId string, ids []string) func(string) {
+	r.lock.Lock()
+	defer r.lock.Unlock()
+	current := r.ended[blockId]
+	if len(ids) == 0 {
+		if len(current) == 0 {
+			return nil
+		}
+		delete(r.ended, blockId)
+		r.touchLocked(blockId)
+		return r.onChange
+	}
+	if current == nil && len(r.ended) >= maxBlocks {
+		return nil
+	}
+	set := make(map[string]bool, min(len(ids), maxEnded))
+	for _, id := range ids {
+		if len(set) >= maxEnded {
+			break
+		}
+		set[id] = true
+	}
+	if reflect.DeepEqual(current, set) {
+		return nil
+	}
+	r.ended[blockId] = set
+	r.touchLocked(blockId)
+	return r.onChange
+}
+
+// Ended tells whether a terminal's files last read this sub-agent as not at work.
+func (r *Registry) Ended(blockId string, id string) bool {
+	r.lock.Lock()
+	defer r.lock.Unlock()
+	return r.ended[blockId][id]
 }
 
 // Default is wavesrv's registry.
@@ -89,6 +143,7 @@ func (r *Registry) touchLocked(blockId string) {
 
 // Forget drops a terminal's work (its agent run ended, its terminal closed) and tells OnChange.
 func (r *Registry) Forget(blockId string) {
+	r.SetEnded(blockId, nil)
 	r.Set(blockId, nil)
 }
 
@@ -98,6 +153,7 @@ func (r *Registry) Discard(blockId string) {
 	defer r.lock.Unlock()
 	delete(r.byBlock, blockId)
 	delete(r.revs, blockId)
+	delete(r.ended, blockId)
 }
 
 // Revision numbers the last change of a terminal's work, 0 for a terminal that never had any.
@@ -171,4 +227,6 @@ func Forget(blockId string)                          { Default.Forget(blockId) }
 func Discard(blockId string)                         { Default.Discard(blockId) }
 func Get(blockId string) []molten.SubagentWork       { return Default.Get(blockId) }
 func Count(blockId string) int                       { return Default.Count(blockId) }
+func SetEnded(blockId string, ids []string)          { Default.SetEnded(blockId, ids) }
+func Ended(blockId string, id string) bool           { return Default.Ended(blockId, id) }
 func Revision(blockId string) int64                  { return Default.Revision(blockId) }

@@ -16,7 +16,7 @@ import { duration } from "../time-format";
 import { useBlockMore } from "./companion-block";
 import { capList } from "./companion-flow-model";
 import { agentEnd, certainTicket, heatOf, subagentTicket, subagentTickets } from "./companion-milestone-model";
-import { CompanionSubagent, CompanionView } from "./companion-model";
+import { CompanionSubagent, CompanionView, subagentSince } from "./companion-model";
 import type { AgentLinkMarks } from "./companion-recap";
 import { finishedSubagents, type AgentRow } from "./companion-recap-model";
 
@@ -52,7 +52,8 @@ function SubAgent({
 }) {
     const t = useT();
     const title = shortTask(sub?.description ?? "") || sub?.kind || row.name;
-    const age = sub?.started ? duration(now - sub.started, "coarse") : "";
+    const since = subagentSince(sub);
+    const age = since ? duration(now - since, "coarse") : "";
     const tip = sub?.description || row.name;
     const heading = (
         <span className="mt-cwork-sub-title truncate" data-tip={tip}>
@@ -63,7 +64,7 @@ function SubAgent({
     if (row.waiting) {
         const job = row.job;
         const background = [sub?.background ? t("companion.agents.background") : "", age].filter((s) => !!s);
-        const since = job != null && job.since > 0 ? duration(now - job.since, "coarse") : "";
+        const jobAge = job != null && job.since > 0 ? duration(now - job.since, "coarse") : "";
         return (
             <li
                 className="mt-cwork-end mt-cwork-sub-row mt-cwork-sub-waiting"
@@ -85,7 +86,7 @@ function SubAgent({
                         <span className="mt-cwork-sub-wait" data-testid="companion-subagent-job">
                             <span className="mt-cwork-sub-waits">{waitingWords(t, job?.category ?? null)}</span>
                             {job != null ? <span className="mt-cwork-sub-job">{jobLine(t, job)}</span> : null}
-                            {since ? <span className="mt-cwork-sub-since">{`· ${since}`}</span> : null}
+                            {jobAge ? <span className="mt-cwork-sub-since">{`· ${jobAge}`}</span> : null}
                         </span>
                         {sub?.kind ? (
                             <span className="mt-cwork-sub-tier" data-testid="companion-subagent-tier">
@@ -101,7 +102,7 @@ function SubAgent({
         sub?.kind,
         row.config,
         sub?.background ? t("companion.agents.background") : "",
-        sub?.started ? duration(now - sub.started, "coarse") : "",
+        age,
     ].filter((s) => !!s);
     return (
         <li className="mt-cwork-end mt-cwork-sub-row" data-testid="companion-subagent" {...endAttrsOf(row, marks)}>

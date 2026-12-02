@@ -328,6 +328,8 @@ export type TaskLists = {
     idle: HeldTicket[];
     // The rows of work shown (mine first, then free), MaxMilestoneRows at most.
     rows: MilestoneTicket[];
+    // The free ones among rows: the "To take" section, which never shows a ticket of mine (#2783).
+    freeRows: MilestoneTicket[];
     // The tickets nobody holds that are not in rows.
     more: number;
     // The count of each, the milestone's whole open tickets (a read holds at most a hundred): what is not read is free.
@@ -366,6 +368,7 @@ export function taskLists(
         review,
         idle,
         rows,
+        freeRows: rows.slice(Math.min(rows.length, mine.length)),
         more: Math.max(0, freeCount - freeShown),
         counts: {
             mine: mine.length,

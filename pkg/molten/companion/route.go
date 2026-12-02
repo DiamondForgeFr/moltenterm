@@ -294,6 +294,7 @@ func Start() {
 	m.blockInfo = readBlockInfo
 	m.openFiles = proctree.OpenFiles
 	m.procTable = proctree.Read
+	m.procCwd = proctree.Cwd
 	m.ticketLabels = GhIssueLabels
 	m.branchPRLookup = GhBranchPRs
 	m.publish = publishView

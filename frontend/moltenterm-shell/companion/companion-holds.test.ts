@@ -564,6 +564,42 @@ describe("a ticket's holder is always named and linked (#2572)", () => {
         );
     });
 
+    // #2783: C, D and H in AI Testing with a draft pull request, their agents ended; only C's ticket has an agent at
+    // work. Each ticket shows in one section, and the counts add up to the open tickets.
+    it("puts each ticket in exactly one section, and never a started ticket to take", () => {
+        const resources = ticketsOf(2768, 2769, 2773, 2790).map((t) => ({
+            ...t,
+            status: t.number === 2790 ? "Backlog" : "AI Testing",
+        }));
+        const branches = [2768, 2769, 2773].map((n) => ({
+            branch: `feature/${n}-resources`,
+            ticket: n,
+            ahead: 3,
+            worktree: `/MoltenTerm-${n}`,
+        }));
+        const answer: UpcomingAnswer = {
+            ...upcomingOf([], branches),
+            starters: branches.map((b) => ({ branch: b.branch, worktree: b.worktree, blockid: "flore" })),
+        };
+        const m = { ...nineOpen(), open: 4, remaining: 4, tickets: resources };
+        const links = linksOf(2768);
+        const lists = taskLists(m, links, classifyTickets(resources, inputs(Flore, [2768], { upcoming: answer })));
+        const mine = lists.mine.map((t) => t.number);
+        const free = lists.freeRows.map((t) => t.number);
+        const held = [...lists.taken, ...lists.review, ...lists.idle].map((h) => h.ticket.number);
+        expect(mine).toEqual(expect.arrayContaining([2768, 2769, 2773]));
+        expect(free).toEqual([2790]);
+        const all = [...mine, ...free, ...held];
+        expect(new Set(all).size).toBe(all.length);
+        const { counts } = lists;
+        expect(counts.mine + counts.taken + counts.review + counts.idle + counts.free).toBe(m.remaining);
+
+        // In another session's companion the same tickets are idle, never to take, whatever their agents' state.
+        const elsewhere = taskLists(m, new Map(), classifyTickets(resources, inputs(Julie, [], { upcoming: answer })));
+        expect(elsewhere.freeRows.map((t) => t.number)).toEqual([2790]);
+        expect(elsewhere.idle.map((h) => h.ticket.number).sort()).toEqual([2768, 2769, 2773]);
+    });
+
     it("names the agent of another workspace too", () => {
         const away = { ...Victor, workspaceid: OtherWorkspace };
         const answer = upcomingOf([panelOn(away, branch, { worktree: sibling })], worktreeBranch);

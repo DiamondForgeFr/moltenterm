@@ -171,9 +171,10 @@ func claudeBackgroundPending(tail []byte) bool {
 }
 
 type backgroundCacheEntry struct {
-	size int64
-	mod  int64
-	jobs []molten.BackgroundJob
+	size  int64
+	mod   int64
+	tasks []backgroundTask
+	jobs  []molten.BackgroundJob
 }
 
 var backgroundTails = struct {
@@ -181,21 +182,22 @@ var backgroundTails = struct {
 	entries map[string]backgroundCacheEntry
 }{entries: map[string]backgroundCacheEntry{}}
 
-// claudeBackgroundJobs reads, at most once per version of the file, the background jobs a sub-agent's transcript has
-// pending, the oldest first. The slice is shared: callers copy what they keep.
-func claudeBackgroundJobs(path string, info os.FileInfo) []molten.BackgroundJob {
+// claudePendingTasks reads, at most once per version of the file, the background tasks a sub-agent's transcript has
+// pending, the oldest first, and their first maxBackgroundJobs jobs. The slices are shared: callers copy what they keep.
+func claudePendingTasks(path string, info os.FileInfo) ([]backgroundTask, []molten.BackgroundJob) {
 	backgroundTails.lock.Lock()
 	entry, ok := backgroundTails.entries[path]
 	backgroundTails.lock.Unlock()
 	if ok && entry.size == info.Size() && entry.mod == info.ModTime().UnixNano() {
-		return entry.jobs
+		return entry.tasks, entry.jobs
 	}
 	tail, err := readFileTail(path, subagentBackgroundTail)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
+	tasks := claudeBackgroundTasks(tail)
 	var jobs []molten.BackgroundJob
-	for _, task := range claudeBackgroundTasks(tail) {
+	for _, task := range tasks {
 		if len(jobs) >= maxBackgroundJobs {
 			break
 		}
@@ -206,7 +208,13 @@ func claudeBackgroundJobs(path string, info os.FileInfo) []molten.BackgroundJob 
 	if len(backgroundTails.entries) >= maxBackgroundCache {
 		backgroundTails.entries = map[string]backgroundCacheEntry{}
 	}
-	backgroundTails.entries[path] = backgroundCacheEntry{size: info.Size(), mod: info.ModTime().UnixNano(), jobs: jobs}
+	backgroundTails.entries[path] = backgroundCacheEntry{size: info.Size(), mod: info.ModTime().UnixNano(), tasks: tasks, jobs: jobs}
+	return tasks, jobs
+}
+
+// claudeBackgroundJobs is the background jobs a sub-agent's transcript has pending, the oldest first (shared slice).
+func claudeBackgroundJobs(path string, info os.FileInfo) []molten.BackgroundJob {
+	_, jobs := claudePendingTasks(path, info)
 	return jobs
 }
 

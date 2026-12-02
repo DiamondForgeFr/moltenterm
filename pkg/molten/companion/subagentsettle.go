@@ -24,6 +24,11 @@ type SubagentFileLister interface {
 
 // SubagentFile reads one sub-agent's meta file and its transcript's last write: Claude Code writes its end there.
 func (a *ClaudeAdapter) SubagentFile(sessionPath string, agentId string) (SubagentIdentity, bool) {
+	return a.subagentFile(sessionPath, agentId, nil)
+}
+
+// subagentFile reads it, settled on the evidence of the lead's process tree when e is not nil (#2783).
+func (a *ClaudeAdapter) subagentFile(sessionPath string, agentId string, e *workEvidence) (SubagentIdentity, bool) {
 	if !claudeAgentIdRegex.MatchString(agentId) || !strings.HasSuffix(sessionPath, ".jsonl") {
 		return SubagentIdentity{}, false
 	}
@@ -44,9 +49,17 @@ func (a *ClaudeAdapter) SubagentFile(sessionPath string, agentId string) (Subage
 		written = t.ModTime().UnixMilli()
 	}
 	id := claudeIdentity(agentId, meta, metaAt, written)
-	if id.Finished && written > 0 && claudeWaitsOnBackground(transcript, t) {
-		id.Finished, id.Ended, id.Waiting = false, 0, true
+	if written <= 0 {
+		return id, true
 	}
+	if e == nil {
+		if id.Finished && claudeWaitsOnBackground(transcript, t) {
+			id.Finished, id.Ended, id.Waiting = false, 0, true
+		}
+		id.TurnStart = claudeSubagentTail(transcript, t).turnStart
+		return id, true
+	}
+	settleClaudeWork(&id, transcript, t, claudeSubagentTail(transcript, t), e)
 	return id, true
 }
 
@@ -64,8 +77,16 @@ func (s *Session) settledAgentIds() []string {
 
 // readSubagentFiles lists the most recently written sub-agents, and reads the files of the session's other running or
 // quiet ones.
-func readSubagentFiles(lister SubagentFileLister, path string, open []string) []SubagentIdentity {
-	ids := lister.ListSubagents(path)
+// With the lead's process tree (e not nil) they are settled on its evidence (#2783).
+func readSubagentFiles(lister SubagentFileLister, path string, open []string, e *workEvidence) []SubagentIdentity {
+	el, settles := lister.(evidenceLister)
+	settles = settles && e != nil
+	var ids []SubagentIdentity
+	if settles {
+		ids = el.listSubagents(path, e)
+	} else {
+		ids = lister.ListSubagents(path)
+	}
 	listed := map[string]bool{}
 	for _, id := range ids {
 		listed[id.AgentId] = true
@@ -74,7 +95,14 @@ func readSubagentFiles(lister SubagentFileLister, path string, open []string) []
 		if listed[agentId] {
 			continue
 		}
-		if id, ok := lister.SubagentFile(path, agentId); ok {
+		var id SubagentIdentity
+		var ok bool
+		if settles {
+			id, ok = el.subagentFile(path, agentId, e)
+		} else {
+			id, ok = lister.SubagentFile(path, agentId)
+		}
+		if ok {
 			ids = append(ids, id)
 		}
 	}
@@ -112,12 +140,32 @@ func (s *Session) SettleSubagentFiles(ids []SubagentIdentity, now int64) bool {
 			sa.parentId = cutString(id.ParentId, 200)
 			changed = true
 		}
-		if !id.Finished || (sa.state != SubagentRunning && sa.state != SubagentQuiet) {
+		if id.TurnStart > sa.turnStart {
+			sa.turnStart = id.TurnStart
+			changed = true
+		}
+		if sa.state != SubagentRunning && sa.state != SubagentQuiet {
+			continue
+		}
+		sa.evidence = id.Evidence
+		if id.Evidence && !id.Finished {
+			// On evidence (#2783): at work while its turn writes or runs a command, or its own background work is alive;
+			// quiet without any of those, whatever the lead's notifications said it waits on.
+			if id.EvidenceState != sa.state {
+				sa.state = id.EvidenceState
+				changed = true
+			}
+			continue
+		}
+		if !id.Finished {
 			continue
 		}
 		// Claude Code marks the meta finished as any turn ends, also one that ends while the agent's own background
 		// work runs on (#2498): the agent that waits on it ends only by a notification that it finished, or a TaskStop.
-		if sa.waiting {
+		// Its files settle it when they show that work has ended (#2783): a finished meta and no background work left
+		// (on the evidence of the lead's processes, or with nothing pending in its transcript), the agent silent since.
+		// Claude Code does not always notify that end: the agent stayed "waiting for its background work" for hours.
+		if sa.waiting && !id.Evidence && (id.LastWrite <= 0 || now-id.LastWrite <= SubagentReviveAfter.Milliseconds()) {
 			continue
 		}
 		// A meta written well before the agent's latest start or wake is the end of an earlier run. Claude Code writes
@@ -126,6 +174,7 @@ func (s *Session) SettleSubagentFiles(ids []SubagentIdentity, now int64) bool {
 			continue
 		}
 		sa.state = SubagentDone
+		sa.waiting = false
 		sa.ended = max(sa.ended, id.Ended, id.LastWrite)
 		changed = true
 	}
@@ -160,7 +209,10 @@ func (s *Session) unnamedSubagent(description string) *subagent {
 // launches it, and may write the call into the parent's transcript only once the whole message ends (the other calls
 // of a message that launches several agents), so the call found later lands on this row instead of adding another.
 func (s *Session) addFileSubagent(id SubagentIdentity, now int64) bool {
-	if id.Finished || id.LastWrite <= 0 || now-id.LastWrite > SubagentQuietAfter.Milliseconds() {
+	if id.Finished || id.LastWrite <= 0 {
+		return false
+	}
+	if id.Evidence && id.EvidenceState != SubagentRunning || !id.Evidence && now-id.LastWrite > SubagentQuietAfter.Milliseconds() {
 		return false
 	}
 	agentId := cutString(id.AgentId, 200)
@@ -172,6 +224,7 @@ func (s *Session) addFileSubagent(id SubagentIdentity, now int64) bool {
 		id: rowId, agentId: agentId, description: cutRunes(oneLine(id.Description), MaxSubagentText),
 		kind: cutString(id.Kind, 100), model: cutString(id.Model, 100), effort: cutString(id.Effort, 40),
 		background: true, state: SubagentRunning, started: id.Started, found: true, parentId: cutString(id.ParentId, 200),
+		turnStart: id.TurnStart, evidence: id.Evidence,
 	})
 	s.trimSubagents()
 	return true

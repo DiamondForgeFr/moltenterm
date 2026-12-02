@@ -40,13 +40,17 @@ func (m *Manager) registry() *subagentwork.Registry {
 }
 
 // leadWorkOf is the sub-agents of a listing that work now: running, which includes those waiting on their own jobs.
+// Each counts from its current turn (#2783), else from its transcript's first record, else its start.
 func leadWorkOf(ids []SubagentIdentity) []molten.SubagentWork {
 	var rtn []molten.SubagentWork
 	for _, id := range ids {
 		if id.State != SubagentRunning || id.AgentId == "" {
 			continue
 		}
-		started := id.FirstWrite
+		started := id.TurnStart
+		if started == 0 {
+			started = id.FirstWrite
+		}
 		if started == 0 {
 			started = id.Started
 		}
@@ -177,8 +181,16 @@ func (m *Manager) SweepLeadNow(blockId string) bool {
 	return m.registry().Count(blockId) > 0
 }
 
-// recordLeadWork keeps a listing of a block's sub-agents where the agent states read it.
+// recordLeadWork keeps a listing of a block's sub-agents where the agent states read it: those at work, and those its
+// files read as not at work, which a hook's start without its stop no longer counts (#2783).
 func (m *Manager) recordLeadWork(blockId string, ids []SubagentIdentity) {
+	var ended []string
+	for _, id := range ids {
+		if id.State != SubagentRunning && id.AgentId != "" {
+			ended = append(ended, id.AgentId)
+		}
+	}
+	m.registry().SetEnded(blockId, ended)
 	m.registry().Set(blockId, leadWorkOf(ids))
 }
 
