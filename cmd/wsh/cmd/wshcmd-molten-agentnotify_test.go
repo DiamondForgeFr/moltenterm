@@ -94,7 +94,7 @@ func TestPlanMoltenAgentLaunchCodex(t *testing.T) {
 	os.Symlink("wsh", filepath.Join(data, "bin", "molten"))
 	report, args, procEnv := planMoltenAgentLaunch(agentlaunch.FindAdapter("codex"), "/real/codex", []string{"fix it"}, getenv, time.Now())
 	n := len(args) - 1
-	if report.StepAside != "" || n != 28 || args[n] != "fix it" || !slices.Equal(report.Args, args[:n]) ||
+	if report.StepAside != "" || n != 30 || args[n] != "fix it" || !slices.Equal(report.Args, args[:n]) ||
 		!slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, "hooks.PermissionRequest=") }) ||
 		!slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, "hooks.SessionStart=") }) {
 		t.Fatalf("args %q report %+v", args, report)
@@ -113,7 +113,7 @@ func TestPlanMoltenAgentLaunchCodex(t *testing.T) {
 		t.Fatalf("the agent's processes must be marked as nested")
 	}
 	out := formatMoltenIntegrationStatus(MoltenIntegrationStatus{Agent: "codex", Running: true, Report: &report})
-	for _, want := range []string{"Codex", "Done state at each turn's end", "-c notify=", "-c mcp_servers.molten-browser.command=", "Agent state hooks (SessionStart, UserPromptSubmit, PostToolUse, Stop, SubagentStart, SubagentStop), once you trust", "-c tui.notification_condition=\"always\""} {
+	for _, want := range []string{"Codex", "Done state at each turn's end", "-c notify=", "-c mcp_servers.molten-browser.command=", "Agent state hooks (SessionStart, UserPromptSubmit, PostToolUse, Stop, SubagentStart, SubagentStop, PreToolUse), once you trust", "-c tui.notification_condition=\"always\""} {
 		if !strings.Contains(out, want) {
 			t.Errorf("status misses %q:\n%s", want, out)
 		}
