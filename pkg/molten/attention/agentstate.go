@@ -212,7 +212,10 @@ type agentStates struct {
 	// ownBlock: whether the block is Brokk's own session, which no list of agents shows (FR-BOSS-009, AC26).
 	ownBlock func(blockId string) bool
 	publish  func(info molten.AgentStateInfo)
-	notify   func(blockId string, signal AttentionSignal, kind string)
+	// afterFlush: told once a flush published states (the agents' count may have changed), off the states' lock; it must
+	// not block. Set before the loop starts (StartAgentStates), nil in tests.
+	afterFlush func()
+	notify     func(blockId string, signal AttentionSignal, kind string)
 	// procs: the process-tree watcher (procwatch.go), told when commands start and end; nil in tests.
 	procs *procWatcher
 	// names: the first names of the app's active agents, one per block with a record (FR-CONT-014). onNamed is told,
@@ -838,7 +841,8 @@ func (a *agentStates) storeLocation(blockId string, tabId string, wsId string, o
 // flush publishes the blocks that changed, in the order they changed. The location is looked up once per agent run,
 // off the output path.
 func (a *agentStates) flush() {
-	for _, p := range a.takeDirty() {
+	pending := a.takeDirty()
+	for _, p := range pending {
 		if p.locate {
 			tabId, wsId, err := a.locate(p.blockId)
 			if err == nil {
@@ -855,6 +859,9 @@ func (a *agentStates) flush() {
 			}
 		}
 		a.publish(p.info)
+	}
+	if len(pending) > 0 && a.afterFlush != nil {
+		a.afterFlush()
 	}
 }
 
@@ -1067,6 +1074,7 @@ func StartAgentStates() {
 	startOnce.Do(func() {
 		loadIntegrationReports()
 		defaultAgentStates.ensureNames()
+		defaultAgentStates.afterFlush = defaultOverBudget.poke
 		go defaultAgentStates.run()
 		go defaultAgentStates.runSettle()
 		startAgentUse()

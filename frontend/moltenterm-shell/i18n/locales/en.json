@@ -12069,6 +12069,11 @@
                 "kept": "Its terminal closed without MoltenTerm asking (its shell exited, a command closed it, or its window or workspace closed); the worktree and its branch are kept.\n{path}",
                 "review": "Review and remove…"
             },
+            "resources": {
+                "overTitle": "More agents work than this computer takes",
+                "over": "{count} agents work and this computer takes {max}. Nothing is stopped; let some of them finish before you start more.",
+                "overBusy": "{count} agents work and this computer takes {max}, and it is loaded now. Nothing is stopped; let some of them finish before you start more."
+            },
             "deps": {
                 "behindTitle": "{dependent} is behind {source}",
                 "changed": "{paths} changed on {branch} since the last sync: {count} commit(s){tickets}.",
@@ -12521,6 +12526,16 @@
         "yourAgent": "Your agent",
         "openDiff": "Diff only",
         "start": "Start the agent"
+    },
+    "agentStart": {
+        "limit": {
+            "one": "{count} agent already works: that is the most this computer takes. Start it anyway?",
+            "other": "{count} agents already work: that is the most this computer takes. Start it anyway?"
+        },
+        "over": "{count} agents already work, more than the {max} this computer takes. Start it anyway?",
+        "busy": "This computer is loaded right now. Start it anyway?",
+        "anyway": "Start anyway",
+        "notNow": "Not now"
     },
     "agentChoice": {
         "title": {

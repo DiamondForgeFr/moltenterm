@@ -43,6 +43,9 @@ const (
 	// What this computer takes (#2766, FR-SHELL-161): the budget of heavy work and agents, read by `molten resources` and
 	// the windows. Answers pkg/molten/resources.View; read from this computer's windows and local terminals only.
 	ResourcesCommand = "moltenresources"
+	// Whether one more agent may start without going past that budget (#2770): asked by the windows before they start an
+	// agent, answers pkg/molten/resources.StartAdvice. Advice, never a refusal: a window asks the developer and goes on.
+	AgentStartAdviceCommand = "moltenagentstartadvice"
 
 	// The last first name a pane's agent had (FR-CONT-014), kept in the block's meta so a session that outlives a
 	// restart of MoltenTerm (a durable terminal) gets it back.
