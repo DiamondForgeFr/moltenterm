@@ -63,7 +63,7 @@ func (j jobRun) prepare(cmd *exec.Cmd, env []string) {
 		cmd.Env = env
 		return
 	}
-	cmd.Env = resources.RunEnv(env, j.place.Id(), j.place.Threads())
+	cmd.Env = resources.RunEnv(env, j.place.Id(), "", j.place.Threads())
 	if !j.outlives {
 		resources.StopWithHolder(cmd)
 	}

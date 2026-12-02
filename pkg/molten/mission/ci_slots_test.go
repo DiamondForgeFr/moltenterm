@@ -378,9 +378,14 @@ func TestAClosedComputerQueuesTheAgentsRunAndAsksTheDeveloper(t *testing.T) {
 		return resources.BrokerLimits{Max: 2, Ceiling: 2, Threads: 3, Open: false, Reason: resources.ReasonMachineBusy}
 	}})
 	c.UseSlots(broker)
+	// A busy computer never holds back the first heavy run: the question is about what comes beyond it.
+	holder := broker.Enter(resources.SlotRequest{Holder: resources.Holder{Agent: "Hilda", Ticket: 2758, Kind: "vitest"}})
+	if holder.State != resources.SlotGranted {
+		t.Fatalf("the first heavy run: %+v", holder)
+	}
 	res := startAs(t, c, CiRunRequest{Dir: dir, Developer: true, Ask: true})
-	if res.Busy == nil || res.Busy.Open || res.Busy.InUse != 0 {
-		t.Fatalf("a busy computer asks, though no place is taken: %+v", res)
+	if res.Busy == nil || res.Busy.Open || res.Busy.InUse != 1 {
+		t.Fatalf("a busy computer asks once a heavy run holds a place, though the ceiling is not reached: %+v", res)
 	}
 	res = startAs(t, c, CiRunRequest{Dir: dir, Developer: true, Ask: true, Place: SlotAnyway})
 	if res.Run == nil {

@@ -160,18 +160,16 @@ func TestAHeldPlaceRenewsItselfAndIsHeldAgainWhenTheBrokerLostIt(t *testing.T) {
 		t.Fatalf("the keeper renews the place it holds, as a wrapper does: %+v", req)
 	}
 
-	// The broker loses the table: the work under the place runs, so the next renewal holds it again.
-	l.broker.Release(first)
-	if work := l.broker.Heavy(); len(work.Holders) != 0 {
-		t.Fatalf("lost: %+v", work)
-	}
+	// wavesrv starts again: its broker has no table. The work under the place runs, so the next renewal holds it again.
+	restarted := makeLab(t, 2)
+	places.Places = restarted.broker
 	ticks <- time.Time{}
 	settled(t, places.renewed)
-	if work := l.broker.Heavy(); len(work.Holders) != 1 || work.Holders[0].Kind != "moltenci" {
+	if work := restarted.broker.Heavy(); len(work.Holders) != 1 || work.Holders[0].Kind != "moltenci" {
 		t.Errorf("held again: %+v", work)
 	}
 	held.Release()
-	if work := l.broker.Heavy(); len(work.Holders) != 0 {
+	if work := restarted.broker.Heavy(); len(work.Holders) != 0 {
 		t.Errorf("and given back once the work ends: %+v", work)
 	}
 }
