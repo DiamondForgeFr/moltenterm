@@ -9,7 +9,6 @@ import (
 	"runtime"
 	"slices"
 	"strings"
-	"syscall"
 	"testing"
 
 	"github.com/BurntSushi/toml"
@@ -37,6 +36,8 @@ func codexPlan(t *testing.T, ctx LaunchContext) (LaunchPlan, []string) {
 	for _, h := range molten.AgentStateHooks(molten.AgentIdCodex) {
 		added[codexHooksKey+"."+h.Event+"="+codexHookValue(h.Command, h.Timeout)] = true
 	}
+	pre := codexPreToolUseHook()
+	added[codexHooksKey+"."+pre.Event+"="+codexMatchedHookValue(pre.Matcher, pre.Command, pre.Timeout)] = true
 	var scratch LaunchPlan
 	notifications := planCodexNotifications(LaunchContext{MoltenPath: codexTestMolten}, codexArgs{overrides: map[string]string{}}, codexConfig{}, &scratch)
 	for i := 1; i < len(notifications); i += 2 {
@@ -285,7 +286,7 @@ func TestCodexPlanUnreadableConfig(t *testing.T) {
 		return
 	}
 	os.Remove(tree.codexConfig())
-	if err := syscall.Mkfifo(tree.codexConfig(), 0644); err != nil {
+	if err := makeFifo(tree.codexConfig()); err != nil {
 		t.Fatal(err)
 	}
 	if plan, _ := codexPlan(t, tree.codexCtx()); plan.StepAside == "" {

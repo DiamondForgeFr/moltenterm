@@ -21,4 +21,6 @@ commands takes one slot with `molten slot acquire`, which prints the slot's id: 
 `molten slot run`, run them at most `slots.ceiling` at a time, none while `slots.open` is `false`, and each no wider than
 `slots.threads`. `molten ci run` takes its slots itself, one for each lane of the pipeline, runs the jobs as wide as a slot and
 at a lower priority, and says why a job has not started while its lane waits: run it as it is. Inside a slot you hold
-(`molten slot run -- molten ci run`) its first lane runs in that slot.
+(`molten slot run -- molten ci run`) its first lane runs in that slot. In Claude Code and Codex, MoltenTerm's hook puts
+`molten slot run` before the heavy command of a call you forgot to wrap, a sub-agent's included; a line that already runs
+`molten slot` is left as you wrote it, and `molten ci run` is left as it is.

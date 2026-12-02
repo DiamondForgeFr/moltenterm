@@ -214,9 +214,32 @@ func TestClaudePlanEmptySettings(t *testing.T) {
 		t.Errorf("Notification: %+v", n)
 	}
 	// #2585: the PreToolUse hook hands a sub-agent's `molten agent plan` back with its id; it runs for those calls only.
-	if p := gen.Hooks["PreToolUse"]; len(p) != 1 || p[0].Matcher != "Bash" || len(p[0].Hooks) != 1 ||
-		p[0].Hooks[0].Command != molten.ClaudeStateHookCommand || p[0].Hooks[0].If != agenthook.ClaudePlanHookIf {
-		t.Errorf("PreToolUse: %+v", p)
+	// #2772: and runs a heavy command through a slot, for the calls that run one only: one handler for each of the rules
+	// (Claude Code's `if` is a single rule). The plan's is the shared handler byte for byte; each of the others ends with
+	// a comment that names its rule, so that no two share a command line.
+	var ifs, commands []string
+	for _, p := range gen.Hooks["PreToolUse"] {
+		if p.Matcher != "Bash" || len(p.Hooks) != 1 || p.Hooks[0].If == "" {
+			t.Errorf("PreToolUse: %+v", p)
+			continue
+		}
+		want := molten.ClaudeStateHookCommand
+		if p.Hooks[0].If != agenthook.ClaudePlanHookIf {
+			want += " # " + p.Hooks[0].If
+		}
+		if p.Hooks[0].Command != want {
+			t.Errorf("PreToolUse %s: command %q, want %q", p.Hooks[0].If, p.Hooks[0].Command, want)
+		}
+		ifs, commands = append(ifs, p.Hooks[0].If), append(commands, p.Hooks[0].Command)
+	}
+	if want := append([]string{agenthook.ClaudePlanHookIf}, agenthook.HeavyHookIfs()...); !slices.Equal(ifs, want) {
+		t.Errorf("PreToolUse rules %q, want %q", ifs, want)
+	}
+	if unique := slices.Compact(slices.Sorted(slices.Values(commands))); len(unique) != len(commands) {
+		t.Errorf("two PreToolUse handlers share a command line: %q", commands)
+	}
+	if got := hookCommands(gen, "PreToolUse"); !slices.ContainsFunc(got, molten.IsAgentHookCommand) || slices.ContainsFunc(got, func(c string) bool { return !molten.IsAgentHookCommand(c) }) {
+		t.Errorf("every PreToolUse handler is MoltenTerm's hook: %q", got)
 	}
 	for event, matchers := range gen.Hooks {
 		for _, m := range matchers {
@@ -384,7 +407,7 @@ func TestClaudePlanCoffeeApprovalHook(t *testing.T) {
 	tree.write(t, tree.userSettings(), validator)
 	plan, gen, _ := planOf(t, tree.ctx())
 	// The generated PreToolUse holds MoltenTerm's own handler only (#2585); Claude Code merges the user's from their file.
-	if got := hookCommands(gen, "PreToolUse"); !slices.Equal(got, []string{molten.ClaudeStateHookCommand}) {
+	if got := hookCommands(gen, "PreToolUse"); len(got) != 1+len(agenthook.HeavyHookIfs()) || slices.ContainsFunc(got, func(c string) bool { return !strings.HasPrefix(c, molten.ClaudeStateHookCommand) }) {
 		t.Fatalf("the user's PreToolUse hook must not be copied: %q", got)
 	}
 	if got := hookCommands(gen, molten.ClaudePermissionHookEvent); !slices.Equal(got, []string{molten.ClaudePermissionHookCommand}) {

@@ -379,12 +379,21 @@ func planClaudeStateHooks(managed settingsSource, sources []settingsSource, plan
 		hooks = append(hooks, plannedHook{event: h.Event, matcher: h.Matcher, command: h.Command})
 		added = append(added, h.Event)
 	}
-	// A sub-agent's `molten agent plan` keeps to its own plan (#2585): only this hook tells it from its lead's.
+	// A sub-agent's `molten agent plan` keeps to its own plan (#2585): only this hook tells it from its lead's. The same hook
+	// runs the heavy commands through a heavy-work slot and names the sub-agent that runs them (#2772). Claude Code's `if` is
+	// one rule, so there is one handler for each: a call that is neither starts no process. The handlers of the heavy
+	// commands end with a comment that names their rule: Claude Code runs a handler declared twice once, and whether it
+	// tells two by their command alone or by their `if` too is not something its documentation says, so no two of them
+	// share a command line.
 	if where := hookWhere(all, agenthook.HookEventPreToolUse, molten.IsAgentHookCommand); where != "" {
 		skipped, skippedIn = append(skipped, agenthook.HookEventPreToolUse), where
 	} else {
 		hooks = append(hooks, plannedHook{event: agenthook.HookEventPreToolUse, matcher: agenthook.ClaudeBashTool,
 			command: molten.ClaudeStateHookCommand, ifRule: agenthook.ClaudePlanHookIf})
+		for _, rule := range agenthook.HeavyHookIfs() {
+			hooks = append(hooks, plannedHook{event: agenthook.HookEventPreToolUse, matcher: agenthook.ClaudeBashTool,
+				command: molten.ClaudeStateHookCommand + " # " + rule, ifRule: rule})
+		}
 		added = append(added, agenthook.HookEventPreToolUse)
 	}
 	if len(added) > 0 {

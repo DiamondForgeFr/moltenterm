@@ -45,7 +45,8 @@ func addedEvents(t *testing.T, args []string) []string {
 var allCodexEvents = []string{"SessionStart", "UserPromptSubmit", "PostToolUse", "Stop", "SubagentStart", "SubagentStop"}
 
 // #988, TC-SHELL-038-4: a stock run gets the six state hooks, one group each, every one the same fixed handler (Codex
-// trusts it by its hash), valid TOML, and the notification keys; nothing bypasses the trust.
+// trusts it by its hash), valid TOML, and the notification keys; nothing bypasses the trust. #2772: and the PreToolUse
+// hook that runs the heavy commands through a slot, the same handler on the shell calls.
 func TestCodexPlanStateHooks(t *testing.T) {
 	tree := makeFakeTree(t)
 	plan, args := codexPlanAll(t, tree.codexCtx("fix"))
@@ -53,10 +54,21 @@ func TestCodexPlanStateHooks(t *testing.T) {
 	if got := addedEvents(t, args); !slices.Equal(got, allCodexEvents) {
 		t.Fatalf("events %v, want %v: %q", got, allCodexEvents, args)
 	}
+	if len(hooks) != len(allCodexEvents)+1 || hooks["PreToolUse"] == nil {
+		t.Fatalf("the six state hooks and PreToolUse: %v", hooks)
+	}
 	for event, groups := range hooks {
 		group := groups[0].(map[string]any)
-		if _, ok := group["matcher"]; ok || len(groups) != 1 {
-			t.Fatalf("%s: one group, no matcher: %v", event, groups)
+		matcher, hasMatcher := group["matcher"]
+		if event == "PreToolUse" {
+			if matcher != "^Bash$" {
+				t.Fatalf("PreToolUse runs for the shell calls: %v", groups)
+			}
+		} else if hasMatcher {
+			t.Fatalf("%s: no matcher: %v", event, groups)
+		}
+		if len(groups) != 1 {
+			t.Fatalf("%s: one group: %v", event, groups)
 		}
 		handler := group["hooks"].([]any)[0].(map[string]any)
 		if handler["type"] != "command" || handler["command"] != molten.CodexStateHookCommand || handler["timeout"] != int64(molten.CodexStateHookTimeout) {
@@ -70,7 +82,7 @@ func TestCodexPlanStateHooks(t *testing.T) {
 		t.Fatalf("args %q", args)
 	}
 	names := itemNames(plan.Added, molten.IntegrationStateHooks)
-	if len(names) != 1 || !strings.Contains(names[0], strings.Join(allCodexEvents, ", ")) || !strings.Contains(names[0], "/hooks") {
+	if len(names) != 1 || !strings.Contains(names[0], strings.Join(allCodexEvents, ", ")+", PreToolUse") || !strings.Contains(names[0], "/hooks") {
 		t.Fatalf("report %v", plan.Added)
 	}
 	if !slices.ContainsFunc(itemNames(plan.Added, molten.IntegrationSession), func(n string) bool { return strings.Contains(n, "at start") }) {
@@ -189,5 +201,41 @@ func TestCodexPlanNotificationSkips(t *testing.T) {
 		if skipped := strings.Join(itemNames(plan.Skipped, molten.IntegrationNotifications), ""); !strings.Contains(skipped, tc.where) {
 			t.Errorf("%s: skipped %q", name, skipped)
 		}
+	}
+}
+
+// #2772: Codex's PreToolUse hook (heavy commands through a slot) is the developer's when they have PreToolUse hooks of
+// their own, as for every event: a value given for the run would take their place. The other hooks stay.
+func TestCodexPlanLeavesAPreToolUseOfTheDevelopersAlone(t *testing.T) {
+	tree := makeFakeTree(t)
+	tree.write(t, tree.codexConfig(), "[[hooks.PreToolUse]]\nmatcher = \"Bash\"\n[[hooks.PreToolUse.hooks]]\ntype = \"command\"\ncommand = \"my-validator\"\n")
+	plan, args := codexPlanAll(t, tree.codexCtx())
+	if _, ok := codexStateHookArgs(t, args)["PreToolUse"]; ok || !slices.Equal(addedEvents(t, args), allCodexEvents) {
+		t.Fatalf("PreToolUse is theirs, the others are added: %q", args)
+	}
+	if skipped := strings.Join(itemNames(plan.Skipped, molten.IntegrationStateHooks), ""); !strings.Contains(skipped, "(PreToolUse)") || !strings.Contains(skipped, "your own PreToolUse hooks, in ~/.codex/config.toml") {
+		t.Fatalf("skipped %q", skipped)
+	}
+
+	tree.write(t, tree.codexConfig(), "")
+	tree.write(t, filepath.Join(tree.home, ".codex", "hooks.json"), `{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"[ -n \"$WAVETERM_BLOCKID\" ] && molten agent hook --agent codex || true","timeout":15}]}]}}`)
+	plan, args = codexPlanAll(t, tree.codexCtx())
+	if _, ok := codexStateHookArgs(t, args)["PreToolUse"]; ok {
+		t.Fatalf("PreToolUse is already the developer's own copy: %q", args)
+	}
+	if skipped := strings.Join(itemNames(plan.Skipped, molten.IntegrationStateHooks), ""); !strings.Contains(skipped, "(PreToolUse)") || !strings.Contains(skipped, "already yours, in ~/.codex/hooks.json") {
+		t.Fatalf("skipped %q", skipped)
+	}
+}
+
+// The definition Codex trusts is fixed: the matcher, the command and the timeout of the PreToolUse hook never change from
+// one run or version to the next (a change asks for the trust again in /hooks).
+func TestCodexPreToolUseHookDefinitionIsFixed(t *testing.T) {
+	h := codexPreToolUseHook()
+	if h.Event != "PreToolUse" || h.Matcher != "^Bash$" || h.Command != molten.CodexStateHookCommand || h.Timeout != molten.CodexStateHookTimeout {
+		t.Fatalf("%+v", h)
+	}
+	if got := codexMatchedHookValue(h.Matcher, h.Command, h.Timeout); got != `[{matcher="^Bash$",hooks=[{type="command",command="[ -n \"$WAVETERM_BLOCKID\" ] && molten agent hook --agent codex || true",timeout=15}]}]` {
+		t.Fatalf("%s", got)
 	}
 }

@@ -23,6 +23,9 @@ type Env struct {
 	Stderr io.Writer
 	// CacheDir: where the status line relay remembers its hand-offs (StatusLineCacheDir), "" for none.
 	CacheDir string
+	// LookPath finds a program on the PATH, as the agent's shell would (os/exec.LookPath when nil): the PreToolUse hook
+	// runs a heavy command through `molten slot run` only where the agent's shell finds molten (#2772).
+	LookPath func(string) (string, error)
 }
 
 // StateArgs are the arguments of `molten agent state` (cmd/wsh/cmd/wshcmd-molten-agentstate.go).
