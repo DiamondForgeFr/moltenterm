@@ -26,6 +26,11 @@
 //   --summary  appends the selection to $GITHUB_STEP_SUMMARY; --outputs writes the plan to $GITHUB_OUTPUT.
 //   -- <args>  extra arguments for the one suite --only names (e.g. `-- -count=1` for go test).
 // Exit code: the suites' with --run, 2 on a usage error.
+//
+// Heavy-work slots (#2767, FR-SHELL-161): a suite takes every core it is given, so with --run each of the two goes through
+// `molten slot run --kind tests -- <command>` when `molten` answers (a MoltenTerm terminal, a MoltenTerm that knows slots):
+// it waits for its turn, runs narrower and at a lower priority, and exits with the suite's own code. Anywhere else the
+// suites run as they always did.
 
 /* global console, process */
 
@@ -767,20 +772,44 @@ function runSuite(name, command, root) {
     return status;
 }
 
-export function runSelection(selection, root, extra) {
+// The command a suite is run through to take a heavy-work slot, and what it asks MoltenTerm: a terminal of MoltenTerm that
+// knows slots answers `molten slot status` with exit 0. Nothing waits for the answer for long, and any other answer (no
+// `molten`, not in a MoltenTerm terminal, an older MoltenTerm) runs the suite as it is.
+export const SlotRunPrefix = ["molten", "slot", "run", "--kind", "tests", "--"];
+export const SlotProbeTimeoutMs = 15_000;
+
+export function slotted(command, throughSlot) {
+    return throughSlot ? [...SlotRunPrefix, ...command] : command;
+}
+
+export function moltenAnswers(spawn = spawnSync) {
+    const result = spawn("molten", ["slot", "status", "--json"], {
+        stdio: ["ignore", "ignore", "ignore"],
+        timeout: SlotProbeTimeoutMs,
+    });
+    return result.error == null && result.status === 0;
+}
+
+export function runSelection(selection, root, extra, answers = moltenAnswers) {
     let status = 0;
+    let throughSlot = null;
+    // Asked once, and only when a suite runs.
+    const inSlot = (command) => {
+        throughSlot ??= answers();
+        return slotted(command, throughSlot);
+    };
     if (selection.vitest != null) {
         if (selection.vitest.full == null && selection.vitest.files.length === 0) {
             console.log("\n▶ frontend: no test file selected");
         } else {
-            status ||= runSuite("frontend", vitestCommand(selection.vitest, extra), root);
+            status ||= runSuite("frontend", inSlot(vitestCommand(selection.vitest, extra)), root);
         }
     }
     if (selection.go != null) {
         if (selection.go.full == null && selection.go.packages.length === 0) {
             console.log("\n▶ go: no package selected");
         } else {
-            status ||= runSuite("go", goCommand(selection.go, extra), root);
+            status ||= runSuite("go", inSlot(goCommand(selection.go, extra)), root);
         }
     }
     return status;

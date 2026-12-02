@@ -4,8 +4,19 @@ fact a line; it exits 0 whatever the computer says, it is a reading and not a ve
 `agents.available` agents: `agents.working` of `agents.max` are at work, sub-agents counted, and `advice` says it in one
 sentence. When `agents.available` is 0, `agents.reason` says why: `machinebusy` (the computer is loaded or short of
 memory) or `agentlimit` (the agents fill the places it has). Do the work yourself or wait and ask again: nothing is stopped
-for you. Run full test suites, builds and browser tests at most `slots.ceiling` at a time, none while `slots.open` is
-`false`, and each no wider than `slots.threads` (set `GOMAXPROCS` and `VITEST_MAX_WORKERS` to it). The numbers are this
-computer's own and change from one look to the next: read them again before each batch of agents. A field the system does
-not give is absent, never guessed; with `machine.known` at `false` the safe default applies (1 heavy command at a time,
-3 agents).
+for you. The numbers are this computer's own and change from one look to the next: read them again before each batch of
+agents. A field the system does not give is absent, never guessed; with `machine.known` at `false` the safe default applies
+(1 heavy command at a time, 3 agents).
+
+Run every full test suite, build or browser test through `molten slot run -- <command>`. It waits for a heavy-work slot,
+runs the command with `GOMAXPROCS` and `VITEST_MAX_WORKERS` set to the width of a slot (`slots.threads`) and at a lower
+priority, gives the slot back when the command ends, and exits with the command's own exit code. If it waits, it waits for
+the computer, not for you: one line says who holds the slots and where you stand, and nothing is stopped. Do not start the
+command another way meanwhile. `--no-wait` exits 75 at once when no slot is free, so you can do something else first;
+`--kind tests|build|e2e` and `--ticket <n>` name the run; `--wide` leaves the width as it is. `molten slot status` says who
+holds the slots (`slots.holders`, `slots.queued` and `slots.outside` of `molten resources --json` say it too). The command
+is run directly, with no shell: put a pipeline in a script file and run the file. A script that cannot wrap each of its
+commands takes one slot with `molten slot acquire`, which prints the slot's id: export it as `MOLTEN_SLOT`, and every
+`molten slot run` inside the script then runs in that slot. `molten slot release <id>` gives it back. Without
+`molten slot run`, run them at most `slots.ceiling` at a time, none while `slots.open` is `false`, and each no wider than
+`slots.threads`.
