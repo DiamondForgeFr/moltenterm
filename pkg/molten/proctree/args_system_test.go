@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"reflect"
 	"testing"
+	"time"
 )
 
 // #2771: the system's own reader, on a process the test started (its own, and a child with a variable of its own).
@@ -50,9 +51,14 @@ func TestReadArgsOfAChildTellsItsVariable(t *testing.T) {
 		_ = stdin.Close()
 		_ = cmd.Wait()
 	})
-	got, ok := ReadArgs(int32(cmd.Process.Pid), "MOLTEN_SLOT")
-	if !ok {
-		t.Fatal("a child of the test is readable")
+	// The system gives a process its arguments a moment after exec returned in its parent (Linux reads none until then):
+	// the reader says no and is asked again, as the look for heavy commands does at its next look.
+	var got Args
+	var ok bool
+	for deadline := time.Now().Add(time.Minute); !ok; time.Sleep(time.Millisecond) {
+		if got, ok = ReadArgs(int32(cmd.Process.Pid), "MOLTEN_SLOT"); !ok && time.Now().After(deadline) {
+			t.Fatal("a child of the test is readable")
+		}
 	}
 	if !reflect.DeepEqual(got.Argv, []string{self, "run", "./..."}) {
 		t.Errorf("arguments: %q", got.Argv)
