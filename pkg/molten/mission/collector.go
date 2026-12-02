@@ -32,6 +32,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten/materials"
 	"github.com/wavetermdev/waveterm/pkg/molten/milestones"
 	"github.com/wavetermdev/waveterm/pkg/molten/railorder"
+	"github.com/wavetermdev/waveterm/pkg/molten/resources"
 	"github.com/wavetermdev/waveterm/pkg/molten/secfix"
 	"github.com/wavetermdev/waveterm/pkg/molten/termupdate"
 	"github.com/wavetermdev/waveterm/pkg/panichandler"
@@ -750,6 +751,10 @@ func Start() {
 		}
 	})
 	runs.UseCi(ci)
+	// The local CI's lanes and the builds take heavy-work places (#2768): a run an agent starts waits its turn, the
+	// developer's own asks first.
+	ci.UseSlots(resources.DefaultBroker)
+	runs.UseSlots(resources.DefaultBroker)
 	cicd = MakeCicd(collector, runs, ci, ExecRunner, MakeCicdMasks(CicdMasksDir(dataDir)), publishCicd)
 	runs.UseAgentEnv(func(dir string) []string { return agentchoice.Resolve(dir, "").RunEnv() })
 	runs.UseNotifier(publishBuildNotice)

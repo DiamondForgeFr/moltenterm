@@ -6086,6 +6086,19 @@
             "hint": "chaque tag de version, et les versions prévues dans un jalon · du plus récent au plus ancien",
             "noTag": "Aucune version taguée pour l'instant."
         },
+        "slotAsk": {
+            "taken": {
+                "one": "La place de travail lourd est prise.",
+                "other": "Les {count} places de travail lourd sont prises."
+            },
+            "busy": "Cet ordinateur est chargé : aucune place de travail lourd ne démarre avant qu'il se calme.",
+            "holders": "En cours : {holders}.",
+            "unnamed": "un travail lourd",
+            "first": "Passer en tête de file",
+            "firstHint": "Le travail démarre dès qu'une place se libère, avant ceux des agents.",
+            "anyway": "Lancer quand même",
+            "anywayHint": "Le travail démarre maintenant, une place au-delà de ce que cet ordinateur supporte."
+        },
         "ciLocal": {
             "noBranch": "aucune branche",
             "detached": "détaché sur {sha}",
@@ -11904,6 +11917,10 @@
                 "notInQueue": "Cette exécution n'est pas dans la file du projet.",
                 "notRed": "Seule une exécution en échec peut être écartée.",
                 "stillGoing": "Cette exécution est encore en cours : annulez-la d'abord."
+            },
+            "slot": {
+                "wait": "En attente d'une place de travail lourd : {inuse} sur {ceiling} prises ({holders}).",
+                "waitBusy": "En attente d'une place de travail lourd : cet ordinateur est chargé, rien de nouveau ne démarre avant qu'il se calme."
             },
             "run": {
                 "noBuild": "Le pipeline ne déclare aucun build « {id} ».",
