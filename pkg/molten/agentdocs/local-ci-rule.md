@@ -5,3 +5,5 @@ verdict of a revision with `molten ci status [rev]` (exit 0 green, 1 red, 2 not 
 Do this for every test run before you push or ask for a human test. With no branch, both test the commit checked out
 in the worktree of your current folder (the output names its branch and commit); a branch checked out in another
 worktree works: name it. Fall back to the declared commands only when `molten` is not available.
+
+{{HEAVY_WORK_RULE}}

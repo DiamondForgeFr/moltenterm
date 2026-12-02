@@ -1,0 +1,164 @@
+// Copyright 2026, DiamondForge
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// Package resources measures this computer when somebody asks and works out a budget from it (#2766, FR-SHELL-161):
+// how many heavy commands (full test suites, builds, browser tests) may run at once, how wide each one may be, and how
+// many agents may work at once. Several delegated agents once ran their suites together and loaded a 10-core computer to
+// 187: nothing told the orchestrating session what this computer can take.
+//
+// Nothing here polls. A Reader reads when it is asked (`molten resources`, the companion's block, a launch that waits
+// for a place) and keeps only the last processor sample, to tell the busy share from two looks.
+//
+// The answer is a View, and its JSON is the contract of `molten resources --json` (every field name is lowercase, with no
+// underscore). The tickets after A build on it and add rows to its lists, never fields to its meaning:
+//
+//	{
+//	  "at": 1764673200000,                         unix ms of the look
+//	  "machine": {
+//	    "system": "darwin",                        the system's name (runtime.GOOS), for a debugging reader only
+//	    "known": true,                             false: the system tells too little, the safe default budget applies
+//	    "cores": 10, "perfcores": 8,               logical cores; cores meant for heavy work (cores when the system has no such notion)
+//	    "load1": 7.8, "load5": 6.1, "percore": 0.78,   load averages and the 1-minute one per core (absent: unknown)
+//	    "cpubusy": 0.71,                           share of the processors busy over the last look, 0 to 1 (absent: unknown)
+//	    "cpupressure": 12.5,                       percent of the last 10 s in which a task waited for a processor (Linux with pressure-stall data only)
+//	    "memtotal": 68719476736, "memavailable": 30064771072, "swapused": 0,   bytes (absent: unknown)
+//	    "pressure": "normal",                      normal | warn | critical | unknown (never "normal" when it could not be read)
+//	    "loaded": false                            the load is judged heavy: no new heavy run starts
+//	  },
+//	  "reserve": { "cores": 3, "mem": 13743895347 },   what is kept for the developer's own apps
+//	  "slots": {
+//	    "max": 2, "ceiling": 2, "inuse": 0,        heavy-work places; how many may run at once now; how many run
+//	    "threads": 3,                              the width of one heavy run (GOMAXPROCS, VITEST_MAX_WORKERS)
+//	    "open": true, "reason": "",                false with "machinebusy": no new heavy run starts
+//	    "holders": [], "queued": [], "outside": []   rows (HeavyRun); empty until slots (#2767) and the sweep for runs outside the queue exist
+//	  },
+//	  "agents": {
+//	    "working": 4, "max": 6, "available": 2,    agents at work (sub-agents included); the most the computer takes; what may start
+//	    "reason": "",                              "machinebusy" or "agentlimit" when available is 0
+//	    "perslot": 3, "permem": 1610612736,        agents per heavy place; the memory one agent is reckoned at
+//	    "measured": 0, "mem": 8589934592           agents whose process tree was measured; the memory those trees take
+//	  },
+//	  "advice": "..."                              one sentence for a session to act on
+//	}
+//
+// Every system-specific piece sits behind the small platform interface: one file per system (resources_darwin.go,
+// resources_linux.go, resources_unix.go for what both share, resources_other.go for any other system). Windows is one
+// more file, never a rewrite.
+package resources
+
+const (
+	PressureNormal   = "normal"
+	PressureWarn     = "warn"
+	PressureCritical = "critical"
+	// PressureUnknown: the system does not say, or could not be read. It never stands for "normal".
+	PressureUnknown = "unknown"
+
+	// ReasonMachineBusy: the computer is loaded or short of memory, so nothing new starts. The word is the security fix's
+	// own (secfix.ReasonMachineBusy), so a launch that waits tells the same thing everywhere.
+	ReasonMachineBusy = "machinebusy"
+	// ReasonAgentLimit: the agents at work fill the places the computer has (secfix.ReasonAgentLimit).
+	ReasonAgentLimit = "agentlimit"
+)
+
+// Machine is one look at this computer. A number the system did not give is nil (or 0 for the two that cannot be 0, the
+// cores and the memory): a value is never guessed.
+type Machine struct {
+	System string `json:"system"`
+	// Known: the cores and the memory were read on a system whose other readings are trusted. False sizes the budget at
+	// SafeSlots and SafeAgents.
+	Known bool `json:"known"`
+	// Cores are the logical cores; PerfCores those meant for heavy work, the logical cores when the system has no such
+	// notion (an Intel Mac, Linux).
+	Cores     int `json:"cores"`
+	PerfCores int `json:"perfcores"`
+	// Load1 and Load5 are the load averages, PerCore the 1-minute one divided by Cores.
+	Load1   *float64 `json:"load1,omitempty"`
+	Load5   *float64 `json:"load5,omitempty"`
+	PerCore *float64 `json:"percore,omitempty"`
+	// CpuBusy is the share of every processor's time spent busy between two looks, 0 to 1.
+	CpuBusy *float64 `json:"cpubusy,omitempty"`
+	// CpuPressure is the share, 0 to 100, of the last 10 seconds in which some task waited for a processor.
+	CpuPressure *float64 `json:"cpupressure,omitempty"`
+	// Memory, in bytes.
+	MemTotal     int64  `json:"memtotal,omitempty"`
+	MemAvailable *int64 `json:"memavailable,omitempty"`
+	SwapUsed     *int64 `json:"swapused,omitempty"`
+	// Pressure is the system's own memory pressure: PressureNormal, Warn, Critical or Unknown.
+	Pressure string `json:"pressure"`
+	// Loaded is the verdict "heavy work would make everything slower": the load average per core over the hysteresis of
+	// pkg/molten/machineload, or a processor pressure of CpuPressureLoaded and more.
+	Loaded bool `json:"loaded"`
+}
+
+// Reserve is what the budget keeps for the developer's own apps.
+type Reserve struct {
+	Cores int   `json:"cores"`
+	Mem   int64 `json:"mem"`
+}
+
+// HeavyRun is a heavy command: one that holds a place, waits for one or runs outside the queue. Only the fields that
+// mean something for its list are set.
+type HeavyRun struct {
+	// Id names a held place (holders only).
+	Id string `json:"id,omitempty"`
+	// Agent is the first name of the agent that runs it, Ticket the ticket of its worktree, Kind what it is (the job
+	// classifier's words: vitest, gotest, build, e2e...), Branch the branch of its worktree.
+	Agent  string `json:"agent,omitempty"`
+	Ticket int    `json:"ticket,omitempty"`
+	Kind   string `json:"kind,omitempty"`
+	Branch string `json:"branch,omitempty"`
+	// Since is when it started or began to wait, in unix milliseconds.
+	Since int64 `json:"since,omitempty"`
+	// Position is its place in the queue, 1 for the next (queued only).
+	Position int `json:"position,omitempty"`
+	// Cores and Mem are what its process tree takes now: cores busy, bytes resident.
+	Cores float64 `json:"cores,omitempty"`
+	Mem   int64   `json:"mem,omitempty"`
+}
+
+// Slots are the heavy-work places.
+type Slots struct {
+	// Max is how many heavy commands may run at once, Ceiling how many may run at once now (Max, lowered while the
+	// computer is busy with work that is not MoltenTerm's own, never below 1; Open says whether another may start), InUse
+	// how many run.
+	Max     int `json:"max"`
+	Ceiling int `json:"ceiling"`
+	InUse   int `json:"inuse"`
+	// Threads is the width of one heavy run: the value of GOMAXPROCS and VITEST_MAX_WORKERS for a run that takes a place.
+	Threads int `json:"threads"`
+	// Open: a new heavy run may start. False while the computer is loaded or short of memory (Reason says
+	// ReasonMachineBusy); a place already held is never taken back.
+	Open   bool   `json:"open"`
+	Reason string `json:"reason,omitempty"`
+	// The rows are never null.
+	Holders []HeavyRun `json:"holders"`
+	Queued  []HeavyRun `json:"queued"`
+	Outside []HeavyRun `json:"outside"`
+}
+
+// Agents are how many agents work and how many the computer takes.
+type Agents struct {
+	// Working counts the agents at work and their live sub-agents, Max what the computer takes, Available what may start
+	// now: 0 while the computer is busy (Reason ReasonMachineBusy) or the agents fill their places (ReasonAgentLimit).
+	Working   int    `json:"working"`
+	Max       int    `json:"max"`
+	Available int    `json:"available"`
+	Reason    string `json:"reason,omitempty"`
+	// PerSlot is the agents one heavy place serves (an agent in delivery spends about a third of its time in tests and
+	// builds); PerMem the memory one agent is reckoned at, in bytes (DefaultPerAgentMem until two were measured).
+	PerSlot int   `json:"perslot"`
+	PerMem  int64 `json:"permem"`
+	// Measured is how many agents' process trees were measured, Mem the memory they take (absent when none was).
+	Measured int    `json:"measured"`
+	Mem      *int64 `json:"mem,omitempty"`
+}
+
+// View is the budget of this computer at one look: the answer of `molten resources --json`.
+type View struct {
+	At      int64   `json:"at"`
+	Machine Machine `json:"machine"`
+	Reserve Reserve `json:"reserve"`
+	Slots   Slots   `json:"slots"`
+	Agents  Agents  `json:"agents"`
+	Advice  string  `json:"advice"`
+}

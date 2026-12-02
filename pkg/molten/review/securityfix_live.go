@@ -8,9 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/attention"
-	"github.com/wavetermdev/waveterm/pkg/molten/machineload"
 	"github.com/wavetermdev/waveterm/pkg/molten/mission"
 	"github.com/wavetermdev/waveterm/pkg/molten/secfix"
 	"github.com/wavetermdev/waveterm/pkg/molten/sfticket"
@@ -53,17 +51,6 @@ func liveSecurityConsent() string {
 	return secfix.ConsentOf(setting, client.Meta)
 }
 
-// liveAgentsWorking counts the agents at work now, whoever started them.
-func liveAgentsWorking() int {
-	count := 0
-	for _, run := range attention.AgentRuns() {
-		if run.Running && run.State == molten.AgentStateWorking {
-			count++
-		}
-	}
-	return count
-}
-
 func liveSecurityFixEnv() SecurityFixEnv {
 	return SecurityFixEnv{
 		Store:            mission.LiveSecurityFixes,
@@ -73,8 +60,7 @@ func liveSecurityFixEnv() SecurityFixEnv {
 		Consent:          liveSecurityConsent,
 		Run:              sfticket.Runner(mission.ExecRunner),
 		ProjectWorkspace: attention.ProjectWorkspace,
-		AgentsWorking:    liveAgentsWorking,
-		MachineLoaded:    func() bool { return machineload.Default.Read().Loaded },
+		Resources:        attention.ResourcesView,
 		StopAgent:        liveStopAgent,
 		Declaration:      mission.SecurityDeclaration,
 	}

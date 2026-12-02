@@ -40,6 +40,9 @@ const (
 	AgentUseCommand = "moltenagentuse"
 	// How loaded this computer is (#2502): the activity popover's warning, read only while it shows.
 	MachineLoadCommand = "moltenmachineload"
+	// What this computer takes (#2766, FR-SHELL-161): the budget of heavy work and agents, read by `molten resources` and
+	// the windows. Answers pkg/molten/resources.View; read from this computer's windows and local terminals only.
+	ResourcesCommand = "moltenresources"
 
 	// The last first name a pane's agent had (FR-CONT-014), kept in the block's meta so a session that outlives a
 	// restart of MoltenTerm (a durable terminal) gets it back.
