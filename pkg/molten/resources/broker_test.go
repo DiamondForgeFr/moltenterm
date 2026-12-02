@@ -18,7 +18,8 @@ import (
 const testDeadline = time.Minute
 
 // The platform of tests that need none of the slots' methods.
-func (p *fakePlatform) lowerPriority() error { return ErrNoPriority }
+func (p *fakePlatform) lowerPriority() error        { return ErrNoPriority }
+func (p *fakePlatform) lowerPriorityOf(int32) error { return ErrNoPriority }
 func (p *fakePlatform) liveness() Liveness {
 	return func(int32, int64) string { return ProcessUnknown }
 }

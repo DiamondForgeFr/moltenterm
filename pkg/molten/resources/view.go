@@ -117,6 +117,8 @@ type HeavyRun struct {
 	// Cores and Mem are what its process tree takes now: cores busy, bytes resident.
 	Cores float64 `json:"cores,omitempty"`
 	Mem   int64   `json:"mem,omitempty"`
+	// Over: the developer chose to run it anyway (#2768), so it holds a place over the ceiling (holders only).
+	Over bool `json:"over,omitempty"`
 }
 
 // Slots are the heavy-work places.

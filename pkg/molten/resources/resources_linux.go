@@ -53,8 +53,9 @@ func currentNice() (int, error) {
 	return 20 - prio, err
 }
 
-func (linuxPlatform) lowerPriority() error { return unixLowerPriority() }
-func (linuxPlatform) liveness() Liveness   { return unixLiveness() }
+func (linuxPlatform) lowerPriority() error             { return unixLowerPriority() }
+func (linuxPlatform) lowerPriorityOf(pgid int32) error { return unixLowerPriorityOf(pgid) }
+func (linuxPlatform) liveness() Liveness               { return unixLiveness() }
 
 // stopWithHolder asks the kernel to send the command SIGTERM when its parent dies. The kernel ties the signal to the
 // thread that started the command, not to the process: Run keeps its goroutine on one thread, and starts the command from

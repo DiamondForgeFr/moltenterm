@@ -68,6 +68,10 @@ type slotEntry struct {
 	// the command.
 	claimed  bool
 	detached bool
+	// developer: the developer's own run (#2768), queued ahead of the agents'. over: it holds its place over the ceiling,
+	// because the developer chose to run anyway.
+	developer bool
+	over      bool
 }
 
 // Broker holds the heavy-work places: first come, first served, up to the ceiling the computer allows now. It is pure
@@ -186,11 +190,14 @@ func (b *Broker) Enter(req SlotRequest) SlotStatus {
 	if req.Held {
 		return b.claimLocked(now, req, l.limits)
 	}
+	if req.Over {
+		return b.overLocked(now, req, l.limits)
+	}
 	if req.NoWait && !(len(b.queue) == 0 && b.mayGrantLocked(l.limits)) {
 		return b.statusLocked("", SlotBusy, 0, l.limits)
 	}
-	e := &slotEntry{id: b.mintLocked(), holder: req.Holder, asked: now, lease: now.Add(b.cfg.LeaseTTL), detached: req.Detached}
-	b.queue = append(b.queue, e)
+	e := &slotEntry{id: b.mintLocked(), holder: req.Holder, asked: now, lease: now.Add(b.cfg.LeaseTTL), detached: req.Detached, developer: req.Developer}
+	b.enqueueLocked(e)
 	b.dirty = true
 	b.grantLocked(now, l.limits)
 	return b.entryStatusLocked(e, l.limits)
@@ -391,7 +398,7 @@ func (b *Broker) hasQueue() bool {
 }
 
 func heavyRun(e *slotEntry) HeavyRun {
-	return HeavyRun{Id: e.id, Agent: e.holder.Agent, Ticket: e.holder.Ticket, Kind: e.holder.Kind, Branch: e.holder.Branch, WorkspaceId: e.holder.WorkspaceId}
+	return HeavyRun{Id: e.id, Agent: e.holder.Agent, Ticket: e.holder.Ticket, Kind: e.holder.Kind, Branch: e.holder.Branch, WorkspaceId: e.holder.WorkspaceId, Over: e.over}
 }
 
 func (b *Broker) mintLocked() string {

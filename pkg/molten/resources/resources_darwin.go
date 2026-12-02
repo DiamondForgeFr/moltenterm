@@ -54,8 +54,9 @@ func currentNice() (int, error) {
 	return unix.Getpriority(unix.PRIO_PROCESS, 0)
 }
 
-func (darwinPlatform) lowerPriority() error { return unixLowerPriority() }
-func (darwinPlatform) liveness() Liveness   { return unixLiveness() }
+func (darwinPlatform) lowerPriority() error             { return unixLowerPriority() }
+func (darwinPlatform) lowerPriorityOf(pgid int32) error { return unixLowerPriorityOf(pgid) }
+func (darwinPlatform) liveness() Liveness               { return unixLiveness() }
 
 // The kernel has no parent-death signal: a command whose wrapper was killed runs on, with no place held for it. It stays in
 // the wrapper's process group, so whoever stops the group (a harness, a terminal) stops it with the wrapper; one left behind

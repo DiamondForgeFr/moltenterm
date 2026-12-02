@@ -114,6 +114,12 @@ type SlotRequest struct {
 	Nested        string `json:"nested,omitempty"`
 	NestedPid     int32  `json:"nestedpid,omitempty"`
 	NestedStartMs int64  `json:"nestedstart,omitempty"`
+	// Developer: the request is the developer's own (a run started from a window, #2768). It is queued ahead of the agents'
+	// and in the order the developer's were asked. Only wavesrv's own work sets it: a terminal's request has it cleared.
+	Developer bool `json:"developer,omitempty"`
+	// Over: the developer chose to run anyway (#2768). The place is granted at once, over the ceiling and while the computer
+	// is busy, and listed as over it. Cleared on a terminal's request like Developer.
+	Over bool `json:"over,omitempty"`
 }
 
 // SlotStatus is wavesrv's answer: where a request stands, and what the places are now. Stamp changes when the request's
@@ -266,6 +272,9 @@ func heldWords(run HeavyRun) string {
 	}
 	if run.Branch != "" {
 		words += " on " + run.Branch
+	}
+	if run.Over {
+		words += ", over the ceiling"
 	}
 	return words
 }
