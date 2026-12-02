@@ -45,7 +45,9 @@ function questionShown(prompt: StartPrompt): Promise<StartQuestion> {
 function fresh(advice: StartAdvice) {
     BrainstormLaunchModel.resetInstance();
     const model = BrainstormLaunchModel.getInstance();
-    const call = vi.fn(async (command: string) => ({ preview, launch }) as any);
+    const call = vi.fn(
+        async (_command: string, _data: Record<string, unknown>, _timeout: number) => ({ preview, launch }) as any
+    );
     const goTo = vi.fn(async () => {});
     model.useDeps({ call, goTo });
     model.handoffPrompt = new StartPrompt(async () => advice);
