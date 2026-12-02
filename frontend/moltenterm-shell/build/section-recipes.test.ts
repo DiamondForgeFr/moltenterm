@@ -32,8 +32,6 @@ const CardAllowed: Record<string, string> = {
         "the all-choices disclosure of the update step: a details, not a section",
     "frontend/moltenterm-shell/mission/release-setup-plain.tsx":
         "the technical-details disclosure of the plain flow: a details, not a section",
-    "frontend/moltenterm-shell/mission/release-setup-board.tsx":
-        "the board's change card, an accent-washed card of content",
     "frontend/moltenterm-shell/reviews/reviews-owners.tsx":
         "OthersWaitLine: a calm dashed note under the list, not a section",
 };
@@ -48,8 +46,21 @@ const CapsAllowed: Record<string, string> = {
 
 // file → why a list of rows divided by hand is not a section's list. Each is a list that is not in a block: a dialog, a
 // window, a popover, a card of the Project view, or a surface outside what #2641 migrates, which a follow-up ticket
-// gives a standalone row list (BlockRows bleeds to a block's edges and means nothing outside one).
+// gives a standalone row list (BlockRows bleeds to a block's edges and means nothing outside one). The setup wizard's
+// lists (#2760) are the one exception: they sit in a block's body under a group label or before the block's notes, flat
+// since the no-frame-in-frame rule, and keep the body's padding until the wizard's own validation moves them to BlockRows.
 const DividedAllowed: Record<string, string> = {
+    "frontend/moltenterm-shell/worktree-close.tsx": "the rows of the close dialog's worktrees: a dialog list",
+    "frontend/moltenterm-shell/mission/release-setup-analyse.tsx":
+        "the understood points of the setup's analysis: rows of a setup block, kept inside its body padding (#2760)",
+    "frontend/moltenterm-shell/mission/release-setup-plain.tsx":
+        "the steps of the technical details: a list in a folding note on the step's page, not in a block",
+    "frontend/moltenterm-shell/mission/release-setup-prepared.tsx":
+        "the files the pull request writes: rows of a setup block followed by its notes, kept inside its body padding (#2760)",
+    "frontend/moltenterm-shell/mission/release-setup-proposal.tsx":
+        "the agent's proposed changes: rows of a setup block followed by its rejected ones, kept inside its body padding (#2760)",
+    "frontend/moltenterm-shell/mission/release-setup-update.tsx":
+        "the changes of an update, by group under a label: rows of a setup block, kept inside its body padding (#2760)",
     "frontend/moltenterm-shell/agent-links/agent-links-menu.tsx": "the links popover's rows: a popover, not a section",
     "frontend/moltenterm-shell/downloads/downloads-view.tsx": "the Downloads view's lists: outside the migrated surfaces",
     "frontend/moltenterm-shell/settings/settings-site-lists.tsx": "the site lists of Settings: outside the migrated surfaces",

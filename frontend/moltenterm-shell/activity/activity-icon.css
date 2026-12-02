@@ -283,18 +283,25 @@
 }
 
 /* The machine is loaded (#2502): one calm strip at the foot of the popover, in the warm tone of a warning, with its
-   glyph; never red, it is no failure. */
+   glyph; never red, it is no failure. It is a flat row of the popover, the warning told by the rail on its left and its
+   glyph, with no box inside the popover's frame (#2760). */
 .mt-act-load {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 8px;
     margin-top: 10px;
-    padding: 7px 10px;
-    border: 1px solid color-mix(in srgb, var(--mt-state-warning) 32%, transparent);
-    border-radius: var(--mt-radius-control);
-    background: color-mix(in srgb, var(--mt-state-warning) 10%, transparent);
+    padding: 7px 10px 7px 13px;
     color: var(--mt-text-1);
     font-size: var(--mt-text-12);
+}
+
+.mt-act-load::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 3px;
+    background: var(--mt-state-warning);
 }
 
 .mt-act-load > svg {

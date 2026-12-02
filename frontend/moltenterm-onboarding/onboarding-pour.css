@@ -484,6 +484,25 @@
     font-size: var(--mt-text-12);
 }
 
+/* In the drawer ("Help me choose") a card is no frame inside its frame (#2760): the suggestions are rows of the drawer, one
+   under the other, divided by a hairline. */
+.mt-pour-drawer .mt-pour-choose-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+}
+
+.mt-pour-drawer .mt-pour-choose-card {
+    padding: 10px 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+}
+
+.mt-pour-drawer .mt-pour-choose-card + .mt-pour-choose-card {
+    border-top: 1px solid var(--mt-line-1);
+}
+
 .mt-pour-choose-list {
     margin: 0;
     padding-left: 16px;

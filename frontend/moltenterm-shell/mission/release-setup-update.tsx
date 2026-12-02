@@ -186,10 +186,7 @@ function ChangeRow({
               : change.title || change.id;
     return (
         <li
-            className={cn(
-                "flex flex-col gap-1.5 rounded-4 border px-2.5 py-2",
-                taken ? "border-border" : "border-border/60 opacity-80"
-            )}
+            className={cn("flex flex-col gap-1.5 py-2", !taken && "opacity-80")}
             data-testid={`update-change-${change.key}`}
         >
             <div className="flex flex-wrap items-center gap-2">
@@ -296,7 +293,7 @@ export function UpdateChanges({
             {groups.map(({ group, changes }) => (
                 <div key={group} className="flex flex-col gap-1.5" data-testid={`update-group-${group}`}>
                     <GroupHeader form="label" title={t(`mc.setup.update.group.${group}`)} />
-                    <ul className="flex flex-col gap-1.5">
+                    <ul className="flex flex-col divide-y divide-border">
                         {changes.map((c) => (
                             <ChangeRow
                                 key={c.key}

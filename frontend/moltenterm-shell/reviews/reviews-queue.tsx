@@ -299,16 +299,20 @@ function StepCheck({ checked, label, onToggle }: { checked: boolean; label: stri
 }
 
 // The status line after a merge (FR-REV-024): what changed and the next step; nothing starts without the click.
+// inBlock: the line sits in a section's block as a flat row of it, its state told by the rail on its left (#2760), as the
+// queue under it; out of a block (on the panel's ground) it is a banner with its tint.
 export function AfterMergeLine({
     after,
     busy,
     onHandOver,
     onClose,
+    inBlock,
 }: {
     after: AfterMerge;
     busy: boolean;
     onHandOver: () => void;
     onClose: () => void;
+    inBlock?: boolean;
 }) {
     const t = useT();
     const word = useWordPhrase();
@@ -319,10 +323,16 @@ export function AfterMergeLine({
         <div
             role="status"
             aria-label={t("reviews.queue.after.aria")}
-            className="flex flex-wrap items-center gap-2 rounded-r-4 border-l-[3px] border-[var(--mt-state-done)] bg-[color-mix(in_srgb,var(--mt-state-done)_8%,transparent)] px-2.5 py-1.5 text-12 text-secondary"
+            className={cn(
+                "flex flex-wrap items-center gap-2 text-12 text-secondary",
+                inBlock
+                    ? "relative px-4 py-2.5"
+                    : "rounded-r-4 border-l-[3px] border-[var(--mt-state-done)] bg-[color-mix(in_srgb,var(--mt-state-done)_8%,transparent)] px-2.5 py-1.5"
+            )}
             onKeyDown={stop}
             data-testid="reviews-after-merge"
         >
+            {inBlock ? <RowRail tone="ready" /> : null}
             <span className="min-w-0 flex-1">{word(afterMergeText(after))}</span>
             {after.needs.length > 0 ? (
                 <>

@@ -74,7 +74,7 @@ export function BrokkPermissionCard({
             aria-label={t(`boss.panel.talk.permission.kind.${ask.kind}`, { name })}
             data-testid="brokk-permission"
             data-kind={ask.kind}
-            className="flex flex-col gap-1.5 rounded-4 border border-border p-2 text-12"
+            className="flex flex-col gap-1.5 border-l-[3px] border-[color-mix(in_srgb,var(--mt-action)_55%,transparent)] py-1 pl-3 text-12"
         >
             <span className="text-secondary">{t(`boss.panel.talk.permission.kind.${ask.kind}`, { name })}</span>
             <code

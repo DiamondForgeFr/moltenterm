@@ -147,7 +147,7 @@ export function ReleaseFailureActions({ phase, actions }: { phase: Phase; action
             </div>
             {confirming ? (
                 <div
-                    className="flex flex-wrap items-center gap-2 rounded-4 border border-border px-2 py-1.5 text-12 text-secondary"
+                    className="flex flex-wrap items-center gap-2 py-1.5 text-12 text-secondary"
                     role="status"
                     data-testid="release-run-rerun-confirm"
                 >

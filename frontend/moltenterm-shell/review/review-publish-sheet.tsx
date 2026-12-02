@@ -134,7 +134,7 @@ function TranslateLine({
     const waiting = sheet.translate.status === "asking" || (sheet.translate.status === "sent" && missing > 0);
     return (
         <div
-            className="flex items-center gap-2 rounded-6 border border-border px-2 py-1.5"
+            className="flex items-center gap-2 py-1.5"
             data-testid="publish-translate"
             data-status={sheet.translate.status}
             data-missing={missing}
@@ -314,7 +314,7 @@ function CommentRow({
     const land = landing(comment);
     return (
         <section
-            className="flex flex-col gap-1.5 rounded-6 border border-border px-3 py-2"
+            className="flex flex-col gap-1.5 border-t border-border pt-2"
             data-testid="publish-comment"
             data-id={comment.id}
             data-state={comment.state}
@@ -364,7 +364,7 @@ function PublishOutcome({
         record?.state === "failed" ? "text-danger" : record?.state === "partial" ? "text-warning" : "text-primary";
     return (
         <div
-            className="flex flex-col gap-1.5 rounded-6 border border-border px-3 py-2"
+            className="flex flex-col gap-1.5 border-b border-border pb-2"
             data-testid="publish-outcome"
             data-state={running ? "publishing" : record?.state}
         >

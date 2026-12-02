@@ -171,7 +171,7 @@ export function ValidateSheet({ model }: { model: ReviewValidateModel }) {
                         confirms && record == null ? (
                             <label
                                 className={cn(
-                                    "mt-2 flex items-start gap-2 rounded-4 border border-warning/40 bg-warning/10 px-2 py-1.5",
+                                    "mt-2 flex items-start gap-2 border-l-[3px] border-warning py-1.5 pl-2.5",
                                     locked ? "opacity-60" : "cursor-pointer"
                                 )}
                             >

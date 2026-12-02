@@ -86,7 +86,7 @@ function ListFrame({
             {count === 0 ? (
                 <div className="text-12 text-muted">{t("settings.sites.empty")}</div>
             ) : (
-                <ul aria-label={label} className="flex flex-col divide-y divide-line rounded-4 border border-line">
+                <ul aria-label={label} className="flex flex-col divide-y divide-line border-y border-line">
                     {children}
                 </ul>
             )}

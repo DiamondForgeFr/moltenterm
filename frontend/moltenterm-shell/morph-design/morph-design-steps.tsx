@@ -350,10 +350,7 @@ function PreviewBody({ design }: StepProps) {
             ) : (
                 <Hint testId="morph-step-empty">{t("morphDesign.step.preview.empty")}</Hint>
             )}
-            <div
-                className="flex items-center gap-3 rounded-4 border border-dashed border-border px-3 py-3 text-12 text-muted"
-                data-testid="morph-preview-placeholder"
-            >
+            <div className="flex items-center gap-3 py-2 text-12 text-muted" data-testid="morph-preview-placeholder">
                 <i className="fa fa-solid fa-window-restore text-14" aria-hidden />
                 <span className="min-w-0 flex-1">{t("morphDesign.preview.placeholder")}</span>
                 <span className="shrink-0 text-11 font-medium text-secondary">{t("morphDesign.soon")}</span>
@@ -443,10 +440,7 @@ function ValidateBody(p: StepProps) {
 function CollectBody() {
     const t = useT();
     return (
-        <div
-            className="flex items-center gap-3 rounded-4 border border-dashed border-border px-3 py-3 text-12 text-muted"
-            data-testid="morph-collect-placeholder"
-        >
+        <div className="flex items-center gap-3 py-2 text-12 text-muted" data-testid="morph-collect-placeholder">
             <i className="fa fa-solid fa-puzzle-piece text-14" aria-hidden />
             <span className="min-w-0 flex-1">{t("morphDesign.collect.soon")}</span>
             <span className="shrink-0 text-11 font-medium text-secondary">{t("morphDesign.soon")}</span>

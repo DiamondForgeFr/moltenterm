@@ -801,15 +801,28 @@ function ReviewsList({
                 inBlock={inBlock}
             />
         ) : null;
+        const afterLine = (
+            <AfterMergeLine
+                after={afterMerge}
+                busy={handing}
+                onHandOver={handOver}
+                onClose={() => model.closeAfterMerge(dir)}
+                inBlock={inBlock}
+            />
+        );
         return (
             <>
-                <AfterMergeLine
-                    after={afterMerge}
-                    busy={handing}
-                    onHandOver={handOver}
-                    onClose={() => model.closeAfterMerge(dir)}
-                />
-                {mergeQueue != null && inBlock ? <BlockRows>{mergeQueue}</BlockRows> : mergeQueue}
+                {inBlock && (afterMerge != null || mergeQueue != null) ? (
+                    <BlockRows>
+                        {afterLine}
+                        {mergeQueue}
+                    </BlockRows>
+                ) : (
+                    <>
+                        {afterLine}
+                        {mergeQueue}
+                    </>
+                )}
                 {confirming && plannedBatch != null ? (
                     <BatchConfirmDialog
                         plan={plannedBatch}

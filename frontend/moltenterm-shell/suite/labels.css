@@ -285,4 +285,49 @@
     .df-callout[data-plain] {
         color: var(--df-text-secondary);
     }
+
+    /* Inside a framed surface (a block, a popover, a confirm) a callout is no frame in a frame (#2760): a flat row of the
+       surface, its tone told by a rail on its left edge, its icon and its text, with no box and no wash. Directly in a
+       block's body it runs flush with the block's edges between two hairlines, as the rows of BlockRows do; in a
+       block's rows it is one of them; anywhere else in the block it keeps its place, with the rail on its own edge. On a
+       page's ground it stays the box above. */
+    .df-block .df-callout,
+    .df-popover .df-callout,
+    .df-confirm .df-callout {
+        --df-rail-width: 3px;
+        position: relative;
+        padding-left: calc(var(--df-rail-width) + 9px);
+        border: 0;
+        border-radius: 0;
+        background: none;
+    }
+
+    .df-block .df-callout::before,
+    .df-popover .df-callout::before,
+    .df-confirm .df-callout::before {
+        content: "";
+        position: absolute;
+        inset: 0 auto 0 0;
+        width: var(--df-rail-width);
+        background: var(--df-callout-icon);
+    }
+
+    .df-block-body > .df-callout {
+        margin-inline: calc(var(--df-block-pad) * -1);
+        padding-inline: var(--df-block-pad);
+        border-block: 1px solid color-mix(in srgb, var(--df-line) 60%, transparent);
+    }
+
+    .df-block-body > .df-callout + .df-callout {
+        margin-top: calc(var(--df-block-content-gap) * -1);
+        border-top: 0;
+    }
+
+    .df-block-rows > .df-callout {
+        padding-inline: var(--df-block-pad);
+    }
+
+    .df-block-rows > * + .df-callout {
+        border-top: 1px solid color-mix(in srgb, var(--df-line) 60%, transparent);
+    }
 }

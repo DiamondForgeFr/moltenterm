@@ -5,8 +5,10 @@
 // to merge, With the agents, then Upcoming, Leftovers to clean up and Recently merged, and in All projects the Notes block.
 // The frame holds the real list (ReviewsList) over an answer made here, so every card, band, row and button is the
 // product's own. ?lang=fr shows French, ?theme=light the light theme, ?w= the panel's width (600 by default), ?h= its height,
-// ?fold=yours,ready folds those sections, ?batch=running|ended|pointer adds a group merge (#2753).
+// ?fold=yours,ready folds those sections, ?batch=running|ended|pointer adds a group merge (#2753), ?after=1 the line that
+// follows a merge, in the Ready to merge block (#2760).
 
+import { globalStore } from "@/app/store/jotaiStore";
 import { AgentStates } from "../../moltenterm-shell/agent-state-store";
 import { I18nModel } from "../../moltenterm-shell/i18n/i18n";
 import { sourceOf } from "../../moltenterm-shell/reviews/reviews-all-model";
@@ -17,6 +19,7 @@ import { ReviewsAnswers } from "../../moltenterm-shell/reviews/reviews-client";
 import type { ReviewCheck, ReviewPr, ReviewsAnswer } from "../../moltenterm-shell/reviews/reviews-model";
 import { ReviewsFolds } from "../../moltenterm-shell/reviews/reviews-order-store";
 import { OwnersFilter } from "../../moltenterm-shell/reviews/reviews-owners-filter";
+import { ReviewsModel } from "../../moltenterm-shell/reviews/reviews-store";
 import { UpcomingAnswers } from "../../moltenterm-shell/reviews/reviews-upcoming-client";
 import { ReviewsList } from "../../moltenterm-shell/reviews/reviews-view";
 
@@ -292,6 +295,12 @@ for (const turn of (params.get("fold") ?? "").split(",").filter(Boolean)) {
 }
 seed();
 seedBatch(params.get("batch"));
+// The line after a merge (#2760): "#415 and #412 merged. No other pull request needs a rebase." in the Ready to merge block.
+if (params.get("after") === "1") {
+    globalStore.set(ReviewsModel.getInstance().afterMergeAtom, {
+        [Dir]: { merged: [415, 412], needs: [], read: answer.githubat ?? 0 },
+    });
+}
 ReviewsAnswers.getInstance().store(answer);
 
 const filter = new OwnersFilter("preview-reviews-sections");

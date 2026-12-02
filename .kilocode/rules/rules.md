@@ -74,11 +74,12 @@ It has a TypeScript/React frontend and a Go backend. They talk together over `ws
 - A state mark, a count on an icon, a short label and a banner are `StatusDot` (in the app `StateMark`), `CountBadge`, `Tag` and `Callout` (`frontend/moltenterm-shell/suite/labels.tsx`), never a recipe written again in a surface. `suite/suite-language.md` gives each one's states and tones; a call site picks the state by its meaning, and orange marks only what pushes a choice.
 - `frontend/moltenterm-shell/build/small-labels.test.ts` fails when a surface draws a dot, a count badge, a tag or a banner by hand again.
 
-### No frame inside a frame (Moltenterm, MOLTENTERM-PATCH #2753)
+### No frame inside a frame (Moltenterm, MOLTENTERM-PATCH #2753, #2760)
 
 - A surface that is framed already (a `SectionBlock`, a dialog, a popover, a panel's card) holds flat content: rows divided by the block's hairlines (`BlockRows`), groups headed by `GroupHeader`, never another bordered, rounded box. A thing that needs a place in a block is a row of it (`px-4 py-2.5`, its state told by the rail on its left), not a card.
-- A button, an input, a `Tag`, a `CountBadge`, a key, a swatch or tile of a fixed size, an image, a code well (monospace), a `Callout` and a surface that floats keep their own outline: that is not a frame. A component that stands on a page's ground may be a card, and takes `inBlock` for the flat form.
-- `frontend/moltenterm-shell/build/no-frame-in-frame.test.ts` fails when a component draws a bordered, rounded box of its own, with the reasoned allow-lists. `suite/suite-language.md`, "No frame inside a frame", has the rest.
+- A button, an input, a `Tag`, a `CountBadge`, a key, a swatch or tile of a fixed size, an image or a drawing, a code well (monospace) and a surface that floats keep their own outline: that is not a frame. A component that stands on a page's ground may be a card, and takes `inBlock` for the flat form.
+- A `Callout` (a banner tinted by its state) is a box on a page's ground only: inside a block, a popover or a confirm it is a flat row with a rail (`suite/labels.css`), so a caller writes `<Callout>` and never a tinted box of its own.
+- `frontend/moltenterm-shell/build/no-frame-in-frame.test.ts` fails when a component or a stylesheet draws a bordered, rounded box of its own, with the reasoned allow-lists (`Allowed`, `AllowedCss`). `suite/suite-language.md`, "No frame inside a frame", has the rest.
 
 ### Panel bars, group heads and tiles (Moltenterm, MOLTENTERM-PATCH #2656)
 

@@ -319,7 +319,7 @@ export function WorkspaceTaskCard({
                 </>
             )}
             {confirming ? (
-                <div className="mt-1 flex flex-col gap-1.5 rounded-4 border border-border p-2">
+                <div className="mt-1 flex flex-col gap-1.5">
                     <div className="text-secondary">{t("companion.task.confirmClear")}</div>
                     <div className="flex gap-2">
                         <MoltenButton

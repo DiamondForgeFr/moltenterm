@@ -75,9 +75,9 @@ function ChoiceOption({
             disabled={!choice.allowed}
             onClick={onSelect}
             className={cn(
-                "flex w-full items-start gap-2 rounded-4 border px-2.5 py-1.5 text-left transition-colors duration-120 ease-mt",
+                "flex w-full items-start gap-2 rounded-4 px-2.5 py-1.5 text-left transition-colors duration-120 ease-mt",
                 choice.allowed ? "cursor-pointer" : "cursor-default opacity-60",
-                selected ? "border-accent/60 bg-accent/10" : "border-border hover:border-secondary/40"
+                selected ? "bg-accent/10" : "hover:bg-hover"
             )}
             data-testid={`setup-adjust-${choice.id}`}
         >
@@ -127,8 +127,8 @@ function PointRow({
     return (
         <li
             className={cn(
-                "flex flex-col gap-1 rounded-4 border px-2.5 py-2",
-                selected ? "border-accent/60 bg-accent/5" : pending ? "border-warning/40" : "border-border"
+                "flex flex-col gap-1 border-l-[3px] px-2.5 py-2",
+                selected ? "border-accent/60 bg-accent/5" : pending ? "border-warning/60" : "border-transparent"
             )}
             data-testid={`setup-point-${point.key}`}
         >
@@ -274,7 +274,7 @@ export function AnalyseStep({
                     concept="verification"
                     description={t("mc.setup.analyse.understoodIntro")}
                 >
-                    <ol className="flex flex-col gap-1.5" data-testid="setup-points">
+                    <ol className="flex flex-col divide-y divide-border" data-testid="setup-points">
                         {points.map((p) => (
                             <PointRow
                                 key={p.key}

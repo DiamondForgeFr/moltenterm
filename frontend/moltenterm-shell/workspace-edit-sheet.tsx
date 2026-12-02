@@ -265,7 +265,7 @@ function ReplaceImageConfirm({ onConfirm, onCancel }: { onConfirm: () => void; o
             role="group"
             aria-label={t("workspace.edit.replaceImage")}
             data-role="replace-image-confirm"
-            className="flex flex-wrap items-center gap-2 rounded-4 border border-border px-2 py-1.5"
+            className="flex flex-wrap items-center gap-2 py-1.5"
         >
             <span className="min-w-0 flex-1 basis-48 text-12 text-secondary">
                 {t("workspace.edit.replaceImageQuestion")}

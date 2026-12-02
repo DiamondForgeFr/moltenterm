@@ -365,7 +365,7 @@ function DiscussBox({ model, comment }: { model: ReviewTabModel; comment: Review
         }
     };
     return (
-        <div className="flex flex-col gap-1 rounded-4 border border-border p-1.5" data-testid="review-discuss-box">
+        <div className="flex flex-col gap-1" data-testid="review-discuss-box">
             <TextArea
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
@@ -450,7 +450,7 @@ function Discussion({ model, comment }: { model: ReviewTabModel; comment: Review
                     )}
                     {msg.rewrite ? (
                         <div
-                            className="flex flex-col gap-1 rounded-4 border border-border bg-panel px-2 py-1"
+                            className="flex flex-col gap-1 py-1"
                             data-testid="review-rewrite"
                             data-rewritestate={msg.rewritestate}
                         >

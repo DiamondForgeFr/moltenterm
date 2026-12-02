@@ -149,9 +149,9 @@ function Tick({
     return (
         <label
             className={cn(
-                "flex items-start gap-2 rounded-4 border px-2.5 py-1.5 text-12 transition-colors duration-120 ease-mt",
+                "flex items-start gap-2 rounded-4 px-2.5 py-1.5 text-12 transition-colors duration-120 ease-mt",
                 disabled ? "" : "cursor-pointer",
-                checked ? "border-accent/60 bg-accent/10" : "border-border hover:border-secondary/40"
+                checked ? "bg-accent/10" : "hover:bg-hover"
             )}
         >
             <input
@@ -269,7 +269,7 @@ export function TemplateStep({
                     </div>
                     <div className="flex flex-col gap-1.5">
                         <span className="text-12 text-secondary">{t("mc.setup.template.where")}</span>
-                        <div className="flex items-start gap-2 rounded-4 border border-accent/60 bg-accent/10 px-2.5 py-1.5">
+                        <div className="flex items-start gap-2 rounded-4 bg-accent/10 px-2.5 py-1.5">
                             <span className="mt-[3px] h-3 w-3 shrink-0 rounded-full border border-accent bg-accent" />
                             <span className="flex min-w-0 flex-col">
                                 <span className="text-12 font-medium text-primary">
@@ -366,8 +366,8 @@ export function TemplateChoices({
                     <div
                         key={tpl.id}
                         className={cn(
-                            "flex flex-col rounded-4 border transition-colors duration-120 ease-mt",
-                            on ? "border-accent/60 bg-accent/10" : "border-border hover:border-secondary/40",
+                            "flex flex-col rounded-4 transition-colors duration-120 ease-mt",
+                            on ? "bg-accent/10" : "hover:bg-hover",
                             !fit.sametype && !on && "opacity-60"
                         )}
                     >

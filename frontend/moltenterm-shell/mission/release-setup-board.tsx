@@ -196,7 +196,7 @@ function ChangeCard({ item, busy, onDecide }: { item: BoardItem; busy: boolean; 
     const where = c?.channel ? t(`mc.setup.plain.changes.in.${c.channel}`) : "";
     return (
         <div
-            className="flex flex-col gap-1.5 rounded-4 border border-accent/50 bg-accent/5 px-3 py-2"
+            className="flex flex-col gap-1.5 border-l-[3px] border-accent/60 px-3 py-2"
             data-testid={`board-card-${item.key}`}
             data-kind="change"
         >
@@ -276,7 +276,7 @@ function FlagCard({
     const n = item.step ? stepNumber?.(item.step) : null;
     return (
         <div
-            className="flex flex-col gap-1.5 rounded-4 border border-border px-3 py-2"
+            className="flex flex-col gap-1.5 border-l-[3px] border-warning/60 px-3 py-2"
             data-testid={`board-card-${item.key}`}
             data-kind="flag"
         >
