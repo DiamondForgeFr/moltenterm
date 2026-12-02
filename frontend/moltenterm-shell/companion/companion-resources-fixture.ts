@@ -42,6 +42,7 @@ export function busyReading(now: number): ResourcesView {
                 {
                     id: "s1",
                     agent: "Hilda",
+                    workspaceid: ThisWorkspace,
                     ticket: 2758,
                     kind: "vitest",
                     branch: "fix/2758-telemetry-flood",
@@ -52,6 +53,7 @@ export function busyReading(now: number): ResourcesView {
                 {
                     id: "s2",
                     agent: "Rémy",
+                    workspaceid: OtherWorkspace,
                     ticket: 2763,
                     kind: "gotest",
                     branch: "fix/2763-queue",

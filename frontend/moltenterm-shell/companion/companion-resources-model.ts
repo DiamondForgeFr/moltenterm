@@ -5,9 +5,10 @@
 // from the one reading wavesrv gives (`molten resources`, pkg/molten/resources). The sentence, the line's count and tag, the
 // two meters' parts, the heavy-work rows, the agents' line and "How it is worked out" are all worked out here, in the
 // language asked, with no window: the block only draws them. The numbers are the computer's, whichever workspace asks; the
-// rows name the heavy runs of this workspace's agents and count the ones of the others (the holders only: a run that
-// waits, or runs outside the queue, is always listed, since that is what the developer has to know). A value the system
-// did not give is said in words, never guessed. Nothing here names a system.
+// rows name the heavy runs of this workspace and count the ones of the others, by the workspace wavesrv read from the
+// caller's own terminal (the holders only: a run that waits, or runs outside the queue, is always listed, since that is what
+// the developer has to know). A run whose terminal wavesrv did not know says no workspace: the first name of its agent stands
+// in. A value the system did not give is said in words, never guessed. Nothing here names a system.
 
 import { jobLabel } from "../activity/job-words";
 import type { AgentStatesData, ResourcesHeavyRun, ResourcesView } from "../agent-state-model";
@@ -59,8 +60,10 @@ export type ResourcesOptions = {
     now: number;
     // The block's width is under NarrowWidthPx.
     narrow: boolean;
-    // The first names (lower case) of the agents that work in another workspace and none in this one: their heavy runs are
-    // counted, not named. Empty when unknown.
+    // The workspace of the companion: a holder whose terminal is in another one is counted, not named.
+    workspaceId?: string;
+    // The first names (lower case) of the agents that work in another workspace and none in this one: the stand-in for a
+    // holder that says no workspace. Empty when unknown.
     elsewhere?: ReadonlySet<string>;
 };
 
@@ -92,8 +95,12 @@ export function elsewhereNames(states: AgentStatesData, workspaceId: string): Re
     return other;
 }
 
-// Whether a heavy run belongs to an agent of another workspace.
-function isElsewhere(run: ResourcesHeavyRun, elsewhere: ReadonlySet<string>): boolean {
+// Whether a heavy run belongs to another workspace: by the workspace of its terminal when the reading says it, else by its
+// agent's first name, which belongs to another workspace's agents and none of this one's.
+function isElsewhere(run: ResourcesHeavyRun, workspaceId: string, elsewhere: ReadonlySet<string>): boolean {
+    if (run.workspaceid && workspaceId) {
+        return run.workspaceid !== workspaceId;
+    }
     const name = (run.agent ?? "").trim().toLowerCase();
     return name !== "" && elsewhere?.has(name) === true;
 }
@@ -382,15 +389,8 @@ function ordinalSuffix(w: ResourcesWords, n: number): string {
     return w.t(OrdinalKeys[form] ?? "companion.resources.ordinal.other");
 }
 
-function jobWords(w: ResourcesWords, kind: string): string {
-    if (kind === "e2e") {
-        return w.t("companion.resources.kind.e2e");
-    }
-    return jobLabel(w.t, { kind: kind ?? "" });
-}
-
 function titleOf(run: ResourcesHeavyRun, w: ResourcesWords): { name: string; job: string } {
-    return { name: (run.agent ?? "").trim(), job: jobWords(w, run.kind) };
+    return { name: (run.agent ?? "").trim(), job: jobLabel(w.t, { kind: run.kind ?? "" }) };
 }
 
 function ageOf(since: number, now: number, locale: string): string {
@@ -452,7 +452,7 @@ export type ResourcesHeavy = {
 export function resourcesHeavy(view: ResourcesView, w: ResourcesWords, o: ResourcesOptions): ResourcesHeavy {
     const { slots } = view;
     const holders = list(slots.holders);
-    const here = holders.filter((run) => !isElsewhere(run, o.elsewhere));
+    const here = holders.filter((run) => !isElsewhere(run, o.workspaceId, o.elsewhere));
     const elsewhere = holders.length - here.length;
     const rows = [
         ...here.map((run, i) => rowOf("holder", run, i, w, o)),

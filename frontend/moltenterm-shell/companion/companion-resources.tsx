@@ -250,9 +250,10 @@ export function ResourcesBody({ block }: { block: ResourcesBlock }) {
 }
 
 export type ResourcesSectionProps = {
-    // The workspace of the companion's agent: its agents' heavy runs are named, the other workspaces' counted.
+    // The workspace of the companion's agent: the heavy runs of its terminals are named, the other workspaces' counted.
     workspaceId: string;
-    // A reading and the agents' states given instead of asked (the preview and the tests).
+    // A reading and the agents' states given instead of asked (the preview and the tests). The states stand in for a heavy run
+    // that says no workspace, by its agent's first name.
     fixture?: ResourcesView;
     states?: AgentStatesData;
 };
@@ -270,9 +271,15 @@ export function ResourcesSection({ workspaceId, fixture, states }: ResourcesSect
         () =>
             view == null
                 ? null
-                : resourcesBlock(view, { locale, now: view.at > 0 ? view.at : Date.now(), narrow, elsewhere }),
+                : resourcesBlock(view, {
+                      locale,
+                      now: view.at > 0 ? view.at : Date.now(),
+                      narrow,
+                      workspaceId,
+                      elsewhere,
+                  }),
         // t changes when the language's texts arrive, which the words are read from.
-        [view, locale, narrow, elsewhere, t]
+        [view, locale, narrow, workspaceId, elsewhere, t]
     );
     return (
         <CompanionBlock

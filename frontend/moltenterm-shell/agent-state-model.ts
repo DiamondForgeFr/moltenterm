@@ -53,6 +53,9 @@ export type ResourcesHeavyRun = {
     ticket?: number;
     kind?: string;
     branch?: string;
+    // The workspace of the terminal the command runs in, read from the caller's own token: absent when wavesrv does not
+    // know that terminal.
+    workspaceid?: string;
     since?: number;
     position?: number;
     cores?: number;

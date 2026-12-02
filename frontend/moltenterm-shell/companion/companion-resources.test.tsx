@@ -144,6 +144,26 @@ describe("what the block says", () => {
         expect(html).not.toContain("#2763");
     });
 
+    it("counts a holder of another workspace by its terminal's workspace, and by its agent's first name when it says none", () => {
+        const byWorkspace = section();
+        expect(byWorkspace).toContain("1 slot taken in another space");
+        expect(byWorkspace).not.toContain("Rémy");
+        const view = busyReading(Now);
+        for (const holder of view.slots.holders) {
+            delete holder.workspaceid;
+        }
+        const byName = section(view);
+        expect(byName).toContain("1 slot taken in another space");
+        expect(byName).not.toContain("Rémy");
+        expect(byName).toContain("Hilda");
+        // Another workspace's window names the holder the first one counts.
+        const elsewhere = renderToStaticMarkup(
+            <ResourcesSection workspaceId="ws2" fixture={busyReading(Now)} states={ResourcesStates} />
+        );
+        expect(elsewhere).toContain("Rémy");
+        expect(elsewhere).not.toContain("#2758");
+    });
+
     it("says an empty list in words, and draws no rows", () => {
         const html = section(calmReading(Now));
         expect(html).toContain('data-testid="companion-resources-none"');
