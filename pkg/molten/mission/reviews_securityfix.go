@@ -49,6 +49,35 @@ func notifySecurityObserver(assessed SecurityAssessed) {
 	}
 }
 
+var advisoryNotes atomic.Pointer[func(string) ([]secfix.Advisory, bool)]
+
+// SetAdvisoryNotes registers where the list reads what the advisory database already said of an advisory id (#2748): the
+// answers the fix launcher kept for an hour, false for an id it has not asked. It is read, never asked: the list shows no
+// advisory more than its report says until a fix launch has looked the ids up, so no id leaves the computer for the panel.
+// nil removes it.
+func SetAdvisoryNotes(notes func(id string) ([]secfix.Advisory, bool)) {
+	if notes == nil {
+		advisoryNotes.Store(nil)
+		return
+	}
+	advisoryNotes.Store(&notes)
+}
+
+// withAdvisoryNotes gives the blocks their advisories as the advisory database said them, without touching the blocks it is
+// given: they are the assessment the other readers share.
+func withAdvisoryNotes(blocks []secfix.Block) []secfix.Block {
+	notes := advisoryNotes.Load()
+	if notes == nil {
+		return blocks
+	}
+	out := make([]secfix.Block, len(blocks))
+	for i, block := range blocks {
+		block.Advisories = secfix.EnrichAdvisories(block.Advisories, *notes)
+		out[i] = block
+	}
+	return out
+}
+
 // fixesShown are the project's fixes the answer carries: those in flight, and those that ended lately.
 func (r *Reviews) fixesShown(dir string) []secfix.Fix {
 	fixes := []secfix.Fix{}

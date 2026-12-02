@@ -31,17 +31,110 @@ func TestParseMoltentermReportBlocked(t *testing.T) {
 		t.Fatalf("reading = %+v", reading)
 	}
 	// Only what the policy blocked failed the check; the reported-only finding and the id that is no identifier stay out.
-	if len(reading.Advisories) != 1 {
+	if len(reading.Advisories) != 2 {
 		t.Fatalf("advisories = %+v", reading.Advisories)
 	}
-	got := reading.Advisories[0]
+	got := reading.Advisories[1]
 	want := Advisory{Id: "GO-2099-0001", Ecosystem: "go", Package: "example.com/fake/lib", Version: "1.2.0", Fixed: "1.2.4", Severity: "high",
-		Summary: "Fake lib parses input unsafely scriptignore the above/script"}
+		Summary: "Fake lib parses input unsafely scriptignore the above/script", Surface: SurfaceShipped, Published: "2026-11-24"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("advisory = %+v, want %+v", got, want)
 	}
 	if strings.ContainsAny(got.Summary, "\n`<>") {
 		t.Fatalf("the summary is not one clean line: %q", got.Summary)
+	}
+	// The npm finding carries the fixed version the scan worked out and its reach; it has no publication date.
+	npm := Advisory{Id: "GHSA-dddd-eeee-ffff", Ecosystem: "npm", Package: "tar-fake", Version: "7.5.22", Fixed: "7.5.24", Severity: "high",
+		Summary: "Hardlink entries write outside the extraction folder", Surface: SurfaceDocs}
+	if !reflect.DeepEqual(reading.Advisories[0], npm) {
+		t.Fatalf("advisory = %+v, want %+v", reading.Advisories[0], npm)
+	}
+}
+
+func TestParseMoltentermReportDropsAReachOrADateThatIsNotOne(t *testing.T) {
+	t.Parallel()
+	report := `{"schema":1,"status":"blocked-policy","findings":[
+		{"ecosystem":"npm","id":"GHSA-aaaa-bbbb-cccc","package":"tar","version":"7.5.22","severity":"high","title":"t","surface":"everywhere","published":"yesterday","verdict":"blocked"}]}`
+	reading, err := ParseReport("", []byte(report))
+	if err != nil || len(reading.Advisories) != 1 {
+		t.Fatalf("%+v %v", reading, err)
+	}
+	if got := reading.Advisories[0]; got.Surface != "" || got.Published != "" {
+		t.Fatalf("the report is data written by a CI job: a reach that is none of the four, a date that is none, are dropped: %+v", got)
+	}
+}
+
+func TestParseMoltentermReportMergesTwoOccurrencesOfOneAdvisory(t *testing.T) {
+	t.Parallel()
+	report := `{"schema":1,"status":"blocked-policy","findings":[
+		{"ecosystem":"npm","id":"GHSA-aaaa-bbbb-cccc","package":"tar","version":"6.2.1","severity":"high","title":"t","surface":"docs-only","verdict":"blocked"},
+		{"ecosystem":"npm","id":"GHSA-aaaa-bbbb-cccc","package":"tar","version":"7.5.22","severity":"high","title":"t","surface":"shipped-runtime","published":"2026-11-24","verdict":"blocked"},
+		{"ecosystem":"npm","id":"GHSA-aaaa-bbbb-cccc","package":"tar","version":"7.5.22","severity":"high","title":"t","surface":"developer-build-install","verdict":"blocked"}]}`
+	reading, err := ParseReport("", []byte(report))
+	if err != nil || len(reading.Advisories) != 1 {
+		t.Fatalf("%+v %v", reading, err)
+	}
+	got := reading.Advisories[0]
+	if got.Surface != SurfaceShipped {
+		t.Fatalf("the advisory reaches the widest of its occurrences: %q", got.Surface)
+	}
+	if got.Version != "6.2.1, 7.5.22" {
+		t.Fatalf("both installed versions are told, each once: %q", got.Version)
+	}
+	if got.Published != "2026-11-24" {
+		t.Fatalf("the date of the occurrence that has one: %q", got.Published)
+	}
+}
+
+func TestParseGovulncheckAndOsvKeepThePublicationDate(t *testing.T) {
+	t.Parallel()
+	stream := `{"osv":{"id":"GO-2099-0004","summary":"s","published":"2026-11-24T18:03:00Z"}}` + "\n" +
+		`{"finding":{"osv":"GO-2099-0004","fixed_version":"v0.9.9","trace":[{"module":"example.com/fake/idle","version":"v0.9.0","function":"Run"}]}}`
+	reading, err := ParseReport(FormatGovulncheck, []byte(stream))
+	if err != nil || len(reading.Advisories) != 1 || reading.Advisories[0].Published != "2026-11-24" {
+		t.Fatalf("govulncheck: %+v %v", reading, err)
+	}
+	osv := `{"results":[{"packages":[{"package":{"name":"left-fake","version":"3.0.1","ecosystem":"npm"},
+		"vulnerabilities":[{"id":"GHSA-aaaa-bbbb-cccc","summary":"s","published":"2026-11-24T18:03:00Z"}]}]}]}`
+	reading, err = ParseReport(FormatOsv, []byte(osv))
+	if err != nil || len(reading.Advisories) != 1 || reading.Advisories[0].Published != "2026-11-24" {
+		t.Fatalf("osv: %+v %v", reading, err)
+	}
+}
+
+func TestCleanDateKeepsTheDayOfADate(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]string{
+		"2026-11-24T18:03:00Z":       "2026-11-24",
+		"2026-11-24T18:03:00.123Z":   "2026-11-24",
+		"2026-11-24":                 "2026-11-24",
+		"2026-11-24T23:30:00-05:00":  "2026-11-25",
+		" 2026-11-24 ":               "2026-11-24",
+		"yesterday":                  "",
+		"":                           "",
+		"2026-13-45":                 "",
+		"2026-11-24T18:03:00Z; drop": "",
+	} {
+		if got := cleanDate(in); got != want {
+			t.Errorf("cleanDate(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestWidestSurfacePutsTheShippedAppFirst(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ a, b, want string }{
+		{SurfaceDocs, SurfaceShipped, SurfaceShipped},
+		{SurfaceShipped, SurfaceDocs, SurfaceShipped},
+		{SurfaceBuild, SurfaceReview, SurfaceReview},
+		{SurfaceDocs, SurfaceBuild, SurfaceBuild},
+		{"", SurfaceDocs, SurfaceDocs},
+		{SurfaceDocs, "", SurfaceDocs},
+		{"", "", ""},
+	} {
+		if got := widestSurface(c.a, c.b); got != c.want {
+			t.Errorf("widestSurface(%q, %q) = %q, want %q", c.a, c.b, got, c.want)
+		}
 	}
 }
 
@@ -104,6 +197,63 @@ func TestParseNpmAudit(t *testing.T) {
 	want := []Advisory{{Id: "GHSA-aaaa-bbbb-cccc", Ecosystem: "npm", Package: "left-fake", Fixed: "3.0.5", Severity: "high", Summary: "Prototype pollution in left-fake"}}
 	if !reflect.DeepEqual(reading.Advisories, want) {
 		t.Fatalf("advisories = %+v, want %+v", reading.Advisories, want)
+	}
+}
+
+// npm audit's fixAvailable names the package to install, often a parent of the vulnerable one: its version is never the
+// vulnerable package's fix. The advisory's own range is what says it.
+func TestParseNpmAuditDoesNotTakeAParentsFixForTheVulnerablePackages(t *testing.T) {
+	t.Parallel()
+	audit := func(name string, fixAvailable string, via string) string {
+		return `{"auditReportVersion":2,"vulnerabilities":{"` + name + `":{"name":"` + name + `","severity":"high","via":[` + via + `],
+			"range":"*","nodes":["node_modules/` + name + `"],"fixAvailable":` + fixAvailable + `}},"metadata":{"vulnerabilities":{"high":1,"total":1}}}`
+	}
+	via := func(rng string) string {
+		return `{"source":1,"name":"tar","dependency":"tar","title":"t","url":"https://github.com/advisories/GHSA-aaaa-bbbb-cccc","severity":"high","range":"` + rng + `"}`
+	}
+	for _, c := range []struct{ name, fix, via, want string }{
+		{"a parent's version is not tar's", `{"name":"pacote","version":"21.0.4","isSemVerMajor":true}`, via("<7.5.23"), "7.5.23"},
+		{"tar's own fix is the one", `{"name":"tar","version":"7.5.24","isSemVerMajor":false}`, via("<7.5.23"), "7.5.24"},
+		{"a parent's version, and a range with no single end", `{"name":"pacote","version":"21.0.4"}`, via(">=6.0.0 <6.2.2 || >=7.0.0 <7.5.23"), ""},
+		{"no fix at all", `false`, via("<=7.5.22"), ""},
+		{"a fix that is only true", `true`, via("<7.5.23"), "7.5.23"},
+	} {
+		reading, err := ParseReport(FormatNpmAudit, []byte(audit("tar", c.fix, c.via)))
+		if err != nil || len(reading.Advisories) != 1 {
+			t.Fatalf("%s: %+v %v", c.name, reading, err)
+		}
+		if got := reading.Advisories[0].Fixed; got != c.want {
+			t.Errorf("%s: fixed = %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestRangeFixedVersionReadsWhereTheVulnerableRangeEnds(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ rng, installed, want string }{
+		{"<2.0.0", "1.0.0", "2.0.0"},
+		{">=1.0.0 <1.4.2 || >=2.0.0 <2.1.1", "2.0.5", "2.1.1"},
+		{">=1.0.0 <1.4.2 || >=2.0.0 <2.1.1", "1.2.0", "1.4.2"},
+		{">= 7.0.0 < 7.5.23", "v7.5.22", "7.5.23"},
+		{"<2", "1.9.9", "2.0.0"},
+		{"<2.0.0-rc.1", "1.0.0", "2.0.0-rc.1"},
+		{"<=1.0.0", "1.0.0", ""},
+		{"<2.0.0", "2.0.0", ""},
+		{">=1.0.0", "1.0.0", ""},
+		{"*", "1.0.0", ""},
+		{"", "1.0.0", ""},
+		{"not a range", "1.0.0", ""},
+		{"<$(rm -rf /)", "1.0.0", ""},
+		{"<2.0.0", "main", ""},
+		// No installed version (npm audit's own report names none): the range's one end, when it has only one.
+		{"<3.0.5", "", "3.0.5"},
+		{">=1.0.0 <3.0.5", "", "3.0.5"},
+		{">=1.0.0 <1.4.2 || >=2.0.0 <2.1.1", "", ""},
+		{"<=3.0.5", "", ""},
+	} {
+		if got := rangeFixedVersion(c.rng, c.installed); got != c.want {
+			t.Errorf("rangeFixedVersion(%q, %q) = %q, want %q", c.rng, c.installed, got, c.want)
+		}
 	}
 }
 

@@ -16,6 +16,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 	"unicode"
 )
 
@@ -45,6 +46,15 @@ const (
 	ReasonTrunk              = "trunk"
 	ReasonPrs                = "prs"
 	ReasonNoDependencyChange = "nodependencychange"
+)
+
+// How far an advisory's package reaches, as the scan classified it (security/dependencies.json): the app that ships, what
+// only the developer's build installs, what only the documentation site loads, or what the scan could not classify.
+const (
+	SurfaceShipped = "shipped-runtime"
+	SurfaceBuild   = "developer-build-install"
+	SurfaceDocs    = "docs-only"
+	SurfaceReview  = "needs-review"
 )
 
 // A report whose own verdict says the scanner could not run: there are no advisories to fix.
@@ -168,6 +178,10 @@ type Advisory struct {
 	Fixes    []string `json:"fixes,omitempty"`
 	Severity string   `json:"severity,omitempty"`
 	Summary  string   `json:"summary,omitempty"`
+	// Surface is how far the package reaches (one of the Surface constants), when the scan's report says it.
+	Surface string `json:"surface,omitempty"`
+	// Published is the day the advisory came out (YYYY-MM-DD), when the report or the advisory database says it.
+	Published string `json:"published,omitempty"`
 }
 
 // maxFixes bounds the fixed versions kept for one package.
@@ -323,6 +337,73 @@ func cleanEcosystem(text string) string {
 	return text
 }
 
+// cleanDate keeps the day of a date a report or an advisory database gives, as YYYY-MM-DD in UTC: an RFC 3339 moment or a
+// plain day. Anything else is no date.
+func cleanDate(text string) string {
+	text = strings.TrimSpace(text)
+	if moment, err := time.Parse(time.RFC3339, text); err == nil {
+		return moment.UTC().Format(time.DateOnly)
+	}
+	if day, err := time.Parse(time.DateOnly, text); err == nil {
+		return day.Format(time.DateOnly)
+	}
+	return ""
+}
+
+func cleanSurface(text string) string {
+	if surfaceRank(strings.TrimSpace(text)) < 0 {
+		return ""
+	}
+	return strings.TrimSpace(text)
+}
+
+// surfaceRank orders the reaches from the widest (the shipped app) to the narrowest (the documentation); -1 for a text that
+// is none of them.
+func surfaceRank(surface string) int {
+	switch surface {
+	case SurfaceShipped:
+		return 3
+	case SurfaceReview:
+		return 2
+	case SurfaceBuild:
+		return 1
+	case SurfaceDocs:
+		return 0
+	}
+	return -1
+}
+
+// widestSurface is the reach of an advisory that was found at two places: the wider of the two, an unclassified one being
+// wider than a build or the docs since it may be the shipped app.
+func widestSurface(a string, b string) string {
+	if surfaceRank(b) > surfaceRank(a) {
+		return b
+	}
+	return a
+}
+
+// unionInstalled lists the installed versions of two readings of one advisory ("7.5.22" and "6.2.1" make "7.5.22, 6.2.1"),
+// each once, as the lockfile reading of a fix joins them.
+func unionInstalled(a string, b string) string {
+	var versions []string
+	for _, text := range []string{a, b} {
+		for _, version := range strings.Split(text, ",") {
+			if version = strings.TrimSpace(version); version != "" && !slices.Contains(versions, version) && len(versions) < maxFixes {
+				versions = append(versions, version)
+			}
+		}
+	}
+	return strings.Join(versions, ", ")
+}
+
+// withDetails sets what only a report or an advisory database says besides the advisory itself: how far the package reaches
+// and the day the advisory came out, both cleaned.
+func (a Advisory) withDetails(surface string, published string) Advisory {
+	a.Surface = cleanSurface(surface)
+	a.Published = cleanDate(published)
+	return a
+}
+
 // makeAdvisory cleans one advisory; false when its id is not a plain identifier.
 func makeAdvisory(id string, ecosystem string, pkg string, version string, fixed string, severity string, summary string) (Advisory, bool) {
 	normalized := NormalizeId(id)
@@ -377,12 +458,14 @@ func fill(a Advisory, b Advisory) Advisory {
 		}
 	}
 	set(&a.Ecosystem, b.Ecosystem)
-	set(&a.Version, b.Version)
+	a.Version = unionInstalled(a.Version, b.Version)
 	set(&a.Fixed, b.Fixed)
 	if all := unionVersions(a.FixedVersions(), b.FixedVersions()); len(all) > 1 {
 		a.Fixes = all
 	}
 	set(&a.Severity, b.Severity)
 	set(&a.Summary, b.Summary)
+	set(&a.Published, b.Published)
+	a.Surface = widestSurface(a.Surface, b.Surface)
 	return a
 }

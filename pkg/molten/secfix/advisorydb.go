@@ -25,6 +25,7 @@ type githubAdvisory struct {
 	CveId           string `json:"cve_id"`
 	Summary         string `json:"summary"`
 	Severity        string `json:"severity"`
+	PublishedAt     string `json:"published_at"`
 	Vulnerabilities []struct {
 		Package struct {
 			Ecosystem string `json:"ecosystem"`
@@ -83,6 +84,7 @@ func ParseGithubAdvisory(id string, data []byte) ([]Advisory, error) {
 		if !ok || advisory.Package == "" {
 			continue
 		}
+		advisory = advisory.withDetails("", entry.PublishedAt)
 		// One entry for each affected range of a package: its fixed version is that line's, and every one is kept.
 		if _, seen := fixes[advisory.Package]; !seen {
 			if len(fixes) == maxAffectedPackages {
@@ -97,7 +99,7 @@ func ParseGithubAdvisory(id string, data []byte) ([]Advisory, error) {
 	}
 	if len(advisories) == 0 {
 		if advisory, ok := makeAdvisory(want, "", "", "", "", entry.Severity, entry.Summary); ok {
-			advisories = append(advisories, advisory)
+			advisories = append(advisories, advisory.withDetails("", entry.PublishedAt))
 		}
 	}
 	return mergeAdvisories(advisories), nil
@@ -108,6 +110,7 @@ type osvEntry struct {
 	Id               string   `json:"id"`
 	Aliases          []string `json:"aliases"`
 	Summary          string   `json:"summary"`
+	Published        string   `json:"published"`
 	DatabaseSpecific struct {
 		Severity string `json:"severity"`
 	} `json:"database_specific"`
@@ -155,12 +158,12 @@ func ParseOsvAdvisory(id string, data []byte) ([]Advisory, error) {
 		}
 		if advisory, ok := makeAdvisory(want, affected.Package.Ecosystem, affected.Package.Name, "", "", entry.DatabaseSpecific.Severity,
 			entry.Summary); ok && advisory.Package != "" {
-			advisories = append(advisories, advisory.withFixes(fixes))
+			advisories = append(advisories, advisory.withFixes(fixes).withDetails("", entry.Published))
 		}
 	}
 	if len(advisories) == 0 {
 		if advisory, ok := makeAdvisory(want, "", "", "", "", entry.DatabaseSpecific.Severity, entry.Summary); ok {
-			advisories = append(advisories, advisory)
+			advisories = append(advisories, advisory.withDetails("", entry.Published))
 		}
 	}
 	return mergeAdvisories(advisories), nil

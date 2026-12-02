@@ -70,6 +70,20 @@ func (r *Restarter) lookupAdvisory(ctx context.Context, id string) ([]secfix.Adv
 	return entries, found, nil
 }
 
+// cachedAdvisory is what the database said of an id the last time a launch asked it, and false for an id none has asked. It
+// never asks: the Integration panel reads it to show an advisory's day and fixed version (#2748), and no id leaves the
+// computer for that. An answer older than the hour of the cache is still the answer: it is only asked again by a launch.
+func (r *Restarter) cachedAdvisory(id string) ([]secfix.Advisory, bool) {
+	id = secfix.NormalizeId(id)
+	r.lock.Lock()
+	defer r.lock.Unlock()
+	hit, cached := r.secDb[id]
+	if !cached || !hit.found {
+		return nil, false
+	}
+	return hit.entries, true
+}
+
 // securityVerify gives the block's advisories as the database says them, one entry per package an advisory affects, and the
 // ids it does not know (shown as the scan named them: the id alone, no package, no version). An error means the database
 // could not be read.
