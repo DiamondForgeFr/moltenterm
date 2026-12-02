@@ -106,15 +106,37 @@ function Dot({ tone, className }: { tone: CardTone; className?: string }) {
 }
 
 // One flat line of the Now card: a mark, what it is, how it stands, and the action that follows from it (Rebuild).
+// Nothing leaves the block (#2756): the state text is capped so the name keeps its room, and the actions are a group of
+// their own that wraps under the line once the name part would fall under its minimum width. The tip holds it all.
 function StatusLine({ line, testId, actions }: { line: NowLine; testId: string; actions?: React.ReactNode }) {
     return (
-        <div className="flex min-w-0 items-center gap-2.5 text-13" data-tip={line.title} data-testid={testId}>
-            <Dot tone={line.tone} />
-            <span className="min-w-0 flex-1 truncate text-primary">{line.label}</span>
-            {line.text ? (
-                <span className={cn("shrink-0 text-12 tabular-nums", ToneText[line.tone])}>{line.text}</span>
+        <div
+            className="flex min-w-0 flex-wrap items-center justify-end gap-x-2.5 gap-y-0.5 text-13"
+            data-tip={[line.label, line.text, line.title].filter((s) => !!s).join("\n")}
+            data-testid={testId}
+        >
+            <span className="flex min-w-[min(100%,12rem)] flex-1 items-center gap-2.5" data-testid={`${testId}-name`}>
+                <Dot tone={line.tone} />
+                <span className="min-w-0 flex-1 truncate text-primary" data-testid={`${testId}-label`}>
+                    {line.label}
+                </span>
+                {line.text ? (
+                    <span
+                        className={cn("max-w-[60%] shrink-0 truncate text-12 tabular-nums", ToneText[line.tone])}
+                        data-testid={`${testId}-state`}
+                    >
+                        {line.text}
+                    </span>
+                ) : null}
+            </span>
+            {actions ? (
+                <span
+                    className="flex min-w-0 flex-wrap items-center justify-end gap-x-2.5"
+                    data-testid={`${testId}-actions`}
+                >
+                    {actions}
+                </span>
             ) : null}
-            {actions}
         </div>
     );
 }
@@ -173,7 +195,9 @@ function AgentLine({ info: reported, dir }: { info: AgentStateInfo; dir: string 
             <button
                 type="button"
                 onClick={goTo}
-                data-tip={[agentStateTitle(info), work, t("project.agents.goToPane")].filter((s) => !!s).join("\n")}
+                data-tip={[agentStateTitle(info), branch, work, t("project.agents.goToPane")]
+                    .filter((s) => !!s)
+                    .join("\n")}
                 className="-mx-1 flex min-w-0 cursor-pointer flex-col rounded-6 px-1 py-0.5 text-left text-13 hover:bg-hover"
                 data-testid="project-agent"
             >
@@ -239,27 +263,46 @@ function AgentSubagents({
             aria-label={t("project.agents.subagents", { name: agentCallName(info) })}
             data-testid="project-subagents"
         >
-            {subs.rows.map((row) => (
-                <li key={row.id} className="min-w-0">
-                    <button
-                        type="button"
-                        onClick={onGoTo}
-                        data-tip={[row.name, row.configTitle, t("project.agents.goToPane")]
-                            .filter((s) => !!s)
-                            .join("\n")}
-                        className="-mx-1 flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-6 px-1 py-0.5 text-left text-12 hover:bg-hover"
-                        data-testid="project-subagent"
-                    >
-                        <StateMark kind="running" />
-                        <span className="min-w-0 flex-1 truncate text-primary">{row.name}</span>
-                        <span className="max-w-[55%] shrink-0 truncate text-[var(--mt-state-working)]">
-                            {row.stateLabel}
-                            {row.ticket ? <span className="text-muted"> · {row.ticket}</span> : null}
-                            {row.branch ? <span className="text-muted"> · {row.branch}</span> : null}
-                        </span>
-                    </button>
-                </li>
-            ))}
+            {subs.rows.map((row) => {
+                // The ticket and the branch get a line of their own (#2756): beside the name they left it a few letters.
+                const meta = [row.ticket, row.branch].filter((s) => !!s).join(" · ");
+                return (
+                    <li key={row.id} className="min-w-0">
+                        <button
+                            type="button"
+                            onClick={onGoTo}
+                            data-tip={[
+                                row.name,
+                                [row.stateLabel, meta].filter((s) => !!s).join(" · "),
+                                row.configTitle,
+                                t("project.agents.goToPane"),
+                            ]
+                                .filter((s) => !!s)
+                                .join("\n")}
+                            className="-mx-1 flex w-full min-w-0 cursor-pointer flex-col rounded-6 px-1 py-0.5 text-left text-12 hover:bg-hover"
+                            data-testid="project-subagent"
+                        >
+                            <span className="flex min-w-0 items-center gap-2">
+                                <StateMark kind="running" />
+                                <span
+                                    className="min-w-0 flex-1 truncate text-primary"
+                                    data-testid="project-subagent-name"
+                                >
+                                    {row.name}
+                                </span>
+                                <span className="max-w-[45%] shrink-0 truncate text-[var(--mt-state-working)]">
+                                    {row.stateLabel}
+                                </span>
+                            </span>
+                            {meta ? (
+                                <span className="min-w-0 truncate pl-4 text-muted" data-testid="project-subagent-meta">
+                                    {meta}
+                                </span>
+                            ) : null}
+                        </button>
+                    </li>
+                );
+            })}
             {subs.hidden > 0 || (expanded && subs.rows.length > MaxSubagentsShown) ? (
                 <li>
                     <MoltenButton
@@ -330,32 +373,34 @@ export function NowCard({ project, pipeline, runs, ci, startBuild, snapshot, rel
                     line={buildLine}
                     testId="project-now-build"
                     actions={
-                        <>
-                            {folder ? (
-                                <MoltenButton
-                                    type="button"
-                                    variant="link"
-                                    tone="accent"
-                                    onClick={() => showBuildInFolder(lastBuild)}
-                                    className="shrink-0"
-                                    data-testid="project-now-build-folder"
-                                >
-                                    {t("mc.builds.showInFolder")}
-                                </MoltenButton>
-                            ) : null}
-                            {rebuildable ? (
-                                <MoltenButton
-                                    type="button"
-                                    variant="link"
-                                    tone="accent"
-                                    onClick={() => fireAndForget(() => startBuild(lastBuild.stepid))}
-                                    className="shrink-0"
-                                    data-testid="project-now-build-rebuild"
-                                >
-                                    {t("project.now.rebuild")}
-                                </MoltenButton>
-                            ) : null}
-                        </>
+                        folder || rebuildable ? (
+                            <>
+                                {folder ? (
+                                    <MoltenButton
+                                        type="button"
+                                        variant="link"
+                                        tone="accent"
+                                        onClick={() => showBuildInFolder(lastBuild)}
+                                        className="shrink-0"
+                                        data-testid="project-now-build-folder"
+                                    >
+                                        {t("mc.builds.showInFolder")}
+                                    </MoltenButton>
+                                ) : null}
+                                {rebuildable ? (
+                                    <MoltenButton
+                                        type="button"
+                                        variant="link"
+                                        tone="accent"
+                                        onClick={() => fireAndForget(() => startBuild(lastBuild.stepid))}
+                                        className="shrink-0"
+                                        data-testid="project-now-build-rebuild"
+                                    >
+                                        {t("project.now.rebuild")}
+                                    </MoltenButton>
+                                ) : null}
+                            </>
+                        ) : null
                     }
                 />
                 {releaseLine ? <StatusLine line={releaseLine} testId="project-now-release" /> : null}

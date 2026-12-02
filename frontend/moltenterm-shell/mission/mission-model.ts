@@ -156,6 +156,8 @@ export type PipelineAdapterStep = PipelineCommand & {
     id: string;
     title: string;
     section: string;
+    // What the step does, one sentence shown under its title (#2756).
+    description?: string;
     // The environment a cd step deploys to (#559).
     environment?: string;
     confirm?: boolean;
@@ -418,6 +420,25 @@ export function logTail(text: string, lines: number): string[] {
         .split(/\r?\n|\r/)
         .filter((l) => l.trim() !== "")
         .slice(-lines);
+}
+
+// What the tools around a command print when it fails, which says nothing of why: an exit code, a runner's own line.
+const ExitNoiseRegexes = [
+    /^(exit(ed)?|process exited)( with)?( status| code)?:?\s*-?\d+\.?$/i,
+    /^(error:?\s*)?command failed with exit code \d+\.?$/i,
+    /^npm (err!|error)\s*(code|errno|path|command|syscall|signal|lifecycle|a complete log|$)/i,
+    /^(error\s+)?elifecycle\b/i,
+    /^task: failed to run task\b/i,
+    /^make(\[\d+\])?: \*\*\*/,
+    /^error: script ".*" exited with code \d+\.?$/i,
+];
+
+// Why a run failed, in its own words (#2756): the last line of its log that says something, past the exit codes and the
+// runners' trailers, without terminal colours. Empty when the log is.
+export function failureReason(log: string): string {
+    const lines = logTail(log, 40).map((l) => l.trim());
+    const meaningful = lines.filter((l) => /[\p{L}\p{N}]/u.test(l) && !ExitNoiseRegexes.some((r) => r.test(l)));
+    return meaningful[meaningful.length - 1] ?? lines[lines.length - 1] ?? "";
 }
 
 export type RunLogMode = "auto" | "full" | "hidden";

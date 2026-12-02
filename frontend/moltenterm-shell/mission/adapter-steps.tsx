@@ -5,34 +5,47 @@
 // the section it names, run through the trust rule, with its last run's state and last lines.
 
 import { cn, fireAndForget } from "@/util/util";
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
 import { ago } from "../time-format";
 import { useConfirmedDeploy } from "./deploy-menu";
 import { deployRevision, deployTarget } from "./deploy-model";
 import { missionCancel, missionClose } from "./mission-client";
-import { logTail, MissionGit, PipelineDef, RunLogMode, runLogVisible, RunRecord, runStale } from "./mission-model";
+import { failureReason, MissionGit, PipelineDef, RunLogMode, RunRecord, runStale } from "./mission-model";
+import { RunLogArea } from "./run-row";
 import { RunStateBadge, useRunLog, useStartRun } from "./runs-view";
 
 // must match PipelineSections in pkg/molten/pipeline.go
 export type PipelineSection = "timeline" | "cilocal" | "ciremote" | "cd";
 
-function LastLines({ run, full }: { run: RunRecord; full: boolean }) {
-    const log = useRunLog(run);
-    const lines = logTail(log, full ? 2000 : 6);
-    if (lines.length === 0) {
-        return null;
-    }
+// How a step's log is read: wavesrv's in the app, invented lines in the preview server and the tests.
+export type StepLogReader = (run: RunRecord) => string;
+
+const StepLogContext = createContext<StepLogReader>(useRunLog);
+
+export const StepLogProvider = StepLogContext.Provider;
+
+function StepLog({ run }: { run: RunRecord }) {
+    const useLog = useContext(StepLogContext);
+    return <RunLogArea log={useLog(run)} testId="adapter-step-log" bare />;
+}
+
+// Why the step failed (#2756), in its own last words, the whole line in the tip; its log says the rest. A failure left
+// alone long ago keeps its reason, quieter.
+function StepReason({ run, stale }: { run: RunRecord; stale: boolean }) {
+    const t = useT();
+    const useLog = useContext(StepLogContext);
+    const reason = failureReason(useLog(run));
+    const text = reason || (run.exit != null ? t("mc.run.endedWithCode", { code: run.exit }) : t("mc.run.noOutput"));
     return (
-        <pre
-            className={cn(
-                "mt-2 overflow-auto rounded-6 border border-border bg-sink/30 px-2 py-1.5 font-mono text-11 leading-relaxed whitespace-pre-wrap text-secondary",
-                full ? "max-h-[50vh]" : "max-h-32"
-            )}
+        <span
+            className={cn("min-w-0 truncate text-12", stale ? "text-secondary" : "text-danger")}
+            data-tip={text}
+            data-testid="adapter-step-reason"
         >
-            {lines.join("\n")}
-        </pre>
+            {text}
+        </span>
     );
 }
 
@@ -47,7 +60,7 @@ function StepRow({
     busy,
     onRun,
 }: {
-    step: { id: string; title: string };
+    step: { id: string; title: string; description?: string };
     last: RunRecord;
     runs: RunRecord[];
     busy: boolean;
@@ -57,7 +70,10 @@ function StepRow({
     const [logMode, setLogMode] = useState<RunLogMode>("auto");
     const running = last?.state === "running";
     const full = logMode === "full";
-    const showLog = runLogVisible(last, logMode, runStale(last, runs, Date.now()));
+    const failed = last != null && !running && last.state !== "success" && last.state !== "cancelled";
+    // The log area opens on a click, and by itself while the step runs; a failure says why in one line instead.
+    const showLog = last != null && (full || (logMode === "auto" && running));
+    const showReason = failed && !full && logMode !== "hidden" && !last.closed;
     const when = last ? ago(last.startedat) : "";
     const hide = () => {
         setLogMode("hidden");
@@ -75,7 +91,7 @@ function StepRow({
             >
                 {full ? t("mc.run.less") : t("mc.run.log")}
             </MoltenButton>
-            {showLog && !full ? (
+            {(showLog || showReason) && !full ? (
                 <MoltenButton variant="secondary" type="button" className="px-2 py-1" onClick={hide}>
                     {t("mc.run.hide")}
                 </MoltenButton>
@@ -101,20 +117,32 @@ function StepRow({
             className="flex flex-col gap-1.5 border-b border-border py-2.5 first:pt-0 last:border-b-0 last:pb-0"
             data-testid={`adapter-step-${step.id}`}
         >
-            <div className="flex min-w-0 items-center gap-2">
-                <span className="min-w-0 flex-1 truncate text-13 text-primary" data-tip={step.title}>
-                    {step.title}
-                </span>
-                {last ? <RunStateBadge state={last.state} /> : null}
+            <div className="flex min-w-0 flex-col gap-0.5">
+                <div className="flex min-w-0 items-center gap-2">
+                    <span className="min-w-0 flex-1 truncate text-13 text-primary" data-tip={step.title}>
+                        {step.title}
+                    </span>
+                    {last ? <RunStateBadge state={last.state} /> : null}
+                </div>
+                {step.description ? (
+                    <span
+                        className="min-w-0 truncate text-12 text-secondary"
+                        data-tip={step.description}
+                        data-testid="adapter-step-description"
+                    >
+                        {step.description}
+                    </span>
+                ) : null}
+                {showReason ? <StepReason run={last} stale={runStale(last, runs, Date.now())} /> : null}
             </div>
-            <div className="flex items-center gap-1.5">
-                <span className="min-w-0 flex-1 truncate text-12 text-muted">
+            <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+                <span className="min-w-0 flex-1 basis-16 truncate text-12 text-muted">
                     {last ? when : t("mc.run.notRunYet")}
                 </span>
                 {logButtons}
                 {runButton}
             </div>
-            {showLog ? <LastLines run={last} full={full} /> : null}
+            {showLog ? <StepLog run={last} /> : null}
         </div>
     );
 }

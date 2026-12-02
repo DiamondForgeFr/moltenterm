@@ -5582,6 +5582,7 @@
             "cancelling": "Annulation…",
             "closing": "Fermeture…",
             "noOutput": "(aucune sortie)",
+            "endedWithCode": "Arrêtée avec le code de sortie {code}, sans rien afficher",
             "state": {
                 "running": "en cours",
                 "success": "réussi",

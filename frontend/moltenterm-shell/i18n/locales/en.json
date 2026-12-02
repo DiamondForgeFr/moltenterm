@@ -5582,6 +5582,7 @@
             "cancelling": "Cancelling…",
             "closing": "Closing…",
             "noOutput": "(no output)",
+            "endedWithCode": "Stopped with exit code {code}, printing nothing",
             "state": {
                 "running": "running",
                 "success": "succeeded",

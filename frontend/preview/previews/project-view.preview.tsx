@@ -6,10 +6,14 @@
 // the header are left out: they are not blocks.
 // ?state=idle|ci|running|waiting|failed what runs (default running: a gold build under way and a branch's CI whose jobs
 // are part done; ci: the CI run alone), ?ci=0 without the CI run, ?ci=failed a CI run with a failed job, ?ci=trunk the CI run is on develop, ?w=N the view's width in px,
-// ?theme=light, ?lang=fr, ?steps=1 a pipeline that declares steps for the overview (the fourth card).
+// ?theme=light, ?lang=fr, ?steps=1 a pipeline that declares steps for the overview (the fourth card): one with a
+// description whose last run failed nine days ago, printing why (#2756), one that succeeded, one never run;
+// ?agents=1 two agents in the workspace.
 
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { AgentStates } from "../../moltenterm-shell/agent-state-store";
 import { I18nModel } from "../../moltenterm-shell/i18n/i18n";
+import * as AdapterStepsModule from "../../moltenterm-shell/mission/adapter-steps";
 import { CiJobRecord, CiState } from "../../moltenterm-shell/mission/ci-model";
 import { MissionSnapshot, PipelineDef, RunRecord } from "../../moltenterm-shell/mission/mission-model";
 import { ReleaseFacts, releaseRun } from "../../moltenterm-shell/mission/release-run";
@@ -39,6 +43,7 @@ const WithCi = query.get("ci") !== "0";
 const CiFailed = query.get("ci") === "failed";
 const CiOnTrunk = query.get("ci") === "trunk";
 const WithSteps = query.get("steps") === "1";
+const WithAgents = query.get("agents") === "1";
 
 const Dir = "/projects/orbit-notes";
 
@@ -108,8 +113,100 @@ const pipeline = {
             ],
         },
     ],
-    steps: WithSteps ? [{ id: "lint", title: "Lint", section: "timeline", run: "task lint" }] : [],
+    steps: WithSteps
+        ? [
+              {
+                  id: "explain-next",
+                  title: "Explain the next version",
+                  section: "timeline",
+                  description:
+                      "Explains which version comes next, and why, from the commits since the last public release.",
+                  run: "./scripts/explain-next.sh",
+              },
+              { id: "lint", title: "Lint", section: "timeline", run: "task lint" },
+              {
+                  id: "docs",
+                  title: "Check the documentation links",
+                  section: "timeline",
+                  description: "Opens every link of the documentation site and lists the broken ones.",
+                  run: "task docs:links",
+              },
+          ]
+        : [],
 } as unknown as PipelineDef;
+
+const ExplainLog = [
+    "Reading the commits since the last public release…",
+    "Found 214 commits on develop.",
+    "No public release yet: the first version is a decision, not a derivation.",
+    "exit status 1",
+].join("\n");
+
+function stepRuns(): RunRecord[] {
+    if (!WithSteps) {
+        return [];
+    }
+    const step = (over: Partial<RunRecord>): RunRecord => ({
+        id: "s0",
+        dir: Dir,
+        kind: "step",
+        stepid: "explain-next",
+        command: "./scripts/explain-next.sh",
+        startedat: Date.now() - 9 * Day,
+        finishedat: Date.now() - 9 * Day + 4000,
+        state: "failure",
+        exit: 1,
+        phases: [],
+        logsize: ExplainLog.length,
+        ...over,
+    });
+    return [
+        step({}),
+        step({
+            id: "s1",
+            stepid: "lint",
+            command: "task lint",
+            state: "success",
+            exit: 0,
+            startedat: Date.now() - 2 * Day,
+        }),
+    ];
+}
+
+function seedAgents() {
+    if (!WithAgents) {
+        return;
+    }
+    AgentStates.getInstance().apply([
+        {
+            blockid: "a1",
+            tabid: "t1",
+            workspaceid: "w1",
+            agent: "claude",
+            agentname: "Claude Code",
+            firstname: "Flore",
+            state: "working",
+            since: Date.now() - 12 * Min,
+            version: 1,
+        },
+        {
+            blockid: "a2",
+            tabid: "t2",
+            workspaceid: "w1",
+            agent: "codex",
+            agentname: "Codex",
+            firstname: "Basile",
+            state: "waiting",
+            since: Date.now() - 3 * Min,
+            version: 1,
+        },
+    ]);
+}
+
+// The steps' logs are invented here; the app reads wavesrv's. An older build without the provider renders its steps
+// as they were, for the before shots.
+const StepLogs = (AdapterStepsModule as Record<string, any>).StepLogProvider ?? Fragment;
+const stepLogValue = (run: RunRecord) => (run.id === "s0" ? ExplainLog : "");
 
 function build(over: Partial<RunRecord> = {}): RunRecord {
     const startedat = Date.now() - 6 * Min;
@@ -213,6 +310,7 @@ function cardProps(): ProjectCardProps {
                     earlier,
                 ]
               : [build(), earlier];
+    runs.push(...stepRuns());
     return {
         project: { workspace: { oid: "w1" } as Workspace, dir: Dir, facts: null },
         projectName: "orbit-notes",
@@ -237,6 +335,7 @@ export function ProjectViewPreview() {
     const [ready, setReady] = useState(false);
     // The app awaits the interface language before its first render; the cards read their texts when they render.
     useEffect(() => {
+        seedAgents();
         I18nModel.getInstance()
             .whenReady()
             .then(() => setReady(true));
@@ -253,7 +352,9 @@ export function ProjectViewPreview() {
             style={{ maxWidth: Width }}
             data-testid="project-view-preview"
         >
-            <ProjectBody regions={regions} rowCards={rowCards} props={props} />
+            <StepLogs {...(StepLogs === Fragment ? {} : { value: stepLogValue })}>
+                <ProjectBody regions={regions} rowCards={rowCards} props={props} />
+            </StepLogs>
         </div>
     );
 }
