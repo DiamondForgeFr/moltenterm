@@ -18,6 +18,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentplan"
 	"github.com/wavetermdev/waveterm/pkg/molten/gitwatch"
 	"github.com/wavetermdev/waveterm/pkg/molten/jobline"
 	"github.com/wavetermdev/waveterm/pkg/molten/proctree"
@@ -49,10 +50,11 @@ const (
 )
 
 var (
-	moltenSlotKind   string
-	moltenSlotTicket int
-	moltenSlotNoWait bool
-	moltenSlotWide   bool
+	moltenSlotKind     string
+	moltenSlotTicket   int
+	moltenSlotSubagent string
+	moltenSlotNoWait   bool
+	moltenSlotWide     bool
 
 	// moltenSlotRpcErr is why the terminal cannot ask wavesrv, nil when it can: `slot run` runs its command without a place
 	// then, the other commands say it.
@@ -72,7 +74,8 @@ var moltenSlotRunCmd = &cobra.Command{
 		"the width of a slot and at a lower priority, give the slot back when it ends and exit with the command's own code. " +
 		"The command is run directly, with no shell: a pipeline goes in a script file. Nothing is stopped by MoltenTerm, " +
 		"and when it cannot be asked the command runs without a slot. --no-wait exits 75 at once when no slot is free; " +
-		"--wide leaves the width as it is.",
+		"--wide leaves the width as it is. --subagent names the sub-agent that runs it, for the list of who holds the slots: " +
+		"the PreToolUse hook of Claude Code and Codex adds it, since a sub-agent's shell is its lead's.",
 	Args:    cobra.MinimumNArgs(1),
 	RunE:    moltenSlotRunRun,
 	PreRunE: moltenSlotPreRun,
@@ -111,6 +114,7 @@ func init() {
 	moltenSlotRunCmd.Flags().SetInterspersed(false)
 	moltenSlotRunCmd.Flags().StringVar(&moltenSlotKind, "kind", "", "what the command is: tests, build or e2e (default: read from the command)")
 	moltenSlotRunCmd.Flags().IntVar(&moltenSlotTicket, "ticket", 0, "the ticket the run belongs to (default: the one the folder's branch names)")
+	moltenSlotRunCmd.Flags().StringVar(&moltenSlotSubagent, "subagent", "", "the id of the sub-agent that runs the command (default: the agent's own run)")
 	moltenSlotRunCmd.Flags().BoolVar(&moltenSlotNoWait, "no-wait", false, "exit 75 at once when no slot is free")
 	moltenSlotRunCmd.Flags().BoolVar(&moltenSlotWide, "wide", false, "leave the command's width as it is (the priority is still lowered)")
 	moltenSlotAcquireCmd.Flags().StringVar(&moltenSlotKind, "kind", "", "what the script runs: tests, build or e2e")
@@ -207,11 +211,12 @@ type slotDeps struct {
 }
 
 type slotRunOptions struct {
-	Kind   string
-	Ticket int
-	NoWait bool
-	Wide   bool
-	Argv   []string
+	Kind     string
+	Ticket   int
+	Subagent string
+	NoWait   bool
+	Wide     bool
+	Argv     []string
 }
 
 func (d slotDeps) note(format string, args ...any) {
@@ -317,7 +322,7 @@ func runSlot(deps slotDeps, opts slotRunOptions) int {
 	if kind == "" {
 		kind, _ = jobline.Classify(strings.Join(opts.Argv, " "))
 	}
-	holder := deps.identify(resources.IdentifyOptions{Kind: kind, Ticket: opts.Ticket})
+	holder := deps.identify(resources.IdentifyOptions{Kind: kind, Ticket: opts.Ticket, Subagent: opts.Subagent})
 	req := resources.SlotRequest{Holder: holder, NoWait: opts.NoWait, Nested: deps.getenv(resources.SlotEnvVar)}
 	if req.Nested != "" {
 		req.NestedPid, req.NestedStartMs = resources.ParseSlotOwner(deps.getenv(resources.SlotOwnerEnvVar))
@@ -494,7 +499,12 @@ func moltenSlotRunRun(cmd *cobra.Command, args []string) error {
 		WshExitCode = moltenSlotExitUsage
 		return nil
 	}
-	WshExitCode = runSlot(moltenSlotSystemDeps(), slotRunOptions{Kind: kind, Ticket: moltenSlotTicket, NoWait: moltenSlotNoWait, Wide: moltenSlotWide, Argv: args})
+	if moltenSlotSubagent != "" && !agentplan.ValidSubagentId(moltenSlotSubagent) {
+		WriteStderr("molten: --subagent is an agent id (letters, digits, dashes and underscores), not %q\n", moltenSlotSubagent)
+		WshExitCode = moltenSlotExitUsage
+		return nil
+	}
+	WshExitCode = runSlot(moltenSlotSystemDeps(), slotRunOptions{Kind: kind, Ticket: moltenSlotTicket, Subagent: moltenSlotSubagent, NoWait: moltenSlotNoWait, Wide: moltenSlotWide, Argv: args})
 	return nil
 }
 

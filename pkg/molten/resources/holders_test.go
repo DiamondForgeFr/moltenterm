@@ -65,6 +65,17 @@ func TestAWrapperSaysWhoseHeavyRunItIs(t *testing.T) {
 	}
 }
 
+// #2772: the sub-agent the hook named is the holder's, the agent's own run names none.
+func TestASubagentsRunNamesTheSubagent(t *testing.T) {
+	t.Parallel()
+	if h := Identify(identity(aTerminalsTable(), nil), IdentifyOptions{Kind: "vitest", Subagent: "a4e9"}); h.Subagent != "a4e9" || h.AgentPid != 200 {
+		t.Errorf("%+v", h)
+	}
+	if h := Identify(identity(aTerminalsTable(), nil), IdentifyOptions{Kind: "vitest"}); h.Subagent != "" {
+		t.Errorf("%+v", h)
+	}
+}
+
 func TestATicketNamedOnTheCommandLineWinsOverTheBranchs(t *testing.T) {
 	t.Parallel()
 	src := identity(aTerminalsTable(), nil)

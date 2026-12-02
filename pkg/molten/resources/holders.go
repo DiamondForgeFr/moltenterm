@@ -38,6 +38,8 @@ type IdentifyOptions struct {
 	Kind string
 	// Ticket is the ticket the caller named (--ticket), 0 to read it from the branch.
 	Ticket int
+	// Subagent is the sub-agent the caller named (--subagent): the id the agent's hook gave, "" for the agent's own run.
+	Subagent string
 	// OwnerIsParent: the place belongs to the process that started the caller (the script's shell, for `molten slot
 	// acquire`), not to the caller itself.
 	OwnerIsParent bool
@@ -57,7 +59,7 @@ func SystemIdentity(callingAgent func(*proctree.Table, int32) (int32, bool), bra
 // not taken for it), the terminal, the agent that runs it, the branch and the ticket. What cannot be read is left out: the
 // run is then listed without it.
 func Identify(src IdentifySources, opts IdentifyOptions) Holder {
-	h := Holder{Kind: opts.Kind, Ticket: max(opts.Ticket, 0)}
+	h := Holder{Kind: opts.Kind, Ticket: max(opts.Ticket, 0), Subagent: opts.Subagent}
 	if src.Getenv != nil {
 		h.BlockId = src.Getenv(BlockEnvVar)
 	}
