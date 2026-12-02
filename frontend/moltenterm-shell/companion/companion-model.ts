@@ -168,7 +168,14 @@ export type CompanionSubagent = {
     jobs?: BackgroundJob[];
     // The agentid of the sub-agent that started this one (#2587), absent for the session's own sub-agents.
     parentid?: string;
+    // since: when its current turn began, absent when it is not at work (#2783): what its duration counts from.
+    since?: number;
 };
+
+// When a sub-agent's duration counts from: its current turn, never its first start when it sat idle in between.
+export function subagentSince(sub: CompanionSubagent): number {
+    return sub?.since || sub?.started || 0;
+}
 export type CompanionActivity = { tool: string; target?: string; at?: number };
 
 export type CompanionView = {

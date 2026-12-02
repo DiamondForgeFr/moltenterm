@@ -139,7 +139,7 @@ func TestNestedSubagentsSitUnderTheirParentInTheSession(t *testing.T) {
 	s := MakeSession()
 	s.StartSubagent("toolu_plan", "Analyse + plan #9587", "sf-plan", "", "", true, now.Add(-20*time.Minute).UnixMilli())
 	s.SetSubagentId("toolu_plan", nestedPlanner)
-	s.SettleSubagentFiles(readSubagentFiles(a, f.session, s.settledAgentIds()), now.UnixMilli())
+	s.SettleSubagentFiles(readSubagentFiles(a, f.session, s.settledAgentIds(), nil), now.UnixMilli())
 	s.ResolveTickets(nil)
 
 	subs := s.Subagents()
@@ -163,7 +163,7 @@ func TestNestedSubagentsSitUnderTheirParentInTheSession(t *testing.T) {
 	// The Explore agents end: the planner's own end shows again.
 	nestedAgent(t, f, nestedExplore, "toolu_explore1", "Find the ticket links", nestedPlanner, true, now)
 	nestedAgent(t, f, nestedSecond, "toolu_explore2", "Read the hold model", nestedPlanner, true, now)
-	s.SettleSubagentFiles(readSubagentFiles(a, f.session, s.settledAgentIds()), now.UnixMilli())
+	s.SettleSubagentFiles(readSubagentFiles(a, f.session, s.settledAgentIds(), nil), now.UnixMilli())
 	if planner := infoOf(s.Subagents(), nestedPlanner); planner.State != SubagentDone || planner.Waiting {
 		t.Errorf("the planner is done once its Explore agents ended: %+v", planner)
 	}

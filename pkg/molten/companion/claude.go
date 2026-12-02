@@ -156,9 +156,11 @@ func (a *ClaudeAdapter) ReadSubagent(sessionPath string, agentId string) (Subage
 }
 
 type claudeTailRec struct {
-	Cwd     string `json:"cwd"`
-	Effort  string `json:"effort"`
-	Message struct {
+	Type      string `json:"type"`
+	Timestamp string `json:"timestamp"`
+	Cwd       string `json:"cwd"`
+	Effort    string `json:"effort"`
+	Message   struct {
 		Model   string          `json:"model"`
 		Content json.RawMessage `json:"content"`
 	} `json:"message"`

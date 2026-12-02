@@ -502,8 +502,7 @@ function MilestoneBody({
     const tCount = useTCount();
     const [mineOpen, setMineOpen] = useState(false);
     // Every ticket in progress here, eight at a time (#2441); the free ones fill what is left of the rows.
-    const allMine = lists.mine?.length > 0 ? lists.mine : lists.rows.filter((row) => links.has(row.number));
-    const mine = capList(allMine, mineOpen);
+    const mine = capList(lists.mine ?? [], mineOpen);
     useBlockMore(mine.more, mineOpen, () => setMineOpen(!mineOpen), "companion-milestone-mine-more");
     if (milestoneReady(milestone)) {
         return <ReadyPlaceholder milestone={milestone} />;
@@ -523,7 +522,9 @@ function MilestoneBody({
             </EmptyLine>
         );
     }
-    const free = lists.rows.filter((row) => !links.has(row.number));
+    // One section per ticket (#2783): a ticket of mine that no agent works on right now (its session started it, its
+    // agents ended) is in progress here, never also to take.
+    const free = lists.freeRows ?? [];
     return (
         <>
             {mine.shown.length > 0 ? (

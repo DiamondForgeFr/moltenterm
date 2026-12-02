@@ -267,6 +267,7 @@ type Manager struct {
 	adapterFor     func(agent string) Adapter
 	openFiles      func(pid int32) []string
 	procTable      func() (*proctree.Table, error)
+	procCwd        func(pid int32) string
 	settings       func() *wconfig.SettingsType
 	// The global provider readings (globalusage.go): Codex's folder and read, replaced in tests.
 	codexHomeDir    func() string
@@ -1317,7 +1318,7 @@ func (w *watcher) settleSubagents() {
 		var open []string
 		listed, open = w.sessionPathNow()
 		if listed != "" {
-			files = readSubagentFiles(lister, listed, open)
+			files = readSubagentFiles(lister, listed, open, w.m.leadEvidence(w.blockId))
 		}
 	}
 	w.lock.Lock()

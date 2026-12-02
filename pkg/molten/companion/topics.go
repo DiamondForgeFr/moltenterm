@@ -108,6 +108,11 @@ type subagent struct {
 	found bool
 	// parentId: the agent id of the sub-agent that started this one (#2587), "" for the session's own sub-agents.
 	parentId string
+	// turnStart: when its latest turn began, as its own transcript says (#2783), 0 when unknown.
+	turnStart int64
+	// evidence: its latest settle had the lead's process tree (#2783): its state is that evidence's, which the
+	// silence rule of QuietSubagents never overrides.
+	evidence bool
 }
 
 // PRLink is a pull request the session pushed, as the agent recorded it (Claude Code's pr-link records).
@@ -153,6 +158,9 @@ type SubagentInfo struct {
 	Jobs    []molten.BackgroundJob `json:"jobs,omitempty"`
 	// ParentId: the AgentId of the sub-agent that started this one (#2587), absent for the session's own.
 	ParentId string `json:"parentid,omitempty"`
+	// Since: when its current turn began (its start, its latest wake or resume), what a duration counts from (#2783);
+	// absent when it is not at work. Never its first start when it sat idle between two turns.
+	Since int64 `json:"since,omitempty"`
 }
 
 // ActivityInfo is the main agent's latest tool call: the tool and what it was given (a command's description, a
@@ -363,6 +371,7 @@ func (s *Session) StartSubagent(id string, description string, kind string, mode
 	sa.state = SubagentRunning
 	sa.started = at
 	sa.waiting = false
+	sa.evidence = false
 	// A row its own files added before the call reached the transcript (#2468) is now a recorded agent: its parent's
 	// records tell its end.
 	sa.found = false
@@ -418,6 +427,7 @@ func (s *Session) mergeSubagentRows(sa *subagent) {
 		if sa.parentId == "" {
 			sa.parentId = other.parentId
 		}
+		sa.turnStart = max(sa.turnStart, other.turnStart)
 		s.subagents = append(s.subagents[:i:i], s.subagents[i+1:]...)
 		s.touch()
 		return
@@ -430,7 +440,7 @@ func (s *Session) mergeSubagentRows(sa *subagent) {
 func (s *Session) QuietSubagents(now int64, lastWrite func(agentId string) int64) bool {
 	changed := false
 	for _, sa := range s.subagents {
-		if !sa.background || (sa.state != SubagentRunning && sa.state != SubagentQuiet) {
+		if !sa.background || sa.evidence || (sa.state != SubagentRunning && sa.state != SubagentQuiet) {
 			continue
 		}
 		last := max(sa.started, sa.woke)
@@ -593,6 +603,7 @@ func (s *Session) WakeSubagent(id string, at int64) {
 		return
 	}
 	sa.woke = max(sa.woke, at)
+	sa.evidence = false
 	if sa.state == SubagentRunning && sa.background {
 		return
 	}
@@ -689,12 +700,16 @@ func (s *Session) Subagents() []SubagentInfo {
 		if sa.agentId != "" && awaited[sa.agentId] && (state == SubagentDone || state == SubagentQuiet) {
 			state, ended, waiting = SubagentRunning, 0, true
 		}
+		since := int64(0)
+		if state == SubagentRunning {
+			since = max(sa.started, sa.woke, sa.turnStart)
+		}
 		rtn = append(rtn, SubagentInfo{
 			Id: sa.id, Description: sa.description, Kind: sa.kind, Model: sa.model, Effort: sa.effort, Branch: sa.branch,
 			Worktree:   sa.worktree,
 			Background: sa.background, State: state, Started: sa.started, Ended: ended,
 			Ticket: sa.ticket.number, Complexity: sa.ticket.complexity,
-			AgentId: sa.agentId, Waiting: waiting, ParentId: sa.parentId,
+			AgentId: sa.agentId, Waiting: waiting, ParentId: sa.parentId, Since: since,
 		})
 	}
 	return rtn

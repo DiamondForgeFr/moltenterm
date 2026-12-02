@@ -61,6 +61,14 @@ type SubagentIdentity struct {
 	FirstWrite int64
 	// ParentId: the agent id of the sub-agent that started it (#2587), "" when the session itself did.
 	ParentId string
+	// TurnStart: when its current or latest turn began, in Unix milliseconds, 0 when unknown (#2783): the duration a
+	// window shows, never its first start when it sat idle between two turns.
+	TurnStart int64
+	// Evidence: the lead's process tree was read with its files, and EvidenceState is its state on that evidence alone
+	// (subagentevidence.go, #2783): at work only while a turn writes or runs a command, or background work of its own is
+	// alive. Without it the files' own rules apply.
+	Evidence      bool
+	EvidenceState string
 }
 
 // SubagentLister is an adapter that lists a session's sub-agents from their own files.
@@ -176,6 +184,10 @@ type tailFacts struct {
 	ended  bool
 	// folders: the absolute folders its latest tool calls act in, the newest first (claudeToolFolders).
 	folders []string
+	// turnStart: when its current or latest turn began (the latest message it was given), 0 when the tail holds none.
+	turnStart int64
+	// pending: its last foreground command when nothing answered it yet.
+	pending pendingCall
 }
 
 type tailCacheEntry struct {
@@ -216,6 +228,7 @@ func cachedTail(path string, info os.FileInfo, read func() (tailFacts, bool)) (t
 func claudeTailFacts(tail []byte, wantCwd bool, wantFolders bool) tailFacts {
 	var facts tailFacts
 	lines := splitLines(tail)
+	facts.turnStart, facts.pending = claudeTurnFacts(lines)
 	for i := len(lines) - 1; i >= 0; i-- {
 		if facts.model != "" && facts.effort != "" && (!wantCwd || facts.cwd != "") && (!wantFolders || len(facts.folders) >= maxClaudeWorkFolders) {
 			break
@@ -245,6 +258,11 @@ func claudeTailFacts(tail []byte, wantCwd bool, wantFolders bool) tailFacts {
 
 // ListSubagents lists the session's sub-agents from their meta files, the most recently written first.
 func (a *ClaudeAdapter) ListSubagents(sessionPath string) []SubagentIdentity {
+	return a.listSubagents(sessionPath, nil)
+}
+
+// listSubagents lists them, settled on the evidence of the lead's process tree when e is not nil (#2783).
+func (a *ClaudeAdapter) listSubagents(sessionPath string, e *workEvidence) []SubagentIdentity {
 	if !strings.HasSuffix(sessionPath, ".jsonl") {
 		return nil
 	}
@@ -261,30 +279,48 @@ func (a *ClaudeAdapter) ListSubagents(sessionPath string) []SubagentIdentity {
 		id := claudeIdentity(f.id, meta, f.metaAt, f.write)
 		if f.info != nil {
 			path := filepath.Join(dir, "agent-"+f.id+".jsonl")
-			facts, _ := cachedTail(path, f.info, func() (tailFacts, bool) {
-				tail, err := readFileTail(path, subagentIdentityTail)
-				if err != nil {
-					return tailFacts{}, false
-				}
-				return claudeTailFacts(tail, true, true), true
-			})
+			facts := claudeSubagentTail(path, f.info)
 			id.Model, id.Effort = facts.model, facts.effort
 			if id.Worktree == "" {
 				id.Worktree = claudeSubagentWorkFolder(facts.cwd, facts.folders)
 			}
-			jobs := claudeBackgroundJobs(path, f.info)
-			if id.Finished && len(jobs) > 0 {
-				id.Finished, id.Ended, id.Waiting = false, 0, true
-			}
-			if !id.Finished && len(jobs) > 0 {
-				id.Jobs = append([]molten.BackgroundJob(nil), jobs...)
-			}
 			id.FirstWrite = claudeTranscriptBegan(path)
+			settleClaudeWork(&id, path, f.info, facts, e)
 		}
 		id.Model, id.Effort = a.withAgentDefinition(id.Model, id.Effort, meta.AgentType, id.Worktree)
 		rtn = append(rtn, id)
 	}
 	return rtn
+}
+
+// claudeSubagentTail is what the end of a sub-agent's transcript says, read once per version of the file.
+func claudeSubagentTail(path string, info os.FileInfo) tailFacts {
+	facts, _ := cachedTail(path, info, func() (tailFacts, bool) {
+		tail, err := readFileTail(path, subagentIdentityTail)
+		if err != nil {
+			return tailFacts{}, false
+		}
+		return claudeTailFacts(tail, true, true), true
+	})
+	return facts
+}
+
+// settleClaudeWork gives a sub-agent its turn's start and settles whether it works: on the evidence of the lead's
+// process tree when there is one (evidenceState), else by its files alone, where background work its transcript
+// started and never saw end keeps it at work (#2498).
+func settleClaudeWork(id *SubagentIdentity, path string, info os.FileInfo, facts tailFacts, e *workEvidence) {
+	id.TurnStart = facts.turnStart
+	tasks, jobs := claudePendingTasks(path, info)
+	if e != nil {
+		evidenceState(id, facts, tasks, e)
+		return
+	}
+	if id.Finished && len(jobs) > 0 {
+		id.Finished, id.Ended, id.Waiting = false, 0, true
+	}
+	if !id.Finished && len(jobs) > 0 {
+		id.Jobs = append([]molten.BackgroundJob(nil), jobs...)
+	}
 }
 
 // ListSubagents lists the agents the session started, found by their rollouts' parent thread, the newest first.
@@ -329,10 +365,14 @@ func (a *CodexAdapter) ListSubagents(sessionPath string) []SubagentIdentity {
 	return rtn
 }
 
-// identityState: finished, else quiet when it wrote nothing for SubagentQuietAfter, else running.
+// identityState: finished, else its state on evidence when the lead's process tree was read (#2783), else quiet when
+// it wrote nothing for SubagentQuietAfter, else running.
 func identityState(id SubagentIdentity, now time.Time) string {
 	if id.Finished {
 		return SubagentDone
+	}
+	if id.Evidence && id.EvidenceState != "" {
+		return id.EvidenceState
 	}
 	quietAfter := SubagentQuietAfter
 	if id.Waiting {
@@ -465,9 +505,39 @@ func (m *Manager) PaneSubagents(blockId string, hooks []SubagentHookEvent) []Sub
 	if path == "" || !isLister {
 		return nil
 	}
-	ids := ApplyHookSubagents(lister.ListSubagents(path), hooks, m.now())
+	var listed []SubagentIdentity
+	if el, ok := adapter.(evidenceLister); ok {
+		listed = el.listSubagents(path, m.leadEvidence(blockId))
+	} else {
+		listed = lister.ListSubagents(path)
+	}
+	ids := ApplyHookSubagents(listed, hooks, m.now())
 	m.recordLeadWork(blockId, ids)
 	return ids
+}
+
+// evidenceLister is an adapter whose sub-agents can be settled on the evidence of their lead's process tree (#2783):
+// Claude Code, whose sub-agents run their commands as children of the lead's process.
+type evidenceLister interface {
+	listSubagents(sessionPath string, e *workEvidence) []SubagentIdentity
+	subagentFile(sessionPath string, agentId string, e *workEvidence) (SubagentIdentity, bool)
+}
+
+// leadEvidence reads the process tree of a block's Claude Code agent, nil when there is none to read: the agent runs on
+// another computer, the process tree did not find it, or the platform's table is not read.
+func (m *Manager) leadEvidence(blockId string) *workEvidence {
+	if m.runOf == nil || m.procTable == nil {
+		return nil
+	}
+	run, ok := m.runOf(blockId)
+	if !ok || !run.Running || run.Agent != molten.AgentIdClaude || run.Pid <= 0 {
+		return nil
+	}
+	table, err := m.procTable()
+	if err != nil {
+		return nil
+	}
+	return makeWorkEvidence(m.now().UnixMilli(), table, run.Pid, run.PidStartMs, m.procCwd, m.openFiles)
 }
 
 // runHooks keeps the hook reports of the agent that runs in the block now (#2498): the block's log keeps every report

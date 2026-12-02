@@ -121,7 +121,8 @@ export function subagentRows(view: CompanionView): SubagentRow[] {
             state: SubagentStates[s.state] ?? "working",
             effort: (s.effort ?? "").trim(),
             branch: (s.branch ?? "").trim(),
-            started: s.started ?? 0,
+            // Its current turn while it works (#2783), never its first start when it sat idle in between.
+            started: s.since || s.started || 0,
             ended: s.ended ?? 0,
         }))
         .filter((s) => s.name !== "")

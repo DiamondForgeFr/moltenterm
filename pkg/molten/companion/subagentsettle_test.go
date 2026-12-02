@@ -93,8 +93,13 @@ func startLines(callId string, agentId string, description string, when time.Dur
 }
 
 func settle(a *ClaudeAdapter, s *Session, session string, now time.Time) {
+	settleWith(a, s, session, now, nil)
+}
+
+// settleWith settles as the companion does, on the evidence of the lead's process tree e (none when nil, #2783).
+func settleWith(a *ClaudeAdapter, s *Session, session string, now time.Time, e *workEvidence) {
 	lastWrite := func(agentId string) int64 { return a.SubagentWritten(session, agentId) }
-	s.SettleSubagentFiles(readSubagentFiles(a, session, s.settledAgentIds()), now.UnixMilli())
+	s.SettleSubagentFiles(readSubagentFiles(a, session, s.settledAgentIds(), e), now.UnixMilli())
 	s.ReviveSubagents(now.UnixMilli(), lastWrite)
 	s.QuietSubagents(now.UnixMilli(), lastWrite)
 }

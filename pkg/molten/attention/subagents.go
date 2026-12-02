@@ -81,15 +81,23 @@ func (a *agentStates) forgetSubagentsLocked(blockId string, rec *agentRecord) {
 // hooks and files name them differently counts as the larger of the two.
 
 // subagentWorkOf is how many sub-agents of the block's agent work and what the files say they work on.
+//
+// A sub-agent the hooks started and the files read as not at work (#2783: its stop never came, after a TaskStop or a
+// turn that ended on background work now gone) does not count: the files settle a Claude Code sub-agent on evidence.
 func (a *agentStates) subagentWorkOf(blockId string, rec *agentRecord) (int, []molten.SubagentWork) {
 	work := a.work.Get(blockId)
-	if len(work) == 0 {
-		return len(rec.subagents), nil
-	}
 	if rec.agent != molten.AgentIdClaude {
+		if len(work) == 0 {
+			return len(rec.subagents), nil
+		}
 		return max(len(rec.subagents), len(work)), work
 	}
-	n := len(rec.subagents)
+	n := 0
+	for id := range rec.subagents {
+		if !a.work.Ended(blockId, id) {
+			n++
+		}
+	}
 	for _, w := range work {
 		if !rec.subagents[w.Id] {
 			n++

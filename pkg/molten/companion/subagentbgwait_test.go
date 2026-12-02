@@ -23,6 +23,13 @@ func bgWaitStart(t *testing.T, f settleFixture, a *ClaudeAdapter, s *Session) ti
 	// In the session of 2026-11-23 the meta was written 3 s after the waiting notification.
 	ended := at(20*time.Minute + 3*time.Second)
 	f.agent(bgWaitAgent, "toolu_bgwait", "#9201 test sweep", true, ended, ended.Add(-10*time.Second))
+	// Its transcript holds the launch of the work it waits on, and no end after it (#2783: without it, its files show
+	// that work ended).
+	writeSubagentTranscript(t, f, bgWaitAgent, ended.Add(-10*time.Second),
+		evPrompt(bgWaitAgent, "#9201 test sweep", at(time.Second)),
+		evBash(bgWaitAgent, "toolu_sweep", "go test ./...", true, at(19*time.Minute)),
+		evLaunched(bgWaitAgent, "toolu_sweep", "bsweep1", at(19*time.Minute)),
+		evText(bgWaitAgent, "The sweep runs in the background. I'll wait for its notification.", at(20*time.Minute)))
 	return ended
 }
 
@@ -73,12 +80,14 @@ func TestSubagentWaitingOnBackgroundWorkEndsWithTaskStop(t *testing.T) {
 	a := MakeClaudeAdapter([]string{filepath.Dir(filepath.Dir(f.session))})
 	s := MakeSession()
 	ended := bgWaitStart(t, f, a, s)
-	settle(a, s, f.session, at(25*time.Minute))
+	// Its sweep runs until the TaskStop, which ends the agent and the work it started (#2783).
+	alive := []evProc{{pid: 4200, cwd: evLeadCwd, files: []string{evTasksPath + "bsweep1.output"}}}
+	settleWith(a, s, f.session, at(25*time.Minute), fakeEvidence(at(25*time.Minute), alive...))
 	parseLines(t, a, s,
 		`{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_nothing","name":"TaskStop","input":{"task_id":"`+bgWaitAgent+`"}}]},"sessionId":"s","timestamp":"`+stamp(29*time.Minute)+`"}`,
 		`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","content":"<tool_use_error>Task `+bgWaitAgent+` is not running (status: completed)</tool_use_error>","is_error":true,"tool_use_id":"toolu_nothing"}]},"toolUseResult":"Error: Task `+bgWaitAgent+` is not running (status: completed)","sessionId":"s","timestamp":"`+stamp(29*time.Minute)+`"}`,
 	)
-	settle(a, s, f.session, at(29*time.Minute+time.Second))
+	settleWith(a, s, f.session, at(29*time.Minute+time.Second), fakeEvidence(at(29*time.Minute+time.Second), alive...))
 	if sa := settledSubagent(t, s, "#9201 test sweep"); sa.State != SubagentRunning {
 		t.Fatalf("a TaskStop that stopped nothing leaves it running: %+v", sa)
 	}
@@ -86,7 +95,7 @@ func TestSubagentWaitingOnBackgroundWorkEndsWithTaskStop(t *testing.T) {
 		`{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_taskstop","name":"TaskStop","input":{"task_id":"`+bgWaitAgent+`"}}]},"sessionId":"s","timestamp":"`+stamp(30*time.Minute)+`"}`,
 		`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_taskstop","content":"stopped"}]},"toolUseResult":{"message":"Successfully stopped task: `+bgWaitAgent+` (#9201 test sweep)","task_id":"`+bgWaitAgent+`","task_type":"local_agent","command":"#9201 test sweep"},"sessionId":"s","timestamp":"`+stamp(30*time.Minute+time.Second)+`"}`,
 	)
-	settle(a, s, f.session, at(31*time.Minute))
+	settleWith(a, s, f.session, at(31*time.Minute), fakeEvidence(at(31*time.Minute)))
 	sa := settledSubagent(t, s, "#9201 test sweep")
 	if sa.State != SubagentDone || sa.Ended != ended.UnixMilli() {
 		t.Fatalf("after TaskStop its finished meta ends it, at the meta's write: %+v", sa)

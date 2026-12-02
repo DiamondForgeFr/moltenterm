@@ -67,6 +67,24 @@ func TestLeadCountsASubagentOnceWhenHooksAndFilesNameIt(t *testing.T) {
 	}
 }
 
+// #2783: a sub-agent the hooks started and whose stop never came (a TaskStop, a turn that ended on background work now
+// gone) is not at work once its files say so: the badge, "N sub-agents at work" and "N running" follow them.
+func TestLeadDoesNotCountASubagentItsFilesReadAsEnded(t *testing.T) {
+	h := makeAgentHarness()
+	h.hookRun(t, "lead", hookMainPrompt, hookSubStart)
+	if info := h.info("lead"); info.Subagents != 1 {
+		t.Fatalf("the hooks' start counts until the files are read: %+v", info)
+	}
+	h.states.work.SetEnded("lead", []string{"a-1"})
+	if info := h.info("lead"); info.Subagents != 0 {
+		t.Errorf("its files read it as not at work: %+v", info)
+	}
+	h.states.work.Set("lead", []molten.SubagentWork{{Id: "a-2"}})
+	if info := h.info("lead"); info.Subagents != 1 || len(info.Work) != 1 {
+		t.Errorf("only the one its files read at work counts: %+v", info)
+	}
+}
+
 // The ids of another agent's hooks and files are not the same (Codex): the larger of the two counts, never both.
 func TestAnotherAgentsSubagentsCountAsTheLargerOfHooksAndFiles(t *testing.T) {
 	h := makeAgentHarness()
