@@ -147,11 +147,12 @@ func (s *Session) SettleSubagentFiles(ids []SubagentIdentity, now int64) bool {
 		if sa.state != SubagentRunning && sa.state != SubagentQuiet {
 			continue
 		}
-		sa.evidence = id.Evidence
+		// A foreground sub-agent's call holds its lead's turn: the lead's records end it, as before.
+		sa.evidence = id.Evidence && sa.background
 		if id.Evidence && !id.Finished {
 			// On evidence (#2783): at work while its turn writes or runs a command, or its own background work is alive;
 			// quiet without any of those, whatever the lead's notifications said it waits on.
-			if id.EvidenceState != sa.state {
+			if sa.background && id.EvidenceState != sa.state {
 				sa.state = id.EvidenceState
 				changed = true
 			}
