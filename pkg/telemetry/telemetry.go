@@ -305,18 +305,8 @@ func RecordTEvent(ctx context.Context, tevent *telemetrydata.TEvent) error {
 	return insertTEvent(ctx, tevent)
 }
 
-func CleanOldTEvents(ctx context.Context) error {
-	daysToKeep := 7
-	if !IsTelemetryEnabled() {
-		daysToKeep = 1
-	}
-	olderThan := time.Now().AddDate(0, 0, -daysToKeep).UnixMilli()
-	return wstore.WithTx(ctx, func(tx *wstore.TxWrap) error {
-		query := `DELETE FROM db_tevent WHERE ts < ?`
-		tx.Exec(query, olderThan)
-		return nil
-	})
-}
+// MOLTENTERM-PATCH (#2758): CleanOldTEvents, one DELETE under the caller's deadline, is now in moltenterm_bound.go:
+// it deletes in windows and keeps the table under a row cap.
 
 func GetNonUploadedTEvents(ctx context.Context, maxEvents int) ([]*telemetrydata.TEvent, error) {
 	now := time.Now()

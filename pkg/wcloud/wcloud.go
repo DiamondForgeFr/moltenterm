@@ -178,9 +178,9 @@ func sendTEvents(clientId string) (int, error) {
 }
 
 func SendAllTelemetry(clientId string) error {
-	ctx, cancelFn := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancelFn()
-	if err := telemetry.CleanOldTEvents(ctx); err != nil {
+	// MOLTENTERM-PATCH (#2758): the cleanup bounds each of its windows itself; one deadline for all of them made it
+	// stop at every start on a large table and never shrink it.
+	if err := telemetry.CleanOldTEvents(context.Background()); err != nil {
 		log.Printf("error cleaning old telemetry events: %v\n", err)
 	}
 	if !telemetry.IsTelemetryEnabled() {

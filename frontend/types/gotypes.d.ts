@@ -1695,6 +1695,7 @@ declare global {
         "action:initiator"?: "keyboard" | "mouse";
         "action:type"?: string;
         "debug:panictype"?: string;
+        "debug:paniccount"?: number;
         "block:view"?: string;
         "block:controller"?: string;
         "ai:backendtype"?: string;
