@@ -211,15 +211,10 @@ func backupCleanupLoop() {
 	}
 }
 
+// MOLTENTERM-PATCH (#2758): at most one debug:panic event per type and minute, with its count, so a panic in a loop
+// cannot flood db_tevent again.
 func panicTelemetryHandler(panicName string) {
-	activity := wshrpc.ActivityUpdate{NumPanics: 1}
-	err := telemetry.UpdateActivity(context.Background(), activity)
-	if err != nil {
-		log.Printf("error updating activity (panicTelemetryHandler): %v\n", err)
-	}
-	telemetry.RecordTEvent(context.Background(), telemetrydata.MakeTEvent("debug:panic", telemetrydata.TEventProps{
-		PanicType: panicName,
-	}))
+	telemetry.RecordPanic(panicName)
 }
 
 func sendTelemetryWrapper() {
@@ -622,6 +617,7 @@ func main() {
 	maybeStartPprofServer()
 	go stdinReadWatch()
 	go telemetryLoop()
+	telemetry.GoRepairTEvents() // MOLTENTERM-PATCH (#2758): removes a panic flood an earlier version left, after the start
 	go diagnosticLoop()
 	setupTelemetryConfigHandler()
 	go updateTelemetryCountsLoop()
