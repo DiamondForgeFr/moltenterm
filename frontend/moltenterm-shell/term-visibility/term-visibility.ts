@@ -4,7 +4,8 @@
 // A terminal shown again must display its current content without a manual resize (#290). The decisions are pure and
 // live here; termwrap.ts applies them. Two rules: the PTY never learns a size the user did not choose (a pane that is
 // hidden, or measures nothing, keeps the size it had until it is visible with a real one), and a terminal that becomes
-// visible, or whose renderer was replaced, is repainted in full.
+// visible, or whose renderer was replaced, is repainted in full. One documented exception (#2750): a terminal that lost
+// part of its output asks its program to redraw with one passing size, once on screen (TermShowGate.askRedraw).
 
 // The renderer keeps a WebGL context only while the GPU hands it back; past this many losses in a window, the DOM
 // renderer is the stable choice.

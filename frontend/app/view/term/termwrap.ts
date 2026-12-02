@@ -29,28 +29,33 @@ import { Terminal } from "@xterm/xterm";
 import debug from "debug";
 import * as jotai from "jotai";
 import { debounce } from "throttle-debounce";
-import { defaultSelectionText, installTermCopy } from "../../../moltenterm-shell/term-copy/term-copy"; // MOLTENTERM-PATCH (#119)
-import { clearSharedTextureAtlas, registerAtlasClearer } from "../../../moltenterm-shell/term-visibility/shared-atlas"; // MOLTENTERM-PATCH (#801)
-import { ControllerSizeSync } from "../../../moltenterm-shell/term-visibility/term-controller-sync"; // MOLTENTERM-PATCH (#451)
+import {
+    markPanelReady,
+    markPanelWaiting,
+    PanelWaitingMaxMs,
+} from "../../../moltenterm-shell/switch-layout/panel-ready"; // MOLTENTERM-PATCH (#2438)
 import {
     nextTermCacheDelayMs,
     TermCacheBaseDelayMs,
     TermCacheSlowLogMs,
 } from "../../../moltenterm-shell/term-cache-pace"; // MOLTENTERM-PATCH (#849)
-import { markPanelReady, markPanelWaiting, PanelWaitingMaxMs } from "../../../moltenterm-shell/switch-layout/panel-ready"; // MOLTENTERM-PATCH (#2438)
+import { defaultSelectionText, installTermCopy } from "../../../moltenterm-shell/term-copy/term-copy"; // MOLTENTERM-PATCH (#119)
+import { makeTermLinkCallbacks } from "../../../moltenterm-shell/term-links/term-links"; // MOLTENTERM-PATCH (#2507)
+import { clearSharedTextureAtlas, registerAtlasClearer } from "../../../moltenterm-shell/term-visibility/shared-atlas"; // MOLTENTERM-PATCH (#801)
+import { ControllerSizeSync } from "../../../moltenterm-shell/term-visibility/term-controller-sync"; // MOLTENTERM-PATCH (#451)
+import { TermFeed, termFetchRange } from "../../../moltenterm-shell/term-visibility/term-feed"; // MOLTENTERM-PATCH (#2750)
+import { TermShowGate } from "../../../moltenterm-shell/term-visibility/term-show"; // MOLTENTERM-PATCH (#2685)
 import {
     decideWebglLossRecovery,
     HiddenWebglReleaseMs,
     shouldReleaseHiddenWebgl,
 } from "../../../moltenterm-shell/term-visibility/term-visibility"; // MOLTENTERM-PATCH (#290, #454)
-import { TermShowGate } from "../../../moltenterm-shell/term-visibility/term-show"; // MOLTENTERM-PATCH (#2685)
 import { onViewOnScreen, viewInTransit } from "../../../moltenterm-shell/term-visibility/view-transit"; // MOLTENTERM-PATCH (#2685)
 import {
     bindTerminalAccessibility,
     localizeTerminalAccessibility,
     terminalScreenReaderEnabled,
 } from "../../../moltenterm-shell/terminal-accessibility/model"; // MOLTENTERM-PATCH (#808)
-import { makeTermLinkCallbacks } from "../../../moltenterm-shell/term-links/term-links"; // MOLTENTERM-PATCH (#2507)
 import { isOffCarpet, offCarpetAtom } from "../../../moltenterm-shell/view360/offcarpet-model"; // MOLTENTERM-PATCH (#618)
 import {
     handleOsc16162Command,
@@ -127,6 +132,7 @@ export class TermWrap {
     webglReleasedWhileHidden: boolean = false; // MOLTENTERM-PATCH (#454)
     controllerSizeSync: ControllerSizeSync; // MOLTENTERM-PATCH (#451)
     showGate: TermShowGate; // MOLTENTERM-PATCH (#2685)
+    feed: TermFeed; // MOLTENTERM-PATCH (#2750)
     pasteActive: boolean = false;
     lastUpdated: number;
     promptMarkers: TermTypes.IMarker[] = [];
@@ -196,6 +202,20 @@ export class TermWrap {
             repaint: () => this.repaintAll(),
             nextFrame: (fn) => window.requestAnimationFrame(fn),
             later: (fn, ms) => setTimeout(fn, ms),
+        });
+        // MOLTENTERM-PATCH (#2750): a hidden terminal hands xterm only what it can parse, then catches up (term-feed.ts)
+        this.feed = new TermFeed({
+            hidden: () => this.showGate.hidden(),
+            disposed: () => this.isDisposed,
+            write: (data, end, done) => {
+                this.doTerminalWrite(data, end, true).then(done);
+            },
+            fetchFrom: async (offset) => {
+                const { data, fileInfo } = await fetchWaveFile(this.getZoneId(), TermFileName, offset);
+                return termFetchRange(offset, data, fileInfo);
+            },
+            redraw: () => this.showGate.askRedraw(),
+            log: (line) => getApi().sendLog(`[#2750] terminal ${this.blockId}: ${line}`),
         });
         this.lastUpdated = Date.now();
         this.promptMarkers = [];
@@ -566,10 +586,11 @@ export class TermWrap {
         if (msg.fileop == "truncate") {
             this.terminal.clear();
             this.heldData = [];
+            this.feed.start(0); // MOLTENTERM-PATCH (#2750)
         } else if (msg.fileop == "append") {
             const decodedData = base64ToArray(msg.data64);
             if (this.loaded) {
-                this.doTerminalWrite(decodedData, null);
+                this.feed.receive(decodedData); // MOLTENTERM-PATCH (#2750)
             } else {
                 this.heldData.push(decodedData);
             }
@@ -579,7 +600,12 @@ export class TermWrap {
         }
     }
 
-    doTerminalWrite(data: string | Uint8Array, setPtyOffset?: number): Promise<void> {
+    // MOLTENTERM-PATCH (#2750): countData marks output to save in the cache; a restored save is not
+    doTerminalWrite(
+        data: string | Uint8Array,
+        setPtyOffset?: number,
+        countData: boolean = setPtyOffset == null
+    ): Promise<void> {
         if (isDev() && this.loaded) {
             const dataStr = data instanceof Uint8Array ? new TextDecoder().decode(data) : data;
             this.recentWrites.push({ idx: this.recentWritesCounter++, ts: Date.now(), data: dataStr });
@@ -596,6 +622,8 @@ export class TermWrap {
                 this.ptyOffset = setPtyOffset;
             } else {
                 this.ptyOffset += data.length;
+            }
+            if (countData) {
                 this.dataBytesProcessed += data.length;
             }
             this.lastUpdated = Date.now();
@@ -633,7 +661,8 @@ export class TermWrap {
                     this.terminal.resize(fileTermSize.cols, fileTermSize.rows);
                     didResize = true;
                 }
-                this.doTerminalWrite(cacheData, ptyOffset);
+                // MOLTENTERM-PATCH (#2750): the save is laid out at its own size before the terminal is resized back
+                await this.doTerminalWrite(cacheData, ptyOffset);
                 if (didResize) {
                     this.terminal.resize(curTermSize.cols, curTermSize.rows);
                 }
@@ -643,8 +672,11 @@ export class TermWrap {
         console.log(
             `terminal loaded cachefile:${cacheData?.byteLength ?? 0} main:${mainData?.byteLength ?? 0} bytes, ${Date.now() - startTs}ms`
         );
+        // MOLTENTERM-PATCH (#2750): a save older than what wavesrv keeps lost the bytes in between (term-feed.ts)
         if (mainFile != null) {
-            await this.doTerminalWrite(mainData, null);
+            await this.feed.restore(ptyOffset, termFetchRange(ptyOffset, mainData, mainFile));
+        } else {
+            this.feed.start(ptyOffset);
         }
     }
 
@@ -691,6 +723,7 @@ export class TermWrap {
     // view put on screen by main at the end of a switch
     handleShownAgain() {
         this.showGate.shown();
+        fireAndForget(() => this.feed.shown()); // MOLTENTERM-PATCH (#2750): output held back while hidden catches up
     }
 
     // MOLTENTERM-PATCH (#454): a terminal hidden for a while gives its WebGL buffers back (see term-visibility.ts): it
