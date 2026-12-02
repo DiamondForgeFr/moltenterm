@@ -12,8 +12,7 @@ import { ago } from "../time-format";
 import { useConfirmedDeploy } from "./deploy-menu";
 import { deployRevision, deployTarget } from "./deploy-model";
 import { missionCancel, missionClose } from "./mission-client";
-import { failureReason, MissionGit, PipelineDef, RunLogMode, RunRecord, runStale } from "./mission-model";
-import { RunLogArea } from "./run-row";
+import { failureReason, logTail, MissionGit, PipelineDef, RunLogMode, RunRecord, runStale } from "./mission-model";
 import { RunStateBadge, useRunLog, useStartRun } from "./runs-view";
 
 // must match PipelineSections in pkg/molten/pipeline.go
@@ -26,9 +25,25 @@ const StepLogContext = createContext<StepLogReader>(useRunLog);
 
 export const StepLogProvider = StepLogContext.Provider;
 
-function StepLog({ run }: { run: RunRecord }) {
+// The step's last lines, or the whole log, in a sunk area with no frame: the block around it is the frame (#2753).
+// RunLogArea draws the same for the band's rows, but run-row stays out of the entry bundle this file is part of.
+function StepLog({ run, full }: { run: RunRecord; full: boolean }) {
     const useLog = useContext(StepLogContext);
-    return <RunLogArea log={useLog(run)} testId="adapter-step-log" bare />;
+    const lines = logTail(useLog(run), full ? 2000 : 6);
+    if (lines.length === 0) {
+        return null;
+    }
+    return (
+        <pre
+            className={cn(
+                "overflow-auto rounded-4 bg-[color-mix(in_srgb,var(--mt-sink)_40%,transparent)] px-3 py-2 font-mono text-11 leading-relaxed break-all whitespace-pre-wrap text-secondary",
+                full ? "max-h-[50vh]" : "max-h-32"
+            )}
+            data-testid="adapter-step-log"
+        >
+            {lines.join("\n")}
+        </pre>
+    );
 }
 
 // Why the step failed (#2756), in its own last words, the whole line in the tip; its log says the rest. A failure left
@@ -142,7 +157,7 @@ function StepRow({
                 {logButtons}
                 {runButton}
             </div>
-            {showLog ? <StepLog run={last} /> : null}
+            {showLog ? <StepLog run={last} full={full} /> : null}
         </div>
     );
 }
