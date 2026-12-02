@@ -19,4 +19,6 @@ is run directly, with no shell: put a pipeline in a script file and run the file
 commands takes one slot with `molten slot acquire`, which prints the slot's id: export it as `MOLTEN_SLOT`, and every
 `molten slot run` inside the script then runs in that slot. `molten slot release <id>` gives it back. Without
 `molten slot run`, run them at most `slots.ceiling` at a time, none while `slots.open` is `false`, and each no wider than
-`slots.threads`.
+`slots.threads`. `molten ci run` takes its slots itself, one for each lane of the pipeline, runs the jobs as wide as a slot and
+at a lower priority, and says why a job has not started while its lane waits: run it as it is. Inside a slot you hold
+(`molten slot run -- molten ci run`) its first lane runs in that slot.

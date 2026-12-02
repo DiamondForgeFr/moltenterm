@@ -71,8 +71,8 @@ func (unknownPlatform) cpuPressure() (float64, bool)          { return 0, false 
 
 // The slots keep working on such a system: the command runs at the priority it has, a holder is released by its lease alone
 // (liveness says nothing) and nothing stops a command with its holder.
-func (unknownPlatform) lowerPriority() error             { return ErrNoPriority }
-func (unknownPlatform) lowerPriorityOf(int32) error      { return ErrNoPriority }
+func (unknownPlatform) lowerPriority() error        { return ErrNoPriority }
+func (unknownPlatform) lowerPriorityOf(int32) error { return ErrNoPriority }
 func (unknownPlatform) liveness() Liveness {
 	return func(int32, int64) string { return ProcessUnknown }
 }
