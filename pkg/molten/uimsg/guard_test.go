@@ -47,6 +47,7 @@ var englishFields = map[string]string{
 	"secfix.Fix.Reason":                     "a code (Reason…) the window words in the security fix's block and notif.secfix.why.* (#2589)",
 	"resources.Slots.Reason":                "a code (ReasonMachineBusy), the budget `molten resources --json` gives agents; the companion block words it (#2766)",
 	"resources.Agents.Reason":               "a code (ReasonMachineBusy, ReasonAgentLimit), the budget `molten resources --json` gives agents; the companion block words it (#2766)",
+	"resources.StartAdvice.Reason":          "a code (ReasonMachineBusy, ReasonAgentLimit) the windows word under agentStart.* when they ask before an agent starts past the budget (#2770)",
 	"secfix.Unblocked.Detail":               "gh's or MoltenTerm's raw reason a pull request could not be brought back, cleaned to one line: the detail under its outcome code, which the block words (#2590)",
 	"brainstorm.LoadResult.Error":           "a code (Reason…) the Brainstorms widget words under boss.brainstorm.failed.* (#2248)",
 	"brainstorm.ActionResult.Error":         "a code (Reason…) the Brainstorms widget words under boss.brainstorm.failed.* (#2248)",

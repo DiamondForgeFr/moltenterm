@@ -12069,6 +12069,11 @@
                 "kept": "Son terminal s'est fermé sans que MoltenTerm le demande (son shell s'est terminé, une commande l'a fermé, ou sa fenêtre ou son espace de travail s'est fermé) ; le worktree et sa branche sont conservés.\n{path}",
                 "review": "Examiner et supprimer…"
             },
+            "resources": {
+                "overTitle": "Plus d'agents travaillent que cet ordinateur n'en supporte",
+                "over": "{count} agents travaillent et cet ordinateur en supporte {max}. Rien n'est arrêté ; laissez-en finir quelques-uns avant d'en démarrer d'autres.",
+                "overBusy": "{count} agents travaillent et cet ordinateur en supporte {max}, et il est chargé en ce moment. Rien n'est arrêté ; laissez-en finir quelques-uns avant d'en démarrer d'autres."
+            },
             "deps": {
                 "behindTitle": "{dependent} est en retard sur {source}",
                 "changed": "{paths} a changé sur {branch} depuis la dernière synchronisation : {count} commit(s){tickets}.",
@@ -12521,6 +12526,16 @@
         "yourAgent": "Votre agent",
         "openDiff": "Diff seul",
         "start": "Démarrer l'agent"
+    },
+    "agentStart": {
+        "limit": {
+            "one": "{count} agent travaille déjà : c'est le maximum que cet ordinateur supporte. Le démarrer quand même ?",
+            "other": "{count} agents travaillent déjà : c'est le maximum que cet ordinateur supporte. Le démarrer quand même ?"
+        },
+        "over": "{count} agents travaillent déjà, plus que les {max} que cet ordinateur supporte. Le démarrer quand même ?",
+        "busy": "Cet ordinateur est chargé en ce moment. Le démarrer quand même ?",
+        "anyway": "Démarrer quand même",
+        "notNow": "Pas maintenant"
     },
     "agentChoice": {
         "title": {
