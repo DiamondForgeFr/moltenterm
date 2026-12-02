@@ -17,13 +17,17 @@ import {
     goReadersOf,
     localeChange,
     MaxChangedFiles,
+    moltenAnswers,
     parseArgs,
     parseJsonStream,
     planChanges,
     queryImporters,
+    runSelection,
     select,
     selectGoPackages,
     selectGoReaders,
+    slotted,
+    SlotRunPrefix,
     VitestSetupFiles,
 } from "./moltenterm-affected.mjs";
 
@@ -280,6 +284,46 @@ describe("arguments", () => {
         expect(() => parseArgs(["--run", "--", "-v"])).toThrow(/need --only/);
         expect(() => parseArgs(["--base"])).toThrow(/needs a value/);
         expect(() => parseArgs(["--bogus"])).toThrow(/unknown argument/);
+    });
+});
+
+describe("heavy-work slots (#2767)", () => {
+    it("runs a suite through `molten slot run` only when MoltenTerm answers", () => {
+        expect(slotted(["go", "test", "./pkg/a"], true)).toEqual([...SlotRunPrefix, "go", "test", "./pkg/a"]);
+        expect(SlotRunPrefix.join(" ")).toBe("molten slot run --kind tests --");
+        expect(slotted(["go", "test", "./pkg/a"], false)).toEqual(["go", "test", "./pkg/a"]);
+        expect(slotted(["go", "test", "./pkg/a"], null)).toEqual(["go", "test", "./pkg/a"]);
+    });
+
+    it("asks `molten slot status` and counts only an exit 0", () => {
+        const asked = [];
+        const answer = (outcome) => (command, args, options) => {
+            asked.push([command, ...args]);
+            expect(options.timeout).toBeGreaterThan(0);
+            return outcome;
+        };
+        expect(moltenAnswers(answer({ status: 0 }))).toBe(true);
+        expect(asked).toEqual([["molten", "slot", "status", "--json"]]);
+        // An older MoltenTerm has no such command, `molten` is not installed, the terminal is not MoltenTerm's, the answer
+        // took too long: the suites run as they always did.
+        expect(moltenAnswers(answer({ status: 1 }))).toBe(false);
+        expect(moltenAnswers(answer({ status: null, error: new Error("spawn molten ENOENT") }))).toBe(false);
+        expect(moltenAnswers(answer({ status: null, signal: "SIGTERM", error: new Error("ETIMEDOUT") }))).toBe(false);
+    });
+
+    it("does not ask when no suite runs", () => {
+        let asked = 0;
+        const nothing = {
+            vitest: { full: null, files: [] },
+            go: { full: null, packages: [] },
+        };
+        expect(
+            runSelection(nothing, RepoRoot, [], () => {
+                asked++;
+                return true;
+            })
+        ).toBe(0);
+        expect(asked).toBe(0);
     });
 });
 
