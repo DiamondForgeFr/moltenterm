@@ -103,10 +103,13 @@ type HeavyRun struct {
 	Id string `json:"id,omitempty"`
 	// Agent is the first name of the agent that runs it, Ticket the ticket of its worktree, Kind what it is (the job
 	// classifier's words: vitest, gotest, build, e2e...), Branch the branch of its worktree.
-	Agent  string `json:"agent,omitempty"`
-	Ticket int    `json:"ticket,omitempty"`
-	Kind   string `json:"kind,omitempty"`
-	Branch string `json:"branch,omitempty"`
+	Agent string `json:"agent,omitempty"`
+	// Subagent is the id of the sub-agent of Agent that runs it (#2772), "" for the agent's own: a window names it from the
+	// sub-agents it knows.
+	Subagent string `json:"subagent,omitempty"`
+	Ticket   int    `json:"ticket,omitempty"`
+	Kind     string `json:"kind,omitempty"`
+	Branch   string `json:"branch,omitempty"`
 	// WorkspaceId is the workspace of the terminal the command runs in, read from the caller's own token (#2767): a
 	// window names the holders of its workspace exactly, and counts the others.
 	WorkspaceId string `json:"workspaceid,omitempty"`

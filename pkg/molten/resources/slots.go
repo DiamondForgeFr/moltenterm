@@ -87,6 +87,9 @@ type Holder struct {
 	// first name (set by wavesrv, which knows the agents' states).
 	AgentPid int32  `json:"agentpid,omitempty"`
 	Agent    string `json:"agent,omitempty"`
+	// Subagent is the id of the sub-agent that runs the command (`molten slot run --subagent`, which the agent's PreToolUse
+	// hook adds, #2772): a sub-agent's shell is its lead's, so only the hook can tell them apart. "" for the lead's.
+	Subagent string `json:"subagent,omitempty"`
 	Ticket   int    `json:"ticket,omitempty"`
 	Branch   string `json:"branch,omitempty"`
 	Kind     string `json:"kind,omitempty"`
@@ -183,11 +186,15 @@ func kindWords(kind string) string {
 	return kind
 }
 
-// RunWords names a heavy run for the waiting line: "Hilda #2758 vitest".
+// RunWords names a heavy run for the waiting line: "Hilda #2758 vitest", "Hilda sub-agent a4e95569 #2758 vitest" when a
+// sub-agent of Hilda's runs it.
 func RunWords(run HeavyRun) string {
 	var parts []string
 	if run.Agent != "" {
 		parts = append(parts, run.Agent)
+	}
+	if run.Subagent != "" {
+		parts = append(parts, "sub-agent "+shortSubagent(run.Subagent))
 	}
 	if run.Ticket > 0 {
 		parts = append(parts, "#"+strconv.Itoa(run.Ticket))
@@ -199,6 +206,15 @@ func RunWords(run HeavyRun) string {
 		return "a heavy run"
 	}
 	return strings.Join(parts, " ")
+}
+
+// shortSubagent is the start of a sub-agent's id, enough to tell the sub-agents of one session apart in a line.
+func shortSubagent(id string) string {
+	const shown = 8
+	if len(id) <= shown {
+		return id
+	}
+	return id[:shown]
 }
 
 // WaitLine is the one line a waiting wrapper prints when its place changed: who holds the places, and where it stands.

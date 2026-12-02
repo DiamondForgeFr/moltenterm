@@ -23,6 +23,8 @@ const (
 	// The longest what a caller says about itself is kept: a kind is a word, a branch a git ref.
 	maxSlotKind   = 32
 	maxSlotBranch = 200
+	// must match agentplan.MaxSubagentId
+	maxSlotSubagent = 128
 )
 
 func isSlotCommand(command string) bool {
@@ -122,10 +124,25 @@ func nameSlotHolder(h resources.Holder, caller localroute.Caller, runs []molten.
 		h.WorkspaceId = workspaceOf(h.BlockId)
 	}
 	h.Agent = agentNameFor(h, runs)
+	h.Subagent = cleanSubagentId(h.Subagent)
 	h.Ticket = max(h.Ticket, 0)
 	h.Kind = cutText(h.Kind, maxSlotKind)
 	h.Branch = cutText(h.Branch, maxSlotBranch)
 	return h
+}
+
+// cleanSubagentId keeps a sub-agent's id when it is one (letters, digits, dashes and underscores, at most maxSlotSubagent:
+// Claude Code's agent ids and Codex's thread ids), "" otherwise: it is shown in lists and words, and is nobody's name.
+func cleanSubagentId(id string) string {
+	if id == "" || len(id) > maxSlotSubagent {
+		return ""
+	}
+	for _, r := range id {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_') {
+			return ""
+		}
+	}
+	return id
 }
 
 // agentNameFor is the first name of the agent that runs the command: the run whose process is the one the wrapper found

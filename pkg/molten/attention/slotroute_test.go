@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentplan"
 	"github.com/wavetermdev/waveterm/pkg/molten/localroute"
 	"github.com/wavetermdev/waveterm/pkg/molten/localroute/routetest"
 	"github.com/wavetermdev/waveterm/pkg/molten/resources"
@@ -119,6 +120,31 @@ func TestWhatACallerSaysOfItselfIsBounded(t *testing.T) {
 	got := nameSlotHolder(resources.Holder{Ticket: -5, Kind: strings.Repeat("k", 100), Branch: strings.Repeat("é", 300)}, localroute.Caller{}, nil, nil)
 	if got.Ticket != 0 || len(got.Kind) != maxSlotKind || len(got.Branch) > maxSlotBranch || !strings.HasSuffix(got.Branch, "é") {
 		t.Errorf("a ticket is a number, a kind a word, a branch a ref that never ends inside a letter: %+v", got)
+	}
+}
+
+// #2772: a sub-agent's id is kept when it is an id (letters, digits, dashes and underscores) and dropped otherwise: it ends
+// up in lists and words.
+func TestASubagentsIdIsKeptOnlyWhenItIsAnId(t *testing.T) {
+	t.Parallel()
+	for _, id := range []string{"a4e95569a24e07cb3", "019e0a3c-7f2b-7a11-8e3d-1c2d3e4f5a6b", "agent_7", strings.Repeat("a", maxSlotSubagent)} {
+		if got := nameSlotHolder(resources.Holder{Subagent: id}, localroute.Caller{}, nil, nil); got.Subagent != id {
+			t.Errorf("%q became %q", id, got.Subagent)
+		}
+	}
+	for _, id := range []string{"", "a b", "a;b", "$(id)", "a`b`", "é", "a\nb", strings.Repeat("a", maxSlotSubagent+1)} {
+		if got := nameSlotHolder(resources.Holder{Subagent: id}, localroute.Caller{}, nil, nil); got.Subagent != "" {
+			t.Errorf("%q was kept as %q", id, got.Subagent)
+		}
+	}
+	// The rule is the plan's: the hook writes an id that agentplan.ValidSubagentId accepts, and wavesrv keeps what it accepts.
+	if maxSlotSubagent != agentplan.MaxSubagentId {
+		t.Errorf("the longest id is %d here, %d in agentplan", maxSlotSubagent, agentplan.MaxSubagentId)
+	}
+	for _, id := range []string{"a4e95569a24e07cb3", "019a0000-1111-7222-8333-444455556666", "a_b", "", "a b", "a;b", "$(x)", "é", strings.Repeat("a", 128), strings.Repeat("a", 129)} {
+		if (cleanSubagentId(id) == id && id != "") != agentplan.ValidSubagentId(id) {
+			t.Errorf("%q: kept %v, agentplan accepts %v", id, cleanSubagentId(id) == id, agentplan.ValidSubagentId(id))
+		}
 	}
 }
 

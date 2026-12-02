@@ -25,6 +25,9 @@ func TestAHeavyRunIsNamedInPlainWords(t *testing.T) {
 		{HeavyRun{Ticket: 12, Kind: "moltenci"}, "#12 local CI"},
 		{HeavyRun{Kind: "npmrun"}, "npm script"},
 		{HeavyRun{Agent: "Olaf", Kind: "e2e"}, "Olaf browser tests"},
+		{HeavyRun{Agent: "Hilda", Subagent: "a4e95569a24e07cb3", Ticket: 2758, Kind: "vitest"}, "Hilda sub-agent a4e95569 #2758 vitest"},
+		{HeavyRun{Agent: "Hilda", Subagent: "a4e9", Kind: "gotest"}, "Hilda sub-agent a4e9 go test"},
+		{HeavyRun{Subagent: "a4e9", Kind: "tests"}, "sub-agent a4e9 tests"},
 		{HeavyRun{Kind: "tests"}, "tests"},
 		{HeavyRun{}, "a heavy run"},
 	} {

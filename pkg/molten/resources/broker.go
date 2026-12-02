@@ -398,7 +398,7 @@ func (b *Broker) hasQueue() bool {
 }
 
 func heavyRun(e *slotEntry) HeavyRun {
-	return HeavyRun{Id: e.id, Agent: e.holder.Agent, Ticket: e.holder.Ticket, Kind: e.holder.Kind, Branch: e.holder.Branch, WorkspaceId: e.holder.WorkspaceId, Over: e.over}
+	return HeavyRun{Id: e.id, Agent: e.holder.Agent, Subagent: e.holder.Subagent, Ticket: e.holder.Ticket, Kind: e.holder.Kind, Branch: e.holder.Branch, WorkspaceId: e.holder.WorkspaceId, Over: e.over}
 }
 
 func (b *Broker) mintLocked() string {
