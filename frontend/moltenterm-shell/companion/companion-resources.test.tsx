@@ -227,6 +227,12 @@ describe("asking for the reading", () => {
         expect(source).not.toMatch(/setInterval|setTimeout/);
     });
 
+    it("is read whole: the block is never capped, so no 'Show all' bar closes it a few pixels past the cap", () => {
+        expect(source).toMatch(/\n\s+uncapped\n/);
+        const block = readFileSync(`${__dirname}/companion-block.tsx`, "utf8");
+        expect(block).toContain("const enabled = cap != null && id != null && !uncapped;");
+    });
+
     it("opens the Processes view from its tool and reads nothing of the machine's own system", () => {
         expect(source).toContain('openMoltentermView("processviewer")');
         expect(source).not.toMatch(/navigator\.(?:platform|userAgent)|process\.platform|isMacOS|isWindows|isLinux/);
