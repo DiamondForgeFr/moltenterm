@@ -186,6 +186,10 @@ export type PopoverProps = PopoverPlacement &
         dismiss?: false | Pick<UseDismissProps, "outsidePress" | "escapeKey" | "capture">;
         // The card takes the keyboard focus when it opens and gives it back to its button when it closes.
         focus?: "managed";
+        // With focus "managed": the tabbable element the focus goes to when the card opens (0, the first, by default), or -1
+        // for none: a card that moves the focus to a field of its own once it stands at its place (onPlaced) keeps the card
+        // itself from taking it, and from drawing the keyboard ring round itself.
+        initialFocus?: number;
         // Told once the card stands at its place: a hidden element cannot take the focus.
         onPlaced?: (placed: boolean) => void;
         // The card's element, for a caller that moves the focus into it.
@@ -205,6 +209,7 @@ export function Popover({
     onClose,
     dismiss = {},
     focus,
+    initialFocus = 0,
     onPlaced,
     elementRef,
     layer,
@@ -252,7 +257,7 @@ export function Popover({
     );
     const placedCard =
         focus === "managed" ? (
-            <FloatingFocusManager context={popover.context} modal={false} initialFocus={0} returnFocus>
+            <FloatingFocusManager context={popover.context} modal={false} initialFocus={initialFocus} returnFocus>
                 {card}
             </FloatingFocusManager>
         ) : (

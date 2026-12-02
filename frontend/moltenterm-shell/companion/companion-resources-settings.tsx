@@ -9,7 +9,7 @@
 // once a number was written, so the words follow.
 
 import { Settings } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { ResourcesView } from "../agent-state-model";
 import { writeSettings } from "../command-panel/bindings";
 import { useLocale, useT } from "../i18n/i18n";
@@ -100,11 +100,31 @@ function SettingRow({ id, view, write }: { id: ResourceSettingId; view: Resource
     );
 }
 
+// The focus goes to the first field when the popover opens, not to the card: a card that holds the focus draws the keyboard
+// ring round itself, in the action colour, which marks actions only. A focus already inside the body (a number being typed)
+// stays where it is. False when there is no field to take it.
+export function focusFirstField(body: HTMLElement): boolean {
+    const field = body?.querySelector<HTMLInputElement>("input");
+    if (field == null || body.contains(body.ownerDocument.activeElement)) {
+        return false;
+    }
+    field.focus();
+    return true;
+}
+
 // The popover's content for a reading: the four numbers, each with its field and what automatic gives.
-export function ResourcesSettingsBody({ view, write }: { view: ResourcesView; write: ResourceSettingWriter }) {
+export function ResourcesSettingsBody({
+    view,
+    write,
+    bodyRef,
+}: {
+    view: ResourcesView;
+    write: ResourceSettingWriter;
+    bodyRef?: React.RefObject<HTMLDivElement>;
+}) {
     const t = useT();
     return (
-        <div className="mt-cb-settings-body" data-testid="companion-resources-settings">
+        <div ref={bodyRef} className="mt-cb-settings-body" data-testid="companion-resources-settings">
             <h3 className="mt-cb-settings-title">{t("companion.resources.settings.title")}</h3>
             <p className="mt-cb-rows-note mt-cres-settings-hint">{t("companion.resources.settings.hint")}</p>
             {ResourceSettingIds.map((id) => (
@@ -131,6 +151,12 @@ export function ResourcesSettingsTool({
     const t = useT();
     const [open, setOpen] = useState(false);
     const button = useRef<HTMLButtonElement>(null);
+    const body = useRef<HTMLDivElement>(null);
+    const onPlaced = useCallback((placed: boolean) => {
+        if (placed) {
+            focusFirstField(body.current);
+        }
+    }, []);
     useEffect(() => {
         if (defaultOpen) {
             setOpen(true);
@@ -161,8 +187,10 @@ export function ResourcesSettingsTool({
                     ariaLabel={t("companion.resources.settings.tool")}
                     className="mt-cb-settings mt-cres-settings"
                     focusManaged
+                    initialFocus={-1}
+                    onPlaced={onPlaced}
                 >
-                    <ResourcesSettingsBody view={view} write={writeAndRead} />
+                    <ResourcesSettingsBody view={view} write={writeAndRead} bodyRef={body} />
                 </MenuPopover>
             ) : null}
         </>

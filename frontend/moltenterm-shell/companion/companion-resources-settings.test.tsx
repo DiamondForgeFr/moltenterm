@@ -9,7 +9,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { I18nModel } from "../i18n/i18n";
 import { busyReading, gib, setBy } from "./companion-resources-fixture";
-import { ResourcesSettingsBody } from "./companion-resources-settings";
+import { focusFirstField, ResourcesSettingsBody } from "./companion-resources-settings";
 
 const Now = 1_760_000_000_000;
 
@@ -96,6 +96,35 @@ describe("the gear's popover", () => {
             expect(html, language).not.toMatch(/\b(?:mac|macos|linux|windows|ubuntu|darwin|finder)\b/i);
             expect(html, language).not.toMatch(/companion\.resources\.|settings\.items\./);
         }
+    });
+
+    // The card must not hold the focus: its ring is the action colour, which marks actions only. The focus goes to the first
+    // field once the card stands at its place (a node environment has no DOM, so the elements are stand-ins).
+    it("moves the focus to the first field, and leaves a focus that is inside the body where it is", () => {
+        const field = { focus: vi.fn() };
+        const inside = {};
+        const card = {};
+        const body = (active: object) =>
+            ({
+                querySelector: (selector: string) => (selector === "input" ? field : null),
+                contains: (node: object) => node === field || node === inside,
+                ownerDocument: { activeElement: active },
+            }) as unknown as HTMLElement;
+        expect(focusFirstField(body(card))).toBe(true);
+        expect(field.focus).toHaveBeenCalledTimes(1);
+        expect(focusFirstField(body(inside))).toBe(false);
+        expect(focusFirstField(body(field))).toBe(false);
+        expect(field.focus).toHaveBeenCalledTimes(1);
+    });
+
+    it("moves the focus nowhere when the body has no field or is not there", () => {
+        const empty = {
+            querySelector: () => null,
+            contains: () => false,
+            ownerDocument: { activeElement: {} },
+        } as unknown as HTMLElement;
+        expect(focusFirstField(empty)).toBe(false);
+        expect(focusFirstField(null)).toBe(false);
     });
 
     it("works with no reading: the fields stay, and nothing is said of automatic", () => {

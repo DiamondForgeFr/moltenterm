@@ -34,6 +34,8 @@ export function MenuPopover({
     role,
     ariaLabel,
     focusManaged,
+    initialFocus,
+    onPlaced,
 }: {
     anchor: Element;
     onClose: () => void;
@@ -47,6 +49,12 @@ export function MenuPopover({
     // The popover takes the keyboard focus when it opens and gives it back to its button when it closes (#2326): a
     // card of actions reached with the keyboard, not a hover detail.
     focusManaged?: boolean;
+    // With focusManaged: -1 keeps the card from taking the focus when it opens, for one that moves it to a field of its own
+    // (#2773); the default is the first tabbable element.
+    initialFocus?: number;
+    // Told once the card stands at its place (#2773): a hidden card cannot take the focus, so a card whose first field takes
+    // it moves it there then, and the card itself is not what shows the focus ring.
+    onPlaced?: (placed: boolean) => void;
 }) {
     return (
         <Popover
@@ -63,6 +71,8 @@ export function MenuPopover({
             // A click in a menu this popover opened (the menu host's layer, outside the popover) is not a click outside it.
             dismiss={{ outsidePress: (event) => !(event.target as Element)?.closest?.(".molten-menu-layer") }}
             focus={focusManaged ? "managed" : undefined}
+            initialFocus={initialFocus}
+            onPlaced={onPlaced}
             elevation="raised"
             className={cn("overflow-y-auto p-3", className)}
             role={role}
