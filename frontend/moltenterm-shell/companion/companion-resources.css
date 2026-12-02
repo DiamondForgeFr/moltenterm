@@ -56,13 +56,14 @@
 }
 
 /* The line for the heavy runs of other workspaces: counted, not named, so it is lighter than a row. */
-.mt-cres-slim {
+.mt-cres .mt-cres-slim {
     min-height: 30px;
     padding-block: 6px;
 }
 
-/* A tag takes the place of a state mark: as wide as its words. */
-.mt-cres-tagmark {
+/* A tag takes the place of a state mark: as wide as its words. Written under the block, so that it wins over the rows' own
+   rules (companion-work.css) whichever stylesheet loads first. */
+.mt-cres .mt-cres-tagmark {
     width: auto;
 }
 

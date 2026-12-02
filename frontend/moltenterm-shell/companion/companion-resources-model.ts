@@ -17,9 +17,9 @@ import { duration } from "../time-format";
 
 const GiB = 1024 ** 3;
 
-// The block is narrow under this width (the mockup's 320 px is narrow, its 560 px is not): its line drops its tag first and
-// its rows drop their cores and memory.
-export const NarrowWidthPx = 400;
+// The block is narrow under this width, which is its own and not the companion's (a pane of 320 px holds a block about 296 px
+// wide, one of 560 px a block of 510): its line drops its tag first and its rows drop their cores and memory.
+export const NarrowWidthPx = 380;
 
 // More marks than this make a row of them wider than the block: the agents' line stops there.
 export const MaxAgentDots = 12;

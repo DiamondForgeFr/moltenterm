@@ -304,7 +304,7 @@ export function ResourcesSection({ workspaceId, fixture, states }: ResourcesSect
                 </BlockTool>
             }
             summary={block?.summary}
-            rows=".mt-cwork-sub-row"
+            uncapped
             data-narrow={narrow ? "" : undefined}
             data-testid="companion-resources-block"
         >

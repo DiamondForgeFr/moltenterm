@@ -48,6 +48,9 @@ export type CompanionBlockProps = {
     // The selector of the rows the block lists, which the cap counts to say how many it hides ("Show all · 18 more"); a
     // block without rows says "Show all" alone (#2477).
     rows?: string;
+    // The block is never capped: its content is short by its nature and is read whole (the Resources block, #2769), so no
+    // "Show all" bar closes it a few pixels past the cap.
+    uncapped?: boolean;
     className?: string;
     style?: React.CSSProperties;
     children?: React.ReactNode;
@@ -59,10 +62,11 @@ function useBlockCap(
     id: string,
     rows: string,
     section: React.RefObject<HTMLElement>,
-    body: React.RefObject<HTMLElement>
+    body: React.RefObject<HTMLElement>,
+    uncapped: boolean
 ) {
     const cap = useContext(BlockCapContext);
-    const enabled = cap != null && id != null;
+    const enabled = cap != null && id != null && !uncapped;
     const unfolded = enabled && cap.unfolded(id);
     const [measure, setMeasure] = useState<BlockMeasure>(NoCap);
     const drawn = useRef(measure);
@@ -123,6 +127,7 @@ export const CompanionBlock = forwardRef<HTMLElement, CompanionBlockProps>(funct
         tone,
         heading = "h3",
         rows,
+        uncapped,
         className,
         children,
         ...rest
@@ -136,7 +141,7 @@ export const CompanionBlock = forwardRef<HTMLElement, CompanionBlockProps>(funct
     const tabsShown = chrome != null ? null : tabs;
     const sectionRef = useRef<HTMLElement>(null);
     const bodyRef = useRef<HTMLDivElement>(null);
-    const cap = useBlockCap(flowId, rows, sectionRef, bodyRef);
+    const cap = useBlockCap(flowId, rows, sectionRef, bodyRef, uncapped === true);
     const [listMore, setListMore] = useState<BlockMore>(null);
     const listShown = listMore != null && (listMore.hidden > 0 || listMore.open);
     const bottomLine = cap.measure.tall || listShown;
