@@ -5,7 +5,11 @@
 
 package resources
 
-import "os"
+import (
+	"os"
+	"os/exec"
+	"syscall"
+)
 
 const (
 	pressureMemoryFile = "/proc/pressure/memory"
@@ -38,6 +42,20 @@ func (p linuxPlatform) memoryPressure() string {
 		return PressureUnknown
 	}
 	return memoryPressureOf(some)
+}
+
+func (linuxPlatform) lowerPriority() error { return unixLowerPriority() }
+func (linuxPlatform) liveness() Liveness   { return unixLiveness() }
+
+// stopWithHolder asks the kernel to send the command SIGTERM when its parent dies. The kernel ties the signal to the
+// thread that started the command, not to the process: Run keeps its goroutine on one thread, and starts the command from
+// it.
+func (linuxPlatform) stopWithHolder(cmd *exec.Cmd) bool {
+	if cmd.SysProcAttr == nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{}
+	}
+	cmd.SysProcAttr.Pdeathsig = syscall.SIGTERM
+	return true
 }
 
 func (p linuxPlatform) cpuPressure() (float64, bool) {

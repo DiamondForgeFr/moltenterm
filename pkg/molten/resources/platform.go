@@ -3,7 +3,14 @@
 
 package resources
 
-import "runtime"
+import (
+	"errors"
+	"os/exec"
+	"runtime"
+)
+
+// ErrNoPriority: the system has no way to lower a process's priority (or this one was not allowed to).
+var ErrNoPriority = errors.New("the priority of this process cannot be lowered here")
 
 // platform is everything that differs from one system to the next, so that a new system is one more file and never a
 // rewrite. Each system implements it in its own file (resources_darwin.go, resources_linux.go; what both share is in
@@ -25,6 +32,17 @@ type platform interface {
 	memoryPressure() string
 	// cpuPressure is the share, 0 to 100, of the last 10 seconds in which some task waited for a processor.
 	cpuPressure() (float64, bool)
+
+	// The heavy-work slots (#2767). lowerPriority lowers this process's own priority, so that every command it starts
+	// afterwards inherits it. It runs on the thread that then starts the command (Run locks it): a system that keeps the
+	// priority per thread would lower no other.
+	lowerPriority() error
+	// liveness reads the process table once and answers, for a process, whether it is still the one that started at that
+	// time (a reused pid is another process): ProcessRunning, ProcessEnded or ProcessUnknown.
+	liveness() Liveness
+	// stopWithHolder arranges, before cmd starts, that it stops when this process dies, and says whether the system can. A
+	// system that cannot leaves the command running: it is listed outside the queue (#2771), never stopped.
+	stopWithHolder(cmd *exec.Cmd) bool
 }
 
 // cpuTimes are every processor's time added, in seconds: the busy part and the whole.
@@ -45,3 +63,11 @@ func (unknownPlatform) loadAverage() (float64, float64, bool) { return 0, 0, fal
 func (unknownPlatform) cpuTimes() (cpuTimes, bool)            { return cpuTimes{}, false }
 func (unknownPlatform) memoryPressure() string                { return PressureUnknown }
 func (unknownPlatform) cpuPressure() (float64, bool)          { return 0, false }
+
+// The slots keep working on such a system: the command runs at the priority it has, a holder is released by its lease alone
+// (liveness says nothing) and nothing stops a command with its holder.
+func (unknownPlatform) lowerPriority() error { return ErrNoPriority }
+func (unknownPlatform) liveness() Liveness {
+	return func(int32, int64) string { return ProcessUnknown }
+}
+func (unknownPlatform) stopWithHolder(cmd *exec.Cmd) bool { return false }

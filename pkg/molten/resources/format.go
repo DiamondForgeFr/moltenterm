@@ -28,6 +28,10 @@ func Advice(v View) string {
 	if s.Ceiling < s.Max {
 		rule = fmt.Sprintf("Other work takes the computer: run at most %s at once (full test suites, builds, browser tests), each at most %d threads wide.", count(s.Ceiling, "heavy command"), s.Threads)
 	}
+	rule += " Run them through `molten slot run -- <command>`, which waits for its turn and sets the width."
+	if s.InUse > 0 || len(s.Queued) > 0 {
+		rule += fmt.Sprintf(" Places in use now: %d of %d, %d waiting.", s.InUse, s.Ceiling, len(s.Queued))
+	}
 	return fmt.Sprintf("You can start %s (%d working of %d). %s", count(a.Available, "more agent"), a.Working, a.Max, rule)
 }
 
@@ -79,6 +83,9 @@ func Lines(v View) []string {
 		fmt.Sprintf("kept for the developer: %d cores, %s", v.Reserve.Cores, gib(v.Reserve.Mem)),
 		fmt.Sprintf("heavy places: %d, ceiling %d now, %d in use, %d threads each, %s", v.Slots.Max, v.Slots.Ceiling, v.Slots.InUse, v.Slots.Threads, openWords(v.Slots)),
 		fmt.Sprintf("heavy commands: %d waiting, %d outside the queue", len(v.Slots.Queued), len(v.Slots.Outside)),
+	)
+	lines = append(lines, slotRows(v.Slots)...)
+	lines = append(lines,
 		fmt.Sprintf("agents: %d working, at most %d, %d may start now%s", v.Agents.Working, v.Agents.Max, v.Agents.Available, reasonWords(v.Agents.Reason)),
 		"advice: "+v.Advice,
 	)

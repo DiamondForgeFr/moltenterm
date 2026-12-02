@@ -5,7 +5,11 @@
 
 package resources
 
-import "golang.org/x/sys/unix"
+import (
+	"os/exec"
+
+	"golang.org/x/sys/unix"
+)
 
 const (
 	sysctlPerformanceCores = "hw.perflevel0.physicalcpu"
@@ -44,6 +48,14 @@ func (darwinPlatform) cpuTimes() (cpuTimes, bool)            { return unixCpuTim
 
 // The kernel has no processor pressure.
 func (darwinPlatform) cpuPressure() (float64, bool) { return 0, false }
+
+func (darwinPlatform) lowerPriority() error { return unixLowerPriority() }
+func (darwinPlatform) liveness() Liveness   { return unixLiveness() }
+
+// The kernel has no parent-death signal: a command whose wrapper was killed runs on, with no place held for it. It stays in
+// the wrapper's process group, so whoever stops the group (a harness, a terminal) stops it with the wrapper; one left behind
+// anyway is listed outside the queue, never stopped (#2771).
+func (darwinPlatform) stopWithHolder(*exec.Cmd) bool { return false }
 
 func (p darwinPlatform) memoryPressure() string {
 	level, err := p.sysctl(sysctlMemoryPressure)
