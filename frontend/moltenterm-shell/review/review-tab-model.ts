@@ -18,6 +18,7 @@ import { getLayoutModelForStaticTab } from "@/layout/index";
 import { fireAndForget } from "@/util/util";
 import { atom, Atom, PrimitiveAtom } from "jotai";
 import type * as MonacoTypes from "monaco-editor";
+import { mayStart, StartPrompt } from "../agent-start/agent-start-model";
 import type { AgentStateInfo } from "../agent-state-model";
 import { fetchCodingAgent } from "../coding-agent/coding-agent";
 import { showPanel } from "../hidden-panel";
@@ -246,6 +247,8 @@ export abstract class ReviewTabModel implements ViewModel {
     newCommitsAtom = atom(null) as PrimitiveAtom<ReviewNewCommits>;
     worktreeAtom = atom({ state: "pending" }) as PrimitiveAtom<ReviewWorktreeState>;
     aiAtom = atom({ status: "idle" }) as PrimitiveAtom<ReviewAiState>;
+    // The question a session's start asks past what this computer takes (#2770): the AI panel draws it while it is asked.
+    startPrompt = new StartPrompt();
     briefAskAtom = atom({ status: "idle" }) as PrimitiveAtom<ReviewBriefAsk>;
     renderMsAtom = atom(null) as PrimitiveAtom<number>;
     // The Validate sheet (FR-REV-012), shared with a Reviews row's Validate (#707).
@@ -1403,6 +1406,10 @@ export abstract class ReviewTabModel implements ViewModel {
         const brief = globalStore.get(this.briefingAtom)?.headoid !== head || head == null;
         globalStore.set(this.aiAtom, (ai) => ({ ...ai, status: "starting", message: null }));
         try {
+            const declined = () => globalStore.set(this.aiAtom, (ai) => ({ ...ai, status: "idle", message: null }));
+            if (!(await mayStart(this.startPrompt, declined))) {
+                return;
+            }
             const agent = await this.sessionAgent(pr.dir, pickedAgent);
             const result = await startReviewSession({
                 tabid: globalStore.get(atoms.staticTabId),
@@ -1462,6 +1469,7 @@ export abstract class ReviewTabModel implements ViewModel {
     }
 
     dispose() {
+        this.startPrompt.answer(false);
         this.stop();
     }
 }

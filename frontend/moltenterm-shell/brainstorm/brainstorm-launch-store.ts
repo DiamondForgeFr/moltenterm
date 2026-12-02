@@ -11,6 +11,7 @@ import { globalStore } from "@/app/store/jotaiStore";
 import { WorkspaceService } from "@/app/store/services";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { atom, PrimitiveAtom } from "jotai";
+import { mayStart, StartPrompt } from "../agent-start/agent-start-model";
 import { MoltentermNotifications } from "../notifications-store";
 import {
     BrainstormRouteId,
@@ -94,6 +95,8 @@ export class BrainstormLaunchModel {
     briefAtom = atom(null) as PrimitiveAtom<string>;
     handoffBusyAtom = atom(false) as PrimitiveAtom<boolean>;
     handoffFailureAtom = atom(null) as PrimitiveAtom<LaunchFailure>;
+    // Past what this computer takes the hand-off asks first (#2770): the card draws the question above its button.
+    handoffPrompt = new StartPrompt();
 
     // Each card folded to its eyebrow, so the graph behind shows.
     setupFoldedAtom = atom(false) as PrimitiveAtom<boolean>;
@@ -282,12 +285,23 @@ export class BrainstormLaunchModel {
         globalStore.set(this.briefAtom, null);
     }
 
+    handoffReady(): boolean {
+        const preview = globalStore.get(this.handoffPreviewAtom);
+        const brief = briefToSend(globalStore.get(this.briefAtom), preview);
+        return canHandoff(preview, brief, globalStore.get(this.handoffBusyAtom));
+    }
+
     // The click (AC-4): wavesrv writes the brief as edited and starts the agent the preview showed in a shown tab, then
     // the window goes there.
     async startHandoff(tabName: string): Promise<boolean> {
+        // The click that cannot start asks nothing; the one that can asks (#2770), and is judged again once answered, since
+        // the card may have changed while the question showed.
+        if (!this.handoffReady() || !(await mayStart(this.handoffPrompt))) {
+            return false;
+        }
         const preview = globalStore.get(this.handoffPreviewAtom);
         const brief = briefToSend(globalStore.get(this.briefAtom), preview);
-        if (!canHandoff(preview, brief, globalStore.get(this.handoffBusyAtom))) {
+        if (!this.handoffReady()) {
             return false;
         }
         globalStore.set(this.handoffBusyAtom, true);

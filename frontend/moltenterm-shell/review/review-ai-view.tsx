@@ -18,6 +18,7 @@ import { cn, fireAndForget } from "@/util/util";
 import { atom, Atom, useAtomValue } from "jotai";
 import { useEffect, useState } from "react";
 import { rankAgentIds } from "../agent-info/providers-in-use-use";
+import { AgentStartConfirm } from "../agent-start/agent-start-confirm";
 import { codingAgentName } from "../coding-agent/coding-agent";
 import { EmptyState } from "../empty-state";
 import { I18nModel, t as translate, useT } from "../i18n/i18n";
@@ -103,6 +104,7 @@ function AiPanel({ review }: { review: ReviewTabModel }) {
     const t = useT();
     const ai = useAtomValue(review.aiAtom);
     const worktree = useAtomValue(review.worktreeAtom);
+    const asking = useAtomValue(review.startPrompt.questionAtom, { store: globalStore }) != null;
     // The click must not reach the AI panel's block, which would take the focus back from the terminal just laid out.
     const focusTerminal = (e: React.MouseEvent) => {
         e.stopPropagation();
@@ -114,12 +116,16 @@ function AiPanel({ review }: { review: ReviewTabModel }) {
             aria-label={t("review.ai.viewName")}
             data-testid="review-ai"
         >
-            <AiStatus
-                ai={ai}
-                onRetry={() => fireAndForget(() => review.openAi())}
-                onShowTerminal={focusTerminal}
-                onStartWith={(agent) => fireAndForget(() => review.startSession(undefined, agent))}
-            />
+            {asking ? (
+                <AgentStartConfirm prompt={review.startPrompt} />
+            ) : (
+                <AiStatus
+                    ai={ai}
+                    onRetry={() => fireAndForget(() => review.openAi())}
+                    onShowTerminal={focusTerminal}
+                    onStartWith={(agent) => fireAndForget(() => review.startSession(undefined, agent))}
+                />
+            )}
             <AskBox model={review} />
             <QuestionQueue model={review} />
             <section className="flex flex-col gap-2" data-slot="review-cards" aria-label={t("review.ai.cardsLabel")}>

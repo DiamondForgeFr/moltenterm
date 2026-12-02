@@ -26,6 +26,8 @@ vi.mock("./brainstorm-launch-store", async () => {
         briefAtom: atom(null),
         handoffBusyAtom: atom(false),
         handoffFailureAtom: atom(null),
+        // The question of the budget (#2770): none asked here, agent-start/ holds its own tests.
+        handoffPrompt: { questionAtom: atom(null), answer: vi.fn() },
         setupFoldedAtom: atom(false),
         handoffFoldedAtom: atom(false),
         show: vi.fn(async () => {}),

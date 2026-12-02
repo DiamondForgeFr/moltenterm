@@ -18,6 +18,8 @@ export const AgentStopSettleCommand = "moltenagentstopsettle";
 export const AgentUseCommand = "moltenagentuse";
 // How loaded this computer is, read while the activity popover is open (#2502).
 export const MachineLoadCommand = "moltenmachineload";
+// Whether one more agent may start without going past what this computer takes (#2770), read before MoltenTerm starts one.
+export const AgentStartAdviceCommand = "moltenagentstartadvice";
 
 // must match BackgroundJob in pkg/molten/agentwork.go: a command a sub-agent left running in the background (#2502),
 // named by its kind in plain words (activity/job-words.ts); arg is the one word a kind may carry; since is when it

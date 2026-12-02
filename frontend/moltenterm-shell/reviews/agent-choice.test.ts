@@ -3,12 +3,20 @@
 
 import { globalStore } from "@/app/store/jotaiStore";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { StartAdvice, StartPrompt, StartQuestion } from "../agent-start/agent-start-model";
 import { hiddenTabIds, visibleTabIds } from "../hidden-tabs";
 import { translate } from "../i18n/i18n-core";
 import { errorPhrase, wordPhrase } from "../i18n/phrase";
 import { askReviewRebase } from "../review/review-client";
 import { restartOutcome } from "../review/review-restart";
-import { AgentChoiceModel, agentChoiceOf, agentStartOf, askAgentChoice, pickedAgent } from "./agent-choice";
+import {
+    AgentChoiceModel,
+    agentChoiceOf,
+    agentStartOf,
+    askAgentChoice,
+    pickedAgent,
+    validateAgentChoice,
+} from "./agent-choice";
 import { originText, readOrigin } from "./agent-origin";
 import { rebaseOutcome as outcomeOf, ReviewPr } from "./reviews-model";
 import { ReviewsModel } from "./reviews-store";
@@ -289,4 +297,101 @@ describe("the choice before an agent starts (#758)", () => {
             restartOutcome({ status: "started", hidden: true, agentname: "Claude Code", worktree: "/x/work-9" })
         ).toContain("out of sight in work-9");
     });
+});
+
+// #2770: the agents of Restart work and of the Integration panel (rebase, restart, investigate, finish) start through this
+// dialog. Past what this computer takes, Validate asks once; nothing is refused.
+describe("the choice past what this computer takes (#2770)", () => {
+    const past: StartAdvice = { past: true, reason: "agentlimit", working: 6, max: 6, available: 0 };
+    const kinds = ["rebase", "restart", "investigate", "finish"] as const;
+    // Validate starts nothing while no agent can: the offers name the one that would start.
+    const claude = {
+        agentid: "claude",
+        agent: "Claude Code",
+        agents: [{ id: "claude", name: "Claude Code", installed: true }],
+    };
+
+    beforeEach(() => {
+        vi.mocked(askReviewRebase).mockReset();
+        setActiveTab.mockReset();
+        globalStore.set(AgentChoiceModel.getInstance().pendingAtom, null);
+    });
+
+    function questionShown(prompt: StartPrompt): Promise<StartQuestion> {
+        return new Promise((resolve) => {
+            const unsubscribe = globalStore.sub(prompt.questionAtom, () => {
+                const question = globalStore.get(prompt.questionAtom);
+                if (question != null) {
+                    unsubscribe();
+                    resolve(question);
+                }
+            });
+        });
+    }
+
+    it("a rebase from the Integration panel starts after Start anyway, with the choice made in the dialog", async () => {
+        vi.mocked(askReviewRebase)
+            .mockResolvedValueOnce({
+                status: "offer",
+                agent: "claude",
+                agentname: "Claude Code",
+                agents: claude.agents,
+            })
+            .mockResolvedValueOnce({ status: "started", agentname: "Claude Code", tabid: "t1", hidden: true });
+        const outcome = ReviewsModel.getInstance().askRebase("/p", pr(), "acme/app", 736);
+        await vi.waitFor(() => expect(globalStore.get(AgentChoiceModel.getInstance().pendingAtom)).not.toBeNull());
+        const pending = globalStore.get(AgentChoiceModel.getInstance().pendingAtom);
+        const prompt = new StartPrompt(async () => past);
+        const validating = validateAgentChoice(pending, undefined, "background", prompt);
+        const question = await questionShown(prompt);
+        expect(question).toEqual({ kind: "limit", working: 6, max: 6 });
+        expect(askReviewRebase).toHaveBeenCalledTimes(1);
+        expect(globalStore.get(AgentChoiceModel.getInstance().pendingAtom)).not.toBeNull();
+        prompt.answer(true);
+        await validating;
+        expect(await outcome).toMatchObject({ kind: "asked", note: true });
+        expect(vi.mocked(askReviewRebase).mock.calls[1][0]).toMatchObject({
+            start: true,
+            mode: "background",
+            mergedpr: 736,
+        });
+    });
+
+    it("Not now closes the dialog and starts nothing", async () => {
+        vi.mocked(askReviewRebase).mockResolvedValueOnce({ status: "offer" });
+        const outcome = ReviewsModel.getInstance().askRebase("/p", pr(), "acme/app");
+        await vi.waitFor(() => expect(globalStore.get(AgentChoiceModel.getInstance().pendingAtom)).not.toBeNull());
+        const pending = globalStore.get(AgentChoiceModel.getInstance().pendingAtom);
+        const prompt = new StartPrompt(async () => past);
+        const validating = validateAgentChoice(pending, undefined, "background", prompt);
+        await questionShown(prompt);
+        prompt.answer(false);
+        await validating;
+        expect(await outcome).toBeNull();
+        expect(askReviewRebase).toHaveBeenCalledTimes(1);
+        expect(globalStore.get(AgentChoiceModel.getInstance().pendingAtom)).toBeNull();
+    });
+
+    it("a computer that takes one more agent asks nothing: Validate answers at once", async () => {
+        const answer = askAgentChoice({ kind: "restart", number: 2, branch: "b", base: "develop", ...claude });
+        const pending = globalStore.get(AgentChoiceModel.getInstance().pendingAtom);
+        const prompt = new StartPrompt(async () => ({ past: false, working: 2, max: 6, available: 4 }));
+        await validateAgentChoice(pending, undefined, "together", prompt);
+        expect(await answer).toEqual({ mode: "together" });
+        expect(globalStore.get(prompt.questionAtom)).toBeNull();
+    });
+
+    for (const kind of kinds) {
+        it(`${kind}: the sixth agent past the budget starts after Start anyway, never before`, async () => {
+            const answer = askAgentChoice({ kind, number: 9, branch: "b", base: "develop", ...claude });
+            const pending = globalStore.get(AgentChoiceModel.getInstance().pendingAtom);
+            const prompt = new StartPrompt(async () => past);
+            const validating = validateAgentChoice(pending, undefined, "together", prompt);
+            await questionShown(prompt);
+            expect(globalStore.get(AgentChoiceModel.getInstance().pendingAtom)).toBe(pending);
+            prompt.answer(true);
+            await validating;
+            expect(await answer).toEqual({ mode: "together" });
+        });
+    }
 });
