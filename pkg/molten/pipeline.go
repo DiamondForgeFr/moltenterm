@@ -193,6 +193,8 @@ type PipelineAdapterStep struct {
 	Id      string `json:"id"`
 	Title   string `json:"title"`
 	Section string `json:"section"`
+	// What the step does, in one sentence the panel shows under its title (#2756).
+	Description string `json:"description,omitempty"`
 	// The environment a cd step deploys to (#559): the Project header offers it as "Deploy to <environment>".
 	Environment string `json:"environment,omitempty"`
 	// The deploy asks first even when its environment is not named like production.

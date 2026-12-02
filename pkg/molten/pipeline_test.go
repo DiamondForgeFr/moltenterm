@@ -505,3 +505,21 @@ func TestValidatePipelineBuildVerify(t *testing.T) {
 		t.Errorf("a build with no verify is not gated")
 	}
 }
+
+// A project step says what it does (#2756): its optional description is read, and is no unknown field, even for the
+// files MoltenTerm writes itself (Strict).
+func TestPipelineStepDescription(t *testing.T) {
+	const what = "Explains which version comes next, and why, from the commits since the last public release."
+	data := `{"schema": 1, "name": "x", "steps": [{"id": "explain-next", "title": "Explain the next version", "section": "timeline", "description": "` + what + `", "run": "true"}]}`
+	report := validateWith(t, map[string]string{".molten/project.json": data}).Strict()
+	if !report.Valid || len(report.Errors) != 0 || len(report.Unknown) != 0 {
+		t.Fatalf("a step with a description: errors %v, unknown %v", report.Errors, report.Unknown)
+	}
+	if got := report.Pipeline.Steps[0].Description; got != what {
+		t.Fatalf("description %q, want %q", got, what)
+	}
+	report = validateWith(t, map[string]string{".molten/project.json": `{"schema": 1, "name": "x", "steps": [{"id": "a", "title": "A", "section": "timeline", "run": "true"}]}`})
+	if !report.Valid || report.Pipeline.Steps[0].Description != "" {
+		t.Fatalf("a step without a description: %+v", report)
+	}
+}
