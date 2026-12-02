@@ -25,17 +25,25 @@ const (
 	evTasksPath = "/private/tmp/claude-501/-work-demo/" + settleSessionId + "/tasks/"
 )
 
-// evProc is a process of the invented table: a child of the lead unless ppid says otherwise.
+// evProc is a process of the invented table: a child of the lead unless ppid says otherwise, started long ago unless
+// start says when.
 type evProc struct {
 	pid   int32
 	ppid  int32
 	cwd   string
 	files []string
+	start time.Time
 }
 
-// fakeEvidence is the lead's process tree with the given processes under it, plus its MCP server, which always runs
-// in the lead's folder.
-func fakeEvidence(now time.Time, procs ...evProc) *workEvidence {
+// evTable is the lead's process tree with the given processes under it, plus its MCP server, which always runs in the
+// lead's folder and started with it.
+type evTable struct {
+	table *proctree.Table
+	cwd   func(pid int32) string
+	files func(pid int32) []string
+}
+
+func makeEvTable(procs ...evProc) evTable {
 	all := append([]evProc{{pid: evLeadPid + 1, cwd: evLeadCwd}}, procs...)
 	list := []proctree.Proc{{Pid: evLeadPid, Ppid: 1, Pgid: evLeadPid, Name: "claude", StartMs: 1_000}}
 	cwds := map[int32]string{evLeadPid: evLeadCwd}
@@ -45,15 +53,26 @@ func fakeEvidence(now time.Time, procs ...evProc) *workEvidence {
 		if ppid == 0 {
 			ppid = evLeadPid
 		}
-		list = append(list, proctree.Proc{Pid: p.pid, Ppid: ppid, Pgid: p.pid, Name: "zsh", StartMs: 2_000})
+		start := int64(2_000)
+		if !p.start.IsZero() {
+			start = p.start.UnixMilli()
+		}
+		list = append(list, proctree.Proc{Pid: p.pid, Ppid: ppid, Pgid: p.pid, Name: "zsh", StartMs: start})
 		cwds[p.pid], files[p.pid] = p.cwd, p.files
 	}
-	table := proctree.MakeTable(list)
+	return evTable{
+		table: proctree.MakeTable(list),
+		cwd:   func(pid int32) string { return cwds[pid] },
+		files: func(pid int32) []string { return files[pid] },
+	}
+}
+
+// fakeEvidence is the evidence of that tree at now, on every platform (the tests do not read a real table).
+func fakeEvidence(now time.Time, procs ...evProc) *workEvidence {
+	t := makeEvTable(procs...)
 	return &workEvidence{
-		now: now.UnixMilli(), procs: table.Descendants(evLeadPid), leadCwd: evLeadCwd,
-		cwd:       func(pid int32) string { return cwds[pid] },
-		openFiles: func(pid int32) []string { return files[pid] },
-		cwds:      map[int32]string{}, files: map[int32][]string{},
+		now: now.UnixMilli(), table: t.table, lead: evLeadPid, cwd: t.cwd, openFiles: t.files,
+		cwds: map[int32]string{}, files: map[int32][]string{}, resolved: map[string]string{}, shared: map[string]bool{},
 	}
 }
 
@@ -150,15 +169,9 @@ func evManager(t *testing.T, f settleFixture, now time.Time, procs []evProc) (*M
 	m.runOf = func(blockId string) (molten.AgentRunInfo, bool) {
 		return molten.AgentRunInfo{BlockId: blockId, Agent: molten.AgentIdClaude, Running: true, Started: now.Add(-6 * time.Hour).UnixMilli(), Pid: evLeadPid}, true
 	}
-	e := fakeEvidence(now, procs...)
-	m.procTable = func() (*proctree.Table, error) {
-		list := []proctree.Proc{{Pid: evLeadPid, Ppid: 1, Pgid: evLeadPid, Name: "claude", StartMs: 1_000}}
-		for _, p := range e.procs {
-			list = append(list, *p)
-		}
-		return proctree.MakeTable(list), nil
-	}
-	m.procCwd, m.openFiles = e.cwd, e.openFiles
+	tree := makeEvTable(procs...)
+	m.procTable = func() (*proctree.Table, error) { return tree.table, nil }
+	m.procCwd, m.openFiles = tree.cwd, tree.files
 	return m, reg
 }
 
@@ -240,27 +253,34 @@ func TestEvidenceOfAProcessInTheSubagentsOwnWorktree(t *testing.T) {
 	}
 }
 
+// An open foreground command of a sub-agent with no folder of its own (it works in the lead's folder): a process of the
+// lead started since the call, in that folder, within the command's timeout.
 func TestEvidenceOfAForegroundCommandWithinItsTimeout(t *testing.T) {
 	t.Parallel()
 	now := time.Now()
-	e := fakeEvidence(now)
 	cases := []struct {
 		name  string
 		ago   time.Duration
 		input string
+		proc  bool
 		want  string
 	}{
-		{"answered a moment ago, the turn writes", 30 * time.Second, "", SubagentRunning},
-		{"a default timeout, not over", 2 * time.Minute, "", SubagentRunning},
-		{"a 10 min timeout, not over", 9 * time.Minute, `,"timeout":600000`, SubagentRunning},
-		{"over its timeout, nobody answers", 2 * time.Hour, `,"timeout":600000`, SubagentQuiet},
+		{"just called, its process not yet seen", 30 * time.Second, "", false, SubagentRunning},
+		{"its process runs, within the default timeout", 90 * time.Second, "", true, SubagentRunning},
+		{"its process runs, within a 10 min timeout", 9 * time.Minute, `,"timeout":600000`, true, SubagentRunning},
+		{"no process started since the call", 5 * time.Minute, `,"timeout":600000`, false, SubagentQuiet},
+		{"past its timeout, whatever runs there", 2 * time.Hour, `,"timeout":600000`, true, SubagentQuiet},
 	}
 	for _, tc := range cases {
-		call := `{"isSidechain":true,"type":"assistant","message":{"model":"claude-opus-5-5","content":[{"type":"tool_use","id":"toolu_x","name":"Bash","input":{"command":"go test ./..."` + tc.input + `}}]},"timestamp":"` + evStamp(now.Add(-tc.ago)) + `"}`
-		facts := claudeTailFacts(tailOf(evPrompt("a1", "go", now.Add(-3*time.Hour)), call), true, true)
-		// Silent for longer than SubagentTurnSilence unless the command is fresh.
-		id := SubagentIdentity{AgentId: "a1", LastWrite: now.Add(-max(tc.ago, SubagentTurnSilence+time.Minute)).UnixMilli()}
-		evidenceState(&id, facts, nil, e)
+		called := now.Add(-tc.ago)
+		call := `{"isSidechain":true,"type":"assistant","message":{"model":"claude-opus-5-5","content":[{"type":"tool_use","id":"toolu_x","name":"Bash","input":{"command":"go test ./..."` + tc.input + `}}]},"timestamp":"` + evStamp(called) + `"}`
+		turn := claudeTurnFacts(splitLines(tailOf(evPrompt("a1", "go", now.Add(-3*time.Hour)), call)))
+		var procs []evProc
+		if tc.proc {
+			procs = append(procs, evProc{pid: 4400, cwd: evLeadCwd, start: called.Add(time.Second)})
+		}
+		id := SubagentIdentity{AgentId: "a1", evidenceFolder: evLeadCwd}
+		evidenceState(&id, turn, nil, fakeEvidence(now, procs...))
 		if id.EvidenceState != tc.want {
 			t.Errorf("%s: %s, want %s", tc.name, id.EvidenceState, tc.want)
 		}
@@ -271,17 +291,17 @@ func TestTurnStartIsTheLatestMessageTheAgentWasGiven(t *testing.T) {
 	t.Parallel()
 	now := time.Now()
 	c := evCases(now)["resumed"]
-	facts := claudeTailFacts(tailOf(c.lines...), true, true)
-	if want := now.Add(-3 * time.Minute).Truncate(time.Millisecond).UnixMilli(); facts.turnStart != want {
-		t.Errorf("the SendMessage that resumed it: %d, want %d", facts.turnStart, want)
+	turn := claudeTurnFacts(splitLines(tailOf(c.lines...)))
+	if want := now.Add(-3 * time.Minute).Truncate(time.Millisecond).UnixMilli(); turn.start != want {
+		t.Errorf("the SendMessage that resumed it: %d, want %d", turn.start, want)
 	}
 	woke := now.Add(-10 * time.Minute)
 	notification := `{"isSidechain":true,"type":"user","message":{"role":"user","content":"<task-notification>\n<task-id>b9</task-id>\n<status>completed</status>\n<summary>Background command finished</summary>\n</task-notification>"},"timestamp":"` + evStamp(woke) + `"}`
-	if got := claudeTailFacts(tailOf(c.lines[0], notification), true, true).turnStart; got != woke.Truncate(time.Millisecond).UnixMilli() {
+	if got := claudeTurnFacts(splitLines(tailOf(c.lines[0], notification))).start; got != woke.Truncate(time.Millisecond).UnixMilli() {
 		t.Errorf("the notification that its own background work ended wakes it: %d", got)
 	}
 	results := tailOf(c.lines[0], evAnswered("a", "toolu_r1", now))
-	if got := claudeTailFacts(results, true, true).turnStart; got != now.Add(-5*time.Hour).Truncate(time.Millisecond).UnixMilli() {
+	if got := claudeTurnFacts(splitLines(results)).start; got != now.Add(-5*time.Hour).Truncate(time.Millisecond).UnixMilli() {
 		t.Errorf("a tool's result starts no turn: %d", got)
 	}
 }

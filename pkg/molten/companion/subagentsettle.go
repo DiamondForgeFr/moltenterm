@@ -52,13 +52,6 @@ func (a *ClaudeAdapter) subagentFile(sessionPath string, agentId string, e *work
 	if written <= 0 {
 		return id, true
 	}
-	if e == nil {
-		if id.Finished && claudeWaitsOnBackground(transcript, t) {
-			id.Finished, id.Ended, id.Waiting = false, 0, true
-		}
-		id.TurnStart = claudeSubagentTail(transcript, t).turnStart
-		return id, true
-	}
 	settleClaudeWork(&id, transcript, t, claudeSubagentTail(transcript, t), e)
 	return id, true
 }
@@ -150,10 +143,11 @@ func (s *Session) SettleSubagentFiles(ids []SubagentIdentity, now int64) bool {
 		// A foreground sub-agent's call holds its lead's turn: the lead's records end it, as before.
 		sa.evidence = id.Evidence && sa.background
 		if id.Evidence && !id.Finished {
-			// On evidence (#2783): at work while its turn writes or runs a command, or its own background work is alive;
-			// quiet without any of those, whatever the lead's notifications said it waits on.
-			if sa.background && id.EvidenceState != sa.state {
-				sa.state = id.EvidenceState
+			// On evidence (#2783): at work while its turn has a request open or its own background work is alive; quiet
+			// without any of those, whatever the lead's notifications said it waits on. It waits only while that work
+			// is alive and its turn is over: the lead's earlier "waiting" does not stay on it.
+			if sa.background && (id.EvidenceState != sa.state || id.Waiting != sa.waiting) {
+				sa.state, sa.waiting = id.EvidenceState, id.Waiting
 				changed = true
 			}
 			continue
