@@ -8,7 +8,7 @@
 import { describe, expect, it } from "vitest";
 import type { AgentStatesData, ResourcesView } from "../agent-state-model";
 import { OtherWorkspace, ThisWorkspace } from "./companion-holds-fixture";
-import { busyReading, calmReading, loadedReading, unknownReading } from "./companion-resources-fixture";
+import { busyReading, calmReading, loadedReading, setBy, unknownReading } from "./companion-resources-fixture";
 import {
     elsewhereNames,
     MaxAgentDots,
@@ -22,6 +22,9 @@ import {
 } from "./companion-resources-model";
 
 const Now = 1_760_000_000_000;
+
+// French sets a no-break space before a colon and a semicolon; the words below are read with plain spaces.
+const plain = (text: string) => text.replace(/\s/g, " ");
 
 const busy = () => busyReading(Now);
 const loaded = () => loadedReading(Now);
@@ -481,6 +484,108 @@ describe("the agents' line and how it is worked out", () => {
         expect(resourcesReckoning(unknown(), resourcesWords("en"))).toEqual([
             "This computer could not be read, so MoltenTerm uses the safe default: 1 heavy-work slot and 3 agents at most.",
         ]);
+    });
+});
+
+// What was learned of this computer's own agents, since when, and the numbers the developer set (#2773, FR-SHELL-161).
+describe("how it is worked out says what was learned and what was set", () => {
+    // 2 December 2026 at 09:00, local time, whatever the machine's zone: the day the words name.
+    const Since = new Date(2026, 11, 2, 9, 0, 0).getTime();
+    const learned = (): ResourcesView => {
+        const view = calm();
+        return {
+            ...view,
+            agents: {
+                ...view.agents,
+                permem: 2.2 * 1024 ** 3,
+                permemfrom: "learned",
+                permemsince: Since,
+                perslot: 4,
+                perslotfrom: "learned",
+                perslotsince: Since,
+                max: 8,
+            },
+        };
+    };
+
+    it("says the memory of an agent is learned from this computer's own agents, and since when", () => {
+        const lines = resourcesReckoning(learned(), resourcesWords("en"));
+        expect(lines[2]).toBe(
+            "64 GB, 12.8 kept for you; an agent takes about 2.2 GB with its tools, learned from your own agents since 2 December."
+        );
+        const french = resourcesReckoning(learned(), resourcesWords("fr")).map(plain);
+        expect(french[2]).toBe(
+            "64 Go, dont 12,8 gardés pour vous ; un agent prend environ 2,2 Go avec ses outils, appris de vos propres agents depuis le 2 décembre."
+        );
+    });
+
+    it("says the heavy-time share is learned, as a share of an agent's time, and since when", () => {
+        const lines = resourcesReckoning(learned(), resourcesWords("en"));
+        expect(lines[3]).toBe(
+            "Your agents spend about 25% of their time in tests and builds, learned since 2 December: 4 agents per slot, so 8."
+        );
+    });
+
+    it("says it is measured when the agents at work now were looked at, and keeps the default words otherwise", () => {
+        const view = calm();
+        view.agents = { ...view.agents, permemfrom: "measured" };
+        expect(resourcesReckoning(view, resourcesWords("en"))[2]).toBe(
+            "64 GB, 12.8 kept for you; an agent takes about 1.5 GB with its tools, measured on the agents at work now."
+        );
+        const older = calm();
+        older.agents = { ...older.agents, permemfrom: undefined, perslotfrom: undefined };
+        expect(resourcesReckoning(older, resourcesWords("en")).slice(2)).toEqual([
+            "64 GB, 12.8 kept for you; an agent takes about 1.5 GB with its tools.",
+            "An agent spends about a third of its time in tests and builds: 3 agents per slot, so 6.",
+        ]);
+    });
+
+    it("adds one line for the numbers the developer set, with what automatic would give, and leaves it out when none", () => {
+        expect(resourcesReckoning(calm(), resourcesWords("en"))).toHaveLength(4);
+        const view = setBy(calm(), { slots: 4, reservecores: 5 });
+        const lines = resourcesReckoning(view, resourcesWords("en"));
+        expect(lines).toHaveLength(5);
+        expect(lines[4]).toBe(
+            "Set by you, which wins over the formula: 5 cores kept for you (auto: 3 cores), 4 slots (auto: 2 slots)."
+        );
+        expect(plain(resourcesReckoning(view, resourcesWords("fr"))[4])).toBe(
+            "Réglé par vous, ce qui l'emporte sur le calcul : 5 cœurs gardés pour vous (auto : 3 cœurs), 4 places (auto : 2 places)."
+        );
+    });
+
+    it("gives up the formula's agents line when the developer set the number of agents, and says the number", () => {
+        const view = setBy(learned(), { agents: 9 });
+        const lines = resourcesReckoning(view, resourcesWords("en"));
+        expect(lines.some((line) => line.includes("agents per slot"))).toBe(false);
+        expect(lines[lines.length - 1]).toBe(
+            "Set by you, which wins over the formula: 9 agents at once (auto: 6 agents)."
+        );
+    });
+
+    it("says the number set on a computer that could not be read too", () => {
+        const view = setBy(unknown(), { agents: 2 });
+        expect(resourcesReckoning(view, resourcesWords("en"))).toEqual([
+            "This computer could not be read, so MoltenTerm uses the safe default: 1 heavy-work slot and 3 agents at most.",
+            "Set by you, which wins over the formula: 2 agents at once (auto: 3 agents).",
+        ]);
+    });
+});
+
+describe("a volume short of space", () => {
+    it("is told in a warning of the block, and only when the reading says it is short", () => {
+        const view = calm();
+        expect(resourcesBlock(view, options()).diskWarning).toBeNull();
+        const short: ResourcesView = {
+            ...view,
+            disk: { data: { free: 3.2 * 1024 ** 3, total: 500 * 1024 ** 3 }, low: true },
+        };
+        expect(resourcesBlock(short, options()).diskWarning).toBe(
+            "Only 3.2 GB are free where MoltenTerm keeps its data: builds and test runs may fail for want of disk space."
+        );
+        expect(plain(resourcesBlock(short, options({ locale: "fr" })).diskWarning)).toContain("Il ne reste que 3,2 Go");
+        const unreadable: ResourcesView = { ...view, disk: { low: false } };
+        expect(resourcesBlock(unreadable, options()).diskWarning).toBeNull();
+        expect(resourcesBlock({ ...view, disk: undefined }, options()).diskWarning).toBeNull();
     });
 });
 

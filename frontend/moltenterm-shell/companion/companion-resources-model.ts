@@ -13,8 +13,9 @@
 import { jobLabel } from "../activity/job-words";
 import type { AgentStatesData, ResourcesHeavyRun, ResourcesView } from "../agent-state-model";
 import { formatNumber, translate, translateCount } from "../i18n/i18n-core";
+import { setSettingIds, settingOf, valueWords } from "../settings/resources-settings-model";
 import type { MeterTone } from "../suite/meter";
-import { duration } from "../time-format";
+import { duration, when } from "../time-format";
 
 const GiB = 1024 ** 3;
 
@@ -497,11 +498,70 @@ export function resourcesAgentsLine(view: ResourcesView, w: ResourcesWords): Res
     };
 }
 
-// "How it is worked out": the budget in words, with this computer's numbers, one line per step.
+// The line that says which numbers of the budget the developer set, and what automatic would give for each. Null when none.
+function reckoningSet(view: ResourcesView, w: ResourcesWords): string {
+    const ids = setSettingIds(view);
+    if (ids.length === 0) {
+        return null;
+    }
+    const list = ids.map((id) => {
+        const setting = settingOf(view, id);
+        return w.t(`companion.resources.how.set.${id}`, {
+            value: valueWords(w, id, setting.value),
+            auto: valueWords(w, id, setting.auto),
+        });
+    });
+    return w.t("companion.resources.how.set.line", { list: list.join(", ") });
+}
+
+// What an agent takes: the default, what the agents at work now take, or what this computer learned of its own agents
+// and since when.
+function reckoningMemory(view: ResourcesView, w: ResourcesWords): string {
+    const { machine, reserve, agents } = view;
+    const vars = {
+        total: w.fig(machine.memtotal / GiB),
+        reserve: w.fig(reserve.mem / GiB),
+        per: w.fig(agents.permem / GiB),
+    };
+    if (agents.permemfrom === "learned") {
+        return w.t("companion.resources.how.memoryLearned", {
+            ...vars,
+            since: when(agents.permemsince, "dayLong", { locale: w.locale }),
+        });
+    }
+    return w.t(
+        agents.permemfrom === "measured" ? "companion.resources.how.memoryMeasured" : "companion.resources.how.memory",
+        vars
+    );
+}
+
+// The agents a place serves: a third of an agent's time in tests and builds, or what this computer learned of its own
+// agents. Nothing when the developer set the number of agents, which the line "set by you" then says.
+function reckoningAgents(view: ResourcesView, w: ResourcesWords): string {
+    const { agents } = view;
+    if (settingOf(view, "agents")?.set === true) {
+        return null;
+    }
+    if (agents.perslotfrom === "learned" && agents.perslot > 0) {
+        return w.t("companion.resources.how.agentsLearned", {
+            share: Math.round(100 / agents.perslot),
+            since: when(agents.perslotsince, "dayLong", { locale: w.locale }),
+            perslot: agents.perslot,
+            max: agents.max,
+        });
+    }
+    return w.t("companion.resources.how.agents", { perslot: agents.perslot, max: agents.max });
+}
+
+// "How it is worked out": the budget in words, with this computer's numbers, one line per step, which shares were learned
+// and since when, and which numbers the developer set.
 export function resourcesReckoning(view: ResourcesView, w: ResourcesWords): string[] {
     const { machine, reserve, slots, agents } = view;
+    const set = reckoningSet(view, w);
     if (!machine.known) {
-        return [w.tc("companion.resources.how.unknown", slots.max, { max: agents.max })];
+        return [w.tc("companion.resources.how.unknown", slots.max, { max: agents.max }), set].filter(
+            (line) => line != null
+        );
     }
     const lines = [
         w.tc("companion.resources.how.cores", machine.cores, {
@@ -512,16 +572,22 @@ export function resourcesReckoning(view: ResourcesView, w: ResourcesWords): stri
         w.tc("companion.resources.how.threads", slots.max, { threads: w.fig(slots.threads) }),
     ];
     if (machine.memtotal > 0) {
-        lines.push(
-            w.t("companion.resources.how.memory", {
-                total: w.fig(machine.memtotal / GiB),
-                reserve: w.fig(reserve.mem / GiB),
-                per: w.fig(agents.permem / GiB),
-            })
-        );
+        lines.push(reckoningMemory(view, w));
     }
-    lines.push(w.t("companion.resources.how.agents", { perslot: agents.perslot, max: agents.max }));
-    return lines;
+    lines.push(reckoningAgents(view, w), set);
+    return lines.filter((line) => line != null);
+}
+
+// ── The disk ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+// The compact warning of a volume short of space (under 5 GB free): builds and test runs may fail. Null when it is not, or
+// when it could not be read.
+export function resourcesDiskWarning(view: ResourcesView, w: ResourcesWords): string {
+    const data = view.disk?.data;
+    if (view.disk?.low !== true || data == null) {
+        return null;
+    }
+    return w.t("companion.resources.callout.disk", { value: w.fig(data.free / GiB) });
 }
 
 // ── The block ────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -531,6 +597,8 @@ export type ResourcesBlock = {
     tag: ResourcesTag;
     summary: string;
     warning: string;
+    // The volume the data lives on is short of space; null when it is not.
+    diskWarning: string;
     sentence: ResourcesSentence;
     meters: ResourcesMeter[];
     heavy: ResourcesHeavy;
@@ -546,6 +614,7 @@ export function resourcesBlock(view: ResourcesView, o: ResourcesOptions): Resour
         tag: line.tag,
         summary: resourcesSummary(view, w),
         warning: resourcesWarning(view, w),
+        diskWarning: resourcesDiskWarning(view, w),
         sentence: resourcesSentence(view, w),
         meters: [cpuMeter(view, w), memMeter(view, w)].filter((meter) => meter != null),
         heavy: resourcesHeavy(view, w, o),

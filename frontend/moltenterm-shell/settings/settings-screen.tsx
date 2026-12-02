@@ -57,6 +57,7 @@ import { workspaceShownName } from "../workspace-default-name";
 import { openCurrentWorkspaceEditor } from "../workspace-edit";
 import { NewWorkspaceViewsCard } from "../workspace-views/workspace-views-settings";
 import { AccountsSettingKey } from "./agent-accounts-model";
+import { resourceSettingOfKey } from "./resources-settings-model";
 import { AboutBuildCard, AboutUpdatesCard } from "./settings-about";
 import { AgentAccountsCard } from "./settings-accounts";
 import { BookmarksCard } from "./settings-bookmarks";
@@ -94,6 +95,7 @@ import { ModsSection } from "./settings-mods";
 import { readSettingsKey, readSettingsSection, SettingsKeyMetaKey, SettingsSectionMetaKey } from "./settings-open";
 import { settingOverriders } from "./settings-overrides";
 import { flowColumnsClass, PageCard, PageColumns, pageColumns, PageFill, PageFlow, PageHeader } from "./settings-page";
+import { ResourcesAutoNote } from "./settings-resources";
 import { OverriddenNotice, ScopeLine } from "./settings-scope";
 import { SearchEnginePicker } from "./settings-search-engine";
 import { SecretsSection } from "./settings-secrets";
@@ -664,6 +666,7 @@ const SettingRow = memo(({ entry, rowId, value, overriddenIn, themes, highlighte
                             {entry.description}
                         </div>
                     ) : null}
+                    {resourceSettingOfKey(entry.key) != null ? <ResourcesAutoNote entryKey={entry.key} /> : null}
                     <OverriddenNotice names={overriddenIn} />
                     {error ? (
                         <div role="alert" className="text-12 text-danger">

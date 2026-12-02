@@ -6,7 +6,7 @@
 // #2758, Sven waiting, Ingrid running a build outside the queue, and Rémy, an agent of another workspace, holding the second
 // slot. Synthetic data only.
 
-import type { ResourcesView } from "../agent-state-model";
+import type { ResourcesSettings, ResourcesView } from "../agent-state-model";
 import { agentState, OtherWorkspace, statesOf, ThisWorkspace } from "./companion-holds-fixture";
 
 export const GiB = 1024 ** 3;
@@ -23,7 +23,24 @@ const machine = {
     loaded: false,
 };
 const reserve = { cores: 3, mem: gib(12.8) };
-const budget = { perslot: 3, permem: gib(1.5) };
+const budget = { perslot: 3, permem: gib(1.5), permemfrom: "default" as const, perslotfrom: "default" as const };
+
+// Nothing set by the developer: each number is what automatic gives (#2773).
+const automatic: ResourcesSettings = {
+    reservecores: { set: false, value: 3, auto: 3 },
+    reservemem: { set: false, value: gib(12.8), auto: gib(12.8) },
+    slots: { set: false, value: 2, auto: 2 },
+    agents: { set: false, value: 6, auto: 6 },
+};
+
+// The reading with the developer's numbers set: each one in force (set), what it was before kept as what automatic gives.
+export function setBy(view: ResourcesView, changes: Partial<Record<keyof ResourcesSettings, number>>): ResourcesView {
+    const settings: ResourcesSettings = { ...view.settings };
+    for (const id of Object.keys(changes) as (keyof ResourcesSettings)[]) {
+        settings[id] = { set: true, value: changes[id], auto: view.settings[id].auto };
+    }
+    return { ...view, settings };
+}
 
 // Both slots taken (one by an agent of another workspace), one run queued and one outside the queue: room for 2 more agents,
 // not for their tests.
@@ -75,6 +92,8 @@ export function busyReading(now: number): ResourcesView {
             ],
         },
         agents: { ...budget, working: 4, max: 6, available: 2, measured: 4, mem: gib(13.5) },
+        settings: automatic,
+        disk: { data: { free: gib(412), total: gib(926) }, low: false },
     };
 }
 
@@ -130,6 +149,32 @@ export function calmReading(now: number): ResourcesView {
     };
 }
 
+// What this computer learned of its own agents (#2773): an agent takes 2.2 GB with its tools, and a slot serves 4 agents of
+// them, learned since three days: room for 6 more agents of 8.
+export function learnedReading(now: number): ResourcesView {
+    const view = calmReading(now);
+    const since = now - 3 * 24 * 60 * Min;
+    return {
+        ...view,
+        agents: {
+            ...view.agents,
+            max: 8,
+            available: 6,
+            permem: gib(2.2),
+            permemfrom: "learned",
+            permemsince: since,
+            perslot: 4,
+            perslotfrom: "learned",
+            perslotsince: since,
+        },
+    };
+}
+
+// The volume the data lives on is short of space: 3.2 GB free of 926.
+export function shortDiskReading(now: number): ResourcesView {
+    return { ...calmReading(now), disk: { data: { free: gib(3.2), total: gib(926) }, low: true } };
+}
+
 // The system tells too little: the safe default budget applies.
 export function unknownReading(now: number): ResourcesView {
     return {
@@ -138,6 +183,12 @@ export function unknownReading(now: number): ResourcesView {
         reserve: { cores: 2, mem: 0 },
         slots: { max: 1, ceiling: 1, inuse: 0, threads: 2, open: true, holders: [], queued: [], outside: [] },
         agents: { ...budget, working: 1, max: 3, available: 2, measured: 0 },
+        settings: {
+            reservecores: { set: false, value: 2, auto: 2 },
+            reservemem: { set: false, value: 0, auto: 0 },
+            slots: { set: false, value: 1, auto: 1 },
+            agents: { set: false, value: 3, auto: 3 },
+        },
     };
 }
 

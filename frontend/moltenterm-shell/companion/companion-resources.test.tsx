@@ -65,11 +65,17 @@ describe("the block is the suite's block with the companion's brass tile", () =>
         );
     });
 
-    it("has one tool on its bar: the Processes view, named and tipped", () => {
+    it("has two tools on its bar, named and tipped: the Processes view, then the gear of its settings", () => {
         expect(html).toContain('data-testid="companion-resources-processes"');
         expect(html).toContain('aria-label="Processes"');
         expect(html).toContain('data-tip="Processes"');
-        expect(html.match(/class="df-bar-btn mt-cb-tool"/g)).toHaveLength(1);
+        expect(html).toContain('data-testid="companion-resources-settings-tool"');
+        expect(html).toContain('aria-label="Resources settings"');
+        expect(html).toContain('data-tip="Resources settings"');
+        expect(html.indexOf("companion-resources-processes")).toBeLessThan(
+            html.indexOf("companion-resources-settings-tool")
+        );
+        expect(html.match(/class="df-bar-btn mt-cb-tool"/g)).toHaveLength(2);
     });
 
     it("draws the suite's pieces and none of its own: the meter, the group bands, the rows' marks and tags", () => {
