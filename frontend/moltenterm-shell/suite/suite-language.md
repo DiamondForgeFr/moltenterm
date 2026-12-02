@@ -108,7 +108,10 @@ Unset, the kit falls back to `--df-accent`, as Notulia does. The terminal stays 
   plain text rows) and `SearchField` are the fields. `MenuSelectField` is the select's frame on a button that opens a menu,
   for a choice whose rows say more than an `<option>` can (a state mark, a hint, an action at the row's end): the children
   are the value (a muted word after it is a `.df-select-note`), `open` takes the accent as a focused field does, and the
-  caller draws the menu (MoltenTerm's is the app menu, `AccountMenuSelect`).
+  caller draws the menu (MoltenTerm's is the app menu, `MenuSelect` in `../menu/menu-select.tsx`). A field shows its focus
+  by its frame's accent border only: `fields.css` drops the app's keyboard ring on the bare field, outside the layer, because
+  an unlayered ring outranks the layer (#2752, `build/field-focus-ring.test.ts`). The kit has no date field: a date is a
+  `TextField type="date"`, the native picker in the text field's frame, its parts in the text slots.
 - Icons: `suiteIcon("language")` and the other concepts in `suite-icons.ts`. Use named imports from `lucide-react`
   only.
 - Time (`time-format.ts`, #2643): `ago(env, at, now, style)`, `when(env, at, style)`, `duration(env, ms, style)`, `unit` and

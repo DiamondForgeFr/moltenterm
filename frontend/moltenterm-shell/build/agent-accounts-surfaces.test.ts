@@ -39,6 +39,7 @@ for (const rel of readdirSync(join(Root, Shell), { recursive: true }) as string[
 const Builder = `${Shell}/settings/agent-accounts-menu.ts`;
 const Form = `${Shell}/settings/agent-accounts-ui.tsx`;
 const Model = `${Shell}/settings/agent-accounts-model.ts`;
+const MenuSelectFile = `${Shell}/menu/menu-select.tsx`;
 const IsAccountFile = (path: string) => path.startsWith(`${Shell}/settings/agent-accounts`);
 
 // The surfaces: where an account is chosen, added or named.
@@ -86,13 +87,15 @@ describe("the choice is the kit's menu field", () => {
         expect(Sources[path]).not.toMatch(/<select\b|<SelectField\b/);
     });
 
+    // #2752: the wiring is the app's MenuSelect, which the merged history's filters use too.
     it("is drawn over MenuSelectField of the suite, which owns the frame", () => {
-        expect(Sources[Form]).toContain("<MenuSelectField");
-        expect(filesWith(/<MenuSelectField\b/, (p) => p.startsWith(`${Shell}/suite/`))).toEqual([Form]);
+        expect(Sources[Form]).toMatch(/AccountMenuSelect = MenuSelect\b/);
+        expect(Sources[MenuSelectFile]).toContain("<MenuSelectField");
+        expect(filesWith(/<MenuSelectField\b/, (p) => p.startsWith(`${Shell}/suite/`))).toEqual([MenuSelectFile]);
     });
 
     it("opens the app's own menu under its button", () => {
-        expect(Sources[Form]).toMatch(/ContextMenuModel\.getInstance\(\)\.showContextMenu\(\s*items\(\)/);
+        expect(Sources[MenuSelectFile]).toMatch(/ContextMenuModel\.getInstance\(\)\.showContextMenu\(\s*items\(\)/);
     });
 });
 

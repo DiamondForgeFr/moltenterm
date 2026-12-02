@@ -215,4 +215,36 @@
         width: 12px;
         height: 12px;
     }
+
+    /* A date has no suite field (#2752): the native one keeps its picker and takes the field's frame. Its parts read the
+       text slots, muted while it holds no date, and its calendar button is quiet until it is hovered. */
+    .df-input[type="date"] {
+        cursor: pointer;
+    }
+
+    .df-input[type="date"][value=""]::-webkit-datetime-edit {
+        color: var(--df-text-muted);
+    }
+
+    .df-input[type="date"]::-webkit-calendar-picker-indicator {
+        margin-left: 4px;
+        cursor: pointer;
+        opacity: 0.6;
+        transition: opacity var(--df-duration-fast) var(--df-ease);
+    }
+
+    .df-input[type="date"]:hover::-webkit-calendar-picker-indicator,
+    .df-input[type="date"]:focus::-webkit-calendar-picker-indicator {
+        opacity: 1;
+    }
+}
+
+/* Outside the layer on purpose (#2752): an app's keyboard ring is an unlayered :focus-visible rule (MoltenTerm's is in
+   moltenterm-shell.css), and an unlayered rule outranks every rule of a layer, whatever its specificity. A field marks its
+   focus with its frame's accent border; without this, the ring drew a second, square outline round the bare input inside
+   the search frame, and a ring outside a text field's or a select's border. */
+.df-input:focus-visible,
+.df-select:focus-visible,
+.df-search-input:focus-visible {
+    outline: none;
 }

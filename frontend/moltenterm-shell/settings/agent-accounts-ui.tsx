@@ -5,7 +5,6 @@
 // an account (inline in a block, or in a dialog from a menu), and the two dialogs a menu can ask for, which one host shows.
 // All of them are the kit's: MenuSelectField, TextField, MoltenButton, StatusDot, Callout and DialogFrame.
 
-import { ContextMenuModel } from "@/app/store/contextmenu";
 import { fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { LogIn } from "lucide-react";
@@ -13,10 +12,10 @@ import { useId, useState } from "react";
 import { DialogFrame } from "../dialog-frame";
 import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
-import { anchoredMenuEvent, buttonMenuAnchor } from "../menu/menu-anchor";
+import { MenuSelect } from "../menu/menu-select";
 import { StateMark } from "../state-mark";
 import { MoltenButton } from "../suite/button";
-import { MenuSelectField, MenuSelectFieldProps, TextField } from "../suite/fields";
+import { TextField } from "../suite/fields";
 import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { chooseMoltentermPath } from "../workspace-project-store";
@@ -37,30 +36,8 @@ import { AgentAccounts, useAgentAccounts } from "./agent-accounts-store";
 const MaxNameChars = 24;
 const FormLabelClass = "mb-1.5 block text-12 text-secondary";
 
-// The select's frame on a button that opens an account menu: the menu is the app's, under the button.
-export function AccountMenuSelect({
-    items,
-    children,
-    ...rest
-}: Omit<MenuSelectFieldProps, "open" | "onClick" | "children"> & {
-    items: () => ContextMenuItem[];
-    children: React.ReactNode;
-}) {
-    const [open, setOpen] = useState(false);
-    const onClick = (e: React.MouseEvent<HTMLButtonElement>) => {
-        setOpen(true);
-        ContextMenuModel.getInstance().showContextMenu(
-            items(),
-            anchoredMenuEvent(e, buttonMenuAnchor(e.currentTarget)),
-            { onClose: () => setOpen(false) }
-        );
-    };
-    return (
-        <MenuSelectField {...rest} open={open} onClick={onClick}>
-            {children}
-        </MenuSelectField>
-    );
-}
+// The select's frame on a button that opens an account menu: the menu is the app's, under the button (MenuSelect, #2752).
+export const AccountMenuSelect = MenuSelect;
 
 // The mark of an account's sign-in: the heat scale's ready or hollow dot, and the domino loader while a sign-in runs
 // (waiting is domino, DS-SHELL-154).

@@ -41,6 +41,15 @@ function renderWindow(): string {
     );
 }
 
+// The opening tags that carry a test id, and the classes of one.
+function tagsOf(html: string, testId: string): string[] {
+    return html.match(new RegExp(`<[a-z0-9]+\\b[^>]*data-testid="${testId}"[^>]*>`, "g")) ?? [];
+}
+
+function classesOf(tag: string): string[] {
+    return (/\bclass="([^"]*)"/.exec(tag)?.[1] ?? "").split(/\s+/).filter(Boolean);
+}
+
 function pr(number: number, extra: Partial<MergedHistoryPr> = {}): MergedHistoryPr {
     return {
         number,
@@ -183,6 +192,46 @@ describe("merged history (#960)", () => {
         expect(status).toBeGreaterThan(html.indexOf('data-testid="merged-history-refresh"'));
         expect(html.slice(status)).toContain("Reading the merged pull requests…");
         expect(html.slice(status)).toContain("df-domino-loader");
+    });
+
+    // #2752: the sticky day heading covered the top of the row under it. The list keeps the heading's height free under
+    // its top edge (scroll padding), stops with a row's top there (snap) and brings a focused row there too.
+    it("never leaves a row under the day's heading", () => {
+        MergedHistoryStore.getInstance().store({ dir: "/p", prs: History, total: 7, complete: true, tags: Tags });
+        const html = renderWindow();
+        const [pane] = tagsOf(html, "merged-history-pane");
+        const heads = tagsOf(html, "merged-history-day");
+        const rows = tagsOf(html, "merged-history-row");
+        expect(heads.length).toBeGreaterThan(0);
+        expect(rows).toHaveLength(History.length);
+        const unit = (tag: string, prefix: string) =>
+            classesOf(tag)
+                .find((c) => c.startsWith(prefix))
+                ?.slice(prefix.length);
+        for (const head of heads) {
+            expect(classesOf(head)).toContain("sticky");
+            // A fixed height, the same as the room the list keeps under its top edge.
+            expect(unit(head, "h-")).toBeDefined();
+            expect(unit(pane, "scroll-pt-")).toBe(unit(head, "h-"));
+        }
+        expect(classesOf(pane)).toEqual(expect.arrayContaining(["snap-y", "snap-proximity"]));
+        for (const row of rows) {
+            expect(classesOf(row)).toContain("snap-start");
+        }
+    });
+
+    // #2752: the filters are the suite's select frame over the app menu, not native selects.
+    it("filters with the suite's select frame, never a native select", () => {
+        MergedHistoryStore.getInstance().store({ dir: "/p", prs: History, total: 7, complete: true, tags: Tags });
+        const html = renderWindow();
+        expect(html).not.toContain("<select");
+        for (const id of ["merged-history-milestone", "merged-history-person"]) {
+            const [field] = tagsOf(html, id);
+            expect(field).toMatch(/^<button\b/);
+            expect(classesOf(field)).toContain("df-select-menu");
+            expect(field).toContain('aria-haspopup="menu"');
+        }
+        expect(html).toMatch(/data-testid="merged-history-milestone"[^>]*>(?:<[^>]+>)*All milestones</);
     });
 
     it("says a failed read in place of an empty history", () => {
