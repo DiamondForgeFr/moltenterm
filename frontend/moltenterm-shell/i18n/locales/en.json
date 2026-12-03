@@ -14347,7 +14347,7 @@
                     "s3": "The Gemini app (deep research, images, voice) comes with every Google AI plan.",
                     "w1": "No published quota numbers; the free quota refreshes once a week.",
                     "w2": "18 or older, listed countries only.",
-                    "speed": "No figures published; the Flash models are labelled fast.",
+                    "speed": "No figures published; Google describes Gemini 4 Hydrogen and Neon as fast.",
                     "limits": "No quota numbers: a weekly quota on the free plan; on Pro and Ultra a quota refreshed every five hours up to a weekly limit. Limits depend on capacity and may change.",
                     "note": "Google's terms limit use through third-party apps on personal plans.",
                     "billing": "free plan with a weekly quota"
@@ -14387,25 +14387,25 @@
                 },
                 "cursor": {
                     "goodFor": "People who already use Cursor, or hold The X Subscription, and want the same agent in the terminal.",
-                    "s1": "Plan, Ask and Agent modes, and a hand-off to a cloud agent.",
+                    "s1": "Plan, Ask and Agent modes, and a headless mode for scripts and GitHub Actions.",
                     "s2": "Higher plans open frontier models from several vendors.",
                     "s3": "The subscription also includes Grok chat, images and voice.",
                     "w1": "The 8 USD plan has Grok and Composer models only.",
-                    "w2": "No official page says which plan the CLI needs; pool sizes are relative only.",
+                    "w2": "The pages do not say whether the free plan's limited usage covers the CLI; pool sizes are relative only.",
                     "speed": "No figures; each Cursor model has a paid Fast variant.",
-                    "limits": "A weekly pool for Cursor's own models, larger on higher plans; other vendors' models are billed at API price.",
+                    "limits": "A weekly pool for the included models (Grok and Composer), 4 times larger on Premium, 15 times on Super and 50 times on Ultra; other vendors' models are billed at list price from prepaid credit.",
                     "billing": "Grok and Composer models only; Claude, GPT and Gemini from Premium (30 USD) at API price on top"
                 },
                 "grok": {
-                    "goodFor": "Fast coding with xAI's models, or with your own local model, in an open-source agent.",
+                    "goodFor": "Coding with Grok's models, other vendors' models or your own local model, in an open-source terminal agent.",
                     "s1": "Open source; also runs with a local model.",
                     "s2": "Plan mode: you approve the plan before any change.",
-                    "s3": "Its coding model is fast (100+ tokens a second, per xAI).",
-                    "w1": "The plan that unlocks the CLI and its limits are not stated.",
+                    "s3": "Grok 4.7 has a very large working memory (256,000 to 500,000 tokens).",
+                    "w1": "The pages say Plus includes Grok Build, but not whether the free plan covers the CLI.",
                     "w2": "Coding shares one weekly pool with chat, images and voice.",
-                    "speed": "The Build model is served at over 100 tokens per second, the vendor says; no figure for the others.",
-                    "limits": "On paid plans, one weekly usage pool shared with chat, images and voice; no cap specific to Build published.",
-                    "billing": "xAI does not say which plan unlocks the CLI; it also runs on an API key or a local model"
+                    "speed": "No figures published; Grok 4.7 has a Fast variant on faster infrastructure, at twice the price.",
+                    "limits": "On paid plans, one weekly pool shared with chat, images and voice, 4 times larger on Premium, 15 times on Super and 50 times on Ultra; no absolute numbers.",
+                    "billing": "Grok and Composer models only; other vendors' models from Premium (30 USD) at API price on top; also runs on an API key or a local model"
                 },
                 "kimi": {
                     "goodFor": "Long coding tasks with an open-weight model, plus deep research and slides in the Kimi app.",
