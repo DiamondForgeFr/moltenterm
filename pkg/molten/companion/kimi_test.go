@@ -363,6 +363,20 @@ func TestKimiSubagentWorktreeBranchAndTicket(t *testing.T) {
 	}
 }
 
+func TestKimiSubagentInterruptedEnds(t *testing.T) {
+	_, session := writeKimiFixture(t, t.TempDir())
+	wire := filepath.Join(kimiSessionDir(session), "agents", "agent-1", "wire.jsonl")
+	writeLines(t, wire,
+		`{"type":"profile.bind","agentId":"agent-1","modelAlias":"kimi-code/k3","thinkingEffort":"medium"}`,
+		`{"type":"context.append_loop_event","agentId":"agent-1","event":{"type":"step.end","finishReason":"interrupted"}}`,
+		`{"type":"turn.cancel","agentId":"agent-1"}`,
+	)
+	facts, ok := MakeKimiAdapter(nil).ReadSubagent(session, "agent-1")
+	if !ok || !facts.Ended {
+		t.Fatalf("an interrupted sub-agent without turn.ended has ended: %+v %v", facts, ok)
+	}
+}
+
 func TestKimiSubagentWorktreeFallback(t *testing.T) {
 	parent := t.TempDir()
 	makeRepo(t, parent, "develop")

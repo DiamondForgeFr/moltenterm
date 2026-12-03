@@ -384,7 +384,7 @@ func kimiTail(path string, agentId string) (SubagentFacts, bool) {
 			if facts.Effort == "" {
 				facts.Effort = str(rec, "thinkingEffort")
 			}
-		case "turn.ended":
+		case "turn.ended", "turn.cancel":
 			facts.Ended = true
 		case "context.append_loop_event":
 			if agentId == "" || facts.Worktree != "" {
