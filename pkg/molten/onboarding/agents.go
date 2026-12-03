@@ -166,7 +166,7 @@ var agentInstallCatalog = map[string]agentInstall{
 	},
 	molten.AgentIdGrok: {
 		Page:      "https://docs.x.ai/build/overview",
-		Commands:  []string{"curl -fsSL https://x.ai/cli/install.sh | bash"},
+		Commands:  []string{"curl -fsSL https://x.ai/cli/unified/install.sh | bash"},
 		PlansPage: "https://grok.com/plans",
 		SignIn: agentSignIn{Kind: SignInKindCommand, Args: []string{"login"}, Opens: SignInOpensBrowser,
 			Sources: []string{"https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/02-authentication.md"}},
@@ -175,7 +175,7 @@ var agentInstallCatalog = map[string]agentInstall{
 	},
 	molten.AgentIdVibe: {
 		Page:      "https://docs.mistral.ai/mistral-vibe/introduction/install",
-		Commands:  []string{"curl -LsSf https://mistral.ai/vibe/install.sh | bash", "uv tool install mistral-vibe"},
+		Commands:  []string{"curl -LsSf https://mistral.ai/vibe/install.sh | bash", "uv tool install --python 3.14 mistral-vibe"},
 		PlansPage: "https://mistral.ai/pricing",
 		// --setup runs the first start's wizard again: a browser sign-in with the Mistral account, or an API key.
 		SignIn: agentSignIn{Kind: SignInKindCommand, Args: []string{"--setup"}, Opens: SignInOpensBrowserOrKey,
