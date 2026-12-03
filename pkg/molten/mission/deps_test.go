@@ -412,27 +412,15 @@ func TestDependencyCost(t *testing.T) {
 	}
 	depGit(t, f.app, f.clock.tick(), "reset", "-q", "--hard", "develop")
 	dep := siteDependency()
-	// The cost is what one evaluation asks of git, not its wall time, which a loaded machine stretches at will (#643).
+	// The cost is what one evaluation asks of git, counted, never timed: wall time and even CPU time stretch on a loaded
+	// machine (#643, #2762).
 	var cost depCost
-	// The cheapest of three: the scheduler's noise only ever adds CPU time.
-	for i := range 3 {
-		var this depCost
-		got := EvaluateDependency(context.Background(), this.runner(), &f.group, f.site, "notulia-website", 0, dep, time.Now(), nil)
-		if got.State != DepStateStale || !got.MoreCommits || len(got.Commits) != maxDepCommits {
-			t.Fatalf("never synced against 100 registry commits: %+v, %d commits", got.State, len(got.Commits))
-		}
-		if i == 0 || this.cpu < cost.cpu {
-			cost = this
-		}
+	got := EvaluateDependency(context.Background(), cost.runner(), &f.group, f.site, "notulia-website", 0, dep, time.Now(), nil)
+	if got.State != DepStateStale || !got.MoreCommits || len(got.Commits) != maxDepCommits {
+		t.Fatalf("never synced against 100 registry commits: %+v, %d commits", got.State, len(got.Commits))
 	}
-	// The reference, measured on the same machine at the same moment: git reading every commit of the history with the
-	// files it changed. The capped reads walk about a fifth of it.
-	var walk depCost
-	if _, err := walk.runner()(context.Background(), f.app, "git", "log", "--name-only", "--format=%H%x09%ct%x09%s", "develop"); err != nil {
-		t.Fatal(err)
-	}
-	t.Logf("one dependency on %d commits: %d git commands, %d commits read, %v of git CPU (a whole walk: %v)", commits, cost.commands,
-		cost.maxCommits, cost.cpu, walk.cpu)
+	t.Logf("one dependency on %d commits: %d git commands, %d commits listed (at most %d by one)", commits, cost.commands,
+		cost.totalCommits, cost.maxCommits)
 	// A constant number of commands: none per commit of the history.
 	if cost.commands > 10 {
 		t.Errorf("one dependency ran %d git commands on %d commits", cost.commands, commits)
@@ -441,17 +429,25 @@ func TestDependencyCost(t *testing.T) {
 	if cost.maxCommits > maxDepCommits+1 {
 		t.Errorf("one git command listed %d commits on %d commits", cost.maxCommits, commits)
 	}
-	// CPU time, not wall time, against a whole walk of the history measured under the same load.
-	if cost.cpu > walk.cpu {
-		t.Errorf("one dependency cost git %v of CPU on %d commits, more than a whole walk of the history (%v)", cost.cpu, commits, walk.cpu)
+	// All the commands together list one capped page, plus at most one commit each for the single-commit reads.
+	if cost.totalCommits > maxDepCommits+1+cost.commands {
+		t.Errorf("one dependency listed %d commits in all on %d commits", cost.totalCommits, commits)
+	}
+	// What the whole walk of the history cost in CPU, now told by the commands' shape: no read of the history goes
+	// without a count, and none that lists the files a commit changed reads more than the dependency's paths, so git
+	// never diffs every commit of the history.
+	for _, problem := range cost.unbounded {
+		t.Errorf("a git command reads the whole history: %s", problem)
 	}
 }
 
-// depCost counts what an evaluation asks of git: the commands, the most commits one of them lists, and their CPU time.
+// depCost counts what an evaluation asks of git: the commands, the commits they list, and the history reads that are
+// not bounded by a count or, when they list changed files, by the dependency's paths.
 type depCost struct {
-	commands   int
-	maxCommits int
-	cpu        time.Duration
+	commands     int
+	maxCommits   int
+	totalCommits int
+	unbounded    []string
 }
 
 func (c *depCost) runner() Runner {
@@ -460,15 +456,53 @@ func (c *depCost) runner() Runner {
 		cmd.Dir = dir
 		out, err := cmd.Output()
 		c.commands++
-		if cmd.ProcessState != nil {
-			c.cpu += cmd.ProcessState.UserTime() + cmd.ProcessState.SystemTime()
+		listed := commitsListed(out)
+		c.maxCommits = max(c.maxCommits, listed)
+		c.totalCommits += listed
+		if problem := unboundedHistoryRead(args); name == "git" && problem != "" {
+			c.unbounded = append(c.unbounded, fmt.Sprintf("%s (git %s)", problem, strings.Join(args, " ")))
 		}
-		c.maxCommits = max(c.maxCommits, commitsListed(out))
 		if err != nil {
 			return out, fmt.Errorf("%s %v: %w", name, args, err)
 		}
 		return out, nil
 	}
+}
+
+// unboundedHistoryRead says why a git log or rev-list walks more history than a capped page: no count, or a listing of
+// the files changed that is not limited to pathspecs. Empty for any other command, and for a bounded read.
+func unboundedHistoryRead(args []string) string {
+	verb := ""
+	counted, namesFiles, pathspecs := false, false, false
+	for i, arg := range args {
+		if pathspecs {
+			break
+		}
+		switch {
+		case arg == "-c" && verb == "":
+			continue
+		case i > 0 && args[i-1] == "-c" && verb == "":
+			continue
+		case verb == "" && !strings.HasPrefix(arg, "-"):
+			verb = arg
+		case arg == "-n" || strings.HasPrefix(arg, "--max-count=") || (len(arg) > 1 && arg[0] == '-' && arg[1] >= '0' && arg[1] <= '9'):
+			counted = true
+		case arg == "--name-only" || arg == "--name-status" || arg == "--stat" || arg == "-p" || arg == "--patch":
+			namesFiles = true
+		case arg == "--":
+			pathspecs = i < len(args)-1
+		}
+	}
+	if verb != "log" && verb != "rev-list" {
+		return ""
+	}
+	if !counted {
+		return "no count"
+	}
+	if namesFiles && !pathspecs {
+		return "lists the files of commits outside the dependency's paths"
+	}
+	return ""
 }
 
 // commitsListed counts the commits a git output names: a line of the dependency formats, or a bare hash (rev-list).

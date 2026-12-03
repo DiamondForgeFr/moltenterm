@@ -77,7 +77,9 @@ func TestUpcomingMergedBranchesAreLeftovers(t *testing.T) {
 		if name == "gh" {
 			return []byte(`{"data":{"repository":{}}}`), nil
 		}
-		return plainRunner(ctx, d, name, args...)
+		// #2762: one read shares a 15 s budget across its git commands. A loaded machine spends it and the late commands
+		// fail, which drops or misreads a branch: the test is about the classification, so its git ignores that deadline.
+		return plainRunner(context.WithoutCancel(ctx), d, name, args...)
 	}
 	places := []AgentPlace{{BlockId: "b1", Agent: "claude", FirstName: "Camille", Cwd: realPath(treeMerge), Started: 1}}
 	u := MakeUpcoming(UpcomingEnv{
