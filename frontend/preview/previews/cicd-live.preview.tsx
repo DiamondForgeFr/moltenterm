@@ -1,20 +1,20 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The "En direct" tab of the CI/CD panel (#2696, epic #2693, mockup v5) on invented data (the project orbit-notes): the
-// panel's one-line header over the Pipeline block, drawn by the app's own components with a live answer as props and a
-// stub of the commands. ?scene=live|steps|empty|rest|waiting|github|loading shows one state (default live: five runs, two
-// waiting, four recent), ?w=N the width of the panel in px (default 1180), ?theme=light, ?lang=fr, ?actions=0 leaves the
-// block's bar empty, ?open=1 unfolds the Actions section above the runs. The bar and the section are the app's own
-// components (#2697) over an invented plan and the answer's last runs; what starts an action is a stub that does nothing.
+// The "En direct" tab of the CI/CD panel (#2696, #2747, epic #2693) on invented data (the project orbit-notes): the panel's
+// one-line header over the live blocks (En cours, En attente while something waits, Terminés récemment) and the Actions
+// block last, drawn by the app's own components with a live answer as props and a stub of the commands.
+// ?scene=live|steps|many|empty|rest|waiting|github|loading shows one state (default live: three runs, one waiting, four
+// recent), ?w=N the width of the panel in px (default 1180), ?theme=light, ?lang=fr, ?actions=0 leaves the Actions block out,
+// ?fold=running,waiting,recent folds those blocks. The Actions block is the app's own component (#2697) over an invented plan
+// and the answer's last runs; what starts an action is a stub that does nothing.
 
 import { useMemo, useState } from "react";
 import { I18nModel } from "../../moltenterm-shell/i18n/i18n";
 import {
     ActionTriggerProps,
-    CicdActionsBar,
+    CicdActionsBlock,
     CicdActionsEnvContext,
-    CicdActionsSection,
 } from "../../moltenterm-shell/mission/cicd-actions";
 import { cicdActionViews } from "../../moltenterm-shell/mission/cicd-actions-model";
 import { CicdHeader } from "../../moltenterm-shell/mission/cicd-header";
@@ -26,7 +26,9 @@ import type {
     CicdRun,
     CicdStep,
 } from "../../moltenterm-shell/mission/cicd-live-client";
-import { CicdLiveEnv, CicdLiveEnvProvider, CicdPipeline } from "../../moltenterm-shell/mission/cicd-live-pipeline";
+import type { CicdLiveBlockId, CicdLiveFoldState } from "../../moltenterm-shell/mission/cicd-live-folds";
+import { CicdLiveBlocks, CicdLiveEnv, CicdLiveEnvProvider } from "../../moltenterm-shell/mission/cicd-live-pipeline";
+import { ReviewsLine } from "../../moltenterm-shell/mission/cicd-reviews-line";
 import type { CicdTabId } from "../../moltenterm-shell/mission/cicd-tabs";
 import { SlotAsk } from "../../moltenterm-shell/mission/slot-ask";
 import type { SlotBusy } from "../../moltenterm-shell/mission/slot-ask-model";
@@ -41,11 +43,12 @@ if (query.get("lang")) {
 if (query.get("theme") === "light") {
     globalThis.document?.documentElement.classList.add("mt-light", "df-light");
 }
+const French = query.get("lang") === "fr";
 const Scene = query.get("scene") ?? "live";
 const Width = Number(query.get("w")) || 1180;
 const WithActions = query.get("actions") !== "0";
-const Open = query.get("open") === "1";
-// ?ask=1 shows the question a build asks while every heavy-work slot is taken (#2768), at the top of the open section.
+const Folded = (query.get("fold") ?? "").split(",").filter((id) => id);
+// ?ask=1 shows the question a build asks while every heavy-work slot is taken (#2768), at the top of the Actions block.
 const Ask = query.get("ask") === "1";
 const Busy: SlotBusy = {
     holders: [
@@ -79,8 +82,8 @@ const nightly: CicdRun = {
     event: "schedule",
     attempt: 1,
     createdat: Now - 30 * Min,
-    startedat: Now - 23 * Min,
-    finishedat: Now,
+    startedat: Now - 28 * Min,
+    finishedat: Now - 5 * Min,
     url: `${Repo}/actions/runs/9101`,
     steps: [step("lint", "Lint", "done"), step("full", "Full suites", "failed")],
     failure: { step: "Full suites", detail: "3 Go tests failed in pkg/sync" },
@@ -280,7 +283,7 @@ const actions: CicdAction[] = [
         targetid: "gold",
         title: "Gold",
         variant: "gold",
-        description: "Compiles and installs the gold version from develop.",
+        description: French ? "Compile et installe la version gold depuis develop." : "Compiles and installs the gold version from develop.",
     },
     { id: "release", kind: "release", place: "local", channels: ["rc", "public"] },
     {
@@ -307,7 +310,7 @@ const actions: CicdAction[] = [
         title: "Nightly",
         file: "nightly.yml",
         dispatch: true,
-        description: "All the suites on GitHub, without waiting for 03:00.",
+        description: French ? "Toutes les suites sur GitHub, sans attendre 03:00." : "All the suites on GitHub, without waiting for 03:00.",
     },
     {
         id: "workflow:ci.yml",
@@ -317,7 +320,7 @@ const actions: CicdAction[] = [
         title: "CI",
         file: "ci.yml",
         automatic: true,
-        description: "Starts by itself on every push and pull request.",
+        description: French ? "Démarre seul à chaque push et pull request." : "Starts by itself on every push and pull request.",
     },
 ];
 
@@ -327,10 +330,33 @@ function last(state: CicdLast["state"], over: Partial<CicdLast> = {}): CicdLast 
     return { state, progress: -1, ...over };
 }
 
-// The last run of each action while things go: the CI, the gold build, the release and the CI on the pull request run, the
-// nightly failed, the deploys went through.
+// At rest: every last run ended, the nightly's red.
+const IdleLasts: Record<string, CicdLast> = {
+    ci: last("success", { startedat: Now - 3 * Hour - 6 * Min, finishedat: Now - 3 * Hour }),
+    "build:gold": last("success", { startedat: Now - 50 * Hour - 9 * Min, finishedat: Now - 50 * Hour }),
+    release: last("success", { startedat: Now - 9 * 24 * Hour, finishedat: Now - 9 * 24 * Hour }),
+    "step:deploy-preprod": last("success", { startedat: Now - 26 * Hour, finishedat: Now - 26 * Hour }),
+    "step:deploy-prod": last("success", { startedat: Now - 72 * Hour, finishedat: Now - 72 * Hour }),
+    "workflow:nightly.yml": last("failure", {
+        runid: nightly.id,
+        source: "github",
+        startedat: Now - 28 * Min,
+        finishedat: Now - 5 * Min,
+    }),
+    "workflow:ci.yml": last("success", { startedat: Now - 3 * Hour - 9 * Min, finishedat: Now - 3 * Hour }),
+};
+
+// While things go: the CI and the release run, the nightly failed, the gold build and the CI on GitHub ended.
 const BusyLasts: Record<string, CicdLast> = {
+    ...IdleLasts,
     ci: last("running", { runid: ci.id, source: "ci", startedat: ci.startedat, usualms: ci.usualms, progress: 0.59 }),
+    "build:gold": last("success", { startedat: Now - 2 * 24 * Hour - 9 * Min, finishedat: Now - 2 * 24 * Hour }),
+    release: last("running", { source: "release", step: "notarize", startedat: release.startedat, tag: "v1.0.0-rc.1" }),
+};
+
+// The busiest day: the gold build and the pull request's CI run too.
+const ManyLasts: Record<string, CicdLast> = {
+    ...BusyLasts,
     "build:gold": last("running", {
         runid: gold.id,
         source: "build",
@@ -339,15 +365,6 @@ const BusyLasts: Record<string, CicdLast> = {
         usualms: gold.usualms,
         progress: 0.6,
     }),
-    release: last("running", { source: "release", step: "notarize", startedat: release.startedat, tag: "v1.0.0-rc.1" }),
-    "step:deploy-preprod": last("success", { startedat: Now - 26 * Hour, finishedat: Now - 26 * Hour }),
-    "step:deploy-prod": last("success", { startedat: Now - 72 * Hour, finishedat: Now - 72 * Hour }),
-    "workflow:nightly.yml": last("failure", {
-        runid: nightly.id,
-        source: "github",
-        startedat: Now - 8 * Hour,
-        finishedat: Now - 8 * Hour,
-    }),
     "workflow:ci.yml": last("running", {
         runid: githubPr.id,
         source: "github",
@@ -355,17 +372,6 @@ const BusyLasts: Record<string, CicdLast> = {
         usualms: githubPr.usualms,
         progress: 0.78,
     }),
-};
-
-// At rest: every last run ended, the nightly's red.
-const IdleLasts: Record<string, CicdLast> = {
-    ci: last("success", { startedat: Now - 3 * Hour - 6 * Min, finishedat: Now - 3 * Hour }),
-    "build:gold": last("success", { startedat: Now - 50 * Hour - 9 * Min, finishedat: Now - 50 * Hour }),
-    release: last("success", { startedat: Now - 9 * 24 * Hour, finishedat: Now - 9 * 24 * Hour }),
-    "step:deploy-preprod": BusyLasts["step:deploy-preprod"],
-    "step:deploy-prod": BusyLasts["step:deploy-prod"],
-    "workflow:nightly.yml": BusyLasts["workflow:nightly.yml"],
-    "workflow:ci.yml": last("success", { startedat: Now - 3 * Hour - 9 * Min, finishedat: Now - 3 * Hour }),
 };
 
 function answer(over: Partial<CicdLive>): CicdLive {
@@ -384,18 +390,21 @@ function answer(over: Partial<CicdLive>): CicdLive {
     };
 }
 
+const BusyAnswer: Partial<CicdLive> = {
+    runs: [nightly, ci, release],
+    queued: [queued],
+    summary: { running: 2, failed: 1, queued: 1, lastendat: Now - 5 * Min },
+    lasts: BusyLasts,
+};
+
 const Scenes: Record<string, CicdLive> = {
-    live: answer({
+    live: answer(BusyAnswer),
+    steps: answer(BusyAnswer),
+    many: answer({
         runs: [nightly, ci, githubPr, release, gold],
         queued: [queued, approval],
-        summary: { running: 4, failed: 1, queued: 2, lastendat: Now },
-        lasts: BusyLasts,
-    }),
-    steps: answer({
-        runs: [nightly, ci, githubPr, release, gold],
-        queued: [queued, approval],
-        summary: { running: 4, failed: 1, queued: 2, lastendat: Now },
-        lasts: BusyLasts,
+        summary: { running: 4, failed: 1, queued: 2, lastendat: Now - 5 * Min },
+        lasts: ManyLasts,
     }),
     empty: answer({}),
     rest: answer({ recent: [], summary: { running: 0, failed: 0, queued: 0 } }),
@@ -408,7 +417,7 @@ const Scenes: Record<string, CicdLive> = {
         runs: [ci, gold],
         recent: recent.filter((run) => run.place === "local"),
         summary: { running: 2, failed: 0, queued: 0, lastendat: Now - 3 * Hour },
-        lasts: { ci: BusyLasts.ci, "build:gold": BusyLasts["build:gold"] },
+        lasts: { ci: ManyLasts.ci, "build:gold": ManyLasts["build:gold"] },
     }),
     loading: null,
 };
@@ -467,9 +476,17 @@ const project = {
     facts: { name: "orbit-notes" } as never,
 };
 const snapshot = { git: { trunk: "develop" }, gitat: Now, githubat: Now } as never;
+// One pull request waits for a review, for the line to Integration over the blocks.
+const github = { prs: [{ number: 1241, isDraft: false, baseRefName: "develop" }] } as never;
 
 export default function CicdLivePreview() {
     const [tab, setTab] = useState<CicdTabId>("live");
+    const [folded, setFolded] = useState<readonly string[]>(Folded);
+    const folds: CicdLiveFoldState = {
+        isOpen: (id) => !folded.includes(id),
+        onToggle: (id: CicdLiveBlockId, open: boolean) =>
+            setFolded((prev) => (open ? prev.filter((other) => other !== id) : [...prev, id])),
+    };
     const live = Scene in Scenes ? Scenes[Scene] : Scenes.live;
     const steps = Scene === "steps" ? [ci.id, release.id] : [];
     const views = useMemo(() => cicdActionViews(plan, live?.lasts, Repo), [live]);
@@ -481,27 +498,16 @@ export default function CicdLivePreview() {
         >
             <CicdHeader project={project} snapshot={snapshot} refresh={() => {}} tab={tab} setTab={setTab} />
             <div className="df-tile-room flex min-h-0 flex-1 flex-col gap-6 overflow-auto py-5">
+                <ReviewsLine github={github} target="develop" dir={project.dir} />
                 <CicdLiveEnvProvider value={env}>
                     <CicdActionsEnvContext.Provider value={ActionsEnv}>
-                        <CicdPipeline
+                        <CicdLiveBlocks
                             live={live}
                             now={Now}
                             github={Repo}
                             actions={
                                 WithActions ? (
-                                    <CicdActionsBar
-                                        views={views}
-                                        live={live}
-                                        now={Now}
-                                        open={Open}
-                                        onToggle={() => {}}
-                                    />
-                                ) : undefined
-                            }
-                            actionsOpen={Open}
-                            actionsSection={
-                                Open ? (
-                                    <CicdActionsSection
+                                    <CicdActionsBlock
                                         views={views}
                                         live={live}
                                         now={Now}
@@ -519,6 +525,7 @@ export default function CicdLivePreview() {
                                 ) : undefined
                             }
                             unfolded={steps}
+                            folds={folds}
                         />
                     </CicdActionsEnvContext.Provider>
                 </CicdLiveEnvProvider>

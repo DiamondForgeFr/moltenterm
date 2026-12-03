@@ -1,60 +1,24 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// What the CI/CD panel's "En direct" tab shows (#2696, epic #2693), computed from the live answer of wavesrv
-// (cicd-live-client.ts): the pill on the Pipeline block's line, the runs in the order the developer needs them, the row of
-// each run (run-row.tsx), and the lines of the runs that wait or ended. Pure, so the rules are tested without the app: the
-// words go through t(), and the components over this file only place them.
+// What the CI/CD panel's "En direct" tab shows (#2696, #2747, epic #2693), computed from the live answer of wavesrv
+// (cicd-live-client.ts): the runs in the order the developer needs them, the summary line of each block (what runs, what
+// waits, what ended), the row of each run (run-row.tsx), and the lines of the runs that wait or ended. Pure, so the rules are
+// tested without the app: the words go through t(), and the components over this file only place them.
 
 import { labelled, t, tCount } from "../i18n/i18n";
 import { hasKey } from "../i18n/i18n-core";
 import { serverText } from "../i18n/server-text";
 import type { StateMarkKind } from "../state-mark";
+import { summaryLine as line, type SummaryWords } from "../summary-line";
 import { ago, duration } from "../time-format";
 import { verifyLine } from "./builds-model";
-import type { CicdLive, CicdPlace, CicdRun, CicdState, CicdStep, CicdSummary } from "./cicd-live-client";
+import type { CicdLive, CicdPlace, CicdRun, CicdState, CicdStep } from "./cicd-live-client";
 import { githubStateMessage, type MissionGithub } from "./mission-model";
 import type { PhaseStatus } from "./release-run";
 import { type BandRow, type RowPhase, type RowTone, saysOf } from "./run-row-model";
 
-// What the pipeline is doing, for the pill on the block's line: runs going or a red one held ("busy"), runs that only wait,
-// or nothing at all ("rest").
-export type CicdPillKind = "busy" | "waiting" | "rest";
-
-export type CicdPill = {
-    kind: CicdPillKind;
-    running: number;
-    failed: number;
-    queued: number;
-    // The last run that ended, 0 when none did: "at rest, last one 3 h ago".
-    lastendat: number;
-};
-
-// Waiting runs are said only when nothing else is: the pill counts what needs the developer's eye first, and the
-// waiting band has its own count.
-export function cicdPill(summary: CicdSummary): CicdPill {
-    const running = summary?.running ?? 0;
-    const failed = summary?.failed ?? 0;
-    const queued = summary?.queued ?? 0;
-    const kind: CicdPillKind = running > 0 || failed > 0 ? "busy" : queued > 0 ? "waiting" : "rest";
-    return { kind, running, failed, queued, lastendat: summary?.lastendat ?? 0 };
-}
-
-// The pill's tip: the same facts as sentences, with their plurals.
-export function cicdPillTip(pill: CicdPill): string {
-    if (pill.kind === "rest") {
-        return t("mc.cicd.live.pill.tip.rest");
-    }
-    if (pill.kind === "waiting") {
-        return tCount("mc.cicd.live.pill.tip.waiting", pill.queued, { count: pill.queued });
-    }
-    return [
-        pill.running > 0 ? tCount("mc.cicd.live.pill.tip.running", pill.running, { count: pill.running }) : "",
-        pill.failed > 0 ? tCount("mc.cicd.live.pill.tip.failed", pill.failed, { count: pill.failed }) : "",
-    ]
-        .filter((part) => part)
-        .join(", ");
-}
+const MinuteMs = 60_000;
 
 export function cicdIsRed(run: CicdRun): boolean {
     return run.state === "failure" || run.state === "interrupted";
@@ -83,10 +47,11 @@ export function cicdGithubNote(live: CicdLive): string {
 }
 
 export type CicdLiveView = {
-    pill: CicdPill;
     runs: CicdRun[];
     queued: CicdRun[];
     recent: CicdRun[];
+    // The last run that ended, 0 when none did: the running block says it at rest and while things go.
+    lastendat: number;
     // Nothing goes and no red run is held: the block says so, in place of the runs.
     empty: boolean;
     githubNote: string;
@@ -95,13 +60,58 @@ export type CicdLiveView = {
 export function cicdLiveView(live: CicdLive): CicdLiveView {
     const runs = orderedRuns(live?.runs);
     return {
-        pill: cicdPill(live?.summary),
         runs,
         queued: live?.queued ?? [],
         recent: live?.recent ?? [],
+        lastendat: live?.summary?.lastendat ?? 0,
         empty: runs.length === 0,
         githubNote: cicdGithubNote(live),
     };
+}
+
+// Where a list of runs stands, in words: "2 on this computer · 1 on GitHub". A place with none is left out.
+function placesLine(w: SummaryWords, runs: readonly CicdRun[]): (string | false)[] {
+    const here = runs.filter((run) => run.place === "local").length;
+    const github = runs.filter((run) => run.place === "github").length;
+    return [
+        here > 0 && w.tc("mc.cicd.live.summary.here", here),
+        github > 0 && w.tc("mc.cicd.live.summary.github", github),
+    ];
+}
+
+// EN COURS: the failure held first (the one thing the count does not say), where the runs are, and when the last run ended.
+export function cicdRunningSummary(w: SummaryWords, view: CicdLiveView, now: number): string | undefined {
+    const failed = view.runs.filter(cicdIsRed).length;
+    const ended = ago(view.lastendat, now, "compact");
+    return line([
+        failed > 0 && w.tc("mc.cicd.live.summary.failed", failed),
+        ...placesLine(w, view.runs),
+        ended !== "" && w.t("mc.cicd.live.summary.lastEnded", { age: ended }),
+    ]);
+}
+
+// EN ATTENTE: where the waiting runs are, and how long the oldest has waited (not said under a minute: "for now" is no age).
+export function cicdWaitingSummary(w: SummaryWords, view: CicdLiveView, now: number): string | undefined {
+    const since = view.queued.map((run) => run.createdat ?? 0).filter((at) => at > 0);
+    const oldest = since.length > 0 ? Math.min(...since) : 0;
+    return line([
+        ...placesLine(w, view.queued),
+        oldest > 0 &&
+            now - oldest >= MinuteMs &&
+            w.t("mc.cicd.live.summary.waitingOldest", { age: ago(oldest, now, "short") }),
+    ]);
+}
+
+// TERMINÉS RÉCEMMENT: how many passed, how many failed, and when the last one ended.
+export function cicdRecentSummary(w: SummaryWords, view: CicdLiveView, now: number): string | undefined {
+    const succeeded = view.recent.filter((run) => run.state === "success").length;
+    const failed = view.recent.filter(cicdIsRed).length;
+    const ended = ago(Math.max(0, ...view.recent.map((run) => run.finishedat ?? 0)), now, "compact");
+    return line([
+        succeeded > 0 && w.tc("mc.cicd.live.summary.succeeded", succeeded),
+        failed > 0 && w.tc("mc.cicd.live.summary.failed", failed),
+        ended !== "" && w.t("mc.cicd.live.summary.lastFinished", { age: ended }),
+    ]);
 }
 
 // The text of the empty state: both places when GitHub is read, this computer alone when it cannot be.
@@ -196,14 +206,13 @@ function joined(parts: string[]): string {
     return parts.filter((part) => part).join(" · ");
 }
 
-// What a run goes on, under its name: where it runs and on what.
+// What a run goes on, under its name: what started it and on what. Where it runs is the place tag beside the name (#2747).
 export function cicdRunContext(run: CicdRun): string {
     switch (run.source) {
         case "ci":
-            return joined([t("mc.cicd.live.here"), shortSha(run.sha)]);
+            return shortSha(run.sha);
         case "github":
             return joined([
-                t("mc.cicd.live.github"),
                 eventWord(run.event),
                 run.pr != null && !isScheduledOrByHand(run) ? run.branch : whereOf(run),
             ]);
@@ -213,7 +222,7 @@ export function cicdRunContext(run: CicdRun): string {
                 run.tag ? t("mc.cicd.live.ctx.tag", { tag: run.tag }) : "",
             ]);
         default:
-            return joined([t("mc.cicd.live.here"), whereOf(run)]);
+            return whereOf(run);
     }
 }
 

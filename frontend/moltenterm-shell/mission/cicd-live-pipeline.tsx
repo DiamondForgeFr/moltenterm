@@ -1,41 +1,39 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The Pipeline block of the CI/CD panel's "En direct" tab (#2696, epic #2693, mockup v5): the project's pipeline as one suite
-// block, its activity said in the pill on its line, and under the line what runs on this computer and on GitHub, what waits
-// and what ended lately. Everything is composed from the suite's kit (SectionBlock, GroupHeader band, RunRow, StepTimeline,
-// EmptyLine); nothing here draws a mark, a band or a bar. The data comes in as props and the commands through
-// CicdLiveEnv, so the preview server and the tests draw the block without wavesrv.
-//
-// The block's line has room for the pipeline's actions (#2697): `actions` is the bar's content (BarTools), and while the
-// developer has them unfolded (`actionsOpen`) their section is `actionsSection`, above the runs, and the runs take an EN
-// COURS band back, since they no longer sit right under the line.
+// The live blocks of the CI/CD panel's "En direct" tab (#2696, #2747, epic #2693): what runs now (EN COURS), what waits (EN
+// ATTENTE, only while something does) and what ended lately (TERMINÉS RÉCEMMENT), each one the Integration panel's section
+// (ReviewsSection: brass tile, folding chip, count, summary line, its own action on the line), and the host's Actions block
+// last. Everything is composed from the suite's kit (RunRow, StepTimeline, EmptyLine, BarTool); nothing here draws a mark, a
+// band, a bar or a block of its own. The data comes in as props, the folds through `folds` and the commands through
+// CicdLiveEnv, so the preview server and the tests draw the blocks without wavesrv.
 
 import { fireAndForget } from "@/util/util";
 import {
+    CircleCheckBig,
     Cloud,
     ExternalLink,
     GitPullRequest,
+    History,
     Laptop,
-    Moon,
     RotateCcw,
     Square,
     Ticket,
-    Workflow,
     X,
 } from "lucide-react";
 import { createContext, ReactNode, useContext, useState } from "react";
-import { useT } from "../i18n/i18n";
+import { useT, useTCount } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
-import { BlockTag } from "../settings/settings-scope";
+import { ReviewsSection } from "../reviews/reviews-section";
 import { StateMark } from "../state-mark";
+import { BarTool } from "../suite/bar-tool";
 import { MoltenButton } from "../suite/button";
 import { EmptyLine } from "../suite/empty-line";
-import { GroupHeader } from "../suite/group-header";
 import { Callout, Tag } from "../suite/labels";
-import { BlockRows, DominoLoader, LoadingState, SectionBlock } from "../suite/suite";
-import { ago } from "../time-format";
+import { BlockRows, DominoLoader, LoadingState, type SuiteIcon } from "../suite/suite";
+import { suiteIcon } from "../suite/suite-icons";
 import type { CicdLive, CicdRun } from "./cicd-live-client";
+import type { CicdLiveBlockId, CicdLiveFoldState } from "./cicd-live-folds";
 import type { CicdRunLog } from "./cicd-live-log";
 import {
     cicdBandRow,
@@ -45,13 +43,14 @@ import {
     cicdIsGoing,
     cicdIsRed,
     cicdLiveView,
-    CicdPill,
-    cicdPillTip,
+    cicdRecentSummary,
     cicdRunLink,
+    cicdRunningSummary,
     cicdStepsTitle,
+    cicdWaitingSummary,
 } from "./cicd-live-model";
 import { usePendingLock } from "./pending-action";
-import { LogToggle, RowMark, RunLogArea, RunRow, RunSteps, RunUnfolded } from "./run-row";
+import { LogToggle, RunLogArea, RunRow, RunSteps, RunUnfolded } from "./run-row";
 
 // What the block asks of its host: the commands a row can start and the log it reads. useLog is called while a row is
 // rendered, so it is a hook.
@@ -75,63 +74,6 @@ function useCicdEnv(): CicdLiveEnv {
 
 const Icon = "size-3.5 shrink-0";
 const ActionLayout = "inline-flex items-center gap-1.5 rounded-4";
-
-// The column a run row's text stands on, after its state mark (px): the band heads put their name on it too.
-const RunInset = 38;
-
-// What the pipeline is doing, in the block's count pill: the runs going in the running heat, a red run held in the failed
-// one, waiting runs alone in the waiting one, else at rest in the quiet text. The heat scale's slots and the muted text
-// only. The pill gives way below 40 rem of the panel: the bar's tools carry each action's state and the chip keeps its room.
-function ActivityPill({ pill, now }: { pill: CicdPill; now: number }) {
-    const t = useT();
-    return (
-        <BlockTag
-            data-tip={cicdPillTip(pill)}
-            data-testid="cicd-live-activity"
-            data-kind={pill.kind}
-            className="hidden @min-[40rem]:inline-flex"
-        >
-            {pill.kind === "rest" ? (
-                <>
-                    <Moon className={`${Icon} text-muted`} aria-hidden />
-                    <span className="text-muted">{t("mc.cicd.live.pill.rest")}</span>
-                    {pill.lastendat > 0 ? (
-                        <span className="text-muted">
-                            {t("mc.cicd.live.pill.restSince", { ago: ago(pill.lastendat, now, "compact") })}
-                        </span>
-                    ) : null}
-                </>
-            ) : pill.kind === "waiting" ? (
-                <>
-                    <StateMark kind="waiting" />
-                    <span className="tabular-nums text-[var(--df-state-waiting)]">
-                        {t("mc.cicd.live.pill.waiting", { count: pill.queued })}
-                    </span>
-                </>
-            ) : (
-                <>
-                    {pill.running > 0 ? (
-                        <>
-                            <RowMark tone="working" />
-                            <span className="tabular-nums text-[var(--df-state-running)]">
-                                {t("mc.cicd.live.pill.running", { count: pill.running })}
-                            </span>
-                        </>
-                    ) : null}
-                    {pill.running > 0 && pill.failed > 0 ? <span className="text-muted">·</span> : null}
-                    {pill.failed > 0 ? (
-                        <>
-                            <StateMark kind="blocked" />
-                            <span className="tabular-nums text-[var(--df-state-blocked-text)]">
-                                {t("mc.cicd.live.pill.failed", { count: pill.failed })}
-                            </span>
-                        </>
-                    ) : null}
-                </>
-            )}
-        </BlockTag>
-    );
-}
 
 // The log of an unfolded run: this computer's runs as they go, a GitHub run's once it ended; while a GitHub job runs the
 // row says when its log will be there.
@@ -197,6 +139,7 @@ function RunningRow({
             row={row}
             now={now}
             testId="cicd-live-run"
+            place={<PlaceTag place={run.place} />}
             stepsUnfolded={open && hasSteps}
             phasesLabel={t("mc.run.steps.label", { name: row.name })}
             actions={
@@ -354,124 +297,171 @@ function CompactLine({ line, now }: { line: CicdCompactRow; now: number }) {
     );
 }
 
-export type CicdPipelineProps = {
+const AllOpen: CicdLiveFoldState = { isOpen: () => true, onToggle: () => {} };
+
+// The three live blocks fold by their chip, the way Integration's sections do: `folds` says which are open and keeps the
+// developer's click. A folded block that has a run going shows the dominoes beside its count.
+function LiveBlock({
+    id,
+    title,
+    icon,
+    count,
+    summary,
+    folds,
+    working,
+    actions,
+    children,
+}: {
+    id: CicdLiveBlockId;
+    title: string;
+    icon: SuiteIcon;
+    count?: number;
+    summary?: string;
+    folds: CicdLiveFoldState;
+    working?: string;
+    actions?: ReactNode;
+    children: ReactNode;
+}) {
+    const open = folds.isOpen(id);
+    return (
+        <ReviewsSection
+            icon={icon}
+            title={title}
+            count={count}
+            summary={summary}
+            open={open}
+            onToggle={() => folds.onToggle(id, !open)}
+            testId={`cicd-live-block-${id}-toggle`}
+            working={working}
+            actions={actions}
+            data-testid={`cicd-live-block-${id}`}
+        >
+            {open ? children : null}
+        </ReviewsSection>
+    );
+}
+
+export type CicdLiveBlocksProps = {
     // The live answer, null until the first one.
     live: CicdLive;
     now: number;
     // The repository's address, to link a run's ticket.
     github: string;
-    // The bar of the block's line (#2697): the pipeline's actions as BarTools, which the block fits to its line.
+    // The Actions block, drawn by the host (it knows the plan) and shown last, after the live blocks.
     actions?: ReactNode;
-    // The actions are unfolded: `actionsSection` stands above the runs, which take an EN COURS band back.
-    actionsOpen?: boolean;
-    actionsSection?: ReactNode;
     // Run ids unfolded at first (the preview and the tests); the developer opens the others with Journal.
     unfolded?: readonly string[];
+    // Which blocks are open: every one while the host gives none.
+    folds?: CicdLiveFoldState;
 };
 
-export function CicdPipeline({ live, now, github, actions, actionsOpen, actionsSection, unfolded }: CicdPipelineProps) {
+export function CicdLiveBlocks({ live, now, github, actions, unfolded, folds = AllOpen }: CicdLiveBlocksProps) {
     const t = useT();
+    const tCount = useTCount();
     const env = useCicdEnv();
     const view = cicdLiveView(live);
-    const bandFirst = actionsOpen && actionsSection == null;
+    const words = { t, tc: tCount };
+    if (live == null) {
+        return (
+            <div className="flex flex-col">
+                <LiveBlock id="running" title={t("mc.cicd.live.band.running")} icon={suiteIcon("ci")} folds={folds}>
+                    <LoadingState height={132} testId="cicd-live-loading" />
+                </LiveBlock>
+            </div>
+        );
+    }
     return (
-        <SectionBlock
-            title={t("mc.cicd.live.title")}
-            icon={Workflow}
-            count={live == null ? null : <ActivityPill pill={view.pill} now={now} />}
-            actions={actions}
-            data-testid="cicd-live-pipeline"
-        >
-            {live == null ? (
-                <LoadingState height={132} testId="cicd-live-loading" />
-            ) : (
-                <>
-                    {actionsOpen ? actionsSection : null}
-                    {actionsOpen ? (
-                        <GroupHeader
-                            form="band"
-                            title={t("mc.cicd.live.band.running")}
-                            count={view.runs.length}
-                            inset={RunInset}
-                            first={bandFirst}
-                            data-testid="cicd-live-band-running"
-                        />
-                    ) : null}
-                    {view.empty ? (
-                        <BlockRows>
-                            <EmptyLine pad="block" loose data-testid="cicd-live-empty">
-                                <span className="block text-secondary">{cicdEmptyText(view)}</span>
-                                {actions != null ? (
-                                    <span className="block text-muted">{t("mc.cicd.live.emptyHint")}</span>
-                                ) : null}
-                            </EmptyLine>
-                        </BlockRows>
-                    ) : (
-                        <BlockRows data-testid="cicd-live-runs">
-                            {view.runs.map((run) => (
-                                <RunningRow
-                                    key={run.id}
-                                    run={run}
-                                    now={now}
-                                    github={github}
-                                    open={unfolded?.includes(run.id) ?? false}
-                                />
-                            ))}
-                        </BlockRows>
-                    )}
-                    {view.githubNote ? (
-                        <BlockRows>
-                            <div className="px-4 py-3">
-                                <Callout tone="info" data-testid="cicd-live-github-note">
-                                    {view.githubNote}
-                                </Callout>
-                            </div>
-                        </BlockRows>
-                    ) : null}
-                    {view.queued.length > 0 ? (
-                        <>
-                            <GroupHeader
-                                form="band"
-                                title={t("mc.cicd.live.band.waiting")}
-                                count={view.queued.length}
-                                inset={RunInset}
-                                data-testid="cicd-live-band-waiting"
+        <div className="flex flex-col" data-testid="cicd-live-blocks">
+            <LiveBlock
+                id="running"
+                title={t("mc.cicd.live.band.running")}
+                icon={suiteIcon("ci")}
+                count={view.runs.length > 0 ? view.runs.length : undefined}
+                summary={cicdRunningSummary(words, view, now)}
+                folds={folds}
+                working={view.runs.some((run) => run.state === "running") ? t("mc.cicd.live.working") : undefined}
+            >
+                {view.empty ? (
+                    <BlockRows>
+                        <EmptyLine pad="block" loose data-testid="cicd-live-empty">
+                            <span className="block text-secondary">{cicdEmptyText(view)}</span>
+                            {actions != null ? (
+                                <span className="block text-muted">{t("mc.cicd.live.emptyHint")}</span>
+                            ) : null}
+                        </EmptyLine>
+                    </BlockRows>
+                ) : (
+                    <BlockRows data-testid="cicd-live-runs">
+                        {view.runs.map((run) => (
+                            <RunningRow
+                                key={run.id}
+                                run={run}
+                                now={now}
+                                github={github}
+                                open={unfolded?.includes(run.id) ?? false}
                             />
-                            <BlockRows>
-                                {view.queued.map((run) => (
-                                    <CompactLine key={run.id} line={cicdCompactRow(run, now)} now={now} />
-                                ))}
-                            </BlockRows>
-                        </>
-                    ) : null}
-                    {view.recent.length > 0 ? (
-                        <>
-                            <GroupHeader
-                                form="band"
-                                title={t("mc.cicd.live.band.recent")}
-                                count={view.recent.length}
-                                inset={RunInset}
-                                actions={
-                                    <MoltenButton
-                                        variant="link"
-                                        type="button"
-                                        onClick={() => env.showHistory()}
-                                        data-testid="cicd-live-history"
-                                    >
-                                        {t("mc.cicd.live.band.history")}
-                                    </MoltenButton>
-                                }
-                                data-testid="cicd-live-band-recent"
-                            />
-                            <BlockRows>
-                                {view.recent.map((run) => (
-                                    <CompactLine key={run.id} line={cicdCompactRow(run, now)} now={now} />
-                                ))}
-                            </BlockRows>
-                        </>
-                    ) : null}
-                </>
-            )}
-        </SectionBlock>
+                        ))}
+                    </BlockRows>
+                )}
+                {view.githubNote ? (
+                    <BlockRows>
+                        <div className="px-4 py-3">
+                            <Callout tone="info" data-testid="cicd-live-github-note">
+                                {view.githubNote}
+                            </Callout>
+                        </div>
+                    </BlockRows>
+                ) : null}
+            </LiveBlock>
+            {view.queued.length > 0 ? (
+                <LiveBlock
+                    id="waiting"
+                    title={t("mc.cicd.live.band.waiting")}
+                    icon={suiteIcon("schedule")}
+                    count={view.queued.length}
+                    summary={cicdWaitingSummary(words, view, now)}
+                    folds={folds}
+                >
+                    <BlockRows>
+                        {view.queued.map((run) => (
+                            <CompactLine key={run.id} line={cicdCompactRow(run, now)} now={now} />
+                        ))}
+                    </BlockRows>
+                </LiveBlock>
+            ) : null}
+            <LiveBlock
+                id="recent"
+                title={t("mc.cicd.live.band.recent")}
+                icon={CircleCheckBig}
+                count={view.recent.length > 0 ? view.recent.length : undefined}
+                summary={cicdRecentSummary(words, view, now)}
+                folds={folds}
+                actions={
+                    <BarTool
+                        label={t("mc.cicd.live.band.history")}
+                        icon={History}
+                        text={t("mc.cicd.live.band.history")}
+                        onClick={() => env.showHistory()}
+                        onKeyDown={(e) => e.stopPropagation()}
+                        testId="cicd-live-history"
+                    />
+                }
+            >
+                {view.recent.length === 0 ? (
+                    <BlockRows>
+                        <EmptyLine as="p" pad="block" loose data-testid="cicd-live-recent-empty">
+                            {t("mc.cicd.live.recentEmpty")}
+                        </EmptyLine>
+                    </BlockRows>
+                ) : (
+                    <BlockRows>
+                        {view.recent.map((run) => (
+                            <CompactLine key={run.id} line={cicdCompactRow(run, now)} now={now} />
+                        ))}
+                    </BlockRows>
+                )}
+            </LiveBlock>
+            {actions}
+        </div>
     );
 }

@@ -154,6 +154,31 @@ describe("a folded run row (#2694)", () => {
         expect(render(row())).toContain("@min-[56rem]:grid-cols-[minmax(0,13rem)_minmax(9rem,1fr)_auto_auto]");
     });
 
+    it("puts the place tag right after the name, before the bar, and gives the first column 18 rem for it (#2747)", () => {
+        const html = render(row(), { place: <span data-testid="place">GitHub</span> });
+        expect(html).toMatch(
+            /data-testid="run-row-name">Local CI<\/span><span class="inline-flex shrink-0" data-testid="run-row-place"><span data-testid="place">GitHub<\/span><\/span>/
+        );
+        expect(html.indexOf("run-row-place")).toBeLessThan(html.indexOf("run-row-phases"));
+        expect(html.indexOf("run-row-place")).toBeLessThan(html.indexOf("This computer · a1b2c3d"));
+        expect(html).toContain("@min-[56rem]:grid-cols-[minmax(0,18rem)_minmax(9rem,1fr)_auto_auto]");
+        expect(html).not.toContain("minmax(0,13rem)");
+    });
+
+    it("gives the name its tip, since the tag takes room from it and a long name is cut (#2747)", () => {
+        const html = render(row({ name: "Release candidate 1.0.0 of the orbit notes" }), { place: <i /> });
+        expect(html).toMatch(
+            /class="min-w-0 truncate text-15 font-semibold text-primary" data-tip="Release candidate 1.0.0 of the orbit notes" data-testid="run-row-name"/
+        );
+    });
+
+    it("keeps its 13 rem column and draws no place without one, as the Project band's rows have it", () => {
+        const html = render(row());
+        expect(html).not.toContain("run-row-place");
+        expect(html).toContain("@min-[56rem]:grid-cols-[minmax(0,13rem)_minmax(9rem,1fr)_auto_auto]");
+        expect(html).not.toContain("minmax(0,18rem)");
+    });
+
     it("lets the steps be picked, each a segment of the bar, with the chosen one pressed", () => {
         const html = render(row(), { picked: "b", onPick: () => {}, phaseTestIdPrefix: "step-" });
         expect(html.match(/<button/g)).toHaveLength(3);
@@ -186,6 +211,20 @@ describe("a compact run row (#2694)", () => {
         expect(html).toContain("3 h ago");
         expect(html).toContain('<button type="button">Log</button>');
         expect(html).not.toContain("df-step-bar");
+    });
+
+    it("puts the place tag in the name's line, before the time, and no longer in a column of its own (#2747)", () => {
+        const html = compact(row({ phases: [], endedat: Now, startedat: Now - 360_000 }), {
+            place: <span data-testid="place">GitHub</span>,
+            age: "3 h ago",
+        });
+        expect(html).toMatch(
+            /data-testid="run-row-name">Local CI<\/span><span class="inline-flex shrink-0" data-testid="run-row-place"><span data-testid="place">GitHub<\/span><\/span>/
+        );
+        expect(html.indexOf("run-row-place")).toBeLessThan(html.indexOf("This computer · a1b2c3d"));
+        expect(html.indexOf("run-row-place")).toBeLessThan(html.indexOf('data-testid="run-row-time"'));
+        expect(html.match(/data-testid="place"/g)).toHaveLength(1);
+        expect(compact()).not.toContain("run-row-place");
     });
 
     it("takes the caller's mark for a run that finished, and the state's own otherwise", () => {
