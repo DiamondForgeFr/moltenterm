@@ -34,6 +34,7 @@ func TestSubagentPlanCommandNamesTheSubagent(t *testing.T) {
 		`git status && molten  agent plan start 2 | cat`:     `git status && molten  agent plan start --subagent a1b2 2 | cat`,
 		`/opt/bin/molten agent plan show --json`:             `/opt/bin/molten agent plan show --subagent a1b2 --json`,
 		`molten agent plan add x; molten agent plan done 1`:  `molten agent plan add --subagent a1b2 x; molten agent plan done --subagent a1b2 1`,
+		`molten agent plan stop 2`:                           `molten agent plan stop --subagent a1b2 2`,
 		`molten agent plan settle`:                           `molten agent plan --subagent a1b2 settle`,
 		"molten agent plan done --subagent a1b2 1":           "",
 		"molten agent plan done --subagent=other 1":          "",

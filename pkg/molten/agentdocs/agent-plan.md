@@ -1,7 +1,7 @@
 # Publishing your plan: the companion shows the steps of your work
 
 The agent companion next to your terminal shows what you are doing as "Plan of <first name>", under you and your
-sub-agents: how many steps are done, the step you are on and the steps to come. Some agents keep a native task list
+sub-agents: how many steps are done, the steps you are on and the steps to come. Some agents keep a native task list
 that the companion reads. Others do not, so the developer sees nothing of your plan. When you keep no task list of
 your own, publish your plan with the command below. It works the same for every agent CLI.
 
@@ -9,18 +9,26 @@ your own, publish your plan with the command below. It works the same for every 
 
 ```sh
 molten agent plan set "<step>" "<step>" ...    # replace the plan, all steps to do
-molten agent plan start <n>                    # step n (1 is the first) is the current one
+molten agent plan start <n>                    # step n (1 is the first) is in progress; the other steps keep their state
+molten agent plan stop <n>                     # step n goes back to do
 molten agent plan done <n>                     # step n is done
 molten agent plan add "<step>"                 # append a step to do
 molten agent plan clear                        # empty the plan
-molten agent plan show [--json]                # print the plan
+molten agent plan show [--json]                # print the plan, and which steps are in progress
 ```
 
 - Steps are short: one line each, a few words the developer reads at a glance, in the language of the project.
-- Keep one step current. `start` makes a step the current one and sets the previous current step back to do.
+- Several steps can be in progress at once: `start` puts a step in progress and changes no other step, so a lead that
+  delegates several tickets keeps one step in progress per delegation, and the companion shows every one of them. When
+  you work on one thing at a time, `done` the step you finish before you `start` the next, or the earlier step stays in
+  progress.
+- `stop <n>` puts a step in progress back to do (a delegation that fell through, or that waits for later). A step that is
+  done is refused: `start <n>` reopens it.
 - Update the plan as you go: `done` when a step is finished, `start` on the next one, `add` when the work grows.
-- `show --json` prints the plan as JSON: `steps` (each with `text`, `status` as `pending`, `in_progress` or `completed`,
-  and the unix milliseconds of `startedat` and `doneat`) and `updatedat`.
+- `show` prints every step with its mark (`[x]` done, `[>]` in progress, `[ ]` to do), then the steps in progress on a
+  last line. `show --json` prints the plan as JSON: `steps` (each with `text`, `status` as `pending`, `in_progress` or
+  `completed`, and the unix milliseconds of `startedat` and `doneat`) and `updatedat`. A plan that holds one step in
+  progress, as the plans of earlier versions did, reads the same.
 - Output is English; the command prints what it changed, so you can check it.
 
 ## Where the plan lives

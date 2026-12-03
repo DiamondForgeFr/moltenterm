@@ -61,7 +61,7 @@ type Prompt struct {
 type Todo struct {
 	Text   string `json:"text"`
 	Status string `json:"status"`
-	// At: for a published plan step, when it was done, or when it became the current one (unix ms); 0 for a native task.
+	// At: for a published plan step, when it was done, or when it went in progress (unix ms); 0 for a native task.
 	At int64 `json:"at,omitempty"`
 	// key: the agent's own id of the task (Claude Code's task ids), for the calls that change one task by its id.
 	key string

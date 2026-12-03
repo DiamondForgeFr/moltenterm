@@ -130,6 +130,8 @@ func applyPlanOp(p agentplan.Plan, req molten.AgentPlanRequest, now int64) (agen
 		return p.Set(req.Steps, now)
 	case agentplan.OpStart:
 		return p.Start(req.Index, now)
+	case agentplan.OpStop:
+		return p.Stop(req.Index, now)
 	case agentplan.OpDone:
 		return p.Done(req.Index, now)
 	case agentplan.OpAdd:
@@ -244,7 +246,8 @@ func (m *Manager) planVersion(blockId string) int64 {
 	return m.plans[blockId].version
 }
 
-// planTodos is the plan as the companion's task rows: a step's time is when it was done, or when it became current.
+// planTodos is the plan as the companion's task rows, in the order of the plan, each step in progress as one: a step's
+// time is when it was done, or when it went in progress.
 func planTodos(plan agentplan.Plan) []Todo {
 	todos := make([]Todo, 0, len(plan.Steps))
 	for _, s := range plan.Steps {
