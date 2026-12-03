@@ -543,7 +543,8 @@ func (c *Ci) Status(dir string, rev string) (CiCodeVerdict, error) {
 	verdicts := c.readVerdictsOf(dir, tree, pipeline.Ci.Jobs)
 	status, failed, missing := codeVerdict(pipeline.Ci.Jobs, verdicts)
 	if active := c.activeRun(dir); active != nil {
-		if rec, err := c.readRecord(dir, active.runId); err == nil && rec.Tree == tree && status != CiStateFailure {
+		// #2762: a run whose record is over still holds the project while it gives back its places; it no longer runs.
+		if rec, err := c.readRecord(dir, active.runId); err == nil && rec.Tree == tree && rec.Status == CiStateRunning && status != CiStateFailure {
 			status = CiStateRunning
 		}
 	}
