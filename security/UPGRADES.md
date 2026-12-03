@@ -8,12 +8,12 @@ support a patched version, and repeat renderer, trust and resource-limit tests o
 Its Commander 15 CLI dependency requires Node >=22.12.0; the renderer does not use that CLI. CI uses Node 22.
 Existing Streamdown sanitization strips KaTeX formatting and MathML, including before this change (#1610).
 
-Electron is pinned to 45.3.4 (#2357; 45.2.3 from #1983, 45.2.0 from #1590), with the developer-approved macOS 13+
-minimum. Electron 42 is out of support; the earlier #810 choice of 42.11.15 and macOS 12 support is historical. Historic
-performance baselines keep their recorded versions. Electron 45 is tentatively supported until April 27, 2027; the
-pinned lifecycle review expires at the start of February 15, 2027 UTC. It was renewed on November 17, 2026 (#2357, the
-release notes and the packaged build reviewed in #2359):
-45.3.4 (November 17) is the newest 45.x, with no Electron advisory holding it, 45 is among the three supported stable
+Electron is pinned to 45.6.1 (#2797; 45.3.4 from #2357, 45.2.3 from #1983, 45.2.0 from #1590), with the
+developer-approved macOS 13+ minimum. Electron 42 is out of support; the earlier #810 choice of 42.11.15 and macOS 12
+support is historical. Historic performance baselines keep their recorded versions. Electron 45 is tentatively
+supported until April 27, 2027; the pinned lifecycle review expires at the start of March 3, 2027 UTC. It was renewed
+on December 3, 2026 (#2797, the release notes reviewed; the packaged build is requalified on the next rehearsal build):
+45.6.1 (December 3) is the newest 45.x, with no Electron advisory holding it, 45 is among the three supported stable
 majors (43 to 45) and the schedule still gives April 27, 2027 for 45 and January 5, 2027 for 46 stable. The 45.2.1 to
 45.2.3 notes carry Chromium 156.0.8078.75 to .80 and upstream Chromium, ANGLE, Dawn, FFmpeg, PDFium, Skia and V8
 backports, Node.js 24.22.2, and two fixes (a Wayland crash with a hidden parent window, `removeInsertedCSS()` and
@@ -24,7 +24,15 @@ RSA intermediates, and fixes MoltenTerm meets: a main-process crash when a permi
 `<webview>` is gone, a crash when DevTools Fetch interception resumes a response, cookies set just before quitting
 now saved, canvas `font` with leading whitespace accepted (what #2065 works around), and a leak of right-clicked
 elements. The only addition is `chrome.storage.managed` for extensions, which MoltenTerm does not load; no API is
-removed or changed. The patch deadlines,
+removed or changed. The 45.4.1 to 45.6.1 notes carry Chromium 156.0.8078.109 (45.5.0), .114 (45.6.0) then .129
+(45.6.1), backports from upstream ANGLE, Chromium, Dawn, dxc, FFmpeg, leveldb, PDFium, Skia, V8 and zstd, and Node.js
+24.23.0 (45.6.0, a feature release of the 24 line, not a security release). The only addition is
+`prefersAnimatedImagesStartPaused` in `systemPreferences.getAnimationSettings()`, which MoltenTerm does not call; no
+API is removed or changed, and no note touches the fuses, the sandbox or a permission API. The fixes MoltenTerm can
+meet: `<webview>`, DevTools and dialogs following a moved `WebContentsView` to its new window, Node.js timers of a
+renderer that stopped after a page reload (45.6.0), renderer crashes in `webFrame.setSpellCheckProvider` and
+`AudioParam.cancelAndHoldAtTime()`, and the `prefers-contrast` media query now following the system's contrast
+setting (45.5.0). The patch deadlines,
 the daily and release-time staleness check and the bump procedure are in [ELECTRON.md](ELECTRON.md); a bump is
 requalified on a packaged build before it ships.
 See [Electron releases](https://releases.electronjs.org/), its
