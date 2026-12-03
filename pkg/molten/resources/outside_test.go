@@ -382,6 +382,41 @@ func TestACommandLeftBehindByItsPlaceIsOutside(t *testing.T) {
 	}
 }
 
+// #2798: a listed command inside the tree of another listed one (a go test left behind by its place that started an agent,
+// whose vitest runs) keeps the memory and the processors of its own tree, and the outer one counts the rest: no process is
+// counted twice, and no real command is shown taking nothing.
+func TestACommandInsideAnotherListedCommandKeepsItsOwnMeasure(t *testing.T) {
+	t.Parallel()
+	inner := AgentRun{Pid: 310, PidStartMs: 4100, Working: true, Name: "Ingrid", BlockId: "block-2"}
+	f := makeOutside(agentsTerminal(
+		tproc(300, 1, "go", 4000),
+		tproc(301, 300, "resources.test", 4050),
+		tproc(310, 301, "claude", 4100),
+		tproc(320, 310, "zsh", 4150),
+		tproc(330, 320, "node", 4200),
+		tproc(331, 330, "node", 4201),
+	))
+	f.start(300, "go", "test", "./...")
+	f.env(300, SlotEnvVar, "s7-old")
+	f.start(330, "node", "/x/node_modules/vitest/vitest.mjs", "run")
+	f.c.rss[300], f.c.rss[301], f.c.rss[310], f.c.rss[320] = 100*MiB, 100*MiB, 100*MiB, 100*MiB
+	f.c.rss[330], f.c.rss[331] = 512*MiB, 512*MiB
+	f.cpus[300], f.cpus[330], f.cpus[331] = time.Second, time.Second, time.Second
+
+	if rows := f.sweep(hilda, inner).rows; len(rows) != 2 || rows[0].Mem != 400*MiB || rows[1].Mem != GiB {
+		t.Fatalf("the go test counts its own processes, the vitest run inside it its own: %+v", rows)
+	}
+	f.c.advance(2 * time.Second)
+	f.cpus[300], f.cpus[330], f.cpus[331] = 3*time.Second, 3*time.Second, 5*time.Second
+	rows := f.sweep(hilda, inner).rows
+	if len(rows) != 2 || rows[0].Cores != 1 || rows[1].Cores != 3 {
+		t.Errorf("each one's cores are those of its own tree: %+v", rows)
+	}
+	if rows[1].Kind != "vitest" || rows[1].Agent != "Ingrid" {
+		t.Errorf("the inner command is the agent's: %+v", rows[1])
+	}
+}
+
 func TestTheDevelopersOwnCommandIsNotListed(t *testing.T) {
 	t.Parallel()
 	f := makeOutside(agentsTerminal(

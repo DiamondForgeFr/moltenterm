@@ -230,11 +230,9 @@ func (r *Reader) lookOutside(cfg *OutsideConfig, runs []AgentRun, table *proctre
 		workspaces[blockId] = id
 		return id
 	}
-	var rows []HeavyRun
-	marks := map[string]cpuMark{}
-	counted := map[int32]bool{}
+	var found []listedRun
 	for _, pid := range tops {
-		if len(rows) >= maxOutsideRuns {
+		if len(found) >= maxOutsideRuns {
 			break
 		}
 		info := heavy[pid]
@@ -255,8 +253,19 @@ func (r *Reader) lookOutside(cfg *OutsideConfig, runs []AgentRun, table *proctre
 			row.Agent, row.WorkspaceId = agent.Name, workspaceOf(agent.BlockId)
 		}
 		r.nameFolder(cfg, pid, &row)
-		r.measureRun(table, p, now, counted, marks, &row)
-		rows = append(rows, row)
+		found = append(found, listedRun{proc: p, depth: depthOf(table, pid), row: row})
+	}
+	// A listed command can run inside the tree of another one (a go test left behind by its place that starts an agent, whose
+	// vitest is listed too), and a process is counted once per look. The deepest is measured first, so each keeps the memory
+	// and the processors of its own tree and the outer one counts the rest: in pid order the outer one took them all and the
+	// inner one showed none (#2798).
+	slices.SortStableFunc(found, func(a listedRun, b listedRun) int { return cmp.Compare(b.depth, a.depth) })
+	var rows []HeavyRun
+	marks := map[string]cpuMark{}
+	counted := map[int32]bool{}
+	for i := range found {
+		r.measureRun(table, found[i].proc, now, counted, marks, &found[i].row)
+		rows = append(rows, found[i].row)
 	}
 	r.outside.marks = marks
 	slices.SortStableFunc(rows, func(a HeavyRun, b HeavyRun) int { return cmp.Compare(a.Since, b.Since) })
@@ -339,6 +348,28 @@ func ancestorOf(table *proctree.Table, pid int32, match func(*proctree.Proc) boo
 		current = parent
 	}
 	return nil, false
+}
+
+// listedRun is a row of a look before it is measured, with its process and how deep that process is in the table.
+type listedRun struct {
+	proc  *proctree.Proc
+	depth int
+	row   HeavyRun
+}
+
+// depthOf is how many processes are above pid, up to maxAncestors: a process inside another's tree is deeper than it.
+func depthOf(table *proctree.Table, pid int32) int {
+	depth := 0
+	current := table.Get(pid)
+	for current != nil && depth < maxAncestors {
+		parent := table.Get(current.Ppid)
+		if parent == nil || parent.Pid == current.Pid {
+			return depth
+		}
+		current = parent
+		depth++
+	}
+	return depth
 }
 
 // nameFolder tells the branch and the ticket of the folder a command runs in.
