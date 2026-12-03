@@ -567,4 +567,3 @@ export function initSwitchPicture() {
         windowSwitch(win).arm(adapterOf(view), target, tabViewWorkspace(view));
     });
 }
-
