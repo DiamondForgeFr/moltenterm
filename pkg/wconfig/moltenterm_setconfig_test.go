@@ -125,8 +125,44 @@ func TestView360PlacesIsAStringSetting(t *testing.T) {
 	}
 }
 
+// #2747: the CI/CD panel keeps the live blocks the developer folded as an object of booleans, written whole by the page: it is
+// stored as sent, replaced by the next write (opening a block drops its key), and a value that is not a boolean is refused.
+func TestSetBaseConfigValueKeepsTheCicdLiveFolds(t *testing.T) {
+	configDir := t.TempDir()
+	previous := wavebase.ConfigHome_VarCache
+	wavebase.ConfigHome_VarCache = configDir
+	t.Cleanup(func() { wavebase.ConfigHome_VarCache = previous })
+
+	if err := WriteWaveHomeConfigFile(SettingsFile, waveobj.MetaMapType{}); err != nil {
+		t.Fatalf("reset: %v", err)
+	}
+	if err := SetBaseConfigValue(waveobj.MetaMapType{"moltenterm:cicdfolds": map[string]any{"running": false, "recent": false}}); err != nil {
+		t.Fatalf("set: %v", err)
+	}
+	m, cerrs := ReadWaveHomeConfigFile(SettingsFile)
+	if len(cerrs) > 0 {
+		t.Fatalf("read: %v", cerrs[0])
+	}
+	got, _ := m["moltenterm:cicdfolds"].(map[string]any)
+	if got["running"] != false || got["recent"] != false || len(got) != 2 {
+		t.Fatalf("cicdfolds: %s", fmt.Sprint(m["moltenterm:cicdfolds"]))
+	}
+	if err := SetBaseConfigValue(waveobj.MetaMapType{"moltenterm:cicdfolds": map[string]any{"recent": false}}); err != nil {
+		t.Fatalf("replace: %v", err)
+	}
+	m, _ = ReadWaveHomeConfigFile(SettingsFile)
+	got, _ = m["moltenterm:cicdfolds"].(map[string]any)
+	if _, ok := got["running"]; ok || got["recent"] != false {
+		t.Fatalf("opening a block left its key behind: %s", fmt.Sprint(m["moltenterm:cicdfolds"]))
+	}
+	if err := SetBaseConfigValue(waveobj.MetaMapType{"moltenterm:cicdfolds": map[string]any{"running": "no"}}); err == nil {
+		t.Fatalf("a fold that is not a boolean was accepted")
+	}
+}
+
 // #2697: the CI/CD panel keeps the projects whose Pipeline actions are unfolded as an object of booleans, written whole by the
-// page: it is stored as sent, replaced by the next write, and a value that is not a boolean is refused.
+// page: it is stored as sent, replaced by the next write, and a value that is not a boolean is refused. The setting is obsolete
+// since #2747 and nothing reads it, but a value saved before stays valid.
 func TestSetBaseConfigValueKeepsTheCicdActionsFold(t *testing.T) {
 	configDir := t.TempDir()
 	previous := wavebase.ConfigHome_VarCache
