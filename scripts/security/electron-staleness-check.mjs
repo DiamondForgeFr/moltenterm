@@ -8,6 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import {
     compareVersions,
     evaluate,
@@ -29,7 +30,7 @@ import {
 
 const DayMs = 86400_000;
 const repoFile = (file) => fs.readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
-const script = new URL("./electron-staleness.mjs", import.meta.url).pathname;
+const script = fileURLToPath(new URL("./electron-staleness.mjs", import.meta.url));
 const now = new Date("2026-11-07T00:00:00Z");
 const release = (version, fullDate, chrome = "156.0.8078.80") => ({
     version,
@@ -474,7 +475,7 @@ test("the pin must be exact and agree across package.json, the lock and the life
 });
 
 test("the repository's own pin, lock and lifecycle review agree", () => {
-    const root = new URL("../../", import.meta.url).pathname;
+    const root = fileURLToPath(new URL("../../", import.meta.url));
     const { pinned, lifecycle } = readPin(root);
     assert.equal(lifecycle.version, pinned);
 });
