@@ -43,7 +43,7 @@ the action under test. Production window/agent behavior is unchanged.
 Two dependency-specific overrides are deliberately bounded:
 
 - Monaco remains on 0.55.x because its current YAML worker manager imports that line's legacy ESM paths.
-  DOMPurify 3.4.17 replaces Monaco's exact older 3.x sanitizer pin. This is a patch API update and removes the
+  DOMPurify 3.4.18 replaces Monaco's exact older 3.x sanitizer pin (3.4.18 fixes GHSA-qm7q-q8h9-jg8q, #2793). This is a patch API update and removes the
   sanitizer advisories without changing the editor/worker API. The override must be rechecked when upgrading Monaco.
   A real YAML-file smoke exposed an existing integration gap: the worker manager passes legacy worker descriptors
   to the new raw `editor.createWebWorker` API. YAML alone receives Monaco's exported descriptor compatibility bridge;
