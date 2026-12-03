@@ -43,3 +43,5 @@ last. You may still publish a plan with this command; keep it in step with your 
 Check that you really have a task tool before you count on it. Recent Claude Code versions give the task tools only to
 some models, and a sub-agent may run without them: when none is in your tool list, publish your plan with this command.
 After a context compaction or summary, set your list again at once (re-load your task tool first if it is deferred).
+MoltenTerm's `SessionStart` hook reminds you of it after a compaction or a resume (Claude Code and Codex; Kimi Code on a
+resume only, since it fires no `SessionStart` after a compaction).

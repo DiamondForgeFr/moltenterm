@@ -19,9 +19,10 @@ import (
 // the same command, `molten agent hook --agent <id>`, and the event decides what it reports. Codex trusts a hook against
 // the hash of its definition: the command text never carries the event.
 //
-// It prints nothing: the agents may add a hook's standard output to the model's context. The one exception is
+// It prints nothing: the agents may add a hook's standard output to the model's context. The exceptions are
 // PreToolUse on a Bash call, answered with the changed call: a sub-agent's plan call named after it (Claude Code,
-// pretool.go, #2585) and the heavy commands run through a slot (Claude Code and Codex, heavyhook.go, #2772).
+// pretool.go, #2585) and the heavy commands run through a slot (Claude Code and Codex, heavyhook.go, #2772); and
+// SessionStart after a compaction or a resume, answered with the plan reminder (planreminder.go, #2790).
 
 // must match pkg/molten (checked by its tests)
 const (
@@ -124,6 +125,10 @@ func runHook(ha HookArgs, env Env) (bool, int) {
 			env.Stdout.Write(out)
 		}
 		return true, 0
+	}
+	// Printed before the reports: a wavesrv that does not answer must not cost the agent its reminder (planreminder.go).
+	if out, ok := SessionStartOutput(input, ha.Agent); ok && env.Stdout != nil {
+		env.Stdout.Write(out)
 	}
 	input.Provider = ProviderHostFor(ha.Agent, env.Getenv)
 	caller, done := makeHookCaller(token)
