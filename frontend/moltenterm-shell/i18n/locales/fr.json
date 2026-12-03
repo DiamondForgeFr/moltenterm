@@ -14347,7 +14347,7 @@
                     "s3": "L'app Gemini (recherche approfondie, images, voix) vient avec chaque offre Google AI.",
                     "w1": "Aucun quota chiffré ; le quota gratuit se recharge une fois par semaine.",
                     "w2": "Réservé aux 18 ans et plus, dans les pays listés.",
-                    "speed": "Aucun chiffre publié ; les modèles Flash sont indiqués comme rapides.",
+                    "speed": "Aucun chiffre publié ; Google décrit Gemini 4 Hydrogen et Neon comme rapides.",
                     "limits": "Aucun quota chiffré : un quota hebdomadaire sur l'offre gratuite ; sur Pro et Ultra, un quota rechargé toutes les cinq heures jusqu'à une limite hebdomadaire. Les limites dépendent de la capacité et peuvent changer.",
                     "note": "Les conditions de Google limitent l'usage via des applications tierces sur les offres personnelles.",
                     "billing": "offre gratuite avec un quota hebdomadaire"
@@ -14387,25 +14387,25 @@
                 },
                 "cursor": {
                     "goodFor": "Ceux qui utilisent déjà Cursor, ou ont The X Subscription, et veulent le même agent dans le terminal.",
-                    "s1": "Modes Plan, Ask et Agent, et un passage de relais à un agent dans le cloud.",
+                    "s1": "Modes Plan, Ask et Agent, et un mode sans interface pour les scripts et GitHub Actions.",
                     "s2": "Les offres supérieures ouvrent les grands modèles de plusieurs éditeurs.",
                     "s3": "L'abonnement inclut aussi le chat, les images et la voix de Grok.",
                     "w1": "L'offre à 8 USD n'a que les modèles Grok et Composer.",
-                    "w2": "Aucune page officielle ne dit quelle offre la CLI demande ; les volumes ne sont donnés qu'en multiples.",
+                    "w2": "Les pages ne disent pas si l'usage limité de l'offre gratuite couvre la CLI ; les volumes ne sont donnés qu'en multiples.",
                     "speed": "Aucun chiffre ; chaque modèle Cursor a une variante Fast payante.",
-                    "limits": "Une réserve hebdomadaire pour les modèles de Cursor, plus grande sur les offres supérieures ; les modèles des autres éditeurs sont facturés au prix de l'API.",
+                    "limits": "Une réserve hebdomadaire pour les modèles inclus (Grok et Composer), 4 fois plus grande sur Premium, 15 fois sur Super et 50 fois sur Ultra ; les modèles des autres éditeurs sont facturés au prix de l'API, sur crédit prépayé.",
                     "billing": "modèles Grok et Composer seulement ; Claude, GPT et Gemini à partir de Premium (30 USD), payés en plus au prix API"
                 },
                 "grok": {
-                    "goodFor": "Coder vite avec les modèles d'xAI, ou avec votre propre modèle local, dans un agent open source.",
+                    "goodFor": "Coder avec les modèles de Grok, ceux d'autres éditeurs ou votre propre modèle local, dans un agent de terminal open source.",
                     "s1": "Open source ; fonctionne aussi avec un modèle local.",
                     "s2": "Mode plan : vous validez le plan avant toute modification.",
-                    "s3": "Son modèle de code est rapide (plus de 100 tokens par seconde selon xAI).",
-                    "w1": "L'offre qui ouvre la CLI et ses limites ne sont pas indiquées.",
+                    "s3": "Grok 4.7 a une très grande mémoire de travail (256 000 à 500 000 jetons).",
+                    "w1": "Les pages disent que Plus inclut Grok Build, mais pas si l'offre gratuite couvre la CLI.",
                     "w2": "Le code partage un seul quota hebdomadaire avec le chat, les images et la voix.",
-                    "speed": "Le modèle Build est servi à plus de 100 jetons par seconde, selon l'éditeur ; aucun chiffre pour les autres.",
-                    "limits": "Sur les offres payantes, une réserve d'usage hebdomadaire partagée avec le chat, les images et la voix ; aucun plafond propre à Build publié.",
-                    "billing": "xAI ne dit pas quelle offre ouvre la CLI ; elle tourne aussi avec une clé API ou un modèle local"
+                    "speed": "Aucun chiffre publié ; Grok 4.7 a une variante Fast sur une infrastructure plus rapide, au double du prix.",
+                    "limits": "Sur les offres payantes, une réserve hebdomadaire partagée avec le chat, les images et la voix, 4 fois plus grande sur Premium, 15 fois sur Super et 50 fois sur Ultra ; aucun chiffre absolu.",
+                    "billing": "modèles Grok et Composer seulement ; ceux des autres éditeurs à partir de Premium (30 USD), payés en plus au prix API ; tourne aussi avec une clé API ou un modèle local"
                 },
                 "kimi": {
                     "goodFor": "Les longues tâches de code avec un modèle ouvert, plus la recherche approfondie et les présentations dans l'app Kimi.",
