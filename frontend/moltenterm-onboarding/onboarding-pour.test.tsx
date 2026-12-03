@@ -26,7 +26,7 @@ function agent(id: string, name: string, executable: string, found: boolean): On
         executable,
         found,
         path: "",
-        invocation: "/morph <request>",
+        invocation: "/mt-morph <request>",
         format: "skill",
         installed: found,
         guides: [],
@@ -344,7 +344,7 @@ describe("your colleague (FR-ONB-007 B-2 to B-5, TC-ONB-016)", () => {
 describe("ready (FR-ONB-007 P-6)", () => {
     const ready = (recap: any) => renderToStaticMarkup(<ReadyScene markPath={MoltentermMarkPath} recap={recap} />);
 
-    it("recaps the project, the view and its place, then /morph and the next views", () => {
+    it("recaps the project, the view and its place, then /mt-morph and the next views", () => {
         const html = ready({
             project: { name: "Atlas", path: "~/Projets/atlas", colour: "#429DFF" },
             view: { name: "Scoping", parts: "Codex · Web page · Files" },
@@ -355,7 +355,7 @@ describe("ready (FR-ONB-007 P-6)", () => {
         expect(html).toContain("Codex · Web page · Files");
         expect(html).toContain("Available in all the workspaces of this context");
         expect(html).toContain("<code");
-        expect(html).toContain("/morph");
+        expect(html).toContain("/mt-morph");
         expect(html).toContain("Your next views:");
         expect(html).toContain("<kbd>");
         expect(html).toContain("Everyone organises it their own way!");

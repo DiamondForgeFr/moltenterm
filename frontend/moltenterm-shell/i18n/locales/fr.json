@@ -8,7 +8,7 @@
         "system": "Comme le système ({name})",
         "add": "Ajouter une langue",
         "addCopied": "Demande copiée",
-        "addHint": "Collez la demande /morph copiée dans votre agent de code en nommant la langue : il écrit la traduction et l'installe comme mod."
+        "addHint": "Collez la demande /mt-morph copiée dans votre agent de code en nommant la langue : il écrit la traduction et l'installe comme mod."
     },
     "common": {
         "diamondforgeProduct": "Un produit DiamondForge",
@@ -53,7 +53,7 @@
         "untranslated": {
             "title": "{count} textes non traduits en {language}",
             "message": "Cette version a ajouté des textes que votre pack {language} n'a pas ; ils s'affichent en anglais. Copiez la demande et donnez-la à votre agent de code pour compléter la traduction.",
-            "copy": "Copier la demande /morph"
+            "copy": "Copier la demande /mt-morph"
         },
         "shadowed": {
             "title": "Deux packs de langue pour {language}",
@@ -1577,7 +1577,7 @@
             "intro": "Ce que coûte chaque mod dans cette vue : le CPU au repos sur les dernières {seconds} s et la mémoire prise par son activation. Le budget est de {cpu} % de CPU et {mb} Mo.",
             "disableHint": "Désactivez un mod avec",
             "none": "Aucun mod",
-            "noneHint": "Demandez-en un à votre agent de code avec /morph.",
+            "noneHint": "Demandez-en un à votre agent de code avec /mt-morph.",
             "builtin": "Intégré",
             "background": "Arrière-plan",
             "backgroundTitle": "Continue de tourner quand sa vue est cachée",
@@ -3069,7 +3069,7 @@
         "items": {
             "morph": {
                 "title": "Façonnez MoltenTerm avec votre agent",
-                "text": "Dans votre agent, demandez un panneau, une commande ou une disposition : l'agent écrit un mod et MoltenTerm demande avant de l'exécuter. La compétence morph s'appelle /morph, $morph ou /skill:morph, selon l'agent."
+                "text": "Dans votre agent, demandez un panneau, une commande ou une disposition : l'agent écrit un mod et MoltenTerm demande avant de l'exécuter. La compétence morph s'appelle /mt-morph, $mt-morph ou /skill:mt-morph, selon l'agent."
             },
             "undo": {
                 "title": "Revenir sur un changement",
@@ -12943,10 +12943,10 @@
         "tabName": "Conception · {mod}",
         "viewName": "Conception d'un mod",
         "title": "Conception de {mod}",
-        "origin": "Ouvert par /morph. Votre agent tient ces étapes à jour au fil de la conversation. Le terminal à gauche reste libre pour tout le reste, et chaque étape peut être passée.",
+        "origin": "Ouvert par /mt-morph. Votre agent tient ces étapes à jour au fil de la conversation. Le terminal à gauche reste libre pour tout le reste, et chaque étape peut être passée.",
         "loading": "Lecture de la conception…",
         "noDesign": "Aucun mod à concevoir",
-        "noDesignHint": "Demandez à votre agent de rouvrir la conception avec /morph.",
+        "noDesignHint": "Demandez à votre agent de rouvrir la conception avec /mt-morph.",
         "missing": {
             "title": "Cette conception n'est plus ouverte",
             "hint": "MoltenTerm a redémarré depuis la création de cette vue. Demandez à votre agent de la rouvrir avec molten morph design {mod}."
@@ -13959,7 +13959,7 @@
             "morph": {
                 "title": "Il vous manque un outil ?",
                 "about": "Demandez-le à votre agent avec {morph} : il construit le panneau qu'il vous faut.",
-                "noAgent": "Lancez un agent de code, puis demandez-lui l'outil avec /morph.",
+                "noAgent": "Lancez un agent de code, puis demandez-lui l'outil avec /mt-morph.",
                 "start": "Lancer un agent",
                 "startOther": "Lancer un autre agent",
                 "type": "Écrire {morph} dans {agent}",
@@ -14710,7 +14710,7 @@
                 "alt": "Utilisez la commande de reprise de {agent} dans son terminal, ou lancez un autre agent : la fiche de chaque agent dit ce qui marche avec lui."
             },
             "morph": {
-                "none": "{agent} ne peut pas utiliser les guides de MoltenTerm : /morph n'y marcherait pas.",
+                "none": "{agent} ne peut pas utiliser les guides de MoltenTerm : /mt-morph n'y marcherait pas.",
                 "alt": "Lancez un autre agent pour demander l'outil : la fiche de chaque agent dit ce qui marche avec lui."
             },
             "send": {

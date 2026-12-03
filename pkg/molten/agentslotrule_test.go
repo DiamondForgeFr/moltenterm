@@ -53,7 +53,7 @@ func TestEveryPipelineGuideSendsHeavyCommandsThroughASlot(t *testing.T) {
 		flat := strings.Join(strings.Fields(content), " ")
 		for _, want := range append(slotRuleWords, "molten resources --json") {
 			if !strings.Contains(flat, want) {
-				t.Errorf("%s: the molten-pipeline guide lacks %q", p.Id, want)
+				t.Errorf("%s: the mt-pipeline guide lacks %q", p.Id, want)
 			}
 		}
 	}

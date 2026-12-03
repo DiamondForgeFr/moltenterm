@@ -39,17 +39,17 @@ func TestAgentPaths(t *testing.T) {
 		return map[string]string{"KIMI_CODE_HOME": "/k", "COPILOT_HOME": "/c", "VIBE_HOME": "/v"}[name]
 	}}
 	cases := map[string]string{
-		"claude-code": "/h/.claude/skills/morph/SKILL.md",
-		"codex":       "/h/.agents/skills/morph/SKILL.md",
-		"gemini-cli":  "/h/.gemini/commands/morph.toml",
-		"qwen-code":   "/h/.qwen/commands/morph.md",
-		"kimi":        "/k/skills/morph/SKILL.md",
-		"antigravity": "/h/.gemini/config/skills/morph/SKILL.md",
-		"copilot":     "/c/skills/morph/SKILL.md",
-		"cursor":      "/h/.cursor/skills/morph/SKILL.md",
-		"grok":        "/h/.grok/skills/morph/SKILL.md",
-		"vibe":        "/v/skills/morph/SKILL.md",
-		"generic":     "/d/molten/agents/morph.md",
+		"claude-code": "/h/.claude/skills/mt-morph/SKILL.md",
+		"codex":       "/h/.agents/skills/mt-morph/SKILL.md",
+		"gemini-cli":  "/h/.gemini/commands/mt-morph.toml",
+		"qwen-code":   "/h/.qwen/commands/mt-morph.md",
+		"kimi":        "/k/skills/mt-morph/SKILL.md",
+		"antigravity": "/h/.gemini/config/skills/mt-morph/SKILL.md",
+		"copilot":     "/c/skills/mt-morph/SKILL.md",
+		"cursor":      "/h/.cursor/skills/mt-morph/SKILL.md",
+		"grok":        "/h/.grok/skills/mt-morph/SKILL.md",
+		"vibe":        "/v/skills/mt-morph/SKILL.md",
+		"generic":     "/d/molten/agents/mt-morph.md",
 	}
 	for id, want := range cases {
 		p, _ := FindAgent(id)
@@ -62,15 +62,15 @@ func TestAgentPaths(t *testing.T) {
 func TestAgentRenderings(t *testing.T) {
 	argForms := map[string]string{
 		"claude-code": "$ARGUMENTS",
-		"codex":       "after `$morph`",
+		"codex":       "after `$mt-morph`",
 		"gemini-cli":  "{{args}}",
 		"qwen-code":   "{{args}}",
 		"kimi":        "$ARGUMENTS",
-		"antigravity": "after `/morph`",
-		"copilot":     "after `/morph`",
-		"cursor":      "after `/morph`",
-		"grok":        "after `/morph`",
-		"vibe":        "after `/morph`",
+		"antigravity": "after `/mt-morph`",
+		"copilot":     "after `/mt-morph`",
+		"cursor":      "after `/mt-morph`",
+		"grok":        "after `/mt-morph`",
+		"vibe":        "after `/mt-morph`",
 		"generic":     "pointed you to this file",
 	}
 	for _, p := range AgentProfiles {
@@ -81,7 +81,7 @@ func TestAgentRenderings(t *testing.T) {
 		if strings.Contains(content, agentRequestPlaceholder) || !strings.Contains(content, argForms[p.Id]) {
 			t.Errorf("%s: the request must be in the agent's own form", p.Id)
 		}
-		if m := agentMarkerRegex.FindStringSubmatch(content); m == nil || m[1] != "morph" || m[2] != "1.2.3" {
+		if m := agentMarkerRegex.FindStringSubmatch(content); m == nil || m[1] != "mt-morph" || m[2] != "1.2.3" {
 			t.Errorf("%s: missing version marker", p.Id)
 		}
 		if !strings.Contains(content, "molten docs") || !strings.Contains(content, "molten copy") || !strings.Contains(content, "Ask for trust when the user agrees to the plan") {
@@ -89,7 +89,7 @@ func TestAgentRenderings(t *testing.T) {
 		}
 		switch p.Format {
 		case "skill":
-			if !strings.HasPrefix(content, "---\nname: morph\ndescription: ") {
+			if !strings.HasPrefix(content, "---\nname: mt-morph\ndescription: ") {
 				t.Errorf("%s: skill frontmatter:\n%s", p.Id, content[:120])
 			}
 		case "custom command":
@@ -176,12 +176,12 @@ func TestWriteDocsAndExampleMatchesBuiltin(t *testing.T) {
 	if err := WriteDocs(dir); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"mod-format.md", "morph.md", "agent-states.md", "agent-integrations.md", "worktrees.md", "examples/copy-box/mod.json", "examples/copy-box/main.js"} {
+	for _, name := range []string{"mod-format.md", "mt-morph.md", "agent-states.md", "agent-integrations.md", "worktrees.md", "examples/copy-box/mod.json", "examples/copy-box/main.js"} {
 		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
 			t.Errorf("missing %s: %v", name, err)
 		}
 	}
-	guide, _ := os.ReadFile(filepath.Join(dir, "morph.md"))
+	guide, _ := os.ReadFile(filepath.Join(dir, "mt-morph.md"))
 	if bytes.Contains(guide, []byte(agentRequestPlaceholder)) {
 		t.Error("the written guide must not keep the placeholder")
 	}
@@ -233,17 +233,17 @@ func TestPipelineGuideForEveryAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	paths := map[string]string{
-		"claude-code": "/h/.claude/skills/molten-pipeline/SKILL.md",
-		"codex":       "/h/.agents/skills/molten-pipeline/SKILL.md",
-		"gemini-cli":  "/h/.gemini/commands/molten-pipeline.toml",
-		"qwen-code":   "/h/.qwen/commands/molten-pipeline.md",
-		"kimi":        "/h/.kimi-code/skills/molten-pipeline/SKILL.md",
-		"antigravity": "/h/.gemini/config/skills/molten-pipeline/SKILL.md",
-		"copilot":     "/h/.copilot/skills/molten-pipeline/SKILL.md",
-		"cursor":      "/h/.cursor/skills/molten-pipeline/SKILL.md",
-		"grok":        "/h/.grok/skills/molten-pipeline/SKILL.md",
-		"vibe":        "/h/.vibe/skills/molten-pipeline/SKILL.md",
-		"generic":     "/d/molten/agents/molten-pipeline.md",
+		"claude-code": "/h/.claude/skills/mt-pipeline/SKILL.md",
+		"codex":       "/h/.agents/skills/mt-pipeline/SKILL.md",
+		"gemini-cli":  "/h/.gemini/commands/mt-pipeline.toml",
+		"qwen-code":   "/h/.qwen/commands/mt-pipeline.md",
+		"kimi":        "/h/.kimi-code/skills/mt-pipeline/SKILL.md",
+		"antigravity": "/h/.gemini/config/skills/mt-pipeline/SKILL.md",
+		"copilot":     "/h/.copilot/skills/mt-pipeline/SKILL.md",
+		"cursor":      "/h/.cursor/skills/mt-pipeline/SKILL.md",
+		"grok":        "/h/.grok/skills/mt-pipeline/SKILL.md",
+		"vibe":        "/h/.vibe/skills/mt-pipeline/SKILL.md",
+		"generic":     "/d/molten/agents/mt-pipeline.md",
 	}
 	for _, p := range AgentProfiles {
 		if got := filepath.ToSlash(p.GuidePath(env, guide)); got != paths[p.Id] {
@@ -256,14 +256,14 @@ func TestPipelineGuideForEveryAgent(t *testing.T) {
 		if strings.Contains(content, agentRequestPlaceholder) || !strings.Contains(content, "molten project validate") {
 			t.Errorf("%s: the pipeline guide must be complete and in the agent's form", p.Id)
 		}
-		if m := agentMarkerRegex.FindStringSubmatch(content); m == nil || m[1] != "molten-pipeline" || m[2] != "2.0.0" {
+		if m := agentMarkerRegex.FindStringSubmatch(content); m == nil || m[1] != "mt-pipeline" || m[2] != "2.0.0" {
 			t.Errorf("%s: missing pipeline marker", p.Id)
 		}
-		if p.Format == "skill" && !strings.HasPrefix(content, "---\nname: molten-pipeline\n") {
+		if p.Format == "skill" && !strings.HasPrefix(content, "---\nname: mt-pipeline\n") {
 			t.Errorf("%s: skill name must be the guide's", p.Id)
 		}
 		status := p.GuideStatus(env, guide)
-		if p.Id != "generic" && !strings.Contains(status.Invocation, "molten-pipeline") {
+		if p.Id != "generic" && !strings.Contains(status.Invocation, "mt-pipeline") {
 			t.Errorf("%s invocation %q", p.Id, status.Invocation)
 		}
 	}
@@ -285,7 +285,7 @@ func TestAgentInstallsEveryGuide(t *testing.T) {
 		}
 	}
 	bug, _ := FindGuide(BugGuideName)
-	if s := claude.GuideStatus(env, bug); !strings.Contains(s.Invocation, "/molten-bug") {
+	if s := claude.GuideStatus(env, bug); !strings.Contains(s.Invocation, "/mt-bug") {
 		t.Fatalf("bug guide invocation: %+v", s)
 	}
 	// A morph file must not be mistaken for the pipeline guide.
@@ -332,10 +332,10 @@ func TestPipelineFormatExampleIsValid(t *testing.T) {
 	}
 }
 
-// An earlier version's /molten-feature, as molten wrote it: the old marker and frontmatter (FR-MORPH-009).
-func writeRetiredGuide(t *testing.T, p AgentProfile, env AgentEnv, version string) string {
+// An earlier version's guide (molten-feature, morph, molten-pipeline, molten-bug), as molten wrote it: the old marker
+// and frontmatter (FR-MORPH-009, #2796).
+func writeRetiredGuide(t *testing.T, p AgentProfile, env AgentEnv, retired AgentGuide, version string) string {
 	t.Helper()
-	retired := RetiredGuides[0]
 	path := p.GuidePath(env, retired)
 	content := p.render(AgentGuide{Name: retired.Name, Description: "old"}, "old guide", agentMarker(retired.Name, version, p.Id))
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
@@ -347,76 +347,166 @@ func writeRetiredGuide(t *testing.T, p AgentProfile, env AgentEnv, version strin
 	return path
 }
 
-func TestInstallReplacesTheRetiredGuide(t *testing.T) {
-	for _, p := range AgentProfiles {
-		env := testAgentEnv(t)
-		oldPath := writeRetiredGuide(t, p, env, "0.14.5")
-		if got := p.InstalledRetiredGuides(env); len(got) != 1 || got[0] != "molten-feature" {
-			t.Fatalf("%s: the old guide is recognised: %v", p.Id, got)
-		}
-		if _, err := p.Install(env, "0.16.0"); err != nil {
-			t.Fatalf("%s install: %v", p.Id, err)
-		}
-		if _, err := os.Stat(oldPath); !os.IsNotExist(err) {
-			t.Fatalf("%s: molten-feature must be gone", p.Id)
-		}
-		if p.Format == "skill" {
-			if _, err := os.Stat(filepath.Dir(oldPath)); !os.IsNotExist(err) {
-				t.Fatalf("%s: the empty molten-feature skill folder must go too", p.Id)
+func TestInstallReplacesTheRetiredGuides(t *testing.T) {
+	for _, retired := range RetiredGuides {
+		for _, p := range AgentProfiles {
+			env := testAgentEnv(t)
+			oldPath := writeRetiredGuide(t, p, env, retired, "0.14.5")
+			if got := p.InstalledRetiredGuides(env); len(got) != 1 || got[0] != retired.Name {
+				t.Fatalf("%s: the old guide %s is recognised: %v", p.Id, retired.Name, got)
+			}
+			if !p.NeedsInstall(env, "0.14.5") {
+				t.Fatalf("%s: %s alone must trigger an install", p.Id, retired.Name)
+			}
+			if _, err := p.Install(env, "0.16.0"); err != nil {
+				t.Fatalf("%s install: %v", p.Id, err)
+			}
+			if _, err := os.Stat(oldPath); !os.IsNotExist(err) {
+				t.Fatalf("%s: %s must be gone", p.Id, retired.Name)
+			}
+			if p.Format == "skill" {
+				if _, err := os.Stat(filepath.Dir(oldPath)); !os.IsNotExist(err) {
+					t.Fatalf("%s: the empty %s skill folder must go too", p.Id, retired.Name)
+				}
+			}
+			for _, guide := range p.Status(env).Guides {
+				if !guide.Installed || guide.Version != "0.16.0" {
+					t.Fatalf("%s: %s installed: %+v", p.Id, guide.Name, guide)
+				}
+			}
+			if got := p.InstalledRetiredGuides(env); len(got) != 0 {
+				t.Fatalf("%s: nothing retired left: %v", p.Id, got)
 			}
 		}
-		if status := p.Status(env); !status.Installed || status.Version != "0.16.0" {
-			t.Fatalf("%s: morph installed: %+v", p.Id, status)
+	}
+}
+
+// #2796: a user who has every guide under its old name gets the three `mt-` ones and nothing else in the agent's
+// folder.
+func TestInstallLeavesOnlyTheMtGuidesAfterAnUpgrade(t *testing.T) {
+	for _, p := range AgentProfiles {
+		env := testAgentEnv(t)
+		var oldPaths []string
+		for _, retired := range RetiredGuides {
+			oldPaths = append(oldPaths, writeRetiredGuide(t, p, env, retired, "0.14.5"))
 		}
-		if got := p.InstalledRetiredGuides(env); len(got) != 0 {
-			t.Fatalf("%s: nothing retired left: %v", p.Id, got)
+		if _, err := p.Install(env, "1.0.0"); err != nil {
+			t.Fatalf("%s install: %v", p.Id, err)
+		}
+		for _, path := range oldPaths {
+			if _, err := os.Stat(path); !os.IsNotExist(err) {
+				t.Fatalf("%s: %s must be gone", p.Id, path)
+			}
+		}
+		root := filepath.Dir(p.GuidePath(env, AgentGuides[0]))
+		if p.Format == "skill" {
+			root = filepath.Dir(root)
+		}
+		entries, err := os.ReadDir(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, entry := range entries {
+			names = append(names, strings.TrimSuffix(entry.Name(), filepath.Ext(entry.Name())))
+		}
+		if strings.Join(names, ",") != "mt-bug,mt-morph,mt-pipeline" {
+			t.Errorf("%s: %s holds %v, want the three mt- guides", p.Id, root, names)
 		}
 	}
 }
 
 func TestInstallLeavesAHandWrittenRetiredGuide(t *testing.T) {
-	env := testAgentEnv(t)
-	p, _ := FindAgent("claude-code")
-	path := p.GuidePath(env, RetiredGuides[0])
-	os.MkdirAll(filepath.Dir(path), 0755)
-	os.WriteFile(path, []byte("my own molten-feature"), 0644)
-	if got := p.InstalledRetiredGuides(env); len(got) != 0 {
-		t.Fatalf("a hand-written file is not molten's: %v", got)
-	}
-	if _, err := p.Install(env, "1"); err != nil {
-		t.Fatalf("install must succeed beside a hand-written molten-feature: %v", err)
-	}
-	if _, _, err := p.Remove(env); err != nil {
-		t.Fatalf("remove: %v", err)
-	}
-	if data, _ := os.ReadFile(path); string(data) != "my own molten-feature" {
-		t.Fatal("the hand-written file changed")
-	}
-}
-
-func TestRemoveDeletesTheRetiredGuide(t *testing.T) {
-	env := testAgentEnv(t)
-	p, _ := FindAgent("codex")
-	oldPath := writeRetiredGuide(t, p, env, "0.14.5")
-	_, removed, err := p.Remove(env)
-	if err != nil || !removed {
-		t.Fatalf("remove: %v %v", removed, err)
-	}
-	if _, err := os.Stat(oldPath); !os.IsNotExist(err) {
-		t.Fatal("molten-feature must be gone")
+	for _, retired := range RetiredGuides {
+		for _, p := range AgentProfiles {
+			env := testAgentEnv(t)
+			path := p.GuidePath(env, retired)
+			os.MkdirAll(filepath.Dir(path), 0755)
+			own := "my own " + retired.Name
+			os.WriteFile(path, []byte(own), 0644)
+			sibling := filepath.Join(filepath.Dir(path), "notes.md")
+			os.WriteFile(sibling, []byte("mine too"), 0644)
+			if got := p.InstalledRetiredGuides(env); len(got) != 0 {
+				t.Fatalf("%s: a hand-written %s is not molten's: %v", p.Id, retired.Name, got)
+			}
+			if _, err := p.Install(env, "1"); err != nil {
+				t.Fatalf("%s: install must succeed beside a hand-written %s: %v", p.Id, retired.Name, err)
+			}
+			if _, _, err := p.Remove(env); err != nil {
+				t.Fatalf("%s remove: %v", p.Id, err)
+			}
+			if data, _ := os.ReadFile(path); string(data) != own {
+				t.Fatalf("%s: the hand-written %s changed", p.Id, retired.Name)
+			}
+			if _, err := os.Stat(sibling); err != nil {
+				t.Fatalf("%s: a file beside the hand-written %s went: %v", p.Id, retired.Name, err)
+			}
+		}
 	}
 }
 
-func TestRetiredGuideIsNotMistakenForMorph(t *testing.T) {
-	env := testAgentEnv(t)
+func TestRemoveDeletesTheRetiredGuides(t *testing.T) {
+	for _, retired := range RetiredGuides {
+		env := testAgentEnv(t)
+		p, _ := FindAgent("codex")
+		oldPath := writeRetiredGuide(t, p, env, retired, "0.14.5")
+		_, removed, err := p.Remove(env)
+		if err != nil || !removed {
+			t.Fatalf("remove %s: %v %v", retired.Name, removed, err)
+		}
+		if _, err := os.Stat(oldPath); !os.IsNotExist(err) {
+			t.Fatalf("%s must be gone", retired.Name)
+		}
+	}
+}
+
+// A retired guide's file is never taken for a current guide's, nor the other way round: the marker names its guide,
+// and `morph` is inside `mt-morph`.
+func TestRetiredGuideIsNotMistakenForACurrentOne(t *testing.T) {
 	p, _ := FindAgent("claude-code")
-	morph, _ := FindGuide(AgentGuideName)
-	retired := RetiredGuides[0]
-	content := p.render(AgentGuide{Name: retired.Name}, "old guide", agentMarker(retired.Name, "0.14.5", p.Id))
-	os.MkdirAll(filepath.Dir(p.GuidePath(env, morph)), 0755)
-	os.WriteFile(p.GuidePath(env, morph), []byte(content), 0644)
-	if s := p.GuideStatus(env, morph); !s.Foreign || s.Installed {
-		t.Fatalf("a molten-feature file at the morph path is foreign: %+v", s)
+	for _, retired := range RetiredGuides {
+		for _, current := range AgentGuides {
+			env := testAgentEnv(t)
+			content := p.render(AgentGuide{Name: retired.Name}, "old guide", agentMarker(retired.Name, "0.14.5", p.Id))
+			os.MkdirAll(filepath.Dir(p.GuidePath(env, current)), 0755)
+			os.WriteFile(p.GuidePath(env, current), []byte(content), 0644)
+			if s := p.GuideStatus(env, current); !s.Foreign || s.Installed {
+				t.Errorf("a %s file at the %s path is foreign: %+v", retired.Name, current.Name, s)
+			}
+
+			content, err := p.RenderGuide(current, "1.0.0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			os.MkdirAll(filepath.Dir(p.GuidePath(env, retired)), 0755)
+			os.WriteFile(p.GuidePath(env, retired), []byte(content), 0644)
+			if got := p.InstalledRetiredGuides(env); len(got) != 0 {
+				t.Errorf("a %s file at the %s path is not a retired guide: %v", current.Name, retired.Name, got)
+			}
+		}
+	}
+}
+
+func TestRetiredGuidesNameTheirReplacement(t *testing.T) {
+	want := map[string]string{
+		"molten-feature":  AgentGuideName,
+		"morph":           AgentGuideName,
+		"molten-pipeline": PipelineGuideName,
+		"molten-bug":      BugGuideName,
+	}
+	if len(RetiredGuides) != len(want) {
+		t.Fatalf("retired guides %v, want %d", RetiredGuides, len(want))
+	}
+	for _, retired := range RetiredGuides {
+		if got := RetiredGuideReplacement(retired.Name); got != want[retired.Name] || got == "" {
+			t.Errorf("%s is replaced by %q, want %q", retired.Name, got, want[retired.Name])
+		}
+		if _, err := FindGuide(retired.Name); err == nil {
+			t.Errorf("%s is retired and current at once", retired.Name)
+		}
+	}
+	if got := RetiredGuideReplacement("mt-morph"); got != "" {
+		t.Errorf("a current guide replaced by %q", got)
 	}
 }
 
@@ -430,7 +520,7 @@ func TestFilterAgentBlocks(t *testing.T) {
 	}
 }
 
-// FR-MORPH-010: only Claude Code's /morph builds a Claude Code part; every other agent says plainly that it cannot
+// FR-MORPH-010: only Claude Code's /mt-morph builds a Claude Code part; every other agent says plainly that it cannot
 // change its own session (TC-MORPH-012).
 func TestMorphGuideClaudeCodePart(t *testing.T) {
 	for _, p := range AgentProfiles {
@@ -465,16 +555,16 @@ func TestMorphGuideClaudeCodePart(t *testing.T) {
 	if err := WriteDocs(dir); err != nil {
 		t.Fatal(err)
 	}
-	written, _ := os.ReadFile(filepath.Join(dir, "morph.md"))
+	written, _ := os.ReadFile(filepath.Join(dir, "mt-morph.md"))
 	source, _ := agentdocs.Files.ReadFile(agentdocs.GuideFile)
 	expanded, _ := expandGuideIncludes(string(source))
 	want := FilterAgentBlocks(strings.ReplaceAll(expanded, agentRequestPlaceholder, "(the user's request)"), GenericAgentId)
 	if string(written) != want || strings.Contains(want, "plugin-authoring") {
-		t.Error("molten docs writes the generic morph.md, with no Claude Code block")
+		t.Error("molten docs writes the generic mt-morph.md, with no Claude Code block")
 	}
 }
 
-// #720: every agent's /morph names the planned capability an out-of-reach request waits for, and a text change
+// #720: every agent's /mt-morph names the planned capability an out-of-reach request waits for, and a text change
 // targets the current interface language (audit #713, probe P1).
 func TestMorphGuideNamesPlannedCapabilities(t *testing.T) {
 	for _, p := range AgentProfiles {
@@ -520,16 +610,16 @@ func TestPipelineGuideSaysToRunTheLocalCiThroughMolten(t *testing.T) {
 			t.Fatal(err)
 		}
 		if strings.Contains(content, localCiRulePlaceholder) || !strings.Contains(content, rule) {
-			t.Errorf("%s: the molten-pipeline guide must hold the rule, expanded", p.Id)
+			t.Errorf("%s: the mt-pipeline guide must hold the rule, expanded", p.Id)
 		}
 	}
 	dir := t.TempDir()
 	if err := WriteDocs(dir); err != nil {
 		t.Fatal(err)
 	}
-	written, _ := os.ReadFile(filepath.Join(dir, "molten-pipeline.md"))
+	written, _ := os.ReadFile(filepath.Join(dir, "mt-pipeline.md"))
 	if strings.Contains(string(written), localCiRulePlaceholder) || !strings.Contains(string(written), rule) {
-		t.Error("molten docs writes the molten-pipeline guide with the rule expanded")
+		t.Error("molten docs writes the mt-pipeline guide with the rule expanded")
 	}
 	format, _ := os.ReadFile(filepath.Join(dir, "pipeline-format.md"))
 	if !strings.Contains(string(format), "molten ci run") {
@@ -575,7 +665,7 @@ func TestPipelineGuideGivesTheTestReportHeading(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(source, "first line is exactly `## Test report`") {
-		t.Error("the molten-pipeline guide must give the canonical test report heading")
+		t.Error("the mt-pipeline guide must give the canonical test report heading")
 	}
 }
 

@@ -1,7 +1,7 @@
 # Learning: what a guided workflow remembers of the developer
 
 A guided workflow is a multi-step flow MoltenTerm opens in its own view: the pipeline setup, the mod design that
-`/morph` opens, and the flows to come. It learns from the developer: the answers they give, the steps they always skip,
+`/mt-morph` opens, and the flows to come. It learns from the developer: the answers they give, the steps they always skip,
 the proposals they correct and the options they prefer are remembered on this computer, so the next run asks less.
 What was learned is listed in plain words in Settings, "What MoltenTerm learned", where the developer edits, forgets
 and resets it. You read the same memory and feed it through `molten learn`, whichever agent CLI you are.

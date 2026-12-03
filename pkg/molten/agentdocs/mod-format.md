@@ -1,6 +1,6 @@
 # MoltenTerm mods
 
-`molten docs` prints the folder holding this page, the `morph.md` guide for coding agents, the guides of the
+`molten docs` prints the folder holding this page, the `mt-morph.md` guide for coding agents, the guides of the
 preconfigured morphs (`language-pack.md`) and complete example mods, all matching the installed version.
 
 A mod changes MoltenTerm from the outside: it is a folder in the configuration directory that MoltenTerm loads when a
@@ -118,7 +118,7 @@ molten mod untrust <id>
 Run it only when the user asks you to take their trust back, or says a mod must not run again: it stops a mod they
 rely on.
 
-A mod built through `/morph` asks for this trust at one moment: when the user agrees to the agent's plan, which lists
+A mod built through `/mt-morph` asks for this trust at one moment: when the user agrees to the agent's plan, which lists
 every access the mod will need. The agent creates the mod with those capabilities, enables it, and the prompt above is
 the user's approval of that list. The agent never enables a mod before the agreement, and stops to ask again for an
 access the plan did not list.
@@ -164,7 +164,7 @@ and `main` is refused (put code in a separate mod).
   Keys English does not know are ignored with a warning.
 - **Two packs for one code:** the most recently enabled is used; the other is reported.
 - After an update adds strings, MoltenTerm says how many are not translated in a pack's language and offers the
-  `/morph` request that completes it.
+  `/mt-morph` request that completes it.
 
 `language-pack.md`, next to this page, is the guide a coding agent follows to write one. The `molten i18n` commands
 help:
@@ -288,9 +288,9 @@ the additional permission under section 7 of the AGPL in `LICENSE-EXCEPTION`, at
   claim to come from DiamondForge (`TRADEMARKS.md` at the root of the repository).
 - Put the license of the mod in a `LICENSE` file in its folder. `mod.json` has no field for it.
 
-## Coding agents: /morph
+## Coding agents: /mt-morph
 
-The user asks their own coding agent for a change with `/morph <request>`; the agent follows the `morph.md` guide to
+The user asks their own coding agent for a change with `/mt-morph <request>`; the agent follows the `mt-morph.md` guide to
 build the mod with `molten`. MoltenTerm installs the guides itself, at user level: at every start, for each agent
 below found on the login shell's PATH, and again when its version changes. Nothing is needed for an agent that is
 already there; an agent installed later gets them at the next start, or at once with `molten agent install`.
@@ -305,25 +305,27 @@ The `generic` file is never installed at start: it is for an agent outside the l
 
 | Agent | Installed as | The user types |
 | --- | --- | --- |
-| `claude-code` | skill `~/.claude/skills/morph/SKILL.md` | `/morph <request>` |
-| `codex` | skill `~/.agents/skills/morph/SKILL.md` | `$morph <request>` |
-| `gemini-cli` | command `~/.gemini/commands/morph.toml` | `/morph <request>` |
-| `qwen-code` | command `~/.qwen/commands/morph.md` | `/morph <request>` |
-| `kimi` | skill `~/.kimi-code/skills/morph/SKILL.md` | `/skill:morph <request>` |
-| `antigravity` | skill `~/.gemini/config/skills/morph/SKILL.md` | `/morph <request>` |
-| `copilot` | skill `~/.copilot/skills/morph/SKILL.md` (`$COPILOT_HOME/skills/`) | `/morph <request>` |
-| `cursor` | skill `~/.cursor/skills/morph/SKILL.md` | `/morph <request>` |
-| `grok` | skill `~/.grok/skills/morph/SKILL.md` | `/morph <request>` |
-| `vibe` | skill `~/.vibe/skills/morph/SKILL.md` (`$VIBE_HOME/skills/`) | `/morph <request>` |
-| `generic` | file `<data>/molten/agents/morph.md` | "Read <file> and follow it with my request: …" |
+| `claude-code` | skill `~/.claude/skills/mt-morph/SKILL.md` | `/mt-morph <request>` |
+| `codex` | skill `~/.agents/skills/mt-morph/SKILL.md` | `$mt-morph <request>` |
+| `gemini-cli` | command `~/.gemini/commands/mt-morph.toml` | `/mt-morph <request>` |
+| `qwen-code` | command `~/.qwen/commands/mt-morph.md` | `/mt-morph <request>` |
+| `kimi` | skill `~/.kimi-code/skills/mt-morph/SKILL.md` | `/skill:mt-morph <request>` |
+| `antigravity` | skill `~/.gemini/config/skills/mt-morph/SKILL.md` | `/mt-morph <request>` |
+| `copilot` | skill `~/.copilot/skills/mt-morph/SKILL.md` (`$COPILOT_HOME/skills/`) | `/mt-morph <request>` |
+| `cursor` | skill `~/.cursor/skills/mt-morph/SKILL.md` | `/mt-morph <request>` |
+| `grok` | skill `~/.grok/skills/mt-morph/SKILL.md` | `/mt-morph <request>` |
+| `vibe` | skill `~/.vibe/skills/mt-morph/SKILL.md` (`$VIBE_HOME/skills/`) | `/mt-morph <request>` |
+| `generic` | file `<data>/molten/agents/mt-morph.md` | "Read <file> and follow it with my request: …" |
 
 The agents follow the SaaSFoundryAI agent catalog. `~/.agents/skills/` is also read by Gemini CLI, Kimi, GitHub
 Copilot CLI, Cursor, Grok Build and Mistral Vibe. Gemini CLI is kept for those who have it (Code Assist Standard or
 Enterprise, paid API keys); personal Google accounts use Antigravity CLI (`agy`) since 2026-06-18.
-`/morph` replaced `/molten-feature`: `molten agent install` deletes a `molten-feature` guide that molten wrote, and
-leaves a file of the same name that someone else wrote.
+Every guide molten installs starts with `mt-` (`mt-morph`, `mt-pipeline`, `mt-bug`), as SaaSFoundryAI's start with
+`sf-`, so a slash command shows where it comes from. They replaced the guides named `molten-feature`, `morph`,
+`molten-pipeline` and `molten-bug`: `molten agent install` deletes a guide of those old names that molten wrote, and
+leaves a file or folder of the same name that someone else wrote.
 
-The guide is one flow, the same for every agent above, written once in `morph.md`:
+The guide is one flow, the same for every agent above, written once in `mt-morph.md`:
 
 1. **Look first** at what already exists (`molten mod list --json`).
 2. **One to three questions**, only about what the request leaves open, as choices when possible. A request that says
@@ -341,7 +343,7 @@ The guide is one flow, the same for every agent above, written once in `morph.md
 9. **Your mods**: where the mod lives, and what to do to undo or turn it off.
 
 The split rule, which says what goes in the mod's MoltenTerm part (`mod.json` and `main.js`) and what in its agent
-part (today a Claude Code part, `claude-code-parts.md`), is written once, in `morph.md`.
+part (today a Claude Code part, `claude-code-parts.md`), is written once, in `mt-morph.md`.
 
 ## A complete example: the copy box
 

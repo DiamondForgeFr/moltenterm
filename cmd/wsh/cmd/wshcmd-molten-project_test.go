@@ -101,7 +101,7 @@ func TestFormatMoltenProjectDetails(t *testing.T) {
 
 func TestFormatMoltenPipelineReport(t *testing.T) {
 	absent := formatMoltenPipelineReport(molten.PipelineReport{Path: "/p/.molten/project.json"})
-	if !strings.Contains(absent, "no pipeline") || !strings.Contains(absent, "/molten-pipeline") {
+	if !strings.Contains(absent, "no pipeline") || !strings.Contains(absent, "/mt-pipeline") {
 		t.Errorf("absent:\n%s", absent)
 	}
 	valid := formatMoltenPipelineReport(molten.PipelineReport{

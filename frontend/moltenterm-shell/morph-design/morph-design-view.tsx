@@ -1,7 +1,7 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The mod design panel (FR-MORPH-019, DS-MORPH-016): what /morph opens to the right of the agent's own terminal, in its
+// The mod design panel (FR-MORPH-019, DS-MORPH-016): what /mt-morph opens to the right of the agent's own terminal, in its
 // tab (a tab of its own, with a terminal on its left, only when it cannot go there). It carries the steps of the guide
 // in plain words, kept in step with the conversation by the agent through `molten morph design`, and relays the
 // developer's clicks to the agent. It never blocks: every step can be skipped or done in the terminal. What the

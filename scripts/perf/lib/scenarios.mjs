@@ -523,7 +523,7 @@ export async function runMods(ctx) {
   }
 }
 
-// A small mod as /morph makes them: one command and a timer that keeps a counter (FR-PERF-014-AC1).
+// A small mod as /mt-morph makes them: one command and a timer that keeps a counter (FR-PERF-014-AC1).
 function writePerfMod(inst, id) {
   inst.writeConfig(`mods/${id}/mod.json`, {
     id,

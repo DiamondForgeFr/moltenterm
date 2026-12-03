@@ -5,6 +5,7 @@
 // modules read. Kept apart from the components so the rules can be tested without the app.
 
 import { guideCalls, type FeatureMatrix } from "../agent-info/agent-features-model";
+import { PipelineGuideName } from "../agent-info/guide-names";
 import { t } from "../i18n/i18n";
 import type { ServerText } from "../i18n/server-text";
 import { DefaultTagPrefix } from "../releases/versions";
@@ -271,10 +272,10 @@ export function prsByBranch(prs: readonly PullRequest[]): Map<string, { number: 
     return new Map((prs ?? []).map((pr) => [pr.headRefName, { number: pr.number, url: pr.url }]));
 }
 
-// How to start the molten-pipeline guide in each agent the guides work with (`molten agent list` shows the same), from
+// How to start the mt-pipeline guide in each agent the guides work with (`molten agent list` shows the same), from
 // the compatibility matrix (FR-AGC-003).
 export function pipelineInvocations(matrix: FeatureMatrix): { agent: string; invocation: string }[] {
-    return guideCalls(matrix, "molten-pipeline").map((g) => ({ agent: g.agents.join(", "), invocation: g.call }));
+    return guideCalls(matrix, PipelineGuideName).map((g) => ({ agent: g.agents.join(", "), invocation: g.call }));
 }
 
 export type PipelineStage = "loading" | "absent" | "invalid" | "valid";

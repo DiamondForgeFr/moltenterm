@@ -25,7 +25,7 @@ describe("unknown pipeline fields (#2370)", () => {
         expect(html).toContain("The pipeline has problems");
         expect(html).toContain("These fields need a newer MoltenTerm");
         expect(html).toContain("release.preflight");
-        expect(html).not.toContain("/molten-pipeline");
+        expect(html).not.toContain("/mt-pipeline");
         expect(pipelineStage(report)).toBe("valid");
     });
 

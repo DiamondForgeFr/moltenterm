@@ -162,7 +162,7 @@ func TestRefreshSfCatalog(t *testing.T) {
 	}
 }
 
-// The molten-pipeline guide each agent reads names its own identity for `agents route --provider`.
+// The mt-pipeline guide each agent reads names its own identity for `agents route --provider`.
 func TestPipelineGuideNamesTheSfIdentity(t *testing.T) {
 	t.Parallel()
 	guide, err := FindGuide(PipelineGuideName)
@@ -191,7 +191,7 @@ func TestPipelineGuideNamesTheSfIdentity(t *testing.T) {
 	if err := WriteDocs(dir); err != nil {
 		t.Fatal(err)
 	}
-	data, err := os.ReadFile(filepath.Join(dir, "molten-pipeline.md"))
+	data, err := os.ReadFile(filepath.Join(dir, "mt-pipeline.md"))
 	if err != nil || !strings.Contains(string(data), "the id `molten agent identity` prints") || strings.Contains(string(data), "{{SF_") {
 		t.Errorf("molten docs' pipeline guide: %v", err)
 	}

@@ -19,7 +19,7 @@ function agent(id: string, patch: Partial<OnboardingAgent> = {}): OnboardingAgen
         id,
         name: id,
         path: "/p",
-        invocation: "/morph <request>",
+        invocation: "/mt-morph <request>",
         format: "skill",
         installed: true,
         guides: [],
@@ -33,8 +33,8 @@ const list: OnboardingAgents = {
     version: "1.0.0",
     agents: [
         agent("claude-code", { executable: "claude" }),
-        agent("codex", { invocation: "$morph <request>", found: false }),
-        agent("kimi", { invocation: "/skill:morph <request>", declined: true }),
+        agent("codex", { invocation: "$mt-morph <request>", found: false }),
+        agent("kimi", { invocation: "/skill:mt-morph <request>", declined: true }),
     ],
 };
 
@@ -56,10 +56,10 @@ describe("your first morph step (FR-ONB-003)", () => {
     });
 
     it("proposes one request and two alternatives in the agent's syntax", () => {
-        const requests = morphRequests(agent("codex", { invocation: "$morph <request>" }));
+        const requests = morphRequests(agent("codex", { invocation: "$mt-morph <request>" }));
         expect(requests).toHaveLength(3);
-        expect(requests[0]).toBe("$morph add a command that shows the current git branch in a box");
-        expect(morphRequests(agent("kimi", { invocation: "/skill:morph <request>" }))[1]).toMatch(/^\/skill:morph /);
+        expect(requests[0]).toBe("$mt-morph add a command that shows the current git branch in a box");
+        expect(morphRequests(agent("kimi", { invocation: "/skill:mt-morph <request>" }))[1]).toMatch(/^\/skill:mt-morph /);
         expect(morphRequests(null)).toEqual([]);
     });
 

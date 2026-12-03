@@ -337,7 +337,7 @@ func formatMoltenProjectDetails(status MoltenProjectStatus) string {
 	case report != nil && report.Present:
 		fmt.Fprintf(&sb, "  pipeline: %s has %d problem(s): run molten project validate\n", molten.ProjectPipelineFile, len(report.Errors))
 	default:
-		sb.WriteString("  pipeline: none yet (ask your coding agent: /molten-pipeline)\n")
+		sb.WriteString("  pipeline: none yet (ask your coding agent: /" + molten.PipelineGuideName + ")\n")
 	}
 	if info.Group != "" {
 		fmt.Fprintf(&sb, "  group: %s (its members: molten project group)\n", info.Group)
@@ -423,7 +423,7 @@ func formatMoltenPipelineSummary(p *molten.Pipeline) string {
 func formatMoltenPipelineReport(report molten.PipelineReport) string {
 	var sb strings.Builder
 	if !report.Present {
-		fmt.Fprintf(&sb, "no pipeline: %s does not exist (ask your coding agent: /molten-pipeline)\n", report.Path)
+		fmt.Fprintf(&sb, "no pipeline: %s does not exist (ask your coding agent: /%s)\n", report.Path, molten.PipelineGuideName)
 		return sb.String()
 	}
 	if report.Valid {

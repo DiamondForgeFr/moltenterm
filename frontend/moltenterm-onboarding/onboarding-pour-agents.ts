@@ -225,7 +225,7 @@ export function newlyReady(before: PourAgentCard[], after: PourAgentCard[]): Pou
     return (after ?? []).filter((c) => c.ready && !was.has(c.id));
 }
 
-// The agent the pour keeps for /morph (the agent step's data, FR-ONB-003): the first found whose /morph guide works,
+// The agent the pour keeps for /mt-morph (the agent step's data, FR-ONB-003): the first found whose /mt-morph guide works,
 // else the first found; null when none is.
 export function keptAgent(list: OnboardingAgents): OnboardingAgent {
     const found = catalogAgents(list).filter((a) => a.found);

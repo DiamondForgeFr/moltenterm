@@ -428,7 +428,7 @@ function MultiChoice({ entry, value, onSet }: { entry: SettingEntry; value: unkn
 }
 
 // A language MoltenTerm does not ship comes from the developer's agent (FR-I18N-002): the button copies the ready
-// /morph request of the language pack template.
+// /mt-morph request of the language pack template.
 function AddLanguageButton() {
     const t = useT();
     const [copied, flashCopied] = useCopiedFlash();

@@ -76,7 +76,7 @@ export function gateMessage(gate: ActionGate, name?: string): string {
     return `${gateReason(gate, name)} ${gateAlternative(gate, name)}`;
 }
 
-// Whether the /morph request may go to the agent: an agent the matrix does not know gets it as plain text (#1680), so
+// Whether the /mt-morph request may go to the agent: an agent the matrix does not know gets it as plain text (#1680), so
 // only a row whose guides are none keeps it from being typed there.
 export function morphWorks(matrix: FeatureMatrix, agent: string): boolean {
     return agentRow(matrix, agent) == null || actionGate(matrix, agent, "morph").works;

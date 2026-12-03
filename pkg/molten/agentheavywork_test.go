@@ -48,7 +48,7 @@ func TestTheHeavyWorkRuleTellsToReadTheResourcesFirst(t *testing.T) {
 	}
 }
 
-// The molten-pipeline guide of every agent holds the rule, expanded, through the local CI rule that holds it.
+// The mt-pipeline guide of every agent holds the rule, expanded, through the local CI rule that holds it.
 func TestEveryPipelineGuideHoldsTheHeavyWorkRule(t *testing.T) {
 	t.Parallel()
 	rule, err := HeavyWorkRule()
@@ -72,11 +72,11 @@ func TestEveryPipelineGuideHoldsTheHeavyWorkRule(t *testing.T) {
 			t.Fatal(err)
 		}
 		if strings.Contains(content, heavyWorkRulePlaceholder) || !strings.Contains(content, rule) {
-			t.Errorf("%s: the molten-pipeline guide must hold the heavy-work rule, expanded", p.Id)
+			t.Errorf("%s: the mt-pipeline guide must hold the heavy-work rule, expanded", p.Id)
 		}
 		for _, want := range heavyWorkWords {
 			if !strings.Contains(content, want) {
-				t.Errorf("%s: the molten-pipeline guide lacks %q", p.Id, want)
+				t.Errorf("%s: the mt-pipeline guide lacks %q", p.Id, want)
 			}
 		}
 	}
@@ -112,6 +112,6 @@ func TestMoltenDocsWritesTheHeavyWorkRule(t *testing.T) {
 		t.Fatal(err)
 	}
 	if strings.Contains(string(pipeline), heavyWorkRulePlaceholder) || !strings.Contains(string(pipeline), "agents.available") {
-		t.Error("molten docs writes the molten-pipeline guide with the rule expanded")
+		t.Error("molten docs writes the mt-pipeline guide with the rule expanded")
 	}
 }

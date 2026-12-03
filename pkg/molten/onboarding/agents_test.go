@@ -78,11 +78,11 @@ func TestListAgents(t *testing.T) {
 	if !claude.Found || !strings.HasSuffix(claude.FoundPath, "claude") || claude.Installed || claude.InstallPage == "" {
 		t.Errorf("claude entry %+v", claude)
 	}
-	if claude.Invocation != "/morph <request>" {
+	if claude.Invocation != "/mt-morph <request>" {
 		t.Errorf("claude invocation %q", claude.Invocation)
 	}
 	c := findEntry(t, result, "codex")
-	if c.Found || !c.Installed || c.Version != "1.0.0" || c.Invocation != "$morph <request>" {
+	if c.Found || !c.Installed || c.Version != "1.0.0" || c.Invocation != "$mt-morph <request>" {
 		t.Errorf("codex entry %+v", c)
 	}
 	if g := findEntry(t, result, "gemini-cli"); !g.Foreign || g.Installed {
@@ -91,7 +91,7 @@ func TestListAgents(t *testing.T) {
 	if q := findEntry(t, result, "qwen-code"); !q.Declined {
 		t.Errorf("qwen entry %+v", q)
 	}
-	if k := findEntry(t, result, "kimi"); k.Invocation != "/skill:morph <request>" {
+	if k := findEntry(t, result, "kimi"); k.Invocation != "/skill:mt-morph <request>" {
 		t.Errorf("kimi entry %+v", k)
 	}
 }
@@ -114,14 +114,14 @@ func TestEveryCatalogAgentInstalls(t *testing.T) {
 			t.Errorf("%s: %s is not recognised as an agent", a.Id, a.Executable)
 		}
 	}
-	if cursor := findEntry(t, result, molten.AgentIdCursor); !cursor.Found || cursor.Invocation != "/morph <request>" {
+	if cursor := findEntry(t, result, molten.AgentIdCursor); !cursor.Found || cursor.Invocation != "/mt-morph <request>" {
 		t.Errorf("cursor entry %+v", cursor)
 	}
 	for _, id := range []string{molten.AgentIdAntigravity, molten.AgentIdCopilot, molten.AgentIdGrok, molten.AgentIdVibe} {
 		if molten.FindAgentKind(id) == nil {
 			t.Errorf("%s: no process detection", id)
 		}
-		if e := findEntry(t, result, id); e.Found || e.Invocation != "/morph <request>" {
+		if e := findEntry(t, result, id); e.Found || e.Invocation != "/mt-morph <request>" {
 			t.Errorf("%s entry %+v", id, e)
 		}
 	}

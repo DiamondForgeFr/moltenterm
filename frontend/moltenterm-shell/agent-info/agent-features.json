@@ -84,7 +84,7 @@
         },
         {
             "id": "guides",
-            "name": "/morph, mods, /molten-pipeline, /molten-bug"
+            "name": "/mt-morph, mods, /mt-pipeline, /mt-bug"
         },
         {
             "id": "modparts",
@@ -210,7 +210,7 @@
                 },
                 "guides": {
                     "level": "native",
-                    "note": "Claude skills (/morph)",
+                    "note": "Claude skills (/mt-morph)",
                     "adapter": "agents.go, agentguides.go"
                 },
                 "handoff": {
@@ -356,7 +356,7 @@
                 },
                 "guides": {
                     "level": "adapted",
-                    "note": "skills in ~/.agents/skills, called $morph",
+                    "note": "skills in ~/.agents/skills, called $mt-morph",
                     "adapter": "agents.go, agentguides.go"
                 },
                 "handoff": {
@@ -504,7 +504,7 @@
                 },
                 "guides": {
                     "level": "adapted",
-                    "note": "Kimi skill (/skill:morph)",
+                    "note": "Kimi skill (/skill:mt-morph)",
                     "adapter": "agents.go, agentguides.go"
                 },
                 "handoff": {
@@ -1039,7 +1039,7 @@
                 },
                 "guides": {
                     "level": "adapted",
-                    "note": "skills in the agent's user folder, called /morph with the request said in words",
+                    "note": "skills in the agent's user folder, called /mt-morph with the request said in words",
                     "adapter": "agents.go, agentguides.go"
                 },
                 "handoff": {
@@ -1170,7 +1170,7 @@
                 },
                 "guides": {
                     "level": "adapted",
-                    "note": "skills in the agent's user folder, called /morph with the request said in words",
+                    "note": "skills in the agent's user folder, called /mt-morph with the request said in words",
                     "adapter": "agents.go, agentguides.go"
                 },
                 "handoff": {
@@ -1301,7 +1301,7 @@
                 },
                 "guides": {
                     "level": "adapted",
-                    "note": "skills in the agent's user folder, called /morph with the request said in words",
+                    "note": "skills in the agent's user folder, called /mt-morph with the request said in words",
                     "adapter": "agents.go, agentguides.go"
                 },
                 "handoff": {
@@ -1432,7 +1432,7 @@
                 },
                 "guides": {
                     "level": "adapted",
-                    "note": "skills in the agent's user folder, called /morph with the request said in words",
+                    "note": "skills in the agent's user folder, called /mt-morph with the request said in words",
                     "adapter": "agents.go, agentguides.go"
                 },
                 "handoff": {
@@ -1563,7 +1563,7 @@
                 },
                 "guides": {
                     "level": "adapted",
-                    "note": "skills in the agent's user folder, called /morph with the request said in words",
+                    "note": "skills in the agent's user folder, called /mt-morph with the request said in words",
                     "adapter": "agents.go, agentguides.go"
                 },
                 "handoff": {
@@ -1698,7 +1698,7 @@
                 },
                 "guides": {
                     "level": "native",
-                    "note": "Claude skills (/morph)",
+                    "note": "Claude skills (/mt-morph)",
                     "adapter": "agents.go, agentguides.go"
                 },
                 "handoff": {
@@ -1841,7 +1841,7 @@
                 },
                 "guides": {
                     "level": "native",
-                    "note": "Claude skills (/morph)",
+                    "note": "Claude skills (/mt-morph)",
                     "adapter": "agents.go, agentguides.go"
                 },
                 "handoff": {

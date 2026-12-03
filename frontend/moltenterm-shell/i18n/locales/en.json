@@ -8,7 +8,7 @@
         "system": "Same as the system ({name})",
         "add": "Add a language",
         "addCopied": "Request copied",
-        "addHint": "Paste the copied /morph request into your coding agent and name the language: it writes the translation and installs it as a mod."
+        "addHint": "Paste the copied /mt-morph request into your coding agent and name the language: it writes the translation and installs it as a mod."
     },
     "common": {
         "diamondforgeProduct": "A DiamondForge product",
@@ -53,7 +53,7 @@
         "untranslated": {
             "title": "{count} strings not translated in {language}",
             "message": "This version added texts your {language} pack lacks; they show in English. Copy the request and give it to your coding agent to complete the translation.",
-            "copy": "Copy the /morph request"
+            "copy": "Copy the /mt-morph request"
         },
         "shadowed": {
             "title": "Two language packs for {language}",
@@ -1577,7 +1577,7 @@
             "intro": "Each mod's cost in this view: idle CPU over the last {seconds} s and the memory its activation took. The budget is {cpu} % CPU and {mb} MB.",
             "disableHint": "Turn a mod off with",
             "none": "No mods",
-            "noneHint": "Ask your coding agent for one with /morph.",
+            "noneHint": "Ask your coding agent for one with /mt-morph.",
             "builtin": "Built-in",
             "background": "Background",
             "backgroundTitle": "Keeps running while its view is hidden",
@@ -3069,7 +3069,7 @@
         "items": {
             "morph": {
                 "title": "Reshape MoltenTerm with your agent",
-                "text": "In your agent, ask for a panel, a command or a layout: the agent writes a mod and MoltenTerm asks before it runs it. The morph skill is called /morph, $morph or /skill:morph, depending on the agent."
+                "text": "In your agent, ask for a panel, a command or a layout: the agent writes a mod and MoltenTerm asks before it runs it. The morph skill is called /mt-morph, $mt-morph or /skill:mt-morph, depending on the agent."
             },
             "undo": {
                 "title": "Take a change back",
@@ -12943,10 +12943,10 @@
         "tabName": "Design · {mod}",
         "viewName": "Mod design",
         "title": "Designing {mod}",
-        "origin": "Opened by /morph. Your agent keeps these steps up to date as you talk. The terminal on the left stays free for anything else, and every step can be skipped.",
+        "origin": "Opened by /mt-morph. Your agent keeps these steps up to date as you talk. The terminal on the left stays free for anything else, and every step can be skipped.",
         "loading": "Reading the design…",
         "noDesign": "No mod to design",
-        "noDesignHint": "Ask your agent to open the design again with /morph.",
+        "noDesignHint": "Ask your agent to open the design again with /mt-morph.",
         "missing": {
             "title": "This design is no longer open",
             "hint": "MoltenTerm was restarted since this view was made. Ask your agent to open it again with molten morph design {mod}."
@@ -13959,7 +13959,7 @@
             "morph": {
                 "title": "Missing a tool?",
                 "about": "Ask your agent with {morph}: it builds the panel you need.",
-                "noAgent": "Start a coding agent, then ask it for the tool with /morph.",
+                "noAgent": "Start a coding agent, then ask it for the tool with /mt-morph.",
                 "start": "Start an agent",
                 "startOther": "Start another agent",
                 "type": "Type {morph} in {agent}",
@@ -14710,7 +14710,7 @@
                 "alt": "Use {agent}'s own resume command in its terminal, or start another agent: each agent's card says what works with it."
             },
             "morph": {
-                "none": "{agent} cannot use MoltenTerm's guides, so /morph would not work there.",
+                "none": "{agent} cannot use MoltenTerm's guides, so /mt-morph would not work there.",
                 "alt": "Start another agent to ask for the tool: each agent's card says what works with it."
             },
             "send": {

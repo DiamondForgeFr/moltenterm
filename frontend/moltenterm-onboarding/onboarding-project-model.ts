@@ -5,13 +5,13 @@
 // it is tested without a window: the folders it proposes, the colour a project gets, and how the user's agent connects
 // it to Mission Control.
 
+import { PipelineGuideName } from "../moltenterm-shell/agent-info/guide-names";
 import { GenericAgentId, guideRequest, OnboardingAgent } from "./onboarding-agent-model";
 
 // must match pkg/molten/onboarding/projects.go
 export const OnboardingProjectsCommand = "onboardingprojects";
 
 export const MaxShownCandidates = 8;
-export const PipelineGuideName = "molten-pipeline";
 
 // The step's data key holding the folder chosen.
 export const ProjectFolderKey = "folder";
@@ -72,5 +72,5 @@ export function pipelineCall(agent: OnboardingAgent, generic: OnboardingAgent): 
     if (genericGuide != null) {
         return guideRequest(genericGuide.invocation, "connect this project to Mission Control");
     }
-    return "/molten-pipeline";
+    return `/${PipelineGuideName}`;
 }

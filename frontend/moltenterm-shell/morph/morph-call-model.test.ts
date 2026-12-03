@@ -18,17 +18,17 @@ const a = (blockid: string, extra: any) => ({ blockid, workspaceid: "w", version
 
 describe("morph call (#1653, #1672)", () => {
     it("types each agent's own morph call followed by a space, never Enter", () => {
-        expect(morphCallText("claude")).toBe("/morph ");
-        expect(morphCallText("codex")).toBe("$morph ");
-        expect(morphCallText("kimi")).toBe("/skill:morph ");
-        expect(morphCallText("gemini")).toBe("/morph ");
-        expect(morphCallText(undefined)).toBe("/morph ");
-        expect(morphCall("codex")).toBe("$morph");
+        expect(morphCallText("claude")).toBe("/mt-morph ");
+        expect(morphCallText("codex")).toBe("$mt-morph ");
+        expect(morphCallText("kimi")).toBe("/skill:mt-morph ");
+        expect(morphCallText("gemini")).toBe("/mt-morph ");
+        expect(morphCallText(undefined)).toBe("/mt-morph ");
+        expect(morphCall("codex")).toBe("$mt-morph");
     });
 
-    it("calls /morph in the subscription CLIs, and gives an unknown agent the plain request (#1680)", () => {
+    it("calls /mt-morph in the subscription CLIs, and gives an unknown agent the plain request (#1680)", () => {
         for (const agent of ["antigravity", "copilot", "cursor", "grok", "vibe"]) {
-            expect(morphCall(agent)).toBe("/morph");
+            expect(morphCall(agent)).toBe("/mt-morph");
         }
         expect(morphCall("someagent")).toBe("");
         expect(morphCallText("someagent", " kanban\nboard ")).toBe("kanban board");
@@ -43,9 +43,9 @@ describe("morph call (#1653, #1672)", () => {
     });
 
     it("adds what was typed in the launcher, never anything that would send it", () => {
-        expect(morphCallText("claude", "kanban board")).toBe("/morph kanban board");
-        expect(morphCallText("codex", "  kanban  ")).toBe("$morph kanban");
-        expect(morphCallText("kimi", "a\r\nb\tc\u0003d\u007f")).toBe("/skill:morph a b c d");
+        expect(morphCallText("claude", "kanban board")).toBe("/mt-morph kanban board");
+        expect(morphCallText("codex", "  kanban  ")).toBe("$mt-morph kanban");
+        expect(morphCallText("kimi", "a\r\nb\tc\u0003d\u007f")).toBe("/skill:mt-morph a b c d");
         expect(morphCallText("claude", "board\r")).not.toMatch(/[\r\n]/);
     });
 });
