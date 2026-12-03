@@ -323,8 +323,11 @@ type SettingsType struct {
 	MoltentermReviewsSort  string          `json:"moltenterm:reviewssort,omitempty" jsonschema:"enum=state,enum=merge" jsonschema_description:"How the Integration panel sorts its pull requests: state (by state, the default when unset) or merge (the suggested merge order, which reruns the fewest CI runs). Set by the panel's switch"`
 	MoltentermReviewsFolds map[string]bool `json:"moltenterm:reviewsfolds,omitempty" jsonschema_description:"The Integration panel's sections the developer opened (true) or folded (false), by section: yours, ready, agents, blocked, waiting, notes, leftovers, upcoming, merged. A section not listed follows its default. Set by the sections' headers"`
 
-	// MOLTENTERM-PATCH (#2697): the projects whose Pipeline actions the CI/CD panel shows unfolded, the same in every view and after a restart (frontend/moltenterm-shell/mission/cicd-actions-fold.ts).
-	MoltentermCicdActions map[string]bool `json:"moltenterm:cicdactions,omitempty" jsonschema_description:"The projects whose Pipeline actions the CI/CD panel shows unfolded (true), by project folder. A project not listed has them folded into the bar on the block's line. Set by the bar's chevron"`
+	// MOLTENTERM-PATCH (#2697, #2747): obsolete since #2747, which drew the actions as a block that is always shown. A saved value stays valid, and nothing reads it.
+	MoltentermCicdActions map[string]bool `json:"moltenterm:cicdactions,omitempty" jsonschema_description:"Obsolete since #2747: the CI/CD panel's Actions list is always shown; nothing reads it"`
+
+	// MOLTENTERM-PATCH (#2747): the CI/CD panel's live blocks the developer folded, the same in every view and after a restart (frontend/moltenterm-shell/mission/cicd-live-folds.ts).
+	MoltentermCicdFolds map[string]bool `json:"moltenterm:cicdfolds,omitempty" jsonschema_description:"The CI/CD panel's live blocks the developer folded (false), by block: running, waiting, recent. A block not listed is open. Set by the blocks' label chips"`
 
 	// MOLTENTERM-PATCH (#1763): the Settings screen's last tab and the materials seen per project, kept after a restart (frontend/moltenterm-shell/library/library-prefs.ts).
 	MoltentermSettingsTab   string           `json:"moltenterm:settingstab,omitempty" jsonschema_description:"The tab the Settings screen opens on: the one the developer chose last (overview when unset). Set by the screen's tabs"`

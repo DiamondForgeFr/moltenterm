@@ -1552,6 +1552,7 @@ declare global {
         "moltenterm:reviewssort"?: string;
         "moltenterm:reviewsfolds"?: {[key: string]: boolean};
         "moltenterm:cicdactions"?: {[key: string]: boolean};
+        "moltenterm:cicdfolds"?: {[key: string]: boolean};
         "moltenterm:settingstab"?: string;
         "moltenterm:materialsseen"?: {[key: string]: number};
         "moltenterm:browserinspectorsize"?: number;
