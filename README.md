@@ -30,9 +30,8 @@ an in-app gallery) comes later.
 Release candidates and releases are on the [releases page](https://github.com/DiamondForgeFr/moltenterm/releases),
 for macOS (Apple Silicon and Intel) and Linux (x64 and arm64, AppImage and .deb).
 
-- **macOS 13 or later**: open the `.dmg` and drag MoltenTerm to Applications. The builds are not signed with an Apple Developer ID
-  yet, so macOS refuses to open them the first time: right-click MoltenTerm in Applications and choose **Open**, or
-  run `xattr -dr com.apple.quarantine /Applications/MoltenTerm.app`.
+- **macOS 13 or later**: open the `.dmg` and drag MoltenTerm to Applications. The builds are signed with the
+  DiamondForge Developer ID and notarized by Apple, so MoltenTerm opens like any other app.
 - **Linux**: make the `.AppImage` executable and run it, or install the `.deb` with `sudo apt install ./<file>.deb`.
   On **Ubuntu 23.10 and later, install the `.deb`**. The AppImage needs unprivileged user namespaces, which AppArmor
   restricts there, and an AppImage cannot carry the `chrome-sandbox` helper that the `.deb` installs with the
