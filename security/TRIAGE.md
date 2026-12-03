@@ -140,3 +140,7 @@ must reassess those source/deployment changes even when scanner metadata remains
   [GHSA-v674-7268-hvqh](https://github.com/advisories/GHSA-v674-7268-hvqh) (#2742, 2026-12-01). Docs-only
   (sockjs under webpack-dev-server, and faye-websocket's `>=0.5.1`). The scoped `sockjs@0.3.24` override moves from
   0.8.0 to the fixed 0.8.1, a patch with the same dependencies; the lockfile holds a single 0.8.1 copy.
+- websocket-driver 0.8.1; [GHSA-j7r2-xppq-m353](https://github.com/advisories/GHSA-j7r2-xppq-m353) (#2787,
+  2026-12-03). Docs-only, same chain. The fix is in 0.8.2 (`StreamReader.read()` copies what it returns instead of
+  slicing the TCP read); the scoped `sockjs@0.3.24` override moves to 0.8.3, the latest patch, which also caps the
+  stream reader's buffer at `maxLength`, with the same dependencies. The lockfile holds a single 0.8.3 copy.
