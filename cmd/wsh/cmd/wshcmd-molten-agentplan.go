@@ -25,8 +25,11 @@ const moltenAgentPlanTimeoutMs = 15000
 var moltenAgentPlanCmd = &cobra.Command{
 	Use:   "plan",
 	Short: "publish the plan of the agent's work in this terminal, shown in the agent companion",
-	Args:  cobra.NoArgs,
-	RunE:  func(cmd *cobra.Command, args []string) error { return cmd.Help() },
+	Long: "Publish the plan of the agent's work in this terminal, shown in the agent companion.\n\n" +
+		"Several steps can be in progress at once, one per delegation: `start` puts a step in progress and changes no\n" +
+		"other step, `stop` puts one back to do, and `show` lists every step in progress.",
+	Args: cobra.NoArgs,
+	RunE: func(cmd *cobra.Command, args []string) error { return cmd.Help() },
 }
 
 var moltenAgentPlanSetCmd = moltenAgentPlanCommand("set \"<step>\" \"<step>\" ...", "replace the plan with these steps, all to do",
@@ -35,11 +38,18 @@ var moltenAgentPlanSetCmd = moltenAgentPlanCommand("set \"<step>\" \"<step>\" ..
 		return molten.AgentPlanRequest{Op: agentplan.OpSet, Steps: args}, nil
 	})
 
-var moltenAgentPlanStartCmd = moltenAgentPlanCommand("start <n>", "make step n the current one (1 is the first)",
+var moltenAgentPlanStartCmd = moltenAgentPlanCommand("start <n>", "put step n in progress, the other steps keep their state (1 is the first)",
 	"  molten agent plan start 2", cobra.ExactArgs(1),
 	func(args []string) (molten.AgentPlanRequest, error) {
 		n, err := moltenPlanIndex(args[0])
 		return molten.AgentPlanRequest{Op: agentplan.OpStart, Index: n}, err
+	})
+
+var moltenAgentPlanStopCmd = moltenAgentPlanCommand("stop <n>", "put step n back to do",
+	"  molten agent plan stop 2", cobra.ExactArgs(1),
+	func(args []string) (molten.AgentPlanRequest, error) {
+		n, err := moltenPlanIndex(args[0])
+		return molten.AgentPlanRequest{Op: agentplan.OpStop, Index: n}, err
 	})
 
 var moltenAgentPlanDoneCmd = moltenAgentPlanCommand("done <n>", "mark step n done",
@@ -61,7 +71,7 @@ var moltenAgentPlanClearCmd = moltenAgentPlanCommand("clear", "empty the plan",
 		return molten.AgentPlanRequest{Op: agentplan.OpClear}, nil
 	})
 
-var moltenAgentPlanShowCmd = moltenAgentPlanCommand("show", "print the plan, its done steps and its current step",
+var moltenAgentPlanShowCmd = moltenAgentPlanCommand("show", "print the plan: its done steps, every step in progress and the steps to do",
 	"  molten agent plan show --json", cobra.NoArgs,
 	func(args []string) (molten.AgentPlanRequest, error) {
 		return molten.AgentPlanRequest{Op: agentplan.OpShow}, nil
@@ -77,7 +87,7 @@ const codexThreadIdVar = "CODEX_THREAD_ID"
 func init() {
 	moltenAgentPlanCmd.PersistentFlags().StringVar(&moltenAgentPlanSubagent, agentplan.SubagentFlag, "", "the sub-agent whose own plan this is (MoltenTerm's hook sets it in a sub-agent)")
 	moltenAgentPlanShowCmd.Flags().BoolVar(&moltenJson, "json", false, "print the plan as JSON")
-	for _, c := range []*cobra.Command{moltenAgentPlanSetCmd, moltenAgentPlanStartCmd, moltenAgentPlanDoneCmd, moltenAgentPlanAddCmd, moltenAgentPlanClearCmd, moltenAgentPlanShowCmd} {
+	for _, c := range []*cobra.Command{moltenAgentPlanSetCmd, moltenAgentPlanStartCmd, moltenAgentPlanStopCmd, moltenAgentPlanDoneCmd, moltenAgentPlanAddCmd, moltenAgentPlanClearCmd, moltenAgentPlanShowCmd} {
 		moltenAgentPlanCmd.AddCommand(c)
 	}
 	moltenAgentCmd.AddCommand(moltenAgentPlanCmd)
@@ -162,7 +172,17 @@ func formatMoltenPlanOp(req molten.AgentPlanRequest, plan agentplan.Plan) string
 	case agentplan.OpSet:
 		return fmt.Sprintf("Plan set: %d %s, all to do.", total, moltenPlural(total, "step", "steps"))
 	case agentplan.OpStart:
-		return fmt.Sprintf("Step %d is in progress: %s.", req.Index, plan.Steps[req.Index-1].Text)
+		text := fmt.Sprintf("Step %d is in progress: %s.", req.Index, plan.Steps[req.Index-1].Text)
+		if len(plan.InProgress()) > 1 {
+			text += " " + formatMoltenInProgress(plan)
+		}
+		return text
+	case agentplan.OpStop:
+		text := fmt.Sprintf("Step %d is back to do: %s.", req.Index, plan.Steps[req.Index-1].Text)
+		if len(plan.InProgress()) > 0 {
+			text += " " + formatMoltenInProgress(plan)
+		}
+		return text
 	case agentplan.OpDone:
 		return fmt.Sprintf("Step %d is done: %s (%d of %d done).", req.Index, plan.Steps[req.Index-1].Text, done, total)
 	case agentplan.OpAdd:
@@ -183,7 +203,20 @@ func formatMoltenPlanSteps(plan agentplan.Plan, done int, total int) string {
 	for i, s := range plan.Steps {
 		fmt.Fprintf(&b, "\n%d. [%s] %s", i+1, marks[s.Status], s.Text)
 	}
+	if len(plan.InProgress()) > 0 {
+		b.WriteString("\n" + formatMoltenInProgress(plan))
+	}
 	return b.String()
+}
+
+// formatMoltenInProgress names the steps in progress, so an agent sees which ones a `start` left as they were.
+func formatMoltenInProgress(plan agentplan.Plan) string {
+	numbers := plan.InProgress()
+	names := make([]string, len(numbers))
+	for i, n := range numbers {
+		names[i] = strconv.Itoa(n)
+	}
+	return fmt.Sprintf("In progress: %s %s.", moltenPlural(len(numbers), "step", "steps"), strings.Join(names, ", "))
 }
 
 func moltenPlural(n int, one string, many string) string {

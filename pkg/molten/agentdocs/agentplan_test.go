@@ -18,8 +18,9 @@ func TestPlanGuideTeachesTheCommandsToAnyAgent(t *testing.T) {
 	}
 	text := string(data)
 	for _, want := range []string{
-		"molten agent plan set", "molten agent plan start <n>", "molten agent plan done <n>", "molten agent plan add",
-		"molten agent plan clear", "molten agent plan show [--json]", "Plan of", "TodoWrite", "update_plan",
+		"molten agent plan set", "molten agent plan start <n>", "molten agent plan stop <n>", "molten agent plan done <n>",
+		"molten agent plan add", "molten agent plan clear", "molten agent plan show [--json]", "Plan of", "TodoWrite",
+		"update_plan", "Several steps can be in progress at once",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("agent-plan.md does not mention %q", want)

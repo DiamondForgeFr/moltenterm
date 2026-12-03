@@ -1,9 +1,9 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Package agentplan is the plan an agent publishes with `molten agent plan` (#2430): a short list of steps, one of
-// them current, that the agent companion shows as "Plan of <name>" when the agent keeps no native task list. The rules
-// are pure: the clock is passed in, so they are tested without a terminal or a companion.
+// Package agentplan is the plan an agent publishes with `molten agent plan` (#2430): a short list of steps, any number
+// of them in progress (#2801), that the agent companion shows as "Plan of <name>" when the agent keeps no native task
+// list. The rules are pure: the clock is passed in, so they are tested without a terminal or a companion.
 package agentplan
 
 import (
@@ -22,6 +22,7 @@ const (
 const (
 	OpSet   = "set"
 	OpStart = "start"
+	OpStop  = "stop"
 	OpDone  = "done"
 	OpAdd   = "add"
 	OpClear = "clear"
@@ -43,7 +44,7 @@ const (
 type Step struct {
 	Text   string `json:"text"`
 	Status string `json:"status"`
-	// StartedAt: when the step became the current one (unix ms), 0 when it is not current.
+	// StartedAt: when the step went in progress (unix ms), 0 when it is not in progress.
 	StartedAt int64 `json:"startedat,omitempty"`
 	// DoneAt: when the step was marked done (unix ms), 0 when it is not done.
 	DoneAt int64 `json:"doneat,omitempty"`
@@ -71,14 +72,25 @@ func (p Plan) Counts() (done int, total int) {
 	return done, len(p.Steps)
 }
 
-// Current returns the 1-based number of the current step (the first one in progress), 0 when none is.
-func (p Plan) Current() int {
+// InProgress returns the 1-based numbers of the steps in progress, in the order of the plan. A plan written before
+// several steps could be in progress holds at most one, and reads the same.
+func (p Plan) InProgress() []int {
+	var numbers []int
 	for i, s := range p.Steps {
 		if s.Status == StatusInProgress {
-			return i + 1
+			numbers = append(numbers, i+1)
 		}
 	}
-	return 0
+	return numbers
+}
+
+// Current returns the 1-based number of the first step in progress, 0 when none is.
+func (p Plan) Current() int {
+	numbers := p.InProgress()
+	if len(numbers) == 0 {
+		return 0
+	}
+	return numbers[0]
 }
 
 // Set replaces the plan with the given steps, all to do.
@@ -100,24 +112,40 @@ func (p Plan) Set(texts []string, now int64) (Plan, error) {
 	return Plan{Steps: steps, UpdatedAt: now}, nil
 }
 
-// Start makes step n (1-based) the current one. The step that was current goes back to do.
+// Start puts step n (1-based) in progress and leaves every other step as it is: a lead that delegates several tickets
+// at once has one step in progress per delegation (#2801). Starting a step that is in progress keeps the time it went
+// in progress.
 func (p Plan) Start(n int, now int64) (Plan, error) {
 	if err := p.checkIndex(n); err != nil {
 		return p, err
 	}
 	next := p.clone()
-	for i := range next.Steps {
-		if i != n-1 && next.Steps[i].Status == StatusInProgress {
-			next.Steps[i].Status = StatusPending
-			next.Steps[i].StartedAt = 0
-		}
-	}
 	step := &next.Steps[n-1]
 	if step.Status != StatusInProgress {
 		step.StartedAt = now
 	}
 	step.Status = StatusInProgress
 	step.DoneAt = 0
+	next.UpdatedAt = now
+	return next, nil
+}
+
+// Stop puts step n (1-based) back to do, when a delegation fell through or waits for later. A step that is to do
+// stays so, and the plan does not change; a step that is done is refused, since only `start` reopens it.
+func (p Plan) Stop(n int, now int64) (Plan, error) {
+	if err := p.checkIndex(n); err != nil {
+		return p, err
+	}
+	step := p.Steps[n-1]
+	if step.Status == StatusCompleted {
+		return p, fmt.Errorf("step %d is done, not in progress: `start %d` reopens it", n, n)
+	}
+	if step.Status != StatusInProgress {
+		return p, nil
+	}
+	next := p.clone()
+	next.Steps[n-1].Status = StatusPending
+	next.Steps[n-1].StartedAt = 0
 	next.UpdatedAt = now
 	return next, nil
 }

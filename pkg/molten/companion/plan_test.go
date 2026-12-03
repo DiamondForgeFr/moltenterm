@@ -318,3 +318,115 @@ func TestPlanTodosCarryTheTimeOfEachStep(t *testing.T) {
 		t.Fatalf("times = %d %d %d", todos[0].At, todos[1].At, todos[2].At)
 	}
 }
+
+// #2801: a lead that delegates several tickets keeps one step in progress per delegation.
+func TestApplyPlanKeepsSeveralStepsInProgress(t *testing.T) {
+	t.Parallel()
+	m := planTestManager("/sessions/a.jsonl")
+	applyOp(t, m, molten.AgentPlanRequest{Op: agentplan.OpSet, Steps: []string{"#1 first", "#2 second", "#3 third", "#4 fourth"}})
+	applyOp(t, m, molten.AgentPlanRequest{Op: agentplan.OpStart, Index: 3})
+	p := applyOp(t, m, molten.AgentPlanRequest{Op: agentplan.OpStart, Index: 1})
+	if got := p.InProgress(); len(got) != 2 || got[0] != 1 || got[1] != 3 {
+		t.Fatalf("in progress after two starts = %v, want [1 3] in the order of the plan", got)
+	}
+
+	p = applyOp(t, m, molten.AgentPlanRequest{Op: agentplan.OpStop, Index: 1})
+	if got := p.InProgress(); len(got) != 1 || got[0] != 3 || p.Steps[0].Status != agentplan.StatusPending {
+		t.Fatalf("after stop 1: in progress = %v, first step %+v", got, p.Steps[0])
+	}
+	p = applyOp(t, m, molten.AgentPlanRequest{Op: agentplan.OpDone, Index: 3})
+	p = applyOp(t, m, molten.AgentPlanRequest{Op: agentplan.OpStart, Index: 2})
+	p = applyOp(t, m, molten.AgentPlanRequest{Op: agentplan.OpStart, Index: 4})
+	if got := p.InProgress(); len(got) != 2 || got[0] != 2 || got[1] != 4 || p.Steps[2].Status != agentplan.StatusCompleted {
+		t.Fatalf("after done 3 and two more starts: in progress = %v, steps %+v", got, p.Steps)
+	}
+	if shown := applyOp(t, m, molten.AgentPlanRequest{Op: agentplan.OpShow}); len(shown.InProgress()) != 2 {
+		t.Fatalf("show = %+v", shown)
+	}
+
+	if _, err := m.ApplyPlan(molten.AgentPlanRequest{BlockId: "block-1", Op: agentplan.OpStop, Index: 3}); err == nil {
+		t.Fatal("stop of a done step was accepted")
+	}
+	if _, err := m.ApplyPlan(molten.AgentPlanRequest{BlockId: "block-1", Op: agentplan.OpStop, Index: 9}); err == nil {
+		t.Fatal("stop of a missing step was accepted")
+	}
+}
+
+// A sub-agent's plan follows the same rule, and its lead's does not move.
+func TestSeveralStepsInProgressStayInTheSubagentsOwnPlan(t *testing.T) {
+	t.Parallel()
+	const sub = "a4e95569a24e07cb3"
+	m := planTestManager("/sessions/a.jsonl")
+	applyOp(t, m, molten.AgentPlanRequest{Op: agentplan.OpSet, Steps: []string{"Brief", "Follow"}})
+	applyOp(t, m, molten.AgentPlanRequest{Op: agentplan.OpSet, Subagent: sub, Steps: []string{"Read", "Fix", "Test"}})
+	applyOp(t, m, molten.AgentPlanRequest{Op: agentplan.OpStart, Subagent: sub, Index: 1})
+	own := applyOp(t, m, molten.AgentPlanRequest{Op: agentplan.OpStart, Subagent: sub, Index: 2})
+	if got := own.InProgress(); len(got) != 2 {
+		t.Fatalf("the sub-agent's steps in progress = %v, want 2", got)
+	}
+	own = applyOp(t, m, molten.AgentPlanRequest{Op: agentplan.OpStop, Subagent: sub, Index: 1})
+	if got := own.InProgress(); len(got) != 1 || got[0] != 2 {
+		t.Fatalf("after stop 1 the sub-agent's steps in progress = %v, want [2]", got)
+	}
+	if lead := applyOp(t, m, molten.AgentPlanRequest{Op: agentplan.OpShow}); len(lead.InProgress()) != 0 {
+		t.Fatalf("the sub-agent's calls put a step of its lead in progress: %+v", lead)
+	}
+}
+
+// The plan file of the previous version holds one current step: the JSON is the same, so it reads, shows and carries
+// on; a step started after it no longer sends its current step back to do. The file is written as that version wrote it.
+func TestAPlanFileOfThePreviousVersionIsReadBackAndCarriesOn(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	const path = "/sessions/a.jsonl"
+	const previous = `{"session":"/sessions/a.jsonl","plan":{"steps":[` +
+		`{"text":"Read","status":"completed","doneat":1700000000000},` +
+		`{"text":"Write","status":"in_progress","startedat":1700000005000},` +
+		`{"text":"Test","status":"pending"}],"updatedat":1700000005000}}`
+	if err := os.WriteFile(planFileName(dir, path), []byte(previous), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	shown := applyOp(t, persistentPlanManager(dir, path), molten.AgentPlanRequest{Op: agentplan.OpShow})
+	if got := shown.InProgress(); len(got) != 1 || got[0] != 2 || shown.Steps[1].StartedAt != 1700000005000 || shown.Steps[0].DoneAt != 1700000000000 {
+		t.Fatalf("the plan of the previous version reads as %+v", shown)
+	}
+	todos := planTodos(shown)
+	if len(todos) != 3 || todos[0].Status != TodoCompleted || todos[1].Status != TodoInProgress || todos[1].At != 1700000005000 || todos[2].Status != TodoPending {
+		t.Fatalf("the companion's rows = %+v", todos)
+	}
+
+	carried := persistentPlanManager(dir, path)
+	p := applyOp(t, carried, molten.AgentPlanRequest{Op: agentplan.OpStart, Index: 3})
+	if got := p.InProgress(); len(got) != 2 || got[0] != 2 || got[1] != 3 || p.Steps[1].StartedAt != 1700000005000 {
+		t.Fatalf("after start 3: %+v", p)
+	}
+	again := applyOp(t, persistentPlanManager(dir, path), molten.AgentPlanRequest{Op: agentplan.OpShow})
+	if got := again.InProgress(); len(got) != 2 || got[0] != 2 || got[1] != 3 {
+		t.Fatalf("after a restart the steps in progress are %v, want [2 3]", got)
+	}
+}
+
+func TestPlanTodosListEveryStepInProgressInTheOrderOfThePlan(t *testing.T) {
+	t.Parallel()
+	todos := planTodos(agentplan.Plan{Steps: []agentplan.Step{
+		{Text: "a", Status: agentplan.StatusInProgress, StartedAt: 30},
+		{Text: "b", Status: agentplan.StatusCompleted, DoneAt: 10},
+		{Text: "c", Status: agentplan.StatusInProgress, StartedAt: 20},
+		{Text: "d", Status: agentplan.StatusPending},
+	}})
+	want := []Todo{
+		{Text: "a", Status: TodoInProgress, At: 30},
+		{Text: "b", Status: TodoCompleted, At: 10},
+		{Text: "c", Status: TodoInProgress, At: 20},
+		{Text: "d", Status: TodoPending},
+	}
+	if len(todos) != len(want) {
+		t.Fatalf("todos = %+v", todos)
+	}
+	for i := range want {
+		if todos[i] != want[i] {
+			t.Errorf("row %d = %+v, want %+v", i, todos[i], want[i])
+		}
+	}
+}

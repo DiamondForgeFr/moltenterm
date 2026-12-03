@@ -38,7 +38,7 @@ const (
 )
 
 // The plan command and its operation, if one follows (agentplan's operations).
-var planCommandRegex = regexp.MustCompile(`\bmolten\s+agent\s+plan\b(?:\s+(?:set|start|done|add|clear|show)\b)?`)
+var planCommandRegex = regexp.MustCompile(`\bmolten\s+agent\s+plan\b(?:\s+(?:set|start|stop|done|add|clear|show)\b)?`)
 
 // ValidSubagentId is agentplan.ValidSubagentId (the package imports the standard library only): the id is written into
 // a shell command, so only letters, digits, dashes and underscores pass.
