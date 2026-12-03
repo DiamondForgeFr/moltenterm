@@ -291,7 +291,9 @@ describe("showing a run's row (#2697)", () => {
             const runs = rows(1);
             revealRun(drawnAfter(1000, runs), "/p", { list: "runs", index: 0 });
             expect(runs[0].scrollIntoView).not.toHaveBeenCalled();
-            expect(globalStore.get(folding.atom).saved).toEqual({ running: false });
+            expect((globalStore.get(folding.atom) as { saved: Record<string, boolean> }).saved).toEqual({
+                running: false,
+            });
         });
 
         it("does nothing for no run or no tab", () => {
