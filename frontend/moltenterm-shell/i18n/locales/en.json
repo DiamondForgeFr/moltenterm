@@ -5630,11 +5630,12 @@
             "projectLinkTitle": "Open Project: Run CI on develop, Build local, Release, Clean branches and the release summary live there",
             "project": "Project",
             "live": {
-                "title": "Pipeline",
                 "loading": "Reading the project's runs…",
                 "empty": "Nothing runs, neither on this computer nor on GitHub.",
                 "emptyLocal": "Nothing runs on this computer.",
-                "emptyHint": "Start an action from the bar above.",
+                "emptyHint": "Start an action from Actions, below.",
+                "recentEmpty": "Nothing ran these last days.",
+                "working": "A run is going",
                 "here": "This computer",
                 "github": "GitHub",
                 "preparing": "Preparing the build",
@@ -5651,27 +5652,26 @@
                     "one": "{count} job green",
                     "other": "{count} jobs green"
                 },
-                "pill": {
-                    "running": "{count} running",
-                    "failed": "{count} failed",
-                    "waiting": "{count} waiting",
-                    "rest": "At rest",
-                    "restSince": "· last {ago}",
-                    "tip": {
-                        "running": {
-                            "one": "{count} run going",
-                            "other": "{count} runs going"
-                        },
-                        "failed": {
-                            "one": "{count} run failed",
-                            "other": "{count} runs failed"
-                        },
-                        "waiting": {
-                            "one": "{count} run waiting",
-                            "other": "{count} runs waiting"
-                        },
-                        "rest": "Nothing runs for the project"
-                    }
+                "summary": {
+                    "failed": {
+                        "one": "{count} failed",
+                        "other": "{count} failed"
+                    },
+                    "here": {
+                        "one": "{count} on this computer",
+                        "other": "{count} on this computer"
+                    },
+                    "github": {
+                        "one": "{count} on GitHub",
+                        "other": "{count} on GitHub"
+                    },
+                    "lastEnded": "last ended {age}",
+                    "waitingOldest": "the oldest for {age}",
+                    "succeeded": {
+                        "one": "{count} succeeded",
+                        "other": "{count} succeeded"
+                    },
+                    "lastFinished": "the last {age}"
                 },
                 "band": {
                     "running": "Running",
@@ -5709,10 +5709,20 @@
             },
             "actions": {
                 "title": "Actions",
-                "here": "On this computer",
-                "github": "On GitHub",
-                "unfold": "Show the actions",
-                "fold": "Fold the actions",
+                "summary": {
+                    "here": {
+                        "one": "{count} on this computer",
+                        "other": "{count} on this computer"
+                    },
+                    "github": {
+                        "one": "{count} on GitHub",
+                        "other": "{count} on GitHub"
+                    },
+                    "going": {
+                        "one": "{count} running",
+                        "other": "{count} running"
+                    }
+                },
                 "automatic": "Automatic",
                 "automaticTip": "Started by GitHub's own events: nothing to launch from here",
                 "dismissError": "Dismiss",

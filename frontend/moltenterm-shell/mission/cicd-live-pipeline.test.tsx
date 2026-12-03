@@ -1,15 +1,16 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The Pipeline block of the CI/CD panel's "En direct" tab (#2696), drawn from a live answer and a stub of the commands:
-// the pill on its line, the runs under the line with no band, the bands of what waits and what ended, the empty state and
-// the slots the pipeline's actions (#2697) fill.
+// The live blocks of the CI/CD panel's "En direct" tab (#2696, #2747), drawn from a live answer and a stub of the commands:
+// EN COURS, EN ATTENTE while something waits and TERMINÉS RÉCEMMENT as the Integration panel's sections (count, summary line,
+// fold), the place tag on every run, and the slot of the Actions block that comes last.
 
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { I18nModel } from "../i18n/i18n";
 import type { CicdLive, CicdRun } from "./cicd-live-client";
-import { CicdLiveEnv, CicdLiveEnvProvider, CicdPipeline, CicdPipelineProps } from "./cicd-live-pipeline";
+import type { CicdLiveFoldState } from "./cicd-live-folds";
+import { CicdLiveBlocks, CicdLiveBlocksProps, CicdLiveEnv, CicdLiveEnvProvider } from "./cicd-live-pipeline";
 
 const Now = 1_000_000_000;
 const Min = 60_000;
@@ -51,7 +52,7 @@ const red = run("gh:1", {
     pinned: true,
     event: "schedule",
     branch: "develop",
-    finishedat: Now,
+    finishedat: Now - 5 * Min,
     url: `${Github}/actions/runs/1`,
     failure: { step: "Full suites", detail: "3 Go tests failed" },
     rerun: { runid: 1, failed: true },
@@ -84,12 +85,13 @@ const queued = run("gh:3", {
     event: "push",
     branch: "develop",
     createdat: Now - 2 * Min,
+    title: "fix(#1233): filters keep their order",
     url: `${Github}/actions/runs/3`,
     steps: [],
 });
 
-const done = (id: string, state: CicdRun["state"] = "success") =>
-    run(id, { state, finishedat: Now - 60 * Min, startedat: Now - 66 * Min, steps: [] });
+const done = (id: string, state: CicdRun["state"] = "success", over: Partial<CicdRun> = {}) =>
+    run(id, { state, finishedat: Now - 180 * Min, startedat: Now - 186 * Min, steps: [], ...over });
 
 function live(over: Partial<CicdLive> = {}): CicdLive {
     return {
@@ -106,74 +108,116 @@ function live(over: Partial<CicdLive> = {}): CicdLive {
     };
 }
 
-function render(answer: CicdLive, props: Partial<CicdPipelineProps> = {}) {
+function render(answer: CicdLive, props: Partial<CicdLiveBlocksProps> = {}) {
     return renderToStaticMarkup(
         <CicdLiveEnvProvider value={env}>
-            <CicdPipeline live={answer} now={Now} github={Github} {...props} />
+            <CicdLiveBlocks live={answer} now={Now} github={Github} {...props} />
         </CicdLiveEnvProvider>
     );
 }
 
 const busy = live({
-    runs: [red, local, githubRunning, release],
+    runs: [red, local, release],
     queued: [queued],
-    recent: [done("ci:0"), done("ci:00", "failure")],
-    summary: { running: 3, failed: 1, queued: 1, lastendat: Now },
+    recent: [
+        done("ci:0", "success", { place: "local" }),
+        done("gh:0", "failure", { source: "github", place: "github", name: "CI", event: "pull_request" }),
+        done("run:d1", "success", { source: "step", name: "Deploy to preprod" }),
+        done("run:g1", "success", { source: "build", name: "Build gold" }),
+    ],
+    summary: { running: 2, failed: 1, queued: 1, lastendat: Now - 5 * Min },
 });
 
-describe("the Pipeline block's line", () => {
-    it("is a suite block named Pipeline with its brass tile, and says what the pipeline does in its pill", () => {
-        const html = render(busy);
-        expect(html).toContain('class="df-block"');
-        expect(html).toContain('data-testid="cicd-live-pipeline"');
-        expect(html).toContain("df-icon-tile");
-        expect(html).toMatch(/df-chip-text[^>]*>Pipeline</);
-        expect(html).toMatch(/data-testid="cicd-live-activity" data-kind="busy"/);
-        expect(html).toContain("3 running");
-        expect(html).toContain("1 failed");
-    });
+const atRest = live({
+    recent: [done("ci:0")],
+    summary: { running: 0, failed: 0, queued: 0, lastendat: Now - 180 * Min },
+});
 
-    it("gives way below 40 rem of the panel, so the bar's tools keep the line", () => {
-        expect(render(busy)).toMatch(
-            /class="[^"]*hidden @min-\[40rem\]:inline-flex[^"]*"[^>]*data-testid="cicd-live-activity"|data-testid="cicd-live-activity"[^>]*class="[^"]*hidden @min-\[40rem\]:inline-flex/
-        );
-    });
+// What a block draws, from its own test id to the next section's: the rows, its summary and its line.
+function block(html: string, id: string): string {
+    const start = html.indexOf(`data-testid="cicd-live-block-${id}"`);
+    if (start < 0) {
+        return "";
+    }
+    const next = html.indexOf("<section", start + 1);
+    return html.slice(start, next < 0 ? undefined : next);
+}
 
-    it("says the waiting runs alone when nothing else is, and rests with when the last run ended", () => {
-        const waiting = render(live({ queued: [queued], summary: { running: 0, failed: 0, queued: 2 } }));
-        expect(waiting).toContain('data-kind="waiting"');
-        expect(waiting).toContain("2 waiting");
-        const rest = render(live({ summary: { running: 0, failed: 0, queued: 0, lastendat: Now - 180 * Min } }));
-        expect(rest).toContain('data-kind="rest"');
-        expect(rest).toContain("At rest");
-        expect(rest).toContain("last 3 h ago");
-    });
+function summaryOf(html: string): string {
+    return html.match(/class="df-block-summary" data-tip="[^"]*">([^<]*)</)?.[1] ?? "";
+}
 
-    it("puts the actions the host gives in the block's bar, and draws no bar without them", () => {
-        const withBar = render(busy, { actions: <button data-testid="host-tool">Tool</button> });
-        expect(withBar).toMatch(/class="df-bar"[^>]*><button data-testid="host-tool">/);
-        expect(render(busy)).not.toContain('class="df-bar"');
+// Every run row of a render: from its test id to the next row's or section's.
+function rows(html: string): string[] {
+    const starts = [...html.matchAll(/data-testid="(cicd-live-run|cicd-live-waiting|cicd-live-recent)"/g)].map(
+        (m) => m.index
+    );
+    return starts.map((start, i) => {
+        const next = html.indexOf("<section", start + 1);
+        const end = Math.min(starts[i + 1] ?? html.length, next < 0 ? html.length : next);
+        return html.slice(start, end);
     });
+}
 
-    it("is drawn without a pill before the first answer, with the loading state in its body", () => {
-        const html = render(null);
+describe("the blocks of the live tab (#2747)", () => {
+    it("are, in order, EN COURS, EN ATTENTE, TERMINÉS RÉCEMMENT and then what the host gives, with no band and no pill", () => {
+        const html = render(busy, { actions: <section data-testid="host-actions">Actions</section> });
+        const at = ["running", "waiting", "recent"].map((id) => html.indexOf(`data-testid="cicd-live-block-${id}"`));
+        expect(at.every((index) => index > 0)).toBe(true);
+        expect(at[0]).toBeLessThan(at[1]);
+        expect(at[1]).toBeLessThan(at[2]);
+        expect(at[2]).toBeLessThan(html.indexOf('data-testid="host-actions"'));
+        expect(html).not.toContain('data-form="band"');
+        expect(html).not.toContain("cicd-live-pipeline");
         expect(html).not.toContain("cicd-live-activity");
-        expect(html).toContain('data-testid="cicd-live-loading"');
+        expect(html).not.toContain("cicd-live-band");
+    });
+
+    it("are the Integration panel's sections: a brass tile each, the chip that folds, open until the developer folds them", () => {
+        const html = render(busy);
+        expect(html.match(/class="df-block"/g)).toHaveLength(3);
+        expect(html.match(/df-icon-tile/g)).toHaveLength(3);
+        expect(html.match(/<span class="df-chip" data-fold="">/g)).toHaveLength(3);
+        expect(html.match(/aria-expanded="true"/g)).toHaveLength(3);
+        expect(block(html, "running")).toContain("lucide-workflow");
+        expect(block(html, "waiting")).toContain("lucide-clock");
+        expect(block(html, "recent")).toContain("lucide-circle-check-big");
+        for (const id of ["running", "waiting", "recent"]) {
+            expect(html).toContain(`data-testid="cicd-live-block-${id}-toggle"`);
+        }
+    });
+
+    it("name themselves EN COURS, EN ATTENTE and TERMINÉS RÉCEMMENT in the interface's words", () => {
+        const html = render(busy);
+        expect(html).toMatch(/df-chip-fold-text">Running</);
+        expect(html).toMatch(/df-chip-fold-text">Waiting</);
+        expect(html).toMatch(/df-chip-fold-text">Finished recently</);
+    });
+
+    it("draw no band, no pill and no bar but the history tool of the recent block", () => {
+        const html = render(busy);
+        expect(html.match(/class="df-bar"/g)).toHaveLength(1);
+        expect(block(html, "recent")).toContain('class="df-bar"');
+    });
+
+    it("show the host's Actions block after the recent one, as the last block", () => {
+        const html = render(busy, { actions: <section data-testid="host-actions">Actions</section> });
+        const recent = html.indexOf('data-testid="cicd-live-block-recent"');
+        expect(html.indexOf("host-actions")).toBeGreaterThan(recent);
+        expect(html.indexOf("host-actions")).toBeGreaterThan(html.lastIndexOf("cicd-live-recent"));
+        expect(html.indexOf("host-actions")).toBeGreaterThan(html.indexOf("df-block-summary"));
     });
 });
 
-describe("the runs", () => {
-    it("sit right under the block's line with no band of their own, and the band heads of the rest follow them", () => {
-        const html = render(busy);
-        expect(html).not.toContain("cicd-live-band-running");
-        const body = html.slice(html.indexOf('class="df-block-body"'));
-        expect(body.indexOf('data-testid="cicd-live-runs"')).toBeLessThan(body.indexOf("cicd-live-band-waiting"));
-        expect(body.indexOf("cicd-live-band-waiting")).toBeLessThan(body.indexOf("cicd-live-band-recent"));
-        expect(body).toMatch(/^class="df-block-body"><div data-testid="cicd-live-runs" class="df-block-rows"/);
+describe("EN COURS", () => {
+    it("counts the runs listed, the failure held included, and says what is red, where they are and when the last ended", () => {
+        const html = block(render(busy), "running");
+        expect(html).toMatch(/class="df-count">3</);
+        expect(summaryOf(html)).toBe("1 failed · 2 on this computer · 1 on GitHub · last ended 5 min ago");
     });
 
     it("keeps wavesrv's order: the red run held first, then the runs going", () => {
-        const html = render(busy);
+        const html = render(live({ runs: [red, local, githubRunning, release] }));
         const names = [...html.matchAll(/data-testid="run-row-name">([^<]*)</g)].map((m) => m[1]);
         expect(names.slice(0, 4)).toEqual([
             "Nightly",
@@ -183,6 +227,125 @@ describe("the runs", () => {
         ]);
     });
 
+    it("keeps the rows where the launchers look for them: the runs' list and its rows", () => {
+        const html = render(busy);
+        expect(html).toMatch(/data-testid="cicd-live-runs" class="df-block-rows"/);
+        expect(html.match(/data-testid="cicd-live-run"/g)).toHaveLength(3);
+    });
+
+    it("folds into its line with the dominoes by its count while a run goes, and hides its rows", () => {
+        const folds: CicdLiveFoldState = { isOpen: (id) => id !== "running", onToggle: () => {} };
+        const html = render(busy, { folds });
+        const running = block(html, "running");
+        expect(running).toContain('aria-expanded="false"');
+        expect(running).toMatch(/class="df-block-body"[^>]*hidden=""/);
+        expect(running).toContain('data-testid="cicd-live-block-running-toggle-working"');
+        expect(running).toContain("A run is going");
+        expect(running).toMatch(/class="df-count">3</);
+        expect(running).not.toContain("run-row-name");
+        expect(block(html, "recent")).toContain('aria-expanded="true"');
+    });
+
+    it("shows no dominoes when nothing goes, folded or not", () => {
+        const folds: CicdLiveFoldState = { isOpen: (id) => id !== "running", onToggle: () => {} };
+        const html = render(live({ runs: [red], summary: { running: 0, failed: 1, queued: 0 } }), { folds });
+        expect(html).not.toContain("cicd-live-block-running-toggle-working");
+    });
+
+    it("is there at rest, with no count, when the last run ended, and the empty line pointing at the Actions below", () => {
+        const html = render(atRest, { actions: <section data-testid="host-actions">Actions</section> });
+        const running = block(html, "running");
+        expect(running).not.toContain("df-count");
+        expect(summaryOf(running)).toBe("last ended 3 h ago");
+        expect(running).toContain('data-testid="cicd-live-empty"');
+        expect(running).toContain("Nothing runs, neither on this computer nor on GitHub.");
+        expect(running).toContain("Start an action from Actions, below.");
+        expect(running).not.toContain("cicd-live-runs");
+    });
+
+    it("points at the Actions only when the host gives some", () => {
+        expect(render(atRest)).not.toContain("Start an action");
+    });
+
+    it("has no summary when nothing ran at all", () => {
+        expect(summaryOf(block(render(live()), "running"))).toBe("");
+    });
+
+    it("says this computer alone when GitHub cannot be read, with the reason in a callout in the block", () => {
+        const html = render(live({ githubstate: "loggedout" }));
+        const running = block(html, "running");
+        expect(running).toContain("Nothing runs on this computer.");
+        expect(running).not.toContain("neither on this computer");
+        expect(running).toContain('data-testid="cicd-live-github-note"');
+        expect(running).toContain("gh is logged out");
+    });
+
+    it("is drawn alone, with the loading state in its body, before the first answer", () => {
+        const html = render(null, { actions: <section data-testid="host-actions">Actions</section> });
+        expect(html).toContain('data-testid="cicd-live-loading"');
+        expect(html.match(/class="df-block"/g)).toHaveLength(1);
+        expect(html).not.toContain("df-block-summary");
+        expect(html).not.toContain("host-actions");
+    });
+});
+
+describe("EN ATTENTE", () => {
+    it("is absent when nothing waits, as a state group is when it holds nothing", () => {
+        const html = render(live({ recent: [done("ci:0")] }));
+        expect(html).not.toContain("cicd-live-block-waiting");
+        expect(html).not.toContain('data-testid="cicd-live-waiting"');
+    });
+
+    it("is there with its count and what it says of the wait when something waits", () => {
+        const html = block(render(busy), "waiting");
+        expect(html).toMatch(/class="df-count">1</);
+        expect(summaryOf(html)).toBe("1 on GitHub · the oldest for 2 min");
+        expect(html.match(/data-testid="cicd-live-waiting"/g)).toHaveLength(1);
+        expect(html).toContain("On GitHub");
+    });
+
+    it("leaves out how long the oldest waited when it is not a minute yet", () => {
+        const fresh = { ...queued, createdat: Now - 20_000 };
+        expect(summaryOf(block(render(live({ queued: [fresh] })), "waiting"))).toBe("1 on GitHub");
+    });
+});
+
+describe("TERMINÉS RÉCEMMENT", () => {
+    it("counts what ended, says how it went and when the last one did", () => {
+        const html = block(render(busy), "recent");
+        expect(html).toMatch(/class="df-count">4</);
+        expect(summaryOf(html)).toBe("3 succeeded · 1 failed · the last 3 h ago");
+        expect(html.match(/data-testid="cicd-live-recent"/g)).toHaveLength(4);
+    });
+
+    it("carries All the history on its line, as a tool of the bar that opens the history, folded or not", () => {
+        const html = block(render(busy), "recent");
+        expect(html).toMatch(/class="df-bar"[\s\S]*?data-testid="cicd-live-history"/);
+        expect(html.match(/data-testid="cicd-live-history"/g)).toHaveLength(1);
+        expect(html).toContain("All the history");
+        const folds: CicdLiveFoldState = { isOpen: (id) => id !== "recent", onToggle: () => {} };
+        expect(block(render(busy, { folds }), "recent")).toContain("cicd-live-history");
+    });
+
+    it("is there when nothing ended lately, with its empty line, as Integration's standing blocks are", () => {
+        const html = block(render(live({ runs: [local] })), "recent");
+        expect(html).toContain('data-testid="cicd-live-recent-empty"');
+        expect(html).toContain("Nothing ran these last days.");
+        expect(html).not.toContain("df-count");
+        expect(summaryOf(html)).toBe("");
+        expect(html).toContain("cicd-live-history");
+    });
+
+    it("hides its rows while folded and keeps its line", () => {
+        const folds: CicdLiveFoldState = { isOpen: (id) => id !== "recent", onToggle: () => {} };
+        const html = block(render(busy, { folds }), "recent");
+        expect(html).toContain('aria-expanded="false"');
+        expect(html).not.toContain('data-testid="cicd-live-recent"');
+        expect(html).toMatch(/class="df-count">4</);
+    });
+});
+
+describe("the runs", () => {
     it("gives a red run held its rerun, its Log and its dismissal, and nothing to cancel", () => {
         const html = render(live({ runs: [red], summary: { running: 0, failed: 1, queued: 0 } }));
         expect(html).toContain('data-testid="cicd-live-rerun"');
@@ -221,105 +384,81 @@ describe("the runs", () => {
         const folded = render(live({ runs: [local], summary: { running: 1, failed: 0, queued: 0 } }));
         expect(folded).not.toContain("run-row-unfolded");
     });
-});
 
-describe("what waits and what ended", () => {
-    it("heads each list with a band and its count, the recent one with a link to the whole history", () => {
+    it("draws what waits and what ended as compact rows with their mark and one action", () => {
         const html = render(busy);
-        expect(html).toMatch(/data-testid="cicd-live-band-waiting"[^>]*data-form="band"[^>]*>.*?Waiting.*?· 1/);
-        expect(html).toMatch(/Finished recently.*?· 2/);
-        expect(html.match(/data-testid="cicd-live-history"/g)).toHaveLength(1);
-        expect(html.indexOf("cicd-live-history")).toBeGreaterThan(html.indexOf("cicd-live-band-recent"));
-    });
-
-    it("draws each as a compact row with its mark, where it ran and one action", () => {
-        const html = render(busy);
-        expect(html.match(/data-density="compact"/g)).toHaveLength(3);
-        expect(html.match(/data-testid="cicd-live-recent"/g)).toHaveLength(2);
-        expect(html.match(/data-testid="cicd-live-waiting"/g)).toHaveLength(1);
+        expect(html.match(/data-density="compact"/g)).toHaveLength(5);
         expect(html).toContain('data-state="ready"');
         expect(html).toContain('data-state="blocked"');
-        expect(html).toContain("On GitHub");
-    });
-
-    it("hides the waiting band when nothing waits, and keeps the recent one when nothing runs", () => {
-        const html = render(
-            live({ recent: [done("ci:0")], summary: { running: 0, failed: 0, queued: 0, lastendat: Now } })
-        );
-        expect(html).not.toContain("cicd-live-band-waiting");
-        expect(html).toContain("cicd-live-band-recent");
     });
 });
 
-describe("the empty state", () => {
-    it("says nothing runs in both places, in place of the runs and with no band over it", () => {
-        const html = render(live(), { actions: <button>Tool</button> });
-        expect(html).toContain('data-testid="cicd-live-empty"');
-        expect(html).toContain("Nothing runs, neither on this computer nor on GitHub.");
-        expect(html).toContain("Start an action from the bar above.");
-        expect(html).not.toContain("cicd-live-band-running");
-        expect(html).not.toContain("cicd-live-runs");
+describe("the place tag of every run (#2747)", () => {
+    it("is one kit Tag on each row of the three blocks, right after the name, before the bar", () => {
+        const html = render(busy);
+        const all = rows(html);
+        expect(all).toHaveLength(8);
+        for (const row of all) {
+            expect(row.match(/class="df-tag"/g), row.slice(0, 80)).toHaveLength(1);
+            const name = row.indexOf('data-testid="run-row-name"');
+            const place = row.indexOf('data-testid="run-row-place"');
+            expect(place).toBeGreaterThan(name);
+            const phases = row.indexOf('data-testid="run-row-phases"');
+            if (phases >= 0) {
+                expect(place).toBeLessThan(phases);
+            }
+            expect(place).toBeLessThan(row.indexOf('data-testid="run-row-actions"'));
+        }
     });
 
-    it("points at the bar only when the block has one", () => {
-        expect(render(live())).not.toContain("Start an action");
+    it("says this computer with the laptop and GitHub with the cloud, in the words of the interface", () => {
+        const here = rows(render(live({ runs: [local] })))[0];
+        expect(here).toMatch(/lucide-laptop[\s\S]*?This computer/);
+        const github = rows(render(live({ runs: [githubRunning] })))[0];
+        expect(github).toMatch(/lucide-cloud[\s\S]*?GitHub</);
     });
 
-    it("says this computer alone when GitHub cannot be read, with the reason in a callout", () => {
-        const html = render(live({ githubstate: "loggedout" }));
-        expect(html).toContain("Nothing runs on this computer.");
-        expect(html).not.toContain("neither on this computer");
-        expect(html).toContain('data-testid="cicd-live-github-note"');
-        expect(html).toContain("gh is logged out");
-    });
-});
-
-describe("the slots of the pipeline's actions (#2697)", () => {
-    const section = <div data-testid="host-actions-section">Actions</div>;
-
-    it("shows the actions section above the runs, which take an EN COURS band back", () => {
-        const html = render(busy, { actionsOpen: true, actionsSection: section });
-        expect(html).toContain('data-testid="cicd-live-band-running"');
-        expect(html).toMatch(/Running.*?· 4/);
-        expect(html.indexOf("host-actions-section")).toBeLessThan(html.indexOf("cicd-live-band-running"));
-        expect(html.indexOf("cicd-live-band-running")).toBeLessThan(html.indexOf('data-testid="cicd-live-runs"'));
-        expect(html).not.toMatch(/cicd-live-band-running[^>]*data-first/);
-    });
-
-    it("makes the band the first of the block when the host gives no section", () => {
-        const html = render(busy, { actionsOpen: true });
-        expect(html).toMatch(
-            /data-first=""[^>]*data-testid="cicd-live-band-running"|data-testid="cicd-live-band-running"[^>]*data-first/
+    it("is gone from the subtitle, which says what started the run and on what", () => {
+        const html = render(busy);
+        const subtitles = [...html.matchAll(/<span class="truncate text-12 text-muted" data-tip="([^"]*)"/g)].map(
+            (m) => m[1]
         );
+        expect(subtitles.length).toBeGreaterThan(0);
+        for (const subtitle of subtitles) {
+            expect(subtitle).not.toMatch(/This computer|^GitHub/);
+        }
     });
 
-    it("leaves the band out while the actions are folded, and their section with it", () => {
-        const html = render(busy, { actionsOpen: false, actionsSection: section });
-        expect(html).not.toContain("host-actions-section");
-        expect(html).not.toContain("cicd-live-band-running");
-    });
-
-    it("keeps the empty state under the band when the actions are unfolded", () => {
-        const html = render(live(), { actionsOpen: true, actionsSection: section, actions: <i /> });
-        expect(html.indexOf("cicd-live-band-running")).toBeLessThan(html.indexOf("cicd-live-empty"));
+    it("gives the full row's first column more room, so a long name keeps some", () => {
+        const html = render(busy);
+        expect(html).toContain("@min-[56rem]:grid-cols-[minmax(0,18rem)_minmax(9rem,1fr)_auto_auto]");
+        expect(html).not.toContain("@min-[56rem]:grid-cols-[minmax(0,13rem)_minmax(9rem,1fr)_auto_auto]");
     });
 });
 
 describe("in French", () => {
-    it("words the pill, the bands and the empty state with the interface's language", () => {
+    it("words the blocks, their summaries, the empty lines and the tag with the interface's language", () => {
         const i18n = I18nModel.getInstance();
         i18n.setLanguageSetting("fr");
         try {
             const html = render(busy);
-            expect(html).toContain("3 en cours");
-            expect(html).toContain("1 en échec");
+            expect(html).toContain("En cours");
             expect(html).toContain("En attente");
             expect(html).toContain("Terminés récemment");
+            expect(summaryOf(block(html, "running"))).toBe(
+                "1 en échec · 2 sur cet ordinateur · 1 sur GitHub · dernier fini il y a 5 min"
+            );
+            expect(summaryOf(block(html, "waiting"))).toBe("1 sur GitHub · le plus ancien depuis 2 min");
+            expect(summaryOf(block(html, "recent"))).toBe("3 réussis · 1 en échec · le dernier il y a 3 h");
             expect(html).toContain("Tout l&#x27;historique");
             expect(html).toContain("Relancer l&#x27;échec");
-            expect(render(live(), { actions: <i /> })).toContain(
-                "Aucun job ne tourne, ni sur cet ordinateur ni sur GitHub."
-            );
+            expect(html).toContain("Cet ordinateur");
+            const rest = render(atRest, { actions: <i /> });
+            expect(rest).toContain("Aucun job ne tourne, ni sur cet ordinateur ni sur GitHub.");
+            expect(rest).toContain("Lancez une action depuis Actions, plus bas.");
+            expect(summaryOf(block(rest, "running"))).toBe("dernier fini il y a 3 h");
+            expect(render(live())).toContain("Rien n&#x27;a tourné ces derniers jours.");
+            expect(summaryOf(block(render(atRest), "recent"))).toBe("1 réussi · le dernier il y a 3 h");
         } finally {
             i18n.setLanguageSetting("");
         }

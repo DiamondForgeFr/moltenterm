@@ -1,10 +1,10 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The CI/CD panel's "En direct" tab is composed from the suite's kit (#2696, epic #2693): the Pipeline block, the bands over
-// its runs, the run rows and their steps, the empty line and the compact tabs are the kit's, and the tab draws none of them
-// by hand, so a change to a piece changes this tab the same way. The guard reads the sources, as the other build/ guards do,
-// while the file is collected (AGENTS.md, "Whole-tree scans in vitest", #2274).
+// The CI/CD panel's "En direct" tab is composed from the suite's kit (#2696, #2747, epic #2693): its live blocks are the
+// Integration panel's sections (ReviewsSection), the run rows and their steps, the empty line and the compact tabs are the
+// kit's, and the tab draws none of them by hand, so a change to a piece changes this tab the same way. The guard reads the
+// sources, as the other build/ guards do, while the file is collected (AGENTS.md, "Whole-tree scans in vitest", #2274).
 
 import { readFileSync } from "fs";
 import { join, resolve } from "path";
@@ -17,28 +17,82 @@ const read = (rel: string) => readFileSync(join(Root, Shell, rel), "utf8");
 
 const Pipeline = read("mission/cicd-live-pipeline.tsx");
 const Tab = read("mission/cicd-live-tab.tsx");
+const Folds = read("mission/cicd-live-folds.ts");
+const Actions = read("mission/cicd-actions.tsx");
 const Header = read("mission/cicd-header.tsx");
 const View = read("mission/cicd-view.tsx");
 const Frame = read("mission/mission-frame.tsx");
 const Options = read("widget-options.ts");
 const LiveFiles = { "cicd-live-pipeline.tsx": Pipeline, "cicd-live-tab.tsx": Tab, "cicd-header.tsx": Header };
 
+// Comments may name what a file does not do; only code counts.
+function code(text: string): string {
+    return text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+}
+
 // The JSX text of a source: what sits between a tag's end and the next tag, outside braces.
 function jsxText(source: string): string[] {
     return [...source.matchAll(/(?<![=-])>([^<>{}\n]+)</g)].map((m) => m[1].trim()).filter((s) => /[A-Za-zÀ-ÿ]{2}/.test(s));
 }
 
-describe("the Pipeline block is the suite's block, with the kit's pieces under its line (#2696)", () => {
-    it("is a SectionBlock with the brass tile, its bar for the actions and its pill in the count slot", () => {
-        expect(Pipeline).toContain('from "../suite/suite"');
-        expect(Pipeline).toMatch(/<SectionBlock[\s\S]*?icon=\{Workflow\}[\s\S]*?count=\{[\s\S]*?actions=\{actions\}/);
+describe("the live blocks are the Integration panel's sections, with the kit's pieces under their line (#2747)", () => {
+    it("are ReviewsSection, imported as it is from Integration, and draw no SectionBlock of their own", () => {
+        expect(Pipeline).toContain('from "../reviews/reviews-section"');
+        expect(Pipeline).toMatch(/<ReviewsSection\s+icon=\{icon\}/);
+        expect(code(Pipeline)).not.toMatch(/\bSectionBlock\b/);
     });
 
-    it("heads what waits and what ended with GroupHeader bands, and the runs with none", () => {
-        expect(Pipeline).toContain('from "../suite/group-header"');
-        expect(Pipeline.match(/form="band"/g)).toHaveLength(3);
-        // Running, waiting and recent: the first only while the actions are unfolded.
-        expect(Pipeline).toMatch(/\{actionsOpen \? \(\s*<GroupHeader\s+form="band"/);
+    it("are three, in order: EN COURS always, EN ATTENTE only while something waits, TERMINÉS RÉCEMMENT always", () => {
+        const body = Pipeline.slice(Pipeline.indexOf("export function CicdLiveBlocks"));
+        const order = ['id="running"', 'id="waiting"', 'id="recent"'].map((id) => body.lastIndexOf(id));
+        expect(order.every((at) => at > 0)).toBe(true);
+        expect([...order].sort((a, b) => a - b)).toEqual(order);
+        expect(body).toMatch(/\{view\.queued\.length > 0 \? \(\s*<LiveBlock\s+id="waiting"/);
+        expect(body).toMatch(/\{actions\}\s*<\/div>\s*\);\s*\}\s*$/);
+    });
+
+    it("tile them with the suite's icons: the CI's Workflow, the Clock of the schedule, the check of what ended", () => {
+        expect(Pipeline).toContain('suiteIcon("ci")');
+        expect(Pipeline).toContain('suiteIcon("schedule")');
+        expect(Pipeline).toMatch(/icon=\{CircleCheckBig\}/);
+    });
+
+    it("say what each holds with the summary functions of the model, never a line of their own", () => {
+        for (const summary of ["cicdRunningSummary", "cicdWaitingSummary", "cicdRecentSummary"]) {
+            expect(Pipeline).toMatch(new RegExp(`summary=\\{${summary}\\(words, view, now\\)\\}`));
+        }
+    });
+
+    it("carry All the history as a BarTool on the line of the recent block", () => {
+        expect(Pipeline).toContain('from "../suite/bar-tool"');
+        expect(Pipeline).toMatch(/actions=\{\s*<BarTool[\s\S]*?icon=\{History\}[\s\S]*?testId="cicd-live-history"/);
+    });
+
+    it("draw no band and no pill: no GroupHeader band, no ActivityPill, no Pipeline block, no slot but the Actions", () => {
+        for (const [name, source] of Object.entries({ "cicd-live-pipeline.tsx": Pipeline, "cicd-actions.tsx": Actions })) {
+            expect(code(source), `${name} has a band`).not.toMatch(/form="band"|GroupHeader/);
+            expect(code(source), `${name} has a pill`).not.toMatch(/ActivityPill|cicdPill|BlockTag/);
+        }
+        expect(Pipeline).not.toContain("mc.cicd.live.title");
+        expect(Pipeline).not.toContain('data-testid="cicd-live-pipeline"');
+        const props = Pipeline.slice(Pipeline.indexOf("export type CicdLiveBlocksProps"));
+        expect(props.slice(0, props.indexOf("};"))).not.toMatch(/actionsOpen|actionsSection|bar/);
+    });
+
+    it("fold by their chip, through the folds the host gives, and keep them in a setting, never in localStorage", () => {
+        expect(Pipeline).toMatch(/onToggle=\{\(\) => folds\.onToggle\(id, !open\)\}/);
+        expect(Pipeline).toMatch(/\{open \? children : null\}/);
+        expect(Tab).toContain("useCicdLiveFolds(dir)");
+        expect(Tab).toMatch(/<CicdLiveBlocks[^>]*folds=\{folds\}/);
+        expect(code(Folds)).not.toMatch(/\blocalStorage\b/);
+        expect(Folds).toContain('"moltenterm:cicdfolds"');
+        expect(Folds).toContain("getSettingsKeyAtom(CicdLiveFoldsKey)");
+        expect(Folds).toMatch(/\?\? true/);
+    });
+
+    it("tell where each run is with one place Tag after its name, the same for the three blocks", () => {
+        expect(Pipeline).toMatch(/function PlaceTag/);
+        expect(Pipeline.match(/place=\{<PlaceTag place=\{(?:run|line)\.place\} \/>\}/g)).toHaveLength(2);
     });
 
     it("draws a run with RunRow, its steps with RunSteps and the area they unfold with RunUnfolded", () => {
@@ -75,14 +129,15 @@ describe("the Pipeline block is the suite's block, with the kit's pieces under i
     });
 });
 
-describe("the slots the pipeline's actions fill (#2697)", () => {
-    it("gives the block's bar, the unfolded state and the section that stands above the runs", () => {
-        const props = Pipeline.slice(Pipeline.indexOf("export type CicdPipelineProps"));
-        for (const slot of ["actions?: ReactNode", "actionsOpen?: boolean", "actionsSection?: ReactNode"]) {
-            expect(props.slice(0, props.indexOf("};"))).toContain(slot);
-        }
-        expect(Tab).toContain("export type CicdLiveSlots");
-        expect(Tab).toMatch(/actions=\{actions\}[\s\S]*?actionsOpen=\{actionsOpen\}[\s\S]*?actionsSection=\{actionsSection\}/);
+describe("the slot the pipeline's Actions fill (#2697, #2747)", () => {
+    it("is one: the Actions block the host draws, shown last, and nothing else of the block's line or body", () => {
+        const props = Pipeline.slice(Pipeline.indexOf("export type CicdLiveBlocksProps"));
+        expect(props.slice(0, props.indexOf("};"))).toContain("actions?: ReactNode");
+        const slots = Tab.slice(Tab.indexOf("export type CicdLiveSlots"));
+        const declared = slots.slice(0, slots.indexOf("};"));
+        expect(declared).toContain("actions?: ReactNode");
+        expect(declared).not.toMatch(/actionsOpen|actionsSection/);
+        expect(Tab).toMatch(/<CicdLiveBlocks[^>]*actions=\{actions\}/);
     });
 });
 
@@ -109,7 +164,7 @@ describe("the live tab stays out of the entry bundle (#2696)", () => {
     // which is budgeted (scripts/perf): the tab, its rows and the kit under them load when the panel shows it.
     it("is imported by cicd-view.tsx through a dynamic import of its host (#2697), and by no other file statically", () => {
         expect(View).toMatch(/lazy\(\(\) => import\("\.\/cicd-live-host"\)/);
-        expect(View).not.toMatch(/from "\.\/cicd-(?:live-(?:tab|host|pipeline|model|log)|actions[\w-]*)"/);
+        expect(View).not.toMatch(/from "\.\/cicd-(?:live-(?:tab|host|pipeline|model|log|folds)|actions[\w-]*)"/);
         expect(read("mission/cicd-live-host.tsx")).toContain('from "./cicd-live-tab"');
         expect(Tab).toContain('from "./cicd-live-pipeline"');
         for (const [name, source] of [

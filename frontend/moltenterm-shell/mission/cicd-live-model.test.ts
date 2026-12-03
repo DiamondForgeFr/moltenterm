@@ -1,11 +1,11 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// What the "En direct" tab computes from the live answer (#2696): the pill's states, the order of the runs, the empty state,
-// and the row of each run. The words are the interface's (English here, French in the last test).
+// What the "En direct" tab computes from the live answer (#2696, #2747): the summary of each block, the order of the runs, the
+// empty state, and the row of each run. The words are the interface's (English here, French in the last test).
 
 import { describe, expect, it } from "vitest";
-import { I18nModel } from "../i18n/i18n";
+import { I18nModel, t, tCount } from "../i18n/i18n";
 import type { CicdLive, CicdRun, CicdStep } from "./cicd-live-client";
 import {
     cicdBandRow,
@@ -14,12 +14,13 @@ import {
     cicdFailureLine,
     cicdLiveView,
     cicdPhases,
-    cicdPill,
-    cicdPillTip,
+    cicdRecentSummary,
     cicdRunContext,
     cicdRunLink,
     cicdRunName,
+    cicdRunningSummary,
     cicdStepsTitle,
+    cicdWaitingSummary,
     orderedRuns,
 } from "./cicd-live-model";
 
@@ -58,31 +59,103 @@ function live(over: Partial<CicdLive> = {}): CicdLive {
     };
 }
 
-describe("the pill on the Pipeline block's line", () => {
-    it("counts the runs going and the red ones held, and says nothing else while they are there", () => {
-        expect(cicdPill({ running: 4, failed: 1, queued: 2 })).toMatchObject({ kind: "busy", running: 4, failed: 1 });
-        expect(cicdPill({ running: 4, failed: 0, queued: 0 }).kind).toBe("busy");
-        expect(cicdPill({ running: 0, failed: 1, queued: 3 }).kind).toBe("busy");
+const Words = { t, tc: tCount };
+const Hour = 60 * Min;
+
+function github(id: string, over: Partial<CicdRun> = {}): CicdRun {
+    return run(id, { source: "github", place: "github", ...over });
+}
+
+describe("the summary of EN COURS", () => {
+    const summary = (answer: Partial<CicdLive>) => cicdRunningSummary(Words, cicdLiveView(live(answer)), Now);
+
+    it("says what is red first, then where the runs are, then when the last one ended, as one line", () => {
+        expect(
+            summary({
+                runs: [
+                    github("nightly", { state: "failure", pinned: true, finishedat: Now - 5 * Min }),
+                    run("ci"),
+                    run("release", { source: "release" }),
+                ],
+                summary: { running: 2, failed: 1, queued: 0, lastendat: Now - 5 * Min },
+            })
+        ).toBe("1 failed · 2 on this computer · 1 on GitHub · last ended 5 min ago");
     });
 
-    it("says the waiting runs only when nothing runs and nothing is red", () => {
-        expect(cicdPill({ running: 0, failed: 0, queued: 2 })).toMatchObject({ kind: "waiting", queued: 2 });
+    it("counts an interrupted run as red, and leaves out a part that has nothing to say", () => {
+        expect(summary({ runs: [run("a", { state: "interrupted", pinned: true })] })).toBe(
+            "1 failed · 1 on this computer"
+        );
+        expect(summary({ runs: [run("a"), run("b")] })).toBe("2 on this computer");
+        expect(summary({ runs: [github("g")] })).toBe("1 on GitHub");
     });
 
-    it("is at rest with nothing, and keeps when the last run ended", () => {
-        expect(cicdPill({ running: 0, failed: 0, queued: 0, lastendat: Now - 3 * 60 * Min })).toMatchObject({
-            kind: "rest",
-            lastendat: Now - 3 * 60 * Min,
-        });
-        expect(cicdPill({ running: 0, failed: 0, queued: 0 }).lastendat).toBe(0);
-        expect(cicdPill(undefined).kind).toBe("rest");
+    it("says only when the last run ended at rest, and nothing at all when none did", () => {
+        expect(summary({ summary: { running: 0, failed: 0, queued: 0, lastendat: Now - 3 * Hour } })).toBe(
+            "last ended 3 h ago"
+        );
+        expect(summary({})).toBeUndefined();
+        expect(summary({ runs: [run("a")] })).toBe("1 on this computer");
+    });
+});
+
+describe("the summary of EN ATTENTE", () => {
+    const summary = (queued: CicdRun[]) => cicdWaitingSummary(Words, cicdLiveView(live({ queued })), Now);
+    const waiting = (id: string, over: Partial<CicdRun> = {}) =>
+        github(id, { state: "queued", createdat: Now - 2 * Min, ...over });
+
+    it("says where the waiting runs are and how long the oldest has waited", () => {
+        expect(summary([waiting("a")])).toBe("1 on GitHub · the oldest for 2 min");
+        expect(summary([waiting("a"), waiting("b", { createdat: Now - 9 * Min })])).toBe(
+            "2 on GitHub · the oldest for 9 min"
+        );
+        expect(summary([waiting("a"), run("b", { state: "queued", createdat: Now - 3 * Min })])).toBe(
+            "1 on this computer · 1 on GitHub · the oldest for 3 min"
+        );
     });
 
-    it("words its tip with the plural of each count", () => {
-        expect(cicdPillTip(cicdPill({ running: 4, failed: 1, queued: 0 }))).toBe("4 runs going, 1 run failed");
-        expect(cicdPillTip(cicdPill({ running: 1, failed: 0, queued: 0 }))).toBe("1 run going");
-        expect(cicdPillTip(cicdPill({ running: 0, failed: 0, queued: 2 }))).toBe("2 runs waiting");
-        expect(cicdPillTip(cicdPill({ running: 0, failed: 0, queued: 0 }))).toBe("Nothing runs for the project");
+    it("leaves the age out under a minute, or when no run says when it was asked", () => {
+        expect(summary([waiting("a", { createdat: Now - 20_000 })])).toBe("1 on GitHub");
+        expect(summary([waiting("a", { createdat: undefined })])).toBe("1 on GitHub");
+    });
+
+    it("has nothing to say when nothing waits", () => {
+        expect(summary([])).toBeUndefined();
+    });
+});
+
+describe("the summary of TERMINÉS RÉCEMMENT", () => {
+    const summary = (recent: CicdRun[]) => cicdRecentSummary(Words, cicdLiveView(live({ recent })), Now);
+    const ended = (id: string, state: CicdRun["state"], ago: number) =>
+        run(id, { state, finishedat: Now - ago, startedat: Now - ago - 6 * Min });
+
+    it("says how many passed, how many failed and when the last one ended", () => {
+        expect(
+            summary([
+                ended("a", "success", 3 * Hour),
+                ended("b", "failure", 26 * Hour),
+                ended("c", "success", 28 * Hour),
+                ended("d", "success", 50 * Hour),
+            ])
+        ).toBe("3 succeeded · 1 failed · the last 3 h ago");
+    });
+
+    it("takes the latest end as the last, whatever the order of the list", () => {
+        expect(summary([ended("old", "success", 30 * Hour), ended("new", "success", 10 * Min)])).toBe(
+            "2 succeeded · the last 10 min ago"
+        );
+    });
+
+    it("counts only what passed and what failed, and leaves a part out when it is zero", () => {
+        expect(summary([ended("a", "failure", Hour), ended("b", "interrupted", Hour)])).toBe(
+            "2 failed · the last 1 h ago"
+        );
+        expect(summary([ended("a", "cancelled", Hour)])).toBe("the last 1 h ago");
+        expect(summary([ended("a", "success", Hour)])).toBe("1 succeeded · the last 1 h ago");
+    });
+
+    it("has nothing to say when nothing ended lately", () => {
+        expect(summary([])).toBeUndefined();
     });
 });
 
@@ -124,7 +197,7 @@ describe("the order of the runs", () => {
         expect(view.runs.map((r) => r.id)).toEqual(["r", "g"]);
         expect(view.queued.map((r) => r.id)).toEqual(["q"]);
         expect(view.recent.map((r) => r.id)).toEqual(["done"]);
-        expect(view.pill.kind).toBe("busy");
+        expect(view.lastendat).toBe(Now - 20 * Min);
         expect(view.empty).toBe(false);
     });
 });
@@ -139,7 +212,7 @@ describe("the empty state", () => {
             })
         );
         expect(view.empty).toBe(true);
-        expect(view.pill.kind).toBe("waiting");
+        expect(view.queued).toHaveLength(1);
     });
 
     it("is off while a red run is held", () => {
@@ -159,7 +232,7 @@ describe("the empty state", () => {
     it("has no view before the first answer", () => {
         const view = cicdLiveView(null);
         expect(view.empty).toBe(true);
-        expect(view.pill.kind).toBe("rest");
+        expect(view.lastendat).toBe(0);
     });
 });
 
@@ -190,8 +263,8 @@ describe("the name and the context of a run", () => {
         expect(cicdRunName(run("r", { source: "release", tag: "v1.0.0-rc.1" }))).toBe("Release v1.0.0-rc.1");
     });
 
-    it("says where a run goes: this computer and its commit, GitHub and its event, a release's branch and tag", () => {
-        expect(cicdRunContext(run("a", { sha: "a1b2c3d4e5f6" }))).toBe("This computer · a1b2c3d");
+    it("says what a run goes on, without where it is: the place tag beside its name says that (#2747)", () => {
+        expect(cicdRunContext(run("a", { sha: "a1b2c3d4e5f6" }))).toBe("a1b2c3d");
         expect(
             cicdRunContext(
                 run("g", {
@@ -202,7 +275,7 @@ describe("the name and the context of a run", () => {
                     pr: { number: 1234 },
                 })
             )
-        ).toBe("GitHub · PR · fix/1234-export-csv");
+        ).toBe("PR · fix/1234-export-csv");
         expect(
             cicdRunContext(
                 run("g", {
@@ -213,13 +286,34 @@ describe("the name and the context of a run", () => {
                     sha: "9f8e7d6aaaa",
                 })
             )
-        ).toBe("GitHub · scheduled · develop @ 9f8e7d6");
+        ).toBe("scheduled · develop @ 9f8e7d6");
         expect(cicdRunContext(run("b", { source: "build", branch: "develop", sha: "9f8e7d6aaaa" }))).toBe(
-            "This computer · develop @ 9f8e7d6"
+            "develop @ 9f8e7d6"
         );
         expect(cicdRunContext(run("r", { source: "release", branch: "rc-1.0.0", tag: "v1.0.0-rc.1" }))).toBe(
             "branch rc-1.0.0 · tag v1.0.0-rc.1"
         );
+    });
+
+    it("never names the place in any context, in either language", () => {
+        const runs = [
+            run("a", { sha: "a1b2c3d4e5f6" }),
+            run("g", { source: "github", place: "github", event: "push", branch: "develop", sha: "9f8e7d6aaaa" }),
+            run("b", { source: "build", branch: "develop", sha: "9f8e7d6aaaa" }),
+            run("s", { source: "step", branch: "develop" }),
+        ];
+        for (const language of ["", "fr"]) {
+            const i18n = I18nModel.getInstance();
+            i18n.setLanguageSetting(language);
+            try {
+                for (const r of runs) {
+                    expect(cicdRunContext(r), r.id).not.toMatch(/This computer|Cet ordinateur|^GitHub|· GitHub/);
+                    expect(cicdBandRow(r, Now).context, r.id).not.toMatch(/This computer|Cet ordinateur|^GitHub/);
+                }
+            } finally {
+                i18n.setLanguageSetting("");
+            }
+        }
     });
 });
 
@@ -426,13 +520,31 @@ describe("the button of a run's pull request or ticket", () => {
 });
 
 describe("in French", () => {
-    it("words the pill, the names and the failure with the interface's language", () => {
+    it("words the summaries, the names and the failure with the interface's language", () => {
         const i18n = I18nModel.getInstance();
         i18n.setLanguageSetting("fr");
         try {
-            expect(cicdPillTip(cicdPill({ running: 4, failed: 1, queued: 0 }))).toBe(
-                "4 exécutions en cours, 1 exécution en échec"
+            const view = cicdLiveView(
+                live({
+                    runs: [github("g", { state: "failure", pinned: true }), run("a"), run("b")],
+                    queued: [github("q", { state: "queued", createdat: Now - 2 * Min })],
+                    recent: [
+                        run("d1", { state: "success", finishedat: Now - 3 * Hour }),
+                        run("d2", { state: "success", finishedat: Now - 4 * Hour }),
+                        run("d3", { state: "failure", finishedat: Now - 5 * Hour }),
+                    ],
+                    summary: { running: 2, failed: 1, queued: 1, lastendat: Now - 5 * Min },
+                })
             );
+            expect(cicdRunningSummary(Words, view, Now)).toBe(
+                "1 en échec · 2 sur cet ordinateur · 1 sur GitHub · dernier fini il y a 5 min"
+            );
+            expect(cicdWaitingSummary(Words, view, Now)).toBe("1 sur GitHub · le plus ancien depuis 2 min");
+            expect(cicdRecentSummary(Words, view, Now)).toBe("2 réussis · 1 en échec · le dernier il y a 3 h");
+            expect(cicdRecentSummary(Words, cicdLiveView(live({ recent: [view.recent[0]] })), Now)).toBe(
+                "1 réussi · le dernier il y a 3 h"
+            );
+            expect(cicdRunContext(run("a", { sha: "a1b2c3d4" }))).toBe("a1b2c3d");
             expect(cicdRunName(run("a", { branch: "fix/1234-export-csv" }))).toBe("CI locale · fix/1234-export-csv");
             expect(
                 cicdRunName(
@@ -445,7 +557,6 @@ describe("in French", () => {
                     })
                 )
             ).toBe("GitHub Actions · CI de la PR #1234");
-            expect(cicdRunContext(run("a", { sha: "a1b2c3d4" }))).toBe("Cet ordinateur · a1b2c3d");
             expect(
                 cicdFailureLine(run("n", { state: "failure", failure: { step: "Full suites", detail: "3 tests Go" } }))
             ).toMatch(/^Full suites\s:\s3 tests Go$/);

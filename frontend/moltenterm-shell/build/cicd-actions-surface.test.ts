@@ -1,13 +1,14 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The CI/CD panel's Actions (#2697, epic #2693) are composed from the suite's kit and start through the launchers the app
-// already has: the bar on the Pipeline block's line is BarTools, the unfolded section FactRows under a GroupHeader band, and
-// no file draws a mark, a band, a bar or a row of its own; an action starts through ciRun, the Build and Release cards, the CD
-// tab's confirmation and syncDependency, never through a new command, and a GitHub workflow is only opened. The guard reads
-// the sources, as the other build/ guards do, while the file is collected (AGENTS.md, "Whole-tree scans in vitest", #2274).
+// The CI/CD panel's Actions (#2697, #2747, epic #2693) are composed from the suite's kit and start through the launchers the app
+// already has: the Actions block is a SectionBlock of FactRows, always open and last on the live tab, with no shortcut strip
+// anywhere, and no file draws a mark, a block, a bar or a row of its own; an action starts through ciRun, the Build and Release
+// cards, the CD tab's confirmation and syncDependency, never through a new command, and a GitHub workflow is only opened. The
+// guard reads the sources, as the other build/ guards do, while the file is collected (AGENTS.md, "Whole-tree scans in vitest",
+// #2274).
 
-import { readFileSync } from "fs";
+import { existsSync, readFileSync } from "fs";
 import { join, resolve } from "path";
 import { describe, expect, it } from "vitest";
 
@@ -21,7 +22,6 @@ const Actions = shell("mission/cicd-actions.tsx");
 const Launch = shell("mission/cicd-actions-launch.tsx");
 const Host = shell("mission/cicd-live-host.tsx");
 const Model = shell("mission/cicd-actions-model.ts");
-const Fold = shell("mission/cicd-actions-fold.ts");
 const View = shell("mission/cicd-view.tsx");
 const Build = shell("mission/build-local-menu.tsx");
 const Release = shell("mission/release-menu.tsx");
@@ -38,18 +38,38 @@ function jsxText(source: string): string[] {
     return [...source.matchAll(/(?<![=-])>([^<>{}\n]+)</g)].map((m) => m[1].trim()).filter((s) => /[A-Za-zÀ-ÿ]{2}/.test(s));
 }
 
-describe("the bar on the Pipeline block's line is the kit's bar (#2697)", () => {
-    it("is BarTools and BarPlaces, and the chevron that unfolds the section is one more BarTool", () => {
-        expect(Actions).toContain('from "../suite/bar-tool"');
-        expect(Actions).toMatch(/<BarPlace\s+icon=\{Laptop\}/);
-        expect(Actions).toMatch(/<BarPlace\s+icon=\{Cloud\}/);
-        expect(Actions).toMatch(/<BarTool[\s\S]*?testId="cicd-actions-toggle"/);
-        expect(Actions).toMatch(/icon=\{open \? ChevronUp : ChevronDown\}/);
+describe("there is no shortcut strip: the Actions are one block, and the actions are drawn nowhere else (#2747)", () => {
+    it("imports no BarTool and no BarPlace in the block, the host or the launchers, and names no bar of actions", () => {
+        for (const [name, source] of Object.entries(Drawn)) {
+            expect(code(source), `${name} imports the bar's kit`).not.toMatch(/\bBarTool\b|\bBarPlace\b|suite\/bar-tool/);
+        }
+        for (const [name, source] of Object.entries({ ...Drawn, "cicd-actions-model.ts": Model })) {
+            expect(code(source), `${name} names the strip`).not.toMatch(
+                /CicdActionsBar|CicdActionsSection|BarAction|cicdBarViews|\binBar\b|cicdActionLabel|cicdActionTip|cicd-actions-toggle/
+            );
+        }
+        expect(Actions).not.toMatch(/ChevronUp|ResizeObserver|matchMedia/);
     });
 
-    it("gives each tool its icon, its short label, its state mark and the last run in its tip", () => {
-        expect(Actions).toMatch(/<BarTool[\s\S]*?label=\{cicdActionTitle\(view\.action\)\}[\s\S]*?tip=\{cicdActionTip\(/);
-        expect(Actions).toMatch(/text=\{cicdActionLabel\(view\.action\)\}[\s\S]*?mark=\{<ActionMarkView/);
+    it("is not drawn by the preview server either", () => {
+        expect(Preview).not.toMatch(/CicdActionsBar|CicdActionsSection/);
+    });
+});
+
+describe("the Actions block is the kit's block over the kit's rows (#2697, #2747)", () => {
+    it("is a SectionBlock with the Actions tile, a count and a summary, that does not fold", () => {
+        expect(Actions).toMatch(/<SectionBlock[\s\S]*?title=\{t\("mc\.cicd\.actions\.title"\)\}[\s\S]*?icon=\{suiteIcon\("actions"\)\}/);
+        expect(Actions).toMatch(/count=\{<BlockCount>\{views\.length\}<\/BlockCount>\}/);
+        expect(Actions).toMatch(/summary=\{cicdActionsSummary\(\{ t, tc: tCount \}, views\)\}/);
+        expect(code(Actions)).not.toMatch(/collapsible|onToggle|ReviewsSection|cicd-live-folds/);
+        expect(Actions.match(/<SectionBlock/g)).toHaveLength(1);
+    });
+
+    it("has no band over its rows, whose first thing is the block's summary line, and draws each action as a FactRow", () => {
+        expect(code(Actions)).not.toMatch(/form="band"|GroupHeader/);
+        expect(Actions).toContain('from "../suite/fact-row"');
+        expect(Actions).toMatch(/<FactRow\s+density="compact"/);
+        expect(Actions).toMatch(/<BlockRows[\s\S]*?data-testid="cicd-actions-rows"/);
     });
 
     it("draws the dominoes with the run rows' own mark, and the dot of a last run with the state mark", () => {
@@ -57,30 +77,16 @@ describe("the bar on the Pipeline block's line is the kit's bar (#2697)", () => 
         expect(Actions).toMatch(/<StateMark kind=\{mark\} \/>/);
     });
 
-    it("is fitted to the line by the kit, never by a breakpoint of the bar's own", () => {
-        expect(Actions).not.toMatch(/@(?:max-|min-)?\[?\d[\w.]*\]?:hidden|hidden @/);
-        expect(Actions).not.toMatch(/ResizeObserver|matchMedia/);
-    });
-});
-
-describe("the unfolded section is the kit's rows under the kit's band (#2697)", () => {
-    it("heads the rows with a first GroupHeader band that says its name only, and draws each action as a FactRow", () => {
-        expect(Actions).toContain('from "../suite/group-header"');
-        expect(Actions).toMatch(/<GroupHeader\s+form="band"[\s\S]*?inset=\{16\}[\s\S]*?first/);
-        expect(Actions.match(/form="band"/g)).toHaveLength(1);
-        expect(Actions).toContain('from "../suite/fact-row"');
-        expect(Actions).toMatch(/<FactRow\s+density="compact"/);
-        expect(Actions).toMatch(/<BlockRows[\s\S]*?data-testid="cicd-actions-rows"/);
-    });
-
-    it("tells where each action runs with the kit's Tag, and says a launch's failure with the kit's Callout", () => {
+    it("tells where each action runs with the kit's Tag, the same mark as a run's, and says a failure with the kit's Callout", () => {
         expect(Actions).toMatch(/<Tag icon=\{place === "local" \? Laptop : Cloud\}>/);
+        expect(Actions).toMatch(/place === "local" \? t\("mc\.cicd\.live\.here"\) : t\("mc\.cicd\.live\.github"\)/);
         expect(Actions).toMatch(/<Callout tone="danger"/);
     });
 
-    it("puts a button of the kit on each row, never a button of its own", () => {
+    it("puts a button of the kit on each row, a launch the primary one and every other secondary, never a button of its own", () => {
         expect(Actions).toContain('from "../suite/button"');
         expect(Actions).not.toMatch(/<button[\s>]|molten-btn/);
+        expect(Actions).toContain('variant={view.mode === "launch" ? "primary" : "secondary"}');
     });
 });
 
@@ -154,13 +160,22 @@ describe("an action starts through the launchers the app has (#2697)", () => {
     });
 });
 
-describe("the tab takes the Actions through its slots and keeps the fold per project (#2697)", () => {
-    it("plugs the bar, the unfolded state and the section into the tab's slots, from the plan and the answer's last runs", () => {
-        expect(Host).toMatch(/<CicdLiveTab[\s\S]*?actions=\{[\s\S]*?<CicdActionsBar/);
-        expect(Host).toMatch(/actionsOpen=\{unfolded\}/);
-        expect(Host).toMatch(/actionsSection=\{[\s\S]*?<CicdActionsSection/);
+describe("the tab takes the Actions block through its slot and retires the fold of the old section (#2697, #2747)", () => {
+    it("plugs the Actions block into the tab's one slot when the plan declares any action, from the plan and the answer's last runs", () => {
+        expect(Host).toMatch(/<CicdLiveTab[\s\S]*?actions=\{\s*views\.length > 0 \? \(\s*<CicdActionsBlock/);
+        expect(Host).not.toMatch(/actionsOpen|actionsSection|useCicdActionsOpen|unfolded/);
         expect(Host).toContain("useCicdPlan(dir, snapshot?.workflowsstamp)");
         expect(Host).toMatch(/cicdActionViews\(plan, live\?\.lasts, github\)/);
+    });
+
+    it("shows a launch's error and a build's question in the block, which is always open to say them", () => {
+        expect(Host).toMatch(/<CicdActionsBlock[\s\S]*?error=\{error\}[\s\S]*?onDismissError=\{dismissError\}[\s\S]*?ask=\{ask\}/);
+    });
+
+    it("brings a run the developer follows into view, opening the block that holds it for this page only", () => {
+        expect(Launch).toMatch(/revealRun\(root\.current, dir, cicdRunPlace\(/);
+        expect(Launch).toMatch(/folds\.openForNow\(dir, block\)/);
+        expect(Launch).toContain("blockOpen(globalStore.get(folds.foldsAtom), dir, block)");
     });
 
     it("is imported by cicd-view.tsx through a dynamic import only, so the entry bundle does not carry it", () => {
@@ -168,25 +183,37 @@ describe("the tab takes the Actions through its slots and keeps the fold per pro
         expect(View).not.toMatch(/from "\.\/cicd-(?:live-host|actions[\w-]*)"/);
     });
 
-    it("remembers the fold in a setting, per project folder, and never in the private session's localStorage", () => {
-        expect(code(Fold)).not.toMatch(/\blocalStorage\b/);
-        expect(Fold).toContain('"moltenterm:cicdactions"');
-        expect(Fold).toContain("getSettingsKeyAtom(CicdActionsKey)");
-        expect(Host).toContain("useCicdActionsOpen(dir)");
-        expect(read("pkg/wconfig/settingsconfig.go")).toMatch(/MoltentermCicdActions map\[string\]bool `json:"moltenterm:cicdactions,omitempty"/);
+    it("has no fold of the Actions any more: the fold file is gone and nothing reads the old setting", () => {
+        expect(existsSync(join(Root, Shell, "mission/cicd-actions-fold.ts"))).toBe(false);
+        expect(existsSync(join(Root, Shell, "mission/cicd-actions-fold.test.ts"))).toBe(false);
+        for (const [name, source] of Object.entries({ ...Drawn, "cicd-live-tab.tsx": shell("mission/cicd-live-tab.tsx") })) {
+            expect(code(source), `${name} reads the old fold`).not.toMatch(/cicdactions|CicdActionsKey|cicd-actions-fold/);
+        }
+    });
+
+    it("keeps the old setting valid and describes it as obsolete, in Go, the schema and the types", () => {
+        expect(read("pkg/wconfig/settingsconfig.go")).toMatch(
+            /MoltentermCicdActions map\[string\]bool `json:"moltenterm:cicdactions,omitempty" jsonschema_description:"Obsolete since #2747: /
+        );
         expect(read("pkg/wconfig/metaconsts.go")).toContain('"moltenterm:cicdactions"');
         expect(read("schema/settings.json")).toContain('"moltenterm:cicdactions"');
+        expect(read("schema/settings.json")).toContain("Obsolete since #2747");
         expect(read("frontend/types/gotypes.d.ts")).toContain('"moltenterm:cicdactions"?: {[key: string]: boolean}');
         expect(read("pkg/molten/settingsmeta/settingsmeta.go")).toContain('hidden("moltenterm:cicdactions")');
     });
 
-    it("is folded by default: only a project the developer unfolded is listed", () => {
-        expect(Fold).toMatch(/actionsOpenOf[\s\S]*?=== true/);
+    it("declares the new setting of the live blocks' folds in Go, the schema, the types and the hidden settings", () => {
+        expect(read("pkg/wconfig/settingsconfig.go")).toMatch(/MoltentermCicdFolds map\[string\]bool `json:"moltenterm:cicdfolds,omitempty"/);
+        expect(read("pkg/wconfig/metaconsts.go")).toContain('ConfigKey_MoltentermCicdFolds');
+        expect(read("schema/settings.json")).toContain('"moltenterm:cicdfolds"');
+        expect(read("frontend/types/gotypes.d.ts")).toContain('"moltenterm:cicdfolds"?: {[key: string]: boolean}');
+        expect(read("pkg/molten/settingsmeta/settingsmeta.go")).toContain('hidden("moltenterm:cicdfolds")');
+        expect(read("UPSTREAM.md")).toContain("`moltenterm:cicdfolds`");
     });
 
-    it("shows the preview server's page with the app's own bar and section, over an invented plan", () => {
-        expect(Preview).toContain("CicdActionsBar");
-        expect(Preview).toContain("CicdActionsSection");
+    it("shows the preview server's page with the app's own blocks, over an invented plan", () => {
+        expect(Preview).toContain("CicdLiveBlocks");
+        expect(Preview).toContain("CicdActionsBlock");
         expect(Preview).not.toContain("ActionBarStub");
         expect(Preview).not.toContain("ActionsSectionStub");
     });

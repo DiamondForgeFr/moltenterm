@@ -5630,11 +5630,12 @@
             "projectLinkTitle": "Ouvrir Projet : Lancer la CI sur develop, Build local, Release, Nettoyer les branches et le résumé de release s'y trouvent",
             "project": "Projet",
             "live": {
-                "title": "Pipeline",
                 "loading": "Lecture des exécutions du projet…",
                 "empty": "Aucun job ne tourne, ni sur cet ordinateur ni sur GitHub.",
                 "emptyLocal": "Aucun job ne tourne sur cet ordinateur.",
-                "emptyHint": "Lancez une action depuis la barre ci-dessus.",
+                "emptyHint": "Lancez une action depuis Actions, plus bas.",
+                "recentEmpty": "Rien n'a tourné ces derniers jours.",
+                "working": "Une exécution est en cours",
                 "here": "Cet ordinateur",
                 "github": "GitHub",
                 "preparing": "Préparation du build",
@@ -5651,27 +5652,26 @@
                     "one": "{count} job vert",
                     "other": "{count} jobs verts"
                 },
-                "pill": {
-                    "running": "{count} en cours",
-                    "failed": "{count} en échec",
-                    "waiting": "{count} en attente",
-                    "rest": "Au repos",
-                    "restSince": "· dernier {ago}",
-                    "tip": {
-                        "running": {
-                            "one": "{count} exécution en cours",
-                            "other": "{count} exécutions en cours"
-                        },
-                        "failed": {
-                            "one": "{count} exécution en échec",
-                            "other": "{count} exécutions en échec"
-                        },
-                        "waiting": {
-                            "one": "{count} exécution en attente",
-                            "other": "{count} exécutions en attente"
-                        },
-                        "rest": "Rien ne tourne pour le projet"
-                    }
+                "summary": {
+                    "failed": {
+                        "one": "{count} en échec",
+                        "other": "{count} en échec"
+                    },
+                    "here": {
+                        "one": "{count} sur cet ordinateur",
+                        "other": "{count} sur cet ordinateur"
+                    },
+                    "github": {
+                        "one": "{count} sur GitHub",
+                        "other": "{count} sur GitHub"
+                    },
+                    "lastEnded": "dernier fini {age}",
+                    "waitingOldest": "le plus ancien depuis {age}",
+                    "succeeded": {
+                        "one": "{count} réussi",
+                        "other": "{count} réussis"
+                    },
+                    "lastFinished": "le dernier {age}"
                 },
                 "band": {
                     "running": "En cours",
@@ -5709,10 +5709,20 @@
             },
             "actions": {
                 "title": "Actions",
-                "here": "Sur cet ordinateur",
-                "github": "Sur GitHub",
-                "unfold": "Afficher les actions",
-                "fold": "Replier les actions",
+                "summary": {
+                    "here": {
+                        "one": "{count} sur cet ordinateur",
+                        "other": "{count} sur cet ordinateur"
+                    },
+                    "github": {
+                        "one": "{count} sur GitHub",
+                        "other": "{count} sur GitHub"
+                    },
+                    "going": {
+                        "one": "{count} en cours",
+                        "other": "{count} en cours"
+                    }
+                },
                 "automatic": "Automatique",
                 "automaticTip": "Lancé par les événements de GitHub : rien à lancer d'ici",
                 "dismissError": "Masquer",

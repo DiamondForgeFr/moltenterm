@@ -5,12 +5,35 @@
 // each action, and never one behind an action that runs: that control shows the run's row. The launchers themselves (the
 // CI card, the Build and Release cards, the CD tab's confirmation, the sync) are the app's own and have their own tests.
 
+import { globalStore } from "@/app/store/jotaiStore";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ActionControl } from "./cicd-actions";
-import { ActionTrigger, CicdLaunch, CicdLaunchProvider, showRunRow } from "./cicd-actions-launch";
+import { ActionTrigger, CicdLaunch, CicdLaunchProvider, revealRun, showRunRow } from "./cicd-actions-launch";
 import { cicdActionViews, type CicdActionView } from "./cicd-actions-model";
 import type { CicdAction, CicdLast, CicdPlan } from "./cicd-live-client";
+
+// The folds of the live blocks, as the developer left them (an atom the test sets) and what the panel opened for now.
+const folding = vi.hoisted(() => ({ atom: null as any, opened: [] as string[] }));
+
+vi.mock("./cicd-live-folds", async (original) => {
+    const real = await original<typeof import("./cicd-live-folds")>();
+    const { atom } = await import("jotai");
+    folding.atom = atom({ session: {}, saved: {} });
+    return {
+        ...real,
+        CicdLiveFolds: {
+            getInstance: () => ({
+                foldsAtom: folding.atom,
+                openForNow: (dir: string, id: string) => folding.opened.push(`${dir}:${id}`),
+            }),
+        },
+    };
+});
+
+function saveFolds(saved: Record<string, boolean>) {
+    globalStore.set(folding.atom, { session: {}, saved });
+}
 
 const Now = 1_000_000_000;
 const Repo = "https://github.com/acme/orbit-notes";
@@ -227,5 +250,54 @@ describe("showing a run's row (#2697)", () => {
         showRunRow(null, { list: "runs", index: 0 });
         showRunRow(root(runs, []), { list: "runs", index: 5 });
         expect(runs[0].scrollIntoView).not.toHaveBeenCalled();
+    });
+
+    describe("a run the developer follows, in a block they folded (#2747)", () => {
+        afterEach(() => {
+            saveFolds({});
+            folding.opened = [];
+            vi.unstubAllGlobals();
+        });
+
+        // The rows exist once the block has drawn them: the Nth look at the page finds them.
+        function drawnAfter(looks: number, runs: ReturnType<typeof rows>) {
+            let seen = 0;
+            return {
+                querySelectorAll: () => (++seen > looks ? runs : []),
+            } as unknown as ParentNode;
+        }
+
+        it("scrolls at once to a run in an open block, and opens nothing", () => {
+            const runs = rows(2);
+            revealRun(drawnAfter(0, runs), "/p", { list: "runs", index: 1 });
+            expect(runs[1].scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+            expect(folding.opened).toEqual([]);
+        });
+
+        it("opens the block that holds it for now, then scrolls once the block has drawn the row", () => {
+            vi.stubGlobal("requestAnimationFrame", (draw: () => void) => draw());
+            saveFolds({ running: false, waiting: false });
+            const runs = rows(2);
+            revealRun(drawnAfter(3, runs), "/p", { list: "runs", index: 0 });
+            expect(folding.opened).toEqual(["/p:running"]);
+            expect(runs[0].scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+            revealRun(drawnAfter(0, runs), "/p", { list: "waiting", index: 1 });
+            expect(folding.opened).toEqual(["/p:running", "/p:waiting"]);
+        });
+
+        it("gives up after a few frames when the row never comes, and never changes the developer's fold", () => {
+            vi.stubGlobal("requestAnimationFrame", (draw: () => void) => draw());
+            saveFolds({ running: false });
+            const runs = rows(1);
+            revealRun(drawnAfter(1000, runs), "/p", { list: "runs", index: 0 });
+            expect(runs[0].scrollIntoView).not.toHaveBeenCalled();
+            expect(globalStore.get(folding.atom).saved).toEqual({ running: false });
+        });
+
+        it("does nothing for no run or no tab", () => {
+            revealRun(null, "/p", { list: "runs", index: 0 });
+            revealRun(drawnAfter(0, rows(1)), "/p", null);
+            expect(folding.opened).toEqual([]);
+        });
     });
 });

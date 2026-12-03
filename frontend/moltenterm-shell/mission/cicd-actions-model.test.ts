@@ -6,20 +6,18 @@
 // words are the interface's (English here, French in the last test).
 
 import { describe, expect, it } from "vitest";
-import { I18nModel } from "../i18n/i18n";
+import { I18nModel, t, tCount } from "../i18n/i18n";
 import {
     cicdActionButtonText,
     cicdActionClickText,
     cicdActionGoing,
-    cicdActionLabel,
     cicdActionMark,
     cicdActionRun,
+    cicdActionsSummary,
     cicdActionStateText,
-    cicdActionTip,
     cicdActionTitle,
     cicdActionViews,
     cicdActionWhat,
-    cicdBarViews,
     cicdDeployTarget,
     cicdRunPlace,
     cicdSyncIndex,
@@ -300,28 +298,50 @@ describe("a GitHub workflow is shown and opened, never launched", () => {
     });
 });
 
-describe("the bar carries what can be launched or followed", () => {
-    it("holds this computer's actions then the workflows started by hand, and leaves out those only events start", () => {
-        expect(cicdBarViews(views()).map((v) => v.id)).toEqual([
-            "ci",
-            "build:gold",
-            "build:rc",
-            "release",
-            "step:deploy-preprod",
-            "step:deploy-prod",
-            "step:lint-docs",
-            "sync:1",
-            "workflow:nightly.yml",
-        ]);
+describe("the Actions block holds every action of the plan (#2747)", () => {
+    it("keeps every action in the plan's order, the automatic workflows included, and none is kept apart for a bar", () => {
+        expect(views().map((v) => v.id)).toEqual(All.map((a) => a.id));
+        expect(views()[0]).not.toHaveProperty("inBar");
     });
 
-    it("keeps every action in the section, the automatic workflows included", () => {
-        expect(views()).toHaveLength(All.length);
-    });
-
-    it("has no tool for a project that declares nothing to start", () => {
-        expect(cicdBarViews(cicdActionViews(plan(), {}, Repo))).toEqual([]);
+    it("has no view for a project that declares nothing to start", () => {
+        expect(cicdActionViews(plan(), {}, Repo)).toEqual([]);
         expect(cicdActionViews(null, {}, Repo)).toEqual([]);
+    });
+});
+
+describe("the summary of the Actions block", () => {
+    const Words = { t, tc: tCount };
+
+    it("says how many are on this computer and on GitHub, and how many run now", () => {
+        expect(cicdActionsSummary(Words, views({ ci: last("running"), release: last("running") }))).toBe(
+            "8 on this computer · 2 on GitHub · 2 running"
+        );
+    });
+
+    it("leaves a part out when it has nothing to say", () => {
+        expect(cicdActionsSummary(Words, views())).toBe("8 on this computer · 2 on GitHub");
+        expect(cicdActionsSummary(Words, views({}, Repo, [ci, gold]))).toBe("2 on this computer");
+        expect(cicdActionsSummary(Words, views({}, Repo, [nightly, checks]))).toBe("2 on GitHub");
+        expect(cicdActionsSummary(Words, views({ "workflow:nightly.yml": last("queued") }, Repo, [nightly]))).toBe(
+            "1 on GitHub · 1 running"
+        );
+    });
+
+    it("has nothing to say for no action", () => {
+        expect(cicdActionsSummary(Words, [])).toBeUndefined();
+    });
+
+    it("is said in French, with the plural of each count", () => {
+        const model = I18nModel.getInstance();
+        model.setLanguageSetting("fr");
+        try {
+            expect(cicdActionsSummary(Words, views({ ci: last("running") }))).toBe(
+                "8 sur cet ordinateur · 2 sur GitHub · 1 en cours"
+            );
+        } finally {
+            model.setLanguageSetting("en");
+        }
     });
 });
 
@@ -407,14 +427,6 @@ describe("the words of an action", () => {
         expect(cicdActionTitle({ ...lint, title: "" })).toBe("lint-docs");
     });
 
-    it("gives the bar a deploy by its environment and a sync by its project", () => {
-        expect(cicdActionLabel(preprod)).toBe("preprod");
-        expect(cicdActionLabel(prod)).toBe("production");
-        expect(cicdActionLabel(sync)).toBe("orbit-core");
-        expect(cicdActionLabel(gold)).toBe("Build gold");
-        expect(cicdActionLabel(ci)).toBe("Local CI");
-    });
-
     it("says what an action is for: its own description, else the words of its kind", () => {
         expect(cicdActionWhat({ ...gold, description: "Builds the gold app." })).toBe("Builds the gold app.");
         expect(cicdActionWhat(nightly)).toBe("All the suites on GitHub, without waiting for 03:00.");
@@ -455,23 +467,16 @@ describe("the words of an action", () => {
         );
     });
 
-    it("tells in the tip what a click does, by the action's mode", () => {
+    it("tells in the button's tip what a click does, by the action's mode", () => {
         const all = views({ "build:gold": last("running", { step: "Package" }) });
         const by = (id: string) => all.find((v) => v.id === id);
-        expect(cicdActionTip(by("build:gold"), all, Now)).toBe(
-            "Build gold · running · Package · Click to show its run"
-        );
-        expect(cicdActionTip(by("build:rc"), all, Now)).toBe(
-            "Build rc · never run · Build gold is running: click to show its run"
-        );
-        expect(cicdActionTip(by("ci"), all, Now)).toBe("Local CI · never run · Click to choose and start it");
-        expect(cicdActionTip(by("step:deploy-prod"), all, Now)).toBe(
-            "Deploy to production · never run · Click to start it: it asks first"
-        );
-        expect(cicdActionTip(by("step:lint-docs"), all, Now)).toBe("Lint the docs · never run · Click to start it");
-        expect(cicdActionTip(by("workflow:nightly.yml"), all, Now)).toBe(
-            "Nightly · never run · Click to open it on GitHub"
-        );
+        const holder = by("build:gold");
+        expect(cicdActionClickText(holder)).toBe("Click to show its run");
+        expect(cicdActionClickText(by("build:rc"), holder)).toBe("Build gold is running: click to show its run");
+        expect(cicdActionClickText(by("ci"))).toBe("Click to choose and start it");
+        expect(cicdActionClickText(by("step:deploy-prod"))).toBe("Click to start it: it asks first");
+        expect(cicdActionClickText(by("step:lint-docs"))).toBe("Click to start it");
+        expect(cicdActionClickText(by("workflow:nightly.yml"))).toBe("Click to open it on GitHub");
         expect(cicdActionClickText({ ...by("workflow:nightly.yml"), mode: "none" })).toContain("no GitHub address");
     });
 

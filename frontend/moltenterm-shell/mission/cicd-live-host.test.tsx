@@ -1,9 +1,9 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The En direct tab with the pipeline's Actions plugged into its slots (#2697), rendered whole: the real host and tab over a
-// plan and a live answer (the two reads of wavesrv are answered by the test), so the bar lands on the Pipeline block's line,
-// the section above the runs while it is unfolded, and an action that runs shows no launch.
+// The En direct tab with the pipeline's Actions plugged into its slot (#2697, #2747), rendered whole: the real host and tab over
+// a plan and a live answer (the two reads of wavesrv are answered by the test), so the Actions block lands last after the live
+// blocks, whatever the plan declares, and an action that runs shows no launch.
 
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,7 +16,6 @@ const Hour = 3_600_000;
 const answers = vi.hoisted(() => ({
     live: null as CicdLive,
     plan: null as CicdPlan,
-    open: false,
 }));
 
 vi.mock("./cicd-live-client", async (original) => ({
@@ -25,9 +24,9 @@ vi.mock("./cicd-live-client", async (original) => ({
     useCicdPlan: () => ({ plan: answers.plan, reload: () => {} }),
 }));
 
-vi.mock("./cicd-actions-fold", async (original) => ({
-    ...(await original<typeof import("./cicd-actions-fold")>()),
-    useCicdActionsOpen: () => [answers.open, () => {}],
+vi.mock("./cicd-live-folds", async (original) => ({
+    ...(await original<typeof import("./cicd-live-folds")>()),
+    useCicdLiveFolds: () => ({ isOpen: () => true, onToggle: () => {} }),
 }));
 
 const actions: CicdAction[] = [
@@ -49,6 +48,15 @@ const actions: CicdAction[] = [
         title: "Nightly",
         file: "nightly.yml",
         dispatch: true,
+    },
+    {
+        id: "workflow:ci.yml",
+        kind: "workflow",
+        place: "github",
+        targetid: "ci.yml",
+        title: "CI",
+        file: "ci.yml",
+        automatic: true,
     },
 ];
 
@@ -81,74 +89,66 @@ function host(): string {
     return renderToStaticMarkup(<CicdLiveHost project={project} snapshot={snapshot} />);
 }
 
-describe("the En direct tab with the pipeline's Actions (#2697)", () => {
+describe("the En direct tab with the pipeline's Actions (#2697, #2747)", () => {
     beforeEach(() => {
         answers.live = live({ "build:gold": last("running") });
         answers.plan = { dir: "/p", at: Now, valid: true, present: true, actions, jobs: [] };
-        answers.open = false;
     });
 
-    it("puts the bar on the Pipeline block's line, one tool per action started from here and the chevron last", () => {
+    it("draws the live blocks and then the Actions block, always open, with every action of the plan", () => {
         const html = host();
-        expect(html).toContain('data-testid="cicd-live-pipeline"');
-        const line = html.indexOf("df-bar");
-        expect(line).toBeGreaterThan(0);
-        for (const id of ["ci", "build:gold", "step:deploy-prod", "workflow:nightly.yml"]) {
-            expect(html.indexOf(`data-testid="cicd-action-${id}"`), id).toBeGreaterThan(line);
+        const recent = html.indexOf('data-testid="cicd-live-block-recent"');
+        const block = html.indexOf('data-testid="cicd-actions-block"');
+        expect(recent).toBeGreaterThan(0);
+        expect(block).toBeGreaterThan(recent);
+        for (const action of actions) {
+            expect(html.indexOf(`data-testid="cicd-action-${action.id}-row"`), action.id).toBeGreaterThan(block);
         }
-        expect(html.indexOf('data-testid="cicd-actions-toggle"')).toBeGreaterThan(
-            html.indexOf('data-testid="cicd-action-workflow:nightly.yml"')
-        );
     });
 
-    it("keeps the section folded by default, so the block is as the En direct tab draws it", () => {
+    it("has no bar on any block's line and no tool per action: the shortcut strip is gone", () => {
         const html = host();
-        expect(html).not.toContain('data-testid="cicd-actions-band"');
-        expect(html).not.toContain('data-testid="cicd-live-band-running"');
-        expect(html).toContain('aria-expanded="false"');
+        expect(html).not.toContain("cicd-actions-toggle");
+        expect(html).not.toMatch(/data-testid="cicd-action-(ci|build:gold|step:deploy-prod|workflow:nightly\.yml)"/);
+        expect(html).not.toContain("data-bar-place");
+        expect(html).not.toContain('data-testid="cicd-live-pipeline"');
+        expect(html).not.toContain('data-form="band"');
     });
 
-    it("unfolds the Actions section above the runs, which take their band back", () => {
-        answers.open = true;
+    it("shows the running build's row as a way to its run, and the others' as launches or a way to the build", () => {
         const html = host();
-        const band = html.indexOf('data-testid="cicd-actions-band"');
-        expect(band).toBeGreaterThan(0);
-        expect(html.indexOf('data-testid="cicd-live-band-running"')).toBeGreaterThan(band);
-        expect(html).toContain('data-testid="cicd-action-workflow:nightly.yml-row"');
-        expect(html).toContain('aria-expanded="true"');
-    });
-
-    it("shows the running build's tool and row as a way to its run, and the others' as launches or a way to the build", () => {
-        answers.open = true;
-        const html = host();
-        const tool = (id: string) => {
-            const from = html.indexOf(`data-testid="cicd-action-${id}"`);
-            return html.slice(html.lastIndexOf("<button", from), from);
-        };
-        expect(tool("build:gold")).toContain('data-mode="follow"');
-        expect(tool("ci")).toContain('data-mode="launch"');
-        expect(tool("workflow:nightly.yml")).toContain('data-mode="github"');
         const button = (id: string) => {
             const from = html.indexOf(`data-testid="cicd-action-button-${id}"`);
-            return html.slice(from, html.indexOf("</button>", from));
+            return html.slice(html.lastIndexOf("<button", from), html.indexOf("</button>", from));
         };
+        expect(button("build:gold")).toContain('data-mode="follow"');
         expect(button("build:gold")).toContain("Follow");
+        expect(button("ci")).toContain('data-mode="launch"');
+        expect(button("ci")).toContain("molten-btn-wave");
         expect(button("step:deploy-prod")).toContain("Run…");
+        expect(button("workflow:nightly.yml")).toContain('data-mode="github"');
+        expect(button("workflow:nightly.yml")).not.toContain("molten-btn-wave");
     });
 
-    it("has no bar and no section when the project declares nothing to start", () => {
-        answers.plan = { dir: "/p", at: Now, valid: true, present: true, actions: [], jobs: [] };
-        answers.open = true;
+    it("shows the Actions block when the plan declares only workflows that events start", () => {
+        answers.plan = { dir: "/p", at: Now, valid: true, present: true, actions: [actions[4]], jobs: [] };
         const html = host();
-        expect(html).toContain('data-testid="cicd-live-pipeline"');
-        expect(html).not.toContain("cicd-actions-toggle");
-        expect(html).not.toContain("cicd-actions-band");
+        expect(html).toContain('data-testid="cicd-actions-block"');
+        expect(html).toContain('data-testid="cicd-action-workflow:ci.yml-row"');
+    });
+
+    it("has no Actions block when the project declares nothing to start, and the live blocks stay", () => {
+        answers.plan = { dir: "/p", at: Now, valid: true, present: true, actions: [], jobs: [] };
+        const html = host();
+        expect(html).toContain('data-testid="cicd-live-block-running"');
+        expect(html).not.toContain("cicd-actions-block");
+        expect(html).not.toContain("Start an action from Actions");
     });
 
     it("is the En direct tab as before while the plan is not read yet", () => {
         answers.plan = null;
         const html = host();
-        expect(html).toContain('data-testid="cicd-live-pipeline"');
-        expect(html).not.toContain("cicd-actions-toggle");
+        expect(html).toContain('data-testid="cicd-live-block-running"');
+        expect(html).not.toContain("cicd-actions-block");
     });
 });

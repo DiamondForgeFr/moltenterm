@@ -260,6 +260,22 @@ describe("the history, by day (#2699)", () => {
         expect(html).toContain('aria-label="failed"');
     });
 
+    it("puts the place tag of each run in the name's line, right after the name, as the live tab does (#2747)", () => {
+        const rows = historyOf(render())
+            .split('data-testid="cicd-history-run"')
+            .slice(1);
+        expect(rows).toHaveLength(5);
+        for (const row of rows) {
+            const name = row.indexOf('data-testid="run-row-name"');
+            const place = row.indexOf('data-testid="run-row-place"');
+            expect(name, row.slice(0, 80)).toBeGreaterThan(-1);
+            expect(place).toBeGreaterThan(name);
+            expect(place).toBeLessThan(row.indexOf('data-testid="run-row-time"'));
+            expect(row.match(/class="df-tag"/g)).toHaveLength(1);
+            expect(row.slice(place, row.indexOf("</span></span>", place))).toMatch(/This computer|GitHub/);
+        }
+    });
+
     it("says a finished run's time and when it ended, in the app's time words, never 0 s", () => {
         const flat = historyRuns({ runs: [], branches: [] }, [], {
             state: "ok",

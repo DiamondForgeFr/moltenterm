@@ -1,12 +1,12 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The look of a run (FR-MC-024, #2188, #2694): one row, with a state mark, the run's name and context, one thin bar of its
-// steps (the suite's StepBar) with one line under it that names the step that runs, or says why the run stopped, its time
-// and its actions. The bar carries no label per step: those are in the steps the row unfolds (RunSteps, the suite's
-// StepTimeline), across the row's width, with the log beside them from 72 rem and under them below. What a row unfolds
-// sits under it without a frame of its own: the band's border is the only one. A run that ended or waits is a compact row:
-// one line, with where it ran, how long it took, when and one action.
+// The look of a run (FR-MC-024, #2188, #2694, #2747): one row, with a state mark, the run's name with the tag that says where
+// it is, its context, one thin bar of its steps (the suite's StepBar) with one line under it that names the step that runs,
+// or says why the run stopped, its time and its actions. The bar carries no label per step: those are in the steps the row
+// unfolds (RunSteps, the suite's StepTimeline), across the row's width, with the log beside them from 72 rem and under them
+// below. What a row unfolds sits under it without a frame of its own: the band's border is the only one. A run that ended or
+// waits is a compact row: one line, with how long it took, when and one action.
 
 import { cn, fireAndForget } from "@/util/util";
 import { ReactNode, Ref, useEffect, useRef, useState } from "react";
@@ -208,6 +208,22 @@ function RowNote({ text, testId }: { text: string; testId: string }) {
     );
 }
 
+// A run's name and, right after it, the tag that says where it is (#2747). The name gives way first and keeps its tip.
+function RunName({ name, place, className }: { name: string; place?: ReactNode; className: string }) {
+    return (
+        <div className="flex min-w-0 items-center gap-2">
+            <span className={cn("min-w-0 truncate", className)} data-tip={name} data-testid="run-row-name">
+                {name}
+            </span>
+            {place != null ? (
+                <span className="inline-flex shrink-0" data-testid="run-row-place">
+                    {place}
+                </span>
+            ) : null}
+        </div>
+    );
+}
+
 export type RunRowProps = {
     row: BandRow;
     now: number;
@@ -226,10 +242,12 @@ export type RunRowProps = {
     stepsUnfolded?: boolean;
     // compact: a run that ended or waits, on one line (#2694). The row's own steps are not drawn: they are what it unfolds.
     density?: "comfortable" | "compact";
-    // Compact only: the mark in place of the tone's (a finished run is ready), where it ran (a Tag), how long it took when
-    // the row's times do not say it ("waiting", "2nd"), and when it ended or was asked, as words.
-    mark?: ReactNode;
+    // Where the run is (a Tag, #2747): right after its name, so it reads before the bar, in both densities. A full row that
+    // has one gives its first column more room, so a long name still keeps some.
     place?: ReactNode;
+    // Compact only: the mark in place of the tone's (a finished run is ready), how long it took when the row's times do not
+    // say it ("waiting", "2nd"), and when it ended or was asked, as words.
+    mark?: ReactNode;
     timeText?: string;
     age?: string;
     // Compact only: the row's own element, for a caller that brings it into view (#2740).
@@ -252,6 +270,7 @@ function FullRunRow({
     testId,
     extra,
     stepsUnfolded,
+    place,
 }: RunRowProps) {
     const t = useT();
     // Unfolded steps keep one line of the row: why a run stopped, which the timeline does not say.
@@ -260,8 +279,16 @@ function FullRunRow({
     return (
         <div className="flex flex-col py-3" data-testid={testId ?? "run-row"} data-kind={row.kind} data-tone={row.tone}>
             {/* One column on a narrow pane (name, bar, time, actions), then the actions beside the name and the time
-                beside the bar, then four columns like the mockup: the bar takes the room the name and the time do not. */}
-            <div className="grid grid-cols-1 gap-x-6 gap-y-2.5 px-4 @min-[34rem]:grid-cols-[minmax(0,1fr)_auto] @min-[34rem]:items-center @min-[56rem]:grid-cols-[minmax(0,13rem)_minmax(9rem,1fr)_auto_auto]">
+                beside the bar, then four columns like the mockup: the bar takes the room the name and the time do not.
+                The place tag after the name takes 5 rem of the first column. */}
+            <div
+                className={cn(
+                    "grid grid-cols-1 gap-x-6 gap-y-2.5 px-4 @min-[34rem]:grid-cols-[minmax(0,1fr)_auto] @min-[34rem]:items-center",
+                    place == null
+                        ? "@min-[56rem]:grid-cols-[minmax(0,13rem)_minmax(9rem,1fr)_auto_auto]"
+                        : "@min-[56rem]:grid-cols-[minmax(0,18rem)_minmax(9rem,1fr)_auto_auto]"
+                )}
+            >
                 <div className="flex min-w-0 items-center gap-2.5">
                     <span
                         className="flex w-3 shrink-0 items-center justify-center"
@@ -270,9 +297,7 @@ function FullRunRow({
                         <RowMark tone={row.tone} />
                     </span>
                     <div className="flex min-w-0 flex-col">
-                        <span className="truncate text-15 font-semibold text-primary" data-testid="run-row-name">
-                            {row.name}
-                        </span>
+                        <RunName name={row.name} place={place} className="text-15 font-semibold text-primary" />
                         {row.context ? (
                             <span className="truncate text-12 text-muted" data-tip={row.context}>
                                 {row.context}
@@ -358,16 +383,13 @@ function CompactRunRow({
                     {mark ?? <RowMark tone={row.tone} />}
                 </span>
                 <div className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate text-13 font-medium text-primary" data-testid="run-row-name">
-                        {row.name}
-                    </span>
+                    <RunName name={row.name} place={place} className="text-13 font-medium text-primary" />
                     {row.context ? (
                         <span className="truncate text-12 text-muted" data-tip={row.context}>
                             {row.context}
                         </span>
                     ) : null}
                 </div>
-                {place}
                 {took ? (
                     <span
                         className="hidden w-20 shrink-0 text-right text-12 text-secondary tabular-nums @min-[40rem]:inline"

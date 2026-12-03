@@ -1,10 +1,10 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The "En direct" tab of the CI/CD panel (#2696, epic #2693): the Pipeline block over the project's live answer. It reads the
-// answer of wavesrv when the tab opens and every 15 s while it shows, takes the next ones from the event
-// (useCicdLive), and gives the block the commands a row can start. The block itself is cicd-live-pipeline.tsx: it draws
-// from props, so the preview server and the tests draw it without wavesrv.
+// The "En direct" tab of the CI/CD panel (#2696, #2747, epic #2693): the live blocks over the project's live answer. It reads
+// the answer of wavesrv when the tab opens and every 15 s while it shows, takes the next ones from the event
+// (useCicdLive), keeps the blocks' folds (cicd-live-folds.ts) and gives them the commands a row can start. The blocks
+// themselves are cicd-live-pipeline.tsx: they draw from props, so the preview server and the tests draw them without wavesrv.
 
 import { fireAndForget } from "@/util/util";
 import { ReactNode, useEffect, useMemo, useState } from "react";
@@ -17,8 +17,9 @@ import { whileShown } from "../tab-activity";
 import { everyInPanel, usePanelBlockId } from "../view360/offcarpet-model";
 import type { CicdLive } from "./cicd-live-client";
 import { missionCicdDismiss, useCicdLive } from "./cicd-live-client";
+import { useCicdLiveFolds } from "./cicd-live-folds";
 import { useCicdRunLog } from "./cicd-live-log";
-import { CicdLiveEnv, CicdLiveEnvProvider, CicdPipeline } from "./cicd-live-pipeline";
+import { CicdLiveBlocks, CicdLiveEnv, CicdLiveEnvProvider } from "./cicd-live-pipeline";
 import { ciCancel, githubRunRerun, missionCancel } from "./mission-client";
 import type { ActiveProject } from "./mission-frame";
 import type { MissionSnapshot } from "./mission-model";
@@ -43,12 +44,9 @@ export function useLiveClock(live: CicdLive): number {
     return now;
 }
 
-// What a host gives the tab: the bar of the block's line and the Actions section unfolded (#2697), and where "All the
-// history" goes.
+// What a host gives the tab: the Actions block (#2697, #2747), shown last, and where "All the history" goes.
 export type CicdLiveSlots = {
     actions?: ReactNode;
-    actionsOpen?: boolean;
-    actionsSection?: ReactNode;
     onShowHistory?: () => void;
 };
 
@@ -56,14 +54,13 @@ export function CicdLiveTab({
     project,
     snapshot,
     actions,
-    actionsOpen,
-    actionsSection,
     onShowHistory,
 }: { project: ActiveProject; snapshot: MissionSnapshot } & CicdLiveSlots) {
     const dir = project.dir;
     const origin = usePanelOrigin();
     const { live, reload } = useCicdLive(dir);
     const now = useLiveClock(live);
+    const folds = useCicdLiveFolds(dir);
     const github = snapshot?.github?.url || githubBase(snapshot?.git?.remoteurl);
     const env = useMemo<CicdLiveEnv>(
         () => ({
@@ -85,14 +82,7 @@ export function CicdLiveTab({
     );
     return (
         <CicdLiveEnvProvider value={env}>
-            <CicdPipeline
-                live={live}
-                now={now}
-                github={github}
-                actions={actions}
-                actionsOpen={actionsOpen}
-                actionsSection={actionsSection}
-            />
+            <CicdLiveBlocks live={live} now={now} github={github} actions={actions} folds={folds} />
         </CicdLiveEnvProvider>
     );
 }

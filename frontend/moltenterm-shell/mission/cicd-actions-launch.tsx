@@ -7,8 +7,9 @@
 // the pipeline marks confirm asks first), a dependency sync through syncDependency. A GitHub workflow is never launched from
 // here (1.1.0): its control opens it on GitHub. An action that runs is never launched again: its control shows its row.
 //
-// The bar and the rows draw their own controls (cicd-actions.tsx); this file draws what opens under them.
+// The rows draw their own controls (cicd-actions.tsx); this file draws what opens under them.
 
+import { globalStore } from "@/app/store/jotaiStore";
 import { fireAndForget } from "@/util/util";
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useT } from "../i18n/i18n";
@@ -32,6 +33,7 @@ import {
     type CicdRunPlace,
 } from "./cicd-actions-model";
 import type { CicdLive } from "./cicd-live-client";
+import { blockOpen, CicdLiveFolds } from "./cicd-live-folds";
 import { syncDependency } from "./dep-sync";
 import { useConfirmedDeploy } from "./deploy-menu";
 import type { DeployRevision } from "./deploy-model";
@@ -291,11 +293,39 @@ export function showRunRow(root: ParentNode, place: CicdRunPlace) {
     if (root == null || place == null) {
         return;
     }
-    const selector =
-        place.list === "runs"
-            ? '[data-testid="cicd-live-runs"] > [data-testid="cicd-live-run"]'
-            : '[data-testid="cicd-live-waiting"]';
-    root.querySelectorAll<HTMLElement>(selector)[place.index]?.scrollIntoView({ block: "nearest" });
+    root.querySelectorAll<HTMLElement>(RowSelector[place.list])[place.index]?.scrollIntoView({ block: "nearest" });
+}
+
+const RowSelector: Record<CicdRunPlace["list"], string> = {
+    runs: '[data-testid="cicd-live-runs"] > [data-testid="cicd-live-run"]',
+    waiting: '[data-testid="cicd-live-waiting"]',
+};
+
+// How many frames a reveal waits for a block it just opened to draw its rows.
+const RevealFrames = 10;
+
+function showWhenDrawn(root: ParentNode, place: CicdRunPlace, framesLeft: number) {
+    if (root.querySelectorAll(RowSelector[place.list])[place.index] != null || framesLeft <= 0) {
+        showRunRow(root, place);
+        return;
+    }
+    requestAnimationFrame(() => showWhenDrawn(root, place, framesLeft - 1));
+}
+
+// Shows a run the developer asked to follow: a block they folded opens for this page only (their fold is kept), then the row
+// is brought into view once the block has drawn it.
+export function revealRun(root: ParentNode, dir: string, place: CicdRunPlace) {
+    if (root == null || place == null) {
+        return;
+    }
+    const block = place.list === "runs" ? "running" : "waiting";
+    const folds = CicdLiveFolds.getInstance();
+    if (blockOpen(globalStore.get(folds.foldsAtom), dir, block)) {
+        showRunRow(root, place);
+        return;
+    }
+    folds.openForNow(dir, block);
+    showWhenDrawn(root, place, RevealFrames);
 }
 
 export type CicdLaunchState = {
@@ -347,8 +377,8 @@ export function useCicdLaunch({
         [t]
     );
     const follow = useCallback(
-        (view: CicdActionView) => showRunRow(root.current, cicdRunPlace(live, cicdActionRun(live, views, view))),
-        [live, views, root]
+        (view: CicdActionView) => revealRun(root.current, dir, cicdRunPlace(live, cicdActionRun(live, views, view))),
+        [live, views, root, dir]
     );
     useEffect(() => {
         if (following == null) {
@@ -361,10 +391,10 @@ export function useCicdLaunch({
         const view = views.find((other) => other.id === following.id);
         const place = view ? cicdRunPlace(live, cicdActionRun(live, views, view)) : null;
         if (place != null) {
-            showRunRow(root.current, place);
+            revealRun(root.current, dir, place);
             setFollowing(null);
         }
-    }, [live, views, following, root]);
+    }, [live, views, following, root, dir]);
     const started = useCallback(
         (view: CicdActionView) => {
             reload();

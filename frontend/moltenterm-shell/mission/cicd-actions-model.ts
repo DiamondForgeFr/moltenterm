@@ -11,6 +11,7 @@
 
 import { t } from "../i18n/i18n";
 import type { StateMarkKind } from "../state-mark";
+import { summaryLine as line, type SummaryWords } from "../summary-line";
 import { ago } from "../time-format";
 import {
     cicdProgress,
@@ -54,8 +55,6 @@ export type CicdActionView = {
     // Another action of the group runs and holds this one: its id.
     heldBy?: string;
     asks: CicdActionAsks;
-    // The bar on the block's line carries it: what can be launched or followed, not a workflow only events start.
-    inBar: boolean;
 };
 
 export function cicdActionGroup(action: CicdAction): CicdActionGroup {
@@ -108,7 +107,6 @@ export function cicdActionViews(plan: CicdPlan, lasts: Record<string, CicdLast>,
             going: cicdActionGoing(last),
             mode: "launch",
             asks: asksOf(action),
-            inBar: action.kind !== "workflow" || action.dispatch === true,
         };
     });
     return views.map((view) => {
@@ -125,9 +123,16 @@ export function cicdActionViews(plan: CicdPlan, lasts: Record<string, CicdLast>,
     });
 }
 
-// The views the bar carries, in the plan's order: this computer's, then GitHub's.
-export function cicdBarViews(views: readonly CicdActionView[]): CicdActionView[] {
-    return views.filter((view) => view.inBar);
+// ACTIONS: how many are on this computer and on GitHub, and how many run now. A part with nothing to say is left out.
+export function cicdActionsSummary(w: SummaryWords, views: readonly CicdActionView[]): string | undefined {
+    const here = views.filter((view) => view.place === "local").length;
+    const github = views.filter((view) => view.place === "github").length;
+    const going = views.filter((view) => view.going).length;
+    return line([
+        here > 0 && w.tc("mc.cicd.actions.summary.here", here),
+        github > 0 && w.tc("mc.cicd.actions.summary.github", github),
+        going > 0 && w.tc("mc.cicd.actions.summary.going", going),
+    ]);
 }
 
 // An action's run the panel can show: its own while it goes, else the one of the action that holds it.
@@ -189,17 +194,6 @@ export function cicdActionTitle(action: CicdAction): string {
         default:
             return action.title || action.targetid || action.id;
     }
-}
-
-// The short name the bar carries: a deploy is its environment.
-export function cicdActionLabel(action: CicdAction): string {
-    if (action.kind === "deploy") {
-        return action.environment || cicdActionTitle(action);
-    }
-    if (action.kind === "sync") {
-        return action.title || cicdActionTitle(action);
-    }
-    return cicdActionTitle(action);
 }
 
 // What it is for, in one line: the pipeline's own description when it has one, else the words of its kind.
@@ -288,21 +282,6 @@ export function cicdActionClickText(view: CicdActionView, holder?: CicdActionVie
                       : "mc.cicd.actions.tip.launch"
             );
     }
-}
-
-// The tip of an action's tool: its name, its last run in words and what a click does.
-export function cicdActionTip(
-    view: CicdActionView,
-    views: readonly CicdActionView[],
-    now: number,
-    run?: CicdRun
-): string {
-    const holder = view.heldBy ? views.find((other) => other.id === view.heldBy) : undefined;
-    return [
-        cicdActionTitle(view.action),
-        cicdActionStateText(view.last, now, run),
-        cicdActionClickText(view, holder),
-    ].join(" · ");
 }
 
 // The text of the button on an action's row.
