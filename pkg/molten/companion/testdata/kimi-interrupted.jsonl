@@ -1,0 +1,24 @@
+{"type":"metadata","protocol_version":"1.5","created_at":1795041015663,"min_protocol_version":"1.5"}
+{"type":"profile.bind","time":1795041015664,"agentId":"main","modelAlias":"kimi-code/k3","thinkingEffort":"high","profileName":"synthetic"}
+{"type":"context.append_message","time":1795041015665,"agentId":"main","message":{"role":"user","origin":{"kind":"user"},"content":[{"type":"text","text":"Start the synthetic task"}],"toolCalls":[]}}
+{"type":"turn.prompt","time":1795041015666,"agentId":"main","promptId":"p1","turnId":"t1","origin":{"kind":"user"},"input":[{"type":"text","text":"Start the synthetic task"}]}
+{"type":"context.append_loop_event","time":1795041015667,"agentId":"main","event":{"type":"step.begin","turnId":"t1","step":1}}
+{"type":"context.append_loop_event","time":1795041015668,"agentId":"main","event":{"type":"content.part","turnId":"t1","step":1,"part":{"type":"text","text":"Looking at the synthetic task."}}}
+{"type":"context.append_loop_event","time":1795041015669,"agentId":"main","event":{"type":"tool.call","turnId":"t1","step":1,"toolCallId":"bash-1","name":"Bash","args":{"command":"sleep 600","description":"A long synthetic wait"}}}
+{"type":"context.append_loop_event","time":1795041015670,"agentId":"main","event":{"type":"step.end","turnId":"t1","step":1,"finishReason":"interrupted"}}
+{"type":"turn.cancel","time":1795041015671,"agentId":"main","turnId":"t1"}
+{"type":"prompt.aborted","time":1795041015672,"agentId":"main","promptId":"p1"}
+{"type":"interruptionReminder.requested","time":1795041015673,"agentId":"main"}
+{"type":"interruptionReminder.recorded","time":1795041015674,"agentId":"main"}
+{"type":"turn.ended","time":1795041015675,"agentId":"main","turnId":"t1"}
+{"type":"context.append_message","time":1795041015676,"agentId":"main","message":{"role":"user","origin":{"kind":"user"},"content":[{"type":"text","text":"Plan the synthetic task instead"}],"toolCalls":[]}}
+{"type":"turn.prompt","time":1795041015677,"agentId":"main","promptId":"p2","turnId":"t2","origin":{"kind":"user"},"input":[{"type":"text","text":"Plan the synthetic task instead"}]}
+{"type":"context.append_loop_event","time":1795041015678,"agentId":"main","event":{"type":"tool.call","turnId":"t2","step":1,"toolCallId":"todo-1","name":"TodoList","args":{"todos":[{"title":"Plan the synthetic task","status":"in_progress"}]}}}
+{"type":"context.append_loop_event","time":1795041015679,"agentId":"main","event":{"type":"tool.result","turnId":"t2","step":1,"toolCallId":"todo-1","result":{"output":"updated","isError":false}}}
+{"type":"context.append_loop_event","time":1795041015680,"agentId":"main","event":{"type":"tool.call","turnId":"t2","step":1,"toolCallId":"agent-call","name":"Agent","args":{"description":"Read the synthetic plan","subagent_type":"explore","run_in_background":true,"prompt":"Read only the synthetic plan"}}}
+{"type":"subagent.spawned","time":1795041015681,"subagentId":"agent-1","subagentName":"explore","parentToolCallId":"agent-call","description":"Read the synthetic plan","runInBackground":true}
+{"type":"context.append_loop_event","time":1795041015682,"agentId":"main","event":{"type":"step.end","turnId":"t2","step":1,"finishReason":"tool_use"}}
+{"type":"context.append_loop_event","time":1795041015683,"agentId":"main","event":{"type":"content.part","turnId":"t2","step":2,"part":{"type":"text","text":"The synthetic plan is set."}}}
+{"type":"context.append_loop_event","time":1795041015684,"agentId":"main","event":{"type":"tool.call","turnId":"t2","step":2,"toolCallId":"bash-2","name":"Bash","args":{"command":"sleep 600","description":"Another long synthetic wait"}}}
+{"type":"turn.cancel","time":1795041015685,"agentId":"main","turnId":"t2"}
+{"type":"prompt.aborted","time":1795041015686,"agentId":"main","promptId":"p2"}

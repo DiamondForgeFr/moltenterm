@@ -223,12 +223,46 @@ func TestKimiAgentResultText(t *testing.T) {
 	}
 }
 
+// Kimi Code 2.7.2 writes turn.cancel, prompt.aborted, interruptionReminder.* and a step.end "interrupted" when the
+// user interrupts a turn (#2795): the session stays readable, the turn ends, and later records are still read.
+func TestKimiInterruptedTurn(t *testing.T) {
+	a := MakeKimiAdapter([]string{"/nowhere"})
+	s := MakeSession()
+	parseFile(t, a, s, "kimi-interrupted.jsonl")
+	if s.Unsupported() {
+		t.Fatal("an interrupted turn made the companion terminal-only")
+	}
+	if s.turnOpen {
+		t.Error("the interrupted turn is still open")
+	}
+	digest := s.Digest()
+	if digest.TurnsEnded != 2 {
+		t.Errorf("each interruption ends its turn once: %d turns ended", digest.TurnsEnded)
+	}
+	if len(digest.Prompts) != 2 || digest.Prompts[1].Text != "Plan the synthetic task instead" {
+		t.Errorf("the prompt after the interruption: %+v", digest.Prompts)
+	}
+	if pending := s.Pending(); len(pending) != 0 {
+		t.Errorf("an interrupted call is not pending: %+v", pending)
+	}
+	if todos := s.Todos(); len(todos) != 1 || todos[0].Text != "Plan the synthetic task" {
+		t.Errorf("the plan after the interruption: %+v", todos)
+	}
+	if agents := s.Subagents(); len(agents) != 1 || agents[0].Id != "agent-call" {
+		t.Errorf("the sub-agent after the interruption: %+v", agents)
+	}
+	if answer, ok := s.Answer(0); !ok || answer.Markdown != "The synthetic plan is set." {
+		t.Errorf("latest answer: %+v %v", answer, ok)
+	}
+}
+
 func TestKimiRefusesUnknownMalformedAndIncompatibleRecords(t *testing.T) {
 	a := MakeKimiAdapter([]string{"/nowhere"})
 	for name, records := range map[string][]string{
 		"unknown":      {`{"type":"metadata","protocol_version":"1.5"}`, `{"type":"future.record","value":1}`},
 		"incompatible": {`{"type":"metadata","protocol_version":"2.0"}`},
 		"event":        {`{"type":"context.append_loop_event","event":{"type":"future.event"}}`},
+		"step end":     {`{"type":"context.append_loop_event","event":{"type":"step.end","finishReason":"future_reason"}}`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := MakeSession()

@@ -404,7 +404,8 @@ reads the agent's own session transcript, in place and read-only, and shows the 
 every code block, the earlier answers, the files changed with their diffs, the task list and a pending permission
 request. MoltenTerm never writes, copies or sends the transcript anywhere. Claude Code, Codex and Kimi Code have a
 companion. Kimi's internal wire format is not stable: an unknown or incompatible record makes its companion
-terminal-only rather than showing guessed data.
+terminal-only rather than showing guessed data. An interrupted turn (Esc, Kimi Code 2.7.2) is known: it ends the turn
+and the companion keeps reading.
 
 Without any setup, the companion looks for the session of the pane's folder started after the agent: in
 `~/.claude/projects/` for Claude Code (or `$CLAUDE_CONFIG_DIR/projects/`), in `~/.codex/sessions/` for Codex (or
