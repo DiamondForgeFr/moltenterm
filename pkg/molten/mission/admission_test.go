@@ -184,7 +184,7 @@ func TestAdmissionPostStartRecordFailureCleansChild(t *testing.T) {
 		}
 	})
 	// The command is demonstrably alive; allow the record write to finish and fail its rename to the directory.
-	if data, err := os.ReadFile(temporary); err != nil || !strings.Contains(string(data), `"pid":`) {
+	if data, err := readFifoRecord(temporary); err != nil || !strings.Contains(string(data), `"pid":`) {
 		t.Fatalf("persistence gate failed: %q, %v", data, err)
 	}
 	failed := admissionResult(t, result)
@@ -207,6 +207,42 @@ func TestAdmissionPostStartRecordFailureCleansChild(t *testing.T) {
 		t.Fatalf("rollback did not permit retry: %+v, %v", retry, err)
 	}
 	waitRun(t, r, dir, retry.Run.Id)
+}
+
+// readFifoRecord releases a record write held on a fifo and reads the whole record. It opens the fifo for reading and
+// writing: holding a write end itself, it never reads the end of the file before the record is there. A read-only open
+// ends at any moment the fifo has no writer, and once read "" on a loaded macOS runner (#2762).
+func readFifoRecord(path string) ([]byte, error) {
+	fifo, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		return nil, err
+	}
+	type read struct {
+		data []byte
+		err  error
+	}
+	done := make(chan read, 1)
+	go func() {
+		var data []byte
+		chunk := make([]byte, 4096)
+		for !json.Valid(data) {
+			n, err := fifo.Read(chunk)
+			data = append(data, chunk[:n]...)
+			if err != nil {
+				done <- read{data, err}
+				return
+			}
+		}
+		done <- read{data, nil}
+	}()
+	select {
+	case got := <-done:
+		fifo.Close()
+		return got.data, got.err
+	case <-time.After(time.Minute):
+		fifo.Close()
+		return nil, os.ErrDeadlineExceeded
+	}
 }
 
 type admittedRun struct {

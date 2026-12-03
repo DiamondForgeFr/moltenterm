@@ -655,7 +655,8 @@ func TestAnnotateCommentOfAnotherPageHasItsAddressAndNoImage(t *testing.T) {
 	f := makeAnnotateFixture(t)
 	req := f.request(AnnotateCopy, "On the page shown.", "On the page that was left.")
 	req.Zones[0].Address = "http://localhost:5173/some/path?x=1#section"
-	req.Zones[1].Address = "http://localhost:5173/other?token=abc"
+	// #2762: the secret holds letters that are never hex nor digits, so a random id of the report cannot hold it.
+	req.Zones[1].Address = "http://localhost:5173/other?token=not-in-hex-QZX"
 	req.Zones[1].Capture = ""
 	got, err := runAnnotate(context.Background(), f.env, req)
 	if err != nil {
@@ -674,7 +675,7 @@ func TestAnnotateCommentOfAnotherPageHasItsAddressAndNoImage(t *testing.T) {
 			t.Errorf("the second comment does not say %q:\n%s", want, second)
 		}
 	}
-	if strings.Contains(got.Text, "abc") || strings.Contains(got.Text, "#section") {
+	if strings.Contains(got.Text, "not-in-hex-QZX") || strings.Contains(got.Text, "token=") || strings.Contains(got.Text, "#section") {
 		t.Errorf("a secret or a fragment is in the report:\n%s", got.Text)
 	}
 }
