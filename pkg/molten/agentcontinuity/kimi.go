@@ -47,7 +47,7 @@ var kimiCapabilities = map[string]Capability{
 	CapInitialPrompt: {Support: SupportDocumented, Note: "interactive prompt after --; -p --output-format stream-json is documented headless, but uses automatic permissions and may write"},
 	CapModels:        {Support: SupportDocumented, Note: "-m <alias>; aliases and context sizes are read from config.toml"},
 	CapResume:        {Support: SupportDocumented, Note: "kimi --session <id>, kimi --continue"},
-	CapTranscript:    {Support: SupportUndocumented, Note: "state.json, session_index.jsonl and wire.jsonl observed on 2.6.3; internal format, terminal-only on incompatible records", InUse: true},
+	CapTranscript:    {Support: SupportUndocumented, Note: "state.json, session_index.jsonl and wire.jsonl observed on 2.6.3 and 2.7.2 (interrupted turns included); internal format, terminal-only on incompatible records", InUse: true},
 	CapQuota:         {Support: SupportUndocumented, Note: "official managed-usage endpoint, verified in Kimi Code 2.6.3 (3cc88fad51f53796fa8db5db59cd283bc0de57db); official .com and .ai file-backed managed configurations", InUse: true},
 	CapMcp:           {Support: SupportDocumented, Note: "documented MCP configuration; this Story does not write it or add a per-run server"},
 	CapHooks:         {Support: SupportDocumented, Note: "11 qualified events; an explicitly approved managed config.toml block qualified on 2.7.2, written after confirmation on an unqualified version, read-only only on a known incompatible one, with manual TOML fallback", InUse: true},

@@ -19,7 +19,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten"
 )
 
-// Kimi Code 2.6.3 stores a session's metadata in state.json and its agents' wire protocol in
+// Kimi Code 2.6.3 (2.7.2 observed too, with its interruption records) stores a session's metadata in state.json and its agents' wire protocol in
 // sessions/<workDirKey>/<sessionId>/agents/<agentId>/wire.jsonl. session_index.jsonl links a hook's session id to
 // that folder. The wire protocol is internal: an unknown record or a new major version makes the companion
 // terminal-only rather than letting a partial parse look reliable.
@@ -43,7 +43,7 @@ var kimiQuietTypes = map[string]bool{
 	"prompt.completed": true, "prompt.steered": true, "token_counting.turn_recorded": true,
 	"full_compaction.begin": true, "context.apply_compaction": true, "token_counting.rebased": true,
 	"full_compaction.complete": true, "file_history.tracked": true, "file_history.checkpoint": true,
-	"interaction.resolved": true,
+	"interaction.resolved": true, "interruptionReminder.requested": true, "interruptionReminder.recorded": true,
 }
 
 type KimiAdapter struct {
@@ -457,6 +457,13 @@ func (a *KimiAdapter) Parse(rec map[string]any, s *Session) bool {
 		return true
 	case "subagent.started":
 		return true
+	case "turn.cancel", "prompt.aborted":
+		// Kimi Code 2.7.2 writes these when the user interrupts a turn (Esc), usually after a step.end
+		// "interrupted": ending only an open turn keeps one interruption from counting as two ended turns.
+		if s.turnOpen {
+			s.EndTurn()
+		}
+		return true
 	}
 	if kimiQuietTypes[kind] {
 		return true
@@ -524,7 +531,7 @@ func (a *KimiAdapter) parseKimiLoopEvent(event map[string]any, s *Session, at in
 		return true
 	case "step.end":
 		switch str(event, "finishReason") {
-		case "end_turn", "error":
+		case "end_turn", "error", "interrupted":
 			s.EndTurn()
 		case "tool_use":
 		default:
