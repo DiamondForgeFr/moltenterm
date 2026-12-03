@@ -64,6 +64,48 @@ describe("PlanSection (#2430)", () => {
         expect(html.match(/in progress/g)).toHaveLength(1);
     });
 
+    it("draws every step in progress as the current step, in the order of the plan (#2801)", () => {
+        const html = markup(steps("completed", "in_progress", "pending", "in_progress", "in_progress"));
+        const rows = [...html.matchAll(/<li class="df-step" data-state="(\w+)"[^]*?class="df-step-text"[^>]*>([^<]*)</g)];
+        expect(rows.map((row) => [row[1], row[2]])).toEqual([
+            ["current", "Step 2"],
+            ["todo", "Step 3"],
+            ["current", "Step 4"],
+            ["current", "Step 5"],
+        ]);
+        expect(html.match(/class="df-step-seg" data-state="in_progress"/g)).toHaveLength(3);
+        expect(html.match(/class="df-step-meta">1 min</g)).toHaveLength(3);
+        expect(html).toContain("Plan · 1 / 5");
+        expect(html.match(/in progress/g)).toHaveLength(1);
+    });
+
+    it("draws a plan with one step in progress, as the previous version wrote it, the same way (#2801)", () => {
+        const html = markup(steps("completed", "in_progress", "pending"));
+        expect(html.match(/data-state="current"/g)).toHaveLength(1);
+        expect(html.match(/class="df-step-seg" data-state="in_progress"/g)).toHaveLength(1);
+    });
+
+    it("gives each step in progress its own agent's chip (#2801)", () => {
+        const agent = (id: string, kind: string) => ({
+            id,
+            name: id,
+            state: "running" as const,
+            ticket: 0,
+            description: "",
+            kind,
+            model: "Haiku 4.5",
+        });
+        const html = markup(steps("in_progress", "pending", "in_progress"), {
+            links: new Map([
+                [0, agent("s1", "Explore")],
+                [2, agent("s2", "Review")],
+            ]),
+            marks: { chips: true, lit: new Set(), ends: new Set() },
+        });
+        expect(html).toContain('<span class="shrink-0">→ Explore</span>');
+        expect(html).toContain('<span class="shrink-0">→ Review</span>');
+    });
+
     it("names who works on a step on its chip, never the step again (#2441)", () => {
         const html = markup(steps("in_progress"), {
             links: new Map([

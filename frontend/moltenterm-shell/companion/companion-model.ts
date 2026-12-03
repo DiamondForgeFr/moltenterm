@@ -48,7 +48,7 @@ export type CompanionStatus =
 export type TodoStatus = "pending" | "in_progress" | "completed";
 export type FileKind = "add" | "update" | "delete";
 
-// at: for a published plan step, when it was done (completed) or became the current one (in_progress), unix ms.
+// at: for a published plan step, when it was done (completed) or went in progress (in_progress), unix ms.
 export type CompanionTodo = { text: string; status: TodoStatus; at?: number };
 
 // The source of the plan the companion shows: the agent's native task list, or the plan it published (#2430).

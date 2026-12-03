@@ -998,6 +998,21 @@ describe("links from a task to its agent (#2392)", () => {
         expect(todoLinks([{ text: "Review docs", status: "in_progress" }], agents).size).toBe(0);
     });
 
+    it("links every step in progress to its own agent, one per delegation (#2801)", () => {
+        const links = todoLinks(
+            [
+                { text: "#38 build the receipt e-mail", status: "in_progress" },
+                { text: "Review the docs", status: "pending" },
+                { text: "#41 finish the checkout", status: "in_progress" },
+            ],
+            agents
+        );
+        expect([...links.entries()].map(([i, a]) => [i, a.id])).toEqual([
+            [0, "a"],
+            [2, "b"],
+        ]);
+    });
+
     it("draws a line per certain match when the blocks stand side by side, the chips at every width", () => {
         const m = milestone(12);
         const rows = taskLists(m, ticketLinks(m.tickets, agents), new Map()).rows;

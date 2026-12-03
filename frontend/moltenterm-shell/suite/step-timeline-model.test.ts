@@ -60,6 +60,17 @@ describe("stepView", () => {
         expect(stepRailStop(stepView(steps("completed", "waiting", "pending", "pending")))).toBe(37.5);
     });
 
+    it("lists every step that runs, in the order of the steps, each as the current one (#2801)", () => {
+        const view = stepView(steps("in_progress", "completed", "in_progress", "pending", "in_progress"), 0);
+        expect(view.folded).toBe(1);
+        expect(view.rows.map((r) => [r.index, r.kind])).toEqual([
+            [0, "current"],
+            [2, "current"],
+            [3, "todo"],
+            [4, "current"],
+        ]);
+    });
+
     it("shows nothing for an empty list", () => {
         expect(stepView([])).toEqual({ folded: 0, rows: [] });
         expect(stepView(undefined as unknown as Step[])).toEqual({ folded: 0, rows: [] });
@@ -85,6 +96,13 @@ describe("stepRailStop", () => {
     it("turns at the middle of the step that runs", () => {
         // four steps, the second current: the boundary is 1.5 of 4 slots
         expect(stepRailStop(stepView(steps("completed", "in_progress", "pending", "pending")))).toBe(37.5);
+    });
+
+    it("turns at the first step that runs when several run (#2801)", () => {
+        // five steps, the second and the fourth current: the boundary stays at 1.5 of 5 slots
+        expect(
+            stepRailStop(stepView(steps("completed", "in_progress", "pending", "in_progress", "pending")))
+        ).toBe(30);
     });
 
     it("counts the fold line as a slot", () => {
