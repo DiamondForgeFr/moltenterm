@@ -101,11 +101,11 @@ molten agent hook [--agent <name>]
 ```
 
 The hook handler of Claude Code, Codex and Kimi Code, which give their hooks JSON input on standard input. It reads
-the event (`hook_event_name`) and reports what it means, printing nothing:
+the event (`hook_event_name`) and reports what it means, printing nothing except where the table says:
 
 | Event | Reported |
 | --- | --- |
-| `SessionStart` | the session link (`transcript_path`, else `session_id`), and the pane's states are precise from now on: idle, unless the agent is working or waiting (after a compaction, the link only) |
+| `SessionStart` | the session link (`transcript_path`, else `session_id`), and the pane's states are precise from now on: idle, unless the agent is working or waiting (after a compaction, the link only). After a compaction or a resume (`source` `compact` or `resume`) it also prints a short reminder to set the plan again (`hookSpecificOutput.additionalContext`, which the agent adds to the model's context; see agent-plan.md). Kimi Code fires `SessionStart` on startup and resume only, so it gets the reminder on a resume, not after a compaction |
 | `UserPromptSubmit`, `PostToolUse` | working |
 | `PostToolUseFailure`, `PermissionResult` (Kimi Code) | working |
 | `PermissionRequest` (Kimi Code) | waiting; the event is observation-only, so MoltenTerm never answers the permission |

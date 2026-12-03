@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/wavetermdev/waveterm/pkg/molten/agentdocs"
+	"github.com/wavetermdev/waveterm/pkg/molten/agenthook"
 )
 
 const moltenClaudeSettings = `{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"[ -n \"$WAVETERM_BLOCKID\" ] && molten agent state done --agent claude || true"}]}]}}`
@@ -208,6 +209,44 @@ func TestAgentStateHooksShareOneHandler(t *testing.T) {
 		if !IsAgentStateHookCommand(old) && !IsAgentSessionHookCommand(old) {
 			t.Errorf("%q no longer recognised", old)
 		}
+	}
+}
+
+// #2790: the plan reminder after a compaction or a resume rides on the SessionStart hook every agent already gets, so it
+// is installed and refreshed with the others: that hook runs the handler, with no matcher that would leave out a
+// compaction or a resume, in the launcher's hooks, the Hooks offer's snippets and Kimi Code's block alike; and every
+// agent MoltenTerm gives hooks has its reminder.
+func TestSessionStartHookCarriesThePlanReminder(t *testing.T) {
+	for _, agent := range []string{AgentIdClaude, AgentIdCodex, AgentIdKimi} {
+		i := slices.IndexFunc(AgentStateHooks(agent), func(e AgentHookEntry) bool { return e.Event == agenthook.HookEventSessionStart })
+		if i < 0 {
+			t.Fatalf("%s: no SessionStart hook", agent)
+		}
+		if h := AgentStateHooks(agent)[i]; h.Matcher != "" || !IsAgentHookCommand(h.Command) {
+			t.Errorf("%s SessionStart: %+v", agent, h)
+		}
+		if agenthook.PlanReminder(agent) == "" {
+			t.Errorf("%s: no plan reminder", agent)
+		}
+	}
+	for name, snippet := range map[string]string{"claude": claudeHooksSnippet, "codex": codexHooksSnippet} {
+		var parsed struct {
+			Hooks map[string][]map[string]any `json:"hooks"`
+		}
+		if err := json.Unmarshal([]byte(snippet), &parsed); err != nil {
+			t.Fatalf("%s snippet: %v", name, err)
+		}
+		groups := parsed.Hooks[agenthook.HookEventSessionStart]
+		if len(groups) != 1 || groups[0]["matcher"] != nil {
+			t.Errorf("%s snippet SessionStart: %v", name, groups)
+		}
+	}
+	block := kimiHooksSnippet[strings.Index(kimiHooksSnippet, "event = \"SessionStart\""):]
+	if next := strings.Index(block, "[[hooks]]"); next >= 0 {
+		block = block[:next]
+	}
+	if strings.Contains(block, "matcher") || !strings.Contains(block, "molten agent hook --agent kimi") {
+		t.Errorf("kimi SessionStart block: %q", block)
 	}
 }
 
