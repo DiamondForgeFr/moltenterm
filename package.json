@@ -56,6 +56,8 @@
         "prettier-plugin-jsdoc": "^1.8.0",
         "prettier-plugin-organize-imports": "^4.3.0",
         "sass": "1.91.0",
+        "sharp": "0.35.5",
+        "svgo": "4.1.0",
         "tailwindcss": "^4.2.1",
         "ts-node": "^10.9.2",
         "tsx": "^4.21.0",
