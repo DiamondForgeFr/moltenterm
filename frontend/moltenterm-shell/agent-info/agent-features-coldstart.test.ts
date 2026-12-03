@@ -27,7 +27,7 @@ describe("cold start (FR-AGC-003)", () => {
         expect(agentCommandTable("claude")).toBe(ClaudeCommands);
         expect(agentCommandTable("codex")).toBe(CodexCommands);
         expect(agentTakesModes("claude")).toBe(true);
-        expect(morphCall("codex")).toBe("$morph");
+        expect(morphCall("codex")).toBe("$mt-morph");
         expect([codingAgentName("claude"), codingAgentName("codex"), codingAgentName("gemini")]).toEqual([
             "Claude Code",
             "Codex",

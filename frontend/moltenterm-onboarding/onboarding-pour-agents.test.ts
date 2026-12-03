@@ -29,7 +29,7 @@ function agent(id: string, name: string, executable: string, found: boolean, ext
         executable,
         found,
         path: "",
-        invocation: "/morph <request>",
+        invocation: "/mt-morph <request>",
         format: "skill",
         installed: found,
         guides: [],
@@ -172,7 +172,7 @@ describe("the agent cards (FR-ONB-007)", () => {
         expect(newlyReady(cards, cards)).toEqual([]);
     });
 
-    it("keeps the first found agent whose /morph works", () => {
+    it("keeps the first found agent whose /mt-morph works", () => {
         expect(keptAgent(List).id).toBe("claude-code");
         const declined = {
             ...List,

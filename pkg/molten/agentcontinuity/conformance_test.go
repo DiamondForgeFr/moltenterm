@@ -691,7 +691,7 @@ func TestNoneCellsHaveNoCodePath(t *testing.T) {
 
 type guideCase struct {
 	profile string
-	// path of the morph guide, relative to the fake HOME; root: the folder every guide goes in.
+	// path of the mt-morph guide, relative to the fake HOME; root: the folder every guide goes in.
 	path, root string
 	// head: how the rendered guide starts (its format).
 	head       string
@@ -699,16 +699,16 @@ type guideCase struct {
 }
 
 var guideConformance = map[string]guideCase{
-	molten.AgentIdClaude:      {"claude-code", ".claude/skills/morph/SKILL.md", ".claude/skills", "---\nname: morph\n", "/morph <request>"},
-	molten.AgentIdCodex:       {"codex", ".agents/skills/morph/SKILL.md", ".agents/skills", "---\nname: morph\n", "$morph <request>"},
-	molten.AgentIdGemini:      {"gemini-cli", ".gemini/commands/morph.toml", ".gemini/commands", "# ", "/morph <request>"},
-	molten.AgentIdKimi:        {"kimi", ".kimi-code/skills/morph/SKILL.md", ".kimi-code/skills", "---\nname: morph\n", "/skill:morph <request>"},
-	molten.AgentIdQwen:        {"qwen-code", ".qwen/commands/morph.md", ".qwen/commands", "---\ndescription: ", "/morph <request>"},
-	molten.AgentIdAntigravity: {molten.AgentIdAntigravity, ".gemini/config/skills/morph/SKILL.md", ".gemini/config/skills", "---\nname: morph\n", "/morph <request>"},
-	molten.AgentIdCopilot:     {molten.AgentIdCopilot, ".copilot/skills/morph/SKILL.md", ".copilot/skills", "---\nname: morph\n", "/morph <request>"},
-	molten.AgentIdCursor:      {molten.AgentIdCursor, ".cursor/skills/morph/SKILL.md", ".cursor/skills", "---\nname: morph\n", "/morph <request>"},
-	molten.AgentIdGrok:        {molten.AgentIdGrok, ".grok/skills/morph/SKILL.md", ".grok/skills", "---\nname: morph\n", "/morph <request>"},
-	molten.AgentIdVibe:        {molten.AgentIdVibe, ".vibe/skills/morph/SKILL.md", ".vibe/skills", "---\nname: morph\n", "/morph <request>"},
+	molten.AgentIdClaude:      {"claude-code", ".claude/skills/mt-morph/SKILL.md", ".claude/skills", "---\nname: mt-morph\n", "/mt-morph <request>"},
+	molten.AgentIdCodex:       {"codex", ".agents/skills/mt-morph/SKILL.md", ".agents/skills", "---\nname: mt-morph\n", "$mt-morph <request>"},
+	molten.AgentIdGemini:      {"gemini-cli", ".gemini/commands/mt-morph.toml", ".gemini/commands", "# ", "/mt-morph <request>"},
+	molten.AgentIdKimi:        {"kimi", ".kimi-code/skills/mt-morph/SKILL.md", ".kimi-code/skills", "---\nname: mt-morph\n", "/skill:mt-morph <request>"},
+	molten.AgentIdQwen:        {"qwen-code", ".qwen/commands/mt-morph.md", ".qwen/commands", "---\ndescription: ", "/mt-morph <request>"},
+	molten.AgentIdAntigravity: {molten.AgentIdAntigravity, ".gemini/config/skills/mt-morph/SKILL.md", ".gemini/config/skills", "---\nname: mt-morph\n", "/mt-morph <request>"},
+	molten.AgentIdCopilot:     {molten.AgentIdCopilot, ".copilot/skills/mt-morph/SKILL.md", ".copilot/skills", "---\nname: mt-morph\n", "/mt-morph <request>"},
+	molten.AgentIdCursor:      {molten.AgentIdCursor, ".cursor/skills/mt-morph/SKILL.md", ".cursor/skills", "---\nname: mt-morph\n", "/mt-morph <request>"},
+	molten.AgentIdGrok:        {molten.AgentIdGrok, ".grok/skills/mt-morph/SKILL.md", ".grok/skills", "---\nname: mt-morph\n", "/mt-morph <request>"},
+	molten.AgentIdVibe:        {molten.AgentIdVibe, ".vibe/skills/mt-morph/SKILL.md", ".vibe/skills", "---\nname: mt-morph\n", "/mt-morph <request>"},
 }
 
 // FR-AGC-006: the guides render in the agent's format and land in its place under a fake HOME, nowhere else.

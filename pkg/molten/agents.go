@@ -17,15 +17,20 @@ import (
 )
 
 // The molten guides for every coding agent (FR-MORPH-006, FR-MORPH-009, DS-MORPH-008; FR-MC-008; FR-MORPH-011):
-// `/morph` turns a request into a morph, `/molten-pipeline` connects a project to Mission Control, `/molten-bug`
+// `/mt-morph` turns a request into a morph, `/mt-pipeline` connects a project to Mission Control, `/mt-bug`
 // reports a MoltenTerm bug to its developers. The agents follow the SaaSFoundryAI agent
 // catalog (`sf agents catalog`). Each guide (agentdocs/*.md) is rendered into each agent's own format, at user level
 // so it works in every folder. Paths and invocations were checked against each agent's documentation on 2026-10-01;
 // they change with the agents, so each profile keeps them in one place.
 
-const AgentGuideName = "morph"
-const PipelineGuideName = "molten-pipeline"
-const BugGuideName = "molten-bug"
+// Every skill MoltenTerm installs into an agent starts with GuideNamePrefix, as SaaSFoundryAI's start with `sf-`: the
+// user sees where a slash command comes from, and molten removes only what carries the prefix and its marker (#2796).
+// A new guide takes the prefix too: TestEveryGuideNameStartsWithTheMtPrefix fails otherwise.
+const GuideNamePrefix = "mt-"
+
+const AgentGuideName = GuideNamePrefix + "morph"
+const PipelineGuideName = GuideNamePrefix + "pipeline"
+const BugGuideName = GuideNamePrefix + "bug"
 const agentRequestPlaceholder = "{{REQUEST}}"
 const localCiRulePlaceholder = "{{LOCAL_CI_RULE}}"
 const heavyWorkRulePlaceholder = "{{HEAVY_WORK_RULE}}"
@@ -39,6 +44,8 @@ type AgentGuide struct {
 	Description  string
 	File         string
 	ArgumentHint string
+	// The current guide that took over from a retired one; empty for a current guide.
+	ReplacedBy string
 }
 
 var AgentGuides = []AgentGuide{
@@ -62,15 +69,21 @@ var AgentGuides = []AgentGuide{
 	},
 }
 
-// Guides earlier versions installed under another name: `/morph` replaced `/molten-feature` (FR-MORPH-009).
-// Install and Remove delete them, but only where molten wrote them.
+// Guides earlier versions installed under another name: `/morph` replaced `/molten-feature` (FR-MORPH-009), and #2796
+// gave every guide the `mt-` prefix. Install and Remove delete them, but only where molten wrote them: a folder or
+// file of the same name that carries no molten marker is the user's own and stays.
 var RetiredGuides = []AgentGuide{
-	{Name: "molten-feature"},
+	{Name: "molten-feature", ReplacedBy: AgentGuideName},
+	{Name: "morph", ReplacedBy: AgentGuideName},
+	{Name: "molten-pipeline", ReplacedBy: PipelineGuideName},
+	{Name: "molten-bug", ReplacedBy: BugGuideName},
 }
 
 // Every file molten writes carries this marker, so that `molten agent remove` only deletes its own files.
-// The first group is the guide's name, the second its version.
-var agentMarkerRegex = regexp.MustCompile(`(molten-[a-z]+|morph) v(\S+), installed by molten agent install`)
+// The first group is the guide's name, the second its version. It matches the `mt-` names and the retired ones, so a
+// retired guide is found. The leftmost match wins: in `mt-morph` it starts at `mt-`, so the retired `morph` inside
+// that name is never taken for it.
+var agentMarkerRegex = regexp.MustCompile(`(mt-[a-z][a-z0-9-]*|molten-[a-z]+|morph) v(\S+), installed by molten agent install`)
 
 type AgentEnv struct {
 	Home    string
@@ -100,7 +113,7 @@ type AgentGuideStatus struct {
 	Foreign bool `json:"foreign,omitempty"`
 }
 
-// The top-level fields describe morph, the first guide; Guides lists every guide.
+// The top-level fields describe mt-morph, the first guide; Guides lists every guide.
 type AgentStatus struct {
 	Id         string             `json:"id"`
 	Name       string             `json:"name"`
@@ -420,7 +433,7 @@ func expandGuideIncludes(body string) (string, error) {
 	return body, nil
 }
 
-// Path is where morph goes; GuidePath where any guide goes.
+// Path is where mt-morph goes; GuidePath where any guide goes.
 func (p AgentProfile) Path(env AgentEnv) string {
 	return p.path(env, AgentGuideName)
 }
@@ -551,6 +564,16 @@ func (p AgentProfile) InstalledRetiredGuides(env AgentEnv) []string {
 		}
 	}
 	return names
+}
+
+// RetiredGuideReplacement is the guide that took over from the retired one of that name, "" for any other name.
+func RetiredGuideReplacement(name string) string {
+	for _, guide := range RetiredGuides {
+		if guide.Name == name {
+			return guide.ReplacedBy
+		}
+	}
+	return ""
 }
 
 // Install writes every guide for the agent and deletes the retired guides molten wrote; a guide whose path holds

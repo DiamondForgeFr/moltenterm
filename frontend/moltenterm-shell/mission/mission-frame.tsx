@@ -13,6 +13,7 @@ import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useEffect, useRef, useState } from "react";
 import { useFeatureMatrix } from "../agent-info/agent-features-model";
+import { PipelineGuideName } from "../agent-info/guide-names";
 import { DialogFrame } from "../dialog-frame";
 import { EmptyState, EmptyStateDetails } from "../empty-state";
 import { t, useT } from "../i18n/i18n";
@@ -145,8 +146,8 @@ export function PipelineBanner({ dir, report }: { dir: string; report: PipelineR
                 {newer ? null : (
                     <div className="flex shrink-0 flex-col items-end gap-1.5">
                         <CopyButton
-                            text="/molten-pipeline"
-                            label={t("mc.frame.copyCommand", { command: "/molten-pipeline" })}
+                            text={`/${PipelineGuideName}`}
+                            label={t("mc.frame.copyCommand", { command: `/${PipelineGuideName}` })}
                         />
                         <MoltenButton
                             variant="secondary"

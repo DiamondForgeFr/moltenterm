@@ -26,7 +26,7 @@ function agent(id: string, name: string, executable: string, signin: AgentSignIn
         executable,
         found: true,
         path: "",
-        invocation: "/morph <request>",
+        invocation: "/mt-morph <request>",
         format: "skill",
         installed: true,
         guides: [],

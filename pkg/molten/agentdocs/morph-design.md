@@ -1,8 +1,8 @@
 # The mod design view: keeping its panel in step with the conversation
 
-`/morph` can open a dedicated view for the mod you design with the developer: a guiding panel titled "Design · <mod>"
+`/mt-morph` can open a dedicated view for the mod you design with the developer: a guiding panel titled "Design · <mod>"
 ("Conception · <mod>" in French), placed to the right of your own terminal, in your terminal's tab. The developer sees
-you on the left and the panel on the right; your terminal never moves. The panel shows the steps of the `/morph` guide
+you on the left and the panel on the right; your terminal never moves. The panel shows the steps of the `/mt-morph` guide
 in plain words, and you keep it in step with the conversation through `molten`. Every agent CLI drives it the same way,
 because the panel only talks to `molten`.
 

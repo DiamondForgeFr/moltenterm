@@ -1,4 +1,4 @@
-# morph: turn a request into a morph of MoltenTerm
+# mt-morph: turn a request into a morph of MoltenTerm
 
 The user asked for a change:
 

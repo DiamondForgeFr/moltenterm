@@ -40,21 +40,21 @@ describe("the interface reads the matrix (FR-AGC-003)", () => {
         ).toEqual(["claude-code", "codex", "kimi"]);
         // MorphCalls
         expect(["claude", "codex", "kimi", "gemini", "opencode", undefined].map((a) => morphCall(a))).toEqual([
-            "/morph",
-            "$morph",
-            "/skill:morph",
-            "/morph",
-            "/morph",
-            "/morph",
+            "/mt-morph",
+            "$mt-morph",
+            "/skill:mt-morph",
+            "/mt-morph",
+            "/mt-morph",
+            "/mt-morph",
         ]);
         // PipelineInvocations (Qwen Code and the subscription CLIs joined with their rows, #1680)
         expect(pipelineInvocations(RealMatrix)).toEqual([
             {
                 agent: "Claude Code, Gemini CLI, Qwen Code, Antigravity CLI, GitHub Copilot CLI, Cursor CLI, Grok Build, Mistral Vibe",
-                invocation: "/molten-pipeline",
+                invocation: "/mt-pipeline",
             },
-            { agent: "Codex", invocation: "$molten-pipeline" },
-            { agent: "Kimi Code", invocation: "/skill:molten-pipeline" },
+            { agent: "Codex", invocation: "$mt-pipeline" },
+            { agent: "Kimi Code", invocation: "/skill:mt-pipeline" },
         ]);
         // The agent name tables
         expect(["claude", "codex", "gemini", "kimi", "opencode"].map((id) => codingAgentName(id))).toEqual([
@@ -79,7 +79,7 @@ describe("the interface reads the matrix (FR-AGC-003)", () => {
             expect(featureWorks(matrix, "aider", "launcher")).toBe(false);
             expect(fullIntegration(matrix, "aider")).toBe(true);
             expect(codingAgentName("aider")).toBe("Aider");
-            expect(guideCall(matrix, "aider", "morph")).toBe("/morph");
+            expect(guideCall(matrix, "aider", "mt-morph")).toBe("/mt-morph");
             expect(pipelineInvocations(matrix)[0].agent).toBe(
                 "Claude Code, Gemini CLI, Qwen Code, Antigravity CLI, GitHub Copilot CLI, Cursor CLI, Grok Build, Mistral Vibe, Aider"
             );

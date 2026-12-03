@@ -1,4 +1,4 @@
-# molten-pipeline: connect a project to Mission Control
+# mt-pipeline: connect a project to Mission Control
 
 The user asked you to connect the project in the current folder to MoltenTerm's Mission Control:
 

@@ -21,7 +21,7 @@ import (
 )
 
 // A project's pipeline (FR-MC-008, DS-MC-002): `.molten/project.json`, written by the user's coding agent following
-// the molten-pipeline guide. It declares the commands Mission Control may run; Moltenterm runs them only through the
+// the mt-pipeline guide. It declares the commands Mission Control may run; Moltenterm runs them only through the
 // trust rule, and asks before every release step. Validating it runs nothing.
 
 const PipelineSchema = 1

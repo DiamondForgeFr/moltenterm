@@ -17,7 +17,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/wshrpc"
 )
 
-// `molten morph design` (FR-MORPH-019, DS-MORPH-016): the mod design view /morph opens, a guiding panel to the right of
+// `molten morph design` (FR-MORPH-019, DS-MORPH-016): the mod design view /mt-morph opens, a guiding panel to the right of
 // the agent's terminal (a tab of its own when it cannot go there). The agent opens it, then keeps the panel in step with
 // the conversation: the step, a question with choices, the plan, the draft. What the developer decides in the panel
 // reaches the agent as a line in its prompt. The output is for agents, whichever CLI: English, plain text or JSON. Exit
@@ -58,13 +58,13 @@ var (
 
 var moltenMorphCmd = &cobra.Command{
 	Use:   "morph",
-	Short: "what /morph builds: the mod design view",
+	Short: "what /mt-morph builds: the mod design view",
 }
 
 var moltenMorphDesignCmd = &cobra.Command{
 	Use:   "design <mod-id> [--name <title>]",
 	Short: "open the mod design view: a guiding panel to the right of this terminal, in its tab (a second call focuses it)",
-	Long: "/morph opens a guiding panel for the mod you design with the developer, to the right of this terminal, in this " +
+	Long: "/mt-morph opens a guiding panel for the mod you design with the developer, to the right of this terminal, in this " +
 		"terminal's tab: you stay on the left. Only when it cannot go there does the design get a tab of its own, with a " +
 		"terminal on its left; the output says so. You keep the panel in step with the conversation with the commands " +
 		"below; what the developer decides in the panel reaches your prompt as a line. The panel never blocks: every step " +

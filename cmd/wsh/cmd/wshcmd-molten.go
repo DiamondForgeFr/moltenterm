@@ -215,7 +215,7 @@ var moltenAgentYes bool
 
 var moltenAgentCmd = &cobra.Command{
 	Use:   "agent",
-	Short: "the molten guides (/morph, /molten-pipeline, /molten-bug), installed at start for every coding agent found",
+	Short: "the molten guides (/mt-morph, /mt-pipeline, /mt-bug), installed at start for every coding agent found",
 	Args:  cobra.ArbitraryArgs,
 	RunE:  moltenAgentRun,
 }
@@ -230,7 +230,7 @@ var moltenAgentListCmd = &cobra.Command{
 
 var moltenAgentInstallCmd = &cobra.Command{
 	Use:     "install <agent>",
-	Short:   "install /morph, /molten-pipeline and /molten-bug for a coding agent (at user level)",
+	Short:   "install /mt-morph, /mt-pipeline and /mt-bug for a coding agent (at user level)",
 	Args:    cobra.ExactArgs(1),
 	RunE:    moltenWrap(moltenAgentInstallRun),
 	PreRunE: preRunSetupRpcClient,
@@ -1205,7 +1205,7 @@ func moltenAgentInstallRun(cmd *cobra.Command, args []string) error {
 		}
 	}
 	for _, name := range retired {
-		WriteStdout("%s removed: %s replaces it\n", name, molten.AgentGuideName)
+		WriteStdout("%s removed: %s replaces it\n", name, molten.RetiredGuideReplacement(name))
 	}
 	return installErr
 }
@@ -1411,7 +1411,7 @@ var moltenBuiltinHelp = [][2]string{
 	{"i18n status", "the interface languages and how many strings each lacks"},
 	{"agent list", "the coding agents (installed, version, capabilities) and where the molten guides are installed"},
 	{"agent list --features", "which MoltenTerm feature works with which agent (native, adapted, process-only, none) and why"},
-	{"agent install <agent>", "install /morph, /molten-pipeline and /molten-bug for a coding agent"},
+	{"agent install <agent>", "install /mt-morph, /mt-pipeline and /mt-bug for a coding agent"},
 	{"agent remove <agent>", "remove the molten guides from a coding agent, and stop installing them at start"},
 	{"browser list", "the tabs you hold in MoltenTerm's browser panel and the other pages open in this workspace (no MCP server needed)"},
 	{"browser open <url|path> [--new-tab] [--reload]", "open a page, or a local file the developer confirms, in the browser panel next to this terminal and bring it into view; an open page is reused"},

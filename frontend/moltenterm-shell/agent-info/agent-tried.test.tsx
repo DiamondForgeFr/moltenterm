@@ -63,7 +63,7 @@ function catalog(): OnboardingAgents {
                 executable: a.command,
                 found: true,
                 path: "",
-                invocation: "/morph <request>",
+                invocation: "/mt-morph <request>",
                 format: "skill",
                 installed: true,
                 guides: [],

@@ -3,7 +3,7 @@
 
 // The untranslated strings notice (FR-I18N-002, DS-I18N-011) and the report of a pack that lost its code to another.
 // When the interface speaks a language a pack added and that pack lacks English keys (an update added some), one
-// notification says how many, with an action that copies the ready /morph request completing it. Shown once per
+// notification says how many, with an action that copies the ready /mt-morph request completing it. Shown once per
 // MoltenTerm version and language: the versions already told are kept in the client meta, shared by every window.
 
 import { ClientModel } from "@/app/store/client-model";

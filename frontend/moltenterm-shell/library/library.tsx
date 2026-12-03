@@ -381,7 +381,7 @@ function WorkspacesSection({ entries }: { entries: WorkspaceRailEntry[] }) {
 
 // ---------- Panels ----------
 
-// The last card of Panels (#1653): a tool that does not exist yet is asked of the workspace's agent with /morph.
+// The last card of Panels (#1653): a tool that does not exist yet is asked of the workspace's agent with /mt-morph.
 function MorphCard({ workspaceId, tabId }: { workspaceId: string; tabId: string }) {
     const t = useT();
     const data = useAtomValue(AgentStates.getInstance().dataAtom);

@@ -458,13 +458,13 @@ func (s *Service) decide(ctx context.Context, req molten.MorphDesignRequest) (an
 	var goal string
 	switch req.Action {
 	case molten.MorphActionAgree:
-		goal = fmt.Sprintf(`In the mod design view of "%s", the developer agreed to the plan. Go on with step 4 of the /morph guide: `+
+		goal = fmt.Sprintf(`In the mod design view of "%s", the developer agreed to the plan. Go on with step 4 of the /mt-morph guide: `+
 			`create the mod and ask for trust.`, d.Mod)
 	case molten.MorphActionValidate:
 		goal = fmt.Sprintf(`In the mod design view of "%s", the developer validated the mod. Close the design with steps 8 and 9 `+
-			`of the /morph guide.`, d.Mod)
+			`of the /mt-morph guide.`, d.Mod)
 	default:
-		goal = fmt.Sprintf(`In the mod design view of "%s", the developer gave the mod up. Run molten undo (step 8 of the /morph guide) `+
+		goal = fmt.Sprintf(`In the mod design view of "%s", the developer gave the mod up. Run molten undo (step 8 of the /mt-morph guide) `+
 			`until the mod is gone, never further back than the change that created it, and say so.`, d.Mod)
 	}
 	return s.tell(ctx, d, goal), nil

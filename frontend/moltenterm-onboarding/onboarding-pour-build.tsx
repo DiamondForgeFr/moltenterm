@@ -7,6 +7,7 @@
 
 import { cn, makeIconClass } from "@/util/util";
 import { useEffect, useRef } from "react";
+import { MorphGuideName } from "../moltenterm-shell/agent-info/guide-names";
 import { useT } from "../moltenterm-shell/i18n/i18n";
 import { formatShortcutById } from "../moltenterm-shell/shortcuts/format";
 import { ago } from "../moltenterm-shell/time-format";
@@ -609,7 +610,7 @@ export type ReadyRecap = {
     workspace: string;
 };
 
-// Scene 6, ready (P-6): what was set, the one line on /morph and the Library, and how the next views are made.
+// Scene 6, ready (P-6): what was set, the one line on /mt-morph and the Library, and how the next views are made.
 export function ReadyScene({ markPath, recap }: { markPath: string; recap: ReadyRecap }) {
     const t = useT();
     const r = "onboarding.pour.start";
@@ -660,7 +661,7 @@ export function ReadyScene({ markPath, recap }: { markPath: string; recap: Ready
                     </div>
                 )}
             </div>
-            <p className="mt-pb-morphline">{withCodes(t(`${r}.morph`), { morph: "/morph" })}</p>
+            <p className="mt-pb-morphline">{withCodes(t(`${r}.morph`), { morph: `/${MorphGuideName}` })}</p>
             <div className="mt-pb-next" data-testid="pour-next-views">
                 <span>
                     <b>{t(`${r}.nextTitle`)}</b> {withKeys(t(`${r}.nextText`), keys)}

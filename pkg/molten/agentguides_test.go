@@ -70,20 +70,56 @@ func TestSyncUpdatesOldAndRetiredGuides(t *testing.T) {
 	if _, err := profile.Install(env, "1.0.0"); err != nil {
 		t.Fatal(err)
 	}
-	retired := profile.GuidePath(env, RetiredGuides[0])
-	os.MkdirAll(filepath.Dir(retired), 0755)
-	if err := os.WriteFile(retired, []byte("<!-- molten-feature v0.14.5, installed by molten agent install claude-code -->\n"), 0644); err != nil {
-		t.Fatal(err)
+	var retired []string
+	for _, guide := range RetiredGuides {
+		path := profile.GuidePath(env, guide)
+		os.MkdirAll(filepath.Dir(path), 0755)
+		marker := "<!-- " + agentMarker(guide.Name, "0.14.5", "claude-code") + " -->\n"
+		if err := os.WriteFile(path, []byte(marker), 0644); err != nil {
+			t.Fatal(err)
+		}
+		retired = append(retired, path)
 	}
 
 	if got := syncedIds(SyncAgentGuides(env, "1.1.0", bin), t); got != "claude-code" {
 		t.Fatalf("synced %q", got)
 	}
-	if status := profile.Status(env); status.Version != "1.1.0" {
-		t.Fatalf("morph at %s, want 1.1.0", status.Version)
+	for _, guide := range profile.Status(env).Guides {
+		if !guide.Installed || guide.Version != "1.1.0" {
+			t.Fatalf("%s at %q, want 1.1.0: %+v", guide.Name, guide.Version, guide)
+		}
 	}
-	if _, err := os.Stat(retired); !os.IsNotExist(err) {
-		t.Fatalf("molten-feature still there: %v", err)
+	for _, path := range retired {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("%s still there: %v", path, err)
+		}
+	}
+	if got := syncedIds(SyncAgentGuides(env, "1.1.0", bin), t); got != "" {
+		t.Fatalf("an up-to-date install was rewritten: %q", got)
+	}
+}
+
+// #2796: the guides an earlier version wrote under their old names are replaced at the next refresh, though the new
+// ones are already at the current version.
+func TestSyncRemovesOldNamesBesideCurrentGuides(t *testing.T) {
+	env := testAgentEnv(t)
+	bin := fakeAgentBin(t, "claude")
+	profile, _ := FindAgent("claude-code")
+	if _, err := profile.Install(env, "1.1.0"); err != nil {
+		t.Fatal(err)
+	}
+	old := AgentGuide{Name: "morph"}
+	path := profile.GuidePath(env, old)
+	os.MkdirAll(filepath.Dir(path), 0755)
+	if err := os.WriteFile(path, []byte("<!-- "+agentMarker(old.Name, "1.0.0", "claude-code")+" -->\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := syncedIds(SyncAgentGuides(env, "1.1.0", bin), t); got != "claude-code" {
+		t.Fatalf("synced %q, want the old name replaced at the same version", got)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("%s still there: %v", old.Name, err)
 	}
 }
 

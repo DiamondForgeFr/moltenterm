@@ -78,7 +78,7 @@ These are the non-negotiables. A feature that breaks one of them does not ship i
    Gemini CLI, OpenCode or anything else exactly as they run in any terminal, so every subscription keeps working
    as it does today.
 2. **Terminal first, CLI friendly.** Anything the interface can do, a command can do. The `molten` CLI is how agents
-   (and people) drive MoltenTerm, and `/morph` is how you ask your agent for a change.
+   (and people) drive MoltenTerm, and `/mt-morph` is how you ask your agent for a change.
 3. **Lean by default.** The core ships the essentials: terminals, a browser, dashboards and workspaces.
    Everything else is a mod, including what other tools force on you.
 4. **Projects, not repositories.** A workspace can hold one repository, several, or none at all:
@@ -90,7 +90,7 @@ These are the non-negotiables. A feature that breaks one of them does not ship i
 7. **Safe to share.** Mods declare what they touch. Declarative mods are safe by construction.
    Mods that run code ask for explicit trust.
 8. **A complex workflow opens its own view.** When a complex workflow starts, such as a pipeline setup
-   ([#1149](https://github.com/DiamondForgeFr/moltenterm/issues/1149)) or the mod design that `/morph` opens, MoltenTerm
+   ([#1149](https://github.com/DiamondForgeFr/moltenterm/issues/1149)) or the mod design that `/mt-morph` opens, MoltenTerm
    opens a view set up for that task. The guiding panel sits on the right: plain-word steps, clickable choices, a live
    preview, the app's real components. The agent's terminal sits on the left, beside it, as the free path for any
    precision the panel does not cover. The panel never blocks: every step can be skipped or done in the terminal, both
@@ -192,7 +192,7 @@ contributes:
 
 ## How a morph happens
 
-1. In a MoltenTerm terminal, you ask your agent: *"/morph add a card that shows which branches are deployed to
+1. In a MoltenTerm terminal, you ask your agent: *"/mt-morph add a card that shows which branches are deployed to
    staging."*
 2. The agent reads the mod API documentation that ships with MoltenTerm, creates a mod with `molten mod new`,
    writes it and checks it with `molten mod validate`.
@@ -257,7 +257,7 @@ These phases have no dates. Each one validates the next.
   widgets, layouts and custom widgets, and every change is versioned in git.
   *Question to answer: is AI morphing useful day to day?*
 - **Phase 1: mod host.** Fork Wave and add the first version of the mod API (themes, layouts, panels), hot reload,
-  the `molten` CLI and `/morph`, safe mode and undo.
+  the `molten` CLI and `/mt-morph`, safe mode and undo.
 - **Phase 2: Dashboard and browser.** Add the Mission Control tab (branches, local and remote CI, deployments,
   releases, actions), the embedded browser and the Brave bridge.
 - **Phase 3: community.** Add morph packs, a registry, permissions and signing, and an in-app gallery.

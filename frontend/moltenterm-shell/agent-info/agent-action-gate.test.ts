@@ -76,7 +76,7 @@ describe("action gate (FR-AGC-005)", () => {
         expect(actionGate(Matrix, "", "morph").works).toBe(true);
     });
 
-    it("types /morph into an agent the matrix does not know, as plain text, but not into one whose guides are none", () => {
+    it("types /mt-morph into an agent the matrix does not know, as plain text, but not into one whose guides are none", () => {
         expect(morphWorks(Matrix, "claude")).toBe(true);
         expect(morphWorks(Matrix, "someagent")).toBe(true);
         expect(morphWorks(Matrix, "opencode")).toBe(false);
@@ -85,7 +85,7 @@ describe("action gate (FR-AGC-005)", () => {
     it("says why and what to do instead, in plain words, naming the agent", () => {
         const gate = actionGate(Matrix, "opencode", "morph");
         expect(gateReason(gate)).toContain("OpenCode");
-        expect(gateReason(gate)).toContain("/morph");
+        expect(gateReason(gate)).toContain("/mt-morph");
         expect(gateAlternative(gate)).toContain("another agent");
         expect(gateMessage(gate)).toBe(`${gateReason(gate)} ${gateAlternative(gate)}`);
         expect(gateMessage(actionGate(Matrix, "claude", "morph"))).toBe("");

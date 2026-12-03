@@ -239,7 +239,7 @@ describe("workspace agents", () => {
     });
 });
 
-describe("Missing a tool? /morph (#1653)", () => {
+describe("Missing a tool? /mt-morph (#1653)", () => {
     it("has its texts in both languages", () => {
         for (const key of ["title", "about", "noAgent", "type", "start"]) {
             expect(lookup(en, `library.panels.morph.${key}`)).toBeTruthy();

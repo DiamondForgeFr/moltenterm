@@ -20,7 +20,7 @@ export const cn = (...parts: unknown[]) => parts.filter(Boolean).join(" ");
 export const fireAndForget = (fn: () => Promise<unknown>) => void fn().catch(() => {});
 
 export const FoundAgent = {
-    id: "claude", name: "Claude Code", path: "/fixture", invocation: "/morph <request>", format: "skill",
+    id: "claude", name: "Claude Code", path: "/fixture", invocation: "/mt-morph <request>", format: "skill",
     installed: true, found: true, executable: "claude", guides: [{ kind: "morph", installed: true, foreign: false }],
 };
 export const listOnboardingAgents = async () => {

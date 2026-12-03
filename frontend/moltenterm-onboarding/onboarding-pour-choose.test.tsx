@@ -35,7 +35,7 @@ function agent(id: string, name: string, profile: AgentFacts, found = false): On
         executable: id,
         found,
         path: "",
-        invocation: "/morph <request>",
+        invocation: "/mt-morph <request>",
         format: "skill",
         installed: found,
         guides: [],
