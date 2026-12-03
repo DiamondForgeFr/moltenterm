@@ -69,7 +69,7 @@ var agentFactsCatalog = map[string]AgentFacts{
 		Sources:      []string{"https://aistudio.google.com/app/api-keys", "https://antigravity.google", "https://antigravity.google/cli/install.cmd", "https://antigravity.google/cli/install.ps1", "https://antigravity.google/cli/install.sh", "https://antigravity.google/docs/cli", "https://antigravity.google/docs/cli/gcli-migration", "https://antigravity.google/docs/cli/reference/", "https://antigravity.google/docs/cli/troubleshooting/", "https://antigravity.google/docs/faq", "https://antigravity.google/docs/getting-started?tab=cli", "https://antigravity.google/docs/install/"},
 	},
 	"claude-code": {
-		CheckedOn:    "2026-11-01",
+		CheckedOn:    "2026-12-03",
 		Site:         "https://code.claude.com/docs/en/overview",
 		Docs:         "https://code.claude.com/docs/en/quickstart",
 		PricingPage:  "https://claude.com/pricing",
@@ -88,7 +88,7 @@ var agentFactsCatalog = map[string]AgentFacts{
 		Sources:      []string{"https://claude.ai/install.cmd", "https://claude.ai/install.ps1", "https://claude.ai/install.sh", "https://claude.ai/login", "https://claude.com/pricing", "https://code.claude.com/docs/en/authentication", "https://code.claude.com/docs/en/overview", "https://code.claude.com/docs/en/quickstart", "https://code.claude.com/docs/en/setup", "https://code.claude.com/docs/en/setup#authenticate", "https://code.claude.com/docs/en/setup#remove-configuration-files", "https://code.claude.com/docs/en/setup#uninstall-claude-code"},
 	},
 	"codex": {
-		CheckedOn:    "2026-11-01",
+		CheckedOn:    "2026-12-03",
 		Site:         "https://developers.openai.com/codex",
 		Docs:         "https://learn.chatgpt.com/docs/codex/cli",
 		PricingPage:  "https://learn.chatgpt.com/docs/pricing",
@@ -107,7 +107,7 @@ var agentFactsCatalog = map[string]AgentFacts{
 		Sources:      []string{"https://chatgpt.com/codex/install.ps1", "https://chatgpt.com/codex/install.sh", "https://chatgpt.com/pricing/", "https://developers.openai.com/api/docs/supported-countries", "https://developers.openai.com/codex", "https://developers.openai.com/codex/auth", "https://developers.openai.com/codex/cli", "https://developers.openai.com/codex/config-advanced", "https://developers.openai.com/codex/pricing", "https://github.com/openai/codex", "https://github.com/openai/codex#readme", "https://github.com/openai/codex/blob/main/docs/install.md"},
 	},
 	molten.AgentIdCopilot: {
-		CheckedOn:    "2026-11-01",
+		CheckedOn:    "2026-12-03",
 		Site:         "https://github.com/features/copilot/cli",
 		Docs:         "https://docs.github.com/en/copilot/how-tos/copilot-cli",
 		PricingPage:  "https://github.com/features/copilot/plans",
@@ -164,7 +164,7 @@ var agentFactsCatalog = map[string]AgentFacts{
 		Sources:      []string{"https://console.x.ai", "https://docs.x.ai/build/overview", "https://docs.x.ai/developers/models/grok-4.7", "https://docs.x.ai/developers/models/grok-build-0.1", "https://docs.x.ai/developers/pricing", "https://docs.x.ai/grok/faq", "https://docs.x.ai/grok/overview", "https://github.com/xai-org/grok-build", "https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/01-getting-started.md", "https://grok.com", "https://grok.com/supergrok?referrer=grok-build", "https://x.ai/build"},
 	},
 	"kimi": {
-		CheckedOn:    "2026-11-01",
+		CheckedOn:    "2026-12-03",
 		Site:         "https://www.kimi.com/code",
 		Docs:         "https://www.kimi.com/code/docs/en/kimi-code-cli/guides/getting-started",
 		PricingPage:  "https://www.kimi.ai/help/membership/membership-pricing",
@@ -183,14 +183,14 @@ var agentFactsCatalog = map[string]AgentFacts{
 		Sources:      []string{"https://api.kimi.ai/coding/", "https://api.kimi.com/coding/", "https://code.kimi.com/kimi-code/install.ps1", "https://code.kimi.com/kimi-code/install.sh", "https://github.com/MoonshotAI/kimi-code", "https://github.com/roomedia/ax-trend/issues/3498", "https://www.kimi.ai/blog/kimi-k3-1-pro", "https://www.kimi.ai/code/#pricing", "https://www.kimi.ai/help/membership/membership-pricing", "https://www.kimi.com/code", "https://www.kimi.com/code/console", "https://www.kimi.com/code/docs/"},
 	},
 	molten.AgentIdVibe: {
-		CheckedOn:    "2026-11-01",
+		CheckedOn:    "2026-12-03",
 		Site:         "https://mistral.ai/products/vibe/code/",
 		Docs:         "https://docs.mistral.ai/vibe/code/overview",
 		PricingPage:  "https://mistral.ai/pricing",
 		ModelsPage:   "https://docs.mistral.ai/vibe/code/cli/configuration",
 		FreeTier:     "yes",
 		From:         &AgentPrice{Amount: "14.99", Currency: "USD", Period: "month", Plan: "Pro", NoteKey: "library.agents.profiles.vibe.billing"},
-		Models:       []string{"Mistral Medium", "Devstral"},
+		Models:       []string{"Mistral Large", "Mistral Medium", "Devstral"},
 		GoodForKey:   "library.agents.profiles.vibe.goodFor",
 		StrengthKeys: []string{"library.agents.profiles.vibe.s1", "library.agents.profiles.vibe.s2", "library.agents.profiles.vibe.s3"},
 		WeakKeys:     []string{"library.agents.profiles.vibe.w1", "library.agents.profiles.vibe.w2"},
@@ -202,7 +202,7 @@ var agentFactsCatalog = map[string]AgentFacts{
 		Sources:      []string{"https://astral.sh/uv/install.ps1", "https://chat.mistral.ai/code/extensions", "https://console.mistral.ai", "https://docs.mistral.ai/le-chat/content-creation/image-generation", "https://docs.mistral.ai/le-chat/conversation/voice-mode", "https://docs.mistral.ai/mistral-vibe/introduction", "https://docs.mistral.ai/models/devstral-2-25-12", "https://docs.mistral.ai/vibe/code/cli/configuration", "https://docs.mistral.ai/vibe/code/cli/install-setup", "https://docs.mistral.ai/vibe/code/overview", "https://github.com/mistralai/mistral-vibe", "https://mistral.ai/news/mistral-vibe-2-0"},
 	},
 	"qwen-code": {
-		CheckedOn:    "2026-11-01",
+		CheckedOn:    "2026-12-03",
 		Site:         "https://github.com/QwenLM/qwen-code",
 		Docs:         "https://qwenlm.github.io/qwen-code-docs/en/users/overview",
 		PricingPage:  "https://www.qwencloud.com/pricing/token-plan",
