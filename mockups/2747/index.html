@@ -1,0 +1,67 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Maquette #2747 Pipeline</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>
+:root { --bg:#f6f3ee; --fg:#1d1b18; --muted:#6b655c; --line:#ddd6cb; --accent:#e8740c; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#1b1a18; --fg:#ece7df; --muted:#a39b8f; --line:#34312c; --accent:#f08a2c; color-scheme: dark } }
+:root[data-theme="dark"] { --bg:#1b1a18; --fg:#ece7df; --muted:#a39b8f; --line:#34312c; --accent:#f08a2c; color-scheme: dark }
+body { background:var(--bg); color:var(--fg); font:15px/1.55 Inter, system-ui, sans-serif; padding-left:max(16px, env(safe-area-inset-left, 0px)); padding-right:max(16px, env(safe-area-inset-right, 0px)); padding-block:24px 48px; }
+main { max-width:1240px; margin:0 auto; }
+h1 { font-size:1.5rem; font-weight:600; margin:0 0 4px; text-wrap:balance; }
+h2 { font-size:1.1rem; font-weight:600; margin:40px 0 8px; }
+p, li { max-width:72ch; }
+.lead { color:var(--muted); margin:0 0 20px; }
+ol { padding-left:1.3em; }
+.q { border-left:3px solid var(--accent); padding:8px 14px; margin:16px 0; }
+.pair { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+@media (max-width:800px) { .pair { grid-template-columns:1fr; } }
+figure { margin:0; min-width:0; }
+figure img { display:block; width:100%; border:1px solid var(--line); border-radius:6px; }
+figcaption { color:var(--muted); font-size:.85rem; margin-top:6px; }
+</style>
+<main>
+<h1>#2747 · Onglet En direct, en blocs comme Intégration</h1>
+<p class="lead">Version 3 : les blocs du panneau Intégration, et le lieu de chaque passage lisible d'un coup d'œil. Données inventées. Rien n'est codé avant ta validation.</p>
+<ol>
+<li>Plus de gros bloc Pipeline ni de bandes grises : <strong>EN COURS</strong>, <strong>EN ATTENTE</strong> (seulement s'il y a une attente), <strong>TERMINÉS RÉCEMMENT</strong> (« Tout l'historique » sur sa ligne), puis <strong>ACTIONS</strong>, toujours ouvert, en dernier.</li>
+<li>Chaque bloc a sa phrase de résumé, par exemple « 1 en échec · 2 sur cet ordinateur · 1 sur GitHub · dernier fini il y a 5 min ».</li>
+<li>Plus de raccourcis d'actions nulle part ailleurs que dans ACTIONS.</li>
+<li>Lancer, Lancer…, Construire en primary ; Suivre, Sur GitHub et Automatique inchangés.</li>
+<li><strong>Local ou distant :</strong> chaque ligne (passages et actions) porte la même étiquette juste après son nom, « Cet ordinateur » avec l'ordinateur ou « GitHub » avec le nuage ; le sous-titre gris ne le répète plus. C'est la ligne de passage partagée, donc l'onglet Historique se lit pareil.</li>
+<li>Au repos, EN COURS reste avec sa ligne vide (comme « À venir » dans Intégration) ; EN ATTENTE disparaît quand rien n'attend.</li>
+</ol>
+<div class="q">Les blocs repliés sont retenus d'un redémarrage à l'autre, comme dans Intégration.<br><strong>Option, pas incluse par défaut :</strong> un filtre « Tous / Cet ordinateur / GitHub » (celui de l'onglet Jobs) à droite de la ligne Intégration. Dis-moi si tu le veux.</div>
+
+<h2>Occupé (1180 px)</h2>
+<div class="pair">
+<figure><img src="after-dark.png" alt="Occupé, sombre"><figcaption>Sombre</figcaption></figure>
+<figure><img src="after-light.png" alt="Occupé, clair"><figcaption>Clair</figcaption></figure>
+</div>
+
+<h2>Option : filtre de lieu, « Cet ordinateur » choisi</h2>
+<div class="pair">
+<figure><img src="option-filter-dark.png" alt="Option filtre, sombre"><figcaption>Sombre</figcaption></figure>
+<figure><img src="option-filter-light.png" alt="Option filtre, clair"><figcaption>Clair</figcaption></figure>
+</div>
+
+<h2>Rien ne tourne (1180 px)</h2>
+<div class="pair">
+<figure><img src="rest-dark.png" alt="Au repos, sombre"><figcaption>Sombre</figcaption></figure>
+<figure><img src="rest-light.png" alt="Au repos, clair"><figcaption>Clair</figcaption></figure>
+</div>
+
+<h2>Panneau étroit (560 px), Terminés récemment replié</h2>
+<div class="pair">
+<figure><img src="after-narrow-dark.png" alt="Étroit, sombre"><figcaption>Sombre</figcaption></figure>
+<figure><img src="after-narrow-light.png" alt="Étroit, clair"><figcaption>Clair</figcaption></figure>
+</div>
+
+<h2>Avant (aujourd'hui)</h2>
+<div class="pair">
+<figure><img src="before-dark.png" alt="Avant, sombre"><figcaption>1180 px, sombre</figcaption></figure>
+<figure><img src="before-narrow-dark.png" alt="Avant, étroit, sombre"><figcaption>560 px, sombre</figcaption></figure>
+</div>
+</main>
+
+</body></html>
