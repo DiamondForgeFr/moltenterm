@@ -8,7 +8,9 @@ package resources
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"os/signal"
+	"strconv"
 	"syscall"
 
 	"github.com/shirou/gopsutil/v4/cpu"
@@ -77,6 +79,43 @@ func unixLowerPriorityOf(pgid int32) error {
 	return lowerNice(currentNice, func(nice int) error {
 		return unix.Setpriority(unix.PRIO_PGRP, int(pgid), nice)
 	})
+}
+
+// The nice tool: /usr/bin on macOS and on the Linux systems that merged /usr, /bin on the others.
+var niceTools = []string{"/usr/bin/nice", "/bin/nice"}
+
+// unixStartPolitely puts nice in front of cmd, so that the command runs at SlotNice from its first instruction: nice lowers
+// its own priority, then execs the command, which keeps the pid and so still leads the process group it was given. Lowering
+// the group once the command runs (unixLowerPriorityOf) races with its start: on the macOS runners the job's shell was seen
+// keeping its old priority under load (#2821), and a process it forks meanwhile copies the old value. A caller that is as
+// polite as SlotNice already, a command that cannot start, or a system with no nice tool leave cmd as it is.
+func unixStartPolitely(cmd *exec.Cmd) bool {
+	if cmd == nil || cmd.Path == "" || cmd.Err != nil {
+		return false
+	}
+	nice, err := currentNice()
+	if err != nil || nice >= SlotNice {
+		return false
+	}
+	tool := niceTool()
+	if tool == "" {
+		return false
+	}
+	args := []string{tool, "-n", strconv.Itoa(SlotNice - nice), cmd.Path}
+	if len(cmd.Args) > 1 {
+		args = append(args, cmd.Args[1:]...)
+	}
+	cmd.Path, cmd.Args = tool, args
+	return true
+}
+
+func niceTool() string {
+	for _, path := range niceTools {
+		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && info.Mode()&0111 != 0 {
+			return path
+		}
+	}
+	return ""
 }
 
 func unixLiveness() Liveness {

@@ -9,6 +9,9 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
 	"syscall"
 	"testing"
 )
@@ -43,6 +46,35 @@ func TestACommandInASessionOfItsOwnIsLoweredWithItsGroup(t *testing.T) {
 	}
 	if after := niceOf(t, int32(os.Getpid())); after != own {
 		t.Errorf("and nothing else is: the test's own nice went from %d to %d", own, after)
+	}
+}
+
+// #2821: a command made polite before it starts runs at SlotNice from its first instruction, with no renice racing its start.
+func TestACommandStartedPolitelyRunsAtTheSlotPriorityFromItsStart(t *testing.T) {
+	t.Parallel()
+	file := filepath.Join(t.TempDir(), "nice")
+	cmd := exec.Command("/bin/sh", "-c", "ps -o nice= -p $$ > \"$0\"", file)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	own := niceOf(t, int32(os.Getpid()))
+	polite := StartPolitely(cmd)
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("the command: %v", err)
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	if err != nil {
+		t.Fatalf("the nice value read: %q", data)
+	}
+	if own < SlotNice {
+		if !polite || got != SlotNice {
+			t.Errorf("a command starts at the slot priority: nice %d, want %d (polite %v)", got, SlotNice, polite)
+		}
+	} else if polite || got != own {
+		// The slots run the tests themselves at this priority: the command is left as it is, never made less polite.
+		t.Errorf("a command of a process polite already is left as it is: nice %d, the test's %d (polite %v)", got, own, polite)
 	}
 }
 

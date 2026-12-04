@@ -56,6 +56,7 @@ func currentNice() (int, error) {
 
 func (darwinPlatform) lowerPriority() error             { return unixLowerPriority() }
 func (darwinPlatform) lowerPriorityOf(pgid int32) error { return unixLowerPriorityOf(pgid) }
+func (darwinPlatform) startPolitely(cmd *exec.Cmd) bool { return unixStartPolitely(cmd) }
 func (darwinPlatform) liveness() Liveness               { return unixLiveness() }
 
 // The kernel has no parent-death signal: a command whose wrapper was killed runs on, with no place held for it. It stays in
