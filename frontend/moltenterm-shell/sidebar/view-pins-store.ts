@@ -16,6 +16,7 @@ import { fireAndForget } from "@/util/util";
 import * as jotai from "jotai";
 import { AgentStates } from "../agent-state-store";
 import { fetchCodingAgent } from "../coding-agent/coding-agent";
+import { isPageView } from "../favicon/site";
 import { projectTabIds, slotMembers, visibleTabIds } from "../hidden-tabs";
 import { I18nModel, t, tCount } from "../i18n/i18n";
 import { translate } from "../i18n/i18n-core";
@@ -110,6 +111,13 @@ function blockMetaOf(get: jotai.Getter, blockId: string): Record<string, any> {
 // still named by its key reads in the interface language.
 export function shownName(tab: Tab): string {
     return viewDisplayName(tab);
+}
+
+// A view whose first panel is a web page, named after the page it shows (#2817).
+function namedAfterPage(tab: Tab, name: string): boolean {
+    const first = tab?.blockids?.[0];
+    const meta = first ? globalStore.get(WOS.getWaveObjectAtom<Block>(WOS.makeORef("block", first)))?.meta : null;
+    return isPageView(meta?.view ?? "") && name === shownName(tab);
 }
 
 // A new workspace's view not opened yet (#1305): pinned in the workspace, its panels still to be made.
@@ -619,7 +627,9 @@ export class ViewPins {
         globalStore.set(this.draftAtom, null);
         const tab = globalStore.get(tabAtom(draft.tabId));
         const name = draft.name.trim() || tab?.name || "";
-        if (tab != null && name !== tab.name) {
+        // A web page's name, left as the pin page offered it, is not written into the tab: the view stays named after
+        // the page it shows, as before it was pinned (#2817).
+        if (tab != null && name !== tab.name && !namedAfterPage(tab, name)) {
             await RpcApi.UpdateTabNameCommand(TabRpcClient, draft.tabId, name);
         }
         if (draft.scope === "everywhere") {
