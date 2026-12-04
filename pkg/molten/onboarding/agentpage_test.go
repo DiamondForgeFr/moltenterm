@@ -279,6 +279,9 @@ func TestAgentFactsKeysAreTranslated(t *testing.T) {
 		if f.NoteKey != "" {
 			keys = append(keys, f.NoteKey)
 		}
+		if f.NotePageKey != "" {
+			keys = append(keys, f.NotePageKey)
+		}
 		if f.From != nil && f.From.NoteKey != "" {
 			keys = append(keys, f.From.NoteKey)
 		}

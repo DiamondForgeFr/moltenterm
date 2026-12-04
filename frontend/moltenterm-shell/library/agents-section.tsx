@@ -268,7 +268,9 @@ function ProfileBlock({ agent }: { agent: OnboardingAgent }) {
                 <p className="mt-lib-agnote" data-testid="library-agent-note">
                     {t(profile.notekey)}{" "}
                     {profile.notepage ? (
-                        <ExternalLink href={profile.notepage}>{t("library.agents.profile.notePage")}</ExternalLink>
+                        <ExternalLink href={profile.notepage}>
+                            {t(profile.notepagekey ?? "library.agents.profile.notePage")}
+                        </ExternalLink>
                     ) : null}
                 </p>
             ) : null}

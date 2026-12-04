@@ -6,6 +6,7 @@ import type { AgentFacts, OnboardingAgent, OnboardingAgents } from "../../molten
 import {
     agentStatusKind,
     chooseAgents,
+    ChooseSubscriptions,
     configHoldsKey,
     installStatus,
     isStale,
@@ -209,6 +210,14 @@ describe("help me choose", () => {
     it("suggests both agents of a shared subscription", () => {
         const result = chooseAgents(rows, { goal: "code", budget: "around-20", already: "x-subscription" }, 5);
         expect(result.shown.map((s) => s.row.card.id).sort()).toEqual(["cursor", "grok"]);
+    });
+
+    it("names The X Subscription by the plans the vendor lists today", () => {
+        const label = ChooseSubscriptions.find((s) => s.id === "x-subscription")?.label ?? "";
+        for (const plan of ["Plus", "Premium", "Super", "Ultra"]) {
+            expect(label).toContain(plan);
+        }
+        expect(label).not.toContain("SuperGrok");
     });
 
     it("finds nothing when nothing matches", () => {

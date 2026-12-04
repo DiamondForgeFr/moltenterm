@@ -14202,7 +14202,8 @@
                 "pricingPage": "Tarifs officiels ↗",
                 "checkedOn": "Vérifié le {date}. Les prix et les offres changent : la page de l'éditeur fait foi.",
                 "stale": "Vérifié il y a plus de 90 jours : cela a pu changer, voyez la page de l'éditeur.",
-                "notePage": "Lire les conditions ↗"
+                "notePage": "Lire les conditions ↗",
+                "noteAnnouncement": "Lire l'annonce ↗"
             },
             "price": {
                 "free": "Gratuit pour commencer",
@@ -14394,6 +14395,7 @@
                     "w2": "Les pages ne disent pas si l'usage limité de l'offre gratuite couvre la CLI ; les volumes ne sont donnés qu'en multiples.",
                     "speed": "Aucun chiffre ; chaque modèle Cursor a une variante Fast payante.",
                     "limits": "Une réserve hebdomadaire pour les modèles inclus (Grok et Composer), 4 fois plus grande sur Premium, 15 fois sur Super et 50 fois sur Ultra ; les modèles des autres éditeurs sont facturés au prix de l'API, sur crédit prépayé.",
+                    "note": "Cursor est devenu Grok Build (annoncé le 30/11/2026). L'éditeur, vos sessions et les modèles fonctionnent comme avant.",
                     "billing": "modèles Grok et Composer seulement ; Claude, GPT et Gemini à partir de Premium (30 USD), payés en plus au prix API"
                 },
                 "grok": {

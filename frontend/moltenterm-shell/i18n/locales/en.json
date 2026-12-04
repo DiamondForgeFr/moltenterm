@@ -14202,7 +14202,8 @@
                 "pricingPage": "Official pricing ↗",
                 "checkedOn": "Checked on {date}. Prices and plans change: the vendor's page is the reference.",
                 "stale": "Checked more than 90 days ago: this may have changed, check the vendor's page.",
-                "notePage": "Read the terms ↗"
+                "notePage": "Read the terms ↗",
+                "noteAnnouncement": "Read the announcement ↗"
             },
             "price": {
                 "free": "Free to start",
@@ -14394,6 +14395,7 @@
                     "w2": "The pages do not say whether the free plan's limited usage covers the CLI; pool sizes are relative only.",
                     "speed": "No figures; each Cursor model has a paid Fast variant.",
                     "limits": "A weekly pool for the included models (Grok and Composer), 4 times larger on Premium, 15 times on Super and 50 times on Ultra; other vendors' models are billed at list price from prepaid credit.",
+                    "note": "Cursor is now Grok Build (announced on 2026-11-30). The editor, your sessions and the models work as before.",
                     "billing": "Grok and Composer models only; Claude, GPT and Gemini from Premium (30 USD) at API price on top"
                 },
                 "grok": {
