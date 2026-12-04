@@ -51,8 +51,16 @@ the action under test. Production window/agent behavior is unchanged.
 Two dependency-specific overrides are deliberately bounded:
 
 - Monaco remains on 0.55.x because its current YAML worker manager imports that line's legacy ESM paths.
-  DOMPurify 3.4.18 replaces Monaco's exact older 3.x sanitizer pin (3.4.18 fixes GHSA-qm7q-q8h9-jg8q, #2793). This is a patch API update and removes the
-  sanitizer advisories without changing the editor/worker API. The override must be rechecked when upgrading Monaco.
+  DOMPurify 3.5.1 replaces Monaco's exact older 3.x sanitizer pin (#2814: 3.5.0 fixes GHSA-hrxw-jjj6-2g2j, a
+  `SAFE_FOR_TEMPLATES` bypass; 3.4.18 fixed GHSA-qm7q-q8h9-jg8q, #2793). 3.5.1 is the newest release and carries 3.5.0's
+  fixes plus corrections to its new root handling; neither changes `sanitize()`, `addHook()` or `removeAllHooks()`.
+  Their behaviour changes touch only `SAFE_FOR_TEMPLATES`, `IN_PLACE`, DOM-node input, custom elements outside HTML,
+  `WHOLE_DOCUMENT`, a nested `sanitize()` from a hook and the `RETURN_DOM` types, and no consumer here passes those
+  options (Mermaid passes strings with its default config; the app sets no `dompurifyConfig`). Mermaid's `^3.3.3`
+  dedupes onto the pin. Monaco 0.55.1's ESM build imports its own vendored DOMPurify 3.2.7
+  (`esm/vs/base/browser/dompurify/dompurify.js`), so the override is the copy the lock and the scan see, not the one
+  Monaco's hover sanitizer runs; that sanitizer passes no `SAFE_FOR_TEMPLATES` either. This is a minor update of the same 3.x API and
+  removes the sanitizer advisories without changing the editor/worker API. The override must be rechecked when upgrading Monaco.
   A real YAML-file smoke exposed an existing integration gap: the worker manager passes legacy worker descriptors
   to the new raw `editor.createWebWorker` API. YAML alone receives Monaco's exported descriptor compatibility bridge;
   no global API is replaced. The browser check must obtain actual YAML diagnostics and render an HTML hover through
