@@ -136,6 +136,10 @@ func securityReasonText(reason string, detail string) *uimsg.Text {
 		return uimsg.Make("notif.secfix.why.notready", "detail", detail)
 	case secfix.ReasonNewAdvisory:
 		return uimsg.Make("notif.secfix.why.newadvisory", "detail", detail)
+	case secfix.ReasonStalled:
+		return uimsg.Make("notif.secfix.why.stalled", "detail", detail)
+	case secfix.ReasonTicketClosed:
+		return uimsg.Make("notif.secfix.why.ticketclosed", "detail", detail)
 	}
 	return uimsg.Make("notif.secfix.why.outcome", "reason", detail)
 }

@@ -11,9 +11,12 @@ import { duration } from "../time-format";
 import type { ReviewCheck, ReviewDependency, ReviewPr, ReviewsAnswer } from "./reviews-model";
 import type { SecurityReason } from "./reviews-security-model";
 import {
+    isSecurityFixHolding,
     isSecurityFixInFlight,
+    isSecurityFixPr,
     securityFixesOf,
     securityFixOfBlock,
+    securityFixPrOf,
     securityFixUnblocks,
     type SecurityFix,
 } from "./security-fix-model";
@@ -45,11 +48,11 @@ export function holdingFix(facts: SecurityCardFacts): SecurityFix {
     return facts?.blocked?.fix ?? facts?.held?.fix ?? null;
 }
 
-// The mandatory fixes (#2712): the security fixes in flight, each with the branch it fixes. Every other pull request into
-// that branch waits for it.
+// The mandatory fixes (#2712): the security fixes that hold, each with the branch it fixes. Every other pull request into
+// that branch waits for it; a run that stalled with nothing to merge holds nothing (#2819).
 function mandatoryFixes(answer: ReviewsAnswer): { fix: SecurityFix; trunk: string }[] {
     return securityFixesOf(answer)
-        .filter(isSecurityFixInFlight)
+        .filter(isSecurityFixHolding)
         .map((fix) => ({ fix, trunk: fix.trunk || answer?.target || "" }))
         .filter((entry) => entry.trunk !== "");
 }
@@ -93,16 +96,19 @@ export function securityCardFacts(answer: ReviewsAnswer): Record<number, Securit
                 fingerprint: block.fingerprint,
                 checks: entry.checks ?? [],
                 reasons: entry.reasons ?? [],
-                fix: fix != null && isSecurityFixInFlight(fix) ? fix : null,
+                fix: fix != null && isSecurityFixHolding(fix) ? fix : null,
                 merged: fix?.state === "merged" ? fix : null,
             },
         };
     }
+    // #2819: the pull request that merges for a fix is its own, or an open one that fixes its advisories already: either is
+    // offered first and never held behind the fix.
     for (const fix of securityFixesOf(answer)) {
-        if (fix.pr == null || fix.pr <= 0 || !isSecurityFixInFlight(fix)) {
+        const number = securityFixPrOf(fix);
+        if (number <= 0 || !isSecurityFixInFlight(fix)) {
             continue;
         }
-        rtn[fix.pr] = { ...rtn[fix.pr], own: { fix, unblocks: securityFixUnblocks(answer, fix) } };
+        rtn[number] = { ...rtn[number], own: { fix, unblocks: securityFixUnblocks(answer, fix) } };
     }
     const fixes = mandatoryFixes(answer);
     for (const pr of prs) {
@@ -110,7 +116,7 @@ export function securityCardFacts(answer: ReviewsAnswer): Record<number, Securit
         if (facts?.own != null || facts?.blocked?.fix != null) {
             continue;
         }
-        const hold = fixes.find((entry) => entry.trunk === pr.base && entry.fix.pr !== pr.number);
+        const hold = fixes.find((entry) => entry.trunk === pr.base && !isSecurityFixPr(entry.fix, pr.number));
         if (hold != null) {
             rtn[pr.number] = { ...facts, held: { fix: hold.fix } };
         }
@@ -174,8 +180,9 @@ export function securityFixRef(fix: SecurityFix): SecurityFixRef {
     if (fix == null) {
         return null;
     }
-    if (fix.pr != null && fix.pr > 0) {
-        return { number: fix.pr, kind: "pr", url: fix.prurl };
+    const pr = securityFixPrOf(fix);
+    if (pr > 0) {
+        return { number: pr, kind: "pr", url: pr === fix.pr ? fix.prurl : fix.fixedbyurl };
     }
     if (fix.ticket != null && fix.ticket > 0) {
         return { number: fix.ticket, kind: "issue", url: fix.ticketurl };
@@ -191,8 +198,9 @@ export function securityFixTarget(ref: SecurityFixRef): ReviewDependency {
 // How a fix is named on a card and in the block (#2712): its ticket and its pull request the way a card shows its own,
 // "#2710 · PR #2711", so the numbers match from one to the other.
 export function securityFixName(fix: SecurityFix): Phrase {
-    const ticket = fix?.ticket != null && fix.ticket > 0 ? fix.ticket : 0;
-    const pr = fix?.pr != null && fix.pr > 0 ? fix.pr : 0;
+    const pr = securityFixPrOf(fix);
+    // A pull request that fixes the advisories already (#2819) is named alone: the fix's own ticket is not its ticket.
+    const ticket = fix?.ticket != null && fix.ticket > 0 && pr === (fix?.pr ?? 0) ? fix.ticket : 0;
     if (ticket > 0 && pr > 0) {
         return phrase("reviews.card.fixName.both", { ticket, pr });
     }

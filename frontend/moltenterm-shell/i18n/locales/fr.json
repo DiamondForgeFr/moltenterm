@@ -10294,6 +10294,7 @@
             "stop": "Arrêter",
             "stopTitle": "Arrête l'agent. Ce correctif n'est pas relancé tout seul pour ces avis.",
             "relaunch": "Relancer le correctif",
+            "fixedBy": "La PR #{pr} corrige déjà ces avis et passe en premier : Arrêter met fin à ce correctif et la suit.",
             "unblocks": "Débloquera",
             "auto": "lancé tout seul · {time}",
             "autoTitle": "Lancé sans clic, avec votre accord. Réglages › Agents : Corriger seul un blocage de sécurité partagé.",
@@ -12339,7 +12340,9 @@
                     "agentgone": "Le terminal de l'agent s'est fermé avant qu'il ouvre la pull request.",
                     "prclosed": "La pull request du correctif a été fermée sans fusion.",
                     "notready": "{detail}",
-                    "newadvisory": "D'autres alertes ont rejoint l'ensemble quand son agent n'était plus là : fusionnez le correctif, et le suivant démarre."
+                    "newadvisory": "D'autres alertes ont rejoint l'ensemble quand son agent n'était plus là : fusionnez le correctif, et le suivant démarre.",
+                    "stalled": "L'agent ne montre aucun signe de travail et n'a ouvert aucune pull request : relancez le correctif, ou arrêtez-le.",
+                    "ticketclosed": "Le ticket du correctif a été fermé avant qu'une pull request soit ouverte."
                 },
                 "readyTitle": "Le correctif de sécurité #{pr} est prêt à fusionner",
                 "readyUnblocksTitle": "Fusionner #{pr} débloque {prs}",

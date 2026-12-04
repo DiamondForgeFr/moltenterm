@@ -73,6 +73,10 @@ const (
 	ReasonAgentGone    = "agentgone"
 	ReasonPrClosed     = "prclosed"
 	ReasonNotReady     = "notready"
+	// ReasonStalled: its agent showed no sign of work for a while and opened no pull request (#2819). ReasonTicketClosed: the
+	// fix's ticket was closed while no pull request of its own was there, so the fix ended.
+	ReasonStalled      = "stalled"
+	ReasonTicketClosed = "ticketclosed"
 )
 
 // What a fix does with the advisories: it bumps the dependency to the fixed version, or records that they do not apply
@@ -163,6 +167,10 @@ type Fix struct {
 	BlockId     string `json:"blockid,omitempty"`
 	// Outcome is the agent's last line, cleaned to one line.
 	Outcome string `json:"outcome,omitempty"`
+	// FixedBy is an open pull request of the repository, not the fix's own, that fixes its advisories (#2819): it cites them
+	// and its own scan does not fail. It merges first, and the developer's Stop of MoltenTerm's run follows it instead.
+	FixedBy    int    `json:"fixedby,omitempty"`
+	FixedByUrl string `json:"fixedbyurl,omitempty"`
 	// Extra are advisories that joined after the agent started and that it has not been told of yet.
 	Extra []string `json:"extra,omitempty"`
 	// Unblocks are the pull requests the fix's merge unblocks (the shared block's, the fix's own left out), as the last
@@ -213,6 +221,19 @@ func NormalizeIds(ids []string) []string {
 func (f Fix) Active() bool {
 	switch f.State {
 	case FixWaiting, FixWorking, FixNeedsYou, FixReady:
+		return true
+	}
+	return false
+}
+
+// Stalled: MoltenTerm's own fix waits for the developer because its agent is gone or showed no sign of work, and nothing of
+// it is there to merge (#2819). It holds no other pull request: no evidence of work is never "at work".
+func (f Fix) Stalled() bool {
+	if f.State != FixNeedsYou || f.External || f.Pr > 0 {
+		return false
+	}
+	switch f.Reason {
+	case ReasonStalled, ReasonAgentGone, ReasonNoPr:
 		return true
 	}
 	return false

@@ -33,13 +33,26 @@ const (
 	securityRecheckReady = 2 * time.Minute
 	// A claim that waits for a place and whose block is not seen any more is let go after this.
 	securityWaitMax = 6 * time.Hour
+	// securityNoSign (#2819): an agent never seen at work for this long since the follow began has stalled. No evidence is
+	// never "at work": the fix needs the developer, and holds no other pull request, until a sign of work comes back.
+	securityNoSign = 15 * time.Minute
+	// securityLookEvery: how often a fix with no pull request of its own looks at its ticket and for an open pull request
+	// that fixes its advisories already (#2819); each look costs a few gh calls.
+	securityLookEvery = 2 * time.Minute
 )
 
 type securityFollowState struct {
 	sawRun     bool
 	sawWorking bool
-	checkedAt  time.Time
-	stoppedAt  time.Time
+	// firstAt: when this follow first read the fix; lookedAt: when it last looked at the ticket and for a fixing pull request.
+	// silent: the agent is taken as stopped because no sign of work came (securityNoSign).
+	// startedAt: the StartedAt of the run this state is about.
+	startedAt int64
+	firstAt   time.Time
+	lookedAt  time.Time
+	silent    bool
+	checkedAt time.Time
+	stoppedAt time.Time
 	// lastKey and stoppedRead: what a stopped agent was when its copy and pull request were last read, and when.
 	lastKey     string
 	stoppedRead time.Time
@@ -122,13 +135,163 @@ func (r *Restarter) securityFollowStep(ctx context.Context, dir string, fingerpr
 	if !ok || fix.Ended() {
 		return false
 	}
+	if st.startedAt != 0 && st.startedAt != fix.StartedAt {
+		// A relaunch put a new run in the place of the one this follow read: what it saw of the old one says nothing of it.
+		*st = securityFollowState{}
+	}
+	st.startedAt = fix.StartedAt
+	if st.firstAt.IsZero() {
+		st.firstAt = r.env.Now()
+	}
 	switch {
 	case fix.State == secfix.FixWaiting:
 		return r.securityFollowWaiting(ctx, fix)
 	case fix.External:
 		return r.securityFollowPr(ctx, st, fix, true)
 	}
+	if fix.Pr == 0 {
+		looked, more := r.securityLookAround(ctx, st, fix)
+		if !more {
+			return false
+		}
+		if looked.External {
+			return true
+		}
+		fix = looked
+	}
 	return r.securityFollowAgent(ctx, st, fix)
+}
+
+// securityLookAround is what a fix with no pull request of its own checks every few minutes (#2819): a ticket closed meanwhile
+// ends it, and an open pull request that fixes its advisories already is kept on it (FixedBy), or followed instead when
+// MoltenTerm's own run has stalled. The fix as it stands, and false when the follow ends.
+func (r *Restarter) securityLookAround(ctx context.Context, st *securityFollowState, fix secfix.Fix) (secfix.Fix, bool) {
+	now := r.env.Now()
+	if st.lookedAt.IsZero() {
+		st.lookedAt = now
+		return fix, true
+	}
+	if now.Sub(st.lookedAt) < securityLookEvery {
+		return fix, true
+	}
+	st.lookedAt = now
+	if fix.Ticket > 0 && r.securityTicketClosed(ctx, fix) {
+		r.securityEndClosedTicket(ctx, fix)
+		return fix, false
+	}
+	pr, found := r.securityFixingPr(ctx, fix)
+	if !found {
+		if fix.FixedBy == 0 {
+			return fix, true
+		}
+		// The pull request that fixed them closed or stopped citing them: nothing merges first in its name any more.
+		kept, _, _ := r.fixStore().Amend(fix.Dir, fix.Fingerprint, func(f *secfix.Fix) bool {
+			f.FixedBy, f.FixedByUrl = 0, ""
+			return true
+		})
+		return kept, true
+	}
+	if fix.Stalled() {
+		return r.securityAdopt(ctx, fix, pr)
+	}
+	if fix.FixedBy == pr.Number {
+		return fix, true
+	}
+	kept, _, _ := r.fixStore().Amend(fix.Dir, fix.Fingerprint, func(f *secfix.Fix) bool {
+		f.FixedBy, f.FixedByUrl = pr.Number, pr.Url
+		return true
+	})
+	return kept, true
+}
+
+// securityTicketClosed: the fix's ticket is closed now. gh that cannot say is not a yes.
+func (r *Restarter) securityTicketClosed(ctx context.Context, fix secfix.Fix) bool {
+	out, err := r.ghAt(ctx, fix.Dir, "issue", "view", strconv.Itoa(fix.Ticket), "--repo", fix.Repo, "--json", "state")
+	if err != nil {
+		return false
+	}
+	var issue struct {
+		State string `json:"state"`
+	}
+	if json.Unmarshal(out, &issue) != nil {
+		return false
+	}
+	return strings.EqualFold(issue.State, "CLOSED")
+}
+
+// securityEndClosedTicket: the ticket was closed (someone fixed the advisories elsewhere, or decided not to) while the fix had
+// no pull request of its own. The fix ends as stopped, so it is not started again on its own, and blocks nothing any more.
+func (r *Restarter) securityEndClosedTicket(ctx context.Context, fix secfix.Fix) {
+	stopped, _, err := r.fixStore().Update(fix.Dir, fix.Fingerprint, func(f *secfix.Fix) bool {
+		f.State, f.Reason = secfix.FixStopped, secfix.ReasonTicketClosed
+		return true
+	})
+	if err != nil {
+		return
+	}
+	log.Printf("%s security fix %s: its ticket #%d was closed: the fix ends\n", logPrefix, fix.Fingerprint, fix.Ticket)
+	if stopped.BlockId != "" && r.env.SecurityFix.StopAgent != nil {
+		r.env.SecurityFix.StopAgent(ctx, stopped.BlockId)
+	}
+	r.resolveSecurityNotice(ctx, stopped, securityNoticeStarted, securityNoticeNeeds, securityNoticeReady)
+	r.securityCleanup(ctx, stopped)
+}
+
+// securityFixingPr is an open pull request of the repository that fixes the fix's advisories already (#2819): it cites them,
+// its head is a branch of the repository, it is not the fix's own branch, and its own scan does not fail (it is none of the
+// pull requests the block holds). gh that cannot say finds none.
+func (r *Restarter) securityFixingPr(ctx context.Context, fix secfix.Fix) (ghFoundIssue, bool) {
+	if fix.Repo == "" || len(fix.Ids) == 0 {
+		return ghFoundIssue{}, false
+	}
+	prs, err := r.citing(ctx, fix.Dir, fix.Repo, "pr", fix.Ids)
+	if err != nil {
+		return ghFoundIssue{}, false
+	}
+	blocked := map[int]bool{}
+	if r.env.SecurityFix.Result != nil {
+		if result, ok := r.env.SecurityFix.Result(fix.Dir); ok {
+			if block, found := blockOfFix(result, fix); found {
+				for _, n := range blockPrNumbers(block) {
+					blocked[n] = true
+				}
+			}
+		}
+	}
+	for _, pr := range prs {
+		if blocked[pr.Number] || (fix.Branch != "" && pr.HeadRefName == fix.Branch) {
+			continue
+		}
+		if headInRepository(fix.Repo, pr.IsCrossRepository, pr.HeadRepositoryOwner.Login) {
+			return pr, true
+		}
+	}
+	return ghFoundIssue{}, false
+}
+
+// securityAdopt ends MoltenTerm's own run and follows the pull request that fixes the advisories instead (#2819): the fix
+// becomes someone else's, which MoltenTerm only watches (External), and its agent's terminal and clean copy go. A fix that
+// ended meanwhile is left as it is.
+func (r *Restarter) securityAdopt(ctx context.Context, fix secfix.Fix, pr ghFoundIssue) (secfix.Fix, bool) {
+	var own secfix.Fix
+	adopted, _, err := r.fixStore().Update(fix.Dir, fix.Fingerprint, func(f *secfix.Fix) bool {
+		own = *f
+		f.State, f.Reason, f.Outcome, f.External = secfix.FixWorking, "", "", true
+		f.Pr, f.PrUrl, f.Branch, f.FixedBy, f.FixedByUrl = pr.Number, pr.Url, pr.HeadRefName, 0, ""
+		f.Ticket, f.TicketUrl, f.TicketNew = 0, "", false
+		f.Agent, f.AgentName, f.TabId, f.BlockId, f.Tree = "", "", "", "", ""
+		return true
+	})
+	if err != nil {
+		return adopted, !errors.Is(err, secfix.ErrEnded)
+	}
+	log.Printf("%s security fix %s: #%d fixes its advisories: MoltenTerm's own run ends and follows it\n", logPrefix, fix.Fingerprint, pr.Number)
+	if own.BlockId != "" && r.env.SecurityFix.StopAgent != nil {
+		r.env.SecurityFix.StopAgent(ctx, own.BlockId)
+	}
+	r.resolveSecurityNotice(ctx, own, securityNoticeStarted, securityNoticeNeeds)
+	r.securityCleanup(ctx, own)
+	return adopted, true
 }
 
 // blockOfFix is the block of the last assessment that the fix stands for.
@@ -216,7 +379,10 @@ func (r *Restarter) securityFollowAgent(ctx context.Context, st *securityFollowS
 		return true
 	}
 	stopped := (st.sawRun && !running) || st.sawWorking || run.State == molten.AgentStateDone
-	if !stopped {
+	// #2819: an agent the follow never saw at work (no record of it, or one that stays idle) is not taken to be working for
+	// ever: past securityNoSign it is read as stopped, and what it left decides. A sign of work later takes it back.
+	st.silent = !stopped && r.env.Now().Sub(st.firstAt) >= securityNoSign
+	if !stopped && !st.silent {
 		return true
 	}
 	if st.stoppedAt.IsZero() {
@@ -242,7 +408,7 @@ func (r *Restarter) securityWorking(ctx context.Context, fix secfix.Fix) {
 		return
 	}
 	switch fix.Reason {
-	case secfix.ReasonAgentOutcome, secfix.ReasonNoPr, secfix.ReasonAgentGone, secfix.ReasonNewAdvisory, secfix.ReasonChecksFailed:
+	case secfix.ReasonAgentOutcome, secfix.ReasonNoPr, secfix.ReasonAgentGone, secfix.ReasonNewAdvisory, secfix.ReasonChecksFailed, secfix.ReasonStalled:
 		if updated, _, _ := r.fixStore().Update(fix.Dir, fix.Fingerprint, func(f *secfix.Fix) bool {
 			f.State, f.Reason = secfix.FixWorking, ""
 			return true
@@ -334,6 +500,10 @@ func (r *Restarter) securityAgentStopped(ctx context.Context, st *securityFollow
 		}
 	}
 	if fix.Pr == 0 {
+		if st.silent {
+			r.securityNeeds(ctx, st, fix, secfix.ReasonStalled, name+" showed no sign of work and opened no pull request.")
+			return true
+		}
 		r.securityNeeds(ctx, st, fix, secfix.ReasonNoPr, name+" stopped without opening a pull request.")
 		return true
 	}
@@ -704,6 +874,19 @@ func (r *Restarter) StopSecurityFix(ctx context.Context, req SecurityFixStopRequ
 	}
 	if fix.External {
 		return SecurityFixResult{RestartResult: RestartResult{Status: RestartFailed, Message: "This fix is not MoltenTerm's: stop it where it runs."}, Fix: &fix}, nil
+	}
+	if fix.FixedBy > 0 && fix.Pr == 0 {
+		// #2819: another pull request fixes these advisories already; stopping MoltenTerm's run follows it instead, so the
+		// advisories stay covered and the pull request that fixes them still merges first.
+		adopted, _ := r.securityAdopt(ctx, fix, ghFoundIssue{Number: fix.FixedBy, Url: fix.FixedByUrl})
+		if adopted.External {
+			r.followSecurityFix(dir, fix.Fingerprint)
+			return SecurityFixResult{RestartResult: RestartResult{Status: SecurityFixStoppedStatus}, Fix: &adopted}, nil
+		}
+		fix = adopted
+		if !fix.Active() {
+			return SecurityFixResult{RestartResult: RestartResult{Status: RestartFailed, Message: "No security fix is running for these advisories."}, Fix: &fix}, nil
+		}
 	}
 	stopped, _, err := store.Update(dir, fix.Fingerprint, func(f *secfix.Fix) bool {
 		f.State, f.Reason = secfix.FixStopped, ""

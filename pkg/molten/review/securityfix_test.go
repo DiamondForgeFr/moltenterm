@@ -44,9 +44,11 @@ type securityFixture struct {
 	headPrs    string
 	prView     string
 	checks     string
-	milestones []string
-	loaded     bool
-	working    int
+	// ticketState: what `gh issue view` says of the fix's ticket ("" for an answer gh cannot give).
+	ticketState string
+	milestones  []string
+	loaded      bool
+	working     int
 	// machine: the computer the budget is worked out for, the developer's own (10 cores, 64 GiB: 6 agents) unless a test
 	// sets another; pressure: its memory pressure ("" is normal).
 	machine   resources.Machine
@@ -291,6 +293,8 @@ func (f *securityFixture) gh(ctx context.Context, dir string, args ...string) ([
 		return []byte(fmt.Sprintf("https://github.com/%s/issues/%d\n", restartRepo, 100+f.issues)), nil
 	case strings.HasPrefix(call, "issue comment"):
 		return nil, nil
+	case strings.HasPrefix(call, "issue view") && f.ticketState != "":
+		return []byte(fmt.Sprintf(`{"state":%q}`, f.ticketState)), nil
 	case strings.HasPrefix(call, "pr ready"):
 		if f.readyErr != nil {
 			return nil, f.readyErr
