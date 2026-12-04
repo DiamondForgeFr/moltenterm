@@ -5,6 +5,11 @@ words you search for, GitHub for a project you link to Mission Control, the rele
 Anthropic's usage endpoint and Kimi's (see "Optional: Claude Code plan usage" and "Optional: Kimi Code plan usage"
 below).
 
+MoltenTerm is a fork of Wave Terminal and contacts none of Wave's servers: its telemetry upload, its ping and its AI
+service have no address in the code, so no request can be made to them, and no screen of the app links to Wave's website
+or documentation. The About screens credit Wave Terminal with a link to its GitHub repository, which opens only when you
+click it.
+
 MoltenTerm ships no AI and does not read your agents' credentials, apart from two optional readings: the Claude Code
 token and the Kimi Code token, each behind its own switch. The coding agents you run in it (Claude Code, Codex, Gemini
 CLI or any other) connect to their own services under their own terms, exactly as in any other terminal.
@@ -75,6 +80,15 @@ Ecosia, Google or Bing), or write your own address in "Search address" with `{qu
 The code editor makes no network request of its own. It does not fetch JSON or YAML schemas: a `$schema` address in a
 file you open is not followed. Its language support and the schemas of MoltenTerm's own configuration files are
 bundled with the app, so completion and checks on those files work offline.
+
+## Markdown and answers
+
+A Markdown file you preview, and the answers the app shows (the companion's and Brokk's), load no image and no other
+resource from the web on their own: a remote image (an address that starts with `http://` or `https://`) is not
+requested, and shows as a link with its description and its site, or as its description alone. A link opens in the
+browser panel only when you click it. The application page's security policy also refuses every web image, audio,
+video, script, style, font, frame and connection, so an `<img>` or an `<iframe>` written by hand in a file gets no
+further.
 
 ## Browser panel
 
