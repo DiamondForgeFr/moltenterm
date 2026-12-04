@@ -977,16 +977,25 @@ DO NOT EDIT.` near the top), which `task generate` would strip of one; they stil
 | `frontend/app/view/helpview/helpview.tsx`, `frontend/app/block/blockregistry.ts` | The `help` view is retired: `blockregistry.ts` no longer registers it and `helpview.tsx` is deleted (it stays deleted when merging a Wave release). A block of view `help` (a saved layout, `wsh setmeta`) opens as the placeholder of any view the registry does not know (`makeDefaultViewModel`), never an error and never Wave's site; `blockutil.tsx` keeps its name and icon, so the block keeps a readable title. `blockregistry.ts` already patched | The view showed Wave's online documentation (docs.waveterm.dev) inside the app, and nothing creates it any more (the widgets menu's "Help" item went with #5) | #2824 |
 | `docs/README.md` | A notice under the title says the tree is Wave's upstream documentation, kept for the sync, not Moltenterm's and not published, and points to the repository's README and MANIFESTO; the rest of the file is Wave's. Keep the notice when merging | The public repository showed Wave's documentation site as if it were Moltenterm's | #2824 |
 | `frontend/app/monaco/monaco-env.ts` | The JSON and YAML services are configured with `enableSchemaRequest: false` (Wave turned it on for JSON): Monaco's JSON worker no longer fetches the `$schema` address of an opened file. The app's own schemas (`schemaendpoints.ts`) are inline and need no request. `frontend/moltenterm-shell/build/monaco-no-network.test.ts` fails when the setting is on anywhere, and when a registered schema needs a request. File already patched | The editor fetches nothing on its own (PRIVACY.md "Editor"), and the remote schema text no longer reaches the DOMPurify 3.2.7 that Monaco vendors (`security/UPGRADES.md`) | #2823 |
+| `pkg/wcloud/wcloud.go` | The two address constants of Wave's cloud (`WCloudEndpoint`, `WCloudPingEndpoint`) are deleted: nothing used them since #5 (the endpoints are empty), and no build holds an address of Wave's servers any more. `pkg/wcloud/moltenterm_nocloud_test.go` proves that no cloud call reaches a server, even when the two `WCLOUD_*` variables name a live one. File already patched | The code makes no request to `*.waveterm.dev` whatever the settings (PRIVACY.md); `frontend/moltenterm-shell/build/wave-network-retired.test.ts` fails when an address of that host comes back in code | #2827 |
+| `frontend/app/element/quicktips.tsx`, `frontend/app/view/quicktipsview/quicktipsview.tsx`, `frontend/app/block/blockregistry.ts` | Wave's quick tips view is deleted (it stays deleted when merging a Wave release); `blockregistry.ts` no longer registers it, and `registerMoltentermViews` registers MoltenTerm's own tips page under the `tips` type, which replaced it since #534. File `blockregistry.ts` already patched | The view was dead and held three links to docs.waveterm.dev | #2827 |
+| `frontend/app/aipanel/telemetryrequired.tsx`, `frontend/app/aipanel/byokannouncement.tsx` | `telemetryrequired.tsx` is deleted (nothing mounted it since #5 put `NoAIModeMessage` in its place); the BYOK announcement has no "View Docs" link. `byokannouncement.tsx` is the only one kept | Both pointed to Wave's online docs and privacy page | #2827 |
+| `frontend/app/block/durable-session-flyover.tsx`, `frontend/app/modals/about.tsx`, `frontend/preview/previews/modal-about.preview.tsx` | Wave's durable-session flyover and its About modal are deleted, with the preview of the About modal (they stay deleted when merging a Wave release): nothing imports the flyover (the header draws none, `frontend/moltenterm-shell/header/pill.test.tsx`), and the registry's `AboutModal` is `moltenterm-about.tsx` | Dead code that held links to docs.waveterm.dev and to Wave's site | #2827 |
+| `frontend/app/onboarding/onboarding-upgrade*.tsx`, `frontend/app/modals/modalregistry.tsx`, `frontend/preview/previews/onboarding.preview.tsx` | Wave's upgrade onboarding (the modal, its minor and patch pages and the ten per-version pages) is deleted and no longer registered as a modal (they stay deleted when merging a Wave release); the preview server no longer draws them. The new-install pages and the star ask stay (unmounted since #161). Files `modalregistry.tsx` already patched | Never mounted since #161, they held links to docs.waveterm.dev | #2827 |
 
 ## Known upstream items
 
 - **Font Awesome Pro 6:** resolved by #6 (FR-FORK-004). HEAD ships Font Awesome Free plus `public/moltenterm-icons.css`;
   the Pro files remain in Wave's history, which Moltenterm keeps (decision of 2026-09-29).
-- **Wave branding left on purpose:** links to docs.waveterm.dev in code that is no longer reachable (the Settings book
-  icon was removed by #2124, the `help` view that showed the site by #2824), `wsh` help texts, and pages that are no longer reachable (the opt-out "star us" page, release notes and upgrade
-  modals). The `docs/` site is Wave's documentation (Algolia index, Plausible analytics); it is not built or shipped,
-  and `docs/README.md` says so (#2824). The two notes next to it, `docs/browser-auth-boundary.md` and
-  `docs/privileged-ipc.md`, are Moltenterm's own.
+- **Wave branding left on purpose:** no address of waveterm.dev is left in code (the Settings book icon was removed by
+  #2124, the `help` view by #2824, and by #2827 the quick tips, the upgrade modals, Wave's About modal, the durable
+  session flyover and the other dead pages that held one; `frontend/moltenterm-shell/build/wave-network-retired.test.ts`
+  fails when one comes back, and a comment may still name the host). What stays: pages that are no longer reachable (the
+  opt-out "star us" page, which points to Wave's GitHub repository), the credit links to that repository in the About
+  screens, and Wave's release tooling in `Taskfile.yml` (the `artifacts:*` tasks and the `dl.waveterm.dev` bucket name):
+  tasks a developer runs by hand, never part of a build, so the guard reads no `Taskfile`. The `docs/` site is Wave's
+  documentation (Algolia index, Plausible analytics); it is not built or shipped, and `docs/README.md` says so (#2824).
+  The two notes next to it, `docs/browser-auth-boundary.md` and `docs/privileged-ipc.md`, are Moltenterm's own.
 - **Built-in AI:** removed by #25 (FR-MORPH-008). Wave's AI code stays in the tree, unreachable: the panel is not mounted
   and never opens, its buttons, shortcuts, menu entry, tour page, tips, config entries and settings are gone, `wsh ai` is
   deleted, and the chat entry points refuse every request. The "Wave AI" strings left in that code are never shown, so
@@ -1000,7 +1009,8 @@ DO NOT EDIT.` near the top), which `task generate` would strip of one; they stil
   shared, a Wave wsh numbered above Moltenterm's would be kept; #192 moves Moltenterm to its own remote folder.
 - **Outbound services:** resolved by #5 (FR-FORK-003). No update feed, no Wave cloud, no telemetry upload. Events are
   still recorded locally (dormant). #5's AI patches (user-defined modes only, "wave" modes refused) stay as a second
-  line behind #25's refusal.
+  line behind #25's refusal. #2827 deleted the last addresses of Wave's cloud (`pkg/wcloud/wcloud.go`), and a test fails
+  when a waveterm.dev address comes back in code.
 - **Baseline failures inherited from v0.14.5:** resolved by #7 (FR-FORK-005); still present on upstream `main` on
   2026-09-30. `task check:ts` reported 17 errors from three stale mocks in `frontend/preview/`, and `pkg/tsgen`
   `TestGenerateWaveEventTypes` expected a one-line `WaveEventName` union while the generator emits a multi-line one.

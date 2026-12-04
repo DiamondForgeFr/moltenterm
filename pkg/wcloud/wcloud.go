@@ -22,9 +22,9 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/wavebase"
 )
 
-const WCloudEndpoint = "https://api.waveterm.dev/central"
+// MOLTENTERM-PATCH (#2827): Wave's two cloud addresses are deleted, not only unused: no MoltenTerm build holds an
+// address of Wave's servers (frontend/moltenterm-shell/build/wave-network-retired.test.ts fails when one comes back).
 const WCloudEndpointVarName = "WCLOUD_ENDPOINT"
-const WCloudPingEndpoint = "https://ping.waveterm.dev/central"
 const WCloudPingEndpointVarName = "WCLOUD_PING_ENDPOINT"
 
 const APIVersion = 1

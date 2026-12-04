@@ -12,7 +12,6 @@ import { TsunamiViewModel } from "@/app/view/tsunami/tsunami";
 import { VDomModel } from "@/app/view/vdom/vdom-model";
 import { WaveEnv } from "@/app/waveenv/waveenv";
 import { atom } from "jotai";
-import { QuickTipsViewModel } from "../view/quicktipsview/quicktipsview";
 import { WaveConfigViewModel } from "../view/waveconfig/waveconfig-model";
 import { blockViewToIcon, blockViewToName } from "./blockutil";
 import { TermViewModel } from "@/view/term/term-model";
@@ -28,7 +27,8 @@ BlockRegistry.set("waveai", WaveAiModel);
 BlockRegistry.set("cpuplot", SysinfoViewModel);
 BlockRegistry.set("sysinfo", SysinfoViewModel);
 BlockRegistry.set("vdom", VDomModel);
-BlockRegistry.set("tips", QuickTipsViewModel);
+// MOLTENTERM-PATCH (#2827): no Wave "tips" view here; registerMoltentermViews below registers MoltenTerm's own under
+// that type, and Wave's linked to its online docs (docs.waveterm.dev).
 // MOLTENTERM-PATCH (#2824): no "help" view; it showed Wave's online docs (docs.waveterm.dev). A saved block of that
 // view opens as the placeholder of any view the registry does not know (makeDefaultViewModel).
 BlockRegistry.set("launcher", LauncherViewModel);
