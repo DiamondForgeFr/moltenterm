@@ -116,6 +116,7 @@ export type AgentFacts = {
     limitskey?: string;
     notekey?: string;
     notepage?: string;
+    notepagekey?: string;
     beyondcode?: Record<string, FactAnswer>;
     uses?: string[];
     includedin?: string[];

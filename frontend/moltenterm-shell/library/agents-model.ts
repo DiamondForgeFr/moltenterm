@@ -210,7 +210,7 @@ export const ChooseSubscriptions: { id: string; label: string }[] = [
     { id: "google-ai", label: "Google AI (Gemini)" },
     { id: "github-copilot", label: "GitHub Copilot" },
     { id: "cursor", label: "Cursor" },
-    { id: "x-subscription", label: "The X Subscription / SuperGrok" },
+    { id: "x-subscription", label: "The X Subscription (Plus, Premium, Super, Ultra)" },
     { id: "mistral", label: "Mistral (Vibe, ex-Le Chat)" },
     { id: "kimi", label: "Kimi" },
     { id: "zai", label: "Z.ai" },

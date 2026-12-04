@@ -35,9 +35,11 @@ type AgentFacts struct {
 	WeakKeys     []string    `json:"weakkeys,omitempty"`
 	SpeedKey     string      `json:"speedkey,omitempty"`
 	LimitsKey    string      `json:"limitskey,omitempty"`
-	// A neutral note the page links (Antigravity's terms on third-party apps).
-	NoteKey  string `json:"notekey,omitempty"`
-	NotePage string `json:"notepage,omitempty"`
+	// A neutral note the page links (Antigravity's terms on third-party apps, Cursor's announcement). NotePageKey is the
+	// link's own words when "Read the terms" does not fit.
+	NoteKey     string `json:"notekey,omitempty"`
+	NotePage    string `json:"notepage,omitempty"`
+	NotePageKey string `json:"notepagekey,omitempty"`
 	// writing, research, images, voice: "yes", "no" or "notstated".
 	BeyondCode map[string]string `json:"beyondcode,omitempty"`
 	// Help me choose's data (choice.json of #1697): the uses the vendor states, the subscriptions that include it.
@@ -139,6 +141,9 @@ var agentFactsCatalog = map[string]AgentFacts{
 		WeakKeys:     []string{"library.agents.profiles.cursor.w1", "library.agents.profiles.cursor.w2"},
 		SpeedKey:     "library.agents.profiles.cursor.speed",
 		LimitsKey:    "library.agents.profiles.cursor.limits",
+		NoteKey:      "library.agents.profiles.cursor.note",
+		NotePage:     "https://grok.com/news/cursor-is-now-grok-build",
+		NotePageKey:  "library.agents.profile.noteAnnouncement",
 		BeyondCode:   map[string]string{"writing": "yes", "research": "notstated", "images": "yes", "voice": "yes"},
 		Uses:         []string{"code"},
 		IncludedIn:   []string{"x-subscription", "cursor"},
@@ -160,7 +165,7 @@ var agentFactsCatalog = map[string]AgentFacts{
 		LimitsKey:    "library.agents.profiles.grok.limits",
 		BeyondCode:   map[string]string{"writing": "yes", "research": "notstated", "images": "yes", "voice": "yes"},
 		Uses:         []string{"code"},
-		IncludedIn:   []string{"x-subscription", "supergrok"},
+		IncludedIn:   []string{"x-subscription"},
 		Sources:      []string{"https://docs.grok.com/build/agents-window/help/account-and-billing/pricing", "https://docs.grok.com/build/agents-window/help/security-and-privacy/regions", "https://docs.grok.com/build/agents-window/models-and-pricing", "https://docs.grok.com/build/enterprise", "https://docs.grok.com/build/modes-and-commands", "https://docs.grok.com/build/overview", "https://docs.grok.com/build/settings/reference", "https://docs.grok.com/developers/grok-4-7", "https://docs.grok.com/developers/models", "https://github.com/xai-org/grok-build", "https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/02-authentication.md", "https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/11-custom-models.md", "https://grok.com/news/cursor-is-now-grok-build", "https://grok.com/pricing", "https://grok.com/product/build", "https://grok.com/product/build/changelog", "https://x.ai/cli/unified/install.sh"},
 	},
 	"kimi": {
