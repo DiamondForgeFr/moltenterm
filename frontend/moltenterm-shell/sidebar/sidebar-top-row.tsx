@@ -23,6 +23,8 @@ import { panelSideClass, useFreshClass, usePanelDrag, usePanelZone } from "./pan
 import { PrDots, useCountsMotion, usePilotageBlock, usePrCountsSummary, useWorkspacePrCounts } from "./pr-counts";
 import { hasPrCounts, PrCounts } from "./pr-counts-model";
 import {
+    followedTopRowBlock,
+    pinNameFollowsPage,
     pinSiteOrigins,
     topRowBlocks,
     TopRowIconWidth,
@@ -35,7 +37,7 @@ import {
 import { keyProps, sidebarDragAtom, startBlockDrag, takeDragClick, useGlide, zoneProps } from "./sidebar-drag";
 import { dropSideClass, useZone } from "./sidebar-tiles";
 import { SidebarEnv } from "./view-actions";
-import { ViewGlyph } from "./view-glyph";
+import { pageNameAtom, ViewGlyph, viewGlyphAtom } from "./view-glyph";
 import { viewMenuItems, ViewMenuTarget } from "./view-menu";
 import { readViewIcon } from "./view-menu-model";
 import { ViewPins } from "./view-pins-store";
@@ -144,7 +146,10 @@ function TopRowBlock({
     counts?: PrCounts;
     motionKey: string;
 }) {
-    const { pin, tabId, glyph } = block;
+    const follows = pinNameFollowsPage(block.pin.name, block.pin.config, block.pin.namekey);
+    const pageName = useAtomValue(pageNameAtom(follows ? block.tabId : ""));
+    const liveGlyph = useAtomValue(viewGlyphAtom(follows ? block.tabId : ""));
+    const { pin, tabId, glyph, name } = followedTopRowBlock(block, pageName, liveGlyph);
     const showsName = topRowShowsName(fit, active);
     const stacked = showsName && fit !== "beside";
     const t = useT();
@@ -158,9 +163,7 @@ function TopRowBlock({
     const freshClass = useFreshClass(tabId);
     const modified = useAtomValue(pins.modifiedAtom(tabId));
     const agent = useTabUrgentAgent(tabId);
-    const baseTitle = t(modified && tabId ? "sidebar.pins.topModifiedTitle" : "sidebar.pins.topTitle", {
-        name: pin.name,
-    });
+    const baseTitle = t(modified && tabId ? "sidebar.pins.topModifiedTitle" : "sidebar.pins.topTitle", { name });
     const title = withWorkingTitle(summary ? `${baseTitle}\n${summary}` : baseTitle, agent);
     const onContextMenu = (e: React.MouseEvent) => {
         e.preventDefault();
@@ -169,7 +172,7 @@ function TopRowBlock({
             ref: { tabId: tabId || undefined, pinId: pin.id },
             state: "everywhere",
             modified: !!tabId && modified,
-            name: pin.name,
+            name,
             icon: readViewIcon(pin.icon),
             active,
         };
@@ -192,7 +195,7 @@ function TopRowBlock({
                 panelSideClass(panelDrag, "top", pin.id),
                 freshClass
             )}
-            aria-label={summary ? `${pin.name}, ${summary}` : pin.name}
+            aria-label={summary ? `${name}, ${summary}` : name}
             aria-current={active ? "page" : undefined}
             data-tip={title}
             style={{ flex: iconOnlyFixed && !showsName ? `0 0 ${TopRowIconWidth}px` : "1 1 0" }}
@@ -201,7 +204,7 @@ function TopRowBlock({
             data-pin-id={pin.id}
             data-tab-id={tabId || undefined}
             {...keyProps(pin.id)}
-            onMouseDown={(e) => startBlockDrag(e, "top", pin.id, pin.name)}
+            onMouseDown={(e) => startBlockDrag(e, "top", pin.id, name)}
             onClick={() => {
                 if (takeDragClick(pin.id)) {
                     return;
@@ -218,7 +221,7 @@ function TopRowBlock({
                     data-testid="sidebar-top-name"
                     aria-hidden
                 >
-                    {pin.name}
+                    {name}
                 </span>
             ) : null}
             <span className="mt-sb-corner is-small" data-testid="sidebar-corner">

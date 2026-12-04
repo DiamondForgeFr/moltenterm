@@ -19,6 +19,7 @@ import { EmptyWorkspace } from "./empty-workspace";
 import { panelSideClass, useFreshClass, usePanelDrag, usePanelZone } from "./panel-view-zones";
 import { PrDots, useCountsMotion, usePilotageBlock, usePrCountsSummary, useWorkspacePrCounts } from "./pr-counts";
 import { hasPrCounts, PrCounts } from "./pr-counts-model";
+import { pinNameFollowsPage } from "./sidebar-blocks";
 import {
     keyProps,
     SidebarDrag,
@@ -30,8 +31,9 @@ import {
 } from "./sidebar-drag";
 import { SidebarGlyph } from "./sidebar-icons";
 import { useRenameCallback, useViewActions, useViewPin } from "./view-actions";
-import { ViewGlyph, viewGlyphAtom } from "./view-glyph";
+import { pageNameAtom, ViewGlyph, viewGlyphAtom } from "./view-glyph";
 import { dropAction, DropZone, zoneCaptionShown } from "./view-menu-model";
+import { PinConfigMetaKey, readPinConfig } from "./view-pins-model";
 import { ViewPins } from "./view-pins-store";
 
 export function dropSideClass(drag: SidebarDrag, zone: DropZone, key: string): string {
@@ -49,7 +51,10 @@ function Tile({ tabId, active, counts }: { tabId: string; active: boolean; count
     const hasCounts = hasPrCounts(counts);
     const { fresh } = useCountsMotion(`tile:${tabId}`, hasCounts);
     const summary = usePrCountsSummary(counts);
-    const identity = useTabIdentity(tabId, tab?.name ?? "");
+    const tabIdentity = useTabIdentity(tabId, tab?.name ?? "");
+    const follows = pinNameFollowsPage(tab?.name, readPinConfig(tab?.meta?.[PinConfigMetaKey]));
+    const pageName = useAtomValue(pageNameAtom(follows ? tabId : ""));
+    const identity = follows && pageName ? { ...tabIdentity, name: pageName } : tabIdentity;
     const t = useT();
     const ws = useAtomValue(atoms.workspace);
     const drag = useAtomValue(sidebarDragAtom);
