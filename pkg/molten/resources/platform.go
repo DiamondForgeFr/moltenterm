@@ -42,6 +42,9 @@ type platform interface {
 	// that what the command started before the call is as polite as what it starts after. A group that is not one of a
 	// command of this process (0, 1) is never touched.
 	lowerPriorityOf(pgid int32) error
+	// startPolitely arranges, before cmd starts, that it runs at SlotNice from its first instruction, and says whether it
+	// did (#2821): lowering a group once it runs races with the command's own start. lowerPriorityOf stays the backstop.
+	startPolitely(cmd *exec.Cmd) bool
 	// liveness reads the process table once and answers, for a process, whether it is still the one that started at that
 	// time (a reused pid is another process): ProcessRunning, ProcessEnded or ProcessUnknown.
 	liveness() Liveness
@@ -71,8 +74,9 @@ func (unknownPlatform) cpuPressure() (float64, bool)          { return 0, false 
 
 // The slots keep working on such a system: the command runs at the priority it has, a holder is released by its lease alone
 // (liveness says nothing) and nothing stops a command with its holder.
-func (unknownPlatform) lowerPriority() error        { return ErrNoPriority }
-func (unknownPlatform) lowerPriorityOf(int32) error { return ErrNoPriority }
+func (unknownPlatform) lowerPriority() error         { return ErrNoPriority }
+func (unknownPlatform) lowerPriorityOf(int32) error  { return ErrNoPriority }
+func (unknownPlatform) startPolitely(*exec.Cmd) bool { return false }
 func (unknownPlatform) liveness() Liveness {
 	return func(int32, int64) string { return ProcessUnknown }
 }

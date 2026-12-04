@@ -54,28 +54,35 @@ type jobRun struct {
 	place *resources.Held
 	// outlives: the command goes on if wavesrv stops (a build is followed again after a restart), so it is not stopped with it.
 	outlives bool
+	// polite: prepare made the command start at the slot priority, so started leaves its group alone.
+	polite bool
 }
 
-// prepare gives the command the place's width and name, and arranges that it stops with wavesrv. It runs before the command
-// starts; started after.
-func (j jobRun) prepare(cmd *exec.Cmd, env []string) {
+// prepare gives the command the place's width and name, makes it start politer than the developer's own apps, and arranges
+// that it stops with wavesrv. It runs before the command starts; started after.
+func (j *jobRun) prepare(cmd *exec.Cmd, env []string) {
 	if j.place == nil {
 		cmd.Env = env
 		return
 	}
 	cmd.Env = resources.RunEnv(env, j.place.Id(), "", j.place.Threads())
+	j.polite = resources.StartPolitely(cmd)
 	if !j.outlives {
 		resources.StopWithHolder(cmd)
 	}
 }
 
-// started names the command's process to the place that holds it and makes the command's whole group politer. A system that
-// cannot lower a priority leaves the command as it is.
+// started names the command's process to the place that holds it and, where prepare could not make the command start
+// politer, lowers its whole group. A command that starts politer is never lowered again (#2821): the call would land while
+// nice runs, which then adds its own step on top. A system that cannot lower a priority leaves the command as it is.
 func (j jobRun) started(pid int) {
 	if j.place == nil {
 		return
 	}
 	j.place.AttachProcess(int32(pid))
+	if j.polite {
+		return
+	}
 	_ = resources.LowerPriorityOf(int32(pid))
 }
 

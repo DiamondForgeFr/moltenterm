@@ -60,10 +60,14 @@ func TestARealJobRunsPoliterThanTheDevelopersOwnApps(t *testing.T) {
 	defer letGo(t, gates, "a")
 	pid := readPid(t, filepath.Join(gates, "a.pid"))
 
+	got := niceOfProcess(t, pid)
 	if own < resources.SlotNice {
-		// The priority is lowered just after the job starts: a poll of the system's own answer, not a wait.
-		completionPoll(t, func() bool { return niceOfProcess(t, pid) == resources.SlotNice })
-	} else if got := niceOfProcess(t, pid); got < own {
+		// The job starts at that priority (#2821): its shell wrote its pid, so it already ran politer. Lowering it only once
+		// it ran raced with its start, and the macOS runners saw it keep the test's priority.
+		if got != resources.SlotNice {
+			t.Errorf("a job runs at the slot priority from its start: nice %d, want %d (the test's %d)", got, resources.SlotNice, own)
+		}
+	} else if got < own {
 		// The slots run this test at that priority themselves: a job is never made less polite than the process that starts it.
 		t.Errorf("a job is never less polite than the one that starts it: nice %d, the test's %d", got, own)
 	}

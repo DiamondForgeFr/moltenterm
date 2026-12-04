@@ -194,6 +194,12 @@ func LowerPriorityOf(pgid int32) error {
 	return systemPlatform().lowerPriorityOf(pgid)
 }
 
+// StartPolitely arranges, before cmd starts, that it runs politer than the developer's own apps from its first instruction,
+// and says whether it did. LowerPriorityOf, once the command runs, stays the backstop for a system where this cannot.
+func StartPolitely(cmd *exec.Cmd) bool {
+	return systemPlatform().startPolitely(cmd)
+}
+
 // StopWithHolder arranges, before cmd starts, that it stops when this process dies, where the system can (Linux), and says
 // whether it did. A command left running where the system cannot (macOS) is listed outside the queue, never stopped.
 func StopWithHolder(cmd *exec.Cmd) bool {

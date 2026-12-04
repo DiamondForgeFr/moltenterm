@@ -55,6 +55,7 @@ func currentNice() (int, error) {
 
 func (linuxPlatform) lowerPriority() error             { return unixLowerPriority() }
 func (linuxPlatform) lowerPriorityOf(pgid int32) error { return unixLowerPriorityOf(pgid) }
+func (linuxPlatform) startPolitely(cmd *exec.Cmd) bool { return unixStartPolitely(cmd) }
 func (linuxPlatform) liveness() Liveness               { return unixLiveness() }
 
 // stopWithHolder asks the kernel to send the command SIGTERM when its parent dies. The kernel ties the signal to the
