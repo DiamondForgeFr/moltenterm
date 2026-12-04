@@ -594,6 +594,37 @@ describe("the security fix block, in English", () => {
             expect(molten(markup)).toBe(1);
         });
 
+        // #2819: a run with no sign of work is never "at work": it says so, and is relaunched or stopped.
+        it("stalled: says the agent shows no sign of work, the relaunch is the orange button, Stop is there", () => {
+            const markup = html(
+                answer([
+                    fix("needsyou", {
+                        reason: "stalled",
+                        outcome: "Claude Code showed no sign of work and opened no pull request.",
+                        agentname: "Claude Code",
+                        ticket: 4109,
+                        blockid: "block-1",
+                    }),
+                ])
+            );
+            expect(markup).toContain('data-step="needsyou"');
+            expect(text(markup)).toContain("The agent shows no sign of work and opened no pull request");
+            expect(text(markup)).not.toContain("is working");
+            expect(markup).toMatch(/data-testid="reviews-security-fix-relaunch"[^>]*data-molten="true"/);
+            expect(buttons(markup)).toEqual(expect.arrayContaining(["relaunch", "go", "stop"]));
+            expect(molten(markup)).toBe(1);
+        });
+
+        it("names the pull request that fixes the advisories already, which its Stop follows", () => {
+            const markup = html(
+                answer([fix("working", { fixedby: 4120, agentname: "Lucie", ticket: 4109, blockid: "block-1" })])
+            );
+            expect(text(markup)).toContain(
+                "PR #4120 already fixes these advisories and merges first: Stop ends this run and follows it."
+            );
+            expect(buttons(markup)).toContain("stop");
+        });
+
         describe("its pull request is a draft again", () => {
             const draftAgain = fix("needsyou", {
                 pr: 4110,

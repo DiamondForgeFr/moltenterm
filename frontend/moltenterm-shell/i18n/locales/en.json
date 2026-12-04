@@ -10294,6 +10294,7 @@
             "stop": "Stop",
             "stopTitle": "Stops the agent. This fix is not started again on its own for these advisories.",
             "relaunch": "Relaunch the fix",
+            "fixedBy": "PR #{pr} already fixes these advisories and merges first: Stop ends this run and follows it.",
             "unblocks": "Will unblock",
             "auto": "started on its own · {time}",
             "autoTitle": "Started without a click, with your consent. Settings › Agents: Fix a shared security block on its own.",
@@ -12339,7 +12340,9 @@
                     "agentgone": "The agent's terminal closed before it opened the pull request.",
                     "prclosed": "The fix's pull request was closed without a merge.",
                     "notready": "{detail}",
-                    "newadvisory": "More advisories joined the set after its agent was gone: merge the fix, and the next one starts."
+                    "newadvisory": "More advisories joined the set after its agent was gone: merge the fix, and the next one starts.",
+                    "stalled": "The agent shows no sign of work and opened no pull request: relaunch the fix, or stop it.",
+                    "ticketclosed": "The fix's ticket was closed before a pull request was opened."
                 },
                 "readyTitle": "Security fix #{pr} is ready to merge",
                 "readyUnblocksTitle": "Merging #{pr} unblocks {prs}",

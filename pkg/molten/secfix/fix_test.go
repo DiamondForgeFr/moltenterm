@@ -101,6 +101,31 @@ func TestFixOfBlockPrefersTheFixInFlight(t *testing.T) {
 	}
 }
 
+// #2819: a run with no sign of work and nothing to merge has stalled; one with its own pull request, someone else's, or that
+// waits for the developer on its own line has not.
+func TestStalledIsARunWithNothingToMerge(t *testing.T) {
+	t.Parallel()
+	for _, reason := range []string{ReasonStalled, ReasonAgentGone, ReasonNoPr} {
+		fix := fixOf(FixNeedsYou, "GO-2026-1")
+		fix.Reason = reason
+		if !fix.Stalled() {
+			t.Errorf("%s: stalled", reason)
+		}
+		withPr := fix
+		withPr.Pr = 12
+		external := fix
+		external.External = true
+		if withPr.Stalled() || external.Stalled() {
+			t.Errorf("%s: a pull request to merge, or someone else's work, is not a stalled run", reason)
+		}
+	}
+	for _, fix := range []Fix{fixOf(FixWorking, "GO-2026-1"), {State: FixNeedsYou, Reason: ReasonAgentOutcome}, {State: FixNeedsYou, Reason: ReasonChecksFailed}} {
+		if fix.Stalled() {
+			t.Errorf("not stalled: %+v", fix)
+		}
+	}
+}
+
 func makeFixStore(t *testing.T) *FixStore {
 	t.Helper()
 	return MakeFixStore(filepath.Join(t.TempDir(), "fixes.json"))

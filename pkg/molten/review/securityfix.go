@@ -318,6 +318,15 @@ func (r *Restarter) launchSecurityFix(ctx context.Context, in securityLaunch) Se
 	if err != nil {
 		return SecurityFixResult{RestartResult: RestartResult{Status: RestartFailed, Message: err.Error()}}
 	}
+	if plan == secfix.PlanCovered && in.force && decided.Stalled() {
+		// #2819: the developer relaunches a run that stalled: it ends, and a new one starts in its place.
+		r.securityEndStalled(ctx, decided)
+		plan, decided, err = store.Begin(in.dir, secfix.Fix{Fingerprint: in.block.Fingerprint, Ids: ids, Trunk: in.trunk,
+			Repo: in.repo, WorkspaceId: in.workspaceId, Agent: in.agent}, true)
+		if err != nil {
+			return SecurityFixResult{RestartResult: RestartResult{Status: RestartFailed, Message: err.Error()}}
+		}
+	}
 	switch plan {
 	case secfix.PlanCovered:
 		// A claim that waits for its place is the one this launch takes up again; any other fix just stands.
@@ -339,6 +348,23 @@ func (r *Restarter) launchSecurityFix(ctx context.Context, in securityLaunch) Se
 		return securityAnswer(SecurityFixHeld, decided)
 	}
 	return r.startSecurityFix(ctx, in, decided, ids)
+}
+
+// securityEndStalled ends a run that stalled before the developer's relaunch: it is recorded as stopped, its agent's session
+// ends, and its terminal and clean copy go.
+func (r *Restarter) securityEndStalled(ctx context.Context, fix secfix.Fix) {
+	stopped, _, err := r.fixStore().Update(fix.Dir, fix.Fingerprint, func(f *secfix.Fix) bool {
+		f.State = secfix.FixStopped
+		return true
+	})
+	if err != nil {
+		return
+	}
+	if stopped.BlockId != "" && r.env.SecurityFix.StopAgent != nil {
+		r.env.SecurityFix.StopAgent(ctx, stopped.BlockId)
+	}
+	r.resolveSecurityNotice(ctx, stopped, securityNoticeStarted, securityNoticeNeeds)
+	r.securityCleanup(ctx, stopped)
 }
 
 // firstTime is true the first time it is asked for a key, for as long as MoltenTerm runs: what is told once and not again.

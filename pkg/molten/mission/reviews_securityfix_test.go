@@ -141,6 +141,49 @@ func TestReviewsAnswerCarriesTheFixesInFlightAndTheOnesThatEndedLately(t *testin
 	}
 }
 
+// #2819: the answer tells the panel what it needs to hold nothing behind a dead run: the run that stalled, as such, and the
+// open pull request that fixes its advisories already. A fix whose ticket closed is no longer in flight.
+func TestReviewsAnswerCarriesAStalledRunAndItsFixingPr(t *testing.T) {
+	t.Parallel()
+	gh := &securityGh{reports: map[string]string{}}
+	reviews, dir := securityReviews(t, gh)
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	reviews.now = func() time.Time { return now }
+	reviews.securityFixes = secfix.MakeFixStore(filepath.Join(t.TempDir(), SecurityFixesFileName))
+	reviews.securityFixes.UseClock(func() time.Time { return now })
+	ids := []string{"GHSA-hrxw-jjj6-2g2j"}
+	if plan, _, err := reviews.securityFixes.Begin(dir, secfix.Fix{Ids: ids, Ticket: 2813}, false); err != nil || plan != secfix.PlanLaunch {
+		t.Fatalf("begin: %q %v", plan, err)
+	}
+	fingerprint := secfix.Fingerprint(ids)
+	reviews.securityFixes.Update(dir, fingerprint, func(f *secfix.Fix) bool {
+		f.State, f.Reason, f.FixedBy, f.FixedByUrl = secfix.FixNeedsYou, secfix.ReasonStalled, 2815, "https://github.com/acme/app/pull/2815"
+		return true
+	})
+	answer := BuildReviews(reviewsSnapshot(dir, `[]`))
+	reviews.applySecurity(&answer)
+	if len(answer.SecurityFixes) != 1 {
+		t.Fatalf("fixes: %+v", answer.SecurityFixes)
+	}
+	fix := answer.SecurityFixes[0]
+	if !fix.Stalled() || fix.FixedBy != 2815 || fix.Reason != secfix.ReasonStalled {
+		t.Fatalf("the stalled run and the pull request that fixes it reach the panel: %+v", fix)
+	}
+	data, err := json.Marshal(fix)
+	if err != nil || !strings.Contains(string(data), `"fixedby":2815`) || !strings.Contains(string(data), `"reason":"stalled"`) {
+		t.Fatalf("wire: %s %v", data, err)
+	}
+	reviews.securityFixes.Update(dir, fingerprint, func(f *secfix.Fix) bool {
+		f.State, f.Reason = secfix.FixStopped, secfix.ReasonTicketClosed
+		return true
+	})
+	closed := BuildReviews(reviewsSnapshot(dir, `[]`))
+	reviews.applySecurity(&closed)
+	if len(closed.SecurityFixes) != 1 || closed.SecurityFixes[0].Active() {
+		t.Fatalf("a fix whose ticket closed is shown as ended, and holds nothing: %+v", closed.SecurityFixes)
+	}
+}
+
 // What a fix works on is what the last assessment read: its repository and its trunk, never what a request says.
 func TestSecurityScopeIsWhatTheLastAssessmentRead(t *testing.T) {
 	t.Parallel()

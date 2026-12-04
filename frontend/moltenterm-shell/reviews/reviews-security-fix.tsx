@@ -49,7 +49,7 @@ import {
     type SecuritySeverity,
 } from "./security-advisory-groups";
 import { launchSecurityFix, stopSecurityFixOf } from "./security-fix-block-actions";
-import { isSecurityFixStoppable, type SecurityFix } from "./security-fix-model";
+import { isSecurityFixStalled, isSecurityFixStoppable, type SecurityFix } from "./security-fix-model";
 import {
     securityPrTicket,
     securityUnblockMark,
@@ -789,6 +789,13 @@ export function SecurityFixBlock({
             sub = fix.reason ? reasonText(t, fix) : (fix.outcome ?? "");
             break;
     }
+    // #2819: another pull request fixes these advisories already; the block says so, and its Stop follows that one.
+    const fixedBy = stoppable && (fix.fixedby ?? 0) > 0 && !((fix.pr ?? 0) > 0) ? fix.fixedby : 0;
+    if (fixedBy > 0 && (step === "working" || step === "needsyou")) {
+        sub = `${sub} ${t("reviews.securityFix.fixedBy", { pr: fixedBy })}`;
+    }
+    // A run that stalled is relaunched or stopped, never left "at work".
+    const stalled = isSecurityFixStalled(fix);
     const showList = step !== "merged" && groups.length > 0;
     const review = fix?.resolution === "notapplicable" && (step === "ready" || step === "working");
     const unblockLine = (step === "working" || step === "waiting" || step === "needsyou") && prCount > 0;
@@ -966,7 +973,15 @@ export function SecurityFixBlock({
                                   () => onGoToCard(fix.pr)
                               )
                             : null}
-                        {fix.blockid && view.draftAgain && fix.pr > 0 ? (
+                        {stalled && fixedBy === 0
+                            ? primary(
+                                  "relaunch",
+                                  t("reviews.securityFix.relaunch"),
+                                  t("reviews.securityFix.ask.launchTitle"),
+                                  () => launch("relaunch")
+                              )
+                            : null}
+                        {fix.blockid && ((view.draftAgain && fix.pr > 0) || (stalled && fixedBy === 0)) ? (
                             <MoltenButton
                                 variant="secondary"
                                 type="button"

@@ -25,7 +25,9 @@ export type SecurityFixReason =
     | "newadvisory"
     | "agentgone"
     | "prclosed"
-    | "notready";
+    | "notready"
+    | "stalled"
+    | "ticketclosed";
 
 // must match the Resolution… constants in pkg/molten/secfix/fix.go: the fix bumps the dependency, or records that the
 // advisories do not apply here (a review with its evidence, never an exception)
@@ -87,6 +89,9 @@ export type SecurityFix = {
     blockid?: string;
     // the agent's last line, on one line
     outcome?: string;
+    // #2819: an open pull request, not the fix's own, that fixes its advisories already: it merges first, and Stop follows it
+    fixedby?: number;
+    fixedbyurl?: string;
     // advisories that joined after the agent started and that it has not been told of yet
     extra?: string[];
     // the pull requests the fix's merge unblocks, as the block held them when the fix became ready and when it merged
@@ -163,6 +168,34 @@ export function isSecurityFixInFlight(fix: SecurityFix): boolean {
     return fix?.state === "waiting" || fix?.state === "working" || fix?.state === "needsyou" || fix?.state === "ready";
 }
 
+// A run that stalled (#2819, as Stalled in pkg/molten/secfix/fix.go): MoltenTerm's own fix waits for the developer because its
+// agent is gone or showed no sign of work, and nothing of it is there to merge. It is never shown at work.
+export function isSecurityFixStalled(fix: SecurityFix): boolean {
+    if (fix?.state !== "needsyou" || fix.external === true || (fix.pr ?? 0) > 0) {
+        return false;
+    }
+    return fix.reason === "stalled" || fix.reason === "agentgone" || fix.reason === "nopr";
+}
+
+// The pull request that merges for the fix: its own, else the open one that fixes its advisories already (#2819). 0 for none.
+export function securityFixPrOf(fix: SecurityFix): number {
+    if ((fix?.pr ?? 0) > 0) {
+        return fix.pr;
+    }
+    return (fix?.fixedby ?? 0) > 0 ? fix.fixedby : 0;
+}
+
+// Whether the pull request is one that merges for the fix: its own, or the one that fixes its advisories already.
+export function isSecurityFixPr(fix: SecurityFix, number: number): boolean {
+    return number > 0 && (fix?.pr === number || fix?.fixedby === number);
+}
+
+// A fix that holds the other pull requests (#2712, #2819): in flight, with work under way or a pull request that merges for it.
+// A stalled run with nothing to merge holds nothing.
+export function isSecurityFixHolding(fix: SecurityFix): boolean {
+    return isSecurityFixInFlight(fix) && (!isSecurityFixStalled(fix) || securityFixPrOf(fix) > 0);
+}
+
 // A fix the developer can stop: MoltenTerm's own, in flight.
 export function isSecurityFixStoppable(fix: SecurityFix): boolean {
     return isSecurityFixInFlight(fix) && fix.external !== true;
@@ -207,7 +240,7 @@ export function securityFixUnblocks(answer: ReviewsAnswer, fix: SecurityFix): nu
     for (const block of answer?.securityblocks ?? []) {
         const blockIds = block.advisories.map((advisory) => advisory.id);
         if (securityFixCovers(fix, blockIds) || block.fingerprint === fix.fingerprint) {
-            return sharedSecurityPrNumbers(block).filter((number) => number !== fix.pr);
+            return sharedSecurityPrNumbers(block).filter((number) => !isSecurityFixPr(fix, number));
         }
     }
     return fix.unblocks ?? [];
@@ -240,7 +273,7 @@ export function securityFixCoveringPr(answer: ReviewsAnswer, number: number): Se
         return null;
     }
     const fix = securityFixOfBlock(answer, block);
-    return fix != null && isSecurityFixInFlight(fix) ? fix : null;
+    return fix != null && isSecurityFixHolding(fix) ? fix : null;
 }
 
 // Whether a block can be fixed: the project declared the scan or the developer confirmed it, the failure is shared, and no
