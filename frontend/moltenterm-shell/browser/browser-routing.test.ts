@@ -19,7 +19,7 @@ import {
 
 const RepoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 
-// Wave's web view keeps its own code (and its help view, which reuses it); previews and mocks render it on purpose.
+// Wave's web view keeps its own code; previews and mocks render it on purpose.
 const AllowedWebViewFiles = new Set([
     "frontend/app/view/webview/webview.tsx",
     "frontend/preview/previews/widgets.preview.tsx",
