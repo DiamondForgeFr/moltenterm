@@ -71,7 +71,7 @@ vi.mock("../moltenterm-shell/boss/boss-store", async () => {
 vi.mock("../moltenterm-shell/build/use-feature-on", () => ({ useBrainstormAllowed: () => false }));
 
 import { globalStore } from "@/app/store/jotaiStore";
-import { OnboardingViewModel } from "./onboarding-view";
+import { OnboardingViewModel } from "./onboarding-view-model";
 
 const newDraft = { mode: "new" as const, name: "atlas", location: "/Users/ada/Projets", git: true, found: "" };
 const findDraft = { mode: "find" as const, name: "", location: "", git: true, found: "/tmp/notes" };

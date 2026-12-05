@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0s
 
 import { getWebServerEndpoint } from "@/util/endpoints";
-import { boundNumber, isBlank } from "@/util/util";
-import { generate as generateCSS, parse as parseCSS, walk as walkCSS } from "css-tree";
+import { boundNumber, fireAndForget, isBlank } from "@/util/util";
+import { backgroundNeedsCssTree, cssTreeNow, loadCssTree } from "../moltenterm-shell/lazy/css-tree-lazy"; // MOLTENTERM-PATCH (#2846): css-tree loads on demand
 
 function encodeFileURL(file: string) {
     const webEndpoint = getWebServerEndpoint();
@@ -22,6 +22,17 @@ export function processBackgroundUrls(cssText: string): string {
     }
     const attrRe = /^background(-image)?\s*:\s*/i;
     cssText = cssText.replace(attrRe, "");
+    // MOLTENTERM-PATCH (#2846): css-tree is only needed to check a URL. A colour or a gradient is drawn as it is; a
+    // background that names a URL waits for the library, and the surface draws again once it is loaded (CssTreeLoadedAtom).
+    if (!backgroundNeedsCssTree(cssText)) {
+        return cssText;
+    }
+    const cssTree = cssTreeNow();
+    if (cssTree == null) {
+        fireAndForget(loadCssTree);
+        return null;
+    }
+    const { generate: generateCSS, parse: parseCSS, walk: walkCSS } = cssTree;
     const ast = parseCSS("background: " + cssText, {
         context: "declaration",
     });

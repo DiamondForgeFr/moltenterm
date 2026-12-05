@@ -15,7 +15,7 @@ import { NextStation, nextStation } from "../project/next-station-model";
 import { BranchPr, projectBranchRows } from "../project/project-model";
 import { channelOfTag, DefaultTagPrefix, parseVersion, VersionRules } from "../releases/versions";
 import { ticketOfBranch } from "../ticket-ref";
-import { CiBranch, CiVerdictStatus } from "./ci-model";
+import { CiBranch, CiState, CiVerdictStatus } from "./ci-model";
 import { GithubRelease, Milestone, PullRequest } from "./github";
 import { BuildMarker, LocalBuild, placeBuildMarkers } from "./line-map-builds";
 import { MissionGit, RawCommit, RawTag, toTreeData } from "./mission-model";
@@ -37,6 +37,14 @@ export const TrunkCommitsRead = 300;
 
 // The line map full size's view type (line-map-view.tsx); here so pure code (the split's picker) can name it.
 export const MoltentermLineMapView = "molten-linemap";
+
+// The branch the local CI runs on, if a run is under way.
+export function ciRunningBranch(ci: CiState): string {
+    if (!ci?.running) {
+        return null;
+    }
+    return (ci.runs ?? []).find((r) => r.id === ci.running)?.branch || null;
+}
 
 export const DefaultLineMapDays = 21;
 export const DefaultFullLineMapDays = 60;
