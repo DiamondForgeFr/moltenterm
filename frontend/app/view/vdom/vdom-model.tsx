@@ -10,15 +10,23 @@ import { RpcResponseHelper, WshClient } from "@/app/store/wshclient";
 import { RpcApi } from "@/app/store/wshclientapi";
 import { makeFeBlockRouteId } from "@/app/store/wshrouter";
 import { DefaultRouter, TabRpcClient } from "@/app/store/wshrpcutil";
-import { VDomView } from "@/app/view/vdom/vdom";
 import { applyCanvasOp, mergeBackendUpdates, restoreVDomElems } from "@/app/view/vdom/vdom-utils";
 import { getWebServerEndpoint } from "@/util/endpoints";
 import { adaptFromReactOrNativeKeyEvent, checkKeyPressed } from "@/util/keyutil";
 import { PLATFORM, PlatformMacOS } from "@/util/platformutil";
 import debug from "debug";
 import * as jotai from "jotai";
+import { loadCssTree } from "../../../moltenterm-shell/lazy/css-tree-lazy"; // MOLTENTERM-PATCH (#2846)
+import { lazyViewComponent } from "../../../moltenterm-shell/lazy/view-lazy"; // MOLTENTERM-PATCH (#2846)
 
 const dlog = debug("wave:vdom");
+
+// MOLTENTERM-PATCH (#2846): the vdom view, with the markdown renderer and css-tree it draws with, loads when the first
+// vdom block mounts, not with the entry; css-tree is fetched with it because the view checks styles as it renders.
+const LazyVDomView = lazyViewComponent(
+    () => import("@/app/view/vdom/vdom").then((m) => m.VDomView),
+    loadCssTree
+);
 
 type AtomContainer = {
     val: any;
@@ -189,7 +197,7 @@ export class VDomModel {
     }
 
     get viewComponent(): ViewComponent {
-        return VDomView;
+        return LazyVDomView; // MOLTENTERM-PATCH (#2846)
     }
 
     dispose() {

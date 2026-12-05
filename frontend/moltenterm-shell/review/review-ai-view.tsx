@@ -10,76 +10,29 @@
 // and its answers on their lines (FR-REV-006, review-answers-view.tsx), then the PR's review comments (FR-REV-009):
 // the agent's proposals, the staged comments and the drafts, with their discussion.
 
-import type { BlockNodeModel } from "@/app/block/blocktypes";
-import { Markdown } from "@/app/element/markdown";
 import { globalStore } from "@/app/store/jotaiStore";
-import * as WOS from "@/app/store/wos";
 import { cn, fireAndForget } from "@/util/util";
-import { atom, Atom, useAtomValue } from "jotai";
+import { useAtomValue } from "jotai";
 import { useEffect, useState } from "react";
 import { rankAgentIds } from "../agent-info/providers-in-use-use";
 import { AgentStartConfirm } from "../agent-start/agent-start-confirm";
 import { codingAgentName } from "../coding-agent/coding-agent";
 import { EmptyState } from "../empty-state";
-import { I18nModel, t as translate, useT } from "../i18n/i18n";
+import { useT } from "../i18n/i18n";
+import { Markdown } from "../lazy/markdown-lazy";
 import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { whileShown } from "../tab-activity";
 import { everyInPanel, usePanelBlockId } from "../view360/offcarpet-model";
 import { AskBox } from "./review-actions-view";
 import { AnswersSection, QuestionQueue } from "./review-answers-view";
-import { ReviewPrInfo, ReviewPrMetaKey } from "./review-client";
 import { CommentsPanel } from "./review-comments-view";
-import { briefingNote, MoltentermReviewAiView, parseFileLink, reviewKey } from "./review-model";
-import { ReviewAiState, ReviewBriefAsk, ReviewTabModel, ReviewTabModels } from "./review-tab-model";
-
-export { MoltentermReviewAiView };
+import { briefingNote, parseFileLink } from "./review-model";
+import type { ReviewAiViewModel } from "./review-ai-view-model";
+import { ReviewAiState, ReviewBriefAsk, ReviewTabModel } from "./review-tab-model";
 
 // A minute is enough for the "written … ago" line.
 const ClockMs = 60_000;
-
-export class ReviewAiViewModel implements ViewModel {
-    viewType = MoltentermReviewAiView;
-    blockId: string;
-    nodeModel: BlockNodeModel;
-    viewIcon = atom("sparkles");
-    viewName: Atom<string>;
-    noPadding = atom(true);
-    prAtom: Atom<ReviewPrInfo>;
-    // The Review tab's model of the PR (its review block), null while it is not mounted.
-    reviewAtom: Atom<ReviewTabModel>;
-    // The running session's terminal, whose agent the command panel's Agent section drives (#916); null without one.
-    agentBlockIdAtom: Atom<string>;
-
-    constructor({ blockId, nodeModel }: ViewModelInitType) {
-        this.blockId = blockId;
-        this.nodeModel = nodeModel;
-        const blockAtom = WOS.getWaveObjectAtom<Block>(WOS.makeORef("block", blockId));
-        this.prAtom = atom((get) => (get(blockAtom)?.meta?.[ReviewPrMetaKey] as ReviewPrInfo) ?? null);
-        this.viewName = atom((get) => {
-            const pr = get(this.prAtom);
-            get(I18nModel.getInstance().localeAtom);
-            return pr ? translate("review.ai.viewNamePr", { number: pr.number }) : translate("review.ai.viewName");
-        });
-        this.reviewAtom = atom((get) => {
-            const pr = get(this.prAtom);
-            return pr == null ? null : (get(ReviewTabModels).get(reviewKey(pr.repo, pr.number)) ?? null);
-        });
-        this.agentBlockIdAtom = atom((get) => {
-            const review = get(this.reviewAtom);
-            const ai = review == null ? null : get(review.aiAtom);
-            return ai?.status === "running" ? (ai.session?.blockid ?? null) : null;
-        });
-    }
-
-    showAgentBlock() {
-        globalStore.get(this.reviewAtom)?.showSessionTerminal();
-    }
-
-    get viewComponent(): ViewComponent {
-        return ReviewAiView;
-    }
-}
 
 export function ReviewAiView({ model }: ViewComponentProps<ReviewAiViewModel>) {
     const t = useT();

@@ -11,13 +11,12 @@
 import type { BlockNodeModel } from "@/app/block/blocktypes";
 import { ErrorBoundary } from "@/app/element/errorboundary";
 import { cn, fireAndForget } from "@/util/util";
-import { atom } from "jotai";
 import { LayoutGrid } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { I18nModel, t, useLocale, useT } from "../i18n/i18n";
+import { t, useLocale, useT } from "../i18n/i18n";
 import { hasKey } from "../i18n/i18n-core";
 import { serverErrorText } from "../i18n/server-text";
-import { MoltentermCicdView } from "../mission/cicd-view";
+import { MoltentermCicdView } from "../mission/cicd-view-model";
 import {
     ciRun,
     missionTrust,
@@ -48,7 +47,7 @@ import {
     shownProjectCards,
 } from "./project-cards";
 import { ProjectCardProps, registerProjectCard, useProjectCards } from "./project-context";
-import { MoltentermProjectView } from "./project-model";
+import type { ProjectViewModel } from "./project-view-model";
 
 // The cards that follow what runs: a start from the header scrolls the band into view, and the Now card when nothing
 // shows it yet.
@@ -69,28 +68,7 @@ for (const card of BuiltinProjectCards) {
     registerProjectCard(card);
 }
 
-export class ProjectViewModel implements ViewModel {
-    viewType = MoltentermProjectView;
-    blockId: string;
-    nodeModel: BlockNodeModel;
-    viewIcon = atom("gauge");
-    viewName = atom((get) => {
-        get(I18nModel.getInstance().localeAtom);
-        return t("project.viewName");
-    });
-    noPadding = atom(true);
-
-    constructor({ blockId, nodeModel }: ViewModelInitType) {
-        this.blockId = blockId;
-        this.nodeModel = nodeModel;
-    }
-
-    get viewComponent(): ViewComponent {
-        return ProjectView;
-    }
-}
-
-function ProjectView({ blockId, model }: ViewComponentProps<ProjectViewModel>) {
+export function ProjectView({ blockId, model }: ViewComponentProps<ProjectViewModel>) {
     const t = useT();
     return (
         <MissionFrame title={t("project.frameTitle")} gitPanel="project">

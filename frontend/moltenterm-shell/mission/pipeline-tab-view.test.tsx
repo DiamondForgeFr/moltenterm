@@ -36,14 +36,16 @@ vi.mock("./release-setup", async () => {
 });
 
 import { PipelinePanelMetaKey } from "./pipeline-tab-model";
-import { PipelineViewModel } from "./pipeline-tab-view";
+import { PipelineView } from "./pipeline-tab-view";
+import { PipelineViewModel } from "./pipeline-tab-view-model";
 
 async function render(meta: Record<string, unknown>) {
     shown.meta = meta;
     shown.props = null;
     const model = new PipelineViewModel({ blockId: "panel", nodeModel: null } as any);
-    const View = model.viewComponent;
-    const { prelude } = await prerenderToNodeStream(<View model={model} blockRef={null} contentRef={null} />);
+    const { prelude } = await prerenderToNodeStream(
+        <PipelineView blockId="panel" model={model} blockRef={null} contentRef={null} />
+    );
     let html = "";
     for await (const chunk of prelude) {
         html += chunk;

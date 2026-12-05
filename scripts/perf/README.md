@@ -117,8 +117,12 @@ scenario with a run on origin/develop fdc30e40 (#1050), once the features merged
 tolerance. `baselines/96cfeb72.json` did the same on origin/develop 96cfeb72 (#1105), once they had used the up-front
 JavaScript's whole 2 % tolerance. `baselines/0215ba07.json` did it again on origin/develop 0215ba07 (#1184), for the
 same reason, `baselines/d7cfa5e0.json` did it on origin/develop d7cfa5e0 (#1866), `baselines/308356c1.json` on
-origin/develop 308356c1 (#1904), `baselines/6f59130c.json` on origin/develop 6f59130c (#1978), and so does the current
-baseline, `baselines/37baf0c4.json`, on origin/develop 37baf0c4 (#2484).
+origin/develop 308356c1 (#1904), `baselines/6f59130c.json` on origin/develop 6f59130c (#1978), and
+`baselines/37baf0c4.json` on origin/develop 37baf0c4 (#2484). The current baseline, `baselines/f100703b.json`, is the
+first that moves the up-front JavaScript down (#2846): it takes `bundle.initialJsMB` from the branch of the ticket, 6.65 MB
+where it was 10.62 MB, once the Markdown renderer, css-tree and the views' components load on demand
+(`frontend/moltenterm-shell/lazy/`), and keeps every other value of `37baf0c4.json`, the other bundle metrics included
+(the total JavaScript and the CSS grew since, and a baseline is never raised).
 
 ## CI
 

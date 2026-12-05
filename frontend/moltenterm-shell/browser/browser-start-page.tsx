@@ -5,12 +5,12 @@
 // a project without a GitHub remote or a workspace without a project. It shows the project's README when its folder
 // has one, otherwise what the view is for.
 
-import { Markdown } from "@/app/element/markdown";
 import { atoms } from "@/app/store/global";
 import { useAtomValue } from "jotai";
 import { useEffect, useState } from "react";
 import { EmptyState } from "../empty-state";
 import { useT } from "../i18n/i18n";
+import { Markdown } from "../lazy/markdown-lazy";
 import { PaneOverlay } from "../suite/pane-overlay";
 import { PanelToolbar } from "../suite/panel-toolbar";
 import { pathBaseName, readWorkspaceProject } from "../workspace-project";

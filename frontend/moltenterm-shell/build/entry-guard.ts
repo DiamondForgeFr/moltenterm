@@ -29,9 +29,46 @@ export const HeavyPackages = [
     "ai",
     "@ai-sdk",
     "zod",
+    // The Markdown renderers (#2846): react-markdown, the remark and rehype plugins (the prefixes cover remark-gfm,
+    // rehype-highlight...), highlight.js with its lowlight wrapper, and parse5 for raw HTML, about 1.1 MB, loaded with the
+    // first Markdown a surface draws (lazy/markdown-lazy.tsx).
+    "react-markdown",
+    "remark",
+    "rehype",
+    "highlight.js",
+    "lowlight",
+    "parse5",
+    // The CSS parser that checks the URLs of a background and a vdom style (#2846): about 0.3 MB, loaded with the first
+    // background that names a URL, and with the vdom view (lazy/css-tree-lazy.ts).
+    "css-tree",
 ];
 
-const HeavyChunkNameRegex = /^(monaco|shiki|mermaid|katex|cytoscape|streamdown)[-._]/;
+// The repository's own modules that load on demand (#2846): the components of the views, which a block mounts when its
+// view first shows, and the Markdown renderers. Paths are relative to frontend/. The view's model stays in the entry
+// (it is light, and the sidebar, the cards and the palette read what it names); the component reaches the page through
+// a dynamic import in the model (lazy/view-lazy.ts), and one static import of it from the entry graph pulls the
+// component, with everything it imports, into the JS every tab view loads.
+export const HeavySources = [
+    "app/element/markdown.tsx",
+    "moltenterm-shell/boss/brokk-markdown.tsx",
+    "app/view/preview/preview.tsx",
+    "app/view/vdom/vdom.tsx",
+    "moltenterm-onboarding/onboarding-view.tsx",
+    "moltenterm-shell/browser/browser-view.tsx",
+    "moltenterm-shell/companion/companion-view.tsx",
+    "moltenterm-shell/mission/cicd-view.tsx",
+    "moltenterm-shell/mission/line-map-view.tsx",
+    "moltenterm-shell/mission/pipeline-tab-view.tsx",
+    "moltenterm-shell/morph-design/morph-design-view.tsx",
+    "moltenterm-shell/project/project-view.tsx",
+    "moltenterm-shell/review/review-ai-view.tsx",
+    "moltenterm-shell/review/review-view.tsx",
+    "moltenterm-shell/reviews/reviews-view.tsx",
+    "moltenterm-shell/sessions/sessions-view.tsx",
+    "moltenterm-shell/tips/tips-view.tsx",
+];
+
+const HeavyChunkNameRegex = /^(monaco|shiki|mermaid|katex|cytoscape|streamdown|markdown|css-tree)[-._]/;
 
 export type GuardChunk = {
     type: "chunk";
@@ -61,6 +98,16 @@ export function heavyPackageOf(moduleId: string): string {
     return null;
 }
 
+export function heavySourceOf(moduleId: string): string {
+    const p = moduleId.replace(/\\/g, "/");
+    const idx = p.lastIndexOf("/frontend/");
+    if (idx === -1 || p.includes("/node_modules/")) {
+        return null;
+    }
+    const rel = p.slice(idx + "/frontend/".length);
+    return HeavySources.includes(rel) ? rel : null;
+}
+
 // The chunks every page loading the entry evaluates: the entries and their static imports, transitively.
 export function entryStaticChunks(bundle: Record<string, GuardChunk | GuardAsset>): GuardChunk[] {
     const seen = new Set<string>();
@@ -88,7 +135,7 @@ export function findHeavyInEntryGraph(bundle: Record<string, GuardChunk | GuardA
     const hits = new Map<string, HeavyHit>();
     for (const chunk of entryStaticChunks(bundle)) {
         for (const moduleId of chunk.moduleIds) {
-            const pkg = heavyPackageOf(moduleId);
+            const pkg = heavyPackageOf(moduleId) ?? heavySourceOf(moduleId);
             if (pkg && !hits.has(`${chunk.fileName}|${pkg}`)) {
                 hits.set(`${chunk.fileName}|${pkg}`, { chunk: chunk.fileName, pkg, moduleId });
             }

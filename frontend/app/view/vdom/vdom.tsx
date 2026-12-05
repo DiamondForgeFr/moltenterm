@@ -1,7 +1,7 @@
 // Copyright 2025, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import { Markdown } from "@/app/element/markdown";
+import { Markdown } from "../../../moltenterm-shell/lazy/markdown-lazy"; // MOLTENTERM-PATCH (#2846): the renderer loads on first use
 import { VDomModel } from "@/app/view/vdom/vdom-model";
 import { adaptFromReactOrNativeKeyEvent, checkKeyPressed } from "@/util/keyutil";
 import clsx from "clsx";

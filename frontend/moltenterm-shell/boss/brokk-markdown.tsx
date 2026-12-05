@@ -4,8 +4,8 @@
 // His answers in his talk window, as Markdown (FR-BOSS-009 AC89, DS-BOSS-013, #2285): paragraphs, lists, emphasis,
 // inline code and code blocks, quotes, headings drawn as strong lines, tables and rules, for reading comfort. His
 // answers are data (FR-BOSS-010 security rationale): raw HTML is never interpreted, an image shows as its text, and a
-// link shows its text and its address without being a click target. react-markdown and remark-gfm already come with
-// Wave's own Markdown in the bundle every view loads.
+// link shows its text and its address without being a click target. react-markdown and remark-gfm are shared with
+// Wave's own Markdown, and both load on demand through lazy/markdown-lazy.tsx (#2846), never with the entry.
 
 import { ReactNode } from "react";
 import ReactMarkdown, { Components } from "react-markdown";

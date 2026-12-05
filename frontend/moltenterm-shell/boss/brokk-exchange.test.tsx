@@ -4,12 +4,19 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { globalStore } from "@/app/store/jotaiStore";
+import { loadBrokkMarkdown } from "../lazy/markdown-lazy";
 import { ExchangeView, ExchangeViewProps } from "./brokk-exchange";
 import { BrokkItem, ExchangeItem, InlineAction } from "./brokk-exchange-model";
 import { BrokkSpeech, NothingShown } from "./brokk-speech";
+
+// His answers are Markdown, drawn by a renderer that loads on demand (#2846): the window has it loaded by the time
+// the first answer shows, and these tests start from there.
+beforeAll(async () => {
+    await loadBrokkMarkdown();
+}, 30000);
 
 const yes: InlineAction = { label: "Yes", authorise: false };
 const grant: InlineAction = { label: "Yes, delete the 2 branches", authorise: true };
