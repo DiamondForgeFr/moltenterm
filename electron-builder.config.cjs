@@ -26,6 +26,10 @@ const config = {
     // MOLTENTERM-PATCH (#1975): the fuses of every packaged build, flipped right before signing; the set and its reasons
     // are in build/moltenterm/electron-fuses.cjs, and scripts/moltenterm-check-fuses.mjs reads them back.
     electronFuses: ElectronFuses,
+    // MOLTENTERM-PATCH (#2829): only the Chromium locales of the interface languages MoltenTerm ships ("en" keeps
+    // en-US and en-GB). The interface language comes from app.getPreferredSystemLanguages(), which the bundle's
+    // localizations do not change; the others cost about 7.7 MB (Linux) to 7.9 MB (macOS) per package.
+    electronLanguages: ["en", "fr"],
     files: [
         {
             from: "./dist",
