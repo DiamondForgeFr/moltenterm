@@ -4,6 +4,7 @@
 package mission
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -46,9 +47,12 @@ func plainRunner(ctx context.Context, dir string, name string, args ...string) (
 	}
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
+	if input := runInputOf(ctx); input != nil {
+		cmd.Stdin = bytes.NewReader(input)
+	}
 	out, err := cmd.Output()
 	if err != nil {
-		return out, errors.New(name + " failed")
+		return out, &commandError{text: name + " failed", cause: err}
 	}
 	return out, nil
 }
