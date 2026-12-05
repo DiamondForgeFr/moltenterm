@@ -20,7 +20,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { disposeAll, installCleanupHandlers, setBackgroundMode, sweepStaleRoots } from "./lib/instance.mjs";
-import { compareReports, evaluate, renderCompare, renderMarkdown } from "./lib/report.mjs";
+import { compareReports, describeFailures, evaluate, renderCompare, renderMarkdown } from "./lib/report.mjs";
 import { finalize, Profiles, Runners } from "./lib/scenarios.mjs";
 
 const PerfDir = path.dirname(fileURLToPath(import.meta.url));
@@ -190,6 +190,9 @@ async function cmdRun(opts) {
   console.error(
     `perf: ${evaluation.pass ? "PASS" : `FAIL: ${evaluation.failures.join(", ")}`} (${scope} scope), report in ${outDir}`
   );
+  for (const line of evaluation.pass ? [] : describeFailures(evaluation)) {
+    console.error(`perf: ${line}`);
+  }
   if (report.errors.length) {
     console.error(
       `perf: ${report.errors.length} scenario(s) failed: ${report.errors.map((e) => e.scenario).join(", ")}`

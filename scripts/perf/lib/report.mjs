@@ -47,6 +47,8 @@ export function evaluateMetric(id, metric, baselineMetric, budgets, scope, repor
     value: value ?? null,
     budget: c.budget ?? null,
     baseline: base ?? null,
+    tolerancePct: c.tolerancePct,
+    allowance: null,
     delta: null,
     deltaPct: null,
     spreadPct: metric?.spreadPct ?? null,
@@ -71,6 +73,7 @@ export function evaluateMetric(id, metric, baselineMetric, budgets, scope, repor
   row.noisy = isNoisy(metric, c);
   const overBudget = row.budget != null && value > row.budget;
   const allowance = base == null ? 0 : Math.max((Math.abs(base) * c.tolerancePct) / 100, c.noiseFloor);
+  row.allowance = base == null ? null : round(allowance, 2);
   const regressed = base != null && value > base + allowance;
   const beyondNoise = base != null && value > base + Math.max(allowance, 2 * (metric.spreadAbs ?? 0));
   // An `absolute` budget is never grandfathered: a target met since the baseline was stored (#895, leaked views).
@@ -106,6 +109,57 @@ export function evaluate(report, budgets, baseline, scope = "local") {
     errors: report.errors ?? [],
     pass: rows.every((r) => !r.fails) && !(report.errors ?? []).length,
   };
+}
+
+// The metrics that count JavaScript the renderer loads before the first paint: what grew is code that a view, a dialog or a
+// library needs later, not at start-up (#2354).
+const LoadedUpFront = /^(bundle\.(initialJsMB|jsMB)|startup\.jsEvaluatedMB)$/;
+
+export const LazyLoadAdvice =
+  "Lazy-load what is not needed at first paint: a dynamic import() behind frontend/moltenterm-shell/lazy/ (lazy-view.tsx, " +
+  "monaco-lazy.tsx), and no heavy package in the entry graph (build/entry-guard.ts). Never raise a budget, a tolerance or the baseline.";
+
+export const FixAdvice =
+  "Find what moved the metric and fix it. Never raise a budget, a tolerance or the baseline: changing one needs a reason in the pull request.";
+
+// What a failed gate says, in plain lines: which metric, by how much, against what, and what to do about it.
+export function describeFailures(evaluation) {
+  const lines = [];
+  const baselineId = evaluation.baselineId ?? "none";
+  const failed = evaluation.rows.filter((r) => r.fails);
+  for (const r of failed) {
+    const of = (v) => `${v}${r.unit ? ` ${r.unit}` : ""}`;
+    const signed = (v) => (v > 0 ? `+${v}` : `${v}`);
+    const name = `${r.id} (${r.title})`;
+    if (r.status === "missing") {
+      lines.push(
+        `${name} was not measured, although its scenario ran: the baseline ${baselineId} has ${of(r.baseline)}.`
+      );
+      continue;
+    }
+    const parts = [`${name} is ${of(r.value)}`];
+    const regressed = r.status.startsWith("regressed");
+    if (regressed) {
+      const limit = round(r.baseline + (r.allowance ?? 0), 2);
+      parts.push(
+        `${of(signed(r.delta))} (${r.deltaPct == null ? "no ratio" : `${signed(r.deltaPct)} %`}) over the baseline ${baselineId} ` +
+          `(${of(r.baseline)}), which allows up to ${of(limit)} (${r.tolerancePct} % tolerance)`
+      );
+    }
+    // A budget the baseline already broke and the metric did not worsen is not why the gate fails.
+    const overBudget = r.budget != null && r.value > r.budget;
+    if (overBudget && (!regressed || r.baseline <= r.budget)) {
+      parts.push(`${of(round(r.value - r.budget, 2))} over its budget of ${of(r.budget)}`);
+    }
+    lines.push(`${parts.join(", ")}.`);
+  }
+  for (const e of evaluation.errors ?? []) {
+    lines.push(`Scenario ${e.scenario} failed: ${e.message}.`);
+  }
+  if (failed.length > 0) {
+    lines.push(failed.some((r) => LoadedUpFront.test(r.id)) ? LazyLoadAdvice : FixAdvice);
+  }
+  return lines;
 }
 
 // Two runs of the same build: a metric whose medians differ by more than the noise threshold (and its floor) is
@@ -180,6 +234,9 @@ export function renderMarkdown(report, evaluation) {
       `${evaluation.measured} metrics measured${evaluation.noisy.length ? ` · noisy: ${evaluation.noisy.join(", ")}` : ""}`
   );
   out.push("");
+  if (!evaluation.pass) {
+    out.push(...describeFailures(evaluation).map((line) => `- ${line}`), "");
+  }
   const rows = evaluation.rows.filter((r) => r.value != null || r.status === "error");
   const groups = [...new Set(rows.map((r) => r.nfr || "Other"))];
   for (const g of groups) {
