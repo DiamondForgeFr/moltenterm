@@ -90,10 +90,14 @@ registered application host:
 | Channel | Limited effect and retained checks |
 | --- | --- |
 | `webview-mouse-navigate` | Back or forward in the sending guest's own navigation history. Other directions do nothing. |
-| `moltenterm-webview-input` | Notify browser-agent takeover for that registered owned guest; existing agent token/control and input matching remain unchanged. No arbitrary command or clipboard action. |
+| `moltenterm-webview-input` | Notify browser-agent takeover for that registered owned guest; existing agent token/control and input matching remain unchanged. No arbitrary command or clipboard action. The guest preload asks it synchronously only while an agent controls its page or until it has been told whether one does. Its one asynchronous message, the hello `{ "type": "gate" }` sent once per document, carries no data: main answers it to that guest alone with whether an agent controls the page (`moltenterm-webview-gate`, below). |
 | `moltenterm-contextmenu-guest-request` | Ask the owning active app to present the guest menu. Existing active-host/guest, focus, coordinate and image rules remain. Clipboard/image actions require a separate application request with its captured capability. |
 
-Main-to-renderer messages and `ipcRenderer.sendToHost` are not application privilege entry points. Native
+Main-to-renderer messages and `ipcRenderer.sendToHost` are not application privilege entry points. The one that
+reaches a guest's preload, `moltenterm-webview-gate` (a boolean: whether an agent controls the page, sent by main to
+the guest's main frame), only changes whether that preload asks main before letting an input through; anything that is
+not a boolean makes the preload ask again, and main holds back the user's input of a controlled page by its native
+observers whatever the preload believes. Native
 browser permission and navigation callbacks retain their own policies and are outside this IPC inventory.
 An inventory test rejects direct `ipcMain` registration outside the helper and requires documented channels.
 

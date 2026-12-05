@@ -7,6 +7,10 @@
 // input those observers do not see. For each press or key down it asks emain, synchronously, whether the input is the
 // agent's own (claimed by sequence, emain/moltenterm-browseragent-policy.ts); a user's press is held back with the rest of
 // its gesture (mousedown, mouseup, click…), a user's key with its keypress and keyup. Wheel and moves stay free.
+//
+// The question is asked only while an agent controls the page (#2852): a synchronous call blocks the page until emain
+// answers, and emain answers `true` to every page no agent drives. emain tells the gate when that changes, and answers
+// the gate's hello with the state it holds. Until it has told the gate, the gate does not know: it asks, as it always did.
 
 // The press and key reports emain matches against what the agent dispatched: a button and a point, or a key, never the
 // text of a field.
@@ -16,6 +20,20 @@ export type InputReport =
 
 // Answers whether the input may reach the page: true for the agent's own input and for a page under no agent's control.
 export type InputAsk = (report: InputReport) => boolean;
+
+// preload to emain: the press and key reports (synchronous) and the hello (asynchronous).
+export const WebviewInputChannel = "moltenterm-webview-input";
+// emain to preload: whether an agent controls the page, as a boolean. Only emain sends it, to the page's main frame.
+export const WebviewGateChannel = "moltenterm-webview-gate";
+
+export const GateHello = { type: "gate" } as const;
+
+export function isGateHello(report: unknown): boolean {
+    return (report as { type?: unknown } | null)?.type === GateHello.type;
+}
+
+// "unknown": emain has not said yet, which asks like "agent". "free": no agent controls the page, so nothing is asked.
+export type GateControl = "unknown" | "free" | "agent";
 
 type GateEvent = {
     type: string;
@@ -36,6 +54,7 @@ export const GateEventTypes = ["pointerdown", "keydown", "keypress", "keyup", ..
 
 export class WebviewInputGate {
     ask: InputAsk;
+    control: GateControl = "unknown";
     // The current press is the user's and is held back, until the next press.
     gestureHeld = false;
     // Keys whose key down was held back, by code: their keypress and keyup are held back too.
@@ -45,13 +64,22 @@ export class WebviewInputGate {
         this.ask = ask;
     }
 
+    // Anything but a boolean is not emain's word: the gate goes back to asking.
+    setControl(controlled: unknown): void {
+        this.control = controlled === true ? "agent" : controlled === false ? "free" : "unknown";
+    }
+
+    allowed(report: InputReport): boolean {
+        return this.control === "free" || this.ask(report);
+    }
+
     // handle returns whether it held the event back.
     handle(event: GateEvent): boolean {
         if (!event.isTrusted) {
             return false;
         }
         if (event.type === "pointerdown") {
-            this.gestureHeld = !this.ask({
+            this.gestureHeld = !this.allowed({
                 type: "mousedown",
                 button: event.button ?? 0,
                 x: event.clientX ?? -1,
@@ -64,7 +92,11 @@ export class WebviewInputGate {
         }
         const code = String(event.code ?? "") || String(event.key ?? "");
         if (event.type === "keydown") {
-            const held = !this.ask({ type: "keydown", key: String(event.key ?? ""), code: String(event.code ?? "") });
+            const held = !this.allowed({
+                type: "keydown",
+                key: String(event.key ?? ""),
+                code: String(event.code ?? ""),
+            });
             if (held) {
                 this.heldKeys.add(code);
             } else {
@@ -90,4 +122,32 @@ export class WebviewInputGate {
         event.stopImmediatePropagation();
         return true;
     }
+}
+
+// What the preload hands the gate: the parts of ipcRenderer and of the window it uses.
+export type GateIpc = {
+    send: (channel: string, ...args: unknown[]) => void;
+    sendSync: (channel: string, ...args: unknown[]) => unknown;
+    on: (channel: string, listener: (event: unknown, ...args: unknown[]) => void) => unknown;
+};
+export type GateTarget = {
+    addEventListener: (type: string, listener: (event: any) => void, capture?: boolean) => void;
+};
+
+// The listener of the state is set before the hello is sent, so the answer cannot arrive unheard. The hello is sent
+// again once the document is parsed if nothing came back: emain drops a hello that reaches it while the page's frame is
+// not yet the one it knows, and the gate keeps asking until it has been told.
+export function installWebviewInputGate(ipc: GateIpc, win: GateTarget, doc: GateTarget): WebviewInputGate {
+    const gate = new WebviewInputGate((report) => ipc.sendSync(WebviewInputChannel, report) !== false);
+    ipc.on(WebviewGateChannel, (_event, controlled) => gate.setControl(controlled));
+    for (const type of GateEventTypes) {
+        win.addEventListener(type, (event) => gate.handle(event), true);
+    }
+    ipc.send(WebviewInputChannel, GateHello);
+    doc.addEventListener("DOMContentLoaded", () => {
+        if (gate.control === "unknown") {
+            ipc.send(WebviewInputChannel, GateHello);
+        }
+    });
+    return gate;
 }
