@@ -7,7 +7,7 @@ import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Instance } from "./lib/instance.mjs";
 import {
   executableOf,
@@ -25,6 +25,10 @@ import {
 import { planRun } from "./lib/plan.mjs";
 import { launchInstance, makeInstance, Profiles, Runners } from "./lib/scenarios.mjs";
 import { Driver } from "./lib/workspace.mjs";
+
+// Two of these tests start a program and stop it with the clean-up that lists every process of the machine: on a loaded
+// machine that is seconds, and the 5 s default would measure the machine. The bound only ends a stuck run.
+vi.setConfig({ testTimeout: 60000 });
 
 const temps = [];
 function tempDir(prefix) {

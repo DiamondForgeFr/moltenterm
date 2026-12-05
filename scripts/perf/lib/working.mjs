@@ -46,6 +46,17 @@ export const DataSizes = {
     branches: 40,
     tags: 8,
   },
+  // What a test of the scenario runs on: the same shapes, a few kilobytes of each.
+  tiny: {
+    transcripts: 2,
+    transcriptBytes: 4 * 1024,
+    bigTranscriptBytes: 16 * 1024,
+    subagentsPerTranscript: 1,
+    rollouts: 5,
+    codexNewestBytes: 4 * 1024,
+    branches: 3,
+    tags: 1,
+  },
 };
 
 // A transcript grows by this much each second while the scenario runs (the audit's 2 KB/s).
@@ -527,6 +538,7 @@ export class AgentCommitter {
   count = 0;
   timer = null;
   running = false;
+  inflight = null;
 
   constructor(dir) {
     this.dir = dir;
@@ -551,7 +563,7 @@ export class AgentCommitter {
         return;
       }
       this.running = true;
-      this.commit()
+      this.inflight = this.commit()
         .catch(() => null)
         .finally(() => {
           this.running = false;
@@ -559,8 +571,10 @@ export class AgentCommitter {
     }, everyMs);
   }
 
-  stop() {
+  // Resolves once the commit that is running has ended: the project's folder is not removed under git.
+  async stop() {
     clearInterval(this.timer);
     this.timer = null;
+    await this.inflight;
   }
 }

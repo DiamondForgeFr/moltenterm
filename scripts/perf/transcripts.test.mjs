@@ -8,6 +8,10 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runTranscripts } from "./lib/scenarios.mjs";
+import { DataSizes } from "./lib/working.mjs";
+
+// The panes of the scenario on the tiny data: one for each transcript, and one for the long one.
+const Panes = DataSizes.tiny.transcripts + 1;
 
 const hoisted = vi.hoisted(() => ({ makeDriver: null }));
 
@@ -23,20 +27,35 @@ afterEach(() => {
   }
 });
 
-// A packaged app that comes up (it logs its start as the real one does) and stays: all the harness needs of it is a
-// process to watch and a log to read.
+// A packaged app that comes up (it logs its start as the real one does, to the millisecond: the harness ignores a line
+// dated before the launch) and stays: all the harness needs of it is a process to watch and a log to read. It ends by
+// itself after two minutes, whatever happens to the test.
+const StandInProgram = `
+const fs = require("node:fs");
+const path = require("node:path");
+const dir = process.env.MOLTENTERM_DATA_HOME;
+const pad = (n, width = 2) => String(n).padStart(width, "0");
+const d = new Date();
+const stamp = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " " + pad(d.getHours()) + ":" +
+  pad(d.getMinutes()) + ":" + pad(d.getSeconds()) + "." + pad(d.getMilliseconds(), 3);
+fs.mkdirSync(dir, { recursive: true });
+fs.appendFileSync(path.join(dir, "waveapp.log"), stamp + " wave-ready init time 100ms\\n");
+setTimeout(() => process.exit(0), 120000);
+`;
+
 function standInApp(base) {
+  const program = path.join(base, "stand-in.cjs");
+  fs.writeFileSync(program, StandInProgram);
   const app = path.join(base, "MoltenTerm");
-  fs.writeFileSync(
-    app,
-    `#!/bin/sh\nmkdir -p "$MOLTENTERM_DATA_HOME"\nprintf '%s wave-ready init time 100ms\\n' "$(date '+%Y-%m-%d %H:%M:%S.000')" >> "$MOLTENTERM_DATA_HOME/waveapp.log"\nexec /bin/sleep 600\n`,
-    { mode: 0o755 }
-  );
+  fs.writeFileSync(app, `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(program)}\n`, {
+    mode: 0o755,
+  });
   return app;
 }
 
-// The page of a window in which six agents work, as far as the scenario asks of it. What the app does when asked for the
-// project (a snapshot file written, a gh call logged) is done here.
+// The page of a window in which the agents work, as far as the scenario asks of it. What the app does when asked for the
+// project (a snapshot file written, a gh call logged) is done here, so that a tick of the scenario's asks that falls in
+// the window is all the window needs to see them.
 function fakeAgentsDriver(inst, calls) {
   const at = () => Date.now();
   let counterReads = 0;
@@ -51,7 +70,7 @@ function fakeAgentsDriver(inst, calls) {
     async pageEval(expr) {
       calls.push(expr);
       if (expr.includes("RpcApi.CreateBlockCommand")) {
-        return ["b1", "b2", "b3", "b4", "b5", "b6"];
+        return Array.from({ length: Panes }, (_, i) => `b${i + 1}`);
       }
       if (expr.includes("moltencompanionopen")) {
         return { status: "live" };
@@ -84,8 +103,12 @@ function fakeAgentsDriver(inst, calls) {
   };
 }
 
+// The scenario's own pace is real time (its asks, its growth, its window). The test runs it on tiny data and ticks of
+// tens of milliseconds, and asserts on what happened in the window, never on how long it took: the timers that fall in
+// a window are fired before the timer that ends it, so a slow machine only stretches the run. The 60 s only bounds a
+// run that is stuck.
 describe("the transcripts scenario, against a window that answers as agents at work would", () => {
-  it("sets up six panes, follows their companions, grows the transcripts and reports the window", async () => {
+  it("sets up the panes, follows their companions, grows the transcripts and reports the window", async () => {
     const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mtperf-scn-")));
     temps.push(base);
     const calls = [];
@@ -100,8 +123,18 @@ describe("the transcripts scenario, against a window that answers as agents at w
       tmpBase: base,
       outDir: base,
       profile: {
-        intervalS: 1,
-        transcripts: { size: "quick", settleS: 0, windowS: 2, askEveryS: 1, commitEveryS: 1, pprofS: 0 },
+        intervalS: 0.5,
+        readyTimeoutS: 30,
+        transcripts: {
+          size: "tiny",
+          startS: 0,
+          settleS: 0,
+          windowS: 0.5,
+          askEveryS: 0.02,
+          growEveryMs: 20,
+          commitEveryS: 0.2,
+          pprofS: 0,
+        },
       },
       meta: {},
       metrics: {},
@@ -117,11 +150,11 @@ describe("the transcripts scenario, against a window that answers as agents at w
     const setup = calls.find((c) => c.includes("RpcApi.CreateBlockCommand"));
     expect(setup).toContain(path.join(inst.root, "agent-shell.sh"));
     expect(setup).toContain(`${inst.root}/project/packages/big`);
-    expect(calls.filter((c) => c.includes("moltenagentstateset"))).toHaveLength(6);
-    expect(calls.filter((c) => c.includes("moltencompanionopen")).length).toBeGreaterThanOrEqual(12);
+    expect(calls.filter((c) => c.includes("moltenagentstateset"))).toHaveLength(Panes);
+    expect(calls.filter((c) => c.includes("moltencompanionopen")).length).toBeGreaterThanOrEqual(2 * Panes);
     expect(calls.some((c) => c.includes("moltenmissionget"))).toBe(true);
 
-    expect(ctx.metrics["transcripts.companionsLive"].value).toBe(6);
+    expect(ctx.metrics["transcripts.companionsLive"].value).toBe(Panes);
     expect(ctx.metrics["transcripts.cpuPct"].value).toBeGreaterThanOrEqual(0);
     expect(ctx.metrics["transcripts.procTableReadsPerMin"].value).toBeGreaterThan(0);
     expect(ctx.metrics["transcripts.snapshotPublishesPerMin"].value).toBeGreaterThan(0);
@@ -131,9 +164,9 @@ describe("the transcripts scenario, against a window that answers as agents at w
     expect(ctx.metrics["transcripts.spawnsPerMin"]).toBeDefined();
 
     const d = ctx.details.transcripts;
-    expect(d.data).toMatchObject({ agents: 6, tags: 8, worktrees: 2, rollouts: 300 });
-    expect(d.data.bigTranscriptBytes).toBeGreaterThanOrEqual(8 * 1024 * 1024);
-    expect(d.companions.live).toBe(6);
+    expect(d.data).toMatchObject({ agents: Panes, tags: 1, worktrees: 2, rollouts: DataSizes.tiny.rollouts });
+    expect(d.data.bigTranscriptBytes).toBeGreaterThanOrEqual(DataSizes.tiny.bigTranscriptBytes);
+    expect(d.companions.live).toBe(Panes);
     expect(d.grownBytes).toBeGreaterThan(0);
     expect(d.pprof).toBeNull();
     expect(d.gh.byCommand).toHaveProperty(["pr list"]);

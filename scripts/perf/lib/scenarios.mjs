@@ -27,7 +27,8 @@ const MemLoops = 20;
 
 // `transcripts` sets that scenario: the size of the invented data (DataSizes in working.mjs), the window over which the
 // counters are read, how often the project is asked for, how often the agent commits, and the CPU profile of wavesrv
-// taken during the window (0: none).
+// taken during the window (0: none). A test shortens startS (the wait after the app is ready, 3 s by default) and
+// growEveryMs (the transcripts' growth tick, 1 s by default; a tick adds its share of the 2 KB a second).
 export const Profiles = {
   full: {
     scenarios: ["bundle", "startup", "session", "leaks", "load", "mods", "working", "transcripts"],
@@ -823,13 +824,13 @@ export async function runTranscripts(ctx) {
     const pprofPort = await freePort();
     inst.writeConfig("settings.json", { "debug:pprofport": pprofPort });
     await launchInstance(ctx, inst, { extraEnv: workingEnv(inst.root, data) });
-    const t = await inst.waitReady();
+    const t = await inst.waitReady((p.readyTimeoutS ?? 60) * 1000);
     if (t.timedOut) {
       throw new Error("the app did not reach wave-ready");
     }
     await driver.attach();
     await driver.stopPoll();
-    await sleep(3000);
+    await sleep((w.startS ?? 3) * 1000);
 
     const blocks = await driver.pageEval(
       TranscriptsSetupExpr(
@@ -858,7 +859,11 @@ export async function runTranscripts(ctx) {
     await driver.pageEval(MissionAskExpr(data.project, w.askEveryS));
     stops.push(every(w.askEveryS * 1000, () => driver.pageEval(MissionAskExpr(data.project, w.askEveryS))));
 
-    const grower = new TranscriptGrower({ claude: data.claude, codexNewest: data.codexNewest[0] });
+    const grower = new TranscriptGrower({
+      claude: data.claude,
+      codexNewest: data.codexNewest[0],
+      intervalMs: w.growEveryMs ?? 1000,
+    });
     grower.start();
     stops.push(() => grower.stop());
     const committer = new AgentCommitter(data.project);
@@ -916,7 +921,7 @@ export async function runTranscripts(ctx) {
     );
   } finally {
     for (const stop of stops.reverse()) {
-      stop();
+      await stop();
     }
     driver.detach();
     await ctx.dispose(inst);
