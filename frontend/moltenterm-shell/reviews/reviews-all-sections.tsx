@@ -11,7 +11,7 @@ import { fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import type { ChainEdge } from "../agent-chain-store";
-import { AgentStates } from "../agent-state-store";
+import { useAgentsRead } from "../agent-state-reads";
 import { useT, useTCount } from "../i18n/i18n";
 import { useWordPhrase } from "../i18n/phrase";
 import { serverText } from "../i18n/server-text";
@@ -74,9 +74,8 @@ export function AllUpcomingSection({
     names: ScopeNames;
     marks: Marks;
 }) {
-    const states = useAtomValue(AgentStates.getInstance().dataAtom);
     const folds = useAtomValue(ReviewsFolds.getInstance().foldsAtom);
-    const all = useMemo(() => allUpcoming(sources, states, names), [sources, states, names]);
+    const all = useAgentsRead((states) => allUpcoming(sources, states, names), [sources, names]);
     const cards: UpcomingCard[] = useMemo(
         () =>
             all.cards.map((card) => ({
@@ -110,12 +109,12 @@ export function AllUpcomingSection({
 }
 
 function AllLeftoversSection({ sources, marks }: { sources: AllSource[]; marks: Marks }) {
-    const states = useAtomValue(AgentStates.getInstance().dataAtom);
     const cleanup = useAtomValue(LeftoversModel.getInstance().statesAtom);
     const folds = useAtomValue(ReviewsFolds.getInstance().foldsAtom);
-    const leftovers = useMemo(
-        () => allLeftovers(sources, states, (dir, leftover) => cleanup[leftoverKey(dir, leftover.pr)]?.cleanedAt ?? 0),
-        [sources, states, cleanup]
+    const leftovers = useAgentsRead(
+        (states) =>
+            allLeftovers(sources, states, (dir, leftover) => cleanup[leftoverKey(dir, leftover.pr)]?.cleanedAt ?? 0),
+        [sources, cleanup]
     );
     const targets = useMemo(() => leftovers.map((l) => l.target), [leftovers]);
     useLeftoverContinues(targets);

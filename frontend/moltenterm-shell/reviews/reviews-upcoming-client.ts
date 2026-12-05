@@ -11,7 +11,7 @@ import { fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useEffect, useRef } from "react";
 import type { AgentStatesData } from "../agent-state-model";
-import { AgentStates } from "../agent-state-store";
+import { useAgentsSelect } from "../agent-state-reads";
 import { MissionRouteId } from "../mission/mission-client";
 import { useAskWhenShown } from "../shown-ask";
 import type { ReviewsAnswer } from "./reviews-model";
@@ -115,7 +115,7 @@ export function askUpcomingWork(seen: { agents: string }, dir: string, key: stri
 // a view somebody looks at forces wavesrv to place the work anew (#2154).
 export function useUpcomingWatch(dir: string, reviews: ReviewsAnswer) {
     const key = upcomingAskKey(reviews);
-    const agents = agentsAskKey(useAtomValue(AgentStates.getInstance().dataAtom));
+    const agents = useAgentsSelect(agentsAskKey, Object.is, []);
     const seen = useRef({ agents: null as string });
     useAskWhenShown(() => askUpcomingWork(seen.current, dir, key, agents), [dir, key, agents]);
     useEffect(() => {

@@ -16,7 +16,7 @@ import { cn, fireAndForget, makeIconClass } from "@/util/util";
 import { atom, Atom, useAtomValue } from "jotai";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { agentLabel } from "../agent-state-model";
-import { AgentStates } from "../agent-state-store";
+import { useSharedAgent } from "../agent-state-reads";
 import { addressOfPage, MoltentermBrowserView, readBrowserState } from "../browser/browser-model";
 import { connectionGlyph, ConnectionView, ViewSecure, ViewSuspect } from "../browser/connection-store";
 import { shownAddressHost } from "../browser/lookalike";
@@ -87,13 +87,12 @@ function useFocusFacts(origin: string) {
     const tabId = useAtomValue(atoms.staticTabId);
     const tab = useAtomValue(useMemo(() => WOS.getWaveObjectAtom<Tab>(WOS.makeORef("tab", tabId)), [tabId]));
     const identity = useTabIdentity(tabId, tab?.name ?? "");
-    const agentData = useAtomValue(AgentStates.getInstance().dataAtom);
+    const agent = useSharedAgent(blockId);
     useLocale();
     const meta = block?.meta as PanelMeta;
     const isPage = meta?.view === MoltentermBrowserView;
     const pageState = isPage ? readBrowserState(block.meta, "") : null;
     const url = pageState?.tabs.find((tab) => tab.id === pageState.activeId)?.url;
-    const agent = blockId ? agentData?.states?.[blockId] : null;
     const panelLabel =
         agent?.agent || agent?.agentname ? agent.firstname || agentLabel(agent) : panelTitle(meta, homeDir());
     const viewName = tab ? identity.name : "";

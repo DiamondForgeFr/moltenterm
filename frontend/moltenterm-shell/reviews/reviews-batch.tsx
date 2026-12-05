@@ -7,9 +7,8 @@
 // its row. Nothing opens by itself: the agent's terminal is reached from the banner's Go to the agent.
 
 import { cn, fireAndForget } from "@/util/util";
-import { useAtomValue } from "jotai";
 import { useEffect, useRef, useState } from "react";
-import { AgentStates } from "../agent-state-store";
+import { useSharedAgent } from "../agent-state-reads";
 import { DialogFrame } from "../dialog-frame";
 import { useLocale, useT, useTCount } from "../i18n/i18n";
 import { errorPhrase, Phrase, useWordPhrase } from "../i18n/phrase";
@@ -379,13 +378,12 @@ export function BatchBanner({ run, ids, inBlock }: { run: BatchRun; ids?: ShownI
     const t = useT();
     useLocale();
     const word = useWordPhrase();
-    const agents = useAtomValue(AgentStates.getInstance().dataAtom);
+    // The agent's terminal still open: an ended queue whose agent stays (its copy kept) is reached from here too.
+    const agent = useSharedAgent(run.blockid);
     const [busy, setBusy] = useState("");
     const [error, setError] = useState<Phrase>(null);
     const active = batchActive(run);
     const current = batchCurrent(run);
-    // The agent's terminal still open: an ended queue whose agent stays (its copy kept) is reached from here too.
-    const agent = run.blockid ? agents.states[run.blockid] : null;
     const act = (what: string, fn: () => Promise<unknown>) => {
         if (busy) {
             return;
@@ -557,8 +555,7 @@ export function BatchBanner({ run, ids, inBlock }: { run: BatchRun; ids?: ShownI
 export function BatchPointer({ run, ids }: { run: BatchRun; ids?: ShownIds }) {
     const t = useT();
     useLocale();
-    const agents = useAtomValue(AgentStates.getInstance().dataAtom);
-    const agent = run.blockid ? agents.states[run.blockid] : null;
+    const agent = useSharedAgent(run.blockid);
     const name = agent?.firstname || run.agentname || t("reviews.batch.yourAgent");
     return (
         <div

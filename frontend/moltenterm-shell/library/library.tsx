@@ -21,7 +21,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { actionGate, gateMessage, morphWorks } from "../agent-info/agent-action-gate";
 import { useFeatureMatrix } from "../agent-info/agent-features-model";
 import { agentCallName, agentStateMessage } from "../agent-state-model";
-import { AgentStates } from "../agent-state-store";
+import { useSharedAgents, useWorkspaceAgentsData } from "../agent-state-reads";
 import { useBossName } from "../boss/use-boss-name";
 import { BrowserActiveMetaKey } from "../browser/browser-model";
 import { currentChannel } from "../build/current-build";
@@ -254,7 +254,7 @@ function WorkspaceColumn({ entry }: { entry: WorkspaceRailEntry }) {
     const tc = useTCount();
     const [ws] = useWaveObjectValue<Workspace>(WOS.makeORef("workspace", entry.id));
     const { split, blocks } = useWorkspaceSplit(ws);
-    const data = useAtomValue(AgentStates.getInstance().dataAtom);
+    const data = useWorkspaceAgentsData(entry.id);
     const agents = useMemo(() => workspaceAgents(data, entry.id), [data, entry.id]);
     const live = liveAgents(agents);
     const choice = ws?.color ?? entry.color;
@@ -384,7 +384,7 @@ function WorkspacesSection({ entries }: { entries: WorkspaceRailEntry[] }) {
 // The last card of Panels (#1653): a tool that does not exist yet is asked of the workspace's agent with /mt-morph.
 function MorphCard({ workspaceId, tabId }: { workspaceId: string; tabId: string }) {
     const t = useT();
-    const data = useAtomValue(AgentStates.getInstance().dataAtom);
+    const data = useWorkspaceAgentsData(workspaceId);
     const matrix = useFeatureMatrix();
     const { agent, unable } = useMemo(
         () => workspaceMorphChoice(data, workspaceId, tabId, (id) => morphWorks(matrix, id)),
@@ -637,10 +637,10 @@ function SentToAiSection({ entries, query }: { entries: WorkspaceRailEntry[]; qu
     const t = useT();
     const tc = useTCount();
     const locale = useLocale();
-    const agentData = useAtomValue(AgentStates.getInstance().dataAtom);
     const { rows, removing, remove } = useSentAccess(entries, showAccessUndo, (name) =>
         showToast({ kind: "error", title: tNow("library.ai.removeFailed", { name }) })
     );
+    const agentsOfRows = useSharedAgents((rows ?? []).map((r) => r.agentBlockId).filter(Boolean));
     if (rows == null) {
         return null;
     }
@@ -673,7 +673,7 @@ function SentToAiSection({ entries, query }: { entries: WorkspaceRailEntry[]; qu
         );
     }
     const kindOf = (blockId: string) => {
-        const info = agentData?.states?.[blockId];
+        const info = agentsOfRows[blockId];
         return info?.agentname || info?.agent || "";
     };
     const groups = sharedAgentGroups(shown, kindOf);

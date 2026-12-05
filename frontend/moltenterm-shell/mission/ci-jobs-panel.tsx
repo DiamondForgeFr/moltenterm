@@ -11,7 +11,6 @@
 
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { cn, fireAndForget } from "@/util/util";
-import { useAtomValue } from "jotai";
 import {
     ArrowRight,
     CalendarClock,
@@ -34,7 +33,7 @@ import {
 } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { agentCallName, agentLabel, AgentStateInfo } from "../agent-state-model";
-import { AgentStates } from "../agent-state-store";
+import { useWorkspaceAgentsData } from "../agent-state-reads";
 import { useT } from "../i18n/i18n";
 import { serverErrorText, serverText } from "../i18n/server-text";
 import { MenuPopover } from "../menu/menu-popover";
@@ -626,7 +625,7 @@ export function CiJobsTab({
     const [error, setError] = useState<string>(null);
     const [query, setQuery] = useState("");
     const [filter, setFilter] = useState<JobFilter>("all");
-    const agentData = useAtomValue(AgentStates.getInstance().dataAtom);
+    const agentData = useWorkspaceAgentsData(workspaceId);
     const agents = useMemo(() => workspaceAgents(agentData.states, workspaceId), [agentData, workspaceId]);
     const missionRuns = useMissionRuns(dir);
     const { state: ci } = useCiState(dir);

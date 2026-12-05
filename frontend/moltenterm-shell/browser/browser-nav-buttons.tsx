@@ -9,7 +9,7 @@ import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useEffect } from "react";
 import { agentCallName, agentStatesOfWorkspace } from "../agent-state-model";
-import { AgentStates } from "../agent-state-store";
+import { useSharedAgents, useWorkspaceAgentsData } from "../agent-state-reads";
 import { Pill } from "../header/pill";
 import { t, useLocale, useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
@@ -117,16 +117,18 @@ function SharedTabBadge({ model, agentTab, tabId }: { model: BrowserViewModel; a
 // (#594) or the page is not in MoltenTerm's engine (AC2, AC8).
 export function ShareButton({ model, tab }: { model: BrowserViewModel; tab: BrowserTab }) {
     useLocale();
-    const agentData = useAtomValue(AgentStates.getInstance().dataAtom);
     const workspace = useAtomValue(atoms.workspace);
+    const agentData = useWorkspaceAgentsData(workspace?.oid);
     const list = useAtomValue(model.engines.listAtom);
     const sessions = useAtomValue(model.agents.sessionsAtom);
     const tabBlockIds = useAtomValue(model.tabBlockIdsAtom);
+    // An agent of this tab whose workspace is not known yet changes the sessions too.
+    const tabAgents = useSharedAgents(tabBlockIds);
     const agentTabs = useAtomValue(model.agents.tabsAtom);
     const reconnects = useAtomValue(browserReconnects().dataAtom);
     useEffect(() => {
         model.agents.refreshSessions();
-    }, [model, agentData, tabBlockIds]);
+    }, [model, agentData, tabAgents, tabBlockIds]);
     if (tab == null) {
         return null;
     }

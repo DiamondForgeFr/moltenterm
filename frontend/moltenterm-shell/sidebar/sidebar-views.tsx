@@ -12,7 +12,7 @@ import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useActivityCount } from "../activity/activity-store";
-import { AgentStates } from "../agent-state-store";
+import { useWorkspaceAgentsData } from "../agent-state-reads";
 import { HoldToCloseGlyph } from "../hold-to-close";
 import { useT } from "../i18n/i18n";
 import { prefersReducedMotion } from "../molten-motion";
@@ -206,7 +206,7 @@ function ViewCloseButton({ onClose }: { onClose: () => void }) {
 // The sidebar's views by section, and the workspace's agents beside them (FR-SHELL-084, #1246).
 export function useSidebarSections(split: SidebarTabSplit) {
     const ws = useAtomValue(atoms.workspace);
-    const data = useAtomValue(AgentStates.getInstance().dataAtom);
+    const data = useWorkspaceAgentsData(ws?.oid);
     const agents = useMemo(() => workspaceAgents(data, ws?.oid), [data, ws?.oid]);
     return useMemo(() => sidebarSections(split, agents), [split, agents]);
 }
