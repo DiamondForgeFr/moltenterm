@@ -31,7 +31,8 @@ import (
 //   - the attention signals of DS-SHELL-004 (bell, OSC 9, OSC 777): the agent waits for the user, or says it is done;
 //   - the shell integration's command lifecycle (OSC 16162 C, D, A): the agent starts, exits, fails;
 //   - the pane's output activity (agentactivity.go), for an agent whose hooks never reported in the pane: working
-//     while its output keeps coming, idle once it stays quiet.
+//     while its output keeps coming, idle once it stays quiet; in a hooked pane, only a longer run after the hooks
+//     said the turn ended (#2871).
 // An agent that started, or that the user answered, may as well sit at its prompt, and nothing would end a guessed
 // working state (no turn ends after `/clear`): working comes from a hook, or from output that ends it by stopping.
 // Enter typed in a pane whose agent waits (or is done) means the user answered: the dot goes back to idle. Nothing is
