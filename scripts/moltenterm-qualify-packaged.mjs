@@ -27,25 +27,15 @@ import { fileURLToPath } from "node:url";
 import { checkPackagedApp } from "./moltenterm-check-fuses.mjs";
 import { connect, evaluate, listTargets } from "./perf/lib/cdp.mjs";
 import { installCleanupHandlers, Instance } from "./perf/lib/instance.mjs";
+import { executableOf } from "./perf/lib/packaged.mjs";
+
+export { executableOf };
 
 const StartTimeoutMs = 90000;
 // The mark of a test profile (emain/moltenterm-remote-debugging.ts).
 const TestProfileMarkName = "moltenterm-test-profile";
 // The inspector a signal starts opens within a poll or two; this only bounds the wait when it never does.
 const SettleMs = 8000;
-
-// The executable inside a macOS app, or the path itself.
-export function executableOf(target) {
-  if (!target.endsWith(".app")) {
-    return target;
-  }
-  const dir = path.join(target, "Contents", "MacOS");
-  const names = fs.readdirSync(dir);
-  if (names.length !== 1) {
-    throw new Error(`${dir} holds ${names.length} files, expected the one executable`);
-  }
-  return path.join(dir, names[0]);
-}
 
 export function asarOf(target) {
   return target.endsWith(".app")

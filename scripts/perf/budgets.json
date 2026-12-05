@@ -373,6 +373,110 @@
             "budget": 50,
             "gate": "info",
             "noiseFloor": 30
+        },
+        "idle.procTableReads1wsPerMin": {
+            "nfr": "NFR-PERF-001",
+            "title": "Process-table reads by wavesrv per minute, idle, 1 workspace visible (builds with the counters)",
+            "scenario": "session",
+            "unit": "/min",
+            "budget": null,
+            "gate": "info"
+        },
+        "idle.procTableReads6wsPerMin": {
+            "nfr": "NFR-PERF-001",
+            "title": "Process-table reads by wavesrv per minute, idle, 6 workspaces visited (builds with the counters)",
+            "scenario": "session",
+            "unit": "/min",
+            "budget": null,
+            "gate": "info"
+        },
+        "transcripts.cpuPct": {
+            "nfr": "Agents at work (#2856)",
+            "title": "CPU, 6 agents at work on a project, 5 transcripts growing and one of 100 MB (whole tree, % of a core)",
+            "scenario": "transcripts",
+            "unit": "%",
+            "budget": null,
+            "gate": "info"
+        },
+        "transcripts.wavesrvCpuPct": {
+            "nfr": "Agents at work (#2856)",
+            "title": "wavesrv CPU, same window (median of the samples, % of a core)",
+            "scenario": "transcripts",
+            "unit": "%",
+            "budget": null,
+            "gate": "info"
+        },
+        "transcripts.spawnsPerMin": {
+            "nfr": "Agents at work (#2856)",
+            "title": "git and gh started by wavesrv per minute, same window",
+            "scenario": "transcripts",
+            "unit": "/min",
+            "budget": null,
+            "gate": "info"
+        },
+        "transcripts.ghCallsPerMin": {
+            "nfr": "Agents at work (#2856)",
+            "title": "gh calls per minute, same window (the fake gh's log)",
+            "scenario": "transcripts",
+            "unit": "/min",
+            "budget": null,
+            "gate": "info"
+        },
+        "transcripts.snapshotWritesPerMin": {
+            "nfr": "Agents at work (#2856)",
+            "title": "Snapshot files rewritten per minute, same window (seen from outside)",
+            "scenario": "transcripts",
+            "unit": "/min",
+            "budget": null,
+            "gate": "info"
+        },
+        "transcripts.snapshotWrittenKBPerMin": {
+            "nfr": "Agents at work (#2856)",
+            "title": "Snapshot bytes written per minute, same window (seen from outside)",
+            "scenario": "transcripts",
+            "unit": "KB/min",
+            "budget": null,
+            "gate": "info"
+        },
+        "transcripts.procTableReadsPerMin": {
+            "nfr": "Agents at work (#2856)",
+            "title": "Process-table reads per minute, same window (builds with the counters)",
+            "scenario": "transcripts",
+            "unit": "/min",
+            "budget": null,
+            "gate": "info"
+        },
+        "transcripts.transcriptMBReadPerMin": {
+            "nfr": "Agents at work (#2856)",
+            "title": "Transcript bytes read per minute, same window (builds with the counters)",
+            "scenario": "transcripts",
+            "unit": "MB/min",
+            "budget": null,
+            "gate": "info"
+        },
+        "transcripts.snapshotPublishesPerMin": {
+            "nfr": "Agents at work (#2856)",
+            "title": "Snapshots published to the windows per minute, same window (builds with the counters)",
+            "scenario": "transcripts",
+            "unit": "/min",
+            "budget": null,
+            "gate": "info"
+        },
+        "transcripts.snapshotPublishedKBPerMin": {
+            "nfr": "Agents at work (#2856)",
+            "title": "Snapshot bytes published per minute, same window (builds with the counters)",
+            "scenario": "transcripts",
+            "unit": "KB/min",
+            "budget": null,
+            "gate": "info"
+        },
+        "transcripts.companionsLive": {
+            "nfr": "Agents at work (#2856)",
+            "title": "Companions that followed their agent's transcript at the end of the window (of 6)",
+            "scenario": "transcripts",
+            "unit": "",
+            "budget": null,
+            "gate": "info"
         }
     }
 }
