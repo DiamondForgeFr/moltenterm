@@ -5,14 +5,18 @@
 // its count at 0) with the empty text inside, drawn by BlockEmpty so that one suite rule centres it. A section that falls
 // back to a plain box or a quiet line outside its block fails here. Synthetic project names only.
 
+import { atoms } from "@/app/store/global";
+import { globalStore } from "@/app/store/jotaiStore";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { setTestMatrix } from "../agent-info/agent-features-fixture";
 import { sourceOf, type AllSource } from "./reviews-all-model";
 import { AllMergedSection, AllNoneOpenSection, AllNotesSection, AllUpcomingSection } from "./reviews-all-sections";
 import { MergedSection } from "./reviews-merged";
 import type { ReviewsAnswer } from "./reviews-model";
+import { NoneOpenFold } from "./reviews-none-open";
 import { NotesView } from "./reviews-notes-view";
+import { ReviewsFolds, ReviewsFoldsKey } from "./reviews-order-store";
 import { NoneOpenSection } from "./reviews-project-tail";
 import { UpcomingView } from "./reviews-upcoming";
 
@@ -182,5 +186,50 @@ describe("an empty Integration section keeps its block (#2831)", () => {
             /<button data-testid="reviews-none-open-toggle"[^>]*class="df-chip-fold" aria-expanded="true"/
         );
         expect(html).toContain("df-icon-tile");
+    });
+
+    // The sentence is the block's own text: it needs a read that came back, with no error and no note kept.
+    it("says no note yet only once the notes were read, with no error, and the block is open", () => {
+        const view = (props: Partial<Parameters<typeof NotesView>[0]> = {}) =>
+            renderToStaticMarkup(
+                <NotesView
+                    items={[]}
+                    total={0}
+                    loaded
+                    error={null}
+                    blockId="b1"
+                    filter=""
+                    onFilter={() => {}}
+                    open
+                    onToggle={() => {}}
+                    {...props}
+                />
+            );
+        expect(view()).toContain("reviews-notes-empty");
+        expect(view({ loaded: false })).not.toContain("reviews-notes-empty");
+        expect(view({ error: "boom" })).not.toContain("reviews-notes-empty");
+        expect(view({ open: false })).not.toContain("reviews-notes-empty");
+        expect(view({ total: 1 })).not.toContain("reviews-notes-empty");
+    });
+});
+
+describe("the open pull requests block folds like the other sections (#2831)", () => {
+    afterEach(() => {
+        ReviewsFolds.resetInstance();
+        globalStore.set(atoms.fullConfigAtom, null);
+    });
+
+    it("follows the fold saved under one key, for every project and for All projects", () => {
+        globalStore.set(atoms.fullConfigAtom, {
+            settings: { [ReviewsFoldsKey]: { [NoneOpenFold]: false } },
+        } as unknown as FullConfigType);
+        ReviewsFolds.resetInstance();
+        for (const html of [
+            renderToStaticMarkup(<NoneOpenSection dir={Project.dir} target="develop" hidden={false} />),
+            renderToStaticMarkup(<AllNoneOpenSection hidden={false} />),
+        ]) {
+            expect(html).toContain('aria-expanded="false"');
+            expect(html).not.toContain("reviews-none-open-empty");
+        }
     });
 });
