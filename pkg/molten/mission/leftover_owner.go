@@ -57,9 +57,9 @@ type liveProcs struct {
 	table *proctree.Table
 }
 
-// LiveProcFacts reads the process table once; nil when it cannot be read.
+// LiveProcFacts reads the process table once, from the shared read; nil when it cannot be read.
 func LiveProcFacts() ProcFacts {
-	table, err := proctree.Read()
+	table, err := proctree.Cached(proctree.MaxAgeLoop)
 	if err != nil {
 		return nil
 	}
