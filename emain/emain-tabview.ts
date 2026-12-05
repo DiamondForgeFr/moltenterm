@@ -20,6 +20,7 @@ import {
     shNavHandler,
 } from "./emain-util";
 import { ElectronWshClient } from "./emain-wsh";
+import { AppDocumentUrl, appRendererPreferences } from "./moltenterm-app-scheme"; // MOLTENTERM-PATCH (#2847)
 import { openLinkInApp } from "./moltenterm-external-links"; // MOLTENTERM-PATCH (#663, #2176)
 import { watchGuestFavicons } from "./moltenterm-favicons"; // MOLTENTERM-PATCH (#1962)
 import { attachWebviewWindowOpen } from "./moltenterm-popups"; // MOLTENTERM-PATCH (#207)
@@ -149,6 +150,7 @@ export class WaveTabView extends WebContentsView {
                 session: getTrustedAppSession(),
                 preload: path.join(getElectronAppBasePath(), "preload", "index.cjs"),
                 webviewTag: true,
+                ...appRendererPreferences(!!isDevVite), // MOLTENTERM-PATCH (#2847): the first load of the page writes its V8 code cache
             },
         });
         this.createdTs = Date.now();
@@ -173,7 +175,7 @@ export class WaveTabView extends WebContentsView {
         if (isDevVite) {
             this.webContents.loadURL(`${process.env.ELECTRON_RENDERER_URL}/index.html`);
         } else {
-            this.webContents.loadFile(path.join(getElectronAppBasePath(), "frontend", "index.html"));
+            this.webContents.loadURL(AppDocumentUrl); // MOLTENTERM-PATCH (#2847): served by the app scheme, not loaded from a file
         }
         this.webContents.on("destroyed", () => {
             wcIdToWaveTabMap.delete(wcId);

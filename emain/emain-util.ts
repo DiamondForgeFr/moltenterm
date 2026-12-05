@@ -4,6 +4,7 @@
 import * as electron from "electron";
 import { getWebServerEndpoint } from "../frontend/util/endpoints";
 import { isPDFPreviewDestination } from "./moltenterm-app-auth-policy"; // MOLTENTERM-PATCH (#805)
+import { AppBlobPrefix } from "./moltenterm-app-scheme"; // MOLTENTERM-PATCH (#2847)
 import { openLinkInApp } from "./moltenterm-external-links"; // MOLTENTERM-PATCH (#663, #2176)
 
 export const WaveAppPathVarName = "WAVETERM_APP_PATH";
@@ -184,7 +185,7 @@ export function shFrameNavHandler(
     }
     if (
         frameOrAncestorHasName(event.frame, "pdfview") &&
-        (url.startsWith("blob:file:///") ||
+        (url.startsWith(AppBlobPrefix) || // MOLTENTERM-PATCH (#2847): a blob of the page's own origin, which was blob:file:/// for a file page
             url.startsWith("chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/") ||
             url.startsWith(getWebServerEndpoint() + "/wave/stream-file?") ||
             url.startsWith(getWebServerEndpoint() + "/wave/stream-file/") ||

@@ -231,9 +231,10 @@ function outputOf(inst) {
 async function remoteDebugging(inst, note) {
   try {
     const version = await (await fetch(`http://127.0.0.1:${inst.port}/json/version`)).json();
-    const pages = (await listTargets(inst.port)).filter((t) => t.type === "page" && t.url.startsWith("file://"));
+    // The app page is served by the app scheme (#2847), and was a file: page before.
+    const pages = (await listTargets(inst.port)).filter((t) => t.type === "page" && t.url.startsWith("molten-app://app/"));
     if (!pages.length) {
-      note("remote debugging", false, "answers, but lists no page loaded from the app (file:)");
+      note("remote debugging", false, "answers, but lists no page served by the app (molten-app://app/)");
       return;
     }
     const client = await connect(pages[0].webSocketDebuggerUrl);
