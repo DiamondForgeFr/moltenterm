@@ -33,7 +33,7 @@ const (
 )
 
 // The events after which the list may have changed. What raises none (a session no pane shows exiting, its output)
-// is caught by the tick.
+// is caught by the safety tick.
 var watchedEvents = []string{
 	wps.Event_BlockJobStatus,
 	wps.Event_BlockClose,
