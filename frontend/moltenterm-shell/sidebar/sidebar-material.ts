@@ -101,38 +101,70 @@ function textureUrl(backgroundImage: string): string {
     return m == null ? null : m[1];
 }
 
-// The capture with the window's material taken out (see uncomposite). The capture as it was when the frame is one
-// opaque colour (the capture over it is already itself), with the layout switched off (MOLTENTERM_SWITCHPICTURE), or
-// when anything fails.
-export async function withoutMaterial(url: string, viewport: HTMLElement): Promise<string> {
+// The pixels of a raw capture (#2843) as a canvas holds them: red, green, blue and alpha in this order, with straight
+// alpha. Electron's bitmap is premultiplied in the platform's byte order, which is what the PNG it used to encode here
+// was made from; the same conversion now happens in the page, on the pixels the material is taken out of anyway.
+export function straightPixels(bitmap: CapturedBitmap): Uint8ClampedArray<ArrayBuffer> {
+    const src = bitmap.data;
+    const out = new Uint8ClampedArray(src.length);
+    const red = bitmap.order === "bgra" ? 2 : 0;
+    const blue = 2 - red;
+    for (let i = 0; i + 3 < src.length; i += 4) {
+        const a = src[i + 3];
+        if (a === 0) {
+            continue;
+        }
+        if (a === 255) {
+            out[i] = src[i + red];
+            out[i + 1] = src[i + 1];
+            out[i + 2] = src[i + blue];
+            out[i + 3] = 255;
+            continue;
+        }
+        const scale = 255 / a;
+        out[i] = Math.min(255, Math.round(src[i + red] * scale));
+        out[i + 1] = Math.min(255, Math.round(src[i + 1] * scale));
+        out[i + 2] = Math.min(255, Math.round(src[i + blue] * scale));
+        out[i + 3] = a;
+    }
+    return out;
+}
+
+// The pixels as a PNG. toBlob encodes in slices of the page's idle time and answers when it is done, where the
+// synchronous toDataURL it replaces held the page for as long as the whole encode took.
+function encodePng(pixels: Uint8ClampedArray<ArrayBuffer>, width: number, height: number): Promise<Blob> {
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    canvas.getContext("2d").putImageData(new ImageData(pixels, width, height), 0, 0);
+    return new Promise((resolve, reject) => {
+        canvas.toBlob((blob) => (blob == null ? reject(new Error("png")) : resolve(blob)), "image/png");
+    });
+}
+
+// The raw capture with the window's material taken out (see uncomposite), as a PNG. The capture as it was when the
+// frame is one opaque colour (the capture over it is already itself), with the layout switched off
+// (MOLTENTERM_SWITCHPICTURE), or when taking the material out fails.
+export async function snapshotBlob(bitmap: CapturedBitmap, viewport: HTMLElement): Promise<Blob> {
+    const w = bitmap.width;
+    const h = bitmap.height;
+    const pixels = straightPixels(bitmap);
     const frame = viewport?.closest<HTMLElement>(".mt-sb-frame");
-    if (frame == null || !switchLayoutOn()) {
-        return url;
+    if (frame != null && switchLayoutOn()) {
+        const translucent = document.documentElement.classList.contains("mt-translucent");
+        if (translucent || textureUrl(getComputedStyle(frame).backgroundImage) != null) {
+            try {
+                const scale = w / Math.max(1, Math.round(viewport.getBoundingClientRect().width));
+                const back = document.createElement("canvas");
+                back.width = w;
+                back.height = h;
+                const bctx = back.getContext("2d", { willReadFrequently: true });
+                await drawMaterial(bctx, frame, viewport, scale);
+                uncomposite(pixels, bctx.getImageData(0, 0, w, h).data);
+            } catch {
+                // Reading the material failed before it touched the pixels: the capture goes as it is.
+            }
+        }
     }
-    const translucent = document.documentElement.classList.contains("mt-translucent");
-    if (!translucent && textureUrl(getComputedStyle(frame).backgroundImage) == null) {
-        return url;
-    }
-    try {
-        const img = await loadImage(url);
-        const w = img.naturalWidth;
-        const h = img.naturalHeight;
-        const scale = w / Math.max(1, Math.round(viewport.getBoundingClientRect().width));
-        const shot = document.createElement("canvas");
-        shot.width = w;
-        shot.height = h;
-        const sctx = shot.getContext("2d", { willReadFrequently: true });
-        sctx.drawImage(img, 0, 0);
-        const back = document.createElement("canvas");
-        back.width = w;
-        back.height = h;
-        const bctx = back.getContext("2d", { willReadFrequently: true });
-        await drawMaterial(bctx, frame, viewport, scale);
-        const pixels = sctx.getImageData(0, 0, w, h);
-        uncomposite(pixels.data, bctx.getImageData(0, 0, w, h).data);
-        sctx.putImageData(pixels, 0, 0);
-        return shot.toDataURL("image/png");
-    } catch {
-        return url;
-    }
+    return await encodePng(pixels, w, h);
 }
