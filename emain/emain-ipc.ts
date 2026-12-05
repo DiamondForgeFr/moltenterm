@@ -31,6 +31,7 @@ import { createNewWaveWindow, getWaveWindowByWebContentsId } from "./emain-windo
 import { ElectronWshClient } from "./emain-wsh";
 import { initMoltentermBrowserAgent, isAgentInput } from "./moltenterm-browseragent"; // MOLTENTERM-PATCH (#300, #302)
 import { initMoltentermBrowserInspector } from "./moltenterm-browser-inspector"; // MOLTENTERM-PATCH (#2310)
+import { makeOrderProbe } from "./moltenterm-bitmap-order"; // MOLTENTERM-PATCH (#2843)
 import { isFlatFrame } from "./moltenterm-carpet-thumb-store"; // MOLTENTERM-PATCH (#1814)
 import { initMoltentermContextMenu } from "./moltenterm-contextmenu";
 import { initMoltentermDialogs } from "./moltenterm-dialogs"; // MOLTENTERM-PATCH (#30)
@@ -46,9 +47,13 @@ import { initMoltentermAccessibility } from "./moltenterm-accessibility"; // MOL
 import { initMoltentermWindowButtons } from "./moltenterm-window-buttons"; // MOLTENTERM-PATCH (#1216)
 import { liveWebContentsFromId } from "./moltenterm-webcontents-id"; // MOLTENTERM-PATCH (#928)
 import { initSwitchPicture } from "./moltenterm-switch-picture-live"; // MOLTENTERM-PATCH (#2375)
+import { captureSidebarBitmap } from "./moltenterm-sidebar-bitmap"; // MOLTENTERM-PATCH (#2843)
 import { initMoltentermWindowLook } from "./moltenterm-window-look"; // MOLTENTERM-PATCH (#1281)
 import { sendKeyNotice } from "./moltenterm-key-notice"; // MOLTENTERM-PATCH (#1242)
 import { clearFaviconCache } from "./moltenterm-favicons"; // MOLTENTERM-PATCH (#1962)
+
+// MOLTENTERM-PATCH (#1545, #1814, #2843): a width asks for a JPEG thumbnail, bitmap for the raw pixels of the sidebar snapshot
+type CaptureOpts = { width?: number; flatSkipTop?: number; bitmap?: boolean };
 
 let webviewFocusId: number = null;
 let webviewKeys: string[] = [];
@@ -289,13 +294,23 @@ export function initIpcHandlers() {
         event.returnValue = retVal;
     });
 
-    handleAppIpc("capture-screenshot", async (event, rect, opts?: { width?: number; flatSkipTop?: number }) => {
+    const sidebarBitmapOrder = makeOrderProbe((pixel) =>
+        electron.nativeImage.createFromBitmap(pixel, { width: 1, height: 1 }).toPNG()
+    ); // MOLTENTERM-PATCH (#2843)
+
+    handleAppIpc("capture-screenshot", async (event, rect, opts?: CaptureOpts) => {
         const tabView = getWaveTabViewByWebContentsId(event.sender.id);
         if (!tabView) {
             throw new Error("No tab view found for the given webContents id");
         }
+        // MOLTENTERM-PATCH (#2843): the sidebar snapshot's capture is the raw pixels of a view on screen, never an
+        // encoded image: a PNG encoded here blocks every window's input for 15 to 40 ms (moltenterm-sidebar-bitmap.ts).
+        if (opts?.bitmap === true) {
+            return await captureSidebarBitmap(tabView, rect, sidebarBitmapOrder);
+        }
         // MOLTENTERM-PATCH (#2438): a view the hidden-view budget hid captures its own sidebar too, painted for the capture
         // without being shown to its page (which would run its visibility handlers, a switch's among them).
+        // MOLTENTERM-PATCH (#2843): the sidebar snapshot no longer takes this path, a hidden view never captures it.
         let image = await tabView.webContents.capturePage(rect, { stayHidden: !tabView.getVisible() });
         // MOLTENTERM-PATCH (#1545): a thumbnail for the 360 view's peeks and tab previews, resized here and sent as a
         // JPEG, so the renderer never holds full-size captures of every carpet panel.
