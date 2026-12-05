@@ -8,16 +8,12 @@
 import { useState } from "react";
 import { DialogFrame } from "../dialog-frame";
 import { t, useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
-import { ActionRunningClass, ActionSecondaryClass, RunningDot } from "./action-button";
+import { MenuPopover } from "../menu/menu-popover";
+import { MoltenButton } from "../suite/button";
+import { ago } from "../time-format";
+import { RunningDot } from "./action-button";
 import { DeployRevision, DeployTarget, isProductionLike, revisionText } from "./deploy-model";
-import { MenuPopover } from "./menu-popover";
 import { RunStateBadge } from "./runs-view";
-import { timeAgo } from "./time-format";
-
-const PlainButton =
-    "cursor-pointer rounded-6 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary";
-const ConfirmButton = "molten-btn molten-btn-warning cursor-pointer rounded-6 px-3 py-1.5 text-12";
 
 // Runs the step at once, or hands the target to the confirmation first.
 export function requestDeploy(
@@ -75,13 +71,12 @@ function DeployConfirm({
             trapFocus
             buttons={
                 <>
-                    <button type="button" className={PlainButton} onClick={onCancel} autoFocus>
+                    <MoltenButton variant="secondary" type="button" onClick={onCancel} autoFocus>
                         {t("common.cancel")}
-                    </button>
-                    <button type="button" className={ConfirmButton} onClick={onDeploy}>
+                    </MoltenButton>
+                    <MoltenButton variant="warning" type="button" onClick={onDeploy}>
                         {t("mc.deploy.deployTo", { env: target.environment })}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 </>
             }
         >
@@ -118,7 +113,7 @@ function LastDeploy({ target }: { target: DeployTarget }) {
     return (
         <span className="flex items-center gap-1.5 text-11 text-muted">
             <RunStateBadge state={target.last.state} />
-            {timeAgo(new Date(target.last.startedat).toISOString())}
+            {ago(target.last.startedat)}
         </span>
     );
 }
@@ -146,43 +141,51 @@ export function DeployMenuView({
     const running = targets.find((target) => target.last?.state === "running");
     if (running != null) {
         return (
-            <button type="button" onClick={onShowRun} className={ActionRunningClass} data-testid="deploy-to">
+            <MoltenButton
+                variant="secondary"
+                type="button"
+                onClick={onShowRun}
+                className="flex items-center gap-2 whitespace-nowrap"
+                data-testid="deploy-to"
+            >
                 <RunningDot />
                 {t("mc.deploy.deploying", { env: running.environment })}
-            </button>
+            </MoltenButton>
         );
     }
     const busyTitle = busy ? t("mc.deploy.busy") : undefined;
     if (targets.length === 1) {
         const target = targets[0];
         return (
-            <button
+            <MoltenButton
+                variant="secondary"
                 type="button"
                 disabled={busy}
                 onClick={() => onChoose(target)}
-                className={ActionSecondaryClass}
-                title={busyTitle ?? target.title}
+                className="flex items-center gap-2 whitespace-nowrap"
+                data-tip={busyTitle ?? target.title}
                 data-testid="deploy-to"
             >
                 <i className="fa fa-solid fa-cloud-arrow-up text-11" />
                 {t("mc.deploy.deployTo", { env: target.environment })}
-            </button>
+            </MoltenButton>
         );
     }
     return (
         <div ref={setAnchor} className="relative">
-            <button
+            <MoltenButton
+                variant="secondary"
                 type="button"
                 disabled={busy}
                 onClick={() => setOpen(!open)}
                 aria-expanded={open}
-                className={ActionSecondaryClass}
-                title={busyTitle}
+                className="flex items-center gap-2 whitespace-nowrap"
+                data-tip={busyTitle}
                 data-testid="deploy-to"
             >
                 <i className="fa fa-solid fa-cloud-arrow-up text-11" />
                 {t("mc.deploy.deployToMenu")}
-            </button>
+            </MoltenButton>
             {open ? (
                 <MenuPopover
                     anchor={anchor}
@@ -191,29 +194,30 @@ export function DeployMenuView({
                     ariaLabel={t("mc.deploy.deployToLabel")}
                 >
                     {targets.map((target) => (
-                        <button
+                        <MoltenButton
                             key={target.stepId}
+                            variant="secondary"
                             type="button"
                             onClick={() => {
                                 setOpen(false);
                                 onChoose(target);
                             }}
-                            className="flex w-full cursor-pointer flex-col gap-0.5 rounded-6 border border-border px-3 py-2 text-left transition-colors duration-120 ease-mt hover:border-secondary/40 hover:bg-hover"
+                            className="flex w-full flex-col gap-0.5 py-2 text-left"
                             data-testid={`deploy-to-${target.environment}`}
                         >
                             <span className="flex items-center gap-2">
                                 <span className="text-13 leading-5 font-medium text-primary">{target.environment}</span>
                                 {target.confirm ? (
-                                    <span className="text-11 text-warning" title={confirmReason(target)}>
+                                    <span className="text-11 text-warning" data-tip={confirmReason(target)}>
                                         {t("mc.deploy.asksFirst")}
                                     </span>
                                 ) : null}
                             </span>
-                            <span className="truncate text-11 text-secondary" title={target.title}>
+                            <span className="truncate text-11 text-secondary" data-tip={target.title}>
                                 {target.title}
                             </span>
                             <LastDeploy target={target} />
-                        </button>
+                        </MoltenButton>
                     ))}
                 </MenuPopover>
             ) : null}

@@ -14,7 +14,9 @@ import { useLocale, useT } from "../i18n/i18n";
 import { RunningDot } from "../mission/action-button";
 import { StripDependency, StripMember, stripMembers, StripTone, SyncArgs } from "../mission/group-strip-model";
 import { startDependencySync } from "../mission/group-sync";
-import { MoltenWave } from "../molten-button";
+import { StateMark, StateMarkKind } from "../state-mark";
+import { MoltenButton } from "../suite/button";
+import { Callout, Tag } from "../suite/labels";
 import { workspaceShownName } from "../workspace-default-name";
 import { ProjectCardProps } from "./project-context";
 
@@ -25,11 +27,10 @@ const ToneText: Record<StripTone, string> = {
     muted: "text-muted",
 };
 
-const ToneDot: Record<StripTone, string> = {
-    ok: "bg-success",
-    bad: "bg-error",
-    running: "",
-    muted: "bg-muted/60",
+const ToneMarks: Record<Exclude<StripTone, "running">, StateMarkKind> = {
+    ok: "ready",
+    bad: "blocked",
+    muted: "draft",
 };
 
 export type SyncStatus = { running?: boolean; error?: string };
@@ -38,7 +39,7 @@ function Dot({ tone }: { tone: StripTone }) {
     if (tone === "running") {
         return <RunningDot className="mt-dominos-icon" />;
     }
-    return <span className={cn("inline-block h-1.5 w-1.5 shrink-0 rounded-full", ToneDot[tone])} aria-hidden />;
+    return <StateMark kind={ToneMarks[tone]} />;
 }
 
 function MemberHeader({ entry, onSwitch }: { entry: StripMember; onSwitch: (workspaceId: string) => void }) {
@@ -48,12 +49,7 @@ function MemberHeader({ entry, onSwitch }: { entry: StripMember; onSwitch: (work
         return (
             <div className="flex min-w-0 items-center gap-2">
                 <span className="truncate text-13 leading-5 font-semibold text-primary">{name}</span>
-                <span
-                    className="shrink-0 rounded-4 border border-accent/50 px-1.5 py-px text-11 font-semibold tracking-wide text-accent uppercase"
-                    data-testid="group-strip-current"
-                >
-                    {t("project.group.thisWorkspace")}
-                </span>
+                <Tag data-testid="group-strip-current">{t("project.group.thisWorkspace")}</Tag>
             </div>
         );
     }
@@ -66,7 +62,7 @@ function MemberHeader({ entry, onSwitch }: { entry: StripMember; onSwitch: (work
             type="button"
             onClick={() => onSwitch(entry.target)}
             className="group/member flex min-w-0 cursor-pointer items-center gap-2 text-left"
-            title={
+            data-tip={
                 workspace?.name
                     ? t("project.group.switchNamed", { name: workspaceShownName(workspace.name, t) })
                     : t("project.group.switch")
@@ -92,93 +88,95 @@ function DependencyFlag({
 }) {
     const t = useT();
     return (
-        <div
-            className="flex flex-col gap-1.5 rounded-4 border border-warning/40 bg-warning/10 px-2.5 py-2 text-12"
-            data-testid="group-strip-stale"
-        >
-            <div className="flex items-center gap-2 font-semibold text-warning">
-                <i className="fa fa-solid fa-triangle-exclamation text-11" />
-                <span className="min-w-0 truncate" title={dep.title}>
-                    {dep.title}
-                </span>
-            </div>
-            {dep.paths.length > 0 ? (
-                <div className="font-mono text-11 break-all text-secondary">
-                    {dep.paths.join(", ")}
-                    {dep.morePaths > 0 ? (
-                        <span className="text-muted"> {t("project.group.more", { count: dep.morePaths })}</span>
-                    ) : null}
+        <Callout tone="warning" plain data-testid="group-strip-stale">
+            <div className="flex flex-col gap-1.5">
+                <div className="font-semibold text-warning">
+                    <span className="block truncate" data-tip={dep.title}>
+                        {dep.title}
+                    </span>
                 </div>
-            ) : null}
-            {dep.commits.length > 0 ? (
-                <ul className="flex flex-col gap-0.5 text-11 text-secondary">
-                    {dep.commits.map((c) => (
-                        <li key={c.sha} className="flex min-w-0 gap-1.5">
-                            <span className="shrink-0 font-mono text-muted">{c.sha}</span>
-                            {c.tickets.map((ticket) => (
-                                <span key={ticket} className="shrink-0 text-[var(--mt-accent)]">
-                                    #{ticket}
+                {dep.paths.length > 0 ? (
+                    <div className="font-mono text-11 break-all text-secondary">
+                        {dep.paths.join(", ")}
+                        {dep.morePaths > 0 ? (
+                            <span className="text-muted"> {t("project.group.more", { count: dep.morePaths })}</span>
+                        ) : null}
+                    </div>
+                ) : null}
+                {dep.commits.length > 0 ? (
+                    <ul className="flex flex-col gap-0.5 text-11 text-secondary">
+                        {dep.commits.map((c) => (
+                            <li key={c.sha} className="flex min-w-0 gap-1.5">
+                                <span className="shrink-0 font-mono text-muted">{c.sha}</span>
+                                {c.tickets.map((ticket) => (
+                                    <span key={ticket} className="shrink-0 text-[var(--mt-accent)]">
+                                        #{ticket}
+                                    </span>
+                                ))}
+                                <span className="min-w-0 truncate" data-tip={c.subject}>
+                                    {c.subject}
                                 </span>
-                            ))}
-                            <span className="min-w-0 truncate" title={c.subject}>
-                                {c.subject}
+                            </li>
+                        ))}
+                        {dep.moreCommits > 0 || dep.moreCommitsCapped ? (
+                            <li className="text-muted">
+                                {dep.moreCommits > 0
+                                    ? t("project.group.more", { count: dep.moreCommits })
+                                    : t("project.group.olderCommits")}
+                            </li>
+                        ) : null}
+                    </ul>
+                ) : null}
+                {dep.uncommitted.length > 0 ? (
+                    <div className="text-11 text-secondary">
+                        {t("project.group.notCommitted")}{" "}
+                        <span className="font-mono">{dep.uncommitted.join(", ")}</span>
+                        {dep.moreUncommitted > 0 ? (
+                            <span className="text-muted">
+                                {" "}
+                                {t("project.group.more", { count: dep.moreUncommitted })}
                             </span>
-                        </li>
-                    ))}
-                    {dep.moreCommits > 0 || dep.moreCommitsCapped ? (
-                        <li className="text-muted">
-                            {dep.moreCommits > 0
-                                ? t("project.group.more", { count: dep.moreCommits })
-                                : t("project.group.olderCommits")}
-                        </li>
-                    ) : null}
-                </ul>
-            ) : null}
-            {dep.uncommitted.length > 0 ? (
-                <div className="text-11 text-secondary">
-                    {t("project.group.notCommitted")} <span className="font-mono">{dep.uncommitted.join(", ")}</span>
-                    {dep.moreUncommitted > 0 ? (
-                        <span className="text-muted"> {t("project.group.more", { count: dep.moreUncommitted })}</span>
-                    ) : null}
-                </div>
-            ) : null}
-            {dep.sync ? (
-                <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                    <button
-                        type="button"
-                        className="molten-btn flex cursor-pointer items-center gap-1.5 rounded-6 px-2.5 py-1 text-12 font-medium disabled:cursor-default disabled:opacity-50"
-                        disabled={status?.running || dep.syncing}
-                        onClick={() => onSync(dep.sync)}
-                        title={
-                            dep.branch
-                                ? t("project.group.syncTitleBranch", { source: dep.source, branch: dep.branch })
-                                : t("project.group.syncTitle", { source: dep.source })
-                        }
-                        data-testid="group-strip-sync"
-                    >
-                        {status?.running || dep.syncing ? (
-                            <RunningDot className="text-current" />
-                        ) : (
-                            <i className="fa fa-solid fa-rotate text-11" />
-                        )}
-                        {t("project.group.sync")}
-                        <MoltenWave />
-                    </button>
-                    {status?.error ? (
-                        <span className="text-11 text-danger">{status.error}</span>
-                    ) : dep.syncNote ? (
-                        <span
-                            className={cn("text-11", dep.syncing ? "text-muted" : "text-danger")}
-                            data-testid="group-strip-sync-note"
+                        ) : null}
+                    </div>
+                ) : null}
+                {dep.sync ? (
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                        <MoltenButton
+                            type="button"
+                            variant="primary"
+                            className="flex items-center gap-1.5 px-2.5 py-1 font-medium"
+                            disabled={status?.running || dep.syncing}
+                            onClick={() => onSync(dep.sync)}
+                            data-tip={
+                                dep.branch
+                                    ? t("project.group.syncTitleBranch", { source: dep.source, branch: dep.branch })
+                                    : t("project.group.syncTitle", { source: dep.source })
+                            }
+                            data-testid="group-strip-sync"
                         >
-                            {dep.syncNote}
-                        </span>
-                    ) : null}
-                </div>
-            ) : (
-                <div className="text-11 text-muted">{t("project.group.noSync")}</div>
-            )}
-        </div>
+                            {status?.running || dep.syncing ? (
+                                <RunningDot className="text-current" />
+                            ) : (
+                                <i className="fa fa-solid fa-rotate text-11" />
+                            )}
+                            {t("project.group.sync")}
+                        </MoltenButton>
+                        {status?.error ? (
+                            <span className="text-11 text-danger">{status.error}</span>
+                        ) : dep.syncNote ? (
+                            <span
+                                className={cn("text-11", dep.syncing ? "text-muted" : "text-danger")}
+                                data-testid="group-strip-sync-note"
+                            >
+                                {dep.syncNote}
+                            </span>
+                        ) : null}
+                    </div>
+                ) : (
+                    <div className="text-11 text-muted">{t("project.group.noSync")}</div>
+                )}
+            </div>
+        </Callout>
     );
 }
 
@@ -216,7 +214,7 @@ function MemberEntry({
                             <dt className="text-muted">{fact.label}</dt>
                             <dd
                                 className={cn("flex min-w-0 items-center gap-1.5", ToneText[fact.tone])}
-                                title={fact.title}
+                                data-tip={fact.title}
                             >
                                 <Dot tone={fact.tone} />
                                 <span className="truncate">{fact.value}</span>
@@ -234,7 +232,7 @@ function MemberEntry({
                 />
             ))}
             {entry.unresolved.length > 0 ? (
-                <div className="text-11 text-muted" title={t("project.group.unresolvedTitle")}>
+                <div className="text-11 text-muted" data-tip={t("project.group.unresolvedTitle")}>
                     {entry.unresolved.join(" · ")}
                 </div>
             ) : null}

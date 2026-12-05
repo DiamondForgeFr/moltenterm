@@ -122,7 +122,7 @@
     letter-spacing: 0.16em;
     text-transform: uppercase;
     color: var(--pour-hot);
-    font-weight: 600;
+    font-weight: var(--mt-weight-semibold);
 }
 
 .mt-pour h1 {
@@ -130,7 +130,7 @@
     font-size: var(--mt-text-48);
     line-height: 1.04;
     letter-spacing: -0.025em;
-    font-weight: 600;
+    font-weight: var(--mt-weight-semibold);
     text-wrap: balance;
 }
 
@@ -484,6 +484,25 @@
     font-size: var(--mt-text-12);
 }
 
+/* In the drawer ("Help me choose") a card is no frame inside its frame (#2760): the suggestions are rows of the drawer, one
+   under the other, divided by a hairline. */
+.mt-pour-drawer .mt-pour-choose-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+}
+
+.mt-pour-drawer .mt-pour-choose-card {
+    padding: 10px 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+}
+
+.mt-pour-drawer .mt-pour-choose-card + .mt-pour-choose-card {
+    border-top: 1px solid var(--mt-line-1);
+}
+
 .mt-pour-choose-list {
     margin: 0;
     padding-left: 16px;
@@ -519,7 +538,7 @@
     letter-spacing: 0.12em;
     text-transform: uppercase;
     color: var(--mt-text-3);
-    font-weight: 600;
+    font-weight: var(--mt-weight-semibold);
 }
 
 .mt-pour button:focus-visible {

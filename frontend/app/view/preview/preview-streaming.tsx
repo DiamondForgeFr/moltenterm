@@ -39,13 +39,19 @@ function ImageZoomControls() {
 
     return (
         <div className="absolute flex flex-row z-[2] top-0 right-0 p-[5px] gap-1">
-            <Button onClick={() => zoomIn()} title="Zoom In" className="py-1 px-[5px]">
+            {/* MOLTENTERM-PATCH (#2661): the suite's tip, not a native title; the icon buttons are named for assistive technology */}
+            <Button onClick={() => zoomIn()} aria-label="Zoom In" data-tip="Zoom In" className="py-1 px-[5px]">
                 <i className="fa-sharp fa-plus" />
             </Button>
-            <Button onClick={() => zoomOut()} title="Zoom Out" className="py-1 px-[5px]">
+            <Button onClick={() => zoomOut()} aria-label="Zoom Out" data-tip="Zoom Out" className="py-1 px-[5px]">
                 <i className="fa-sharp fa-minus" />
             </Button>
-            <Button onClick={() => resetTransform()} title="Reset Zoom" className="py-1 px-[5px]">
+            <Button
+                onClick={() => resetTransform()}
+                aria-label="Reset Zoom"
+                data-tip="Reset Zoom"
+                className="py-1 px-[5px]"
+            >
                 <i className="fa-sharp fa-rotate-left" />
             </Button>
         </div>

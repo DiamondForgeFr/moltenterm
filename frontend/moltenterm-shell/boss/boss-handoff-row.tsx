@@ -6,12 +6,12 @@
 // says who asks whom, from which workspace, the goal in a line, what is attached and what the receiver would find, and
 // offers Allow once, Always for this pair, Refuse and Read the brief (the full brief, nothing sent).
 
+import { cn } from "@/util/util";
 import { ReactNode, useState } from "react";
 import { useT, useTCount } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { workspaceShownName } from "../workspace-default-name";
-import { GhostButton, PrimaryButton, RefuseButton, SecondaryButton } from "./boss-card-buttons";
 import { HandoffRow, ToHandleAction, ToHandleItem } from "./boss-to-handle-model";
 
 // The row names this many attachments, then says how many more.
@@ -55,20 +55,16 @@ function HandoffButton({
     expanded?: boolean;
     onClick: () => void;
 }) {
-    const style =
-        action.id === "refuse"
-            ? RefuseButton
-            : action.id === "brief"
-              ? GhostButton
-              : action.primary
-                ? PrimaryButton
-                : SecondaryButton;
+    const refuse = action.id === "refuse";
+    const variant = action.id === "brief" ? "ghost" : action.primary && !refuse ? "primary" : "secondary";
     return (
-        <button
+        <MoltenButton
             type="button"
-            className={style}
+            variant={variant}
+            size="sm"
+            className={cn("rounded-6 whitespace-nowrap", variant === "primary" && "px-2.5", refuse && "text-danger")}
             disabled={busy || action.disabled}
-            title={title}
+            data-tip={title}
             aria-expanded={expanded}
             aria-controls={expanded == null ? undefined : briefId(item)}
             data-testid="boss-card-todo-action"
@@ -79,8 +75,7 @@ function HandoffButton({
         >
             {busy ? <DominoLoader className="mr-1" /> : null}
             {label}
-            {action.primary ? <MoltenWave /> : null}
-        </button>
+        </MoltenButton>
     );
 }
 
@@ -97,7 +92,7 @@ export function HandoffBriefView({ item, from, to }: { item: ToHandleItem; from:
     return (
         <div
             id={briefId(item)}
-            className="flex flex-col gap-2 rounded-4 border border-line bg-surface-2 px-2.5 py-2 text-11 text-secondary"
+            className="flex flex-col gap-2 border-t border-line pt-2 text-11 text-secondary"
             data-testid="boss-card-handoff-brief"
         >
             <section>

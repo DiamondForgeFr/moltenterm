@@ -279,14 +279,14 @@ describe("a project's mark", () => {
         const html = mark();
         expect(html).toContain(">Mobile<");
         expect(html).toContain("to main");
-        expect(html).toContain('title="Show only Mobile · pull requests into main"');
+        expect(html).toContain('data-tip="Show only Mobile · pull requests into main"');
         expect(html).toContain('data-project="p2"');
     });
 
     it("says no branch when the project has none yet", () => {
         const html = mark({ target: "" });
         expect(html).not.toContain("reviews-project-mark-target");
-        expect(html).toContain('title="Show only Mobile"');
+        expect(html).toContain('data-tip="Show only Mobile"');
     });
 
     it("shows the workspace's place colour only when the workspace has one", () => {
@@ -386,8 +386,8 @@ describe("the views stay apart", () => {
     const ProjectsSource = readFileSync(new URL("./reviews-projects.tsx", import.meta.url), "utf8");
 
     it("draws a project's own view as before, with no mark on its cards", () => {
-        expect(ViewSource).toContain("<ProjectTail ");
-        expect(ViewSource).toContain("<NoneOpenLine ");
+        expect(ViewSource).toMatch(/<ProjectTail\s/);
+        expect(ViewSource).toMatch(/<NoneOpenLine\s/);
         expect(ViewSource).not.toMatch(/import \{[^}]*\b(UpcomingSection|MergedSection|NotesSection)\b/);
         expect(ViewSource).not.toContain("ProjectMark");
         expect(ViewSource).not.toContain("reviews-all-");
@@ -406,5 +406,55 @@ describe("the views stay apart", () => {
         expect(ProjectsSource).toMatch(
             /onChoose: \(id: string\) => ReviewsProjectFilter\.getInstance\(\)\.choose\(workspaceId, id\)/
         );
+    });
+});
+
+// #2641: the sections are the kit's folding blocks. The chip is the fold toggle (its test id stays), the summary opens the
+// body, and the rows are the block's own, after it.
+describe("every Integration section is a folding block (#2641)", () => {
+    const sources: AllSource[] = [
+        sourceOf(Desktop, {
+            answer: answer(Desktop, "develop", { merged: [merged(10), merged(9)] }),
+            upcoming: upcoming([branch(1, 100), branch(2, 10)]),
+            notes: { repo: "example/p1", notes: [note("a", 10)] },
+        }),
+    ];
+    const htmls: [string, string][] = [
+        ["reviews-upcoming-toggle", upcomingHtml(sources)],
+        [
+            "reviews-notes-toggle",
+            renderToStaticMarkup(<AllNotesSection sources={sources} blockId="b1" ask={null} marks={Marks} />),
+        ],
+        [
+            "reviews-merged-toggle",
+            renderToStaticMarkup(<AllMergedSection sources={sources} marks={Marks} onShowNotes={() => {}} />),
+        ],
+    ];
+
+    it.each(htmls)("draws %s's section as a block, its chip the toggle", (testId, html) => {
+        expect(html).toMatch(/<section aria-labelledby="[^"]+"[^>]*class="df-block"/);
+        expect(html).toMatch(
+            new RegExp(`<button data-testid="${testId}"[^>]*class="df-chip-fold" aria-expanded="true"`)
+        );
+        expect(html.slice(0, html.indexOf("df-block-body"))).not.toContain("fa-chevron-right");
+    });
+
+    it.each(htmls)("opens %s's body with its summary, before the rows", (_testId, html) => {
+        expect(html).toContain('data-summary=""');
+        expect(html.indexOf("df-block-summary")).toBeGreaterThan(-1);
+        expect(html.indexOf("df-block-summary")).toBeLessThan(html.indexOf("df-block-rows"));
+    });
+
+    it("says what Recently merged and Upcoming hold, in the language's words", () => {
+        expect(htmls[0][1]).toContain(">2 coming<");
+        expect(htmls[2][1]).toContain("2 merged in the last 7 days");
+        expect(htmls[1][1]).toContain(">1 note<");
+    });
+
+    it("leaves no hand-drawn bordered list: the rows are the block's", () => {
+        for (const [, html] of htmls) {
+            expect(html).not.toContain("last:border-b-0");
+            expect(html).not.toContain("rounded-4 border border-border");
+        }
     });
 });

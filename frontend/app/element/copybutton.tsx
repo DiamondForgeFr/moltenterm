@@ -1,8 +1,9 @@
 // Copyright 2025, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
+// MOLTENTERM-PATCH (#2648): the "Copied" moment is the suite's useCopiedFlash, one duration for every copy button.
 
 import clsx from "clsx";
-import { useEffect, useRef, useState } from "react";
+import { useCopiedFlash } from "../../moltenterm-shell/suite/use-copied-flash";
 import "./copybutton.scss";
 import { IconButton } from "./iconbutton";
 
@@ -13,34 +14,18 @@ type CopyButtonProps = {
 };
 
 const CopyButton = ({ title, className, onClick }: CopyButtonProps) => {
-    const [isCopied, setIsCopied] = useState(false);
-    const timeoutRef = useRef<NodeJS.Timeout | null>(null);
+    const [isCopied, flashCopied] = useCopiedFlash();
 
     const handleOnClick = (e: React.MouseEvent<HTMLButtonElement>) => {
         if (isCopied) {
             return;
         }
-        setIsCopied(true);
-        if (timeoutRef.current) {
-            clearTimeout(timeoutRef.current);
-        }
-        timeoutRef.current = setTimeout(() => {
-            setIsCopied(false);
-            timeoutRef.current = null;
-        }, 2000);
+        flashCopied();
 
         if (onClick) {
             onClick(e);
         }
     };
-
-    useEffect(() => {
-        return () => {
-            if (timeoutRef.current) {
-                clearTimeout(timeoutRef.current);
-            }
-        };
-    }, []);
 
     return (
         <IconButton

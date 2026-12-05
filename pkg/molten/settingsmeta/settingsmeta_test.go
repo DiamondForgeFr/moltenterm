@@ -4,6 +4,9 @@
 package settingsmeta
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -76,6 +79,41 @@ func TestEntriesAreComplete(t *testing.T) {
 		}
 		if (s.Control == ControlNumber || s.Control == ControlSlider) && s.Range == nil {
 			t.Errorf("%s: a %s needs a range", s.Key, s.Control)
+		}
+	}
+}
+
+// The developer who lets the fix start on its own is told where the advisory ids are looked up (GitHub's and OSV's databases),
+// in the setting's own line and, in full, in the confirmation they read before turning it on, in both languages.
+func TestTheSecurityFixSettingSaysWhereTheIdsAreLookedUp(t *testing.T) {
+	entry, ok := Lookup("review:securityfix")
+	if !ok || !strings.Contains(entry.Description, "GitHub") || !strings.Contains(entry.Description, "OSV") {
+		t.Fatalf("the catalog's line names the databases: %+v", entry)
+	}
+	for _, code := range []string{"en", "fr"} {
+		raw, err := os.ReadFile(filepath.Join("..", "..", "..", "frontend", "moltenterm-shell", "i18n", "locales", code+".json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var locale struct {
+			Settings struct {
+				Items map[string]struct {
+					Description string `json:"description"`
+					Confirm     string `json:"confirm"`
+				} `json:"items"`
+			} `json:"settings"`
+		}
+		if err := json.Unmarshal(raw, &locale); err != nil {
+			t.Fatal(err)
+		}
+		item := locale.Settings.Items["review:securityfix"]
+		for name, text := range map[string]string{"description": item.Description, "confirm": item.Confirm} {
+			if !strings.Contains(text, "GitHub") || !strings.Contains(text, "OSV") {
+				t.Errorf("%s %s does not say that the ids are looked up on GitHub and OSV: %q", code, name, text)
+			}
+		}
+		if len(item.Description) == 0 {
+			t.Errorf("%s: the setting has a description", code)
 		}
 	}
 }

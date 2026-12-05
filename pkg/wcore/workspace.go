@@ -143,6 +143,8 @@ func DeleteWorkspace(ctx context.Context, workspaceId string, force bool) (bool,
 		return false, "", nil
 	}
 
+	deletedContext, contextLanding := moltenContextLanding(ctx, workspaceId, workspaces) // MOLTENTERM-PATCH (#2476): the window stays in its context
+
 	noticeKeptWorktrees := moltenKeptWorktreesNotice(ctx, workspace) // MOLTENTERM-PATCH (#134)
 	for _, tabId := range workspace.TabIds {
 		log.Printf("deleting tab %s\n", tabId)
@@ -160,6 +162,7 @@ func DeleteWorkspace(ctx context.Context, workspaceId string, force bool) (bool,
 	noticeKeptWorktrees() // MOLTENTERM-PATCH (#134): its terminals' worktrees are still on disk
 	// MOLTENTERM-PATCH (#295): its imported icon goes with it
 	moltenRemoveDeletedWorkspaceIcon(workspace)
+	moltenForgetWorkspaceBookmarks(ctx, workspaceId) // MOLTENTERM-PATCH (#2531): its bookmarks' places go with it
 	wps.Broker.Publish(wps.WaveEvent{
 		Event: wps.Event_WorkspaceUpdate,
 	})
@@ -183,6 +186,17 @@ func DeleteWorkspace(ctx context.Context, workspaceId string, force bool) (bool,
 			}
 		}
 
+		if contextLanding == "" && deletedContext != "" {
+			// MOLTENTERM-PATCH (#2476): the last free workspace of its context went; the window lands on a new one in it
+			if made, err := makeWorkspaceIn(ctx, deletedContext); err == nil {
+				contextLanding = made
+			} else {
+				log.Printf("DeleteWorkspace: no new workspace in context %s: %v\n", deletedContext, err)
+			}
+		}
+		if contextLanding != "" {
+			UnclaimedWorkspace = contextLanding // MOLTENTERM-PATCH (#2476)
+		}
 		if UnclaimedWorkspace != "" {
 			return true, UnclaimedWorkspace, nil
 		} else {
@@ -355,17 +369,11 @@ func DeleteTab(ctx context.Context, workspaceId string, tabId string, recursive 
 		wstore.DBDelete(ctx, waveobj.OType_LayoutState, tab.LayoutState)
 	}
 
-	// if no tabs remaining, close window
+	// MOLTENTERM-PATCH (#2517): with no tab remaining the window no longer closes (it quit the app); a new view with the
+	// chooser takes the last one's place (FR-SHELL-080)
 	if recursive && newActiveTabId == "" {
-		log.Printf("no tabs remaining in workspace %s, closing window\n", workspaceId)
-		windowId, err := wstore.DBFindWindowForWorkspaceId(ctx, workspaceId)
-		if err != nil {
-			return newActiveTabId, fmt.Errorf("unable to find window for workspace id %v: %w", workspaceId, err)
-		}
-		err = CloseWindow(ctx, windowId, false)
-		if err != nil {
-			return newActiveTabId, err
-		}
+		log.Printf("no tabs remaining in workspace %s, opening a new view\n", workspaceId)
+		return replaceLastView(ctx, workspaceId)
 	}
 	return newActiveTabId, nil
 }

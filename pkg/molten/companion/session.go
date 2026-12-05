@@ -61,6 +61,10 @@ type Prompt struct {
 type Todo struct {
 	Text   string `json:"text"`
 	Status string `json:"status"`
+	// At: for a published plan step, when it was done, or when it went in progress (unix ms); 0 for a native task.
+	At int64 `json:"at,omitempty"`
+	// key: the agent's own id of the task (Claude Code's task ids), for the calls that change one task by its id.
+	key string
 }
 
 type ToolCall struct {
@@ -116,18 +120,19 @@ type Session struct {
 	// metaSeen: the transcript's own header was read; a later one is another session's (a Codex sub-agent's copy).
 	metaSeen bool
 	// Cwd: the agent's folder when its transcript says it, for the relative paths of its edits.
-	Cwd         string
-	lines       int
-	parsed      int
-	known       int
-	turns       []*answer
-	nextTurn    int
-	files       map[string]*fileChange
-	fileSeq     int64
-	diffBytes   int
-	todos       []Todo
-	pending     []ToolCall
-	editedCalls map[string]bool
+	Cwd          string
+	lines        int
+	parsed       int
+	known        int
+	incompatible bool
+	turns        []*answer
+	nextTurn     int
+	files        map[string]*fileChange
+	fileSeq      int64
+	diffBytes    int
+	todos        []Todo
+	pending      []ToolCall
+	editedCalls  map[string]bool
 	// Codex's plan limits, from its token_count events (FR-SHELL-029): read by the usage source, not the view, so
 	// they change limitsRev and not Version.
 	codexLimits usage.CodexTranscriptLimits
@@ -138,9 +143,15 @@ type Session struct {
 	// promptTurn: the turn the latest prompt was added in.
 	promptTurn int
 	todosAt    int64
+	// taskCalls: the task-list calls waiting for their result, by call id (claudetasks.go); nextTaskId: the id the
+	// agent gives the next task it creates, one more than the highest seen.
+	taskCalls  map[string]string
+	nextTaskId int
 	turnsEnded int
 	// turnOpen: a turn started, or the agent wrote in it, and its end is not recorded yet (#2257).
 	turnOpen bool
+	// kimiImages: the images Kimi Code's user messages held so far, which numbers the next one's placeholder (#2455).
+	kimiImages int
 	// recordAt: the time of the record being parsed, for the changes whose call does not carry it.
 	recordAt int64
 	// startedAt: the time of the first record; firstCommand: the first slash command, the title until a prompt.
@@ -282,9 +293,17 @@ func (s *Session) CodexLimits() (usage.CodexTranscriptLimits, int64) {
 	return s.codexLimits.Copy(), s.limitsRev
 }
 
-// Unsupported tells that the transcript is not in a format its adapter reads: enough lines, none recognised, or
-// most of them not even JSON.
+// MarkUnsupported makes the companion terminal-only: the adapter found a record or protocol it cannot read safely.
+func (s *Session) MarkUnsupported() {
+	s.incompatible = true
+}
+
+// Unsupported tells that the transcript is not in a format its adapter reads: an explicit incompatibility, enough
+// lines with none recognised, or most of them not even JSON.
 func (s *Session) Unsupported() bool {
+	if s.incompatible {
+		return true
+	}
 	if s.lines < unsupportedMinLines {
 		return false
 	}
@@ -465,21 +484,65 @@ func (s *Session) SetTodos(todos []Todo) {
 	s.touch()
 }
 
-// UpsertTodo adds a task or updates one by its key (Claude Code's TaskCreate / TaskUpdate).
-func (s *Session) UpsertTodo(index int, text string, status string) {
-	if index < 0 || index >= MaxTodos {
+// todoDeleted is the status that removes a task from the list (Claude Code's TaskUpdate).
+const todoDeleted = "deleted"
+
+func (s *Session) todoIndex(key string) int {
+	for i := range s.todos {
+		if s.todos[i].key == key {
+			return i
+		}
+	}
+	return -1
+}
+
+// UpsertTodo adds a task or changes one by its key (Claude Code's TaskCreate / TaskUpdate / TaskGet). A task the
+// list does not hold yet is added only with its text: a status alone has no row to show.
+func (s *Session) UpsertTodo(key string, text string, status string) {
+	if key == "" {
 		return
 	}
-	for len(s.todos) <= index {
-		s.todos = append(s.todos, Todo{Status: TodoPending})
+	i := s.todoIndex(key)
+	if strings.EqualFold(strings.TrimSpace(status), todoDeleted) {
+		if i >= 0 {
+			s.todos = append(s.todos[:i:i], s.todos[i+1:]...)
+			s.todosAt = s.recordAt
+			s.touch()
+		}
+		return
+	}
+	if i < 0 {
+		if text == "" || len(s.todos) >= MaxTodos {
+			return
+		}
+		s.todos = append(s.todos, Todo{Status: TodoPending, key: key})
+		i = len(s.todos) - 1
 	}
 	if text != "" {
-		s.todos[index].Text = cutString(oneLine(text), MaxTodoText)
+		s.todos[i].Text = cutString(oneLine(text), MaxTodoText)
 	}
 	if status != "" {
-		s.todos[index].Status = normaliseTodoStatus(status)
+		s.todos[i].Status = normaliseTodoStatus(status)
 	}
 	s.todosAt = s.recordAt
+	s.touch()
+}
+
+// RekeyTodo gives a task the id the agent returned for it; an empty id drops the task (its creation failed).
+func (s *Session) RekeyTodo(from string, to string) {
+	i := s.todoIndex(from)
+	if i < 0 || from == to {
+		return
+	}
+	if to == "" {
+		s.UpsertTodo(from, "", todoDeleted)
+		return
+	}
+	if j := s.todoIndex(to); j >= 0 {
+		s.todos = append(s.todos[:j:j], s.todos[j+1:]...)
+		i = s.todoIndex(from)
+	}
+	s.todos[i].key = to
 	s.touch()
 }
 
@@ -487,7 +550,7 @@ func normaliseTodoStatus(status string) string {
 	switch strings.ToLower(strings.TrimSpace(status)) {
 	case "completed", "complete", "done":
 		return TodoCompleted
-	case "in_progress", "in-progress", "inprogress", "active", "running":
+	case "in_progress", "in-progress", "inprogress", "in progress", "active", "running":
 		return TodoInProgress
 	}
 	return TodoPending
@@ -698,7 +761,16 @@ func (s *Session) Diff(path string) (FileDiff, bool) {
 }
 
 func (s *Session) Todos() []Todo {
-	return append([]Todo(nil), s.todos...)
+	todos := append([]Todo(nil), s.todos...)
+	for i := range todos {
+		todos[i].key = ""
+	}
+	return todos
+}
+
+// TodosAt is when the native task list was last written (unix ms, 0 when it was never).
+func (s *Session) TodosAt() int64 {
+	return s.todosAt
 }
 
 func (s *Session) Pending() []ToolCall {

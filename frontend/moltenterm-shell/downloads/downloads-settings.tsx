@@ -10,6 +10,7 @@ import { fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useT } from "../i18n/i18n";
 import { PageCard, PageRowClass } from "../settings/settings-page";
+import { MoltenButton } from "../suite/button";
 import { suiteIcon } from "../suite/suite-icons";
 import { DownloadsModel } from "./downloads-store";
 
@@ -24,7 +25,7 @@ export function DownloadsFolderCard() {
                     <div className="text-12 font-medium text-primary">{t("downloads.settings.folderLabel")}</div>
                     <div
                         className="truncate font-mono text-11 text-muted"
-                        title={snapshot.folder}
+                        data-tip={snapshot.folder}
                         data-testid="downloads-folder-path"
                     >
                         {snapshot.folder || t("downloads.settings.folderUnknown")}
@@ -33,14 +34,14 @@ export function DownloadsFolderCard() {
                         {snapshot.askWhere ? t("downloads.settings.askOn") : t("downloads.settings.askOff")}
                     </div>
                 </div>
-                <button
+                <MoltenButton
                     type="button"
-                    className="cursor-pointer rounded-6 border border-border px-2 py-0.5 text-12 text-primary hover:bg-hover"
+                    className="px-2 py-0.5"
                     data-testid="downloads-folder-open"
                     onClick={() => fireAndForget(() => model.act({ action: "openfolder" }))}
                 >
                     {t("downloads.action.reveal")}
-                </button>
+                </MoltenButton>
             </div>
         </PageCard>
     );

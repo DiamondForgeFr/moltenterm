@@ -5,7 +5,10 @@ package wcloud
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"sync/atomic"
 	"testing"
 )
 
@@ -35,5 +38,30 @@ func TestNoWaveCloudEndpoints(t *testing.T) {
 	}
 	if err := SendDiagnosticPing(context.Background(), "test-client", false); err != nil {
 		t.Fatalf("the diagnostic ping must be a silent no-op, got: %v", err)
+	}
+}
+
+// The two historical variables name a live local server here, and every call that used to reach Wave's cloud runs with
+// the usage flag off and on: the server must see no request at all (#2827).
+func TestNoRequestLeavesTheCloudCalls(t *testing.T) {
+	var received atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		received.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+	t.Setenv(WCloudEndpointVarName, server.URL)
+	t.Setenv(WCloudPingEndpointVarName, server.URL)
+
+	for _, usageTelemetry := range []bool{false, true} {
+		if err := SendDiagnosticPing(context.Background(), "test-client", usageTelemetry); err != nil {
+			t.Fatalf("the diagnostic ping must be a silent no-op (usage %v), got: %v", usageTelemetry, err)
+		}
+		if err := SendNoTelemetryUpdate(context.Background(), "test-client", !usageTelemetry); err == nil {
+			t.Fatalf("the no-telemetry update must not build a request (usage %v)", usageTelemetry)
+		}
+	}
+	if got := received.Load(); got != 0 {
+		t.Fatalf("the cloud calls reached a server %d times, want 0", got)
 	}
 }

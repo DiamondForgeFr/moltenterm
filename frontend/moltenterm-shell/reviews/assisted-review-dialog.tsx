@@ -11,7 +11,7 @@ import { atom, PrimitiveAtom, useAtomValue } from "jotai";
 import { useEffect, useRef } from "react";
 import { DialogFrame } from "../dialog-frame";
 import { useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 
 export type AssistedReviewAnswer = "agent" | "diff";
 
@@ -24,9 +24,6 @@ export type AssistedReviewRequest = {
 };
 
 export type PendingAssistedReview = AssistedReviewRequest & { answer: (choice: AssistedReviewAnswer) => void };
-
-const PlainButton =
-    "cursor-pointer rounded-4 border border-border px-3 py-1 text-12 text-secondary hover:bg-hover hover:text-primary";
 
 export class AssistedReviewModel {
     private static instance: AssistedReviewModel = null;
@@ -96,32 +93,34 @@ export function AssistedReviewDialog({ pending }: { pending: PendingAssistedRevi
             trapFocus
             buttons={
                 <>
-                    <button
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
-                        className={PlainButton}
+                        className="rounded-4 py-1"
                         onClick={() => pending.answer(null)}
                         data-testid="assisted-review-cancel"
                     >
                         {t("common.cancel")}
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
-                        className={PlainButton}
+                        className="rounded-4 py-1"
                         onClick={() => pending.answer("diff")}
                         data-testid="assisted-review-diff"
                     >
                         {t("assistedReview.openDiff")}
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="primary"
                         ref={startRef}
                         type="button"
-                        className="molten-btn cursor-pointer rounded-4 px-3 py-1 text-12"
+                        className="rounded-4 py-1"
                         onClick={() => pending.answer("agent")}
                         data-testid="assisted-review-start"
                     >
                         {t("assistedReview.start")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 </>
             }
         >

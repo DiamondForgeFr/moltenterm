@@ -11,10 +11,8 @@ import { atoms } from "@/app/store/global";
 import { useWaveEnv } from "@/app/waveenv/waveenv";
 import { AppsFloatingWindow, WidgetsEnv } from "@/app/workspace/widgets";
 import { cn, fireAndForget, makeIconClass } from "@/util/util";
-import { autoUpdate, FloatingPortal, offset, shift, useDismiss, useInteractions } from "@floating-ui/react";
 import { useAtomValue } from "jotai";
 import { useState } from "react";
-import { useFloatingInPlace } from "./floating-in-place";
 import { useLocale, useT } from "./i18n/i18n";
 import { makeViewInActiveTabAtom, toggleMoltentermView } from "./open-view";
 import { railCustomWidgets, railWidgetTooltip, splitRailWidgets } from "./rail-tools-model";
@@ -26,10 +24,10 @@ import { useWorkspaceReviewCounts } from "./reviews/reviews-workspace";
 import { MoltentermSessionsView, RailBadge } from "./sessions/sessions-model";
 import { DurableSessions } from "./sessions/sessions-store";
 import { openSettings } from "./settings/settings-open";
+import { CountBadge, type StatusDotState } from "./suite/labels";
+import { Popover } from "./suite/popover";
 import { MoltentermTipsView } from "./tips/tips-view";
 import { readWorkspaceProject } from "./workspace-project";
-
-export type RailHover = (label: string, anchor: { top: number; left: number }) => void;
 
 const FlyoutPlacement = "right-end";
 
@@ -39,7 +37,6 @@ function openWidget(env: WidgetsEnv, widget: WidgetConfigType) {
 
 function ToolButton({
     label,
-    onHover,
     onClick,
     buttonRef,
     pressed,
@@ -47,7 +44,6 @@ function ToolButton({
     children,
 }: {
     label: string;
-    onHover: RailHover;
     onClick: () => void;
     buttonRef?: (elem: HTMLButtonElement) => void;
     pressed?: boolean;
@@ -62,18 +58,10 @@ function ToolButton({
             aria-label={label}
             aria-expanded={pressed}
             aria-pressed={active}
-            onClick={() => {
-                onHover(null, null);
-                onClick();
-            }}
-            onMouseEnter={(e) => {
-                if (pressed) {
-                    return;
-                }
-                const rect = e.currentTarget.getBoundingClientRect();
-                onHover(label, { top: rect.top + rect.height / 2, left: rect.right + 8 });
-            }}
-            onMouseLeave={() => onHover(null, null)}
+            // The flyout a pressed button opened sits where its tip would.
+            data-tip={pressed ? undefined : label}
+            data-tip-placement="right"
+            onClick={onClick}
             className={cn(
                 "molten-rail-tool relative flex h-8 w-9 shrink-0 cursor-pointer items-center justify-center rounded-6 text-icon-16 text-secondary transition-colors duration-120 ease-mt hover:bg-hover hover:text-primary",
                 pressed && "bg-hover text-primary",
@@ -105,75 +93,60 @@ function OverflowFlyout({
     onClose: () => void;
     env: WidgetsEnv;
 }) {
-    const { refs, floatingStyles, context } = useFloatingInPlace({
-        open: true,
-        onOpenChange: onClose,
-        placement: FlyoutPlacement,
-        middleware: [offset(6), shift({ padding: 12 })],
-        whileElementsMounted: autoUpdate,
-        elements: { reference },
-    });
-    const { getFloatingProps } = useInteractions([useDismiss(context)]);
     return (
-        <FloatingPortal>
-            <div
-                ref={refs.setFloating}
-                style={floatingStyles}
-                {...getFloatingProps()}
-                className="z-50 max-h-[60vh] overflow-y-auto rounded-4 border border-border bg-surface-3 p-1 shadow-command"
-            >
-                {widgets.map((widget, idx) => (
-                    <button
-                        key={idx}
-                        type="button"
-                        title={widget.description || undefined}
-                        onClick={() => {
-                            onClose();
-                            openWidget(env, widget);
-                        }}
-                        className="flex w-full cursor-pointer items-center gap-2.5 rounded-6 px-2.5 py-1.5 text-left text-13 leading-5 text-secondary transition-colors duration-120 ease-mt hover:bg-hoverbg hover:text-primary"
-                    >
-                        <span className="flex w-5 justify-center">
-                            <WidgetIcon widget={widget} />
-                        </span>
-                        <span className="whitespace-nowrap">{widget.label || railWidgetTooltip(widget)}</span>
-                    </button>
-                ))}
-            </div>
-        </FloatingPortal>
+        <Popover
+            anchor={reference}
+            onClose={onClose}
+            placement={FlyoutPlacement}
+            gap={6}
+            edge={12}
+            layer="flyout"
+            className="max-h-[60vh] overflow-y-auto p-1"
+        >
+            {widgets.map((widget, idx) => (
+                <button
+                    key={idx}
+                    type="button"
+                    data-tip={widget.description || undefined}
+                    onClick={() => {
+                        onClose();
+                        openWidget(env, widget);
+                    }}
+                    className="flex w-full cursor-pointer items-center gap-2.5 rounded-6 px-2.5 py-1.5 text-left text-13 leading-5 text-secondary transition-colors duration-120 ease-mt hover:bg-hoverbg hover:text-primary"
+                >
+                    <span className="flex w-5 justify-center">
+                        <WidgetIcon widget={widget} />
+                    </span>
+                    <span className="whitespace-nowrap">{widget.label || railWidgetTooltip(widget)}</span>
+                </button>
+            ))}
+        </Popover>
     );
 }
 
-const BadgeToneClasses: Record<RailBadge["tone"], string> = {
-    waiting: "bg-[var(--mt-state-waiting)] text-[var(--mt-state-fg)]",
-    error: "bg-error text-[var(--mt-state-blocked-fg)]",
-    accent: "bg-[var(--mt-state-running)] text-[var(--mt-state-running-fg)]",
+const BadgeStates: Record<RailBadge["tone"], StatusDotState> = {
+    waiting: "waiting",
+    error: "blocked",
+    accent: "running",
 };
 
 // The Sessions view (FR-SHELL-020), with the number of agents running in durable sessions, coloured by the most urgent
 // state. The store starts here, so the badge is live in every window.
 // A second click closes the view the first one opened (#533).
-function SessionsToolButton({ onHover }: { onHover: RailHover }) {
+function SessionsToolButton() {
     const badge = useAtomValue(DurableSessions.getInstance().badgeAtom);
     const openBlockId = useAtomValue(makeViewInActiveTabAtom(MoltentermSessionsView));
     return (
         <ToolButton
             label={badge.label}
-            onHover={onHover}
             onClick={() => fireAndForget(() => toggleMoltentermView(MoltentermSessionsView))}
             active={openBlockId != null}
         >
             <i className={makeIconClass("layer-group", true)} />
             {badge.count > 0 ? (
-                <span
-                    className={cn(
-                        "absolute top-0.5 right-0.5 min-w-[14px] rounded-full px-[3px] text-center text-11 leading-[14px] font-semibold ring-2 ring-[var(--color-background)]",
-                        BadgeToneClasses[badge.tone]
-                    )}
-                    aria-hidden="true"
-                >
+                <CountBadge state={BadgeStates[badge.tone]} className="top-0.5 right-0.5" aria-hidden="true">
                     {badge.count > 99 ? "99+" : badge.count}
-                </span>
+                </CountBadge>
             ) : null}
         </ToolButton>
     );
@@ -181,7 +154,7 @@ function SessionsToolButton({ onHover }: { onHover: RailHover }) {
 
 // The Reviews view (FR-REV-001), with the active project's PRs waiting for review and those ready to merge (#688).
 // The rail keeps the counts fresh without the view; the view's own asks feed the same store.
-function ReviewsToolButton({ onHover }: { onHover: RailHover }) {
+function ReviewsToolButton() {
     const workspace = useAtomValue(atoms.workspace);
     const dir = readWorkspaceProject(workspace).repo;
     useReviewsRailWatch(dir);
@@ -193,7 +166,6 @@ function ReviewsToolButton({ onHover }: { onHover: RailHover }) {
             view={MoltentermReviewsView}
             label={reviewsRailLabel(counts)}
             icon="code-pull-request"
-            onHover={onHover}
             open={() => ReviewsModel.getInstance().openReviews()}
         >
             <ReviewsRailBadges counts={counts} />
@@ -209,14 +181,12 @@ function ViewToggleButton({
     view,
     label,
     icon,
-    onHover,
     open,
     children,
 }: {
     view: string;
     label: string;
     icon: string;
-    onHover: RailHover;
     open: () => Promise<unknown>;
     children?: React.ReactNode;
 }) {
@@ -224,7 +194,6 @@ function ViewToggleButton({
     return (
         <ToolButton
             label={label}
-            onHover={onHover}
             active={openBlockId != null}
             onClick={() => fireAndForget(() => toggleMoltentermView(view, async () => void (await open())))}
         >
@@ -234,7 +203,7 @@ function ViewToggleButton({
     );
 }
 
-export function RailTools({ onHover }: { onHover: RailHover }) {
+export function RailTools() {
     const env = useWaveEnv<WidgetsEnv>();
     const fullConfig = useAtomValue(env.atoms.fullConfigAtom);
     const hasConfigErrors = useAtomValue(env.atoms.hasConfigErrors);
@@ -275,13 +244,12 @@ export function RailTools({ onHover }: { onHover: RailHover }) {
             onContextMenu={onContextMenu}
             className="molten-rail-tools mt-auto flex w-full shrink-0 flex-col items-center gap-0.5 border-t border-border pt-2"
         >
-            <SessionsToolButton onHover={onHover} />
-            <ReviewsToolButton onHover={onHover} />
+            <SessionsToolButton />
+            <ReviewsToolButton />
             {shown.map((widget, idx) => (
                 <ToolButton
                     key={idx}
                     label={railWidgetTooltip(widget)}
-                    onHover={onHover}
                     onClick={() => openWidget(env, widget)}
                 >
                     <WidgetIcon widget={widget} />
@@ -290,7 +258,6 @@ export function RailTools({ onHover }: { onHover: RailHover }) {
             {overflow.length > 0 ? (
                 <ToolButton
                     label={t("rail.tools.moreWidgets", { count: overflow.length })}
-                    onHover={onHover}
                     onClick={() => toggle("more")}
                     buttonRef={anchorRef("more")}
                     pressed={open === "more"}
@@ -301,7 +268,6 @@ export function RailTools({ onHover }: { onHover: RailHover }) {
             {showApps ? (
                 <ToolButton
                     label={t("rail.tools.apps")}
-                    onHover={onHover}
                     onClick={() => toggle("apps")}
                     buttonRef={anchorRef("apps")}
                     pressed={open === "apps"}
@@ -313,19 +279,19 @@ export function RailTools({ onHover }: { onHover: RailHover }) {
                 view={MoltentermTipsView}
                 label={t("rail.tools.tips")}
                 icon="lightbulb"
-                onHover={onHover}
                 open={() => env.createBlock({ meta: { view: MoltentermTipsView } }, false, true)}
             />
             <ViewToggleButton
                 view={SettingsView}
                 label={t(hasConfigErrors ? "rail.tools.settingsErrors" : "rail.tools.settings")}
                 icon="gear"
-                onHover={onHover}
                 open={() => openSettings()}
             >
                 {hasConfigErrors ? (
-                    <span
-                        className="absolute top-1 right-1.5 h-2 w-2 rounded-full bg-error ring-2 ring-[var(--color-background)]"
+                    <CountBadge
+                        state="blocked"
+                        dot
+                        className="top-1 right-1.5"
                         aria-label={t("rail.tools.configErrors")}
                     />
                 ) : null}

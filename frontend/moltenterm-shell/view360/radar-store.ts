@@ -11,6 +11,8 @@ import { atom, Atom } from "jotai";
 import { agentCallName } from "../agent-state-model";
 import { AgentStates } from "../agent-state-store";
 import { browserTabTitle, MoltentermBrowserView, readBrowserState } from "../browser/browser-model";
+import { SignInWaitingAtom } from "../browser/http-auth-store";
+import { isPrivateBrowserMeta } from "../browser/private-page";
 import { I18nModel } from "../i18n/i18n";
 import { MoltentermNotifications } from "../notifications-store";
 import { PanelMeta, panelIcon, panelTitle } from "../tab-identity";
@@ -50,6 +52,10 @@ function pageTitle(meta: Record<string, any>): string {
     if (meta?.view !== MoltentermBrowserView) {
         return "";
     }
+    // A private or discreet page is named by its mode (#2727).
+    if (isPrivateBrowserMeta(meta)) {
+        return panelTitle(meta);
+    }
     const state = readBrowserState(meta, "");
     return browserTabTitle(state.tabs.find((tab) => tab.id === state.activeId));
 }
@@ -57,7 +63,8 @@ function pageTitle(meta: Record<string, any>): string {
 const attentionAtom: Atom<Record<string, RadarAttention>> = atom((get) =>
     attentionByBlock(
         get(AgentStates.getInstance().dataAtom).states,
-        get(MoltentermNotifications.getInstance().shownEntriesAtom)
+        get(MoltentermNotifications.getInstance().shownEntriesAtom),
+        get(SignInWaitingAtom)
     )
 );
 

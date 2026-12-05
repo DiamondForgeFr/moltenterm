@@ -21,10 +21,16 @@ import (
 
 const (
 	PermissionCommand = "keepawakepermission"
+	// PermissionWaitCommand awaits a request PermissionCommand said is held (PermissionAnswer.Wait).
+	PermissionWaitCommand = "keepawakepermissionwait"
 
 	PermissionAllow  = "allow"
 	ApprovalApproved = "approved"
 	ApprovalAsked    = "asked"
+
+	// The source of an approval made by an agent session the developer set to approve its own requests (#2474,
+	// FR-SHELL-063 AC9 to AC12); a coffee's approvals have none.
+	ApprovalSourceAutonomous = "autonomous"
 
 	// MaxApprovals caps the decisions kept in the state; the log file keeps them all.
 	MaxApprovals      = 200
@@ -45,19 +51,36 @@ type PermissionRequest struct {
 	Suggestions []any `json:"suggestions,omitempty"`
 	// HoldMs: how long the hook may wait for an answer, its own budget less a margin; 0 for an answer at once.
 	HoldMs int64 `json:"holdms,omitempty"`
+	// Pid: the hook's own process, from which wavesrv finds the agent run the request comes from (#2474).
+	Pid int32 `json:"pid,omitempty"`
 	// FromBlock: the caller's token names BlockId, so the request is that terminal's own. Set by wavesrv, never read
 	// from the caller.
 	FromBlock bool `json:"-"`
+	// Arrived: when wavesrv received the request, which the time a hold has counts from. Set by wavesrv.
+	Arrived time.Time `json:"-"`
 }
 
 // PermissionAnswer: Decision is PermissionAllow, PermissionDeny (Brokk's own session, #2257), or empty to leave the
 // request to the agent's prompt. Updated: the agent's own suggested rules to apply ("always allow"); Message: why a
-// deny, for the agent.
+// deny, for the agent; Input: the tool's input to run it with, an allow's only (the developer's answers to a question
+// of Brokk's agent, #2382).
 type PermissionAnswer struct {
-	Decision string `json:"decision,omitempty"`
-	Reason   string `json:"reason,omitempty"`
-	Updated  []any  `json:"updated,omitempty"`
-	Message  string `json:"message,omitempty"`
+	Decision string         `json:"decision,omitempty"`
+	Reason   string         `json:"reason,omitempty"`
+	Updated  []any          `json:"updated,omitempty"`
+	Message  string         `json:"message,omitempty"`
+	Input    map[string]any `json:"input,omitempty"`
+	// Wait: the request is held for the companion under this id; the hook awaits its answer with
+	// PermissionWaitCommand, for WaitMs at most. Only then does it wait longer than a request that is answered at once
+	// (#2474).
+	Wait   string `json:"wait,omitempty"`
+	WaitMs int64  `json:"waitms,omitempty"`
+}
+
+// PermissionWait is the hook's second call: it awaits the request opened under Id in its terminal.
+type PermissionWait struct {
+	BlockId string `json:"blockid"`
+	Id      string `json:"id"`
 }
 
 // PermissionDeny refuses the request for the agent (the developer's Deny in Brokk's layer, #2257).
@@ -97,6 +120,8 @@ type Approval struct {
 	Detail        string `json:"detail,omitempty"`
 	Outcome       string `json:"outcome"`
 	Reason        string `json:"reason,omitempty"`
+	// Source: ApprovalSourceAutonomous for an agent session's own mode; empty for a coffee's.
+	Source string `json:"source,omitempty"`
 	// ReasonText: Reason's code for the windows (#656).
 	ReasonText *uimsg.Text `json:"reasontext,omitempty"`
 }
@@ -199,15 +224,20 @@ const ReasonCodexHookUntrusted = "approved once you trust MoltenTerm's hook: typ
 // ReasonReviewSession: a review session's requests are never answered (FR-REV-004 AC3, #505 R1).
 const ReasonReviewSession = "a review session is read-only: its requests always ask you"
 
+// ReasonRestarted: the run outlived a restart of MoltenTerm and its launcher report could not be found again (#2663).
+const ReasonRestarted = "MoltenTerm restarted since this agent started: restart it from MoltenTerm to get these choices back"
+
 // SessionApproval says whether a terminal's agent gets its prompts answered while a coffee holds, and why not.
-// hookRan: the agent's hook reached wavesrv since it started, so the agent runs it (Codex runs it only once trusted).
-func SessionApproval(agent string, remote bool, report molten.AgentIntegrationReport, hasReport bool, hookRan bool) (bool, string) {
-	approved, reason, _ := SessionApprovalText(agent, remote, report, hasReport, hookRan)
+// reportLost: without a report, the run started before MoltenTerm restarted and lost it (it was not started outside the
+// launcher). hookRan: the agent's hook reached wavesrv since it started, so the agent runs it (Codex runs it only once
+// trusted).
+func SessionApproval(agent string, remote bool, report molten.AgentIntegrationReport, hasReport bool, reportLost bool, hookRan bool) (bool, string) {
+	approved, reason, _ := SessionApprovalText(agent, remote, report, hasReport, reportLost, hookRan)
 	return approved, reason
 }
 
 // SessionApprovalText is SessionApproval with its reason's code for the windows (#656).
-func SessionApprovalText(agent string, remote bool, report molten.AgentIntegrationReport, hasReport bool, hookRan bool) (bool, string, *uimsg.Text) {
+func SessionApprovalText(agent string, remote bool, report molten.AgentIntegrationReport, hasReport bool, reportLost bool, hookRan bool) (bool, string, *uimsg.Text) {
 	name := molten.AgentDisplayName(agent)
 	if remote {
 		return false, "it runs on a remote host", uimsg.Make("keepawake.session.remote")
@@ -216,6 +246,9 @@ func SessionApprovalText(agent string, remote bool, report molten.AgentIntegrati
 	case molten.AgentIdClaude, molten.AgentIdCodex:
 	default:
 		return false, "MoltenTerm cannot answer " + name + "'s prompts", uimsg.Make("keepawake.session.unsupported", "agent", name)
+	}
+	if !hasReport && reportLost {
+		return false, ReasonRestarted, uimsg.Make("keepawake.session.restarted")
 	}
 	if !hasReport {
 		return false, "it was started outside MoltenTerm's launcher", uimsg.Make("keepawake.session.nolauncher")
@@ -295,8 +328,13 @@ func DecidePermission(hasCoffee bool, check PermissionCheck) (answer PermissionA
 	if !hasCoffee {
 		return PermissionAnswer{}, "", false
 	}
-	if reason := DenyReason(check); reason != "" {
-		return PermissionAnswer{Reason: reason}, ApprovalAsked, true
+	return decideCovered(DenyReason(check))
+}
+
+// decideCovered is DecidePermission's answer for a request a coffee covers, given the deny list's reason for it.
+func decideCovered(deny string) (answer PermissionAnswer, outcome string, logged bool) {
+	if deny != "" {
+		return PermissionAnswer{Reason: deny}, ApprovalAsked, true
 	}
 	return PermissionAnswer{Decision: PermissionAllow}, ApprovalApproved, true
 }

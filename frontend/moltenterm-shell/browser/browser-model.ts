@@ -5,6 +5,7 @@
 // functions: the view applies them and writes the result. Since #1187 (FR-SHELL-083) a panel shows one page: what
 // opened a tab opens a panel beside it, and the list holds that one page.
 
+import { isPrivateStartPage, PrivateMode, PrivateStartUrl } from "./private-page";
 import { searchUrl, webSearchTemplate } from "./search-engine";
 
 // must match BrowserView, BrowserTabsMetaKey, BrowserActiveMetaKey, BrowserOpenKeyPrefix and BrowserRecentMetaKey in
@@ -66,10 +67,35 @@ export function isAgentTabId(id: string): boolean {
 
 const MaxTabIdLength = 200;
 
+export type BrowserDownloadOpener = { blockId: string; browserTabId: string };
+
+function readDownloadOpener(value: any): BrowserDownloadOpener {
+    if (
+        value == null ||
+        typeof value.blockId !== "string" ||
+        value.blockId === "" ||
+        value.blockId.length > MaxTabIdLength ||
+        typeof value.browserTabId !== "string" ||
+        value.browserTabId === "" ||
+        value.browserTabId.length > MaxTabIdLength
+    ) {
+        return null;
+    }
+    return { blockId: value.blockId, browserTabId: value.browserTabId };
+}
+
 // engine is unset for the in-app engine, else the id of the installed browser the page was handed off to (FR-BRW-002):
 // the tab is then an entry with no page of its own here. allowed: the user let this tab show a local or inline page
 // (FR-BRW-014, #1978, local-page.ts); it is saved with the tab, which only the MoltenTerm window writes.
-export type BrowserTab = { id: string; url: string; title?: string; engine?: string; allowed?: boolean };
+// downloadOpener inherits only the opener's download confirmation, never its agent control (#1985).
+export type BrowserTab = {
+    id: string;
+    url: string;
+    title?: string;
+    engine?: string;
+    allowed?: boolean;
+    downloadOpener?: BrowserDownloadOpener;
+};
 
 export type BrowserState = { tabs: BrowserTab[]; activeId: string };
 
@@ -97,6 +123,10 @@ export function readBrowserState(meta: Record<string, any>, defaultUrl: string, 
                   if (t.allowed === true) {
                       tab.allowed = true;
                   }
+                  const downloadOpener = readDownloadOpener(t.downloadOpener);
+                  if (downloadOpener != null) {
+                      tab.downloadOpener = downloadOpener;
+                  }
                   return tab;
               })
         : [];
@@ -106,6 +136,14 @@ export function readBrowserState(meta: Record<string, any>, defaultUrl: string, 
     }
     const active = meta?.[BrowserActiveMetaKey];
     return { tabs, activeId: tabs.some((t) => t.id === active) ? active : tabs[0].id };
+}
+
+// The state of a private or discreet panel: its saved tab keeps its id and nothing else. The panel starts on the private
+// start page, or on the address its opener handed over in memory.
+export function readPrivateBrowserState(meta: Record<string, any>, url?: string, newId = makeTabId): BrowserState {
+    const saved = readBrowserState(meta, PrivateStartUrl, newId);
+    const shown = saved.tabs.find((t) => t.id === saved.activeId) ?? saved.tabs[0];
+    return { tabs: [{ id: shown.id, url: url || PrivateStartUrl }], activeId: shown.id };
 }
 
 // Every web page Moltenterm opens gets a browser panel, never Wave's web view without tabs (#132). The panel opens
@@ -133,7 +171,12 @@ export function typedBlockDef(url: string): BlockDef {
     return def;
 }
 
-export type BesideOpts = { notice?: string; ask?: boolean; keepFocus?: boolean };
+export type BesideOpts = {
+    notice?: string;
+    ask?: boolean;
+    keepFocus?: boolean;
+    downloadOpener?: BrowserDownloadOpener;
+};
 
 // A browser panel shows one page (FR-SHELL-083, #1187): a page opened "in a new tab" becomes a panel of its own. Its
 // block starts with that page as its single tab, keeping the tab's id when it has one (an agent's tab, a tab split out
@@ -144,8 +187,10 @@ export function besideBlockDef(tab: Partial<BrowserTab> & { url: string }, opts?
     if (opts?.ask && opts?.keepFocus) {
         meta[BrowserKeepFocusMetaKey] = true;
     }
-    if (tab.id) {
-        const saved: Record<string, any> = { id: tab.id, url: tab.url };
+    const downloadOpener = readDownloadOpener(tab.downloadOpener);
+    const id = tab.id || (downloadOpener != null ? makeTabId() : "");
+    if (id) {
+        const saved: Record<string, any> = { id, url: tab.url };
         if (tab.title) {
             saved.title = tab.title;
         }
@@ -155,8 +200,11 @@ export function besideBlockDef(tab: Partial<BrowserTab> & { url: string }, opts?
         if (tab.allowed) {
             saved.allowed = true;
         }
+        if (downloadOpener != null) {
+            saved.downloadOpener = downloadOpener;
+        }
         meta[BrowserTabsMetaKey] = [saved];
-        meta[BrowserActiveMetaKey] = tab.id;
+        meta[BrowserActiveMetaKey] = id;
     }
     return def;
 }
@@ -185,12 +233,12 @@ export function isStartPage(url: string): boolean {
 // An empty page a new page may replace instead of opening beside it.
 export function isBlankPage(url: string): boolean {
     const text = (url ?? "").trim();
-    return text === "" || text === "about:blank" || text === StartPageUrl;
+    return text === "" || text === "about:blank" || text === StartPageUrl || isPrivateStartPage(text);
 }
 
-// What the address field shows: nothing for the start page, which has no address of its own.
+// What the address field shows: nothing for the start pages, which have no address of their own.
 export function addressOfPage(url: string): string {
-    return isStartPage(url) ? "" : (url ?? "");
+    return isStartPage(url) || isPrivateStartPage(url) ? "" : (url ?? "");
 }
 
 // Where a link opened inside Moltenterm goes (#140): the most recently focused browser panel of the tab that still
@@ -331,7 +379,16 @@ export function consumeShowRequestsMeta(consumed: BrowserShowRequest[]): Record<
     return rtn;
 }
 
-export function browserMeta(state: BrowserState): Record<string, any> {
+// What a panel saves of its tabs. A private or discreet panel saves one tab on the private start page, with no title,
+// engine or flag, whatever it shows (#2727): its address, title and history stay in the window's memory, and a restart
+// brings the panel back on an empty page.
+export function browserMeta(state: BrowserState, mode?: PrivateMode): Record<string, any> {
+    if (mode != null) {
+        return {
+            [BrowserTabsMetaKey]: [{ id: state.activeId, url: PrivateStartUrl }],
+            [BrowserActiveMetaKey]: state.activeId,
+        };
+    }
     return {
         [BrowserTabsMetaKey]: state.tabs.map((t) => {
             const saved: Record<string, any> = { id: t.id, url: t.url };
@@ -344,10 +401,22 @@ export function browserMeta(state: BrowserState): Record<string, any> {
             if (t.allowed) {
                 saved.allowed = true;
             }
+            const downloadOpener = readDownloadOpener(t.downloadOpener);
+            if (downloadOpener != null) {
+                saved.downloadOpener = downloadOpener;
+            }
             return saved;
         }),
         [BrowserActiveMetaKey]: state.activeId,
     };
+}
+
+// Whether the tabs a block already saves are the ones browserMeta would write: a private panel writes nothing again.
+export function sameSavedTabs(saved: Record<string, any>, next: Record<string, any>): boolean {
+    return (
+        JSON.stringify(saved?.[BrowserTabsMetaKey] ?? null) === JSON.stringify(next?.[BrowserTabsMetaKey] ?? null) &&
+        (saved?.[BrowserActiveMetaKey] ?? null) === (next?.[BrowserActiveMetaKey] ?? null)
+    );
 }
 
 // id: the tab's id when it is chosen elsewhere (an agent's tab, FR-BRW-008).

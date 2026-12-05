@@ -25,7 +25,7 @@ import {
 import { blockStacks, dropsBelow } from "./view-menu-model";
 
 const css = fs.readFileSync(path.join(__dirname, "sidebar.css"), "utf8");
-const src = fs.readFileSync(path.join(__dirname, "workspace-sidebar.tsx"), "utf8");
+const src = fs.readFileSync(path.join(__dirname, "sidebar-tiles.tsx"), "utf8");
 const ghost = fs.readFileSync(path.join(__dirname, "sidebar-ghost.tsx"), "utf8");
 
 // The sidebar's width less the frame's gap on its left (8 px) and the tiles' area padding (4 px a side).
@@ -162,7 +162,7 @@ describe("the markup that carries the shape", () => {
 
     it("keeps the selected liseré, the corner's marks and the glyph on the tile, whatever the shape", () => {
         const tile = functionSource(src, "Tile");
-        expect(tile).toContain('active ? "mt-sb-selected bg-white/20"');
+        expect(tile).toContain('active ? "mt-sb-selected bg-veil/20"');
         expect(tile).not.toContain("mt-sb-tile-place");
         expect(tile).toContain('className="mt-sb-corner"');
         expect(tile).toContain("<TileAgentMark");

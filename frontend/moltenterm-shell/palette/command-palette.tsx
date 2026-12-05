@@ -23,17 +23,16 @@ import { DefaultSearchSettingKey } from "../browser/search-engine-model";
 import { useBrainstormGates } from "../build/use-feature-on";
 import { useKnownCodingAgents } from "../coding-agent/coding-agent";
 import { panelPaletteEntries } from "../command-panel/command-panel-palette";
+import { getContextFolder, isInWindowContext, useContextFolder } from "../contexts/context-store";
 import { useLocale, useT } from "../i18n/i18n";
 import { FavoritesRow } from "../newview/favorites-row";
 import {
     chooserAriaKey,
     chooserFooterKey,
     chooserKey,
-    chooserListEntries,
-    chooserListing,
     chooserPreselect,
     firstAgentIndex,
-    suggestionEntries,
+    paletteListing,
     webTargetFavorite,
 } from "../newview/new-view-model";
 import { NewViewMorphHint } from "../newview/new-view-morph-hint";
@@ -53,28 +52,27 @@ import {
 } from "../split/split-model";
 import { TermUpdates } from "../termupdate/termupdate-store";
 import { workspaceIconSource } from "../workspace-icon-model";
-import { effectiveWorkspaceFolder, readRecentFolders, readWorkspaceProject } from "../workspace-project";
+import {
+    boundingFolder,
+    effectiveWorkspaceFolder,
+    readRecentFolders,
+    readWorkspaceProject,
+} from "../workspace-project";
 import { isSavedWorkspace } from "../workspace-rail-model";
 import { PalettePlacement, runPaletteEntry } from "./palette-actions";
 import {
     bestMatchIndex,
-    fillsPanel,
     filterPalette,
     flattenSections,
     moveSelection,
     PaletteEntry,
     PaletteGroupOrder,
     paletteKeyCommand,
+    paletteOpenPlan,
     PickerGroupOrder,
 } from "./palette-model";
 import { PaletteRow } from "./palette-row";
-import {
-    addressEntry,
-    buildPaletteEntries,
-    paletteGroupTitles,
-    PaletteWorkspace,
-    PickerSource,
-} from "./palette-sources";
+import { buildPaletteEntries, paletteGroupTitles, PaletteWorkspace, PickerSource } from "./palette-sources";
 
 export type CommandPaletteHost = "pane" | "modal";
 
@@ -128,7 +126,7 @@ async function loadWorkspaces(activeId: string): Promise<OtherWorkspaces> {
     const folders: string[] = [];
     for (const entry of (await WorkspaceService.ListWorkspaces()) ?? []) {
         const ws = await WorkspaceService.GetWorkspace(entry.workspaceid);
-        if (ws == null || !isSavedWorkspace(ws)) {
+        if (ws == null || !isSavedWorkspace(ws) || !isInWindowContext(ws.meta)) {
             continue;
         }
         const { image, logo } = workspaceIconSource(ws);
@@ -142,7 +140,7 @@ async function loadWorkspaces(activeId: string): Promise<OtherWorkspaces> {
             active: ws.oid === activeId,
         });
         if (ws.oid !== activeId) {
-            folders.push(effectiveWorkspaceFolder(ws), readWorkspaceProject(ws).dir);
+            folders.push(effectiveWorkspaceFolder(ws, getContextFolder(ws)), readWorkspaceProject(ws).dir);
         }
     }
     return { list, folders: folders.filter((f) => f) };
@@ -166,19 +164,26 @@ function usePickerSource(host: CommandPaletteHost, blockId: string): PickerSourc
     const view = source?.meta?.view;
     const cwd = source?.meta?.["cmd:cwd"];
     const connection = source?.meta?.connection;
+    const ws = useAtomValue(atoms.workspace);
+    const bound = boundingFolder(ws, useContextFolder(ws));
     return useMemo(() => {
         if (sourceId == null) {
             return null;
         }
-        // A new column's picker opens its terminal and files in the workspace folder, a split's where the source is.
-        const meta = pickerSourceMeta({ [SplitNewPanelMetaKey]: newPanel }, { view, "cmd:cwd": cwd, connection });
+        // A new column's picker opens its terminal and files in the workspace folder, a split's where the source is,
+        // unless the source lies outside the workspace's bounding folder (#2516).
+        const meta = pickerSourceMeta(
+            { [SplitNewPanelMetaKey]: newPanel },
+            { view, "cmd:cwd": cwd, connection },
+            bound
+        );
         return {
             blockId: sourceId,
             meta,
             splitKeys: formatShortcutById("split-right"),
             companionKeys: formatShortcutById("companion"),
         };
-    }, [sourceId, newPanel, view, cwd, connection]);
+    }, [sourceId, newPanel, view, cwd, connection, bound]);
 }
 
 // Also the sidebar's top field (#1187): every palette command stays reachable from it.
@@ -228,7 +233,7 @@ export function usePaletteEntries(picker: PickerSource) {
     const hasBrowserPanel = (tab?.blockids ?? []).some(
         (blockId) => WOS.getObjectValue<Block>(WOS.makeORef("block", blockId))?.meta?.view === MoltentermBrowserView
     );
-    const folder = effectiveWorkspaceFolder(ws);
+    const folder = effectiveWorkspaceFolder(ws, useContextFolder(ws));
     const projectLinked = readWorkspaceProject(ws).dir !== "";
     // A fresh array on every render: its content, joined, is what the memo depends on.
     const recentKey = readRecentFolders(ws).join("\n");
@@ -357,17 +362,12 @@ export function CommandPalette({ host, blockId, inPlace, inputRef, autoFocus, on
         [host, blockId, searching]
     );
     const locale = useLocale();
-    // In the chooser (#2312) the typed words always have a way forward: an address opens, any other words are a web
-    // search, last when a result is found through what its row shows, first and selected when none is.
+    // In every mode (#2312, #2545) the typed words always have a way forward: an address opens, any other words are a
+    // web search, last when a result is found through what its row shows, first and selected when none is.
     const inChooser = newView != null;
     const listing = useMemo(() => {
         const all = searching && panelEntries.length > 0 ? [...entries, ...panelEntries] : entries;
-        if (inChooser) {
-            const base = [...suggestionEntries(t), ...chooserListEntries(all)];
-            return chooserListing(base, query, searchTemplate, baseOrder);
-        }
-        const address = addressEntry(query);
-        return { listed: address != null ? [address, ...all] : all, order: baseOrder, webFirst: false, address: false };
+        return paletteListing(all, query, searchTemplate, baseOrder, inChooser, t);
     }, [entries, panelEntries, searching, query, inChooser, searchTemplate, baseOrder, locale]);
     const { listed, order, webFirst } = listing;
     // The way forward of an empty result (#1672) stays under the web row: asking the agent for a tool when no result
@@ -470,25 +470,25 @@ export function CommandPalette({ host, blockId, inPlace, inputRef, autoFocus, on
             return;
         }
         // In a split's picker the entry fills the new panel: it was opened for that.
-        const placement: PalettePlacement = right && blockId && picker == null ? "right" : inPlace;
+        const plan = paletteOpenPlan(entry.run, { inPlace, right, blockId, picker: picker != null });
         if (host === "modal") {
             onClose?.("open");
         }
-        if (picker != null && !fillsPanel(entry.run)) {
+        if (plan.kind === "elsewhere") {
             // An action that opens nothing in the new panel (a tab, the settings, a workspace) cancels the split
             // first, so no empty panel stays behind; "back to the origin" is the source panel.
             fireAndForget(async () => {
-                await cancelSplit(blockId, entry.run.kind !== "focusorigin");
-                if (entry.run.kind !== "focusorigin") {
+                await cancelSplit(blockId, !plan.focusOrigin);
+                if (!plan.focusOrigin) {
                     await runPaletteEntry(entry.run, { placement: "new", blockId: picker.blockId });
                 }
             });
             return;
         }
-        if (picker != null) {
+        if (plan.consumeSplit) {
             consumeSplit(blockId);
         }
-        fireAndForget(() => runPaletteEntry(entry.run, { placement, blockId }));
+        fireAndForget(() => runPaletteEntry(entry.run, { placement: plan.placement, blockId }));
     };
 
     const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {

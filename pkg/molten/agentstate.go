@@ -38,10 +38,27 @@ const (
 	// What each agent was used over the last 7 days: Brokk's usage grid orders its providers and hides the unused ones
 	// by it (FR-BOSS-009, AC93 to AC98, #2341).
 	AgentUseCommand = "moltenagentuse"
+	// How loaded this computer is (#2502): the activity popover's warning, read only while it shows.
+	MachineLoadCommand = "moltenmachineload"
+	// What this computer takes (#2766, FR-SHELL-161): the budget of heavy work and agents, read by `molten resources` and
+	// the windows. Answers pkg/molten/resources.View; read from this computer's windows and local terminals only.
+	ResourcesCommand = "moltenresources"
+	// Whether one more agent may start without going past that budget (#2770): asked by the windows before they start an
+	// agent, answers pkg/molten/resources.StartAdvice. Advice, never a refusal: a window asks the developer and goes on.
+	AgentStartAdviceCommand = "moltenagentstartadvice"
+	// The heavy-work slots (#2767, FR-SHELL-161): `molten slot run|acquire|release` ask for a place, renew it and give it back.
+	// The answers are pkg/molten/resources' SlotStatus and SlotReleased; local terminals only, since a place is held by one
+	// of this computer's processes.
+	SlotAcquireCommand = "moltenslotacquire"
+	SlotRenewCommand   = "moltenslotrenew"
+	SlotReleaseCommand = "moltenslotrelease"
 
 	// The last first name a pane's agent had (FR-CONT-014), kept in the block's meta so a session that outlives a
 	// restart of MoltenTerm (a durable terminal) gets it back.
 	AgentFirstNameMetaKey = "molten:agentfirstname"
+	// When the pane's agent last took that name (unix ms): of two terminals that remember the same name, the one that
+	// held it last keeps it after a restart (#2626).
+	AgentFirstNameAtMetaKey = "molten:agentfirstnameat"
 
 	// The developer's short notes on the agents of a workspace (FR-SHELL-084, #2008), in the workspace's meta by
 	// agent terminal ("<block id>", "<block id>/<sub-agent id>"). On the workspace rather than the block because a
@@ -322,6 +339,8 @@ type AgentStateRequest struct {
 	Message string `json:"message,omitempty"`
 	TurnEnd bool   `json:"turnend,omitempty"`
 	Start   bool   `json:"start,omitempty"`
+	// TurnId identifies the hook's turn when the agent provides one; a completed turn rejects its late state reports.
+	TurnId string `json:"turnid,omitempty"`
 	// Subagent: the report is about a sub-agent of the pane's session (its agent_id, #1092), never the main session's
 	// state: working means it runs, done that it stopped.
 	Subagent string `json:"subagent,omitempty"`
@@ -329,12 +348,17 @@ type AgentStateRequest struct {
 	// the run talks to Anthropic, another report without one changes nothing.
 	Provider string `json:"provider,omitempty"`
 	// BackgroundTask: the main session left a command running in the background (Claude Code's backgroundTaskId,
-	// #2140), BackgroundDescription its words. Transcript: the session's transcript, where its end is told; a hook's
-	// working or done report of the main session carries it too, and links a pane the companion has no report for
-	// (#2142: a wavesrv restart forgets the SessionStart reports).
+	// #2140), BackgroundDescription its words. BackgroundService: the command is a service (a program that runs until
+	// it is stopped, pkg/molten/jobline, #2583): it never keeps the agent working. Transcript: the session's transcript,
+	// where its end is told; a hook's working or done report of the main session carries it too, and links a pane the
+	// companion has no report for (#2142: a wavesrv restart forgets the SessionStart reports).
 	BackgroundTask        string `json:"backgroundtask,omitempty"`
 	BackgroundDescription string `json:"backgrounddescription,omitempty"`
+	BackgroundService     bool   `json:"backgroundservice,omitempty"`
 	Transcript            string `json:"transcript,omitempty"`
+	// SessionId: the agent's id for the main session the report is about (its hook's session_id). It tells which
+	// session runs now, so that what the developer sets for a session (#2474) is never taken for another's.
+	SessionId string `json:"sessionid,omitempty"`
 }
 
 // AgentStateSeenRequest: the window showed the block's done agent, at Version of its state.
@@ -385,6 +409,14 @@ type AgentStateInfo struct {
 	// working only because of them, the main session's prompt is idle (or done) and takes a message.
 	Subagents  int  `json:"subagents,omitempty"`
 	Background bool `json:"background,omitempty"`
+	// Work: the sub-agents that work now as their own files say (#2502), with the background jobs they wait for. It
+	// counts the ones that wait on their own tests or build after the lead's turn ended, which its hooks forgot:
+	// Subagents is at least its length.
+	Work []SubagentWork `json:"work,omitempty"`
+	// Services: the services the session left running in the background (#2583), one entry each, in the order they
+	// started: the words the agent gave the command, "" for one it gave none. A service is not work: it never makes
+	// State working, whatever its entry says.
+	Services []string `json:"services,omitempty"`
 	// Cleared: the block has no agent any more.
 	Cleared bool `json:"cleared,omitempty"`
 	// Own: the block is Brokk's own session (OwnSessionMetaKey): the windows keep it out of every list of agents.
@@ -460,4 +492,7 @@ type AgentRunInfo struct {
 	Settings AgentSettings
 	// FirstName: the session's first name (FR-CONT-014).
 	FirstName string
+	// SessionId: the id of the session the agent's own hooks reported last in this run ("" before its first report):
+	// what an autonomous mode must be set for (#2474).
+	SessionId string
 }

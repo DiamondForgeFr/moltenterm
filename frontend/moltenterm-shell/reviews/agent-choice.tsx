@@ -7,24 +7,24 @@
 // the Reviews row and in Sessions, a notification says when it is done or needs them), or Go through it with the agent
 // (its own tab, shown, terminal focused). The two options are a radio group (#930): a click or the arrows only select,
 // the default is selected and focused at open. Validate (or Enter) starts the agent in the selected mode; Cancel and
-// Escape start nothing.
+// Escape start nothing. The dialog itself is agent-choice-dialog.tsx, loaded when an agent is to start.
 
 import { atoms } from "@/app/store/global";
 import { globalStore } from "@/app/store/jotaiStore";
-import { cn } from "@/util/util";
+import { fireAndForget } from "@/util/util";
 import { atom, PrimitiveAtom, useAtomValue } from "jotai";
-import { useEffect, useId, useRef, useState } from "react";
-import { DialogFrame } from "../dialog-frame";
-import { t, useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
+import { lazy, Suspense, useEffect } from "react";
+import { preferredProviderId } from "../agent-info/providers-in-use";
+import { refreshProviderUse } from "../agent-info/providers-in-use-use";
+import { mayStart, StartPrompt } from "../agent-start/agent-start-model";
+import { t } from "../i18n/i18n";
 import { registerNotificationGesture } from "../notifications-store";
 import { showTabFromHere } from "../opener-tab";
 import { AgentMode, AgentStart, openReviewTab, ReviewPrInfo, ReviewRestartResult } from "../review/review-client";
-import { SegmentedControl } from "../segmented-control";
-import { nextToggleIndex, RadioDot } from "../suite/suite";
 import { reviewsCardGesture, ReviewsCardGesture } from "./reviews-card-gesture";
 import { investigateGesture, InvestigateGesture } from "./reviews-queue-gesture";
 import { reviewsResendGesture, ReviewsResendGesture } from "./reviews-resend-gesture";
+import { securityFixStopGesture, SecurityFixStopGesture } from "./security-fix-actions";
 
 // must match ReviewOpenGesture in pkg/molten/review/agentfollow.go
 export const ReviewOpenGesture = "review:open";
@@ -44,6 +44,8 @@ export type AgentChoiceRequest = {
     agentid?: string;
     agents?: { id: string; name: string; installed: boolean }[];
     missing?: string;
+    // The agent name the pull request's signature gives (#2431): a resume leads with the provider that made the PR.
+    prAgent?: string;
 };
 
 // The developer's answer: how the agent works, and the agent picked for this run when they switched.
@@ -64,7 +66,7 @@ export function agentChoiceOf(
     };
 }
 
-const ChoiceKeys: Record<
+export const ChoiceKeys: Record<
     AgentChoiceRequest["kind"],
     { title: string; what: string; together: string; tab: string; checkout: string }
 > = {
@@ -100,10 +102,7 @@ const ChoiceKeys: Record<
 
 export type PendingChoice = AgentChoiceRequest & { answer: (mode: AgentMode, agent?: string) => void };
 
-const DefaultMode: AgentMode = "background";
-
-const PlainButton =
-    "cursor-pointer rounded-4 border border-border px-3 py-1 text-12 text-secondary hover:bg-hover hover:text-primary";
+export const DefaultMode: AgentMode = "background";
 
 export class AgentChoiceModel {
     private static instance: AgentChoiceModel = null;
@@ -123,9 +122,16 @@ export class AgentChoiceModel {
     ask(req: AgentChoiceRequest): Promise<AgentChoiceAnswer> {
         globalStore.get(this.pendingAtom)?.answer(null);
         return new Promise((resolve) => {
+            // The dialog may answer twice (#2770): Not now to the question of the budget closes it, and the Validate that
+            // asked it ends there as well. Only the first answer counts, so the second never clears a newer choice.
+            let answered = false;
             globalStore.set(this.pendingAtom, {
                 ...req,
                 answer: (mode, agent) => {
+                    if (answered) {
+                        return;
+                    }
+                    answered = true;
                     globalStore.set(this.pendingAtom, null);
                     resolve(mode == null ? null : agent ? { mode, agent } : { mode });
                 },
@@ -166,7 +172,10 @@ export function pickedAgent(pending: AgentChoiceRequest, picked: string): string
     if (picked) {
         return picked;
     }
-    return pending.missing ? "" : (pending.agentid ?? "");
+    if (pending.missing) {
+        return "";
+    }
+    return preferredProviderId(pending.prAgent, pending.agents) || (pending.agentid ?? "");
 }
 
 // answerAgentChoice: Validate with the selected mode (or null for Cancel) answers the dialog; Validate does nothing
@@ -177,6 +186,14 @@ export function answerAgentChoice(pending: PendingChoice, picked: string, mode: 
         return;
     }
     pending.answer(mode, agent && (picked != null || pending.missing) ? agent : undefined);
+}
+
+// validateAgentChoice is Validate (#2770): past what this computer takes it asks first. Start anyway answers the dialog as
+// Validate would have, Not now closes it with nothing started.
+export async function validateAgentChoice(pending: PendingChoice, picked: string, mode: AgentMode, prompt: StartPrompt) {
+    if (await mayStart(prompt, () => pending.answer(null))) {
+        answerAgentChoice(pending, picked, mode);
+    }
 }
 
 // showStartedAgent: with the developer, the window shows the agent's tab; out of sight, nothing moves.
@@ -206,225 +223,25 @@ async function openReviewGesture(args: Record<string, any>) {
     return { ok: true, resolve: true };
 }
 
+// The dialog's code loads when an agent is to start: it stays out of the first JavaScript (NFR-PERF-003).
+const LazyAgentChoiceDialog = lazy(() =>
+    import("./agent-choice-dialog").then((m) => ({ default: m.AgentChoiceDialog }))
+);
+
 export function AgentChoiceHost() {
     const pending = useAtomValue(AgentChoiceModel.getInstance().pendingAtom);
+    useEffect(() => fireAndForget(refreshProviderUse), []);
     useEffect(() => registerNotificationGesture(ReviewOpenGesture, openReviewGesture), []);
     useEffect(() => registerNotificationGesture(InvestigateGesture, investigateGesture), []);
     useEffect(() => registerNotificationGesture(ReviewsCardGesture, reviewsCardGesture), []);
     useEffect(() => registerNotificationGesture(ReviewsResendGesture, reviewsResendGesture), []);
+    useEffect(() => registerNotificationGesture(SecurityFixStopGesture, securityFixStopGesture), []);
     if (pending == null) {
         return null;
     }
-    return <AgentChoiceDialog key={`${pending.kind}:${pending.number}`} pending={pending} />;
-}
-
-export function AgentChoiceDialog({ pending }: { pending: PendingChoice }) {
-    const t = useT();
-    const defaultRef = useRef<HTMLButtonElement>(null);
-    const [picked, setPicked] = useState<string>(null);
-    const [selected, setSelected] = useState<AgentMode>(DefaultMode);
-    const agent = pickedAgent(pending, picked);
-    const installed = (pending.agents ?? []).filter((a) => a.installed);
-    const absent = (pending.agents ?? []).filter((a) => !a.installed);
-    const validate = () => answerAgentChoice(pending, picked, selected);
-    useEffect(() => {
-        defaultRef.current?.focus();
-    }, [pending]);
-    const keys = ChoiceKeys[pending.kind];
-    const vars = {
-        number: pending.number,
-        branch: pending.branch,
-        base: pending.base,
-        round: pending.round ?? 0,
-        checks: pending.checks ?? "",
-        agent:
-            (pending.agents ?? []).find((a) => a.id === agent)?.name ||
-            (agent === pending.agentid ? pending.agent : "") ||
-            t("agentChoice.yourAgent"),
-        tab: agentTabName(pending.kind, pending.number),
-        missing: pending.missing ?? "",
-    };
-    const options: { mode: AgentMode; icon: string; title: string; text: string }[] = [
-        {
-            mode: "background",
-            icon: "fa-eye-slash",
-            title: t("agentChoice.background.button"),
-            text: t("agentChoice.background.text", vars),
-        },
-        { mode: "together", icon: "fa-terminal", title: t(keys.together), text: t("agentChoice.together.text", vars) },
-    ];
-    // Enter anywhere in the body validates, on a radio too: preventDefault keeps the radio's native click from
-    // running as well.
-    const onKeyDown = (e: React.KeyboardEvent) => {
-        if (e.key !== "Enter") {
-            return;
-        }
-        e.preventDefault();
-        validate();
-    };
-    const onOptionsKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-        const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>("button[data-option]"));
-        const next = nextToggleIndex(
-            e.key,
-            buttons.indexOf(document.activeElement as HTMLButtonElement),
-            buttons.length
-        );
-        if (next < 0) {
-            return;
-        }
-        e.preventDefault();
-        buttons[next].focus();
-        setSelected(buttons[next].dataset.option as AgentMode);
-    };
     return (
-        <DialogFrame
-            role="agent-choice"
-            onEscape={() => pending.answer(null)}
-            title={t(keys.title, vars)}
-            subtitle={t("agentChoice.subtitle", vars)}
-            widthClass="w-[520px]"
-            trapFocus
-            buttons={
-                <>
-                    <button
-                        type="button"
-                        className={PlainButton}
-                        onClick={() => pending.answer(null)}
-                        data-testid="agent-choice-cancel"
-                    >
-                        {t("common.cancel")}
-                    </button>
-                    <button
-                        type="button"
-                        className="molten-btn cursor-pointer rounded-4 px-3 py-1 text-12 disabled:cursor-default"
-                        onClick={validate}
-                        disabled={!agent}
-                        data-testid="agent-choice-validate"
-                    >
-                        {t("agentChoice.validate")}
-                        <MoltenWave />
-                    </button>
-                </>
-            }
-        >
-            <div className="flex flex-col gap-3 text-12 leading-5" onKeyDown={onKeyDown} data-testid="agent-choice">
-                {pending.missing ? (
-                    <p className="text-warning" data-testid="agent-choice-missing">
-                        {t(installed.length > 0 ? "agentChoice.missing" : "agentChoice.missingNone", vars)}
-                    </p>
-                ) : null}
-                {installed.length > 0 ? (
-                    <div className="flex flex-wrap items-center gap-2" data-testid="agent-choice-agents">
-                        <span className="text-muted">{t("agentChoice.agent")}</span>
-                        <SegmentedControl
-                            label={t("agentChoice.agent")}
-                            segments={installed.map((a) => ({ value: a.id, label: a.name }))}
-                            selected={agent}
-                            onSelect={setPicked}
-                        />
-                        {absent.map((a) => (
-                            <span key={a.id} className="text-11 text-muted">
-                                {t("agentChoice.notInstalled", { agent: a.name })}
-                            </span>
-                        ))}
-                    </div>
-                ) : null}
-                {picked != null && picked !== pending.agentid && !pending.missing ? (
-                    <p className="text-11 text-muted">{t("agentChoice.thisRunOnly")}</p>
-                ) : null}
-                <p className="text-secondary">{t(keys.what, vars)}</p>
-                <div
-                    role="radiogroup"
-                    aria-label={t("agentChoice.how")}
-                    className="df-option-list overflow-hidden rounded-4 border border-border"
-                    onKeyDown={onOptionsKeyDown}
-                    data-testid="agent-choice-options"
-                >
-                    {options.map((o) => (
-                        <ChoiceOption
-                            key={o.mode}
-                            ref={o.mode === DefaultMode ? defaultRef : undefined}
-                            mode={o.mode}
-                            icon={o.icon}
-                            title={o.title}
-                            text={o.text}
-                            isDefault={o.mode === DefaultMode}
-                            selected={o.mode === selected}
-                            disabled={!agent}
-                            onSelect={() => setSelected(o.mode)}
-                        />
-                    ))}
-                </div>
-                <p className="text-muted">{t(keys.checkout, vars)}</p>
-            </div>
-        </DialogFrame>
-    );
-}
-
-// One way to run the agent, drawn like the suite's OptionRow; pressing it only selects it.
-function ChoiceOption({
-    ref,
-    mode,
-    icon,
-    title,
-    text,
-    isDefault,
-    selected,
-    disabled,
-    onSelect,
-}: {
-    ref?: React.Ref<HTMLButtonElement>;
-    mode: AgentMode;
-    icon: string;
-    title: string;
-    text: string;
-    isDefault: boolean;
-    selected: boolean;
-    disabled: boolean;
-    onSelect: () => void;
-}) {
-    const t = useT();
-    const titleId = useId();
-    const textId = useId();
-    return (
-        <button
-            ref={ref}
-            type="button"
-            className={cn(
-                "df-option-row w-full cursor-pointer items-start text-left text-12 leading-5",
-                "outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--mt-focus-ring)",
-                "disabled:cursor-default"
-            )}
-            role="radio"
-            aria-checked={selected}
-            data-selected={selected ? "" : undefined}
-            data-disabled={disabled ? "" : undefined}
-            data-option={mode}
-            disabled={disabled}
-            tabIndex={selected ? 0 : -1}
-            aria-labelledby={titleId}
-            aria-describedby={textId}
-            onClick={onSelect}
-            data-testid={`agent-choice-${mode}`}
-        >
-            <span className="mt-0.5">
-                <RadioDot />
-            </span>
-            <i className={cn("fa fa-solid mt-1 w-4 shrink-0 text-center text-11 text-muted", icon)} aria-hidden />
-            <span className="min-w-0 flex-1">
-                <span id={titleId} className="block font-medium text-primary">
-                    {title}
-                    {isDefault ? " " : null}
-                    {isDefault ? (
-                        <span className="ml-2 text-10 font-semibold tracking-[0.08em] text-muted uppercase">
-                            {t("agentChoice.default")}
-                        </span>
-                    ) : null}
-                </span>
-                <span id={textId} className="block text-secondary">
-                    {text}
-                </span>
-            </span>
-        </button>
+        <Suspense fallback={null}>
+            <LazyAgentChoiceDialog key={`${pending.kind}:${pending.number}`} pending={pending} />
+        </Suspense>
     );
 }

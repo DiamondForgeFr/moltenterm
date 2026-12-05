@@ -17,7 +17,7 @@ import {
     WOS,
 } from "@/store/global";
 import * as services from "@/store/services";
-import { PLATFORM, PlatformMacOS } from "@/util/platformutil";
+import { PLATFORM } from "@/util/platformutil";
 import { base64ToArray, fireAndForget } from "@/util/util";
 import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon } from "@xterm/addon-search";
@@ -29,21 +29,28 @@ import { Terminal } from "@xterm/xterm";
 import debug from "debug";
 import * as jotai from "jotai";
 import { debounce } from "throttle-debounce";
-import { defaultSelectionText, installTermCopy } from "../../../moltenterm-shell/term-copy/term-copy"; // MOLTENTERM-PATCH (#119)
-import { clearSharedTextureAtlas, registerAtlasClearer } from "../../../moltenterm-shell/term-visibility/shared-atlas"; // MOLTENTERM-PATCH (#801)
-import { ControllerSizeSync } from "../../../moltenterm-shell/term-visibility/term-controller-sync"; // MOLTENTERM-PATCH (#451)
+import {
+    markPanelReady,
+    markPanelWaiting,
+    PanelWaitingMaxMs,
+} from "../../../moltenterm-shell/switch-layout/panel-ready"; // MOLTENTERM-PATCH (#2438)
 import {
     nextTermCacheDelayMs,
     TermCacheBaseDelayMs,
     TermCacheSlowLogMs,
 } from "../../../moltenterm-shell/term-cache-pace"; // MOLTENTERM-PATCH (#849)
+import { defaultSelectionText, installTermCopy } from "../../../moltenterm-shell/term-copy/term-copy"; // MOLTENTERM-PATCH (#119)
+import { makeTermLinkCallbacks } from "../../../moltenterm-shell/term-links/term-links"; // MOLTENTERM-PATCH (#2507)
+import { clearSharedTextureAtlas, registerAtlasClearer } from "../../../moltenterm-shell/term-visibility/shared-atlas"; // MOLTENTERM-PATCH (#801)
+import { ControllerSizeSync } from "../../../moltenterm-shell/term-visibility/term-controller-sync"; // MOLTENTERM-PATCH (#451)
+import { TermFeed, termFetchRange } from "../../../moltenterm-shell/term-visibility/term-feed"; // MOLTENTERM-PATCH (#2750)
+import { TermShowGate } from "../../../moltenterm-shell/term-visibility/term-show"; // MOLTENTERM-PATCH (#2685)
 import {
-    decideResize,
     decideWebglLossRecovery,
     HiddenWebglReleaseMs,
     shouldReleaseHiddenWebgl,
-    ShowRepaintFollowUpMs,
 } from "../../../moltenterm-shell/term-visibility/term-visibility"; // MOLTENTERM-PATCH (#290, #454)
+import { onViewOnScreen, viewInTransit } from "../../../moltenterm-shell/term-visibility/view-transit"; // MOLTENTERM-PATCH (#2685)
 import {
     bindTerminalAccessibility,
     localizeTerminalAccessibility,
@@ -121,8 +128,11 @@ export class TermWrap {
     webglLossTimes: number[] = []; // MOLTENTERM-PATCH (#290)
     isDisposed: boolean = false; // MOLTENTERM-PATCH (#290)
     hiddenWebglTimer: ReturnType<typeof setTimeout> = null; // MOLTENTERM-PATCH (#454)
+    drawnTimer: ReturnType<typeof setTimeout> = null; // MOLTENTERM-PATCH (#2438)
     webglReleasedWhileHidden: boolean = false; // MOLTENTERM-PATCH (#454)
     controllerSizeSync: ControllerSizeSync; // MOLTENTERM-PATCH (#451)
+    showGate: TermShowGate; // MOLTENTERM-PATCH (#2685)
+    feed: TermFeed; // MOLTENTERM-PATCH (#2750)
     pasteActive: boolean = false;
     lastUpdated: number;
     promptMarkers: TermTypes.IMarker[] = [];
@@ -170,6 +180,43 @@ export class TermWrap {
             (termSize) => RpcApi.ControllerInputCommand(TabRpcClient, { blockid: this.blockId, termsize: termSize }),
             (e) => console.log("error sending terminal size", this.blockId, e)
         );
+        // MOLTENTERM-PATCH (#290, #618, #2685): sizing and showing again, every path (term-show.ts)
+        this.showGate = new TermShowGate({
+            documentVisible: () => document.visibilityState === "visible",
+            offCarpet: () => isOffCarpet(this.blockId),
+            inTransit: () => viewInTransit(),
+            disposed: () => this.isDisposed,
+            measure: () => {
+                const proposed = this.fitAddon.proposeDimensions();
+                return {
+                    elemWidth: this.connectElem.clientWidth,
+                    elemHeight: this.connectElem.clientHeight,
+                    proposedCols: proposed?.cols,
+                    proposedRows: proposed?.rows,
+                };
+            },
+            size: () => ({ cols: this.terminal.cols, rows: this.terminal.rows }),
+            hasSized: () => this.hasResized,
+            fit: () => this.fitAddon.fit(),
+            sendSize: (termSize) => this.sendTermSize(termSize),
+            repaint: () => this.repaintAll(),
+            nextFrame: (fn) => window.requestAnimationFrame(fn),
+            later: (fn, ms) => setTimeout(fn, ms),
+        });
+        // MOLTENTERM-PATCH (#2750): a hidden terminal hands xterm only what it can parse, then catches up (term-feed.ts)
+        this.feed = new TermFeed({
+            hidden: () => this.showGate.hidden(),
+            disposed: () => this.isDisposed,
+            write: (data, end, done) => {
+                this.doTerminalWrite(data, end, true).then(done);
+            },
+            fetchFrom: async (offset) => {
+                const { data, fileInfo } = await fetchWaveFile(this.getZoneId(), TermFileName, offset);
+                return termFetchRange(offset, data, fileInfo);
+            },
+            redraw: () => this.showGate.askRedraw(),
+            log: (line) => getApi().sendLog(`[#2750] terminal ${this.blockId}: ${line}`),
+        });
         this.lastUpdated = Date.now();
         this.promptMarkers = [];
         this.shellIntegrationStatusAtom = jotai.atom(null) as jotai.PrimitiveAtom<ShellIntegrationStatus | null>;
@@ -178,7 +225,25 @@ export class TermWrap {
         this.webglEnabledAtom = jotai.atom(false) as jotai.PrimitiveAtom<boolean>;
         // MOLTENTERM-PATCH (#808): enable accessibility before opening xterm, then update its live option.
         localizeTerminalAccessibility();
-        this.terminal = new Terminal({ ...options, screenReaderMode: terminalScreenReaderEnabled() });
+        // MOLTENTERM-PATCH (#2507): plain URLs and OSC 8 links share one handler; without linkHandler, xterm.js
+        // activates OSC 8 links with a blocking window.confirm.
+        const linkCallbacks = makeTermLinkCallbacks({
+            platform: PLATFORM,
+            open: (uri) => fireAndForget(() => openLink(uri)),
+            hover: (uri, mouseX, mouseY) => {
+                this.hoveredLinkUri = uri;
+                this.onLinkHover?.(uri, mouseX, mouseY);
+            },
+            leave: () => {
+                this.hoveredLinkUri = null;
+                this.onLinkHover?.(null, 0, 0);
+            },
+        });
+        this.terminal = new Terminal({
+            ...options,
+            screenReaderMode: terminalScreenReaderEnabled(),
+            linkHandler: linkCallbacks,
+        });
         this.fitAddon = new FitAddon();
         this.serializeAddon = new SerializeAddon();
         this.searchAddon = new SearchAddon();
@@ -186,33 +251,7 @@ export class TermWrap {
         this.terminal.loadAddon(this.fitAddon);
         this.terminal.loadAddon(this.serializeAddon);
         this.terminal.loadAddon(
-            new WebLinksAddon(
-                (e, uri) => {
-                    e.preventDefault();
-                    switch (PLATFORM) {
-                        case PlatformMacOS:
-                            if (e.metaKey) {
-                                fireAndForget(() => openLink(uri));
-                            }
-                            break;
-                        default:
-                            if (e.ctrlKey) {
-                                fireAndForget(() => openLink(uri));
-                            }
-                            break;
-                    }
-                },
-                {
-                    hover: (e, uri) => {
-                        this.hoveredLinkUri = uri;
-                        this.onLinkHover?.(uri, e.clientX, e.clientY);
-                    },
-                    leave: () => {
-                        this.hoveredLinkUri = null;
-                        this.onLinkHover?.(null, 0, 0);
-                    },
-                }
-            )
+            new WebLinksAddon(linkCallbacks.activate, { hover: linkCallbacks.hover, leave: linkCallbacks.leave })
         );
         this.setTermRenderer(WebGLSupported && waveOptions.useWebGl ? "webgl" : "dom");
         // MOLTENTERM-PATCH (#801): another terminal's atlas clear resets this one's glyph model (shared-atlas.ts)
@@ -318,6 +357,9 @@ export class TermWrap {
         this.mainFileSubject = null;
         this.heldData = [];
         this.handleResize_debounced = debounce(50, this.handleResize.bind(this));
+        // MOLTENTERM-PATCH (#2438): a switch's frame keeps its domino until the terminal has drawn something.
+        markPanelWaiting(this.connectElem);
+        this.drawnTimer = setTimeout(() => this.noteDrawn(), PanelWaitingMaxMs);
         this.terminal.open(this.connectElem);
         this.disposeAccessibility = bindTerminalAccessibility(this.terminal); // MOLTENTERM-PATCH (#808)
         // MOLTENTERM-PATCH (#119): clean copy in agent terminals and links to the files a terminal mentions.
@@ -369,6 +411,8 @@ export class TermWrap {
             }
         });
         this.toDispose.push({ dispose: unsubOffCarpet });
+        // MOLTENTERM-PATCH (#2685): main put the view on screen (a switch's end, a new view or the spare shown)
+        this.toDispose.push({ dispose: onViewOnScreen(() => this.handleShownAgain()) });
         const pasteHandler = this.pasteHandler.bind(this);
         this.connectElem.addEventListener("paste", pasteHandler, true);
         this.toDispose.push({
@@ -490,6 +534,9 @@ export class TermWrap {
 
         try {
             await this.loadInitialTerminalData();
+        } catch (e) {
+            this.noteDrawn(); // MOLTENTERM-PATCH (#2438): nothing to restore, nothing to wait for
+            throw e;
         } finally {
             this.loaded = true;
         }
@@ -500,6 +547,7 @@ export class TermWrap {
         this.isDisposed = true; // MOLTENTERM-PATCH (#290)
         this.disposeAccessibility?.(); // MOLTENTERM-PATCH (#808): detach before xterm is disposed.
         clearTimeout(this.hiddenWebglTimer); // MOLTENTERM-PATCH (#454)
+        clearTimeout(this.drawnTimer); // MOLTENTERM-PATCH (#2438)
         this.promptMarkers.forEach((marker) => {
             try {
                 marker.dispose();
@@ -538,10 +586,11 @@ export class TermWrap {
         if (msg.fileop == "truncate") {
             this.terminal.clear();
             this.heldData = [];
+            this.feed.start(0); // MOLTENTERM-PATCH (#2750)
         } else if (msg.fileop == "append") {
             const decodedData = base64ToArray(msg.data64);
             if (this.loaded) {
-                this.doTerminalWrite(decodedData, null);
+                this.feed.receive(decodedData); // MOLTENTERM-PATCH (#2750)
             } else {
                 this.heldData.push(decodedData);
             }
@@ -551,7 +600,12 @@ export class TermWrap {
         }
     }
 
-    doTerminalWrite(data: string | Uint8Array, setPtyOffset?: number): Promise<void> {
+    // MOLTENTERM-PATCH (#2750): countData marks output to save in the cache; a restored save is not
+    doTerminalWrite(
+        data: string | Uint8Array,
+        setPtyOffset?: number,
+        countData: boolean = setPtyOffset == null
+    ): Promise<void> {
         if (isDev() && this.loaded) {
             const dataStr = data instanceof Uint8Array ? new TextDecoder().decode(data) : data;
             this.recentWrites.push({ idx: this.recentWritesCounter++, ts: Date.now(), data: dataStr });
@@ -568,12 +622,24 @@ export class TermWrap {
                 this.ptyOffset = setPtyOffset;
             } else {
                 this.ptyOffset += data.length;
+            }
+            if (countData) {
                 this.dataBytesProcessed += data.length;
             }
             this.lastUpdated = Date.now();
+            if (data.length > 0) {
+                this.noteDrawn(); // MOLTENTERM-PATCH (#2438): restored scrollback or first output
+            }
             resolve();
         });
         return prtn;
+    }
+
+    // MOLTENTERM-PATCH (#2438): the terminal's content is there (panel-ready.ts).
+    noteDrawn() {
+        clearTimeout(this.drawnTimer);
+        this.drawnTimer = null;
+        markPanelReady(this.connectElem);
     }
 
     async loadInitialTerminalData(): Promise<void> {
@@ -595,7 +661,8 @@ export class TermWrap {
                     this.terminal.resize(fileTermSize.cols, fileTermSize.rows);
                     didResize = true;
                 }
-                this.doTerminalWrite(cacheData, ptyOffset);
+                // MOLTENTERM-PATCH (#2750): the save is laid out at its own size before the terminal is resized back
+                await this.doTerminalWrite(cacheData, ptyOffset);
                 if (didResize) {
                     this.terminal.resize(curTermSize.cols, curTermSize.rows);
                 }
@@ -605,8 +672,11 @@ export class TermWrap {
         console.log(
             `terminal loaded cachefile:${cacheData?.byteLength ?? 0} main:${mainData?.byteLength ?? 0} bytes, ${Date.now() - startTs}ms`
         );
+        // MOLTENTERM-PATCH (#2750): a save older than what wavesrv keeps lost the bytes in between (term-feed.ts)
         if (mainFile != null) {
-            await this.doTerminalWrite(mainData, null);
+            await this.feed.restore(ptyOffset, termFetchRange(ptyOffset, mainData, mainFile));
+        } else {
+            this.feed.start(ptyOffset);
         }
     }
 
@@ -625,42 +695,18 @@ export class TermWrap {
     }
 
     handleResize() {
-        const oldRows = this.terminal.rows;
-        const oldCols = this.terminal.cols;
-        // MOLTENTERM-PATCH (#290): the PTY never gets a size the user did not choose (see term-visibility.ts)
-        const proposed = this.fitAddon.proposeDimensions();
-        const decision = decideResize({
-            hidden: document.visibilityState !== "visible" || isOffCarpet(this.blockId), // MOLTENTERM-PATCH (#618)
-            hasSized: this.hasResized,
-            elemWidth: this.connectElem.clientWidth,
-            elemHeight: this.connectElem.clientHeight,
-            proposedCols: proposed?.cols,
-            proposedRows: proposed?.rows,
-            curCols: oldCols,
-            curRows: oldRows,
-        });
-        if (decision === "defer") {
-            return;
+        this.showGate.resize(); // MOLTENTERM-PATCH (#290, #2685): the PTY never gets a size the user did not choose
+    }
+
+    // MOLTENTERM-PATCH (#451, #2685): termSize is null for the first sync of a size that did not change; the controller
+    // is resynced before any size (term-controller-sync.ts)
+    sendTermSize(termSize: TermSize) {
+        if (termSize != null) {
+            console.log("[termwrap] resize", `${termSize.rows}x${termSize.cols}`);
         }
-        if (decision === "apply") {
-            this.fitAddon.fit();
-        }
-        let termSize: TermSize = null;
-        if (oldRows !== this.terminal.rows || oldCols !== this.terminal.cols) {
-            termSize = { rows: this.terminal.rows, cols: this.terminal.cols };
-            console.log(
-                "[termwrap] resize",
-                `${oldRows}x${oldCols}`,
-                "->",
-                `${this.terminal.rows}x${this.terminal.cols}`
-            );
-        }
-        dlog("resize", `${this.terminal.rows}x${this.terminal.cols}`, `${oldRows}x${oldCols}`, this.hasResized);
-        // MOLTENTERM-PATCH (#451): resync before sending the size (term-controller-sync.ts)
-        if (termSize != null || !this.hasResized) {
-            this.hasResized = true;
-            fireAndForget(() => this.controllerSizeSync.sync(termSize));
-        }
+        dlog("resize", `${this.terminal.rows}x${this.terminal.cols}`, this.hasResized);
+        this.hasResized = true;
+        fireAndForget(() => this.controllerSizeSync.sync(termSize));
     }
 
     // MOLTENTERM-PATCH (#290)
@@ -673,14 +719,11 @@ export class TermWrap {
         this.handleShownAgain(); // MOLTENTERM-PATCH (#618)
     }
 
-    // MOLTENTERM-PATCH (#290, #618): the document shown again, or the terminal back in view on the carpet
+    // MOLTENTERM-PATCH (#290, #618, #2685): the document shown again, the terminal back in view on the carpet, or the
+    // view put on screen by main at the end of a switch
     handleShownAgain() {
-        if (this.isDisposed || document.visibilityState !== "visible" || isOffCarpet(this.blockId)) {
-            return;
-        }
-        this.handleResize();
-        window.requestAnimationFrame(() => this.repaintAll());
-        setTimeout(() => this.repaintAll(), ShowRepaintFollowUpMs);
+        this.showGate.shown();
+        fireAndForget(() => this.feed.shown()); // MOLTENTERM-PATCH (#2750): output held back while hidden catches up
     }
 
     // MOLTENTERM-PATCH (#454): a terminal hidden for a while gives its WebGL buffers back (see term-visibility.ts): it

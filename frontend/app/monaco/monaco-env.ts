@@ -79,7 +79,8 @@ export function loadMonaco() {
     // its compatibility bridge; editor.createWebWorker now requires an already-created Worker instead.
     configureMonacoYaml(
         { ...monaco, editor: { ...monaco.editor, createWebWorker: createYamlWorker } },
-        { validate: true, schemas: [] }
+        // MOLTENTERM-PATCH (#2823): false is monaco-yaml's default; stated so a new default cannot start requests.
+        { validate: true, enableSchemaRequest: false, schemas: [] }
     );
     // Disable default validation errors for typescript and javascript
     monaco.typescript.typescriptDefaults.setDiagnosticsOptions({
@@ -88,7 +89,10 @@ export function loadMonaco() {
     monaco.json.jsonDefaults.setDiagnosticsOptions({
         validate: true,
         allowComments: false,
-        enableSchemaRequest: true,
+        // MOLTENTERM-PATCH (#2823): with a request service the JSON worker fetches the `$schema` address of any file
+        // that is opened: an unasked network call whose descriptions then reach Monaco's vendored DOMPurify 3.2.7
+        // (security/UPGRADES.md). MonacoSchemas holds the app's own schemas inline, so none needs a request.
+        enableSchemaRequest: false,
         schemas: MonacoSchemas,
     });
 }

@@ -12,6 +12,9 @@ import { useState } from "react";
 import { writeSettings } from "../command-panel/bindings";
 import { useT } from "../i18n/i18n";
 import type { SettingEntry } from "../settings/settings-catalog";
+import { MoltenButton } from "../suite/button";
+import { Switch } from "../suite/controls";
+import { SelectField, TextField } from "../suite/fields";
 import { BrokkHubModel } from "./brokk-hub-store";
 import { parseClock } from "./brokk-mood";
 import {
@@ -125,15 +128,14 @@ function ClockField({ entry, value }: { entry: SettingEntry; value: number }) {
         }
     };
     return (
-        <input
-            type="text"
+        <TextField
             inputMode="numeric"
             value={text}
             maxLength={5}
             aria-label={entry.label}
             data-testid="brokk-coming-clock"
             data-setting={entry.key}
-            className="h-row w-16 rounded-4 border border-line-strong bg-transparent px-2 text-center text-12 text-primary outline-none focus:border-accent"
+            className="w-16 text-center"
             onChange={(e) => setDraft(e.target.value)}
             onBlur={commit}
             onKeyDown={(e) => {
@@ -152,18 +154,13 @@ function SwitchRow({ entry, on }: { entry: SettingEntry; on: boolean }) {
                 <div className="text-12 text-primary">{entry.label}</div>
                 <div className="text-11 text-muted">{entry.description}</div>
             </div>
-            <button
-                type="button"
-                role="switch"
-                aria-checked={on}
+            <Switch
+                on={on}
                 aria-label={entry.label}
                 data-testid="brokk-coming-switch"
                 data-setting={entry.key}
-                onClick={() => write(switchChange(entry.key, !on))}
-                className="inline-flex h-row shrink-0 cursor-pointer items-center rounded-4 px-1"
-            >
-                <span className={cn("molten-cmdpanel-switch", on && "is-on")} aria-hidden />
-            </button>
+                onChange={() => write(switchChange(entry.key, !on))}
+            />
         </div>
     );
 }
@@ -211,19 +208,19 @@ export function BrokkComingCard({ entries, settings }: { entries: SettingEntry[]
                         <div className="text-12 text-primary">{threshold.label}</div>
                         <div className="text-11 text-muted">{threshold.description}</div>
                     </div>
-                    <select
+                    <SelectField
                         aria-label={threshold.label}
                         value={String(current.blockedMin ?? DefaultBlockedMin)}
                         data-testid="brokk-coming-threshold"
                         onChange={(e) => write(thresholdChange(threshold.key, Number(e.target.value)))}
-                        className="h-row max-w-56 min-w-0 cursor-pointer rounded-4 border border-line-strong bg-surface-2 px-2 text-12 text-primary outline-none focus:border-accent"
+                        className="max-w-56"
                     >
                         {BlockedThresholdsMin.map((minutes) => (
                             <option key={minutes} value={String(minutes)}>
                                 {threshold.options?.find((o) => o.value === String(minutes))?.label ?? `${minutes}`}
                             </option>
                         ))}
-                    </select>
+                    </SelectField>
                 </div>
             ) : null}
             {quiet != null ? <SwitchRow entry={quiet} on={current.quiet.on} /> : null}
@@ -243,14 +240,15 @@ export function BrokkComingCard({ entries, settings }: { entries: SettingEntry[]
             </p>
             <div className="flex items-center gap-3 pt-2" data-testid="brokk-coming-example-row">
                 <p className="min-w-0 flex-1 text-11 text-muted">{t("boss.coming.example.hint")}</p>
-                <button
+                <MoltenButton
                     type="button"
+                    variant="secondary"
                     data-testid="brokk-coming-example"
                     onClick={showExample}
-                    className="inline-flex h-row shrink-0 cursor-pointer items-center rounded-4 border border-line-strong px-3 text-12 text-primary hover:bg-hover"
+                    className="inline-flex h-row shrink-0 items-center rounded-4 py-0"
                 >
                     {t("boss.coming.example.button")}
-                </button>
+                </MoltenButton>
             </div>
         </div>
     );

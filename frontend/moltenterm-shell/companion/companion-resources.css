@@ -1,0 +1,162 @@
+/* Copyright 2026, DiamondForge */
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/* The companion's Resources block (#2769, companion-resources.tsx): what is the block's own, laid on the suite's block, its
+   bands, its rows (the agents block's, companion-work.css) and the suite's meter. Flat inside: a hairline between the rows and
+   the bands, never a frame of its own. */
+
+.mt-cres {
+    --mt-cwork-hair: color-mix(in srgb, var(--df-line) 60%, transparent);
+}
+
+/* What this computer is is said in full, so the line wraps in a narrow block instead of cutting a fact. */
+.mt-cres .df-block-summary {
+    white-space: normal;
+}
+
+.mt-cres-say {
+    margin: 0;
+    color: var(--mt-text-main);
+    font-size: var(--mt-text-13);
+    line-height: 19px;
+}
+
+.mt-cres-say strong {
+    font-weight: var(--mt-weight-semibold);
+}
+
+.mt-cres-meters {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-top: 2px;
+}
+
+/* The rows run flush with the block's edges between two bands, so the next band closes right under them: their hairline is
+   the only line between them. */
+.mt-cres-rows {
+    margin-bottom: 0;
+    border-radius: 0;
+}
+
+.mt-cres-rows > ul {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.mt-cres-rows > ul > .mt-cwork-sub-row:first-child {
+    border-top: 0;
+}
+
+.df-block-body > .mt-cres-rows + .mt-cres-band {
+    margin-top: calc(var(--df-block-content-gap) * -1);
+}
+
+/* The line for the heavy runs of other workspaces: counted, not named, so it is lighter than a row. */
+.mt-cres .mt-cres-slim {
+    min-height: 30px;
+    padding-block: 6px;
+}
+
+/* A tag takes the place of a state mark: as wide as its words. Written under the block, so that it wins over the rows' own
+   rules (companion-work.css) whichever stylesheet loads first. */
+.mt-cres .mt-cres-tagmark {
+    width: auto;
+}
+
+.mt-cres-empty {
+    padding: 12px var(--df-block-pad);
+}
+
+.mt-cres-agents-room {
+    padding-top: 2px;
+}
+
+.mt-cres-agents {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    color: var(--mt-text-2);
+    font-size: var(--mt-text-12);
+}
+
+.mt-cres-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.mt-cres-strong {
+    color: var(--mt-text-main);
+    font-weight: var(--mt-weight-medium);
+}
+
+.mt-cres-how {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+}
+
+.mt-cres-how > svg {
+    width: 12px;
+    height: 12px;
+}
+
+/* In a narrow block the link goes under the dots instead of staying at the far end. */
+.mt-cres[data-narrow] .mt-cres-how {
+    margin-left: 0;
+}
+
+.mt-cres-how-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 8px 0 0;
+    padding: 0 0 0 14px;
+    color: var(--mt-text-2);
+    font-size: var(--mt-text-12);
+    line-height: 17px;
+    list-style: disc;
+}
+
+.mt-cres-how-list li::marker {
+    color: var(--mt-text-3);
+}
+
+/* The gear's popover (#2773): the block settings' look (companion-dashboard.css, .mt-cb-settings) a little wider, since each
+   number says in words what automatic gives. A row is a label with that line under it, and the field. */
+.mt-cb-settings.mt-cres-settings {
+    width: 300px;
+}
+
+.mt-cres-settings-hint {
+    margin: 0 4px 4px;
+}
+
+.mt-cres-setting-label {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.mt-cres-setting-auto {
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-11);
+}
+
+.mt-cres-setting-error {
+    color: var(--mt-danger-text);
+    font-size: var(--mt-text-11);
+}
+
+.mt-cres-setting-field {
+    flex: none;
+    width: 64px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}

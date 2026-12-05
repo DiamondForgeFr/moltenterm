@@ -19,10 +19,16 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, use
 import { agentCallName } from "../agent-state-model";
 import { AgentStates } from "../agent-state-store";
 import { t as translate, useLocale, useT } from "../i18n/i18n";
+import { MenuPopover } from "../menu/menu-popover";
 import { openWebLink } from "../open-web-link";
 import { ciVerdictView } from "../status-bar-model";
-import { DominoLoader } from "../suite/suite";
+import { MoltenButton } from "../suite/button";
+import { SegmentedControl } from "../suite/controls";
+import { Callout } from "../suite/labels";
+import { LoadingState } from "../suite/suite";
+import { ago, unit, when } from "../time-format";
 import { filterBranches } from "../widget-options";
+import { branchSourceText } from "./branch-source";
 import { CiBranch } from "./ci-model";
 import { releaseNotesText } from "./github";
 import { BuildMarker } from "./line-map-builds";
@@ -39,6 +45,7 @@ import {
     LineMapModel,
     LineMapStation,
     prsFingerprint,
+    widerWindow,
     worktreeHover,
 } from "./line-map-model";
 import {
@@ -58,11 +65,9 @@ import {
     motionAttrs,
 } from "./line-map-motion";
 import { useLineMapDays, useLocalBuilds } from "./line-map-store";
-import { MenuPopover } from "./menu-popover";
 import { MissionSnapshot } from "./mission-model";
 import { openSetupTab } from "./pipeline-tab-open";
 import { ReleaseSession } from "./release-model";
-import { formatDay, formatWhen, timeAgo } from "./time-format";
 import { readableSubject } from "./versions";
 
 const HideDelay = 160;
@@ -123,7 +128,7 @@ const Styles = `
 .lm-route { fill: none; stroke: var(--mt-action); stroke-width: 3; stroke-dasharray: 6 8; }
 .lm-svg[data-setup="off"] .lm-route { stroke: var(--color-muted); }
 .lm-br { fill: none; stroke: color-mix(in srgb, var(--color-muted) 80%, var(--color-background)); stroke-width: 2.5; stroke-linecap: round; }
-.lm-br-open { fill: none; stroke: color-mix(in srgb, var(--mt-chart-1) 55%, white); stroke-width: 3; stroke-linecap: round; }
+.lm-br-open { fill: none; stroke: color-mix(in srgb, var(--mt-chart-1) 55%, var(--mt-white)); stroke-width: 3; stroke-linecap: round; }
 .lm-br-guess { stroke-dasharray: 2 4; }
 .lm-hitline { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke; }
 .lm-hitdot { fill: transparent; }
@@ -146,8 +151,8 @@ const Styles = `
 .lm-stlabel-latest { fill: var(--mt-chart-1); }
 .lm-stdate { font-size: 10px; font-weight: 400; fill: var(--color-muted); }
 .lm-brlabel { font-size: 10px; fill: var(--color-muted); }
-.lm-livelabel { font-size: 10px; fill: color-mix(in srgb, var(--mt-chart-1) 55%, white); }
-.lm-tip { fill: color-mix(in srgb, var(--mt-chart-1) 55%, white); }
+.lm-livelabel { font-size: 10px; fill: color-mix(in srgb, var(--mt-chart-1) 55%, var(--mt-white)); }
+.lm-tip { fill: color-mix(in srgb, var(--mt-chart-1) 55%, var(--mt-white)); }
 .lm-head { fill: var(--mt-chart-1); }
 .lm-term { fill: var(--color-background); stroke: var(--mt-action); stroke-width: 3; }
 .lm-termcore { fill: var(--mt-action); }
@@ -170,7 +175,7 @@ const Styles = `
 .lm-glints { position: absolute; overflow: hidden; border-radius: 3px; }
 .lm-glint-band {
     position: absolute; top: 0; bottom: 0; left: -${GlintPeriod}px; right: 0;
-    background: repeating-linear-gradient(90deg, transparent 0 ${GlintPeriod - 12}px, color-mix(in srgb, var(--mt-chart-1) 12%, white) ${GlintPeriod - 6}px, transparent ${GlintPeriod}px);
+    background: repeating-linear-gradient(90deg, transparent 0 ${GlintPeriod - 12}px, color-mix(in srgb, var(--mt-chart-1) 12%, var(--mt-white)) ${GlintPeriod - 6}px, transparent ${GlintPeriod}px);
 }
 .lm-glints-dev { opacity: .55; }
 .lm-glints-main { opacity: .32; }
@@ -254,7 +259,7 @@ function itemLabel(item: MapItem, model: LineMapModel, setup: boolean): string {
             return translate("mc.lineMap.label.station", {
                 name: item.station.name,
                 kind: item.station.kind === "rc" ? translate("mc.lineMap.rc") : translate("mc.lineMap.publicRelease"),
-                day: formatDay(item.station.at),
+                day: when(item.station.at, "day"),
             });
         case "branch":
             return translate("mc.lineMap.label.branch", {
@@ -283,7 +288,7 @@ function itemLabel(item: MapItem, model: LineMapModel, setup: boolean): string {
                 ? translate("mc.lineMap.label.setUpRelease", { tag: model.terminus.tag })
                 : translate("mc.lineMap.label.terminus");
         case "day":
-            return translate("mc.lineMap.label.day", { count: item.commits.length, day: formatDay(item.day) });
+            return translate("mc.lineMap.label.day", { count: item.commits.length, day: when(item.day, "day") });
         case "hidden":
             return translate("mc.lineMap.label.hidden", { count: item.branches.length });
     }
@@ -298,7 +303,7 @@ function DayDetail({ day, commits, model }: { day: number; commits: readonly Lin
     return (
         <>
             <div className="font-semibold text-primary">
-                {formatDay(day)}
+                {when(day, "day")}
                 <span className="ml-1.5 font-normal text-muted">
                     ·{" "}
                     {t(commits.length === 1 ? "mc.lineMap.commitOn" : "mc.lineMap.commitsOn", {
@@ -412,9 +417,7 @@ function StationDetail({ s }: { s: LineMapStation }) {
                     · {s.kind === "rc" ? t("mc.lineMap.rc") : t("mc.lineMap.publicRelease")}
                 </span>
             </div>
-            <div className="text-secondary">
-                {t("mc.lineMap.tagged", { when: formatWhen(s.date), ago: timeAgo(s.date) })}
-            </div>
+            <div className="text-secondary">{t("mc.lineMap.tagged", { when: when(s.date), ago: ago(s.date) })}</div>
             {s.source ? (
                 <div className="flex min-w-0 items-baseline gap-1.5 text-secondary">
                     <span className="shrink-0 text-muted">{t("mc.lineMap.fromDevelop")}</span>
@@ -449,7 +452,7 @@ function WorktreeLine({ worktree }: { worktree: string }) {
     const panes = useAtomValue(AgentPanesAtom);
     const hover = worktreeHover(worktree, panes);
     return (
-        <div className="break-all text-muted" title={worktree} data-testid="line-map-worktree">
+        <div className="break-all text-muted" data-tip={worktree} data-testid="line-map-worktree">
             {hover.agent
                 ? t("mc.lineMap.worktreeAgent", { folder: hover.folder, name: hover.agent })
                 : t("mc.lineMap.worktree", { folder: hover.folder })}
@@ -475,12 +478,10 @@ function BranchDetail({ b }: { b: GeometryBranch["branch"] }) {
             <div className="text-secondary">
                 {b.state === "open"
                     ? t("mc.lineMap.aheadOfDevelop", { count })
-                    : t("mc.lineMap.mergedAt", { count, when: formatWhen(new Date(b.merge).toISOString()) })}
+                    : t("mc.lineMap.mergedAt", { count, when: when(b.merge) })}
             </div>
             <div className="text-muted">
-                {b.forkKnown
-                    ? t("mc.lineMap.leftDevelop", { when: formatWhen(new Date(b.fork).toISOString()) })
-                    : t("mc.lineMap.forkUnknown")}
+                {b.forkKnown ? t("mc.lineMap.leftDevelop", { when: when(b.fork) }) : t("mc.lineMap.forkUnknown")}
             </div>
             {b.worktree ? <WorktreeLine worktree={b.worktree} /> : null}
             {b.pr ? (
@@ -542,7 +543,7 @@ function BuildDetail({ m, model }: { m: BuildMarker; model: LineMapModel }) {
             </div>
             {manifest.builtAt ? (
                 <div className="text-secondary">
-                    {t("mc.lineMap.builtAt", { when: formatWhen(manifest.builtAt), ago: timeAgo(manifest.builtAt) })}
+                    {t("mc.lineMap.builtAt", { when: when(manifest.builtAt), ago: ago(manifest.builtAt) })}
                 </div>
             ) : null}
             {where ? (
@@ -590,7 +591,7 @@ export function Detail({
                         <Subject subject={item.commit.subject} />
                     </div>
                     <div className="text-secondary">
-                        {t("mc.lineMap.onTrunk", { trunk: model.trunk, when: formatWhen(item.commit.date) })}
+                        {t("mc.lineMap.onTrunk", { trunk: model.trunk, when: when(item.commit.date) })}
                     </div>
                     <Hint url={commitUrl(model, item.commit.sha)} what={t("mc.lineMap.what.commit")} />
                 </>
@@ -602,6 +603,11 @@ export function Detail({
                     <div className="font-semibold text-primary">
                         {t("mc.lineMap.label.head", { trunk: model.trunk })}
                     </div>
+                    {branchSourceText(model.trunkFrom) ? (
+                        <div className="text-muted" data-testid="line-map-trunk-from">
+                            {t("mc.frame.trunkFrom", { from: branchSourceText(model.trunkFrom) })}
+                        </div>
+                    ) : null}
                     {model.head ? (
                         <div className="flex min-w-0 items-baseline gap-1.5 text-secondary">
                             <code className="shrink-0 text-11 text-muted">{model.head.sha.slice(0, 7)}</code>
@@ -609,9 +615,7 @@ export function Detail({
                         </div>
                     ) : null}
                     {model.head ? (
-                        <div className="text-muted">
-                            {t("mc.lineMap.lastCommit", { when: timeAgo(model.head.date) })}
-                        </div>
+                        <div className="text-muted">{t("mc.lineMap.lastCommit", { when: ago(model.head.date) })}</div>
                     ) : null}
                     <div className="text-secondary">
                         {t("mc.lineMap.localCi", { verdict: verdict ? verdict.label : t("mc.lineMap.notKnownYet") })}
@@ -648,7 +652,7 @@ export function Detail({
                             >
                                 {s.name}
                             </span>
-                            <span className="text-muted">{formatDay(s.at)}</span>
+                            <span className="text-muted">{when(s.at, "day")}</span>
                         </div>
                     ))}
                     {model.earlier.length > EarlierListed ? (
@@ -689,6 +693,49 @@ export function Detail({
     }
 }
 
+// A window with nothing in it (#2556): a fresh clone of an older history would draw an empty line. The panel says when
+// the last activity was and offers the window that reaches it.
+export function QuietWindow({
+    days,
+    lastActivity,
+    wider,
+    onWiden,
+}: {
+    days: number;
+    lastActivity: number;
+    wider: number;
+    onWiden: () => void;
+}) {
+    const t = useT();
+    return (
+        <Callout plain role="status" data-testid="line-map-quiet">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="min-w-0 flex-1">
+                    {t("mc.lineMap.quiet", { days, when: when(lastActivity), ago: ago(lastActivity) })}
+                    {wider ? null : (
+                        <span className="text-muted" data-testid="line-map-quiet-older">
+                            {" "}
+                            {t("mc.lineMap.quietOlder")}
+                        </span>
+                    )}
+                </span>
+                {wider ? (
+                    <MoltenButton
+                        variant="secondary"
+                        size="sm"
+                        type="button"
+                        onClick={onWiden}
+                        className="rounded-6"
+                        data-testid="line-map-widen"
+                    >
+                        {t("mc.lineMap.widen", { days: wider })}
+                    </MoltenButton>
+                ) : null}
+            </div>
+        </Callout>
+    );
+}
+
 function WindowChoice({
     days,
     choices,
@@ -700,29 +747,18 @@ function WindowChoice({
 }) {
     const t = useT();
     return (
-        <div
-            className="flex overflow-hidden rounded-4 border border-border"
-            role="group"
-            aria-label={t("mc.lineMap.timeWindow")}
-        >
-            {choices.map((d) => (
-                <button
-                    key={d}
-                    type="button"
-                    onClick={() => onChange(d)}
-                    aria-pressed={d === days}
-                    className={cn(
-                        "cursor-pointer px-1.5 py-0.5 text-11 tabular-nums transition-colors duration-120 ease-mt",
-                        d === days
-                            ? "mt-selected-action bg-hover text-primary"
-                            : "text-muted hover:bg-hover hover:text-secondary"
-                    )}
-                    title={t("mc.lineMap.showLastDays", { days: d })}
-                >
-                    {t("mc.lineMap.daysShort", { days: d })}
-                </button>
-            ))}
-        </div>
+        <SegmentedControl
+            label={t("mc.lineMap.timeWindow")}
+            size="sm"
+            numeric
+            segments={choices.map((d) => ({
+                value: String(d),
+                label: unit(d, "day"),
+                title: t("mc.lineMap.showLastDays", { days: d }),
+            }))}
+            selected={String(days)}
+            onSelect={(value) => onChange(Number(value))}
+        />
     );
 }
 
@@ -758,7 +794,7 @@ function Legend() {
             </span>
             <span className={item}>
                 <span className={swatch}>
-                    <span className="h-[3px] w-[18px] rounded-full bg-[color-mix(in_srgb,var(--mt-chart-1)_55%,white)]" />
+                    <span className="h-[3px] w-[18px] rounded-full bg-[color-mix(in_srgb,var(--mt-chart-1)_55%,var(--mt-white))]" />
                 </span>
                 {t("mc.lineMap.legend.inProgress")}
             </span>
@@ -798,8 +834,10 @@ function LegendButton() {
     };
     return (
         <>
-            <button
+            <MoltenButton
                 ref={buttonRef}
+                variant="ghost"
+                size="sm"
                 type="button"
                 onClick={() => {
                     // A press on the button while open is also a press outside the popover, which closed it already.
@@ -810,13 +848,13 @@ function LegendButton() {
                 }}
                 aria-expanded={open}
                 aria-haspopup="dialog"
-                className="molten-btn-ghost flex h-6 cursor-pointer items-center gap-1.5 rounded-6 px-2 text-11 text-secondary hover:bg-hover hover:text-primary"
-                title={t("mc.lineMap.legendTitle")}
+                className="flex h-6 items-center gap-1.5 rounded-6"
+                data-tip={t("mc.lineMap.legendTitle")}
                 data-testid="line-map-legend-button"
             >
                 <i className="fa fa-solid fa-circle-info text-11" aria-hidden />
                 {t("mc.lineMap.legendButton")}
-            </button>
+            </MoltenButton>
             {open && buttonRef.current ? (
                 <MenuPopover
                     anchor={buttonRef.current}
@@ -848,11 +886,14 @@ export function labelColumnWidth(names: readonly string[]): number {
     return Math.round(Math.min(LabelColumnMax, Math.max(LabelColumnMin, longest * LabelChar + LabelColumnPad)));
 }
 
-// Opaque, so the plot passes under it: the panel's fill is half black over the app's background, which it matches.
+// Opaque, so the plot passes under it: half the theme's sink over the app's background, a sunk surface in both themes.
+// The sink, never --mt-black, which stays black in the light theme and turned the column mid-grey (#2734). The trunk's
+// name is pulled towards the main text in the light theme only (--mt-tone-ink is unset in dark), so it reads at 4.5:1 on
+// that column; the dark theme keeps the line's own blue.
 function LineLabels({ model, geo, width }: { model: LineMapModel; geo: LineMapGeometry; width: number }) {
     return (
         <div
-            className="sticky left-0 z-[1] shrink-0 border-r border-line bg-[color-mix(in_srgb,var(--color-background)_50%,black)]"
+            className="sticky left-0 z-[1] shrink-0 border-r border-line bg-[color-mix(in_srgb,var(--color-background)_50%,var(--mt-sink))]"
             style={{ width, height: geo.height }}
             data-testid="line-map-labels"
         >
@@ -861,10 +902,12 @@ function LineLabels({ model, geo, width }: { model: LineMapModel; geo: LineMapGe
                     key={l.name}
                     className={cn(
                         "absolute right-2 left-2 truncate text-12 leading-4 font-semibold",
-                        l.trunk ? "text-[var(--mt-chart-1)]" : "text-secondary"
+                        l.trunk
+                            ? "text-[color-mix(in_srgb,var(--mt-chart-1)_70%,var(--mt-tone-ink,var(--mt-chart-1)))]"
+                            : "text-secondary"
                     )}
                     style={{ top: l.y - 8 }}
-                    title={l.name}
+                    data-tip={l.name}
                     data-testid={`line-map-label-${l.trunk ? "trunk" : "release"}`}
                 >
                     {l.name}
@@ -903,16 +946,18 @@ export function ReplayButton({ reduced, onReplay }: { reduced: boolean; onReplay
         return null;
     }
     return (
-        <button
+        <MoltenButton
+            variant="secondary"
+            size="sm"
             type="button"
             onClick={onReplay}
-            className="flex cursor-pointer items-center gap-1.5 rounded-6 border border-border px-2 py-0.5 text-11 text-secondary transition-colors duration-120 ease-mt hover:bg-hover hover:text-primary"
-            title={t("mc.lineMap.replayTitle")}
+            className="flex items-center gap-1.5 rounded-6"
+            data-tip={t("mc.lineMap.replayTitle")}
             data-testid="line-map-replay"
         >
             <i className="fa fa-solid fa-rotate-left text-11" />
             {t("mc.lineMap.replay")}
-        </button>
+        </MoltenButton>
     );
 }
 
@@ -1147,6 +1192,7 @@ export function LineMap({
     );
 
     const choices = full ? FullLineMapDayChoices : LineMapDayChoices;
+    const wider = widerWindow(model, choices);
     return (
         <section
             className={cn("flex min-w-0 flex-col", full ? "h-full gap-1.5" : "gap-2")}
@@ -1163,11 +1209,13 @@ export function LineMap({
                 <WindowChoice days={days} choices={choices} onChange={setDays} />
                 <ReplayButton reduced={reduced} onReplay={() => dispatchIntro({ event: "replay", reduced })} />
                 {onFullSize ? (
-                    <button
+                    <MoltenButton
+                        variant="secondary"
+                        size="sm"
                         type="button"
                         onClick={onFullSize}
-                        className="flex cursor-pointer items-center gap-1.5 rounded-6 border border-border px-2 py-0.5 text-11 text-secondary transition-colors duration-120 ease-mt hover:bg-hover hover:text-primary"
-                        title={t(full ? "mc.lineMap.exitFullSizeTitle" : "mc.lineMap.fullSizeTitle")}
+                        className="flex items-center gap-1.5 rounded-6"
+                        data-tip={t(full ? "mc.lineMap.exitFullSizeTitle" : "mc.lineMap.fullSizeTitle")}
                         aria-pressed={full}
                         data-testid="line-map-fullsize"
                     >
@@ -1178,9 +1226,17 @@ export function LineMap({
                             )}
                         />
                         {t(full ? "mc.lineMap.exitFullSize" : "mc.lineMap.fullSize")}
-                    </button>
+                    </MoltenButton>
                 ) : null}
             </div>
+            {model?.quiet ? (
+                <QuietWindow
+                    days={days}
+                    lastActivity={model.lastActivity}
+                    wider={wider}
+                    onWiden={() => setDays(wider)}
+                />
+            ) : null}
             <div
                 ref={box}
                 className={cn(
@@ -1205,13 +1261,10 @@ export function LineMap({
                         />
                     </div>
                 ) : (
-                    <div
-                        className={cn("flex w-full items-center justify-center", full && "h-full")}
-                        style={full ? undefined : { height: OverviewHeight }}
-                        aria-busy="true"
-                    >
-                        <DominoLoader size="card" />
-                    </div>
+                    <LoadingState
+                        className={cn("w-full", full && "h-full")}
+                        height={full ? undefined : OverviewHeight}
+                    />
                 )}
             </div>
             {hover && model ? (

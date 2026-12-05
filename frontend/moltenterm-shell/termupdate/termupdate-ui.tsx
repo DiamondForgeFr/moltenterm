@@ -13,15 +13,11 @@ import { DialogFrame } from "../dialog-frame";
 import { useProposalRequest } from "../header/header-proposals";
 import { t as translate, useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { OutdatedReason, restartDialogSubtitle, TermUpdateOutcome } from "./termupdate-model";
 import { termupdateMessage } from "./termupdate-text";
 import { TermUpdates } from "./termupdate-store";
-
-const PlainButton =
-    "cursor-pointer rounded-6 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary";
-const PrimaryButton = "molten-btn cursor-pointer rounded-6 px-3 py-1.5 text-12";
 
 type DialogState = { kind: "confirm" | "result"; outcome: TermUpdateOutcome };
 
@@ -110,20 +106,13 @@ function TermUpdateDialog({
                 trapFocus
                 buttons={
                     <>
-                        <button type="button" className={PlainButton} onClick={onClose} disabled={pending}>
+                        <MoltenButton type="button" onClick={onClose} disabled={pending}>
                             {t("common.cancel")}
-                        </button>
-                        <button
-                            type="button"
-                            className={PrimaryButton}
-                            onClick={onConfirm}
-                            disabled={pending}
-                            autoFocus
-                        >
+                        </MoltenButton>
+                        <MoltenButton type="button" variant="primary" onClick={onConfirm} disabled={pending} autoFocus>
                             {pending ? <DominoLoader className="mr-1.5" /> : null}
                             {t("termupdate.dialog.restart", { agent: name })}
-                            <MoltenWave />
-                        </button>
+                        </MoltenButton>
                     </>
                 }
             >
@@ -145,16 +134,16 @@ function TermUpdateDialog({
             title={title}
             onBackdrop={onClose}
             buttons={
-                <button type="button" className={PlainButton} onClick={onClose} autoFocus>
+                <MoltenButton type="button" onClick={onClose} autoFocus>
                     {t("common.close")}
-                </button>
+                </MoltenButton>
             }
         >
             <p className="text-secondary" data-role="molten-termupdate-message">
                 {termupdateMessage(outcome)}
             </p>
             {outcome.command && outcome.status !== "updated" ? (
-                <pre className="rounded-4 border border-border bg-black/30 px-2 py-1.5 font-mono text-11 text-secondary select-text">
+                <pre className="rounded-4 border border-border bg-sink/30 px-2 py-1.5 font-mono text-11 text-secondary select-text">
                     {outcome.command}
                 </pre>
             ) : null}

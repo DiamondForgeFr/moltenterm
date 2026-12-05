@@ -123,6 +123,42 @@ func TestWorkspacePanelsReadsTheBrowserPanelsOfEveryWaveTabOfTheWorkspaceOnly(t 
 	}
 }
 
+// #2727: a private or discreet panel is out of every listing an agent reads, shared or not (a page shared with an agent is
+// read through its own tab), and no new page of an agent lands beside it. Its saved page holds no address anyway.
+func TestPrivatePanelsAreNeverListedForAnAgent(t *testing.T) {
+	initWorkspaceStore(t)
+	const idPanelPrivate = "10000000-0000-4000-8000-000000000011"
+	const idPanelDiscreet = "10000000-0000-4000-8000-000000000012"
+	privateBlock := func(oid string, mode string) *waveobj.Block {
+		block := browserPanelBlock(oid, idTabMain, "p1", map[string]any{"id": "p1", "url": molten.BrowserPrivateStartUrl})
+		block.Meta[molten.BrowserModeMetaKey] = mode
+		return block
+	}
+	insertObj(t, browserPanelBlock(idPanelA, idTabMain, "a1", map[string]any{"id": "a1", "url": "https://docs.example/guide"}))
+	insertObj(t, privateBlock(idPanelPrivate, molten.BrowserModePrivate))
+	insertObj(t, privateBlock(idPanelDiscreet, molten.BrowserModeDiscreet))
+	insertObj(t, &waveobj.Tab{OID: idTabMain, Name: "Main", BlockIds: []string{idPanelPrivate, idPanelA, idPanelDiscreet}})
+	insertObj(t, &waveobj.Workspace{OID: idWsMine, TabIds: []string{idTabMain}, ActiveTabId: idTabMain})
+
+	ctx := context.Background()
+	panels, err := waveEnv{}.WorkspacePanels(ctx, idWsMine)
+	if err != nil || len(panels) != 1 || panels[0].BlockId != idPanelA {
+		t.Fatalf("a listing holds the developer's normal pages only: %+v %v", panels, err)
+	}
+	ids, _, err := waveEnv{}.TabPanels(ctx, idTabMain)
+	if err != nil || len(ids) != 1 || ids[0] != idPanelA {
+		t.Fatalf("a new page of an agent goes beside a normal panel: %v %v", ids, err)
+	}
+	panel, found, err := waveEnv{}.ReadPanel(ctx, idPanelPrivate)
+	if err != nil || !found || !panel.Private {
+		t.Fatalf("a private panel is still read, as private, for the share that names it: %+v %v %v", panel, found, err)
+	}
+	normal, _, _ := waveEnv{}.ReadPanel(ctx, idPanelA)
+	if normal.Private {
+		t.Fatalf("a normal panel is not private: %+v", normal)
+	}
+}
+
 func TestRecentRankIsThePlaceInTheFocusHistory(t *testing.T) {
 	history := []any{"p1", 7, "p2"}
 	if recentRank(history, "p1") != 0 || recentRank(history, "p2") != 2 || recentRank(history, "p3") != -1 {

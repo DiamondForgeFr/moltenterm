@@ -13,21 +13,27 @@ import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useEffect, useRef, useState } from "react";
 import { useFeatureMatrix } from "../agent-info/agent-features-model";
+import { PipelineGuideName } from "../agent-info/guide-names";
 import { DialogFrame } from "../dialog-frame";
 import { EmptyState, EmptyStateDetails } from "../empty-state";
 import { t, useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
-import { MoltenWave } from "../molten-button";
 import { useFolderRepositories } from "../project-repository";
+import { MoltenButton } from "../suite/button";
+import { Callout } from "../suite/labels";
+import { PanelToolbar } from "../suite/panel-toolbar";
 import { DominoLoader } from "../suite/suite";
+import { useCopiedFlash } from "../suite/use-copied-flash";
 import { whileShown } from "../tab-activity";
+import { ago } from "../time-format";
 import { everyInPanel, usePanelBlockId } from "../view360/offcarpet-model";
 import { openProjectSheet } from "../workspace-edit";
 import { pathBaseName, readWorkspaceProject, repositoryLabel } from "../workspace-project";
 import { chooseMoltentermPath, linkWorkspaceProject, ProjectFacts, readProjectFacts } from "../workspace-project-store";
+import { trunkRead } from "./branch-source";
 import { FolderEntry, gitProblem, sortFolderEntries } from "./git-problem";
 import { missionGitInit, useMissionSnapshot } from "./mission-client";
-import { formatAge, MissionSnapshot, pipelineInvocations, PipelineReport, pipelineStage } from "./mission-model";
+import { MissionSnapshot, pipelineInvocations, PipelineReport, pipelineStage } from "./mission-model";
 import { useMissionScope } from "./mission-scope";
 import { GitPanel, GitPanelNameKey, useNotRepoCarrier } from "./not-repo-carrier";
 
@@ -67,23 +73,19 @@ function linkProject(workspace: Workspace) {
     });
 }
 
-const PlainButton =
-    "cursor-pointer rounded-6 border border-border px-2 py-1 text-12 text-secondary transition-colors duration-120 ease-mt hover:bg-hover hover:text-primary";
-
 export function CopyButton({ text, label }: { text: string; label: string }) {
     const t = useT();
-    const [copied, setCopied] = useState(false);
+    const [copied, flashCopied] = useCopiedFlash();
     const copy = () =>
         fireAndForget(async () => {
             await navigator.clipboard.writeText(text);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1500);
+            flashCopied();
         });
     return (
-        <button type="button" onClick={copy} className={PlainButton}>
+        <MoltenButton variant="secondary" type="button" onClick={copy} className="px-2 py-1">
             <i className={cn("fa fa-solid mr-1.5", copied ? "fa-check" : "fa-copy")} />
             {copied ? t("mc.frame.copied") : label}
-        </button>
+        </MoltenButton>
     );
 }
 
@@ -92,67 +94,74 @@ function openProjectTerminal(dir: string) {
 }
 
 // A project without a valid pipeline still shows its history; the banner says how the user's agent connects it.
+// A valid one holding fields written for a newer MoltenTerm (#2370) names them in the same box, and hides nothing else:
+// no agent can fix them, only a newer build.
 export function PipelineBanner({ dir, report }: { dir: string; report: PipelineReport }) {
     const t = useT();
     const matrix = useFeatureMatrix();
     const stage = pipelineStage(report);
-    if (stage === "loading" || stage === "valid") {
+    const newer = stage === "valid" && report.unknown?.length > 0 ? report.unknown : null;
+    if (stage === "loading" || (stage === "valid" && !newer)) {
         return null;
     }
-    const invalid = stage === "invalid";
+    const invalid = stage === "invalid" || newer != null;
+    const problems = newer ?? report.errors;
     return (
-        <div
-            className={cn(
-                "flex items-start gap-3 rounded-4 border px-3 py-2",
-                invalid ? "border-warning/40 bg-warning/10" : "border-accent/40 bg-accent/10"
-            )}
-        >
-            <i
-                className={cn(
-                    "fa fa-solid mt-0.5",
-                    invalid ? "fa-triangle-exclamation text-warning" : "fa-wand-magic-sparkles text-accent"
+        <Callout tone={invalid ? "warning" : "info"} plain>
+            <div className="flex items-start gap-3">
+                <div className="min-w-0 flex-1 text-12">
+                    <div className="font-semibold text-primary">
+                        {invalid ? t("mc.frame.pipelineProblems") : t("mc.frame.connectPipeline")}
+                    </div>
+                    {newer ? <div className="mt-0.5 text-secondary">{t("mc.frame.newerFields")}</div> : null}
+                    {invalid ? (
+                        <ul className="mt-1 flex flex-col gap-0.5 font-mono text-11 text-secondary">
+                            {problems.slice(0, 5).map((e) => (
+                                <li key={e}>• {e}</li>
+                            ))}
+                            {problems.length > 5 ? (
+                                <li>… {t("mc.releaseMenu.andMore", { count: problems.length - 5 })}</li>
+                            ) : null}
+                        </ul>
+                    ) : (
+                        <div className="mt-0.5 text-secondary">{t("mc.frame.connectBody")}</div>
+                    )}
+                    {newer ? null : (
+                        <>
+                            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-11 text-muted">
+                                {pipelineInvocations(matrix).map((i) => (
+                                    <span key={i.invocation}>
+                                        {i.agent}: <code className="text-secondary">{i.invocation}</code>
+                                    </span>
+                                ))}
+                            </div>
+                            <div className="mt-1 text-11 text-muted">
+                                {t("mc.frame.notFoundBefore")} <code>molten agent install &lt;agent&gt;</code>{" "}
+                                {t("mc.frame.notFoundAfter")}
+                                {invalid ? " " + t("mc.frame.checkAgain") : ""}
+                            </div>
+                        </>
+                    )}
+                </div>
+                {newer ? null : (
+                    <div className="flex shrink-0 flex-col items-end gap-1.5">
+                        <CopyButton
+                            text={`/${PipelineGuideName}`}
+                            label={t("mc.frame.copyCommand", { command: `/${PipelineGuideName}` })}
+                        />
+                        <MoltenButton
+                            variant="secondary"
+                            type="button"
+                            onClick={() => openProjectTerminal(dir)}
+                            className="px-2 py-1"
+                        >
+                            <i className="fa fa-solid fa-terminal mr-1.5" />
+                            {t("mc.frame.openTerminal")}
+                        </MoltenButton>
+                    </div>
                 )}
-            />
-            <div className="min-w-0 flex-1 text-12">
-                <div className="font-semibold text-primary">
-                    {invalid ? t("mc.frame.pipelineProblems") : t("mc.frame.connectPipeline")}
-                </div>
-                {invalid ? (
-                    <ul className="mt-1 flex flex-col gap-0.5 font-mono text-11 text-secondary">
-                        {report.errors.slice(0, 5).map((e) => (
-                            <li key={e}>• {e}</li>
-                        ))}
-                        {report.errors.length > 5 ? (
-                            <li>… {t("mc.releaseMenu.andMore", { count: report.errors.length - 5 })}</li>
-                        ) : null}
-                    </ul>
-                ) : (
-                    <div className="mt-0.5 text-secondary">{t("mc.frame.connectBody")}</div>
-                )}
-                <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-11 text-muted">
-                    {pipelineInvocations(matrix).map((i) => (
-                        <span key={i.invocation}>
-                            {i.agent}: <code className="text-secondary">{i.invocation}</code>
-                        </span>
-                    ))}
-                </div>
-                <div className="mt-1 text-11 text-muted">
-                    {t("mc.frame.notFoundBefore")} <code>molten agent install &lt;agent&gt;</code>{" "}
-                    {t("mc.frame.notFoundAfter")}
-                    {invalid ? " " + t("mc.frame.checkAgain") : ""}
-                </div>
             </div>
-            <div className="flex shrink-0 flex-col items-end gap-1.5">
-                <CopyButton
-                    text="/molten-pipeline"
-                    label={t("mc.frame.copyCommand", { command: "/molten-pipeline" })}
-                />
-                <button type="button" onClick={() => openProjectTerminal(dir)} className={PlainButton}>
-                    <i className="fa fa-solid fa-terminal mr-1.5" />
-                    {t("mc.frame.openTerminal")}
-                </button>
-            </div>
-        </div>
+        </Callout>
     );
 }
 
@@ -162,6 +171,7 @@ export function MissionHeader({
     onRefresh,
     children,
     trailing,
+    oneLine,
 }: {
     project: ActiveProject;
     snapshot: MissionSnapshot;
@@ -169,6 +179,9 @@ export function MissionHeader({
     children?: React.ReactNode;
     // After the refresh button: a calm control of the panel that does not take room from the others (#2332).
     trailing?: React.ReactNode;
+    // The header never wraps (#2696): the project and its branch truncate, and under 48 rem of the panel's own width the
+    // update time folds into the refresh button's tip. A panel whose controls shrink with the width (compact tabs) asks it.
+    oneLine?: boolean;
 }) {
     const t = useT();
     const [now, setNow] = useState(Date.now());
@@ -178,37 +191,50 @@ export function MissionHeader({
     }, [panelId]);
     const name = project.facts?.name ?? pathBaseName(project.dir);
     const at = Math.max(snapshot?.gitat ?? 0, snapshot?.githubat ?? 0);
+    const read = trunkRead(snapshot?.git);
+    const updated = snapshot?.refreshing
+        ? t("mc.frame.refreshing")
+        : t("mc.frame.updated", { when: ago(at, now, "compact") || t("time.never") });
     return (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-3 py-2">
+        <PanelToolbar
+            layout={oneLine ? "line" : "wrap"}
+            density="roomy"
+            className={oneLine ? "min-w-0 flex-nowrap gap-2" : undefined}
+        >
             <div className="flex min-w-0 items-baseline gap-2">
-                <span className="truncate text-12 text-secondary" title={project.dir}>
+                <span className="truncate text-12 text-secondary" data-tip={read?.title ?? project.dir}>
                     {name}
-                    {snapshot?.git ? ` · ${snapshot.git.trunk}` : ""}
+                    {read ? ` · ${read.trunk}` : ""}
                 </span>
+                {read?.from ? (
+                    <span className="shrink-0 text-11 text-muted" data-testid="mission-trunk-from">
+                        {read.from}
+                    </span>
+                ) : null}
             </div>
-            <div className="ml-auto flex items-center gap-2">
+            {/* On one line the group takes the room the project's name leaves it: a compact control in it is measured
+                against the part of that room it gets (suite-language.md, "SegmentedControl compact"). */}
+            <div className={cn("flex items-center gap-2", oneLine ? "min-w-0 flex-1 justify-end" : "ml-auto")}>
                 {children}
-                <span className="text-11 text-muted">
-                    {snapshot?.refreshing
-                        ? t("mc.frame.refreshing")
-                        : t("mc.frame.updated", { when: formatAge(at, now) })}
+                <span className={cn("text-11 text-muted", oneLine && "hidden whitespace-nowrap @min-[48rem]:inline")}>
+                    {updated}
                 </span>
-                <button
+                <MoltenButton
+                    variant="icon"
                     type="button"
                     aria-label={t("mc.frame.refresh")}
-                    title={t("mc.frame.refreshTitle")}
+                    data-tip={oneLine ? `${t("mc.frame.refreshTitle")} · ${updated}` : t("mc.frame.refreshTitle")}
                     onClick={onRefresh}
-                    className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-6 text-secondary hover:bg-hover hover:text-primary"
                 >
                     {snapshot?.refreshing ? (
                         <DominoLoader className="mt-dominos-icon" />
                     ) : (
                         <i className="fa fa-solid fa-rotate text-11" />
                     )}
-                </button>
+                </MoltenButton>
                 {trailing}
             </div>
-        </div>
+        </PanelToolbar>
     );
 }
 
@@ -329,7 +355,7 @@ function FolderGlance({ dir }: { dir: string }) {
                 <i className="fa fa-solid fa-folder text-icon-14 text-muted" aria-hidden />
                 <span className="truncate text-12 font-medium text-primary">{pathBaseName(dir)}</span>
             </div>
-            <div className="mt-0.5 truncate font-mono text-11 text-muted" title={dir}>
+            <div className="mt-0.5 truncate font-mono text-11 text-muted" data-tip={dir}>
                 {dir}
             </div>
             {entries == null ? null : entries.length === 0 ? (
@@ -345,7 +371,7 @@ function FolderGlance({ dir }: { dir: string }) {
                                 )}
                                 aria-hidden
                             />
-                            <span className="truncate" title={e.name}>
+                            <span className="truncate" data-tip={e.name}>
                                 {e.name}
                             </span>
                         </li>
@@ -391,18 +417,20 @@ function GitInitDialog({ dir, onCancel, onDone }: { dir: string; onCancel: () =>
             trapFocus
             buttons={
                 <>
-                    <button
+                    <MoltenButton
                         ref={cancelRef}
+                        variant="secondary"
                         type="button"
-                        className="molten-btn-secondary h-row cursor-pointer rounded-6 px-3 text-12"
+                        className="h-row py-0"
                         onClick={onCancel}
                         disabled={busy}
                     >
                         {t("mc.frame.notNow")}
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="primary"
                         type="button"
-                        className="molten-btn inline-flex h-row cursor-pointer items-center rounded-6 px-3 text-12 font-medium disabled:cursor-default"
+                        className="inline-flex h-row items-center py-0 font-medium"
                         onClick={confirm}
                         disabled={busy}
                         aria-busy={busy}
@@ -410,8 +438,7 @@ function GitInitDialog({ dir, onCancel, onDone }: { dir: string; onCancel: () =>
                     >
                         {busy ? <DominoLoader className="mr-1.5" /> : null}
                         {busy ? t("mc.frame.initializing") : t("mc.frame.initGit")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 </>
             }
         >

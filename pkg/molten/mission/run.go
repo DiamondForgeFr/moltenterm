@@ -24,6 +24,8 @@ type Runner func(ctx context.Context, dir string, name string, args ...string) (
 
 // Tests replace them.
 var readLoginPath = molten.LoginPath
+var loginPathKnown = molten.LoginPathKnown
+var recheckLoginPath = molten.RecheckLoginPath
 var appBinDir = func() string {
 	dataDir := wavebase.GetWaveDataDir()
 	if dataDir == "" {
@@ -70,6 +72,16 @@ func commandEnv() []string {
 	return append(env, "PATH="+commandPath(), "GIT_TERMINAL_PROMPT=0", "GH_PROMPT_DISABLED=1", "GH_NO_UPDATE_NOTIFIER=1", "NO_COLOR=1")
 }
 
+// stepEnv is commandEnv for a command that runs a project's own tools (ci.prepare, a CI job, a build, a run, a launch
+// step): while the login PATH is not read yet, it is read once more first, so `npm install` does not fail with exit
+// 127 on the bare PATH of an app opened from the Finder (#2757). Such a command runs for minutes, the read is cheap.
+func stepEnv() []string {
+	if !loginPathKnown() {
+		recheckLoginPath()
+	}
+	return commandEnv()
+}
+
 type limitedBuffer struct {
 	bytes.Buffer
 }
@@ -88,13 +100,9 @@ func ExecRunner(ctx context.Context, dir string, name string, args ...string) ([
 
 // ExecRunnerInput is ExecRunner with input on the program's standard input (none when input is nil).
 func ExecRunnerInput(ctx context.Context, dir string, input []byte, name string, args ...string) ([]byte, error) {
-	program := lookPathIn(name, readLoginPath())
-	if program == "" {
-		path, err := exec.LookPath(name)
-		if err != nil {
-			return nil, &MissingProgramError{Name: name}
-		}
-		program = path
+	program, err := findProgram(name)
+	if err != nil {
+		return nil, err
 	}
 	// The program is resolved before the command is built: exec.Command looks the bare name up in the process's own
 	// PATH and keeps that failure in cmd.Err, which setting cmd.Path afterwards does not clear.
@@ -107,8 +115,7 @@ func ExecRunnerInput(ctx context.Context, dir string, input []byte, name string,
 	var stdout, stderr limitedBuffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
-	err := cmd.Run()
-	if err != nil {
+	if err := cmd.Run(); err != nil {
 		msg := lastErrorLine(stderr.String())
 		if msg == "" {
 			msg = err.Error()
@@ -131,12 +138,41 @@ func lastErrorLine(stderr string) string {
 	return ""
 }
 
+// findProgram looks a program up on the login PATH, then the process's own. Before saying it is missing it reads the
+// login PATH once more (a tool installed meanwhile, a PATH not read yet), and it says missing only from a PATH that
+// really came from the login shell (#2757).
+func findProgram(name string) (string, error) {
+	if program := lookPathIn(name, readLoginPath()); program != "" {
+		return program, nil
+	}
+	if program, err := exec.LookPath(name); err == nil {
+		return program, nil
+	}
+	if program := lookPathIn(name, recheckLoginPath()); program != "" {
+		return program, nil
+	}
+	if !loginPathKnown() {
+		return "", &LoginPathPendingError{Name: name}
+	}
+	return "", &MissingProgramError{Name: name}
+}
+
 type MissingProgramError struct {
 	Name string
 }
 
 func (e *MissingProgramError) Error() string {
 	return fmt.Sprintf("%s is not installed (or not on the login shell's PATH)", e.Name)
+}
+
+// LoginPathPendingError is a program not found while the login shell's PATH is not read yet: it may well be installed,
+// and the read is being tried again, so it is no MissingProgramError (#2757).
+type LoginPathPendingError struct {
+	Name string
+}
+
+func (e *LoginPathPendingError) Error() string {
+	return fmt.Sprintf("%s was not found yet: the login shell's PATH is still being read, trying again", e.Name)
 }
 
 func lookPathIn(name string, path string) string {

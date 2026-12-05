@@ -8,9 +8,10 @@
 // (NFR-MC-004).
 
 import { cn } from "@/util/util";
-import { t, useT } from "../i18n/i18n";
-import { formatWhen, NextReleaseView, ReleaseBar, ReleasesView, ReleaseView } from "../project/overview-cards-model";
-import { DominoLoader } from "../suite/suite";
+import { useT } from "../i18n/i18n";
+import { NextReleaseView, ReleaseBar, ReleasesView, ReleaseView } from "../project/overview-cards-model";
+import { LoadingState } from "../suite/suite";
+import { ago, when } from "../time-format";
 
 const BarClasses: Record<ReleaseBar["key"], string> = {
     feat: "bg-[var(--mt-chart-features)]",
@@ -22,15 +23,10 @@ const BarClasses: Record<ReleaseBar["key"], string> = {
 // keeps room for the bars on a narrow card, where a longer label truncates instead of running under its bar.
 export const BarGridColumns = "grid-cols-[fit-content(50%)_minmax(0,1fr)_auto]";
 
-export function daysSince(iso: string, now = Date.now()): string {
-    const days = Math.round((now - new Date(iso).getTime()) / 86_400_000);
-    return days <= 0 ? t("mc.time.today") : days === 1 ? t("mc.time.yesterday") : t("mc.time.daysAgo", { days });
-}
-
 function Bar({ bar, index }: { bar: ReleaseBar; index: number }) {
     return (
         <div className="col-span-3 grid grid-cols-subgrid items-center text-13" data-testid={`release-bar-${bar.key}`}>
-            <span className="min-w-0 truncate text-secondary" title={bar.label}>
+            <span className="min-w-0 truncate text-secondary" data-tip={bar.label}>
                 {bar.label}
             </span>
             <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-hover">
@@ -46,11 +42,7 @@ function Bar({ bar, index }: { bar: ReleaseBar; index: number }) {
 
 // The room of the rows to come, with the card-size dominoes in it (DS-SHELL-154: waiting = domino, no skeleton).
 function Waiting({ rows }: { rows: number }) {
-    return (
-        <div className="flex items-center justify-center" style={{ minHeight: rows * 28 }} aria-busy="true">
-            <DominoLoader size="card" />
-        </div>
-    );
+    return <LoadingState rows={rows} rowHeight={28} />;
 }
 
 export function NextPublicRelease({ view }: { view: NextReleaseView }) {
@@ -78,7 +70,7 @@ export function NextPublicRelease({ view }: { view: NextReleaseView }) {
                 {milestone ? (
                     <div
                         className="flex items-center gap-2 text-12 text-secondary"
-                        title={t("mc.release.milestoneCounts", { closed: milestone.closed, open: milestone.open })}
+                        data-tip={t("mc.release.milestoneCounts", { closed: milestone.closed, open: milestone.open })}
                     >
                         <span className="max-w-[45%] shrink-0 truncate">
                             {t("mc.release.milestone", { title: milestone.title })}
@@ -108,8 +100,8 @@ function ReleaseTitle({ release }: { release: ReleaseView }) {
                 {release.tag}
             </span>
             {release.date ? (
-                <span className="shrink-0 text-12 text-muted" title={formatWhen(release.date)}>
-                    {daysSince(release.date)}
+                <span className="shrink-0 text-12 text-muted" data-tip={when(release.date)}>
+                    {ago(release.date, Date.now(), "day")}
                 </span>
             ) : null}
         </div>

@@ -10,9 +10,8 @@ import { Markdown } from "@/app/element/markdown";
 import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useT } from "../i18n/i18n";
+import { useT, useTCount } from "../i18n/i18n";
 import { errorPhrase, Phrase, useWordPhrase } from "../i18n/phrase";
-import { timeAgo } from "../mission/time-format";
 import { citedLine } from "../review/review-answers";
 import { FileLink, parseFileLink } from "../review/review-model";
 import {
@@ -25,9 +24,17 @@ import {
     ReviewNotes,
     useReviewNotes,
 } from "../review/review-notes";
+import { MoltenButton } from "../suite/button";
+import { SearchField, TextField } from "../suite/fields";
+import { GroupHeader } from "../suite/group-header";
+import { Tag } from "../suite/labels";
+import { BlockRows } from "../suite/suite";
+import { suiteIcon } from "../suite/suite-icons";
 import { openFileInPreview } from "../term-copy/term-copy";
+import { ago } from "../time-format";
 import { ReviewsFolds, sectionOpen } from "./reviews-order-store";
-import { SectionHeading } from "./reviews-section-heading";
+import { ReviewsSection } from "./reviews-section";
+import { notesSummary } from "./reviews-summary";
 
 type NotesProps = { dir: string; repo: string; blockId: string };
 
@@ -114,13 +121,14 @@ export function NotesView({
     sectionRef?: React.RefObject<HTMLElement>;
 }) {
     const t = useT();
+    const tCount = useTCount();
     const [openKey, setOpenKey] = useState<string>(null);
     // Without any note, one quiet line (#1061, FR-REV-027 AC8): the section shows once it has content.
     if (loaded && total === 0 && !error) {
         return (
             <section
                 ref={sectionRef}
-                className="flex min-w-0 items-baseline gap-1.5 text-12 leading-5"
+                className="mt-8 flex min-w-0 items-baseline gap-1.5 text-12 leading-5"
                 aria-label={t("review.notes.title")}
                 data-testid="reviews-notes"
             >
@@ -132,32 +140,30 @@ export function NotesView({
         );
     }
     return (
-        <section
+        <ReviewsSection
             ref={sectionRef}
-            className="flex flex-col gap-2"
-            aria-label={t("review.notes.title")}
+            icon={suiteIcon("notes")}
+            title={t("review.notes.title")}
+            count={loaded ? total : ""}
+            summary={notesSummary({ t, tc: tCount }, total, items.length, filter.trim() !== "")}
+            open={open}
+            onToggle={onToggle}
+            testId="reviews-notes-toggle"
             data-testid="reviews-notes"
         >
-            <SectionHeading
-                title={t("review.notes.title")}
-                count={loaded ? total : ""}
-                open={open}
-                onToggle={onToggle}
-                testId="reviews-notes-toggle"
-            >
-                {total > 0 && open ? (
-                    <input
-                        type="search"
-                        value={filter}
-                        onChange={(e) => onFilter(e.target.value)}
-                        onKeyDown={(e) => e.stopPropagation()}
-                        placeholder={t("review.notes.filter")}
-                        aria-label={t("review.notes.filter")}
-                        className="h-6 w-56 min-w-0 rounded-4 border border-border bg-transparent px-2 text-12 outline-none focus:border-accent/60"
-                        data-testid="reviews-notes-filter"
-                    />
-                ) : null}
-            </SectionHeading>
+            {total > 0 && open ? (
+                <SearchField
+                    value={filter}
+                    onChange={(e) => onFilter(e.target.value)}
+                    onKeyDown={(e) => e.stopPropagation()}
+                    placeholder={t("review.notes.filter")}
+                    aria-label={t("review.notes.filter")}
+                    clearLabel={t("common.clearSearch")}
+                    onClear={() => onFilter("")}
+                    className="h-6 w-56"
+                    data-testid="reviews-notes-filter"
+                />
+            ) : null}
             {!open ? null : error ? (
                 <p className="text-12 text-danger">{t("review.notes.readFailed", { error })}</p>
             ) : null}
@@ -165,7 +171,7 @@ export function NotesView({
                 <p className="text-12 text-muted">{t("review.notes.noMatch")}</p>
             ) : null}
             {open && items.length > 0 ? (
-                <div className="overflow-hidden rounded-4 border border-border" role="list">
+                <BlockRows role="list">
                     {items.map((item) => {
                         const key = `${item.dir}:${item.note.id}`;
                         return (
@@ -182,9 +188,9 @@ export function NotesView({
                             />
                         );
                     })}
-                </div>
+                </BlockRows>
             ) : null}
-        </section>
+        </ReviewsSection>
     );
 }
 
@@ -212,7 +218,7 @@ function NoteRow({
             onClick={onToggle}
             aria-expanded={open}
             className={cn(
-                "flex cursor-pointer items-start gap-2 px-3 py-2 text-left hover:bg-hover",
+                "flex cursor-pointer items-start gap-2 px-4 py-2 text-left hover:bg-hover",
                 mark != null && "min-w-0 flex-1"
             )}
             data-testid="reviews-note-toggle"
@@ -232,29 +238,22 @@ function NoteRow({
                     <span>
                         PR #{note.pr?.number}
                         {note.pr?.title ? ` · ${note.pr.title}` : ""} ·{" "}
-                        {t("review.notes.keptWhen", { when: timeAgo(new Date(note.keptat).toISOString()) })}
+                        {t("review.notes.keptWhen", { when: ago(note.keptat) })}
                     </span>
                     {principles.map((p) => (
-                        <span key={p} className="rounded-4 bg-accent/10 px-1 text-10 text-accent">
-                            {p}
-                        </span>
+                        <Tag key={p}>{p}</Tag>
                     ))}
                 </span>
             </div>
         </button>
     );
     return (
-        <div
-            role="listitem"
-            className="flex flex-col border-b border-border last:border-b-0"
-            data-testid="reviews-note"
-            data-id={note.id}
-        >
+        <div role="listitem" className="flex flex-col" data-testid="reviews-note" data-id={note.id}>
             {mark != null ? (
                 // The mark is a button of its own: it sits beside the row's button, never inside it.
                 <div className="flex items-start hover:bg-hover">
                     {toggle}
-                    <div className="shrink-0 py-2 pr-3">{mark}</div>
+                    <div className="shrink-0 py-2 pr-4">{mark}</div>
                 </div>
             ) : (
                 toggle
@@ -311,7 +310,7 @@ function NoteBody({
     };
     const anchor = note.anchor;
     return (
-        <div className="flex flex-col gap-2 px-3 pt-1 pb-3 pl-8 text-12" data-testid="reviews-note-body">
+        <div className="flex flex-col gap-2 px-4 pt-1 pb-3 pl-9 text-12" data-testid="reviews-note-body">
             {renaming ? (
                 <RenameForm
                     title={note.title}
@@ -339,7 +338,7 @@ function NoteBody({
             ) : null}
             {note.question ? (
                 <div className="flex flex-col gap-0.5">
-                    <span className="text-10 font-medium text-muted uppercase">{t("review.answers.youAsked")}</span>
+                    <GroupHeader form="label" title={t("review.answers.youAsked")} />
                     <span className="whitespace-pre-wrap text-secondary">{note.question}</span>
                 </div>
             ) : null}
@@ -360,7 +359,7 @@ function NoteBody({
             ) : null}
             {sources.length > 0 ? (
                 <div className="flex flex-col gap-0.5 text-11 text-muted">
-                    <span className="text-10 font-medium uppercase">{t("review.answers.sourcesTitle")}</span>
+                    <GroupHeader form="label" title={t("review.answers.sourcesTitle")} />
                     <ul className="flex list-disc flex-col gap-0.5 pl-4">
                         {sources.map((s) => (
                             <li key={s}>
@@ -377,43 +376,51 @@ function NoteBody({
             ) : null}
             <div className="flex items-center gap-1.5 text-11">
                 {!renaming ? (
-                    <button
+                    <MoltenButton
+                        variant="secondary"
+                        size="sm"
                         type="button"
-                        className="cursor-pointer rounded-4 border border-border px-1.5 py-0.5 text-secondary hover:bg-hover hover:text-primary"
+                        className="px-1.5"
                         onClick={() => setRenaming(true)}
                         data-testid="reviews-note-rename"
                     >
                         {t("review.notes.rename")}
-                    </button>
+                    </MoltenButton>
                 ) : null}
                 {confirmDelete ? (
                     <>
                         <span className="text-muted">{t("review.notes.deleteConfirm")}</span>
-                        <button
+                        <MoltenButton
+                            variant="destructive"
+                            size="sm"
                             type="button"
-                            className="molten-btn molten-btn-destructive cursor-pointer rounded-4 px-1.5 py-0.5 text-11"
+                            className="px-1.5"
                             onClick={() => run(() => deleteReviewNote(repo, note.id))}
                             data-testid="reviews-note-delete-confirm"
                         >
                             {t("review.notes.delete")}
-                        </button>
-                        <button
+                        </MoltenButton>
+                        <MoltenButton
+                            variant="ghost"
+                            size="sm"
                             type="button"
-                            className="cursor-pointer px-1.5 py-0.5 text-secondary hover:text-primary"
+                            className="px-1.5"
                             onClick={() => setConfirmDelete(false)}
                         >
                             {t("review.notes.cancel")}
-                        </button>
+                        </MoltenButton>
                     </>
                 ) : (
-                    <button
+                    <MoltenButton
+                        variant="secondary"
+                        size="sm"
                         type="button"
-                        className="cursor-pointer rounded-4 border border-border px-1.5 py-0.5 text-secondary hover:border-error/50 hover:text-danger"
+                        className="px-1.5 hover:text-danger"
                         onClick={() => setConfirmDelete(true)}
                         data-testid="reviews-note-delete"
                     >
                         {t("review.notes.delete")}
-                    </button>
+                    </MoltenButton>
                 )}
                 {note.agent ? (
                     <span className="ml-auto truncate text-muted">
@@ -444,7 +451,7 @@ function RenameForm({
     };
     return (
         <div className="flex items-center gap-1.5">
-            <input
+            <TextField
                 autoFocus
                 value={value}
                 onChange={(e) => setValue(e.target.value)}
@@ -459,25 +466,22 @@ function RenameForm({
                 }}
                 aria-label={t("review.notes.titleLabel")}
                 maxLength={200}
-                className="h-6 min-w-0 flex-1 rounded-4 border border-border bg-transparent px-2 text-12 outline-none focus:border-accent/60"
+                className="h-6 flex-1"
                 data-testid="reviews-note-title-input"
             />
-            <button
+            <MoltenButton
+                variant="primary"
+                size="sm"
                 type="button"
-                className="molten-btn cursor-pointer rounded-4 px-2 py-0.5 text-11"
                 onClick={save}
                 disabled={value.trim() === ""}
                 data-testid="reviews-note-title-save"
             >
                 {t("review.notes.save")}
-            </button>
-            <button
-                type="button"
-                className="cursor-pointer px-1.5 py-0.5 text-11 text-secondary hover:text-primary"
-                onClick={onCancel}
-            >
+            </MoltenButton>
+            <MoltenButton variant="ghost" size="sm" type="button" className="px-1.5" onClick={onCancel}>
                 {t("review.notes.cancel")}
-            </button>
+            </MoltenButton>
         </div>
     );
 }
@@ -493,14 +497,16 @@ function NoteRef({ text, onOpen }: { text: string; onOpen: (link: FileLink) => v
 function CodeLink({ text, onOpen }: { text: string; onOpen: () => void }) {
     const t = useT();
     return (
-        <button
+        <MoltenButton
+            variant="link"
+            size="sm"
             type="button"
-            className="w-fit cursor-pointer text-left font-mono text-11 break-all text-secondary hover:text-primary hover:underline"
+            className="w-fit text-left font-mono break-all"
             onClick={onOpen}
-            title={t("review.notes.openLine")}
+            data-tip={t("review.notes.openLine")}
             data-testid="reviews-note-coderef"
         >
             {text}
-        </button>
+        </MoltenButton>
     );
 }

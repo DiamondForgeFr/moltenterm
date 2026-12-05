@@ -92,7 +92,7 @@ describe("a note on an agent's row", () => {
         expect(text).toBeGreaterThan(-1);
         expect(note).toBeGreaterThan(text);
         expect(dominoes).toBeGreaterThan(note);
-        expect(html).toContain(`<span class="mt-sb-note" title="${Note}"`);
+        expect(html).toContain(`<span class="mt-sb-note" data-tip="${Note}"`);
         expect(html).toContain(`<span class="mt-sb-note-t">${Note}</span>`);
         expect(html).toContain('class="mt-sb-note-g"');
     });
@@ -108,7 +108,7 @@ describe("a note on an agent's row", () => {
         const long = "x".repeat(80);
         seedNotes({ b1: long });
         const html = section([agent("b1", "Arthur")]);
-        expect(html).toContain(`title="${long}"`);
+        expect(html).toContain(`data-tip="${long}"`);
         expect(html).toContain(`mt-sb-note-t">${long}<`);
     });
 

@@ -9,7 +9,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { DialogFrame } from "../dialog-frame";
 import { useT } from "../i18n/i18n";
 import { errorPhrase, Phrase, useWordPhrase } from "../i18n/phrase";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
+import { TextField } from "../suite/fields";
+import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { TabActivity } from "../tab-activity";
 import { LaunchAsk, LaunchModel } from "./reviews-launch-client";
@@ -19,6 +21,7 @@ import {
     LaunchRecipe,
     LaunchRecipeAnswer,
     launchRecipeDraft,
+    launchRecipeNeeded,
     launchRecipeProblem,
     LaunchState,
     LaunchStep,
@@ -26,7 +29,7 @@ import {
     launchTargetLabel,
     parsePort,
 } from "./reviews-launch-model";
-import { Input, SecondaryButton, SmallButton, StepMark } from "./reviews-launch-parts";
+import { StepMark } from "./reviews-launch-parts";
 
 const LogPollMs = 1000;
 
@@ -94,9 +97,14 @@ export function LaunchLogDialog({
             onEscape={onClose}
             onBackdrop={onClose}
             buttons={
-                <button type="button" className={SecondaryButton} onClick={onClose}>
+                <MoltenButton
+                    variant="secondary"
+                    type="button"
+                    className="flex shrink-0 items-center gap-1.5 px-2 py-1"
+                    onClick={onClose}
+                >
                     {t("common.close")}
-                </button>
+                </MoltenButton>
             }
         >
             <div className="flex flex-wrap gap-1.5">
@@ -106,7 +114,10 @@ export function LaunchLogDialog({
                         type="button"
                         onClick={() => onStep(s.id)}
                         aria-pressed={s.id === step}
-                        className={cn(SmallButton, s.id === step && "border-accent text-primary")}
+                        className={cn(
+                            "flex shrink-0 cursor-pointer items-center gap-1 rounded-4 border border-border px-1.5 py-0.5 text-11 leading-4 text-secondary hover:bg-hover hover:text-primary",
+                            s.id === step && "border-accent text-primary"
+                        )}
                     >
                         <StepMark state={s.state} />
                         {launchStepTitle(t, s)}
@@ -116,7 +127,7 @@ export function LaunchLogDialog({
             {current?.run ? <code className="text-11 break-all text-muted">{current.run}</code> : null}
             <pre
                 ref={preRef}
-                className="max-h-[50vh] min-h-32 overflow-auto rounded-4 border border-border bg-surface-1 p-2 text-11 leading-4 whitespace-pre-wrap"
+                className="max-h-[50vh] min-h-32 overflow-auto rounded-4 border border-border bg-surface-1 p-2 font-mono text-11 leading-4 whitespace-pre-wrap"
                 data-testid="reviews-launch-log"
             >
                 {text || t("reviews.launch.logEmpty")}
@@ -157,7 +168,7 @@ export function LaunchAskDialogs({ ask, trunk }: { ask: LaunchAsk; trunk: string
             try {
                 const answer = await model.recipe(ask.dir);
                 setRecipeAnswer(answer);
-                if (ask.recipeOnly || answer.saved == null) {
+                if (ask.recipeOnly || launchRecipeNeeded(answer)) {
                     setPhase("recipe");
                     return;
                 }
@@ -212,9 +223,14 @@ function LaunchErrorDialog({ text, onClose }: { text: string; onClose: () => voi
             onEscape={onClose}
             onBackdrop={onClose}
             buttons={
-                <button type="button" className={SecondaryButton} onClick={onClose}>
+                <MoltenButton
+                    variant="secondary"
+                    type="button"
+                    className="flex shrink-0 items-center gap-1.5 px-2 py-1"
+                    onClick={onClose}
+                >
                     {t("common.close")}
-                </button>
+                </MoltenButton>
             }
         >
             <p className="text-danger" role="alert">
@@ -273,33 +289,35 @@ function LaunchConfirmDialog({
             onEscape={onCancel}
             buttons={
                 <>
-                    <button
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
-                        className={cn(SecondaryButton, "mr-auto")}
+                        className="mr-auto flex shrink-0 items-center gap-1.5 px-2 py-1"
                         onClick={onEditRecipe}
                         data-testid="reviews-launch-confirm-recipe"
                     >
                         {t("reviews.launch.recipe.edit")}
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
-                        className={SecondaryButton}
+                        className="flex shrink-0 items-center gap-1.5 px-2 py-1"
                         onClick={onCancel}
                         data-testid="reviews-launch-confirm-cancel"
                     >
                         {t("common.cancel")}
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="primary"
                         type="button"
-                        className="molten-btn flex cursor-pointer items-center gap-1.5 rounded-4 px-3 py-1 text-12"
+                        className="flex items-center gap-1.5 rounded-4 py-1"
                         aria-busy={starting || undefined}
                         onClick={start}
                         data-testid="reviews-launch-confirm-start"
                     >
                         {starting ? <DominoLoader /> : null}
                         {dirty ? t("reviews.launch.confirm.stashAndLaunch") : t("reviews.launch.confirm.launch")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 </>
             }
         >
@@ -321,20 +339,19 @@ function LaunchConfirmDialog({
                 ))}
             </ul>
             {dirty ? (
-                <div
-                    className="flex flex-col gap-1.5 rounded-4 border border-warning/50 px-2.5 py-2"
-                    data-testid="reviews-launch-dirty"
-                >
-                    <p className="text-12 leading-5 text-warning">
-                        {t("reviews.launch.confirm.dirty", { count: plan.dirtycount })}
-                    </p>
-                    <ul className="max-h-28 overflow-auto font-mono text-11 text-secondary">
-                        {plan.dirty.map((file) => (
-                            <li key={file}>{file}</li>
-                        ))}
-                    </ul>
-                    <p className="text-11 leading-4 text-muted">{t("reviews.launch.confirm.dirtyStash")}</p>
-                </div>
+                <Callout tone="warning" plain data-testid="reviews-launch-dirty">
+                    <div className="flex flex-col gap-1.5">
+                        <p className="text-12 leading-5 text-warning">
+                            {t("reviews.launch.confirm.dirty", { count: plan.dirtycount })}
+                        </p>
+                        <ul className="max-h-28 overflow-auto font-mono text-11 text-secondary">
+                            {plan.dirty.map((file) => (
+                                <li key={file}>{file}</li>
+                            ))}
+                        </ul>
+                        <p className="text-11 leading-4 text-muted">{t("reviews.launch.confirm.dirtyStash")}</p>
+                    </div>
+                </Callout>
             ) : null}
             {error != null ? (
                 <p className="text-12 text-danger" role="alert" data-testid="reviews-launch-confirm-error">
@@ -416,30 +433,51 @@ function LaunchRecipeDialog({
             onEscape={onCancel}
             buttons={
                 <>
-                    <button
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
-                        className={SecondaryButton}
+                        className="flex shrink-0 items-center gap-1.5 px-2 py-1"
                         onClick={onCancel}
                         data-testid="reviews-launch-recipe-cancel"
                     >
                         {t("common.cancel")}
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="primary"
                         type="button"
-                        className="molten-btn flex cursor-pointer items-center gap-1.5 rounded-4 px-3 py-1 text-12"
+                        className="flex items-center gap-1.5 rounded-4 py-1"
                         aria-busy={saving || undefined}
                         onClick={save}
                         data-testid="reviews-launch-recipe-save"
                     >
                         {saving ? <DominoLoader /> : null}
                         {launching ? t("reviews.launch.recipe.saveContinue") : t("common.save")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 </>
             }
         >
             <div className="flex flex-col gap-3 text-12" data-testid="reviews-launch-recipe-form">
                 <p className="text-11 leading-4 text-muted">{t("reviews.launch.recipe.intro")}</p>
+                <fieldset className="flex flex-col gap-1" data-testid="reviews-launch-recipe-kind">
+                    <legend className="mb-1 font-semibold">{t("reviews.launch.recipe.kind")}</legend>
+                    {(["web", "app"] as const).map((kind) => (
+                        <label key={kind} className="flex cursor-pointer items-start gap-2">
+                            <input
+                                type="radio"
+                                name="reviews-launch-recipe-kind"
+                                className="mt-1 cursor-pointer"
+                                checked={recipe.kind === kind}
+                                onChange={() => setRecipe({ ...recipe, kind })}
+                                data-kind={kind}
+                            />
+                            <span>
+                                {kind === "web"
+                                    ? t("reviews.launch.recipe.kindWeb")
+                                    : t("reviews.launch.recipe.kindApp")}
+                            </span>
+                        </label>
+                    ))}
+                </fieldset>
                 <fieldset className="flex flex-col gap-1">
                     <legend className="mb-1 font-semibold">{t("reviews.launch.recipe.where")}</legend>
                     {(["main", "worktree"] as const).map((where) => (
@@ -463,22 +501,24 @@ function LaunchRecipeDialog({
                     <p className="text-11 text-muted">{t("reviews.launch.recipe.prepareHint")}</p>
                     {recipe.prepare.map((step, i) => (
                         <div key={i} className="flex items-center gap-1.5" data-testid="reviews-launch-recipe-step">
-                            <input
-                                className={cn(Input, "w-28")}
+                            <TextField
+                                className="w-28"
                                 value={step.id}
                                 placeholder={t("reviews.launch.recipe.name")}
                                 aria-label={t("reviews.launch.recipe.name")}
                                 onChange={(e) => setStep(i, { id: e.target.value })}
                             />
-                            <input
-                                className={cn(Input, "flex-1 font-mono")}
+                            <TextField
+                                mono
+                                className="flex-1"
                                 value={step.run}
                                 placeholder={t("reviews.launch.recipe.command")}
                                 aria-label={t("reviews.launch.recipe.command")}
                                 onChange={(e) => setStep(i, { run: e.target.value })}
                             />
-                            <input
-                                className={cn(Input, "w-28 font-mono")}
+                            <TextField
+                                mono
+                                className="w-28"
                                 value={step.cwd ?? ""}
                                 placeholder={t("reviews.launch.recipe.folder")}
                                 aria-label={t("reviews.launch.recipe.folder")}
@@ -491,43 +531,48 @@ function LaunchRecipeDialog({
                             />
                         </div>
                     ))}
-                    <button
+                    <MoltenButton
+                        variant="secondary"
+                        size="sm"
                         type="button"
-                        className={cn(SmallButton, "w-fit")}
+                        className="flex w-fit shrink-0 items-center gap-1 px-1.5 leading-4"
                         onClick={() => setRecipe({ ...recipe, prepare: [...recipe.prepare, { id: "", run: "" }] })}
                     >
                         <i className="fa fa-solid fa-plus text-10" aria-hidden />
                         {t("reviews.launch.recipe.addStep")}
-                    </button>
+                    </MoltenButton>
                 </section>
                 <section className="flex flex-col gap-1.5">
                     <h3 className="font-semibold">{t("reviews.launch.recipe.servers")}</h3>
                     <p className="text-11 text-muted">{t("reviews.launch.recipe.serversHint")}</p>
                     {recipe.servers.map((server, i) => (
                         <div key={i} className="flex items-center gap-1.5" data-testid="reviews-launch-recipe-server">
-                            <input
-                                className={cn(Input, "w-24")}
+                            <TextField
+                                className="w-24"
                                 value={server.id}
                                 placeholder={t("reviews.launch.recipe.name")}
                                 aria-label={t("reviews.launch.recipe.name")}
                                 onChange={(e) => setServer(i, { id: e.target.value })}
                             />
-                            <input
-                                className={cn(Input, "flex-1 font-mono")}
+                            <TextField
+                                mono
+                                className="flex-1"
                                 value={server.run}
                                 placeholder={t("reviews.launch.recipe.command")}
                                 aria-label={t("reviews.launch.recipe.command")}
                                 onChange={(e) => setServer(i, { run: e.target.value })}
                             />
-                            <input
-                                className={cn(Input, "w-24 font-mono")}
+                            <TextField
+                                mono
+                                className="w-24"
                                 value={server.cwd ?? ""}
                                 placeholder={t("reviews.launch.recipe.folder")}
                                 aria-label={t("reviews.launch.recipe.folder")}
                                 onChange={(e) => setServer(i, { cwd: e.target.value })}
                             />
-                            <input
-                                className={cn(Input, "w-16 font-mono")}
+                            <TextField
+                                mono
+                                className="w-16"
                                 inputMode="numeric"
                                 value={portTexts[i] ?? ""}
                                 placeholder={t("reviews.launch.recipe.port")}
@@ -546,9 +591,11 @@ function LaunchRecipeDialog({
                             />
                         </div>
                     ))}
-                    <button
+                    <MoltenButton
+                        variant="secondary"
+                        size="sm"
                         type="button"
-                        className={cn(SmallButton, "w-fit")}
+                        className="flex w-fit shrink-0 items-center gap-1 px-1.5 leading-4"
                         onClick={() => {
                             setRecipe({ ...recipe, servers: [...recipe.servers, { id: "", run: "" }] });
                             setPortTexts([...portTexts, ""]);
@@ -556,19 +603,25 @@ function LaunchRecipeDialog({
                     >
                         <i className="fa fa-solid fa-plus text-10" aria-hidden />
                         {t("reviews.launch.recipe.addServer")}
-                    </button>
+                    </MoltenButton>
                 </section>
-                <label className="flex flex-col gap-1">
-                    <span className="font-semibold">{t("reviews.launch.recipe.url")}</span>
-                    <input
-                        className={cn(Input, "font-mono")}
-                        value={recipe.url ?? ""}
-                        placeholder="http://localhost:5173"
-                        onChange={(e) => setRecipe({ ...recipe, url: e.target.value })}
-                        data-testid="reviews-launch-recipe-url"
-                    />
-                    <span className="text-11 text-muted">{t("reviews.launch.recipe.urlHint")}</span>
-                </label>
+                {recipe.kind === "app" ? (
+                    <p className="text-11 leading-4 text-muted" data-testid="reviews-launch-recipe-app">
+                        {t("reviews.launch.recipe.appHint", { variable: "$MOLTEN_LAUNCH_APP_DIR" })}
+                    </p>
+                ) : (
+                    <label className="flex flex-col gap-1">
+                        <span className="font-semibold">{t("reviews.launch.recipe.url")}</span>
+                        <TextField
+                            mono
+                            value={recipe.url ?? ""}
+                            placeholder="http://localhost:5173"
+                            onChange={(e) => setRecipe({ ...recipe, url: e.target.value })}
+                            data-testid="reviews-launch-recipe-url"
+                        />
+                        <span className="text-11 text-muted">{t("reviews.launch.recipe.urlHint")}</span>
+                    </label>
+                )}
                 {shownError ? (
                     <p className="text-danger" role="alert" data-testid="reviews-launch-recipe-error">
                         {shownError}
@@ -582,14 +635,15 @@ function LaunchRecipeDialog({
 function RemoveButton({ onClick }: { onClick: () => void }) {
     const t = useT();
     return (
-        <button
+        <MoltenButton
+            variant="icon"
             type="button"
             onClick={onClick}
-            className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-4 text-muted hover:bg-hover hover:text-primary"
+            className="rounded-4"
             aria-label={t("reviews.launch.recipe.remove")}
-            title={t("reviews.launch.recipe.remove")}
+            data-tip={t("reviews.launch.recipe.remove")}
         >
             <i className="fa fa-solid fa-xmark text-11" aria-hidden />
-        </button>
+        </MoltenButton>
     );
 }

@@ -6,12 +6,13 @@
 // (nothing is written in the project's folder).
 
 import { atoms } from "@/app/store/global";
-import { cn, fireAndForget } from "@/util/util";
+import { fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useEffect, useId, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
 import { RepositoryField } from "../project-repository";
+import { MoltenButton } from "../suite/button";
+import { TextField } from "../suite/fields";
 import { workspaceShownName } from "../workspace-default-name";
 import { checkAbsolutePath } from "../workspace-project";
 import { chooseMoltentermPath } from "../workspace-project-store";
@@ -20,11 +21,7 @@ import { ProjectDraft, projectLabel, readProjects } from "./workspace-projects";
 import { projectDraftProblem, projectTypeSuggestions } from "./workspace-projects-edit";
 import { addWorkspaceProject, editWorkspaceProject, removeWorkspaceProject } from "./workspace-projects-edit-store";
 
-const FieldClass =
-    "mt-1 w-full min-w-0 rounded-4 border border-white/15 bg-black/25 px-2 py-1.5 text-12 text-primary outline-none placeholder:text-muted focus:border-white/40";
 const LabelClass = "flex flex-col text-11 text-secondary";
-const SecondaryButton =
-    "cursor-pointer rounded-6 border border-white/15 px-3 py-1.5 text-12 text-secondary transition-colors duration-120 ease-mt hover:bg-hover hover:text-primary";
 
 // Keys typed in the form stay in it: the window's shortcuts (⌘S, ⌥1…) would act behind it.
 function keepKeys(e: React.KeyboardEvent) {
@@ -124,25 +121,26 @@ export function ProjectPageView({ page }: { page: ProjectPage }) {
             }}
         >
             <div className="flex items-center gap-2">
-                <h3 className="m-0 min-w-0 flex-1 truncate text-13 font-semibold text-primary" title={title}>
+                <h3 className="m-0 min-w-0 flex-1 truncate text-13 font-semibold text-primary" data-tip={title}>
                     {title}
                 </h3>
-                <button
+                <MoltenButton
                     type="button"
-                    className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-6 text-secondary hover:bg-hover hover:text-primary"
+                    variant="icon"
                     aria-label={t("sidebar.project.cancel")}
-                    title={t("sidebar.project.cancel")}
+                    data-tip={t("sidebar.project.cancel")}
                     onClick={() => model.closeProjectPage()}
                 >
                     <i className="fa fa-solid fa-xmark text-11" aria-hidden />
-                </button>
+                </MoltenButton>
             </div>
             {editing ? null : <p className="m-0 text-11 leading-4 text-muted">{t("sidebar.project.lede")}</p>}
             <label className={LabelClass}>
                 {t("sidebar.project.type")}
-                <input
+                <TextField
                     ref={typeRef}
-                    className={FieldClass}
+                    fill="sunk"
+                    className="mt-1 w-full"
                     value={draft.type}
                     list={listId}
                     placeholder={t("sidebar.project.typePlaceholder")}
@@ -158,23 +156,26 @@ export function ProjectPageView({ page }: { page: ProjectPage }) {
             <label className={LabelClass}>
                 {t("sidebar.project.folder")}
                 <span className="mt-1 flex min-w-0 items-center gap-1">
-                    <input
-                        className={cn(FieldClass, "mt-0 flex-1 font-mono text-11")}
+                    <TextField
+                        fill="sunk"
+                        mono
+                        className="flex-1 text-11"
                         value={draft.dir}
                         placeholder={t("sidebar.project.folderPlaceholder")}
                         spellCheck={false}
                         data-testid="sidebar-project-folder"
                         onChange={(e) => change({ dir: e.target.value, repo: "" })}
                     />
-                    <button
+                    <MoltenButton
                         type="button"
-                        className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-6 text-secondary hover:bg-hover hover:text-primary"
+                        variant="icon"
+                        className="h-7 w-7"
                         aria-label={t("sidebar.project.chooseFolder")}
-                        title={t("sidebar.project.chooseFolder")}
+                        data-tip={t("sidebar.project.chooseFolder")}
                         onClick={chooseFolder}
                     >
                         <i className="fa fa-solid fa-folder-open text-11" aria-hidden />
-                    </button>
+                    </MoltenButton>
                 </span>
             </label>
             {checkAbsolutePath(settledDir) && settledDir === draft.dir ? (
@@ -183,14 +184,17 @@ export function ProjectPageView({ page }: { page: ProjectPage }) {
                     value={draft.repo ?? ""}
                     onChange={(repo) => change({ repo })}
                     labelClassName={LabelClass}
-                    selectClassName={cn(FieldClass, "cursor-pointer")}
+                    selectClassName="mt-1 w-full"
+                    selectLook={{ fill: "sunk" }}
                     hintClassName="mt-1 text-11 leading-4 text-muted"
                 />
             ) : null}
             <label className={LabelClass}>
                 {t("sidebar.project.branch")}
-                <input
-                    className={cn(FieldClass, "font-mono text-11")}
+                <TextField
+                    fill="sunk"
+                    mono
+                    className="mt-1 w-full text-11"
                     value={draft.branch}
                     placeholder={t("sidebar.project.branchPlaceholder")}
                     spellCheck={false}
@@ -204,25 +208,19 @@ export function ProjectPageView({ page }: { page: ProjectPage }) {
                 </p>
             ) : null}
             <div className="flex flex-wrap items-center gap-2 pt-1">
-                <button
-                    type="submit"
-                    disabled={busy}
-                    className="molten-btn cursor-pointer rounded-6 px-3 py-1.5 text-12"
-                    data-testid="sidebar-project-submit"
-                >
+                <MoltenButton type="submit" variant="primary" disabled={busy} data-testid="sidebar-project-submit">
                     {editing ? t("sidebar.project.save") : t("sidebar.project.add")}
-                    <MoltenWave />
-                </button>
-                <button type="button" className={SecondaryButton} onClick={() => model.closeProjectPage()}>
+                </MoltenButton>
+                <MoltenButton type="button" onClick={() => model.closeProjectPage()}>
                     {t("sidebar.project.cancel")}
-                </button>
+                </MoltenButton>
             </div>
             {editing && projects.length > 1 ? (
                 <button
                     type="button"
                     disabled={busy}
                     className="cursor-pointer self-start rounded-6 px-1 py-1 text-11 text-muted transition-colors duration-120 ease-mt hover:text-danger"
-                    title={t("sidebar.project.removeTitle")}
+                    data-tip={t("sidebar.project.removeTitle")}
                     data-testid="sidebar-project-remove"
                     onClick={() => run(() => removeWorkspaceProject(page.id))}
                 >

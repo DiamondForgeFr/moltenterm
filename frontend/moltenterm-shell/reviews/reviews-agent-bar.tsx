@@ -19,22 +19,23 @@ import { atom, PrimitiveAtom, useAtomValue } from "jotai";
 import { useEffect, useMemo, useState } from "react";
 import type { AgentStatesData } from "../agent-state-model";
 import { AgentStates } from "../agent-state-store";
-import { BarButton, GoToButton } from "../go-to-button";
+import { GoToButton } from "../go-to-button";
 import { TFunction, useT } from "../i18n/i18n";
 import { Phrase, useWordPhrase } from "../i18n/phrase";
 import { serverText } from "../i18n/server-text";
 import { reviewProjectCommands, useTrustAsk } from "../mission/trust-approval";
-import { MoltenWave } from "../molten-button";
 import { showPanel } from "../review/review-panels";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { TabActivity, whileShown } from "../tab-activity";
 import { AiIcon } from "../tab-identity";
+import { duration } from "../time-format";
 import { pathBaseName } from "../workspace-project";
 import { PrSignature, signatureLine } from "./pr-signature";
 import { BatchRuns, queueKey } from "./reviews-batch-client";
 import type { BatchRun } from "./reviews-batch-model";
-import { reviewsGet } from "./reviews-client";
-import type { AgentSignature, RebaseAsk, ReviewPr } from "./reviews-model";
+import { ReviewsAnswers, reviewsGet } from "./reviews-client";
+import type { AgentSignature, RebaseAsk, ReviewPr, ReviewsAnswer } from "./reviews-model";
 import { cardAgents, type CardContext } from "./reviews-sections-model";
 import {
     AgentLine,
@@ -58,9 +59,9 @@ import {
     branchAgent,
     DraftTurn,
     draftTurn,
-    durationText,
     type UpcomingAnswer,
 } from "./reviews-upcoming-model";
+import { securityCardFacts } from "./security-card-model";
 
 const MinuteMs = 60_000;
 
@@ -133,17 +134,23 @@ export function useCardContext(dir: string): CardContext {
     const states = useAtomValue(AgentStates.getInstance().dataAtom);
     const now = useMinuteNow();
     const runs = useAtomValue(BatchRuns.getInstance().runsAtom);
-    return useMemo(() => makeCardContext(dir, t, upcoming, states, now, runs), [upcoming, states, now, t, runs, dir]);
+    const answer = useAtomValue(ReviewsAnswers.getInstance().answersAtom)[dir];
+    return useMemo(
+        () => makeCardContext(dir, t, upcoming, states, now, runs, answer),
+        [upcoming, states, now, t, runs, dir, answer]
+    );
 }
 
 // The same context for a project the window reads without showing its list (FR-SHELL-087: the counts of every project).
+// answer: the project's list, whose shared security blocks and fixes the cards say (FR-REV-036).
 export function makeCardContext(
     dir: string,
     t: TFunction,
     upcoming: UpcomingAnswer,
     states: AgentStatesData,
     now: number,
-    runs: Record<string, BatchRun>
+    runs: Record<string, BatchRun>,
+    answer?: ReviewsAnswer
 ): CardContext {
     return {
         upcoming,
@@ -151,6 +158,7 @@ export function makeCardContext(
         now,
         boardText: (status: string) => boardStatusText(t, status),
         batchRun: (base: string) => runs[queueKey(dir, base)] ?? null,
+        security: securityCardFacts(answer),
     };
 }
 
@@ -194,7 +202,7 @@ function signersSuffix(t: TFunction, signers: AgentSignature[], liveName: string
 // The bar docks at the tile's bottom edge; several bars (#1057) dock as one stack, each without its own dock margins.
 const BarDock = "-mx-3 -mb-2.5 mt-1";
 const BarBody =
-    "relative flex min-w-0 flex-wrap items-center gap-x-2 border-t border-border/50 bg-black/20 py-1 pr-2 pl-3.5 text-11 leading-5 text-muted";
+    "relative flex min-w-0 flex-wrap items-center gap-x-2 border-t border-border/50 bg-sink/20 py-1 pr-2 pl-3.5 text-11 leading-5 text-muted";
 
 function barClasses(stacked: boolean): string {
     return stacked ? BarBody : cn(BarDock, BarBody);
@@ -302,7 +310,11 @@ export function AgentBar({
                 {name}
             </span>
             {details ? (
-                <span className="min-w-0 truncate text-secondary" title={details} data-testid="reviews-agent-details">
+                <span
+                    className="min-w-0 truncate text-secondary"
+                    data-tip={details}
+                    data-testid="reviews-agent-details"
+                >
                     {details}
                 </span>
             ) : null}
@@ -310,7 +322,7 @@ export function AgentBar({
                 <span
                     role="img"
                     aria-label={stateText}
-                    title={stateText}
+                    data-tip={stateText}
                     className="inline-flex shrink-0 items-center"
                     data-testid="reviews-agent-working"
                 >
@@ -326,7 +338,7 @@ export function AgentBar({
                               ? "text-[var(--mt-state-done)]"
                               : "text-secondary"
                     )}
-                    title={said || taskShown ? stateText : undefined}
+                    data-tip={said || taskShown ? stateText : undefined}
                     data-testid="reviews-agent-state"
                 >
                     {stateText}
@@ -346,7 +358,7 @@ export function AgentBar({
                 </span>
             ) : null}
             {signed != null ? (
-                <span className="min-w-0 truncate" title={signed.title} data-testid="reviews-agent-signers">
+                <span className="min-w-0 truncate" data-tip={signed.title} data-testid="reviews-agent-signers">
                     <span className="mr-2 opacity-50" aria-hidden>
                         ·
                     </span>
@@ -355,20 +367,21 @@ export function AgentBar({
             ) : null}
             <div className="ml-auto flex min-w-0 shrink-0 items-center gap-1">
                 {trustDir ? (
-                    <button
+                    <MoltenButton
+                        variant="primary"
+                        size="sm"
                         type="button"
                         onClick={(e) => {
                             e.stopPropagation();
                             fireAndForget(() => reviewProjectCommands(trustDir));
                         }}
                         onKeyDown={stop}
-                        className="molten-btn h-5 cursor-pointer rounded-4 px-1.5 text-11"
-                        title={t("reviewsAgents.trustReviewTitle", { name, project: pathBaseName(trustDir) })}
+                        className="h-5 px-1.5 py-0"
+                        data-tip={t("reviewsAgents.trustReviewTitle", { name, project: pathBaseName(trustDir) })}
                         data-testid="reviews-agent-trust"
                     >
                         {t("reviewsAgents.trustReview")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 ) : null}
                 {actions}
                 {(!background || signedBackground) && facts.blockId ? (
@@ -386,19 +399,23 @@ export function AgentBar({
                     />
                 ) : null}
                 {background && facts.parentBlockId ? (
-                    <button
+                    <MoltenButton
+                        variant="ghost"
+                        size="sm"
                         type="button"
                         onClick={(e) => goTo(e, facts.parentBlockId)}
                         onKeyDown={stop}
-                        className={cn(BarButton, "min-w-0 shrink")}
-                        title={t("reviewsAgents.parentTitle", { name: facts.parentName || t("reviewsAgents.agent") })}
+                        className="flex h-5 min-w-0 shrink items-center gap-1.5 border border-transparent px-1.5"
+                        data-tip={t("reviewsAgents.parentTitle", {
+                            name: facts.parentName || t("reviewsAgents.agent"),
+                        })}
                         data-testid="reviews-agent-parent"
                     >
                         <span className="truncate">
                             {t("reviewsAgents.parent", { name: facts.parentName || t("reviewsAgents.agent") })}
                         </span>
                         <i className="fa fa-solid fa-arrow-right text-10" aria-hidden />
-                    </button>
+                    </MoltenButton>
                 ) : null}
             </div>
         </div>
@@ -437,7 +454,7 @@ function GoneAgentBar({ task, actions, stacked }: { task: BarTask; actions?: Rea
                     "min-w-0 truncate",
                     stuck ? "font-semibold text-[var(--mt-state-waiting)]" : "text-[var(--mt-state-done)]"
                 )}
-                title={task.text}
+                data-tip={task.text}
                 data-testid="reviews-agent-state"
             >
                 {task.text}
@@ -504,7 +521,7 @@ export function RowAgentLine({
                   text: quiet
                       ? t("reviewsAgents.task.inactive", {
                             what: t(`reviewsAgents.task.what.${prTask.kind}`),
-                            duration: durationText(t, now - prTask.at),
+                            duration: duration(now - prTask.at, "coarse"),
                         })
                       : taskStateText(t, prTask, state, live, pr),
                   name: prTask.name,
@@ -553,38 +570,43 @@ export function RowAgentLine({
                     <span className="truncate text-secondary" data-testid="reviews-agent-stop-confirm">
                         {t("reviewsAgents.stop.confirm", { name: agent.name || prTask?.name || "" })}
                     </span>
-                    <button
+                    <MoltenButton
+                        variant="destructive"
+                        size="sm"
                         type="button"
                         onClick={click(() => run("stop", () => onStop(blockId)))}
                         onKeyDown={stop}
-                        className="molten-btn molten-btn-destructive h-5 cursor-pointer rounded-4 px-1.5 text-11"
+                        className="h-5 px-1.5 py-0"
                         data-testid="reviews-agent-stop-yes"
                     >
                         {busy === "stop" ? <DominoLoader /> : null}
                         {t("reviewsAgents.stop.button")}
-                        <MoltenWave />
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="ghost"
+                        size="sm"
                         type="button"
                         onClick={click(() => setConfirmStop(null))}
                         onKeyDown={stop}
-                        className={BarButton}
+                        className="flex h-5 shrink-0 items-center gap-1.5 border border-transparent px-1.5"
                         data-testid="reviews-agent-stop-no"
                     >
                         {t("reviewsAgents.stop.cancel")}
-                    </button>
+                    </MoltenButton>
                 </>
             );
         }
         return (
             <>
-                <button
+                <MoltenButton
+                    variant="ghost"
+                    size="sm"
                     type="button"
                     onClick={click(() => run("work", () => onOpenWork(blockId)))}
                     onKeyDown={stop}
                     aria-busy={busy === "work" || undefined}
-                    className={BarButton}
-                    title={t("reviewsAgents.work.title", { number: pr.number, name: agent.name })}
+                    className="flex h-5 shrink-0 items-center gap-1.5 border border-transparent px-1.5"
+                    data-tip={t("reviewsAgents.work.title", { number: pr.number, name: agent.name })}
                     data-testid="reviews-agent-work"
                 >
                     {busy === "work" ? (
@@ -593,18 +615,20 @@ export function RowAgentLine({
                         <i className="fa fa-solid fa-table-columns text-10" aria-hidden />
                     )}
                     {t("reviewsAgents.work.button")}
-                </button>
-                <button
+                </MoltenButton>
+                <MoltenButton
+                    variant="ghost"
+                    size="sm"
                     type="button"
                     onClick={click(() => setConfirmStop(blockId))}
                     onKeyDown={stop}
-                    className={BarButton}
-                    title={t("reviewsAgents.stop.title", { name: agent.name })}
+                    className="flex h-5 shrink-0 items-center gap-1.5 border border-transparent px-1.5"
+                    data-tip={t("reviewsAgents.stop.title", { name: agent.name })}
                     data-testid="reviews-agent-stop"
                 >
                     <i className="fa fa-solid fa-stop text-10" aria-hidden />
                     {t("reviewsAgents.stop.button")}
-                </button>
+                </MoltenButton>
             </>
         );
     };

@@ -10,38 +10,12 @@ import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useEffect, useMemo, useState } from "react";
 import { useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
+import { TextArea, TextField } from "../suite/fields";
+import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { suiteIcon } from "../suite/suite-icons";
 import { PageCard, PageRowClass } from "./settings-page";
-
-const InputClass =
-    "h-row rounded-4 border border-line-strong bg-transparent px-2 text-12 text-primary outline-none placeholder:text-muted focus:border-accent";
-const ValueClass =
-    "min-h-[96px] w-full rounded-4 border border-line-strong bg-transparent px-2 py-1.5 font-mono text-12 text-primary outline-none placeholder:text-muted focus:border-accent";
-const SecondaryButton = "molten-btn-secondary cursor-pointer rounded-4 px-3 py-1.5 text-12 disabled:opacity-50";
-const PrimaryButton = "molten-btn cursor-pointer rounded-4 px-3 py-1.5 text-12 font-medium disabled:opacity-50";
-
-function Notice({ text, tone }: { text: string; tone: "error" | "warning" }) {
-    return (
-        <div
-            role="alert"
-            className={cn(
-                "flex items-center gap-2 rounded-4 border px-3 py-2 text-12",
-                tone === "error" ? "border-error/40 text-danger" : "border-warning/40 text-warning"
-            )}
-        >
-            <i
-                className={cn(
-                    "fa fa-solid text-icon-14",
-                    tone === "error" ? "fa-circle-exclamation" : "fa-triangle-exclamation"
-                )}
-                aria-hidden
-            />
-            <span>{text}</span>
-        </div>
-    );
-}
 
 function AddSecret({ model, busy }: { model: WaveConfigViewModel; busy: boolean }) {
     const t = useT();
@@ -65,41 +39,46 @@ function AddSecret({ model, busy }: { model: WaveConfigViewModel; busy: boolean 
             >
                 <label className="flex flex-col gap-1 text-12 text-secondary">
                     {t("settings.secrets.name")}
-                    <input
+                    <TextField
                         autoFocus
-                        type="text"
+                        mono
                         value={name}
                         spellCheck={false}
                         disabled={busy}
                         placeholder="GITHUB_TOKEN"
                         onChange={(e) => setName(e.target.value)}
-                        className={cn(InputClass, "font-mono")}
                         data-testid="secret-new-name"
                     />
                 </label>
                 <label className="flex flex-col gap-1 text-12 text-secondary">
                     {t("settings.secrets.value")}
-                    <textarea
+                    <TextArea
+                        mono
                         value={value}
                         spellCheck={false}
                         disabled={busy}
                         onChange={(e) => setValue(e.target.value)}
-                        className={ValueClass}
+                        className="min-h-[96px] w-full"
                     />
                 </label>
                 <div className="flex justify-end gap-2">
-                    <button type="button" className={SecondaryButton} onClick={() => model.cancelAddingSecret()}>
-                        {t("common.cancel")}
-                    </button>
-                    <button
+                    <MoltenButton
                         type="button"
+                        variant="secondary"
+                        className="rounded-4"
+                        onClick={() => model.cancelAddingSecret()}
+                    >
+                        {t("common.cancel")}
+                    </MoltenButton>
+                    <MoltenButton
+                        type="button"
+                        variant="primary"
                         disabled={!canAdd}
-                        className={PrimaryButton}
+                        className="rounded-4 font-medium"
                         onClick={() => fireAndForget(() => model.addNewSecret())}
                     >
                         {t("settings.secrets.new.add")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 </div>
             </div>
         </PageCard>
@@ -127,72 +106,86 @@ function SecretDetail({ model, name, busy }: { model: WaveConfigViewModel; name:
                     if (event.key === "Escape") model.closeSecretView();
                 }}
             >
-                <textarea
+                <TextArea
                     ref={(ref) => {
                         model.secretValueRef = ref;
                     }}
+                    mono
                     value={value}
                     spellCheck={false}
                     disabled={busy}
                     placeholder={shown ? "" : t("settings.secrets.detail.placeholder")}
                     onChange={(e) => model.editSecretValue(e.target.value)}
-                    className={ValueClass}
+                    className="min-h-[96px] w-full"
                     data-testid="secret-value"
                 />
                 {!shown ? (
                     <div className="flex items-center gap-2 text-12 text-muted">
                         <i className="fa fa-solid fa-eye-slash text-11" aria-hidden />
                         {t("settings.secrets.detail.hidden")}
-                        <button
+                        <MoltenButton
                             type="button"
+                            variant="link"
+                            tone="accent"
                             disabled={busy || edited}
-                            className="cursor-pointer text-accent hover:underline"
                             onClick={() => fireAndForget(() => model.showSecret())}
                         >
                             {t("settings.secrets.detail.show")}
-                        </button>
+                        </MoltenButton>
                     </div>
                 ) : null}
                 <div className="flex items-center gap-2">
                     {confirmDelete ? (
                         <>
-                            <button
+                            <MoltenButton
                                 type="button"
+                                variant="destructive"
                                 disabled={busy}
-                                className="molten-btn molten-btn-destructive cursor-pointer rounded-4 px-3 py-1.5 text-12 font-medium"
+                                className="rounded-4 font-medium"
                                 onClick={() => fireAndForget(() => model.deleteSecret())}
                             >
                                 {t("settings.secrets.detail.deleteName", { name })}
-                                <MoltenWave />
-                            </button>
-                            <button type="button" className={SecondaryButton} onClick={() => setConfirmDelete(false)}>
+                            </MoltenButton>
+                            <MoltenButton
+                                type="button"
+                                variant="secondary"
+                                className="rounded-4"
+                                onClick={() => setConfirmDelete(false)}
+                            >
                                 {t("settings.secrets.detail.keep")}
-                            </button>
+                            </MoltenButton>
                         </>
                     ) : (
-                        <button
+                        <MoltenButton
                             type="button"
+                            variant="ghost"
+                            size="sm"
                             disabled={busy}
-                            className="molten-btn-ghost cursor-pointer rounded-4 px-2 py-1.5 text-12 text-danger"
+                            className="py-1.5 text-12 text-danger"
                             onClick={() => setConfirmDelete(true)}
                         >
                             <i className="fa fa-solid fa-trash mr-1.5 text-11" aria-hidden />
                             {t("settings.secrets.detail.delete")}
-                        </button>
+                        </MoltenButton>
                     )}
                     <span className="flex-1" />
-                    <button type="button" className={SecondaryButton} onClick={() => model.closeSecretView()}>
-                        {t("common.cancel")}
-                    </button>
-                    <button
+                    <MoltenButton
                         type="button"
+                        variant="secondary"
+                        className="rounded-4"
+                        onClick={() => model.closeSecretView()}
+                    >
+                        {t("common.cancel")}
+                    </MoltenButton>
+                    <MoltenButton
+                        type="button"
+                        variant="primary"
                         disabled={!canSave}
-                        className={PrimaryButton}
+                        className="rounded-4 font-medium"
                         onClick={() => fireAndForget(() => model.saveSecret())}
                     >
                         {t("common.save")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 </div>
             </div>
         </PageCard>
@@ -220,7 +213,9 @@ export function SecretsSection({ model }: { model: WaveConfigViewModel }) {
     if (backendError) {
         return (
             <div className="pt-6">
-                <Notice text={backendError} tone="warning" />
+                <Callout tone="warning" role="alert">
+                    {backendError}
+                </Callout>
             </div>
         );
     }
@@ -228,7 +223,9 @@ export function SecretsSection({ model }: { model: WaveConfigViewModel }) {
         <div className="flex flex-col" data-testid="settings-secrets">
             {error ? (
                 <div className="pt-4">
-                    <Notice text={error} tone="error" />
+                    <Callout tone="danger" role="alert">
+                        {error}
+                    </Callout>
                 </div>
             ) : null}
             {adding ? <AddSecret model={model} busy={busy} /> : null}
@@ -241,17 +238,17 @@ export function SecretsSection({ model }: { model: WaveConfigViewModel }) {
                 scope="app"
                 footer={
                     !adding ? (
-                        <button
+                        <MoltenButton
                             type="button"
+                            variant="primary"
                             disabled={!namesReady || loading}
-                            className={PrimaryButton}
+                            className="rounded-4 font-medium"
                             onClick={() => model.startAddingSecret()}
                             data-testid="secret-add"
                         >
                             <i className="fa fa-solid fa-plus mr-1.5 text-11" aria-hidden />
                             {t("settings.secrets.addOne")}
-                            <MoltenWave />
-                        </button>
+                        </MoltenButton>
                     ) : null
                 }
             >
@@ -265,13 +262,15 @@ export function SecretsSection({ model }: { model: WaveConfigViewModel }) {
                         <div key={name} className={cn(PageRowClass, name === selected && "bg-surface-2")}>
                             <i className="fa fa-solid fa-key text-11 text-muted" aria-hidden />
                             <span className="min-w-0 flex-1 truncate font-mono text-12 text-primary">{name}</span>
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className="molten-btn-ghost cursor-pointer rounded-4 px-2 py-1 text-12"
+                                variant="ghost"
+                                size="sm"
+                                className="py-1 text-12"
                                 onClick={() => fireAndForget(() => model.viewSecret(name))}
                             >
                                 {t("settings.secrets.edit")}
-                            </button>
+                            </MoltenButton>
                         </div>
                     ))
                 )}

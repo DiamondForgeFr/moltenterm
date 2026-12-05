@@ -5,8 +5,6 @@
 // it from the agent's own transcript. Display only: nothing is sent to the agent.
 
 import type { BlockNodeModel } from "@/app/block/blocktypes";
-import { CopyButton } from "@/app/element/copybutton";
-import { Markdown } from "@/app/element/markdown";
 import { ClientModel } from "@/app/store/client-model";
 import { ContextMenuModel } from "@/app/store/contextmenu";
 import { atoms } from "@/app/store/global";
@@ -15,15 +13,18 @@ import { waveEventSubscribeSingle } from "@/app/store/wps";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { cn, fireAndForget, useAtomValueSafe } from "@/util/util";
 import { atom, PrimitiveAtom, useAtom, useAtomValue } from "jotai";
-import { memo, useEffect, useId, useMemo, useState } from "react";
-import { goToAgent } from "../agent-info/agent-info-hooks";
-import { agentProviderLabel, agentProviderName, type AgentStateInfo } from "../agent-state-model";
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from "react";
+import { AgentHookOffers } from "../agent-hooks-store";
+import { AgentStartConfirm } from "../agent-start/agent-start-confirm";
+import { mayStart, StartPrompt } from "../agent-start/agent-start-model";
+import { agentProviderName } from "../agent-state-model";
 import { useBlockAgentState } from "../agent-state-ui";
 import { CodingAgentModel } from "../coding-agent/coding-agent";
 import { EmptyState, EmptyStateAction } from "../empty-state";
 import { I18nModel, t as translate, useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
+import { TextField } from "../suite/fields";
 import { DominoLoader } from "../suite/suite";
 import { always, TabActivity, whileShown } from "../tab-activity";
 import { everyInPanel, usePanelBlockId } from "../view360/offcarpet-model";
@@ -39,7 +40,6 @@ import {
     StartOption,
     tabAttachCandidates,
 } from "./companion-attach";
-import { FilesSection } from "./companion-files";
 import { PlanUsageSection, ProviderUsageNote } from "./companion-gauges";
 import { IntegratedBadge, IntegrationDetails } from "./companion-integration";
 import {
@@ -48,32 +48,26 @@ import {
     CompanionCandidate,
     CompanionCloseCommand,
     CompanionEvent,
-    companionMarkdown,
     CompanionOpenCommand,
     CompanionPickCommand,
     CompanionRoute,
     CompanionSessionsCommand,
     CompanionTargetMetaKey,
-    CompanionTodo,
-    CompanionToolCall,
     CompanionView,
+    hasIntegrationDetails,
     integrationProblem,
     isIntegrated,
     MoltentermCompanionView,
     needsLatest,
-    neighbourAnswer,
     newerView,
-    permissionRequest,
     statusMessage,
-    todoCounts,
 } from "./companion-model";
-import { permissionTerminalOf, PermissionRequestCard } from "./companion-permission";
-import { AgentsSection, RecentTopicsSection } from "./companion-recap";
-import { SectionTitle, SessionSections } from "./companion-section";
+import { saveCompanionLayout, useCompanionLayout } from "./companion-prefs";
 import { CompanionSessions } from "./companion-session-store";
-import { GuessNotice, SessionBar, SessionHistoryList } from "./companion-session-ui";
-import { WorkspaceTaskSection } from "./companion-task";
+import { SessionHistoryList } from "./companion-session-ui";
+import { CompanionTips } from "./companion-tips";
 import { UsageButton } from "./companion-usage";
+import { hiddenRowsOf } from "./companion-usage-rows-model";
 
 export { MoltentermCompanionView };
 
@@ -99,8 +93,10 @@ export class CompanionViewModel implements ViewModel {
     // The folder's sessions to pick from, opened by Choose from the folder's sessions, the session bar or the command
     // panel's Linked session (FR-SHELL-049).
     historyAtom = atom(false) as PrimitiveAtom<boolean>;
-    // What MoltenTerm added to this run, opened by Integrated by MoltenTerm (FR-SHELL-040-AC3).
+    // Launcher additions or persistent hook management, opened by the Integration badge.
     integrationAtom = atom(false) as PrimitiveAtom<boolean>;
+    // The arranging mode, opened by the Arrange button of the session bar (#2395).
+    arrangeAtom = atom(false) as PrimitiveAtom<boolean>;
     targetAtom = atom<string>((get) => {
         const block = get(getWaveObjectAtom<Block>(makeORef("block", this.blockId)));
         return (block?.meta?.[CompanionTargetMetaKey] as string) ?? null;
@@ -225,10 +221,23 @@ function useCompanion(target: string): {
     return { view, error, viewId, setView };
 }
 
-function CompanionPanel({ model }: ViewComponentProps<CompanionViewModel>) {
+// The panel's popovers (#2455) serve every state of the companion: the dashboard, the history, the integration page and
+// the empty states.
+function CompanionPanel(props: ViewComponentProps<CompanionViewModel>) {
+    const target = useAtomValue(props.model.targetAtom);
+    const session = useAtomValue(CompanionSessions.getInstance().sessionAtom(target));
+    return (
+        <CompanionTips target={target} session={session?.path ?? ""}>
+            <CompanionPanelBody {...props} />
+        </CompanionTips>
+    );
+}
+
+function CompanionPanelBody({ model }: ViewComponentProps<CompanionViewModel>) {
     const t = useT();
     const target = useAtomValue(model.targetAtom);
     const agentState = useBlockAgentState(target);
+    const hookOffer = useAtomValue(AgentHookOffers.getInstance().detailsAtom(target));
     const terminal = useAtomValueSafe(target ? getWaveObjectAtom<Block>(makeORef("block", target)) : null);
     const companion = useCompanion(target);
     const { error, viewId, setView } = companion;
@@ -238,6 +247,9 @@ function CompanionPanel({ model }: ViewComponentProps<CompanionViewModel>) {
     const view = provider && companion.view?.usage != null ? { ...companion.view, usage: undefined } : companion.view;
     const [history, setHistory] = useAtom(model.historyAtom);
     const [integrationOpen, setIntegrationOpen] = useAtom(model.integrationAtom);
+    const [arranging, setArranging] = useAtom(model.arrangeAtom);
+    const layout = useCompanionLayout();
+    const arrangeButton = useRef<HTMLButtonElement>(null);
     const fullConfig = useAtomValue(atoms.fullConfigAtom);
     const workspace = useAtomValue(atoms.workspace);
     const agentChoices = useAtomValue(CodingAgentModel.getInstance().choicesAtom);
@@ -263,13 +275,32 @@ function CompanionPanel({ model }: ViewComponentProps<CompanionViewModel>) {
     useEffect(() => {
         setHistory(false);
         setIntegrationOpen(false);
+        setArranging(false);
     }, [target, view?.agent]);
+    useEffect(() => {
+        if (target && view?.agent) {
+            fireAndForget(() => AgentHookOffers.getInstance().refresh(target));
+        }
+    }, [target, view?.agent]);
+    const integrationDetails = hasIntegrationDetails(view, hookOffer);
+    // Past what this computer takes, the start asks first (#2770): Start anyway runs the same start, Not now none.
+    const startPrompt = useMemo(() => new StartPrompt(), []);
+    useEffect(() => () => startPrompt.answer(false), [startPrompt]);
     const startAgent = (agent: CompanionAgent, key: string, explicit: boolean) => {
         setCustomOpen(false);
-        actions.run(t("companion.didNotStart", { name: agent.name }), () =>
-            startCompanionAgent(model.blockId, target, agent, key, explicit)
-        );
+        if (actions.busy) {
+            return;
+        }
+        fireAndForget(async () => {
+            if (!(await mayStart(startPrompt))) {
+                return;
+            }
+            actions.run(t("companion.didNotStart", { name: agent.name }), () =>
+                startCompanionAgent(model.blockId, target, agent, key, explicit)
+            );
+        });
     };
+    const startConfirm = <AgentStartConfirm prompt={startPrompt} className="mt-2 w-full text-left" />;
     const startAction: EmptyStateAction =
         plan.kind === "direct"
             ? {
@@ -323,6 +354,7 @@ function CompanionPanel({ model }: ViewComponentProps<CompanionViewModel>) {
                 testId="companion-noterminal"
             >
                 {customForm}
+                {startConfirm}
             </EmptyState>
         );
     }
@@ -340,7 +372,7 @@ function CompanionPanel({ model }: ViewComponentProps<CompanionViewModel>) {
     const usage = provider ? (
         <ProviderUsageNote provider={provider} native={agentState?.nativeprovider ?? ""} />
     ) : view?.usage != null && view.agent ? (
-        <PlanUsageSection target={target} agent={view.agent} />
+        <PlanUsageSection target={target} agent={view.agent} rows={{ hidden: hiddenRowsOf(layout, view.agent) }} />
     ) : null;
     if (history) {
         return (
@@ -357,7 +389,7 @@ function CompanionPanel({ model }: ViewComponentProps<CompanionViewModel>) {
             </WithUsage>
         );
     }
-    if (integrationOpen && isIntegrated(view)) {
+    if (integrationOpen && integrationDetails) {
         return <IntegrationDetails view={view} target={target} onClose={() => setIntegrationOpen(false)} />;
     }
     const message = statusMessage(view);
@@ -374,6 +406,7 @@ function CompanionPanel({ model }: ViewComponentProps<CompanionViewModel>) {
                 testId="companion-noagent"
             >
                 {customForm}
+                {startConfirm}
             </EmptyState>
         );
     }
@@ -397,61 +430,81 @@ function CompanionPanel({ model }: ViewComponentProps<CompanionViewModel>) {
                 details={message.raw}
             >
                 <IntegrationNotice view={view} />
-                {isIntegrated(view) ? <IntegratedBadge onOpen={() => setIntegrationOpen(true)} /> : null}
+                {integrationDetails ? (
+                    <IntegratedBadge
+                        onOpen={() => setIntegrationOpen(true)}
+                        persistent={!isIntegrated(view) && hookOffer?.persistent === true}
+                    />
+                ) : null}
                 {/* The plan usage section above already stands for usage while it shows. */}
                 {withUsage ? null : <UsageButton view={view} variant="button" />}
             </EmptyState>
         );
         return withUsage ? <WithUsage usage={usage}>{empty}</WithUsage> : empty;
     }
+    // The Arrange button is not drawn while the mode lasts (the hero's bar holds the mode's own, #2666): the focus goes back
+    // to it once it is drawn again.
+    const leaveArranging = () => {
+        setArranging(false);
+        requestAnimationFrame(() => arrangeButton.current?.focus());
+    };
     return (
-        <div className="flex h-full min-h-0 w-full flex-col overflow-y-auto" data-testid="companion">
-            <SessionBar
-                view={view}
-                name={
-                    agentState?.firstname || provider ? agentProviderLabel(agentState, view.agentname) : view.agentname
+        <div className="flex h-full min-h-0 w-full flex-col overflow-y-auto" data-testid="companion-scroll">
+            <Suspense
+                fallback={
+                    <div className="px-(--mt-companion-inset) py-3 text-12 text-muted">
+                        <DominoLoader className="mr-1.5" />
+                        {t("companion.loading")}
+                    </div>
                 }
-                onHistory={() => setHistory(true)}
-                onIntegration={() => setIntegrationOpen(true)}
-                onBackToCurrent={() =>
-                    fireAndForget(async () => {
-                        try {
-                            setView(
-                                await companionCall<CompanionView>(CompanionPickCommand, {
-                                    blockid: target,
-                                    viewid: viewId,
-                                    path: "",
-                                })
-                            );
-                        } catch (e) {
-                            console.log("companion: back to the current session", e);
-                        }
-                    })
-                }
-            />
-            <GuessNotice session={session} onHistory={() => setHistory(true)} />
-            <IntegrationNotice view={view} className="mx-3 mt-2" />
-            <SessionSections
-                usage={usage}
-                agents={<AgentsSection view={view} agentState={agentState} now={Date.now()} />}
-                permission={<PermissionCard pending={view.pending} target={target} agentState={agentState} />}
-                topics={<RecentTopicsSection view={view} now={Date.now()} />}
-                answer={<AnswerSection key={view.session?.path} target={target} view={view} />}
-                todos={<TodoSection todos={view.todos} />}
-                task={<WorkspaceTaskSection target={target} companionId={model.blockId} companion={view} />}
-                files={
-                    <FilesSection
-                        key={`files:${view.session?.path}`}
-                        target={target}
-                        companionId={model.blockId}
-                        files={view.files}
-                        folder={folder}
-                    />
-                }
-            />
+            >
+                <CompanionDashboard
+                    view={view}
+                    target={target}
+                    companionId={model.blockId}
+                    agentState={agentState}
+                    provider={provider}
+                    dir={projectDir || folder}
+                    folder={folder}
+                    layout={layout}
+                    onSaveLayout={saveCompanionLayout}
+                    arranging={arranging}
+                    onArrange={() => setArranging(true)}
+                    onLeaveArranging={leaveArranging}
+                    arrangeRef={arrangeButton}
+                    integrationDetails={integrationDetails}
+                    persistentIntegration={!isIntegrated(view) && hookOffer?.persistent === true}
+                    onHistory={() => {
+                        setArranging(false);
+                        setHistory(true);
+                    }}
+                    onIntegration={() => {
+                        setArranging(false);
+                        setIntegrationOpen(true);
+                    }}
+                    onBackToCurrent={() =>
+                        fireAndForget(async () => {
+                            try {
+                                setView(
+                                    await companionCall<CompanionView>(CompanionPickCommand, {
+                                        blockid: target,
+                                        viewid: viewId,
+                                        path: "",
+                                    })
+                                );
+                            } catch (e) {
+                                console.log("companion: back to the current session", e);
+                            }
+                        })
+                    }
+                />
+            </Suspense>
         </div>
     );
 }
+
+// The dashboard (#2441): the hero, the blocks' flow and the arranging mode, loaded on demand, out of the startup bundle.
+const CompanionDashboard = lazy(() => import("./companion-dashboard").then((m) => ({ default: m.CompanionDashboard })));
 
 function WithUsage({ usage, children }: { usage: React.ReactNode; children: React.ReactNode }) {
     if (usage == null) {
@@ -553,9 +606,6 @@ function showStartMenu(
     ContextMenuModel.getInstance().showContextMenu(items, event);
 }
 
-const CommandInputClass =
-    "w-full min-w-0 rounded-4 border border-border bg-transparent px-2 py-1.5 font-mono text-12 leading-5 text-primary outline-none placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--mt-focus-ring)";
-
 // Any agent CLI can be named by its command; it is typed into the terminal as the developer wrote it.
 function CustomCommandForm({
     busy,
@@ -587,9 +637,9 @@ function CustomCommandForm({
             <label htmlFor={inputId} className="text-12 text-secondary">
                 {t("companion.otherCommandLabel")}
             </label>
-            <input
+            <TextField
                 id={inputId}
-                type="text"
+                mono
                 autoFocus
                 spellCheck={false}
                 value={text}
@@ -601,25 +651,21 @@ function CustomCommandForm({
                         onCancel();
                     }
                 }}
-                className={CommandInputClass}
+                className="w-full"
             />
             <div className="flex items-center justify-end gap-2">
-                <button
-                    type="button"
-                    className="cursor-pointer rounded-4 border border-border px-3 py-1 text-12 text-secondary hover:bg-hover hover:text-primary"
-                    onClick={onCancel}
-                >
+                <MoltenButton type="button" variant="secondary" className="rounded-4 py-1" onClick={onCancel}>
                     {t("companion.otherCommandCancel")}
-                </button>
-                <button
+                </MoltenButton>
+                <MoltenButton
                     type="submit"
-                    className="molten-btn inline-flex h-row cursor-pointer items-center gap-1.5 rounded-6 px-3 text-12 font-medium disabled:opacity-60"
+                    variant="primary"
+                    className="inline-flex h-row items-center gap-1.5 py-0 font-medium"
                     disabled={command === "" || busy}
                     data-testid="companion-custom-start"
                 >
                     {t("companion.otherCommandStart")}
-                    <MoltenWave />
-                </button>
+                </MoltenButton>
             </div>
         </form>
     );
@@ -686,192 +732,5 @@ function IntegrationNotice({ view, className }: { view: CompanionView; className
         >
             {problem}
         </div>
-    );
-}
-
-// The way to the terminal is the one notifications and the agent tree take: its workspace, its tab, then its pane,
-// focused.
-function PermissionCard({
-    pending,
-    target,
-    agentState,
-}: {
-    pending: CompanionToolCall[];
-    target: string;
-    agentState: AgentStateInfo;
-}) {
-    const t = useT();
-    const request = permissionRequest(pending, agentState?.state);
-    const showTerminal = () => fireAndForget(() => goToAgent(permissionTerminalOf(target, agentState)));
-    return <PermissionRequestCard request={request} t={t} onShowTerminal={showTerminal} />;
-}
-
-function NavButton({
-    label,
-    icon,
-    disabled,
-    onClick,
-}: {
-    label: string;
-    icon: string;
-    disabled: boolean;
-    onClick: () => void;
-}) {
-    return (
-        <button
-            type="button"
-            aria-label={label}
-            title={label}
-            disabled={disabled}
-            onClick={onClick}
-            className={cn(
-                "rounded-4 px-1.5 py-0.5 text-12 text-secondary",
-                disabled ? "opacity-40" : "cursor-pointer hover:bg-hover hover:text-primary"
-            )}
-        >
-            <i className={`fa fa-solid fa-${icon}`} />
-        </button>
-    );
-}
-
-// The latest answer follows the session; browsing back pins an earlier one until "Latest".
-function AnswerSection({ target, view }: { target: string; view: CompanionView }) {
-    const t = useT();
-    const [pinned, setPinned] = useState<number>(null);
-    const [earlier, setEarlier] = useState<CompanionAnswer>(null);
-    const [error, setError] = useState<string>(null);
-    const answers = view.answers ?? [];
-    const latest = view.latest;
-    useEffect(() => {
-        setEarlier(null);
-        setError(null);
-        if (pinned == null) {
-            return;
-        }
-        let cancelled = false;
-        fireAndForget(async () => {
-            try {
-                const a = await companionCall<CompanionAnswer>(CompanionAnswerCommand, {
-                    blockid: target,
-                    index: pinned,
-                });
-                if (!cancelled) {
-                    setEarlier(a);
-                }
-            } catch (e) {
-                if (!cancelled) {
-                    setError(serverErrorText(e));
-                }
-            }
-        });
-        return () => {
-            cancelled = true;
-        };
-    }, [target, pinned]);
-    const shown = pinned == null ? latest : earlier;
-    const current = shown?.index ?? latest?.index;
-    const pos = answers.findIndex((a) => a.index === current);
-    const go = (step: -1 | 1) => {
-        const next = neighbourAnswer(answers, current, step);
-        if (next == null) {
-            return;
-        }
-        setPinned(next === latest?.index ? null : next);
-    };
-    const markdown = useMemo(() => companionMarkdown(shown?.markdown), [shown?.markdown]);
-    if (latest == null) {
-        return (
-            <>
-                <SectionTitle>{t("companion.answer.title")}</SectionTitle>
-                <div className="px-3 text-12 text-muted">{t("companion.answer.none")}</div>
-            </>
-        );
-    }
-    return (
-        <>
-            <SectionTitle
-                right={
-                    <>
-                        <NavButton
-                            label={t("companion.answer.earlier")}
-                            icon="chevron-left"
-                            disabled={pos <= 0}
-                            onClick={() => go(-1)}
-                        />
-                        <span className="text-11 text-muted tabular-nums" data-testid="companion-answer-pos">
-                            {pos + 1} / {answers.length}
-                        </span>
-                        <NavButton
-                            label={t("companion.answer.later")}
-                            icon="chevron-right"
-                            disabled={pos < 0 || pos >= answers.length - 1}
-                            onClick={() => go(1)}
-                        />
-                        {pinned != null ? (
-                            <button
-                                type="button"
-                                onClick={() => setPinned(null)}
-                                className="cursor-pointer rounded-6 px-1.5 py-0.5 text-11 text-accent hover:bg-hover"
-                            >
-                                {t("companion.answer.latestButton")}
-                            </button>
-                        ) : null}
-                        <CopyButton
-                            title={t("companion.answer.copy")}
-                            onClick={() => fireAndForget(() => navigator.clipboard.writeText(shown?.markdown ?? ""))}
-                        />
-                    </>
-                }
-            >
-                {pinned == null ? t("companion.answer.latest") : t("companion.answer.earlier")}
-            </SectionTitle>
-            {error ? <div className="px-3 text-12 text-danger">{error}</div> : null}
-            <div className="px-3" data-testid="companion-answer">
-                {shown ? (
-                    <AnswerMarkdown markdown={markdown} />
-                ) : (
-                    <div className="text-12 text-muted">
-                        <DominoLoader className="mr-1.5" />
-                        {t("companion.loading")}
-                    </div>
-                )}
-            </div>
-        </>
-    );
-}
-
-const AnswerMarkdown = memo(({ markdown }: { markdown: string }) => {
-    return <Markdown text={markdown} scrollable={false} fontSizeOverride={13} fixedFontSizeOverride={12} />;
-});
-AnswerMarkdown.displayName = "AnswerMarkdown";
-
-const TodoIcons: Record<string, string> = {
-    completed: "fa-solid fa-circle-check text-success",
-    in_progress: "fa-solid fa-circle-half-stroke text-accent",
-    pending: "fa-regular fa-circle text-muted",
-};
-
-function TodoSection({ todos }: { todos: CompanionTodo[] }) {
-    const t = useT();
-    if (todos == null || todos.length === 0) {
-        return null;
-    }
-    const { done, total } = todoCounts(todos);
-    return (
-        <>
-            <SectionTitle right={<span className="text-11 text-muted tabular-nums">{`${done} / ${total}`}</span>}>
-                {t("companion.tasks")}
-            </SectionTitle>
-            <ul className="flex flex-col gap-1 px-3" data-testid="companion-todos">
-                {todos.map((todo, i) => (
-                    <li key={i} className="flex items-start gap-2 text-12">
-                        <i className={cn("mt-0.5 fa-fw", TodoIcons[todo.status] ?? TodoIcons.pending)} />
-                        <span className={cn(todo.status === "completed" ? "text-muted line-through" : "text-primary")}>
-                            {todo.text}
-                        </span>
-                    </li>
-                ))}
-            </ul>
-        </>
     );
 }

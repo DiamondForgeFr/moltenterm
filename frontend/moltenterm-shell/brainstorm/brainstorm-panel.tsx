@@ -16,18 +16,13 @@ import { useAtomValue } from "jotai";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { BossBubbleModel } from "../boss/boss-store";
 import { TFunction, useLocale, useT } from "../i18n/i18n";
+import { StateMark } from "../state-mark";
+import { EmptyLine } from "../suite/empty-line";
+import { when } from "../time-format";
 import { lastChange, othersOf, stateOf, unfinished } from "./brainstorm-model";
 import "./brainstorm-panel.css";
 import { ForgetConfirm } from "./brainstorm-prompts";
 import { BrainstormModel, BrainstormState, BrainstormSummary, FolderNotice } from "./brainstorm-store";
-
-function savedTime(at: number, locale: string): string {
-    try {
-        return new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(new Date(at));
-    } catch {
-        return new Date(at).toLocaleTimeString();
-    }
-}
 
 function revealFolder(dir: string): void {
     try {
@@ -55,8 +50,10 @@ export function savedLine(
     if (state?.brainstorm == null || !savedAt) {
         return { text: t("boss.brainstorm.saved.nothing"), tone: "waiting" };
     }
-    return { text: t("boss.brainstorm.saved.at", { time: savedTime(savedAt, locale) }), tone: "ok" };
+    return { text: t("boss.brainstorm.saved.at", { time: when(savedAt, "clock", { locale }) }), tone: "ok" };
 }
+
+const SavedMarks = { ok: "ready", waiting: "draft", failed: "blocked" } as const;
 
 function RenameField({ summary, onDone }: { summary: BrainstormSummary; onDone: () => void }) {
     const t = useT();
@@ -177,11 +174,13 @@ function ForkQuestion() {
 }
 
 // The state a row says (AC25): in progress, with the ember of what is still warm, or finished.
-function StateMark({ entry }: { entry: BrainstormSummary }) {
+function EntryState({ entry }: { entry: BrainstormSummary }) {
     const t = useT();
     const state = stateOf(entry);
+    const open = unfinished(entry);
     return (
-        <span className="mt-bsp-mark" data-state={unfinished(entry) ? "open" : "done"} data-testid="brainstorm-mark">
+        <span className="mt-bsp-mark" data-state={open ? "open" : "done"} data-testid="brainstorm-mark">
+            <StateMark kind={open ? "running" : "draft"} />
             {t(`boss.brainstorm.state.${state}`)}
         </span>
     );
@@ -274,12 +273,12 @@ function Row({ entry }: { entry: BrainstormSummary }) {
                 {mode === "rename" ? (
                     <RenameField summary={entry} onDone={() => setMode("idle")} />
                 ) : (
-                    <span className="mt-bsp-row-title" title={entry.title}>
+                    <span className="mt-bsp-row-title" data-tip={entry.title}>
                         {entry.title}
                     </span>
                 )}
                 <span className="mt-bsp-row-meta">
-                    <StateMark entry={entry} />
+                    <EntryState entry={entry} />
                     <span>{t("boss.brainstorm.lastChange", { when: lastChange(entry.updated, locale) })}</span>
                 </span>
             </div>
@@ -288,7 +287,7 @@ function Row({ entry }: { entry: BrainstormSummary }) {
                     type="button"
                     className="mt-bsp-resume cursor-pointer"
                     data-testid="brainstorm-row-load"
-                    title={t("boss.brainstorm.panel.resumeOne", { title: entry.title })}
+                    data-tip={t("boss.brainstorm.panel.resumeOne", { title: entry.title })}
                     onClick={() => void model.load(entry.slug)}
                 >
                     {t("boss.brainstorm.resumeAction")}
@@ -315,7 +314,7 @@ function MoreButton({
             type="button"
             className="mt-bsp-more cursor-pointer"
             aria-label={t("boss.brainstorm.panel.more", { title: entry.title })}
-            title={t("boss.brainstorm.panel.more", { title: entry.title })}
+            data-tip={t("boss.brainstorm.panel.more", { title: entry.title })}
             aria-haspopup="menu"
             data-testid="brainstorm-row-more"
             onClick={(e) =>
@@ -359,7 +358,7 @@ function Current({ state }: { state: BrainstormState }) {
                     type="button"
                     className="mt-bsp-leave cursor-pointer"
                     data-testid="brainstorm-leave"
-                    title={t("boss.brainstorm.leaveHint")}
+                    data-tip={t("boss.brainstorm.leaveHint")}
                     onClick={leaveBrainstorm}
                 >
                     <i className={makeIconClass("arrow-right-from-bracket", false)} aria-hidden />
@@ -369,15 +368,15 @@ function Current({ state }: { state: BrainstormState }) {
             {mode === "rename" && brainstorm != null ? (
                 <RenameField summary={brainstorm} onDone={() => setMode("idle")} />
             ) : (
-                <div className="mt-bsp-title" title={brainstorm?.title} data-testid="brainstorm-title">
+                <div className="mt-bsp-title" data-tip={brainstorm?.title} data-testid="brainstorm-title">
                     {brainstorm?.title || t("boss.brainstorm.panel.untitled")}
                 </div>
             )}
             <div className="mt-bsp-saved" data-tone={saved.tone} data-testid="brainstorm-saved-line">
-                <span className="mt-bsp-saved-dot" aria-hidden />
+                <StateMark kind={SavedMarks[saved.tone]} />
                 <span className="mt-bsp-saved-text">{saved.text}</span>
                 {brainstorm != null ? (
-                    <span className="mt-bsp-folder" title={brainstorm.dir} data-testid="brainstorm-saved-folder">
+                    <span className="mt-bsp-folder" data-tip={brainstorm.dir} data-testid="brainstorm-saved-folder">
                         {brainstorm.slug}/
                     </span>
                 ) : null}
@@ -449,9 +448,9 @@ export function BrainstormPanel() {
             </div>
             <ul ref={listRef} className="mt-bsp-list" data-testid="brainstorm-list">
                 {others.length === 0 ? (
-                    <li className="mt-bsp-empty" data-testid="brainstorm-list-empty">
+                    <EmptyLine as="li" size="sm" pad="sm" data-testid="brainstorm-list-empty">
                         {t("boss.brainstorm.panel.none")}
-                    </li>
+                    </EmptyLine>
                 ) : null}
                 {others.map((entry) => (
                     <Row key={entry.slug} entry={entry} />

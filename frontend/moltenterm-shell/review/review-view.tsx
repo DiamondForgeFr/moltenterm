@@ -14,9 +14,12 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "../empty-state";
 import { useT } from "../i18n/i18n";
 import { MonacoDiffViewer } from "../lazy/monaco-lazy";
-import { MoltenWave } from "../molten-button";
 import { openWebLink } from "../open-web-link";
 import { PrSignature, usePrAgents } from "../reviews/pr-signature";
+import { MoltenButton } from "../suite/button";
+import { SegmentedControl } from "../suite/controls";
+import { Callout, Tag } from "../suite/labels";
+import { PanelToolbar } from "../suite/panel-toolbar";
 import { DominoLoader, LoadingState } from "../suite/suite";
 import { CommentsStrip, SelectionOverlay } from "./review-actions-view";
 import { ReviewFile, ReviewState } from "./review-client";
@@ -45,9 +48,6 @@ import { ReviewFileView, ReviewTabModel } from "./review-tab-model";
 import { ValidateButton, ValidateSheet } from "./review-validate";
 
 export { MoltentermReviewView };
-
-const ToolbarButton =
-    "flex h-6 cursor-pointer items-center gap-1.5 rounded-6 border border-border px-2 text-12 whitespace-nowrap text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50";
 
 export class ReviewViewModel extends ReviewTabModel {
     get viewComponent(): ViewComponent {
@@ -108,7 +108,7 @@ function ReviewHeader({ model }: { model: ReviewViewModel }) {
         <div className="flex flex-col gap-1.5 border-b border-border px-3 py-2">
             <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                    <div className="truncate text-13 leading-5 font-medium" title={pr.title}>
+                    <div className="truncate text-13 leading-5 font-medium" data-tip={pr.title}>
                         {pr.ticket ? <span className="mr-1.5 text-accent">#{pr.ticket}</span> : null}
                         {pr.title || t("review.view.prTitle", { number: pr.number })}
                     </div>
@@ -117,13 +117,13 @@ function ReviewHeader({ model }: { model: ReviewViewModel }) {
                         {head ? (
                             <>
                                 {" "}
-                                · {t("review.view.head")} <code title={head}>{shortOid(head)}</code>
+                                · {t("review.view.head")} <code data-tip={head}>{shortOid(head)}</code>
                             </>
                         ) : null}
                         {mode === "since" && since ? (
                             <>
                                 {" "}
-                                · {t("review.view.since")} <code title={since.from}>{shortOid(since.from)}</code>
+                                · {t("review.view.since")} <code data-tip={since.from}>{shortOid(since.from)}</code>
                             </>
                         ) : null}
                     </div>
@@ -131,40 +131,45 @@ function ReviewHeader({ model }: { model: ReviewViewModel }) {
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
                     {newCommits != null ? (
-                        <button
+                        <MoltenButton
+                            variant="primary"
                             type="button"
-                            className="molten-btn flex h-6 cursor-pointer items-center gap-1.5 rounded-6 px-2 text-12"
+                            className="flex h-6 items-center gap-1.5 px-2 py-0"
                             onClick={() => fireAndForget(() => model.refresh())}
-                            title={t("review.view.movedTitle")}
+                            data-tip={t("review.view.movedTitle")}
                             data-testid="review-new-commits"
                         >
                             <i className="fa fa-solid fa-rotate text-11" />
                             {newCommitsLabel(newCommits.commits, newCommits.rewritten)} · {t("review.view.refresh")}
-                            <MoltenWave />
-                        </button>
+                        </MoltenButton>
                     ) : null}
                     {pr.url ? (
-                        <button
+                        <MoltenButton
+                            variant="secondary"
                             type="button"
-                            className={ToolbarButton}
+                            className="flex h-6 items-center gap-1.5 px-2 py-0 whitespace-nowrap"
                             onClick={() => fireAndForget(() => openWebLink(pr.url))}
-                            title={t("review.view.openGithub")}
+                            data-tip={t("review.view.openGithub")}
                         >
                             <i className="fa fa-solid fa-arrow-up-right-from-square text-11" />
                             GitHub
-                        </button>
+                        </MoltenButton>
                     ) : null}
-                    <button
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
-                        className={cn(ToolbarButton, aiOpen && "border-accent/60 text-primary")}
+                        className={cn(
+                            "flex h-6 items-center gap-1.5 px-2 py-0 whitespace-nowrap",
+                            aiOpen && "border-accent/60"
+                        )}
                         onClick={() => fireAndForget(() => model.toggleAi())}
                         aria-pressed={aiOpen}
-                        title={aiOpen ? t("review.view.closeAi") : t("review.view.openAi")}
+                        data-tip={aiOpen ? t("review.view.closeAi") : t("review.view.openAi")}
                         data-testid="review-ai-toggle"
                     >
                         <i className="fa fa-solid fa-sparkles text-11" />
                         {t("review.ai.viewName")}
-                    </button>
+                    </MoltenButton>
                     {finished ? (
                         <ReviewDoneState model={model} />
                     ) : (
@@ -177,10 +182,10 @@ function ReviewHeader({ model }: { model: ReviewViewModel }) {
                 </div>
             </div>
             <div className="flex flex-wrap items-center gap-1.5 text-12">
-                <Segmented
+                <SegmentedControl<"full" | "since">
                     label={t("review.view.diff")}
-                    value={mode}
-                    options={[
+                    selected={mode}
+                    segments={[
                         { value: "full", label: t("review.view.allChanges"), title: t("review.view.allChangesTitle") },
                         {
                             value: "since",
@@ -191,18 +196,18 @@ function ReviewHeader({ model }: { model: ReviewViewModel }) {
                             disabled: !hasSince,
                         },
                     ]}
-                    onChange={(v) => fireAndForget(() => model.setMode(v as "full" | "since"))}
-                    testId="review-mode"
+                    onSelect={(v) => fireAndForget(() => model.setMode(v))}
+                    data-testid="review-mode"
                 />
-                <Segmented
+                <SegmentedControl<"split" | "unified">
                     label={t("review.view.layout")}
-                    value={sideBySide ? "split" : "unified"}
-                    options={[
+                    selected={sideBySide ? "split" : "unified"}
+                    segments={[
                         { value: "split", label: t("review.view.sideBySide") },
                         { value: "unified", label: t("review.view.unified") },
                     ]}
-                    onChange={(v) => model.setSideBySide(v === "split")}
-                    testId="review-layout"
+                    onSelect={(v) => model.setSideBySide(v === "split")}
+                    data-testid="review-layout"
                 />
                 <span className="ml-auto text-muted" data-testid="review-viewed-count">
                     {loading ? <DominoLoader className="mr-1.5" /> : null}
@@ -220,62 +225,19 @@ function PublishButton({ model }: { model: ReviewViewModel }) {
     const record = useAtomValue(model.stateAtom)?.publish;
     const unfinished = record?.state === "partial" || record?.state === "failed";
     return (
-        <button
+        <MoltenButton
+            variant="secondary"
             type="button"
-            className={ToolbarButton}
+            className="flex h-6 items-center gap-1.5 px-2 py-0 whitespace-nowrap"
             disabled={staged === 0 && !unfinished}
             onClick={() => fireAndForget(() => model.openPublish())}
-            title={staged === 0 && !unfinished ? t("review.publish.noneStaged") : t("review.publish.checkAndPost")}
+            data-tip={staged === 0 && !unfinished ? t("review.publish.noneStaged") : t("review.publish.checkAndPost")}
             data-testid="review-publish"
             data-count={staged}
         >
             <i className="fa fa-solid fa-paper-plane text-11" />
             {t("review.publish.label", { count: staged })}
-        </button>
-    );
-}
-
-type SegmentOption = { value: string; label: string; title?: string; disabled?: boolean };
-
-function Segmented({
-    label,
-    value,
-    options,
-    onChange,
-    testId,
-}: {
-    label: string;
-    value: string;
-    options: SegmentOption[];
-    onChange: (value: string) => void;
-    testId?: string;
-}) {
-    return (
-        <div
-            className="flex overflow-hidden rounded-6 border border-border"
-            role="group"
-            aria-label={label}
-            data-testid={testId}
-        >
-            {options.map((o) => (
-                <button
-                    key={o.value}
-                    type="button"
-                    disabled={o.disabled}
-                    aria-pressed={value === o.value}
-                    title={o.title}
-                    onClick={() => onChange(o.value)}
-                    className={cn(
-                        "h-6 cursor-pointer border-r border-border px-2 text-12 last:border-r-0 disabled:cursor-default disabled:opacity-40",
-                        value === o.value
-                            ? "mt-selected-action bg-hover text-primary"
-                            : "text-secondary hover:text-primary"
-                    )}
-                >
-                    {o.label}
-                </button>
-            ))}
-        </div>
+        </MoltenButton>
     );
 }
 
@@ -319,12 +281,9 @@ function FilesPanel({ model }: { model: ReviewViewModel }) {
             data-testid="review-files"
         >
             {error ? (
-                <div
-                    className="m-2 rounded-4 border border-error/40 bg-error/10 px-2 py-1.5 text-12 text-danger"
-                    title={error}
-                >
+                <Callout tone="danger" compact className="m-2" data-tip={error}>
                     {t("review.view.readFailed", { error })}
-                </div>
+                </Callout>
             ) : null}
             {result == null && loading ? (
                 <div className="px-3 py-2 text-12 text-muted">
@@ -407,7 +366,7 @@ function FolderRow({
                 onClick={() => setOpen(!open)}
                 className="flex w-full cursor-pointer items-center gap-1.5 py-0.5 pr-2 text-left text-12 text-secondary hover:bg-hover"
                 style={{ paddingLeft: 8 + depth * 12 }}
-                title={node.path}
+                data-tip={node.path}
             >
                 <i
                     className={cn(
@@ -479,7 +438,7 @@ const FileRow = memo(function FileRow({
                 viewed && !selected && "text-muted"
             )}
             style={{ paddingLeft: 20 + depth * 12 }}
-            title={title}
+            data-tip={title}
             data-testid="review-file"
         >
             <span
@@ -494,13 +453,13 @@ const FileRow = memo(function FileRow({
                     <span className="ml-1 text-11 text-muted">← {file.oldpath.split("/").pop()}</span>
                 ) : null}
             </span>
-            {tag ? (
-                <span className="shrink-0 rounded-4 border border-border px-1 text-10 text-muted">{tag}</span>
-            ) : null}
+            {tag ? <Tag>{tag}</Tag> : null}
             {comments > 0 ? (
                 <span
                     className="flex shrink-0 items-center gap-0.5 text-10 text-muted"
-                    title={comments === 1 ? t("review.comments.one") : t("review.comments.other", { count: comments })}
+                    data-tip={
+                        comments === 1 ? t("review.comments.one") : t("review.comments.other", { count: comments })
+                    }
                     data-testid="review-file-comments"
                 >
                     <i className="fa fa-solid fa-comment text-10" />
@@ -518,7 +477,7 @@ const FileRow = memo(function FileRow({
                 onClick={(e) => e.stopPropagation()}
                 onChange={() => model.toggleViewed(file)}
                 aria-label={t("review.file.viewedLabel", { path: file.path })}
-                title={viewed ? t("review.file.viewedTitle") : t("review.file.markViewed")}
+                data-tip={viewed ? t("review.file.viewedTitle") : t("review.file.markViewed")}
                 data-testid="review-viewed"
             />
         </div>
@@ -546,8 +505,8 @@ function DiffPanel({ model }: { model: ReviewViewModel }) {
     }
     return (
         <div className="flex min-w-0 flex-1 flex-col" data-testid="review-diff">
-            <div className="flex items-center gap-2 border-b border-border px-3 py-1 text-12">
-                <span className="min-w-0 truncate font-mono" title={file.path}>
+            <PanelToolbar density="tight" size="desc">
+                <span className="min-w-0 truncate font-mono" data-tip={file.path}>
                     {file.oldpath ? (
                         <>
                             <span className="text-muted">{file.oldpath}</span> →{" "}
@@ -564,7 +523,7 @@ function DiffPanel({ model }: { model: ReviewViewModel }) {
                         {renderMs} ms
                     </span>
                 ) : null}
-            </div>
+            </PanelToolbar>
             <CommentsStrip model={model} path={file.path} />
             <DiffBody model={model} file={file} view={view} mode={mode} />
         </div>
@@ -618,15 +577,14 @@ function DiffBody({
                     {lines > 0 ? ` · ${t("review.view.lines", { count: lines.toLocaleString() })}` : ""}
                 </div>
                 {canLoad ? (
-                    <button
+                    <MoltenButton
+                        variant="primary"
                         type="button"
-                        className="molten-btn cursor-pointer rounded-6 px-3 py-1.5 text-12"
                         onClick={() => model.loadFile(file.path)}
                         data-testid="review-load"
                     >
                         {t("review.view.loadDiff")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 ) : null}
             </div>
         );

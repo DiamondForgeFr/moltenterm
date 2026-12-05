@@ -6,9 +6,11 @@
 // wait for an answer, and, while a filter is on, what it hides and the way back to everything.
 
 import { cn } from "@/util/util";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import type { VirtualElement } from "@floating-ui/react";
+import { useEffect, useMemo, useRef } from "react";
 import { useT, useTCount } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
+import { Popover } from "../suite/popover";
 import type { OwnerCount } from "./reviews-owners";
 import { OwnersMenuAnchor, OwnersTriggerSelector } from "./reviews-owners-filter";
 import { foldName } from "./reviews-owners-model";
@@ -24,30 +26,33 @@ function ProposalRow({ name, onAdd, onIgnore }: { name: string; onAdd: () => voi
     return (
         <div
             className="flex items-center gap-2 rounded-4 px-2 py-1 text-12 text-secondary"
-            title={t("reviews.owners.proposeTitle", { name })}
+            data-tip={t("reviews.owners.proposeTitle", { name })}
             data-testid="reviews-owners-proposal"
             data-agent={name}
         >
             <span className="mr-auto">{t("reviews.owners.propose", { name })}</span>
-            <button
+            <MoltenButton
+                variant="primary"
+                size="sm"
                 type="button"
-                className="molten-btn flex h-5 cursor-pointer items-center rounded-full px-2 text-11"
+                className="flex h-5 items-center rounded-full py-0"
                 onClick={onAdd}
                 data-testid="reviews-owners-proposal-add"
             >
                 {t("reviews.owners.add")}
-                <MoltenWave />
-            </button>
-            <button
+            </MoltenButton>
+            <MoltenButton
+                variant="icon"
+                size="sm"
                 type="button"
-                className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-muted hover:bg-hover hover:text-primary"
+                className="rounded-full"
                 aria-label={t("reviews.owners.ignore", { name })}
-                title={t("reviews.owners.ignore", { name })}
+                data-tip={t("reviews.owners.ignore", { name })}
                 onClick={onIgnore}
                 data-testid="reviews-owners-proposal-ignore"
             >
                 <i className="fa fa-solid fa-xmark text-10" aria-hidden />
-            </button>
+            </MoltenButton>
         </div>
     );
 }
@@ -91,16 +96,11 @@ export function OwnersMenu({
             document.removeEventListener("keydown", key);
         };
     }, [onClose]);
-    // Right edge on the button's, kept inside the window; placed before the first paint.
-    useLayoutEffect(() => {
-        const el = ref.current;
-        if (el == null) {
-            return;
-        }
-        const left = Math.min(anchor.right - el.offsetWidth, window.innerWidth - el.offsetWidth - EdgeMarginPx);
-        el.style.left = `${Math.max(EdgeMarginPx, left)}px`;
-        el.style.top = `${anchor.bottom + BelowButtonPx}px`;
-    });
+    // Right edge on the button's, kept inside the window.
+    const place = useMemo<VirtualElement>(
+        () => ({ getBoundingClientRect: () => new DOMRect(anchor.right, anchor.bottom, 0, 0) }),
+        [anchor.right, anchor.bottom]
+    );
     const followed = new Set(view.scope.agents.map(foldName));
     const followedOnly = view.scope.agents.filter((a) => !owners.some((o) => foldName(o.name) === foldName(a)));
     const rows: OwnerCount[] = [...owners, ...followedOnly.map((name) => ({ name, count: 0, subs: 0 }))];
@@ -115,11 +115,19 @@ export function OwnersMenu({
         }
     };
     return (
-        <div
-            ref={ref}
+        <Popover
+            anchor={place}
+            placement="bottom-end"
+            strategy="fixed"
+            gap={BelowButtonPx}
+            edge={EdgeMarginPx}
+            layer="hint"
+            dismiss={false}
+            portal={false}
+            elementRef={ref}
             role="menu"
             aria-label={label}
-            className="fixed z-[1000] flex max-h-[70vh] min-w-[220px] max-w-[calc(100vw-16px)] flex-col overflow-auto rounded-4 border border-border bg-panel p-1 shadow-lg"
+            className="flex max-h-[70vh] min-w-[220px] max-w-[calc(100vw-16px)] flex-col overflow-auto p-1"
             data-testid="reviews-owners-menu"
         >
             {rows.length === 0 ? (
@@ -183,6 +191,6 @@ export function OwnersMenu({
                     ))}
                 </div>
             ) : null}
-        </div>
+        </Popover>
     );
 }

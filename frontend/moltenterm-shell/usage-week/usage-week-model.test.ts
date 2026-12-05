@@ -17,6 +17,7 @@ import {
     PaceOrangeAt,
     paceRatio,
     PaceRedAt,
+    previousMonthReset,
     startIndex,
     UnusedBlueAt,
     UnusedBlueFrom,
@@ -125,13 +126,41 @@ describe("the slim week grid (FR-BOSS-009, AC56, #2106)", () => {
         expect(grid).not.toContain("--mt-uw-block-max");
         expect(grid).toContain("repeat(7, minmax(var(--mt-uw-block-min), 1fr))");
         expect(grid).not.toContain("justify-content: start;");
-        expect(grid).toContain("gap: 7px 3px;");
+        expect(grid).toContain("--mt-uw-col-gap: 3px;");
+        // The rows are apart by the top margin of their cells, so the line under a row stays close to it (#2565).
+        expect(grid).toContain("gap: 0 var(--mt-uw-col-gap);");
+        expect(grid).toContain("--mt-uw-row-gap: var(--mt-space-12);");
+        expect(css).toMatch(/\n\.mt-uw-row > \* \{[^}]*margin-top: var\(--mt-uw-row-gap\);/);
         expect(rule(".mt-uw-cell")).toContain("height: var(--mt-uw-block-h);");
     });
 
-    it("gives the percent a column wide enough for 100 % on one line", () => {
-        expect(rule(".mt-uw")).toContain("minmax(52px, max-content);");
+    it("leaves a clear gap between the label column and the first day block, narrower in the minimal form (#2473)", () => {
+        expect(rule(".mt-uw")).toContain("--mt-uw-label-gap: var(--mt-space-16);");
+        expect(rule('.mt-uw[data-minimal="true"]')).toContain("--mt-uw-label-gap: 10px;");
+        // The label's own right margin makes the gap on top of the grid's column gap, so the column fits its content.
+        expect(rule(".mt-uw-label")).toContain("margin-right: calc(var(--mt-uw-label-gap) - var(--mt-uw-col-gap));");
+        expect(rule('.mt-uw[data-labelled="true"]')).toContain(
+            "--mt-uw-first: fit-content(calc(6.25rem + var(--mt-uw-label-gap)));"
+        );
+    });
+
+    it("draws the session ring thin, from 12 o'clock, without a box of the grid's own, still under reduced motion (#2473)", () => {
+        expect(rule(".mt-uw-ring")).toContain("position: absolute;");
+        expect(rule(".mt-uw-ring svg")).toContain("transform: rotate(-90deg);");
+        expect(rule(".mt-uw-ring circle")).toContain("stroke-width: 2px;");
+        expect(rule(".mt-uw-ring-fill")).toContain("stroke: var(--mt-uw-ring-colour, var(--color-success));");
+        expect(css).toMatch(
+            /@media \(prefers-reduced-motion: reduce\) \{\s*\.mt-uw-ring-fill \{\s*transition: none;\s*animation: none;/
+        );
+        expect(css).toMatch(/\.prefers-reduced-motion \.mt-uw-ring-fill \{\s*transition: none;\s*animation: none;/);
+    });
+
+    it("gives the percent one column of the same width for every row, wide enough for 100 % on one line, right-aligned in tabular figures (#2565)", () => {
+        expect(rule(".mt-uw")).toContain("--mt-uw-pct-w: 44px;");
+        expect(rule(".mt-uw")).toContain("minmax(var(--mt-uw-pct-w), max-content);");
         expect(rule(".mt-uw-pct")).toContain("white-space: nowrap;");
+        expect(rule(".mt-uw-pct")).toContain("text-align: right;");
+        expect(rule(".mt-uw-pct")).toContain("font-variant-numeric: tabular-nums;");
     });
 
     it("rings the reset day thin and close, and outlines today with 1 px at low opacity", () => {
@@ -335,5 +364,56 @@ describe("the week lines of a list of windows", () => {
         expect(mainWindow(windows, Now).id).toBe("week");
         expect(mainWindow([windows[0]], Now).id).toBe("session");
         expect(mainWindow([windows[2], { id: "spend", label: "Spend limit", usedpercent: 9 }], Now)).toBeNull();
+    });
+});
+
+describe("calendar month usage windows", () => {
+    const at = (year: number, month: number, day: number, hour = 9) => new Date(year, month, day, hour, 17).getTime();
+
+    it("has a stable identity and no invented fixed duration", () => {
+        const month = { id: "month", label: "This month", usedpercent: 25 };
+        expect(windowLength(month)).toBe(0);
+        expect(windowLength(month)).not.toBe(43200);
+        expect(usageWeekLine(month, Now)).toMatchObject({ windowMins: 0, start: -1, pace: 1, unused: 0 });
+    });
+
+    it.each([
+        [at(2027, 2, 1), at(2027, 1, 1), 28],
+        [at(2024, 2, 1), at(2024, 1, 1), 29],
+        [at(2026, 10, 1), at(2026, 9, 1), 31],
+        [at(2026, 11, 1), at(2026, 10, 1), 30],
+    ])("subtracts a calendar month, including 28/29/30/31-day months", (reset, previous) => {
+        expect(lastReset(reset, 0)).toBe(reset);
+        expect(usageWeekLine({ id: "month", label: "This month", usedpercent: 10, resetsat: reset }, Now).start).toBe(
+            weekdayIndex(previous)
+        );
+        expect(new Date(reset).getTime() - new Date(previous).getTime()).toBeGreaterThan(27 * Day);
+    });
+
+    it("clamps month ends in local time", () => {
+        expect(new Date(previousMonthReset(at(2027, 2, 31))).getDate()).toBe(28);
+        expect(new Date(previousMonthReset(at(2024, 2, 31))).getDate()).toBe(29);
+        expect(new Date(previousMonthReset(at(2026, 4, 31))).getDate()).toBe(30);
+        expect(new Date(previousMonthReset(at(2027, 2, 31))).getHours()).toBe(9);
+    });
+
+    it("keeps the local reset time across DST and computes elapsed pace from the calendar interval", () => {
+        const reset = at(2026, 10, 2, 0);
+        const previous = previousMonthReset(reset);
+        expect(new Date(previous).getHours()).toBe(0);
+        expect(new Date(previous).getDate()).toBe(2);
+        const midpoint = previous + (reset - previous) / 2;
+        const line = usageWeekLine({ id: "month", label: "This month", usedpercent: 50, resetsat: reset }, midpoint);
+        expect(line.pace).toBeCloseTo(1, 5);
+        expect(line.windowMins).toBe(0);
+    });
+
+    it("ranks a running month above session and week", () => {
+        const windows = [
+            { id: "session", label: "Current session", usedpercent: 10, resetsat: Now + Day },
+            { id: "week", label: "This week", usedpercent: 20, resetsat: Now + Day },
+            { id: "month", label: "This month", usedpercent: 30, resetsat: Now + Day },
+        ];
+        expect(mainWindow(windows, Now).id).toBe("month");
     });
 });

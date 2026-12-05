@@ -60,7 +60,10 @@ function storedProjects(meta: Record<string, any>): WorkspaceProjectEntry[] {
             continue;
         }
         seen.add(id);
-        const entry = withRepo({ id, type: str(item?.type), dir: str(item?.dir), branch: str(item?.branch) }, item?.repo);
+        const entry = withRepo(
+            { id, type: str(item?.type), dir: str(item?.dir), branch: str(item?.branch) },
+            item?.repo
+        );
         if (str(item?.logo) !== "") {
             entry.logo = str(item.logo);
         }

@@ -9,6 +9,7 @@ import type { TermViewModel } from "@/app/view/term/term-model";
 import { fireAndForget } from "@/util/util";
 import { createContext } from "react";
 import { useT } from "./i18n/i18n";
+import { MoltenButton } from "./suite/button";
 
 // True inside the flyover of a local terminal: Wave's "Learn More" link opens Wave's documentation, so it is hidden.
 export const DurableLocalContext = createContext(false);
@@ -53,13 +54,14 @@ export function LocalStandardSessionContent({ viewModel, onClose }: { viewModel:
         <div className="flex flex-col gap-2 max-w-[280px]">
             <Title iconClass="fa-sharp fa-regular fa-shield text-muted">{t("shell.durable.standardTitle")}</Title>
             <div className="text-12 text-secondary leading-relaxed">{t("shell.durable.standard")}</div>
-            <button
-                className="molten-btn-secondary mt-1 flex cursor-pointer items-center justify-center gap-2 rounded-6 px-3 py-1.5 text-12 font-medium"
+            <MoltenButton
+                variant="secondary"
+                className="mt-1 flex items-center justify-center gap-2 font-medium"
                 onClick={handleRestartAsDurable}
             >
                 <i className="fa-solid fa-shield" />
                 {t("shell.durable.restartAsDurable")}
-            </button>
+            </MoltenButton>
         </div>
     );
 }

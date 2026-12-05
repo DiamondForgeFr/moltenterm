@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // The three states of a view (FR-SHELL-080): temporary, pinned in the workspace (a tile, its configuration kept in
-// the tab), pinned everywhere (a block in every workspace's top row, one configuration kept in the client and opened
-// by each workspace on its own project). A view is a tab and its layout. Kept apart from the components so the rules
+// the tab), pinned everywhere (a block in the top row of every workspace of its context, #2526: one configuration kept
+// in the client per context and opened by each workspace on its own project). A view is a tab and its layout. Kept apart from the components so the rules
 // can be tested without the app; pkg/molten/viewpin reads and makes the configurations.
 
 import { AgentStatesData, agentStatesOfBlocks } from "../agent-state-model";
@@ -32,10 +32,12 @@ export const ForkedFromMetaKey = "molten:forkedfrom";
 // A patch of a tab's meta that pins instances together names the slot they share (#1760): wavesrv moves it into the
 // workspace's slots. must match SlotHintMetaKey in pkg/molten/projectviews/projectviews.go
 export const SlotHintMetaKey = "molten:viewslot";
+// A patch of a new tab's meta that names the project the view is made for (#2548): wavesrv stamps the tab with it
+// (a workspace with two projects or more) and takes the hint off. must match ViewProjectHintMetaKey in
+// pkg/molten/projectviews/projectviews.go
+export const ViewProjectHintMetaKey = "molten:viewproject";
 // An instance made for a project that never showed it: it has no panel until it is shown.
 export const InstanceMetaKey = "molten:viewsibling";
-// The client's meta: the views pinned everywhere, in the top row's order.
-export const GlobalPinsMetaKey = "molten:globalpins";
 
 export type PinNode = { dir?: string; children?: PinNode[]; blockid?: string; pane?: number };
 
@@ -63,8 +65,8 @@ export function readPinConfig(value: any): PinConfig {
     return validConfig(value) && value.panes.length > 0 ? value : null;
 }
 
-export function readGlobalPins(meta: Record<string, any>): GlobalPin[] {
-    const raw = meta?.[GlobalPinsMetaKey];
+// The pins of a stored top row, in its order. The client's meta keeps one row per context (context-pins-model.ts).
+export function readPinList(raw: any): GlobalPin[] {
     if (!Array.isArray(raw)) {
         return [];
     }
@@ -447,6 +449,12 @@ export function agentBlocksOf(data: AgentStatesData, blockIds: string[]): string
 export function instanceStale(tab: { meta?: Record<string, any> }, pin: GlobalPin): boolean {
     const rev = tab?.meta?.[GlobalPinRevMetaKey];
     return typeof rev !== "number" || rev < (pin?.rev ?? 0);
+}
+
+// A new pin of the top row, before the pin named (a view made from a panel lands where it was dropped), else last.
+export function insertPin(pins: GlobalPin[], pin: GlobalPin, beforeId?: string): GlobalPin[] {
+    const at = beforeId ? pins.findIndex((p) => p.id === beforeId) : -1;
+    return at < 0 ? [...pins, pin] : [...pins.slice(0, at), pin, ...pins.slice(at)];
 }
 
 export function withoutPin(pins: GlobalPin[], id: string): GlobalPin[] {

@@ -8,6 +8,7 @@
 import { atoms } from "@/app/store/global";
 import { useAtomValue } from "jotai";
 import { lazy, Suspense, useEffect } from "react";
+import { AgentAccountsHost } from "./settings/agent-accounts-host";
 import { listenWorkspaceMenu, openWorkspaceEditor, pickUpWorkspaceEdit, WorkspaceEditModel } from "./workspace-edit";
 import { WorkspaceEditIntentKey } from "./workspace-edit-model";
 import { canCloseWorkspace } from "./workspace-reset-model";
@@ -36,30 +37,38 @@ export function WorkspaceEditHost({ entries }: { entries: { id: string }[] }) {
     useEffect(() => {
         pickUpWorkspaceEdit();
     }, [ws?.oid, ws?.activetabid, staticTabId]);
+    // The dialogs of the agent accounts (the add form, the reopen question) open from menus anywhere in the window (#2688).
+    const accounts = <AgentAccountsHost />;
     if (request == null) {
-        return null;
+        return accounts;
     }
     if (request.sheet === "project") {
         return (
-            <Suspense fallback={null}>
-                <ProjectSheet
-                    key={`${request.workspaceId}:${request.projectId ?? ""}`}
-                    workspaceId={request.workspaceId}
-                    projectId={request.projectId}
-                    onBack={() => openWorkspaceEditor(request.workspaceId)}
-                    onClose={close}
-                />
-            </Suspense>
+            <>
+                {accounts}
+                <Suspense fallback={null}>
+                    <ProjectSheet
+                        key={`${request.workspaceId}:${request.projectId ?? ""}`}
+                        workspaceId={request.workspaceId}
+                        projectId={request.projectId}
+                        onBack={() => openWorkspaceEditor(request.workspaceId)}
+                        onClose={close}
+                    />
+                </Suspense>
+            </>
         );
     }
     return (
-        <Suspense fallback={null}>
-            <WorkspaceEditSheet
-                key={request.workspaceId}
-                workspaceId={request.workspaceId}
-                closable={canCloseWorkspace(entries, request.workspaceId)}
-                onClose={close}
-            />
-        </Suspense>
+        <>
+            {accounts}
+            <Suspense fallback={null}>
+                <WorkspaceEditSheet
+                    key={request.workspaceId}
+                    workspaceId={request.workspaceId}
+                    closable={canCloseWorkspace(entries, request.workspaceId)}
+                    onClose={close}
+                />
+            </Suspense>
+        </>
     );
 }

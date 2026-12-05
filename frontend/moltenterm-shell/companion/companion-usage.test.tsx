@@ -25,6 +25,12 @@ const codex: CompanionView = {
     agentname: "Codex",
     usage: { pageurl: "https://chatgpt.com/codex/settings/usage", pagename: "Codex usage" },
 };
+const kimi: CompanionView = {
+    ...claude,
+    agent: "kimi",
+    agentname: "Kimi Code",
+    usage: { pageurl: "https://www.kimi.com/membership/pricing", pagename: "Kimi Code plans" },
+};
 
 describe("companion usage action", () => {
     it("names the adapter's page", () => {
@@ -32,6 +38,10 @@ describe("companion usage action", () => {
         expect(usageAction(codex)).toEqual({
             url: "https://chatgpt.com/codex/settings/usage",
             title: "Open Codex usage",
+        });
+        expect(usageAction(kimi)).toEqual({
+            url: "https://www.kimi.com/membership/pricing",
+            title: "Open Kimi Code plans",
         });
     });
 
@@ -58,9 +68,9 @@ describe("companion usage action", () => {
     it("renders a keyboard-reachable button with the page in its tooltip", () => {
         const html = renderToStaticMarkup(<UsageButton view={claude} />);
         expect(html).toMatch(/^<button type="button"/);
-        expect(html).toContain('title="Open Claude usage"');
+        expect(html).toContain('data-tip="Open Claude usage"');
         expect(html).toContain('aria-label="Open Claude usage"');
-        expect(html).toContain("cursor-pointer");
+        expect(html).toContain("mt-cb-tool");
         expect(html).toContain(">Usage<");
         expect(renderToStaticMarkup(<UsageButton view={{ ...claude, usage: undefined }} />)).toBe("");
     });

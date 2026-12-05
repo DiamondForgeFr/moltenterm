@@ -10,24 +10,33 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/wavetermdev/waveterm/pkg/molten/agentdocs"
 )
 
 // The molten guides for every coding agent (FR-MORPH-006, FR-MORPH-009, DS-MORPH-008; FR-MC-008; FR-MORPH-011):
-// `/morph` turns a request into a morph, `/molten-pipeline` connects a project to Mission Control, `/molten-bug`
+// `/mt-morph` turns a request into a morph, `/mt-pipeline` connects a project to Mission Control, `/mt-bug`
 // reports a MoltenTerm bug to its developers. The agents follow the SaaSFoundryAI agent
 // catalog (`sf agents catalog`). Each guide (agentdocs/*.md) is rendered into each agent's own format, at user level
 // so it works in every folder. Paths and invocations were checked against each agent's documentation on 2026-10-01;
 // they change with the agents, so each profile keeps them in one place.
 
-const AgentGuideName = "morph"
-const PipelineGuideName = "molten-pipeline"
-const BugGuideName = "molten-bug"
+// Every skill MoltenTerm installs into an agent starts with GuideNamePrefix, as SaaSFoundryAI's start with `sf-`: the
+// user sees where a slash command comes from, and molten removes only what carries the prefix and its marker (#2796).
+// A new guide takes the prefix too: TestEveryGuideNameStartsWithTheMtPrefix fails otherwise.
+const GuideNamePrefix = "mt-"
+
+const AgentGuideName = GuideNamePrefix + "morph"
+const PipelineGuideName = GuideNamePrefix + "pipeline"
+const BugGuideName = GuideNamePrefix + "bug"
 const agentRequestPlaceholder = "{{REQUEST}}"
 const localCiRulePlaceholder = "{{LOCAL_CI_RULE}}"
+const heavyWorkRulePlaceholder = "{{HEAVY_WORK_RULE}}"
 const sandboxRulePlaceholder = "{{SANDBOX_RULE}}"
+const sfIdentityRulePlaceholder = "{{SF_IDENTITY_RULE}}"
+const sfAgentIdPlaceholder = "{{SF_AGENT_ID}}"
 const agentDescription = "Turn a plain-language request into a morph of MoltenTerm with the molten command"
 
 type AgentGuide struct {
@@ -35,6 +44,8 @@ type AgentGuide struct {
 	Description  string
 	File         string
 	ArgumentHint string
+	// The current guide that took over from a retired one; empty for a current guide.
+	ReplacedBy string
 }
 
 var AgentGuides = []AgentGuide{
@@ -58,15 +69,21 @@ var AgentGuides = []AgentGuide{
 	},
 }
 
-// Guides earlier versions installed under another name: `/morph` replaced `/molten-feature` (FR-MORPH-009).
-// Install and Remove delete them, but only where molten wrote them.
+// Guides earlier versions installed under another name: `/morph` replaced `/molten-feature` (FR-MORPH-009), and #2796
+// gave every guide the `mt-` prefix. Install and Remove delete them, but only where molten wrote them: a folder or
+// file of the same name that carries no molten marker is the user's own and stays.
 var RetiredGuides = []AgentGuide{
-	{Name: "molten-feature"},
+	{Name: "molten-feature", ReplacedBy: AgentGuideName},
+	{Name: "morph", ReplacedBy: AgentGuideName},
+	{Name: "molten-pipeline", ReplacedBy: PipelineGuideName},
+	{Name: "molten-bug", ReplacedBy: BugGuideName},
 }
 
 // Every file molten writes carries this marker, so that `molten agent remove` only deletes its own files.
-// The first group is the guide's name, the second its version.
-var agentMarkerRegex = regexp.MustCompile(`(molten-[a-z]+|morph) v(\S+), installed by molten agent install`)
+// The first group is the guide's name, the second its version. It matches the `mt-` names and the retired ones, so a
+// retired guide is found. The leftmost match wins: in `mt-morph` it starts at `mt-`, so the retired `morph` inside
+// that name is never taken for it.
+var agentMarkerRegex = regexp.MustCompile(`(mt-[a-z][a-z0-9-]*|molten-[a-z]+|morph) v(\S+), installed by molten agent install`)
 
 type AgentEnv struct {
 	Home    string
@@ -96,7 +113,7 @@ type AgentGuideStatus struct {
 	Foreign bool `json:"foreign,omitempty"`
 }
 
-// The top-level fields describe morph, the first guide; Guides lists every guide.
+// The top-level fields describe mt-morph, the first guide; Guides lists every guide.
 type AgentStatus struct {
 	Id         string             `json:"id"`
 	Name       string             `json:"name"`
@@ -334,9 +351,27 @@ func guideSource(guide AgentGuide) (string, error) {
 }
 
 // LocalCiRule is the text telling an agent to run a project's local CI through `molten ci run`: one source for the
-// guides and for the briefing of a run.
+// guides and for the briefing of a run. It carries the heavy-work rule (HeavyWorkRule): both are about running tests.
 func LocalCiRule() (string, error) {
 	data, err := agentdocs.Files.ReadFile(agentdocs.LocalCiRuleFile)
+	if err != nil {
+		return "", err
+	}
+	body := string(data)
+	if strings.Contains(body, heavyWorkRulePlaceholder) {
+		rule, err := HeavyWorkRule()
+		if err != nil {
+			return "", err
+		}
+		body = strings.ReplaceAll(body, heavyWorkRulePlaceholder, rule)
+	}
+	return strings.TrimSpace(body), nil
+}
+
+// HeavyWorkRule is the text telling an agent to read `molten resources --json` before it starts a background agent and to
+// run heavy commands within what this computer takes (#2766).
+func HeavyWorkRule() (string, error) {
+	data, err := agentdocs.Files.ReadFile(agentdocs.HeavyWorkRuleFile)
 	return strings.TrimSpace(string(data)), err
 }
 
@@ -346,13 +381,44 @@ func SandboxRule() (string, error) {
 	return strings.TrimSpace(string(data)), err
 }
 
+// SfIdentityRule is the text telling an agent its SaaSFoundryAI identity (#2514); {{SF_AGENT_ID}} stays in it, for
+// each agent's own id (withSfAgentId).
+func SfIdentityRule() (string, error) {
+	data, err := agentdocs.Files.ReadFile(agentdocs.SfIdentityRuleFile)
+	return strings.TrimSpace(string(data)), err
+}
+
+// SfAgentId is the SaaSFoundryAI identity of the profile's agent, "" when it has none (the generic profile included).
+func (p AgentProfile) SfAgentId() string {
+	if p.Executable == "" {
+		return ""
+	}
+	for _, kind := range AgentKinds {
+		if slices.Contains(kind.Commands, p.Executable) {
+			return SfAgentId(kind.Id)
+		}
+	}
+	return ""
+}
+
+// withSfAgentId writes the identity into a guide: the agent's own id, else the command that prints it.
+func withSfAgentId(body string, id string) string {
+	text := "the id `molten agent identity` prints"
+	if id != "" {
+		text = "`" + id + "`"
+	}
+	return strings.ReplaceAll(body, sfAgentIdPlaceholder, text)
+}
+
 func expandGuideIncludes(body string) (string, error) {
 	includes := []struct {
 		placeholder string
 		text        func() (string, error)
 	}{
 		{localCiRulePlaceholder, LocalCiRule},
+		{heavyWorkRulePlaceholder, HeavyWorkRule},
 		{sandboxRulePlaceholder, SandboxRule},
+		{sfIdentityRulePlaceholder, SfIdentityRule},
 	}
 	for _, inc := range includes {
 		if !strings.Contains(body, inc.placeholder) {
@@ -367,7 +433,7 @@ func expandGuideIncludes(body string) (string, error) {
 	return body, nil
 }
 
-// Path is where morph goes; GuidePath where any guide goes.
+// Path is where mt-morph goes; GuidePath where any guide goes.
 func (p AgentProfile) Path(env AgentEnv) string {
 	return p.path(env, AgentGuideName)
 }
@@ -385,7 +451,7 @@ func (p AgentProfile) RenderGuide(guide AgentGuide, version string) (string, err
 	if err != nil {
 		return "", err
 	}
-	return p.render(guide, FilterAgentBlocks(body, p.Id), agentMarker(guide.Name, version, p.Id)), nil
+	return p.render(guide, withSfAgentId(FilterAgentBlocks(body, p.Id), p.SfAgentId()), agentMarker(guide.Name, version, p.Id)), nil
 }
 
 // A guide may hold text for some agents only (FR-MORPH-010: the Claude Code part exists for Claude Code alone), in
@@ -500,6 +566,16 @@ func (p AgentProfile) InstalledRetiredGuides(env AgentEnv) []string {
 	return names
 }
 
+// RetiredGuideReplacement is the guide that took over from the retired one of that name, "" for any other name.
+func RetiredGuideReplacement(name string) string {
+	for _, guide := range RetiredGuides {
+		if guide.Name == name {
+			return guide.ReplacedBy
+		}
+	}
+	return ""
+}
+
 // Install writes every guide for the agent and deletes the retired guides molten wrote; a guide whose path holds
 // someone else's file is skipped and reported, and someone else's file at a retired guide's path is left alone.
 func (p AgentProfile) Install(env AgentEnv, version string) (string, error) {
@@ -586,7 +662,7 @@ func WriteDocs(dir string) error {
 			if err != nil {
 				return err
 			}
-			data = []byte(FilterAgentBlocks(strings.ReplaceAll(expanded, agentRequestPlaceholder, "(the user's request)"), GenericAgentId))
+			data = []byte(withSfAgentId(FilterAgentBlocks(strings.ReplaceAll(expanded, agentRequestPlaceholder, "(the user's request)"), GenericAgentId), ""))
 		}
 		return os.WriteFile(target, data, 0644)
 	})

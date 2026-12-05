@@ -36,6 +36,7 @@ import { initMoltentermContextMenu } from "./moltenterm-contextmenu";
 import { initMoltentermDialogs } from "./moltenterm-dialogs"; // MOLTENTERM-PATCH (#30)
 import { expectFileDownload } from "./moltenterm-downloads"; // MOLTENTERM-PATCH (#2163)
 import { openExternalLink, openLinkInApp } from "./moltenterm-external-links"; // MOLTENTERM-PATCH (#663, #2310)
+import { initContextsIpc } from "./moltenterm-contexts-ipc"; // MOLTENTERM-PATCH (#2476)
 import { initFileClipboardIpc } from "./moltenterm-file-clipboard"; // MOLTENTERM-PATCH (#2115)
 import { initNativePathIpc } from "./moltenterm-native-path"; // MOLTENTERM-PATCH (#1575)
 import { mt } from "./moltenterm-i18n"; // MOLTENTERM-PATCH (#623)
@@ -44,6 +45,7 @@ import { initMoltentermReleaseInstall } from "./moltenterm-release-install"; // 
 import { initMoltentermAccessibility } from "./moltenterm-accessibility"; // MOLTENTERM-PATCH (#808)
 import { initMoltentermWindowButtons } from "./moltenterm-window-buttons"; // MOLTENTERM-PATCH (#1216)
 import { liveWebContentsFromId } from "./moltenterm-webcontents-id"; // MOLTENTERM-PATCH (#928)
+import { initSwitchPicture } from "./moltenterm-switch-picture-live"; // MOLTENTERM-PATCH (#2375)
 import { initMoltentermWindowLook } from "./moltenterm-window-look"; // MOLTENTERM-PATCH (#1281)
 import { sendKeyNotice } from "./moltenterm-key-notice"; // MOLTENTERM-PATCH (#1242)
 import { clearFaviconCache } from "./moltenterm-favicons"; // MOLTENTERM-PATCH (#1962)
@@ -217,6 +219,7 @@ export function initIpcHandlers() {
     initMoltentermAccessibility(); // MOLTENTERM-PATCH (#808): read-only OS accessibility state.
     initMoltentermWindowButtons(); // MOLTENTERM-PATCH (#1216): the window buttons follow the hidden sidebar.
     initMoltentermWindowLook(); // MOLTENTERM-PATCH (#1281): the workspace's opacity and blur.
+    initSwitchPicture(); // MOLTENTERM-PATCH (#2375): the intent that prepares a switch's picture.
     initMoltentermContextMenu(async (host, guest, source, valid) => {
         const result = await getUrlInSession(guest.session, source);
         if (!valid()) {
@@ -291,7 +294,9 @@ export function initIpcHandlers() {
         if (!tabView) {
             throw new Error("No tab view found for the given webContents id");
         }
-        let image = await tabView.webContents.capturePage(rect);
+        // MOLTENTERM-PATCH (#2438): a view the hidden-view budget hid captures its own sidebar too, painted for the capture
+        // without being shown to its page (which would run its visibility handlers, a switch's among them).
+        let image = await tabView.webContents.capturePage(rect, { stayHidden: !tabView.getVisible() });
         // MOLTENTERM-PATCH (#1545): a thumbnail for the 360 view's peeks and tab previews, resized here and sent as a
         // JPEG, so the renderer never holds full-size captures of every carpet panel.
         const thumbWidth = Number(opts?.width);
@@ -456,6 +461,7 @@ export function initIpcHandlers() {
 
     initNativePathIpc(); // MOLTENTERM-PATCH (#1575): native open and reveal are separate guarded actions
     initFileClipboardIpc(); // MOLTENTERM-PATCH (#2115): the file panel's Copy file puts a file on the clipboard
+    initContextsIpc(); // MOLTENTERM-PATCH (#2476): "Open a context in a new window" opens a window on a workspace
 
     onAppIpc("set-window-init-status", (event, status: "ready" | "wave-ready") => {
         const tabView = getWaveTabViewByWebContentsId(event.sender.id);

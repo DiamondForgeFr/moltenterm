@@ -12,6 +12,7 @@ import { DialogFrame } from "../dialog-frame";
 import { useLocale, useT, useTCount } from "../i18n/i18n";
 import type { MissionGit } from "../mission/mission-model";
 import { HistoryPollMs, MergedHistoryStore } from "../reviews/merged-history-model";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { countsLine, githubBase, NextStation, WaitingCounts } from "./next-station-model";
 import { pendingCommits } from "./overview-cards-model";
@@ -106,20 +107,16 @@ export function PendingChangesDialog({
                 .join(" · ")}
             widthClass="w-[860px]"
             buttons={
-                <button
-                    type="button"
-                    onClick={onClose}
-                    className="cursor-pointer rounded-4 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary"
-                >
+                <MoltenButton type="button" variant="secondary" onClick={onClose} className="rounded-4">
                     {t("common.close")}
-                </button>
+                </MoltenButton>
             }
         >
             <div className="-mx-4 -my-3 flex h-[min(72vh,640px)] min-h-0 flex-col" data-testid="pending-changes">
                 {list.gitOnly || loading ? (
                     <div
                         className="border-b border-border px-4 py-1.5 text-11 text-muted"
-                        title={list.gitOnly ? (askError ?? answer?.error ?? undefined) : undefined}
+                        data-tip={list.gitOnly ? (askError ?? answer?.error ?? undefined) : undefined}
                         data-testid="pending-changes-status"
                     >
                         {loading ? <DominoLoader className="mr-1.5 text-accent" /> : null}

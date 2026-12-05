@@ -6,21 +6,27 @@
 // path field, the bookmarks, history, a drop, and an agent's wsh view or wsh setmeta. A path outside the project is
 // not shown until the user answers the question in the panel; one approval lets the panel go anywhere until it shows
 // something inside the project again. wavesrv resolves the paths (pkg/molten/fileconfine) and guarantees the meta the
-// gate trusts: only a window writes the approval, and a terminal's write says who asked.
+// gate trusts: only a window writes the approval, and a terminal's write says who asked. "The project" stands for the
+// narrowest bound that applies (#2516): a workspace's chosen folder or its context's folder bounds a panel too, and the
+// panel's texts name the level that set it (#2518).
 
+import { ClientModel } from "@/app/store/client-model";
 import { globalStore } from "@/app/store/jotaiStore";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { fireAndForget, isBlank } from "@/util/util";
 import { atom, Atom, Getter, PrimitiveAtom } from "jotai";
+import { contextFolderOf, readContexts } from "../contexts/context-model";
 import { FileFilterPrevMetaKey, fileFilterStayMeta } from "../file-filter/file-filter";
 import { I18nModel, t } from "../i18n/i18n";
 import { translate } from "../i18n/i18n-core";
 import {
+    boundingFolder,
+    BoundingScope,
+    boundingScope,
     checkPathInside,
     effectiveWorkspaceFolder,
     pathBaseName,
     pathParent,
-    readWorkspaceProject,
 } from "../workspace-project";
 
 // must match pkg/molten/fileconfine/fileconfine.go
@@ -43,7 +49,36 @@ export type FileCheckResult = {
     error?: string;
 };
 
-export type FileConfineScope = { root: string; name: string };
+// The level that set the bound (#2518): what the panel's texts name.
+export type FileConfineLevel = Exclude<BoundingScope, "">;
+
+export const FileConfineLevels: FileConfineLevel[] = ["project", "workspace", "context"];
+
+// The texts that differ by level, under fileConfine.<level>.<text> in the dictionaries.
+export type FileConfineText =
+    | "title"
+    | "folderOutside"
+    | "fileOutside"
+    | "open"
+    | "outsideMarker"
+    | "outsideMarkerTitle"
+    | "back";
+
+export const FileConfineTexts: FileConfineText[] = [
+    "title",
+    "folderOutside",
+    "fileOutside",
+    "open",
+    "outsideMarker",
+    "outsideMarkerTitle",
+    "back",
+];
+
+export function fileConfineKey(level: FileConfineLevel, text: FileConfineText): string {
+    return `fileConfine.${level}.${text}`;
+}
+
+export type FileConfineScope = { root: string; name: string; level: FileConfineLevel };
 
 export type FileAskOrigin = { kind: "user" } | { kind: "agent"; name: string } | { kind: "command" };
 
@@ -54,7 +89,9 @@ export type FileConfinePending = {
     isDir: boolean;
     origin: FileAskOrigin;
     root: string;
-    projectName: string;
+    // The bound's folder name and the level that set it: the question names them.
+    rootName: string;
+    level: FileConfineLevel;
     // The user's navigation, not written yet: Open writes it with the approval, Stay drops it.
     apply: MetaType;
     // The path a write from elsewhere replaced: Stay writes it back (the workspace folder for a panel being opened).
@@ -66,12 +103,23 @@ export function isLocalConnection(conn: string): boolean {
     return isBlank(conn) || conn === "local" || conn.startsWith("local:");
 }
 
-export function fileConfineScope(ws: Workspace, connection: string): FileConfineScope {
-    const root = readWorkspaceProject(ws).dir;
+// The bound is the narrowest root that applies (#2516): the project, else the workspace's chosen folder, else its
+// context's folder (boundingFolder). Without any, the panel is not confined.
+export function fileConfineScope(ws: Workspace, connection: string, contextFolder = ""): FileConfineScope {
+    const root = boundingFolder(ws, contextFolder);
     if (root === "" || !isLocalConnection(connection)) {
         return null;
     }
-    return { root, name: pathBaseName(root) || root };
+    return { root, name: pathBaseName(root) || root, level: boundingScope(ws, contextFolder) as FileConfineLevel };
+}
+
+// The folder of the context the workspace is in, read from the client object every window holds.
+function contextFolderAtomOf(workspaceAtom: Atom<Workspace>): Atom<string> {
+    return atom((get) => {
+        const clientAtom = ClientModel.getInstance().clientAtom;
+        const clientMeta = clientAtom != null ? get(clientAtom)?.meta : null;
+        return contextFolderOf(readContexts(clientMeta), get(workspaceAtom)?.meta);
+    });
 }
 
 export function fileAskOrigin(meta: MetaType): FileAskOrigin {
@@ -161,15 +209,15 @@ export function fileConfineHeaderElems(get: Getter, gate: FileConfineGate, onBac
     return [
         {
             elemtype: "pill",
-            text: translate(locale, "fileConfine.outsideMarker"),
+            text: translate(locale, fileConfineKey(scope.level, "outsideMarker")),
             tone: "neutral",
             icon: "arrow-right-from-bracket",
-            title: translate(locale, "fileConfine.outsideMarkerTitle", { project: scope.name }),
+            title: translate(locale, fileConfineKey(scope.level, "outsideMarkerTitle"), { name: scope.name }),
         },
         {
             elemtype: "textbutton",
-            text: translate(locale, "fileConfine.backToProject"),
-            className: "grey rounded-4 !py-[2px] !px-[10px] !text-11 font-[500]",
+            text: translate(locale, fileConfineKey(scope.level, "back")),
+            className: "grey rounded-4 !py-[2px] !px-[10px] !text-11 font-medium",
             onClick: onBack,
         },
     ];
@@ -178,6 +226,8 @@ export function fileConfineHeaderElems(get: Getter, gate: FileConfineGate, onBac
 export type FileConfineDeps = {
     blockAtom: Atom<Block>;
     workspaceAtom: Atom<Workspace>;
+    // The folder of the workspace's context, its outer bound (#2516); none when absent.
+    contextFolderAtom?: Atom<string>;
     writeMeta: (meta: MetaType) => Promise<unknown>;
     check?: (path: string, project: string) => Promise<FileCheckResult>;
     // A navigation the user approved was written (what navigate's true means for one that had to ask).
@@ -186,7 +236,7 @@ export type FileConfineDeps = {
 
 // A panel without a path of its own shows the home folder, or the workspace folder once confined (AC-1): wavesrv gives
 // new panels that folder, and a panel created before the project was linked (the starter layout's) follows it.
-export function rawFilePath(block: Block, ws: Workspace, scope: FileConfineScope): string {
+export function rawFilePath(block: Block, ws: Workspace, scope: FileConfineScope, contextFolder = ""): string {
     const file = block?.meta?.file;
     if (!isBlank(file)) {
         return file;
@@ -194,7 +244,7 @@ export function rawFilePath(block: Block, ws: Workspace, scope: FileConfineScope
     if (scope == null) {
         return "~";
     }
-    return effectiveWorkspaceFolder(ws) || scope.root;
+    return effectiveWorkspaceFolder(ws, contextFolder) || scope.root;
 }
 
 const ClearOrigin = { [FileOriginMetaKey]: null, [FileOriginNameMetaKey]: null };
@@ -213,17 +263,21 @@ export class FileConfineGate {
     seq = 0;
     lastCheck: { path: string; project: string; result: FileCheckResult } = null;
     unsub: () => void = null;
+    startFolder: () => string;
 
     constructor(deps: FileConfineDeps) {
         this.deps = deps;
         this.check = deps.check ?? checkFilePath;
+        const contextFolderAtom = deps.contextFolderAtom ?? contextFolderAtomOf(deps.workspaceAtom);
         this.scopeAtom = atom((get) => {
             const block = get(deps.blockAtom);
-            return fileConfineScope(get(deps.workspaceAtom), block?.meta?.connection);
+            return fileConfineScope(get(deps.workspaceAtom), block?.meta?.connection, get(contextFolderAtom));
         });
         this.rawPathAtom = atom((get) =>
-            rawFilePath(get(deps.blockAtom), get(deps.workspaceAtom), get(this.scopeAtom))
+            rawFilePath(get(deps.blockAtom), get(deps.workspaceAtom), get(this.scopeAtom), get(contextFolderAtom))
         );
+        this.startFolder = () =>
+            effectiveWorkspaceFolder(globalStore.get(deps.workspaceAtom), globalStore.get(contextFolderAtom));
         this.triggerAtom = atom((get) => {
             const scope = get(this.scopeAtom);
             const meta = get(deps.blockAtom)?.meta;
@@ -302,9 +356,10 @@ export class FileConfineGate {
             isDir: result.isdir ?? false,
             origin: fileAskOrigin(meta),
             root: scope.root,
-            projectName: scope.name,
+            rootName: scope.name,
+            level: scope.level,
             apply: null,
-            restore: shown ?? (effectiveWorkspaceFolder(globalStore.get(this.deps.workspaceAtom)) || scope.root),
+            restore: shown ?? (this.startFolder() || scope.root),
         });
     }
 
@@ -335,7 +390,8 @@ export class FileConfineGate {
             isDir: result.isdir ?? false,
             origin: { kind: "user" },
             root: scope.root,
-            projectName: scope.name,
+            rootName: scope.name,
+            level: scope.level,
             apply: write,
             restore: null,
         });

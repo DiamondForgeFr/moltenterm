@@ -17,6 +17,7 @@ import (
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentnames"
+	"github.com/wavetermdev/waveterm/pkg/molten/subagentwork"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 	"github.com/wavetermdev/waveterm/pkg/panichandler"
 	"github.com/wavetermdev/waveterm/pkg/waveobj"
@@ -148,6 +149,8 @@ type agentRecord struct {
 	pidStart int64
 	// fromActivity: the working state came from the pane's output activity (agentactivity.go), which also ends it.
 	fromActivity bool
+	// endedTurns: hook turns whose Stop already came; a late event of one cannot reopen its waiting state.
+	endedTurns map[string]bool
 	// settings: the run's model and effort level as the agent reported them (#549); a new record starts without.
 	settings molten.AgentSettings
 	// firstName: the pane's agent name (FR-CONT-014), held from the names allocator while the record lives.
@@ -157,13 +160,22 @@ type agentRecord struct {
 	// settling.
 	project     string
 	nameUnsaved bool
-	// subagents: the sub-agents of the session its hooks reported running (subagents.go, #1092).
+	// lostName: the name the pane remembered and lost to a terminal that held it later (#2626); the developer is told
+	// once, with the name the agent ends with.
+	lostName string
+	// subagents: the sub-agents of the session its hooks reported running (subagents.go, #1092). They are forgotten when
+	// the main session's turn ends; what the sub-agents' own files say is in the states' work registry.
 	subagents map[string]bool
-	// commands: the commands the session left running in the background, by id, with their words; their ends are
-	// read from commandsTranscript after commandsOffset (backgroundcommands.go, #2140).
-	commands           map[string]string
+	// commands: the commands the session left running in the background, by id, with their words and whether each is a
+	// service; their ends are read from commandsTranscript after commandsOffset (backgroundcommands.go, #2140, #2583).
+	commands           map[string]backgroundCommand
 	commandsTranscript string
 	commandsOffset     int64
+	// commandsStarted: how many commands the pane tracked, to keep the services in the order they started.
+	commandsStarted int
+	// sessionId: the id of the main session the run's own hooks last reported (sessionlink.go), which
+	// names the session that runs now (#2474); a new record starts without.
+	sessionId string
 }
 
 type noticeMark struct {
@@ -190,14 +202,20 @@ type agentStates struct {
 	// integratedRun: the run got its state hooks from MoltenTerm's launcher (agentintegration.go); called with the
 	// lock held, so it must not call back into agentStates.
 	integratedRun func(blockId string, run agentRunRecord) bool
-	wake          chan struct{}
-	now           func() time.Time
+	// onSession: told, with the lock held, when a run names its session, which ties the launcher's report to the run
+	// after a restart (agentintegrationstore.go, #2663); it must not call back into agentStates.
+	onSession func(blockId string, run agentRunRecord)
+	wake      chan struct{}
+	now       func() time.Time
 	// Injected: wavesrv's object store and event bus, replaced in tests.
 	locate func(blockId string) (string, string, error)
 	// ownBlock: whether the block is Brokk's own session, which no list of agents shows (FR-BOSS-009, AC26).
 	ownBlock func(blockId string) bool
 	publish  func(info molten.AgentStateInfo)
-	notify   func(blockId string, signal AttentionSignal, kind string)
+	// afterFlush: told once a flush published states (the agents' count may have changed), off the states' lock; it must
+	// not block. Set before the loop starts (StartAgentStates), nil in tests.
+	afterFlush func()
+	notify     func(blockId string, signal AttentionSignal, kind string)
 	// procs: the process-tree watcher (procwatch.go), told when commands start and end; nil in tests.
 	procs *procWatcher
 	// names: the first names of the app's active agents, one per block with a record (FR-CONT-014). onNamed is told,
@@ -205,6 +223,13 @@ type agentStates struct {
 	// block is located when projectOf is set, since its name may settle on a name locked for its project until then.
 	names   *agentnames.Allocator
 	onNamed func(blockId string, name string)
+	// loadNames reads the names the terminals remember and the locked names, once, before the first agent is named
+	// (ensureNames): an agent named earlier could take another terminal's name (#2626). nil in tests that load none.
+	loadNames func()
+	namesOnce sync.Once
+	// onRenamed is told, with the lock held, when a pane's agent got a new name because another terminal kept the
+	// name it remembered (#2626).
+	onRenamed func(blockId string, old string, name string)
 	// projectOf: the project folder of a located block (agentnamelocks.go); nil in tests that name agents with no
 	// project. nameStore keeps the locked names, nil when they are not kept (tests); locksLock serializes the changes
 	// of the locks with their writing, and onLocks tells the windows.
@@ -212,10 +237,15 @@ type agentStates struct {
 	nameStore *agentnames.LockStore
 	locksLock sync.Mutex
 	onLocks   func()
+	// work: what each terminal's sub-agents work on, as their own files say (pkg/molten/subagentwork, #2502). A leaf
+	// the companion writes and these states read: it never calls back while it holds its own lock.
+	work *subagentwork.Registry
 }
 
+// makeAgentStates starts with a registry of its own for what the sub-agents work on; wavesrv's states take the shared
+// one (makeDefaultAgentStates), where the companion writes.
 func makeAgentStates() *agentStates {
-	return &agentStates{
+	a := &agentStates{
 		records:      map[string]*agentRecord{},
 		dirty:        map[string]bool{},
 		notices:      map[string]noticeMark{},
@@ -225,6 +255,7 @@ func makeAgentStates() *agentStates {
 		names:        agentnames.MakeAllocator(agentnames.Names),
 		wake:         make(chan struct{}, 1),
 		now:          time.Now,
+		work:         subagentwork.MakeRegistry(),
 		locate:       locateBlock,
 		ownBlock:     ownSessionBlock,
 		publish:      publishAgentState,
@@ -232,6 +263,8 @@ func makeAgentStates() *agentStates {
 			go recordAgentNotice(blockId, signal, kind)
 		},
 	}
+	a.work.OnChange(a.workChanged)
+	return a
 }
 
 var defaultAgentStates = makeDefaultAgentStates()
@@ -243,13 +276,25 @@ func makeDefaultAgentStates() *agentStates {
 		go rememberHookedAgent(agent)
 	}
 	a.onRunEnd = func(blockId string) {
-		defaultIntegrationReports.forget(blockId)
+		defaultIntegrationReports.runEnded(blockId)
+	}
+	a.onSession = func(blockId string, run agentRunRecord) {
+		defaultIntegrationReports.current(blockId, run, true)
 	}
 	a.onNamed = func(blockId string, name string) {
 		go rememberAgentName(a, blockId)
 	}
+	a.loadNames = func() {
+		loadAgentNameLocks(a)
+		loadAgentNames(a)
+	}
+	a.onRenamed = func(blockId string, old string, name string) {
+		go tellAgentRenamed(blockId, old, name)
+	}
 	a.projectOf = projectOfBlock
 	a.onLocks = publishAgentNameLocks
+	a.work = subagentwork.Default
+	a.work.OnChange(a.workChanged)
 	a.integratedRun = func(blockId string, run agentRunRecord) bool {
 		rep, ok := defaultIntegrationReports.current(blockId, run, true)
 		return ok && rep.ReportsStates()
@@ -302,14 +347,36 @@ func (a *agentStates) putRecordLocked(blockId string, rec *agentRecord) {
 	name, fresh := a.names.Take(blockId)
 	rec.firstName = name
 	a.records[blockId] = rec
-	if !fresh || a.onNamed == nil {
+	if !fresh {
 		return
 	}
+	rec.lostName = a.names.Lost(blockId)
 	if a.projectOf != nil {
 		rec.nameUnsaved = true
 		return
 	}
-	a.onNamed(blockId, name)
+	a.nameFinalLocked(blockId, rec)
+}
+
+// nameFinalLocked keeps a new final name in the block's meta and tells the developer when it replaces a name another
+// terminal kept.
+func (a *agentStates) nameFinalLocked(blockId string, rec *agentRecord) {
+	if a.onNamed != nil {
+		a.onNamed(blockId, rec.firstName)
+	}
+	if rec.lostName != "" && a.onRenamed != nil && rec.lostName != rec.firstName {
+		a.onRenamed(blockId, rec.lostName, rec.firstName)
+	}
+	rec.lostName = ""
+}
+
+// ensureNames loads the names, once, before any agent is named; called before the states' lock is taken.
+func (a *agentStates) ensureNames() {
+	a.namesOnce.Do(func() {
+		if a.loadNames != nil {
+			a.loadNames()
+		}
+	})
 }
 
 func (a *agentStates) removeLocked(blockId string) {
@@ -317,6 +384,8 @@ func (a *agentStates) removeLocked(blockId string) {
 		return
 	}
 	delete(a.records, blockId)
+	// Silently: the registry's change handler takes the lock this holds.
+	a.work.Discard(blockId)
 	a.names.Release(blockId)
 	a.markDirtyLocked(blockId)
 	if a.onRunEnd != nil {
@@ -333,6 +402,7 @@ func (a *agentStates) shellMark(blockId string, mark ShellMark) {
 }
 
 func (a *agentStates) applyShellMark(blockId string, mark ShellMark) {
+	a.ensureNames()
 	a.lock.Lock()
 	defer a.lock.Unlock()
 	rec := a.records[blockId]
@@ -374,7 +444,13 @@ func (a *agentStates) attention(blockId string, signal AttentionSignal) {
 	if molten.IsIdlePromptSignal(signal.Title, signal.Message) && (rec.state == molten.AgentStateIdle || rec.state == molten.AgentStateDone) {
 		return
 	}
-	a.setStateLocked(blockId, rec, molten.AttentionAgentState(signal.Title, signal.Message), "")
+	state := molten.AttentionAgentState(signal.Title, signal.Message)
+	p := a.panes[blockId]
+	// Kimi falls back to BEL for completion when OSC 9 is unavailable; the same BEL may mean an approval or question.
+	if signal.TitleCode == molten.NotificationTitleBell && rec.agent == molten.AgentIdKimi && p != nil && p.hookedAgent == rec.agent && rec.state != molten.AgentStateWaiting {
+		state = molten.AgentStateDone
+	}
+	a.setStateLocked(blockId, rec, state, "")
 }
 
 // input sees what the user types in a terminal: Enter in a pane whose agent waits (or is done) is an answer. The
@@ -450,6 +526,7 @@ func (a *agentStates) report(req molten.AgentStateRequest) (*AttentionSignal, st
 	if req.BackgroundTask != "" && req.Subagent == "" {
 		startSize = transcriptSize(req.Transcript)
 	}
+	a.ensureNames()
 	a.lock.Lock()
 	defer a.lock.Unlock()
 	rec := a.records[req.BlockId]
@@ -468,10 +545,26 @@ func (a *agentStates) report(req molten.AgentStateRequest) (*AttentionSignal, st
 		rec.located = false
 		rec.source = sourceHook
 		rec.pid, rec.pidStart = 0, 0
+		rec.sessionId = ""
 		rec.settings = molten.AgentSettings{}
 		rec.subagents = nil
+		rec.endedTurns = nil
 		a.forgetCommandsLocked(req.BlockId, rec)
 		a.markDirtyLocked(req.BlockId)
+	}
+	if req.Start {
+		rec.endedTurns = nil
+	}
+	if rec.agent == molten.AgentIdKimi && req.TurnId != "" {
+		if rec.endedTurns[req.TurnId] {
+			return nil, "", nil
+		}
+		if req.State == molten.AgentStateDone || req.State == molten.AgentStateError {
+			if rec.endedTurns == nil {
+				rec.endedTurns = map[string]bool{}
+			}
+			rec.endedTurns[req.TurnId] = true
+		}
 	}
 	a.providerLocked(req, rec)
 	if !req.TurnEnd {
@@ -481,7 +574,7 @@ func (a *agentStates) report(req molten.AgentStateRequest) (*AttentionSignal, st
 		}
 		// Hooks MoltenTerm's launcher added for this run are not the user's: remembering them would hide the hook
 		// setup offer once the integration is off (FR-SHELL-040-AC5).
-		if a.integratedRun == nil || !a.integratedRun(req.BlockId, agentRunRecord{agent: rec.agent, running: rec.running, pid: rec.pid, started: rec.started, source: rec.source}) {
+		if a.integratedRun == nil || !a.integratedRun(req.BlockId, rec.runRecord()) {
 			a.agentHookedLocked(rec.agent)
 		}
 	}
@@ -507,7 +600,7 @@ func (a *agentStates) report(req molten.AgentStateRequest) (*AttentionSignal, st
 	if (previous == req.State && !released) || (req.State != molten.AgentStateWaiting && req.State != molten.AgentStateDone) {
 		return nil, "", nil
 	}
-	if req.State == molten.AgentStateDone && (a.heldLocked(req.BlockId) || len(rec.commands) > 0) {
+	if req.State == molten.AgentStateDone && (a.heldLocked(req.BlockId) || boundedCommands(rec) > 0) {
 		return nil, "", nil
 	}
 	if !a.allowNoticeLocked(req.BlockId, noticeFromHook) {
@@ -559,6 +652,7 @@ func (a *agentStates) forgetRecord(blockId string) {
 // foreground, if any; its state is unknown, idle until a signal. A hook's agent is kept; a command line's guess gives
 // way to the process actually running.
 func (a *agentStates) processAgent(blockId string, found molten.AgentProcess, ok bool) {
+	a.ensureNames()
 	a.lock.Lock()
 	defer a.lock.Unlock()
 	rec := a.records[blockId]
@@ -616,7 +710,7 @@ func (a *agentStates) infoLocked(blockId string, rec *agentRecord) molten.AgentS
 		info.NativeProvider = molten.NativeProviderName(rec.agent)
 	}
 	a.heldInfoLocked(blockId, rec, &info)
-	subagentsInfo(rec, &info)
+	a.subagentsInfo(blockId, rec, &info)
 	return info
 }
 
@@ -737,8 +831,8 @@ func (a *agentStates) storeLocation(blockId string, tabId string, wsId string, o
 	if settled != "" {
 		rec.firstName = settled
 	}
-	if (changed || rec.nameUnsaved) && a.onNamed != nil {
-		a.onNamed(blockId, rec.firstName)
+	if changed || rec.nameUnsaved {
+		a.nameFinalLocked(blockId, rec)
 	}
 	rec.nameUnsaved = false
 	return rec.firstName, a.names.LockedFor(rec.firstName)
@@ -747,7 +841,8 @@ func (a *agentStates) storeLocation(blockId string, tabId string, wsId string, o
 // flush publishes the blocks that changed, in the order they changed. The location is looked up once per agent run,
 // off the output path.
 func (a *agentStates) flush() {
-	for _, p := range a.takeDirty() {
+	pending := a.takeDirty()
+	for _, p := range pending {
 		if p.locate {
 			tabId, wsId, err := a.locate(p.blockId)
 			if err == nil {
@@ -764,6 +859,9 @@ func (a *agentStates) flush() {
 			}
 		}
 		a.publish(p.info)
+	}
+	if len(pending) > 0 && a.afterFlush != nil {
+		a.afterFlush()
 	}
 }
 
@@ -907,7 +1005,23 @@ func (a *agentStates) runOf(blockId string) (molten.AgentRunInfo, bool) {
 	if rec == nil {
 		return molten.AgentRunInfo{}, false
 	}
-	return molten.AgentRunInfo{BlockId: blockId, Agent: rec.agent, Started: rec.started, Running: rec.running, State: rec.state, StateSince: rec.since, Pid: rec.pid, PidStartMs: rec.pidStart, Settings: rec.settings, FirstName: rec.firstName, Subagents: len(rec.subagents)}, true
+	return a.runInfo(blockId, rec), true
+}
+
+func (a *agentStates) runInfo(blockId string, rec *agentRecord) molten.AgentRunInfo {
+	subagents, _ := a.subagentWorkOf(blockId, rec)
+	return molten.AgentRunInfo{BlockId: blockId, Agent: rec.agent, Started: rec.started, Running: rec.running, State: rec.state, StateSince: rec.since, Pid: rec.pid, PidStartMs: rec.pidStart, Settings: rec.settings, FirstName: rec.firstName, Subagents: subagents, SessionId: rec.sessionId}
+}
+
+// workChanged republishes a terminal's agent when what its sub-agents work on changed (#2502): the registry tells it
+// with no lock held.
+func (a *agentStates) workChanged(blockId string) {
+	a.lock.Lock()
+	defer a.lock.Unlock()
+	if a.records[blockId] == nil {
+		return
+	}
+	a.markDirtyLocked(blockId)
 }
 
 func (a *agentStates) allRuns() []molten.AgentRunInfo {
@@ -915,7 +1029,7 @@ func (a *agentStates) allRuns() []molten.AgentRunInfo {
 	defer a.lock.Unlock()
 	rtn := make([]molten.AgentRunInfo, 0, len(a.records))
 	for blockId, rec := range a.records {
-		rtn = append(rtn, molten.AgentRunInfo{BlockId: blockId, Agent: rec.agent, Started: rec.started, Running: rec.running, State: rec.state, StateSince: rec.since, Pid: rec.pid, PidStartMs: rec.pidStart, Settings: rec.settings, FirstName: rec.firstName, Subagents: len(rec.subagents)})
+		rtn = append(rtn, a.runInfo(blockId, rec))
 	}
 	return rtn
 }
@@ -958,8 +1072,10 @@ var startOnce sync.Once
 // StartAgentStates starts the publisher; wavesrv calls it once at startup.
 func StartAgentStates() {
 	startOnce.Do(func() {
-		loadAgentNameLocks(defaultAgentStates)
-		loadAgentNames(defaultAgentStates)
+		loadIntegrationReports()
+		defaultAgentStates.ensureNames()
+		defaultAgentStates.afterFlush = defaultOverBudget.poke
+		startResources()
 		go defaultAgentStates.run()
 		go defaultAgentStates.runSettle()
 		startAgentUse()

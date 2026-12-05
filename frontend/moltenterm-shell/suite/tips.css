@@ -1,0 +1,94 @@
+/* Copyright 2026, DiamondForge */
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/* The suite's tips (FR-SHELL-018, #2455, #2642): the one popover that says an element's words, drawn as the shell's other
+   popovers are (the raised surface, the hairline border, the shadow of the command surfaces). It never takes the pointer,
+   so the element it describes keeps both the hover and the click, except a live tip (an InteractiveTip), which holds a
+   link or a button. Like the rest of the kit it reads --df-* slots only; an app maps them on its :root (tokens.css). */
+
+@layer theme, base, components, utilities;
+
+:where(:root) {
+    --df-tip-bg: var(--df-surface);
+    --df-tip-fg: var(--df-text);
+    --df-tip-line: var(--df-line);
+    --df-tip-shadow: 0 8px 24px oklch(0 0 0 / 40%);
+    /* Above every layer of the page: a tip describes a control of a dialog, a menu or a panel as well as of the page. The
+       portal of a tip is the last child of the body, so it also wins a tie. */
+    --df-tip-z: 2147483647;
+    --df-text-tip: 12px;
+    --df-duration-tip: 120ms;
+    --df-tip-ease: ease-out;
+}
+
+@layer components {
+    .df-tip-pos {
+        z-index: var(--df-tip-z);
+        pointer-events: none;
+    }
+
+    .df-tip-pos.df-tip-live {
+        pointer-events: auto;
+    }
+
+    .df-tip {
+        box-sizing: border-box;
+        padding: 5px 8px;
+        border: 1px solid var(--df-tip-line);
+        border-radius: var(--df-radius-md);
+        background: var(--df-tip-bg);
+        box-shadow: var(--df-tip-shadow);
+        color: var(--df-tip-fg);
+        font-size: var(--df-text-tip);
+        line-height: 1.45;
+        /* A line break of the text starts a line; a long path or word breaks rather than overflow. */
+        overflow-wrap: anywhere;
+        white-space: pre-line;
+        animation: df-tip-rise var(--df-duration-tip) var(--df-tip-ease);
+    }
+
+    .df-tip[data-kind="image"] {
+        padding: 6px;
+    }
+
+    /* A live tip holds blocks of its own (a sentence, a date, a link): they stack, and their line breaks are theirs. */
+    .df-tip[data-kind="live"] {
+        display: flex;
+        max-width: 260px;
+        flex-direction: column;
+        gap: 6px;
+        padding: 8px 10px;
+        line-height: 1.5;
+        white-space: normal;
+    }
+
+    .df-tip[data-kind="live"] p {
+        margin: 0;
+    }
+
+    /* A figure an element asked to colour (#2473), in its own colour, set inline. */
+    .df-tip-accent {
+        font-variant-numeric: tabular-nums;
+        font-weight: var(--df-weight-semibold);
+    }
+
+    @keyframes df-tip-rise {
+        from {
+            transform: translateY(3px);
+            opacity: 0;
+        }
+    }
+
+    @keyframes df-tip-fade {
+        from {
+            opacity: 0;
+        }
+    }
+
+    /* Reduced motion: the tip only fades in. */
+    @media (prefers-reduced-motion: reduce) {
+        .df-tip {
+            animation: df-tip-fade var(--df-duration-tip) linear;
+        }
+    }
+}

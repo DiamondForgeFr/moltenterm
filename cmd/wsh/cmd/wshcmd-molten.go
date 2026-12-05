@@ -23,6 +23,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentaccounts"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentlaunch"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentparts"
 	"github.com/wavetermdev/waveterm/pkg/util/utilfn"
@@ -214,7 +215,7 @@ var moltenAgentYes bool
 
 var moltenAgentCmd = &cobra.Command{
 	Use:   "agent",
-	Short: "the molten guides (/morph, /molten-pipeline, /molten-bug), installed at start for every coding agent found",
+	Short: "the molten guides (/mt-morph, /mt-pipeline, /mt-bug), installed at start for every coding agent found",
 	Args:  cobra.ArbitraryArgs,
 	RunE:  moltenAgentRun,
 }
@@ -229,7 +230,7 @@ var moltenAgentListCmd = &cobra.Command{
 
 var moltenAgentInstallCmd = &cobra.Command{
 	Use:     "install <agent>",
-	Short:   "install /morph, /molten-pipeline and /molten-bug for a coding agent (at user level)",
+	Short:   "install /mt-morph, /mt-pipeline and /mt-bug for a coding agent (at user level)",
 	Args:    cobra.ExactArgs(1),
 	RunE:    moltenWrap(moltenAgentInstallRun),
 	PreRunE: preRunSetupRpcClient,
@@ -1204,7 +1205,7 @@ func moltenAgentInstallRun(cmd *cobra.Command, args []string) error {
 		}
 	}
 	for _, name := range retired {
-		WriteStdout("%s removed: %s replaces it\n", name, molten.AgentGuideName)
+		WriteStdout("%s removed: %s replaces it\n", name, molten.RetiredGuideReplacement(name))
 	}
 	return installErr
 }
@@ -1221,6 +1222,17 @@ func moltenAgentRemoveRun(cmd *cobra.Command, args []string) error {
 	path, removed, err := profile.Remove(env)
 	if err != nil {
 		return err
+	}
+	// The guides live in each account's folder too (FR-ACCT-008, #2687).
+	for _, agent := range agentaccounts.Agents() {
+		if agent.ProfileId != profile.Id || !agent.GuidesInFolder {
+			continue
+		}
+		for _, folder := range moltenAccountFolders(agent) {
+			if _, folderRemoved, err := profile.Remove(agentaccounts.WithFolder(env, agent, folder)); err == nil {
+				removed = removed || folderRemoved
+			}
+		}
 	}
 	// Without this, the next start would install them again (FR-ONB-006).
 	if err := molten.SetAgentDeclined(env.DataDir, profile.Id, true); err != nil {
@@ -1399,8 +1411,13 @@ var moltenBuiltinHelp = [][2]string{
 	{"i18n status", "the interface languages and how many strings each lacks"},
 	{"agent list", "the coding agents (installed, version, capabilities) and where the molten guides are installed"},
 	{"agent list --features", "which MoltenTerm feature works with which agent (native, adapted, process-only, none) and why"},
-	{"agent install <agent>", "install /morph, /molten-pipeline and /molten-bug for a coding agent"},
+	{"agent install <agent>", "install /mt-morph, /mt-pipeline and /mt-bug for a coding agent"},
 	{"agent remove <agent>", "remove the molten guides from a coding agent, and stop installing them at start"},
+	{"browser list", "the tabs you hold in MoltenTerm's browser panel and the other pages open in this workspace (no MCP server needed)"},
+	{"browser open <url|path> [--new-tab] [--reload]", "open a page, or a local file the developer confirms, in the browser panel next to this terminal and bring it into view; an open page is reused"},
+	{"browser read [tab]", "the text of a tab's page (your latest tab by default); the first read on a site asks the developer"},
+	{"browser show [tab]", "bring one of your tabs in front of the developer without changing its page"},
+	{"browser close <tab>", "close a tab you opened"},
 	{"project link [folder]", "link this workspace to its project (default: this terminal's folder)"},
 	{"project show", "show this workspace's project, its pipeline and its conventions"},
 	{"project logo [file]", "use an image of the project as the workspace icon"},
@@ -1424,6 +1441,11 @@ var moltenBuiltinHelp = [][2]string{
 	{"task clear", "start a new task (the current checkpoint stays in the history)"},
 	{"ci run [branch] [--only <jobs>] [--force]", "run the project's local CI on a branch (default: the one checked out in this folder's worktree) through Mission Control and wait for the verdict; exit 0 green, 1 red"},
 	{"ci status [rev]", "say whether the local CI is green on a revision (exit 0 green, 1 red, 2 not run yet)"},
+	{"resources [--json]", "what this computer takes: how many heavy commands may run at once and how wide, how many more agents may start now; read it before you start a background agent (exit 0 always)"},
+	{"slot run [--kind K] [--no-wait] [--wide] -- <command> [args...]", "run a full test suite, a build or a browser test in its turn: waits for a heavy-work slot, runs narrower (GOMAXPROCS, VITEST_MAX_WORKERS) and at a lower priority, gives the slot back when it ends and exits with the command's own code (75 with --no-wait when no slot is free; --kind tests|build|e2e, --ticket N name the run; --wide keeps the width)"},
+	{"slot acquire [--kind tests|build|e2e] [--no-wait]", "for a script that cannot wrap its commands: wait for a heavy-work slot and print its id; it lasts as long as the script's shell runs, and `slot release <id>` gives it back sooner"},
+	{"slot release <id>", "give a heavy-work slot back"},
+	{"slot status [--json]", "who holds the heavy-work slots and who waits for one"},
 	{"pipeline setup show", "from the pipeline tab's terminal: the setup screen the developer is on, its numbered steps in plain words, the open proposals"},
 	{"pipeline setup propose <change-json> --why <reason>", "propose one step or version change in the setup panel; the developer accepts or declines it there"},
 	{"pipeline setup flag <point> [--step rc/<n>] [--answer …]", "flag a point to check in the setup panel, with your proposed answer"},
@@ -1432,7 +1454,7 @@ var moltenBuiltinHelp = [][2]string{
 	{"morph design <mod-id> [--name <title>]", "open the mod design view: a guiding panel to the right of this terminal, in its tab (a second call focuses it)"},
 	{"morph design show", "the design as the panel shows it: steps, questions and the developer's answers, plan, draft"},
 	{"morph design step|ask|answer|plan|draft", "keep the design panel in step with the conversation (details: morph-design.md in molten docs)"},
-	{"bug search <words>","find MoltenTerm issues about a bug, open and fixed, with what to do"},
+	{"bug search <words>", "find MoltenTerm issues about a bug, open and fixed, with what to do"},
 	{"bug report --title … --what …", "prepare a MoltenTerm bug report; --yes files it once you approved"},
 	{"bug comment <issue> --what …", "add your case to an existing MoltenTerm issue; --yes posts it"},
 	{"release plan [--rc|--public]", "the next release of this project, the milestone it ships and its open issues"},

@@ -11,8 +11,7 @@ import { columnMinPx, columnsParent } from "../view360/view360-decision";
 
 export type BesideSide = "left" | "right";
 
-// columnSizes: the top-level columns' sizes once the new one is in (besideFit), when the tab stays in the normal layout.
-export type ColumnPlace = { targetNodeId: string; position: "before" | "after"; columnSizes?: number[] };
+export type ColumnPlace = { targetNodeId: string; position: "before" | "after" };
 
 // A top-level column as the fit sees it: its width in the normal layout, the width it keeps at least (the first
 // column's floor, #731, #848), and the width it would take on the carpet.
@@ -130,12 +129,6 @@ export function besideFit(
     const pxs = columns.map((column, i) => column.px - (taken * slacks[i]) / slack);
     pxs.splice(insertIndex, 0, addedPx);
     return pxs.map((px) => (px / roomAfter) * 100);
-}
-
-// The columns as besideFit sees them when the tab stays in the grid although the new column does not fit beside their
-// carpet widths (#1668, Keep the grid): each keeps only its minimum (its readable minimum, or the first column's floor).
-export function shrinkableColumns(columns: BesideColumn[]): BesideColumn[] {
-    return (columns ?? []).map((column) => ({ ...column, carpetPx: 0 }));
 }
 
 // The index the new column takes among the top-level columns.

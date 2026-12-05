@@ -38,6 +38,9 @@ const (
 	errShareNoPage       = "Open a page in this tab first"
 	errShareTooManyTabs  = "This agent already holds too many tabs"
 	errSharePanelUnknown = "MoltenTerm could not read the browser panel"
+	// ErrPrivateNotConfirmed: a private or discreet page is shared only after the developer confirmed it in the window
+	// (#2727). Agents read this sentence, so it stays English.
+	ErrPrivateNotConfirmed = "This page is private: it is shared only after the developer confirms it in MoltenTerm"
 )
 
 // ListRequest names the panel whose tab's agents are listed.
@@ -63,6 +66,9 @@ type ShareRequest struct {
 	BrowserTabId string `json:"browsertabid"`
 	SessionId    string `json:"sessionid"`
 	Move         bool   `json:"move,omitempty"`
+	// PrivateConfirmed: the developer confirmed, in the window, that this agent may read this private or discreet page
+	// (#2727). A private page is refused without it.
+	PrivateConfirmed bool `json:"privateconfirmed,omitempty"`
 }
 
 type ShareResult struct {
@@ -75,6 +81,10 @@ type ShareResult struct {
 type ShareTellRequest struct {
 	BlockId      string `json:"blockid"`
 	BrowserTabId string `json:"browsertabid"`
+	// PageUrl and PageTitle: a private page's saved tab holds no address (#2727), so the window that shared it names the
+	// page for the line it types. They are read only for a private panel, and the line cuts the address as for any page.
+	PageUrl   string `json:"pageurl,omitempty"`
+	PageTitle string `json:"pagetitle,omitempty"`
 }
 
 type ShareTellResult struct {
@@ -138,6 +148,8 @@ func shareError(msg string) error {
 		text = uimsg.Make("browser.share.toomanytabs")
 	case errSharePanelUnknown:
 		text = uimsg.Make("browser.share.panelunknown")
+	case ErrPrivateNotConfirmed:
+		text = uimsg.Make("browser.share.privatenotconfirmed")
 	}
 	return &uimsg.Error{Text: text, Message: msg}
 }
@@ -200,6 +212,10 @@ func (m *Manager) Share(ctx context.Context, source string, req ShareRequest) (S
 	if page.Engine != "" {
 		return ShareResult{}, shareError(errShareOtherEngine)
 	}
+	// A private page is shared only by the developer's confirmed act: not Undo, not a reconnect that shares on its own.
+	if panel.Private && !req.PrivateConfirmed {
+		return ShareResult{}, shareError(ErrPrivateNotConfirmed)
+	}
 	s, ok := m.sessionById(req.SessionId)
 	if !ok {
 		return ShareResult{}, shareError(errShareSessionGone)
@@ -208,7 +224,7 @@ func (m *Manager) Share(ctx context.Context, source string, req ShareRequest) (S
 		return ShareResult{}, shareError(refusal)
 	}
 	key := TabKey{PanelId: req.BlockId, BrowserTabId: req.BrowserTabId}
-	outcome := m.shareTab(s.id, key, req.Move, siteOf(page.Url))
+	outcome := m.shareTab(s.id, key, req.Move, siteOf(page.Url), panel.Private && req.PrivateConfirmed)
 	switch outcome.result {
 	case shareHeld:
 		return ShareResult{Result: ShareResultMove, AgentName: s.agentName, Holder: outcome.holder.agentName}, nil
@@ -225,6 +241,8 @@ func (m *Manager) Share(ctx context.Context, source string, req ShareRequest) (S
 		// emain paused the tab on the user's input; sharing it again hands it back, as Give back does.
 		m.syncControl(key)
 		m.logf("%s session=%s agent=%q control=giveback (shared again)\n", logPrefix, shortId(s.id), s.agentName)
+	} else if outcome.privateChanged {
+		m.syncControl(key)
 	}
 	m.publishPanel(key.PanelId)
 	if outcome.tabId != 0 {
@@ -257,12 +275,16 @@ type shareOutcome struct {
 	moved  bool
 	// resumed: the session held the tab, taken over by the user; sharing it again gave it back (#971).
 	resumed bool
-	holder  sessionInfo
+	// privateChanged: the session held the tab and the share changed whether the developer confirmed its private page
+	// (#2727): emain is told again.
+	privateChanged bool
+	holder         sessionInfo
 }
 
 // shareTab takes the tab from its holder (with move) and adds it to the session, in one step so no call can slip in
-// between. A share always leaves the tab active for the session (#971).
-func (m *Manager) shareTab(sessionId string, key TabKey, move bool, site string) shareOutcome {
+// between. A share always leaves the tab active for the session (#971). privateConfirmed: the page is private and the
+// developer confirmed the share (#2727); the tab is the agent's only on that condition once its page is private.
+func (m *Manager) shareTab(sessionId string, key TabKey, move bool, site string, privateConfirmed bool) shareOutcome {
 	m.lock.Lock()
 	defer m.lock.Unlock()
 	s := m.sessions[sessionId]
@@ -273,8 +295,13 @@ func (m *Manager) shareTab(sessionId string, key TabKey, move bool, site string)
 	if holderId, held := m.owners[key]; held {
 		if holderId == sessionId {
 			t := s.tabFor(key)
-			if t == nil || t.state != TabStateTakenOver {
+			if t == nil {
 				return shareOutcome{result: shareKept}
+			}
+			privateChanged := t.privateConfirmed != privateConfirmed
+			t.privateConfirmed = privateConfirmed
+			if t.state != TabStateTakenOver {
+				return shareOutcome{result: shareKept, privateChanged: privateChanged}
 			}
 			t.state = TabStateActive
 			t.controlled = true
@@ -320,6 +347,8 @@ func (m *Manager) shareTab(sessionId string, key TabKey, move bool, site string)
 		createdAt: now,
 		confirmed: true,
 		calls:     make(map[int64]context.CancelFunc),
+
+		privateConfirmed: privateConfirmed,
 	}
 	m.owners[key] = sessionId
 	s.addNotice(m.nextTabId, noteSharedJustNow, sharedNotice(m.nextTabId, site))
@@ -381,6 +410,10 @@ func (m *Manager) ShareTell(ctx context.Context, source string, req ShareTellReq
 	page, ok := panel.findTab(req.BrowserTabId)
 	if !ok {
 		return ShareTellResult{}, shareError(errShareTabGone)
+	}
+	if panel.Private {
+		page.Url = req.PageUrl
+		page.Title = req.PageTitle
 	}
 	line, ok := shareLine(page)
 	if !ok {

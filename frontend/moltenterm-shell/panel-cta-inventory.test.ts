@@ -16,9 +16,14 @@ const ShellDir = fileURLToPath(new URL(".", import.meta.url));
 // Calls inside a panel, which must pass the panel they are in.
 const InPanelFiles = [
     "browser/version-card.tsx",
+    "header/context-click.ts",
+    "header/panel-header.tsx",
+    "mission/ci-jobs-launch.tsx",
+    "mission/cicd-header.tsx",
+    "mission/cicd-history-tab.tsx",
+    "mission/cicd-live-tab.tsx",
     "mission/cicd-open.ts",
-    "mission/cicd-panels.tsx",
-    "mission/cicd-view.tsx",
+    "mission/cicd-reviews-line.tsx",
     "mission/release-run-panel.tsx",
     "mission/release-setup.tsx",
     "mission/release-techdoc-link.tsx",
@@ -43,7 +48,6 @@ const AppActionFiles = new Set([
     "reviews/reviews-card-gesture.ts",
     "sessions/sessions-store.ts",
     "sidebar/top-field-open.tsx",
-    "sidebar/workspace-sidebar.tsx",
     "status-bar.tsx",
 ]);
 
@@ -150,18 +154,21 @@ describe("calls into another panel (#1844)", () => {
         expect(offenders).toEqual([]);
     });
 
-    it("are app actions, listed, wherever they pass no panel", () => {
-        const offenders: string[] = [];
-        for (const file of sourceFiles(ShellDir)) {
-            const rel = relative(ShellDir, file).split("\\").join("/");
-            if (InPanelFiles.includes(rel) || AppActionFiles.has(rel)) {
-                continue;
-            }
-            for (const call of callsOf(rel)) {
-                offenders.push(`${rel}: ${call.name}`);
-            }
+    // Scanned while the file is collected, not in the test: collection has no timeout, and a loaded machine stretches
+    // this whole-tree scan past a test's 5 s (#2496).
+    const unlistedCalls: string[] = [];
+    for (const file of sourceFiles(ShellDir)) {
+        const rel = relative(ShellDir, file).split("\\").join("/");
+        if (InPanelFiles.includes(rel) || AppActionFiles.has(rel)) {
+            continue;
         }
-        expect(offenders).toEqual([]);
+        for (const call of callsOf(rel)) {
+            unlistedCalls.push(`${rel}: ${call.name}`);
+        }
+    }
+
+    it("are app actions, listed, wherever they pass no panel", () => {
+        expect(unlistedCalls).toEqual([]);
     });
 
     it("keep no app action in the list that no longer calls", () => {

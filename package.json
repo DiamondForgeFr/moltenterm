@@ -45,7 +45,7 @@
         "@types/ws": "^8",
         "@vitejs/plugin-react-swc": "4.2.3",
         "@vitest/coverage-istanbul": "^4.1.12",
-        "electron": "45.3.4",
+        "electron": "45.6.1",
         "electron-builder": "^26.15.3",
         "electron-vite": "^5.0",
         "eslint": "^9.39",
@@ -56,6 +56,8 @@
         "prettier-plugin-jsdoc": "^1.8.0",
         "prettier-plugin-organize-imports": "^4.3.0",
         "sass": "1.91.0",
+        "sharp": "0.35.5",
+        "svgo": "4.1.0",
         "tailwindcss": "^4.2.1",
         "ts-node": "^10.9.2",
         "tsx": "^4.21.0",
@@ -69,7 +71,7 @@
     },
     "dependencies": {
         "@ai-sdk/react": "^2.0.104",
-        "@diamondforge/character": "git+ssh://git@github.com/DiamondForgeFr/character-studio.git#v0.3.1",
+        "@diamondforge/character": "git+ssh://git@github.com/DiamondForgeFr/character-studio.git#v0.8.0",
         "@floating-ui/react": "^0.27.16",
         "@observablehq/plot": "^0.6.17",
         "@react-hook/resize-observer": "^2.0.2",
@@ -132,6 +134,7 @@
         "tailwind-merge": "^3.5.0",
         "three": "^0.186.1",
         "throttle-debounce": "^5.0.2",
+        "tldts": "^7.6.4",
         "unist-util-visit": "^5.1.0",
         "use-device-pixel-ratio": "^1.1.2",
         "uuid": "^13.0.2",
@@ -144,15 +147,18 @@
             "undici": "6.29.1"
         },
         "monaco-editor@0.55.1": {
-            "dompurify": "3.4.17"
+            "dompurify": "3.5.1"
         },
-        "glob@>=9.0.0 <15.0.0": "14.0.3",
+        "glob@>=9.0.0 <15.0.0": "14.0.6",
         "katex": "0.18.10",
-        "minimatch@>=7.0.0 <12.0.0": "11.0.4",
+        "minimatch@>=7.0.0 <12.0.0": "11.0.10",
         "postcss-selector-parser": "7.1.6",
         "satori": {
             ".": "0.33.5",
             "fflate": "0.7.5"
+        },
+        "sockjs@0.3.24": {
+            "websocket-driver": "0.8.3"
         }
     },
     "packageManager": "npm@10.9.2",

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/keepawake"
@@ -111,9 +112,9 @@ func TestAgentPermissionPrintsTheDevelopersAnswer(t *testing.T) {
 	if len(sent.Suggestions) != 1 {
 		t.Fatalf("the agent's suggestions were not sent: %+v", sent.Suggestions)
 	}
-	// Review: outside Brokk's own session nothing waits for a human (this terminal is not his).
-	if sent.HoldMs != 0 {
-		t.Fatalf("a terminal that is not his own session asked to be held %d ms", sent.HoldMs)
+	// #2474: any terminal's request may be held for the companion, within the hook's budget; wavesrv decides.
+	if want := permissionHoldMs("claude", false); sent.HoldMs != want || want <= 0 || want >= int64(molten.ClaudePermissionHookTimeout)*1000 {
+		t.Fatalf("a terminal's request asked to be held %d ms, want %d", sent.HoldMs, want)
 	}
 	out.Reset()
 	runAgentPermission(strings.NewReader(recordedPermissionInput), &out, "block-1", "claude", func(req keepawake.PermissionRequest) (keepawake.PermissionAnswer, error) {
@@ -130,11 +131,54 @@ func TestAgentPermissionPrintsTheDevelopersAnswer(t *testing.T) {
 	if h := permissionHoldMs("codex", true); h <= 0 || h >= int64(molten.CodexPermissionHookTimeout)*1000 {
 		t.Fatalf("his Codex session holds %d ms", h)
 	}
-	if permissionHoldMs("claude", false) != 0 || permissionHoldMs("codex", false) != 0 {
-		t.Fatal("another terminal's request is held")
+	// #2474: another terminal's hook holds for the companion's grace delay (2 minutes) and leaves the margin; Codex's
+	// hook definition is fixed by the developer's trust, so its budget stays the short one.
+	if h := permissionHoldMs("claude", false); h < int64(keepawake.GateGrace/time.Millisecond) || h >= int64(molten.ClaudePermissionHookTimeout)*1000 {
+		t.Fatalf("another terminal's Claude Code hook holds %d ms, its grace is %v", h, keepawake.GateGrace)
 	}
-	if molten.ClaudePermissionHookTimeout != 15 {
-		t.Fatalf("every terminal's hook budget is %d s", molten.ClaudePermissionHookTimeout)
+	if h := permissionHoldMs("codex", false); h <= 0 || h >= int64(molten.CodexPermissionHookTimeout)*1000 {
+		t.Fatalf("another terminal's Codex hook holds %d ms", h)
+	}
+	if permissionHoldMs("", false) != 0 || permissionHoldMs("kimi", false) != 0 {
+		t.Fatal("a request of an agent MoltenTerm does not answer is held")
+	}
+	if molten.CodexPermissionHookTimeout != 15 {
+		t.Fatalf("Codex's hook budget changed to %d s: the developer would have to trust it again in /hooks", molten.CodexPermissionHookTimeout)
+	}
+}
+
+// #2382: the developer's answers to a question of Brokk's agent go back as the hook's allow with the tool's updated
+// input; a deny never carries an input.
+func TestAgentPermissionPrintsTheAnswersToAQuestion(t *testing.T) {
+	input := `{"session_id":"abc123","cwd":"/Users/me/brokk","hook_event_name":"PermissionRequest","tool_name":"AskUserQuestion",` +
+		`"tool_input":{"questions":[{"question":"Where are the projects?","header":"Folder","options":[{"label":"Documents","description":"the usual place"},{"label":"Elsewhere","description":"another folder"}],"multiSelect":false}]}}`
+	var out bytes.Buffer
+	runAgentPermission(strings.NewReader(input), &out, "block-1", "claude", func(req keepawake.PermissionRequest) (keepawake.PermissionAnswer, error) {
+		updated := map[string]any{"questions": req.ToolInput["questions"], "answers": map[string]any{"Where are the projects?": "Documents"}}
+		return keepawake.PermissionAnswer{Decision: keepawake.PermissionAllow, Input: updated}, nil
+	})
+	var parsed struct {
+		HookSpecificOutput struct {
+			Decision struct {
+				Behavior     string         `json:"behavior"`
+				UpdatedInput map[string]any `json:"updatedInput"`
+			} `json:"decision"`
+		} `json:"hookSpecificOutput"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &parsed); err != nil {
+		t.Fatalf("output %q: %v", out.String(), err)
+	}
+	decision := parsed.HookSpecificOutput.Decision
+	answers, _ := decision.UpdatedInput["answers"].(map[string]any)
+	if decision.Behavior != "allow" || answers["Where are the projects?"] != "Documents" || decision.UpdatedInput["questions"] == nil {
+		t.Fatalf("printed %q", out.String())
+	}
+	out.Reset()
+	runAgentPermission(strings.NewReader(input), &out, "block-1", "claude", func(req keepawake.PermissionRequest) (keepawake.PermissionAnswer, error) {
+		return keepawake.PermissionAnswer{Decision: keepawake.PermissionDeny, Message: "no", Input: map[string]any{"x": 1}}, nil
+	})
+	if strings.Contains(out.String(), "updatedInput") {
+		t.Fatalf("a deny printed an input: %q", out.String())
 	}
 }
 
@@ -155,5 +199,103 @@ func TestAgentPermissionCodexInput(t *testing.T) {
 	}
 	if sent.Agent != "codex" || sent.SessionId != "019a-thread" || sent.ToolName != "apply_patch" || !strings.Contains(sent.ToolInput["command"].(string), "Update File: src/a.go") {
 		t.Fatalf("sent %+v", sent)
+	}
+}
+
+type recordedPermissionCall struct {
+	command   string
+	data      any
+	timeoutMs int64
+}
+
+// The review of #2474 (PR #2479): a request that is not held is answered within the short time a hook always had,
+// however long the hook is willing to wait, so that a slow wavesrv never costs the agent more than that.
+func TestAgentPermissionAsksWithTheShortTimeoutUnlessHeld(t *testing.T) {
+	req, ok := readPermissionRequest(strings.NewReader(recordedPermissionInput), "block-1", "claude")
+	if !ok || req.HoldMs <= 0 || req.Pid <= 0 {
+		t.Fatalf("request %+v", req)
+	}
+	var calls []recordedPermissionCall
+	notHeld := func(command string, data any, timeoutMs int64) (keepawake.PermissionAnswer, error) {
+		calls = append(calls, recordedPermissionCall{command, data, timeoutMs})
+		return keepawake.PermissionAnswer{}, nil
+	}
+	if _, err := exchangePermission(notHeld, req, false); err != nil {
+		t.Fatal(err)
+	}
+	if len(calls) != 1 || calls[0].command != keepawake.PermissionCommand || calls[0].timeoutMs != moltenAgentPermissionTimeoutMs {
+		t.Fatalf("a request that is not held was asked with %+v", calls)
+	}
+}
+
+// A held request is awaited in a second call, for what wavesrv said at most, plus the reply margin; the hook never waits
+// past its own budget.
+func TestAgentPermissionAwaitsAHeldRequestInASecondCall(t *testing.T) {
+	req, _ := readPermissionRequest(strings.NewReader(recordedPermissionInput), "block-1", "claude")
+	var calls []recordedPermissionCall
+	call := func(command string, data any, timeoutMs int64) (keepawake.PermissionAnswer, error) {
+		calls = append(calls, recordedPermissionCall{command, data, timeoutMs})
+		if command == keepawake.PermissionCommand {
+			return keepawake.PermissionAnswer{Wait: "req-1", WaitMs: 90_000}, nil
+		}
+		return keepawake.PermissionAnswer{Decision: keepawake.PermissionAllow}, nil
+	}
+	answer, err := exchangePermission(call, req, false)
+	if err != nil || answer.Decision != keepawake.PermissionAllow {
+		t.Fatalf("answer %+v, %v", answer, err)
+	}
+	if len(calls) != 2 || calls[0].timeoutMs != moltenAgentPermissionTimeoutMs {
+		t.Fatalf("calls %+v", calls)
+	}
+	wait, isWait := calls[1].data.(keepawake.PermissionWait)
+	if calls[1].command != keepawake.PermissionWaitCommand || !isWait || wait.Id != "req-1" || wait.BlockId != "block-1" ||
+		calls[1].timeoutMs != 90_000+moltenAgentPermissionReplyMs {
+		t.Fatalf("the second call %+v", calls[1])
+	}
+
+	calls = nil
+	tooLong := func(command string, data any, timeoutMs int64) (keepawake.PermissionAnswer, error) {
+		calls = append(calls, recordedPermissionCall{command, data, timeoutMs})
+		return keepawake.PermissionAnswer{Wait: "req-2", WaitMs: 10 * req.HoldMs}, nil
+	}
+	exchangePermission(tooLong, req, false)
+	if len(calls) != 2 || calls[1].timeoutMs != req.HoldMs+moltenAgentPermissionReplyMs {
+		t.Fatalf("the hook waits past its own budget: %+v", calls)
+	}
+
+	calls = nil
+	noTime := func(command string, data any, timeoutMs int64) (keepawake.PermissionAnswer, error) {
+		calls = append(calls, recordedPermissionCall{command, data, timeoutMs})
+		return keepawake.PermissionAnswer{Wait: "req-3", WaitMs: 0}, nil
+	}
+	if answer, err := exchangePermission(noTime, req, false); err != nil || answer.Decision != "" || len(calls) != 1 {
+		t.Fatalf("a request with no time left: %+v %v, %d calls", answer, err, len(calls))
+	}
+
+	failing := func(command string, data any, timeoutMs int64) (keepawake.PermissionAnswer, error) {
+		if command == keepawake.PermissionWaitCommand {
+			return keepawake.PermissionAnswer{}, errors.New("timeout")
+		}
+		return keepawake.PermissionAnswer{Wait: "req-4", WaitMs: 1000}, nil
+	}
+	if _, err := exchangePermission(failing, req, false); err == nil {
+		t.Fatal("a wait that failed is not told: the pane would not show the agent waiting")
+	}
+}
+
+// Brokk's own session asks in one call that waits for his answer, with the long timeout: his layer answers it, not the
+// companion.
+func TestAgentPermissionOwnSessionAsksInOneLongCall(t *testing.T) {
+	req := keepawake.PermissionRequest{BlockId: "block-1", Agent: "claude", ToolName: "Bash", HoldMs: permissionHoldMs("claude", true)}
+	var calls []recordedPermissionCall
+	call := func(command string, data any, timeoutMs int64) (keepawake.PermissionAnswer, error) {
+		calls = append(calls, recordedPermissionCall{command, data, timeoutMs})
+		return keepawake.PermissionAnswer{Decision: keepawake.PermissionAllow}, nil
+	}
+	if answer, err := exchangePermission(call, req, true); err != nil || answer.Decision != keepawake.PermissionAllow {
+		t.Fatalf("answer %+v, %v", answer, err)
+	}
+	if len(calls) != 1 || calls[0].timeoutMs != req.HoldMs+moltenAgentPermissionReplyMs {
+		t.Fatalf("calls %+v", calls)
 	}
 }

@@ -11,8 +11,9 @@ import { cn, fireAndForget } from "@/util/util";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
-import { MoltenWave } from "../molten-button";
 import { flowClass, useFlowList } from "../molten-motion";
+import { MoltenButton } from "../suite/button";
+import { GroupHeader } from "../suite/group-header";
 import { MissionRouteId } from "./mission-client";
 import {
     acceptedKeys,
@@ -188,11 +189,6 @@ function ByLine({ by }: { by?: string }) {
     );
 }
 
-const SecondaryButton =
-    "cursor-pointer rounded-4 border border-border px-2.5 py-1 text-11 text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50";
-const PrimaryButton =
-    "molten-btn cursor-pointer rounded-4 px-2.5 py-1 text-11 disabled:cursor-default disabled:opacity-50";
-
 function ChangeCard({ item, busy, onDecide }: { item: BoardItem; busy: boolean; onDecide: (accept: boolean) => void }) {
     const t = useT();
     const sentence = changeSentence(item);
@@ -200,7 +196,7 @@ function ChangeCard({ item, busy, onDecide }: { item: BoardItem; busy: boolean; 
     const where = c?.channel ? t(`mc.setup.plain.changes.in.${c.channel}`) : "";
     return (
         <div
-            className="flex flex-col gap-1.5 rounded-4 border border-accent/50 bg-accent/5 px-3 py-2"
+            className="flex flex-col gap-1.5 border-l-[3px] border-accent/60 px-3 py-2"
             data-testid={`board-card-${item.key}`}
             data-kind="change"
         >
@@ -238,25 +234,28 @@ function ChangeCard({ item, busy, onDecide }: { item: BoardItem; busy: boolean; 
                 </details>
             ) : null}
             <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                <button
+                <MoltenButton
+                    variant="primary"
+                    size="sm"
                     type="button"
-                    className={PrimaryButton}
+                    className="px-2.5 py-1"
                     disabled={busy}
                     onClick={() => onDecide(true)}
                     data-testid="board-accept"
                 >
                     {t("mc.setup.board.accept")}
-                    <MoltenWave />
-                </button>
-                <button
+                </MoltenButton>
+                <MoltenButton
+                    variant="secondary"
+                    size="sm"
                     type="button"
-                    className={SecondaryButton}
+                    className="px-2.5 py-1"
                     disabled={busy}
                     onClick={() => onDecide(false)}
                     data-testid="board-decline"
                 >
                     {t("mc.setup.board.decline")}
-                </button>
+                </MoltenButton>
             </div>
         </div>
     );
@@ -277,7 +276,7 @@ function FlagCard({
     const n = item.step ? stepNumber?.(item.step) : null;
     return (
         <div
-            className="flex flex-col gap-1.5 rounded-4 border border-border px-3 py-2"
+            className="flex flex-col gap-1.5 border-l-[3px] border-warning/60 px-3 py-2"
             data-testid={`board-card-${item.key}`}
             data-kind="flag"
         >
@@ -295,24 +294,28 @@ function FlagCard({
                 </p>
             ) : null}
             <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                <button
+                <MoltenButton
+                    variant="secondary"
+                    size="sm"
                     type="button"
-                    className={SecondaryButton}
+                    className="px-2.5 py-1"
                     disabled={busy}
                     onClick={() => onDecide(true)}
                     data-testid="board-keep"
                 >
                     {item.answer ? t("mc.setup.board.flag.keep") : t("mc.setup.board.flag.noted")}
-                </button>
-                <button
+                </MoltenButton>
+                <MoltenButton
+                    variant="secondary"
+                    size="sm"
                     type="button"
-                    className={SecondaryButton}
+                    className="px-2.5 py-1"
                     disabled={busy}
                     onClick={() => onDecide(false)}
                     data-testid="board-dismiss"
                 >
                     {t("mc.setup.board.flag.dismiss")}
-                </button>
+                </MoltenButton>
             </div>
         </div>
     );
@@ -376,7 +379,7 @@ export function BoardSection({ board, items }: { board: SetupBoard; items: Board
     return (
         <div className="flex flex-col gap-1.5" data-testid="board-section">
             <div className="flex flex-col gap-0.5">
-                <span className="text-11 font-medium text-secondary uppercase">{t("mc.setup.board.title")}</span>
+                <GroupHeader form="label" title={t("mc.setup.board.title")} />
                 <span className="text-11 text-muted">{t("mc.setup.board.hint")}</span>
             </div>
             {board.error ? (

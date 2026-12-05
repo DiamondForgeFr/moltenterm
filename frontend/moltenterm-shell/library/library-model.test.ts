@@ -22,7 +22,6 @@ import {
     sharedAgentGroups,
     suggestClipboardText,
     visibleLibrarySections,
-    whenText,
     workspaceAgents,
 } from "./library-model";
 
@@ -240,21 +239,12 @@ describe("workspace agents", () => {
     });
 });
 
-describe("Missing a tool? /morph (#1653)", () => {
+describe("Missing a tool? /mt-morph (#1653)", () => {
     it("has its texts in both languages", () => {
         for (const key of ["title", "about", "noAgent", "type", "start"]) {
             expect(lookup(en, `library.panels.morph.${key}`)).toBeTruthy();
             expect(lookup(fr, `library.panels.morph.${key}`)).toBeTruthy();
         }
-    });
-});
-
-describe("when", () => {
-    it("says the time today and the day before", () => {
-        const now = new Date(2026, 9, 27, 18, 30).getTime();
-        expect(whenText(new Date(2026, 9, 27, 9, 5).getTime(), now, "en-GB")).toBe("09:05");
-        expect(whenText(new Date(2026, 9, 26, 9, 5).getTime(), now, "en-GB")).toBe("26 Oct · 09:05");
-        expect(whenText(0, now, "en")).toBe("");
     });
 });
 

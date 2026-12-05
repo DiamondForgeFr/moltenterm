@@ -17,10 +17,12 @@ import * as WOS from "@/app/store/wos";
 import { cn, fireAndForget } from "@/util/util";
 import { atom, Atom, useAtomValue } from "jotai";
 import { useEffect, useState } from "react";
+import { rankAgentIds } from "../agent-info/providers-in-use-use";
+import { AgentStartConfirm } from "../agent-start/agent-start-confirm";
 import { codingAgentName } from "../coding-agent/coding-agent";
 import { EmptyState } from "../empty-state";
 import { I18nModel, t as translate, useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { whileShown } from "../tab-activity";
 import { everyInPanel, usePanelBlockId } from "../view360/offcarpet-model";
@@ -32,9 +34,6 @@ import { briefingNote, MoltentermReviewAiView, parseFileLink, reviewKey } from "
 import { ReviewAiState, ReviewBriefAsk, ReviewTabModel, ReviewTabModels } from "./review-tab-model";
 
 export { MoltentermReviewAiView };
-
-const SecondaryButton =
-    "flex h-6 w-fit cursor-pointer items-center gap-1.5 rounded-6 border border-border px-2 text-12 whitespace-nowrap text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50";
 
 // A minute is enough for the "written … ago" line.
 const ClockMs = 60_000;
@@ -105,6 +104,7 @@ function AiPanel({ review }: { review: ReviewTabModel }) {
     const t = useT();
     const ai = useAtomValue(review.aiAtom);
     const worktree = useAtomValue(review.worktreeAtom);
+    const asking = useAtomValue(review.startPrompt.questionAtom, { store: globalStore }) != null;
     // The click must not reach the AI panel's block, which would take the focus back from the terminal just laid out.
     const focusTerminal = (e: React.MouseEvent) => {
         e.stopPropagation();
@@ -116,12 +116,16 @@ function AiPanel({ review }: { review: ReviewTabModel }) {
             aria-label={t("review.ai.viewName")}
             data-testid="review-ai"
         >
-            <AiStatus
-                ai={ai}
-                onRetry={() => fireAndForget(() => review.openAi())}
-                onShowTerminal={focusTerminal}
-                onStartWith={(agent) => fireAndForget(() => review.startSession(undefined, agent))}
-            />
+            {asking ? (
+                <AgentStartConfirm prompt={review.startPrompt} />
+            ) : (
+                <AiStatus
+                    ai={ai}
+                    onRetry={() => fireAndForget(() => review.openAi())}
+                    onShowTerminal={focusTerminal}
+                    onStartWith={(agent) => fireAndForget(() => review.startSession(undefined, agent))}
+                />
+            )}
             <AskBox model={review} />
             <QuestionQueue model={review} />
             <section className="flex flex-col gap-2" data-slot="review-cards" aria-label={t("review.ai.cardsLabel")}>
@@ -129,7 +133,7 @@ function AiPanel({ review }: { review: ReviewTabModel }) {
             </section>
             <AnswersSection model={review} />
             <CommentsPanel model={review} />
-            <div className="mt-auto text-11 text-muted" title={worktree.worktree?.worktree ?? worktree.error}>
+            <div className="mt-auto text-11 text-muted" data-tip={worktree.worktree?.worktree ?? worktree.error}>
                 {worktree.state !== "ready" && worktree.state !== "failed" ? <DominoLoader className="mr-1.5" /> : null}
                 {worktree.state === "ready"
                     ? worktree.worktree.kind === "agent"
@@ -167,17 +171,18 @@ function BriefingCard({ review, ai }: { review: ReviewTabModel; ai: ReviewAiStat
     const running = ai.session != null;
     const waiting = running && waitingForBriefing(ask, briefing?.at);
     const askButton = (label: string) => (
-        <button
+        <MoltenButton
+            variant="secondary"
             type="button"
-            className={SecondaryButton}
+            className="flex h-6 w-fit items-center gap-1.5 px-2 py-0 whitespace-nowrap"
             disabled={ask.status === "asking" || ai.status === "starting"}
             onClick={() => fireAndForget(() => review.askBriefing())}
-            title={t("review.ai.askTitle")}
+            data-tip={t("review.ai.askTitle")}
             data-testid="review-briefing-ask"
         >
             <i className="fa fa-solid fa-rotate text-11" />
             {label}
-        </button>
+        </MoltenButton>
     );
     const askNote =
         ask.status === "busy" ? (
@@ -301,26 +306,32 @@ function AiStatus({
                     </p>
                     {waiting}
                     {ai.message ? <p className="text-warning">{ai.message}</p> : null}
-                    <button type="button" className={SecondaryButton} onClick={onShowTerminal}>
+                    <MoltenButton
+                        variant="secondary"
+                        type="button"
+                        className="flex h-6 w-fit items-center gap-1.5 px-2 py-0 whitespace-nowrap"
+                        onClick={onShowTerminal}
+                    >
                         <i className="fa fa-solid fa-terminal text-11" />
                         {t("review.ai.showTerminal")}
-                    </button>
+                    </MoltenButton>
                 </div>
             );
         case "noagent":
             return (
                 <div className="flex flex-col gap-1.5">
                     <p className="text-muted">{ai.message}</p>
-                    {(ai.installed ?? []).map((id) => (
-                        <button
+                    {rankAgentIds(ai.installed ?? []).map((id) => (
+                        <MoltenButton
                             key={id}
+                            variant="secondary"
                             type="button"
-                            className={SecondaryButton}
+                            className="flex h-6 w-fit items-center gap-1.5 px-2 py-0 whitespace-nowrap"
                             onClick={() => onStartWith(id)}
                             data-testid={`review-ai-start-with-${id}`}
                         >
                             {t("review.ai.startWith", { agent: codingAgentName(id) })}
-                        </button>
+                        </MoltenButton>
                     ))}
                 </div>
             );
@@ -328,24 +339,23 @@ function AiStatus({
             return (
                 <div className="flex flex-col gap-1.5">
                     <p className="text-danger">{ai.message || t("review.ai.startFailed")}</p>
-                    <button type="button" className={SecondaryButton} onClick={onRetry}>
+                    <MoltenButton
+                        variant="secondary"
+                        type="button"
+                        className="flex h-6 w-fit items-center gap-1.5 px-2 py-0 whitespace-nowrap"
+                        onClick={onRetry}
+                    >
                         {t("review.ai.tryAgain")}
-                    </button>
+                    </MoltenButton>
                 </div>
             );
     }
     return (
         <div className="flex flex-col gap-1.5">
             <p className="text-muted">{t("review.ai.noSession")}</p>
-            <button
-                type="button"
-                className="molten-btn cursor-pointer rounded-6 px-3 py-1.5 text-12"
-                onClick={onRetry}
-                data-testid="review-ai-start"
-            >
+            <MoltenButton variant="primary" type="button" onClick={onRetry} data-testid="review-ai-start">
                 {t("review.ai.startSession")}
-                <MoltenWave />
-            </button>
+            </MoltenButton>
         </div>
     );
 }

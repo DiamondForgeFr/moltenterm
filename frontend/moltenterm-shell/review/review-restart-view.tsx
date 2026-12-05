@@ -7,11 +7,13 @@
 
 import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
-import { AgentStateDotClasses } from "../agent-state-model";
+import { agentStateMark } from "../agent-state-model";
 import { AgentStates } from "../agent-state-store";
 import { DialogFrame } from "../dialog-frame";
 import { useLocale, useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
+import { StateMark } from "../state-mark";
+import { MoltenButton } from "../suite/button";
+import { PanelToolbar } from "../suite/panel-toolbar";
 import { DominoLoader } from "../suite/suite";
 import { shortOid } from "./review-model";
 import {
@@ -26,14 +28,6 @@ import {
 } from "./review-restart";
 import { ReviewTabModel } from "./review-tab-model";
 
-const ToolbarButton =
-    "flex h-6 cursor-pointer items-center gap-1.5 rounded-6 border border-border px-2 text-12 whitespace-nowrap text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50";
-
-const PlainButton =
-    "cursor-pointer rounded-6 border border-border px-2 py-1 text-12 text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50";
-
-const LinkButton = "cursor-pointer text-12 text-secondary underline-offset-2 hover:text-primary hover:underline";
-
 const ToneClasses: Record<string, string> = {
     ok: "text-success",
     warn: "text-warning",
@@ -47,17 +41,18 @@ export function RestartButton({ model }: { model: ReviewTabModel }) {
     const last = lastPublished(state);
     const restarting = restart.status === "restarting";
     return (
-        <button
+        <MoltenButton
+            variant="secondary"
             type="button"
-            className={ToolbarButton}
+            className="flex h-6 items-center gap-1.5 px-2 py-0 whitespace-nowrap"
             disabled={last == null || restarting}
             onClick={() => fireAndForget(() => model.restartWork())}
-            title={restartButtonTitle(last)}
+            data-tip={restartButtonTitle(last)}
             data-testid="review-restart"
         >
             {restarting ? <DominoLoader /> : <i className="fa fa-solid fa-arrow-rotate-right text-11" />}
             {restarting ? RestartText.restarting() : RestartText.button()}
-        </button>
+        </MoltenButton>
     );
 }
 
@@ -87,19 +82,24 @@ export function RestartSheet({ model }: { model: ReviewTabModel }) {
             trapFocus
             buttons={
                 <>
-                    <button type="button" className={PlainButton} onClick={() => model.closeRestart()}>
-                        {t("review.restart.sheet.cancel")}
-                    </button>
-                    <button
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
-                        className="molten-btn cursor-pointer rounded-6 px-3 py-1 text-12"
+                        className="px-2 py-1"
+                        onClick={() => model.closeRestart()}
+                    >
+                        {t("review.restart.sheet.cancel")}
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="primary"
+                        type="button"
+                        className="py-1"
                         disabled={last == null || restarting}
                         onClick={() => fireAndForget(() => model.confirmRestart())}
                         data-testid="review-restart-confirm"
                     >
                         {restarting ? RestartText.restarting() : RestartText.button()}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 </>
             }
         >
@@ -139,39 +139,31 @@ export function RestartStatus({ model }: { model: ReviewTabModel }) {
     const since = state?.since;
     const canShowSince = pushed && since?.published && since.to === head && mode !== "since";
     return (
-        <div
-            className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-3 py-1.5 text-12"
-            data-testid="review-restart-status"
-        >
+        <PanelToolbar layout="wrap" size="desc" data-testid="review-restart-status">
             {line ? (
                 <span className="flex min-w-0 items-center gap-1.5" data-state={agent?.state ?? "none"}>
                     {agent ? (
-                        <span
-                            className={cn(
-                                "inline-block h-2 w-2 shrink-0 rounded-full",
-                                AgentStateDotClasses[agent.state ?? "idle"]
-                            )}
-                        />
+                        <StateMark kind={agentStateMark(agent.state ?? "idle")} />
                     ) : (
                         <i className="fa fa-solid fa-arrow-rotate-right text-11 text-muted" />
                     )}
                     <span className="truncate text-secondary">
                         {line}
                         {last.round.restartworktree ? (
-                            <span className="text-muted" title={last.round.restartworktree}>
+                            <span className="text-muted" data-tip={last.round.restartworktree}>
                                 {" "}
                                 {RestartText.inWorktree(folderName(last.round.restartworktree))}
                             </span>
                         ) : null}
                     </span>
                     {agent ? (
-                        <button
+                        <MoltenButton
+                            variant="link"
                             type="button"
-                            className={LinkButton}
                             onClick={() => fireAndForget(() => model.showRestartAgent(agent))}
                         >
                             {RestartText.showAgent()}
-                        </button>
+                        </MoltenButton>
                     ) : null}
                 </span>
             ) : null}
@@ -183,25 +175,25 @@ export function RestartStatus({ model }: { model: ReviewTabModel }) {
                         {shortOid(last.round.headoid)}..{shortOid(head)}
                     </code>
                     {canShowSince ? (
-                        <button
+                        <MoltenButton
+                            variant="link"
                             type="button"
-                            className={LinkButton}
                             onClick={() => fireAndForget(() => model.setMode("since"))}
                             data-testid="review-restart-since"
                         >
                             {RestartText.showSince()}
-                        </button>
+                        </MoltenButton>
                     ) : null}
                 </span>
             ) : null}
             {outcome ? (
                 <span className="flex min-w-0 items-center gap-1.5" data-testid="review-restart-outcome">
                     <span className={cn("min-w-0 break-words", ToneClasses[tone])}>{outcome}</span>
-                    <button type="button" className={LinkButton} onClick={() => model.dismissRestart()}>
+                    <MoltenButton variant="link" type="button" onClick={() => model.dismissRestart()}>
                         {RestartText.dismiss()}
-                    </button>
+                    </MoltenButton>
                 </span>
             ) : null}
-        </div>
+        </PanelToolbar>
     );
 }

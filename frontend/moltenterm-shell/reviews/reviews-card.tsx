@@ -12,15 +12,17 @@
 import { ContextMenuModel } from "@/app/store/contextmenu";
 import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
+import { Hourglass, LockOpen, ShieldAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useEscape } from "../dialog-frame";
 import { useLocale, useT } from "../i18n/i18n";
 import { Phrase, phrase, useWordPhrase } from "../i18n/phrase";
-import { MoltenWave } from "../molten-button";
 import { openWebLink } from "../open-web-link";
 import { usePanelOrigin } from "../panel-cta";
 import { showPanel } from "../review/review-panels";
 import { StateMark, type StateMarkKind } from "../state-mark";
+import { MoltenButton } from "../suite/button";
+import { Tag } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { RowAgentLine, useCardContext, useHeadStillFails } from "./reviews-agent-bar";
 import type { QueuedAsk } from "./reviews-ask-queue";
@@ -32,6 +34,7 @@ import {
     CardFactTone,
     cardState,
     CardState,
+    CardTag,
     CardTone,
     confirmKeysOf,
     settledPhrase,
@@ -51,22 +54,16 @@ import { OwnerChip } from "./reviews-owners";
 import type { OwnerFacts } from "./reviews-owners-model";
 import { QueuedAskLine } from "./reviews-queue";
 import { CardRelation, groupMergeAction } from "./reviews-queue-model";
+import { RailColours } from "./reviews-rail";
 import { cardInputOf } from "./reviews-sections-model";
 import { settleAll, settleFromCard } from "./reviews-settle-client";
 import { ReviewsModel } from "./reviews-store";
 import type { PrTaskKind } from "./reviews-task-model";
+import { stopSecurityFixOf } from "./security-fix-block-actions";
 
-// The card's edge by heat (FR-SHELL-116, the theme's Integration mockup): what runs glows at 60 %, so the edge stays
-// calmer than a blocked or a ready one.
-export const RailColours: Record<CardTone, string> = {
-    ready: "var(--mt-state-ready)",
-    you: "var(--mt-state-waiting)",
-    agent: "color-mix(in srgb, var(--mt-state-running) 60%, transparent)",
-    broken: "var(--mt-state-blocked)",
-    running: "color-mix(in srgb, var(--mt-state-running) 60%, transparent)",
-    draft: "var(--mt-line-2)",
-    wait: "var(--mt-line-2)",
-};
+// The card's edge by heat (FR-SHELL-116, the theme's Integration mockup) lives in reviews-rail.tsx, which the batch merge's
+// and the queue's rows share (#2753).
+export { RailColours };
 
 export const SentenceClasses: Record<CardTone, string> = {
     ready: "text-[var(--mt-state-ready)]",
@@ -98,18 +95,6 @@ const FactClasses: Record<CardFactTone, string> = {
     running: "text-muted",
 };
 
-export const CalmButton =
-    "flex h-[26px] shrink-0 cursor-pointer items-center gap-1.5 rounded-6 border border-border px-2.5 text-12 whitespace-nowrap text-primary hover:bg-hover";
-export const MoltenButton =
-    "molten-btn flex h-[26px] shrink-0 cursor-pointer items-center gap-1.5 rounded-6 px-2.5 text-12";
-// A disabled action keeps the calm look, never the molten one, and says why on hover and to assistive technologies.
-const DisabledButton =
-    "flex h-[26px] shrink-0 items-center gap-1.5 rounded-6 border border-border/60 px-2.5 text-12 whitespace-nowrap text-muted opacity-70";
-export const MoreButton =
-    "flex h-[26px] w-[26px] shrink-0 cursor-pointer items-center justify-center rounded-6 border border-transparent text-secondary hover:border-border hover:text-primary";
-const ConfirmButton =
-    "flex shrink-0 cursor-pointer items-center rounded-6 border border-border px-2 py-1 text-12 text-secondary hover:bg-hover hover:text-primary";
-
 // The card's own controls keep their click and keys: the card's click opens the review.
 function stopRow(e: React.SyntheticEvent) {
     e.stopPropagation();
@@ -139,6 +124,8 @@ function actionTitle(action: CardAction, pr: ReviewPr, name: Phrase): Phrase {
             return action.target?.title
                 ? phrase("reviews.card.actionTitle.goTo", { number: action.target.number, title: action.target.title })
                 : null;
+        case "see-alert":
+            return phrase("reviews.card.actionTitle.seeAlert");
     }
     return null;
 }
@@ -171,11 +158,17 @@ export function ReviewRow({
     filled,
     owner,
     ownerByHand,
+    afterFix,
+    onSeeAlert,
 }: {
     // The agent that owns the work and the lead that handed it over (FR-REV-034); ownerByHand: nobody signed this one,
     // in a list where agents sign.
     owner?: OwnerFacts;
     ownerByHand?: boolean;
+    // It comes after a security fix in the merge order and needs no rebase for it (FR-REV-036, queueAfterFix).
+    afterFix?: Phrase;
+    // "See the alert": brings the security fix block of the fingerprint into view.
+    onSeeAlert?: (fingerprint: string) => void;
     // The state the list computed for the card's section (#1061).
     card?: CardState;
     // Whether the panel gives this card its one filled button (#1351, filledAction); alone, the card's state says.
@@ -360,6 +353,12 @@ export function ReviewRow({
                 }
                 return;
             }
+            case "see-alert":
+                onSeeAlert?.(action.fingerprint);
+                return;
+            case "stop-security-fix":
+                runPhrase(action.id, () => stopSecurityFixOf(dir, action.fingerprint));
+                return;
         }
     };
     const onStopAction = (action: BatchStopAction) => {
@@ -442,6 +441,7 @@ export function ReviewRow({
     const molten = card.molten && filled !== false;
     const relationFact = word(relation?.fact);
     const relationTag = word(relation?.tag);
+    const afterFixFact = word(afterFix);
     const primaryName =
         card.agent != null
             ? phrase("reviews.card.name", { name: card.agent.name || card.agent.parentName || "" })
@@ -479,6 +479,8 @@ export function ReviewRow({
                 ...facts.map((f) => word(f.text)),
                 relationFact,
                 relationTag,
+                afterFixFact,
+                ...card.tags.map((tag) => word(tag.text)),
             ]
                 .filter(Boolean)
                 .join(", ")}
@@ -489,7 +491,7 @@ export function ReviewRow({
             }}
             onFocus={onSelect}
             className={cn(
-                "group relative flex cursor-pointer flex-col gap-1 border-b border-border py-2.5 pr-3 pl-[15px] outline-none last:border-b-0 hover:bg-hover focus-visible:bg-hover",
+                "group relative flex cursor-pointer flex-col gap-1 px-4 py-2.5 outline-none hover:bg-hover focus-visible:bg-hover",
                 selected && "bg-hover/60",
                 marked && "ring-2 ring-accent/70 ring-inset",
                 relationClass(relation?.role)
@@ -531,39 +533,50 @@ export function ReviewRow({
                         )}
                         <span
                             className="min-w-0 truncate"
-                            title={t("reviews.card.prChipTitle", { number: pr.number, branch: pr.branch })}
+                            data-tip={t("reviews.card.prChipTitle", { number: pr.number, branch: pr.branch })}
                         >
                             {head.title}
                         </span>
                         {pr.draft ? (
-                            <span
-                                className="shrink-0 rounded-4 border border-border px-1 text-10 leading-[14px] font-semibold tracking-[0.06em] text-muted uppercase"
-                                title={t("reviews.card.draftTagTitle")}
-                                data-testid="reviews-draft-tag"
-                            >
+                            <Tag data-tip={t("reviews.card.draftTagTitle")} data-testid="reviews-draft-tag">
                                 {t("reviews.card.draftTag")}
-                            </span>
+                            </Tag>
                         ) : null}
                         {relationTag ? (
-                            <span
-                                className="inline-flex shrink-0 items-center gap-1 rounded-4 border border-[color-mix(in_srgb,var(--mt-state-warning)_45%,transparent)] px-1.5 text-11 leading-4 font-normal whitespace-nowrap text-[var(--mt-state-warning)]"
-                                data-testid="reviews-conflict-tag"
-                            >
+                            <Tag tone="warning" data-testid="reviews-conflict-tag">
                                 {relationTag}
-                            </span>
+                            </Tag>
                         ) : null}
+                        {card.tags.map((tag) => (
+                            <SecurityTag key={tag.id} tag={tag} />
+                        ))}
                         <span className="ml-auto" />
                         <OwnerChip owner={owner} byHand={ownerByHand} />
                     </div>
-                    <CardStateLine tone={card.tone} sentence={sentence} why={why} working={false} />
-                    <CardStatusLine running={card.status.running} moving={card.motion === "state"} text={status} />
+                    <CardStateLine
+                        tone={card.tone}
+                        sentence={sentence}
+                        why={why}
+                        working={false}
+                        wrap={
+                            card.kind === "security-blocked" ||
+                            card.kind === "security-alert" ||
+                            card.kind === "fix-held"
+                        }
+                    />
+                    <CardStatusLine
+                        running={card.status.running}
+                        moving={card.motion === "state"}
+                        waiting={(card.kind === "security-blocked" || card.kind === "fix-held") && !card.status.running}
+                        text={status}
+                    />
                     {wait ? (
                         <div
                             className="flex min-w-0 items-center gap-1.5 text-11 leading-4 text-secondary"
                             data-testid="reviews-card-wait"
                         >
                             <i className="fa fa-solid fa-hourglass-half text-10 text-muted" aria-hidden />
-                            <span className="min-w-0 truncate" title={wait}>
+                            <span className="min-w-0 truncate" data-tip={wait}>
                                 {wait}
                             </span>
                         </div>
@@ -593,9 +606,14 @@ export function ReviewRow({
                                 data-testid="reviews-fact-conflicts-with"
                             >
                                 <i className="fa fa-solid fa-code-merge text-10" aria-hidden />
-                                <span className="min-w-0 truncate" title={relationFact}>
+                                <span className="min-w-0 truncate" data-tip={relationFact}>
                                     {relationFact}
                                 </span>
+                            </span>
+                        ) : null}
+                        {afterFixFact ? (
+                            <span className="whitespace-nowrap text-muted" data-testid="reviews-fact-after-fix">
+                                {afterFixFact}
                             </span>
                         ) : null}
                         <BatchRowChip mark={batchMark} />
@@ -617,7 +635,7 @@ export function ReviewRow({
                     {settledText ? (
                         <div
                             className="min-w-0 truncate text-11 leading-4 text-muted"
-                            title={settledText}
+                            data-tip={settledText}
                             data-testid="reviews-card-settled"
                         >
                             {settledText}
@@ -634,18 +652,19 @@ export function ReviewRow({
                             onRun={() => run(primary)}
                         />
                     ) : null}
-                    <button
+                    <MoltenButton
+                        variant="icon"
                         type="button"
                         onClick={openMenu}
                         onKeyDown={stopRow}
                         aria-haspopup="menu"
                         aria-label={t("reviews.card.moreTitle", { number: pr.number })}
-                        title={moreTitle}
-                        className={MoreButton}
+                        data-tip={moreTitle}
+                        className="h-[26px] w-[26px]"
                         data-testid="reviews-card-more"
                     >
                         <i className="fa fa-solid fa-ellipsis text-12" aria-hidden />
-                    </button>
+                    </MoltenButton>
                 </div>
             </div>
             <MarkReadyConfirm state={markReady} notes={markReadyNotes} />
@@ -659,23 +678,25 @@ export function ReviewRow({
                     data-testid="reviews-card-confirm"
                 >
                     <span className="min-w-0 flex-1">{word(confirm.text)}</span>
-                    <button
+                    <MoltenButton
+                        variant={confirm.action.id === "stop" ? "destructive" : "primary"}
                         type="button"
                         onClick={() => run(confirm.action, true)}
-                        className={cn(
-                            "molten-btn flex shrink-0 cursor-pointer items-center gap-1.5 rounded-6 px-2.5 py-1 text-12",
-                            confirm.action.id === "stop" && "molten-btn-destructive"
-                        )}
+                        className="flex shrink-0 items-center gap-1.5 px-2.5 py-1"
                         data-testid="reviews-card-confirm-yes"
                     >
                         {confirm.action.id === "stop"
                             ? t("reviewsAgents.stop.button")
                             : t(confirmKeysOf(confirm.action).yes)}
-                        <MoltenWave />
-                    </button>
-                    <button type="button" onClick={() => setConfirm(null)} className={ConfirmButton}>
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="secondary"
+                        type="button"
+                        onClick={() => setConfirm(null)}
+                        className="flex shrink-0 items-center px-2 py-1"
+                    >
                         {t(confirmKeysOf(confirm.action).no)}
-                    </button>
+                    </MoltenButton>
                 </div>
             ) : null}
             {outcomeShown ? (
@@ -689,7 +710,8 @@ export function ReviewRow({
                 >
                     <span className="min-w-0">{word(outcome.text)}</span>
                     {outcome.busy != null && outcomeTask != null && queued == null ? (
-                        <button
+                        <MoltenButton
+                            variant="secondary"
                             type="button"
                             onClick={(e) => {
                                 e.stopPropagation();
@@ -705,13 +727,13 @@ export function ReviewRow({
                                 setOutcome(null);
                             }}
                             onKeyDown={stopRow}
-                            className={ConfirmButton}
+                            className="flex shrink-0 items-center px-2 py-1"
                             data-testid="reviews-queue-ask"
                         >
                             {t(outcomeTask === "rebase" ? "reviews.queue.ask.rebase" : "reviews.queue.ask.other", {
                                 name: outcome.busy.name,
                             })}
-                        </button>
+                        </MoltenButton>
                     ) : null}
                 </div>
             ) : null}
@@ -746,11 +768,15 @@ export function CardStateLine({
     sentence,
     why,
     working,
+    wrap,
 }: {
     tone: CardTone;
     sentence: string;
     why: string;
     working: boolean;
+    // The line runs over as many lines as it needs, instead of one cut short: a security block's reason (FR-REV-036) is
+    // long, and is what the card is about.
+    wrap?: boolean;
 }) {
     return (
         <div
@@ -766,7 +792,7 @@ export function CardStateLine({
             ) : (
                 <StateMark kind={ToneMarks[tone]} className="self-center" testId="reviews-card-dot" />
             )}
-            <span className="min-w-0 truncate" title={why ? `${sentence} · ${why}` : sentence}>
+            <span className={cn("min-w-0", !wrap && "truncate")} data-tip={why ? `${sentence} · ${why}` : sentence}>
                 {sentence}
                 {why ? <span className="font-normal text-secondary"> · {why}</span> : null}
             </span>
@@ -777,7 +803,18 @@ export function CardStateLine({
 // The card's status line (#1876, FR-REV-001 AC17): what runs on the PR now, with the dominoes beside it while nothing
 // else of the card moves, or "Nothing runs" and why, still. It is always there, so a card never reads idle while a check
 // runs, nor busy when nothing does.
-export function CardStatusLine({ running, moving, text }: { running: boolean; moving: boolean; text: string }) {
+export function CardStatusLine({
+    running,
+    moving,
+    waiting,
+    text,
+}: {
+    running: boolean;
+    moving: boolean;
+    // Nothing runs and nothing is the developer's: the card waits for something else (a security fix, FR-REV-036 AC15).
+    waiting?: boolean;
+    text: string;
+}) {
     return (
         <div
             className={cn(
@@ -792,10 +829,29 @@ export function CardStatusLine({ running, moving, text }: { running: boolean; mo
                     <DominoLoader />
                 </span>
             ) : null}
-            <span className="min-w-0 truncate" title={text}>
+            {waiting ? <Hourglass size={12} className="shrink-0" strokeWidth={2} aria-hidden /> : null}
+            <span className="min-w-0 truncate" data-tip={text}>
                 {text}
             </span>
         </div>
+    );
+}
+
+// A security tag after the card's title (FR-REV-036 AC15): the alert or the fix its failed scan belongs to in the heat of a
+// blocked card, what a fix's merge unblocks in the patina of what can move forward. The words say it, the colour only
+// repeats it.
+function SecurityTag({ tag }: { tag: CardTag }) {
+    const word = useWordPhrase();
+    const Icon = tag.id === "unblocks" ? LockOpen : ShieldAlert;
+    return (
+        <Tag
+            tone={tag.tone === "good" ? "success" : "danger"}
+            icon={Icon}
+            data-tip={word(tag.title) || undefined}
+            data-testid={`reviews-tag-${tag.id}`}
+        >
+            {word(tag.text)}
+        </Tag>
     );
 }
 
@@ -815,26 +871,32 @@ export function CardPrimaryButton({
     onRun: () => void;
 }) {
     const word = useWordPhrase();
+    const disabled = primary.disabled != null;
+    const filled = molten && !disabled;
     return (
-        <button
+        <MoltenButton
+            variant={filled ? "primary" : "secondary"}
             type="button"
             onClick={(e) => {
                 e.stopPropagation();
                 onRun();
             }}
             onKeyDown={stopRow}
-            aria-disabled={primary.disabled != null ? true : undefined}
+            aria-disabled={disabled ? true : undefined}
             aria-busy={busy || undefined}
-            className={primary.disabled != null ? DisabledButton : molten ? MoltenButton : CalmButton}
-            title={title || undefined}
+            className={cn(
+                "flex h-[26px] shrink-0 items-center gap-1.5 px-2.5 py-0",
+                !filled && "whitespace-nowrap",
+                disabled && "aria-disabled:opacity-50"
+            )}
+            data-tip={title || undefined}
             data-testid="reviews-card-primary"
             data-action={primary.id}
             data-molten={molten || undefined}
         >
             {busy ? <DominoLoader /> : null}
             {word(primary.label)}
-            {molten && primary.disabled == null ? <MoltenWave /> : null}
-        </button>
+        </MoltenButton>
     );
 }
 
@@ -881,7 +943,7 @@ function CardFactView({ fact, pr }: { fact: CardFact; pr: ReviewPr }) {
     return (
         <span
             className={cn("inline-flex items-center gap-1 whitespace-nowrap", FactClasses[fact.tone])}
-            title={word(fact.title) || undefined}
+            data-tip={word(fact.title) || undefined}
             data-testid={`reviews-fact-${fact.id}`}
         >
             {mark}

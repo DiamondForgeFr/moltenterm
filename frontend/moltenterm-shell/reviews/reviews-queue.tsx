@@ -12,7 +12,7 @@ import { cn } from "@/util/util";
 import { useLayoutEffect, useRef } from "react";
 import { useT, useTCount } from "../i18n/i18n";
 import { useWordPhrase } from "../i18n/phrase";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { QueuedAsk, ReviewsAskQueue } from "./reviews-ask-queue";
 import { ForecastStatusLine } from "./reviews-forecast";
@@ -29,9 +29,7 @@ import {
     QueueMinSteps,
     shownNumber,
 } from "./reviews-queue-model";
-
-const SmallButton =
-    "flex shrink-0 cursor-pointer items-center rounded-4 border border-border px-2 py-0.5 text-11 leading-4 text-secondary hover:bg-hover hover:text-primary";
+import { RowRail } from "./reviews-rail";
 
 function stop(e: React.SyntheticEvent) {
     e.stopPropagation();
@@ -49,9 +47,16 @@ export function MergeQueueBlock({
     onChoose,
     onMerge,
     scope,
+    calm,
+    inBlock,
 }: {
+    // The queue sits in a section's block: a flat row of it with its rail (#2753), no card of its own. Out of a block (on the
+    // panel's ground) it is a card.
+    inBlock?: boolean;
     // The view's filter (FR-REV-034 AC8): the merge acts on the shown list, and its label says whose.
     scope?: ScopeLabel;
+    // The security fix block holds the panel's one filled button (FR-REV-036 AC17): this one is calm then.
+    calm?: boolean;
     queue: MergeQueue;
     prs: readonly ReviewPr[];
     base: string;
@@ -97,16 +102,22 @@ export function MergeQueueBlock({
             ref={blockRef}
             role="group"
             aria-label={t("reviews.queue.aria")}
-            className="grid gap-1.5 rounded-4 border border-[var(--mt-line-2)] bg-[var(--mt-surface-2)] px-2.5 py-2"
+            className={cn(
+                "grid gap-1.5",
+                inBlock
+                    ? "relative px-4 py-2.5"
+                    : "rounded-4 border border-[var(--mt-line-2)] bg-[var(--mt-surface-2)] px-2.5 py-2"
+            )}
             onKeyDown={stop}
             data-testid="reviews-queue"
         >
+            {inBlock ? <RowRail tone="ready" /> : null}
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-12">
                 <b className="font-semibold">{t("reviews.queue.title")}</b>
                 {cost ? (
                     <span
                         className="text-11 text-muted"
-                        title={t("reviews.queue.cost.title")}
+                        data-tip={t("reviews.queue.cost.title")}
                         data-testid="reviews-queue-cost"
                     >
                         {cost}
@@ -163,7 +174,7 @@ export function MergeQueueBlock({
                                 <button
                                     type="button"
                                     onClick={() => !s.merged && onStep(s.number)}
-                                    title={title}
+                                    data-tip={title}
                                     aria-label={title}
                                     className={cn(
                                         "inline-flex cursor-pointer items-center gap-1 pr-1.5 hover:text-primary",
@@ -208,7 +219,7 @@ export function MergeQueueBlock({
                                 <button
                                     type="button"
                                     onClick={() => onStep(n)}
-                                    title={title}
+                                    data-tip={title}
                                     aria-label={title}
                                     className="inline-flex cursor-pointer items-center pr-1.5 hover:text-primary"
                                     data-testid="reviews-queue-step-go"
@@ -232,11 +243,15 @@ export function MergeQueueBlock({
                             {tc("reviews.queue.scopeNote", scope.others, { count: scope.others })}
                         </span>
                     ) : null}
-                    <button
+                    <MoltenButton
+                        variant={calm ? "secondary" : "primary"}
                         type="button"
                         onClick={onMerge}
-                        title={t("reviews.queue.mergeTitle")}
-                        className="molten-btn flex h-[26px] shrink-0 cursor-pointer items-center gap-1.5 rounded-6 px-2.5 text-12"
+                        data-tip={t("reviews.queue.mergeTitle")}
+                        className={cn(
+                            "flex h-[26px] shrink-0 items-center gap-1.5 px-2.5 py-0",
+                            calm && "whitespace-nowrap"
+                        )}
                         data-testid="reviews-queue-merge"
                         data-scoped={scope != null ? "true" : undefined}
                     >
@@ -251,8 +266,7 @@ export function MergeQueueBlock({
                             : chosen === 1
                               ? t("reviews.queue.mergeOne")
                               : t("reviews.queue.mergeCount", { count: chosen })}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 </div>
             ) : free && chosen < QueueMinSteps ? (
                 <div className="text-right text-11 text-muted" data-testid="reviews-queue-choose">
@@ -271,7 +285,7 @@ function StepCheck({ checked, label, onToggle }: { checked: boolean; label: stri
             role="checkbox"
             aria-checked={checked}
             aria-label={label}
-            title={label}
+            data-tip={label}
             onClick={onToggle}
             className="inline-flex cursor-pointer items-center self-stretch rounded-l-4 px-1 text-10 hover:bg-hover hover:text-primary"
             data-testid="reviews-queue-step-check"
@@ -285,16 +299,20 @@ function StepCheck({ checked, label, onToggle }: { checked: boolean; label: stri
 }
 
 // The status line after a merge (FR-REV-024): what changed and the next step; nothing starts without the click.
+// inBlock: the line sits in a section's block as a flat row of it, its state told by the rail on its left (#2760), as the
+// queue under it; out of a block (on the panel's ground) it is a banner with its tint.
 export function AfterMergeLine({
     after,
     busy,
     onHandOver,
     onClose,
+    inBlock,
 }: {
     after: AfterMerge;
     busy: boolean;
     onHandOver: () => void;
     onClose: () => void;
+    inBlock?: boolean;
 }) {
     const t = useT();
     const word = useWordPhrase();
@@ -305,37 +323,54 @@ export function AfterMergeLine({
         <div
             role="status"
             aria-label={t("reviews.queue.after.aria")}
-            className="flex flex-wrap items-center gap-2 rounded-r-4 border-l-[3px] border-[var(--mt-state-done)] bg-[color-mix(in_srgb,var(--mt-state-done)_8%,transparent)] px-2.5 py-1.5 text-12 text-secondary"
+            className={cn(
+                "flex flex-wrap items-center gap-2 text-12 text-secondary",
+                inBlock
+                    ? "relative px-4 py-2.5"
+                    : "rounded-r-4 border-l-[3px] border-[var(--mt-state-done)] bg-[color-mix(in_srgb,var(--mt-state-done)_8%,transparent)] px-2.5 py-1.5"
+            )}
             onKeyDown={stop}
             data-testid="reviews-after-merge"
         >
+            {inBlock ? <RowRail tone="ready" /> : null}
             <span className="min-w-0 flex-1">{word(afterMergeText(after))}</span>
             {after.needs.length > 0 ? (
                 <>
-                    <button
+                    <MoltenButton
+                        variant="secondary"
+                        size="sm"
                         type="button"
                         onClick={onHandOver}
                         aria-busy={busy || undefined}
-                        title={t("reviews.queue.after.handOverTitle")}
-                        className={SmallButton}
+                        data-tip={t("reviews.queue.after.handOverTitle")}
+                        className="flex shrink-0 items-center leading-4"
                         data-testid="reviews-after-merge-handover"
                     >
                         {busy ? <DominoLoader /> : null}
                         {t("reviews.queue.after.handOver")}
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="secondary"
+                        size="sm"
                         type="button"
                         onClick={onClose}
-                        className={SmallButton}
+                        className="flex shrink-0 items-center leading-4"
                         data-testid="reviews-after-merge-later"
                     >
                         {t("reviews.queue.after.later")}
-                    </button>
+                    </MoltenButton>
                 </>
             ) : (
-                <button type="button" onClick={onClose} className={SmallButton} data-testid="reviews-after-merge-later">
+                <MoltenButton
+                    variant="secondary"
+                    size="sm"
+                    type="button"
+                    onClick={onClose}
+                    className="flex shrink-0 items-center leading-4"
+                    data-testid="reviews-after-merge-later"
+                >
                     {t("reviews.queue.after.close")}
-                </button>
+                </MoltenButton>
             )}
         </div>
     );
@@ -373,14 +408,16 @@ export function QueuedAskLine({ ask }: { ask: QueuedAsk }) {
             {ask.sending ? <DominoLoader /> : <i className="fa fa-regular fa-clock text-11" aria-hidden />}
             <span className="min-w-0">{text}</span>
             {!ask.sending ? (
-                <button
+                <MoltenButton
+                    variant="secondary"
+                    size="sm"
                     type="button"
                     onClick={() => queue.cancel(ask.dir, ask.pr.number)}
-                    className={SmallButton}
+                    className="flex shrink-0 items-center leading-4"
                     data-testid="reviews-queued-ask-cancel"
                 >
                     {ask.failed != null ? t("reviews.queue.ask.dismiss") : t("reviews.queue.ask.cancel")}
-                </button>
+                </MoltenButton>
             ) : null}
         </div>
     );

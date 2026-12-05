@@ -315,6 +315,38 @@ func detectChangelogs(dir string) []Changelog {
 
 var electronTargetRegex = regexp.MustCompile(`["'](msi|nsis|dmg|appx|AppImage|deb|rpm|snap|pacman)["']`)
 
+// builtPlatforms: the platforms the workflows that package the app build for (#2800), nil when that is not known (no
+// such workflow, or one that does not name its platform): every target of the packager's config then counts.
+func builtPlatforms(workflows []Workflow) map[string]bool {
+	var rtn map[string]bool
+	for _, wf := range workflows {
+		for _, platform := range wf.Platforms {
+			if platform == PlatformAny {
+				return nil
+			}
+			if rtn == nil {
+				rtn = map[string]bool{}
+			}
+			rtn[platform] = true
+		}
+	}
+	return rtn
+}
+
+// targetPlatform: the platform a packager's target is built on, from the name the config gives it.
+func targetPlatform(target string) string {
+	switch strings.ToLower(target) {
+	case "msi", "nsis", "appx":
+		return PlatformWindows
+	case "dmg":
+		return PlatformMac
+	}
+	return PlatformLinux
+}
+
+// detectTargets: a packager's config lists the targets of every platform, built or not (an electron-builder config
+// keeps its Windows installers while the release workflow builds macOS and Linux only); a target of the config counts
+// only when a workflow packages the app for its platform.
 func detectTargets(dir string, workflows []Workflow) []Target {
 	var rtn []Target
 	add := func(t Target) {
@@ -325,18 +357,25 @@ func detectTargets(dir string, workflows []Workflow) []Target {
 		}
 		rtn = append(rtn, t)
 	}
+	built := builtPlatforms(workflows)
+	addPackaged := func(t Target, name string) {
+		if built != nil && !built[targetPlatform(name)] {
+			return
+		}
+		add(t)
+	}
 	for _, name := range []string{"electron-builder.config.cjs", "electron-builder.config.js", "electron-builder.config.mjs", "electron-builder.yml", "electron-builder.json", "electron-builder.json5"} {
 		data, err := os.ReadFile(filepath.Join(dir, name))
 		if err != nil || len(data) > maxConfigBytes {
 			continue
 		}
 		for _, m := range electronTargetRegex.FindAllStringSubmatch(string(data), -1) {
-			add(Target{Id: electronTarget(m[1]), Packager: PackagerElectronBuilder, Source: Source{Code: "targetConfig", Path: name, Detail: m[1]}})
+			addPackaged(Target{Id: electronTarget(m[1]), Packager: PackagerElectronBuilder, Source: Source{Code: "targetConfig", Path: name, Detail: m[1]}}, m[1])
 		}
 		if strings.HasSuffix(name, ".yml") {
 			for _, word := range []string{"msi", "nsis", "dmg"} {
 				if regexp.MustCompile(`(?m)\b` + word + `\b`).Match(data) {
-					add(Target{Id: word, Packager: PackagerElectronBuilder, Source: Source{Code: "targetConfig", Path: name, Detail: word}})
+					addPackaged(Target{Id: word, Packager: PackagerElectronBuilder, Source: Source{Code: "targetConfig", Path: name, Detail: word}}, word)
 				}
 			}
 		}
@@ -365,7 +404,7 @@ func detectTargets(dir string, workflows []Workflow) []Target {
 			json.Unmarshal(raw, &list)
 		}
 		for _, t := range list {
-			add(Target{Id: electronTarget(t), Packager: PackagerTauri, Source: Source{Code: "targetConfig", Path: tauriConf, Detail: t}})
+			addPackaged(Target{Id: electronTarget(t), Packager: PackagerTauri, Source: Source{Code: "targetConfig", Path: tauriConf, Detail: t}}, t)
 		}
 	}
 	var pkg packageJson

@@ -48,26 +48,7 @@
     opacity: 1;
 }
 
-.mt-tried-tip {
-    z-index: 1000;
-    display: flex;
-    max-width: 260px;
-    flex-direction: column;
-    gap: 6px;
-    padding: 8px 10px;
-    border: 1px solid var(--border-color);
-    border-radius: var(--mt-radius-panel);
-    background: var(--mt-surface-3);
-    box-shadow: var(--mt-shadow-command);
-    color: var(--main-text-color);
-    font-size: var(--mt-text-12);
-    line-height: 1.5;
-}
-
-.mt-tried-tip p {
-    margin: 0;
-}
-
+/* Its tooltip is the suite's live tip (suite/tips.css): the sentence, the date and the link stack in it. */
 .mt-tried-asof {
     color: var(--mt-text-3);
     font-size: var(--mt-text-11);

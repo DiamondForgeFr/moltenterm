@@ -10,8 +10,12 @@ import { cn, fireAndForget, makeIconClass } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { memo, useEffect, useRef, useState } from "react";
 import { useLocale, useT, useTCount } from "../i18n/i18n";
-import { formatAge } from "../notifications-model";
+import { MoltenButton } from "../suite/button";
+import { InlineConfirm } from "../suite/inline-confirm";
+import { Tag } from "../suite/labels";
+import { useCopiedFlash } from "../suite/use-copied-flash";
 import { TabActivity, whileShown } from "../tab-activity";
+import { ago, when } from "../time-format";
 import { formatSize, reasonText, runningStats } from "./downloads-format";
 import { DownloadRecord, extensionOf, groupDownloads, isActive, percentOf, rowActions } from "./downloads-model";
 import { OriginState } from "./downloads-origin-model";
@@ -19,13 +23,6 @@ import { DownloadsModel } from "./downloads-store";
 import { isRunningTransfer, TrackedTransfer, TransferAction, transferPercent } from "./tracked-transfer";
 
 const AgeTickMs = 30000;
-
-const MainActionClass =
-    "cursor-pointer rounded-6 border border-border px-2 py-0.5 text-12 text-primary hover:bg-hover disabled:cursor-default disabled:opacity-50";
-const OtherActionClass =
-    "cursor-pointer rounded-6 px-2 py-0.5 text-12 text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50";
-const IconActionClass =
-    "flex h-6 w-6 cursor-pointer items-center justify-center rounded-6 text-secondary hover:bg-hover hover:text-primary";
 
 // The request already shown, so a request made before the section mounted (the notification's View) is honoured once.
 let handledRequest = 0;
@@ -97,7 +94,7 @@ function OriginLine({
                 data-origin="files"
             >
                 <i className={cn(makeIconClass("folder", true), "text-10")} aria-hidden />
-                <span className="min-w-0 truncate" data-testid="download-origin-text" title={record.pageTitle}>
+                <span className="min-w-0 truncate" data-testid="download-origin-text" data-tip={record.pageTitle}>
                     {t("downloads.origin.files", { connection: record.host })}
                 </span>
             </div>
@@ -144,7 +141,7 @@ function OriginLine({
             <span
                 className="min-w-0 break-words"
                 data-testid="download-origin-text"
-                title={record.pageUrl || record.url}
+                data-tip={record.pageUrl || record.url}
             >
                 {text}
             </span>
@@ -156,9 +153,10 @@ function OriginLine({
                     data-testid="download-origin-actions"
                 >
                     {origin?.cta === "goto" ? (
-                        <button
+                        <MoltenButton
                             type="button"
-                            className={cn(OtherActionClass, "inline-flex shrink-0 items-center whitespace-nowrap")}
+                            variant="ghost"
+                            className="inline-flex shrink-0 items-center px-2 py-0.5 whitespace-nowrap"
                             data-testid="download-goto"
                             onClick={() => onFollow("page")}
                         >
@@ -167,14 +165,15 @@ function OriginLine({
                                 aria-hidden
                             />
                             {t("downloads.origin.goTo")}
-                        </button>
+                        </MoltenButton>
                     ) : null}
                     {origin?.cta === "reopen" ? (
-                        <button
+                        <MoltenButton
                             type="button"
-                            className={cn(OtherActionClass, "inline-flex min-w-0 items-center whitespace-nowrap")}
+                            variant="ghost"
+                            className="inline-flex min-w-0 items-center px-2 py-0.5 whitespace-nowrap"
                             data-testid="download-reopen"
-                            title={t("downloads.origin.reopenTitle", { workspace: origin.workspaceName })}
+                            data-tip={t("downloads.origin.reopenTitle", { workspace: origin.workspaceName })}
                             onClick={() => onFollow("reopen")}
                         >
                             <i
@@ -182,17 +181,18 @@ function OriginLine({
                                 aria-hidden
                             />
                             <span className="min-w-0 truncate">{reopenLabel}</span>
-                        </button>
+                        </MoltenButton>
                     ) : null}
                     {origin?.toView ? (
-                        <button
+                        <MoltenButton
                             type="button"
-                            className={cn(OtherActionClass, "shrink-0 whitespace-nowrap")}
+                            variant="ghost"
+                            className="shrink-0 px-2 py-0.5 whitespace-nowrap"
                             data-testid="download-toview"
                             onClick={() => onFollow("view")}
                         >
                             {t("downloads.origin.toView")}
-                        </button>
+                        </MoltenButton>
                     ) : null}
                 </div>
             ) : null}
@@ -225,7 +225,7 @@ export const DownloadRow = memo(function DownloadRow({
     const model = DownloadsModel.getInstance();
     const actions = rowActions(record);
     const [busy, setBusy] = useState(false);
-    const [copied, setCopied] = useState(false);
+    const [copied, flashCopied] = useCopiedFlash();
     const rowRef = useRef<HTMLLIElement>(null);
     useEffect(() => {
         if (highlighted) {
@@ -268,8 +268,7 @@ export const DownloadRow = memo(function DownloadRow({
     const copy = () => {
         fireAndForget(async () => {
             await navigator.clipboard.writeText(record.url);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1500);
+            flashCopied();
         });
     };
     const running = isActive(record);
@@ -311,53 +310,37 @@ export const DownloadRow = memo(function DownloadRow({
                             "min-w-0 flex-1 truncate font-medium",
                             (record.missing || failed) && "text-secondary"
                         )}
-                        title={record.name}
+                        data-tip={record.name}
                         data-testid="download-name"
                     >
                         {record.name}
                     </span>
-                    {stateChip ? (
-                        <span
-                            className="shrink-0 rounded-4 border border-border px-1.5 text-11 leading-4 text-secondary"
-                            data-testid="download-chip"
-                        >
-                            {stateChip}
-                        </span>
-                    ) : null}
+                    {stateChip ? <Tag data-testid="download-chip">{stateChip}</Tag> : null}
                     {!running ? (
                         <span className="shrink-0 text-11 text-muted tabular-nums">
-                            {formatAge(record.endedAt || record.startedAt, now)}
+                            {ago(record.endedAt || record.startedAt, now, "short")}
                         </span>
                     ) : null}
                 </div>
                 <OriginLine record={record} origin={origin} onFollow={follow} />
                 <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-11 text-muted">
                     {record.agent ? (
-                        <span
-                            className="inline-flex items-center gap-1 rounded-4 border border-[var(--mt-state-running)] px-1.5 leading-4 text-[var(--mt-state-running)]"
-                            data-testid="download-agent"
-                        >
+                        <Tag data-testid="download-agent">
                             <i className={cn(makeIconClass("robot", true), "text-10")} aria-hidden />
                             {t("downloads.row.startedBy", { name: record.agent })}
-                        </span>
+                        </Tag>
                     ) : null}
                     {record.state === "completed" && record.total > 0 ? <span>{formatSize(record.total)}</span> : null}
                     {record.executable && record.state === "completed" ? (
-                        <span
-                            className="inline-flex items-center gap-1 rounded-4 border border-warning/45 px-1.5 leading-4 text-warning"
-                            data-testid="download-program"
-                        >
+                        <Tag tone="warning" data-testid="download-program">
                             <i className={cn(makeIconClass("triangle-exclamation", true), "text-10")} aria-hidden />
                             {t("downloads.row.program")}
-                        </span>
+                        </Tag>
                     ) : null}
                     {record.missing ? (
-                        <span
-                            className="rounded-4 border border-dashed border-border px-1.5 leading-4"
-                            data-testid="download-missing"
-                        >
+                        <Tag className="border-dashed" data-testid="download-missing">
                             {t("downloads.row.missing")}
-                        </span>
+                        </Tag>
                     ) : null}
                 </div>
                 {running || (record.state === "interrupted" && percentOf(record) != null) ? (
@@ -379,148 +362,151 @@ export const DownloadRow = memo(function DownloadRow({
                     </div>
                 ) : null}
                 {confirming ? (
-                    <div
-                        role="alertdialog"
-                        aria-label={t("downloads.confirm.aria")}
+                    <InlineConfirm
+                        tone="warning"
+                        label={t("downloads.confirm.aria")}
                         data-testid="download-confirm"
-                        className="mt-2 flex gap-2 rounded-4 border border-warning/50 bg-warning/5 px-2.5 py-2 text-12 text-secondary"
-                        onKeyDown={(e) => {
-                            if (e.key === "Escape") {
-                                e.stopPropagation();
-                                onConfirming(false);
-                            }
-                        }}
-                    >
-                        <i
-                            className={cn(makeIconClass("triangle-exclamation", true), "mt-0.5 text-warning")}
-                            aria-hidden
-                        />
-                        <div className="min-w-0">
-                            <div className="font-semibold text-primary">
-                                {t("downloads.confirm.title", { name: record.name })}
-                            </div>
-                            <div>{t("downloads.confirm.body", { site: record.host })}</div>
-                            <div className="mt-2 flex items-center gap-1.5">
-                                <button
+                        className="mt-2 text-secondary"
+                        actionsAlign="start"
+                        onEscape={() => onConfirming(false)}
+                        lead={
+                            <i
+                                className={cn(makeIconClass("triangle-exclamation", true), "mt-0.5 text-warning")}
+                                aria-hidden
+                            />
+                        }
+                        actions={
+                            <>
+                                <MoltenButton
                                     type="button"
                                     autoFocus
-                                    className={MainActionClass}
+                                    className="px-2 py-0.5"
                                     data-testid="download-confirm-cancel"
                                     onClick={() => onConfirming(false)}
                                 >
                                     {t("downloads.confirm.cancel")}
-                                </button>
-                                <button
+                                </MoltenButton>
+                                <MoltenButton
                                     type="button"
-                                    className="cursor-pointer rounded-6 border border-warning/60 px-2 py-0.5 text-12 text-warning hover:bg-warning/10"
+                                    variant="warning"
+                                    className="px-2 py-0.5"
                                     data-testid="download-confirm-open"
                                     onClick={openAnyway}
                                 >
                                     {t("downloads.confirm.open")}
-                                </button>
+                                </MoltenButton>
+                            </>
+                        }
+                    >
+                        <div>
+                            <div className="font-semibold text-primary">
+                                {t("downloads.confirm.title", { name: record.name })}
                             </div>
+                            <div>{t("downloads.confirm.body", { site: record.host })}</div>
                         </div>
-                    </div>
+                    </InlineConfirm>
                 ) : (
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                         {actions.pause ? (
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className={MainActionClass}
+                                className="px-2 py-0.5"
                                 data-testid="download-pause"
                                 onClick={() => act("pause")}
                             >
                                 <i className={cn(makeIconClass("pause", true), "mr-1 text-10")} aria-hidden />
                                 {t("downloads.action.pause")}
-                            </button>
+                            </MoltenButton>
                         ) : null}
                         {actions.resume ? (
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className={MainActionClass}
+                                className="px-2 py-0.5"
                                 data-testid="download-resume"
                                 onClick={() => act("resume")}
                             >
                                 <i className={cn(makeIconClass("play", true), "mr-1 text-10")} aria-hidden />
                                 {t("downloads.action.resume")}
-                            </button>
+                            </MoltenButton>
                         ) : null}
                         {actions.cancel ? (
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className={OtherActionClass}
+                                variant="ghost"
+                                className="px-2 py-0.5"
                                 data-testid="download-cancel"
                                 onClick={() => act("cancel")}
                             >
                                 {t("downloads.action.cancel")}
-                            </button>
+                            </MoltenButton>
                         ) : null}
                         {actions.retry ? (
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className={MainActionClass}
+                                className="px-2 py-0.5"
                                 data-testid="download-retry"
                                 onClick={() => act("retry")}
                             >
                                 <i className={cn(makeIconClass("rotate-right", true), "mr-1 text-10")} aria-hidden />
                                 {t("downloads.action.retry")}
-                            </button>
+                            </MoltenButton>
                         ) : null}
                         {actions.redownload ? (
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className={MainActionClass}
+                                className="px-2 py-0.5"
                                 data-testid="download-redownload"
                                 onClick={() => act("retry")}
                             >
                                 <i className={cn(makeIconClass("download", true), "mr-1 text-10")} aria-hidden />
                                 {t("downloads.action.redownload")}
-                            </button>
+                            </MoltenButton>
                         ) : null}
                         {actions.open ? (
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className={MainActionClass}
+                                className="px-2 py-0.5"
                                 data-testid="download-open"
                                 onClick={open}
                             >
                                 {t("downloads.action.open")}
-                            </button>
+                            </MoltenButton>
                         ) : null}
                         {actions.reveal ? (
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className={OtherActionClass}
+                                variant="ghost"
+                                className="px-2 py-0.5"
                                 data-testid="download-reveal"
                                 onClick={() => act("reveal")}
                             >
                                 {t("downloads.action.reveal")}
-                            </button>
+                            </MoltenButton>
                         ) : null}
                         <span className="flex-1" />
                         {actions.copyLink ? (
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className={IconActionClass}
-                                title={copied ? t("downloads.action.copied") : t("downloads.action.copyLink")}
+                                variant="icon"
+                                data-tip={copied ? t("downloads.action.copied") : t("downloads.action.copyLink")}
                                 aria-label={t("downloads.action.copyLink")}
                                 data-testid="download-copy"
                                 onClick={copy}
                             >
                                 <i className={makeIconClass(copied ? "check" : "link", true)} aria-hidden />
-                            </button>
+                            </MoltenButton>
                         ) : null}
                         {actions.remove ? (
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className={IconActionClass}
-                                title={t("downloads.action.remove")}
+                                variant="icon"
+                                data-tip={t("downloads.action.remove")}
                                 aria-label={t("downloads.action.remove")}
                                 data-testid="download-remove"
                                 onClick={() => act("remove")}
                             >
                                 <i className={makeIconClass("xmark", true)} aria-hidden />
-                            </button>
+                            </MoltenButton>
                         ) : null}
                     </div>
                 )}
@@ -601,15 +587,16 @@ export const TransferRow = memo(function TransferRow({
                 {transfer.actions.length > 0 ? (
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                         {transfer.actions.map((action) => (
-                            <button
+                            <MoltenButton
                                 key={action.id}
                                 type="button"
-                                className={action.main ? MainActionClass : OtherActionClass}
+                                variant={action.main ? "secondary" : "ghost"}
+                                className="px-2 py-0.5"
                                 data-testid={`transfer-${action.id}`}
                                 onClick={() => act(action)}
                             >
                                 {t(action.label.key, action.label.vars)}
-                            </button>
+                            </MoltenButton>
                         ))}
                     </div>
                 ) : null}
@@ -691,15 +678,16 @@ export function DownloadsList({ onLeave }: { onLeave?: () => void }) {
                 <div className="font-semibold text-primary">{t("downloads.empty.title")}</div>
                 <p className="mt-1.5 text-12 text-secondary">{t("downloads.empty.body")}</p>
                 <p className="mt-1.5 text-12 text-muted">{t("downloads.empty.noDelete")}</p>
-                <button
+                <MoltenButton
                     type="button"
-                    className={cn(OtherActionClass, "mt-3 inline-flex items-center")}
+                    variant="ghost"
+                    className="mt-3 inline-flex items-center px-2 py-0.5"
                     data-testid="downloads-open-folder"
                     onClick={() => fireAndForget(() => model.act({ action: "openfolder" }))}
                 >
                     <i className={cn(makeIconClass("folder-open", true), "mr-1.5 text-11")} aria-hidden />
                     {t("downloads.folder.open")}
-                </button>
+                </MoltenButton>
             </div>
         );
     }
@@ -741,21 +729,22 @@ export function DownloadsList({ onLeave }: { onLeave?: () => void }) {
                             ? t("downloads.day.today")
                             : day.kind === "yesterday"
                               ? t("downloads.day.yesterday")
-                              : new Date(day.time).toLocaleDateString(locale, { day: "numeric", month: "long" })}
+                              : when(day.time, "dayLong", { locale })}
                     </GroupHeading>
                     <ul>{day.items.map(renderRow)}</ul>
                 </section>
             ))}
             <div className="flex items-center gap-2 border-t border-border px-2 py-1.5 text-11 text-muted">
-                <button
+                <MoltenButton
                     type="button"
-                    className={OtherActionClass}
+                    variant="ghost"
+                    className="px-2 py-0.5"
                     disabled={closed === 0}
                     data-testid="downloads-clear"
                     onClick={() => fireAndForget(() => model.clear())}
                 >
                     {t("downloads.clear")}
-                </button>
+                </MoltenButton>
                 <span className="flex-1" />
                 <span>{t("downloads.clearNote")}</span>
             </div>

@@ -10,7 +10,7 @@ import { useState } from "react";
 import { useEscape } from "../dialog-frame";
 import { useT } from "../i18n/i18n";
 import { phrase, Phrase, useWordPhrase } from "../i18n/phrase";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { checkNames, checksOf, ReviewPr } from "./reviews-model";
 import { ReviewsModel } from "./reviews-store";
@@ -93,26 +93,27 @@ export function RerunConfirm({ pr, state }: { pr: ReviewPr; state: RerunState })
                 {asking ? t("reviews.ci.rerun.confirm", { names: checkNames(checksOf(pr.ci, "failure")) }) : state.text}
             </span>
             {asking ? (
-                <button
+                <MoltenButton
+                    variant="primary"
                     type="button"
                     onClick={state.confirm}
                     aria-busy={state.phase === "sending" || undefined}
-                    className="molten-btn flex shrink-0 cursor-pointer items-center gap-1.5 rounded-6 px-2.5 py-1 text-12"
+                    className="flex shrink-0 items-center gap-1.5 px-2.5 py-1"
                     data-testid="reviews-rerun-yes"
                 >
                     {state.phase === "sending" ? <DominoLoader /> : null}
                     {state.phase === "sending" ? t("reviews.ci.rerun.sending") : t("reviews.ci.rerun.confirmButton")}
-                    <MoltenWave />
-                </button>
+                </MoltenButton>
             ) : null}
-            <button
+            <MoltenButton
+                variant="secondary"
                 type="button"
                 onClick={state.cancel}
-                className="flex shrink-0 cursor-pointer items-center rounded-6 border border-border px-2 py-1 text-12 text-secondary hover:bg-hover hover:text-primary"
+                className="flex shrink-0 items-center px-2 py-1"
                 data-testid="reviews-rerun-dismiss"
             >
                 {asking ? t("common.cancel") : t("reviews.ready.dismiss")}
-            </button>
+            </MoltenButton>
         </div>
     );
 }

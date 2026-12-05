@@ -9,12 +9,14 @@ import { agentRow, agentRowByCommand, type FeatureMatrix } from "../agent-info/a
 import { agentWorks, pickerSummary } from "../agent-info/agent-works-model";
 import { AiIcon } from "../ai-icon";
 import { addressUrl, looksLikeAddress, typedBlockDef } from "../browser/browser-model";
+import { PrivatePageEntryId, privateBlockDef } from "../browser/private-page";
 import { searchEngineInfo, searchUrl } from "../browser/search-engine-model";
 import { CompanionTargetMetaKey, MoltentermCompanionView } from "../companion/companion-model";
 import { getLocale, t } from "../i18n/i18n";
 import { FallbackLanguage, languageText } from "../i18n/i18n-core";
 import { MoltentermLineMapView } from "../mission/line-map-model";
 import { MoltentermProjectView } from "../project/project-model";
+import { markAgentOf } from "../provider-marks/provider-marks";
 import { MoltentermSessionsView } from "../sessions/sessions-model";
 import { formatShortcutById } from "../shortcuts/format";
 import type { PinMove } from "../sidebar/view-menu-model";
@@ -90,6 +92,23 @@ export function addressEntry(query: string, group: PaletteGroupId = "panels"): P
         label: t("palette.openAddress", { address: text }),
         icon: "globe",
         run: { kind: "widget", blockdef: typedBlockDef(url) },
+    };
+}
+
+// The Web page panel's id in the chooser (new-view-model.ts, WebPageChoiceId).
+const WebPageEntryId = "panel:defwidget@web";
+
+// "New private page" (#2727): a web page panel whose pages use a session of their own, in memory.
+export function privatePageEntry(): PaletteEntry {
+    return {
+        id: PrivatePageEntryId,
+        group: "panels",
+        label: t("browser.private.newPage"),
+        detail: t("browser.private.newPageHint"),
+        icon: "user-secret",
+        keywords: paletteKeywords("privatePage"),
+        shortcut: formatShortcutById("new-private-page"),
+        run: { kind: "widget", blockdef: privateBlockDef("private") },
     };
 }
 
@@ -272,6 +291,7 @@ export function agentEntries(
         label: p.name,
         detail: agentWorksDetail(matrix, p),
         icon: p.icon,
+        agent: markAgentOf(p.id, p.command),
         color: p.color || undefined,
         cli: p.command,
         keywords: paletteKeywords("agent", p.id),
@@ -572,6 +592,9 @@ export function pickerPanelEntries(
         }
         return entry;
     });
+    // A private page opens next to the Web page (#2727): the same panel, in a session of its own.
+    const web = panels.findIndex((e) => e.id === WebPageEntryId);
+    panels.splice(web >= 0 ? web + 1 : panels.length, 0, privatePageEntry());
     // Listed with or without a project: their frame offers to link one (mission-frame.tsx).
     panels.push(
         {

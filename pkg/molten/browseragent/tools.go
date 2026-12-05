@@ -120,6 +120,7 @@ func resultSentence(result mcpbrowser.CallResult) string {
 		mcpbrowser.ErrOptionNotFound, mcpbrowser.ErrResizeBounds, mcpbrowser.ErrBatchActions, mcpbrowser.ErrBatchNested,
 		mcpbrowser.ErrActionDenied, mcpbrowser.ErrActionTimeout, mcpbrowser.ErrInputFailed, mcpbrowser.ErrPageChanged, mcpbrowser.ErrRefOutside,
 		mcpbrowser.ErrTooManyKeys, mcpbrowser.ErrClipboardKey, mcpbrowser.ErrNothingToReload, mcpbrowser.ErrCallCancelled,
+		mcpbrowser.ErrLookalikeRefused, mcpbrowser.ErrPrivatePage,
 	}
 	if slices.Contains(fixed, result.Content[0].Text) {
 		return result.Content[0].Text
@@ -238,6 +239,13 @@ func (m *Manager) resolveTab(ctx context.Context, s sessionInfo, loc BlockLocati
 	if panel.WorkspaceId != loc.WorkspaceId {
 		return resolvedTab{}, mcpbrowser.ErrNotYourTab
 	}
+	// A private or discreet page is an agent's only when the developer shared it with the private confirmation (#2727). A
+	// page that turned private after the agent got it (one it opened, one shared while it was normal) is released at once,
+	// whatever the window did before: nothing of it is read, listed or driven.
+	if panel.Private && !info.privateConfirmed {
+		m.releasePrivate(info.key, s.id)
+		return resolvedTab{}, mcpbrowser.ErrPrivatePage
+	}
 	page, inPanel := panel.findTab(info.key.BrowserTabId)
 	if !inPanel {
 		if info.confirmed || m.now().Sub(info.createdAt) > pendingTabGrace {
@@ -306,7 +314,28 @@ func (m *Manager) tabsContext(ctx context.Context, s sessionInfo, loc BlockLocat
 	if len(others) > 0 {
 		parts = append(parts, otherPagesHint)
 	}
-	return mcpbrowser.TextResult(strings.Join(parts, "\n"))
+	result := mcpbrowser.TextResult(strings.Join(parts, "\n"))
+	result.Data = contextData(entries, pages, others, otherPages)
+	return result
+}
+
+// contextData is the listing as data, for the command line: the same tabs and pages the text lists, each with the
+// title and address its untrusted block carries.
+func contextData(entries []tabEntry, pages []tabPage, others []pageEntry, otherPages []otherPage) json.RawMessage {
+	data := mcpbrowser.ContextData{Tabs: make([]mcpbrowser.ContextTab, 0, len(entries))}
+	for i, e := range entries {
+		data.Tabs = append(data.Tabs, mcpbrowser.ContextTab{TabId: e.TabId, Owner: e.Owner, State: e.State, Site: e.Site, Note: e.Note,
+			Title: pages[i].Title, Url: pages[i].Url})
+	}
+	for i, e := range others {
+		data.OtherPages = append(data.OtherPages, mcpbrowser.ContextPage{Page: e.Page, Owner: e.Owner, Agent: e.Agent, State: e.State,
+			Site: e.Site, Panel: e.Panel, Reuse: e.Reuse, Tab: otherPages[i].Tab, Title: otherPages[i].Title, Url: otherPages[i].Url})
+	}
+	raw, err := json.Marshal(data)
+	if err != nil {
+		return nil
+	}
+	return raw
 }
 
 // readTabs lists the session's visible tabs with their page: live from the webview when the agent may act on the

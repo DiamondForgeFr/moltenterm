@@ -1,7 +1,6 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import { Tooltip } from "@/app/element/tooltip";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { useWaveEnv } from "@/app/waveenv/waveenv";
 import { WorkspaceLayoutModel } from "@/app/workspace/workspace-layout-model";
@@ -70,17 +69,16 @@ const WaveAIButton = memo(({ divRef }: { divRef?: React.RefObject<HTMLDivElement
     }
 
     return (
-        <Tooltip
-            content="Toggle Wave AI Panel"
-            placement="bottom"
-            hideOnClick
-            divClassName={`flex h-[22px] px-3.5 justify-end mb-1 items-center rounded-md mr-1 box-border cursor-pointer bg-hover hover:bg-hoverbg transition-colors text-[12px] ${aiPanelOpen ? "text-accent" : "text-secondary"}`}
-            divStyle={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
-            divOnClick={onClick}
-            divRef={divRef}
+        <div
+            ref={divRef}
+            className={`flex h-[22px] px-3.5 justify-end mb-1 items-center rounded-md mr-1 box-border cursor-pointer bg-hover hover:bg-hoverbg transition-colors text-[12px] ${aiPanelOpen ? "text-accent" : "text-secondary"}`}
+            style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
+            onClick={onClick}
+            data-tip="Toggle Wave AI Panel" // MOLTENTERM-PATCH (#2661): the suite's tip in place of Wave's Tooltip
+            data-tip-placement="bottom"
         >
             <i className="fa fa-sparkles" />
-        </Tooltip>
+        </div>
     );
 });
 WaveAIButton.displayName = "WaveAIButton";
@@ -700,15 +698,14 @@ const TabBar = memo(({ workspace, noTabs }: TabBarProps) => {
             <WaveAIButton divRef={waveAIButtonRef} />
             {/* MOLTENTERM-PATCH (#44): workspaces are switched from the rail on the left (frontend/moltenterm-shell/workspace-rail.tsx) */}
             {!MoltentermWorkspaceRail && (
-                <Tooltip
-                    content="Workspace Switcher"
-                    placement="bottom"
-                    hideOnClick
-                    divRef={workspaceSwitcherRef}
-                    divClassName="flex items-center"
+                <div
+                    ref={workspaceSwitcherRef}
+                    className="flex items-center"
+                    data-tip="Workspace Switcher" // MOLTENTERM-PATCH (#2661)
+                    data-tip-placement="bottom"
                 >
                     <WorkspaceSwitcher />
-                </Tooltip>
+                </div>
             )}
             <div className="tab-bar" ref={tabBarRef} data-overlayscrollbars-initialize>
                 <div
@@ -744,7 +741,8 @@ const TabBar = memo(({ workspace, noTabs }: TabBarProps) => {
             </div>
             <button
                 ref={addBtnRef}
-                title={t("wave.tab.add")} // MOLTENTERM-PATCH (#623)
+                aria-label={t("wave.tab.add")} // MOLTENTERM-PATCH (#623, #2661): the suite's tip, not a native title
+                data-tip={t("wave.tab.add")}
                 className={`flex h-[22px] px-2 mb-1 mx-1 items-center rounded-md box-border cursor-pointer hover:bg-hoverbg transition-colors text-[12px] text-secondary hover:text-primary${noTabs ? " invisible" : ""}`}
                 style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
                 onClick={handleAddTab}

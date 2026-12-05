@@ -6,6 +6,7 @@ import type { AgentIntegrationRun } from "../agent-integration-runs";
 import type { AgentStateInfo } from "../agent-state-model";
 import { AgentTab, controlBarView } from "./browser-agent";
 import { StartPageUrl } from "./browser-model";
+import { PrivateStartUrl } from "./private-page";
 import type { LinkState } from "../agent-links/agent-links-model";
 import {
     browserLink,
@@ -356,5 +357,54 @@ describe("share with agent: the panel's tab only (#594)", () => {
         expect(ofTab(states, null)).toEqual([]);
         expect(ofTab(null, ["term-a"])).toEqual([]);
         expect(ofTab([{ sessionid: "s-z", blockid: "", agentname: "x" }], ["term-a"])).toEqual([]);
+    });
+});
+
+describe("share with agent, from a private or discreet page (#2727)", () => {
+    const privateTab = { id: "t1", url: "https://bank.invented.example/account", title: "Account" };
+
+    it("says agents do not see the page, in the mode's words, above the agents' entries", () => {
+        const { actions } = recorder();
+        const priv = shareMenuItems(privateTab, null, agents(), "", { ...actions, privateMode: "private" });
+        expect(priv[0].label).toBe("Not shared with an agent");
+        expect(priv[1]).toMatchObject({
+            label: "Private page: agents do not see it",
+            sublabel: "Sharing it shows the page signed in with your private session",
+            enabled: false,
+        });
+        const discreet = shareMenuItems(privateTab, null, agents(), "", { ...actions, privateMode: "discreet" });
+        expect(discreet[1].label).toBe("Discreet page: agents do not see it");
+        const normal = shareMenuItems(tab, null, agents(), "", actions);
+        expect(normal.some((item) => /agents do not see it/.test(String(item.label)))).toBe(false);
+    });
+
+    it("says each agent's entry asks for the developer's confirmation, and runs nothing by itself", () => {
+        const { actions, calls } = recorder();
+        const menu = shareMenuItems(privateTab, null, agents(), "", { ...actions, privateMode: "private" });
+        const submenu = menu.find((item) => item.type === "submenu").submenu;
+        const entry = submenu.find((item) => /Claude Code/.test(String(item.label)) && item.click != null);
+        expect(entry.sublabel).toBe("Asks for your confirmation");
+        expect(calls).toEqual([]);
+        entry.click();
+        expect(calls).toEqual(["share term-a"]);
+    });
+
+    it("gives a normal page's entries no such line", () => {
+        const { actions } = recorder();
+        const menu = shareMenuItems(tab, null, agents(), "", actions);
+        const submenu = menu.find((item) => item.type === "submenu").submenu;
+        expect(submenu.some((item) => item.sublabel === "Asks for your confirmation")).toBe(false);
+    });
+
+    it("has nothing to share on its start page, as the other start page", () => {
+        const { actions } = recorder();
+        const menu = shareMenuItems({ id: "t1", url: PrivateStartUrl }, null, agents(), "", {
+            ...actions,
+            privateMode: "private",
+        });
+        expect(menu[menu.length - 1]).toMatchObject({
+            enabled: false,
+            sublabel: "The start page cannot be shared: open an address first",
+        });
     });
 });

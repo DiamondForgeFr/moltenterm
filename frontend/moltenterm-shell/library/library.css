@@ -144,11 +144,6 @@
     flex-direction: column;
     gap: 8px;
     padding: 10px;
-    border-radius: var(--mt-radius-panel);
-    background: color-mix(in srgb, var(--mt-iron, rgb(20 17 16)) 92%, var(--mt-tone-ink, white));
-    box-shadow:
-        var(--mt-shadow-command),
-        inset 0 0 0 1px color-mix(in srgb, var(--mt-veil) 10%, transparent);
 }
 
 .mt-lib-pop p {
@@ -188,23 +183,6 @@
     font-size: var(--mt-text-12);
 }
 
-.mt-lib-search {
-    width: min(260px, 45%);
-    margin-left: auto;
-    padding: 5px 9px;
-    border: 0;
-    border-radius: var(--mt-radius-panel);
-    background: color-mix(in srgb, var(--mt-veil) 6%, transparent);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mt-veil) 10%, transparent);
-    color: var(--color-primary);
-    font-size: var(--mt-text-12);
-    outline: none;
-}
-
-.mt-lib-search:focus {
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mt-veil) 40%, transparent);
-}
-
 .mt-lib-body {
     flex: 1;
     min-height: 0;
@@ -230,7 +208,7 @@
     background: color-mix(
         in srgb,
         color-mix(in srgb, var(--mt-lib-c) 18%, var(--mt-iron, rgb(20 17 16))) 70%,
-        var(--color-black, black)
+        var(--mt-sink)
     );
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mt-veil) 7%, transparent);
     cursor: pointer;
@@ -290,16 +268,6 @@
     box-shadow:
         var(--mt-selected-line),
         inset 0 0 0 1px color-mix(in srgb, var(--mt-veil) 20%, transparent);
-}
-
-.mt-lib-sect {
-    display: flex;
-    justify-content: space-between;
-    padding: 4px 2px 0;
-    color: var(--mt-lib-fg-3);
-    font-size: var(--mt-text-11);
-    letter-spacing: 0.07em;
-    text-transform: uppercase;
 }
 
 .mt-lib-mrow {
@@ -391,6 +359,25 @@
     line-height: 1.5;
 }
 
+/* In a block (the agent chooser's suggestions) a card is no frame inside its frame (#2760): the cards are rows of the
+   block, one under the other, divided by its hairlines. */
+.df-block .mt-lib-pcards {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+}
+
+.df-block .mt-lib-pcard {
+    padding: 10px 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+}
+
+.df-block .mt-lib-pcard + .mt-lib-pcard {
+    border-top: 1px solid color-mix(in srgb, var(--df-line) 60%, transparent);
+}
+
 .mt-lib-pic {
     display: flex;
     width: 28px;
@@ -457,14 +444,6 @@
     color: var(--color-primary);
 }
 
-/* Sent to AI. */
-.mt-lib-day {
-    padding: 10px 10px 4px;
-    color: var(--mt-lib-fg-3);
-    font-size: var(--mt-text-11);
-    letter-spacing: 0.07em;
-    text-transform: uppercase;
-}
 
 .mt-lib-airow {
     display: flex;
@@ -658,11 +637,6 @@
     gap: 1px;
     padding: 4px;
     overflow-y: auto;
-    border-radius: var(--mt-radius-panel);
-    background: var(--mt-surface-2);
-    box-shadow:
-        var(--mt-shadow-command),
-        inset 0 0 0 1px var(--mt-line-2);
 }
 
 .mt-lib-scope-opt {
@@ -682,12 +656,6 @@
 .mt-lib-scope-opt:hover,
 .mt-lib-scope-opt[aria-selected="true"] {
     background: color-mix(in srgb, var(--mt-veil) 10%, transparent);
-}
-
-.mt-lib-scope-none {
-    padding: 6px 8px;
-    color: var(--mt-text-3);
-    font-size: var(--mt-text-11);
 }
 
 .mt-lib-mat {
@@ -757,31 +725,6 @@
 .mt-lib-mat-pin {
     color: var(--mt-text-3);
     font-size: var(--mt-text-11);
-}
-
-/* The form is a state, never the action orange. */
-.mt-lib-mat-form {
-    display: inline-flex;
-    flex-shrink: 0;
-    align-items: center;
-    gap: 4px;
-    height: 18px;
-    padding: 0 6px;
-    border-radius: var(--mt-radius-panel);
-    background: color-mix(in srgb, var(--mt-veil) 7%, transparent);
-    color: var(--mt-text-3);
-    font-size: var(--mt-text-11);
-    white-space: nowrap;
-}
-
-.mt-lib-mat-form.is-live {
-    background: color-mix(in srgb, var(--mt-state-ready) 18%, transparent);
-    color: var(--mt-state-ready);
-}
-
-.mt-lib-mat-form.is-warn {
-    background: color-mix(in srgb, var(--mt-state-running) 16%, transparent);
-    color: var(--mt-state-running);
 }
 
 /* The selected row carries the one orange button and the menu; the others show the menu on hover. */
@@ -867,14 +810,7 @@
 }
 
 .mt-lib-mat-ask {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
     margin: 2px 0 6px 64px;
-    padding: 8px 10px;
-    border-radius: var(--mt-radius-panel);
-    background: color-mix(in srgb, var(--mt-veil) 5%, transparent);
-    box-shadow: inset 0 0 0 1px var(--mt-line-2);
 }
 
 /* Material cards on a wide section (#1546, DS-MAT-010). The kind and the state take state and neutral tokens: the
@@ -986,15 +922,12 @@
     --mt-kind: var(--mt-state-blocked);
 }
 
+/* The form's tag over the thumbnail: the tag's tint laid over a solid surface, so the picture never shows through. */
 .mt-lib-card-state {
     position: absolute;
     top: 9px;
     right: 8px;
-    background: color-mix(in srgb, var(--mt-veil) 10%, var(--mt-surface-2));
-}
-
-.mt-lib-card-state.is-warn {
-    background: color-mix(in srgb, var(--mt-state-running) 18%, var(--mt-surface-2));
+    background: linear-gradient(var(--df-tag-fill), var(--df-tag-fill)), var(--mt-surface-2);
 }
 
 /* The one action and the menu at the foot of the visual, on hover, focus or selection. */
@@ -1064,14 +997,6 @@
 
 .mt-lib-card-place.is-live {
     color: var(--mt-text-1);
-}
-
-.mt-lib-card-dot {
-    flex: none;
-    width: 6px;
-    height: 6px;
-    border-radius: 9999px;
-    background: var(--mt-state-ready);
 }
 
 .mt-lib-card-origin {
@@ -1358,6 +1283,25 @@
     isolation: isolate;
 }
 
+/* The open block's page stands on the kit's ground (#2675), but its ground lies under the channels (#2681): painted as
+   the page's own background it would cover them, since a block's background paints above the stage's negative layers,
+   and the molten would stop at the page's top edge. So the page paints no background and a layer below the channels'
+   (z-index -2 under their -1) paints the same ground, from the same slot, over the same box. */
+.mt-lib-setpage > .df-tile-room {
+    position: relative;
+    background: transparent;
+}
+
+.mt-lib-setpage > .df-tile-room::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    border-radius: inherit;
+    background: var(--df-ground);
+    pointer-events: none;
+}
+
 /* Above the sticky row (z-index 3): the clicked chip melts where it is. */
 .mt-reveal-layer {
     position: absolute;
@@ -1444,7 +1388,7 @@
     position: relative;
     z-index: 1;
     /* The glyph reads on the molten in both themes. */
-    filter: drop-shadow(0 0 1px color-mix(in srgb, black 70%, transparent));
+    filter: drop-shadow(0 0 1px color-mix(in srgb, var(--mt-black) 70%, transparent));
 }
 
 .mt-reveal-melt {
@@ -1471,7 +1415,7 @@
         var(--mt-action-glint) 0,
         var(--mt-state-running) 18%,
         var(--mt-melt-ember) 70%,
-        color-mix(in oklab, var(--mt-melt-ember) 70%, black)
+        color-mix(in oklab, var(--mt-melt-ember) 70%, var(--mt-black))
     );
 }
 
@@ -1547,7 +1491,7 @@
     position: absolute;
     inset: 4px 0;
     border-radius: var(--mt-radius-control);
-    --mt-ch-edge: color-mix(in oklab, var(--mt-action) 62%, black);
+    --mt-ch-edge: color-mix(in oklab, var(--mt-action) 62%, var(--mt-black));
     --mt-ch-lump: color-mix(in srgb, var(--mt-action-glint) 40%, transparent);
     --mt-ch-clot: color-mix(in srgb, var(--mt-ch-edge) 50%, transparent);
     background:
@@ -1619,7 +1563,7 @@
 }
 
 .mt-ch-elbow-edge {
-    stroke: color-mix(in oklab, var(--mt-action) 78%, black);
+    stroke: color-mix(in oklab, var(--mt-action) 78%, var(--mt-black));
     stroke-width: 8px;
     filter: drop-shadow(0 0 3px color-mix(in srgb, var(--mt-action) 60%, transparent));
 }
@@ -1645,7 +1589,7 @@
         var(--mt-action-glint) 0 22%,
         var(--mt-state-running) 46%,
         var(--mt-action) 72%,
-        color-mix(in oklab, var(--mt-action) 66%, black)
+        color-mix(in oklab, var(--mt-action) 66%, var(--mt-black))
     );
     box-shadow: 0 0 10px 2px color-mix(in srgb, var(--mt-state-running) 50%, transparent);
 }
@@ -1764,27 +1708,7 @@
     font-size: var(--mt-text-11);
 }
 
-.mt-lib-agstate::before {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--mt-state-draft);
-    content: "";
-}
-
-.mt-lib-agstate[data-state="signedin"]::before {
-    background: var(--mt-state-ready);
-}
-
-.mt-lib-agstate[data-state="signinunseen"]::before {
-    background: var(--mt-state-info);
-}
-
 /* An install or uninstall that runs shows the app's working dominoes (#1712) in place of the state dot. */
-.mt-lib-agstate[data-state="running"]::before {
-    display: none;
-}
-
 .mt-lib-agstate[data-state="running"] .df-domino-loader,
 .mt-lib-agdom {
     color: var(--mt-state-running);
@@ -1797,28 +1721,16 @@
     gap: 12px;
 }
 
-.mt-lib-agblock {
+/* What a block of the agent's page holds (#2641): its words keep the page's own rhythm inside the suite's block. */
+.mt-lib-agbody {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: 12px;
-    border-radius: var(--mt-radius-panel);
-    background: color-mix(in srgb, var(--mt-veil) 5%, transparent);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mt-veil) 6%, transparent);
     font-size: var(--mt-text-12);
     line-height: 1.5;
 }
 
-.mt-lib-agblock h4 {
-    margin: 0;
-    color: var(--mt-lib-fg-3);
-    font-size: var(--mt-text-11);
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-}
-
-.mt-lib-agblock p {
+.mt-lib-agbody p {
     margin: 0;
 }
 
@@ -1862,17 +1774,23 @@
 .mt-lib-feat-list {
     display: flex;
     flex-direction: column;
-    gap: 8px;
     margin: 0;
     padding: 0;
     list-style: none;
 }
 
 .mt-lib-feat {
+    display: flex;
     flex-direction: row;
     align-items: flex-start;
     justify-content: space-between;
     gap: 16px;
+    font-size: var(--mt-text-12);
+    line-height: 1.5;
+}
+
+.mt-lib-feat p {
+    margin: 0;
 }
 
 .mt-lib-feat-main {
@@ -1880,12 +1798,6 @@
     min-width: 0;
     flex-direction: column;
     gap: 4px;
-}
-
-.mt-lib-feat-name {
-    color: var(--color-primary);
-    font-size: var(--mt-text-13);
-    font-weight: 600;
 }
 
 .mt-lib-feat-meta {

@@ -12,7 +12,6 @@ vi.mock("@/app/store/wshrpcutil", () => ({ TabRpcClient: rpc }));
 
 import { codingAgentIds, codingAgentName, rememberedProjectAgent } from "../coding-agent/coding-agent";
 import { agentCommandTable, agentTakesModes, ClaudeCommands, CodexCommands } from "../command-panel/agent-commands";
-import { agentName } from "../companion/companion-task-model";
 import { morphCall } from "../morph/morph-call-model";
 import { AgentFeaturesModel, agentsWith, currentFeatureMatrix } from "./agent-features-model";
 
@@ -22,14 +21,14 @@ describe("cold start (FR-AGC-003)", () => {
         expect(AgentFeaturesModel.getInstance().refreshed).toBe(false);
         expect(rpc.wshRpcCall).toHaveBeenCalledTimes(0);
         expect(codingAgentIds()).toEqual(["claude", "codex"]);
-        expect(agentsWith(matrix, "usage")).toEqual(["claude", "codex"]);
+        expect(agentsWith(matrix, "usage")).toEqual(["claude", "codex", "kimi"]);
         expect(agentsWith(matrix, "launcher")).toEqual(["claude", "codex"]);
         expect(agentsWith(matrix, "statusline")).toEqual(["claude"]);
         expect(agentCommandTable("claude")).toBe(ClaudeCommands);
         expect(agentCommandTable("codex")).toBe(CodexCommands);
         expect(agentTakesModes("claude")).toBe(true);
-        expect(morphCall("codex")).toBe("$morph");
-        expect([codingAgentName("claude"), agentName("codex"), agentName("gemini")]).toEqual([
+        expect(morphCall("codex")).toBe("$mt-morph");
+        expect([codingAgentName("claude"), codingAgentName("codex"), codingAgentName("gemini")]).toEqual([
             "Claude Code",
             "Codex",
             "Gemini CLI",

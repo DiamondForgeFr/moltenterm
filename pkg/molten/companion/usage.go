@@ -6,6 +6,7 @@ package companion
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
@@ -174,6 +175,10 @@ func (m *Manager) usageInfoCtx(parent context.Context, blockId string, agent str
 	info.Experimental = experimentalInfo(a, settings, res)
 	info.RefreshMs = usage.RefreshEveryOf(a, settings).Milliseconds()
 	info.Gauges, info.Snapshot, info.Reason, info.SourceName = res.State, res.Snapshot, res.Reason, res.SourceName
+	// A source with its own confirmation is not enabled yet, but the agent's gauges are: show its offer rather than off.
+	if info.Gauges == usage.GaugesOff && info.Experimental != nil && usage.GaugesOn(settings, agent) {
+		info.Gauges, info.Reason = usage.GaugesUnavailable, usage.ReasonWaiting
+	}
 	waiting := res.State == usage.GaugesUnavailable && res.Reason == usage.ReasonWaiting
 	// Values that stopped coming may be those of a relay the user took out of the settings: they show, with their
 	// age, only while the settings still run it.
@@ -364,6 +369,17 @@ func (m *Manager) publishBlockUsage(info UsageInfo) {
 		return
 	}
 	m.publishUsage(info)
+}
+
+// settingsUnreadable tells a settings.json that failed to read: its values then fall back to the defaults, which would
+// read as every source turned off and clear what the sources recorded (#2451). The sources wait for a readable file.
+func settingsUnreadable(config wconfig.FullConfigType) bool {
+	for _, e := range config.ConfigErrors {
+		if filepath.Base(e.File) == "settings.json" {
+			return true
+		}
+	}
+	return false
 }
 
 // settingsChanged clears what a source read once the user turned it off (the agent's gauges or the source's own

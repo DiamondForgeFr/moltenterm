@@ -65,7 +65,7 @@ export function DownloadPill({ blockId }: { blockId: string }) {
             type="button"
             data-testid="download-pill"
             aria-label={label}
-            title={label}
+            data-tip={label}
             onClick={() => model.request()}
             className="flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-6 border border-border pr-1.5 pl-1 text-11 text-primary tabular-nums hover:bg-hover"
         >

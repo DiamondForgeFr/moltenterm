@@ -8,7 +8,7 @@ import (
 	"slices"
 )
 
-// The mod design view (FR-MORPH-019, DS-MORPH-016): /morph opens a dedicated tab, the agent's terminal on the left and
+// The mod design view (FR-MORPH-019, DS-MORPH-016): /mt-morph opens a dedicated tab, the agent's terminal on the left and
 // a guiding panel on the right. The agent drives the panel with `molten morph design`; wavesrv holds one design per
 // mod (pkg/molten/morphdesign), and the panel only renders it and relays the developer's clicks. These names are
 // shared with wsh and with the frontend (frontend/moltenterm-shell/morph-design).

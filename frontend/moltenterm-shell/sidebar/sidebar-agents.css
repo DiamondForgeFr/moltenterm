@@ -81,7 +81,7 @@
     box-shadow: inset 0 0 0 1px var(--mt-line-2);
     color: var(--color-primary);
     font-size: var(--mt-text-11);
-    font-weight: 600;
+    font-weight: var(--mt-weight-semibold);
 }
 
 .mt-sb-av.is-large {
@@ -127,7 +127,7 @@
 .mt-sb-agent-nm {
     overflow: hidden;
     color: var(--color-primary);
-    font-weight: 600;
+    font-weight: var(--mt-weight-semibold);
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -175,7 +175,7 @@
     background: color-mix(in srgb, var(--mt-veil) 24%, var(--mt-surface-0));
     color: var(--mt-text-2);
     font-size: var(--mt-text-11);
-    font-weight: 500;
+    font-weight: var(--mt-weight-medium);
     line-height: 14px;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -193,6 +193,48 @@
 .mt-sb-agent-dom {
     flex: none;
     color: var(--mt-state-running);
+}
+
+/* A lead whose sub-agents work (#2502): the count and the dominoes in one pill on the right, and, when its own turn
+   ended and only they work, its second line in the action colour instead of "inactif". */
+.mt-sb-agent-subs {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    padding: 1px 7px;
+    border: 1px solid var(--mt-line-2);
+    border-radius: 9999px;
+    background: color-mix(in srgb, var(--mt-veil) 10%, transparent);
+    color: var(--mt-text-2);
+    font-size: var(--mt-text-11);
+    font-variant-numeric: tabular-nums;
+    line-height: 16px;
+}
+
+.mt-sb-agent-subs > .df-domino-loader {
+    color: var(--mt-state-running);
+}
+
+.mt-sb-arow.is-subs .mt-sb-agent-ss {
+    color: var(--mt-accent);
+}
+
+/* A service the agent left running (#2583): the agent is not at work, so a calm plug takes the dominoes' place, in the
+   discreet text, with no animation. Its line says what runs, one step brighter than the done row's own words, which the
+   row's dimming would leave hard to read. */
+.mt-sb-agent-svc {
+    display: inline-flex;
+    flex: none;
+    color: var(--mt-text-3);
+}
+
+.mt-sb-arow.is-service .mt-sb-agent-ss {
+    color: var(--mt-text-2);
+}
+
+.mt-sb-leaf.is-svc > svg {
+    color: var(--mt-text-3);
 }
 
 .mt-sb-tree {
@@ -334,9 +376,9 @@
     border: 0;
     border-radius: var(--mt-radius-panel);
     background: transparent;
-    color: color-mix(in srgb, var(--mt-accent, var(--color-accent)) 75%, var(--mt-tone-ink, white));
+    color: color-mix(in srgb, var(--mt-accent, var(--color-accent)) 75%, var(--mt-tone-ink, var(--mt-white)));
     font-size: var(--mt-text-12);
-    font-weight: 600;
+    font-weight: var(--mt-weight-semibold);
     cursor: pointer;
 }
 
@@ -394,7 +436,7 @@
     color: var(--mt-text-3);
     font-size: var(--mt-text-11);
     font-style: normal;
-    font-weight: 400;
+    font-weight: var(--mt-weight-regular);
 }
 
 .mt-sb-leaf .mt-sb-note {
@@ -445,7 +487,7 @@
 }
 
 .mt-sb-note-in:focus {
-    border-color: color-mix(in srgb, var(--mt-accent, var(--color-accent)) 70%, white);
+    border-color: color-mix(in srgb, var(--mt-accent, var(--color-accent)) 70%, var(--mt-white));
 }
 
 .mt-sb-note-in::placeholder {

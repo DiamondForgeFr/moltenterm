@@ -6,12 +6,10 @@
 
 import { cn } from "@/util/util";
 import { useT, useTCount } from "../i18n/i18n";
+import { Callout, Tag, type TagTone } from "../suite/labels";
+import { SetupBlock } from "./release-setup-block";
 import type { SetupSource } from "./release-setup-model";
 import { AppTypes, SetupAppType, SetupPath, SetupSurvey, SurveyRow, surveyRows } from "./release-setup-stepper";
-
-export const BlockClass = "flex min-w-0 flex-col gap-2 rounded-6 border border-border p-3";
-export const ChipClass =
-    "self-start rounded-4 border border-border px-1.5 py-0.5 text-10 tracking-wide text-muted uppercase";
 
 const RowMark: Record<SurveyRow["state"], { glyph: string; className: string }> = {
     ok: { glyph: "✓", className: "border-success/50 text-success" },
@@ -26,6 +24,7 @@ export function Option({
     label,
     sub,
     tag,
+    tagTone = "accent",
     testId,
 }: {
     selected: boolean;
@@ -33,6 +32,8 @@ export function Option({
     label: string;
     sub?: React.ReactNode;
     tag?: string;
+    // The orange tag pushes a choice (recommended); what only says a fact (detected) is neutral.
+    tagTone?: TagTone;
     testId?: string;
 }) {
     return (
@@ -57,9 +58,7 @@ export function Option({
                 <span className="text-12 font-medium text-primary">{label}</span>
                 {sub ? <span className="text-11 text-muted">{sub}</span> : null}
             </span>
-            {tag ? (
-                <span className="shrink-0 rounded-4 border border-accent/50 px-1.5 text-10 text-accent">{tag}</span>
-            ) : null}
+            {tag ? <Tag tone={tagTone}>{tag}</Tag> : null}
         </button>
     );
 }
@@ -92,10 +91,14 @@ export function DetectStep({
     const rows = survey ? surveyRows(survey, pipelineRef) : [];
     const recommended = survey?.recommended ?? "analyse";
     return (
-        <div className="grid grid-cols-1 gap-3 @min-[48rem]:grid-cols-2" data-testid="setup-detect">
-            <div className={BlockClass} role="radiogroup" aria-label={t("mc.setup.detect.typeTitle")}>
-                <span className={ChipClass}>{t("mc.setup.detect.typeTitle")}</span>
-                <p className="text-12 text-secondary">{t("mc.setup.detect.typeIntro")}</p>
+        <div className="grid grid-cols-1 gap-x-6 @min-[48rem]:grid-cols-2" data-testid="setup-detect">
+            <SetupBlock
+                title={t("mc.setup.detect.typeTitle")}
+                concept="appType"
+                description={t("mc.setup.detect.typeIntro")}
+                role="radiogroup"
+                aria-label={t("mc.setup.detect.typeTitle")}
+            >
                 {AppTypes.map((type) => (
                     <Option
                         key={type}
@@ -104,13 +107,16 @@ export function DetectStep({
                         label={t(`mc.setup.appType.${type}`)}
                         sub={type === detected && evidence ? evidence : t(`mc.setup.appType.${type}Hint`)}
                         tag={type === detected && type !== "other" ? t("mc.setup.detect.detected") : undefined}
+                        tagTone="neutral"
                         testId={`setup-type-${type}`}
                     />
                 ))}
-            </div>
-            <div className={BlockClass}>
-                <span className={ChipClass}>{t("mc.setup.detect.pipelineTitle")}</span>
-                <p className="text-12 text-secondary">{t("mc.setup.detect.pipelineIntro")}</p>
+            </SetupBlock>
+            <SetupBlock
+                title={t("mc.setup.detect.pipelineTitle")}
+                concept="ci"
+                description={t("mc.setup.detect.pipelineIntro")}
+            >
                 {error ? (
                     <p className="text-12 text-warning" role="alert">
                         {t("mc.setup.detect.unread", { error })}
@@ -139,15 +145,12 @@ export function DetectStep({
                     ))}
                 </ul>
                 {survey ? (
-                    <div
-                        className="rounded-4 border border-border bg-hover px-2.5 py-1.5 text-12 text-secondary"
-                        data-testid="setup-detect-verdict"
-                    >
+                    <Callout plain data-testid="setup-detect-verdict">
                         <span className="font-medium text-primary">
                             {survey.ships ? t("mc.setup.detect.ships") : t("mc.setup.detect.noShips")}
                         </span>{" "}
                         {survey.ships ? t("mc.setup.detect.shipsNext") : t("mc.setup.detect.noShipsNext")}
-                    </div>
+                    </Callout>
                 ) : null}
                 <div className="flex flex-col gap-1.5" role="radiogroup" aria-label={t("mc.setup.detect.pathTitle")}>
                     <Option
@@ -166,7 +169,7 @@ export function DetectStep({
                         testId="setup-path-describe"
                     />
                 </div>
-            </div>
+            </SetupBlock>
         </div>
     );
 }

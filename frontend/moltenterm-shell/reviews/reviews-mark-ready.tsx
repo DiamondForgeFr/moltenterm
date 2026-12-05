@@ -9,7 +9,7 @@ import { useState } from "react";
 import { useEscape } from "../dialog-frame";
 import { useT } from "../i18n/i18n";
 import { Phrase, useWordPhrase } from "../i18n/phrase";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { ReviewsModel } from "./reviews-store";
 
@@ -67,7 +67,8 @@ export function MarkReadyButton({ state, className }: { state: MarkReadyState; c
     const t = useT();
     const sending = state.phase === "sending";
     return (
-        <button
+        <MoltenButton
+            variant="primary"
             type="button"
             onClick={(e) => {
                 e.stopPropagation();
@@ -78,14 +79,13 @@ export function MarkReadyButton({ state, className }: { state: MarkReadyState; c
             onKeyDown={stop}
             aria-busy={sending || undefined}
             aria-expanded={state.phase !== "idle"}
-            className={cn("molten-btn flex shrink-0 cursor-pointer items-center gap-1.5 rounded-6 text-12", className)}
-            title={t("reviews.ready.buttonTitle")}
+            className={cn("flex shrink-0 items-center gap-1.5 px-0 py-0", className)}
+            data-tip={t("reviews.ready.buttonTitle")}
             data-testid="reviews-mark-ready"
         >
             {sending ? <DominoLoader /> : <i className="fa fa-solid fa-eye text-11" />}
             {sending ? t("reviews.ready.sending") : t("reviews.ready.button")}
-            <MoltenWave />
-        </button>
+        </MoltenButton>
     );
 }
 
@@ -121,25 +121,26 @@ export function MarkReadyConfirm({
                 {failed ? state.error : [notes, t("reviews.ready.confirm")].filter((s) => !!s).join(" ")}
             </span>
             {failed ? null : (
-                <button
+                <MoltenButton
+                    variant="primary"
                     type="button"
                     onClick={state.confirm}
                     aria-busy={state.phase === "sending" || undefined}
-                    className="molten-btn flex shrink-0 cursor-pointer items-center gap-1.5 rounded-6 px-2.5 py-1 text-12"
+                    className="flex shrink-0 items-center gap-1.5 px-2.5 py-1"
                     data-testid="reviews-mark-ready-yes"
                 >
                     {state.phase === "sending" ? <DominoLoader /> : null}
                     {state.phase === "sending" ? t("reviews.ready.sending") : t("reviews.ready.confirmButton")}
-                    <MoltenWave />
-                </button>
+                </MoltenButton>
             )}
-            <button
+            <MoltenButton
+                variant="secondary"
                 type="button"
                 onClick={state.cancel}
-                className="flex shrink-0 cursor-pointer items-center rounded-6 border border-border px-2 py-1 text-12 text-secondary hover:bg-hover hover:text-primary"
+                className="flex shrink-0 items-center px-2 py-1"
             >
                 {failed ? t("reviews.ready.dismiss") : t("common.cancel")}
-            </button>
+            </MoltenButton>
         </div>
     );
 }

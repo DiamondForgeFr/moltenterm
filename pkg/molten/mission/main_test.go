@@ -32,6 +32,9 @@ const NoGitMaintenanceConfig = "[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\
 var TestGitConfigPath string
 
 func TestMain(m *testing.M) {
+	if os.Getenv(ciHelperEnv) != "" {
+		os.Exit(runCiHelper())
+	}
 	os.Exit(ghguard.Wrap(func() int { return runWithTestGitConfig(m) }))
 }
 
@@ -52,6 +55,8 @@ func runWithTestGitConfig(m *testing.M) int {
 	// login shell's: set once here, so that no fixture has to replace it, which would keep its tests from running in
 	// parallel.
 	readLoginPath = func() string { return os.Getenv("PATH") }
+	loginPathKnown = func() bool { return true }
+	recheckLoginPath = readLoginPath
 	return m.Run()
 }
 
@@ -59,7 +64,7 @@ func runWithTestGitConfig(m *testing.M) int {
 // others read or reads state that the others disturb. Go runs the parallel tests together once every serial one is
 // over, so a serial test may change package-level state or the environment without disturbing them.
 //
-// serialTest marks such a test: one that replaces readLoginPath, appBinDir, depSyncTimeout, depSyncKillGrace, a tab
+// serialTest marks such a test: one that replaces readLoginPath, loginPathKnown, recheckLoginPath, appBinDir, depSyncTimeout, depSyncKillGrace, a tab
 // opener or the agent line, one that measures the process (the heap) or one that counts what a file-system watch
 // reports, which a busy machine delivers late. It sets an environment variable only so that Go refuses a t.Parallel()
 // on the same test, in either order: a restored variable another test just read, or a timeout another test waits for,

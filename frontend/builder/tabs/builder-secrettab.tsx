@@ -9,7 +9,6 @@ import { globalStore } from "@/app/store/jotaiStore";
 import { useAtomValue } from "jotai";
 import { memo, useState, useEffect } from "react";
 import { Check, AlertTriangle } from "lucide-react";
-import { Tooltip } from "@/app/element/tooltip";
 import { Modal } from "@/app/modals/modal";
 import { modalsModel } from "@/app/store/modalmodel";
 import { MoltenWave } from "../../moltenterm-shell/molten-button"; // MOLTENTERM-PATCH (#145)
@@ -31,13 +30,15 @@ const SecretRow = memo(({ secretName, secretMeta, currentBinding, availableSecre
 
     return (
         <div className="flex items-center gap-4 py-2 border-b border-border">
-            <Tooltip content={!isMapped ? "Secret is Not Mapped" : isValid ? "Secret Has a Valid Mapping" : "Secret Binding is Invalid"}>
-                <div className="flex items-center">
-                    {!isMapped && <AlertTriangle className="w-5 h-5 text-yellow-500" />}
-                    {isInvalid && <AlertTriangle className="w-5 h-5 text-red-500" />}
-                    {isValid && <Check className="w-5 h-5 text-green-500" />}
-                </div>
-            </Tooltip>
+            <div
+                className="flex items-center"
+                // MOLTENTERM-PATCH (#2661): the suite's tip in place of Wave's Tooltip
+                data-tip={!isMapped ? "Secret is Not Mapped" : isValid ? "Secret Has a Valid Mapping" : "Secret Binding is Invalid"}
+            >
+                {!isMapped && <AlertTriangle className="w-5 h-5 text-yellow-500" />}
+                {isInvalid && <AlertTriangle className="w-5 h-5 text-red-500" />}
+                {isValid && <Check className="w-5 h-5 text-green-500" />}
+            </div>
             <div className="flex-1 flex items-center gap-2">
                 <span className="font-medium text-primary">{secretName}</span>
                 {!secretMeta.optional && (

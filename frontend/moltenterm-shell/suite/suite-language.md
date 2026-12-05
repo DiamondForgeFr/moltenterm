@@ -16,7 +16,7 @@ because its identity is the most finished: `src/index.css` (`.glow-ring`, the ra
   accent tile on the top-left corner. One line of description comes first, then the rows, flush with the block's
   edges and divided by hairlines.
 - **The label chip.** 24 px high, 11 px semibold uppercase, 0.08 em tracking, filled with the accent (a top-to-bottom
-  fade to 85 %), with a soft accent shadow. The same chip is the active tab when a block holds tabs.
+  fade to 85 %), with no drop shadow (#2677). The same chip is the active tab when a block holds tabs.
 - **Option rows for short exclusive choices.** A radio, an optional icon, the label, and "Selected" in the accent on
   the right. The selected row gets a 7 % accent wash. Every choice stays in sight, so no menu is needed for four
   choices or fewer.
@@ -28,7 +28,8 @@ because its identity is the most finished: `src/index.css` (`.glow-ring`, the ra
 - **One icon set.** Lucide, one icon per concept (`suite-icons.ts`). A concept Notulia already draws keeps Notulia's
   icon. A concept only MoltenTerm has is marked `proposed` until the kit settles it.
 - **Flat surfaces.** Hairline borders, no gradients on cards, no heavy shadows. Depth comes from the border and the
-  accent, not from elevation.
+  accent, not from elevation. Never a frame inside a frame (#2753, "No frame inside a frame" below): a framed surface
+  holds flat rows.
 
 ## What stays MoltenTerm
 
@@ -39,7 +40,9 @@ because its identity is the most finished: `src/index.css` (`.glow-ring`, the ra
 - **Its fonts and type scale.** Rows use 12 px and descriptions 12 px (`--mt-text-*`); Notulia uses 14 px. The kit
   reads them through `--df-text-*`.
 - **Its warm neutrals** (`--mt-surface-*`, `--mt-line-*`, `--mt-text-*`), the terminal's dark theme, and the
-  `molten-btn` call to action with its wave. The kit has no button of its own: each app keeps its call to action.
+  molten call to action with its wave. The kit's button (`MoltenButton`, `button.tsx` and `button.css`, #2639) draws every
+  button of the suite from the `--df-btn-*` slots: an app maps its fill, its state colours and its focus ring, and its
+  theme changes the look.
 - **Its density.** Rows of 28/32 px elsewhere in the shell, and the terminal stays black.
 - **Its motion tokens.** The kit's durations map onto `--mt-duration-*`, so MoltenTerm's reduced-motion setting stops
   the kit as well.
@@ -53,15 +56,98 @@ Unset, the kit falls back to `--df-accent`, as Notulia does. The terminal stays 
 
 ## Using the kit in MoltenTerm
 
-- Components (`suite.tsx`): `SectionBlock` (title chip, `icon`, `description`, `footer` straddling the bottom border,
-  `glow`, `tone="danger"`, `titleCase="as-is"`), `BlockRows`, `OptionList` + `OptionRow`, `RadioDot`, `ToggleGroup`,
+- Components (`suite.tsx`): `SectionBlock` (title chip, or `tabs` in the pocket instead of the chip: the selected tab
+  is the label chip, the others are off chips, an optional "+N" chip last; `icon`, `description`, `footer` straddling
+  the bottom border, `glow`, `tone="danger"`, `titleCase="as-is"`, and for a folding section `collapsible` / `open` /
+  `onToggle` and a `summary` line, #2641), `BlockRows`, `OptionList` + `OptionRow`, `RadioDot`, `ToggleGroup`,
   `GlowRing`, `SuiteSignature` (the "MoltenTerm 1.0.0 · A DiamondForge product" line, #740: the app passes its name,
   version and translated label; it sits only in quiet places, the end of Settings' sidebar and under the version in
   the version history, never in the status bar or the tab bar).
+- Tips (`tips.tsx`, `tips-controller.ts`, `tips-model.ts`, `tips.css`, #2642): an element says its hover words with
+  `data-tip`, never a native `title`, and one `TipHost` mounted once at the root of the window draws them (a pause on
+  hover, sooner on keyboard focus, `aria-describedby` while open, Escape; only when the tip adds something to what the
+  element shows). `data-tip-accent` and `data-tip-accent-colour` colour a figure of the words, `data-tip-placement` asks
+  for a side, `data-tip-anchor` (a selector, matched from the element up) names the part the tip stands against instead
+  of the element (the buttons of a tray: the tip stands beside the tray, not on its edge), `data-tip-own` leaves an
+  element's popover to another host. A tip names nothing: an icon-only button
+  also takes an `aria-label`. A tip that holds a link or a button is `useInteractiveTip` + `InteractiveTip`. The look
+  reads `--df-tip-*`, `--df-text-tip` and `--df-duration-tip`, which an app maps on its `:root`.
+- Small labels (`labels.tsx` over `labels.css`, #2645), each drawn once and read by every surface:
+  - `StatusDot` is the heat scale's mark, one shape per state (a diamond blocked, a turning arc running, a filled dot
+    ready, a hollow dot draft or off, a haloed dot waiting), 8 px at least. Straw (warning) is never a dot. MoltenTerm's
+    `StateMark` is this dot with the working beat on its arc. A call site picks the state by its meaning: connected is
+    ready, reconnecting is running, needs approval is waiting, stopped or off is draft, failed is blocked.
+  - `CountBadge` is the count on an icon's corner (the rail), in a state's colour, with a bare-dot form.
+  - `Tag` is a short static label: 18 px, the control radius, 11 px medium, no capitals, an optional icon. Tones:
+    neutral, accent (only what pushes a choice: orange marks actions, so a status such as "latest" or "prepared" is
+    neutral or success), success, warning, danger, running (what goes on now: the running heat on its edge and wash, the
+    word in the secondary text, a `DominoLoader` inside in the heat; the terminal header's CI verdict while the CI runs,
+    #2740).
+  - `Callout` is a banner in a tone (danger, warning, info: an orange tint that only informs is info), with an icon, a
+    `busy` form (the inline dominoes), a `compact` size and a `plain` text colour for long content; a short message
+    takes the tone's colour.
+  - The count pill is `.df-count` (`BlockCount`, 24 px, tabular digits); a block's tag is that pill with its content.
+  - The state colours and the secondary text are slots (`--df-state-*`, `--df-text-secondary`, `--df-accent-text`,
+    `--df-accent-wash`, `--df-badge-ring`) that an app maps once on its `:root`, like the rest of the kit.
+- Panel bars, group heads and tiles (`panel-toolbar.tsx`, `group-header.tsx`, `option-tile.tsx` over `suite-surfaces.css`,
+  #2656), each drawn once and read by every surface; the words, the text colour and the data stay the caller's:
+  - `PanelToolbar` is the bar under a panel's own header: `layout` (`line`, `wrap` by words, `chips` by chips),
+    `density` (`tight`, `snug`, `roomy`: 4, 6 or 8 px above and below), `tone` (`plain`, `well`, `note`) and `size`
+    (`meta`, `desc`). A width or a kept metric (`gap-1.5`, `pl-8`) goes in `className`.
+  - `GroupHeader` is the head of a group of rows: a mark (`GroupSwatch` or an icon), the name (a string truncates, a node
+    is laid out as it is), the count (a number, or what the group counts in words: "2 slots of 2", #2769), `current` (the
+    word of the place the user is in) and `actions`. `form="row"` is a
+    line of a table, the count a `Tag`; `form="label"` is small muted capitals, the count a plain number;
+    `form="band"` is the head of a group of rows across its block (#2694, see "The CI/CD kit pieces" below).
+  - `OptionTile` is one tile of an exclusive set: `selected`, `face` (`bare`, `line`, `card`) and `role` (radio, option,
+    button, img: the state attribute follows it). The chosen tile carries the selected liseré (`--df-selected-line`) over
+    a 10 % accent wash and never an edge of its own colour (DS-SHELL-156); its size and layout are `className`.
+  - `build/panel-surfaces.test.ts` fails when a surface draws a bar, a group head or a chosen tile's ring by hand.
+- **`Meter`** (`meter.tsx` over `meter.css`, #2769, FR-SHELL-162): one thing shared out (the processor's cores, the memory),
+  drawn as a track of parts in order with a ceiling marked on it and every part named in words under it. The head is its
+  `name`, an optional `icon` and a `summary` on the right ("8.3 cores of 10", cut with an ellipsis when too long); the track
+  is 8 px high in the veil at 7 %, with `parts` (`{ id, tone, value, legend }`) drawn in order at their share of `total`
+  (`meterWidths`: a part past the total is scaled with the others, so the parts never fill more than the track), and
+  `mark` (`{ at, tip }`: a 2 px line across the track at the ceiling, with a wider hit area for its tip, `data-tip`). The
+  tones are the heat scale's slots (`--df-state-*`): `running`, `running-soft` (the same, paler: a share of what runs),
+  `warning` (what runs outside the rules), `ready`, `blocked`, `info`, and `neutral` and `free`, the veil's: `neutral` is what
+  no state names (30 % of `--df-veil`), `free` is what is left, which is the track itself, so only its legend key is drawn,
+  as an outline. A part never rests on its colour alone: the legend names each part with its figure (a wrapped line of
+  keys), and the track is `role="img"` with `label`, which says the parts and the ceiling in one sentence. The kit says no
+  word and imports nothing of the app; the numbers, the words and the tones are the caller's. `--df-veil` is a slot an app
+  maps once (MoltenTerm: `--mt-veil`, which turns around in the light theme); unset it is `--df-text`. A bar of one value
+  that fills towards completion (a download) is a progress bar, not a meter. `build/meter-guard.test.ts` fails when a surface
+  draws a meter by hand (the kit's classes outside the kit, a stylesheet for a track or a mark, a `role="meter"`, a
+  stacked track of percentage spans) and `suite/meter.test.tsx` reads the component. The companion's Resources block draws
+  its processor and memory with it.
+- The CI/CD kit pieces (#2694, epic #2638, "The CI/CD kit pieces" below): `BarTool` and `BarPlace` (`bar-tool.tsx`), the
+  fitting `BlockBar` (`fit-bar.ts`), `StepBar` and `StepTimeline` (`step-timeline.tsx`), `GroupHeader form="band"`,
+  `SegmentedControl compact` and `FactRow` (`fact-row.tsx`).
+- Form fields (`fields.tsx` over `fields.css`, #2644, #2688): `TextField`, `TextArea`, `SelectField` (the native select, for
+  plain text rows) and `SearchField` are the fields. `MenuSelectField` is the select's frame on a button that opens a menu,
+  for a choice whose rows say more than an `<option>` can (a state mark, a hint, an action at the row's end): the children
+  are the value (a muted word after it is a `.df-select-note`), `open` takes the accent as a focused field does, and the
+  caller draws the menu (MoltenTerm's is the app menu, `MenuSelect` in `../menu/menu-select.tsx`). A field shows its focus
+  by its frame's accent border only: `fields.css` drops the app's keyboard ring on the bare field, outside the layer, because
+  an unlayered ring outranks the layer (#2752, `build/field-focus-ring.test.ts`). The kit has no date field: a date is a
+  `TextField type="date"`, the native picker in the text field's frame, its parts in the text slots.
 - Icons: `suiteIcon("language")` and the other concepts in `suite-icons.ts`. Use named imports from `lucide-react`
   only.
+- Time (`time-format.ts`, #2643): `ago(env, at, now, style)`, `when(env, at, style)`, `duration(env, ms, style)`, `unit` and
+  `dayAge` write every age ("5 min ago"), moment ("19 Sept, 14:03") and length of time ("3 min 05"). They are pure and import
+  nothing: `env` is `{ locale, t }`, the language and the app's translate function, and the words are the `time.*` keys
+  (`time.justNow`, `time.now`, `time.ago`, `time.second`, `time.minute`, `time.hour`, `time.day`, `time.minutesSeconds`,
+  `time.hoursMinutes`, `time.lessThanMinute`) that the app's dictionaries carry. Dates are written in one locale, English
+  as en-GB. MoltenTerm wires its own language in `../time-format.ts`, which is what its surfaces import;
+  `build/time-format.test.ts` fails on a surface that formats a date or a duration itself.
+- The copied flash (`use-copied-flash.ts`, #2648): `const [copied, flashCopied] = useCopiedFlash();` then `flashCopied()` once
+  the text is on the clipboard. `copied` is true for `CopiedFlashMs`, one duration for every copy button of the suite, and
+  the timer ends with the component. A model that holds the flag takes the same timer as a `CopiedFlash`. It imports
+  nothing of the app. `build/copied-flash.test.ts` fails on a surface that puts a copied flag back to false itself.
 - The mapping of the `--df-*` slots lives in `../tokens.css`. The token lint (`build/token-lint.ts`) accepts
-  `var(--df-text-*)`, `var(--df-weight-*)` and `var(--df-duration-*)`. The build's radius snap (`build/cap-radius.ts`, onto the two radii of FR-SHELL-118)
+  `var(--df-text-*)`, `var(--df-weight-*)` (`-regular`, `-medium`, `-semibold`) and `var(--df-duration-*)`, and fails on a raw colour
+  in a kit rule (#2647): a shadow or a darkened fill is drawn with `--df-shade` (the slot an app maps, black by default) and a
+  wash with the app's own slots, never with `black`, `white` or an `rgba()`. The build's radius snap (`build/cap-radius.ts`, onto the two radii of FR-SHELL-118)
   leaves `--df-radius-*` alone, and tokens.css maps all three onto the 4 px control radius.
 - Applied in #658 to Settings (every group, Secrets, Mods, Advanced files and Keyboard) and the workspace editor
   (Identity, Project, Folder, Danger zone, and the dialog frame through `DialogFrame suite`). Tips follows through
@@ -71,6 +157,242 @@ Unset, the kit falls back to `--df-accent`, as Notulia does. The terminal stays 
   draws the same frame (`DialogFrameClass`, `modal.scss`) and the same light. Popovers, menus, toasts and command
   surfaces (palette, command panel) keep their own look with 4 px corners and no light. `dialog-suite-frame.test.tsx`
   fails on a dialog without the frame and on an overlay with the 6 px panel radius.
+
+## The CI/CD kit pieces (#2694)
+
+The pieces the CI/CD panel is drawn with (mockup #2693 v5, `previews/suite-run-kit.preview.tsx` on the preview server).
+Every one reads only `--df-*` slots, takes its data through props and imports no model, store or wsh; the words and the
+formatted times are the caller's. Another surface of the suite takes them as they are: nothing in them is the pipeline's.
+
+- **`BarTool` and `BarPlace`** (`bar-tool.tsx`). A tool of a block's bar: its `label` is its accessible name and its tip
+  (`tip` says more), its states are `pressed`, `opens` (a dialog, and whether it is open), `expanded` and `busy`, and
+  `onClick` stops the click, so a tool in a block that opens on click does not toggle it. A tool of icon and words passes
+  `icon`, `text` (a short label) and `mark` (its state, a `StatusDot`, the dominoes: it always stays); a tool of a free
+  glyph passes children. The companion's `BlockTool` is a `BarTool` with the companion's own class (`mt-cb-tool`) and its
+  arranging marker: its look is unchanged. `BarPlace` is a group mark of a bar (this computer, GitHub).
+- **A bar that fits its line** (`fit-bar.ts`, in `BlockBar` itself). A bar of tools with `text` or `BarPlace`s measures its
+  line, never a breakpoint, because what takes room on the line is the label chip and the pill, whose words the app and the
+  language choose. It gives up the place icons first, then the labels from the last to the first, and only then is icons
+  only; the line's start items are never cut and the bar never passes the line's end. A label is removed (its tool keeps
+  its name in its `aria-label`), a place mark is only hidden visually, so assistive technology still reads where the tools
+  after it act. One `ResizeObserver` serves the bar for its whole life, on the line, on the line's other items and on the
+  bar itself (a label whose text changes moves the bar), and `document.fonts.ready`: a change it sees is fitted on the next
+  animation frame, so the observer never reports a loop, and only when a measure moved. The bar looks again after each
+  render too, and refits only when its fit items or their label texts changed. A bar with nothing to give up is not
+  measured. A surface never hides a bar's label itself (`build/section-block-tile.test.ts`).
+- **`StepBar` and `StepTimeline`** (`step-timeline.tsx`, `step-timeline-model.ts`, `step-timeline.css`, moved from the
+  companion's plan). `StepBar` is one thin segmented bar of `steps`: done is the ready colour, the step that runs the running
+  colour (it pulses softly, and stops under reduced motion), a step that waits its own, a failed one the blocked colour
+  drawn in dashes (a shape, so a failure never rests on its colour alone), what is left the text at 14 % so it shows in
+  both themes. It says no word: given a `label` it is a list whose segments carry their names as tips and screen-reader
+  text, and with `onPick` and `picked` its segments are buttons (a release's phases): `onPick` takes the `label` that names
+  the bar (the types say it) and each step the `label` and `id` that name its button. Picked segments are one tab stop,
+  the chosen one's: the arrows move the focus between them, Enter and Space choose, as a segmented control does. A button
+  is 24 px tall round the 4 px bar (room taken back as margin) and the chosen one carries the selected liseré
+  (`--df-selected-line`). `StepTimeline` is the head (`title`, "<title> · 3 / 7", written by `words.head` from the app's
+  dictionary, `suite.stepTimeline.head` in MoltenTerm, and `time` on the right, in the running colour, `timeTone` waiting
+  or failed for a step in that state, or `timeQuiet`), the bar, the done
+  steps folded into one line that opens (`doneShown` keeps some listed), the step that runs washed in its state with its
+  `meta`, and the steps to come, on a rail that turns at the step that runs. A step is `{ text, status, meta?, trail?,
+attrs? }`: `status` is `pending`, `in_progress`, `completed`, `waiting` or `failed`; `trail` is what stands beside the
+  step (the chip of who works on it, the arrow tag of a step handed on); `attrs` are `data-*` the caller reads. `words`
+  gives the marks' names and the fold's line, `mark` replaces the kit's mark with the app's (`step-mark.tsx`: the state
+  mark whose arc turns), `testIds` name the parts. A surface sets two slots on the timeline when its look needs them:
+  `--df-steps-pad` (how far the rail and the steps stand in from the timeline's left edge, 0 by default) and
+  `--df-step-pending` (the fill of what is left in the bar, the text at 14 % by default); the companion's plan sets both,
+  so it keeps its look to the pixel. The companion's plan is `StepTimeline` titled "Plan"; a run's unfolded steps are
+  `RunSteps` titled with the run.
+- **`GroupHeader form="band"`**. The head of a group of rows on a raised band across its block (`--df-hover`), flush with
+  the block's edges like `BlockRows` and under the same hairline: its `title` and `count` in the label's capitals ("EN
+  COURS · 5") on the rows' text column (`inset`, written to `--df-row-inset`: 16 px by default, the `FactRow`'s; 38 px for the
+  rows of a run, after the state mark), and its own `actions` on the right. It says no summary: what the block's pill says is
+  not said again. `first` puts the first band where the rows would start, flush under the line, and a band closes the
+  gap to the rows it heads. A band has no mark and no tag.
+- **`SegmentedControl compact`**. Icons only: a segment that has a `mark` loses its words, which become its `aria-label`
+  and its tip, or always with `compact="always"`. A compact control stands in a host of its own (`.df-seg-host`), which
+  declares `container-type: inline-size`, takes the room the row leaves it (`flex: 1 1 0`) and keeps the control at its end:
+  the words give way when they do not fit that room (#2699). They are measured, never a width of the kit's, because what
+  they need is the app's to choose and the language's to change (four French tab names need 375 px): `fit-seg.ts` shows the
+  words, reads the control's width against the host's, and sets `data-fit-icons` on the control, which `controls.css` reads;
+  it fits again when the host's size, the words or the fonts change, before paint. The host is the container,
+  never the window or a panel, so it works under any panel, and, being a container, never grows with the control. The row
+  that holds it lets the other items take their own width (a project label that shrinks and truncates, not `flex-1`). The
+  chosen segment keeps its fill and its liseré; a segment with no mark keeps its words. A compact control's segments carry
+  a text label or a `title` (`NamedSegment`: a type error otherwise); one that has neither keeps its words and the dev build
+  warns once, so no segment is ever drawn without a name.
+- **`FactRow`** (`fact-row.tsx`). One thing described in a few lines, a job or an action: `title` and `meta` (tags, an id),
+  `lead`, `description` (one line that ends in an ellipsis; a text carries its full words in its tip, a node is drawn as it
+  is), `facts` (`{ icon, text, tip }`), `relations` (tags), `status` (right, above) and `actions` (right, below), `density`
+  `comfortable` or `compact` for a long list. Rows are separated by `BlockRows`, under bands.
+- **`RunRow`** (`mission/run-row.tsx`, MoltenTerm's, over the pieces above). Folded: the run's `StepBar` and one line under
+  it, the step it is at and its progress in the running colour ("Vitest · 1 min 51"), or why a red run stopped; never a
+  label per step, whose names live in the unfolded timeline. What the phase does as the project declares it is the line's
+  tip, the note line having folded into the one line (proposal §8, mockup v5). A run that goes on past a failed job names
+  the failed job first on that line, with the blocked mark, then the job that runs ("◆ Lint · Vitest · 1 min 44"; "Lint +1"
+  for several), so a failure reads in words and in a shape, not in the bar's colour alone. A phase can be picked (a
+  release's), each a segment of the bar; when the phase picked is not the one the run is at, the line names it ("Cut ·
+  done") and the current one moves to its tip. A run that
+  ended or waits is `density="compact"`: one line (the mark, the name and context, `place`, how long, `age`, one action), its
+  time and age giving way under 40 rem. Unfolded, `RunUnfolded` lays `RunSteps` across the row's width with the log
+  (`RunLogArea bare`) beside it from 72 rem of the container and under it below. The Project's "In progress" band draws
+  the same rows.
+- `build/panel-surfaces.test.ts` fails when a surface writes these pieces' classes or recipes again; `build/section-block-tile.test.ts`
+  guards the bar's fit and the band's geometry; `suite/cicd-kit.test.tsx` and `suite/fit-bar.test.ts` read the pieces.
+
+## Block line, tiles, selection and buttons
+
+The detailed rules behind the pointers in `AGENTS.md` and `.kilocode/rules/rules.md`. Read them before you draw a block,
+a tile, a line, a selection or a button.
+
+### Section blocks (#2611, #2613)
+
+- A titled group of controls or information is a `SectionBlock` (`suite.tsx`): the label chip on its top border, an icon
+  tile on its corner, an optional scope pill. Never draw a card of your own for it.
+- Its icon tile is the app's one brass tile (the companion's recipe: the heat scale's running colour over the surfaces,
+  no new colour). It is written once, as the `--df-tile-edge`, `--df-tile-from`, `--df-tile-to` and `--df-tile-fg` slots
+  in `tokens.css`, in both themes; `.df-icon-tile` (every block's, the companion's included) and `.mt-icon-tile` paint
+  from those slots and nothing else. Write no colour of your own on a tile, and give a new tile the slots. The label
+  chips stay grey: orange marks actions only.
+- The tile hangs out of its block's corner by `--df-tile-overhang` (derived from `--df-tile-offset`). The surface that
+  hosts blocks (a popover, a dialog body, a page) takes the class `df-tile-room`, which pads its sides by that overhang
+  plus `--df-tile-room` (its own breathing room, 12 px by default): never a bare `px-*` that happens to fit, which a
+  bigger tile would bite through.
+- A block rises from its host (#2675): `df-tile-room` also paints the host's ground, `--df-ground`, a step below the
+  blocks' `--df-surface` in every theme (MoltenTerm: `--mt-surface-1` under `--mt-surface-2`, Settings' look). A host
+  puts no fill of its own on that element; a suite dialog (`DialogFrame` with `suite`) stands on the same ground from its
+  header to its buttons, and so does the companion. `build/section-block-tile.test.ts` fails when the ground equals or
+  passes the fill, and the gutter sweep reports a block that does not rise from its host (`FLAT`).
+- The Project view's content is such a host, and the cards of its row and its "In progress" band are blocks (#2613):
+  `CardSlot` in `project-view.tsx` draws a framed card as one, with the `icon` the card names (`LayoutGrid` when it names
+  none); a `bare` card frames itself.
+- A block that stands for a state, the Project's "In progress" band, carries `data-tile-heat="running|waiting|blocked"`:
+  its tile is the same recipe over that state of the heat scale (`--df-tile-heat`, set in `tokens.css`), never a colour
+  of the block's own. Its line and its chip's text take the same heat through `--df-tile-heat`. No other component
+  carries a heat.
+- `build/section-block-tile.test.ts` guards the tile rule: it fails when a stylesheet recolours a tile, when the recipe
+  is written twice, when a component draws a tile of its own, when a component other than the band carries a heat, and
+  when a listed host loses its room.
+- **A section that folds is `collapsible`** (#2641): `SectionBlock collapsible open onToggle`. The label chip is the
+  toggle (`h3 > button`, `aria-expanded`, `aria-controls` the body), with a chevron inside the chip before the name that
+  turns down while the block is open; the whole chip is the hit area. The caller owns the state. A folded block keeps only
+  its line (the tile, the chip, the count pill, the bar) and drops its frame, fill, light and body; `BlockLine` keeps
+  measuring, so the gaps stay cut. A section never draws its own chevron, heading or fold button (`foldProps` takes a test
+  id or a handler for the button).
+- **A list inside a block is `BlockRows`** (#2641): rows flush with the block's edges, divided by hairlines, never a
+  `border-b last:border-b-0` of its own and never a bordered `rounded` box in the body. The rows of a group sit under a
+  `GroupHeader form="band"`, one `BlockRows` per group.
+- **A block whose body opens on rows or a group band opens with its `summary`** (#2641): one line of muted text (11 px)
+  under the label chip, computed from what the surface already holds, so no band or row touches the line. It is read from
+  the five `--df-block-summary-*` slots (`top`, `gap`, `size`, `leading`, `fg`; `tokens.css` maps the MoltenTerm
+  values in both themes), cut with an ellipsis when too long, and its whole text is in the tip. It goes with the body when
+  the block folds. The count pill keeps the count alone (plus the dominoes while the section works). A block that has
+  nothing useful to say gets no summary and no filler: its body starts at the block's padding. A summary is not the
+  `description`, which stays the kit's intro line for a form.
+- **Sub-headings in a block's body are `GroupHeader`** (#2656, #2641): `form="band"` for a group of rows, `form="label"`
+  for the small caps over a list of cards or fields. No surface writes small capitals of its own.
+
+### No frame inside a frame (#2753, #2760)
+
+A surface that is framed already holds flat content. The frames are a `SectionBlock`, a dialog, a popover and a panel's
+card: each has its own outline, so a second bordered, rounded box in its body adds noise for nothing and looks dated.
+
+- **What goes inside a frame:** rows divided by the block's hairlines (`BlockRows`, never a `border-b last:border-b-0` or
+  a bordered list of your own), groups headed by `GroupHeader` (`band` over rows, `label` over fields), and plain text
+  or fields. One thing that stands for itself and needs a place (an agent's batch merge, the merge queue, the line after a
+  merge, a notice, Brokk's question, a permission strip) is a row of the block: `px-4 py-2.5` like a `ReviewRow`, the
+  state told by the 3 px rail on its left (`RowRail` and `RailColours`, or a `::before` of the same width) and by its mark,
+  never by an outline and a tint of its own. A choice among siblings in a block is a row with a wash, the way an
+  `OptionRow` is, never a card with a border.
+- **What keeps its outline:** a button (`MoltenButton`), an input, a `Tag`, a `CountBadge`, a key, a swatch, a tile or a
+  mark of a fixed size, an image or a drawing that scrolls, a code or output well (monospace), and a surface that floats
+  over the page (a popover, a toast, a toolbar, a highlight ring: it is the frame itself).
+- **A banner is a box on a page's ground only.** A `Callout` is a banner tinted by its state: on a page's ground (outside
+  any frame) it keeps its box. Inside a block, a popover or a confirm it is a flat row, written once in `suite/labels.css`
+  (`.df-block .df-callout`): no border, no radius, no wash, its tone told by the rail on its left (`--df-callout-icon`) and
+  by its icon. Directly in a block's body it runs flush with the block between two hairlines; in `BlockRows` it is one of
+  the rows. A caller writes `<Callout>` and nothing more; it never draws its own tinted box (`border-warning/40
+  bg-warning/10`), which the guard reads as a frame.
+- **One form per place.** A component that stands on a page's ground (above or under the blocks) may be a framed card; the
+  same component inside a block is a flat row. It takes the place as a prop (`inBlock`), never a second component. A card
+  written in a stylesheet takes the flat form as a rule of the frame (`.df-block .mt-lib-pcard`), which the guard finds.
+- **Exceptions** are listed in `build/no-frame-in-frame.test.ts`, each with its reason: `Allowed` for a class-list box
+  that is not nested (it stands on a page's ground, or it is a field with an outline of its own), with how many boxes the
+  file may draw, and `AllowedCss` for a stylesheet rule that draws a card, by file and selector. A new box in either list
+  fails the guard, and so does an entry that is stale. The guard reads class lists (`.tsx`) and the shell's stylesheets
+  (`build/no-frame-in-frame-css.ts`: a border or an inset ring and a card radius, unless the rule is placed or lifted, a
+  fixed size, a control, a pill or a code well).
+
+### On the line (#2625, #2629, #2636)
+
+The tile is 30 px (`--df-tile-size`, offset `--df-tile-offset` -13 px, icon 15 px, the panel radius) on the block's
+top-left corner; the label chip sits on the block's top line, centred on it, `--df-label-gap` (8 px) after the tile, and
+a block without a tile keeps its chip at that place. The outline stays whole: no pocket notch, no U frame. Everything
+else on a line (a count or scope pill, a toolbar, a search button, a pager, the tabs, a footer action) sits on it the
+same way. A block needs no colour of its host (#2629): what sits on the line is opaque (the chip, the tile, and a bar or
+a pill on `--df-line-fill`, the page's surface), and the gutter round each item is a hole cut in the block's own surface
+and border, as the old halo ring was: the item's box plus 3 px for the tile (`--df-tile-halo-width`) and 4 px for the
+others (`--df-label-halo-width`), with the item's radius plus that clearance. BlockLine measures the items from layout
+offsets and writes the holes into `--df-block-clip` (a clip path on `.df-block::before`, never a mask image: an image is
+scaled into the box snapped to the pixel grid and leaves a line of the border in the gutter at some widths). Every hole
+edge sits on a whole device pixel, outward, and holes that meet are one hole: the union of their rounded shapes, never a
+box round them (#2636), so a chip and its pill each keep their own rounded gutter (`line-geometry.ts`). The line's own
+piece of the border (`.df-pocket::before`) is cut with the same gaps (`--df-rule-clip`).
+`node scripts/moltenterm-block-line-sweep.mjs` proves it in pixels at every width. What is behind the block shows
+through the holes, so no colour is painted and no block sets or reads `--df-host`. Nothing on the line casts a drop
+shadow (#2677): the chip, the count, the tag, the bar and the tile have none, and the holes alone separate them.
+
+### One line for every block (#2629)
+
+- The line of a block is one component: `BlockLine` (`suite.tsx`), with its bar (`BlockBar`, `BlockBarButton`) and its
+  tabs (`BlockTabs`). The suite's `SectionBlock` and the companion's `CompanionBlock` draw it; no block draws a line of
+  its own (never `mt-cb-head`, `mt-cb-tools`, `mt-cb-notch`, `df-pocket-tabs` nor `df-chip-off`).
+- Left is what the block is: the tile, the label chip, a count pill (`count`), `--df-tile-label-gap` (16 px) after the
+  tile, `--df-label-gap` (8 px) between a label and its pill.
+- Right is what the developer does, in one bar (`.df-bar`, 28 px, its right edge on the block's right border; its buttons
+  are 20 px with 3 px all round to the bar's edge): actions (`actions`, the companion's `tools`), tabs (`tabs`), a pager.
+- The bottom line holds the footer (`footer`) and the companion's "Show all · N more", on the right, in the same bar.
+- A milestone's tab and its header carry a state dot (`MilestoneDot`, `milestoneState` in
+  `companion-milestone-model.ts`): late red, little time left orange (at most seven days, and under a fifth of the
+  span), on time green, no date a grey ring, all from the heat scale.
+
+### The companion's block (#2640)
+
+`CompanionBlock` draws a `.df-block` with the suite's `BlockTile`, `BlockChip`, `BlockCount` and `BlockLine`; what is
+the companion's own (the flow's place, the cap, the arranging mode, the grip, a block that waits) sits on top of it in
+`companion-*.css`, through the suite's `--df-*` slots (`--df-block-pad`, `--df-chip-pad`, `--df-chip-edge`,
+`--df-chip-under`, `--df-rule-color`). Never copy the block, tile, chip or count recipe into a
+surface's stylesheet: `build/companion-suite-block.test.ts` fails when one does.
+
+### Selection (#2189, #2629)
+
+- Add the class `mt-selected` (place colour: what stands for a place of the workspace, like the strip's tabs and the
+  sidebar's views) or `mt-selected-action` (action colour: every other tab or segment) to the selected element, and keep
+  its own fill. A surface with other shadow layers composes the token into its own `box-shadow` instead:
+  `var(--mt-selected-line)` or `var(--mt-selected-line-action)`.
+- A tab in a block's bar (`.df-bar-tab`, `BlockTabs`) is chosen by its fill, the same fill as a hovered button
+  (`color-mix(text 12%)`), with no liseré: the other tabs are muted text, with a thin separator between two neighbours
+  (hidden beside the chosen one). `build/selected-line.test.ts` guards it ("a tab in a block's bar is chosen by its fill").
+
+### Buttons (#145, #2639)
+
+Every button of MoltenTerm's own surfaces is a `MoltenButton` (`button.tsx`, a component of the suite kit): `variant` is
+`primary` (the filled call to action, with the wave), `warning`, `destructive`, `secondary`, `ghost`, `link` or `icon`,
+and `size` is `sm` or `md`. It carries the colours, the hover, the focus ring and the disabled state: `className` only
+adds layout (a width, a margin, an alignment) or the metrics a surface kept (`rounded-4`, `px-2`). The companion's tools
+are `BlockTool`, which is a `BarTool` (#2694). Secondary actions stay calm (bordered or ghost). Wave's own `Button` (upstream files) maps its classes
+onto the same family (`moltenButtonClasses`). The style lives in `button.css` and reads the kit's `--df-btn-*` slots,
+which `tokens.css` maps. `build/molten-button-guard.test.ts` guards it.
+
+### Tips (#2642)
+
+- A hover text is `data-tip="…"` on the element, never a native `title`: one `TipHost`, mounted once at the root of the
+  window (`tips.tsx`), draws the tip of every element of the page. It opens after a pause on hover and on keyboard
+  focus, and only when it adds something to what the element shows.
+- A component that takes a title or a tip for its control passes it as `data-tip`; no `popovers ? data-tip : title`
+  switch.
+- A tip that holds a link or a button is `useInteractiveTip` and `InteractiveTip`. Never draw a tooltip of your own
+  (`role="tooltip"`, a floating-ui hover).
+- `build/tooltips.test.ts` guards it.
 
 ## Molten motion
 
@@ -102,6 +424,7 @@ pipeline setup's agent board (#1163); later screens adopt the same module, never
   the row's own `grid-template-rows` and an SVG path's `d`.
 - **Panel motion** (FR-SHELL-112, `panel-motion/`): three moments, and only one moves at a time.
   - **The view pour**: at a switch, the view's panels slide 8 px from the tiles' side and fade in, and the clicked tile lights up in the action orange. It takes `--mt-duration-base` with `--mt-ease` (`useViewPour`, `PourLight`).
+  - **The switch picture** (FR-SHELL-082, #2375, `emain/moltenterm-switch-picture.ts`): a switch of workspace or of view never shows an empty frame. The window cross-fades to the target's last picture in `--mt-duration-base` with `--mt-ease` at the instant of the action, the target wears that picture while it attaches, and the picture dissolves into the live content in `--mt-duration-fast` once its panels have painted. The view's own pour never starts below 70 % opacity, so it never shows through a picture that is dissolving. The pictures are taken when the user shows intent (the pointer resting on a dot for about 100 ms, or its focus; never a key, so typing arms nothing), not at the click, so the readback never competes with the target's reinit. Under reduced motion the picture appears and goes without a fade.
   - **A panel's arrival**: when a panel is added beside others, an orange edge runs once around its frame, then goes out. If the view's pour is still running, the edge waits for it (`PanelArrivalEdge`).
   - **A working agent**: the turning light of `GlowRing` goes round its view's tile in incandescent (`#FFB547`) instead of the dot. It turns in `--mt-duration-turn` (8 s), in 32 steps so that it costs 4 frames a second. It cools in `--mt-duration-cool` with `--mt-ease-cool` once the agent is done (`WorkingLight`).
   - **Under reduced motion**: the pour is instant; the arrival edge stands still as a full ring, then fades; the light stands still on the tile's top-right corner.
@@ -109,7 +432,7 @@ pipeline setup's agent board (#1163); later screens adopt the same module, never
 
 ## Extraction plan
 
-1. **Moves to the kit as is:** `suite.css`, `suite.tsx`, `suite-icons.ts` and this document. They import only React,
+1. **Moves to the kit as is:** `suite.css`, `suite.tsx`, `button.css`, `button.tsx`, `suite-icons.ts`, `time-format.ts` and this document. They import only React,
    `lucide-react` and each other; `suite.test.tsx` fails on any other import, on a Tailwind class inside the kit, and
    on an app variable (`--mt-*`). The package would be published as `@diamondforge/ui` (name to settle) with
    `lucide-react` as a peer dependency pinned to the suite's version (0.563.0 today).

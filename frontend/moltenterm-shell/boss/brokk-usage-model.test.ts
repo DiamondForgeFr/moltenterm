@@ -7,6 +7,7 @@ import type { UsageReadings } from "./boss-usage";
 import {
     AgentUse,
     choiceOf,
+    hiddenReason,
     planKind,
     readingStale,
     staleAfterMs,
@@ -92,6 +93,42 @@ describe("the weekly usage under the square (FR-BOSS-009, AC17 and AC20)", () =>
         expect(rows.map((r) => [r.provider, r.percent, r.windowMins])).toEqual([["codex", 47, 43200]]);
     });
 
+    it("selects Kimi's running calendar month and retains its id, raw label and reset", () => {
+        const resetsat = Now + 20 * Day;
+        const rows = weeklyUsage(
+            {
+                kimi: reading("kimi", [
+                    { id: "session", usedpercent: 90 },
+                    { id: "week", usedpercent: 50, resetsat: Now + 2 * Day },
+                    { id: "month", label: "This month", usedpercent: 60, resetsat },
+                ]),
+            },
+            Now
+        );
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({
+            provider: "kimi",
+            percent: 60,
+            windowId: "month",
+            windowLabel: "This month",
+            resetsAt: resetsat,
+        });
+    });
+
+    it("falls back to the running week when Kimi's month has expired", () => {
+        const rows = weeklyUsage(
+            {
+                kimi: reading("kimi", [
+                    { id: "session", usedpercent: 90 },
+                    { id: "week", usedpercent: 50, resetsat: Now + 2 * Day },
+                    { id: "month", label: "This month", usedpercent: 60, resetsat: Now - 1 },
+                ]),
+            },
+            Now
+        );
+        expect(rows[0]).toMatchObject({ percent: 50, windowId: "week", windowLabel: "week" });
+    });
+
     it("finds a week by its length when the reader gave it no name", () => {
         const rows = weeklyUsage(
             { codex: reading("codex", [{ id: "window:10080", usedpercent: 40, windowmins: 10080 }]) },
@@ -170,9 +207,9 @@ describe("the weekly usage under the square (FR-BOSS-009, AC17 and AC20)", () =>
             codex: "expired",
             claude: "failed",
         });
-        expect(rows.map((r) => [r.provider, r.unreadable ?? ""])).toEqual([
-            ["claude", ""],
-            ["codex", "expired"],
+        expect(rows.map((r) => [r.provider, r.unreadable ?? "", r.windowId, r.windowLabel])).toEqual([
+            ["claude", "", "week", "week"],
+            ["codex", "expired", undefined, undefined],
         ]);
     });
 
@@ -265,6 +302,17 @@ describe("the usage grid is ordered by use (FR-BOSS-009, AC93)", () => {
         expect(ids(weeklyUsage(readings, Now, undefined, ctx))).toEqual(["a", "b", "c"]);
     });
 
+    it("puts the most recently used provider on top, whatever its work time (#2431)", () => {
+        const readings = {
+            a: reading("a", [{ id: "week", usedpercent: 10, resetsat: Now + 3 * Day }], Now - 3 * Day),
+            b: fresh("b", 10),
+        };
+        const ctx: UsageContext = {
+            use: { a: { workms: 50 * Minute, sessions: 9, lastat: Now - 3 * Day }, b: use(1, 1, 1) },
+        };
+        expect(ids(weeklyUsage(readings, Now, undefined, ctx))).toEqual(["b", "a"]);
+    });
+
     it("breaks a tie by the fullest window, then by name", () => {
         const readings = { b: fresh("b", 40), a: fresh("a", 40), c: fresh("c", 70) };
         const ctx: UsageContext = { use: { a: use(30), b: use(30), c: use(30) } };
@@ -297,7 +345,7 @@ describe("the usage grid is ordered by use (FR-BOSS-009, AC93)", () => {
     });
 });
 
-describe("a provider not used for 7 days and not paid is left out (FR-BOSS-009, AC95)", () => {
+describe("a provider not used within the window is left out (FR-BOSS-009, AC95, #2431)", () => {
     // The case of the ticket: a plan no longer paid, hardly used, a red 100 % first.
     it("hides a free plan with no use and no reading for 7 days, and lists it with its last reading", () => {
         const readings = { codex: monthly("codex", 100, 10, "free"), claude: fresh("claude", 30, "") };
@@ -313,11 +361,28 @@ describe("a provider not used for 7 days and not paid is left out (FR-BOSS-009, 
         expect(grid.hidden.map((h) => [h.provider, h.reason])).toEqual([["claude", "unused"]]);
     });
 
-    it("keeps a paid plan even when it was not used", () => {
+    it("hides a paid plan too when it was not used within the window, behind N hidden (#2431)", () => {
         const readings = { codex: monthly("codex", 5, 12, "plus"), claude: monthly("claude", 5, 12, "Max") };
         const grid = usageGrid(readings, Now, undefined, { use: {} });
-        expect(ids(grid.rows).sort()).toEqual(["claude", "codex"]);
-        expect(grid.hidden).toEqual([]);
+        expect(grid.rows).toEqual([]);
+        expect(grid.hidden.map((h) => [h.provider, h.reason])).toEqual([
+            ["claude", "unused"],
+            ["codex", "unused"],
+        ]);
+    });
+
+    it("keeps a paid plan in Brokk's visits, whatever its use (#2341, unchanged by #2431)", () => {
+        expect(hiddenReason("codex", "plus", Now - 12 * Day, { use: {} }, Now)).toBe("");
+        expect(hiddenReason("codex", "free", Now - 12 * Day, { use: {} }, Now)).toBe("unused");
+    });
+
+    it("follows the window the developer set in Settings, 7 days when unset (#2431)", () => {
+        const readings = { codex: monthly("codex", 50, 5, "free") };
+        const withWindow = (windowMs?: number) =>
+            usageGrid(readings, Now, undefined, { use: { codex: use(1, 1, 3) }, windowMs });
+        expect(ids(withWindow().rows)).toEqual(["codex"]);
+        expect(ids(withWindow(7 * Day).rows)).toEqual(["codex"]);
+        expect(withWindow(2 * Day).hidden.map((h) => h.provider)).toEqual(["codex"]);
     });
 
     it("keeps a free plan that was used, or read, in the last 7 days", () => {
@@ -447,7 +512,7 @@ describe("a stale reading never looks current (FR-BOSS-009, AC96)", () => {
 
     it("does not rank a stale full window above a current one that is less full", () => {
         const readings = { a: monthly("a", 100, 8, "plus"), b: fresh("b", 30, "") };
-        expect(ids(weeklyUsage(readings, Now, undefined, { use: {} }))).toEqual(["b", "a"]);
+        expect(ids(weeklyUsage(readings, Now, undefined, { use: { a: use(0, 1, 2) } }))).toEqual(["b", "a"]);
     });
 
     it("tells Brokk's usage visit that a stale reading is no news", () => {

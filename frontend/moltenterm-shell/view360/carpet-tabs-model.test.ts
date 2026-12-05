@@ -12,7 +12,6 @@ import {
     carpetTabMenu,
     CarpetTabMenuInput,
     carpetTabName,
-    dropIndex,
     FrameExtraPx,
     MaxTabNumber,
     NoShare,
@@ -214,13 +213,8 @@ describe("the fallback steps (AC8)", () => {
     });
 });
 
+// Where a dragged tab drops: carpet-tab-drag.test.ts (#2730).
 describe("the order (AC5)", () => {
-    it("drops before the first tab whose centre is right of the pointer", () => {
-        expect(dropIndex([10, 50, 90], 0)).toBe(0);
-        expect(dropIndex([10, 50, 90], 60)).toBe(2);
-        expect(dropIndex([10, 50, 90], 200)).toBe(3);
-    });
-
     it("reorders the carpet, and changes nothing when the tab drops where it is", () => {
         const ids = ["a", "b", "c", "d"];
         expect(reorderColumns(ids, "d", 1)).toEqual(["a", "d", "b", "c"]);

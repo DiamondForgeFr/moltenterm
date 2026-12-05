@@ -8,6 +8,7 @@
 
 import { cn } from "@/util/util";
 import { useT, useTCount } from "../i18n/i18n";
+import { BlockCount } from "../suite/suite";
 
 export type SettingsScopeKind = "app" | "workspace" | "project";
 
@@ -28,21 +29,35 @@ export function ScopeLine({ scope, className }: { scope: SettingsScopeKind; clas
                 className
             )}
         >
-            <i className={`fa fa-solid fa-${ScopeIcons[scope]} text-10`} aria-hidden />
-            <span>{t(`settings.scope.${scope}`)}</span>
+            <i className={`fa fa-solid fa-${ScopeIcons[scope]} shrink-0 text-10`} aria-hidden />
+            <span className="min-w-0 truncate">{t(`settings.scope.${scope}`)}</span>
         </span>
     );
 }
 
-// The scope on a suite block's top border, at the right: a block's last child, so it costs the block no height and the
-// suite's first-child spacing rules still see the block's own content. Positioned against the block (.df-block is
-// relative, its body is not).
+// The scope on a suite block's top line, after its label: passed as the block's count (#2629), so it costs the block no
+// height and sits on the left of the line with the other counts. It is the suite's one count pill (BlockCount, #2645),
+// which has no fill of its own: the line is cut where it sits (suite.css).
 export function BlockScopeTag({ scope }: { scope: SettingsScopeKind }) {
+    const t = useT();
     return (
-        <ScopeLine
-            scope={scope}
-            className="absolute top-0 right-5 h-5 max-w-[50%] -translate-y-1/2 rounded-full border border-(--df-line) bg-(--df-surface) px-2 whitespace-nowrap"
-        />
+        <BlockCount
+            data-scope={scope}
+            className={cn("max-w-[50%] overflow-hidden", scope !== "app" && "text-(--mt-place)")}
+        >
+            <i className={`fa fa-solid fa-${ScopeIcons[scope]} shrink-0 text-10`} aria-hidden />
+            <span className="min-w-0 truncate">{t(`settings.scope.${scope}`)}</span>
+        </BlockCount>
+    );
+}
+
+// What a block stands for, on its line after its label: the emblem chosen, "optional", how many are ticked. It is the
+// suite's count pill with any content, passed as the block's count (#2629, #2645).
+export function BlockTag({ children, className, ...rest }: React.HTMLAttributes<HTMLSpanElement>) {
+    return (
+        <BlockCount {...rest} className={cn("max-w-[55%] overflow-hidden", className)}>
+            {children}
+        </BlockCount>
     );
 }
 
@@ -58,7 +73,7 @@ export function OverriddenNotice({ names }: { names: string[] }) {
         <div
             data-overridden={names.length}
             className="flex min-w-0 items-center gap-1.5 text-11 leading-4 text-(--mt-place)"
-            title={t("settings.overridden.title", { names: names.join(", ") })}
+            data-tip={t("settings.overridden.title", { names: names.join(", ") })}
         >
             <i className="fa fa-solid fa-layer-group text-10" aria-hidden />
             <span className="truncate">{text}</span>

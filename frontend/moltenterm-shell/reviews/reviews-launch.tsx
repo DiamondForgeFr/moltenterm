@@ -10,7 +10,8 @@ import { useAtomValue } from "jotai";
 import { lazy, Suspense, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { errorPhrase, Phrase, useWordPhrase } from "../i18n/phrase";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
+import { Tag } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { LaunchModel, useLaunchState } from "./reviews-launch-client";
 import {
@@ -25,7 +26,7 @@ import {
     launchTargetLabel,
     launchTrunkTarget,
 } from "./reviews-launch-model";
-import { SecondaryButton, SmallButton, StepMark } from "./reviews-launch-parts";
+import { StepMark } from "./reviews-launch-parts";
 
 // Loaded on demand: the dialogs only show once the developer opens a log or asks for a Launch, so their code stays out
 // of the JS every tab view loads up front (NFR-PERF-003, bundle.initialJsMB, #2200).
@@ -57,20 +58,22 @@ export function LaunchCardActions({
     }
     if (!mine) {
         return (
-            <button
+            <MoltenButton
+                variant="secondary"
+                size="sm"
                 type="button"
                 onClick={(e) => {
                     e.stopPropagation();
                     model.ask(dir, target);
                 }}
                 onKeyDown={stop}
-                className={cn(SecondaryButton, "py-0.5 text-11")}
-                title={t("reviews.launch.buttonTitle", { target: launchTargetLabel(t, target) })}
+                className="flex shrink-0 items-center gap-1.5 rounded-6"
+                data-tip={t("reviews.launch.buttonTitle", { target: launchTargetLabel(t, target) })}
                 data-testid="reviews-launch"
             >
                 <i className="fa fa-solid fa-rocket text-11" aria-hidden />
                 {t("reviews.launch.button")}
-            </button>
+            </MoltenButton>
         );
     }
     const stopIt = (e: React.MouseEvent) => {
@@ -89,40 +92,44 @@ export function LaunchCardActions({
     };
     return (
         <span className="flex items-center gap-1.5" data-testid="reviews-launch-running">
-            <span className="inline-flex items-center gap-1 rounded-4 border border-success/40 bg-success/10 px-1.5 py-0.5 text-11 leading-4 whitespace-nowrap text-success">
+            <Tag tone="success">
                 {state.state === "running" ? (
                     <i className="fa fa-solid fa-circle text-10" aria-hidden />
                 ) : (
                     <DominoLoader />
                 )}
                 {state.state === "running" ? t("reviews.launch.runningHere") : t("reviews.launch.startingHere")}
-            </span>
+            </Tag>
             {state.state === "running" && state.url ? (
-                <button
+                <MoltenButton
+                    variant="secondary"
+                    size="sm"
                     type="button"
                     onClick={(e) => {
                         e.stopPropagation();
                         model.open(state);
                     }}
                     onKeyDown={stop}
-                    className={SmallButton}
-                    title={state.url}
+                    className="flex shrink-0 items-center gap-1 px-1.5 leading-4"
+                    data-tip={state.url}
                     data-testid="reviews-launch-open"
                 >
                     {t("reviews.launch.open")}
-                </button>
+                </MoltenButton>
             ) : null}
-            <button
+            <MoltenButton
+                variant="secondary"
+                size="sm"
                 type="button"
                 onClick={stopIt}
                 onKeyDown={stop}
                 aria-busy={busy || undefined}
-                className={SmallButton}
+                className="flex shrink-0 items-center gap-1 px-1.5 leading-4"
                 data-testid="reviews-launch-stop"
             >
                 {busy ? <DominoLoader /> : null}
                 {t("reviews.launch.stop")}
-            </button>
+            </MoltenButton>
         </span>
     );
 }
@@ -135,20 +142,22 @@ export function LaunchBackButton({ dir, number, trunk }: { dir: string; number: 
         return null;
     }
     return (
-        <button
+        <MoltenButton
+            variant="secondary"
+            size="sm"
             type="button"
             onClick={(e) => {
                 e.stopPropagation();
                 LaunchModel.getInstance().ask(dir, launchTrunkTarget());
             }}
             onKeyDown={stop}
-            className={cn(SecondaryButton, "py-0.5 text-11")}
-            title={t("reviews.launch.backTitle", { trunk })}
+            className="flex shrink-0 items-center gap-1.5 rounded-6"
+            data-tip={t("reviews.launch.backTitle", { trunk })}
             data-testid="reviews-launch-back-merged"
         >
             <i className="fa fa-solid fa-arrow-rotate-left text-11" aria-hidden />
             {t("reviews.launch.back", { trunk })}
-        </button>
+        </MoltenButton>
     );
 }
 
@@ -213,69 +222,79 @@ export function LaunchBar({ dir, mergedNumbers, trunk }: { dir: string; mergedNu
                 ) : null}
                 <div className="ml-auto flex shrink-0 items-center gap-1.5">
                     {state.state === "running" && state.url ? (
-                        <button
+                        <MoltenButton
+                            variant="secondary"
+                            size="sm"
                             type="button"
-                            className={SmallButton}
+                            className="flex shrink-0 items-center gap-1 px-1.5 leading-4"
                             onClick={() => model.open(state)}
-                            title={state.url}
+                            data-tip={state.url}
                             data-testid="reviews-launch-bar-open"
                         >
                             <i className="fa fa-solid fa-arrow-up-right-from-square text-10" aria-hidden />
                             {t("reviews.launch.open")}
-                        </button>
+                        </MoltenButton>
                     ) : null}
                     {state.state === "failed" ? (
-                        <button
+                        <MoltenButton
+                            variant="primary"
+                            size="sm"
                             type="button"
-                            className="molten-btn flex cursor-pointer items-center gap-1 rounded-4 px-2 py-0.5 text-11"
+                            className="flex items-center gap-1"
                             aria-busy={busy === "retry" || undefined}
                             onClick={() => act("retry", () => model.retry(dir))}
                             data-testid="reviews-launch-retry"
                         >
                             {busy === "retry" ? <DominoLoader /> : null}
                             {t("reviews.launch.retry")}
-                            <MoltenWave />
-                        </button>
+                        </MoltenButton>
                     ) : null}
                     {back ? (
-                        <button
+                        <MoltenButton
+                            variant="primary"
+                            size="sm"
                             type="button"
-                            className="molten-btn flex cursor-pointer items-center gap-1 rounded-4 px-2 py-0.5 text-11"
+                            className="flex items-center gap-1"
                             onClick={() => model.ask(dir, launchTrunkTarget())}
-                            title={t("reviews.launch.backTitle", { trunk })}
+                            data-tip={t("reviews.launch.backTitle", { trunk })}
                             data-testid="reviews-launch-back"
                         >
                             {t("reviews.launch.back", { trunk })}
-                            <MoltenWave />
-                        </button>
+                        </MoltenButton>
                     ) : null}
-                    <button
+                    <MoltenButton
+                        variant="secondary"
+                        size="sm"
                         type="button"
-                        className={SmallButton}
+                        className="flex shrink-0 items-center gap-1 px-1.5 leading-4"
                         onClick={() => setLogStep((failed ?? state.steps[state.steps.length - 1])?.id)}
                         data-testid="reviews-launch-logs"
                     >
                         {t("reviews.launch.logs")}
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="secondary"
+                        size="sm"
                         type="button"
-                        className={SmallButton}
+                        className="flex shrink-0 items-center gap-1 px-1.5 leading-4"
                         onClick={() => model.ask(dir, state.target, true)}
-                        title={t("reviews.launch.recipe.editTitle")}
+                        data-tip={t("reviews.launch.recipe.editTitle")}
                         data-testid="reviews-launch-recipe"
                     >
                         {t("reviews.launch.recipe.edit")}
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="secondary"
+                        size="sm"
                         type="button"
-                        className={SmallButton}
+                        className="flex shrink-0 items-center gap-1 px-1.5 leading-4"
                         aria-busy={busy === "stop" || undefined}
                         onClick={() => act("stop", () => model.stop(dir))}
                         data-testid="reviews-launch-bar-stop"
                     >
                         {busy === "stop" ? <DominoLoader /> : null}
                         {t("reviews.launch.stop")}
-                    </button>
+                    </MoltenButton>
                 </div>
             </div>
             <ol className="flex flex-wrap items-center gap-1.5" aria-label={t("reviews.launch.stepsTitle")}>
@@ -288,7 +307,7 @@ export function LaunchBar({ dir, mergedNumbers, trunk }: { dir: string; mergedNu
                                 step.state === "failed" ? "border-error/50 text-danger" : "border-border text-secondary"
                             )}
                             onClick={() => setLogStep(step.id)}
-                            title={t("reviews.launch.stepLogTitle", { step: launchStepTitle(t, step) })}
+                            data-tip={t("reviews.launch.stepLogTitle", { step: launchStepTitle(t, step) })}
                             data-testid="reviews-launch-step"
                             data-step={step.id}
                             data-state={step.state}
@@ -342,4 +361,3 @@ export function LaunchDialogs({ trunk }: { trunk: string }) {
         </Suspense>
     );
 }
-

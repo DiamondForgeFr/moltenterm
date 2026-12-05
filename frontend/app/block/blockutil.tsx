@@ -239,7 +239,11 @@ export const HeaderTextElem = React.memo(({ elem, preview }: { elem: HeaderElem;
         );
     } else if (elem.elemtype == "textbutton") {
         return (
-            <Button className={elem.className} onClick={(e) => elem.onClick(e)} title={elem.title}>
+            <Button
+                className={elem.className}
+                onClick={(e) => elem.onClick(e)}
+                data-tip={elem.title} // MOLTENTERM-PATCH (#2661): the suite's tip, not a native title
+            >
                 {elem.text}
             </Button>
         );

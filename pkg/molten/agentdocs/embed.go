@@ -2,9 +2,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // Package agentdocs holds the documentation coding agents read to build mods (DS-MORPH-006): the mod format, the
-// morph guide, and complete example mods; and to connect projects to Mission Control (FR-MC-008): the
-// molten-pipeline guide and the pipeline format. It is embedded in wsh, so `molten` always gives the documentation
+// mt-morph guide, and complete example mods; and to connect projects to Mission Control (FR-MC-008): the
+// mt-pipeline guide and the pipeline format. It is embedded in wsh, so `molten` always gives the documentation
 // of its own version, offline.
+//
+// A guide is a skill that `molten agent install` writes into every coding agent, and its name starts with `mt-`, as
+// SaaSFoundryAI's skills start with `sf-` (#2796): the name of its file here is the same name plus `.md`. A new guide
+// takes the prefix, and the list of pkg/molten/agents.go (AgentGuides) is guarded by a test.
 package agentdocs
 
 import "embed"
@@ -13,11 +17,11 @@ import "embed"
 // agent-states.md tells how to wire an agent's hooks to `molten agent state` (FR-SHELL-011) and to
 // `molten agent session` for the agent companion (FR-SHELL-018).
 // worktrees.md tells how an agent links the worktree of its task to its terminal (FR-SHELL-016).
-// molten-bug.md is the guide for reporting a MoltenTerm bug (FR-MORPH-011).
-// local-ci-rule.md is the rule "run the local CI through `molten ci run`", written once: the molten-pipeline guide
+// mt-bug.md is the guide for reporting a MoltenTerm bug (FR-MORPH-011).
+// local-ci-rule.md is the rule "run the local CI through `molten ci run`", written once: the mt-pipeline guide
 // includes it ({{LOCAL_CI_RULE}}), and the briefing a run appends for an agent (#180) takes it from here.
-// sandbox-rule.md tells an agent what to do when its sandbox blocks the molten command (#989): the morph,
-// molten-pipeline and molten-bug guides include it ({{SANDBOX_RULE}}).
+// sandbox-rule.md tells an agent what to do when its sandbox blocks the molten command (#989): the mt-morph,
+// mt-pipeline and mt-bug guides include it ({{SANDBOX_RULE}}).
 // claude-code-parts.md and examples/test-band/ document the Claude Code part of a mod (FR-MORPH-010); `all:` keeps
 // the part's `.claude-plugin/` folder, which embed would skip as hidden.
 // language-pack.md is the first preconfigured morph: translate MoltenTerm or change its texts (FR-I18N-002).
@@ -28,23 +32,32 @@ import "embed"
 // materials.md tells agents to declare what they produce for the developer with `molten material add` (FR-MAT-001).
 // files.md tells agents to show what they searched for in their tab's file panel with `molten files` (FR-FILE-002).
 // pages.md tells agents to open the pages they show the developer in MoltenTerm's browser, not the system's (#1812).
-// bookmarks.md tells agents to read the project's web page bookmarks with `molten bookmarks list` (FR-BRW-020).
+// bookmarks.md tells agents to read the web page bookmarks visible from their terminal (the app's, the context's, the
+// workspace's and the project's) with `molten bookmarks list` (FR-BRW-020).
 // learning.md tells agents to read what a guided workflow learned of the developer and to record their adjustments
 // with `molten learn` (FR-LRN-002).
-// morph-design.md teaches the agent that /morph runs the `molten morph design` commands that keep the mod design view's
+// morph-design.md teaches the agent that /mt-morph runs the `molten morph design` commands that keep the mod design view's
 // panel in step with the conversation (FR-MORPH-019).
 // agent-decisions.md tells a lead to settle the stop of an agent whose question it decided, with `molten agent
 // decision settle` (#1876, FR-REV-022 AC20).
+// agent-plan.md tells an agent to publish its plan with `molten agent plan`, shown in the companion (#2430).
+// sf-identity-rule.md tells an agent its SaaSFoundryAI identity (#2514): the mt-pipeline guide includes it
+// ({{SF_IDENTITY_RULE}}), with each agent's own id.
+// heavy-work.md tells an agent to read `molten resources --json` before it starts a background agent and to run heavy
+// commands within what this computer takes (#2766, FR-SHELL-161): local-ci-rule.md includes it ({{HEAVY_WORK_RULE}}), so
+// the mt-pipeline guide holds it too.
 //
-//go:embed mod-format.md morph.md language-pack.md molten-pipeline.md molten-bug.md local-ci-rule.md sandbox-rule.md pipeline-format.md agent-states.md agent-integrations.md worktrees.md claude-code-parts.md review.md pr-signature.md pipeline-writing-guide.md pipeline-setup-agent.md materials.md files.md pages.md bookmarks.md learning.md morph-design.md agent-decisions.md all:examples
+//go:embed mod-format.md mt-morph.md language-pack.md mt-pipeline.md mt-bug.md local-ci-rule.md heavy-work.md sandbox-rule.md sf-identity-rule.md pipeline-format.md agent-states.md agent-integrations.md worktrees.md claude-code-parts.md review.md pr-signature.md pipeline-writing-guide.md pipeline-setup-agent.md materials.md files.md pages.md bookmarks.md learning.md morph-design.md agent-decisions.md agent-plan.md all:examples
 var Files embed.FS
 
 const ReviewGuideFile = "review.md"
 
 const PipelineWritingGuideFile = "pipeline-writing-guide.md"
 
-const GuideFile = "morph.md"
-const PipelineGuideFile = "molten-pipeline.md"
-const BugGuideFile = "molten-bug.md"
+const GuideFile = "mt-morph.md"
+const PipelineGuideFile = "mt-pipeline.md"
+const BugGuideFile = "mt-bug.md"
 const LocalCiRuleFile = "local-ci-rule.md"
+const HeavyWorkRuleFile = "heavy-work.md"
 const SandboxRuleFile = "sandbox-rule.md"
+const SfIdentityRuleFile = "sf-identity-rule.md"

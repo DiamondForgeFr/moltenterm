@@ -5,6 +5,7 @@
 
 import { cn, fireAndForget } from "@/util/util";
 import { useT, useTCount } from "../i18n/i18n";
+import { PanelToolbar } from "../suite/panel-toolbar";
 import { workspaceShownName } from "../workspace-default-name";
 import { currentProjectId, projectChipLabel, projectLabel, readProjects } from "./workspace-projects";
 import { switchWorkspaceProject } from "./workspace-projects-store";
@@ -33,10 +34,10 @@ export function ProjectChip({
             role="radio"
             aria-checked={on}
             aria-label={words ? `${label}, ${words}` : undefined}
-            title={words ? (title ? `${title} · ${words}` : words) : title}
+            data-tip={words ? (title ? `${title} · ${words}` : words) : title}
             className={cn(
                 "h-6 max-w-full shrink-0 cursor-pointer truncate rounded-full border-0 px-2.5 text-11 whitespace-nowrap transition-colors duration-120 ease-mt",
-                on ? "bg-accent/35 text-primary" : "bg-white/[0.07] text-secondary hover:bg-white/[0.13]"
+                on ? "bg-accent/35 text-primary" : "bg-veil/[0.07] text-secondary hover:bg-veil/[0.13]"
             )}
             data-testid={testId}
             onClick={onClick}
@@ -65,10 +66,11 @@ export function ProjectSwitchChips({ workspace }: { workspace: Workspace }) {
     const current = currentProjectId(workspace);
     const name = workspaceShownName(workspace?.name, t);
     return (
-        <div
+        <PanelToolbar
+            layout="chips"
+            density="roomy"
             role="radiogroup"
             aria-label={t("sidebar.project.menuTitle", { name })}
-            className="flex shrink-0 flex-wrap gap-1.5 border-b border-border px-3 py-2"
             data-testid="project-switch-chips"
         >
             {projects.map((p) => (
@@ -89,6 +91,6 @@ export function ProjectSwitchChips({ workspace }: { workspace: Workspace }) {
                     }}
                 />
             ))}
-        </div>
+        </PanelToolbar>
     );
 }

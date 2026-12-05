@@ -80,6 +80,15 @@ declare global {
         conn?: {[key: string]: number};
     };
 
+    // wconfig.AgentAccountConfig
+    type AgentAccountConfig = {
+        id: string;
+        agent: string;
+        name: string;
+        folder: string;
+        createdat?: number;
+    };
+
     // wshrpc.AiMessageData
     type AiMessageData = {
         message?: string;
@@ -1436,15 +1445,19 @@ declare global {
         "term:showsplitbuttons"?: boolean;
         "term:trimtrailingwhitespace"?: boolean;
         "agent:sessionroots"?: {[key: string]: string[]};
+        "agent:accounts"?: AgentAccountConfig[];
         "agent:integrate"?: boolean;
         "agent:integrateoff"?: string[];
         "review:language"?: string;
         "review:publishlanguage"?: string;
         "review:reviewername"?: string;
         "review:validategreenonly"?: boolean;
+        "review:securityfix"?: boolean;
         "app:language"?: string;
         "companion:usagegauges"?: string[];
         "companion:usageclaudeoauth"?: boolean;
+        "companion:usagekimioauth"?: boolean;
+        "companion:ticketsummaries"?: boolean;
         "linemap:animation"?: boolean;
         "cicd:runs"?: string;
         "editor:minimapenabled"?: boolean;
@@ -1460,6 +1473,7 @@ declare global {
         "browser:default"?: string;
         "browser:sites"?: {[key: string]: string};
         "browser:agentsites"?: {[key: string]: string};
+        "browser:agentframeconsents"?: {[key: string]: string};
         "browser:downloadask"?: boolean;
         "browser:sitepermissions"?: {[key: string]: {[key: string]: string}};
         "browser:clientcertificates"?: {[key: string]: string};
@@ -1524,6 +1538,11 @@ declare global {
         "boss:brainstormsdir"?: string;
         "boss:projectsdir"?: string;
         "boss:autoapprove"?: boolean;
+        "moltenterm:providersusedays"?: number;
+        "molten:resources:reservecores"?: number;
+        "molten:resources:reservemem"?: number;
+        "molten:resources:slots"?: number;
+        "molten:resources:agents"?: number;
         "moltenterm:settingsreveal"?: boolean;
         "moltenterm:theme"?: string;
         "moltenterm:view360"?: string;
@@ -1532,10 +1551,13 @@ declare global {
         "moltenterm:codingagent"?: string;
         "moltenterm:reviewssort"?: string;
         "moltenterm:reviewsfolds"?: {[key: string]: boolean};
+        "moltenterm:cicdactions"?: {[key: string]: boolean};
+        "moltenterm:cicdfolds"?: {[key: string]: boolean};
         "moltenterm:settingstab"?: string;
         "moltenterm:materialsseen"?: {[key: string]: number};
         "moltenterm:browserinspectorsize"?: number;
         "moltenterm:searchenginenote"?: boolean;
+        "moltenterm:annotatehint"?: boolean;
         "widget:*"?: boolean;
         "widget:showhelp"?: boolean;
         "window:*"?: boolean;
@@ -1678,6 +1700,7 @@ declare global {
         "action:initiator"?: "keyboard" | "mouse";
         "action:type"?: string;
         "debug:panictype"?: string;
+        "debug:paniccount"?: number;
         "block:view"?: string;
         "block:controller"?: string;
         "ai:backendtype"?: string;

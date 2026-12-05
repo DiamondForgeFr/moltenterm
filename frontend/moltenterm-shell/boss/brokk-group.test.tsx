@@ -22,6 +22,11 @@ vi.mock("@/app/store/global", async () => {
     };
 });
 vi.mock("../command-panel/bindings", () => ({ writeSettings: vi.fn(async () => {}) }));
+// The usage readers ask wavesrv over RPC. An empty answer leaves the readings and the use the test sets as they are.
+vi.mock("@/app/store/wshrpcutil", async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    return { ...actual, TabRpcClient: { wshRpcCall: vi.fn(async () => []) } };
+});
 // The menus the group shows, so a test can read what a row opened (#2341).
 const Menus = vi.hoisted(() => ({ shown: vi.fn() }));
 vi.mock("@/app/store/contextmenu", () => ({
@@ -33,8 +38,9 @@ vi.mock("../tab-activity", () => ({
     whileShown: () => ({}),
 }));
 vi.mock("../workspace-rail", () => ({ loadWorkspaceSources: vi.fn(async () => []) }));
-vi.mock("../companion/companion-task-model", () => ({
-    agentName: (id: string) => ({ claude: "Claude", codex: "Codex" })[id] ?? id,
+vi.mock("../coding-agent/coding-agent", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../coding-agent/coding-agent")>()),
+    codingAgentName: (id: string) => ({ claude: "Claude", codex: "Codex", kimi: "Kimi Code" })[id] ?? id,
 }));
 vi.mock("../agent-state-store", async () => {
     const { atom } = await import("jotai");
@@ -172,7 +178,7 @@ import { EmptyKeepAwakeState } from "../keepawake-model";
 import { KeepAwakeModel } from "../keepawake-store";
 import { menuOpenedByKeyboard } from "../menu/menu-model";
 import { MoltentermNotifications } from "../notifications-store";
-import { openRowMenu } from "../usage-week/usage-week";
+import { openRowMenu, WeekControls } from "../usage-week/usage-week";
 import { CardTestId } from "./boss-card-model";
 import { BossBubbleModel } from "./boss-store";
 import { ToHandleItem } from "./boss-to-handle-model";
@@ -276,6 +282,7 @@ function quiet() {
     globalStore.set(agents.dataAtom, { states: {}, versions: {} });
     globalStore.set(keep.stateAtom, EmptyKeepAwakeState);
     globalStore.set(UsageReadingsAtom, {});
+    globalStore.set(UsageUnreadableAtom, {});
     globalStore.set(UsageUseAtom, null);
     setSetting("boss:usageshow", undefined);
     setSetting("boss:usagehide", undefined);
@@ -630,13 +637,13 @@ describe("the rail (AC17)", () => {
         expect(on).toMatch(/data-on=""[^>]*data-tone="action"[^>]*data-steam="rise"/);
         expect(on).not.toContain("mt-brokk-dot");
         expect(attr(html, "brokk-rail-keepawake", "aria-label")).toBe("Keep awake, on");
-        expect(attr(html, "brokk-rail-keepawake", "title")).toBe("Keep awake, on");
+        expect(attr(html, "brokk-rail-keepawake", "data-tip")).toBe("Keep awake, on");
         const i18n = I18nModel.getInstance();
         try {
             globalStore.set(i18n.languageSettingAtom, "fr");
             expect(attr(render(), "brokk-rail-keepawake", "aria-label")).toBe("Garder éveillé, activé");
             globalStore.set(keep.stateAtom, EmptyKeepAwakeState);
-            expect(attr(render(), "brokk-rail-keepawake", "title")).toBe("Garder éveillé, désactivé");
+            expect(attr(render(), "brokk-rail-keepawake", "data-tip")).toBe("Garder éveillé, désactivé");
         } finally {
             globalStore.set(i18n.languageSettingAtom, "");
         }
@@ -921,6 +928,16 @@ describe("the block under the square (AC17 and AC20)", () => {
         windows: [{ id: "week", label: "This week", usedpercent: percent, resetsat }],
     });
 
+    // A frozen clock for the whole block: each reading and use is stamped at the same instant, so the order and the
+    // day marked are the fixtures', not the milliseconds the machine took to build them (#2431).
+    beforeEach(() => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(new Date("2026-11-06T10:00:00Z"));
+    });
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
     it("says one line, the moment of a kind colleague (#2203)", () => {
         expect(attr(render(), "brokk-say", "class")).toBe("mt-brokk-say");
         expect(render()).toMatch(/data-testid="brokk-say"[^>]*><span>He says something<\/span>/);
@@ -1197,12 +1214,89 @@ describe("the block under the square (AC17 and AC20)", () => {
             Array.from({ length: 7 }, (_, i) => fromStart[(i - start + 7) % 7])
         );
         expect(blocksOf(html, "claude").map((b) => b.reset)).toEqual(Array.from({ length: 7 }, (_, i) => i === start));
-        expect([...html.matchAll(/data-logo="([a-z]+)"/g)].map((m) => m[1])).toEqual(["claude", "ai"]);
+        expect([...html.matchAll(/data-logo="([a-z]+)"/g)].map((m) => m[1])).toEqual(["claude", "codex"]);
         expect(html).not.toContain("brokk-usage-bar");
+    });
+
+    it("shows a cold global Kimi month with the generic icon and localized provider/window names", () => {
+        globalStore.set(UsageReadingsAtom, {
+            kimi: {
+                agent: "kimi",
+                source: "test",
+                readat: Date.now(),
+                windows: [
+                    { id: "session", label: "Current session", usedpercent: 90 },
+                    { id: "week", label: "This week", usedpercent: 40, resetsat: Date.now() + 2 * 24 * 60 * Min },
+                    {
+                        id: "month",
+                        label: "This month",
+                        usedpercent: 60,
+                        resetsat: Date.now() + 20 * 24 * 60 * Min,
+                    },
+                ],
+            },
+        });
+        const i18n = I18nModel.getInstance();
+        try {
+            globalStore.set(i18n.languageSettingAtom, "en");
+            let html = render();
+            expect(html.match(/data-testid="usage-week-row"/g)).toHaveLength(1);
+            expect(cellTag(html, "kimi")).toContain('data-window="month"');
+            expect(cellTag(html, "kimi")).toContain('aria-label="Kimi Code, This month, 60 %');
+            expect(html).toContain('data-testid="usage-week-percent">60 %</');
+            expect(html).toContain('data-logo="ai"');
+            expect(html).toContain('data-name="Kimi Code, This month"');
+            expect(html).toContain('aria-label="Show or hide Kimi Code"');
+            expect(html).not.toContain("90 %");
+            expect(html).not.toContain("40 %");
+
+            globalStore.set(i18n.languageSettingAtom, "fr");
+            html = render();
+            expect(cellTag(html, "kimi")).toContain('aria-label="Kimi Code, Ce mois-ci');
+            expect(html).toContain('data-name="Kimi Code, Ce mois-ci"');
+            expect(html).toContain('aria-label="Afficher ou masquer Kimi Code"');
+        } finally {
+            globalStore.set(i18n.languageSettingAtom, "");
+        }
+
+        globalStore.set(UsageReadingsAtom, {});
+        globalStore.set(UsageUnreadableAtom, { kimi: "signedout" });
+        const unavailable = render();
+        expect(cellTag(unavailable, "kimi")).toContain('data-unreadable="true"');
+        expect(cellTag(unavailable, "kimi")).not.toContain("data-window=");
+        expect(cellTag(unavailable, "kimi")).toContain('aria-label="Kimi Code, no reading:');
+        expect(unavailable).toContain('data-testid="usage-week-unreadable">no reading</');
+        expect(unavailable).not.toContain('data-testid="usage-week-percent"');
+        expect(unavailable).not.toContain("0 %");
     });
 
     // #2341: FR-BOSS-009, AC93 to AC97.
     describe("the order of use, the providers not used lately and the stale readings", () => {
+        it("gives every gauge row a logo: the provider's own mark where the set has one, the AI glyph for Kimi Code (#2431, #2542)", () => {
+            globalStore.set(UsageReadingsAtom, {
+                claude: reading("claude", 35),
+                codex: monthly("codex", 62, 3, "free"),
+                kimi: monthly("kimi", 20, 1, "free"),
+            });
+            globalStore.set(UsageUseAtom, {
+                claude: use(20),
+                codex: { workms: 0, sessions: 1, lastat: Date.now() - 3 * Day },
+                kimi: { workms: 0, sessions: 1, lastat: Date.now() - 60 * Min },
+            });
+            const html = render();
+            const logos = [...html.matchAll(/data-testid="usage-week-logo"[^>]*>([\s\S]*?)<\/(?:span|button)>/g)];
+            expect(logos).toHaveLength(3);
+            for (const logo of logos) {
+                expect(logo[1].trim()).not.toBe("");
+            }
+            expect([...html.matchAll(/data-logo="([a-z]+)"/g)].map((m) => m[1]).sort()).toEqual([
+                "ai",
+                "claude",
+                "codex",
+            ]);
+            expect(html.match(/data-testid="provider-mark"/g)).toHaveLength(2);
+        });
+
         const Day = 24 * 60 * Min;
         const use = (workMinutes: number) => ({ workms: workMinutes * Min, sessions: 1, lastat: Date.now() - Day });
         // A paid 30-day window read some days ago: it still runs, so the reading shows, however old.
@@ -1260,21 +1354,20 @@ describe("the block under the square (AC17 and AC20)", () => {
             expect(html).not.toContain("brokk-usage-hidden-block");
         });
 
-        it("keeps a paid plan nobody used, and hides a paid one the developer chose to hide", () => {
+        it("hides a paid plan nobody used within the window, and shows it when the developer chooses to (#2431)", () => {
             globalStore.set(UsageReadingsAtom, {
                 claude: reading("claude", 30),
                 codex: monthly("codex", 5, 12, "plus"),
             });
             globalStore.set(UsageUseAtom, { claude: use(20) });
+            expect(providers(render())).toEqual(["claude"]);
+            setSetting("boss:usageshow", ["codex"]);
             expect(providers(render())).toEqual(["claude", "codex"]);
-            setSetting("boss:usagehide", ["codex"]);
-            const html = render();
-            expect(providers(html)).toEqual(["claude"]);
         });
 
         it("draws a reading older than its window faded, with its age, and no pace colour", () => {
             globalStore.set(UsageReadingsAtom, { codex: monthly("codex", 100, 10, "plus") });
-            globalStore.set(UsageUseAtom, {});
+            globalStore.set(UsageUseAtom, { codex: use(5) });
             const html = render();
             const tag = cellTag(html, "codex");
             expect(tag).toContain('data-stale="true"');
@@ -1314,7 +1407,7 @@ describe("the block under the square (AC17 and AC20)", () => {
             expect(cellTag(html, "codex")).toContain('role="group"');
             // The button sits inside the row that carries the menu: the Menu key and Shift+F10 reach the row's handler.
             const row = html.indexOf(cellTag(html, "codex"));
-            expect(html.indexOf('data-name="Codex"', row)).toBeGreaterThan(row);
+            expect(html.indexOf('data-name="Codex, This week"', row)).toBeGreaterThan(row);
         });
 
         it("makes a row that cannot be read as reachable as the others", () => {
@@ -1372,27 +1465,41 @@ describe("the block under the square (AC17 and AC20)", () => {
         });
     });
 
-    // The tests run without a DOM: the popover itself (a floating portal) is checked through its source and its style.
-    it("names each agent's logo in a small popover on hover", () => {
+    // The tests run without a DOM: the tip itself is the suite's, drawn by the host of the app for any data-tip.
+    it("names each agent's logo in the suite's tip on hover", () => {
         globalStore.set(UsageReadingsAtom, { claude: reading("claude", 40), codex: reading("codex", 20) });
         const html = render();
         const logos = [...html.matchAll(/<(?:span|button) [^>]*data-testid="usage-week-logo"[^>]*>/g)].map((m) => m[0]);
-        expect(logos.map((tag) => /data-name="([^"]*)"/.exec(tag)?.[1])).toEqual(["Claude", "Codex"]);
+        expect(logos.map((tag) => /data-name="([^"]*)"/.exec(tag)?.[1])).toEqual([
+            "Claude, This week",
+            "Codex, This week",
+        ]);
+        expect(logos.map((tag) => /data-tip="([^"]*)"/.exec(tag)?.[1])).toEqual([
+            "Claude, This week",
+            "Codex, This week",
+        ]);
         expect(logos.every((tag) => !tag.includes("title="))).toBe(true);
         expect(attr(html, "brokk-usage", "title")).toBeUndefined();
         const grid = readFileSync(join(__dirname, "../usage-week/usage-week.tsx"), "utf8");
-        expect(grid).toContain("useHover(context, { delay: { open: NameDelayMs, close: 0 } })");
-        expect(grid).toContain("onOpenChange: setOpen,");
-        expect(grid).toMatch(/<FloatingPortal>\s*<span[^>]*className="mt-uw-name"/);
+        expect(grid).not.toMatch(/floating-ui|useHover|FloatingPortal/);
         const block = readFileSync(join(__dirname, "brokk-usage-block.tsx"), "utf8");
-        expect(block).toContain("const name = agentName(provider);");
-        const css = readFileSync(join(__dirname, "../usage-week/usage-week.css"), "utf8").replace(
-            /\/\*[\s\S]*?\*\//g,
-            ""
+        expect(block).toContain("const name = codingAgentName(provider);");
+        const css = readFileSync(join(__dirname, "../usage-week/usage-week.css"), "utf8");
+        expect(css).not.toContain(".mt-uw-name");
+    });
+
+    it("says the week buttons of a monthly row in the same tip, which Brokk's window shows too", () => {
+        const week = renderToStaticMarkup(
+            <WeekControls
+                caption={{ count: "5 weeks", short: "Wk 2/5", range: "8-14 Jan" }}
+                index={1}
+                count={5}
+                onMove={() => {}}
+            />
         );
-        expect(css).toMatch(
-            /\.mt-uw-name \{[^}]*border: 1px solid var\(--mt-line-2\);[^}]*background: var\(--mt-surface-2\);\s*color: var\(--mt-text-1\);[^}]*pointer-events: none;/
-        );
+        expect(week).toMatch(/<button[^>]*aria-label="[^"]+"[^>]*data-tip="[^"]+"[^>]*data-testid="usage-week-prev"/);
+        expect(week).toMatch(/<button[^>]*aria-label="[^"]+"[^>]*data-tip="[^"]+"[^>]*data-testid="usage-week-next"/);
+        expect(week).not.toContain(" title=");
     });
 
     it("names each row for a screen reader, with no tooltip", () => {
@@ -1400,7 +1507,10 @@ describe("the block under the square (AC17 and AC20)", () => {
         globalStore.set(UsageReadingsAtom, { claude: reading("claude", 73, resetsat) });
         const html = render();
         const day = new Date(resetsat).toLocaleDateString("en", { weekday: "long" });
-        expect(cellTag(html, "claude")).toContain(`aria-label="Claude, 73 %, resets ${day}"`);
+        // Four days of the seven gone and 73 % used: ahead of its pace, told in days (#2532), the rest of the name unchanged.
+        expect(cellTag(html, "claude")).toMatch(
+            new RegExp(`aria-label="Claude, This week, 73 %, resets ${day}, [0-9.]+ d ahead"`)
+        );
         // A row with a menu holds the button that opens it, so it is a group, not an image (#2341).
         expect(cellTag(html, "claude")).toContain('role="group"');
         expect(cellTag(html, "claude")).not.toContain("title=");
@@ -1572,7 +1682,9 @@ describe("the block under the square (AC17 and AC20)", () => {
         globalStore.set(UsageReadingsAtom, { codex: { ...reading("codex", 9), readat: Date.now() - 26 * 60 * Min } });
         let html = render();
         expect(cellTag(html, "codex")).toContain('data-old="true"');
-        expect(cellTag(html, "codex")).toMatch(/aria-label="Codex, 9 %, resets [A-Za-z]+, read [^"]+"/);
+        expect(cellTag(html, "codex")).toMatch(
+            /aria-label="Codex, This week, 9 %, resets [A-Za-z]+, [0-9.]+ d (late|ahead), read [^"]+"/
+        );
         expect(html).toMatch(/data-testid="usage-week-percent">9 %</);
         globalStore.set(UsageReadingsAtom, { codex: reading("codex", 9) });
         expect(cellTag(render(), "codex")).not.toContain("data-old");
@@ -1629,6 +1741,36 @@ describe("the block under the square (AC17 and AC20)", () => {
         expect(html.match(/data-testid="usage-week-row"/g)).toHaveLength(1);
         expect(html).toContain("62 %");
         expect(html).not.toContain("99 %");
+    });
+
+    // AC117 (#2565): two providers each have a 5-hour session, so one ring on today's letter would not say whose it is.
+    it("never shows the session window, as a row or as a ring, whatever the providers read", () => {
+        const withSession = (agent: string, percent: number) => ({
+            ...reading(agent, percent),
+            windows: [
+                { id: "session", label: "Current session", usedpercent: 40, resetsat: Date.now() + 60 * Min },
+                { id: "week", label: "This week", usedpercent: percent, resetsat: Date.now() + 2 * 24 * 60 * Min },
+            ],
+        });
+        globalStore.set(UsageReadingsAtom, { claude: withSession("claude", 62), codex: withSession("codex", 20) });
+        const html = render();
+        expect(html.match(/data-testid="usage-week-row"/g)).toHaveLength(2);
+        expect(html).not.toContain("usage-week-session");
+        expect(html).not.toContain("mt-uw-ring");
+        expect(html).not.toContain("data-ringed");
+        // Today's letter stays a plain letter: nothing on it is focusable or named.
+        expect(
+            [...html.matchAll(/<span [^>]*data-testid="usage-week-day"[^>]*>/g)].every((m) =>
+                m[0].includes('aria-hidden="true"')
+            )
+        ).toBe(true);
+    });
+
+    it("never gives the grid a session ring, in the block's source", () => {
+        const source = readFileSync(join(__dirname, "brokk-usage-block.tsx"), "utf8");
+        const body = source.replace(/\/\/[^\n]*/g, "");
+        expect(body).toContain("<UsageWeekGrid rows={weekRows} now={now} />");
+        expect(body).not.toMatch(/session\s*=|UsageWeekSession|withSessionRing|SessionRing/);
     });
 });
 

@@ -51,7 +51,7 @@ gh label create srs:new      --repo DiamondForgeFr/SaasFoundryAI --color 3B82F6 
 - **`sf feedback bug --source cli`** creates with `cli-bug` ; `--source scaffold` uses `scaffold-bug`. Both search their own label for dedup.
 - **`sf feedback list`** filters by all three feedback labels by default and shows them in a single table.
 - **`sf feedback vote --list`** ranks open `module-request` issues by 👍 reaction count.
-- **`sf-srs` skill** reads the `srs:*` label on an active ticket to pick the right drafter action (see `.claude/skills/sf-srs/SKILL.md` — "How other skills hand off to `sf-srs`").
+- **`sf-srs` skill** reads the `srs:*` label on an active ticket to pick the right drafter action (see `.claude/skills/sf-workflow/SKILL.md` — "SRS Handoff").
 
 ## Labels used by `sf-workflow` (Nature axis)
 
@@ -73,7 +73,42 @@ gh label create "nature:bundled-pr"  --repo DiamondForgeFr/SaasFoundryAI --color
 
 The `workflow-cli.sh update-status` guard enforces the rule — see "Nature guard" in `.claude/skills/sf-workflow/workflow-cli.sh`.
 
+## Label used by `sf-workflow` (UI mockup gate)
+
+A ticket that changes the user interface carries the `ui` label. It is a workflow marker, **not** a nature label, and the session sets it (`create-ticket --ui`, `create-subtask --ui`,
+`workflow-cli.sh set-ui <ticket>`). `update-status` refuses such a ticket on its way to the developer's review until the validation of its mockup is recorded (`record-ui-validation`). See
+`.claude/skills/sf-workflow/SKILL.md` "UI mockup gate".
+
+| Label | Color     | Purpose                                                                                       | Workflow effect                                                                                     |
+| ----- | --------- | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `ui`  | `#5319E7` | Ticket changes the user interface; a mockup the developer validated is required before review | `update-status` to In review (Solo), or to Human testing (Team), needs a recorded mockup validation |
+
+`set-ui` creates the label when the repository lacks it, and so does `sf new`. Create it once by hand with:
+
+```bash
+gh label create "ui" --repo DiamondForgeFr/SaasFoundryAI --color "5319E7" --description "Workflow: ticket changes the user interface; a validated mockup is required before review" || true
+```
+
+## Labels used by `sf-tool-github-projects` (complexity)
+
+The complexity label sets the rigor applied in each phase (agents, tests, reviews). A ticket carries one at a time: `set-complexity` removes the old label first, and `sf new` creates all four.
+
+| Label                 | Color     | Use case                                        |
+| --------------------- | --------- | ----------------------------------------------- |
+| `complexity: bug`     | `#FF5555` | Bug fix — direct fix + regression test          |
+| `complexity: low`     | `#7CFC00` | Oneshot-style, minimal ceremony                 |
+| `complexity: medium`  | `#FFD700` | Structured plan + validation                    |
+| `complexity: complex` | `#FF1493` | Full adversarial review (security, logic, perf) |
+
+Create them once by hand, one command per call. `gh` prints `already exists` and exits non-zero on a label that is there: that is harmless, leave the label as it is and go on with the next one.
+
+```bash
+gh label create "complexity: bug"     --color FF5555 --description "🐛 Bug fix"
+gh label create "complexity: low"     --color 7CFC00 --description "🟢 Low complexity"
+gh label create "complexity: medium"  --color FFD700 --description "🟡 Medium complexity"
+gh label create "complexity: complex" --color FF1493 --description "🔴 Complex / critical"
+```
+
 ## Not managed here
 
-- `complexity: {bug,low,medium,complex}` — internal workflow labels, managed by `sf-tool-github-projects` (see `.claude/skills/sf-tool-github-projects/`).
 - Any custom label a maintainer adds manually — the CLI ignores unrecognized labels.

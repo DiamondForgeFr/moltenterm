@@ -5,7 +5,8 @@
 // rail order, with its state as the collector last read it, the stale flags and their Sync. It shows no other action:
 // each member's Run CI, Build local, Release and Clean branches stay in its own workspace.
 
-import { getLocale, labelled, t } from "../i18n/i18n";
+import { labelled, t } from "../i18n/i18n";
+import { ago, when } from "../time-format";
 import { dependencyLabel } from "./dep-sync-model";
 import { DependencyState, GroupMember, isFlaggedDependency, ProjectGroup } from "./group-model";
 import { labelRecord } from "./mission-i18n";
@@ -139,13 +140,13 @@ function buildFact(build: string, buildId: string, buildAt: number, now: number)
         return { key: "build", label, value: t("mc.strip.noneYet"), tone: "muted" };
     }
     const word = BuildWords[build] ?? build;
-    const when = buildAt ? ` ${shortAgo(buildAt, now)}` : "";
+    const age = buildAt ? ` ${ago(buildAt, now, "compact")}` : "";
     return {
         key: "build",
         label,
-        value: `${buildId ? buildId + " " : ""}${word}${when}`,
+        value: `${buildId ? buildId + " " : ""}${word}${age}`,
         tone: BuildTones[build] ?? "muted",
-        title: buildAt ? t("mc.strip.started", { when: new Date(buildAt).toLocaleString(getLocale()) }) : undefined,
+        title: buildAt ? t("mc.strip.started", { when: when(buildAt) }) : undefined,
     };
 }
 
@@ -167,22 +168,6 @@ function releaseFact(lastTag: string, releaseTag: string): StripFact {
         tone: "ok",
         title: t("mc.strip.tagAndPublicTitle", { tag: lastTag, public: releaseTag }),
     };
-}
-
-// "3 min ago", "5 h ago", "2 d ago": the strip is narrow.
-export function shortAgo(at: number, now: number): string {
-    const minutes = Math.max(0, Math.round((now - at) / 60_000));
-    if (minutes < 1) {
-        return t("mc.time.justNow");
-    }
-    if (minutes < 60) {
-        return t("mc.time.minAgo", { count: minutes });
-    }
-    const hours = Math.round(minutes / 60);
-    if (hours < 48) {
-        return t("mc.time.hAgo", { count: hours });
-    }
-    return t("mc.time.dAgo", { count: Math.round(hours / 24) });
 }
 
 function unique(values: string[]): string[] {

@@ -4,12 +4,12 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { AgentStateInfo } from "../agent-state-model";
-import { FilesSection } from "./companion-files";
-import { filterFiles, fuzzyScore, readCompanionPrefs } from "./companion-files-model";
+import { FilesSection, FilesShown } from "./companion-files";
+import { fileGroups, filterFiles, fuzzyScore, readCompanionPrefs } from "./companion-files-model";
+import { CompanionHero } from "./companion-hero";
 import { CompanionFile, CompanionView } from "./companion-model";
-import { AgentsSection, RecentTopicsSection } from "./companion-recap";
+import { RecentTopicsSection } from "./companion-recap";
 import { agentsView, branchTicket, finishedLabel, mainAgentRow, topicRows } from "./companion-recap-model";
-import { SessionSections } from "./companion-section";
 
 vi.mock("@/app/store/wos", () => ({ makeORef: (t: string, id: string) => `${t}:${id}` }));
 vi.mock("@/app/store/wps", () => ({ waveEventSubscribeSingle: () => () => {} }));
@@ -88,6 +88,9 @@ describe("recent topics", () => {
     it("reads the ticket from the workflow's branch names only", () => {
         expect(branchTicket("feature/555-companion-recap")).toBe("#555");
         expect(branchTicket("fix/12")).toBe("#12");
+        // #2700: without SaaSFoundry naming, as Reviews reads it.
+        expect(branchTicket("feat/12-x")).toBe("#12");
+        expect(branchTicket("deps/2024-x")).toBe("");
         expect(branchTicket("main")).toBe("");
         expect(branchTicket("feature/v2-thing")).toBe("");
         expect(branchTicket(undefined)).toBe("");
@@ -103,7 +106,6 @@ describe("recent topics", () => {
 
     it("renders the session's own name and the topics, newest first", () => {
         const html = renderToStaticMarkup(<RecentTopicsSection view={view} now={now} />);
-        expect(html).toContain("Recent topics");
         expect(html).toContain(">Checkout fixes and release notes<");
         expect(html.indexOf("Write the release notes for 2.4")).toBeLessThan(html.indexOf("Fix the checkout total"));
         expect(html).toContain("#43 · 1 file · 2 min ago");
@@ -205,22 +207,86 @@ describe("agents at work", () => {
         expect(mainAgentRow({ ...view, session }, working).config).toBe("Opus · high");
     });
 
-    it("renders the ticket line and the hint", () => {
+    it("shows the main agent's ticket, its complexity and the hint in the hero (#2441)", () => {
         const session = { ...view.session, ticket: 7, complexity: "low" };
+        const noop = () => {};
         const html = renderToStaticMarkup(
-            <AgentsSection view={{ ...view, session, subagents: [] }} agentState={working} now={now} />
+            <CompanionHero
+                view={{ ...view, session, subagents: [] }}
+                agentState={working}
+                provider=""
+                arranging={false}
+                onArrange={noop}
+                onLeaveArranging={noop}
+                integrationDetails={false}
+                persistentIntegration={false}
+                onIntegration={noop}
+                onHistory={noop}
+                onBackToCurrent={noop}
+            />
         );
         expect(html).toContain("#7 · complexity: low");
         expect(html).toContain('data-proportion="over"');
         expect(html).toContain("More than a low ticket needs");
+        expect(html).toContain('data-testid="companion-model-effort">Opus · high<');
+        // The AI sparkle names the main agent; the robot stays for the sub-agents.
+        expect(html).toContain("fa-sparkles");
+        expect(html).toContain("Main agent");
+        // The plan beside the identity shows the step in progress: no "Task:" line repeats it (#2441).
+        expect(html).toContain('data-testid="companion-plan"');
+        expect(html).not.toContain("Task: ");
+        // The tools say "Hooked up" in a word only when MoltenTerm hooked the run; none here.
+        expect(html).not.toContain('data-testid="companion-integrated"');
     });
 
-    it("renders the main session and its sub-agents", () => {
-        const html = renderToStaticMarkup(<AgentsSection view={view} agentState={working} now={now} />);
-        expect(html).toContain("Agents at work");
-        expect(html).toContain('data-testid="companion-model-effort">Opus · high<');
-        expect(html.match(/data-testid="companion-subagent"/g)).toHaveLength(2);
-        expect(html).toContain("1 finished · 1 failed");
+    it("keeps the way to the usage page in the hero while the usage block is hidden or not drawn (#2441)", () => {
+        const noop = () => {};
+        const withUsage: CompanionView = {
+            ...view,
+            usage: { pageurl: "https://claude.ai/settings/usage", pagename: "Claude usage" },
+        };
+        const hero = (usageBlockShown: boolean) =>
+            renderToStaticMarkup(
+                <CompanionHero
+                    view={withUsage}
+                    agentState={working}
+                    provider=""
+                    arranging={false}
+                    onArrange={noop}
+                    onLeaveArranging={noop}
+                    integrationDetails={false}
+                    persistentIntegration={false}
+                    onIntegration={noop}
+                    onHistory={noop}
+                    onBackToCurrent={noop}
+                    usageBlockShown={usageBlockShown}
+                />
+            );
+        expect(hero(false)).toContain('data-testid="companion-usage"');
+        expect(hero(true)).not.toContain('data-testid="companion-usage"');
+    });
+
+    it("keeps the task line when there is no plan to show the step, and says Hooked up in a word (#2441)", () => {
+        const noop = () => {};
+        const plain = { ...view, todos: [], topics: [] };
+        const html = renderToStaticMarkup(
+            <CompanionHero
+                view={plain}
+                agentState={working}
+                provider=""
+                arranging={false}
+                onArrange={noop}
+                onLeaveArranging={noop}
+                integrationDetails={true}
+                persistentIntegration={false}
+                onIntegration={noop}
+                onHistory={noop}
+                onBackToCurrent={noop}
+            />
+        );
+        expect(html).not.toContain('data-testid="companion-plan"');
+        expect(html).toMatch(/aria-label="Hooked up by MoltenTerm"[^>]*data-testid="companion-integrated"/);
+        expect(html).toMatch(/fa-plug[^<]*<\/i><span>Hooked up<\/span><\/button>/);
     });
 });
 
@@ -246,63 +312,81 @@ describe("changed files", () => {
 
     it("reads only the choices it knows from the client's meta", () => {
         expect(readCompanionPrefs(null)).toEqual({});
-        expect(readCompanionPrefs({ filesopen: true, other: 1 })).toEqual({ filesopen: true, usagedetails: false });
+        expect(readCompanionPrefs({ filesopen: true, other: 1 })).toEqual({
+            filesopen: true,
+            usagedetails: false,
+            summariesasked: false,
+        });
         expect(readCompanionPrefs([true])).toEqual({});
     });
 
-    it("is collapsed by default with its count, the list and the filter hidden", () => {
-        const html = renderToStaticMarkup(<FilesSection target="t1" companionId="c1" files={files} folder="/w" />);
-        expect(html).toContain('aria-expanded="false"');
-        expect(html).toContain('data-testid="companion-files-count">4<');
-        expect(html).not.toContain('data-testid="companion-files-filter"');
-        expect(html).not.toContain("CHANGELOG.md");
-    });
-});
+    const outside: CompanionFile[] = [
+        ...files,
+        { path: "/home/dev/.config/lantern/settings.json", kind: "update", added: 3, removed: 1, edits: 1 },
+        { path: "/tmp/lantern-fixture/seed.json", kind: "add", added: 40, removed: 0, edits: 1 },
+    ];
 
-function slotOrder(html: string): string[] {
-    return [...html.matchAll(/data-slot="(\w+)"/g)].map((m) => m[1]);
-}
-
-describe("the companion's order (#555, PR #557)", () => {
-    it("puts the plan usage and the agents first, the topics after, the changed files last", () => {
-        const slot = (name: string) => <i data-slot={name} />;
-        const html = renderToStaticMarkup(
-            <SessionSections
-                usage={slot("usage")}
-                agents={slot("agents")}
-                permission={slot("permission")}
-                topics={slot("topics")}
-                answer={slot("answer")}
-                todos={slot("todos")}
-                task={slot("task")}
-                files={slot("files")}
-            />
-        );
-        expect(slotOrder(html)).toEqual([
-            "usage",
-            "agents",
-            "permission",
-            "topics",
-            "answer",
-            "todos",
-            "task",
-            "files",
+    it("shows paths relative to the project, the files outside it grouped last, from ~ under the home folder (#2441)", () => {
+        const groups = fileGroups(outside, "/w", "/home/dev");
+        expect(groups.inside.map((f) => f.dir + f.name)).toEqual([
+            "src/emails/receipt.tsx",
+            "src/checkout.ts",
+            "CHANGELOG.md",
+            "src/cart/checkout-button.tsx",
+        ]);
+        expect(groups.inside[0]).toMatchObject({ dir: "src/emails/", name: "receipt.tsx", outside: false });
+        expect(groups.outside.map((f) => f.dir + f.name)).toEqual([
+            "~/.config/lantern/settings.json",
+            "/tmp/lantern-fixture/seed.json",
         ]);
     });
 
-    it("starts with the agents when the plan usage does not show", () => {
+    it("draws the files in their block: relative paths, the outside group tagged, the filter in the tools", () => {
+        let tools: React.ReactNode = null;
         const html = renderToStaticMarkup(
-            <SessionSections
-                usage={null}
-                agents={<i data-slot="agents" />}
-                permission={null}
-                topics={<i data-slot="topics" />}
-                answer={null}
-                todos={null}
-                task={null}
-                files={<i data-slot="files" />}
+            <FilesSection
+                target="t1"
+                companionId="c1"
+                files={outside}
+                folder="/w"
+                home="/home/dev"
+                frame={(parts) => {
+                    tools = parts.tools;
+                    return <div data-count={parts.count}>{parts.body}</div>;
+                }}
             />
         );
-        expect(slotOrder(html)).toEqual(["agents", "topics", "files"]);
+        expect(html).toContain('data-count="6"');
+        expect(html).toContain(">src/emails/<");
+        expect(html).not.toContain("/w/src");
+        expect(html).toContain("Outside the project");
+        expect(html.match(/>outside</g)).toHaveLength(2);
+        expect(html).toContain(">~/.config/lantern/<");
+        expect(renderToStaticMarkup(<>{tools}</>)).toContain('data-testid="companion-files-toggle"');
+    });
+
+    it("lists six files of the project, then Show all", () => {
+        const many: CompanionFile[] = Array.from({ length: 9 }, (_, i) => ({
+            path: `/w/src/f${i}.ts`,
+            kind: "update",
+            added: 1,
+            removed: 0,
+            edits: 1,
+        }));
+        const html = renderToStaticMarkup(
+            <FilesSection target="t1" companionId="c1" files={many} folder="/w" frame={(p) => <>{p.body}</>} />
+        );
+        expect(html.match(/data-testid="companion-file"/g)).toHaveLength(FilesShown);
+        // The "Show all · N more" line is the block's bottom line, drawn by the block (#2629): screenshots cover it.
+        expect(html).not.toContain('data-testid="companion-files-all"');
+    });
+});
+
+describe("recent topics in their block (#2441)", () => {
+    it("shows four topics, the rest behind the block's Show all line (#2629)", () => {
+        const topics = Array.from({ length: 6 }, (_, i) => ({ text: `Topic ${i}`, last: now - i * Min }));
+        const html = renderToStaticMarkup(<RecentTopicsSection view={{ ...view, topics }} now={now} />);
+        expect(html.match(/data-testid="companion-topic"/g)).toHaveLength(4);
+        expect(html).not.toContain('data-testid="companion-topics-more"');
     });
 });

@@ -4,6 +4,7 @@
 package molten
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -33,6 +34,8 @@ type agentGuidesState struct {
 	// Agent state ids (claude, codex), not guide profile ids.
 	HooksDeclined []string `json:"hooksdeclined,omitempty"`
 	HooksSeen     []string `json:"hooksseen,omitempty"`
+	// agent + ":" + revision key; unlike HooksDeclined these suppress only one reviewed revision.
+	HookUpdatesDeclined []string `json:"hookupdatesdeclined,omitempty"`
 }
 
 type AgentSyncResult struct {
@@ -146,6 +149,30 @@ func MarkAgentHooksSeen(dataDir string, agent string) error {
 	return agentGuidesListAdd(dataDir, hooksSeenList, agent)
 }
 
+func hookUpdateDismissalId(agent string, updateKey string) string {
+	if agent == "" || updateKey == "" {
+		return ""
+	}
+	return agent + ":" + updateKey
+}
+
+func IsAgentHookUpdateDeclined(dataDir string, agent string, updateKey string) bool {
+	id := hookUpdateDismissalId(agent, updateKey)
+	return id != "" && agentGuidesListHas(dataDir, func(state *agentGuidesState) *[]string {
+		return &state.HookUpdatesDeclined
+	}, id)
+}
+
+func DeclineAgentHookUpdate(dataDir string, agent string, updateKey string) error {
+	id := hookUpdateDismissalId(agent, updateKey)
+	if id == "" {
+		return fmt.Errorf("a hook update dismissal needs its agent and revision key")
+	}
+	return agentGuidesListAdd(dataDir, func(state *agentGuidesState) *[]string {
+		return &state.HookUpdatesDeclined
+	}, id)
+}
+
 // SyncAgentGuides installs the guides for every agent found in pathList that the user did not decline and whose
 // guides are missing or out of date. It returns one result per agent it installed for.
 func SyncAgentGuides(env AgentEnv, version string, pathList string) []AgentSyncResult {
@@ -163,6 +190,27 @@ func SyncAgentGuides(env AgentEnv, version string, pathList string) []AgentSyncR
 	return results
 }
 
+var guideEnvsLock sync.Mutex
+var guideEnvs func(base AgentEnv) []AgentEnv
+
+// UseGuideEnvs sets where else the guides go: one environment per configuration folder of an agent account (FR-ACCT-008,
+// pkg/molten/agentaccounts), which this package cannot import. Each gets the guides' rules: declined agents, up to date.
+func UseGuideEnvs(fn func(base AgentEnv) []AgentEnv) {
+	guideEnvsLock.Lock()
+	defer guideEnvsLock.Unlock()
+	guideEnvs = fn
+}
+
+func extraGuideEnvs(base AgentEnv) []AgentEnv {
+	guideEnvsLock.Lock()
+	fn := guideEnvs
+	guideEnvsLock.Unlock()
+	if fn == nil {
+		return nil
+	}
+	return fn(base)
+}
+
 // Reading the login shell's PATH can take seconds; the start never waits for it.
 func StartAgentGuideSync() {
 	go func() {
@@ -175,12 +223,20 @@ func StartAgentGuideSync() {
 			return
 		}
 		env := AgentEnv{Home: home, DataDir: wavebase.GetWaveDataDir(), Getenv: os.Getenv}
-		for _, result := range SyncAgentGuides(env, wavebase.WaveVersion, LoginPath()) {
-			if result.Err != nil {
-				log.Printf("molten: agent guides for %s: %v\n", result.Id, result.Err)
-				continue
+		pathList := LoginPath()
+		envs := append([]AgentEnv{env}, extraGuideEnvs(env)...)
+		for _, e := range envs {
+			for _, result := range SyncAgentGuides(e, wavebase.WaveVersion, pathList) {
+				if result.Err != nil {
+					log.Printf("molten: agent guides for %s: %v\n", result.Id, result.Err)
+					continue
+				}
+				log.Printf("molten: agent guides installed for %s (v%s)\n", result.Id, wavebase.WaveVersion)
 			}
-			log.Printf("molten: agent guides installed for %s (v%s)\n", result.Id, wavebase.WaveVersion)
+		}
+		// The agents' SaaSFoundryAI identities (#2514): read once per start, saved for the agent launcher.
+		if err := RefreshSfCatalog(context.Background(), env.DataDir, pathList); err != nil {
+			log.Printf("molten: SaaSFoundryAI agent catalog not read, built-in identities apply: %v\n", err)
 		}
 	}()
 }

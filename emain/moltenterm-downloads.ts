@@ -27,6 +27,7 @@ import { DownloadManager, DownloadSource, ItemLike } from "./moltenterm-download
 import { markDownloadedFile, realMarkDeps } from "./moltenterm-download-mark";
 import { DownloadStore } from "./moltenterm-download-store";
 import { isPanelPopup, popupGuestOf } from "./moltenterm-popups";
+import { familyOfSession, onPrivateFamilyCleared } from "./moltenterm-private-sessions";
 import { handleAppIpc } from "./moltenterm-privileged-ipc";
 
 // The windows reach these through emain/preload.ts (moltentermDownloads*): keep the names in step.
@@ -116,7 +117,7 @@ function describeFileSource(wc: electron.WebContents, remoteUri: string): Downlo
 }
 
 // What the engine says about a download is the page that started it: a panel's page (or a popup it opened), whatever
-// registered the page tells where it lives.
+// registered the page tells where it lives. Agent attribution uses that actual source's id, including a popup (#1985).
 function describeSource(wc: electron.WebContents, url: string): DownloadSource {
     if (wc == null || wc.isDestroyed()) {
         return NoSource;
@@ -130,6 +131,7 @@ function describeSource(wc: electron.WebContents, url: string): DownloadSource {
     const tabView = host == null ? null : getWaveTabViewByWebContentsId(host.id);
     const waveWindow = tabView == null ? null : getWaveWindowById(tabView.waveWindowId);
     const session = wc.session;
+    const family = familyOfSession(session);
     return {
         web: true,
         origin: {
@@ -137,11 +139,12 @@ function describeSource(wc: electron.WebContents, url: string): DownloadSource {
             tabId: owner?.tabId || tabView?.waveTabId || "",
             blockId: owner?.blockId ?? "",
             browserTabId: owner?.browserTabId ?? "",
-            pageUrl: wc.getURL(),
-            pageTitle: wc.getTitle(),
+            pageUrl: family == null ? wc.getURL() : "",
+            pageTitle: family == null ? wc.getTitle() : "",
         },
+        privateFamily: family?.id,
         hostId: host?.id ?? 0,
-        agent: takeAgentDownload(guest.id, url),
+        agent: takeAgentDownload(wc.id, url),
         startAgain: (address) => {
             (session ?? electron.session.defaultSession).downloadURL(address);
             return true;
@@ -214,6 +217,12 @@ function makeManager(): DownloadManager {
     });
 }
 
+// The page address and title of a panel's download records are forgotten when the panel turns private (#2727); the records
+// and the files stay. How many records changed.
+export function forgetDownloadPagesOfBlock(blockId: string): number {
+    return manager == null ? 0 : manager.forgetPageOf(blockId);
+}
+
 export function initMoltentermDownloads(fullConfig: { settings?: unknown }): void {
     if (manager != null) {
         return;
@@ -233,6 +242,7 @@ export function initMoltentermDownloads(fullConfig: { settings?: unknown }): voi
     });
     hookSession(electron.session.defaultSession);
     electron.app.on("session-created", (session) => hookSession(session));
+    onPrivateFamilyCleared((family) => manager.dropPrivate(family.id));
     electron.app.on("before-quit", () => manager.flushSync());
     electron.app.on("will-quit", () => manager.flushSync());
     waveEventSubscribeSingle({

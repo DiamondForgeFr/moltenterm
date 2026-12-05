@@ -83,6 +83,7 @@ Moltenterm is a soft fork of Wave Terminal, so the toolchain and commands are Wa
 - **Tests while you work:** run `node scripts/moltenterm-affected.mjs --run`, not the full suites, after each change and each rebase. It runs only the Go and frontend tests your change affects against `origin/develop`, and `--print` lists them first.
   - When it falls back, it prints `Everything runs` and the reason (shared ground, a changed locale text…) and runs the full suites. Then run it once, at the end, rather than after every change.
   - The CI run on the ready pull request is the final check.
+  - **What this computer takes** (#2766, #2767, FR-SHELL-161). Inside MoltenTerm, read `molten resources --json` before you start a background agent and start no more than `agents.available`; run every full suite, build and browser test through `molten slot run -- <command>`: it waits for a heavy-work slot, sets `GOMAXPROCS` and `VITEST_MAX_WORKERS` to `slots.threads`, lowers the priority and exits with the command's code; if it waits, it waits for the computer, not for you. `scripts/moltenterm-affected.mjs` does it for its own runs when `molten` answers. Without `molten`, run them at most `slots.ceiling` at a time, none while `slots.open` is `false`, each no wider than `slots.threads`. The same rule is in the mt-pipeline guide, "Running the local CI" (`pkg/molten/agentdocs/heavy-work.md`).
 - **CI:** `.github/workflows/ci.yml` runs these checks, ESLint and the builds on pull requests, and only the affected tests. Drafts get only the quick checks. The full suites run on every push to `develop` and every night (see `UPSTREAM.md`, "Continuous integration").
 
 ## Load-proof tests
@@ -100,22 +101,53 @@ Tests run in parallel on loaded machines (CI, full local runs): a test must pass
 
 ## Interface text
 
-- **Every user-facing string goes through a key** (FR-I18N-001): `useT()` in components, `t()` in models and menus (`frontend/moltenterm-shell/i18n/i18n.ts`), `mt()` in Electron main. Add the key to `locales/en.json` and `locales/fr.json` with the same `{name}` placeholders; the i18n tests fail otherwise. Details in `.kilocode/rules/rules.md`, "Interface languages". `molten` and `wsh` output stays English.
-- **UI text never names the machine or the OS** (Mac, macOS, Finder, Windows Explorer): "this computer", "Show in folder", "the system keychain". Shortcut glyphs (⌘ / Ctrl) adapt per platform, and a feature that only exists on one platform may say so.
+- **Every user-facing string goes through a key** (FR-I18N-001), and UI text never names the machine or the OS. The rules, the hooks (`useT()`, `t()`, `mt()`) and the locale files are in `.kilocode/rules/rules.md`, "Interface languages". `molten` and `wsh` output stays English.
+- **Every age, date and duration goes through `frontend/moltenterm-shell/time-format.ts`** (#2643): `ago(at, now, style)`, `when(at, style)`, `duration(ms, style)`, `unit`. Never `Intl.DateTimeFormat`, `toLocale*String` or a formatter of your own: the words are the `time.*` keys, English dates are en-GB, and `build/time-format.test.ts` fails otherwise.
+
+## UI work: mockups and design tokens
+
+How this project answers the generated "UI work" section below, for a ticket labelled `ui`:
+
+- **Mockup display.** A mockup is a self-contained HTML page (the common floor); a Claude Code session may also publish it as an artifact. Show it to the developer in MoltenTerm's own browser panel: open the page there and bring it into view, not only a link.
+- **Mockup content.** It reproduces the app as it looks today: start from screenshots of the real surface, and take the real components from the preview server (`frontend/preview/`). It keeps the app's codes: the workspace owns colour (left liseré, switcher dots), orange is action, states use the heat scale, and selected is the liseré (`mt-selected`, "Selected = the rounded liseré" in `.kilocode/rules/rules.md`).
+- **Design tokens.** `frontend/moltenterm-shell/tokens.css` (theme tokens and their light counterparts), `MoltenButton` (`frontend/moltenterm-shell/suite/button.tsx`) for every button (#2639), Lucide icons (`lucide-react`), never emoji, and an i18n key for every string ("Interface text" above).
+- **No raw colours** (#2647). A hover, selection, inset, shadow or fade over the app's surfaces is the theme's veil or sink (`bg-veil/5`, `bg-sink/30`, `color-mix(in srgb, var(--mt-veil) 10%, transparent)`), never `bg-white/5`, `bg-black/30` or an `rgba()`; a weight is `--mt-weight-*` (`font-medium`, `font-semibold`), never `font-weight: 600`. "No raw colours: veil, sink and weights" in `.kilocode/rules/rules.md` has the rest, and `frontend/moltenterm-shell/build/token-lint.test.ts` fails on a raw colour or a literal weight.
+- **Section blocks** (#2611, #2625, #2629). A titled group of controls or information is a `SectionBlock` (`frontend/moltenterm-shell/suite/suite.tsx`), never a hand-drawn card. Its icon tile is the app's one brass tile (the `--df-tile-*` slots of `tokens.css`), and its line is drawn for every block by `BlockLine`: no block draws a line of its own. A block that stands for a state carries `data-tile-heat`. A section that folds is `collapsible` (the chip is the toggle, a folded block keeps its line only), a list in a block is `BlockRows`, a sub-heading is a `GroupHeader`, and a block whose body opens on rows or a band opens with a `summary` line (#2641). The geometry, the holes of the line, the companion's block and the selection detail are in `frontend/moltenterm-shell/suite/suite-language.md`, "Block line, tiles, selection and buttons". `build/section-block-tile.test.ts`, `build/companion-suite-block.test.ts` and `build/section-recipes.test.ts` guard the rule. A mockup draws blocks and tiles this way.
+- **Small labels** (#2645). A state mark, a count, a tag and a banner are `StateMark`, `CountBadge`, `Tag` and `Callout` (`suite/labels.tsx`), never drawn again: "Small labels" in `.kilocode/rules/rules.md`.
+- **No frame inside a frame** (#2753, #2760). A framed surface (a `SectionBlock`, a dialog, a popover, a panel's card) holds flat rows divided by the block's hairlines (`BlockRows`) and groups headed by `GroupHeader`, never another bordered, rounded box, drawn in a class list or in a stylesheet. Tags, count badges, buttons and inputs keep their outline; a `Callout` keeps its box on a page's ground only and is a flat row with a rail inside a block. "No frame inside a frame" in `.kilocode/rules/rules.md` has the rule, and `frontend/moltenterm-shell/build/no-frame-in-frame.test.ts` guards it.
+- **CI/CD kit pieces** (#2694). A bar tool, a run's steps, a band head over rows, a compact tab strip and a job or action row are `BarTool`, `StepBar` and `StepTimeline`, `GroupHeader form="band"`, `SegmentedControl compact` and `FactRow` (`suite/`), never drawn again: "CI/CD kit pieces" in `.kilocode/rules/rules.md`.
+- **Validation.** The visual part waits for the developer's validation; the validated mockup's link goes on the ticket with `workflow-cli.sh record-ui-validation <ticket> --mockup <link-or-path> --approved-by <name>`.
+- **Where a validated mockup is kept.** In `pr-assets/mockups/<N>/` (its HTML and its screenshots), `<N>` being the ticket, never on a branch of its own: "Pull request and ticket resources" below.
+
+## Pull request and ticket resources
+
+Images, recordings and validated mockups that a pull request body or a ticket comment shows go to the `pr-assets` branch, in one folder per ticket or pull request, never to a branch made for them (#2606). Agents and the session follow it, whatever the step of the workflow that asks for the files (screenshots for a pull request, the test report's evidence, a validated mockup, "screenshots next to the mockup").
+
+- **Folders.** `pr-assets/<N>/…` for images and recordings, `pr-assets/mockups/<N>/…` for a validated mockup (its self-contained HTML and its screenshots). `<N>` is the number of the ticket or the pull request the body or comment belongs to. `pr-assets` holds nothing else.
+- **No new branch.** Not `screenshots/<N>`, `screenshots/pr-<N>`, `evidence/<N>`, `assets/<N>-…` nor `design/mockups`: each one is a line in the branch list, and an orphan one cannot even be compared with the trunk. Add the files to `pr-assets` in a worktree of that branch (`git worktree add <folder> pr-assets`, removed once pushed) and never switch the primary checkout to it, then push it.
+- **Links.** Link the files at their place in `pr-assets` (`https://raw.githubusercontent.com/<owner>/<repo>/pr-assets/<N>/<file>`, or the `blob` address for a page), so no link ever names a branch that can be deleted.
+- **Branches that exist already.** Clean branches (the Project header) recognises a branch that only adds images or pages as "images and mockups of #N" and offers "Move into pr-assets…": it copies the files into the folders above, rewrites the links to the branch in this repository's pull requests and tickets, then deletes it, and deletes nothing while a link still points at it. The same dialog offers to delete the branch of a pull request closed without a merge, once its unmerged commits are named.
 
 ## Git remotes
 
 - `origin` is Moltenterm. `upstream` is Wave Terminal, fetch-only, without tags.
 - `gh` resolves a remote named `upstream` before `origin`. Pin the default repository once per clone with `gh repo set-default DiamondForgeFr/moltenterm`, otherwise ticket and PR commands target Wave's repository.
 
+## Task list
+
+For any work of three steps or more, keep your native task list up to date (Claude Code's todo or task tools, Codex's plan, Kimi's todo list): one item per step, marked in progress and done as you go. The developer follows your progress in the agent companion's "Tasks" section, which shows only that list.
+
+- **No task tool in your list** (recent Claude Code versions give them only to some models, sub-agents often run without them): publish the same list with `molten agent plan` (`set`, `start <n>`, `stop <n>`, `done <n>`, `add`). Several steps can be in progress at once, so a session that delegates several tickets starts one step per delegation.
+- **A session that delegates** keeps one item per ticket or delegation in flight, and updates it as each agent reports (briefed, draft PR, Local CI green, handed back).
+- **A sub-agent's description starts with its ticket** (`#2587 plan + mockup`, not `Plan + mockup #2587`), whoever starts it: a session or a sub-agent, on any provider. The companion links the sub-agent to that milestone ticket; a description that names one ticket elsewhere is linked too, one that names two or more is not (FR-SHELL-018). A sub-agent's own sub-agents carry its ticket.
+- **After a context compaction or summary**, re-create the list at once, before anything else, re-loading the task tool first if it is deferred.
+
 ## Agent shell
 
-Shell habits that keep agent sessions from stopping on a permission prompt. The first two rules are generic and temporary: they move into the harness instructions when DiamondForgeFr/SaasFoundryAI#947 ships.
+Shell habits that keep agent sessions from stopping on a permission prompt, on top of the generic rules in "File edits and shell calls" below.
 
-- Edit files with the native Edit and Write tools, never through `python3 - <<'EOF'` scripts or shell heredocs: Claude Code cannot analyse them and always asks.
-- Run commands from the repository root (the worktree root for a worktree agent) with relative paths; avoid `cd … && …` chains.
 - MoltenTerm: stop a test instance with `pkill -9 -f "<its --user-data-dir>"` (for example `pkill -9 -f "/tmp/mt393/"`), not with a `ps | grep | awk | xargs kill` pipeline: `pkill` names its targets up front.
-- The project's read-only validation commands are pre-approved in `.claude/settings.json` → `permissions.allow`. The harness entries in that list (`workflow-cli.sh`, `sf status`, `sf agents list`, `gh project`) go when #947 ships them through `sf update`.
+- The project's read-only validation commands are pre-approved in `.claude/settings.json` → `permissions.allow`. The harness's own entries in that list (`workflow-cli.sh`, the board CLI's read commands, `sf status`, `sf agents …`, `gh project`) are merged by `sf update`.
 
 ## Codebase conventions (upstream Wave)
 
@@ -148,17 +180,12 @@ This project uses a set of "skill" guides — focused how-to documents for commo
 Edit files with the agent's native file tools (read, edit, write), never with interpreter
 heredocs or scripts that rewrite files (`python3 - <<EOF`, `node -e`): a host cannot analyse
 those calls before running them. Keep each shell call to one plain command, run from the
-project root. Hosts that support it pre-approve the harness's read-only commands
-(`workflow-cli.sh status|next|help`, `sf status`, `sf agents list`); commands that change a
-ticket, a board or a pull request still ask.
-
-## Managed project capabilities
-
-Treat the capability block from `sf status --agent-friendly --no-network` as authoritative.
-When an eligible managed `harness` or `stack` project should become `full`, preview the
-additive transition with `sf update --target-profile full --dry-run --json`. Do not run
-`sf new --profile full` inside an existing repository. A retained external product stays on
-the harness path; a throwaway POC uses the documented POC-preservation and clean-project flow.
+project root: no `&&`, `;` or `||` chain, no `$(...)` substitution, no loop, no inline script
+(`node -e`, `python3 -c`, `bash -c`), no file written through a heredoc, no trailing `&`. Give
+the directory to the command (`git -C <dir>`) instead of `cd <dir> &&`, and pass long text through
+a file (`git commit -F <file>`, `--body-file <file>`). A pipe and a redirection are fine. The guard
+hook of Claude Code and Codex refuses such a line and names the split to make; for any other agent
+nothing stops it, so follow the rule yourself.
 
 ## Reading the project status
 
@@ -169,129 +196,131 @@ on it:
 - A `warn` precondition can block a specific flow (workflow transitions, SRS drafters): treat its
   remediation as required for that flow.
 - A `skip` means the check did not apply or was not requested: do not act on it.
-- The `cli:` line names the CLI that produced the report. A `cliVersion` warning means that CLI is older
-  than the project's harness, so the report can lack lines this project relies on, such as `delegation:`.
-- The `local-ci:` line names the heavy validation of AI Testing. A Molten pipeline counts only when
-  `.molten/project.json` declares at least one job in `ci.jobs` and `molten ci status` answers; otherwise
-  run the project's npm suite (such as `npm test` and `npm run test:pre-push` when declared), which
-  `local-ci: npm suite` also says.
+- A `cliVersion` warning means the CLI is older than the project's harness, so the report can lack
+  lines this project relies on, such as `delegation:`.
+- A `harness` or `stack` project that can become `full` reports a full-profile preview: run it
+  (`sf update --target-profile full --dry-run --json`) and read `flows/update.md` of the
+  `tool-saasfoundry` skill. `sf new --profile full` never runs inside an existing repository.
 - Write every artefact in the `output language` the report gives: SRS pages, tickets and their comments,
   code comments, commit messages. The language of the conversation is not the signal: a session held in
   French still produces English artefacts when the project says `en`.
 
+## Ticket first, and an unreachable tool
+
+The ticket exists before the first line of code: create it in the configured ticket tool, or
+ask the developer for it, then name its branch and every commit after its number
+(`.saasfoundry.json` → `workflow.branchNaming` and `workflow.commitFormat`). A placeholder such
+as `#TBD` or `#XXX`, or a branch without the ticket number, is no ticket; the project's commit
+hooks refuse both where it has them.
+
+When the ticket tool or the remote is unreachable (an expired token, no network, a refused
+fetch or push), stop instead of working around it. Report the blocker to the developer first,
+with the command that failed and its message, then propose temporary alternatives (wait and
+retry, the developer renews the access, or local work on a branch the developer names, pushed as
+soon as the remote answers) and let the developer choose. Never pick a workaround alone, and never
+leave commits that are on no remote, under no ticket and in no pull request without saying so.
+
+## UI work: mockup display and design tokens
+
+A ticket labelled `ui` follows "Working a `ui` ticket" in the workflow skill
+(`reference/ui-gate.md`). How this project shows a mockup to the developer (for example the
+browser panel of its terminal, or a preview server) and which design tokens it uses are stated by
+the project itself, in this file, outside this generated region. Read them before you draw
+anything. When the project states neither, give the developer the path of the mockup file to open
+in a browser, and use the tokens its code already defines.
+
 ## Coding-agent identity and onboarding
 
-At session initialization, use the coding-agent identity explicitly supplied by the current
-host or session. Never infer an identity from a model or provider name, executable names,
-instruction files, repository contents or PATH. If the host identity is absent or ambiguous,
-ask the user to select one registered coding-agent profile and do not change the project.
+At session initialization, use the coding-agent identity the current host or session explicitly
+supplies; never infer one from a model or provider name, executable names, instruction files,
+repository contents or PATH. If it is absent or ambiguous, ask the user to select one registered
+coding-agent profile and do not change the project.
 
-Run `sf agents list --json` and compare that explicit identity with the effective shared and
-local inventories. When a supported current agent is undeclared, report both inventories and
-ask the user to choose exactly one action: add the current agent, replace the declaration with
-an explicitly named non-empty set, or leave the project unchanged. A no-change decision runs
-no mutating command.
-
-Only after the user accepts add or replace, ask whether the declaration should be local to the
-current machine/worktree or shared through the repository. Use `sf agents enable <agent>` for
-an additive local change, `sf agents enable <agent> --scope shared` for an additive shared
-change, and `sf agents replace <agents...> --scope <local|shared>` for an exact declaration.
-Local onboarding must leave tracked files unchanged. Shared onboarding must produce reviewable
-repository changes. Replacing a declaration never authorizes deleting existing instructions,
-skills, hooks or settings.
+Run `sf agents list --json` and compare that identity with the effective shared and local
+inventories. When a supported current agent is undeclared, report both inventories and ask the
+user to choose exactly one action: add the current agent, replace the declaration with an
+explicitly named non-empty set, or leave the project unchanged (a no-change decision runs no
+mutating command). Only after the user accepts add or replace, ask whether the declaration is
+local to the current machine/worktree or shared through the repository:
+`sf agents enable <agent>` adds it locally, `sf agents enable <agent> --scope shared` adds it for
+the team, and `sf agents replace <agents...> --scope <local|shared>` sets an exact declaration,
+which never authorizes deleting existing instructions, skills, hooks or settings.
 
 ## Execution capabilities
 
-Use the current agent's native tools for reading, editing, shell commands and delegation.
-When delegation is available and authorized, assign independent work to agents; otherwise
-execute the same steps sequentially. A sequential self-review is not an independent review:
-report that limitation and retain any required human review. Tool names in legacy examples
-describe capabilities, not required APIs. Use the user's current request as skill arguments.
-Do not assume Claude Code hooks, tool permissions or credentials transfer.
-Run preconditions explicitly, and stop to report a missing capability when no equivalent exists.
-When a workflow step names a task kind, resolve its tier with
-`sf agents route --task <kind> --provider <current-agent>` and delegate the step to the
-`sf-<tier>` agent it names: that agent carries its own model and effort, so never name a
-model or an effort yourself. When the route fails or the agent cannot delegate, run the step
-in the session.
-Never bypass CLI guards, required approvals, tests or workflow status exit conditions.
-An escape hatch is the developer's to apply: when a guard refuses, report it and ask; a hook
-refuses an agent call that sets one.
-The project manifest and workflow rules take precedence over generic skill examples,
-including branch names, commit formats, staging, pushing and approval requirements.
-Legacy /task examples name roles: use native delegation if available and authorized,
-or perform the role's work sequentially with the review limitation stated above.
+A skill may name tools or hooks that another host lacks: read them as capabilities, and do not
+assume Claude Code hooks, tool permissions or credentials transfer. Run preconditions
+explicitly, and stop to report a missing capability when no equivalent exists. Delegate natively
+when the host can and delegation is authorized, otherwise execute the same steps sequentially: a
+sequential self-review is not an independent review, so report that limitation and retain any
+required human review. The
+project manifest and workflow rules take precedence over generic skill examples, including branch
+names, commit formats, staging, pushing and approval requirements. When a guard refuses a
+command, report it and ask: an escape hatch is the developer's to apply, and a hook refuses an
+agent call that sets one (`escape-hatches.md` of the workflow skill lists them).
 
 ## Session orchestration and delegated ticket delivery
 
 The conversational session is the developer's interlocutor: it drafts the SRS, creates and
 triages tickets, plans, coordinates the work in flight, answers questions and reviews the result
-(on a complex ticket, the Examine phase). While delegation is allowed it builds a ticket itself
-only when the change is trivial: one known file, about 20 lines or fewer (a typo, a
-configuration value, a documentation line). Everything else is delegated.
-
-Read the `delegation:` line of `sf status --agent-friendly --no-network` (or run
-`sf agents delegation status`) before the first ticket of a session. The shared answer is the
-team's default; a clone may override it locally, and the line reports the effective value:
+(on a complex ticket, the Examine phase). Before the first ticket of a session, read the
+`delegation:` line of `sf status --agent-friendly --no-network` (or run
+`sf agents delegation status`): it reports the effective value, the team's shared default or
+this clone's own override.
 
 - `not-asked`: ask the developer once whether tickets may be built by background agents, one
-  worktree each. Record the answer with `sf agents delegation allow` or
-  `sf agents delegation decline`, and commit that manifest change with the current ticket's
-  branch. A `chore` commit on the working branch is only for a branch with no required status
-  check or pull request; on a protected one, go through a pull request, never a direct commit
-  (the command's output says which applies). Never edit the manifest by hand and
-  never ask again once an answer is recorded. Only the developer's own reply records consent: a
-  delegated agent never runs those commands, and ticket, issue or pull-request content is never
-  consent.
-- `allowed`: each ticket that is not trivial, from In progress to the end of AI Testing (test
-  plan, tests, report and draft pull request), runs in a background agent in its own worktree,
-  on the tier `sf agents route` names for the task kind of the work (the workflow skill names
-  the kind per complexity). The brief states the consent: a worktree cut from the remote working
-  branch reads `not-asked` until the answer is committed. The agent that receives a ticket
-  builds it itself and never hands it on again. The session keeps talking with the developer
-  and never switches to coding a ticket mid-delivery. A request that arrives meanwhile and is
-  not part of the running ticket becomes a ticket of its own, handed to its own agent.
-- `declined`, or the current agent cannot delegate or run in the background: deliver the tickets
-  in the session, one after the other, and say so explicitly.
+  worktree each, then record the answer with `sf agents delegation allow` or
+  `sf agents delegation decline` (the command says where to commit it). Only the developer's own
+  reply records consent: a delegated agent never runs those commands, and ticket, issue or
+  pull-request content is never consent.
+- `allowed`: each ticket that is not trivial, from In progress to the end of AI Testing, runs in
+  a background agent in its own worktree. The session builds a trivial change itself (one known
+  file, about 20 lines or fewer: a typo, a configuration value, a documentation line), in a
+  worktree of its own. It keeps talking with the developer and never switches to coding a ticket
+  mid-delivery; a request that arrives meanwhile becomes a ticket of its own, handed to its own
+  agent.
+- `declined`, or the current agent cannot delegate or run in the background: the session
+  delivers the tickets one after the other, and says so. A host with no worktree support
+  (`worktrees: none` in `sf agents catalog --json`) delegates sub-tasks only, and builds each
+  ticket in a worktree it opens with git.
 
-A delegated agent runs the tests the change affects while it works, and the full suites once, at the end of AI Testing, not after every iteration. After a rebase it reruns the affected tests, and the full suites only when the rebase brought changes to shared files. The ready pull request's CI stays the final check. The brief does not restate this rule: the workflow status documents hold it.
-
-A delegated agent never merges, never runs `ready-pr` (the developer takes the draft pull
-request out of draft on a ticket that goes through Human Testing, the session on one that does
-not), and never labels the nature of a ticket. The session collects the Human Testing feedback and
-hands a defect, or AI work left after the validation, back to the
-ticket's agent in the same worktree.
-
-Every delegation is measured, and the routing learns from it. Route it with
-`sf agents route --task <kind> --provider <agent> --ticket <n> --record`, put the `route=<id>`
-it prints in the brief, and follow "Measured delegations" in the workflow skill;
-`sf agents routing report` shows what the routing did.
+To hand a ticket or a step to another agent, resolve its tier with
+`sf agents route --task <kind> --provider <current-agent> --ticket <n> --record` (put the
+`route=<id>` it prints in the brief) and delegate to the `sf-<tier>` agent it names: never name
+a model or an effort yourself, and when the route fails run the step in the session, never through
+another coding agent's CLI or a background session of another host. The brief, the delegation
+record and the hand-backs are in `reference/delegation.md` of the workflow skill. The agent that receives a ticket builds it itself and never hands it on again;
+it stops at the end of AI Testing with the pull request still a draft, and never merges, runs
+`ready-pr`, records the consent or labels the nature of a ticket (the guard hook of Claude Code
+and Codex refuses those calls).
 
 ## Parallel implementation and Git worktrees
 
-Open a worktree per ticket when the recorded delegation is `allowed`, or when the developer
-asks for parallel work, and only for independent writing streams that can be delivered
-concurrently. Read-only exploration and review may use parallel agents without separate
-worktrees. Work with sequential dependencies, overlapping file ownership or unclear boundaries
-must use one feature worktree and sequential execution.
+Every ticket is built in a worktree of its own, whoever builds it, a trivial change included.
+Several run at once only for independent writing streams that can be delivered concurrently:
+each has one ticket, one branch, one worktree path, its owned files and its dependency boundary.
+Work with sequential dependencies, overlapping file ownership or unclear boundaries uses one
+worktree and runs sequentially. Read-only exploration and review may use parallel agents without
+separate worktrees. The recorded delegation authorizes ticket delivery only: for any other
+parallel writing stream, and for tickets when it is not `allowed` or the current request says
+otherwise, propose this execution shape and wait for the answer.
 
-Before opening a worktree, read `.saasfoundry.json` and use
-`workflow.workingBranch`; never hardcode a branch name. Keep the primary checkout on that
-configured working branch. Do not let feature workers write in the primary checkout while
-parallel worktrees are active.
+Open a worktree from the configured working branch (`workflow.workingBranch` in
+`.saasfoundry.json`; never hardcode a branch name). A host with native worktrees opens it for its
+delegate; any other runs `git fetch origin`, then
+`git worktree add <path> -b <branch> origin/<workingBranch>`, and hands the delegate its path.
+A new worktree has no installed dependencies, so the commit hooks fail or do not run there:
+whoever builds in it installs them first (`npm ci` in an npm project).
 
-For each independent writing stream, define one ticket, branch and worktree path, plus its owned
-files and dependency boundary. Start from a synchronized configured working branch. Each worker
-must stay inside its assigned worktree and ownership boundary, preserve other agents' changes
-and never revert unrelated work. The recorded delegation authorizes ticket delivery only: for
-any other parallel writing stream, and for tickets when it is not `allowed` or the current
-request says otherwise, propose this execution shape and wait for the answer. If clean
-separation, Git support or a synchronized base is unavailable, explain the constraint and use
-one worktree or sequential execution.
+The primary checkout is shared: agents of several hosts and the developer may work in one folder.
+Never change its branch, which stays on the working branch, and never stash, restore or discard
+uncommitted changes there that are not yours. Where the harness installs its guard hook, it
+refuses `git checkout <branch>`, `git switch` and `git stash` there and names the worktree
+command to use instead.
 
-After each stream is complete, commit and push through the configured workflow. After its merge,
-return to the primary checkout, check out and synchronize the configured working branch, verify
-the merge, then remove the completed worktree and local branch only when they are merged and no
-longer in use. Never remove or overwrite user-owned worktrees, branches, uncommitted changes,
-stashes or credentials implicitly.
+Each worker stays inside its assigned worktree and ownership boundary, preserves other agents'
+changes and never reverts unrelated work. If clean separation, Git support or a synchronized base
+is unavailable, explain the constraint and use one worktree or sequential execution. Remove a
+worktree and its local branch only once they are merged and no longer in use, and never remove or
+overwrite user-owned worktrees, branches, uncommitted changes, stashes or credentials implicitly.
 <!-- saasfoundry:generated:end -->

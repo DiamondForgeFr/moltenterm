@@ -11,11 +11,11 @@ import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { isMacOS } from "@/util/platformutil";
 import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
+import { MessageSquarePlus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { errorPhrase, joinPhrases, type Phrase, phrase, useWordPhrase } from "../i18n/phrase";
 import { MissionRouteId } from "../mission/mission-client";
-import { MoltenWave } from "../molten-button";
 import { openWebLink } from "../open-web-link";
 import { useNewViewHint, usePanelOrigin } from "../panel-cta";
 import { useMinuteNow } from "../reviews/reviews-agent-bar";
@@ -25,6 +25,8 @@ import { upcomingGet } from "../reviews/reviews-upcoming-client";
 import { useWorkspaceProjectDirs, useWorkspaceReviews } from "../reviews/reviews-workspace";
 import { formatShortcutById } from "../shortcuts/format";
 import { StateMark } from "../state-mark";
+import { MoltenButton } from "../suite/button";
+import { Tag } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { TabActivity, whileShown } from "../tab-activity";
 import type { DetailRow, TestContextAnswer } from "./test-context-model";
@@ -331,7 +333,7 @@ function WhereYouAre({ data }: { data: VersionCardData }) {
                 {data.agents.length > 0 ? (
                     <span
                         className="inline-flex items-center gap-1"
-                        title={t("browser.testContext.agentTitle")}
+                        data-tip={t("browser.testContext.agentTitle")}
                         data-testid="browser-version-agents"
                     >
                         <i className="fa fa-solid fa-robot text-10 text-muted" aria-hidden />
@@ -345,12 +347,7 @@ function WhereYouAre({ data }: { data: VersionCardData }) {
                         <span className="truncate">{data.branch}</span>
                     </span>
                 ) : null}
-                {data.dirty ? (
-                    <span className="inline-flex items-center gap-1 text-[var(--mt-state-warning)]">
-                        <span className="h-1.5 w-1.5 rounded-full bg-[var(--mt-state-warning)]" aria-hidden />
-                        {t("browser.testContext.uncommitted")}
-                    </span>
-                ) : null}
+                {data.dirty ? <Tag tone="warning">{t("browser.testContext.uncommitted")}</Tag> : null}
             </div>
         </header>
     );
@@ -371,12 +368,9 @@ function PrSection({ data, onOpenReviews, onOpenPr, onAnnotate }: VersionCardVie
               ? { dir: data.upcoming.dir, branch: data.upcoming.branch }
               : null;
     return (
-        <section
-            className="flex flex-col gap-2 rounded-4 border border-border px-2.5 py-2"
-            data-testid="browser-version-pr"
-        >
+        <section className="flex flex-col gap-2" data-testid="browser-version-pr">
             {pr != null ? (
-                <div className="flex min-w-0 items-baseline gap-1.5 leading-4" title={pr.title}>
+                <div className="flex min-w-0 items-baseline gap-1.5 leading-4" data-tip={pr.title}>
                     <span className="shrink-0 font-medium text-primary">#{pr.number}</span>
                     <span
                         className={cn(
@@ -402,37 +396,33 @@ function PrSection({ data, onOpenReviews, onOpenPr, onAnnotate }: VersionCardVie
             {target != null || pr != null || onAnnotate != null ? (
                 <div className="flex flex-wrap items-center gap-2">
                     {target != null ? (
-                        <button
+                        <MoltenButton
                             type="button"
-                            className="molten-btn cursor-pointer rounded-4 px-3 py-1.5 text-12"
+                            variant="primary"
+                            className="rounded-4"
                             data-testid="browser-test-context-reviews"
-                            title={hint(t("browser.testContext.openInReviews"))}
+                            data-tip={hint(t("browser.testContext.openInReviews"))}
                             onClick={(e) => onOpenReviews(e, target)}
                         >
                             {t("browser.testContext.openInReviews")}
-                            <MoltenWave />
-                        </button>
+                        </MoltenButton>
                     ) : null}
                     {pr != null ? (
-                        <button
-                            type="button"
-                            className="cursor-pointer rounded-4 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary"
-                            onClick={() => onOpenPr(pr.url)}
-                        >
+                        <MoltenButton type="button" className="rounded-4" onClick={() => onOpenPr(pr.url)}>
                             {t("browser.testContext.openPr")}
-                        </button>
+                        </MoltenButton>
                     ) : null}
                     {onAnnotate != null ? (
-                        <button
+                        <MoltenButton
                             type="button"
-                            className="inline-flex cursor-pointer items-center gap-1.5 rounded-4 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary"
-                            title={t("browser.annotate.buttonTitle", { shortcut: annotateShortcut })}
+                            className="inline-flex items-center gap-1.5 rounded-4"
+                            data-tip={t("browser.annotate.buttonTitle", { shortcut: annotateShortcut })}
                             onClick={onAnnotate}
                             data-testid="browser-version-annotate"
                         >
-                            <i className="fa fa-solid fa-vector-square text-11" aria-hidden />
+                            <MessageSquarePlus size={13} strokeWidth={2} aria-hidden />
                             {t("browser.annotate.button")}
-                        </button>
+                        </MoltenButton>
                     ) : null}
                 </div>
             ) : null}
@@ -501,19 +491,8 @@ function VersionRow({
         <>
             <span className="flex min-w-0 items-center gap-1.5 text-primary">
                 <span className="truncate font-mono">{line.branch}</span>
-                {line.main ? (
-                    <span className="shrink-0 rounded-4 border border-border px-1 text-10 text-muted">
-                        {t("browser.testContext.versions.main")}
-                    </span>
-                ) : null}
-                {line.dirty ? (
-                    <span
-                        className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--mt-state-warning)]"
-                        title={t("browser.testContext.uncommitted")}
-                        aria-label={t("browser.testContext.uncommitted")}
-                        role="img"
-                    />
-                ) : null}
+                {line.main ? <Tag>{t("browser.testContext.versions.main")}</Tag> : null}
+                {line.dirty ? <StateMark kind="waiting" label={t("browser.testContext.uncommitted")} /> : null}
                 {line.current ? (
                     <span className="shrink-0 text-11 text-muted">{t("browser.testContext.versions.here")}</span>
                 ) : null}
@@ -534,7 +513,7 @@ function VersionRow({
                     <button
                         type="button"
                         className="min-w-0 flex-1 cursor-pointer rounded-4 px-2 py-1.5 text-left hover:bg-hover"
-                        title={t("browser.testContext.versions.openTitle", { branch: line.branch, port })}
+                        data-tip={t("browser.testContext.versions.openTitle", { branch: line.branch, port })}
                         onClick={() => onSwitch(line)}
                         data-testid="browser-version-open"
                     >
@@ -545,10 +524,11 @@ function VersionRow({
                 )}
                 {/* A project linked to no workspace: wavesrv would refuse the stop, so none is offered. */}
                 {line.stoppable ? (
-                    <button
+                    <MoltenButton
                         type="button"
-                        className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-4 text-muted hover:bg-hover hover:text-primary"
-                        title={t("browser.testContext.stop.button")}
+                        variant="icon"
+                        className="rounded-4"
+                        data-tip={t("browser.testContext.stop.button")}
                         aria-label={t("browser.testContext.stop.buttonFor", { branch: line.branch })}
                         aria-expanded={asking}
                         disabled={busy}
@@ -556,7 +536,7 @@ function VersionRow({
                         data-testid="browser-version-stop"
                     >
                         <i className="fa fa-solid fa-stop text-10" aria-hidden />
-                    </button>
+                    </MoltenButton>
                 ) : null}
             </div>
             {asking ? (
@@ -585,7 +565,7 @@ function StopConfirm({
     return (
         <div
             role="group"
-            className="mx-2 flex flex-col gap-2 rounded-4 border border-border bg-surface-2 px-2.5 py-2"
+            className="mx-2 flex flex-col gap-2 border-t border-border pt-2"
             data-testid="browser-version-stop-confirm"
         >
             <p className="leading-4 text-primary">
@@ -597,25 +577,19 @@ function StopConfirm({
             </p>
             <p className="text-11 leading-4 text-muted">{t("browser.testContext.stop.scope")}</p>
             <div className="flex flex-wrap items-center gap-2">
-                <button
+                <MoltenButton
                     type="button"
-                    className="molten-btn molten-btn-destructive cursor-pointer rounded-4 px-3 py-1.5 text-12"
+                    variant="destructive"
+                    className="rounded-4"
                     disabled={busy}
                     onClick={() => onConfirm(line)}
                     data-testid="browser-version-stop-yes"
                 >
                     {busy ? t("browser.testContext.stop.stopping") : t("browser.testContext.stop.confirmYes")}
-                    <MoltenWave />
-                </button>
-                <button
-                    ref={cancelRef}
-                    type="button"
-                    className="cursor-pointer rounded-4 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary"
-                    disabled={busy}
-                    onClick={onCancel}
-                >
+                </MoltenButton>
+                <MoltenButton ref={cancelRef} type="button" className="rounded-4" disabled={busy} onClick={onCancel}>
                     {t("browser.testContext.stop.cancel")}
-                </button>
+                </MoltenButton>
             </div>
         </div>
     );
@@ -654,7 +628,7 @@ function Details({ rows }: { rows: DetailRow[] }) {
                     <dt className="text-muted">{row.label}</dt>
                     <dd
                         className="min-w-0 font-mono [overflow-wrap:anywhere] text-primary"
-                        title={row.title ?? row.value}
+                        data-tip={row.title ?? row.value}
                     >
                         {row.value}
                     </dd>

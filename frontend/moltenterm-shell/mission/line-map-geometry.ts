@@ -7,9 +7,9 @@
 // it. Pure and tested: the component only draws what this returns.
 
 import { t } from "../i18n/i18n";
+import { when } from "../time-format";
 import { BuildMarker } from "./line-map-builds";
 import { LineMapBranch, LineMapCommit, LineMapModel, LineMapStation } from "./line-map-model";
-import { formatDay } from "./time-format";
 
 const Day = 86_400_000;
 
@@ -279,6 +279,9 @@ export function terminusText(model: LineMapModel): { title: string; sub: string;
     const term = model.terminus;
     const title = term.tag ?? t("mc.lineMap.next");
     const sub = t("mc.lineMap.publicRelease");
+    if (term.noscheme) {
+        return { title, sub, status: t("mc.lineMap.noVersionScheme") };
+    }
     if (term.state === "nothing" || !term.tag) {
         return { title, sub, status: t("mc.lineMap.nothingToRelease") };
     }
@@ -495,7 +498,7 @@ export function layoutLineMap(model: LineMapModel, o: LineMapGeometryOptions): L
     const placed = model.stations.map((s, i) => ({ s, x: xs[i] }));
     const candidates = placed.map(({ s, x }) => ({ x, kind: s.kind, latest: s.latest, at: s.at }));
     const slantedLabels = chooseLabels(candidates);
-    const labelTexts = placed.map(({ s }) => ({ name: truncate(s.name, MaxStationLabel), date: formatDay(s.at) }));
+    const labelTexts = placed.map(({ s }) => ({ name: truncate(s.name, MaxStationLabel), date: when(s.at, "day") }));
     const earlierText = earlierCount ? t("mc.lineMap.earlier", { count: earlierCount }) : "";
     const tallest = Math.max(
         40,
@@ -613,7 +616,7 @@ export function layoutLineMap(model: LineMapModel, o: LineMapGeometryOptions): L
     for (let k = 1; model.now - k * step * Day >= model.start - 60_000; k++) {
         const at = model.now - k * step * Day;
         const x = xOf(at);
-        const label = formatDay(at);
+        const label = when(at, "day");
         ticks.push({ x, label, now: false, labelX: Math.max(x, tickLabelHalfWidth(label) + TickLabelMargin) });
     }
     ticks.reverse();
@@ -671,7 +674,7 @@ export function layoutLineMap(model: LineMapModel, o: LineMapGeometryOptions): L
                 ? {
                       x1: left,
                       x2: xOf(model.historyFrom),
-                      label: t("mc.lineMap.historyFrom", { day: formatDay(model.historyFrom) }),
+                      label: t("mc.lineMap.historyFrom", { day: when(model.historyFrom, "day") }),
                   }
                 : null,
         head: { x: nowX, y: devY },

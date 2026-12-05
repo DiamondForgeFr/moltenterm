@@ -124,7 +124,7 @@ export function agentDisplayName(matrix: FeatureMatrix, agent: string): string {
     return agentRow(matrix, agent)?.name || agent;
 }
 
-// How the agent calls a molten guide ("$morph" in Codex).
+// How the agent calls a molten guide ("$mt-morph" in Codex).
 export function guideCall(matrix: FeatureMatrix, agent: string, guide: string): string {
     return (agentRow(matrix, agent)?.guidecall || DefaultGuideCall).replace("{name}", guide);
 }

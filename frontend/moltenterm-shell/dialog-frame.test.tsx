@@ -33,7 +33,7 @@ describe("DialogFrame's turning light (#890)", () => {
     it("keeps the light on a suite frame, which only adds room for its blocks", () => {
         const html = frame({ suite: true });
         expect(html).toContain('class="df-glow" data-on=""');
-        expect(html).toContain("px-6 pt-1 pb-6");
+        expect(html).toContain("df-tile-room [--df-tile-room:9px] pt-1 pb-6");
     });
 
     it("draws no light when the caller opts out", () => {

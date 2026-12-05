@@ -12,8 +12,9 @@ import { ReactNode, useMemo, useState } from "react";
 import type { PillTone } from "../header/header-model";
 import { Pill } from "../header/pill";
 import { useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
 import { flowClass, MotionClass, useFlowList, useGlowPass } from "../molten-motion";
+import { MoltenButton } from "../suite/button";
+import { GroupHeader } from "../suite/group-header";
 import { SectionBlock } from "../suite/suite";
 import { suiteIcon } from "../suite/suite-icons";
 import { BoardCards, BoardSection, SetupBoard } from "./release-setup-board";
@@ -47,9 +48,6 @@ import {
     stepText,
 } from "./release-setup-plain-model";
 import type { SetupSurvey } from "./release-setup-stepper";
-
-const SecondaryButton =
-    "cursor-pointer rounded-4 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50";
 
 const WhoTone: Record<PlainWho, PillTone> = {
     molten: "neutral",
@@ -123,35 +121,41 @@ function ProposalOnStep({ proposal, op }: { proposal: StepProposal; op: BoardMar
                 {item.why ? <span className="text-secondary"> · {item.why}</span> : null}
             </span>
             <span className="flex flex-wrap items-center gap-2">
-                <button
+                <MoltenButton
+                    variant="primary"
+                    size="sm"
                     type="button"
-                    className="molten-btn cursor-pointer rounded-4 px-2.5 py-1 text-11 disabled:cursor-default disabled:opacity-50"
+                    className="px-2.5 py-1"
                     disabled={proposal.busy}
                     onClick={() => proposal.onDecide(true)}
                     data-testid="board-accept"
                 >
                     {op === "remove" ? t("mc.setup.board.acceptRemove") : t("mc.setup.board.accept")}
-                    <MoltenWave />
-                </button>
-                <button
+                </MoltenButton>
+                <MoltenButton
+                    variant="secondary"
+                    size="sm"
                     type="button"
-                    className="cursor-pointer rounded-4 border border-border px-2.5 py-1 text-11 text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50"
+                    className="px-2.5 py-1"
                     disabled={proposal.busy}
                     onClick={() => proposal.onDecide(false)}
                     data-testid="board-decline"
                 >
                     {t("mc.setup.board.decline")}
-                </button>
+                </MoltenButton>
                 {proposal.copyTo ? (
-                    <button
+                    <MoltenButton
+                        variant="link"
+                        tone="accent"
+                        size="sm"
                         type="button"
-                        className="cursor-pointer rounded-4 px-1.5 py-1 text-11 text-accent hover:underline disabled:cursor-default disabled:opacity-50"
+                        className="rounded-4 px-1.5 py-1"
                         disabled={proposal.busy}
                         onClick={proposal.onCopy}
                         data-testid="board-copy"
                     >
                         {t(`mc.setup.board.copyTo.${proposal.copyTo}`)}
-                    </button>
+                    </MoltenButton>
                 ) : null}
             </span>
         </span>
@@ -442,9 +446,7 @@ function TechnicalDetails({
                 <div className="mt-2 flex flex-col gap-3">
                     {channels.map((plain) => (
                         <div key={plain.channel} className="flex flex-col gap-2">
-                            <div className="text-11 font-medium text-secondary uppercase">
-                                {t(`mc.setup.plain.channel.${plain.channel}`)}
-                            </div>
+                            <GroupHeader form="label" title={t(`mc.setup.plain.channel.${plain.channel}`)} />
                             <FlowDiagram
                                 model={flowModel(
                                     {
@@ -455,12 +457,9 @@ function TechnicalDetails({
                                     draft.options?.tagprefix || draft.facts?.tagprefix || ""
                                 )}
                             />
-                            <ol className="flex flex-col gap-1.5">
+                            <ol className="flex flex-col divide-y divide-border">
                                 {plain.steps.map((step) => (
-                                    <li
-                                        key={step.n}
-                                        className="flex flex-col gap-1 rounded-4 border border-border px-2 py-1.5"
-                                    >
+                                    <li key={step.n} className="flex flex-col gap-1 py-1.5">
                                         <span className="text-12 text-primary">
                                             {step.n}. {stepText(t, step)}
                                         </span>
@@ -487,9 +486,7 @@ function TechnicalDetails({
                     ))}
                     {sources.length > 0 ? (
                         <div className="flex flex-col gap-1">
-                            <div className="text-11 font-medium text-secondary uppercase">
-                                {t("mc.setup.plain.technical.sources")}
-                            </div>
+                            <GroupHeader form="label" title={t("mc.setup.plain.technical.sources")} />
                             <ul className="flex flex-col gap-0.5 font-mono text-11 text-muted">
                                 {sources.map(([key, s]) => (
                                     <li key={key} className="wrap-anywhere">
@@ -634,35 +631,37 @@ export function PlainFlowScreen({
             </TechnicalDetails>
             {questionBox}
             <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3" data-testid="plain-footer">
-                <button
+                <MoltenButton
+                    variant="secondary"
                     type="button"
-                    className={SecondaryButton}
+                    className="rounded-4"
                     onClick={onDescribe}
                     disabled={busy}
                     data-testid="plain-describe"
                 >
                     {t("mc.setup.plain.notIt")}
-                </button>
+                </MoltenButton>
                 <span className="flex-1" />
-                <button
+                <MoltenButton
+                    variant="secondary"
                     type="button"
-                    className={SecondaryButton}
+                    className="rounded-4"
                     onClick={onAdjust}
                     disabled={busy}
                     data-testid="plain-adjust"
                 >
                     {t("mc.setup.plain.adjust")}
-                </button>
-                <button
+                </MoltenButton>
+                <MoltenButton
+                    variant="primary"
                     type="button"
-                    className="molten-btn cursor-pointer rounded-4 px-3 py-1.5 text-12 disabled:cursor-default disabled:opacity-50"
+                    className="rounded-4"
                     onClick={onConfirm}
                     disabled={busy || !canConfirm}
                     data-testid="plain-confirm"
                 >
                     {t("mc.setup.plain.thatsIt")}
-                    <MoltenWave />
-                </button>
+                </MoltenButton>
             </div>
         </div>
     );

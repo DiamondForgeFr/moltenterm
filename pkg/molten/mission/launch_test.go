@@ -5,6 +5,7 @@ package mission
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -98,15 +99,21 @@ func TestLaunchRecipeProposalAndSave(t *testing.T) {
 	if answer.Saved != nil || answer.ProposalFrom != LaunchRecipeFromProject || answer.Proposal.Prepare[0].Run != "MODE='dev x' ./scripts/migrate.sh" {
 		t.Fatalf("answer: %+v", answer)
 	}
-	_, err = l.SaveRecipe(LaunchSaveRecipeRequest{Dir: dir, Recipe: LaunchRecipe{Servers: []LaunchRecipeServer{{Run: "x", Cwd: "../elsewhere"}}}})
+	_, err = l.SaveRecipe(LaunchSaveRecipeRequest{Dir: dir, Recipe: LaunchRecipe{Kind: "web", Servers: []LaunchRecipeServer{{Run: "x", Cwd: "../elsewhere"}}}})
 	if err == nil || !strings.Contains(err.Error(), "leaves the project") {
 		t.Fatalf("a folder outside the project: %v", err)
 	}
-	_, err = l.SaveRecipe(LaunchSaveRecipeRequest{Dir: dir, Recipe: LaunchRecipe{Servers: []LaunchRecipeServer{{Run: "  "}}}})
+	_, err = l.SaveRecipe(LaunchSaveRecipeRequest{Dir: dir, Recipe: LaunchRecipe{Kind: "web", Servers: []LaunchRecipeServer{{Run: "  "}}}})
 	if err == nil {
 		t.Fatal("a recipe without a server must be refused")
 	}
+	_, err = l.SaveRecipe(LaunchSaveRecipeRequest{Dir: dir, Recipe: LaunchRecipe{Servers: []LaunchRecipeServer{{Run: "npm run dev", Port: 5173}}, Url: "http://localhost:5173"}})
+	var uiErr *uimsg.Error
+	if !errors.As(err, &uiErr) || uiErr.Text.Code != "mission.launch.noKind" {
+		t.Fatalf("a recipe that does not say what the version is must be refused, its URL is no answer: %v", err)
+	}
 	answer, err = l.SaveRecipe(LaunchSaveRecipeRequest{Dir: dir, Recipe: LaunchRecipe{
+		Kind:    "web",
 		Prepare: []LaunchRecipeStep{{Id: "Install Deps", Run: " npm install "}, {Run: ""}},
 		Servers: []LaunchRecipeServer{{Id: "web", Run: "npm run dev", Cwd: "./", Port: 5173}, {Id: "web", Run: "npm run api"}},
 	}})
@@ -225,6 +232,7 @@ func makeLaunchFixture(t *testing.T) *launchFixture {
 		f.events = append(f.events, state)
 	})
 	f.l.holders = func(ctx context.Context, port int) ([]LaunchPortHolder, error) { return nil, nil }
+	f.l.appBase = t.TempDir()
 	f.saveRecipe(t, LaunchRecipe{
 		Prepare: []LaunchRecipeStep{{Id: "migrate", Run: "cat version.txt >> " + f.logFile + " && echo >> " + f.logFile}},
 		Servers: []LaunchRecipeServer{{Id: "web", Run: fmt.Sprintf("exec node %s %d", f.server, f.port), Port: f.port}},
@@ -233,8 +241,12 @@ func makeLaunchFixture(t *testing.T) *launchFixture {
 	return f
 }
 
+// A fixture's recipe is a web launch unless it says otherwise.
 func (f *launchFixture) saveRecipe(t *testing.T, recipe LaunchRecipe) {
 	t.Helper()
+	if recipe.Kind == "" {
+		recipe.Kind = "web"
+	}
 	if _, err := f.l.SaveRecipe(LaunchSaveRecipeRequest{Dir: f.dir, Recipe: recipe}); err != nil {
 		t.Fatal(err)
 	}
@@ -561,5 +573,227 @@ func TestLaunchRefusesBadTargets(t *testing.T) {
 	}
 	if _, err := l.ReadLog(LaunchLogRequest{Dir: dir, Step: "../state"}); err == nil {
 		t.Fatal("a log outside the logs folder must be refused")
+	}
+}
+
+// #2631: MoltenTerm's own repository (electron-vite, a Taskfile running Electron) is a desktop app, not its :5173 dev
+// server.
+func TestDetectLaunchRecipeElectronIsAnApp(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeLaunchFile(t, dir, "package.json", `{"main": "./dist/main/index.js", "scripts": {"dev": "electron-vite dev", "start": "electron-vite preview", "build:dev": "electron-vite build --mode development"}, "devDependencies": {"electron": "45.3.4", "electron-vite": "^5.0"}}`)
+	recipe := detectLaunchRecipe(dir)
+	if recipe == nil || recipe.Kind != "app" || recipe.Url != "" || len(recipe.Servers) != 1 {
+		t.Fatalf("recipe: %+v", recipe)
+	}
+	server := recipe.Servers[0]
+	if server.Port != 0 || server.Run != `npx electron . --user-data-dir="$MOLTEN_LAUNCH_APP_DIR"` {
+		t.Fatalf("the app runs on its throw-away profile, with no port to wait for: %+v", server)
+	}
+	if fmt.Sprint(recipe.Prepare) != fmt.Sprint([]LaunchRecipeStep{{Id: "install", Run: "npm install"}, {Id: "build", Run: "npm run build:dev"}}) {
+		t.Fatalf("prepare: %+v", recipe.Prepare)
+	}
+	taskfile := t.TempDir()
+	writeLaunchFile(t, taskfile, "package.json", `{"scripts": {"dev": "vite"}}`)
+	writeLaunchFile(t, taskfile, "Taskfile.yml", "tasks:\n    dev:\n        cmd: npm run dev\n    start:\n        cmd: electron .\n")
+	if recipe := detectLaunchRecipe(taskfile); recipe == nil || recipe.Kind != "app" {
+		t.Fatalf("a Taskfile that runs Electron makes an app: %+v", recipe)
+	}
+	web := t.TempDir()
+	writeLaunchFile(t, web, "package.json", `{"scripts": {"dev": "vite"}}`)
+	if recipe := detectLaunchRecipe(web); recipe == nil || recipe.Kind != "web" || recipe.Url != "http://localhost:5173" {
+		t.Fatalf("a vite project is a web launch: %+v", recipe)
+	}
+	unknown := t.TempDir()
+	writeLaunchFile(t, unknown, "package.json", `{"scripts": {"dev": "node watch.js"}}`)
+	if recipe := detectLaunchRecipe(unknown); recipe == nil || recipe.Kind != "" {
+		t.Fatalf("a dev script that tells nothing leaves the kind to ask: %+v", recipe)
+	}
+}
+
+func TestLaunchRecipeDeclaredKindWins(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeLaunchFile(t, dir, ".molten/project.json", `{"schema": 1, "name": "x", "launch": {"kind": "app"}}`)
+	writeLaunchFile(t, dir, "package.json", `{"scripts": {"dev": "vite"}}`)
+	l := MakeLaunches(t.TempDir(), withoutGh, nil)
+	answer, err := l.RecipeOf(LaunchRecipeRequest{Dir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if answer.Proposal == nil || answer.Proposal.Kind != "app" || answer.Proposal.Url != "" || answer.ProposalFrom != LaunchRecipeFromDetected {
+		t.Fatalf("the declared kind applies to the detected servers: %+v", answer.Proposal)
+	}
+	empty := t.TempDir()
+	writeLaunchFile(t, empty, ".molten/project.json", `{"schema": 1, "name": "x", "launch": {"kind": "web"}}`)
+	answer, _ = l.RecipeOf(LaunchRecipeRequest{Dir: empty})
+	if answer.Proposal == nil || answer.Proposal.Kind != "web" || answer.ProposalFrom != LaunchRecipeFromProject || len(answer.Proposal.Servers) != 0 {
+		t.Fatalf("a kind alone is still proposed: %+v", answer.Proposal)
+	}
+}
+
+func TestLaunchStartRefusesARecipeWithoutKind(t *testing.T) {
+	t.Parallel()
+	f := makeLaunchFixture(t)
+	// A recipe confirmed before #2631 holds a URL and no kind.
+	if err := f.l.recipes.save(f.dir, LaunchRecipe{Where: "main", Servers: []LaunchRecipeServer{{Id: "web", Run: "true", Port: f.port}}, Url: "http://localhost:5173"}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := f.l.Start(LaunchStartRequest{Dir: f.dir, Target: LaunchTarget{Kind: LaunchTargetTrunk}})
+	var uiErr *uimsg.Error
+	if !errors.As(err, &uiErr) || uiErr.Text.Code != "mission.launch.noKind" {
+		t.Fatalf("the kind is asked, never guessed from the URL: %v", err)
+	}
+}
+
+func TestLaunchAppEnvKeepsMoltenTermsOwnVariablesOut(t *testing.T) {
+	t.Parallel()
+	env := launchAppEnv([]string{"PATH=/bin", "WAVETERM_DATA_HOME=/gold/data", "MOLTENTERM_DATA_HOME=/gold", "WAVETERM_JWT=x", "ELECTRON_RUN_AS_NODE=1", "ELECTRON_MIRROR=https://m", "HOME=/h", "MOLTEN_LAUNCH_APP_DIR=/old"}, "/tmp/mtl-1")
+	if fmt.Sprint(env) != fmt.Sprint([]string{"PATH=/bin", "ELECTRON_MIRROR=https://m", "HOME=/h", "MOLTEN_LAUNCH_APP_DIR=/tmp/mtl-1"}) {
+		t.Fatalf("env: %v", env)
+	}
+}
+
+// The fake app: it starts a helper in a session of its own (out of the server's process group, as an app's helpers
+// may be) that names the data folder in its arguments, writes what it was given, and runs until the quit file appears.
+const launchFakeAppJs = `const fs = require("fs"), cp = require("child_process"), path = require("path");
+const dir = process.env.MOLTEN_LAUNCH_APP_DIR;
+const helper = cp.spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)", dir], { detached: true, stdio: "ignore" });
+helper.unref();
+fs.writeFileSync(path.join(dir, "profile.txt"), "app data");
+fs.writeFileSync(process.argv[2] + ".tmp", JSON.stringify({ dir, helper: helper.pid, args: process.argv.slice(4) }));
+fs.renameSync(process.argv[2] + ".tmp", process.argv[2]);
+setInterval(() => { if (fs.existsSync(process.argv[3])) { process.exit(0); } }, 50);
+`
+
+type fakeAppStart struct {
+	Dir    string   `json:"dir"`
+	Helper int      `json:"helper"`
+	Args   []string `json:"args"`
+}
+
+func startFakeApp(t *testing.T, f *launchFixture) (LaunchState, fakeAppStart, string) {
+	t.Helper()
+	tools := t.TempDir()
+	writeLaunchFile(t, tools, "app.js", launchFakeAppJs)
+	out, quit := filepath.Join(tools, "started.json"), filepath.Join(tools, "quit")
+	f.saveRecipe(t, LaunchRecipe{Kind: "app", Url: "http://localhost:5173", Servers: []LaunchRecipeServer{{Id: "app",
+		Run: fmt.Sprintf(`exec node %s %s %s --user-data-dir="$MOLTEN_LAUNCH_APP_DIR"`, filepath.Join(tools, "app.js"), out, quit)}}})
+	if _, err := f.l.Start(LaunchStartRequest{Dir: f.dir, Target: LaunchTarget{Kind: LaunchTargetPr, Number: 1, Branch: "feature/1-pr"}}); err != nil {
+		t.Fatal(err)
+	}
+	state := waitLaunch(t, f.l, f.dir, LaunchStateRunning)
+	deadline := time.Now().Add(time.Minute)
+	var started fakeAppStart
+	for {
+		if data, err := os.ReadFile(out); err == nil && json.Unmarshal(data, &started) == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the fake app did not start")
+		}
+		time.Sleep(testPoll)
+	}
+	t.Cleanup(func() { killProcess(started.Helper) })
+	return state, started, quit
+}
+
+func waitRemoved(t *testing.T, dir string) {
+	t.Helper()
+	deadline := time.Now().Add(time.Minute)
+	for {
+		if _, err := os.Stat(dir); os.IsNotExist(err) {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s is still there", dir)
+		}
+		time.Sleep(testPoll)
+	}
+}
+
+// #2631: a desktop project's Launch starts a temporary instance of the branch's app on a throw-away data folder, opens
+// no page, and Stop ends it (`pkill -9 -f <dir>` included) and removes the folder.
+func TestLaunchAppStartsATemporaryInstanceThatStopEnds(t *testing.T) {
+	t.Parallel()
+	f := makeLaunchFixture(t)
+	state, started, _ := startFakeApp(t, f)
+	if state.Kind != "app" || state.Url != "" {
+		t.Fatalf("an app opens no page, whatever the recipe's URL: %+v", state)
+	}
+	if state.AppDir == "" || started.Dir != state.AppDir || filepath.Dir(state.AppDir) != f.l.appBase || !strings.HasPrefix(filepath.Base(state.AppDir), launchAppPrefix) {
+		t.Fatalf("the app got %q, the launch made %q", started.Dir, state.AppDir)
+	}
+	if fmt.Sprint(started.Args) != fmt.Sprint([]string{"--user-data-dir=" + state.AppDir}) {
+		t.Fatalf("args: %v", started.Args)
+	}
+	if served := gitIn(t, f.dir, "rev-parse", "HEAD"); served != f.prSha {
+		t.Fatalf("the instance runs the branch's version: %s", served)
+	}
+	stopped, err := f.l.Stop(LaunchDirRequest{Dir: f.dir})
+	if err != nil || stopped.State != LaunchStateStopped || stopped.AppDir != "" {
+		t.Fatalf("stop: %+v, %v", stopped, err)
+	}
+	waitGone(t, serverPid(state))
+	waitGone(t, started.Helper)
+	waitRemoved(t, state.AppDir)
+}
+
+// Closing the app ends the version as Stop does.
+func TestLaunchAppClosedByTheDeveloperStopsAndCleansUp(t *testing.T) {
+	t.Parallel()
+	f := makeLaunchFixture(t)
+	state, started, quit := startFakeApp(t, f)
+	writeLaunchFile(t, filepath.Dir(quit), filepath.Base(quit), "")
+	stopped := waitLaunch(t, f.l, f.dir, LaunchStateStopped)
+	if stopped.Id != state.Id || stopped.Steps[1].State != LaunchStepStopped || stopped.Error != "" {
+		t.Fatalf("closing the app is no failure: %+v", stopped)
+	}
+	waitGone(t, started.Helper)
+	waitRemoved(t, state.AppDir)
+	if state, _ := f.l.State(LaunchDirRequest{Dir: f.dir}); state.AppDir != "" {
+		t.Fatalf("the state still names the removed folder: %+v", state)
+	}
+}
+
+// MoltenTerm's own launch builds the branch and starts it the way UPSTREAM.md's test instances run: its data, config and
+// Chromium profile in the throw-away folder, never the developer's waveterm data nor the gold's sockets.
+func TestMoltenTermsOwnLaunchIsAnIsolatedApp(t *testing.T) {
+	t.Parallel()
+	root, err := filepath.Abs(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	recipe := projectLaunchRecipe(root)
+	if recipe == nil || recipe.Kind != "app" || recipe.Url != "" || len(recipe.Servers) != 1 {
+		t.Fatalf("recipe: %+v", recipe)
+	}
+	prepare := []string{}
+	for _, step := range recipe.Prepare {
+		prepare = append(prepare, step.Run)
+	}
+	if !strings.Contains(strings.Join(prepare, "\n"), "task build:backend") {
+		t.Fatalf("the branch's wavesrv is built before the app starts: %v", prepare)
+	}
+	run := recipe.Servers[0].Run
+	for _, want := range []string{`MOLTENTERM_DATA_HOME="$MOLTEN_LAUNCH_APP_DIR/data"`, `MOLTENTERM_CONFIG_HOME="$MOLTEN_LAUNCH_APP_DIR/config"`, `MOLTENTERM_HOME="$MOLTEN_LAUNCH_APP_DIR/`, `--user-data-dir="$MOLTEN_LAUNCH_APP_DIR/electron"`} {
+		if !strings.Contains(run, want) {
+			t.Errorf("the app's run line lacks %s: %s", want, run)
+		}
+	}
+	if _, err := normalizeLaunchRecipe(root, *recipe); err != nil {
+		t.Fatalf("the proposal can be confirmed as it is: %v", err)
+	}
+}
+
+func TestLaunchRemovesOnlyTheFoldersItMade(t *testing.T) {
+	t.Parallel()
+	l := MakeLaunches(t.TempDir(), withoutGh, nil)
+	killed := []string{}
+	l.killByDir = func(dir string) { killed = append(killed, dir) }
+	mine := t.TempDir()
+	l.removeAppDir(mine)
+	if _, err := os.Stat(mine); err != nil || len(killed) != 0 {
+		t.Fatalf("an unmarked folder is left as it is: %v, %v", err, killed)
 	}
 }

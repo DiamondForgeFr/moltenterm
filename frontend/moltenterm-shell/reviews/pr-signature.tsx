@@ -78,7 +78,7 @@ export function PrSignature({
     return (
         <div
             className={cn("flex min-w-0 items-center gap-1.5 text-11 text-muted", className)}
-            title={t("reviews.signature.title", { list: agents.map(signatureLine).join("\n") })}
+            data-tip={t("reviews.signature.title", { list: agents.map(signatureLine).join("\n") })}
             aria-label={t("reviews.signature.aria", { who: line })}
             data-testid={testId}
         >

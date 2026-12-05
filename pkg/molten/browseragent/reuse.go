@@ -336,10 +336,12 @@ func (m *Manager) reuseDevelopersPage(ctx context.Context, s sessionInfo, loc Bl
 		return reuseFailed(mcpbrowser.ErrSessionEnded)
 	}
 	// The page may have changed while the developer was asked: they allowed this page, not another.
-	if panel, found, err := m.env.ReadPanel(ctx, key.PanelId); err != nil || !found || !samePage(panel, key, target) {
+	// A page that turned private meanwhile is never taken: only the developer's own share, with its confirmation, gives an
+	// agent a private page (#2727).
+	if panel, found, err := m.env.ReadPanel(ctx, key.PanelId); err != nil || !found || panel.Private || !samePage(panel, key, target) {
 		return reuseResult{note: " (the page of the developer's tab changed while they were asked, so this one is another)"}
 	}
-	shared := m.shareTab(s.id, key, false, site)
+	shared := m.shareTab(s.id, key, false, site, false)
 	switch shared.result {
 	case shareHeld:
 		return reuseResult{note: " (another agent holds that page now, so this one is another)"}

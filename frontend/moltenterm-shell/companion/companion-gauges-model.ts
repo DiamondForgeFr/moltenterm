@@ -4,13 +4,34 @@
 // The plan usage gauges of the agent companion (FR-SHELL-027, DS-SHELL-030): what wavesrv reads of an agent's plan
 // limits (pkg/molten/usage) and the pure rules of their section. Pure, so they are tested without a window.
 
-import { getLocale, t } from "../i18n/i18n";
-import { UsageWeekLine, usageWeekLine } from "../usage-week/usage-week-model";
-import { relativeTime } from "./companion-model";
+import { t } from "../i18n/i18n";
+import { ago, duration, unit, when } from "../time-format";
+import {
+    isWeekWindow,
+    lineDayFiguresText,
+    MonthWindowId,
+    paceColour,
+    percentText,
+    SessionWindowId,
+    UsageWeekLine,
+    usageWeekLine,
+} from "../usage-week/usage-week-model";
 
 // must match pkg/molten/usage/usage.go and pkg/molten/companion/usage.go
-export type UsageWindow = { id: string; label: string; usedpercent: number; resetsat?: number; windowmins?: number };
-// Codex gives a balance (as text) or unlimited credits instead of used and limit.
+// sessionworth: what a full session is worth in percent of this window, measured by MoltenTerm from a session it saw
+// used in full (#2532); absent until measured, and only on a week or a month. sessionmins: the length of that session,
+// so the plan is known to have one while a reading carries no session window.
+export type UsageWindow = {
+    id: string;
+    label: string;
+    usedpercent: number;
+    resetsat?: number;
+    windowmins?: number;
+    sessionworth?: number;
+    sessionmins?: number;
+};
+export type UsageMonthlySpend = { used: number; limit: number; limitenabled: boolean; unit?: string };
+// Codex gives a balance (as text) or unlimited credits instead of used and limit. Kimi adds monthly spending.
 export type UsageCredits = {
     enabled: boolean;
     used: number;
@@ -18,6 +39,7 @@ export type UsageCredits = {
     unit?: string;
     balance?: string;
     unlimited?: boolean;
+    monthly?: UsageMonthlySpend;
 };
 export type UsageSnapshot = {
     agent: string;
@@ -26,6 +48,8 @@ export type UsageSnapshot = {
     windows?: UsageWindow[];
     credits?: UsageCredits;
     readat: number;
+    // Why the source kept its last reading instead of a fresh one ("tokenexpired", #2451).
+    stale?: UsageReason;
 };
 export type UsageSetup = { source: string; file: string; current?: string; language: string; snippet: string };
 export type UsageReason =
@@ -39,7 +63,8 @@ export type UsageReason =
     | "tokenexpired"
     | "denied"
     | "ratelimited"
-    | "offline";
+    | "offline"
+    | "unsupported";
 // The agent's experimental source (FR-SHELL-028): offered only while its gauges are on.
 export type UsageExperimental = { source: string; name: string; on: boolean; store: string; reason?: UsageReason };
 export type CompanionUsageInfo = {
@@ -73,11 +98,13 @@ export const UsageReasons: UsageReason[] = [
     "denied",
     "ratelimited",
     "offline",
+    "unsupported",
 ];
 
 // Codex's sources are its session log and its app-server (FR-SHELL-029): their own words where Claude Code's differ.
 const AgentReasons: Record<string, UsageReason[]> = {
     codex: ["waiting", "noplan", "expired"],
+    kimi: ["noplan", "unsupported"],
 };
 
 export function usageReasonText(reason: string, agent?: string): string {
@@ -90,7 +117,13 @@ export function usageReasonText(reason: string, agent?: string): string {
 
 // The ids of the gauges sources (pkg/molten/usage, GaugesSource.Id). wavesrv names a source in English, for the agents
 // and the logs that read it; the section names it from its id, in the interface language (#2123).
-export const UsageSourceIds = ["claude-statusline", "claude-oauth", "codex-transcript", "codex-appserver"];
+export const UsageSourceIds = [
+    "claude-statusline",
+    "claude-oauth",
+    "codex-transcript",
+    "codex-appserver",
+    "kimi-oauth",
+];
 
 // The source's name in the interface language; `given` (wavesrv's own) stands in for an id this window does not know.
 export function usageSourceName(id: string, given = ""): string {
@@ -115,11 +148,13 @@ export function usageSourcesText(info: CompanionUsageInfo): string {
 export type GaugeLevel = "normal" | "warning" | "error";
 
 // percentShort and resetsShort: the words of a one-line list ("23.5 %", "in 2 h"). `line` is what the week grid draws
-// for the window (#2102) and `shortLabel` its name when the room is short ("Week (Opus)").
+// for the window (#2102), `shortLabel` its name when the room is short ("Week (Opus)") and `leadLabel` the one that
+// starts its row in the grid: a month is read like a week, "Consumption", over the month (#2532).
 export type GaugeRow = {
     id: string;
     label: string;
     shortLabel: string;
+    leadLabel: string;
     percent: string;
     percentShort: string;
     bar: number;
@@ -127,14 +162,44 @@ export type GaugeRow = {
     resets: string;
     resetsShort: string;
     line: UsageWeekLine;
+    // How the row reads, for a month (#2532): its share spread over its days from the reset; "" for any other window.
+    explain: string;
+    // The narrow column's second line, for a month ("over the month"); "" otherwise.
+    subLabel: string;
+    // A month's count to its reset ("29 d", "5 h") and its exact date in words; absent otherwise.
+    countdown?: { text: string; title: string };
 };
+
+// A usage window the developer can show or hide (#2462): its key, its name as the block shows it, and whether its row shows.
+export type UsageWindowChoice = { id: string; label: string; shown: boolean };
+
+// The session window as it draws (#2473): not a row but a ring round today's day letter. `percent` is how far the ring
+// fills (0 to 100) and `colour` the pace colour the week bars take for the same use. `tip` is its popover, two lines
+// joined by a line break ("Session used: 72 %", "Resets in 1 h 48 min (at 15:20)"), `figure` the part of the first line
+// the popover puts in `colour`, and `name` the ring's accessible name.
+export type SessionRing = { percent: number; colour: string; tip: string; figure: string; name: string };
 
 export type GaugesView =
     | { kind: "hidden" }
     | { kind: "off" }
     | { kind: "setup"; setup: UsageSetup }
     | { kind: "unavailable"; reason: string }
-    | { kind: "enabled"; agent: string; now: number; rows: GaugeRow[]; source: string; age: string; credits: string };
+    | {
+          kind: "enabled";
+          agent: string;
+          now: number;
+          // The rows that show. gaugesView gives every window; withRowChoice (companion-usage-rows-model.ts) leaves the
+          // ones the developer chose to show, and says which windows there were. The session is one of them until
+          // withSessionRing takes it out of the rows to draw it as a ring (#2473).
+          rows: GaugeRow[];
+          listed?: UsageWindowChoice[];
+          session?: SessionRing;
+          source: string;
+          age: string;
+          credits: string;
+          // The plain line of a reading kept because no fresh one could be read (#2451), with its age; "" otherwise.
+          stale?: string;
+      };
 
 export function gaugeLevel(percent: number): GaugeLevel {
     if (percent >= 95) {
@@ -151,19 +216,8 @@ export function gaugePercent(percent: number): string {
     return t("companion.gauges.percentUsed", { percent: Math.round(percent * 10) / 10 });
 }
 
-function weekdayName(d: Date): string {
-    return d.toLocaleDateString(getLocale(), { weekday: "short" });
-}
-
-function monthName(d: Date): string {
-    return d.toLocaleDateString(getLocale(), { month: "short" });
-}
-
 const HourMs = 3600 * 1000;
-
-function clockTime(d: Date): string {
-    return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-}
+const MinuteMs = 60 * 1000;
 
 // "Resets in 2 h 14 min" under 24 h; beyond, the weekday and time, with the date when the weekday alone could mean
 // this week's or next week's.
@@ -176,32 +230,31 @@ export function resetShortText(resetsAt: number, now: number): string {
     return resetWords(resetsAt, now, true);
 }
 
+// The time left as a count, rounded up so it never reads 0 before the reset: "45 min", "3 h", "2 h 14".
+function delayWords(ms: number): string {
+    return duration(Math.ceil(ms / MinuteMs) * MinuteMs, "coarse");
+}
+
 function resetWords(resetsAt: number, now: number, short: boolean): string {
     const ms = (resetsAt || 0) - now;
     if (!resetsAt || ms <= 0) {
         return "";
     }
-    const mins = Math.ceil(ms / 60000);
     const inDelay = (delay: string) => t(short ? "companion.gauges.inDelay" : "companion.gauges.resetsIn", { delay });
     const at = (when: string) => (short ? when : t("companion.gauges.resetsAt", { when }));
-    if (mins < 60) {
-        return inDelay(`${mins} min`);
-    }
     if (ms < 24 * HourMs) {
-        const h = Math.floor(mins / 60);
-        const m = mins % 60;
-        return inDelay(m === 0 ? `${h} h` : `${h} h ${m} min`);
+        return inDelay(delayWords(ms));
     }
-    const d = new Date(resetsAt);
     if (ms < 6 * 24 * HourMs) {
-        return at(`${weekdayName(d)} ${clockTime(d)}`);
+        return at(when(resetsAt, "weekdayClock"));
     }
-    return at(`${weekdayName(d)} ${d.getDate()} ${monthName(d)}, ${clockTime(d)}`);
+    return at(when(resetsAt, "weekdayDayClock"));
 }
 
 const WindowLabelNames: Record<string, string> = {
     "Current session": "session",
     "This week": "week",
+    "This month": "month",
     "Spend limit": "spend",
 };
 
@@ -225,6 +278,10 @@ function windowWords(label: string, short: boolean): string {
     }
     const extra = /^(.+) (5-hour|This week|\d+-(?:hour|day|min))$/.exec(text);
     if (extra != null) {
+        // A model's week is the model alone in a narrow column, as the window of a model is (#2473).
+        if (short && extra[2] === "This week") {
+            return extra[1];
+        }
         return t("companion.gauges.window.extra", { name: extra[1], window: windowWords(extra[2], short) });
     }
     return text;
@@ -239,22 +296,115 @@ export function usageWindowShortLabel(label: string): string {
     return windowWords(label, true);
 }
 
-// A window past its reset no longer holds: it is dropped between two reports, as wavesrv drops it.
+// The line of a row's tooltip that tells the figure of each day, for a grid too narrow to draw them (#2450, #2458). A
+// monthly row tells the days of the week it shows now.
+export function daysTitle(line: UsageWeekLine, now: number): string {
+    return t("usageWeek.daysTitle", { days: lineDayFiguresText(line, now) });
+}
+
+// How a month reads, for its row's tooltip (#2532); "" for any other window.
+export function monthTitle(window: UsageWindow): string {
+    return window?.id === MonthWindowId ? t("companion.gauges.monthExplain") : "";
+}
+
+const DayMs = 24 * HourMs;
+
+// The count to a monthly reset (#2451): whole days ("29 d", as Kimi Code's own /status says "29d 5h"), hours under a
+// day ("5 h"); its tooltip gives the date and time. Null without a reset to come.
+export function monthCountdown(resetsAt: number, now: number): { text: string; title: string } {
+    const ms = (resetsAt || 0) - now;
+    if (!resetsAt || ms <= 0) {
+        return null;
+    }
+    const resetWhen = when(resetsAt, "weekdayDayClock");
+    if (ms < DayMs) {
+        const count = Math.max(1, Math.ceil(ms / HourMs));
+        return {
+            text: unit(count, "hour"),
+            title: t("companion.gauges.monthResetInHours", { count, when: resetWhen }),
+        };
+    }
+    const count = Math.floor(ms / DayMs);
+    return {
+        text: unit(count, "day"),
+        title: t(count === 1 ? "companion.gauges.monthResetInDay" : "companion.gauges.monthResetInDays", {
+            count,
+            when: resetWhen,
+        }),
+    };
+}
+
+// A window past its reset no longer holds: it is dropped between two reports, as wavesrv drops it. The session of the
+// reading limits every other window (#2532), so the lines are made with all the windows it still holds.
 export function gaugeRows(snapshot: UsageSnapshot, now: number): GaugeRow[] {
-    return (snapshot?.windows ?? [])
-        .filter((w) => w != null && Number.isFinite(w.usedpercent) && !(w.resetsat > 0 && w.resetsat <= now))
-        .map((w) => ({
+    const windows = (snapshot?.windows ?? []).filter(
+        (w) => w != null && Number.isFinite(w.usedpercent) && !(w.resetsat > 0 && w.resetsat <= now)
+    );
+    return windows.map((w) => {
+        const month = w.id === MonthWindowId;
+        const shortLabel = usageWindowShortLabel(w.label) || w.id;
+        return {
             id: w.id,
             label: usageWindowLabel(w.label) || w.id,
-            shortLabel: usageWindowShortLabel(w.label) || w.id,
+            shortLabel,
+            // A month is read like a week: "Consumption", and under it "over the month".
+            leadLabel: month ? t("companion.gauges.windowShort.week") : shortLabel,
             percent: gaugePercent(w.usedpercent),
             percentShort: `${Math.round(w.usedpercent * 10) / 10} %`,
             bar: Math.min(100, Math.max(0, w.usedpercent)),
             level: gaugeLevel(w.usedpercent),
             resets: resetText(w.resetsat, now),
             resetsShort: resetShortText(w.resetsat, now),
-            line: usageWeekLine(w, now),
-        }));
+            line: { ...usageWeekLine(w, now, windows), plain: !isWeekWindow(w) },
+            explain: monthTitle(w),
+            subLabel: month ? t("companion.gauges.windowShort.overMonth") : "",
+            countdown: month ? (monthCountdown(w.resetsat, now) ?? undefined) : undefined,
+        };
+    });
+}
+
+// "Resets in 1 h 48 min (at 15:20)": the session's reset, a count and the clock time it ends at; "" without a reset to come.
+function sessionResetText(resetsAt: number, now: number): string {
+    const ms = (resetsAt || 0) - now;
+    if (!resetsAt || ms <= 0) {
+        return "";
+    }
+    return t("companion.gauges.sessionRing.resets", {
+        delay: delayWords(ms),
+        time: when(resetsAt, "clock"),
+    });
+}
+
+// The ring a session window draws round today's letter (#2473). Its colour is the pace colour of the session's own
+// window, the scale the week bars take, so a ring and a bar of the same pace read alike.
+export function sessionRing(row: GaugeRow, now: number): SessionRing {
+    const line = row.line;
+    const figure = percentText(line);
+    const lines = [
+        t("companion.gauges.sessionRing.used", { percent: figure }),
+        sessionResetText(line.resetsAt, now),
+    ].filter((s) => !!s);
+    return {
+        percent: row.bar,
+        colour: paceColour(line.pace, line.unused),
+        tip: lines.join("\n"),
+        figure,
+        name: lines.join(". "),
+    };
+}
+
+// The usage as it draws the session (#2473): out of the rows, into a ring. It is a view that kept the session in its
+// rows (every window gaugesView gives, less those the developer hid) that becomes one with a ring and no session row; a
+// view without a session row, which the developer hid or the provider does not report, has no ring.
+export function withSessionRing(view: GaugesView): GaugesView {
+    if (view.kind !== "enabled") {
+        return view;
+    }
+    const session = view.rows.find((row) => row.id === SessionWindowId);
+    if (session == null) {
+        return view;
+    }
+    return { ...view, rows: view.rows.filter((row) => row !== session), session: sessionRing(session, view.now) };
 }
 
 function creditAmount(value: number, unit: string): string {
@@ -271,6 +421,29 @@ function creditAmount(value: number, unit: string): string {
 export function creditsText(credits: UsageCredits): string {
     if (credits == null || !credits.enabled || !Number.isFinite(credits.used) || !Number.isFinite(credits.limit)) {
         return "";
+    }
+    if (credits.monthly != null) {
+        const monthly = credits.monthly;
+        if (!Number.isFinite(monthly.used) || !Number.isFinite(monthly.limit)) {
+            return "";
+        }
+        const parts: string[] = [];
+        if (credits.balance != null && credits.balance !== "") {
+            const n = Number(credits.balance);
+            const balance = Number.isFinite(n) ? creditAmount(n, credits.unit) : credits.balance;
+            parts.push(t("companion.gauges.boosterBalance", { balance }));
+        }
+        const used = creditAmount(monthly.used, monthly.unit || credits.unit);
+        const limited = monthly.limitenabled && monthly.limit > 0;
+        parts.push(
+            limited
+                ? t("companion.gauges.monthlySpending", {
+                      used,
+                      limit: creditAmount(monthly.limit, monthly.unit || credits.unit),
+                  })
+                : t("companion.gauges.monthlySpendingUnlimited", { used })
+        );
+        return parts.join(" · ");
     }
     if (credits.unlimited) {
         return t("companion.gauges.creditsUnlimited");
@@ -289,20 +462,39 @@ export function creditsText(credits: UsageCredits): string {
     });
 }
 
-export type ExperimentalView = { kind: "none" } | { kind: "off"; statement: string } | { kind: "on"; reason: string };
+export type ExperimentalView =
+    | { kind: "none" }
+    | { kind: "off"; source: string; label: string; explanation: string; statement: string }
+    | { kind: "on"; source: string; label: string; unavailable: string; reason: string };
 
 export function experimentalLabel(): string {
     return t("companion.gauges.experimentalLabel");
 }
 
-export function experimentalExplanation(): string {
-    return t("companion.gauges.experimentalExplanation");
+export function experimentalExplanation(source = ""): string {
+    return t(
+        source === "kimi-oauth"
+            ? "companion.gauges.kimi.experimentalExplanation"
+            : "companion.gauges.experimentalExplanation"
+    );
 }
 
-// The confirmation of FR-SHELL-028-AC1, naming where the token is read.
-export function experimentalStatement(store: string, source: string): string {
+export function experimentalRowLabel(source = ""): string {
+    return t(source === "kimi-oauth" ? "companion.gauges.kimi.rowLabel" : "companion.gauges.modelLimits");
+}
+
+export function experimentalUnavailableLabel(source = ""): string {
+    return t(source === "kimi-oauth" ? "companion.gauges.kimi.unavailable" : "companion.gauges.modelLimitsUnavailable");
+}
+
+// The confirmation of FR-SHELL-028-AC1, naming where the token is read and exactly what the source supports.
+export function experimentalStatement(store: string, source: string, sourceId = ""): string {
     const where = store || t("companion.gauges.tokenWhereDefault");
-    return t("companion.gauges.experimentalStatement", {
+    const key =
+        sourceId === "kimi-oauth"
+            ? "companion.gauges.kimi.experimentalStatement"
+            : "companion.gauges.experimentalStatement";
+    return t(key, {
         where,
         source: source || t("companion.gauges.sourceDefault"),
     });
@@ -315,11 +507,23 @@ export function experimentalView(info: CompanionUsageInfo): ExperimentalView {
         return { kind: "none" };
     }
     if (!exp.on) {
-        return { kind: "off", statement: experimentalStatement(exp.store, usageSourceName(exp.source, exp.name)) };
+        return {
+            kind: "off",
+            source: exp.source,
+            label: experimentalRowLabel(exp.source),
+            explanation: experimentalExplanation(exp.source),
+            statement: experimentalStatement(exp.store, usageSourceName(exp.source, exp.name), exp.source),
+        };
     }
     // Waiting is its first answer on the way, not a failure.
     const failed = exp.reason && exp.reason !== "waiting";
-    return { kind: "on", reason: failed ? usageReasonText(exp.reason) : "" };
+    return {
+        kind: "on",
+        source: exp.source,
+        label: experimentalRowLabel(exp.source),
+        unavailable: experimentalUnavailableLabel(exp.source),
+        reason: failed ? usageReasonText(exp.reason, info.agent) : "",
+    };
 }
 
 // What the plan usage section shows. Hidden for an agent without a gauges source; any failure is one muted line,
@@ -343,15 +547,26 @@ export function gaugesView(info: CompanionUsageInfo, now: number): GaugesView {
         return { kind: "unavailable", reason: usageReasonText("expired", info.agent) };
     }
     const at = info.snapshot?.readat;
+    const age = at ? t("companion.gauges.updated", { ago: ago(at, now, "compact") }) : "";
     return {
         kind: "enabled",
         agent: info.agent,
         now,
         rows,
         source: usageSourcesText(info),
-        age: at ? t("companion.gauges.updated", { ago: relativeTime(at, now) }) : "",
+        age,
         credits,
+        stale: staleText(info.snapshot?.stale, info.agent, at, now),
     };
+}
+
+// A kept reading says its age and when it comes back: the agent refreshes its own sign-in, MoltenTerm never does.
+export function staleText(stale: string, agent: string, readAt: number, now: number): string {
+    if (!stale) {
+        return "";
+    }
+    const when = t(agent === "kimi" ? "companion.gauges.kimi.staleRefresh" : "companion.gauges.staleRefresh");
+    return readAt > 0 ? t("companion.gauges.staleLine", { ago: ago(readAt, now, "compact"), when }) : when;
 }
 
 // must match usageStaleAfter in pkg/molten/companion/usage.go

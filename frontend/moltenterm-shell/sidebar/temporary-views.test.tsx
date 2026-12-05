@@ -31,7 +31,7 @@ import {
 import { planRowMotion } from "./temporary-views-motion";
 import { closeFinishedItems } from "./view-menu";
 import { showClosedViewsToast, ViewPins } from "./view-pins-store";
-import { TemporaryViews } from "./workspace-sidebar";
+import { TemporaryViews } from "./sidebar-views";
 
 vi.mock("@/util/fetchutil", () => ({ fetch: () => new Promise(() => {}) }));
 vi.mock("./sidebar-undo", async (orig) => ({

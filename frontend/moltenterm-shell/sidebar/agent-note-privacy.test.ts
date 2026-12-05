@@ -84,7 +84,7 @@ describe("what the note's code calls", () => {
 
     it("keeps the note out of the sidebar's agent text: the row's title and facts take none of it", () => {
         const rows = read("frontend/moltenterm-shell/sidebar/sidebar-agents.tsx");
-        const title = rows.slice(rows.indexOf("title={["), rows.indexOf('data-testid="sidebar-agent-row"'));
+        const title = rows.slice(rows.indexOf("data-tip={["), rows.indexOf('data-testid="sidebar-agent-row"'));
         expect(title).toContain("agentFactsLine");
         expect(title).not.toMatch(/note/i);
     });

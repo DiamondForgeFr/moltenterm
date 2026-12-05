@@ -16,6 +16,7 @@ import { Delivery, DeliveryLabels, NotificationSubject, NotificationSubjects } f
 import { MoltentermNotifications } from "./notifications-store";
 import { openSettingsSection } from "./settings/settings-open";
 import { PageCard, PageRowClass } from "./settings/settings-page";
+import { SegmentedControl } from "./suite/controls";
 import { suiteIcon } from "./suite/suite-icons";
 
 const Deliveries: Delivery[] = ["notify", "quiet", "off"];
@@ -41,25 +42,12 @@ function DeliveryChoice({
 }) {
     const t = useT();
     return (
-        <div role="radiogroup" aria-label={label} className="flex shrink-0 rounded-4 border border-line-strong p-0.5">
-            {Deliveries.map((delivery) => (
-                <button
-                    key={delivery}
-                    type="button"
-                    role="radio"
-                    aria-checked={chosen === delivery}
-                    onClick={() => onChoose(delivery)}
-                    className={cn(
-                        "cursor-pointer rounded-4 px-2 py-0.5 text-12 transition-colors duration-120 ease-mt",
-                        chosen === delivery
-                            ? "mt-selected-action bg-surface-2 text-primary"
-                            : "text-muted hover:text-primary"
-                    )}
-                >
-                    {t(DeliveryLabels[delivery])}
-                </button>
-            ))}
-        </div>
+        <SegmentedControl
+            label={label}
+            segments={Deliveries.map((delivery) => ({ value: delivery, label: t(DeliveryLabels[delivery]) }))}
+            selected={chosen}
+            onSelect={onChoose}
+        />
     );
 }
 

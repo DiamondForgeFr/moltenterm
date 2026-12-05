@@ -5,13 +5,14 @@
 // the trunk, the ticker of those changes and the trunk the Run CI button runs on. Computed from what the core already
 // hands every card (no new git or GitHub call), and kept apart from the component so it can be tested without the app.
 
-import { getLocale, t, tCount } from "../i18n/i18n";
+import { t, tCount } from "../i18n/i18n";
 import { CiState } from "../mission/ci-model";
 import { Milestone, milestoneKey } from "../mission/github";
 import { MissionGit, PipelineDef, RawCommit, toTreeData } from "../mission/mission-model";
 import { ReleaseSession } from "../mission/release-model";
 import { readableSubject, releaseState, tagVersion, treeRules } from "../mission/versions";
 import { compareVersions, DefaultTagPrefix, parseBase, Version } from "../releases/versions";
+import { when } from "../time-format";
 import { commitKind, pendingCommits } from "./overview-cards-model";
 
 const TickerMax = 40;
@@ -29,7 +30,7 @@ export type NextStation = {
     note: string;
     // The chip shows a due date that is today or past: it asks for attention.
     urgent?: boolean;
-    // "Due Oct 13 (milestone 1.0.0)" when the chip shows the schedule.
+    // "Due 13 Oct (milestone 1.0.0)" when the chip shows the schedule.
     chiptitle?: string;
     // The bump level and the commits' reason of a derived station, so a dated one can word its note again.
     level?: string;
@@ -39,6 +40,8 @@ export type NextStation = {
     // The number the commits give, when the station is a milestone's instead (#2268): the Release menu keeps it as an
     // alternative.
     derivedtag?: string;
+    // The project has no version scheme yet: no tag, no settings (#2556).
+    noscheme?: boolean;
     // The commits call for a bigger bump than the station's number: starting it asks for a confirmation (#2268).
     bigger?: boolean;
 };
@@ -102,7 +105,7 @@ function plainStation(git: MissionGit, session: ReleaseSession, milestones?: rea
     const tree = toTreeData(git);
     const rules = treeRules(tree);
     const prefix = rules.tagprefix || DefaultTagPrefix;
-    const { next, lastPublic: last } = releaseState(tree.tags, git.ahead ?? [], git.sincepublic ?? [], rules);
+    const { next, lastPublic: last, lastRc } = releaseState(tree.tags, git.ahead ?? [], git.sincepublic ?? [], rules);
     // Picking the number happens in the Release menu: a public release on its way carries the chosen one.
     if (session?.channel === "public" && session.tag) {
         const decided = next.how !== "derived" || next.version !== session.version;
@@ -123,6 +126,18 @@ function plainStation(git: MissionGit, session: ReleaseSession, milestones?: rea
                 state: "nothing",
                 chip: null,
                 note: next.reason || t("project.station.nothing"),
+            }
+        );
+    }
+    if (next.how === "decision" && last == null && lastRc == null && !git.versionsdeclared) {
+        // No tag and no settings: the project has no version scheme, and no first number is made up (#2556).
+        return (
+            plannedStation(git, prefix, milestones, null) ?? {
+                tag: null,
+                state: "nothing",
+                chip: null,
+                note: t("project.station.noScheme"),
+                noscheme: true,
             }
         );
     }
@@ -246,7 +261,7 @@ function plannedMilestone(milestones: readonly Milestone[], floor: Version): Mil
 }
 
 export type StationSchedule = {
-    // "due Oct 13"; null when the station's milestone has no due date.
+    // "due 13 Oct"; null when the station's milestone has no due date.
     due: string;
     overdue: boolean;
     // The due date from today, for the chip: "overdue by 2 days", "due today", "due tomorrow", "due in 3 days", then
@@ -263,17 +278,9 @@ export type StationSchedule = {
 // A milestone that names a version (1.1.0, v1.1.0, or a line, v2): buckets like "Later" never count.
 const VersionKeyRegex = /^\d+(\.\d+)*$/;
 
+// GitHub stores a due date as a day: read it in UTC so that no time zone moves it to the day before.
 function shortDate(iso: string): string {
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) {
-        return "";
-    }
-    // GitHub stores a due date as a day: read it in UTC so that no time zone moves it to the day before.
-    return d.toLocaleDateString(getLocale() === "en" ? "en-US" : getLocale(), {
-        month: "short",
-        day: "numeric",
-        timeZone: "UTC",
-    });
+    return when(iso, "day", { timeZone: "UTC" });
 }
 
 function utcDay(iso: string): string {

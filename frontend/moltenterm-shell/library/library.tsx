@@ -51,8 +51,13 @@ import { SidebarModel } from "../sidebar/sidebar-store";
 import { ViewGlyph, viewGlyphAtom } from "../sidebar/view-glyph";
 import { GlobalPinMetaKey, isProjectTab, PinMetaKey } from "../sidebar/view-pins-model";
 import { ViewPins } from "../sidebar/view-pins-store";
+import { MoltenButton } from "../suite/button";
+import { SearchField } from "../suite/fields";
+import { GroupHeader } from "../suite/group-header";
+import { PopoverSurface } from "../suite/popover";
 import { panelIcon, tabDisplayName } from "../tab-identity";
 import { TabAgentMark, useTabIdentity } from "../tab-identity-ui";
+import { when } from "../time-format";
 import { showToast } from "../toast-store";
 import { colourChoiceCss, colourChoiceForeground, colourStops } from "../workspace-colour";
 import { workspaceShownName } from "../workspace-default-name";
@@ -77,7 +82,6 @@ import {
     sharedAgentGroups,
     suggestClipboardText,
     visibleLibrarySections,
-    whenText,
     workspaceAgents,
 } from "./library-model";
 import { LibraryPrefs } from "./library-prefs";
@@ -175,7 +179,7 @@ function LibraryTopBlock({ workspaceId, block, active }: { workspaceId: string; 
         <button
             type="button"
             className={cn("mt-lib-tile mt-lib-top", active && "is-on")}
-            title={block.name}
+            data-tip={block.name}
             aria-label={block.name}
             data-testid="library-top-block"
             data-pin-id={block.pin.id}
@@ -207,7 +211,7 @@ function LibraryTile({ workspaceId, tabId, active }: { workspaceId: string; tabI
         <button
             type="button"
             className={cn("mt-lib-tile", active && "is-on")}
-            title={identity.name}
+            data-tip={identity.name}
             data-testid="library-tile"
             onClick={(e) => {
                 e.stopPropagation();
@@ -231,7 +235,7 @@ function LibraryViewRow({ workspaceId, tabId, active }: { workspaceId: string; t
         <button
             type="button"
             className={cn("mt-lib-mrow", active && "is-on")}
-            title={identity.name}
+            data-tip={identity.name}
             data-testid="library-view"
             onClick={(e) => {
                 e.stopPropagation();
@@ -272,7 +276,7 @@ function WorkspaceColumn({ entry }: { entry: WorkspaceRailEntry }) {
             tabIndex={0}
             className={cn("mt-lib-wscol", entry.active && "is-cur")}
             style={{ ["--mt-lib-c" as string]: accent } as React.CSSProperties}
-            title={t("library.workspaces.goTo", { name })}
+            data-tip={t("library.workspaces.goTo", { name })}
             data-testid="library-workspace"
             data-workspace-id={entry.id}
             onClick={() => goToWorkspace(entry.id)}
@@ -316,16 +320,21 @@ function WorkspaceColumn({ entry }: { entry: WorkspaceRailEntry }) {
             ) : null}
             {agents.length > 0 ? (
                 <>
-                    <div className="mt-lib-sect">
-                        <span>{t("library.workspaces.agents")}</span>
-                        <span>{live > 0 ? tc("library.workspaces.live", live) : t("library.workspaces.resting")}</span>
-                    </div>
+                    <GroupHeader
+                        form="label"
+                        title={t("library.workspaces.agents")}
+                        actions={
+                            <span className="ml-auto">
+                                {live > 0 ? tc("library.workspaces.live", live) : t("library.workspaces.resting")}
+                            </span>
+                        }
+                    />
                     {agents.map((info) => (
                         <button
                             key={info.blockid}
                             type="button"
                             className="mt-lib-mrow"
-                            title={agentStateMessage(info) || agentCallName(info)}
+                            data-tip={agentStateMessage(info) || agentCallName(info)}
                             data-testid="library-agent"
                             onClick={(e) => {
                                 e.stopPropagation();
@@ -346,10 +355,11 @@ function WorkspaceColumn({ entry }: { entry: WorkspaceRailEntry }) {
             ) : null}
             {split.temporary.length > 0 ? (
                 <>
-                    <div className="mt-lib-sect">
-                        <span>{t("library.workspaces.openViews")}</span>
-                        <span>{split.temporary.length}</span>
-                    </div>
+                    <GroupHeader
+                        form="label"
+                        title={t("library.workspaces.openViews")}
+                        actions={<span className="ml-auto">{split.temporary.length}</span>}
+                    />
                     {split.temporary.map((id) => (
                         <LibraryViewRow key={id} workspaceId={entry.id} tabId={id} active={id === activeTabId} />
                     ))}
@@ -371,7 +381,7 @@ function WorkspacesSection({ entries }: { entries: WorkspaceRailEntry[] }) {
 
 // ---------- Panels ----------
 
-// The last card of Panels (#1653): a tool that does not exist yet is asked of the workspace's agent with /morph.
+// The last card of Panels (#1653): a tool that does not exist yet is asked of the workspace's agent with /mt-morph.
 function MorphCard({ workspaceId, tabId }: { workspaceId: string; tabId: string }) {
     const t = useT();
     const data = useAtomValue(AgentStates.getInstance().dataAtom);
@@ -704,11 +714,11 @@ function SentToAiSection({ entries, query }: { entries: WorkspaceRailEntry[]; qu
                             </button>
                         </header>
                         {group.rows.map((row) => {
-                            const when = whenText(row.since, Date.now(), locale);
+                            const since = when(row.since, "moment", { locale });
                             const parts = [
                                 pageHost(row.url),
                                 workspaceNameOf(entries, row.workspaceId),
-                                when ? t("library.ai.since", { when }) : "",
+                                since ? t("library.ai.since", { when: since }) : "",
                             ].filter(Boolean);
                             const origin = row.takenOver
                                 ? t("library.ai.takenOver")
@@ -717,7 +727,7 @@ function SentToAiSection({ entries, query }: { entries: WorkspaceRailEntry[]; qu
                                 <div
                                     key={row.key}
                                     className="mt-lib-airow"
-                                    title={row.url}
+                                    data-tip={row.url}
                                     data-testid="library-ai-row"
                                 >
                                     <SidebarGlyph name="globe" />
@@ -814,7 +824,7 @@ function PutAwaySection({ entries, query }: { entries: WorkspaceRailEntry[]; que
             {shown.map(({ view, name, workspace, agents }) => {
                 const facts = [
                     workspace,
-                    whenText(view.at, Date.now(), locale),
+                    when(view.at, "moment", { locale }),
                     tc("library.putaway.panels", view.panels?.length ?? 0),
                 ].filter(Boolean);
                 return (
@@ -831,7 +841,7 @@ function PutAwaySection({ entries, query }: { entries: WorkspaceRailEntry[]; que
                             <div className="truncate text-11 text-muted">{facts.join(" · ")}</div>
                         </div>
                         {agents.length > 0 ? (
-                            <span className="mt-lib-state" title={t("library.putaway.withAgentTitle")}>
+                            <span className="mt-lib-state" data-tip={t("library.putaway.withAgentTitle")}>
                                 {t("library.putaway.withAgent", { agents: agents.join(", ") })}
                             </span>
                         ) : null}
@@ -904,16 +914,18 @@ function LibrarySettingsBlock({ block }: { block: SettingsSectionId }) {
                     files={files}
                     onOpenFile={(path) => openInView(() => openSettings(path))}
                     actions={
-                        <button
+                        <MoltenButton
                             type="button"
-                            className="molten-btn-secondary inline-flex h-row shrink-0 cursor-pointer items-center gap-1.5 rounded-4 px-2 text-12"
+                            variant="secondary"
+                            size="sm"
+                            className="inline-flex h-row shrink-0 items-center gap-1.5 text-12"
                             data-testid="library-settings-openview"
-                            title={t("library.settings.openInViewTitle", { name: blockTitle })}
+                            data-tip={t("library.settings.openInViewTitle", { name: blockTitle })}
                             onClick={() => openInView(() => openSettingsSection(block))}
                         >
                             <i className={makeIconClass("arrow-up-right-from-square", true)} aria-hidden />
                             {t("library.settings.openInView")}
-                        </button>
+                        </MoltenButton>
                     }
                 />
             </PageFill>
@@ -1074,7 +1086,7 @@ function SettingsSection({ block, onOpen }: { block: SettingsSectionId; onOpen: 
                                 className="mt-lib-setcard"
                                 data-testid="library-settings-card"
                                 data-section={s.id}
-                                title={section.description}
+                                data-tip={section.description}
                                 onClick={(e) => openFromTile(s.id, e.currentTarget)}
                             >
                                 <i className={makeIconClass(s.icon, true)} aria-hidden />
@@ -1109,7 +1121,8 @@ function SuggestPopover({ onClose }: { onClose: () => void }) {
         return () => document.removeEventListener("mousedown", away, true);
     }, [onClose]);
     return (
-        <div
+        <PopoverSurface
+            portal={false}
             ref={ref}
             className="mt-lib-pop"
             role="dialog"
@@ -1137,7 +1150,7 @@ function SuggestPopover({ onClose }: { onClose: () => void }) {
                 <SidebarGlyph name="link" size={13} />
                 {t("library.suggest.copy")}
             </button>
-        </div>
+        </PopoverSurface>
     );
 }
 
@@ -1280,7 +1293,7 @@ export function Library({
                             {s.id === "materials" && newMaterials > 0 ? (
                                 <span
                                     className="mt-lib-cnt"
-                                    title={tc("library.materials.newCount", newMaterials)}
+                                    data-tip={tc("library.materials.newCount", newMaterials)}
                                     aria-label={tc("library.materials.newCount", newMaterials)}
                                     data-testid="library-materials-new"
                                 >
@@ -1294,7 +1307,7 @@ export function Library({
                     <button
                         type="button"
                         className="mt-lib-icon"
-                        title={t("library.backTitle")}
+                        data-tip={t("library.backTitle")}
                         aria-label={t("library.back")}
                         data-testid="library-back"
                         onClick={close}
@@ -1304,7 +1317,7 @@ export function Library({
                     <button
                         type="button"
                         className="mt-lib-icon"
-                        title={t("library.suggest.title")}
+                        data-tip={t("library.suggest.title")}
                         aria-label={t("library.suggest.title")}
                         aria-expanded={suggest}
                         data-testid="library-suggest-button"
@@ -1322,13 +1335,14 @@ export function Library({
                         <p>{sub}</p>
                     </div>
                     {info.search ? (
-                        <input
-                            className="mt-lib-search"
-                            type="search"
+                        <SearchField
+                            className="ml-auto w-[min(260px,45%)]"
                             value={query}
                             placeholder={t("library.search")}
                             aria-label={t("library.search")}
                             data-testid="library-search"
+                            clearLabel={t("common.clearSearch")}
+                            onClear={() => setQuery("")}
                             onChange={(e) => setQuery(e.target.value)}
                         />
                     ) : null}

@@ -13,6 +13,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten/agenthandoff"
 	"github.com/wavetermdev/waveterm/pkg/molten/companion"
 	"github.com/wavetermdev/waveterm/pkg/molten/mission"
+	"github.com/wavetermdev/waveterm/pkg/molten/ticketref"
 )
 
 // Who works on a PR, asked before any launcher puts an agent on it (#1955, FR-REV-022 AC21). The index is the agents the
@@ -83,18 +84,35 @@ func leadsOnBranch(agents []mission.BranchAgent, branch string) map[string]bool 
 	return rtn
 }
 
+// siblingSubagent (#2634): a sub-agent in a worktree on another branch of the PR's ticket (a retry started on its own
+// branch that pushes to the PR's) works on the PR; must match siblingSubagent in reviews-upcoming-model.ts.
+func siblingSubagent(a mission.BranchAgent, headRef string, ticket int, names *ticketref.Resolver) bool {
+	if a.Kind != mission.UpcomingAgentSubagent || ticket <= 0 || a.Branch == "" || a.Branch == headRef || a.Worktree == "" {
+		return false
+	}
+	return names.Branch(a.Branch) == ticket
+}
+
 // gate reads the index for the PR: the agents on its branch, those in a worktree on its head commit (the index ties
 // them), and the sub-agents in no worktree whose task names it while their lead already works on the branch (#2297: a
 // "#N" in a task alone ties nothing). A panel that only passes through, or a review session, is not one.
 func (r *Restarter) gate(ctx context.Context, req RestartRequest) ownerGate {
+	g, _ := r.gateKnown(ctx, req)
+	return g
+}
+
+// gateKnown is gate that also says whether the index could be read: false is "nobody known", which is not "nobody works
+// there". What puts something on a branch unasked (the step after a security fix, which updates it) needs the first.
+func (r *Restarter) gateKnown(ctx context.Context, req RestartRequest) (ownerGate, bool) {
 	if r.env.BranchAgents == nil {
-		return ownerGate{}
+		return ownerGate{}, false
 	}
 	agents, ok := r.env.BranchAgents(ctx, req.Dir)
 	if !ok {
-		return ownerGate{}
+		return ownerGate{}, false
 	}
 	ticket := restartTicket(req)
+	names := ticketref.For(req.Dir)
 	leads := leadsOnBranch(agents, req.HeadRef)
 	var rows []ownerRow
 	for _, a := range agents {
@@ -104,7 +122,7 @@ func (r *Restarter) gate(ctx context.Context, req RestartRequest) ownerGate {
 		onBranch := a.Branch == req.HeadRef
 		unplaced := a.Branch == "" && a.Kind == mission.UpcomingAgentSubagent && a.State != companion.SubagentDone &&
 			leads[a.ParentBlockId] && namesWork(a.Description, ticket, req.Number)
-		if !onBranch && !unplaced {
+		if !onBranch && !unplaced && !siblingSubagent(a, req.HeadRef, ticket, names) {
 			continue
 		}
 		row, ok := r.ownerRowOf(ctx, a)
@@ -112,7 +130,7 @@ func (r *Restarter) gate(ctx context.Context, req RestartRequest) ownerGate {
 			rows = append(rows, row)
 		}
 	}
-	return ownerGate{rows: rows}
+	return ownerGate{rows: rows}, true
 }
 
 // ownerRowOf says what an agent of the index is now; false for one nothing reaches any more (a closed terminal).

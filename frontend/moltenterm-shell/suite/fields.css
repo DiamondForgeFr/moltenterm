@@ -1,0 +1,250 @@
+/* Copyright 2026, DiamondForge */
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/* The suite's form fields (#2644): the text field and text area (.df-input), the native select (.df-select) and the search
+   field (.df-search). One recipe, read from slots an app maps on its :root (tokens.css for MoltenTerm): the line, the
+   text, the accent that marks the focus, the radius. The defaults below are Notulia's, under :where() so any app rule
+   wins. Same layer as suite.css: an app's utility classes (a width, a margin) still adjust a field. */
+
+:where(:root) {
+    --df-control-height: 28px;
+    --df-field-height-lg: 34px;
+    --df-field-pad-x: 8px;
+    --df-field-line: var(--df-line);
+    --df-field-fill: transparent;
+    --df-field-fill-raised: var(--df-surface);
+    --df-shade: oklch(0 0 0);
+    --df-field-fill-sunk: color-mix(in srgb, var(--df-shade) 25%, transparent);
+    --df-text-field: 12px;
+    --df-text-field-lg: 13px;
+    --df-font-mono: ui-monospace, monospace;
+    --df-ease: ease;
+}
+
+@layer components {
+    .df-input,
+    .df-select,
+    .df-search {
+        box-sizing: border-box;
+        min-width: 0;
+        max-width: 100%;
+        height: var(--df-control-height);
+        border: 1px solid var(--df-field-line);
+        border-radius: var(--df-radius-md);
+        background: var(--df-field-fill);
+        color: var(--df-text);
+        font: inherit;
+        font-size: var(--df-text-field);
+        transition: border-color var(--df-duration-fast) var(--df-ease);
+    }
+
+    .df-input,
+    .df-select {
+        padding: 0 var(--df-field-pad-x);
+        outline: none;
+    }
+
+    .df-input:focus,
+    .df-select:focus,
+    .df-search:focus-within {
+        border-color: var(--df-accent-ink, var(--df-accent));
+        outline: none;
+    }
+
+    .df-input[aria-invalid="true"],
+    .df-select[aria-invalid="true"] {
+        border-color: var(--df-danger);
+    }
+
+    .df-input:disabled,
+    .df-select:disabled,
+    .df-search:has(.df-search-input:disabled) {
+        opacity: 0.6;
+    }
+
+    .df-input::placeholder,
+    .df-search-input::placeholder {
+        color: var(--df-text-muted);
+        opacity: 1;
+    }
+
+    .df-input[data-size="lg"],
+    .df-select[data-size="lg"],
+    .df-search[data-size="lg"] {
+        height: var(--df-field-height-lg);
+        font-size: var(--df-text-field-lg);
+    }
+
+    .df-input[data-fill="sunk"],
+    .df-select[data-fill="sunk"],
+    .df-search[data-fill="sunk"] {
+        background: var(--df-field-fill-sunk);
+    }
+
+    .df-input[data-mono],
+    .df-search[data-mono] {
+        font-family: var(--df-font-mono);
+    }
+
+    /* A multi-line field grows with its rows, and its text sits on the line height of a form's text. */
+    .df-textarea,
+    .df-textarea[data-size="lg"] {
+        height: auto;
+        padding-block: 6px;
+        line-height: 16px;
+        resize: vertical;
+    }
+
+    .df-textarea[data-size="lg"] {
+        line-height: 20px;
+    }
+
+    /* The native select keeps its own arrow and list; the raised fill is what the list draws on, so it never shows
+       the page through. */
+    .df-select {
+        padding-right: 4px;
+        background: var(--df-field-fill-raised);
+        cursor: pointer;
+    }
+
+    .df-select:disabled {
+        cursor: default;
+    }
+
+    /* The same frame on a button that opens a menu (MenuSelectField): the value, then a chevron. */
+    .df-select-menu {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding-right: 6px;
+        text-align: left;
+        white-space: nowrap;
+    }
+
+    .df-select-menu[aria-expanded="true"] {
+        border-color: var(--df-accent-ink, var(--df-accent));
+    }
+
+    .df-select-value {
+        display: inline-flex;
+        flex: 1;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        overflow: hidden;
+    }
+
+    .df-select-note {
+        color: var(--df-text-muted);
+        font-size: var(--df-text-field);
+    }
+
+    .df-select-menu > svg {
+        flex: none;
+        width: 14px;
+        height: 14px;
+        color: var(--df-text-muted);
+    }
+
+    /* The search field's frame holds the magnifier, the input and the clear button; the input inside is bare. */
+    .df-search {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 0 var(--df-field-pad-x);
+        color: var(--df-text-muted);
+        cursor: text;
+    }
+
+    .df-search > svg {
+        flex: none;
+        width: 13px;
+        height: 13px;
+    }
+
+    .df-search-input {
+        flex: 1;
+        min-width: 0;
+        height: 100%;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: var(--df-text);
+        font: inherit;
+        font-size: inherit;
+        outline: none;
+        appearance: none;
+    }
+
+    .df-search-input::-webkit-search-cancel-button,
+    .df-search-input::-webkit-search-decoration {
+        appearance: none;
+    }
+
+    .df-search-clear {
+        display: inline-flex;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        width: 18px;
+        height: 18px;
+        margin: 0 -4px 0 0;
+        padding: 0;
+        border: 0;
+        border-radius: var(--df-radius-sm);
+        background: transparent;
+        color: var(--df-text-muted);
+        cursor: pointer;
+        transition:
+            color var(--df-duration-fast) var(--df-ease),
+            background-color var(--df-duration-fast) var(--df-ease);
+    }
+
+    .df-search-clear:hover {
+        background: color-mix(in srgb, var(--df-text) 12%, transparent);
+        color: var(--df-text);
+    }
+
+    .df-search-clear:focus-visible {
+        outline: 2px solid color-mix(in srgb, var(--df-accent) 60%, transparent);
+        outline-offset: 1px;
+    }
+
+    .df-search-clear > svg {
+        width: 12px;
+        height: 12px;
+    }
+
+    /* A date has no suite field (#2752): the native one keeps its picker and takes the field's frame. Its parts read the
+       text slots, muted while it holds no date, and its calendar button is quiet until it is hovered. */
+    .df-input[type="date"] {
+        cursor: pointer;
+    }
+
+    .df-input[type="date"][value=""]::-webkit-datetime-edit {
+        color: var(--df-text-muted);
+    }
+
+    .df-input[type="date"]::-webkit-calendar-picker-indicator {
+        margin-left: 4px;
+        cursor: pointer;
+        opacity: 0.6;
+        transition: opacity var(--df-duration-fast) var(--df-ease);
+    }
+
+    .df-input[type="date"]:hover::-webkit-calendar-picker-indicator,
+    .df-input[type="date"]:focus::-webkit-calendar-picker-indicator {
+        opacity: 1;
+    }
+}
+
+/* Outside the layer on purpose (#2752): an app's keyboard ring is an unlayered :focus-visible rule (MoltenTerm's is in
+   moltenterm-shell.css), and an unlayered rule outranks every rule of a layer, whatever its specificity. A field marks its
+   focus with its frame's accent border; without this, the ring drew a second, square outline round the bare input inside
+   the search frame, and a ring outside a text field's or a select's border. */
+.df-input:focus-visible,
+.df-select:focus-visible,
+.df-search-input:focus-visible {
+    outline: none;
+}

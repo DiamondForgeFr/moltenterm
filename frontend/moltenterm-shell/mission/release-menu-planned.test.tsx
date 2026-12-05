@@ -36,6 +36,7 @@ vi.mock("./mission-client", () => ({
 vi.mock("./runs-view", () => ({ TrustPrompt: () => null }));
 vi.mock("./pipeline-tab-open", () => ({ openSetupTab: vi.fn() }));
 
+import { MoltenButton } from "../suite/button";
 import { RawTag } from "./mission-model";
 import { ReleaseMenu } from "./release-menu";
 import { PlannedRelease, plannedRelease, ReleaseChannel, releasePlan, ReleasePlan } from "./release-model";
@@ -124,8 +125,7 @@ const channelTitles = (tree: any) =>
     findAll(tree, (n) => n.type?.name === "ChannelButton").map((n) => n.props.title as string);
 const byTestId = (tree: any, id: string) =>
     findAll(tree, (n) => n.props?.testId === id || n.props?.["data-testid"] === id)[0];
-const startButton = (tree: any) =>
-    findAll(tree, (n) => n.type === "button" && String(n.props.className).includes("molten-btn"))[0];
+const startButton = (tree: any) => findAll(tree, (n) => n.type === MoltenButton && n.props.variant === "primary")[0];
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 

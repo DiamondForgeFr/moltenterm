@@ -8,18 +8,17 @@
 import { cn, fireAndForget } from "@/util/util";
 import { Fragment, useState } from "react";
 import { useT, useTCount } from "../i18n/i18n";
-import { formatWhen } from "../mission/time-format";
 import { openWebLink } from "../open-web-link";
+import { MoltenButton } from "../suite/button";
+import { Tag, type TagTone } from "../suite/labels";
+import { when } from "../time-format";
 import { OrphansKey, ShipFlag, ShipGroup } from "./ship-list-model";
 
-const Chip =
-    "inline-flex shrink-0 items-center gap-1 rounded-4 border px-1.5 py-0.5 text-11 leading-4 whitespace-nowrap";
-const KindChip = {
-    feat: "border-accent/40 bg-accent/10 text-accent",
-    fix: "border-success/40 bg-success/10 text-success",
-    other: "border-border bg-hover text-secondary",
+const KindTones: Record<ShipGroup["kind"], TagTone> = {
+    feat: "neutral",
+    fix: "success",
+    other: "neutral",
 };
-const LinkChip = cn(Chip, "cursor-pointer border-border text-secondary hover:bg-hover hover:text-primary");
 const KnownTypes = new Set([
     "feat",
     "fix",
@@ -66,41 +65,45 @@ function GroupDetail({ group }: { group: ShipGroup }) {
                             {pr.mergedby
                                 ? t("project.ship.detail.merged", {
                                       number: pr.number,
-                                      when: formatWhen(pr.mergedat),
+                                      when: when(pr.mergedat),
                                       who: pr.mergedby,
                                   })
                                 : t("project.ship.detail.mergedNoWho", {
                                       number: pr.number,
-                                      when: formatWhen(pr.mergedat),
+                                      when: when(pr.mergedat),
                                   })}
                         </span>
                         {pr.url ? (
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className={LinkChip}
+                                variant="secondary"
+                                size="sm"
+                                className="inline-flex shrink-0 items-center gap-1 px-1.5 leading-4 whitespace-nowrap"
                                 onClick={() => open(pr.url)}
-                                title={t("project.ship.detail.openPrTitle", { number: pr.number })}
+                                data-tip={t("project.ship.detail.openPrTitle", { number: pr.number })}
                                 data-testid="ship-open-pr"
                             >
                                 <i className="fa fa-solid fa-code-pull-request text-10" aria-hidden />
                                 {t("project.ship.detail.openPr", { number: pr.number })}
-                            </button>
+                            </MoltenButton>
                         ) : null}
                     </div>
                 </div>
             ))}
             {group.ticket > 0 && group.url ? (
                 <div>
-                    <button
+                    <MoltenButton
                         type="button"
-                        className={LinkChip}
+                        variant="secondary"
+                        size="sm"
+                        className="inline-flex shrink-0 items-center gap-1 px-1.5 leading-4 whitespace-nowrap"
                         onClick={() => open(group.url)}
-                        title={t("project.ship.detail.openTicketTitle", { number: group.ticket })}
+                        data-tip={t("project.ship.detail.openTicketTitle", { number: group.ticket })}
                         data-testid="ship-open-ticket"
                     >
                         <i className="fa fa-solid fa-ticket text-10" aria-hidden />
                         {t("project.ship.detail.openTicket", { number: group.ticket })}
-                    </button>
+                    </MoltenButton>
                 </div>
             ) : null}
             {group.commits.length > 0 ? (
@@ -112,7 +115,7 @@ function GroupDetail({ group }: { group: ShipGroup }) {
                         {group.commits.map((c) => (
                             <li key={c.sha} className="flex min-w-0 items-baseline gap-2 text-secondary">
                                 <code className="shrink-0 text-11 text-muted">{c.sha.slice(0, 7)}</code>
-                                <span className="truncate" title={c.subject}>
+                                <span className="truncate" data-tip={c.subject}>
                                     {c.subject}
                                 </span>
                             </li>
@@ -145,7 +148,7 @@ function GroupRow({ group, depth }: { group: ShipGroup; depth: number }) {
                 role={group.header ? undefined : "button"}
                 tabIndex={group.header ? undefined : 0}
                 aria-expanded={group.header ? undefined : expanded}
-                title={group.header ? undefined : expanded ? t("project.ship.hide") : t("project.ship.show")}
+                data-tip={group.header ? undefined : expanded ? t("project.ship.hide") : t("project.ship.show")}
                 onClick={toggle}
                 onKeyDown={(e) => {
                     if ((e.key !== "Enter" && e.key !== " ") || e.target !== e.currentTarget) {
@@ -172,13 +175,11 @@ function GroupRow({ group, depth }: { group: ShipGroup; depth: number }) {
                         />
                     )}
                     {group.header ? null : (
-                        <span className={cn(Chip, KindChip[group.kind])} data-testid="ship-type">
+                        <Tag tone={KindTones[group.kind]} data-testid="ship-type">
                             {orphans && !group.type ? typeLabel("other") : typeLabel(group.type)}
-                        </span>
+                        </Tag>
                     )}
-                    {group.tickettype ? (
-                        <span className={cn(Chip, "border-border text-muted")}>{group.tickettype}</span>
-                    ) : null}
+                    {group.tickettype ? <Tag>{group.tickettype}</Tag> : null}
                     {group.ticket > 0 ? <span className="shrink-0 text-accent">#{group.ticket}</span> : null}
                     <span
                         className={cn("min-w-0 truncate", group.header ? "font-semibold text-primary" : "text-primary")}

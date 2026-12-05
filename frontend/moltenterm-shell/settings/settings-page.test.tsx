@@ -33,7 +33,7 @@ describe("page layout on a wide panel (#674)", () => {
 });
 
 describe("a settings block states its scope (FR-SHELL-101)", () => {
-    it("tags the block after its rows, so the rows keep their place", () => {
+    it("tags the block on its line, after its label, before its rows (#2629)", () => {
         const html = renderToStaticMarkup(
             <PageCard title="Window" scope="app">
                 <div id="row" />
@@ -41,7 +41,7 @@ describe("a settings block states its scope (FR-SHELL-101)", () => {
         );
         expect(html).toContain('data-scope="app"');
         expect(html).toContain("For the whole app");
-        expect(html.indexOf('id="row"')).toBeLessThan(html.indexOf("data-scope"));
+        expect(html.indexOf("data-scope")).toBeLessThan(html.indexOf('id="row"'));
     });
 
     it("says nothing for a block without a scope", () => {

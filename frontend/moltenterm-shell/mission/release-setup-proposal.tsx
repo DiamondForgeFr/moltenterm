@@ -6,18 +6,17 @@
 // review's diff follows the ticks. Any agentic CLI works: the project's agent when MoltenTerm has a read-only form of it,
 // any other one through "Copy the request" and "Paste its answer". Nothing is written by any of it.
 
-import { cn, fireAndForget } from "@/util/util";
+import { fireAndForget } from "@/util/util";
 import { useRef, useState } from "react";
 import { useT, useTCount } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
+import { MoltenButton } from "../suite/button";
+import { TextArea } from "../suite/fields";
+import { GroupHeader } from "../suite/group-header";
+import { Callout, Tag } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { setupApply, setupPrompt, setupRefine } from "./release-setup-client";
 import type { SetupProposalResult, SetupRefined, SetupStepChange } from "./release-setup-model";
-
-const PlainButton =
-    "cursor-pointer rounded-4 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50";
-const InputClass =
-    "w-full resize-y rounded-4 border border-border bg-transparent px-2 py-1.5 text-12 text-primary placeholder:text-muted focus:border-accent/60 focus:outline-none";
 
 function ChangeCard({
     change,
@@ -34,10 +33,7 @@ function ChangeCard({
     const [open, setOpen] = useState(false);
     const title = change.op === "versions" ? t("mc.setup.update.versionsTitle") : change.title || change.id;
     return (
-        <li
-            className="flex flex-col gap-1.5 rounded-4 border border-border px-2.5 py-2"
-            data-testid={`proposal-change-${change.key}`}
-        >
+        <li className="flex flex-col gap-1.5 py-2" data-testid={`proposal-change-${change.key}`}>
             <div className="flex flex-wrap items-center gap-2">
                 <input
                     type="checkbox"
@@ -48,27 +44,16 @@ function ChangeCard({
                     aria-label={t("mc.setup.proposal.take", { title })}
                     data-testid={`proposal-take-${change.key}`}
                 />
-                <span
-                    className={cn(
-                        "rounded-full border px-1.5 text-11 leading-4",
-                        change.op === "add" && "border-success/50 text-success",
-                        change.op === "remove" && "border-error/50 text-danger",
-                        (change.op === "change" || change.op === "versions") && "border-accent/50 text-accent"
-                    )}
-                >
+                <Tag tone={change.op === "add" ? "success" : change.op === "remove" ? "danger" : "warning"}>
                     {t(`mc.setup.proposal.op.${change.op}`)}
-                </span>
+                </Tag>
                 {change.channel ? (
                     <span className="text-11 text-muted">{t(`mc.setup.update.group.${change.channel}`)}</span>
                 ) : null}
                 <span className="min-w-0 flex-1 text-12 text-primary">{title}</span>
-                <button
-                    type="button"
-                    className="cursor-pointer text-11 text-muted hover:text-primary"
-                    onClick={() => setOpen(!open)}
-                >
+                <MoltenButton variant="link" size="sm" type="button" onClick={() => setOpen(!open)}>
                     {open ? t("mc.setup.update.hide") : t("mc.setup.update.show")}
-                </button>
+                </MoltenButton>
             </div>
             {change.after || change.before ? (
                 <p className="text-11 text-muted">
@@ -82,16 +67,16 @@ function ChangeCard({
                 <div className="grid gap-2 @min-[40rem]:grid-cols-2">
                     {change.oldtext ? (
                         <div className="flex min-w-0 flex-col gap-1">
-                            <span className="text-11 text-muted uppercase">{t("mc.setup.update.before")}</span>
-                            <pre className="overflow-auto rounded-4 bg-black/30 p-2 font-mono text-11 whitespace-pre-wrap text-secondary">
+                            <GroupHeader form="label" title={t("mc.setup.update.before")} />
+                            <pre className="overflow-auto rounded-4 bg-sink/30 p-2 font-mono text-11 whitespace-pre-wrap text-secondary">
                                 {change.oldtext}
                             </pre>
                         </div>
                     ) : null}
                     {change.newtext ? (
                         <div className="flex min-w-0 flex-col gap-1">
-                            <span className="text-11 text-muted uppercase">{t("mc.setup.update.after")}</span>
-                            <pre className="overflow-auto rounded-4 bg-black/30 p-2 font-mono text-11 whitespace-pre-wrap text-secondary">
+                            <GroupHeader form="label" title={t("mc.setup.update.after")} />
+                            <pre className="overflow-auto rounded-4 bg-sink/30 p-2 font-mono text-11 whitespace-pre-wrap text-secondary">
                                 {change.newtext}
                             </pre>
                         </div>
@@ -122,11 +107,9 @@ export function ProposalCards({
     const by = refined.agentname;
     const count = refined.changes.length;
     return (
-        <div className="flex flex-col gap-2 rounded-6 border border-accent/40 p-3" data-testid="setup-proposal">
+        <div className="flex flex-col gap-2" data-testid="setup-proposal">
             <div className="flex flex-wrap items-center gap-2 text-12">
-                <span className="rounded-full border border-accent/60 bg-accent/15 px-2 text-11 leading-5 text-accent">
-                    {t("mc.setup.proposal.pill")}
-                </span>
+                <Tag tone="accent">{t("mc.setup.proposal.pill")}</Tag>
                 <span className="text-secondary">
                     {count === 0 ? t(`${prefix}.none`, { agent: by }) : tCount(`${prefix}.count`, count, { agent: by })}
                 </span>
@@ -136,12 +119,17 @@ export function ProposalCards({
                     </span>
                 ) : null}
                 {applying ? <DominoLoader /> : null}
-                <button type="button" className={cn(PlainButton, "ml-auto py-1 text-11")} onClick={onDrop}>
+                <MoltenButton
+                    variant="secondary"
+                    type="button"
+                    className="ml-auto rounded-4 py-1 text-11"
+                    onClick={onDrop}
+                >
                     {t("mc.setup.proposal.drop")}
-                </button>
+                </MoltenButton>
             </div>
             {refined.changes.length > 0 ? (
-                <ul className="flex flex-col gap-1.5">
+                <ul className="flex flex-col divide-y divide-border">
                     {refined.changes.map((c) => (
                         <ChangeCard
                             key={c.key}
@@ -154,19 +142,21 @@ export function ProposalCards({
                 </ul>
             ) : null}
             {refined.rejected.length > 0 ? (
-                <details className="rounded-4 border border-warning/40 bg-warning/10 px-2.5 py-1.5 text-11 text-secondary">
-                    <summary className="cursor-pointer text-12 text-warning" data-testid="setup-proposal-rejected">
-                        {tCount("mc.setup.proposal.rejectedTitle", refined.rejected.length)}
-                    </summary>
-                    <ul className="mt-1 flex flex-col gap-1">
-                        {refined.rejected.map((r, i) => (
-                            <li key={i} className="flex flex-col gap-0.5">
-                                <span>{t(`mc.setup.proposal.rejected.${r.code}`, { detail: r.detail ?? "" })}</span>
-                                <span className="font-mono text-muted wrap-anywhere">{r.text}</span>
-                            </li>
-                        ))}
-                    </ul>
-                </details>
+                <Callout tone="warning" compact plain>
+                    <details>
+                        <summary className="cursor-pointer text-12 text-warning" data-testid="setup-proposal-rejected">
+                            {tCount("mc.setup.proposal.rejectedTitle", refined.rejected.length)}
+                        </summary>
+                        <ul className="mt-1 flex flex-col gap-1">
+                            {refined.rejected.map((r, i) => (
+                                <li key={i} className="flex flex-col gap-0.5">
+                                    <span>{t(`mc.setup.proposal.rejected.${r.code}`, { detail: r.detail ?? "" })}</span>
+                                    <span className="font-mono text-muted wrap-anywhere">{r.text}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    </details>
+                </Callout>
             ) : null}
         </div>
     );
@@ -287,24 +277,23 @@ export function AgentProposal({
         );
     }
     return (
-        <div className="flex flex-col gap-2 rounded-6 border border-border p-3" data-testid="setup-ask">
+        <div className="flex flex-col gap-2" data-testid="setup-ask">
             {noAgent ? (
-                <div
-                    className="flex flex-col gap-0.5 rounded-4 border border-warning/40 bg-warning/10 px-2.5 py-1.5 text-12"
-                    data-testid="setup-no-agent"
-                >
-                    <span className="font-medium text-primary">{t("mc.setup.state.noAgent.title")}</span>
-                    <span className="text-11 text-secondary">
-                        {agent.missing
-                            ? t("mc.setup.state.noAgent.missing", { agent: agent.missing })
-                            : t("mc.setup.state.noAgent.sub")}
-                    </span>
-                </div>
+                <Callout tone="warning" plain data-testid="setup-no-agent">
+                    <div className="flex flex-col gap-0.5">
+                        <span className="font-medium text-primary">{t("mc.setup.state.noAgent.title")}</span>
+                        <span className="text-11 text-secondary">
+                            {agent.missing
+                                ? t("mc.setup.state.noAgent.missing", { agent: agent.missing })
+                                : t("mc.setup.state.noAgent.sub")}
+                        </span>
+                    </div>
+                </Callout>
             ) : null}
             <label className="flex flex-col gap-1 text-12 text-secondary">
                 {t("mc.setup.proposal.wordsLabel")}
-                <textarea
-                    className={InputClass}
+                <TextArea
+                    className="w-full"
                     rows={2}
                     value={request}
                     onChange={(e) => setRequest(e.target.value)}
@@ -314,13 +303,14 @@ export function AgentProposal({
             </label>
             {noAgent ? null : (
                 <div className="flex flex-wrap items-center gap-2">
-                    <button
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
                         disabled={asking}
-                        className={cn(PlainButton, "inline-flex items-center py-1 text-11")}
+                        className="inline-flex items-center rounded-4 py-1 text-11"
                         onClick={() => ask()}
                         data-testid="setup-refine"
-                        title={t("mc.setup.review.refineTitle")}
+                        data-tip={t("mc.setup.review.refineTitle")}
                     >
                         {asking && !other ? (
                             <DominoLoader className="mr-1.5" />
@@ -332,16 +322,18 @@ export function AgentProposal({
                             : agent?.name
                               ? t("mc.setup.proposal.askAgent", { agent: agent.name })
                               : t("mc.setup.proposal.ask")}
-                    </button>
+                    </MoltenButton>
                     <span className="text-11 text-muted">{t("mc.setup.proposal.askNote")}</span>
-                    <button
+                    <MoltenButton
+                        variant="link"
+                        size="sm"
                         type="button"
-                        className="ml-auto cursor-pointer text-11 text-muted hover:text-primary"
+                        className="ml-auto"
                         onClick={() => setOther(!other)}
                         data-testid="setup-other-agent"
                     >
                         {other ? t("mc.setup.proposal.otherHide") : t("mc.setup.proposal.otherShow")}
-                    </button>
+                    </MoltenButton>
                 </div>
             )}
             {error ? (
@@ -353,13 +345,19 @@ export function AgentProposal({
                 <div className="flex flex-col gap-1.5 border-t border-border pt-2" data-testid="setup-paste">
                     <p className="text-11 text-secondary">{t("mc.setup.proposal.otherText")}</p>
                     <div className="flex items-center gap-2">
-                        <button type="button" className={cn(PlainButton, "py-1 text-11")} onClick={copy}>
+                        <MoltenButton
+                            variant="secondary"
+                            type="button"
+                            className="rounded-4 py-1 text-11"
+                            onClick={copy}
+                        >
                             {t("mc.setup.proposal.copy")}
-                        </button>
+                        </MoltenButton>
                         {copied ? <span className="text-11 text-success">{t("mc.setup.proposal.copied")}</span> : null}
                     </div>
-                    <textarea
-                        className={cn(InputClass, "font-mono text-11")}
+                    <TextArea
+                        mono
+                        className="w-full text-11"
                         rows={4}
                         value={pasted}
                         onChange={(e) => setPasted(e.target.value)}
@@ -367,15 +365,16 @@ export function AgentProposal({
                         data-testid="setup-pasted"
                     />
                     <div>
-                        <button
+                        <MoltenButton
+                            variant="secondary"
                             type="button"
                             disabled={asking || pasted.trim() === ""}
-                            className={cn(PlainButton, "py-1 text-11")}
+                            className="rounded-4 py-1 text-11"
                             onClick={() => ask(pasted)}
                             data-testid="setup-read-pasted"
                         >
                             {t("mc.setup.proposal.read")}
-                        </button>
+                        </MoltenButton>
                     </div>
                 </div>
             ) : null}

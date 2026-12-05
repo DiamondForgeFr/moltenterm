@@ -22,7 +22,7 @@ describe("PrDots (FR-SHELL-085, #1304; FR-SHELL-098, #1327)", () => {
 
     it("names each dot after the panel's section, with the count of the PRs it lists", () => {
         const html = renderToStaticMarkup(<PrDots counts={{ ...Counts, yours: 1, ready: 2 }} motionKey="k" calm />);
-        expect(html).toContain('title="Needs you: 1 pull request"');
+        expect(html).toContain('data-tip="Needs you: 1 pull request"');
         expect(html).toContain('aria-label="Ready to merge: 2 pull requests"');
         expect(html).toContain('role="group" aria-label="Needs you: 1 pull request, Ready to merge: 2 pull requests"');
     });

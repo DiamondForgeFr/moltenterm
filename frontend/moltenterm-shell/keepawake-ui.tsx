@@ -33,7 +33,11 @@ import {
     sessionWhere,
 } from "./keepawake-model";
 import { KeepAwakeModel } from "./keepawake-store";
+import { MoltenButton } from "./suite/button";
+import { Switch } from "./suite/controls";
+import { SelectField } from "./suite/fields";
 import { TabActivity, whileShown } from "./tab-activity";
+import { unit, when } from "./time-format";
 import { workspaceShownName } from "./workspace-default-name";
 
 const TickMs = 1000;
@@ -83,9 +87,9 @@ function SessionRow({ session, now }: { session: KeepAwakeSession; now: number }
         <li className="flex flex-col gap-0.5 rounded-6 px-2 py-1.5 hover:bg-hover">
             <div className="flex items-center gap-2">
                 <span className="min-w-0 flex-1 truncate text-primary">{session.label}</span>
-                <select
+                <SelectField
                     aria-label={t("keepawake.sessionPolicy", { name: session.label })}
-                    className="cursor-pointer rounded-6 border border-border bg-transparent px-1 text-11 text-secondary"
+                    className="h-6 px-1 text-11 text-secondary"
                     value={value}
                     onChange={(e) =>
                         fireAndForget(() => model.setOverride(session.blockid, e.target.value as "allow" | "letsleep"))
@@ -94,15 +98,15 @@ function SessionRow({ session, now }: { session: KeepAwakeSession; now: number }
                     <option value="">{t("keepawake.override.follow")}</option>
                     <option value="allow">{t("keepawake.override.allow")}</option>
                     <option value="letsleep">{t("keepawake.override.letSleep")}</option>
-                </select>
+                </SelectField>
             </div>
             {session.attempts.map((attempt) => (
                 <div key={attempt.id} className="flex items-center gap-2 text-11 text-muted">
-                    <span className="min-w-0 flex-1 truncate font-mono" title={describeAttempt(attempt)}>
+                    <span className="min-w-0 flex-1 truncate font-mono" data-tip={describeAttempt(attempt)}>
                         {describeAttempt(attempt)}
                         {attempt.parentname ? ` · ${t("keepawake.from", { name: attempt.parentname })}` : ""}
                     </span>
-                    <span className="shrink-0 tabular-nums">{formatSince(attempt.since, now)}</span>
+                    <span className="shrink-0 tabular-nums">{attemptSince(attempt.since, now)}</span>
                     <span
                         className={cn(
                             "shrink-0",
@@ -117,19 +121,15 @@ function SessionRow({ session, now }: { session: KeepAwakeSession; now: number }
     );
 }
 
-function formatClock(at: number): string {
-    return new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-}
-
-function formatSince(since: number, now: number): string {
+function attemptSince(since: number, now: number): string {
     const minutes = Math.floor(Math.max(0, now - since) / 60000);
     if (minutes < 1) {
         return translate("keepawake.sinceNow");
     }
     if (minutes < 60) {
-        return `${minutes} min`;
+        return unit(minutes, "minute");
     }
-    return formatClock(since);
+    return when(since, "clock");
 }
 
 // The Manual switch of the workspace the window shows: the sidebar's workspace menu no longer carries it, and it is
@@ -145,24 +145,19 @@ function WorkspaceCoffeeRow({ workspaceId, name }: { workspaceId: string; name: 
                 <div className="truncate text-12 font-medium text-primary">{label}</div>
                 <div className="text-12 text-muted">{t("keepawake.mode.manualHint", { name })}</div>
             </div>
-            <button
-                type="button"
-                role="switch"
-                aria-checked={on}
+            <Switch
+                on={on}
                 aria-label={label}
-                onClick={() =>
+                onChange={(next) =>
                     fireAndForget(async () => {
                         try {
-                            await KeepAwakeModel.getInstance().setCoffee(workspaceId, !on);
+                            await KeepAwakeModel.getInstance().setCoffee(workspaceId, next);
                         } catch (err) {
                             console.log("keep-awake coffee:", err);
                         }
                     })
                 }
-                className="inline-flex h-row shrink-0 cursor-pointer items-center rounded-4 px-1"
-            >
-                <span className={cn("molten-cmdpanel-switch", on && "is-on")} aria-hidden />
-            </button>
+            />
         </div>
     );
 }
@@ -205,24 +200,26 @@ export function KeepAwakeDetails() {
                                     {workspaceShownName(coffee.workspacename, t) || t("keepawake.workspace")}
                                 </span>
                                 <span className="truncate text-11 text-muted">
-                                    {t("keepawake.since", { time: formatClock(coffee.since) })} · {coffeeCondition()}
+                                    {t("keepawake.since", { time: when(coffee.since, "clock") })} · {coffeeCondition()}
                                 </span>
                                 {coffeeReason(coffee) ? (
-                                    <span className="truncate text-11 text-secondary" title={coffeeReason(coffee)}>
+                                    <span className="truncate text-11 text-secondary" data-tip={coffeeReason(coffee)}>
                                         {coffeeReason(coffee)}
                                     </span>
                                 ) : null}
                             </span>
-                            <button
+                            <MoltenButton
+                                variant="secondary"
+                                size="sm"
                                 type="button"
-                                className="shrink-0 cursor-pointer rounded-6 border border-border px-1.5 text-11 text-secondary hover:bg-hover hover:text-primary"
+                                className="shrink-0 rounded-6 px-1.5 py-0"
                                 aria-label={t("keepawake.railStop", {
                                     name: workspaceShownName(coffee.workspacename, t) || t("keepawake.thisWorkspace"),
                                 })}
                                 onClick={() => fireAndForget(() => model.setCoffee(coffee.workspaceid, false))}
                             >
                                 {t("keepawake.stop")}
-                            </button>
+                            </MoltenButton>
                         </li>
                     ))}
                     {state.coffees.map((coffee) => (
@@ -292,9 +289,9 @@ export function CoffeeApprovals({ state, coffee }: { state: KeepAwakeState; coff
             ))}
             {summary ? <span className="text-11 text-secondary">{summary}</span> : null}
             {approvals.slice(0, MaxListedApprovals).map((a) => (
-                <span key={a.id} className="flex min-w-0 flex-col text-11" title={approvalTitle(a)}>
+                <span key={a.id} className="flex min-w-0 flex-col text-11" data-tip={approvalTitle(a)}>
                     <span className="flex min-w-0 items-baseline gap-1.5">
-                        <span className="shrink-0 text-muted">{formatClock(a.at)}</span>
+                        <span className="shrink-0 text-muted">{when(a.at, "clock")}</span>
                         <span className={cn("shrink-0", a.outcome === "approved" ? "text-secondary" : "text-primary")}>
                             {a.outcome === "approved" ? t("keepawake.approved") : t("keepawake.askedYou")}
                         </span>

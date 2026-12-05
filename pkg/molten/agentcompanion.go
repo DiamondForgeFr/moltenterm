@@ -20,6 +20,8 @@ const (
 	CompanionUsageCommand   = "moltencompanionusage"
 	// A sub-agent's last message and transcript, for its card (FR-SHELL-104).
 	CompanionSubagentDetailCommand = "moltencompanionsubagentdetail"
+	// A pasted image of the session's transcript, for the chip of its "[Image #N]" placeholder (#2455).
+	CompanionImageCommand = "moltencompanionimage"
 	// The sessions of a block's folder, its current one first: the companion's history.
 	CompanionSessionsCommand = "moltencompanionsessions"
 	// Show or hide plan usage for the agent of a block (FR-SHELL-027).
@@ -32,6 +34,8 @@ const (
 	CompanionUsageEvent = "molten:companionusage"
 	// What `molten agent statusline` sends: the rate limit windows of Claude Code's status line input.
 	AgentStatusLineCommand = "moltenagentstatusline"
+	// What `molten agent plan` sends: a change of the plan its agent publishes, or a read of it (#2430).
+	CompanionPlanCommand = "moltencompanionplan"
 	// What `molten agent hook` sends at SubagentStart and SubagentStop (#988).
 	CompanionSubagentCommand = "moltencompanionsubagent"
 
@@ -64,4 +68,22 @@ type AgentSessionRequest struct {
 	Agent     string `json:"agent,omitempty"`
 	Path      string `json:"path"`
 	SessionId string `json:"sessionid,omitempty"`
+}
+
+// AgentPlanRequest is what `molten agent plan` sends (#2430): the operation on the plan of the agent in a block, and
+// its arguments. Op is one of the plan operations of pkg/molten/agentplan; Steps, Index and Text are read by the
+// operations that take them. The companion keeps the plan for the session the block shows.
+//
+// A sub-agent's shell inherits its lead's terminal, so the block alone names the lead (#2585). Subagent: the
+// sub-agent the call comes from, as Claude Code's PreToolUse hook input names it (agent_id; `molten agent hook` adds
+// it to the call). Thread: the CODEX_THREAD_ID of the call's shell, which Codex sets per thread, a sub-agent's being
+// its own. Either one keeps the call off the lead's plan.
+type AgentPlanRequest struct {
+	BlockId  string   `json:"blockid"`
+	Op       string   `json:"op"`
+	Steps    []string `json:"steps,omitempty"`
+	Index    int      `json:"index,omitempty"`
+	Text     string   `json:"text,omitempty"`
+	Subagent string   `json:"subagent,omitempty"`
+	Thread   string   `json:"thread,omitempty"`
 }

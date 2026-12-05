@@ -10,8 +10,10 @@ import { useEffect, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
 import { openWebLink } from "../open-web-link";
+import { Callout, Tag } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { DiffView } from "./release-setup";
+import { SetupBlock } from "./release-setup-block";
 import { setupTechDoc } from "./release-setup-client";
 import { lineDiff, SetupTechDocPlan } from "./release-setup-model";
 import type { PreparedFile } from "./release-setup-prepared-model";
@@ -102,20 +104,15 @@ export function TechDocChanges({ dir, text, kind }: { dir: string; text: string;
     }
     const counts = techDocCounts(plan);
     return (
-        <div className="flex flex-col gap-1.5 rounded-6 border border-border px-3 py-2" data-testid="setup-techdoc">
-            <div className="flex flex-wrap items-center gap-2">
-                <span className="text-12 font-medium text-primary">{t("mc.setup.techdoc.title")}</span>
-                {plan?.proposed ? (
-                    <span className="rounded-4 border border-border px-1.5 text-11 text-muted">
-                        {plan.current ? t("mc.setup.techdoc.updated") : t("mc.setup.techdoc.new")}
-                    </span>
-                ) : null}
-                {plan?.proposed ? (
+        <SetupBlock title={t("mc.setup.techdoc.title")} concept="notes" data-testid="setup-techdoc">
+            {plan?.proposed ? (
+                <div className="flex flex-wrap items-center gap-2">
+                    <Tag>{plan.current ? t("mc.setup.techdoc.updated") : t("mc.setup.techdoc.new")}</Tag>
                     <span className="font-mono text-11 text-muted" data-testid="setup-techdoc-counts">
                         {t("mc.setup.techdoc.lines", { added: counts.added, removed: counts.removed })}
                     </span>
-                ) : null}
-            </div>
+                </div>
+            ) : null}
             {plan == null && error == null ? (
                 <div className="flex items-center gap-2 text-11 text-muted">
                     <DominoLoader />
@@ -149,11 +146,13 @@ export function TechDocChanges({ dir, text, kind }: { dir: string; text: string;
                 </div>
             ) : null}
             {plan?.warnings?.length > 0 ? (
-                <ul className="flex flex-col gap-0.5 rounded-4 border border-warning/40 bg-warning/10 px-3 py-1.5 text-11 text-secondary">
-                    {plan.warnings.map((w) => (
-                        <li key={w}>{plan.proposed ? t("mc.setup.techdoc.fallback", { reason: w }) : w}</li>
-                    ))}
-                </ul>
+                <Callout tone="warning" compact plain>
+                    <ul className="flex flex-col gap-0.5">
+                        {plan.warnings.map((w) => (
+                            <li key={w}>{plan.proposed ? t("mc.setup.techdoc.fallback", { reason: w }) : w}</li>
+                        ))}
+                    </ul>
+                </Callout>
             ) : null}
             {plan?.proposed ? (
                 <details>
@@ -165,6 +164,6 @@ export function TechDocChanges({ dir, text, kind }: { dir: string; text: string;
                     </div>
                 </details>
             ) : null}
-        </div>
+        </SetupBlock>
     );
 }

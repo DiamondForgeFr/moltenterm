@@ -22,6 +22,8 @@ import type { WaveTabView } from "./emain-tabview";
 import { getWaveWindowById } from "./emain-window";
 import { isBackgroundMode } from "./moltenterm-background";
 import { openExternalLink } from "./moltenterm-external-links";
+import { mt } from "./moltenterm-i18n"; // MOLTENTERM-PATCH (#2727)
+import { familyOfContents, onPrivateFamilyCleared } from "./moltenterm-private-sessions"; // MOLTENTERM-PATCH (#2727)
 
 // Received by emain/preload.ts, which dispatches it to the panel webview that opened the popup.
 export const SignInRefusedChannel = "moltenterm-signin-refused";
@@ -94,6 +96,12 @@ function parentWindowOf(tabView: WaveTabView, source: WebContents): Electron.Bas
 const popupWindows = new Map<number, BrowserWindow>();
 // Each popup's panel tab (its first opener's webview): a site permission a popup asks for is asked in that tab (#663).
 const popupGuests = new Map<number, WebContents>();
+// The immediate opener's id stays readable after that webContents is destroyed, for download-only inheritance (#1985).
+const popupOpeners = new Map<number, number>();
+
+export function popupOpenerIdOf(wcId: number): number {
+    return popupOpeners.get(wcId) ?? null;
+}
 
 // The panel tab's webview a popup belongs to, or null when wcId is not a popup of the browser panel.
 export function popupGuestOf(wcId: number): WebContents {
@@ -105,21 +113,51 @@ export function isPanelPopup(wcId: number): boolean {
     return popupGuests.has(wcId);
 }
 
-function configurePopup(tabView: WaveTabView, guest: WebContents, win: BrowserWindow): void {
+// A popup of a private or discreet page lives in that page's session and goes with it (#2727): when the session is
+// cleared, a sign-in window still open would keep a signed-in page and its title on screen.
+let closesWithSession = false;
+
+function closePopupsOfSession(session: unknown): void {
+    for (const win of Array.from(popupWindows.values())) {
+        if (!win.isDestroyed() && win.webContents.session === session) {
+            win.close();
+        }
+    }
+}
+
+// What the window is titled: the site and the page for the usual session, the mode alone for a private one, since the
+// window list, the task switcher and a screen capture show a title and a private page keeps no address (#2727).
+function titleOfPopup(wc: WebContents): string {
+    const family = familyOfContents(wc);
+    if (family == null) {
+        return popupTitle(wc.getURL(), wc.getTitle());
+    }
+    return mt(family.mode === "discreet" ? "browser.private.titleDiscreet" : "browser.private.titlePrivate");
+}
+
+function configurePopup(tabView: WaveTabView, guest: WebContents, win: BrowserWindow, openerId: number): void {
     const wc = win.webContents;
     const wcId = wc.id;
     popupWindows.set(wcId, win);
     popupGuests.set(wcId, guest);
+    popupOpeners.set(wcId, openerId);
+    if (!closesWithSession) {
+        closesWithSession = true;
+        onPrivateFamilyCleared((family) => closePopupsOfSession(family.session));
+    }
     if (isBackgroundMode()) {
         win.show();
     }
     wc.setWindowOpenHandler((details) => handleWindowOpen(tabView, guest, wc, details));
-    wc.on("did-create-window", (child) => configurePopup(tabView, guest, child));
+    wc.on("did-create-window", (child) => configurePopup(tabView, guest, child, wc.id));
     const updateTitle = () => {
         if (!win.isDestroyed()) {
-            win.setTitle(popupTitle(wc.getURL(), wc.getTitle()));
+            win.setTitle(titleOfPopup(wc));
         }
     };
+    if (familyOfContents(wc) != null) {
+        updateTitle();
+    }
     wc.on("page-title-updated", (e) => {
         e.preventDefault();
         updateTitle();
@@ -163,6 +201,7 @@ function configurePopup(tabView: WaveTabView, guest: WebContents, win: BrowserWi
     win.on("closed", () => {
         popupWindows.delete(wcId);
         popupGuests.delete(wcId);
+        popupOpeners.delete(wcId);
         if (parent != null && !parent.isDestroyed()) {
             parent.focus();
         }
@@ -177,5 +216,5 @@ function configurePopup(tabView: WaveTabView, guest: WebContents, win: BrowserWi
 // Called for each webview a tab view attaches (the browser panel's tabs).
 export function attachWebviewWindowOpen(tabView: WaveTabView, guest: WebContents): void {
     guest.setWindowOpenHandler((details) => handleWindowOpen(tabView, guest, guest, details));
-    guest.on("did-create-window", (win) => configurePopup(tabView, guest, win));
+    guest.on("did-create-window", (win) => configurePopup(tabView, guest, win, guest.id));
 }

@@ -14,6 +14,7 @@
 import { NextStation, nextStation } from "../project/next-station-model";
 import { BranchPr, projectBranchRows } from "../project/project-model";
 import { channelOfTag, DefaultTagPrefix, parseVersion, VersionRules } from "../releases/versions";
+import { ticketOfBranch } from "../ticket-ref";
 import { CiBranch, CiVerdictStatus } from "./ci-model";
 import { GithubRelease, Milestone, PullRequest } from "./github";
 import { BuildMarker, LocalBuild, placeBuildMarkers } from "./line-map-builds";
@@ -122,7 +123,22 @@ export type LineMapModel = {
     historyFrom: number;
     // Where the most recent local build of each flavor sits (#288).
     builds?: BuildMarker[];
+    // Where the trunk's name was read (MissionGit.trunkfrom, #2556).
+    trunkFrom?: string;
+    // The newest activity the collector read (a commit on any branch read, a tag); NaN when none.
+    lastActivity?: number;
+    // Nothing happened in the window: the map would be an empty line, and the panel says so instead (#2556).
+    quiet?: boolean;
 };
+
+// The window that reaches the last activity of a quiet map (#2556): the smallest choice that shows it; null when none
+// does, since a wider empty line would explain nothing more.
+export function widerWindow(model: LineMapModel, choices: readonly number[]): number {
+    if (!model?.quiet || !Number.isFinite(model.lastActivity)) {
+        return null;
+    }
+    return choices.find((d) => d > model.days && model.now - d * Day <= model.lastActivity) ?? null;
+}
 
 export type LineMapInput = {
     git: MissionGit;
@@ -170,9 +186,10 @@ export function mergedBranchName(subject: string): { name: string; pr: number } 
     return { name: null, pr: null };
 }
 
-// The ticket a branch name carries (feature/12-x, fix/12, 12-x).
+// The ticket a branch name carries (feature/12-x, fix/12, 12-x), read by ticket-ref.ts.
 export function branchTicket(name: string): string {
-    return /(?:^|\/)(\d+)(?:[-_]|$)/.exec(name ?? "")?.[1] ?? null;
+    const ticket = ticketOfBranch(name);
+    return ticket > 0 ? String(ticket) : null;
 }
 
 function githubLinks(github: string) {
@@ -452,7 +469,22 @@ export function buildLineMap(input: LineMapInput): LineMapModel {
 
     const headCommit = trunkCommits[0];
     const oldestRead = trunkCommits.length >= TrunkCommitsRead ? time(trunkCommits[trunkCommits.length - 1].date) : NaN;
+    const activity = [
+        ...(git.branches ?? []).map((b) => time(b.date)),
+        ...(git.branches ?? []).flatMap((b) => (b.commits ?? []).slice(0, 1).map((c) => time(c.date))),
+        ...all.map((s) => s.at),
+    ].filter(Number.isFinite);
+    const lastActivity = activity.length ? Math.max(...activity) : NaN;
+    const quiet =
+        commits.length === 0 &&
+        merged.length === 0 &&
+        stations.length === 0 &&
+        Number.isFinite(lastActivity) &&
+        lastActivity < start;
     return {
+        trunkFrom: git.trunkfrom ?? "",
+        lastActivity,
+        quiet,
         start,
         now,
         days,

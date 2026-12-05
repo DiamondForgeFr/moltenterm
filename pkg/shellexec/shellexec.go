@@ -619,7 +619,7 @@ func StartLocalShellProc(logCtx context.Context, termSize waveobj.TermSize, cmdS
 		}
 		blocklogger.Debugf(logCtx, "[conndebug] shell:%s shellOpts:%v\n", shellPath, shellOpts)
 		ecmd = exec.Command(shellPath, shellOpts...)
-		ecmd.Env = localShellBaseEnv() // MOLTENTERM-PATCH (#106): drop inherited agent session markers
+		ecmd.Env = localShellEnv(cmdOpts.SwapToken) // MOLTENTERM-PATCH (#106, #2687): drop inherited agent session markers and the folder variables of a default account
 		if shellType == shellutil.ShellType_zsh {
 			shellutil.UpdateCmdEnv(ecmd, map[string]string{"ZDOTDIR": shellutil.GetLocalZshZDotDir()})
 		}
@@ -627,7 +627,7 @@ func StartLocalShellProc(logCtx context.Context, termSize waveobj.TermSize, cmdS
 		isShell = false
 		shellOpts = append(shellOpts, "-c", cmdStr)
 		ecmd = exec.Command(shellPath, shellOpts...)
-		ecmd.Env = localShellBaseEnv() // MOLTENTERM-PATCH (#106): drop inherited agent session markers
+		ecmd.Env = localShellEnv(cmdOpts.SwapToken)                          // MOLTENTERM-PATCH (#106, #2687): drop inherited agent session markers and the folder variables of a default account
 		shellutil.UpdateCmdEnv(ecmd, commandBlockEnv(cmdOpts.SwapToken.Env)) // MOLTENTERM-PATCH (#2176)
 	}
 

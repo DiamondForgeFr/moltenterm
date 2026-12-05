@@ -14,7 +14,7 @@ import {
 } from "./header-close-button";
 
 const headerTsx = readFileSync(new URL("../../app/block/blockframe-header.tsx", import.meta.url), "utf8");
-const browserTsx = readFileSync(new URL("../browser/browser-view.tsx", import.meta.url), "utf8");
+const browserTsx = readFileSync(new URL("../browser/browser-nav-bar.tsx", import.meta.url), "utf8");
 
 describe("HeaderCloseButton (#705, #939)", () => {
     it("draws the close button while the panel sits in the layout", () => {

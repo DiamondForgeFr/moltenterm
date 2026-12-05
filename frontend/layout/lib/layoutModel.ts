@@ -72,10 +72,14 @@ import {
 import { isHiddenMeta } from "../../moltenterm-shell/hidden-panel-meta";
 // MOLTENTERM-PATCH (#614): 360 view, the first column fixed and the others on a carpet that scrolls horizontally
 import { View360Model } from "../../moltenterm-shell/view360/view360-model";
+// MOLTENTERM-PATCH (#2433): one rule for every panel added: the siblings share their axis, a 360 × N keeps its zones
+import { addedPanelNode, addsMagnified, rebalanceAddedPanel } from "../../moltenterm-shell/addpanel/add-panel";
 // MOLTENTERM-PATCH (#825): equalize the panel columns once, or after every change while the tab's auto mode is on
 import { EqualizeModel } from "../../moltenterm-shell/equalize/equalize-model";
 // MOLTENTERM-PATCH (#1349): a panel added to the view arrives instead of appearing
 import { notePanelsArrived } from "../../moltenterm-shell/panel-motion/panel-arrival-model";
+// MOLTENTERM-PATCH (#2497): a saved layout with a panel at size 0 is repaired when it loads
+import { repairZeroSizes } from "../../moltenterm-shell/panel-size/zero-size-repair";
 
 interface ResizeContext {
     handleId: string;
@@ -221,6 +225,10 @@ export class LayoutModel {
     magnifiedNodeId: string;
     // MOLTENTERM-PATCH (#606): blocks added since the last updateTree, sized from memory once their parent has a size
     moltenAddedBlockIds: string[] = [];
+    // MOLTENTERM-PATCH (#2433): added blocks whose size the add rule settled: the size remembered for their kind is not applied
+    moltenSizedBlockIds: Set<string> = new Set();
+    // MOLTENTERM-PATCH (#2433): true while a panel the backend queued is being added (an agent's `wsh view`, a reopened panel)
+    moltenBackendAdd = false;
     // MOLTENTERM-PATCH (#614): the 360 view (fixed zone + carpet) of this tab
     moltenView360: View360Model;
     // MOLTENTERM-PATCH (#825): the tab's equalize button and its auto mode
@@ -395,6 +403,9 @@ export class LayoutModel {
             pendingBackendActions: waveObjState?.pendingbackendactions,
         };
 
+        // MOLTENTERM-PATCH (#2497): a panel saved at size 0 had no width and no divider to bring it back
+        const moltenRepaired = repairZeroSizes(initialState.rootNode);
+
         this.treeState = initialState;
         this.magnifiedNodeId = initialState.magnifiedNodeId;
         this.setter(this.localTreeStateAtom, { ...initialState });
@@ -403,6 +414,10 @@ export class LayoutModel {
             fireAndForget(() => this.processPendingBackendActions());
         } else {
             this.updateTree();
+            // MOLTENTERM-PATCH (#2497): the repaired sizes are saved, so the tab's other readers see them too
+            if (moltenRepaired) {
+                this.persistToBackend();
+            }
         }
     }
 
@@ -482,7 +497,7 @@ export class LayoutModel {
                     magnified: action.magnified,
                     focused: action.focused,
                 };
-                this.treeReducer(insertNodeAction, false);
+                this.moltenBackendReduce(insertNodeAction);
                 break;
             }
             case LayoutTreeActionType.DeleteNode: {
@@ -511,7 +526,7 @@ export class LayoutModel {
                     magnified: action.magnified,
                     focused: action.focused,
                 };
-                this.treeReducer(insertAction, false);
+                this.moltenBackendReduce(insertAction);
                 break;
             }
             case LayoutTreeActionType.ClearTree: {
@@ -569,7 +584,7 @@ export class LayoutModel {
                     newNode: newNode,
                     position: action.position,
                 };
-                this.treeReducer(splitAction, false);
+                this.moltenBackendReduce(splitAction);
                 break;
             }
             case LayoutTreeActionType.SplitVertical: {
@@ -627,6 +642,16 @@ export class LayoutModel {
         }
     }
 
+    // MOLTENTERM-PATCH (#2433): a panel the backend adds goes after the focused one under a 360 × N (DS-REV-012)
+    private moltenBackendReduce(action: LayoutTreeAction) {
+        this.moltenBackendAdd = true;
+        try {
+            this.treeReducer(action, false);
+        } finally {
+            this.moltenBackendAdd = false;
+        }
+    }
+
     private persistToBackend() {
         if (this.persistDebounceTimer) {
             clearTimeout(this.persistDebounceTimer);
@@ -667,6 +692,9 @@ export class LayoutModel {
      * @param action The action to perform.
      */
     treeReducer(action: LayoutTreeAction, setState = true) {
+        // MOLTENTERM-PATCH (#2433): one rule for every panel added, whichever way it comes (see add-panel.ts)
+        const moltenAddMode =
+            addedPanelNode(action) != null && !addsMagnified(action) ? this.moltenView360?.addMode() : null;
         // MOLTENTERM-PATCH (#614): in 360 view a panel opened any way is laid at the end of the carpet
         const moltenLaid = this.moltenView360?.rewriteAction(action, this.treeState.rootNode) ?? action;
         if (moltenLaid !== action) {
@@ -755,6 +783,14 @@ export class LayoutModel {
                 break;
             default:
                 console.error("Invalid reducer action", this.treeState, action);
+        }
+        // MOLTENTERM-PATCH (#2433): the added panel's siblings share their axis equally before the layout is drawn
+        if (moltenAddMode != null) {
+            const node = addedPanelNode(action);
+            const sized = moltenAddMode === "grid" ? rebalanceAddedPanel(this, node) : moltenAddMode === "zones";
+            if (sized && node?.data?.blockId) {
+                this.moltenSizedBlockIds.add(node.data.blockId);
+            }
         }
         if (this.magnifiedNodeId !== this.treeState.magnifiedNodeId) {
             this.lastMagnifiedNodeId = this.magnifiedNodeId;
@@ -855,8 +891,11 @@ export class LayoutModel {
                 const added = this.moltenAddedBlockIds;
                 this.moltenAddedBlockIds = [];
                 // MOLTENTERM-PATCH (#825): auto equalize gives the added panel its share, not its remembered size
+                // MOLTENTERM-PATCH (#2433): nor does a panel whose siblings were rebalanced when it was added
+                const remembered = added.filter((id) => !this.moltenSizedBlockIds.has(id));
+                this.moltenSizedBlockIds.clear();
                 if (!this.moltenEqualize?.auto) {
-                    applyRememberedPanelSizes(this, added);
+                    applyRememberedPanelSizes(this, remembered);
                 }
                 // MOLTENTERM-PATCH (#614): the carpet scrolls to a panel just laid on it
                 this.moltenView360?.onBlocksAdded(added);

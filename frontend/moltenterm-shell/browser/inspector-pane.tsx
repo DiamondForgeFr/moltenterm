@@ -14,6 +14,7 @@ import { useEffect, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { modalIsOpen } from "../modal-open";
 import { formatShortcutById } from "../shortcuts/format";
+import { MoltenButton } from "../suite/button";
 import { TabActivity, whileShown } from "../tab-activity";
 import {
     BrowserInspectorModel,
@@ -34,9 +35,6 @@ import {
 
 // How often the pane asks whether a surface of the window lies over it (a hit test of nine points), and where it is.
 const CoverCheckMs = 100;
-
-const HeadButton =
-    "flex h-6 w-6 cursor-pointer items-center justify-center rounded-4 text-12 text-secondary hover:bg-hover hover:text-primary";
 
 // What the pane needs of its panel; the browser's view model implements it.
 export type InspectorPaneHost = {
@@ -269,26 +267,28 @@ export function InspectorPane({
             <div className="molten-browser-inspector-head flex h-7 shrink-0 items-center gap-1 pr-1 pl-2 text-12">
                 <i aria-hidden="true" className="fa fa-solid fa-code shrink-0 text-11 text-muted" />
                 <span className="min-w-0 flex-1 truncate text-secondary">{t("browser.inspector.title")}</span>
-                <button
+                <MoltenButton
                     type="button"
-                    className={HeadButton}
-                    title={t("browser.inspector.window")}
+                    variant="icon"
+                    className="rounded-4 text-12"
+                    data-tip={t("browser.inspector.window")}
                     aria-label={t("browser.inspector.window")}
                     data-testid="browser-inspector-window"
                     onClick={() => host.openPageDevTools(tabId)}
                 >
                     <i aria-hidden="true" className="fa fa-solid fa-arrow-up-right-from-square" />
-                </button>
-                <button
+                </MoltenButton>
+                <MoltenButton
                     type="button"
-                    className={HeadButton}
-                    title={t("browser.inspector.closeTitle", { shortcut })}
+                    variant="icon"
+                    className="rounded-4 text-12"
+                    data-tip={t("browser.inspector.closeTitle", { shortcut })}
                     aria-label={t("browser.inspector.close")}
                     data-testid="browser-inspector-close"
                     onClick={() => host.closeInspector(tabId)}
                 >
                     <i aria-hidden="true" className="fa fa-solid fa-xmark" />
-                </button>
+                </MoltenButton>
             </div>
             <div ref={bodyRef} className="molten-browser-inspector-body relative min-h-0 flex-1" />
         </div>

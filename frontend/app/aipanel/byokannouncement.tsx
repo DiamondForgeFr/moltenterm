@@ -22,19 +22,6 @@ const BYOKAnnouncement = () => {
         await model.openWaveAIConfig();
     };
 
-    const handleViewDocs = () => {
-        RpcApi.RecordTEventCommand(
-            TabRpcClient,
-            {
-                event: "action:other",
-                props: {
-                    "action:type": "waveai:viewdocs:panel",
-                },
-            },
-            { noresponse: true }
-        );
-    };
-
     return (
         <div className="bg-blue-900/20 border border-blue-800 rounded-lg p-4 mt-4">
             <div className="flex items-start gap-3">
@@ -52,15 +39,7 @@ const BYOKAnnouncement = () => {
                         >
                             Configure AI Modes
                         </button>
-                        <a
-                            href="https://docs.waveterm.dev/waveai-modes"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={handleViewDocs}
-                            className="text-blue-400! hover:text-blue-300! hover:underline text-sm cursor-pointer transition-colors flex items-center gap-1"
-                        >
-                            View Docs <i className="fa fa-external-link text-xs"></i>
-                        </a>
+                        {/* MOLTENTERM-PATCH (#2827): no "View Docs" link; it opened Wave's online docs (docs.waveterm.dev). */}
                     </div>
                 </div>
             </div>

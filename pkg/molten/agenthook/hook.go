@@ -10,28 +10,37 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/wavetermdev/waveterm/pkg/molten/jobline"
 )
 
-// The one hook handler of Claude Code and Codex (#988, FR-SHELL-036, FR-SHELL-038): both agents run their lifecycle
-// hooks with the same JSON input on stdin (hook_event_name, session_id, transcript_path...), so MoltenTerm gives every
-// event the same command, `molten agent hook --agent <id>`, and the event decides what it reports. Codex trusts a hook
-// against the hash of its definition: the command text never carries the event.
+// The one hook handler of Claude Code, Codex and Kimi Code (#988, FR-SHELL-036, FR-SHELL-038, FR-CONT-030): the agents
+// run their lifecycle hooks with JSON input on stdin (hook_event_name, session_id...), so MoltenTerm gives every event
+// the same command, `molten agent hook --agent <id>`, and the event decides what it reports. Codex trusts a hook against
+// the hash of its definition: the command text never carries the event.
 //
-// It prints nothing: Codex adds a SessionStart or UserPromptSubmit hook's output to the model's context, and refuses
-// plain text from a Stop or SubagentStop hook.
+// It prints nothing: the agents may add a hook's standard output to the model's context. The exceptions are
+// PreToolUse on a Bash call, answered with the changed call: a sub-agent's plan call named after it (Claude Code,
+// pretool.go, #2585) and the heavy commands run through a slot (Claude Code and Codex, heavyhook.go, #2772); and
+// SessionStart after a compaction or a resume, answered with the plan reminder (planreminder.go, #2790).
 
 // must match pkg/molten (checked by its tests)
 const (
 	CompanionSessionCommand  = "moltencompanionsession"
 	CompanionSubagentCommand = "moltencompanionsubagent"
 
-	HookEventSessionStart     = "SessionStart"
-	HookEventUserPromptSubmit = "UserPromptSubmit"
-	HookEventPostToolUse      = "PostToolUse"
-	HookEventNotification     = "Notification"
-	HookEventStop             = "Stop"
-	HookEventSubagentStart    = "SubagentStart"
-	HookEventSubagentStop     = "SubagentStop"
+	HookEventSessionStart      = "SessionStart"
+	HookEventUserPromptSubmit  = "UserPromptSubmit"
+	HookEventPostToolUse       = "PostToolUse"
+	HookEventPostToolUseFailed = "PostToolUseFailure"
+	HookEventNotification      = "Notification"
+	HookEventPermissionRequest = "PermissionRequest"
+	HookEventPermissionResult  = "PermissionResult"
+	HookEventStop              = "Stop"
+	HookEventStopFailure       = "StopFailure"
+	HookEventInterrupt         = "Interrupt"
+	HookEventSubagentStart     = "SubagentStart"
+	HookEventSubagentStop      = "SubagentStop"
 
 	SubagentEventStart = "start"
 	SubagentEventStop  = "stop"
@@ -106,6 +115,21 @@ func runHook(ha HookArgs, env Env) (bool, int) {
 		return false, 0
 	}
 	input := ReadHookInput(env.Stdin)
+	if input.HookEventName == HookEventPreToolUse {
+		// Nothing to report: the answer is the changed call, or nothing (pretool.go, heavyhook.go).
+		answer := ClaudePreToolUseOutput
+		if ha.Agent == codexAgentId {
+			answer = CodexPreToolUseOutput
+		}
+		if out, ok := answer(input, env); ok && env.Stdout != nil {
+			env.Stdout.Write(out)
+		}
+		return true, 0
+	}
+	// Printed before the reports: a wavesrv that does not answer must not cost the agent its reminder (planreminder.go).
+	if out, ok := SessionStartOutput(input, ha.Agent); ok && env.Stdout != nil {
+		env.Stdout.Write(out)
+	}
 	input.Provider = ProviderHostFor(ha.Agent, env.Getenv)
 	caller, done := makeHookCaller(token)
 	defer done()
@@ -142,7 +166,7 @@ func makeHookCaller(token string) (HookCaller, func()) {
 // does not know reports nothing.
 func RunHookEvent(input HookInput, agent string, blockId string, call HookCaller) error {
 	state := func(s string, message string) error {
-		return call(AgentStateSetCommand, AgentStatesRoute, AgentStateRequest{BlockId: blockId, State: s, Agent: agent, Message: message})
+		return call(AgentStateSetCommand, AgentStatesRoute, AgentStateRequest{BlockId: blockId, State: s, Agent: agent, Message: message, TurnId: input.TurnId})
 	}
 	// A hook fired inside a sub-agent carries its agent_id (#1092): its work is the sub-agent's, the main session's
 	// prompt may be idle. An input without agent_id is the main session's, whatever the agent.
@@ -152,30 +176,35 @@ func RunHookEvent(input HookInput, agent string, blockId string, call HookCaller
 	switch input.HookEventName {
 	case HookEventSessionStart:
 		return sessionStart(input, agent, blockId, call)
-	case HookEventUserPromptSubmit, HookEventPostToolUse:
+	case HookEventUserPromptSubmit, HookEventPostToolUse, HookEventPostToolUseFailed, HookEventPermissionResult:
 		if input.AgentId != "" {
 			return subagent(AgentStateWorking)
 		}
 		if input.HookEventName == HookEventPostToolUse && input.BackgroundTaskId != "" {
 			return call(AgentStateSetCommand, AgentStatesRoute, AgentStateRequest{
 				BlockId: blockId, State: AgentStateWorking, Agent: agent, BackgroundTask: input.BackgroundTaskId,
-				BackgroundDescription: input.ToolDescription, Transcript: absPath(input.TranscriptPath),
+				BackgroundDescription: input.ToolDescription, BackgroundService: jobline.IsService(input.ToolCommand),
+				Transcript: absPath(input.TranscriptPath), TurnId: input.TurnId, SessionId: input.SessionId,
 			})
 		}
 		// The transcript rides with the state (#2142): a wavesrv restarted since SessionStart links the pane again
 		// from it, without a request of its own.
-		return call(AgentStateSetCommand, AgentStatesRoute, AgentStateRequest{BlockId: blockId, State: AgentStateWorking, Agent: agent, Transcript: absPath(input.TranscriptPath)})
+		return call(AgentStateSetCommand, AgentStatesRoute, AgentStateRequest{BlockId: blockId, State: AgentStateWorking, Agent: agent, Transcript: absPath(input.TranscriptPath), TurnId: input.TurnId, SessionId: input.SessionId})
 	case HookEventNotification:
 		// A sub-agent's question too: it shows in the main session's terminal, which waits for the developer.
 		if !ClaudeNotificationWaits(input) {
 			return nil
 		}
 		return state(AgentStateWaiting, input.Message)
-	case HookEventStop:
+	case HookEventPermissionRequest:
+		return state(AgentStateWaiting, input.Message)
+	case HookEventStop, HookEventInterrupt:
 		if input.AgentId != "" {
 			return subagent(AgentStateDone)
 		}
-		return call(AgentStateSetCommand, AgentStatesRoute, AgentStateRequest{BlockId: blockId, State: AgentStateDone, Agent: agent, Transcript: absPath(input.TranscriptPath)})
+		return call(AgentStateSetCommand, AgentStatesRoute, AgentStateRequest{BlockId: blockId, State: AgentStateDone, Agent: agent, Transcript: absPath(input.TranscriptPath), TurnId: input.TurnId, SessionId: input.SessionId})
+	case HookEventStopFailure:
+		return state(AgentStateError, input.Message)
 	case HookEventSubagentStart, HookEventSubagentStop:
 		return subagentEvent(input, agent, blockId, call)
 	}
@@ -215,7 +244,7 @@ func subagentEvent(input HookInput, agent string, blockId string, call HookCalle
 func sessionStart(input HookInput, agent string, blockId string, call HookCaller) error {
 	var errs []string
 	if input.Source != sessionSourceCompact {
-		req := AgentStateRequest{BlockId: blockId, State: AgentStateIdle, Agent: agent, Start: true, Provider: input.Provider}
+		req := AgentStateRequest{BlockId: blockId, State: AgentStateIdle, Agent: agent, Start: true, Provider: input.Provider, SessionId: input.SessionId}
 		if err := call(AgentStateSetCommand, AgentStatesRoute, req); err != nil {
 			errs = append(errs, err.Error())
 		}
@@ -257,6 +286,8 @@ func (input *HookInput) field(key string) *string {
 		return &input.Message
 	case "session_id":
 		return &input.SessionId
+	case "turn_id":
+		return &input.TurnId
 	case "transcript_path":
 		return &input.TranscriptPath
 	case "source":

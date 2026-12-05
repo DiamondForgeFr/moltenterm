@@ -16,6 +16,8 @@ import { writeSettings } from "../command-panel/bindings";
 import { useT } from "../i18n/i18n";
 import { PageCard } from "../settings/settings-page";
 import { ViewGlyph } from "../sidebar/view-glyph";
+import { MoltenButton } from "../suite/button";
+import { TextField } from "../suite/fields";
 import { suiteIcon } from "../suite/suite-icons";
 import { usePointerReorder } from "./template-drag";
 import {
@@ -65,10 +67,6 @@ function resetTemplate() {
     fireAndForget(() => writeSettings({ [NewWorkspaceViewsKey]: null }));
 }
 
-const InputClass =
-    "h-row min-w-0 flex-1 rounded-4 border border-line-strong bg-transparent px-2 text-12 font-medium text-primary outline-none focus:border-accent";
-const GhostButton =
-    "molten-btn-ghost inline-flex h-row shrink-0 cursor-pointer items-center gap-1.5 rounded-4 px-2 text-12 disabled:opacity-40";
 const TileGrid = "grid grid-cols-[repeat(auto-fill,minmax(112px,1fr))] gap-1.5";
 const TileClass =
     "relative flex h-[52px] min-w-0 cursor-pointer flex-col items-center justify-center gap-[5px] rounded-6 px-1 text-11 text-primary transition-colors duration-120 ease-mt select-none";
@@ -116,12 +114,12 @@ function ViewTile({
             tabIndex={0}
             aria-selected={selected}
             aria-label={name}
-            title={name}
+            data-tip={name}
             data-template-view={i}
             data-testid="workspace-view-tile"
             className={cn(
                 TileClass,
-                selected ? "mt-sb-selected bg-white/20" : "bg-white/[0.09] hover:bg-white/15",
+                selected ? "mt-sb-selected bg-veil/20" : "bg-veil/[0.09] hover:bg-veil/15",
                 dragged && "opacity-40",
                 mark
             )}
@@ -164,7 +162,7 @@ function PanelChips({ views, i }: { views: TemplateView[]; i: number }) {
                             tabIndex={0}
                             data-template-panel={p}
                             data-panel={kind}
-                            title={t("workspaceViews.settings.panel", { n: p + 1, name })}
+                            data-tip={t("workspaceViews.settings.panel", { n: p + 1, name })}
                             onPointerDown={(e) => onPointerDown(e, p)}
                             onKeyDown={(e) => {
                                 const step = arrowStep(e);
@@ -181,42 +179,48 @@ function PanelChips({ views, i }: { views: TemplateView[]; i: number }) {
                         >
                             <i className={makeIconClass(panel?.icon ?? "square", false)} aria-hidden />
                             {label}
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className="molten-btn-ghost inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-4 text-10 disabled:opacity-40"
+                                variant="icon"
+                                size="sm"
+                                className="text-10"
                                 aria-label={t("workspaceViews.settings.removePanelNamed", { panel: label })}
-                                title={t("workspaceViews.settings.removePanelNamed", { panel: label })}
+                                data-tip={t("workspaceViews.settings.removePanelNamed", { panel: label })}
                                 disabled={view.panels.length <= 1}
                                 onClick={() => writeTemplate((v) => removePanel(v, i, p))}
                             >
                                 <i className="fa-solid fa-xmark" aria-hidden />
-                            </button>
+                            </MoltenButton>
                         </span>
                     );
                 })}
-                <button
+                <MoltenButton
                     type="button"
-                    className={GhostButton}
+                    variant="ghost"
+                    size="sm"
+                    className="inline-flex h-row shrink-0 items-center gap-1.5 text-12"
                     aria-expanded={adding}
                     data-testid="workspace-view-add-panel"
                     onClick={() => setAdding((a) => !a)}
                 >
                     <i className="fa-solid fa-plus" aria-hidden />
                     {t("workspaceViews.settings.addPanel")}
-                </button>
+                </MoltenButton>
             </div>
             {adding ? (
                 <div
-                    className="flex flex-wrap gap-1 rounded-4 border border-line p-1.5"
+                    className="flex flex-wrap gap-1 py-1"
                     role="group"
                     aria-label={t("workspaceViews.settings.addPanel")}
                     data-testid="workspace-view-panel-kinds"
                 >
                     {WorkspaceViewPanels.map((opt) => (
-                        <button
+                        <MoltenButton
                             key={opt.kind}
                             type="button"
-                            className={GhostButton}
+                            variant="ghost"
+                            size="sm"
+                            className="inline-flex h-row shrink-0 items-center gap-1.5 text-12"
                             data-kind={opt.kind}
                             onClick={() => {
                                 setAdding(false);
@@ -225,7 +229,7 @@ function PanelChips({ views, i }: { views: TemplateView[]; i: number }) {
                         >
                             <i className={makeIconClass(opt.icon, false)} aria-hidden />
                             {t(opt.labelKey)}
-                        </button>
+                        </MoltenButton>
                     ))}
                 </div>
             ) : null}
@@ -243,14 +247,13 @@ function ViewDetails({ views, i, onRemoved }: { views: TemplateView[]; i: number
         }
     };
     return (
-        <div className="flex flex-col gap-2 rounded-4 border border-line px-3 py-2.5" data-template-details={i}>
+        <div className="flex flex-col gap-2 border-t border-line px-3 py-2.5" data-template-details={i}>
             <div className="flex min-w-0 items-center gap-2">
-                <input
+                <TextField
                     key={`${i}:${name}`}
-                    type="text"
                     defaultValue={name}
                     aria-label={t("workspaceViews.settings.name", { n: i + 1 })}
-                    className={InputClass}
+                    className="flex-1 font-medium"
                     onBlur={(e) => commit(e.currentTarget.value)}
                     onKeyDown={(e) => {
                         if (e.key === "Enter") {
@@ -263,9 +266,11 @@ function ViewDetails({ views, i, onRemoved }: { views: TemplateView[]; i: number
                     }}
                     data-testid="workspace-view-name"
                 />
-                <button
+                <MoltenButton
                     type="button"
-                    className={GhostButton}
+                    variant="ghost"
+                    size="sm"
+                    className="inline-flex h-row shrink-0 items-center gap-1.5 text-12"
                     data-testid="workspace-view-remove"
                     onClick={() => {
                         onRemoved();
@@ -274,7 +279,7 @@ function ViewDetails({ views, i, onRemoved }: { views: TemplateView[]; i: number
                 >
                     <i className="fa-solid fa-xmark" aria-hidden />
                     {t("workspaceViews.settings.removeView", { name })}
-                </button>
+                </MoltenButton>
             </div>
             <PanelChips views={views} i={i} />
         </div>
@@ -366,16 +371,18 @@ export function NewWorkspaceViewsCard() {
                     <ViewDetails views={views} i={chosen} onRemoved={() => setSelected(Math.max(0, chosen - 1))} />
                 ) : null}
                 <div className="flex items-center gap-2">
-                    <button
+                    <MoltenButton
                         type="button"
-                        className={GhostButton}
+                        variant="ghost"
+                        size="sm"
+                        className="inline-flex h-row shrink-0 items-center gap-1.5 text-12"
                         data-testid="workspace-view-reset"
                         disabled={isDefault}
                         onClick={resetTemplate}
                     >
                         <i className="fa-solid fa-rotate-left" aria-hidden />
                         {t("workspaceViews.settings.reset")}
-                    </button>
+                    </MoltenButton>
                 </div>
             </div>
         </PageCard>

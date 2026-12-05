@@ -31,16 +31,22 @@ type HookInput struct {
 	NotificationType    string `json:"notification_type"`
 	Message             string `json:"message"`
 	SessionId           string `json:"session_id"`
+	TurnId              string `json:"turn_id"`
 	TranscriptPath      string `json:"transcript_path"`
 	Source              string `json:"source"`
 	AgentId             string `json:"agent_id"`
 	AgentType           string `json:"agent_type"`
 	AgentTranscriptPath string `json:"agent_transcript_path"`
-	// ToolName, ToolDescription (tool_input.description), BackgroundTaskId (tool_response.backgroundTaskId): a
-	// PostToolUse's, to tell a command left running in the background (backgroundtask.go, #2140).
+	// ToolName, ToolDescription (tool_input.description), ToolCommand (tool_input.command), BackgroundTaskId
+	// (tool_response.backgroundTaskId): a PostToolUse's, to tell a command left running in the background
+	// (backgroundtask.go, #2140). The command line is read to tell a service (jobline.IsService, #2583) and never kept.
 	ToolName         string `json:"tool_name"`
 	ToolDescription  string `json:"-"`
+	ToolCommand      string `json:"-"`
 	BackgroundTaskId string `json:"-"`
+	// ToolInput: the tool's whole input, kept up to maxKeptToolInput, for a PreToolUse to hand back changed (pretool.go).
+	// A string, not a json.RawMessage, so that a HookInput stays comparable.
+	ToolInput string `json:"-"`
 	// Provider is not in the input: runHook sets the provider host the hook's env names (provider.go).
 	Provider string `json:"-"`
 }
@@ -72,12 +78,6 @@ func ClaudeNotificationWaits(input HookInput) bool {
 // StateReport applies --stdin to a report of `molten agent state`: the message the input gives when --message did
 // not, and send false for a waiting report from a notification that waits for nothing (the state stays as it is).
 func StateReport(state string, message string, stdin io.Reader) (string, bool) {
-	input := ReadHookInput(stdin)
-	if message == "" {
-		message = input.Message
-	}
-	if state == AgentStateWaiting && !ClaudeNotificationWaits(input) {
-		return message, false
-	}
-	return message, true
+	message, _, send := StateRequestFrom(state, message, true, stdin)
+	return message, send
 }

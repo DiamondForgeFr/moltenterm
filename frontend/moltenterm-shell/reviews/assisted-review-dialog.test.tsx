@@ -24,6 +24,9 @@ function buttonTag(html: string, testId: string): string {
     return new RegExp(`<button[^>]*data-testid="${testId}"[^>]*>`).exec(html)?.[0] ?? "";
 }
 
+// The molten fill is the class alone: the calm variants are molten-btn-secondary and the like.
+const MoltenFill = /molten-btn\b(?!-)/;
+
 describe("Assisted review's confirmation (FR-REV-033 AC1, AC5)", () => {
     it("says what will happen before anything starts: the agent, the PR, its branch, on the left of the diff", () => {
         const html = renderToStaticMarkup(<AssistedReviewDialog pending={pending()} />);
@@ -36,9 +39,9 @@ describe("Assisted review's confirmation (FR-REV-033 AC1, AC5)", () => {
 
     it("offers Cancel, Diff only and a molten Start the agent", () => {
         const html = renderToStaticMarkup(<AssistedReviewDialog pending={pending()} />);
-        expect(buttonTag(html, "assisted-review-cancel")).not.toContain("molten-btn");
-        expect(buttonTag(html, "assisted-review-diff")).not.toContain("molten-btn");
-        expect(buttonTag(html, "assisted-review-start")).toContain("molten-btn");
+        expect(buttonTag(html, "assisted-review-cancel")).not.toMatch(MoltenFill);
+        expect(buttonTag(html, "assisted-review-diff")).not.toMatch(MoltenFill);
+        expect(buttonTag(html, "assisted-review-start")).toMatch(MoltenFill);
         expect(html).toContain(">Diff only<");
         expect(html.indexOf("assisted-review-cancel")).toBeLessThan(html.indexOf("assisted-review-start"));
     });

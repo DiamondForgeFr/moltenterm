@@ -7,7 +7,7 @@
 // agent ask first, nothing is approved without a click.
 
 import { getSettingsKeyAtom } from "@/app/store/global";
-import { cn, fireAndForget } from "@/util/util";
+import { fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { answerAgentHandoff } from "../agent-handoff";
@@ -20,14 +20,18 @@ import { lockAgentName, unlockAgentName } from "../agent-name-locks-store";
 import { AgentStates } from "../agent-state-store";
 import { setAgentSite } from "../browser/browser-agent";
 import { AgentInputs } from "../command-panel/agent-input-store";
-import { getLocale, useT } from "../i18n/i18n";
+import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
-import { MenuPopover } from "../mission/menu-popover";
-import { MoltenWave } from "../molten-button";
+import { MenuPopover } from "../menu/menu-popover";
 import { MoltentermNotifications } from "../notifications-store";
 import { SidebarModel } from "../sidebar/sidebar-store";
+import { StateMark, type StateMarkKind } from "../state-mark";
+import { MoltenButton } from "../suite/button";
+import { InlineConfirm } from "../suite/inline-confirm";
+import { Callout } from "../suite/labels";
 import { TabActivity, whileShown } from "../tab-activity";
 import { termupdateMessage } from "../termupdate/termupdate-text";
+import { when } from "../time-format";
 import {
     addServerHint,
     agentCallName,
@@ -55,18 +59,6 @@ import { AgentLinks } from "./agent-links-store";
 
 const PairsPollMs = 3000;
 
-const SecondaryClass =
-    "molten-btn-secondary inline-flex h-6 cursor-pointer items-center rounded-6 px-2 text-12 disabled:cursor-default disabled:opacity-50";
-const PrimaryClass = "molten-btn inline-flex h-6 cursor-pointer items-center rounded-6 px-2 text-12";
-
-// The time a state began: the hour today, the date and hour before.
-function clockTime(ms: number, now: number): string {
-    const d = new Date(ms);
-    const sameDay = new Date(now).toDateString() === d.toDateString();
-    const hour = d.toLocaleTimeString(getLocale(), { hour: "2-digit", minute: "2-digit" });
-    return sameDay ? hour : `${d.toLocaleDateString(getLocale(), { day: "numeric", month: "short" })} ${hour}`;
-}
-
 type Confirm = { id: string; question: string; label: string; run: () => Promise<void> };
 
 function ConfirmBox({
@@ -86,66 +78,57 @@ function ConfirmBox({
         cancelRef.current?.focus();
     }, []);
     return (
-        <div
-            role="alertdialog"
-            aria-label={confirm.question}
-            className="mt-1 flex flex-wrap items-center gap-2 rounded-6 border border-warning/40 bg-warning/10 px-2 py-1.5"
-            onKeyDown={(e) => {
-                if (e.key === "Escape" && !busy) {
-                    e.stopPropagation();
-                    onCancel();
-                }
-            }}
+        <InlineConfirm
+            tone="warning"
+            layout="row"
+            label={confirm.question}
+            className="mt-1"
+            onEscape={busy ? undefined : onCancel}
             data-testid="agent-links-confirm"
+            actions={
+                <>
+                    <MoltenButton
+                        ref={cancelRef}
+                        type="button"
+                        className="inline-flex h-6 items-center px-2 py-0"
+                        onClick={onCancel}
+                        disabled={busy}
+                    >
+                        {t("common.cancel")}
+                    </MoltenButton>
+                    <MoltenButton
+                        type="button"
+                        variant="primary"
+                        className="inline-flex h-6 items-center px-2 py-0"
+                        onClick={onConfirm}
+                        disabled={busy}
+                        data-testid="agent-links-confirm-go"
+                    >
+                        {confirm.label}
+                    </MoltenButton>
+                </>
+            }
         >
-            <span className="min-w-0 flex-1 text-12 text-primary">{confirm.question}</span>
-            <button ref={cancelRef} type="button" className={SecondaryClass} onClick={onCancel} disabled={busy}>
-                {t("common.cancel")}
-            </button>
-            <button
-                type="button"
-                className={PrimaryClass}
-                onClick={onConfirm}
-                disabled={busy}
-                data-testid="agent-links-confirm-go"
-            >
-                {confirm.label}
-                <MoltenWave />
-            </button>
-        </div>
+            <span className="text-primary">{confirm.question}</span>
+        </InlineConfirm>
     );
 }
 
-function StateDot({ tone }: { tone: "ok" | "warn" | "error" | "muted" }) {
-    return (
-        <span
-            aria-hidden="true"
-            className={cn(
-                "inline-block h-2 w-2 shrink-0 rounded-full",
-                tone === "ok" && "bg-success",
-                tone === "warn" && "bg-warning",
-                tone === "error" && "bg-error",
-                tone === "muted" && "bg-secondary"
-            )}
-        />
-    );
-}
-
-function rowTone(row: LinkRow): "ok" | "warn" | "error" | "muted" {
+function rowMark(row: LinkRow): StateMarkKind {
     if (row.notStarted) {
-        return "muted";
+        return "draft";
     }
     switch (row.link.state) {
         case "connected":
-            return row.link.outdated && row.link.updateblocked ? "warn" : "ok";
+            return row.link.outdated && row.link.updateblocked ? "waiting" : "ready";
         case "reconnecting":
-            return "warn";
+            return "running";
         case "broken":
-            return "error";
+            return "blocked";
         case "legacy":
-            return "warn";
+            return "waiting";
     }
-    return "muted";
+    return "draft";
 }
 
 type MenuProps = {
@@ -208,25 +191,25 @@ function LinkRowView({ row, agent, props }: { row: LinkRow; agent: AgentLinkInfo
     return (
         <div className="py-1" data-testid="agent-links-link" data-state={row.notStarted ? "notstarted" : link.state}>
             <div className="flex min-w-0 items-center gap-2">
-                <StateDot tone={rowTone(row)} />
+                <StateMark kind={rowMark(row)} />
                 <span className="min-w-0 flex-1 truncate font-mono text-12 text-primary">{link.server}</span>
                 {actions.map((action) => (
-                    <button
+                    <MoltenButton
                         key={action}
                         type="button"
-                        className={SecondaryClass}
+                        className="inline-flex h-6 items-center px-2 py-0"
                         onClick={() => control(action)}
                         disabled={props.busy}
                         data-testid={`agent-links-${action}`}
                     >
                         {t(`agentLinks.action.${action}`)}
-                    </button>
+                    </MoltenButton>
                 ))}
             </div>
             <div className="pl-4 text-12 text-secondary" data-testid="agent-links-state">
                 {row.notStarted
                     ? t("agentLinks.state.notstarted")
-                    : t(linkStateKey(link), { time: link.since ? clockTime(link.since, now) : "" })}
+                    : t(linkStateKey(link), { time: when(link.since, "moment", { now }) })}
             </div>
             {versionKey ? (
                 <div className="pl-4 text-11 text-secondary">
@@ -247,15 +230,15 @@ function LinkRowView({ row, agent, props }: { row: LinkRow; agent: AgentLinkInfo
                 <div className="flex flex-wrap items-center gap-2 pl-4 text-11 text-secondary">
                     <span className="min-w-0 flex-1">{t(hint.key, { name })}</span>
                     {hint.typeMcp ? (
-                        <button
+                        <MoltenButton
                             type="button"
-                            className={SecondaryClass}
+                            className="inline-flex h-6 items-center px-2 py-0"
                             onClick={typeMcp}
                             disabled={props.busy}
                             data-testid="agent-links-typemcp"
                         >
                             {t("agentLinks.action.typeMcp")}
-                        </button>
+                        </MoltenButton>
                     ) : null}
                 </div>
             ) : null}
@@ -330,15 +313,15 @@ function PairRow({ entry, props }: { entry: PairEntry; props: MenuProps }) {
                 </span>
                 <span className="shrink-0 text-12 text-secondary">{t(decisionKey(entry.decision))}</span>
                 {entry.decision ? (
-                    <button
+                    <MoltenButton
                         type="button"
-                        className={SecondaryClass}
+                        className="inline-flex h-6 items-center px-2 py-0"
                         onClick={forget}
                         disabled={props.busy}
                         data-testid="agent-links-forget"
                     >
                         {t(entry.decision === "block" ? "agentLinks.action.unblock" : "agentLinks.action.revoke")}
-                    </button>
+                    </MoltenButton>
                 ) : null}
             </div>
             {props.confirm?.id === confirmId ? (
@@ -365,7 +348,7 @@ function PendingRow({ entry, props }: { entry: PendingEntry; props: MenuProps })
             MoltentermNotifications.getInstance().resolve(`agenthandoff:${entry.requestid}`);
         });
     return (
-        <div className="rounded-6 border border-accent/40 bg-accent/10 px-2 py-1.5" data-testid="agent-links-pending">
+        <Callout tone="info" plain compact data-testid="agent-links-pending">
             <div className="text-12 text-primary">
                 {entry.from
                     ? t("agentLinks.pending.title", { from: entry.from, to: entry.to })
@@ -373,36 +356,36 @@ function PendingRow({ entry, props }: { entry: PendingEntry; props: MenuProps })
             </div>
             {entry.goal ? <div className="truncate text-11 text-secondary">{entry.goal}</div> : null}
             <div className="mt-1 flex flex-wrap gap-2">
-                <button
+                <MoltenButton
                     type="button"
-                    className={PrimaryClass}
+                    variant="primary"
+                    className="inline-flex h-6 items-center px-2 py-0"
                     onClick={() => answer("once")}
                     disabled={props.busy}
                     data-testid="agent-links-allow-once"
                 >
                     {t("agentLinks.pending.once")}
-                    <MoltenWave />
-                </button>
-                <button
+                </MoltenButton>
+                <MoltenButton
                     type="button"
-                    className={SecondaryClass}
+                    className="inline-flex h-6 items-center px-2 py-0"
                     onClick={() => answer("always")}
                     disabled={props.busy}
                     data-testid="agent-links-allow-always"
                 >
                     {t("agentLinks.pending.always")}
-                </button>
-                <button
+                </MoltenButton>
+                <MoltenButton
                     type="button"
-                    className={SecondaryClass}
+                    className="inline-flex h-6 items-center px-2 py-0"
                     onClick={() => answer("block")}
                     disabled={props.busy}
                     data-testid="agent-links-block"
                 >
                     {t("agentLinks.pending.block")}
-                </button>
+                </MoltenButton>
             </div>
-        </div>
+        </Callout>
     );
 }
 
@@ -425,9 +408,9 @@ function SiteRows({ props }: { props: MenuProps }) {
                                     entry.decision === "allow" ? "agentLinks.sites.allowed" : "agentLinks.sites.blocked"
                                 )}
                             </span>
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className={SecondaryClass}
+                                className="inline-flex h-6 items-center px-2 py-0"
                                 disabled={props.busy}
                                 onClick={() =>
                                     props.ask({
@@ -440,7 +423,7 @@ function SiteRows({ props }: { props: MenuProps }) {
                                 data-testid="agent-links-site-forget"
                             >
                                 {t("agentLinks.action.forgetSite")}
-                            </button>
+                            </MoltenButton>
                         </div>
                         {props.confirm?.id === confirmId ? (
                             <ConfirmBox
@@ -504,15 +487,15 @@ export function NameLockSection({ props }: { props: MenuProps }) {
                 <span className="text-12 font-medium text-primary">{t("agentNames.section")}</span>
                 <span className="min-w-0 flex-1 truncate text-13 text-primary">{name}</span>
                 {agent?.namelockedfor ? <AgentNameLockMark name={name} folder={agent.namelockedfor} /> : null}
-                <button
+                <MoltenButton
                     type="button"
-                    className={SecondaryClass}
+                    className="inline-flex h-6 items-center px-2 py-0"
                     onClick={action.kind === "unlock" ? () => props.run(unlock) : onLock}
                     disabled={props.busy}
                     data-testid={action.kind === "unlock" ? "agent-links-name-unlock" : "agent-links-name-lock"}
                 >
                     {action.kind === "unlock" ? t("agentNames.unlock") : t("agentNames.lock", { project })}
-                </button>
+                </MoltenButton>
             </div>
             <div className="text-11 text-secondary">
                 {action.kind === "unlock"
@@ -702,7 +685,7 @@ export const AgentLinksHeaderButton = memo(({ blockId, termHeader }: { blockId: 
                 ref={buttonRef}
                 type="button"
                 className="wave-iconbutton relative cursor-pointer"
-                title={title}
+                data-tip={title}
                 aria-label={title}
                 aria-haspopup="dialog"
                 aria-expanded={open}
@@ -722,13 +705,7 @@ export const AgentLinksHeaderButton = memo(({ blockId, termHeader }: { blockId: 
             >
                 <i className="fa fa-solid fa-plug" />
                 {badge ? (
-                    <span
-                        aria-hidden="true"
-                        className={cn(
-                            "absolute top-0 right-0 h-1.5 w-1.5 rounded-full",
-                            badge === "broken" ? "bg-error" : "bg-accent"
-                        )}
-                    />
+                    <StateMark kind={badge === "broken" ? "blocked" : "waiting"} className="absolute top-0 right-0" />
                 ) : null}
             </button>
             {open && buttonRef.current ? (

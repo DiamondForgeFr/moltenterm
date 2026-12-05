@@ -13,20 +13,14 @@ import { useAtomValue } from "jotai";
 import { useMemo } from "react";
 import { useLocale, useT } from "../i18n/i18n";
 import { useWordPhrase } from "../i18n/phrase";
-import { dateLocale } from "../mission/time-format";
 import { openWebLink } from "../open-web-link";
 import { showPanel } from "../review/review-panels";
-import { agentActionTitle, CardPrimaryButton, CardStateLine, MoreButton, RailColours } from "./reviews-card";
+import { MoltenButton } from "../suite/button";
+import { when } from "../time-format";
+import { agentActionTitle, CardPrimaryButton, CardStateLine, RailColours } from "./reviews-card";
 import { leftoverOwnerCard, LeftoverTurnRow, ownerName } from "./reviews-leftover-owner-model";
 import { LeftoversModel } from "./reviews-leftovers-client";
 import { leftoverKey, leftoverState } from "./reviews-leftovers-model";
-
-function askedTime(at: number): string {
-    if (!at) {
-        return "";
-    }
-    return new Intl.DateTimeFormat(dateLocale(), { timeStyle: "short" }).format(new Date(at));
-}
 
 function folderName(path: string): string {
     const parts = (path ?? "").split(/[\\/]/).filter((p) => !!p);
@@ -50,7 +44,7 @@ export function LeftoverOwnerCard({
     const word = useWordPhrase();
     const cleanup = useAtomValue(LeftoversModel.getInstance().statesAtom);
     const { leftover, ask } = row;
-    const card = useMemo(() => leftoverOwnerCard(ask, askedTime(ask?.askedat)), [ask]);
+    const card = useMemo(() => leftoverOwnerCard(ask, when(ask?.askedat, "clock")), [ask]);
     if (card == null) {
         return null;
     }
@@ -83,7 +77,7 @@ export function LeftoverOwnerCard({
             data-state={card.kind}
             data-tone={card.tone}
             data-turn={card.turn}
-            className="relative flex flex-col gap-1 border-b border-border py-2.5 pr-3 pl-[15px] last:border-b-0"
+            className="relative flex flex-col gap-1 px-4 py-2.5"
             data-testid="reviews-leftover-owner"
         >
             <span
@@ -96,7 +90,7 @@ export function LeftoverOwnerCard({
                 <div className="flex min-w-0 flex-col gap-1">
                     <div className="flex min-w-0 items-center gap-1.5 text-13 leading-5 font-medium">
                         <span className="shrink-0 text-muted">#{leftover.pr}</span>
-                        <span className="min-w-0 truncate" title={leftover.branch}>
+                        <span className="min-w-0 truncate" data-tip={leftover.branch}>
                             {leftover.title || leftover.branch}
                         </span>
                     </div>
@@ -107,7 +101,7 @@ export function LeftoverOwnerCard({
                         working={card.kind === "agent-working"}
                     />
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-11 leading-4 text-muted">
-                        <span className="min-w-0 truncate" title={leftover.worktree}>
+                        <span className="min-w-0 truncate" data-tip={leftover.worktree}>
                             {leftoverState(t, leftover)} ·{" "}
                             {t("reviewsAgents.leftovers.part.worktree", { folder: folderName(leftover.worktree) })}
                         </span>
@@ -124,17 +118,18 @@ export function LeftoverOwnerCard({
                         busy={false}
                         onRun={() => fireAndForget(() => showPanel(card.primary.blockId))}
                     />
-                    <button
+                    <MoltenButton
+                        variant="icon"
                         type="button"
                         onClick={openMenu}
                         aria-haspopup="menu"
                         aria-label={t("reviewsAgents.leftovers.moreTitle", { number: leftover.pr })}
-                        title={t("reviews.card.more")}
-                        className={MoreButton}
+                        data-tip={t("reviews.card.more")}
+                        className="h-[26px] w-[26px]"
                         data-testid="reviews-leftover-more"
                     >
                         <i className="fa fa-solid fa-ellipsis text-12" aria-hidden />
-                    </button>
+                    </MoltenButton>
                 </div>
             </div>
             {state.error ? (

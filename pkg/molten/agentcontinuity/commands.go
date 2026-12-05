@@ -3,7 +3,10 @@
 
 package agentcontinuity
 
-import "github.com/wavetermdev/waveterm/pkg/molten"
+import (
+	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/mcpbrowser"
+)
 
 // Agent command tables (FR-SHELL-048, DS-SHELL-088): the commands the command panel's Agent section may type into a
 // coding agent. moltenagentinput accepts only an action of the running agent's table, never free text
@@ -31,6 +34,10 @@ const (
 	// ActionMcp: the agent's MCP servers screen, where Claude Code reconnects one (the connections menu, FR-CONT-022);
 	// not in the command panel.
 	ActionMcp = "mcp"
+	// ActionMcpReconnect: Claude Code's typed form of reconnecting MoltenTerm's browser server in the running session,
+	// which the browser's "Reconnect and share" types when the agent has lost it (#2724). The server's name is fixed in
+	// the row, so no free text is typed.
+	ActionMcpReconnect = "mcpreconnect"
 )
 
 // How a command is typed.
@@ -89,10 +96,30 @@ var claudeCommands = []AgentCommand{
 	{Action: ActionInterrupt, Kind: CommandInterrupt, Text: keyEscape},
 	{Action: ActionQuit, Kind: CommandSlash, Text: claudeExitCommand},
 	{Action: ActionMcp, Kind: CommandSlash, Text: "/mcp"},
+	// Claude Code 2.1.284 and later take `/mcp reconnect <server>` typed in a session.
+	{Action: ActionMcpReconnect, Kind: CommandSlash, Text: "/mcp reconnect " + mcpbrowser.ServerName},
 }
 
 // Codex's table, read on codex-cli 0.163.0 (testdata/codex-0.163.0-slash-commands.txt, #990): /permissions replaced
 // /approvals; /clear also clears the terminal view, /new does not.
+// Kimi Code 2.6.3's documented slash commands (moonshotai.github.io/kimi-code/en/reference/slash-commands).
+// /permission opens Kimi's own picker; permission-mode cycling is deliberately not generalized here (#1493).
+var kimiCommands = []AgentCommand{
+	{Action: ActionPermissions, Kind: CommandSlash, Text: "/permission"},
+	{Action: ActionNew, Kind: CommandSlash, Text: "/new"},
+	{Action: ActionClear, Kind: CommandSlash, Text: "/clear"},
+	{Action: ActionCompact, Kind: CommandSlash, Text: "/compact"},
+	{Action: ActionModel, Kind: CommandSlash, Text: "/model"},
+	{Action: ActionResume, Kind: CommandSlash, Text: "/resume"},
+	{Action: ActionFork, Kind: CommandSlash, Text: "/fork"},
+	{Action: ActionRename, Kind: CommandSlash, Text: "/rename"},
+	{Action: ActionCopy, Kind: CommandSlash, Text: "/copy"},
+	{Action: ActionStatus, Kind: CommandSlash, Text: "/status"},
+	{Action: ActionInterrupt, Kind: CommandInterrupt, Text: keyEscape},
+	{Action: ActionQuit, Kind: CommandSlash, Text: kimiExitCommand},
+	{Action: ActionMcp, Kind: CommandSlash, Text: "/mcp"},
+}
+
 var codexCommands = []AgentCommand{
 	{Action: ActionPermissions, Kind: CommandSlash, Text: "/permissions"},
 	{Action: ActionNew, Kind: CommandSlash, Text: "/new"},
@@ -118,6 +145,8 @@ func AgentCommands(agent string) []AgentCommand {
 		return claudeCommands
 	case molten.AgentIdCodex:
 		return codexCommands
+	case molten.AgentIdKimi:
+		return kimiCommands
 	}
 	return nil
 }

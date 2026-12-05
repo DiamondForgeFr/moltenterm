@@ -1,7 +1,6 @@
 // Copyright 2025, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import { Tooltip } from "@/app/element/tooltip";
 import { globalStore } from "@/app/store/jotaiStore";
 import { tryReinjectKey } from "@/app/store/keymodel";
 import { CodeEditor } from "@/app/view/codeeditor/codeeditor";
@@ -205,7 +204,8 @@ const WaveConfigView = memo(({ blockId, model }: ViewComponentProps<WaveConfigVi
                                                     Unsaved changes
                                                 </span>
                                             )}
-                                            <Tooltip content={saveTooltip} placement="bottom" divClassName="shrink-0">
+                                            {/* MOLTENTERM-PATCH (#2661): the suite's tip in place of Wave's Tooltip */}
+                                            <div className="shrink-0" data-tip={saveTooltip} data-tip-placement="bottom">
                                                 <button
                                                     onClick={() => model.saveFile()}
                                                     disabled={!hasChanges || isSaving}
@@ -218,7 +218,7 @@ const WaveConfigView = memo(({ blockId, model }: ViewComponentProps<WaveConfigVi
                                                     {isSaving ? "Saving..." : "Save"}
                                                     <MoltenWave />
                                                 </button>
-                                            </Tooltip>
+                                            </div>
                                         </>
                                     )}
                                 </div>

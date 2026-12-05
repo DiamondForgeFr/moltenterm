@@ -9,6 +9,7 @@ import { cn } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { createRoot } from "react-dom/client";
 import { useT } from "../moltenterm-shell/i18n/i18n";
+import { MoltenButton } from "../moltenterm-shell/suite/button";
 import { MoltenBoxes } from "./molten-boxes";
 import type { MoltenHost, MoltenNotificationEntry } from "./molten-host";
 import { MoltenTrustDialog } from "./molten-trust";
@@ -36,14 +37,16 @@ function MoltenNotificationCard({ host, entry }: { host: MoltenHost; entry: Molt
                     <div className="mt-1 whitespace-pre-wrap break-words text-secondary">{entry.message}</div>
                 ) : null}
             </div>
-            <button
+            <MoltenButton
+                variant="ghost"
+                size="sm"
                 type="button"
                 aria-label={t("common.close")}
-                className="cursor-pointer rounded px-1 text-secondary hover:bg-hover hover:text-primary"
+                className="rounded px-1 py-0 text-sm"
                 onClick={() => host.dismissNotification(entry.id)}
             >
                 <i className="fa fa-solid fa-xmark" />
-            </button>
+            </MoltenButton>
         </div>
     );
 }

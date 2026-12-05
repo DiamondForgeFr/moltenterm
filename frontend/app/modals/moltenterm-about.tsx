@@ -34,7 +34,7 @@ const AboutLicenseLine = () => {
             href={MoltentermNoticeUrl}
             target="_blank"
             rel="noopener"
-            title={t("about.licenseTitle")}
+            data-tip={t("about.licenseTitle")} // MOLTENTERM-PATCH (#2661): the suite's tip, not a native title
             className="cursor-pointer text-xs text-secondary hover:underline"
             data-testid="about-license"
         >
@@ -67,7 +67,7 @@ const AboutNoticesView = ({ missing, onOpen }: AboutNoticesViewProps) => {
             <button
                 type="button"
                 onClick={onOpen}
-                title={t("about.openSourceLicensesTitle")}
+                data-tip={t("about.openSourceLicensesTitle")} // MOLTENTERM-PATCH (#2661)
                 className={cn(linkClassName, "col-span-2 cursor-pointer")}
                 data-testid="about-open-source-licenses"
             >
@@ -133,7 +133,7 @@ const MoltentermAboutModalV = ({ identity, onClose }: MoltentermAboutModalVProps
                     <button
                         type="button"
                         onClick={openReleaseNotes}
-                        title={t("about.releaseNotes")}
+                        data-tip={t("about.releaseNotes")} // MOLTENTERM-PATCH (#2661)
                         className="cursor-pointer text-primary hover:underline"
                     >
                         {t("about.version", { version: identity.version || t("about.unknownVersion") })}

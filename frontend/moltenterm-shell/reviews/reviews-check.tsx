@@ -5,21 +5,21 @@
 // left (conflicts, red CI, requested changes, no test report) is asked to verify the PR against its ticket and finish
 // it; the others are skipped and a busy agent is left alone. The PRs whose agent is gone wait for one confirmation
 // before a new agent starts on each, out of sight. A line reports the count, and each row's agent line then follows its
-// task (working, done, stuck). The button sits on the heading of the "In progress" section (#1061, #1876), its report and
-// offer under that heading.
+// task (working, done, stuck). The button sits in the bar of the "In progress" section's line (#1061, #1876, #2641), its
+// report and offer at the top of that section.
 
 import { fireAndForget } from "@/util/util";
+import { ListChecks } from "lucide-react";
 import { useState } from "react";
 import { useT, useTCount } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
+import { BarTool } from "../suite/bar-tool";
+import { MoltenButton } from "../suite/button";
+import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import type { ReviewPr } from "./reviews-model";
 import type { ScopeLabel } from "./reviews-owners-model";
 import { ReviewsModel } from "./reviews-store";
 import { CheckReport, checkReportText } from "./reviews-task-model";
-
-const PlainButton =
-    "flex shrink-0 cursor-pointer items-center gap-1.5 rounded-4 border border-border px-1.5 py-0.5 text-11 leading-4 font-normal text-secondary hover:bg-hover hover:text-primary";
 
 export type CheckAgents = {
     busy: boolean;
@@ -65,18 +65,17 @@ export function CheckAgentsButton({ check, scope, count }: { check: CheckAgents;
             ? tc("reviews.check.buttonScoped", count ?? 0, { count: count ?? 0, names: scope.names.join(", ") })
             : t("reviews.check.button");
     return (
-        <button
-            type="button"
+        <BarTool
+            label={label}
+            tip={t("reviews.check.buttonTitle")}
+            icon={check.busy ? undefined : ListChecks}
+            text={check.busy ? t("reviews.check.checking") : label}
+            mark={check.busy ? <DominoLoader /> : undefined}
+            busy={check.busy}
             onClick={check.check}
             onKeyDown={(e) => e.stopPropagation()}
-            aria-busy={check.busy || undefined}
-            className={PlainButton}
-            title={t("reviews.check.buttonTitle")}
-            data-testid="reviews-check-button"
-        >
-            {check.busy ? <DominoLoader /> : <i className="fa fa-solid fa-list-check text-10" aria-hidden />}
-            {check.busy ? t("reviews.check.checking") : label}
-        </button>
+            testId="reviews-check-button"
+        />
     );
 }
 
@@ -94,26 +93,32 @@ export function CheckAgentsReport({ check }: { check: CheckAgents }) {
                 {checkReportText(tCount, report)}
             </span>
             {offers.length > 0 ? (
-                <div
-                    className="flex flex-wrap items-center gap-2 rounded-4 border border-warning/40 bg-warning/10 px-2 py-1.5 text-12"
-                    data-testid="reviews-check-offers"
-                >
-                    <span className="min-w-0 grow">
-                        {t("reviews.check.offers", { list: offers.map((pr) => `#${pr.number}`).join(", ") })}
-                    </span>
-                    <button
-                        type="button"
-                        onClick={check.start}
-                        className="molten-btn cursor-pointer rounded-4 px-2 py-0.5 text-11"
-                        data-testid="reviews-check-start"
-                    >
-                        {tCount("reviews.check.start", offers.length)}
-                        <MoltenWave />
-                    </button>
-                    <button type="button" onClick={check.skip} className={PlainButton} data-testid="reviews-check-skip">
-                        {t("reviews.check.notNow")}
-                    </button>
-                </div>
+                <Callout tone="warning" plain data-testid="reviews-check-offers">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <span className="min-w-0 grow">
+                            {t("reviews.check.offers", { list: offers.map((pr) => `#${pr.number}`).join(", ") })}
+                        </span>
+                        <MoltenButton
+                            variant="primary"
+                            size="sm"
+                            type="button"
+                            onClick={check.start}
+                            data-testid="reviews-check-start"
+                        >
+                            {tCount("reviews.check.start", offers.length)}
+                        </MoltenButton>
+                        <MoltenButton
+                            variant="secondary"
+                            size="sm"
+                            type="button"
+                            onClick={check.skip}
+                            className="flex shrink-0 items-center gap-1.5 px-1.5 leading-4 font-normal"
+                            data-testid="reviews-check-skip"
+                        >
+                            {t("reviews.check.notNow")}
+                        </MoltenButton>
+                    </div>
+                </Callout>
             ) : null}
         </div>
     );

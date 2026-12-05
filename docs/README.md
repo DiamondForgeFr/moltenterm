@@ -1,5 +1,14 @@
 # Wave Terminal Documentation
 
+> **This is Wave Terminal's documentation, not MoltenTerm's.** MoltenTerm is a soft fork of Wave Terminal. This site is
+> Wave's upstream documentation, kept as it is so that merging a Wave release stays mechanical (`UPSTREAM.md`,
+> "Merging a Wave release"). It is not published and MoltenTerm's releases do not ship it, and what it says about
+> Wave's features, settings and website does not describe MoltenTerm.
+>
+> MoltenTerm's own documentation is the repository's [README](../README.md) and [MANIFESTO](../MANIFESTO.md). The two
+> notes next to this file, [`browser-auth-boundary.md`](browser-auth-boundary.md) and
+> [`privileged-ipc.md`](privileged-ipc.md), are MoltenTerm's own security design notes, not part of Wave's site.
+
 This is the home for Wave Terminal's documentation site. This README is specifically about _building_ and contributing to the docs site. If you are looking for the actual hosted docs, go here -- https://docs.waveterm.dev
 
 ### Installation

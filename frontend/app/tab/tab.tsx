@@ -256,7 +256,7 @@ const TabV = forwardRef<HTMLDivElement, TabVProps>((props, ref) => {
             data-tab-id={tabId}
             data-molten-pinned={pinned ? "true" : undefined} // MOLTENTERM-PATCH (#410): read by the tab bar's layout
             // MOLTENTERM-PATCH (#114, #410): the tooltip lists the trees of the tab's terminals; the Project tab says what it is
-            title={(pinned ? displayName : treesTitle) || undefined}
+            data-tip={(pinned ? displayName : treesTitle) || undefined} // MOLTENTERM-PATCH (#2661): the suite's tip, not a native title
             aria-label={pinned ? displayName : undefined}
             onMouseEnter={handleMouseEnter} // MOLTENTERM-PATCH (#114, #410)
         >

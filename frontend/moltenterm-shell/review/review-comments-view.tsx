@@ -11,10 +11,20 @@ import { Markdown } from "@/app/element/markdown";
 import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useState } from "react";
-import { getLocale, t, useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
+import { t, useT } from "../i18n/i18n";
+import { MoltenButton } from "../suite/button";
+import { SegmentedControl } from "../suite/controls";
+import { TextArea } from "../suite/fields";
+import { Tag, type TagTone } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
-import { ReviewComment, ReviewCommentAction, ReviewCommentKind, ReviewCommentMessage } from "./review-client";
+import { when } from "../time-format";
+import {
+    ReviewComment,
+    ReviewCommentAction,
+    ReviewCommentKind,
+    ReviewCommentMessage,
+    ReviewCommentState,
+} from "./review-client";
 import {
     canDiscuss,
     canEdit,
@@ -30,11 +40,6 @@ import {
 import type { ReviewTabModel } from "./review-tab-model";
 
 import "./review.css";
-
-const SmallButton =
-    "flex h-6 cursor-pointer items-center gap-1.5 rounded-6 border border-border px-2 text-11 whitespace-nowrap text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50";
-const TextArea =
-    "w-full resize-y rounded-4 border border-border bg-background px-2 py-1 text-12 text-primary outline-none focus:border-accent/60";
 
 // The developer's actions, by name (stage, drop...).
 const ActionLabels: Record<ReviewCommentAction, string> = {
@@ -82,6 +87,15 @@ const KindTitles: Record<ReviewCommentKind, string> = {
     },
 };
 
+const CommentStateTones: Record<ReviewCommentState, TagTone> = {
+    draft: "warning",
+    staged: "neutral",
+    translated: "neutral",
+    published: "success",
+    proposed: "neutral",
+    dropped: "neutral",
+};
+
 // KindToggle chooses a comment's kind (AC1).
 export function KindToggle({
     value,
@@ -94,40 +108,22 @@ export function KindToggle({
 }) {
     const t = useT();
     return (
-        <div
-            className="flex w-fit overflow-hidden rounded-6 border border-border"
-            role="group"
-            aria-label={t("review.cmt.kind")}
+        <SegmentedControl<ReviewCommentKind>
+            label={t("review.cmt.kind")}
+            size="sm"
+            className="self-start"
             data-testid="review-comment-kind"
-        >
-            {(["comment", "change"] as ReviewCommentKind[]).map((kind) => (
-                <button
-                    key={kind}
-                    type="button"
-                    disabled={disabled}
-                    aria-pressed={value === kind}
-                    title={KindTitles[kind]}
-                    onClick={() => onChange(kind)}
-                    data-kind={kind}
-                    className={cn(
-                        "h-6 cursor-pointer border-r border-border px-2 text-11 last:border-r-0 disabled:cursor-default",
-                        value === kind
-                            ? "mt-selected-action bg-hover text-primary"
-                            : "text-secondary hover:text-primary"
-                    )}
-                >
-                    {CommentKindLabels[kind]}
-                </button>
-            ))}
-        </div>
+            segments={(["comment", "change"] as ReviewCommentKind[]).map((kind) => ({
+                value: kind,
+                label: CommentKindLabels[kind],
+                title: KindTitles[kind],
+                disabled,
+                data: { "data-kind": kind },
+            }))}
+            selected={value}
+            onSelect={onChange}
+        />
     );
-}
-
-function formatTime(at: number): string {
-    if (!at) {
-        return "";
-    }
-    return new Date(at).toLocaleString(getLocale(), { dateStyle: "short", timeStyle: "short" });
 }
 
 // CommentCard is one comment with its actions. showFile: the card names its file (the AI panel lists all of them).
@@ -184,33 +180,17 @@ export function CommentCard({
             data-outdated={comment.outdated ? "true" : undefined}
         >
             <div className="flex min-w-0 items-center gap-1.5">
-                <span
-                    className={cn(
-                        "shrink-0 rounded-4 px-1 text-10 font-medium",
-                        `molten-review-badge-${comment.state}`
-                    )}
-                >
+                <Tag tone={CommentStateTones[comment.state] ?? "neutral"}>
                     {CommentStateLabels[comment.state] ?? comment.state}
-                </span>
-                {comment.kind === "change" ? (
-                    <span
-                        className="shrink-0 rounded-4 border border-accent/50 px-1 text-10 text-accent"
-                        title={KindTitles.change}
-                    >
-                        {CommentKindLabels.change}
-                    </span>
-                ) : null}
-                {comment.outdated ? (
-                    <span className="shrink-0 rounded-4 border border-warning/50 px-1 text-10 text-warning">
-                        {t("review.comment.outdated")}
-                    </span>
-                ) : null}
+                </Tag>
+                {comment.kind === "change" ? <Tag data-tip={KindTitles.change}>{CommentKindLabels.change}</Tag> : null}
+                {comment.outdated ? <Tag tone="warning">{t("review.comment.outdated")}</Tag> : null}
                 <button
                     type="button"
                     className="min-w-0 cursor-pointer truncate text-left text-muted hover:text-primary disabled:cursor-default disabled:hover:text-muted"
                     onClick={() => model.revealComment(comment)}
                     disabled={comment.outdated}
-                    title={comment.outdated ? t("review.comment.outdatedTitle") : t("review.comment.showLines")}
+                    data-tip={comment.outdated ? t("review.comment.outdatedTitle") : t("review.comment.showLines")}
                 >
                     {comment.subject === "file" ? t("review.comment.fileLevelQuoting", { lines: where }) : where}
                 </button>
@@ -226,27 +206,34 @@ export function CommentCard({
             {editing ? (
                 <div className="flex flex-col gap-1">
                     <KindToggle value={kind} onChange={setKind} />
-                    <textarea
+                    <TextArea
                         value={text}
                         onChange={(e) => setText(e.target.value)}
                         rows={3}
-                        className={TextArea}
+                        fill="sunk"
+                        className="w-full"
                         data-testid="review-comment-edit-text"
                     />
                     <div className="flex justify-end gap-1.5">
-                        <button type="button" className={SmallButton} onClick={() => setEditing(false)}>
-                            {t("common.cancel")}
-                        </button>
-                        <button
+                        <MoltenButton
+                            variant="secondary"
+                            size="sm"
                             type="button"
-                            className="molten-btn cursor-pointer rounded-6 px-2.5 py-1 text-12"
+                            className="flex h-6 items-center gap-1.5 rounded-6 py-0 whitespace-nowrap"
+                            onClick={() => setEditing(false)}
+                        >
+                            {t("common.cancel")}
+                        </MoltenButton>
+                        <MoltenButton
+                            variant="primary"
+                            type="button"
+                            className="px-2.5 py-1"
                             disabled={text.trim() === "" || busy}
                             onClick={save}
                             data-testid="review-comment-edit-save"
                         >
                             {t("common.save")}
-                            <MoltenWave />
-                        </button>
+                        </MoltenButton>
                     </div>
                 </div>
             ) : (
@@ -262,59 +249,72 @@ export function CommentCard({
             )}
             {!editing ? (
                 <div className="flex flex-wrap items-center gap-1">
-                    {actions.map((action) => (
-                        <button
-                            key={action}
-                            type="button"
-                            className={
-                                action === "accept" || action === "stage"
-                                    ? "molten-btn flex h-6 cursor-pointer items-center rounded-6 px-2 text-11"
-                                    : cn(SmallButton, action === "drop" && "hover:text-danger")
-                            }
-                            disabled={busy}
-                            title={ActionTitles[action]}
-                            onClick={() => run(() => model.commentAction(comment, action))}
-                            data-testid={`review-comment-${action}`}
-                        >
-                            {ActionLabels[action]}
-                            {action === "accept" || action === "stage" ? <MoltenWave /> : null}
-                        </button>
-                    ))}
+                    {actions.map((action) => {
+                        const filled = action === "accept" || action === "stage";
+                        return (
+                            <MoltenButton
+                                key={action}
+                                variant={filled ? "primary" : "secondary"}
+                                size="sm"
+                                type="button"
+                                className={cn(
+                                    "flex h-6 items-center rounded-6 py-0",
+                                    !filled && "gap-1.5 whitespace-nowrap",
+                                    action === "drop" && "hover:text-danger"
+                                )}
+                                disabled={busy}
+                                data-tip={ActionTitles[action]}
+                                onClick={() => run(() => model.commentAction(comment, action))}
+                                data-testid={`review-comment-${action}`}
+                            >
+                                {ActionLabels[action]}
+                            </MoltenButton>
+                        );
+                    })}
                     {editable ? (
-                        <button
+                        <MoltenButton
+                            variant="secondary"
+                            size="sm"
                             type="button"
-                            className={SmallButton}
+                            className="flex h-6 items-center gap-1.5 rounded-6 py-0 whitespace-nowrap"
                             onClick={startEdit}
-                            title={t("review.cmt.editTitle")}
+                            data-tip={t("review.cmt.editTitle")}
                             data-testid="review-comment-edit"
                         >
                             <i className="fa fa-solid fa-pen text-10" />
                             {t("review.cmt.edit")}
-                        </button>
+                        </MoltenButton>
                     ) : null}
                     {canDiscuss(comment) ? (
-                        <button
+                        <MoltenButton
+                            variant="secondary"
+                            size="sm"
                             type="button"
-                            className={cn(SmallButton, discussing && "border-accent/60 text-primary")}
+                            className={cn(
+                                "flex h-6 items-center gap-1.5 rounded-6 py-0 whitespace-nowrap",
+                                discussing && "border-accent/60"
+                            )}
                             onClick={() => setDiscussing(!discussing)}
                             aria-expanded={discussing}
-                            title={t("review.cmt.discussTitle")}
+                            data-tip={t("review.cmt.discussTitle")}
                             data-testid="review-comment-discuss"
                         >
                             <i className="fa fa-solid fa-sparkles text-10 text-accent" />
                             {t("review.cmt.discuss")}
-                        </button>
+                        </MoltenButton>
                     ) : null}
                     {(comment.history?.length ?? 0) > 0 ? (
-                        <button
+                        <MoltenButton
+                            variant="ghost"
+                            size="sm"
                             type="button"
-                            className="ml-auto cursor-pointer px-1 text-11 text-muted hover:text-primary"
+                            className="ml-auto px-1"
                             onClick={() => setShowHistory(!showHistory)}
                             aria-expanded={showHistory}
                             data-testid="review-comment-history-toggle"
                         >
                             {t("review.cmt.history", { count: comment.history.length })}
-                        </button>
+                        </MoltenButton>
                     ) : null}
                 </div>
             ) : null}
@@ -365,29 +365,30 @@ function DiscussBox({ model, comment }: { model: ReviewTabModel; comment: Review
         }
     };
     return (
-        <div className="flex flex-col gap-1 rounded-4 border border-border p-1.5" data-testid="review-discuss-box">
-            <textarea
+        <div className="flex flex-col gap-1" data-testid="review-discuss-box">
+            <TextArea
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 onKeyDown={onKeyDown}
                 rows={2}
                 placeholder={t("review.cmt.messagePlaceholder")}
-                className={TextArea}
+                fill="sunk"
+                className="w-full"
                 data-testid="review-discuss-message"
             />
             <div className="flex items-center gap-1.5">
                 <span className="mr-auto text-11 text-muted">{t("review.ask.keys")}</span>
-                <button
+                <MoltenButton
+                    variant="primary"
                     type="button"
-                    className="molten-btn cursor-pointer rounded-6 px-2.5 py-1 text-12"
+                    className="px-2.5 py-1"
                     disabled={sending}
                     onClick={send}
                     data-testid="review-discuss-send"
                 >
                     {sending ? <DominoLoader className="mr-1.5" /> : null}
                     {sending ? t("review.ask.sending") : t("review.ask.send")}
-                    <MoltenWave />
-                </button>
+                </MoltenButton>
             </div>
             {outcome ? (
                 <p
@@ -430,7 +431,8 @@ function Discussion({ model, comment }: { model: ReviewTabModel; comment: Review
                     data-testid="review-discussion-message"
                 >
                     <div className="text-10 text-muted">
-                        {msg.by === "agent" ? t("review.cmt.byAgent") : t("review.cmt.byYou")} · {formatTime(msg.at)}
+                        {msg.by === "agent" ? t("review.cmt.byAgent") : t("review.cmt.byYou")} ·{" "}
+                        {when(msg.at, "fullNumeric")}
                     </div>
                     {msg.by === "agent" ? (
                         <div className="min-w-0 text-12">
@@ -448,7 +450,7 @@ function Discussion({ model, comment }: { model: ReviewTabModel; comment: Review
                     )}
                     {msg.rewrite ? (
                         <div
-                            className="flex flex-col gap-1 rounded-4 border border-border bg-panel px-2 py-1"
+                            className="flex flex-col gap-1 py-1"
                             data-testid="review-rewrite"
                             data-rewritestate={msg.rewritestate}
                         >
@@ -456,23 +458,26 @@ function Discussion({ model, comment }: { model: ReviewTabModel; comment: Review
                             <div className="text-12 whitespace-pre-wrap">{msg.rewrite}</div>
                             {msg === pending && canEdit(comment) ? (
                                 <div className="flex gap-1">
-                                    <button
+                                    <MoltenButton
+                                        variant="primary"
+                                        size="sm"
                                         type="button"
-                                        className="molten-btn flex h-6 cursor-pointer items-center rounded-6 px-2 text-11"
+                                        className="flex h-6 items-center rounded-6 py-0"
                                         onClick={() => use(msg, true)}
                                         data-testid="review-rewrite-use"
                                     >
                                         {t("review.cmt.useRewrite")}
-                                        <MoltenWave />
-                                    </button>
-                                    <button
+                                    </MoltenButton>
+                                    <MoltenButton
+                                        variant="secondary"
+                                        size="sm"
                                         type="button"
-                                        className={SmallButton}
+                                        className="flex h-6 items-center gap-1.5 rounded-6 py-0 whitespace-nowrap"
                                         onClick={() => use(msg, false)}
                                         data-testid="review-rewrite-ignore"
                                     >
                                         {t("review.cmt.ignore")}
-                                    </button>
+                                    </MoltenButton>
                                 </div>
                             ) : msg.rewritestate === "accepted" ? (
                                 <div className="text-10 text-success">{t("review.cmt.used")}</div>
@@ -496,7 +501,7 @@ function History({ comment }: { comment: ReviewComment }) {
             {(comment.history ?? []).map((e, i) => (
                 <li key={i} className="flex flex-col">
                     <span className="text-muted">
-                        {formatTime(e.at)} · {CommentEventLabels[e.event] ?? e.event}
+                        {when(e.at, "fullNumeric")} · {CommentEventLabels[e.event] ?? e.event}
                         {e.by === "agent" ? " " + t("review.cmt.agentSuffix") : ""}
                         {e.kind === "change" && (e.event === "kind" || i === 0) ? ` · ${CommentKindLabels.change}` : ""}
                     </span>
@@ -540,9 +545,11 @@ export function CommentsPanel({ model }: { model: ReviewTabModel }) {
             <CommentGroup model={model} title={t("review.cmt.group.staged")} comments={groups.staged} testId="staged" />
             <CommentGroup model={model} title={t("review.cmt.group.drafts")} comments={groups.drafts} testId="drafts" />
             {groups.dropped.length > 0 ? (
-                <button
+                <MoltenButton
+                    variant="link"
+                    size="sm"
                     type="button"
-                    className="w-fit cursor-pointer text-11 text-muted hover:text-primary"
+                    className="w-fit"
                     onClick={() => setShowDropped(!showDropped)}
                     aria-expanded={showDropped}
                     data-testid="review-comments-dropped-toggle"
@@ -550,7 +557,7 @@ export function CommentsPanel({ model }: { model: ReviewTabModel }) {
                     {showDropped
                         ? t("review.cmt.hideDropped", { count: groups.dropped.length })
                         : t("review.cmt.showDropped", { count: groups.dropped.length })}
-                </button>
+                </MoltenButton>
             ) : null}
             {showDropped ? (
                 <CommentGroup

@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -23,7 +24,11 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/wshutil"
 )
 
-const wsReadWaitTimeout = 15 * time.Second
+// MOLTENTERM-PATCH (#2609): 60 s instead of Wave's 15 s. A page answers the 10 s ping from its message event, which
+// Chromium does not throttle in a hidden page, but a renderer that is not scheduled for a while (a busy or
+// background-priority process, the machine waking) answers several pings late: such a tab keeps its socket. A dead
+// peer still goes at once (its process exit closes the TCP connection) and a hung one within a minute.
+const wsReadWaitTimeout = 60 * time.Second
 const wsWriteWaitTimeout = 10 * time.Second
 const wsPingPeriodTickTime = 10 * time.Second
 const wsInitialPingTime = 1 * time.Second
@@ -127,15 +132,41 @@ func processWSCommand(jmsg map[string]any, outputCh chan any, rpcInputCh chan ba
 	}
 }
 
-func ReadLoop(conn *websocket.Conn, outputCh chan any, closeCh chan any, rpcInputCh chan baseds.RpcInputChType, routeId string) {
-	readWait := wsReadWaitTimeout
+// MOLTENTERM-PATCH (#2609): what ReadLoop and WriteLoop of one websocket share. `writeFailed` is set by WriteLoop
+// before it closes the connection, so the read failure that follows is logged as the teardown it is.
+type wsConnState struct {
+	readWait    time.Duration
+	writeFailed atomic.Bool
+}
+
+func makeWsConnState() *wsConnState {
+	return &wsConnState{readWait: wsReadWaitTimeout}
+}
+
+// MOLTENTERM-PATCH (#2557, #2609): a close the peer asked for (1000, 1001, or 1005 from a bare close(), which the
+// frontend's WSControl and Electron main send), or a read ended by WriteLoop's own close, is an expected teardown.
+func logReadEnd(routeId string, err error, st *wsConnState) {
+	if websocket.IsCloseError(err, websocket.CloseNormalClosure, websocket.CloseGoingAway, websocket.CloseNoStatusReceived) {
+		log.Printf("[websocket] ReadPump closed (%s): %v\n", routeId, err)
+		return
+	}
+	if st.writeFailed.Load() {
+		log.Printf("[websocket] ReadPump closed (%s) after the write side failed: %v\n", routeId, err)
+		return
+	}
+	log.Printf("[websocket] ReadPump error (%s): %v\n", routeId, err)
+}
+
+func ReadLoop(conn *websocket.Conn, outputCh chan any, closeCh chan any, rpcInputCh chan baseds.RpcInputChType, routeId string, st *wsConnState) {
 	conn.SetReadLimit(wsMaxMessageSize)
-	conn.SetReadDeadline(time.Now().Add(readWait))
 	defer close(closeCh)
 	for {
+		// MOLTENTERM-PATCH (#2609): the deadline is set right before each read, so the time this loop spends handing
+		// a message on (a blocked rpcInputCh or outputCh) never counts against the peer.
+		conn.SetReadDeadline(time.Now().Add(st.readWait))
 		_, message, err := conn.ReadMessage()
 		if err != nil {
-			log.Printf("[websocket] ReadPump error (%s): %v\n", routeId, err)
+			logReadEnd(routeId, err, st)
 			break
 		}
 		jmsg := map[string]any{}
@@ -144,7 +175,6 @@ func ReadLoop(conn *websocket.Conn, outputCh chan any, closeCh chan any, rpcInpu
 			log.Printf("[websocket] error unmarshalling json: %v\n", err)
 			break
 		}
-		conn.SetReadDeadline(time.Now().Add(readWait))
 		msgType := getMessageType(jmsg)
 		if msgType == "pong" {
 			// nothing
@@ -179,7 +209,15 @@ func writeWsText(conn *websocket.Conn, barr []byte, timeout time.Duration) error
 	return conn.WriteMessage(websocket.TextMessage, barr)
 }
 
-func WriteLoop(conn *websocket.Conn, outputCh chan any, closeCh chan any, routeId string) {
+// MOLTENTERM-PATCH (#2609): marks the write side failed, then closes, so ReadLoop stops at once instead of waiting
+// out its read deadline (a failed ping used to leave the connection open: no more pings, and a hidden page, whose own
+// ping runs about once a minute, then timed out as "ReadPump error").
+func closeAfterWriteFailure(conn *websocket.Conn, st *wsConnState) {
+	st.writeFailed.Store(true)
+	conn.Close()
+}
+
+func WriteLoop(conn *websocket.Conn, outputCh chan any, closeCh chan any, routeId string, st *wsConnState) {
 	ticker := time.NewTicker(wsInitialPingTime)
 	defer ticker.Stop()
 	initialPing := true
@@ -200,7 +238,7 @@ func WriteLoop(conn *websocket.Conn, outputCh chan any, closeCh chan any, routeI
 			}
 			err = writeWsText(conn, barr, wsWriteWaitTimeout) // MOLTENTERM-PATCH (#223)
 			if err != nil {
-				conn.Close()
+				closeAfterWriteFailure(conn, st) // MOLTENTERM-PATCH (#2609)
 				log.Printf("[websocket] WritePump error (%s): %v\n", routeId, err)
 				return
 			}
@@ -208,6 +246,7 @@ func WriteLoop(conn *websocket.Conn, outputCh chan any, closeCh chan any, routeI
 		case <-ticker.C:
 			err := WritePing(conn)
 			if err != nil {
+				closeAfterWriteFailure(conn, st) // MOLTENTERM-PATCH (#2609)
 				log.Printf("[websocket] WritePump error (%s): %v\n", routeId, err)
 				return
 			}
@@ -281,6 +320,7 @@ func HandleWsInternal(w http.ResponseWriter, r *http.Request) error {
 	defer wproxy.Close() // MOLTENTERM-PATCH (#2334): a router send racing this close finds the proxy closed instead of panicking
 	registerConn(wsConnId, stableId, wproxy)
 	defer unregisterConn(wsConnId, stableId)
+	connState := makeWsConnState() // MOLTENTERM-PATCH (#2609)
 	wg := &sync.WaitGroup{}
 	wg.Add(2)
 	go func() {
@@ -302,14 +342,14 @@ func HandleWsInternal(w http.ResponseWriter, r *http.Request) error {
 			panichandler.PanicHandler("HandleWsInternal:ReadLoop", recover())
 		}()
 		defer wg.Done()
-		ReadLoop(conn, outputCh, closeCh, wproxy.FromRemoteCh, stableId)
+		ReadLoop(conn, outputCh, closeCh, wproxy.FromRemoteCh, stableId, connState)
 	}()
 	go func() {
 		defer func() {
 			panichandler.PanicHandler("HandleWsInternal:WriteLoop", recover())
 		}()
 		defer wg.Done()
-		WriteLoop(conn, outputCh, closeCh, stableId)
+		WriteLoop(conn, outputCh, closeCh, stableId, connState)
 	}()
 	wg.Wait()
 	close(wproxy.FromRemoteCh)

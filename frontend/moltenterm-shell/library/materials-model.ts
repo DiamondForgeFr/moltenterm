@@ -5,6 +5,7 @@
 // project by wavesrv's registry (FR-MAT-001, pkg/molten/materials). The route's names and types, and the rules the
 // section shows its rows by.
 
+import { when } from "../time-format";
 import { matchesQuery } from "./library-model";
 
 // must match pkg/molten/agentmaterials.go
@@ -137,14 +138,8 @@ function dayStart(at: number): number {
 }
 
 function dayLabel(at: number, now: number, locale: string): string {
-    const date = new Date(at);
-    const sameYear = date.getFullYear() === new Date(now).getFullYear();
-    return new Intl.DateTimeFormat(locale, {
-        weekday: "long",
-        day: "numeric",
-        month: "long",
-        year: sameYear ? undefined : "numeric",
-    }).format(date);
+    const sameYear = new Date(at).getFullYear() === new Date(now).getFullYear();
+    return when(at, sameYear ? "weekdayLongDay" : "weekdayLongDayYear", { locale });
 }
 
 // Pinned first, then by day (Today, Yesterday, then dates), the newest first in each (AC2, AC5).

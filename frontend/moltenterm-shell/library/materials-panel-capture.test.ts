@@ -12,6 +12,14 @@ describe("materials panel capture (#1560)", () => {
         expect(shownByPanel(null)).toBeNull();
     });
 
+    it("offers a page of a browser panel, and nothing of a private or discreet one (#2727)", () => {
+        const page = { view: "molten-browser", url: "https://example.org/a" };
+        expect(shownByPanel(page)).toEqual({ urls: ["https://example.org/a"] });
+        for (const mode of ["private", "discreet"]) {
+            expect(shownByPanel({ ...page, "molten:browser:mode": mode })).toBeNull();
+        }
+    });
+
     it("offers a panel's capture once per gap, again when it shows something else", () => {
         let t = 1000;
         const sent: string[] = [];

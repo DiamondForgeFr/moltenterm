@@ -8,10 +8,13 @@ import { cn, fireAndForget } from "@/util/util";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
-import { MoltenWave } from "../molten-button";
 import { openWebLink } from "../open-web-link";
+import { MoltenButton } from "../suite/button";
+import { SelectField, TextField } from "../suite/fields";
+import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { DiffView } from "./release-setup";
+import { SetupBlock } from "./release-setup-block";
 import { setupPrState, setupTickets } from "./release-setup-client";
 import {
     prNamesOf,
@@ -23,8 +26,6 @@ import {
     SetupTicketChoice,
 } from "./release-setup-model";
 
-const SectionClass = "flex flex-col gap-2 rounded-6 border border-border p-3";
-const SectionTitle = "text-12 font-medium text-primary";
 const PollMs = 400;
 
 export const PipelineFile = ".molten/project.json";
@@ -97,46 +98,39 @@ export function UncommittedNotice({
         return null;
     }
     return (
-        <div
-            className={cn(
-                "flex flex-col gap-1.5 rounded-4 border px-3 py-2 text-12",
-                plan.included ? "border-accent/40 bg-accent/10" : "border-warning/40 bg-warning/10"
-            )}
-            data-testid="setup-uncommitted"
-        >
-            <p className="text-secondary">
-                {plan.included
-                    ? t(asChanges ? "mc.setup.pr.includedAsChanges" : "mc.setup.pr.included")
-                    : t("mc.setup.pr.uncommitted", { path: PipelineFile, ref: plan.ref || "HEAD" })}
-            </p>
-            {plan.conflict && !plan.included ? (
-                <p className="text-11 text-warning" data-testid="setup-uncommitted-conflict">
-                    {t("mc.setup.pr.conflict", { ref: plan.ref || "HEAD" })}
+        <Callout tone={plan.included ? "info" : "warning"} plain data-testid="setup-uncommitted">
+            <div className="flex flex-col gap-1.5">
+                <p className="text-secondary">
+                    {plan.included
+                        ? t(asChanges ? "mc.setup.pr.includedAsChanges" : "mc.setup.pr.included")
+                        : t("mc.setup.pr.uncommitted", { path: PipelineFile, ref: plan.ref || "HEAD" })}
                 </p>
-            ) : null}
-            <div className="flex flex-wrap gap-3">
-                {plan.conflict && !plan.included ? null : (
-                    <button
-                        type="button"
-                        className="cursor-pointer text-11 text-primary underline-offset-2 hover:underline"
-                        onClick={() => onInclude(!plan.included)}
-                        data-testid="setup-include-local"
-                    >
-                        {plan.included ? t("mc.setup.pr.leaveOut") : t("mc.setup.pr.include")}
-                    </button>
-                )}
-                {plan.local != null ? (
-                    <button
-                        type="button"
-                        className="cursor-pointer text-11 text-muted hover:text-primary"
-                        onClick={() => setOpen(!open)}
-                    >
-                        {open ? t("mc.setup.pr.hideChanges") : t("mc.setup.pr.seeChanges")}
-                    </button>
+                {plan.conflict && !plan.included ? (
+                    <p className="text-11 text-warning" data-testid="setup-uncommitted-conflict">
+                        {t("mc.setup.pr.conflict", { ref: plan.ref || "HEAD" })}
+                    </p>
                 ) : null}
+                <div className="flex flex-wrap gap-3">
+                    {plan.conflict && !plan.included ? null : (
+                        <MoltenButton
+                            variant="link"
+                            size="sm"
+                            type="button"
+                            onClick={() => onInclude(!plan.included)}
+                            data-testid="setup-include-local"
+                        >
+                            {plan.included ? t("mc.setup.pr.leaveOut") : t("mc.setup.pr.include")}
+                        </MoltenButton>
+                    )}
+                    {plan.local != null ? (
+                        <MoltenButton variant="link" size="sm" type="button" onClick={() => setOpen(!open)}>
+                            {open ? t("mc.setup.pr.hideChanges") : t("mc.setup.pr.seeChanges")}
+                        </MoltenButton>
+                    ) : null}
+                </div>
+                {open && plan.local != null ? <DiffView before={current} after={plan.local} /> : null}
             </div>
-            {open && plan.local != null ? <DiffView before={current} after={plan.local} /> : null}
-        </div>
+        </Callout>
     );
 }
 
@@ -180,10 +174,10 @@ function TicketPicker({
     }, [dir, plan.ongithub]);
     if (!plan.ongithub) {
         return (
-            <input
+            <TextField
                 type="number"
                 min={1}
-                className="w-28 rounded-4 border border-border bg-transparent px-2 py-1 text-12"
+                className="w-28"
                 value={choice.ticket > 0 ? String(choice.ticket) : ""}
                 placeholder={t("mc.setup.pr.ticketNumber")}
                 disabled={disabled}
@@ -194,8 +188,7 @@ function TicketPicker({
     }
     return (
         <div className="flex min-w-0 flex-col gap-1.5">
-            <select
-                className="max-w-full cursor-pointer rounded-4 border border-border bg-panel px-2 py-1 text-12"
+            <SelectField
                 value={choice.ticket > 0 ? String(choice.ticket) : "new"}
                 disabled={disabled || tickets == null}
                 onChange={(e) =>
@@ -213,7 +206,7 @@ function TicketPicker({
                         #{ticket.number} · {ticket.title}
                     </option>
                 ))}
-            </select>
+            </SelectField>
             {tickets == null ? (
                 <span className="text-11 text-muted">
                     <DominoLoader className="mr-1" />
@@ -222,9 +215,7 @@ function TicketPicker({
             ) : null}
             {error ? <span className="text-11 text-warning">{error}</span> : null}
             {choice.ticket > 0 ? null : (
-                <input
-                    type="text"
-                    className="rounded-4 border border-border bg-transparent px-2 py-1 text-12"
+                <TextField
                     value={choice.title}
                     placeholder={plan.tickettitle}
                     aria-label={t("mc.setup.pr.ticketTitle")}
@@ -272,48 +263,49 @@ function Outcome({ job, onAgain }: { job: SetupPrJob; onAgain: () => void }) {
     if (job.failure != null) {
         const code = job.failure.code;
         return (
-            <div
-                className="flex flex-col gap-1.5 rounded-4 border border-error/40 bg-error/10 px-3 py-2 text-12"
-                role="alert"
-                data-testid="setup-pr-failure"
-                data-code={code}
-            >
-                <p className="text-danger">
-                    {t(`mc.setup.pr.failure.${code}`, {
-                        ref: job.ref,
-                        commit: job.failure.commit ?? "",
-                        branch: job.branch ?? "",
-                        target: job.target,
-                        path: PipelineFile,
-                    })}
-                </p>
-                {job.failure.output ? (
-                    <pre className="max-h-24 overflow-auto font-mono text-11 whitespace-pre-wrap text-secondary">
-                        {job.failure.output}
-                    </pre>
-                ) : null}
-                {code === "moved" || code === "localChanged" || code === "updateChanged" ? (
-                    <div>
-                        <button
-                            type="button"
-                            className="molten-btn cursor-pointer rounded-6 px-3 py-1 text-11"
-                            onClick={onAgain}
-                            data-testid="setup-pr-again"
-                        >
-                            {t("mc.setup.pr.prepareAgain")}
-                        </button>
-                    </div>
-                ) : null}
-            </div>
+            <Callout tone="danger" role="alert" data-testid="setup-pr-failure" data-code={code}>
+                <div className="flex flex-col gap-1.5">
+                    <p>
+                        {t(`mc.setup.pr.failure.${code}`, {
+                            ref: job.ref,
+                            commit: job.failure.commit ?? "",
+                            branch: job.branch ?? "",
+                            target: job.target,
+                            path: PipelineFile,
+                        })}
+                    </p>
+                    {job.failure.output ? (
+                        <pre className="max-h-24 overflow-auto font-mono text-11 whitespace-pre-wrap text-secondary">
+                            {job.failure.output}
+                        </pre>
+                    ) : null}
+                    {code === "moved" || code === "localChanged" || code === "updateChanged" ? (
+                        <div>
+                            <MoltenButton
+                                variant="primary"
+                                size="sm"
+                                type="button"
+                                className="rounded-6 px-3 py-1"
+                                onClick={onAgain}
+                                data-testid="setup-pr-again"
+                            >
+                                {t("mc.setup.pr.prepareAgain")}
+                            </MoltenButton>
+                        </div>
+                    ) : null}
+                </div>
+            </Callout>
         );
     }
     if (job.mode === "patch") {
         return (
             <div className="flex flex-wrap items-center gap-2 text-12 text-secondary" data-testid="setup-pr-patch">
                 <span>{copied ? t("mc.setup.pr.copied") : t("mc.setup.pr.patchReady")}</span>
-                <button
+                <MoltenButton
+                    variant="secondary"
+                    size="sm"
                     type="button"
-                    className="cursor-pointer rounded-4 border border-border px-2 py-1 text-11 text-secondary hover:bg-hover hover:text-primary"
+                    className="py-1"
                     onClick={() =>
                         fireAndForget(async () => {
                             await navigator.clipboard.writeText(job.patch ?? "");
@@ -322,7 +314,7 @@ function Outcome({ job, onAgain }: { job: SetupPrJob; onAgain: () => void }) {
                     }
                 >
                     {t("mc.setup.pr.copyAgain")}
-                </button>
+                </MoltenButton>
             </div>
         );
     }
@@ -377,20 +369,19 @@ function IgnoredNote({ ignored }: { ignored: SetupPrIgnored[] }) {
         return null;
     }
     return (
-        <div
-            className="flex flex-col gap-1 rounded-4 border border-border px-3 py-2 text-12"
-            data-testid="setup-pr-ignored"
-        >
-            {ignored.map((rule) => (
-                <p key={rule.source + "\u0000" + rule.pattern} className="text-secondary">
-                    {t(rule.shared ? "mc.setup.pr.ignored.shared" : "mc.setup.pr.ignored.local", {
-                        pattern: rule.pattern,
-                        source: rule.source,
-                        files: rule.files.join(", "),
-                    })}
-                </p>
-            ))}
-        </div>
+        <Callout plain data-testid="setup-pr-ignored">
+            <div className="flex flex-col gap-1">
+                {ignored.map((rule) => (
+                    <p key={rule.source + "\u0000" + rule.pattern}>
+                        {t(rule.shared ? "mc.setup.pr.ignored.shared" : "mc.setup.pr.ignored.local", {
+                            pattern: rule.pattern,
+                            source: rule.source,
+                            files: rule.files.join(", "),
+                        })}
+                    </p>
+                ))}
+            </div>
+        </Callout>
     );
 }
 
@@ -415,7 +406,7 @@ export function PrPanel({
     onAgain: () => void;
 }) {
     const t = useT();
-    const panel = useRef<HTMLDivElement>(null);
+    const panel = useRef<HTMLElement>(null);
     // The block sits under the diff: the progress and the outcome are brought into view.
     useEffect(() => {
         if (job?.id) {
@@ -427,10 +418,9 @@ export function PrPanel({
     }
     if (!plan.git) {
         return (
-            <div className={SectionClass} data-testid="setup-pr">
-                <div className={SectionTitle}>{t("mc.setup.pr.title")}</div>
+            <SetupBlock title={t("mc.setup.pr.title")} concept="review" data-testid="setup-pr">
                 <p className="text-12 text-warning">{t("mc.setup.pr.noGit")}</p>
-            </div>
+            </SetupBlock>
         );
     }
     const live = job != null && job.failure == null ? job : null;
@@ -439,15 +429,19 @@ export function PrPanel({
     // After a failure the ticket can change (a branch that already exists takes another ticket).
     const locked = busy || (job?.finished && job.failure == null);
     return (
-        <div className={SectionClass} data-testid="setup-pr" ref={panel}>
-            <div className={SectionTitle}>{t("mc.setup.pr.title")}</div>
-            <p className="text-11 text-muted">
-                {plan.ongithub
+        <SetupBlock
+            title={t("mc.setup.pr.title")}
+            concept="review"
+            description={
+                plan.ongithub
                     ? t("mc.setup.pr.desc")
                     : plan.remote === false
                       ? t("mc.setup.pr.descNoRemote")
-                      : t("mc.setup.pr.descPatch")}
-            </p>
+                      : t("mc.setup.pr.descPatch")
+            }
+            data-testid="setup-pr"
+            ref={panel}
+        >
             <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 text-12">
                 {plan.ticketrequired ? (
                     <>
@@ -489,7 +483,7 @@ export function PrPanel({
                     {error}
                 </p>
             ) : null}
-        </div>
+        </SetupBlock>
     );
 }
 
@@ -514,38 +508,34 @@ export function PrFooterButtons({
     if (job?.finished && job.failure == null && job.mode === "pr") {
         return null;
     }
-    const primary =
-        "molten-btn inline-flex cursor-pointer items-center rounded-6 px-3 py-1.5 text-12 disabled:cursor-default disabled:opacity-50";
-    const plain =
-        "cursor-pointer rounded-4 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50";
     const github = plan?.ongithub;
     return (
         <>
-            <button
+            <MoltenButton
                 key="patch"
+                variant={github ? "secondary" : "primary"}
                 type="button"
-                className={github ? plain : primary}
+                className={github ? "rounded-4" : "inline-flex items-center"}
                 disabled={!canPatch || busy}
                 onClick={() => onOpen("patch")}
                 data-testid="setup-copy-patch"
             >
                 {busy && job?.mode === "patch" ? <DominoLoader className="mr-1.5" /> : null}
                 {t("mc.setup.pr.copyPatch")}
-                {github ? null : <MoltenWave />}
-            </button>
+            </MoltenButton>
             {github ? (
-                <button
+                <MoltenButton
                     key="write"
+                    variant="primary"
                     type="button"
-                    className={primary}
+                    className="inline-flex items-center"
                     disabled={!canOpen || busy}
                     onClick={() => onOpen("pr")}
                     data-testid="setup-write"
                 >
                     {busy && job?.mode !== "patch" ? <DominoLoader className="mr-1.5" /> : null}
                     {t("mc.setup.pr.open")}
-                    <MoltenWave />
-                </button>
+                </MoltenButton>
             ) : null}
         </>
     );

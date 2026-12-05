@@ -17,15 +17,14 @@ import { ReactNode, useEffect, useRef, useState } from "react";
 import { GoToButton } from "../go-to-button";
 import { tCount as translateCount, t as translateNow, useT } from "../i18n/i18n";
 import { InlineCodeText } from "../inline-code";
-import { MoltenWave } from "../molten-button";
 import { RowBoundary, WorkRow } from "../notification-center";
 import { MaxRenderedRows, notificationSourceLabel, NotificationSubject, subjectOf } from "../notification-rules";
 import { openNotificationSettings } from "../notification-settings";
 import { WorkspaceLabel, workspaceLabel } from "../notification-workspace";
+import { WorkspaceChip } from "../notification-workspace-chip";
 import {
     archivedEntries,
     displayActions,
-    formatAge,
     MoltentermNotification,
     NotificationAction,
     notificationActionLabel,
@@ -35,9 +34,11 @@ import {
 } from "../notifications-model";
 import { MoltentermNotifications } from "../notifications-store";
 import { useRunningWork } from "../running-work";
+import { MoltenButton } from "../suite/button";
+import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
+import { ago } from "../time-format";
 import { toneOf } from "../toast-model";
-import { GhostButton, PrimaryButton, SecondaryButton } from "./boss-card-buttons";
 import { HandoffRowView } from "./boss-handoff-row";
 import { ToHandleAction, toHandleHeadline, toHandleName } from "./boss-to-handle-model";
 import {
@@ -49,8 +50,8 @@ import {
     rowSourceId,
     sourceBesideWorkspace,
 } from "./brokk-notes-model";
-import { EmptyLine, HeaderIconButton, PanelFrame, PanelProblem } from "./brokk-panel-frame";
-import { goToWorkspace, labelOfRow, WorkspaceTag } from "./brokk-workspace-tag";
+import { EmptyLine, HeaderIconButton, PanelFrame } from "./brokk-panel-frame";
+import { goToWorkspace, labelOfRow } from "./brokk-workspace-tag";
 import { BrokkActions } from "./use-brokk-actions";
 
 // The ordered rows of the two lists carry the same testids as the centre's and the card's rows, so a surface that knows
@@ -90,9 +91,11 @@ function RowButton({
     onClick: () => void;
 }) {
     return (
-        <button
+        <MoltenButton
             type="button"
-            className={primary ? PrimaryButton : SecondaryButton}
+            variant={primary ? "primary" : "secondary"}
+            size="sm"
+            className={cn("rounded-6 whitespace-nowrap", primary && "px-2.5")}
             disabled={busy || disabled}
             data-testid={testId}
             data-primary={primary ? "true" : "false"}
@@ -104,8 +107,7 @@ function RowButton({
         >
             {busy ? <DominoLoader className="mr-1" /> : null}
             {label}
-            {primary ? <MoltenWave /> : null}
-        </button>
+        </MoltenButton>
     );
 }
 
@@ -119,19 +121,20 @@ function todoButtons(actions: ToHandleAction[]): ToHandleAction[] {
 function ArchiveButton({ onArchive }: { onArchive: () => void }) {
     const t = useT();
     return (
-        <button
+        <MoltenButton
             type="button"
-            title={t("notif.center.archive")}
+            variant="icon"
+            data-tip={t("notif.center.archive")}
             aria-label={t("notif.center.archive")}
             data-testid="notification-archive"
             onClick={(e) => {
                 e.stopPropagation();
                 onArchive();
             }}
-            className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-6 text-11 text-muted opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-hover hover:text-primary focus-visible:opacity-100"
+            className="text-11 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100"
         >
             <i className="fa fa-solid fa-box-archive" aria-hidden />
-        </button>
+        </MoltenButton>
     );
 }
 
@@ -139,9 +142,11 @@ function ArchiveButton({ onArchive }: { onArchive: () => void }) {
 function RestoreButton({ onRestore }: { onRestore: () => void }) {
     const t = useT();
     return (
-        <button
+        <MoltenButton
             type="button"
-            className={SecondaryButton}
+            variant="secondary"
+            size="sm"
+            className="rounded-6 whitespace-nowrap"
             data-testid="notification-restore"
             onClick={(e) => {
                 e.stopPropagation();
@@ -149,7 +154,7 @@ function RestoreButton({ onRestore }: { onRestore: () => void }) {
             }}
         >
             {t("notif.center.restore")}
-        </button>
+        </MoltenButton>
     );
 }
 
@@ -345,20 +350,19 @@ function EntryRowBody({
                 ))}
                 extra={
                     silenceable ? (
-                        <button
+                        <MoltenButton
                             type="button"
+                            variant="ghost"
+                            size="sm"
                             data-testid="notification-silence"
                             onClick={(e) => {
                                 e.stopPropagation();
                                 onSilence(subject);
                             }}
-                            className={cn(
-                                GhostButton,
-                                "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100"
-                            )}
+                            className="rounded-6 whitespace-nowrap opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100"
                         >
                             {t("notif.center.silence")}
-                        </button>
+                        </MoltenButton>
                     ) : null
                 }
                 goTo={
@@ -496,14 +500,14 @@ function NoteRowView({
         >
             <div className="mt-brokk-rh">
                 <PriorityMark priority={row.priority} />
-                <WorkspaceTag label={label} onGo={() => goToWorkspace(label)} />
+                <WorkspaceChip dot label={label} onGo={() => goToWorkspace(label)} />
                 {source !== "" ? (
                     <span className="mt-brokk-src" data-testid="notification-source">
                         {source}
                     </span>
                 ) : null}
                 {row.unread && row.source === "entry" ? <span className="mt-brokk-unread" aria-hidden /> : null}
-                {row.since > 0 ? <span className="mt-brokk-when">{formatAge(row.since, now)}</span> : null}
+                {row.since > 0 ? <span className="mt-brokk-when">{ago(row.since, now, "short")}</span> : null}
             </div>
             {handoff ? (
                 <HandoffRowView item={row.item} busyId={actions.busyId} onRun={actions.runTodo} end={archiveButton} />
@@ -761,7 +765,11 @@ export function NotificationsPanel({
                     </>
                 )}
             </div>
-            <PanelProblem problem={actions.problem} />
+            {actions.problem ? (
+                <Callout tone="danger" compact role="status" data-tip={actions.problem} className="shrink-0">
+                    <span className="block truncate">{actions.problem}</span>
+                </Callout>
+            ) : null}
         </PanelFrame>
     );
 }

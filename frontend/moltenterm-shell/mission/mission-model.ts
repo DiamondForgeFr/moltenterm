@@ -5,11 +5,13 @@
 // modules read. Kept apart from the components so the rules can be tested without the app.
 
 import { guideCalls, type FeatureMatrix } from "../agent-info/agent-features-model";
+import { PipelineGuideName } from "../agent-info/guide-names";
 import { t } from "../i18n/i18n";
 import type { ServerText } from "../i18n/server-text";
 import { DefaultTagPrefix } from "../releases/versions";
 import { GithubRelease, Milestone, PullRequest, WorkflowRun } from "./github";
 import { labelRecord } from "./mission-i18n";
+import type { SlotBusy } from "./slot-ask-model";
 
 export type RawCommit = {
     sha: string;
@@ -88,6 +90,13 @@ export type MissionBranch = {
 export type MissionGit = {
     trunk: string;
     release: string;
+    // Where each name was read (molten.BranchFrom… in pkg/molten/branches.go): the settings, SaaSFoundry, or git
+    // alone (#2556).
+    trunkfrom?: string;
+    releasefrom?: string;
+    // The project settings declare its versions or releases; without them and without a tag, no next version is
+    // shown (#2556).
+    versionsdeclared?: boolean;
     current?: string;
     remoteurl?: string;
     branches: MissionBranch[];
@@ -149,6 +158,8 @@ export type PipelineAdapterStep = PipelineCommand & {
     id: string;
     title: string;
     section: string;
+    // What the step does, one sentence shown under its title (#2756).
+    description?: string;
     // The environment a cd step deploys to (#559).
     environment?: string;
     confirm?: boolean;
@@ -171,6 +182,8 @@ export type PipelineDef = {
         jobs: (PipelineCommand & { name: string; title?: string; lane?: string; description?: string })[];
         prepare?: PipelineCommand;
         statuses?: string;
+        // The checks that are the project's dependency or security scan (ci.security).
+        security?: { checks: string[] };
     };
     builds?: (PipelineCommand & {
         id: string;
@@ -197,6 +210,8 @@ export type PipelineReport = {
     valid: boolean;
     errors: string[];
     warnings: string[];
+    // The fields this build does not know, by path: ignored, the pipeline stays valid (#2370).
+    unknown?: string[];
     pipeline?: PipelineDef;
 };
 
@@ -252,34 +267,15 @@ export function githubStateMessage(github: MissionGithub): string {
     return null;
 }
 
-export function formatAge(at: number, now: number): string {
-    if (!at) {
-        return t("mc.time.never");
-    }
-    const seconds = Math.max(0, Math.round((now - at) / 1000));
-    if (seconds < 45) {
-        return t("mc.time.justNow");
-    }
-    const minutes = Math.round(seconds / 60);
-    if (minutes < 60) {
-        return t("mc.time.minAgo", { count: minutes });
-    }
-    const hours = Math.round(minutes / 60);
-    if (hours < 24) {
-        return t("mc.time.hAgo", { count: hours });
-    }
-    return t("mc.time.dAgo", { count: Math.round(hours / 24) });
-}
-
 // The open pull requests by branch, so a limb of the tree can show its PR.
 export function prsByBranch(prs: readonly PullRequest[]): Map<string, { number: number; url: string }> {
     return new Map((prs ?? []).map((pr) => [pr.headRefName, { number: pr.number, url: pr.url }]));
 }
 
-// How to start the molten-pipeline guide in each agent the guides work with (`molten agent list` shows the same), from
+// How to start the mt-pipeline guide in each agent the guides work with (`molten agent list` shows the same), from
 // the compatibility matrix (FR-AGC-003).
 export function pipelineInvocations(matrix: FeatureMatrix): { agent: string; invocation: string }[] {
-    return guideCalls(matrix, "molten-pipeline").map((g) => ({ agent: g.agents.join(", "), invocation: g.call }));
+    return guideCalls(matrix, PipelineGuideName).map((g) => ({ agent: g.agents.join(", "), invocation: g.call }));
 }
 
 export type PipelineStage = "loading" | "absent" | "invalid" | "valid";
@@ -393,7 +389,13 @@ export type ManualCheckFailure = {
 // type and subject are its newest commit's in the range, why it is listed (#1717).
 export type CoverageItem = { ticket?: number; text: string; url?: string; type?: string; subject?: string };
 
-export type RunResult = { run?: RunRecord; untrusted?: UntrustedInfo; unproved?: ManualCheckFailure };
+export type RunResult = {
+    run?: RunRecord;
+    untrusted?: UntrustedInfo;
+    unproved?: ManualCheckFailure;
+    // Every heavy-work slot is taken and the window asks the developer what to do: nothing started (#2768).
+    busy?: SlotBusy;
+};
 
 export type LogChunk = { text: string; size: number };
 
@@ -426,6 +428,25 @@ export function logTail(text: string, lines: number): string[] {
         .split(/\r?\n|\r/)
         .filter((l) => l.trim() !== "")
         .slice(-lines);
+}
+
+// What the tools around a command print when it fails, which says nothing of why: an exit code, a runner's own line.
+const ExitNoiseRegexes = [
+    /^(exit(ed)?|process exited)( with)?( status| code)?:?\s*-?\d+\.?$/i,
+    /^(error:?\s*)?command failed with exit code \d+\.?$/i,
+    /^npm (err!|error)\s*(code|errno|path|command|syscall|signal|lifecycle|a complete log|$)/i,
+    /^(error\s+)?elifecycle\b/i,
+    /^task: failed to run task\b/i,
+    /^make(\[\d+\])?: \*\*\*/,
+    /^error: script ".*" exited with code \d+\.?$/i,
+];
+
+// Why a run failed, in its own words (#2756): the last line of its log that says something, past the exit codes and the
+// runners' trailers, without terminal colours. Empty when the log is.
+export function failureReason(log: string): string {
+    const lines = logTail(log, 40).map((l) => l.trim());
+    const meaningful = lines.filter((l) => /[\p{L}\p{N}]/u.test(l) && !ExitNoiseRegexes.some((r) => r.test(l)));
+    return meaningful[meaningful.length - 1] ?? lines[lines.length - 1] ?? "";
 }
 
 export type RunLogMode = "auto" | "full" | "hidden";
@@ -464,17 +485,4 @@ export function runLogVisible(run: RunRecord, mode: RunLogMode, stale?: boolean)
         return true;
     }
     return run.state !== "success" && !run.closed && !stale;
-}
-
-export function formatElapsed(ms: number): string {
-    const seconds = Math.max(0, Math.round(ms / 1000));
-    const minutes = Math.floor(seconds / 60);
-    if (minutes === 0) {
-        return `${seconds} s`;
-    }
-    const hours = Math.floor(minutes / 60);
-    if (hours === 0) {
-        return `${minutes} min ${String(seconds % 60).padStart(2, "0")}`;
-    }
-    return `${hours} h ${String(minutes % 60).padStart(2, "0")}`;
 }

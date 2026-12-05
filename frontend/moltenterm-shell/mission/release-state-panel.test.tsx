@@ -42,7 +42,7 @@ describe("Next public release bars (#882)", () => {
     it("truncates a label instead of a fixed width, and keeps its full text in the title", () => {
         for (const bar of View.bars) {
             const label = Markup.match(
-                new RegExp(`data-testid="release-bar-${bar.key}"><span class="([^"]*)" title="([^"]*)">([^<]*)</span>`)
+                new RegExp(`data-testid="release-bar-${bar.key}"><span class="([^"]*)" data-tip="([^"]*)">([^<]*)</span>`)
             );
             expect(label).not.toBeNull();
             const [, classes, title, text] = label;

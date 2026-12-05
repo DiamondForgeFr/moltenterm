@@ -397,6 +397,7 @@ func TestSensitiveClassifier(t *testing.T) {
 	searchButton := targetInfo{Found: true, Kind: "button", SubmitControl: true}
 	file := targetInfo{Found: true, Kind: "file", FileInput: true}
 	frame := targetInfo{Found: true, Kind: "frame", Frame: true}
+	sensitiveFrame := targetInfo{Found: true, Kind: "frame", Frame: true, FrameSensitive: true}
 	cases := []struct {
 		name string
 		got  string
@@ -411,6 +412,8 @@ func TestSensitiveClassifier(t *testing.T) {
 		{"right-click a sensitive submit", clickReason(submit, "right"), ""},
 		{"click a file input", clickReason(file, "left"), reasonFileChooser},
 		{"click inside a frame", clickReason(frame, "left"), ""},
+		{"click inside a sensitive frame", clickReason(sensitiveFrame, "left"), reasonSensitiveFrame},
+		{"right-click inside a sensitive frame", clickReason(sensitiveFrame, "right"), ""},
 		{"a letter into a password", keyReason(password, letter), reasonSensitiveField},
 		{"Enter in a sensitive form's field", keyReason(email, enter), reasonSensitiveForm},
 		{"Enter in a plain field", keyReason(plain, enter), ""},
@@ -428,7 +431,7 @@ func TestSensitiveClassifier(t *testing.T) {
 	if keyNeedsInspection(tab) || !keyNeedsInspection(enter) || !keyNeedsInspection(letter) {
 		t.Fatalf("only chords that can type or submit are inspected")
 	}
-	for _, reason := range []string{reasonSensitiveField, reasonSensitiveFill, reasonFrameField, reasonSensitiveForm, reasonFileChooser, reasonDownload} {
+	for _, reason := range []string{reasonSensitiveField, reasonSensitiveFill, reasonFrameField, reasonSensitiveForm, reasonSensitiveFrame, reasonFileChooser, reasonDownload} {
 		if actionPromptText(reason) == actionPromptText("other") {
 			t.Fatalf("%s has its own words", reason)
 		}
@@ -495,7 +498,7 @@ func TestSubmittingASensitiveFormAndOpeningAFileChooserAsk(t *testing.T) {
 	})
 	pending := w.callAsync(mcpbrowser.ToolComputer, w.args(`"action":"left_click","coordinate":[100,200]`))
 	p := w.actionPrompt(t)
-	if p.Action != "submit a form with a password or payment field" {
+	if p.Action != "submit a form with a password or payment field" || p.FrameKey != "" {
 		t.Fatalf("prompt %+v", p)
 	}
 	if n := ip.count("Input.dispatchMouseEvent"); n != 0 {
@@ -515,7 +518,7 @@ func TestSubmittingASensitiveFormAndOpeningAFileChooserAsk(t *testing.T) {
 	})
 	pending = w.callAsync(mcpbrowser.ToolComputer, w.args(`"action":"left_click","coordinate":[10,10]`))
 	p = w.actionPrompt(t)
-	if p.Action != "open a file chooser" {
+	if p.Action != "open a file chooser" || p.FrameKey != "" {
 		t.Fatalf("prompt %+v", p)
 	}
 	w.answer(t, p, DecisionDeny)
@@ -550,6 +553,71 @@ func TestTypingIntoAFrameAsks(t *testing.T) {
 	expectError(t, waitResult(t, pending), mcpbrowser.ErrActionDenied)
 }
 
+func TestClickingASensitiveFrameAsks(t *testing.T) {
+	w, ip := makeInputWorld(t)
+	w.navigateAllowed(t, "https://shop.example/checkout")
+	ip.set(func(ip *inputPage) {
+		ip.atPoint = targetInfo{Found: true, Kind: "frame", Frame: true, FrameSensitive: true}
+	})
+	pending := w.callAsync(mcpbrowser.ToolComputer, w.args(`"action":"left_click","coordinate":[100,200]`))
+	if p := w.actionPrompt(t); p.Action != actionPromptText(reasonSensitiveFrame) || p.Site != "shop.example" || p.FrameKey != "" {
+		t.Fatalf("prompt %+v", p)
+	}
+	w.answer(t, w.actionPrompt(t), DecisionDeny)
+	expectError(t, waitResult(t, pending), mcpbrowser.ErrActionDenied)
+	if n := ip.count("Input.dispatchMouseEvent"); n != 0 {
+		t.Fatalf("a denied frame click reached the page: %d", n)
+	}
+
+	ip.set(func(ip *inputPage) {
+		ip.atPoint = targetInfo{Found: true, Kind: "frame", Frame: true}
+	})
+	if r := w.call(mcpbrowser.ToolComputer, w.args(`"action":"left_click","coordinate":[100,200]`)); r.IsError {
+		t.Fatalf("an ordinary frame click needs no prompt: %s", text(r))
+	}
+}
+
+func TestAlwaysFrameConsentIsScopedAndRevocable(t *testing.T) {
+	w, ip := makeInputWorld(t)
+	w.navigateAllowed(t, "https://shop.example/checkout")
+	source := "https://pay.example/embed?token=SECRET#fragment"
+	ip.set(func(ip *inputPage) {
+		ip.atPoint = targetInfo{Found: true, Kind: "frame", Label: "Payment", Frame: true, FrameSensitive: true, FrameSource: source}
+	})
+	pending := w.callAsync(mcpbrowser.ToolComputer, w.args(`"action":"left_click","coordinate":[100,200]`))
+	key := frameConsentKey("shop.example", "Payment", source)
+	if key != "shop.example|https://pay.example/embed" {
+		t.Fatalf("the consent key drops query and fragment: %q", key)
+	}
+	prompt := w.actionPrompt(t)
+	if prompt.FrameKey != key {
+		t.Fatalf("the bar gets the frame key that shows Always for this frame: %+v", prompt)
+	}
+	w.answer(t, prompt, DecisionAlways)
+	if r := waitResult(t, pending); r.IsError {
+		t.Fatalf("always allow: %s", text(r))
+	}
+	if got := w.env.AgentFrameConsents()[key]; got != SiteAllow {
+		t.Fatalf("Always is stored for this frame only: %v", got)
+	}
+	if r := w.call(mcpbrowser.ToolComputer, w.args(`"action":"left_click","coordinate":[100,200]`)); r.IsError {
+		t.Fatalf("the stored frame consent needs no new prompt: %s", text(r))
+	}
+
+	w.env.SetAgentFrameConsent(key, false)
+	pending = w.callAsync(mcpbrowser.ToolComputer, w.args(`"action":"left_click","coordinate":[100,200]`))
+	w.answer(t, w.actionPrompt(t), DecisionDeny)
+	expectError(t, waitResult(t, pending), mcpbrowser.ErrActionDenied)
+
+	w.navigateAllowed(t, "https://shop.example/login")
+	ip.set(func(ip *inputPage) {
+		ip.focused = targetInfo{Found: true, Kind: "textbox", Sensitive: true, Editable: true}
+	})
+	pending = w.callAsync(mcpbrowser.ToolComputer, w.args(`"action":"type","text":"x"`))
+	w.answer(t, w.actionPrompt(t), DecisionDeny)
+	expectError(t, waitResult(t, pending), mcpbrowser.ErrActionDenied)
+}
+
 func TestActionAnswersComeFromAWindowAndFitTheRequest(t *testing.T) {
 	w, ip := makeInputWorld(t)
 	w.navigateAllowed(t, "https://example.com/login")
@@ -578,11 +646,11 @@ func TestACancelledOrStoppedCallAsksNothing(t *testing.T) {
 	s, _ := w.m.sessionFor(w.sid, "proc:a")
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := w.m.askAction(ctx, s, w.tab, w.key, "example.com", reasonSensitiveField); !errors.Is(err, context.Canceled) {
+	if err := w.m.askAction(ctx, s, w.tab, w.key, "example.com", reasonSensitiveField, ""); !errors.Is(err, context.Canceled) {
 		t.Fatalf("a cancelled call: %v", err)
 	}
 	w.m.Control(wshutil.ElectronRoute, ControlRequest{BlockId: w.key.PanelId, BrowserTabId: w.key.BrowserTabId, Action: ControlStop})
-	err := w.m.askAction(context.Background(), s, w.tab, w.key, "example.com", reasonSensitiveField)
+	err := w.m.askAction(context.Background(), s, w.tab, w.key, "example.com", reasonSensitiveField, "")
 	if text, _ := refusalText(err); text != mcpbrowser.ErrStopped {
 		t.Fatalf("a stopped tab: %v", err)
 	}

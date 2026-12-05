@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { describe, expect, it } from "vitest";
-import { hostWheelTime } from "./view360/carpet-wheel";
 import { gestureStepEvent, GestureSteps, initialGestureSteps } from "./wheel-gesture";
 
 const StepPx = 24;
@@ -76,17 +75,5 @@ describe("one step per wheel gesture (#1466)", () => {
     it("holds a slow stroke whose fingers pause between events: one step", () => {
         const slow = [6, null, null, null, null, null, null, 6, null, null, null, null, null, null];
         expect(steps([...slow, ...slow, ...slow, ...slow, ...slow, ...slow])).toEqual([1]);
-    });
-});
-
-describe("a browser panel's wheel time on the host's clock (#1466)", () => {
-    it("converts the guest's epoch time, never into the future", () => {
-        expect(hostWheelTime({ delta: 1, deltaMode: 0, at: 5_000_100 }, 5_000_000, 200)).toBe(100);
-        expect(hostWheelTime({ delta: 1, deltaMode: 0, at: 5_000_300 }, 5_000_000, 200)).toBe(200);
-    });
-
-    it("falls back to now without a time", () => {
-        expect(hostWheelTime({ delta: 1, deltaMode: 0 }, 5_000_000, 200)).toBe(200);
-        expect(hostWheelTime({ delta: 1, deltaMode: 0, at: Number.NaN }, 5_000_000, 200)).toBe(200);
     });
 });

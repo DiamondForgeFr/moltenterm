@@ -9,6 +9,7 @@ import { fireAndForget } from "@/util/util";
 import { useEffect, useId, useState } from "react";
 import { useT } from "./i18n/i18n";
 import { missionRepos } from "./mission/mission-client";
+import { FieldLook, SelectField } from "./suite/fields";
 import { projectRepoOf, repositoryLabel, repositoryValues } from "./workspace-project";
 
 export type FolderRepositories = {
@@ -47,7 +48,13 @@ export function useFolderRepositories(dir: string): FolderRepositories {
     return { repos: found.repos, self: found.self };
 }
 
-type RepositoryClasses = { labelClassName?: string; selectClassName?: string; hintClassName?: string };
+// selectClassName is the select's layout (its width); selectLook is the suite field's size and fill the surface wants.
+type RepositoryClasses = {
+    labelClassName?: string;
+    selectClassName?: string;
+    selectLook?: Pick<FieldLook, "size" | "fill">;
+    hintClassName?: string;
+};
 
 // The "Code repository" field: the repositories found in the folder, or none.
 export function RepositoryField({
@@ -69,6 +76,7 @@ export function RepositoryChoice({
     onChange,
     labelClassName,
     selectClassName,
+    selectLook,
     hintClassName,
 }: {
     dir: string;
@@ -96,8 +104,9 @@ export function RepositoryChoice({
             <label htmlFor={id} className={labelClassName}>
                 {t("projectRepo.label")}
             </label>
-            <select
+            <SelectField
                 id={id}
+                {...selectLook}
                 className={selectClassName}
                 value={chosen === dir ? "" : chosen}
                 disabled={repos == null}
@@ -112,7 +121,7 @@ export function RepositoryChoice({
                         {repositoryLabel(dir, repo)}
                     </option>
                 ))}
-            </select>
+            </SelectField>
             <div className={hintClassName}>{t("projectRepo.hint")}</div>
         </div>
     );

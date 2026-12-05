@@ -10,11 +10,14 @@
 import { cn, fireAndForget } from "@/util/util";
 import { ReactNode, useEffect, useMemo, useState } from "react";
 import { useT, useTCount } from "../i18n/i18n";
+import { serverErrorText } from "../i18n/server-text";
 import { openWebLink } from "../open-web-link";
+import { MoltenButton } from "../suite/button";
+import { GroupHeader } from "../suite/group-header";
+import { Callout, Tag } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { DiffView } from "./release-setup";
-import { serverErrorText } from "../i18n/server-text";
-import { MoltenWave } from "../molten-button";
+import { SetupBlock } from "./release-setup-block";
 import { setupPrReady, setupPrStatus } from "./release-setup-client";
 import { FlowDiagram } from "./release-setup-diagram";
 import {
@@ -50,10 +53,6 @@ import { AgentAvailability, AgentProposal } from "./release-setup-proposal";
 import { FlowReasons } from "./release-setup-reasons";
 import { techDocFile, useTechDocPlan } from "./release-setup-techdoc";
 
-const BlockClass = "flex min-w-0 flex-col gap-2 rounded-6 border border-border p-3";
-const ChipClass = "self-start rounded-4 border border-accent/50 px-1.5 text-11 leading-5 text-accent";
-const SmallButton =
-    "cursor-pointer rounded-4 border border-border px-2 py-0.5 text-11 text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50";
 const FollowMs = 15000;
 
 // The versions fields the list names in words; any other one shows its key.
@@ -68,20 +67,11 @@ const KnownFields = new Set([
     "steps",
 ]);
 
+const KindTones = { added: "success", changed: "warning", removed: "danger" } as const;
+
 function KindPill({ kind }: { kind: "added" | "changed" | "removed" }) {
     const t = useT();
-    return (
-        <span
-            className={cn(
-                "shrink-0 rounded-full border px-1.5 text-11 leading-4",
-                kind === "added" && "border-success/50 text-success",
-                kind === "changed" && "border-warning/50 text-warning",
-                kind === "removed" && "border-error/50 text-danger"
-            )}
-        >
-            {t(`mc.setup.prepared.kind.${kind}`)}
-        </span>
-    );
+    return <Tag tone={KindTones[kind]}>{t(`mc.setup.prepared.kind.${kind}`)}</Tag>;
 }
 
 function BeforeAfter({ before, after }: { before?: string; after?: string }) {
@@ -90,16 +80,16 @@ function BeforeAfter({ before, after }: { before?: string; after?: string }) {
         <div className="grid gap-2 @min-[40rem]:grid-cols-2">
             {before ? (
                 <div className="flex min-w-0 flex-col gap-1">
-                    <span className="text-11 text-muted uppercase">{t("mc.setup.prepared.before")}</span>
-                    <pre className="overflow-auto rounded-4 bg-black/30 p-2 font-mono text-11 whitespace-pre-wrap text-secondary">
+                    <GroupHeader form="label" title={t("mc.setup.prepared.before")} />
+                    <pre className="overflow-auto rounded-4 bg-sink/30 p-2 font-mono text-11 whitespace-pre-wrap text-secondary">
                         {before}
                     </pre>
                 </div>
             ) : null}
             {after ? (
                 <div className="flex min-w-0 flex-col gap-1">
-                    <span className="text-11 text-muted uppercase">{t("mc.setup.prepared.after")}</span>
-                    <pre className="overflow-auto rounded-4 bg-black/30 p-2 font-mono text-11 whitespace-pre-wrap text-secondary">
+                    <GroupHeader form="label" title={t("mc.setup.prepared.after")} />
+                    <pre className="overflow-auto rounded-4 bg-sink/30 p-2 font-mono text-11 whitespace-pre-wrap text-secondary">
                         {after}
                     </pre>
                 </div>
@@ -156,13 +146,9 @@ function StepRow({
                 <KindPill kind={change.kind} />
                 <span className="text-11 text-muted">{t(`mc.setup.flow.${change.channel}`)}</span>
                 <span className="min-w-0 flex-1 text-12 text-primary wrap-anywhere">{change.title}</span>
-                <button
-                    type="button"
-                    className="cursor-pointer text-11 text-muted hover:text-primary"
-                    onClick={() => setOpen(!open)}
-                >
+                <MoltenButton variant="link" size="sm" type="button" onClick={() => setOpen(!open)}>
                     {open ? t("mc.setup.prepared.hide") : t("mc.setup.prepared.show")}
-                </button>
+                </MoltenButton>
             </div>
             {change.kind === "removed" ? null : (
                 <p className="text-11 text-muted wrap-anywhere">
@@ -246,13 +232,9 @@ function FieldRow({
                 ) : null}
                 <span className="min-w-0 flex-1 text-12 text-primary">{fieldLabel(t, change)}</span>
                 {inline ? null : (
-                    <button
-                        type="button"
-                        className="cursor-pointer text-11 text-muted hover:text-primary"
-                        onClick={() => setOpen(!open)}
-                    >
+                    <MoltenButton variant="link" size="sm" type="button" onClick={() => setOpen(!open)}>
                         {open ? t("mc.setup.prepared.hide") : t("mc.setup.prepared.show")}
-                    </button>
+                    </MoltenButton>
                 )}
             </div>
             {inline ? (
@@ -319,41 +301,34 @@ function PipelineFileCard({
     const format = fixed ? false : proposesFormat(draft, options);
     const dropped = (options.nocheck ?? []).filter((id) => checks.includes(id));
     return (
-        <div className="flex flex-col rounded-4 border border-border" data-testid="prepared-file-pipeline">
+        <div className="flex flex-col py-1" data-testid="prepared-file-pipeline">
             <div className="flex flex-wrap items-center gap-1.5 px-2.5 py-2">
                 <code className="font-mono text-12 text-primary">{file.path}</code>
                 <StatusPill status={file.status} />
                 {counts.added > 0 ? (
-                    <span className="rounded-full border border-success/50 px-1.5 text-11 leading-4 text-success">
-                        {tCount("mc.setup.prepared.countAdded", counts.added)}
-                    </span>
+                    <Tag tone="success">{tCount("mc.setup.prepared.countAdded", counts.added)}</Tag>
                 ) : null}
                 {counts.changed > 0 ? (
-                    <span className="rounded-full border border-warning/50 px-1.5 text-11 leading-4 text-warning">
-                        {tCount("mc.setup.prepared.countChanged", counts.changed)}
-                    </span>
+                    <Tag tone="warning">{tCount("mc.setup.prepared.countChanged", counts.changed)}</Tag>
                 ) : null}
                 {counts.removed > 0 ? (
-                    <span className="rounded-full border border-error/50 px-1.5 text-11 leading-4 text-danger">
-                        {tCount("mc.setup.prepared.countRemoved", counts.removed)}
-                    </span>
+                    <Tag tone="danger">{tCount("mc.setup.prepared.countRemoved", counts.removed)}</Tag>
                 ) : null}
                 {diff?.untouched.length > 0 ? (
-                    <span
-                        className="rounded-full border border-border px-1.5 text-11 leading-4 text-muted"
-                        data-testid="prepared-untouched"
-                    >
+                    <Tag data-testid="prepared-untouched">
                         {t("mc.setup.prepared.untouched", { keys: diff.untouched.join(", ") })}
-                    </span>
+                    </Tag>
                 ) : null}
-                <button
+                <MoltenButton
+                    variant="secondary"
+                    size="sm"
                     type="button"
-                    className={cn(SmallButton, "ml-auto")}
+                    className="ml-auto"
                     onClick={() => setWhole(!whole)}
                     data-testid="prepared-whole-diff"
                 >
                     {whole ? t("mc.setup.prepared.hideWhole") : t("mc.setup.prepared.whole")}
-                </button>
+                </MoltenButton>
             </div>
             {diff == null ? (
                 <p className="px-2.5 pb-2 text-11 text-warning">{t("mc.setup.prepared.unreadable")}</p>
@@ -418,30 +393,27 @@ function PipelineFileCard({
 
 function StatusPill({ status }: { status: PreparedFile["status"] }) {
     const t = useT();
-    return (
-        <span
-            className={cn(
-                "rounded-full border px-1.5 text-11 leading-4",
-                status === "new" ? "border-success/50 text-success" : "border-warning/50 text-warning"
-            )}
-        >
-            {t(`mc.setup.prepared.status.${status}`)}
-        </span>
-    );
+    return <Tag tone={status === "new" ? "success" : "warning"}>{t(`mc.setup.prepared.status.${status}`)}</Tag>;
 }
 
 function OtherFileCard({ file }: { file: PreparedFile }) {
     const t = useT();
     const [open, setOpen] = useState(file.kind === "whole" && !file.collapsed);
     return (
-        <div className="flex flex-col rounded-4 border border-border" data-testid={`prepared-file-${file.kind}`}>
+        <div className="flex flex-col py-1" data-testid={`prepared-file-${file.kind}`}>
             <div className="flex flex-wrap items-center gap-1.5 px-2.5 py-2">
                 <code className="font-mono text-12 text-primary">{file.path}</code>
                 <StatusPill status={file.status} />
                 {file.kind === "whole" && file.content != null ? (
-                    <button type="button" className={cn(SmallButton, "ml-auto")} onClick={() => setOpen(!open)}>
+                    <MoltenButton
+                        variant="secondary"
+                        size="sm"
+                        type="button"
+                        className="ml-auto"
+                        onClick={() => setOpen(!open)}
+                    >
                         {open ? t("mc.setup.prepared.hide") : t("mc.setup.prepared.show")}
-                    </button>
+                    </MoltenButton>
                 ) : null}
             </div>
             <p className="px-2.5 pb-2 text-11 text-muted">
@@ -468,16 +440,19 @@ function CommandsBlock({ current, proposed }: { current: string; proposed: strin
     const t = useT();
     const commands = useMemo(() => newCommands(current, proposed), [current, proposed]);
     return (
-        <div className={BlockClass} data-testid="prepared-commands">
-            <span className={ChipClass}>{t("mc.setup.prepared.commandsTitle")}</span>
-            <p className="text-11 text-muted">{t("mc.setup.prepared.commandsDesc")}</p>
+        <SetupBlock
+            title={t("mc.setup.prepared.commandsTitle")}
+            concept="shell"
+            description={t("mc.setup.prepared.commandsDesc")}
+            data-testid="prepared-commands"
+        >
             {commands.length === 0 ? (
                 <p className="text-11 text-secondary">{t("mc.setup.prepared.commandsNone")}</p>
             ) : (
                 <ul className="flex flex-col gap-1">
                     {commands.map((c) => (
                         <li key={c.run} className="flex flex-col gap-0.5" data-testid="prepared-command">
-                            <code className="rounded-4 bg-black/30 px-2 py-1 font-mono text-11 wrap-anywhere text-primary">
+                            <code className="rounded-4 bg-sink/30 px-2 py-1 font-mono text-11 wrap-anywhere text-primary">
                                 {c.run}
                             </code>
                             <span className="text-10 text-muted">{c.places.join(", ")}</span>
@@ -485,7 +460,7 @@ function CommandsBlock({ current, proposed }: { current: string; proposed: strin
                     ))}
                 </ul>
             )}
-        </div>
+        </SetupBlock>
     );
 }
 
@@ -575,13 +550,13 @@ export function PrFollow({
                 ? "text-danger"
                 : "text-secondary";
     return (
-        <div
-            className={BlockClass}
+        <SetupBlock
+            title={t("mc.setup.prepared.followTitle", { number })}
+            concept="review"
             data-testid="prepared-follow"
             data-state={status?.state ?? ""}
             data-checks={status?.checks ?? ""}
         >
-            <span className={ChipClass}>{t("mc.setup.prepared.followTitle", { number })}</span>
             <p className={cn("text-12", tone)} data-testid="prepared-follow-line">
                 {status == null ? <DominoLoader className="mr-1.5" /> : null}
                 {status == null
@@ -602,38 +577,41 @@ export function PrFollow({
             ) : null}
             <div className="flex flex-wrap gap-1.5">
                 {canMarkReady ? (
-                    <button
+                    <MoltenButton
+                        variant="primary"
+                        size="sm"
                         type="button"
-                        className="molten-btn cursor-pointer rounded-6 px-3 py-1 text-11"
+                        className="rounded-6 px-3 py-1"
                         disabled={marking}
                         onClick={markReady}
                         data-testid="prepared-mark-ready"
                     >
                         {marking ? <DominoLoader className="mr-1.5" /> : null}
                         {marking ? t("mc.setup.prepared.markingReady") : t("mc.setup.prepared.markReady")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 ) : null}
-                <button
+                <MoltenButton
+                    variant="secondary"
+                    size="sm"
                     type="button"
-                    className={SmallButton}
                     onClick={() => onOpenReviews(dir, job.prnumber)}
                     data-testid="prepared-open-reviews"
                 >
                     {t("mc.setup.prepared.openReviews", { number })}
-                </button>
+                </MoltenButton>
                 {job.prurl ? (
-                    <button
+                    <MoltenButton
+                        variant="secondary"
+                        size="sm"
                         type="button"
-                        className={SmallButton}
                         onClick={() => fireAndForget(() => openWebLink(job.prurl))}
                     >
                         {t("mc.setup.prepared.openGithub")}
                         <i className="fa fa-solid fa-arrow-up-right-from-square ml-1 text-10" />
-                    </button>
+                    </MoltenButton>
                 ) : null}
             </div>
-        </div>
+        </SetupBlock>
     );
 }
 
@@ -739,11 +717,9 @@ export function PreparedStep({
             ? t("mc.setup.review.bySaaSFoundry")
             : t("mc.setup.review.byMoltenTerm");
     const block = (title: string, desc: string, children: ReactNode, testId?: string) => (
-        <div className={BlockClass} data-testid={testId}>
-            <span className={ChipClass}>{title}</span>
-            <p className="text-11 text-muted">{desc}</p>
+        <SetupBlock title={title} concept="files" description={desc} data-testid={testId}>
             {children}
-        </div>
+        </SetupBlock>
     );
     return (
         <div className="@container flex flex-col gap-3" data-testid="setup-prepared">
@@ -769,7 +745,7 @@ export function PreparedStep({
                         t("mc.setup.prepared.changesDesc"),
                         <>
                             <p className="text-12 text-secondary">{who}</p>
-                            <div className="flex flex-col gap-2" data-testid="prepared-files">
+                            <div className="flex flex-col divide-y divide-border" data-testid="prepared-files">
                                 {files.map((file) =>
                                     file.kind === "pipeline" ? (
                                         <PipelineFileCard
@@ -792,43 +768,46 @@ export function PreparedStep({
                                 ) : null}
                             </div>
                             {errors.length > 0 ? (
-                                <ul
-                                    className="flex flex-col gap-0.5 rounded-4 border border-error/40 bg-error/10 px-3 py-1.5 text-11 text-danger"
-                                    role="alert"
-                                >
-                                    {errors.map((e) => (
-                                        <li key={e}>{e}</li>
-                                    ))}
-                                </ul>
+                                <Callout tone="danger" compact role="alert">
+                                    <ul className="flex flex-col gap-0.5">
+                                        {errors.map((e) => (
+                                            <li key={e}>{e}</li>
+                                        ))}
+                                    </ul>
+                                </Callout>
                             ) : null}
                             {warnings.length > 0 ? (
-                                <ul className="flex flex-col gap-0.5 rounded-4 border border-warning/40 bg-warning/10 px-3 py-1.5 text-11 text-secondary">
-                                    {warnings.map((w) => (
-                                        <li key={w}>{w}</li>
-                                    ))}
-                                </ul>
+                                <Callout tone="warning" compact plain>
+                                    <ul className="flex flex-col gap-0.5">
+                                        {warnings.map((w) => (
+                                            <li key={w}>{w}</li>
+                                        ))}
+                                    </ul>
+                                </Callout>
                             ) : null}
-                            <div className="flex flex-col gap-1" data-testid="prepared-agent">
-                                <span className="text-12 font-medium text-primary">
-                                    {t("mc.setup.prepared.agentTitle")}
-                                </span>
-                                {writing ? (
-                                    <p className="text-11 text-muted">{t("mc.setup.prepared.agentClosed")}</p>
-                                ) : (
-                                    <AgentProposal
-                                        key={draft.proposed}
-                                        dir={dir}
-                                        draftText={draft.proposed}
-                                        onResult={onRefined}
-                                        onBusy={onRefining}
-                                        initialRequest={initialRequest}
-                                        agent={agent}
-                                    />
-                                )}
-                            </div>
                         </>,
                         "prepared-changes"
                     )}
+                    <SetupBlock
+                        title={t("mc.setup.prepared.agentTitle")}
+                        concept="agent"
+                        glow={!writing && refined != null}
+                        data-testid="prepared-agent"
+                    >
+                        {writing ? (
+                            <p className="text-11 text-muted">{t("mc.setup.prepared.agentClosed")}</p>
+                        ) : (
+                            <AgentProposal
+                                key={draft.proposed}
+                                dir={dir}
+                                draftText={draft.proposed}
+                                onResult={onRefined}
+                                onBusy={onRefining}
+                                initialRequest={initialRequest}
+                                agent={agent}
+                            />
+                        )}
+                    </SetupBlock>
                     <CommandsBlock current={draft.current} proposed={proposed} />
                     <Sources draft={draft} />
                 </div>

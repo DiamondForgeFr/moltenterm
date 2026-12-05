@@ -38,7 +38,7 @@ export const CarpetEndSlot = memo(({ layoutModel, layout, side, halfGap }: EndSl
             data-side={side}
             data-testid="mt-carpet-end-slot"
             aria-label={label}
-            title={label}
+            data-tip={label}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => fireAndForget(() => addAtSlot(layoutModel, side))}
         >

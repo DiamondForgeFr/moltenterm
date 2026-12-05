@@ -5,38 +5,62 @@
 // the section it names, run through the trust rule, with its last run's state and last lines.
 
 import { cn, fireAndForget } from "@/util/util";
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
-import { BlockHeader } from "./cicd-panels";
+import { MoltenButton } from "../suite/button";
+import { ago } from "../time-format";
 import { useConfirmedDeploy } from "./deploy-menu";
 import { deployRevision, deployTarget } from "./deploy-model";
 import { missionCancel, missionClose } from "./mission-client";
-import { logTail, MissionGit, PipelineDef, RunLogMode, runLogVisible, RunRecord, runStale } from "./mission-model";
+import { failureReason, logTail, MissionGit, PipelineDef, RunLogMode, RunRecord, runStale } from "./mission-model";
 import { RunStateBadge, useRunLog, useStartRun } from "./runs-view";
-import { timeAgo } from "./time-format";
 
 // must match PipelineSections in pkg/molten/pipeline.go
 export type PipelineSection = "timeline" | "cilocal" | "ciremote" | "cd";
 
-const PlainButton =
-    "cursor-pointer rounded-6 border border-border px-2 py-1 text-12 text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50";
+// How a step's log is read: wavesrv's in the app, invented lines in the preview server and the tests.
+export type StepLogReader = (run: RunRecord) => string;
 
-function LastLines({ run, full }: { run: RunRecord; full: boolean }) {
-    const log = useRunLog(run);
-    const lines = logTail(log, full ? 2000 : 6);
+const StepLogContext = createContext<StepLogReader>(useRunLog);
+
+export const StepLogProvider = StepLogContext.Provider;
+
+// The step's last lines, or the whole log, in a sunk area with no frame: the block around it is the frame (#2753).
+// RunLogArea draws the same for the band's rows, but run-row stays out of the entry bundle this file is part of.
+function StepLog({ run, full }: { run: RunRecord; full: boolean }) {
+    const useLog = useContext(StepLogContext);
+    const lines = logTail(useLog(run), full ? 2000 : 6);
     if (lines.length === 0) {
         return null;
     }
     return (
         <pre
             className={cn(
-                "mt-2 overflow-auto rounded-6 border border-border bg-black/30 px-2 py-1.5 font-mono text-11 leading-relaxed whitespace-pre-wrap text-secondary",
+                "overflow-auto rounded-4 bg-[color-mix(in_srgb,var(--mt-sink)_40%,transparent)] px-3 py-2 font-mono text-11 leading-relaxed break-all whitespace-pre-wrap text-secondary",
                 full ? "max-h-[50vh]" : "max-h-32"
             )}
+            data-testid="adapter-step-log"
         >
             {lines.join("\n")}
         </pre>
+    );
+}
+
+// Why the step failed (#2756), in its own last words, the whole line in the tip; its log says the rest. A failure left
+// alone long ago keeps its reason, quieter.
+function StepReason({ run, stale }: { run: RunRecord; stale: boolean }) {
+    const t = useT();
+    const useLog = useContext(StepLogContext);
+    const reason = failureReason(useLog(run));
+    const text = reason || (run.exit != null ? t("mc.run.endedWithCode", { code: run.exit }) : t("mc.run.noOutput"));
+    return (
+        <span
+            className={cn("min-w-0 truncate text-12", stale ? "text-danger/75" : "text-danger")}
+            data-tip={text}
+            data-testid="adapter-step-reason"
+        >
+            {text}
+        </span>
     );
 }
 
@@ -50,21 +74,22 @@ function StepRow({
     runs,
     busy,
     onRun,
-    stacked,
 }: {
-    step: { id: string; title: string };
+    step: { id: string; title: string; description?: string };
     last: RunRecord;
     runs: RunRecord[];
     busy: boolean;
     onRun: () => void;
-    stacked?: boolean;
 }) {
     const t = useT();
     const [logMode, setLogMode] = useState<RunLogMode>("auto");
     const running = last?.state === "running";
     const full = logMode === "full";
-    const showLog = runLogVisible(last, logMode, runStale(last, runs, Date.now()));
-    const when = last ? timeAgo(new Date(last.startedat).toISOString()) : "";
+    const failed = last != null && !running && last.state !== "success" && last.state !== "cancelled";
+    // The log area opens on a click, and by itself while the step runs; a failure says why in one line instead.
+    const showLog = last != null && (full || (logMode === "auto" && running));
+    const showReason = failed && !full && logMode !== "hidden" && !last.closed;
+    const when = last ? ago(last.startedat) : "";
     const hide = () => {
         setLogMode("hidden");
         if (last.state !== "running") {
@@ -73,72 +98,66 @@ function StepRow({
     };
     const logButtons = last ? (
         <>
-            <button type="button" className={PlainButton} onClick={() => setLogMode(full ? "hidden" : "full")}>
+            <MoltenButton
+                variant="secondary"
+                type="button"
+                className="px-2 py-1"
+                onClick={() => setLogMode(full ? "hidden" : "full")}
+            >
                 {full ? t("mc.run.less") : t("mc.run.log")}
-            </button>
+            </MoltenButton>
             {showLog && !full ? (
-                <button type="button" className={PlainButton} onClick={hide}>
+                <MoltenButton variant="secondary" type="button" className="px-2 py-1" onClick={hide}>
                     {t("mc.run.hide")}
-                </button>
+                </MoltenButton>
             ) : null}
         </>
     ) : null;
     const runButton = running ? (
-        <button
+        <MoltenButton
+            variant="secondary"
             type="button"
-            className={PlainButton}
+            className="px-2 py-1"
             onClick={() => fireAndForget(() => missionCancel(last.dir, last.id))}
         >
             {t("common.cancel")}
-        </button>
+        </MoltenButton>
     ) : (
-        <button
-            type="button"
-            disabled={busy}
-            onClick={onRun}
-            className="molten-btn cursor-pointer rounded-6 px-2 py-1 text-12 disabled:cursor-default disabled:opacity-50"
-        >
+        <MoltenButton variant="primary" type="button" disabled={busy} onClick={onRun} className="px-2 py-1">
             {t("mc.run.run")}
-            <MoltenWave />
-        </button>
+        </MoltenButton>
     );
-    if (stacked) {
-        return (
-            <div
-                className="flex flex-col gap-1.5 border-b border-border py-2.5 first:pt-0 last:border-b-0 last:pb-0"
-                data-testid={`adapter-step-${step.id}`}
-            >
+    return (
+        <div
+            className="flex flex-col gap-1.5 border-b border-border py-2.5 first:pt-0 last:border-b-0 last:pb-0"
+            data-testid={`adapter-step-${step.id}`}
+        >
+            <div className="flex min-w-0 flex-col gap-0.5">
                 <div className="flex min-w-0 items-center gap-2">
-                    <span className="min-w-0 flex-1 truncate text-13 text-primary" title={step.title}>
+                    <span className="min-w-0 flex-1 truncate text-13 text-primary" data-tip={step.title}>
                         {step.title}
                     </span>
                     {last ? <RunStateBadge state={last.state} /> : null}
                 </div>
-                <div className="flex items-center gap-1.5">
-                    <span className="min-w-0 flex-1 truncate text-12 text-muted">
-                        {last ? when : t("mc.run.notRunYet")}
+                {step.description ? (
+                    <span
+                        className="line-clamp-2 min-w-0 text-12 text-secondary"
+                        data-tip={step.description}
+                        data-testid="adapter-step-description"
+                    >
+                        {step.description}
                     </span>
-                    {logButtons}
-                    {runButton}
-                </div>
-                {showLog ? <LastLines run={last} full={full} /> : null}
-            </div>
-        );
-    }
-    return (
-        <div className="border-b border-border px-3 py-2 last:border-b-0" data-testid={`adapter-step-${step.id}`}>
-            <div className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 truncate text-13 leading-5 text-primary">{step.title}</span>
-                {last ? (
-                    <>
-                        <RunStateBadge state={last.state} />
-                        <span className="text-12 text-muted">{when}</span>
-                        {logButtons}
-                    </>
                 ) : null}
+                {showReason ? <StepReason run={last} stale={runStale(last, runs, Date.now())} /> : null}
+            </div>
+            <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+                <span className="min-w-0 flex-1 basis-16 truncate text-12 text-muted">
+                    {last ? when : t("mc.run.notRunYet")}
+                </span>
+                {logButtons}
                 {runButton}
             </div>
-            {showLog ? <LastLines run={last} full={full} /> : null}
+            {showLog ? <StepLog run={last} full={full} /> : null}
         </div>
     );
 }
@@ -149,7 +168,6 @@ export function AdapterSteps({
     pipeline,
     runs,
     section,
-    bare,
     git,
 }: {
     dir: string;
@@ -157,13 +175,9 @@ export function AdapterSteps({
     pipeline: PipelineDef;
     runs: RunRecord[];
     section: PipelineSection;
-    // Inside a card that already frames and titles it (the Project overview's Project steps card): each step on two
-    // lines, which fits a quarter of the row.
-    bare?: boolean;
     // What a deploy takes, named when a step's environment asks first (#559).
     git?: MissionGit;
 }) {
-    const t = useT();
     const { start, prompt, error, clearError } = useStartRun(dir, projectName);
     const { deploy, dialog } = useConfirmedDeploy(deployRevision(git), (stepId) => start("step", stepId));
     const steps = (pipeline?.steps ?? []).filter((s) => s.section === section);
@@ -173,8 +187,7 @@ export function AdapterSteps({
     const anyRunning = (runs ?? []).some((r) => r.kind === "step" && r.state === "running");
     return (
         <section className="flex flex-col gap-2">
-            {bare ? null : <BlockHeader title={t("mc.steps.title")} hint={t("mc.steps.hint")} />}
-            <div className={cn("overflow-hidden", !bare && "rounded-4 border border-border")}>
+            <div className="overflow-hidden">
                 {steps.map((step) => (
                     <StepRow
                         key={`${step.id}:${lastRun(runs, step.id)?.id ?? ""}`}
@@ -183,14 +196,13 @@ export function AdapterSteps({
                         runs={runs}
                         busy={anyRunning}
                         onRun={() => deploy(deployTarget(step, runs))}
-                        stacked={bare}
                     />
                 ))}
             </div>
             {error ? (
-                <button type="button" onClick={clearError} className="cursor-pointer text-left text-12 text-danger">
+                <MoltenButton variant="link" type="button" onClick={clearError} className="text-left text-danger">
                     {error}
-                </button>
+                </MoltenButton>
             ) : null}
             {prompt}
             {dialog}

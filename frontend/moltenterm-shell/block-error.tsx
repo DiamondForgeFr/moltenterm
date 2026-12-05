@@ -8,6 +8,7 @@ import { ErrorBoundary } from "@/element/errorboundary";
 import { uxCloseBlock } from "@/store/keymodel";
 import { ReactNode } from "react";
 import { useT } from "./i18n/i18n";
+import { MoltenButton } from "./suite/button";
 
 export function BlockErrorFallback({ blockId, error }: { blockId: string; error?: Error }) {
     const t = useT();
@@ -23,13 +24,14 @@ export function BlockErrorFallback({ blockId, error }: { blockId: string; error?
                 <pre className="font-mono text-11 whitespace-pre-wrap break-words text-danger">{error.message}</pre>
             ) : null}
             <div>
-                <button
+                <MoltenButton
+                    variant="secondary"
                     type="button"
-                    className="molten-btn-secondary cursor-pointer rounded-4 px-3 py-1.5 text-12"
+                    className="rounded-4"
                     onClick={() => uxCloseBlock(blockId)}
                 >
                     {t("wave.block.errorClose")}
-                </button>
+                </MoltenButton>
             </div>
         </div>
     );

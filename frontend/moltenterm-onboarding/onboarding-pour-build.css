@@ -161,7 +161,7 @@
 
 .mt-pb-proj b {
     font-size: var(--mt-text-13);
-    font-weight: 600;
+    font-weight: var(--mt-weight-semibold);
 }
 
 .mt-pb-proj small {
@@ -206,7 +206,7 @@
     border-radius: var(--mt-radius-control);
     padding: 3px 8px;
     color: var(--mt-text-1);
-    font-weight: 600;
+    font-weight: var(--mt-weight-semibold);
     background: var(--pour-iron-2);
     animation: pb-pop 700ms ease;
 }
@@ -463,7 +463,7 @@
     align-items: center;
     gap: 5px;
     font-size: var(--mt-text-11);
-    font-weight: 600;
+    font-weight: var(--mt-weight-semibold);
     padding: 2px 1px 0;
     white-space: nowrap;
     overflow: hidden;
@@ -561,7 +561,7 @@
 
 .mt-pb-tabname > b {
     color: var(--mt-text-1);
-    font-weight: 600;
+    font-weight: var(--mt-weight-semibold);
     overflow: hidden;
     text-overflow: ellipsis;
 }
@@ -597,7 +597,7 @@
 }
 
 .mt-pb-slot > b {
-    font-weight: 500;
+    font-weight: var(--mt-weight-medium);
     border: 1px solid color-mix(in srgb, var(--pour-molten) 50%, transparent);
     color: var(--mt-action-text);
     border-radius: var(--mt-radius-control);
@@ -749,7 +749,7 @@
 
 .mt-pb-cap > b {
     color: var(--mt-text-2);
-    font-weight: 500;
+    font-weight: var(--mt-weight-medium);
 }
 
 .mt-pb-legend {
@@ -763,7 +763,7 @@
 
 .mt-pb-legend > b {
     color: var(--pour-hot);
-    font-weight: 600;
+    font-weight: var(--mt-weight-semibold);
 }
 
 /* Scene 6: ready. */
@@ -829,7 +829,7 @@
 
 .mt-pb-next b {
     color: var(--mt-text-1);
-    font-weight: 600;
+    font-weight: var(--mt-weight-semibold);
 }
 
 .mt-pb-next kbd {

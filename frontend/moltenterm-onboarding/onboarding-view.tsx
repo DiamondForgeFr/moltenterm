@@ -240,7 +240,7 @@ export class OnboardingViewModel implements ViewModel {
     }
 
     // What moving on records (FR-ONB-007 AC-9): the welcome as before (Wave's terms, the welcome time), then the agent
-    // step with the agent kept for /morph, or skipped when none is found. Moving on never waits for wavesrv.
+    // step with the agent kept for /mt-morph, or skipped when none is found. Moving on never waits for wavesrv.
     record(record: PourRecord) {
         fireAndForget(async () => {
             try {

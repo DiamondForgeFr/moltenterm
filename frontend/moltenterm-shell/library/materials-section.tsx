@@ -20,18 +20,25 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BrowserActiveMetaKey, MoltentermBrowserView, readBrowserState } from "../browser/browser-model";
 import { openInBrowserPanel } from "../browser/browser-routing";
 import { TFunction, t as tNow, useLocale, useT, useTCount } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
 import { MoltentermNotifications } from "../notifications-store";
 import { SidebarModel } from "../sidebar/sidebar-store";
 import { isProjectTab } from "../sidebar/view-pins-model";
 import { ViewPins } from "../sidebar/view-pins-store";
+import { StateMark } from "../state-mark";
+import { MoltenButton } from "../suite/button";
+import { EmptyLine } from "../suite/empty-line";
+import { GroupHeader } from "../suite/group-header";
+import { InlineConfirm } from "../suite/inline-confirm";
+import { Tag } from "../suite/labels";
+import { PopoverSurface } from "../suite/popover";
 import { DominoLoader } from "../suite/suite";
 import { useTabIdentity } from "../tab-identity-ui";
+import { when } from "../time-format";
 import { showToast } from "../toast-store";
 import { workspaceShownName } from "../workspace-default-name";
 import { logoUrl, pathBaseName, readWorkspaceProject } from "../workspace-project";
 import { readProjectFacts } from "../workspace-project-store";
-import { libraryAddAsk, whenText } from "./library-model";
+import { libraryAddAsk } from "./library-model";
 import { LibraryPrefs } from "./library-prefs";
 import {
     ActiveScope,
@@ -488,7 +495,7 @@ function RecoverStatus({ state, onDismiss }: { state: RecoverState; onDismiss: (
         <div
             className="mt-lib-mat-recover"
             role="status"
-            title={state.failed ?? undefined}
+            data-tip={state.failed ?? undefined}
             data-testid="library-materials-recover-status"
             data-state={state.running ? "running" : state.failed != null ? "failed" : "done"}
         >
@@ -592,9 +599,9 @@ function OpenInPill({ m, tabId }: { m: Material; tabId: string }) {
     const place = useLivePlace(m, tabId);
     const name = place.view || t("library.panels.thisView");
     return (
-        <span className="mt-lib-mat-form is-live" data-testid="library-material-open-in">
+        <Tag tone="success" data-testid="library-material-open-in">
             {t("library.materials.openIn", { view: name })}
-        </span>
+        </Tag>
     );
 }
 
@@ -608,7 +615,7 @@ function PlaceText({ m, live }: { m: Material; live: { workspace: string; view: 
             data-testid="library-material-place"
             data-place={place.key.split(".").pop()}
         >
-            {place.live ? <span className="mt-lib-card-dot" aria-hidden /> : null}
+            {place.live ? <StateMark kind="ready" /> : null}
             <span className="min-w-0 truncate">{t(place.key, place.vars)}</span>
         </span>
     );
@@ -636,9 +643,7 @@ function MaterialFacts({ m, timeOnly, withKind = true }: { m: Material; timeOnly
     const files = materialLinkedFiles(m);
     const originKey = materialOriginKey(m);
     const at = materialAt(m);
-    const time = timeOnly
-        ? new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(new Date(at))
-        : whenText(at, Date.now(), locale);
+    const time = when(at, timeOnly ? "clock" : "moment", { locale });
     const who = originKey ? t(`library.materials.origin.${originKey}`, { agent: m.agent ?? "" }) : (m.agent ?? "");
     const parts: React.ReactNode[] = [
         withKind ? t(`library.materials.kind.${m.kind}`) : null,
@@ -756,7 +761,7 @@ function ProjectChip({ name, className }: { name: string; className?: string }) 
     return (
         <span
             className={cn("mt-lib-card-proj", className)}
-            title={t("library.materials.projectChip", { name })}
+            data-tip={t("library.materials.projectChip", { name })}
             data-testid="library-material-project"
         >
             {name}
@@ -801,7 +806,7 @@ function MaterialCard({
             aria-selected={selected}
             aria-label={title}
             className={cn("mt-lib-card", selected && "is-sel")}
-            title={m.link || m.copypath || m.original || m.title}
+            data-tip={m.link || m.copypath || m.original || m.title}
             data-testid="library-material"
             data-material-id={m.id}
             data-kind={m.kind}
@@ -830,21 +835,23 @@ function MaterialCard({
                     {t(`library.materials.kind.${m.kind}`)}
                 </span>
                 {chip ? (
-                    <span
-                        className={cn("mt-lib-mat-form mt-lib-card-state", chip.warn && "is-warn")}
+                    <Tag
+                        tone={chip.warn ? "warning" : "neutral"}
+                        className="mt-lib-card-state"
                         data-testid="library-material-form"
                     >
                         {chip.key === "linkCopy" ? <i className={makeIconClass("cloud", true)} aria-hidden /> : null}
                         {formLabel(t, chip, m, locale)}
-                    </span>
+                    </Tag>
                 ) : null}
                 {projectLabel != null ? <ProjectChip name={projectLabel} className="mt-lib-card-proj-vis" /> : null}
                 {!renaming ? (
                     <div className="mt-lib-card-acts">
                         {!asked && (open != null || plan != null) ? (
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className="mt-lib-mat-go molten-btn cursor-pointer rounded-4 px-2.5 py-1 text-12"
+                                variant="primary"
+                                className="mt-lib-mat-go rounded-4 px-2.5 py-1"
                                 tabIndex={selected ? 0 : -1}
                                 data-testid="library-material-open"
                                 onClick={(e) => {
@@ -853,13 +860,12 @@ function MaterialCard({
                                 }}
                             >
                                 {primaryLabel(t, open, plan)}
-                                <MoltenWave />
-                            </button>
+                            </MoltenButton>
                         ) : null}
                         <button
                             type="button"
                             className="mt-lib-mat-more"
-                            title={t("library.materials.actions")}
+                            data-tip={t("library.materials.actions")}
                             aria-label={t("library.materials.actions")}
                             tabIndex={selected ? 0 : -1}
                             data-testid="library-material-more"
@@ -883,7 +889,7 @@ function MaterialCard({
                         {m.pinned ? (
                             <i
                                 className={cn(makeIconClass("thumbtack", true), "mt-lib-mat-pin")}
-                                title={t("library.materials.pinned")}
+                                data-tip={t("library.materials.pinned")}
                                 aria-label={t("library.materials.pinned")}
                             />
                         ) : null}
@@ -935,7 +941,7 @@ function MaterialRow({
             tabIndex={selected ? 0 : -1}
             aria-selected={selected}
             className={cn("mt-lib-mat", selected && "is-sel")}
-            title={m.link || m.copypath || m.original || m.title}
+            data-tip={m.link || m.copypath || m.original || m.title}
             data-testid="library-material"
             data-material-id={m.id}
             onClick={onSelect}
@@ -966,22 +972,23 @@ function MaterialRow({
             {m.pinned ? (
                 <i
                     className={cn(makeIconClass("thumbtack", true), "mt-lib-mat-pin")}
-                    title={t("library.materials.pinned")}
+                    data-tip={t("library.materials.pinned")}
                     aria-label={t("library.materials.pinned")}
                 />
             ) : null}
             {open ? (
                 <OpenInPill m={m} tabId={open.tabId} />
             ) : (
-                <span className={cn("mt-lib-mat-form", form.warn && "is-warn")} data-testid="library-material-form">
+                <Tag tone={form.warn ? "warning" : "neutral"} data-testid="library-material-form">
                     {form.key === "linkCopy" ? <i className={makeIconClass("cloud", true)} aria-hidden /> : null}
                     {formText}
-                </span>
+                </Tag>
             )}
             {!renaming && !asked && (open != null || plan != null) ? (
-                <button
+                <MoltenButton
                     type="button"
-                    className="mt-lib-mat-go molten-btn cursor-pointer rounded-4 px-2.5 py-1 text-12"
+                    variant="primary"
+                    className="mt-lib-mat-go rounded-4 px-2.5 py-1"
                     tabIndex={selected ? 0 : -1}
                     data-testid="library-material-open"
                     onClick={(e) => {
@@ -990,14 +997,13 @@ function MaterialRow({
                     }}
                 >
                     {primary}
-                    <MoltenWave />
-                </button>
+                </MoltenButton>
             ) : null}
             {!renaming ? (
                 <button
                     type="button"
                     className="mt-lib-mat-more"
-                    title={t("library.materials.actions")}
+                    data-tip={t("library.materials.actions")}
                     aria-label={t("library.materials.actions")}
                     tabIndex={selected ? 0 : -1}
                     data-testid="library-material-more"
@@ -1030,53 +1036,51 @@ function WhereAsk({ m, plan, onCancel }: { m: Material; plan: MaterialOpen; onCa
         firstRef.current?.focus();
     }, []);
     return (
-        <div
-            className="mt-lib-mat-ask"
+        <InlineConfirm
             role="group"
+            label={t("library.materials.where")}
+            className="mt-lib-mat-ask gap-1.5"
+            actionsAlign="start"
             data-lib-escape="local"
             data-testid="library-material-ask"
-            onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    onCancel();
-                }
-            }}
+            onEscape={onCancel}
+            actions={
+                <>
+                    <button
+                        ref={firstRef}
+                        type="button"
+                        className="mt-lib-btn"
+                        data-testid="library-material-ask-here"
+                        onClick={() => {
+                            recordPlace(m, {
+                                workspaceid: workspace?.oid,
+                                workspace: workspace?.name,
+                                tabid: tabId,
+                                view: identity.name,
+                            });
+                            fireAndForget(() => openHere(plan));
+                        }}
+                    >
+                        {t("library.materials.inView", { view: viewName })}
+                    </button>
+                    <button
+                        type="button"
+                        className="mt-lib-btn"
+                        data-testid="library-material-ask-newview"
+                        onClick={() => openInNewView(plan)}
+                    >
+                        {t("library.panels.inNewView")}
+                    </button>
+                    <button type="button" className="mt-lib-link" onClick={onCancel}>
+                        {t("common.cancel")}
+                    </button>
+                </>
+            }
         >
             <div className="text-11 text-secondary">
                 {askKey ? t(askKey, { view: viewName }) : t("library.materials.where")}
             </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                    ref={firstRef}
-                    type="button"
-                    className="mt-lib-btn"
-                    data-testid="library-material-ask-here"
-                    onClick={() => {
-                        recordPlace(m, {
-                            workspaceid: workspace?.oid,
-                            workspace: workspace?.name,
-                            tabid: tabId,
-                            view: identity.name,
-                        });
-                        fireAndForget(() => openHere(plan));
-                    }}
-                >
-                    {t("library.materials.inView", { view: viewName })}
-                </button>
-                <button
-                    type="button"
-                    className="mt-lib-btn"
-                    data-testid="library-material-ask-newview"
-                    onClick={() => openInNewView(plan)}
-                >
-                    {t("library.panels.inNewView")}
-                </button>
-                <button type="button" className="mt-lib-link" onClick={onCancel}>
-                    {t("common.cancel")}
-                </button>
-            </div>
-        </div>
+        </InlineConfirm>
     );
 }
 
@@ -1087,38 +1091,34 @@ function DeleteAsk({ m, onCancel, onConfirm }: { m: Material; onCancel: () => vo
         ref.current?.focus();
     }, []);
     return (
-        <div
-            className="mt-lib-mat-ask"
-            role="alertdialog"
-            aria-label={t("library.materials.deleteTitle", { title: m.title })}
+        <InlineConfirm
+            label={t("library.materials.deleteTitle", { title: m.title })}
+            className="mt-lib-mat-ask gap-1.5"
+            actionsAlign="start"
             data-lib-escape="local"
             data-testid="library-material-delete"
-            onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    onCancel();
-                }
-            }}
+            onEscape={onCancel}
+            actions={
+                <>
+                    <button type="button" className="mt-lib-link" onClick={onCancel}>
+                        {t("common.cancel")}
+                    </button>
+                    <MoltenButton
+                        ref={ref}
+                        type="button"
+                        variant="primary"
+                        className="rounded-4 px-2.5 py-1"
+                        data-testid="library-material-delete-confirm"
+                        onClick={onConfirm}
+                    >
+                        {t("library.materials.deleteCopy")}
+                    </MoltenButton>
+                </>
+            }
         >
             <div className="text-12 text-primary">{t("library.materials.deleteTitle", { title: m.title })}</div>
             <div className="text-11 text-secondary">{t("library.materials.deleteText")}</div>
-            <div className="flex flex-wrap items-center gap-1.5">
-                <button type="button" className="mt-lib-link" onClick={onCancel}>
-                    {t("common.cancel")}
-                </button>
-                <button
-                    ref={ref}
-                    type="button"
-                    className="molten-btn cursor-pointer rounded-4 px-2.5 py-1 text-12"
-                    data-testid="library-material-delete-confirm"
-                    onClick={onConfirm}
-                >
-                    {t("library.materials.deleteCopy")}
-                    <MoltenWave />
-                </button>
-            </div>
-        </div>
+        </InlineConfirm>
     );
 }
 
@@ -1267,7 +1267,8 @@ function ScopeBar({
                         <i className={makeIconClass("chevron-down", true)} aria-hidden />
                     </button>
                     {picking ? (
-                        <div
+                        <PopoverSurface
+                            portal={false}
                             className="mt-lib-scope-menu"
                             role="listbox"
                             aria-label={t("library.materials.scope.pick")}
@@ -1282,7 +1283,9 @@ function ScopeBar({
                             }}
                         >
                             {others.length === 0 ? (
-                                <div className="mt-lib-scope-none">{t("library.materials.scope.noOther")}</div>
+                                <EmptyLine size="sm" pad="md">
+                                    {t("library.materials.scope.noOther")}
+                                </EmptyLine>
                             ) : (
                                 others.map((p) => (
                                     <button
@@ -1291,7 +1294,7 @@ function ScopeBar({
                                         role="option"
                                         aria-selected={scope.kind === "project" && scope.key === p.key}
                                         className="mt-lib-scope-opt cursor-pointer"
-                                        title={p.folder}
+                                        data-tip={p.folder}
                                         data-testid="library-materials-scope-option"
                                         data-project={p.key}
                                         onClick={() => {
@@ -1304,7 +1307,7 @@ function ScopeBar({
                                     </button>
                                 ))
                             )}
-                        </div>
+                        </PopoverSurface>
                     ) : null}
                 </div>
                 <ScopeChip
@@ -1384,7 +1387,7 @@ function MaterialDetail({
                 <button
                     type="button"
                     className="mt-lib-detail-close cursor-pointer"
-                    title={t("library.materials.detail.close")}
+                    data-tip={t("library.materials.detail.close")}
                     aria-label={t("library.materials.detail.close")}
                     data-testid="library-detail-close"
                     onClick={onClose}
@@ -1402,11 +1405,7 @@ function MaterialDetail({
                 )}
                 <div className="mt-lib-detail-chips">
                     {projectName ? <ProjectChip name={projectName} /> : null}
-                    {chip ? (
-                        <span className={cn("mt-lib-mat-form", chip.warn && "is-warn")}>
-                            {formLabel(t, chip, m, locale)}
-                        </span>
-                    ) : null}
+                    {chip ? <Tag tone={chip.warn ? "warning" : "neutral"}>{formLabel(t, chip, m, locale)}</Tag> : null}
                 </div>
                 <MaterialPlaceLine m={m} open={open} />
                 <span className="mt-lib-card-origin is-wrap">
@@ -1417,15 +1416,15 @@ function MaterialDetail({
                 {!asked ? (
                     <div className="mt-lib-detail-acts">
                         {open != null || plan != null ? (
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className="mt-lib-mat-go molten-btn cursor-pointer rounded-4 px-3 py-1.5 text-12"
+                                variant="primary"
+                                className="mt-lib-mat-go rounded-4"
                                 data-testid="library-detail-open"
                                 onClick={() => handlers.onOpen(m, plan)}
                             >
                                 {primaryLabel(t, open, plan)}
-                                <MoltenWave />
-                            </button>
+                            </MoltenButton>
                         ) : null}
                         <button
                             type="button"
@@ -1695,7 +1694,7 @@ export function MaterialsSection({ view, failed, query }: { view: MaterialsView;
                     <button
                         type="button"
                         className="mt-lib-mat-menu cursor-pointer"
-                        title={t("library.materials.sectionMenu")}
+                        data-tip={t("library.materials.sectionMenu")}
                         aria-label={t("library.materials.sectionMenu")}
                         data-testid="library-materials-menu"
                         onClick={(e) => showSectionMenu(e, recover.running, runRecover)}
@@ -1721,16 +1720,16 @@ export function MaterialsSection({ view, failed, query }: { view: MaterialsView;
                     {onlyActiveEmpty && !noProject ? (
                         <>
                             <span>{t("library.materials.recover.hint")}</span>
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className="molten-btn mt-2 cursor-pointer rounded-4 px-3 py-1.5 text-12"
+                                variant="primary"
+                                className="mt-2 rounded-4"
                                 disabled={recover.running}
                                 data-testid="library-materials-recover"
                                 onClick={runRecover}
                             >
                                 {t("library.materials.recover.button")}
-                                <MoltenWave />
-                            </button>
+                            </MoltenButton>
                         </>
                     ) : null}
                 </div>
@@ -1749,9 +1748,11 @@ export function MaterialsSection({ view, failed, query }: { view: MaterialsView;
                                 role="group"
                                 aria-label={g.labelKey ? t(`library.materials.day.${g.labelKey}`) : g.label}
                             >
-                                <div className="mt-lib-day">
-                                    {g.labelKey ? t(`library.materials.day.${g.labelKey}`) : g.label}
-                                </div>
+                                <GroupHeader
+                                    form="label"
+                                    className="px-2.5"
+                                    title={g.labelKey ? t(`library.materials.day.${g.labelKey}`) : g.label}
+                                />
                                 <div className={cards ? "mt-lib-cards" : "contents"}>
                                     {g.items.map((m) => {
                                         // The panel carries the questions and the title field of the material it shows.

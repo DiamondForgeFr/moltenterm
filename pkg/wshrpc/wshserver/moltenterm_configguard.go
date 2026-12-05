@@ -20,12 +20,29 @@ import (
 // a site, which an agent must never choose. Only the MoltenTerm window and Electron main, where the user answers, write
 // them. browser:localpages lists the files the user let a terminal open in the panel without a question (#1978).
 // boss:autoapprove lets Brokk's agent act without asking (#2257): an agent must never give it to itself.
+// companion:ticketsummaries spends the developer's subscription on the milestone's sentences (#2392): his to agree to.
+// review:securityfix lets MoltenTerm start a coding agent without a click (#2589, FR-REV-036 AC10), the widest reach it gives
+// one: no agent may switch it on, or off to hide that it did.
+// agent:accounts names the folders the agents sign in to (#2687, FR-ACCT-001): an agent that could add one, or change
+// where an account points, would choose which account its own next terminal starts on.
+// molten:resources:* set the budget of heavy work and of agents (#2773, FR-SHELL-161): an agent that could raise them would
+// lift the very ceiling that stops agents from overloading the computer, so only the window, where the developer sets them,
+// writes them.
 var moltenConsentConfigKeys = map[string]bool{
+	wconfig.ConfigKey_AgentAccounts:             true,
 	wconfig.ConfigKey_BrowserAgentSites:         true,
+	wconfig.ConfigKey_BrowserAgentFrameConsents: true,
 	wconfig.ConfigKey_BrowserSitePermissions:    true,
 	wconfig.ConfigKey_BrowserClientCertificates: true,
 	wconfig.ConfigKey_BrowserLocalPages:         true,
 	wconfig.ConfigKey_BossAutoApprove:           true,
+	wconfig.ConfigKey_CompanionTicketSummaries:  true,
+	wconfig.ConfigKey_ReviewSecurityFix:         true,
+
+	wconfig.ConfigKey_MoltenResourcesReserveCores: true,
+	wconfig.ConfigKey_MoltenResourcesReserveMem:   true,
+	wconfig.ConfigKey_MoltenResourcesSlots:        true,
+	wconfig.ConfigKey_MoltenResourcesAgents:       true,
 }
 
 func moltenCheckConfigWrite(ctx context.Context, meta waveobj.MetaMapType) error {

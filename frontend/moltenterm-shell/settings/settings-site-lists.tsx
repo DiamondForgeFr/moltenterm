@@ -7,7 +7,7 @@
 // rest of the file.
 
 import { globalStore } from "@/app/store/jotaiStore";
-import { cn, fireAndForget } from "@/util/util";
+import { fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useEffect, useState } from "react";
 import { BrowserEngineModel, EngineApp, EngineInstalled, engineName } from "../browser/browser-engine";
@@ -15,7 +15,11 @@ import { CertificateNone } from "../browser/client-certificate";
 import { DecisionAllow, DecisionBlock, SitePermissionStore } from "../browser/site-permission";
 import { writeSettings } from "../command-panel/bindings";
 import { useT } from "../i18n/i18n";
+import { MoltenButton } from "../suite/button";
+import { SegmentedControl } from "../suite/controls";
+import { SelectField } from "../suite/fields";
 import {
+    AgentFrameConsentsKey,
     AgentSitesKey,
     ClientCertificatesListKey,
     SiteDecisions,
@@ -27,11 +31,6 @@ import {
     withSiteKind,
     withSiteValue,
 } from "./settings-sites";
-
-const SecondaryButton =
-    "molten-btn-secondary inline-flex h-row shrink-0 cursor-pointer items-center gap-1.5 rounded-4 px-2 text-12";
-const RemoveButton =
-    "molten-btn-ghost inline-flex h-row w-row shrink-0 cursor-pointer items-center justify-center rounded-4 text-12";
 
 type ListProps = { entryKey: string; label: string; value: unknown; onOpenJson: () => void };
 
@@ -51,47 +50,20 @@ function useWrite(key: string): [string, (next: unknown) => void] {
     return [errorKey, write];
 }
 
-function Segmented({
-    label,
-    value,
-    choices,
-    onChoose,
-}: {
-    label: string;
-    value: string;
-    choices: { value: string; label: string }[];
-    onChoose: (v: string) => void;
-}) {
-    return (
-        <div role="radiogroup" aria-label={label} className="flex shrink-0 rounded-4 border border-line-strong p-0.5">
-            {choices.map((c) => (
-                <button
-                    key={c.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={value === c.value}
-                    onClick={() => onChoose(c.value)}
-                    className={cn(
-                        "cursor-pointer rounded-4 px-2 py-0.5 text-12 transition-colors duration-120 ease-mt",
-                        value === c.value
-                            ? "mt-selected-action bg-surface-2 text-primary"
-                            : "text-muted hover:text-primary"
-                    )}
-                >
-                    {c.label}
-                </button>
-            ))}
-        </div>
-    );
-}
-
 function RemoveSite({ site, onRemove }: { site: string; onRemove: () => void }) {
     const t = useT();
     const label = t("settings.sites.remove", { site });
     return (
-        <button type="button" className={RemoveButton} aria-label={label} title={label} onClick={onRemove}>
+        <MoltenButton
+            type="button"
+            variant="icon"
+            className="h-row w-row rounded-4 text-12"
+            aria-label={label}
+            data-tip={label}
+            onClick={onRemove}
+        >
             <i className="fa fa-solid fa-xmark" aria-hidden />
-        </button>
+        </MoltenButton>
     );
 }
 
@@ -114,7 +86,7 @@ function ListFrame({
             {count === 0 ? (
                 <div className="text-12 text-muted">{t("settings.sites.empty")}</div>
             ) : (
-                <ul aria-label={label} className="flex flex-col divide-y divide-line rounded-4 border border-line">
+                <ul aria-label={label} className="flex flex-col divide-y divide-line border-y border-line">
                     {children}
                 </ul>
             )}
@@ -124,9 +96,15 @@ function ListFrame({
                 </div>
             ) : null}
             <div>
-                <button type="button" className={cn(SecondaryButton, "mt-1")} onClick={onOpenJson}>
+                <MoltenButton
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className="mt-1 inline-flex h-row shrink-0 items-center gap-1.5 text-12"
+                    onClick={onOpenJson}
+                >
                     {t("settings.editInJson")}
-                </button>
+                </MoltenButton>
             </div>
         </div>
     );
@@ -154,21 +132,21 @@ function EngineSites({ entryKey, label, value, onOpenJson }: ListProps) {
                 const options = engines.includes(current) || current === "" ? engines : [current, ...engines];
                 return (
                     <li key={site} className={RowClass} data-site={site}>
-                        <span className={SiteClass} title={site}>
+                        <span className={SiteClass} data-tip={site}>
                             {site}
                         </span>
-                        <select
+                        <SelectField
                             aria-label={t("settings.sites.engineFor", { site })}
                             value={current}
                             onChange={(e) => write(withSiteValue(map, site, e.target.value))}
-                            className="h-row max-w-48 min-w-0 cursor-pointer rounded-4 border border-line-strong bg-surface-2 px-2 pr-1 text-12 text-primary outline-none focus:border-accent"
+                            className="max-w-48"
                         >
                             {options.map((id) => (
                                 <option key={id} value={id}>
                                     {engineName(id, list)}
                                 </option>
                             ))}
-                        </select>
+                        </SelectField>
                         <RemoveSite site={site} onRemove={() => write(withoutSite(map, site))} />
                     </li>
                 );
@@ -187,14 +165,14 @@ function AgentSites({ entryKey, label, value, onOpenJson }: ListProps) {
         <ListFrame label={label} count={rows.length} errorKey={errorKey} onOpenJson={onOpenJson}>
             {rows.map(({ site, value: decision }) => (
                 <li key={site} className={RowClass} data-site={site}>
-                    <span className={SiteClass} title={site}>
+                    <span className={SiteClass} data-tip={site}>
                         {site}
                     </span>
-                    <Segmented
+                    <SegmentedControl
                         label={t("settings.sites.agentsOn", { site })}
-                        value={(decision ?? "").trim().toLowerCase()}
-                        choices={choices}
-                        onChoose={(d) => write(withSiteValue(map, site, d))}
+                        selected={(decision ?? "").trim().toLowerCase()}
+                        segments={choices}
+                        onSelect={(d) => write(withSiteValue(map, site, d))}
                     />
                     <RemoveSite site={site} onRemove={() => write(withoutSite(map, site))} />
                 </li>
@@ -214,7 +192,7 @@ function PermissionSites({ entryKey, label, value, onOpenJson }: ListProps) {
             {rows.map(({ site, value: decisions }) => (
                 <li key={site} className="flex flex-col gap-1 px-3 py-1.5" data-site={site}>
                     <div className="flex min-w-0 items-center gap-3">
-                        <span className={SiteClass} title={site}>
+                        <span className={SiteClass} data-tip={site}>
                             {site}
                         </span>
                         <RemoveSite site={site} onRemove={() => write(withoutSite(store, site))} />
@@ -224,21 +202,22 @@ function PermissionSites({ entryKey, label, value, onOpenJson }: ListProps) {
                         return (
                             <div key={kind} className="flex min-w-0 items-center gap-3 pl-3" data-kind={kind}>
                                 <span className="min-w-0 flex-1 truncate text-12 text-secondary">{kindLabel}</span>
-                                <Segmented
+                                <SegmentedControl
                                     label={t("settings.sites.kindOn", { what: kindLabel, site })}
-                                    value={(decisions[kind] ?? "").trim().toLowerCase()}
-                                    choices={choices}
-                                    onChoose={(d) => write(withSiteKind(store, site, kind, d))}
+                                    selected={(decisions[kind] ?? "").trim().toLowerCase()}
+                                    segments={choices}
+                                    onSelect={(d) => write(withSiteKind(store, site, kind, d))}
                                 />
-                                <button
+                                <MoltenButton
                                     type="button"
-                                    className={RemoveButton}
+                                    variant="icon"
+                                    className="h-row w-row rounded-4 text-12"
                                     aria-label={t("settings.sites.forget", { what: kindLabel, site })}
-                                    title={t("settings.sites.forget", { what: kindLabel, site })}
+                                    data-tip={t("settings.sites.forget", { what: kindLabel, site })}
                                     onClick={() => write(withSiteKind(store, site, kind, null))}
                                 >
                                     <i className="fa fa-solid fa-rotate-left text-11" aria-hidden />
-                                </button>
+                                </MoltenButton>
                             </div>
                         );
                     })}
@@ -259,23 +238,27 @@ function CertificateSites({ entryKey, label, value, onOpenJson }: ListProps) {
         <ListFrame label={label} count={rows.length} errorKey={errorKey} onOpenJson={onOpenJson}>
             {rows.map(({ site, value: choice }) => (
                 <li key={site} className={RowClass} data-site={site}>
-                    <span className={SiteClass} title={site}>
+                    <span className={SiteClass} data-tip={site}>
                         {site}
                     </span>
-                    <span className="shrink-0 text-12 text-secondary" title={choice === CertificateNone ? "" : choice}>
+                    <span
+                        className="shrink-0 text-12 text-secondary"
+                        data-tip={choice === CertificateNone ? "" : choice}
+                    >
                         {choice === CertificateNone
                             ? t("settings.sites.certificate.none")
                             : t("settings.sites.certificate.picked")}
                     </span>
-                    <button
+                    <MoltenButton
                         type="button"
-                        className={RemoveButton}
+                        variant="icon"
+                        className="h-row w-row rounded-4 text-12"
                         aria-label={t("settings.sites.certificate.forget", { site })}
-                        title={t("settings.sites.certificate.forget", { site })}
+                        data-tip={t("settings.sites.certificate.forget", { site })}
                         onClick={() => write(withoutSite(map, site))}
                     >
                         <i className="fa fa-solid fa-rotate-left text-11" aria-hidden />
-                    </button>
+                    </MoltenButton>
                 </li>
             ))}
         </ListFrame>
@@ -289,6 +272,7 @@ export function SiteList(props: ListProps) {
             return <CertificateSites {...props} />;
         case SiteEnginesKey:
             return <EngineSites {...props} />;
+        case AgentFrameConsentsKey:
         case AgentSitesKey:
             return <AgentSites {...props} />;
         case SitePermissionsListKey:

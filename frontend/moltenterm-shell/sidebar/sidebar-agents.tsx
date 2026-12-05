@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // The sidebar's agents (FR-SHELL-084): one row per agent of the workspace, between the pinned views and the temporary
-// ones. A row says who, what it is doing and its state; its twisty opens its sub-agents, the agents it is linked to,
-// then the link to everything about it. Tools, MCP servers, pages and commands stay in that window, not in the tree.
+// ones. A row says who, what it is doing and its state; its twisty opens its sub-agents, the services it left running,
+// the agents it is linked to, then the link to everything about it. Tools, MCP servers, pages and commands stay in that
+// window, not in the tree. An agent whose turn ended with only services left runs is not at work (#2583): its row shows
+// its own state, a calm plug and what runs, and it is not among the active ones.
 // Any of these rows can carry the developer's own short note (agent-note-ui.tsx, #2008).
 
 import { ContextMenuModel } from "@/app/store/contextmenu";
@@ -11,6 +13,7 @@ import { getBlockMetaKeyAtom } from "@/app/store/global";
 import { globalStore } from "@/app/store/jotaiStore";
 import { cn, fireAndForget } from "@/util/util";
 import { atom, useAtomValue } from "jotai";
+import { Plug } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { agentFactsLine, agentRunFacts } from "../agent-facts";
 import {
@@ -53,6 +56,7 @@ import {
     agentProjectLabel,
     agentRowLook,
     agentRowTarget,
+    agentServiceLine,
     type AgentProjectLabel,
     type AgentTreeSection,
 } from "./sidebar-agents-model";
@@ -100,6 +104,42 @@ export function AgentGlyph({ name, size = 13 }: { name: keyof typeof AgentPaths;
 // The suite's falling dominoes in white at about 60 %, the working state of an agent row (never a ring).
 export function WorkingDominoes({ label }: { label?: string }) {
     return <DominoLoader className="mt-sb-agent-dom" label={label} />;
+}
+
+// A lead whose sub-agents work (#2502, FR-SHELL-084): how many, beside the dominoes, so the row says it at a glance. A
+// lead that works only through its sub-agents (its own turn ended) also says it in the action colour on its second line.
+export function SubagentsPill({ count }: { count: number }) {
+    const tc = useTCount();
+    const label = tc("sidebar.agents.atWork", count);
+    return (
+        <span
+            className="mt-sb-agent-subs"
+            role="status"
+            aria-label={label}
+            data-tip={label}
+            data-testid="sidebar-agent-subs-pill"
+        >
+            <span aria-hidden>{count}</span>
+            <DominoLoader />
+        </span>
+    );
+}
+
+// A service the agent left running (#2583, FR-SHELL-084): a calm plug where the dominoes would be, not animated. It says
+// which services run and that they do not count as active.
+export function ServiceMark({ label }: { label: string }) {
+    const t = useT();
+    return (
+        <span
+            className="mt-sb-agent-svc"
+            role="img"
+            aria-label={label}
+            data-tip={t("sidebar.agents.serviceTitle")}
+            data-testid="sidebar-agent-service"
+        >
+            <Plug size={13} strokeWidth={1.8} aria-hidden="true" />
+        </span>
+    );
 }
 
 export function agentInitial(info: AgentStateInfo): string {
@@ -192,7 +232,7 @@ export function SubagentLeaf({
             ref={ref}
             type="button"
             className={cn("mt-sb-leaf", `is-sub-${row.state}`)}
-            title={title}
+            data-tip={title}
             data-testid="sidebar-agent-sub"
             data-state={row.state}
             onClick={onOpen}
@@ -243,7 +283,7 @@ function SubagentsGroup({ info, companion }: { info: AgentStateInfo; companion: 
                 onClick={() => model.toggleSection(info.blockid, "subs")}
             >
                 <SidebarGlyph name="chev" size={10} />
-                <span title={t("agentInfo.subagents")}>{t("agentInfo.subagents")}</span>
+                <span data-tip={t("agentInfo.subagents")}>{t("agentInfo.subagents")}</span>
                 {groups.working > 0 && agentRowLook(info) !== "working" ? (
                     <WorkingDominoes label={agentStateLabel("working")} />
                 ) : null}
@@ -285,6 +325,42 @@ function SubagentsGroup({ info, companion }: { info: AgentStateInfo; companion: 
                     ))}
                 </>
             )}
+        </>
+    );
+}
+
+// The services the agent left running (#2583), in every state: the row only gives a count, this says which. A leaf is
+// static, there is nothing to open: the agent's own words, or "Service running" when it gave none.
+function ServicesGroup({ info, shut }: { info: AgentStateInfo; shut: boolean }) {
+    const t = useT();
+    const services = info.services ?? [];
+    if (services.length === 0) {
+        return null;
+    }
+    return (
+        <>
+            <SectionTitle
+                blockId={info.blockid}
+                section="services"
+                label={t("agentInfo.services")}
+                count={services.length}
+                shut={shut}
+            />
+            {shut
+                ? null
+                : services.map((words, i) => (
+                      <div
+                          key={i}
+                          className="mt-sb-leaf is-static is-svc"
+                          data-tip={t("sidebar.agents.serviceTitle")}
+                          data-testid="sidebar-agent-service-leaf"
+                      >
+                          <Plug size={13} strokeWidth={1.8} aria-hidden="true" className="shrink-0" />
+                          <span className="mt-sb-leaf-t">
+                              {words.trim() !== "" ? words : t("sidebar.agents.serviceUnnamed")}
+                          </span>
+                      </div>
+                  ))}
         </>
     );
 }
@@ -334,7 +410,7 @@ export function LinkedLeaf({
             ref={ref}
             type="button"
             className={cn("mt-sb-leaf", !reachable && "is-static")}
-            title={reachable ? `${title}\n${t("agentInfo.link.goTo", { name: row.name })}` : title}
+            data-tip={reachable ? `${title}\n${t("agentInfo.link.goTo", { name: row.name })}` : title}
             aria-disabled={!reachable || undefined}
             data-testid="sidebar-agent-link"
             onClick={() => reachable && fireAndForget(() => goToAgent(row.info))}
@@ -366,6 +442,7 @@ function AgentTree({ info, shut }: { info: AgentStateInfo; shut: Partial<Record<
         <div className="mt-sb-tree" data-testid="sidebar-agent-tree">
             <AgentNoteFull subject={note} />
             <SubagentsGroup info={info} companion={companion} />
+            <ServicesGroup info={info} shut={!!shut?.services} />
             {links.length > 0 ? (
                 <>
                     <SectionTitle
@@ -438,7 +515,7 @@ export function AgentNameLine({
             {lock}
             <span
                 className={cn("mt-sb-agent-proj", label.outside && "is-outside")}
-                title={title}
+                data-tip={title}
                 data-testid="sidebar-agent-project"
                 data-outside={label.outside ? "true" : undefined}
             >
@@ -558,12 +635,15 @@ function AgentBlock({
     order: AgentRowOrder;
 }) {
     const t = useT();
+    const tc = useTCount();
     const tree = useAtomValue(AgentInfoModel.getInstance().treeAtom(info.blockid));
     const folder = useAtomValue(getBlockMetaKeyAtom(info.blockid, "cmd:cwd")) ?? "";
     const open = !!tree?.open;
     const look = agentRowLook(info);
     const name = agentDisplayName(info);
-    const doing = agentDoing(info);
+    const serviceLine = agentServiceLine(t, tc, info);
+    const doing = serviceLine || agentDoing(info);
+    const subs = info.subagents ?? 0;
     const label = grouped ? null : agentProjectLabel(folder, projects);
     const go = () => fireAndForget(() => goToAgent(agentRowTarget(info)));
     const toggleLabel = t(open ? "sidebar.agents.collapse" : "sidebar.agents.expand", { name });
@@ -592,15 +672,18 @@ function AgentBlock({
                 className={cn(
                     "mt-sb-row mt-sb-arow",
                     `is-${look}`,
+                    info.background === true && subs > 0 && "is-subs",
+                    serviceLine !== "" && "is-service",
                     active && "is-on",
                     editing && "is-noting",
                     order.drop === "before" && "is-drop-before",
                     order.drop === "after" && "is-drop-after"
                 )}
                 aria-current={active ? "page" : undefined}
-                title={[
+                data-tip={[
                     t("sidebar.agents.goTo", { name }),
                     `${agentStateLabel(info.state)}${doing !== agentStateLabel(info.state) ? ` · ${doing}` : ""}`,
+                    serviceLine !== "" ? t("sidebar.agents.serviceTitle") : "",
                     agentFactsLine(agentRunFacts(info)),
                 ]
                     .filter(Boolean)
@@ -629,7 +712,7 @@ function AgentBlock({
                     type="button"
                     className="mt-sb-tw"
                     aria-label={toggleLabel}
-                    title={toggleLabel}
+                    data-tip={toggleLabel}
                     aria-expanded={open}
                     data-testid="sidebar-agent-twisty"
                     onClick={(e) => {
@@ -649,7 +732,11 @@ function AgentBlock({
                             <span className="mt-sb-agent-ss">{doing}</span>
                         </span>
                         {note !== "" ? <AgentNoteTag text={note} /> : null}
-                        {look === "working" ? <WorkingDominoes label={agentStateLabel("working")} /> : null}
+                        {look === "working" && subs > 0 ? <SubagentsPill count={subs} /> : null}
+                        {look === "working" && subs === 0 ? (
+                            <WorkingDominoes label={agentStateLabel("working")} />
+                        ) : null}
+                        {serviceLine !== "" ? <ServiceMark label={serviceLine} /> : null}
                     </>
                 )}
             </div>

@@ -14,6 +14,7 @@ import { useEffect } from "react";
 import { DndProvider } from "react-dnd";
 import { HTML5Backend } from "react-dnd-html5-backend";
 import { MenuHost } from "../moltenterm-shell/menu/menu-host"; // MOLTENTERM-PATCH (#371)
+import { TipHost } from "../moltenterm-shell/suite/tips"; // MOLTENTERM-PATCH (#2642)
 
 type BuilderAppProps = {
     initOpts: BuilderInitOpts;
@@ -44,7 +45,7 @@ function BuilderAppInner() {
                 style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
             >
                 {isDev() ? (
-                    <div className="text-accent text-xl" title="Running Wave Dev Build">
+                    <div className="text-accent text-xl" data-tip="Running Wave Dev Build" /* MOLTENTERM-PATCH (#2661): the suite's tip, not a native title */>
                         <i className="fa fa-brands fa-dev fa-fw" />
                     </div>
                 ) : null}
@@ -69,6 +70,8 @@ export function BuilderApp({ initOpts, onFirstRender }: BuilderAppProps) {
         <Provider store={globalStore}>
             <BuilderAppInner />
             <MenuHost />
+            {/* MOLTENTERM-PATCH (#2642): the one host of every data-tip of the window (FR-SHELL-018) */}
+            <TipHost />
         </Provider>
     );
 }

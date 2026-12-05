@@ -11,7 +11,6 @@ import { useAtomValue } from "jotai";
 import { useEffect } from "react";
 import { DialogFrame } from "../dialog-frame";
 import { useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
 import { useBatchRun } from "../reviews/reviews-batch-client";
 import {
     BatchItem,
@@ -22,6 +21,8 @@ import {
     queueItem,
 } from "../reviews/reviews-batch-model";
 import { ReviewsModel } from "../reviews/reviews-store";
+import { MoltenButton } from "../suite/button";
+import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { MergeMethodPicker } from "./merge-method-picker";
 import { cleanupLeftovers, cleanupNeedsConfirmation, ReviewCleanupResult } from "./review-cleanup";
@@ -37,8 +38,11 @@ import {
     mergeDisabledReason,
     mergeRunning,
     mergeWaitingText,
+    needsConfirmation,
     overrideText,
     queuesOnClick,
+    releaseMethodNote,
+    releaseRepairText,
     sheetRecord,
     validateErrorText,
 } from "./review-merge";
@@ -49,9 +53,6 @@ import { DraftActions } from "./review-tab-draft";
 import { ReviewTabModel } from "./review-tab-model";
 import { ReviewValidateModel } from "./review-validate-model";
 
-const PlainButton =
-    "cursor-pointer rounded-4 border border-border px-2 py-1 text-12 text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50";
-
 export function ValidateButton({ model }: { model: ReviewTabModel }) {
     const t = useT();
     const state = useAtomValue(model.stateAtom);
@@ -61,17 +62,17 @@ export function ValidateButton({ model }: { model: ReviewTabModel }) {
         return <DraftActions model={model} />;
     }
     return (
-        <button
+        <MoltenButton
+            variant="primary"
             type="button"
-            className="molten-btn flex h-6 cursor-pointer items-center gap-1.5 rounded-6 px-2 text-12"
+            className="flex h-6 items-center gap-1.5 px-2 py-0"
             onClick={() => fireAndForget(() => model.openValidate())}
-            title={t("review.validate.buttonTitle")}
+            data-tip={t("review.validate.buttonTitle")}
             data-testid="review-validate"
         >
             {running ? <DominoLoader /> : <i className="fa fa-solid fa-code-merge text-11" />}
             {running ? t("review.merge.state.merging") : t("review.validate.button")}
-            <MoltenWave />
-        </button>
+        </MoltenButton>
     );
 }
 
@@ -100,12 +101,13 @@ export function ValidateSheet({ model }: { model: ReviewValidateModel }) {
     const held = record == null && queued == null ? groupHoldOf(queueRun, pr.number) : null;
     const asks = held === "held" && model.host.inTab;
     const enabled =
-        canClickMerge(plan, v.override, state?.merge) &&
+        canClickMerge(plan, v.override, state?.merge, method) &&
         record == null &&
         v.clicked == null &&
         queued == null &&
         held !== "in";
-    const disabledReason = mergeDisabledReason(plan, v.override, state?.merge);
+    const disabledReason = mergeDisabledReason(plan, v.override, state?.merge, method);
+    const repair = releaseRepairText(record, baseref);
     const waitingText = mergeWaitingText(plan, state?.merge);
     const cleanup: ReviewCleanupResult = record != null ? mergeCleanup(record, state?.cleanup) : null;
     const steps = buildValidateSteps(t, { plan, record, cleanup, headref: pr.headref, baseref, method });
@@ -114,7 +116,7 @@ export function ValidateSheet({ model }: { model: ReviewValidateModel }) {
     const keptReview = cleanup?.steps?.find(
         (s) => s.id === "review-worktree" && (s.code === "kept" || s.code === "inuse")
     );
-    const warnings = plan?.warnings ?? [];
+    const confirms = needsConfirmation(plan, method);
     // Merged from a Reviews row (#707): closing the sheet loses nothing, so a press outside is Done.
     const backdropDone = !model.host.inTab && mergedFooter(record, cleanup) != null;
     return (
@@ -144,12 +146,9 @@ export function ValidateSheet({ model }: { model: ReviewValidateModel }) {
         >
             <div className="flex flex-col gap-3 pt-4" data-testid="validate-plan">
                 {v.error ? (
-                    <div
-                        className="rounded-4 border border-error/40 bg-error/10 px-2 py-1.5 break-words text-danger"
-                        data-testid="validate-error"
-                    >
+                    <Callout tone="danger" compact className="break-words" data-testid="validate-error">
                         {validateErrorText(v.error)}
-                    </div>
+                    </Callout>
                 ) : null}
                 <ValidateStepper
                     steps={steps}
@@ -161,16 +160,18 @@ export function ValidateSheet({ model }: { model: ReviewValidateModel }) {
                                 method={method}
                                 refused={plan.methodrefused}
                                 queue={plan.queue}
+                                release={plan.release != null}
+                                note={releaseMethodNote(plan)}
                                 onSelect={(m) => model.setValidateMethod(m)}
                                 testId="validate-method"
                             />
                         ) : null
                     }
                     checksExtra={
-                        warnings.length > 0 && record == null ? (
+                        confirms && record == null ? (
                             <label
                                 className={cn(
-                                    "mt-2 flex items-start gap-2 rounded-4 border border-warning/40 bg-warning/10 px-2 py-1.5",
+                                    "mt-2 flex items-start gap-2 border-l-[3px] border-warning py-1.5 pl-2.5",
                                     locked ? "opacity-60" : "cursor-pointer"
                                 )}
                             >
@@ -182,7 +183,7 @@ export function ValidateSheet({ model }: { model: ReviewValidateModel }) {
                                     onChange={(e) => model.setValidateOverride(e.target.checked)}
                                     data-testid="validate-override"
                                 />
-                                <span>{overrideText(plan)}</span>
+                                <span>{overrideText(plan, method)}</span>
                             </label>
                         ) : null
                     }
@@ -202,23 +203,20 @@ export function ValidateSheet({ model }: { model: ReviewValidateModel }) {
                         )
                     }
                 />
+                {repair ? (
+                    <Callout tone="warning" compact plain role="status" data-testid="validate-release-repair">
+                        {repair}
+                    </Callout>
+                ) : null}
                 {held != null ? (
-                    <div
-                        className="rounded-4 border border-warning/40 bg-warning/10 px-2 py-1.5 text-secondary"
-                        data-testid="validate-group-held"
-                        data-hold={held}
-                    >
+                    <Callout tone="warning" compact plain data-testid="validate-group-held" data-hold={held}>
                         {t(held === "in" ? "reviews.validate.inGroup" : "reviews.validate.groupRunning", {
                             base: baseref,
                         })}
-                    </div>
+                    </Callout>
                 ) : null}
                 {queued != null ? (
-                    <div
-                        className="rounded-4 border border-accent/40 bg-accent/5 px-2 py-1.5 text-secondary"
-                        data-testid="validate-queued"
-                        data-state={queued.state}
-                    >
+                    <Callout tone="info" compact plain data-testid="validate-queued" data-state={queued.state}>
                         <span className="font-medium text-primary">
                             {t("review.validate.queued", {
                                 base: baseref,
@@ -226,7 +224,7 @@ export function ValidateSheet({ model }: { model: ReviewValidateModel }) {
                             })}
                         </span>{" "}
                         {batchStepText(queueRun, queued)}
-                    </div>
+                    </Callout>
                 ) : record == null && queuesOnClick(plan) ? (
                     <div className="text-secondary" data-testid="validate-whengreen">
                         {t("review.validate.whenGreenNote", { number: pr.number, base: baseref })}
@@ -269,95 +267,120 @@ function SheetButtons({
         return (
             <>
                 {canWithdraw(queued) ? (
-                    <button
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
-                        className={PlainButton}
+                        className="rounded-4 px-2 py-1"
                         onClick={() => fireAndForget(() => model.withdraw())}
-                        title={t("reviews.batch.withdrawTitle", { number: queued.number })}
+                        data-tip={t("reviews.batch.withdrawTitle", { number: queued.number })}
                         data-testid="validate-withdraw"
                     >
                         {t("reviews.batch.withdraw")}
-                    </button>
+                    </MoltenButton>
                 ) : null}
-                <button type="button" className={PlainButton} onClick={() => model.closeValidate()}>
+                <MoltenButton
+                    variant="secondary"
+                    type="button"
+                    className="rounded-4 px-2 py-1"
+                    onClick={() => model.closeValidate()}
+                >
                     {t("common.close")}
-                </button>
+                </MoltenButton>
             </>
         );
     }
     if (record != null && record.state === "refused" && record.refused === "headmoved") {
         return (
             <>
-                <button type="button" className={PlainButton} onClick={() => model.closeValidate()}>
-                    {t("common.close")}
-                </button>
-                <button
+                <MoltenButton
+                    variant="secondary"
                     type="button"
-                    className="molten-btn cursor-pointer rounded-4 px-3 py-1 text-12"
+                    className="rounded-4 px-2 py-1"
+                    onClick={() => model.closeValidate()}
+                >
+                    {t("common.close")}
+                </MoltenButton>
+                <MoltenButton
+                    variant="primary"
+                    type="button"
+                    className="rounded-4 py-1"
                     onClick={() => fireAndForget(() => model.reviewNewCommits())}
                     data-testid="validate-review-new"
                 >
                     {t("review.validate.reviewNewCommits")}
-                    <MoltenWave />
-                </button>
+                </MoltenButton>
             </>
         );
     }
     const footer = mergedFooter(record, cleanup);
     if (footer != null) {
-        return <MergedFooterButtons model={model} footer={footer} plainClass={PlainButton} />;
+        return <MergedFooterButtons model={model} footer={footer} />;
     }
     if (record != null) {
         const ended = !mergeRunning(record);
         return (
             <>
                 {canCancelMerge(record) ? (
-                    <button
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
-                        className={PlainButton}
+                        className="rounded-4 px-2 py-1"
                         onClick={() => fireAndForget(() => model.cancelMerge())}
                         data-testid="validate-cancel"
                     >
                         {t("review.validate.stopWaiting")}
-                    </button>
+                    </MoltenButton>
                 ) : null}
                 {ended && record.state !== "merged" ? (
-                    <button
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
-                        className={PlainButton}
+                        className="rounded-4 px-2 py-1"
                         onClick={() => fireAndForget(() => model.openValidate())}
                         data-testid="validate-again"
                     >
                         {t("review.validate.again")}
-                    </button>
+                    </MoltenButton>
                 ) : null}
-                <button type="button" className={PlainButton} onClick={() => model.closeValidate()}>
+                <MoltenButton
+                    variant="secondary"
+                    type="button"
+                    className="rounded-4 px-2 py-1"
+                    onClick={() => model.closeValidate()}
+                >
                     {t("common.close")}
-                </button>
+                </MoltenButton>
             </>
         );
     }
     return (
         <>
-            <button
+            <MoltenButton
+                variant="secondary"
                 type="button"
-                className={cn(PlainButton, "mr-auto")}
+                className="mr-auto rounded-4 px-2 py-1"
                 disabled={loading}
                 onClick={() => fireAndForget(() => model.loadPlan())}
-                title={t("review.validate.recheckTitle")}
+                data-tip={t("review.validate.recheckTitle")}
                 data-testid="validate-recheck"
             >
                 <i className="fa fa-solid fa-rotate mr-1 text-11" />
                 {t("review.validate.recheck")}
-            </button>
-            <button type="button" className={PlainButton} onClick={() => model.closeValidate()}>
-                {asks ? t("reviews.card.confirm.waitForRun") : t("common.cancel")}
-            </button>
-            <button
+            </MoltenButton>
+            <MoltenButton
+                variant="secondary"
                 type="button"
-                className="molten-btn flex cursor-pointer items-center gap-1.5 rounded-4 px-3 py-1 text-12 disabled:cursor-default disabled:opacity-50"
+                className="rounded-4 px-2 py-1"
+                onClick={() => model.closeValidate()}
+            >
+                {asks ? t("reviews.card.confirm.waitForRun") : t("common.cancel")}
+            </MoltenButton>
+            <MoltenButton
+                variant="primary"
+                type="button"
+                className="flex items-center gap-1.5 rounded-4 py-1"
                 disabled={!enabled}
-                title={
+                data-tip={
                     !enabled
                         ? disabledReason
                         : queuesOnClick(plan)
@@ -369,8 +392,7 @@ function SheetButtons({
             >
                 <i className="fa fa-solid fa-code-merge text-11" />
                 {asks ? t("reviews.card.confirm.mergeAnyway") : mergeButtonLabel(plan, method)}
-                <MoltenWave />
-            </button>
+            </MoltenButton>
         </>
     );
 }

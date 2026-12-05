@@ -43,6 +43,17 @@ describe("the thumbnail's tag (a panel and the page it shows)", () => {
         expect(columnTag([page("web2", "https://a.dev/x")])).not.toBe(a);
     });
 
+    it("holds no address for a private or discreet page, which is never captured (#2727)", () => {
+        const secret = page("web1", "https://bank.invented.example/account?session=tok-invented", { private: true, ready: true });
+        expect(columnTag([secret])).toBe("web1@private");
+        expect(columnTag([secret])).not.toMatch(/invented|session/);
+        expect(panelCapturable(secret)).toBe(false);
+        expect(columnCapturable([secret])).toBe(false);
+        expect(columnCapturable([plainPanel("term1"), secret])).toBe(false);
+        expect(panelCapturable(page("web2", "https://a.dev/x", { ready: true }))).toBe(true);
+        expect(panelFactsKey(secret)).not.toBe(panelFactsKey({ ...secret, private: false }));
+    });
+
     it("keeps a very long address short and still distinguishable", () => {
         const long = "https://a.dev/?q=" + "x".repeat(2000);
         expect(tagUrl(long).length).toBeLessThan(400);

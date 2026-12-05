@@ -181,7 +181,7 @@ describe("reading what wavesrv sends", () => {
         }
     });
 
-    it('titles the panel "Conception · <mod>" from the name /morph gave, else the id', () => {
+    it('titles the panel "Conception · <mod>" from the name /mt-morph gave, else the id', () => {
         const tr = (key: string, vars?: Record<string, string>) => `${key}|${vars?.mod ?? ""}`;
         expect(model.panelTitleOf({ mod: "branch-box", name: "Branch box", dir: "/w" }, tr)).toBe(
             "morphDesign.tabName|Branch box"
@@ -198,7 +198,7 @@ describe("reading what wavesrv sends", () => {
         expect(model.readMorphDesign({ mod: "x" })).toBeNull();
     });
 
-    it("titles the design with the name /morph gave, else the mod's id", () => {
+    it("titles the design with the name /mt-morph gave, else the mod's id", () => {
         expect(model.designTitle({ mod: "branch-box", name: "Branch box" })).toBe("Branch box");
         expect(model.designTitle({ mod: "branch-box" })).toBe("branch-box");
     });

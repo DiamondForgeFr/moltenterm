@@ -77,14 +77,14 @@ Claude Code loads plugins when a session starts. So a part, once enabled:
 field gives `state` and `takeseffect` (`next-session` or `new-terminal`).
 
 **A part added after a terminal opened** needs a new MoltenTerm terminal: that terminal's environment was fixed
-before the part existed. `molten` says so. A part a `/morph` request has just created is always in that case: it
+before the part existed. `molten` says so. A part a `/mt-morph` request has just created is always in that case: it
 loads in a new Claude Code session started in a new MoltenTerm terminal (`claude --continue` there keeps the
 conversation).
 
 ## Writing the part with the plugin-authoring skill
 
 Claude Code's `plugin-authoring` skill is the reference for the plugin API, and it also tells where to write a mod and
-how to load it. For a part of a MoltenTerm mod, the rules of this page and of `morph.md` win:
+how to load it. For a part of a MoltenTerm mod, the rules of this page and of `mt-morph.md` win:
 
 - **Write only in the part's folder**, `agents/claude-code/` in the mod, never in the skill's `dev-mods` folder: one
   copy, in the mod, which is what history, undo and safe mode snapshot and control.
@@ -95,7 +95,7 @@ how to load it. For a part of a MoltenTerm mod, the rules of this page and of `m
   because it watches those folders; that is not the skill's hot reloading.
 - **A panel in MoltenTerm is the MoltenTerm part's.** The skill answers a request for a panel with a pane inside the
   Claude Code session; that pane is for what lives only in that session, beside the chat (the split rule in
-  `morph.md`).
+  `mt-morph.md`).
 
 ## How MoltenTerm loads the part
 

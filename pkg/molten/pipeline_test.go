@@ -4,6 +4,7 @@
 package molten
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -197,16 +198,112 @@ func TestValidatePipelineLaunch(t *testing.T) {
 	if !hasMessage(report.Errors, "launch.servers is empty") {
 		t.Errorf("empty servers: %v", report.Errors)
 	}
+	// #2631: a kind alone tells what the project is; an app opens no page.
+	report = validateWith(t, map[string]string{".molten/project.json": `{"schema": 1, "name": "x", "launch": {"kind": "app"}}`})
+	if !report.Valid || report.Pipeline.Launch.Kind != PipelineLaunchKindApp {
+		t.Errorf("a kind alone: %v", report.Errors)
+	}
+	report = validateWith(t, map[string]string{".molten/project.json": `{"schema": 1, "name": "x", "launch": {"kind": "desktop", "servers": [{"id": "a", "run": "true"}]}}`})
+	if !hasMessage(report.Errors, `launch.kind must be "web" or "app"`) {
+		t.Errorf("unknown kind: %v", report.Errors)
+	}
+	report = validateWith(t, map[string]string{".molten/project.json": `{"schema": 1, "name": "x", "launch": {"kind": "app", "url": "http://localhost:5173", "servers": [{"id": "a", "run": "true"}]}}`})
+	if !hasMessage(report.Errors, "launch.url is for a web launch") {
+		t.Errorf("an app with a URL: %v", report.Errors)
+	}
 }
 
 func TestValidatePipelineUnknownFieldAndBrokenJson(t *testing.T) {
-	report := validateWith(t, map[string]string{".molten/project.json": `{"schema": 1, "name": "x", "ci": {"jobs": [{"name": "a", "run": "true", "command": "x"}]}}`})
-	if report.Valid || !hasMessage(report.Errors, `unknown field "command"`) {
-		t.Fatalf("unknown field: %v", report.Errors)
+	report := validateWith(t, map[string]string{".molten/project.json": `{"schema": 1, "name": "x", "ci": {"jobs": [{"name": "a", "run": "true", "command": "x"}]}}`}).Strict()
+	if report.Valid || !hasMessage(report.Errors, `ci.jobs[0]: unknown field "command"`) || hasMessage(report.Warnings, "command") {
+		t.Fatalf("strict unknown field: %+v", report)
 	}
 	report = validateWith(t, map[string]string{".molten/project.json": `{broken`})
 	if report.Valid || !report.Present || len(report.Errors) != 1 {
 		t.Fatalf("broken JSON: %+v", report)
+	}
+}
+
+// A field written for a newer MoltenTerm (#2370) is ignored with one warning naming it; the rest of the pipeline loads.
+func TestPipelineUnknownFieldsWarn(t *testing.T) {
+	base := map[string]any{
+		"schema": 1, "name": "x",
+		"ci":      map[string]any{"jobs": []any{map[string]any{"name": "a", "run": "true"}}},
+		"builds":  []any{map[string]any{"id": "gold", "kind": "gold", "artifact": "out", "run": "true"}},
+		"release": map[string]any{"rc": []any{map[string]any{"id": "cut", "phase": "cut", "confirm": "Push the tag?", "run": "true"}}},
+	}
+	for _, c := range []struct {
+		name  string
+		edit  func(p map[string]any)
+		field string
+		want  string
+	}{
+		{"top level", func(p map[string]any) { p["newthing"] = true }, "newthing", `unknown field "newthing" ignored: it needs a newer MoltenTerm`},
+		{"release", func(p map[string]any) {
+			p["release"].(map[string]any)["future"] = []any{map[string]any{"id": "x"}}
+		}, "release.future", `release: unknown field "future" ignored`},
+		{"job", func(p map[string]any) {
+			p["ci"].(map[string]any)["jobs"].([]any)[0].(map[string]any)["timeout"] = 30
+		}, "ci.jobs[0].timeout", `ci.jobs[0]: unknown field "timeout" ignored`},
+		{"release step", func(p map[string]any) {
+			p["release"].(map[string]any)["rc"].([]any)[0].(map[string]any)["retry"] = 2
+		}, "release.rc[0].retry", `release.rc[0]: unknown field "retry" ignored`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var p map[string]any
+			raw, _ := json.Marshal(base)
+			json.Unmarshal(raw, &p)
+			c.edit(p)
+			data, _ := json.Marshal(p)
+			report := validateWith(t, map[string]string{".molten/project.json": string(data)})
+			if !report.Valid || len(report.Errors) != 0 {
+				t.Fatalf("an unknown field rejected the pipeline: %v", report.Errors)
+			}
+			if len(report.Unknown) != 1 || report.Unknown[0] != c.field {
+				t.Fatalf("unknown: %v, want [%s]", report.Unknown, c.field)
+			}
+			count := 0
+			for _, w := range report.Warnings {
+				if strings.Contains(w, "unknown field") {
+					count++
+				}
+			}
+			if count != 1 || !hasMessage(report.Warnings, c.want) {
+				t.Fatalf("warnings: %v, want one with %q", report.Warnings, c.want)
+			}
+			pl := report.Pipeline
+			if len(pl.Ci.Jobs) != 1 || len(pl.Builds) != 1 || len(pl.Release.Rc) != 1 || pl.Release.Rc[0].Confirm == "" {
+				t.Fatalf("the known parts were not loaded: %+v", pl)
+			}
+			strict := report.Strict()
+			if strict.Valid || len(strict.Errors) != 1 || hasMessage(strict.Warnings, "unknown field") {
+				t.Fatalf("strict: %+v", strict)
+			}
+		})
+	}
+}
+
+// A known field with a wrong value still rejects the pipeline, and a key differing only by case is the known field,
+// as encoding/json reads it.
+func TestPipelineKnownFieldsStillChecked(t *testing.T) {
+	report := validateWith(t, map[string]string{".molten/project.json": `{"schema": 1, "name": "x", "ci": {"jobs": [{"name": "a", "run": "true"}], "statuses": "gitlab"}}`})
+	if report.Valid || !hasMessage(report.Errors, "ci.statuses must be") {
+		t.Fatalf("invalid known value: %+v", report)
+	}
+	report = validateWith(t, map[string]string{".molten/project.json": `{"schema": 1, "name": "x", "ci": {"jobs": "a"}}`})
+	if report.Valid || len(report.Errors) != 1 {
+		t.Fatalf("wrong type: %+v", report)
+	}
+	report = validateWith(t, map[string]string{".molten/project.json": `{"Schema": 1, "name": "x", "ci": {"jobs": [{"name": "a", "run": "true", "env": {"ANY_NAME": "b"}}]}}`})
+	if !report.Valid || len(report.Unknown) != 0 {
+		t.Fatalf("case or env keys read as unknown: %+v", report)
+	}
+}
+
+func TestValidatePipelineDataIsStrict(t *testing.T) {
+	report := ValidatePipelineData(t.TempDir(), []byte(`{"schema": 1, "name": "x", "steps2": []}`))
+	if report.Valid || !hasMessage(report.Errors, `unknown field "steps2"`) {
+		t.Fatalf("the setup's draft must refuse unknown fields: %+v", report)
 	}
 }
 
@@ -293,6 +390,41 @@ func TestValidatePipelineReleasePaths(t *testing.T) {
 	}
 }
 
+// #2365: release.preflight holds commands the release runs before it tags, so each is checked like any declared command.
+func TestValidatePipelinePreflight(t *testing.T) {
+	pipeline := func(checks string) PipelineReport {
+		return validateWith(t, map[string]string{
+			".molten/project.json": `{"schema": 1, "name": "x", "release": {"preflight": ` + checks + `}}`,
+			"scripts/scan.mjs":     "",
+		})
+	}
+	report := pipeline(`[
+	  {"id": "scan", "title": "Scan", "run": "node scripts/scan.mjs --tag {tag}", "fix": "Read the report"},
+	  {"id": "again", "run": "true", "cwd": "scripts"}
+	]`)
+	if !report.Valid {
+		t.Fatalf("a declared preflight: %v", report.Errors)
+	}
+	checks := report.Pipeline.Release.Preflight
+	if len(checks) != 2 || checks[0].Fix != "Read the report" || checks[1].Cwd != "scripts" {
+		t.Fatalf("the checks were not read: %+v", checks)
+	}
+	for _, c := range []struct{ checks, want string }{
+		{`[{"id": "Scan", "run": "true"}]`, `id "Scan" must be lowercase`},
+		{`[{"id": "scan", "run": "true"}, {"id": "scan", "run": "true"}]`, `id "scan" is used twice`},
+		{`[{"id": "scan"}]`, "run is empty"},
+		{`[{"id": "scan", "run": "true", "cwd": "../elsewhere"}]`, "leaves the project"},
+		{`[{"id": "scan", "run": "true {version} {nope}"}]`, "unknown variable {nope}"},
+		{`[{"id": "scan", "run": "node scripts/missing.mjs"}]`, "scripts/missing.mjs does not exist"},
+		{`[{"id": "scan", "run": "true", "env": {"A": "b"}}]`, `unknown field "env"`},
+	} {
+		got := pipeline(c.checks).Strict()
+		if got.Valid || !hasMessage(got.Errors, c.want) {
+			t.Errorf("%s: valid %v, errors %v, want one with %q", c.checks, got.Valid, got.Errors, c.want)
+		}
+	}
+}
+
 func TestValidatePipelineVersions(t *testing.T) {
 	report := validateWith(t, map[string]string{
 		".molten/project.json": `{
@@ -371,5 +503,23 @@ func TestValidatePipelineBuildVerify(t *testing.T) {
 	}
 	if (PipelineBuild{}).VerifiesWithCi() {
 		t.Errorf("a build with no verify is not gated")
+	}
+}
+
+// A project step says what it does (#2756): its optional description is read, and is no unknown field, even for the
+// files MoltenTerm writes itself (Strict).
+func TestPipelineStepDescription(t *testing.T) {
+	const what = "Explains which version comes next, and why, from the commits since the last public release."
+	data := `{"schema": 1, "name": "x", "steps": [{"id": "explain-next", "title": "Explain the next version", "section": "timeline", "description": "` + what + `", "run": "true"}]}`
+	report := validateWith(t, map[string]string{".molten/project.json": data}).Strict()
+	if !report.Valid || len(report.Errors) != 0 || len(report.Unknown) != 0 {
+		t.Fatalf("a step with a description: errors %v, unknown %v", report.Errors, report.Unknown)
+	}
+	if got := report.Pipeline.Steps[0].Description; got != what {
+		t.Fatalf("description %q, want %q", got, what)
+	}
+	report = validateWith(t, map[string]string{".molten/project.json": `{"schema": 1, "name": "x", "steps": [{"id": "a", "title": "A", "section": "timeline", "run": "true"}]}`})
+	if !report.Valid || report.Pipeline.Steps[0].Description != "" {
+		t.Fatalf("a step without a description: %+v", report)
 	}
 }

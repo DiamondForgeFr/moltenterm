@@ -8,6 +8,9 @@
 import { cn } from "@/util/util";
 import { useState } from "react";
 import { useT, useTCount } from "../i18n/i18n";
+import { MoltenButton } from "../suite/button";
+import { SegmentedControl } from "../suite/controls";
+import { Tag } from "../suite/labels";
 import {
     AnalysisPoint,
     answerOf,
@@ -18,14 +21,10 @@ import {
     PointSource,
     PointText,
 } from "./release-setup-analyse-model";
+import { SetupBlock } from "./release-setup-block";
 import { FlowDiagram } from "./release-setup-diagram";
 import type { SetupChannel, SetupChoice, SetupDraft } from "./release-setup-model";
 import type { SetupSurvey } from "./release-setup-stepper";
-
-const BlockClass = "flex min-w-0 flex-col gap-2 rounded-6 border border-border p-3";
-const ChipClass = "self-start rounded-4 border border-border px-1.5 py-0.5 text-10 tracking-wide text-muted uppercase";
-const SmallButton =
-    "cursor-pointer rounded-4 border border-border px-2 py-0.5 text-11 text-secondary hover:bg-hover hover:text-primary";
 
 function usePointText() {
     const t = useT();
@@ -76,9 +75,9 @@ function ChoiceOption({
             disabled={!choice.allowed}
             onClick={onSelect}
             className={cn(
-                "flex w-full items-start gap-2 rounded-4 border px-2.5 py-1.5 text-left transition-colors duration-120 ease-mt",
+                "flex w-full items-start gap-2 rounded-4 px-2.5 py-1.5 text-left transition-colors duration-120 ease-mt",
                 choice.allowed ? "cursor-pointer" : "cursor-default opacity-60",
-                selected ? "border-accent/60 bg-accent/10" : "border-border hover:border-secondary/40"
+                selected ? "bg-accent/10" : "hover:bg-hover"
             )}
             data-testid={`setup-adjust-${choice.id}`}
         >
@@ -96,11 +95,7 @@ function ChoiceOption({
                     </span>
                 ))}
             </span>
-            {asRead ? (
-                <span className="shrink-0 rounded-4 border border-accent/50 px-1.5 text-10 text-accent">
-                    {t("mc.setup.analyse.asRead")}
-                </span>
-            ) : null}
+            {asRead ? <Tag>{t("mc.setup.analyse.asRead")}</Tag> : null}
         </button>
     );
 }
@@ -132,8 +127,8 @@ function PointRow({
     return (
         <li
             className={cn(
-                "flex flex-col gap-1 rounded-4 border px-2.5 py-2",
-                selected ? "border-accent/60 bg-accent/5" : pending ? "border-warning/40" : "border-border"
+                "flex flex-col gap-1 border-l-[3px] px-2.5 py-2",
+                selected ? "border-accent/60 bg-accent/5" : pending ? "border-warning/60" : "border-transparent"
             )}
             data-testid={`setup-point-${point.key}`}
         >
@@ -170,52 +165,48 @@ function PointRow({
             </div>
             <div className="flex flex-wrap items-center gap-1.5 pl-7">
                 {pending ? (
-                    <span className="rounded-full border border-warning/60 px-1.5 text-10 leading-4 text-warning">
-                        {t("mc.setup.analyse.toConfirm")}
-                    </span>
+                    <Tag tone="warning">{t("mc.setup.analyse.toConfirm")}</Tag>
                 ) : answered != null && !adjusted ? (
-                    <span className="rounded-full border border-success/60 px-1.5 text-10 leading-4 text-success">
-                        {t("mc.setup.analyse.confirmed")}
-                    </span>
+                    <Tag tone="success">{t("mc.setup.analyse.confirmed")}</Tag>
                 ) : null}
                 {point.confirm ? (
                     point.choices.map((c) => (
-                        <button
+                        <MoltenButton
                             key={c.id}
+                            variant="secondary"
+                            size="sm"
                             type="button"
                             disabled={!c.allowed}
                             onClick={() => onAnswer(c.id)}
-                            className={cn(
-                                SmallButton,
-                                answered === c.id && "border-accent/60 text-primary",
-                                !c.allowed && "cursor-default opacity-50"
-                            )}
+                            className={answered === c.id ? "mt-selected-action" : undefined}
                             data-testid={`setup-answer-${point.key}-${c.id}`}
                         >
                             {choiceLabel(point, draft, c.id)}
-                        </button>
+                        </MoltenButton>
                     ))
                 ) : (
                     <>
                         {answered == null ? (
-                            <button
+                            <MoltenButton
+                                variant="secondary"
+                                size="sm"
                                 type="button"
                                 onClick={() => onAnswer(point.selected)}
-                                className={SmallButton}
                                 data-testid={`setup-correct-${point.key}`}
                             >
                                 {t("mc.setup.analyse.correct")}
-                            </button>
+                            </MoltenButton>
                         ) : null}
                         {point.choices.length > 1 ? (
-                            <button
+                            <MoltenButton
+                                variant="secondary"
+                                size="sm"
                                 type="button"
                                 onClick={onSelect}
-                                className={SmallButton}
                                 data-testid={`setup-adjust-${point.key}`}
                             >
                                 {t("mc.setup.analyse.adjust")}
-                            </button>
+                            </MoltenButton>
                         ) : null}
                     </>
                 )}
@@ -258,36 +249,32 @@ export function AnalyseStep({
     return (
         <div className="flex flex-col gap-3" data-testid="setup-analyse">
             {saas ? null : (
-                <div className="flex gap-1" role="tablist">
-                    {(["public", "rc"] as SetupChannel[]).map((c) => (
-                        <button
-                            key={c}
-                            type="button"
-                            role="tab"
-                            aria-selected={shown === c}
-                            disabled={c === "rc" && !rcShown}
-                            onClick={() => setChannel(c)}
-                            className={cn(
-                                "cursor-pointer rounded-4 border px-3 py-1 text-11 disabled:cursor-default disabled:opacity-50",
-                                shown === c
-                                    ? "mt-selected-action border-border text-primary"
-                                    : "border-border text-secondary"
-                            )}
-                            data-testid={`setup-analyse-channel-${c}`}
-                        >
-                            {c === "rc" && !rcShown
+                <SegmentedControl<SetupChannel>
+                    variant="tabs"
+                    size="sm"
+                    label={t("mc.setup.diagram.label")}
+                    className="self-start"
+                    segments={(["public", "rc"] as SetupChannel[]).map((c) => ({
+                        value: c,
+                        label:
+                            c === "rc" && !rcShown
                                 ? t(rcFound ? "mc.setup.analyse.rcNone" : "mc.setup.analyse.rcNoneFound")
-                                : t(`mc.setup.flow.${c}`)}
-                        </button>
-                    ))}
-                </div>
+                                : t(`mc.setup.flow.${c}`),
+                        disabled: c === "rc" && !rcShown,
+                        testId: `setup-analyse-channel-${c}`,
+                    }))}
+                    selected={shown}
+                    onSelect={setChannel}
+                />
             )}
             <FlowDiagram model={model} selected={selected} onSelect={setSelected} />
-            <div className="grid grid-cols-1 gap-3 @min-[56rem]:grid-cols-[3fr_2fr]">
-                <div className={BlockClass}>
-                    <span className={ChipClass}>{t("mc.setup.analyse.understood")}</span>
-                    <p className="text-12 text-secondary">{t("mc.setup.analyse.understoodIntro")}</p>
-                    <ol className="flex flex-col gap-1.5" data-testid="setup-points">
+            <div className="grid grid-cols-1 gap-x-6 @min-[56rem]:grid-cols-[3fr_2fr]">
+                <SetupBlock
+                    title={t("mc.setup.analyse.understood")}
+                    concept="verification"
+                    description={t("mc.setup.analyse.understoodIntro")}
+                >
+                    <ol className="flex flex-col divide-y divide-border" data-testid="setup-points">
                         {points.map((p) => (
                             <PointRow
                                 key={p.key}
@@ -301,13 +288,16 @@ export function AnalyseStep({
                             />
                         ))}
                     </ol>
-                </div>
-                <div className={BlockClass} data-testid="setup-adjust">
-                    <span className={ChipClass}>
-                        {point
+                </SetupBlock>
+                <SetupBlock
+                    title={
+                        point
                             ? t("mc.setup.analyse.adjustTitle", { n: numbers[point.key] })
-                            : t("mc.setup.analyse.adjustNone")}
-                    </span>
+                            : t("mc.setup.analyse.adjustNone")
+                    }
+                    concept="configuration"
+                    data-testid="setup-adjust"
+                >
                     {!point ? (
                         <p className="text-12 text-secondary">{t("mc.setup.analyse.adjustHint")}</p>
                     ) : !adjustable ? (
@@ -334,7 +324,7 @@ export function AnalyseStep({
                         </>
                     )}
                     <p className="text-11 text-muted">{t("mc.setup.analyse.agentLater")}</p>
-                </div>
+                </SetupBlock>
             </div>
         </div>
     );

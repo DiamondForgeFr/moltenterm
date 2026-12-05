@@ -1,7 +1,7 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Package usage holds the per-agent usage adapters (FR-SHELL-026 to 029, DS-SHELL-028): each coding agent with a
+// Package usage holds the per-agent usage adapters (FR-SHELL-026 to 029 and 156, DS-SHELL-028): each coding agent with a
 // companion declares its provider's usage page and, optionally, the sources the plan gauges read, best first. Another
 // agent plugs in with one adapter.
 package usage
@@ -11,6 +11,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/wconfig"
 )
@@ -18,6 +19,8 @@ import (
 const (
 	WindowSession = "session"
 	WindowWeek    = "week"
+	// A month follows the calendar, so it has no fixed WindowMins duration.
+	WindowMonth = "month"
 	// A model-specific window is "model:<name>", a window known only by its length "window:<mins>".
 	WindowModelPrefix  = "model:"
 	WindowLengthPrefix = "window:"
@@ -137,6 +140,8 @@ type UsageSnapshot struct {
 	Windows []UsageWindow `json:"windows,omitempty"`
 	Credits *UsageCredits `json:"credits,omitempty"`
 	ReadAt  int64         `json:"readat"`
+	// Stale names why the source could not read again and kept its last reading (ReasonTokenExpired, #2451).
+	Stale string `json:"stale,omitempty"`
 }
 
 type UsageWindow struct {
@@ -146,6 +151,20 @@ type UsageWindow struct {
 	// ResetsAt is in Unix milliseconds; 0 when the source does not tell.
 	ResetsAt   int64 `json:"resetsat,omitempty"`
 	WindowMins int64 `json:"windowmins,omitempty"`
+	// SessionWorth is what a full session is worth in percent of this window, the pool of the global reset, as MoltenTerm
+	// measured it from a session it saw used in full (#2532, history.go). 0 until measured, and always 0 on a window
+	// that is not a week or a month.
+	SessionWorth float64 `json:"sessionworth,omitempty"`
+	// SessionMins is the length of the session the worth was measured on, in minutes: the plan has a session window even
+	// while a reading carries none (it is dropped once past its reset). Set with SessionWorth only.
+	SessionMins int64 `json:"sessionmins,omitempty"`
+}
+
+type UsageMonthlySpend struct {
+	Used         float64 `json:"used"`
+	Limit        float64 `json:"limit"`
+	LimitEnabled bool    `json:"limitenabled"`
+	Unit         string  `json:"unit,omitempty"`
 }
 
 type UsageCredits struct {
@@ -154,8 +173,9 @@ type UsageCredits struct {
 	Limit   float64 `json:"limit"`
 	Unit    string  `json:"unit,omitempty"`
 	// Codex gives a balance, as text, or unlimited credits, instead of used and limit.
-	Balance   string `json:"balance,omitempty"`
-	Unlimited bool   `json:"unlimited,omitempty"`
+	Balance   string             `json:"balance,omitempty"`
+	Unlimited bool               `json:"unlimited,omitempty"`
+	Monthly   *UsageMonthlySpend `json:"monthly,omitempty"`
 }
 
 // MergeSnapshots merges the snapshots of an agent's sources, given best source first: a window id a better source
@@ -189,6 +209,9 @@ func MergeSnapshots(agent string, snapshots []UsageSnapshot, nowMs int64) (Usage
 			continue
 		}
 		sources = append(sources, snap.Source)
+		if merged.Stale == "" {
+			merged.Stale = snap.Stale
+		}
 		if snap.ReadAt > 0 && (merged.ReadAt == 0 || snap.ReadAt < merged.ReadAt) {
 			merged.ReadAt = snap.ReadAt
 		}
@@ -257,7 +280,9 @@ func ReadGauges(ctx context.Context, a UsageAdapter, settings *wconfig.SettingsT
 		_, polled := s.(PolledSource)
 		reads = append(reads, sourceRead{id: s.Id(), name: s.Name(), polled: polled, snap: snap, err: err})
 	}
-	return mergeReads(a.Id(), sources[0].Name(), reads, nowMs)
+	res := mergeReads(a.Id(), sources[0].Name(), reads, nowMs)
+	NoteReading(a.Id(), res.Snapshot, time.UnixMilli(nowMs))
+	return res
 }
 
 // Without merges again what the other sources gave, as if the given one were off: the gauges show those sources'
@@ -342,6 +367,8 @@ func mergeReads(agent string, bestName string, reads []sourceRead, nowMs int64) 
 	if len(used) > 0 {
 		rtn.SourceName = strings.Join(used, " and ")
 	}
+	// A re-merge of readings already kept still tells the session's worth (#2532); only ReadGauges keeps a reading.
+	defaultHistory.Annotate(agent, &merged, time.UnixMilli(nowMs))
 	rtn.State, rtn.Snapshot, rtn.Reason = GaugesEnabled, &merged, ""
 	return rtn
 }
@@ -365,6 +392,7 @@ func ClearValues(a UsageAdapter) {
 	if a == nil {
 		return
 	}
+	defaultHistory.Clear(a.Id())
 	for _, s := range a.Sources() {
 		if c, ok := s.(interface{ Clear() }); ok {
 			c.Clear()

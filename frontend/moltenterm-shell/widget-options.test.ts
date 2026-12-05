@@ -86,9 +86,22 @@ describe("widget options (FR-SHELL-049, DS-SHELL-090)", () => {
     });
 
     it("reads the CI/CD runs and the Project branches with their defaults, and filters branches", () => {
-        expect(cicdRuns("cd")).toBe("cd");
-        expect(cicdRuns("bogus")).toBe("remote");
-        expect(cicdRuns(undefined)).toBe("remote");
+        expect(cicdRuns("builds")).toBe("builds");
+        expect(cicdRuns("history")).toBe("history");
+        expect(cicdRuns("live")).toBe("live");
+        expect(cicdRuns("bogus")).toBe("live");
+        expect(cicdRuns(undefined)).toBe("live");
+    });
+
+    it("lands a CI/CD runs value saved before #2699 on the tab that holds what its tab held", () => {
+        expect(cicdRuns("cd")).toBe("builds");
+        expect(cicdRuns("local")).toBe("history");
+        expect(cicdRuns("remote")).toBe("history");
+        // Jobs is a tab, not a run: a panel that asks for it opens on Live.
+        expect(cicdRuns("jobs")).toBe("live");
+    });
+
+    it("reads the Project branches with their defaults, and filters branches", () => {
         expect(projectBranches("merged")).toBe("merged");
         expect(projectBranches(1)).toBe("all");
         const branches = [

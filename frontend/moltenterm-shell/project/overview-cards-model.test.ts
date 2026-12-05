@@ -10,9 +10,7 @@ import { Milestone } from "../mission/github";
 import { MissionGit, RunRecord, toTreeData } from "../mission/mission-model";
 import { releaseState, treeRules } from "../mission/versions";
 import {
-    agoText,
     buildNowLine,
-    clockElapsed,
     commitKind,
     hasOverviewSteps,
     lastBuildLine,
@@ -23,6 +21,7 @@ import {
     releaseBars,
     releaseNowLine,
     releasesView,
+    runningRelease,
     trunkCiLine,
 } from "./overview-cards-model";
 
@@ -229,13 +228,21 @@ describe("now card", () => {
         ],
     });
 
-    it("shows the CI running on the trunk with its elapsed time", () => {
+    it("says the CI running on the trunk is running, see above: it is a row of the band with its jobs (#2613)", () => {
         const ci: CiState = { runs: [ciRun("r1", "develop", "running", Now - 134_000)], running: "r1", branches: [] };
         expect(trunkCiLine(ci, "develop", Now)).toMatchObject({
             label: "CI on develop",
-            text: "running · 02:14",
+            text: "running, see above",
             tone: "running",
             title: "1 of 2 jobs done",
+        });
+    });
+
+    it("is back to its flat state line when the CI ends", () => {
+        const ended = ciRun("r1", "develop", "success", Now - 134_000, Now - 10_000);
+        expect(trunkCiLine({ runs: [ended], branches: [] }, "develop", Now)).toMatchObject({
+            text: "passed · just now",
+            tone: "success",
         });
     });
 
@@ -304,21 +311,11 @@ describe("now card", () => {
         expect(
             lastBuildLine({ ...build, state: "running", finishedat: 0, startedat: Now - 65_000 }, Now)
         ).toMatchObject({
-            text: "running · 01:05",
+            text: "running · 1:05",
             tone: "running",
         });
         expect(lastBuildLine({ ...build, state: "failure" }, Now).tone).toBe("failure");
         expect(lastBuildLine(null, Now)).toMatchObject({ label: "No local build yet", tone: "neutral" });
-    });
-
-    it("says times the way a person reads them", () => {
-        expect(agoText(Now - 20_000, Now)).toBe("just now");
-        expect(agoText(Now - 5 * 60_000, Now)).toBe("5 minutes ago");
-        expect(agoText(Now - 3 * 3_600_000, Now)).toBe("3 hours ago");
-        expect(agoText(Now - 3 * 86_400_000, Now)).toBe("3 days ago");
-        expect(agoText(0, Now)).toBe("");
-        expect(clockElapsed(3_725_000)).toBe("1:02:05");
-        expect(clockElapsed(-5)).toBe("00:00");
     });
 });
 
@@ -373,19 +370,75 @@ describe("the Now card's flat lines (#2188)", () => {
         });
     });
 
-    it("says when the latest release was published, a candidate or a public one", () => {
+    const ghRelease = (tagName: string, publishedAt: string, isDraft = false) =>
+        ({
+            tagName,
+            name: tagName,
+            isDraft,
+            isPrerelease: false,
+            isLatest: false,
+            publishedAt,
+            createdAt: publishedAt,
+        }) as any;
+
+    it("says when the latest release was published, a candidate or a public one, once its GitHub release exists", () => {
         const rc = tag("v1.0.0-12", new Date(Now - 4 * 60_000).toISOString());
         const pub = tag("v0.9.0", new Date(Now - 5 * 86_400_000).toISOString());
-        expect(releaseNowLine(state(rc, pub), null, Now)).toMatchObject({
+        const releases = [ghRelease("v1.0.0-12", rc.date), ghRelease("v0.9.0", pub.date)];
+        expect(releaseNowLine(state(rc, pub), null, Now, releases)).toMatchObject({
             label: "Release v1.0.0-12",
             text: "published 4 minutes ago",
             tone: "success",
         });
-        expect(releaseNowLine(state(null, pub), null, Now)).toMatchObject({
+        expect(releaseNowLine(state(null, pub), null, Now, releases)).toMatchObject({
             label: "Release v0.9.0",
             text: "published 5 days ago",
         });
-        expect(releaseNowLine(state(pub, rc), null, Now).label).toBe("Release v1.0.0-12");
+        expect(releaseNowLine(state(pub, rc), null, Now, releases).label).toBe("Release v1.0.0-12");
+    });
+
+    // #2368: v1.0.0-12's build failed, so GitHub has no release of it; the tag alone never says published.
+    it("says tag pushed while the tag has no GitHub release, or the releases were not read", () => {
+        const rc = tag("v1.0.0-12", new Date(Now - 2 * 3_600_000).toISOString());
+        const older = [ghRelease("v1.0.0-11", new Date(Now - 86_400_000).toISOString())];
+        expect(releaseNowLine(state(rc, null), null, Now, older)).toMatchObject({
+            label: "Release v1.0.0-12",
+            text: "tag pushed 2 hours ago",
+            tone: "neutral",
+        });
+        expect(releaseNowLine(state(rc, null), null, Now)).toMatchObject({ text: "tag pushed 2 hours ago" });
+        expect(releaseNowLine(state(rc, null), null, Now, [ghRelease("v1.0.0-12", "", true)])).toMatchObject({
+            text: "draft release, not published yet",
+            tone: "neutral",
+        });
+    });
+
+    it("says where the release in the band is: building, failed or published", () => {
+        expect(releaseNowLine(state(null, null), { tag: "v1.0.0-12", building: true }, Now).text).toBe(
+            "building, see above"
+        );
+        expect(releaseNowLine(state(null, null), { tag: "v1.0.0-12", published: true }, Now).text).toBe(
+            "published, see above"
+        );
+        const phases = (build: string, publish: string) =>
+            [
+                { id: "prepare", status: "done" },
+                { id: "cut", status: "done" },
+                { id: "build", status: build },
+                { id: "publish", status: publish },
+                { id: "back", status: "todo" },
+            ] as any;
+        expect(runningRelease({ tag: "v1.0.0-12", current: "build", phases: phases("failed", "todo") })).toEqual({
+            tag: "v1.0.0-12",
+            failed: true,
+            building: true,
+            published: false,
+        });
+        expect(runningRelease({ tag: "v1.0.0-12", current: "back", phases: phases("done", "done") })).toMatchObject({
+            failed: false,
+            building: false,
+            published: true,
+        });
     });
 
     it("has no release line for a project that never released", () => {

@@ -6,6 +6,7 @@ package molten
 import (
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten/agenthook"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
@@ -38,16 +39,22 @@ const (
 	CodexStateHookCommand = `[ -n "$WAVETERM_BLOCKID" ] && molten agent hook --agent codex || true`
 	// Seconds: the handler waits 5 s at most for each of its (at most two) calls to wavesrv.
 	CodexStateHookTimeout = 15
+	// Kimi Code has no MoltenTerm launcher: this is the command of the qualified persistent config.toml block and manual recipe.
+	KimiStateHookCommand = `[ -n "$WAVETERM_BLOCKID" ] && molten agent hook --agent kimi || true`
+	KimiStateHookTimeout = 15
 
 	// What the PermissionRequest hook runs (FR-SHELL-063, DS-SHELL-110): it answers allow while the pane's workspace
 	// has its coffee on, nothing otherwise. A configuration that runs it answers its prompts itself.
 	agentPermissionHookCommand  = "molten agent permission"
 	ClaudePermissionHookCommand = `[ -n "$WAVETERM_BLOCKID" ] && molten agent permission --agent claude || true`
 	ClaudePermissionHookEvent   = "PermissionRequest"
-	// Seconds: the command waits 5 s at most for wavesrv; Claude Code shows its prompt meanwhile.
-	ClaudePermissionHookTimeout = 15
+	// Seconds: the command waits 5 s at most for wavesrv unless the companion holds the request for the developer's
+	// answer (#2474, keepawake.GateGrace plus the reply margin), which wavesrv does only while a window shows that
+	// terminal's companion. Claude Code shows its own prompt meanwhile, and the hook ends it when the developer answers
+	// there. Only a run whose report says HoldsApprovals got this budget: an older run keeps the hook it started with.
+	ClaudePermissionHookTimeout = 130
 	// Brokk's own session (#2257, OwnSessionEnvVar in its terminal): its requests wait for the developer's answer in
-	// his layer, up to this budget. No other terminal gets it, so no other agent's hook can wait that long.
+	// his layer, up to this budget.
 	ClaudeOwnSessionPermissionHookTimeout = 600
 	// OwnSessionEnvVar marks the terminal of MoltenTerm's own agent session (cmd:env of Brokk's block). It only
 	// lengthens that terminal's own hook: wavesrv still checks the caller's block before keeping any request.
@@ -58,6 +65,11 @@ const (
 	CodexPermissionHookCommand = `[ -n "$WAVETERM_BLOCKID" ] && molten agent permission --agent codex || true`
 	CodexPermissionHookTimeout = 15
 )
+
+// CompanionPermissionGrace is how long a permission request waits for the developer's answer in the companion before it
+// goes back to the agent's own prompt (#2474): at most this, and at most what the hook's budget allows (Codex's is the
+// short one, which its trust in /hooks fixes).
+const CompanionPermissionGrace = 2 * time.Minute
 
 // Kinds of what the launcher adds to a run.
 const (
@@ -91,17 +103,24 @@ type IntegrationItem struct {
 
 // AgentIntegrationReport is what the launcher tells of one run. StepAside: nothing was added, and why.
 type AgentIntegrationReport struct {
-	BlockId   string `json:"blockid"`
-	Agent     string `json:"agent"`
-	RealPath  string `json:"realpath"`
-	Pid       int    `json:"pid,omitempty"`
-	Settings  string `json:"settings,omitempty"`
-	McpConfig string `json:"mcpconfig,omitempty"`
+	BlockId  string `json:"blockid"`
+	Agent    string `json:"agent"`
+	RealPath string `json:"realpath"`
+	Pid      int    `json:"pid,omitempty"`
+	// ConfigDir is the configuration folder the run really uses (CLAUDE_CONFIG_DIR, CODEX_HOME, as the launcher sees them,
+	// a typed CLAUDE_CONFIG_DIR=… claude included): "" when the variable is unset, so the agent's default folder. Nil for
+	// an agent with no such variable and for a report from a launcher that did not say (#2687).
+	ConfigDir *string `json:"configdir,omitempty"`
+	Settings  string  `json:"settings,omitempty"`
+	McpConfig string  `json:"mcpconfig,omitempty"`
 	// Args: the arguments added before the user's when the run gets no file (Codex's -c overrides).
-	Args      []string          `json:"args,omitempty"`
-	Added     []IntegrationItem `json:"added,omitempty"`
-	Skipped   []IntegrationItem `json:"skipped,omitempty"`
-	StepAside string            `json:"stepaside,omitempty"`
+	Args    []string          `json:"args,omitempty"`
+	Added   []IntegrationItem `json:"added,omitempty"`
+	Skipped []IntegrationItem `json:"skipped,omitempty"`
+	// HoldsApprovals: the run's PermissionRequest hook has the budget to wait for the developer's answer in the companion
+	// (#2474). Set by the launcher; a run started before it existed, or whose hook is the user's own, has none.
+	HoldsApprovals bool   `json:"holdsapprovals,omitempty"`
+	StepAside      string `json:"stepaside,omitempty"`
 	// StepAsideText: StepAside's code for the companion (#656).
 	StepAsideText *uimsg.Text `json:"stepasidetext,omitempty"`
 	// At, in Unix milliseconds: set by wavesrv when it receives the report.
@@ -165,6 +184,12 @@ type AgentIntegrationRun struct {
 	// BrowserReason: why the launcher left the browser server out (Browser skipped), in English and by its code.
 	BrowserReason     string      `json:"browserreason,omitempty"`
 	BrowserReasonText *uimsg.Text `json:"browserreasontext,omitempty"`
+	// The account the run really uses (FR-ACCT-007, #2687): the folder its launcher reported mapped to an account, or the
+	// account its shell started on when no launcher reported. AccountUnknown: a folder that matches no account.
+	AccountId      string `json:"accountid,omitempty"`
+	ConfigDir      string `json:"configdir,omitempty"`
+	AccountSource  string `json:"accountsource,omitempty"`
+	AccountUnknown bool   `json:"accountunknown,omitempty"`
 }
 
 type AgentIntegrationRuns struct {
@@ -215,11 +240,20 @@ type AgentHookEntry struct {
 	Timeout int
 }
 
-// The hook events both agents share, in the order agent-states.md lists them. Codex has no Notification event: its
-// waiting comes from its PermissionRequest hook and its terminal notifications (FR-SHELL-038).
+// The hook events Claude Code and Codex share, in the order agent-states.md lists them. Codex has no Notification
+// event: its waiting comes from its PermissionRequest hook and its terminal notifications (FR-SHELL-038).
 var agentHookEvents = []string{
 	agenthook.HookEventSessionStart, agenthook.HookEventUserPromptSubmit, agenthook.HookEventPostToolUse,
 	agenthook.HookEventNotification, agenthook.HookEventStop, agenthook.HookEventSubagentStart, agenthook.HookEventSubagentStop,
+}
+
+// Kimi Code 2.6.3's documented observation events, unchanged in 2.7.2 (#2543). PermissionRequest is observation-only there, so this handler only
+// reports the wait; it never answers it. Unknown events remain a no-op in agenthook.RunHookEvent.
+var kimiHookEvents = []string{
+	agenthook.HookEventSessionStart, agenthook.HookEventUserPromptSubmit, agenthook.HookEventPostToolUse,
+	agenthook.HookEventPostToolUseFailed, agenthook.HookEventPermissionRequest, agenthook.HookEventPermissionResult,
+	agenthook.HookEventStop, agenthook.HookEventStopFailure, agenthook.HookEventInterrupt,
+	agenthook.HookEventSubagentStart, agenthook.HookEventSubagentStop,
 }
 
 // AgentStateHooks lists the hooks of agent-states.md for an agent (claude, codex), nil for another: one command for
@@ -227,16 +261,19 @@ var agentHookEvents = []string{
 func AgentStateHooks(agent string) []AgentHookEntry {
 	var command string
 	timeout := 0
+	events := agentHookEvents
 	switch agent {
 	case AgentIdClaude:
 		command = ClaudeStateHookCommand
 	case AgentIdCodex:
 		command, timeout = CodexStateHookCommand, CodexStateHookTimeout
+	case AgentIdKimi:
+		command, timeout, events = KimiStateHookCommand, KimiStateHookTimeout, kimiHookEvents
 	default:
 		return nil
 	}
 	var rtn []AgentHookEntry
-	for _, event := range agentHookEvents {
+	for _, event := range events {
 		entry := AgentHookEntry{Event: event, Command: command, Timeout: timeout}
 		if event == agenthook.HookEventNotification {
 			if agent != AgentIdClaude {
@@ -266,6 +303,11 @@ func AgentStateHookCovers(agent string, event string, command string) bool {
 	return IsAgentStateHookCommand(command)
 }
 
+// IsAgentHookCommand tells whether a hook command runs `molten agent hook`, the handler of every event.
+func IsAgentHookCommand(command string) bool {
+	return strings.Contains(command, agentHookCommand)
+}
+
 // IsAgentSessionHookCommand tells whether a hook command links the session (`molten agent hook`, or an older
 // `molten agent session`).
 func IsAgentSessionHookCommand(command string) bool {
@@ -288,6 +330,11 @@ func (r AgentIntegrationReport) HasCoffeeApproval() bool {
 		}
 	}
 	return false
+}
+
+// CanHoldApprovals tells whether the run's hook may wait for the developer's answer in the companion (#2474).
+func (r AgentIntegrationReport) CanHoldApprovals() bool {
+	return r.StepAside == "" && r.HoldsApprovals && r.HasCoffeeApproval()
 }
 
 // CoffeeApprovalSkipped is why the launcher left the hook out of the run, "" when it did not say.

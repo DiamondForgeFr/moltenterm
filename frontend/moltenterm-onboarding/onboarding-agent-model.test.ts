@@ -21,8 +21,8 @@ function agent(id: string, patch: Partial<OnboardingAgent> = {}): OnboardingAgen
     return {
         id,
         name: id,
-        path: `/home/u/${id}/morph`,
-        invocation: "/morph <request>",
+        path: `/home/u/${id}/mt-morph`,
+        invocation: "/mt-morph <request>",
         format: "skill",
         installed: false,
         guides: [],
@@ -35,11 +35,11 @@ const listing: OnboardingAgents = {
     version: "1.0.0",
     agents: [
         agent("claude-code", { found: true, installed: true, version: "1.0.0" }),
-        agent("codex", { invocation: "$morph <request>" }),
+        agent("codex", { invocation: "$mt-morph <request>" }),
         agent("gemini-cli", { found: true, declined: true }),
-        agent("kimi", { invocation: "/skill:morph <request>" }),
+        agent("kimi", { invocation: "/skill:mt-morph <request>" }),
         agent("generic", {
-            invocation: "Read /data/molten/agents/morph.md and follow it with my request: <request>",
+            invocation: "Read /data/molten/agents/mt-morph.md and follow it with my request: <request>",
         }),
     ],
 };
@@ -53,24 +53,24 @@ describe("your agent step (FR-ONB-002)", () => {
     });
 
     it("writes the call in each agent's syntax", () => {
-        expect(guideCall("/morph <request>")).toBe("/morph");
-        expect(guideCall("$morph <request>")).toBe("$morph");
-        expect(guideCall("/skill:morph <request>")).toBe("/skill:morph");
-        expect(guideRequest("$morph <request>", "add a box")).toBe("$morph add a box");
+        expect(guideCall("/mt-morph <request>")).toBe("/mt-morph");
+        expect(guideCall("$mt-morph <request>")).toBe("$mt-morph");
+        expect(guideCall("/skill:mt-morph <request>")).toBe("/skill:mt-morph");
+        expect(guideRequest("$mt-morph <request>", "add a box")).toBe("$mt-morph add a box");
         expect(genericRequest(genericAgent(listing), "add a box")).toBe(
-            "Read /data/molten/agents/morph.md and follow it with my request: add a box"
+            "Read /data/molten/agents/mt-morph.md and follow it with my request: add a box"
         );
         expect(genericRequest(null, "x")).toBe("");
     });
 
     it("keeps the pasted line English, its placeholder included, whatever the interface language (#749)", () => {
         expect(genericRequest(genericAgent(listing), GenericRequestPlaceholder)).toBe(
-            "Read /data/molten/agents/morph.md and follow it with my request: <what you want MoltenTerm to do>"
+            "Read /data/molten/agents/mt-morph.md and follow it with my request: <what you want MoltenTerm to do>"
         );
     });
 
     it("tells installed, outdated, foreign and missing guides apart", () => {
-        const g = { name: "morph", path: "/p", invocation: "/morph <request>" };
+        const g = { name: "mt-morph", path: "/p", invocation: "/mt-morph <request>" };
         expect(guideState({ ...g, installed: true, version: "1.0.0" }, "1.0.0")).toBe("installed");
         expect(guideState({ ...g, installed: true, version: "0.9.0" }, "1.0.0")).toBe("outdated");
         expect(guideState({ ...g, installed: false, foreign: true }, "1.0.0")).toBe("foreign");
@@ -86,7 +86,7 @@ describe("your agent step (FR-ONB-002)", () => {
         expect(preselectedAgent({ version: "", agents: [] }, null)).toBeNull();
     });
 
-    it("says /morph works only with molten's own guide on an agent not declined", () => {
+    it("says /mt-morph works only with molten's own guide on an agent not declined", () => {
         expect(canMorph(listing.agents[0])).toBe(true);
         expect(canMorph(listing.agents[2])).toBe(false);
         expect(canMorph(agent("x", { installed: true, foreign: true }))).toBe(false);

@@ -11,6 +11,8 @@ import { useAtomValue } from "jotai";
 import { useEffect, useState } from "react";
 import { EmptyState } from "../empty-state";
 import { useT } from "../i18n/i18n";
+import { PaneOverlay } from "../suite/pane-overlay";
+import { PanelToolbar } from "../suite/panel-toolbar";
 import { pathBaseName, readWorkspaceProject } from "../workspace-project";
 import { findProjectRoot, readReadme } from "../workspace-project-store";
 import { startPageHintKey } from "./browser-start-hint";
@@ -39,13 +41,18 @@ export function BrowserStartPage() {
     const loaded = !dir || readme?.dir === dir;
     const text = dir && readme?.dir === dir ? readme.text : "";
     return (
-        <div className="molten-browser-start absolute inset-0 z-[1] flex flex-col bg-surface-1" data-testid="browser-start-page">
+        <PaneOverlay
+            tone="page"
+            level={1}
+            className="molten-browser-start flex flex-col"
+            data-testid="browser-start-page"
+        >
             {!loaded ? null : text ? (
                 <>
-                    <div className="flex shrink-0 items-center gap-1.5 border-b border-border px-3 py-1.5 text-11 text-muted">
+                    <PanelToolbar size="meta" className="gap-1.5 text-muted">
                         <i className="fa fa-solid fa-book-open text-11" />
                         <span className="truncate">{t("browser.start.readme", { project: pathBaseName(dir) })}</span>
-                    </div>
+                    </PanelToolbar>
                     <Markdown
                         text={text}
                         className="min-h-0 flex-1"
@@ -61,6 +68,6 @@ export function BrowserStartPage() {
                     testId="browser-start-empty"
                 />
             )}
-        </div>
+        </PaneOverlay>
     );
 }

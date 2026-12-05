@@ -12,6 +12,7 @@ import * as jotai from "jotai";
 import { AgentStates } from "../agent-state-store";
 import { FaviconMark } from "../favicon/favicon-mark";
 import { faviconsAtom, requestFavicons, siteLoadsAtom, type SiteIcon } from "../favicon/favicon-store";
+import { isPageView } from "../favicon/site";
 import {
     faviconGlyphOf,
     loadingSiteIcon,
@@ -20,10 +21,10 @@ import {
     siteViewIcon,
     viewSiteOrigins,
 } from "../favicon/site-glyph";
-import { AiIcon } from "../tab-identity";
+import { AiIcon, panelViewName, type PanelMeta } from "../tab-identity";
 import { readScreen, screenGlyphIcons, ScreenMetaKey } from "../view360/screen-glyph";
 import { ViewPendingMetaKey } from "../workspace-views/workspace-views-model";
-import { pinGlyph } from "./sidebar-blocks";
+import { heldPageName, pinGlyph } from "./sidebar-blocks";
 import { ViewCube } from "./view-cube";
 import {
     configPaneIcons,
@@ -163,6 +164,32 @@ function makeGlyphAtom(
     return rtn;
 }
 
+const pageNameAtoms = new Map<string, jotai.Atom<string>>();
+const NoPageNameAtom = jotai.atom("");
+
+// The name of the web page a tab's first panel shows (#2817), "" when it shows none: the site, as a view that is not
+// pinned is named. While a new page loads, the name shown before stays (heldPageName).
+export function pageNameAtom(tabId: string): jotai.Atom<string> {
+    if (!tabId) {
+        return NoPageNameAtom;
+    }
+    let rtn = pageNameAtoms.get(tabId);
+    if (rtn != null) {
+        return rtn;
+    }
+    let last = "";
+    rtn = jotai.atom((get) => {
+        const blockIds = get(WOS.getWaveObjectAtom<Tab>(WOS.makeORef("tab", tabId)))?.blockids ?? [];
+        const first =
+            blockIds.length > 0 ? get(WOS.getWaveObjectAtom<Block>(WOS.makeORef("block", blockIds[0])))?.meta : null;
+        const current = isPageView(first?.view ?? "") ? panelViewName(first as PanelMeta) : "";
+        last = heldPageName(last, current, current !== "" && !!get(siteLoadsAtom)[blockIds[0]]);
+        return last;
+    });
+    pageNameAtoms.set(tabId, rtn);
+    return rtn;
+}
+
 // A top-row block's glyph: its pin's icon, else the site the pin's page is, else the pin's configuration. Never this
 // workspace's live instance: the global row must look the same in every workspace, and an agent running here shows as a
 // corner mark (#1270).
@@ -188,7 +215,7 @@ export function ViewGlyph({
                 small ? "gap-0.5 text-icon-14" : "gap-[3px] text-icon-16",
                 className
             )}
-            title={title}
+            data-tip={title}
             data-testid="sidebar-glyph"
             aria-hidden
         >

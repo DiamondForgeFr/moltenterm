@@ -18,6 +18,9 @@ export const ProjectLogoOfferMetaKey = "molten:projectlogooffer";
 export const ProjectLogoChoiceMetaKey = "molten:projectlogochoice";
 // The folder the workspace works in (FR-SHELL-009). must match WorkspaceFolderMetaKey in pkg/molten/folder.go
 export const WorkspaceFolderMetaKey = "molten:folder";
+// Set with a folder chosen in the workspace's settings (#2516): it bounds the workspace and the terminal's moves no
+// longer replace it. Must match WorkspaceFolderChosenMetaKey in pkg/molten/folder.go.
+export const WorkspaceFolderChosenMetaKey = "molten:folderchosen";
 // The folders the workspace worked in, newest first (the command palette's recent folders, FR-SHELL-013).
 export const WorkspaceRecentFoldersMetaKey = "molten:recentfolders";
 
@@ -181,20 +184,138 @@ export function checkAbsolutePath(path: string): boolean {
     return /^(\/|[A-Za-z]:[/\\]|\\\\)/.test(path ?? "");
 }
 
-// Where new blocks of the workspace start (same rule as WorkspaceFolder in pkg/molten/folder.go): a linked workspace
-// stays inside its project, so a folder outside it stands for the project's root.
-export function effectiveWorkspaceFolder(ws: Workspace): string {
-    const folder = readWorkspaceFolder(ws);
-    const project = readWorkspaceProject(ws).dir;
-    if (project !== "" && !checkPathInside(folder, project)) {
-        return project;
-    }
-    return folder;
+// The folder chosen in the workspace's settings (#2516), "" while the folder only follows its terminal.
+export function readChosenWorkspaceFolder(ws: Workspace): string {
+    const meta = ws?.meta as Record<string, any>;
+    return meta?.[WorkspaceFolderChosenMetaKey] === true ? readWorkspaceFolder(ws) : "";
 }
 
-// The folder to store when the focused terminal goes to cwd, or null to leave the workspace's folder as it is.
-export function nextWorkspaceFolder(stored: string, projectDir: string, cwd: string): string {
-    if (!checkAbsolutePath(cwd)) {
+// The folder every panel of the workspace stays in (same rule as BoundingFolder in pkg/molten/folder.go, #2516): the
+// context's folder by default, a folder chosen for the workspace instead, the project's root when it lies inside that.
+export function boundingFolder(ws: Workspace, contextFolder = ""): string {
+    return resolveBound(ws, contextFolder).root;
+}
+
+// The level that sets a panel's bound (#2518): the project, the workspace (a folder chosen in its settings), the context
+// (its folder), or none. The file panel's texts name it.
+export type BoundingScope = "project" | "workspace" | "context" | "";
+
+export function boundingScope(ws: Workspace, contextFolder = ""): BoundingScope {
+    return resolveBound(ws, contextFolder).scope;
+}
+
+function resolveBound(ws: Workspace, contextFolder: string): { root: string; scope: BoundingScope } {
+    let root = contextFolder ?? "";
+    let scope: BoundingScope = root !== "" ? "context" : "";
+    const chosen = readChosenWorkspaceFolder(ws);
+    if (chosen !== "") {
+        root = chosen;
+        scope = "workspace";
+    }
+    const project = readWorkspaceProject(ws).dir;
+    if (project !== "" && (root === "" || checkPathInside(project, root))) {
+        root = project;
+        scope = "project";
+    }
+    return { root, scope };
+}
+
+// What the workspace sheet's Folder line shows (#2518): the folder chosen for the workspace, the context's folder it
+// inherits while none is chosen, the folder its terminal last went to (before any context sets one), or nothing.
+export type WorkspaceFolderView =
+    | { kind: "chosen"; folder: string }
+    | { kind: "inherited"; folder: string }
+    | { kind: "followed"; folder: string; outsideProject: boolean; stored: boolean }
+    | { kind: "none" };
+
+export function workspaceFolderView(ws: Workspace, contextFolder = ""): WorkspaceFolderView {
+    const chosen = readChosenWorkspaceFolder(ws);
+    if (chosen !== "") {
+        return { kind: "chosen", folder: chosen };
+    }
+    if ((contextFolder ?? "") !== "") {
+        return { kind: "inherited", folder: contextFolder };
+    }
+    const folder = effectiveWorkspaceFolder(ws);
+    if (folder === "") {
+        return { kind: "none" };
+    }
+    const stored = readWorkspaceFolder(ws);
+    const projectDir = readWorkspaceProject(ws).dir;
+    const outsideProject =
+        stored !== "" && projectDir !== "" && !checkPathInside(stored, projectDir) && folder === projectDir;
+    return { kind: "followed", folder, outsideProject, stored: stored !== "" };
+}
+
+// Reset forgets the folder the developer chose or the terminal's; the context's is not the workspace's to forget.
+export function canResetWorkspaceFolder(view: WorkspaceFolderView): boolean {
+    return view.kind === "chosen" || (view.kind === "followed" && view.stored);
+}
+
+// The folder that bounds the projects of a workspace (#2518): the one chosen for it, else its context's, else none.
+export function projectBound(ws: Workspace, contextFolder = ""): string {
+    return readChosenWorkspaceFolder(ws) || (contextFolder ?? "");
+}
+
+// A linked project outside that folder is only marked: nothing is refused.
+export function isProjectOutsideBound(projectDir: string, ws: Workspace, contextFolder = ""): boolean {
+    const bound = projectBound(ws, contextFolder);
+    return bound !== "" && !!projectDir && !checkPathInside(projectDir, bound);
+}
+
+// The path with its "." and ".." steps resolved and one separator between elements, so two spellings of a folder compare
+// equal (the lexical twin of filepath.Clean). A path that is not absolute is returned as it is.
+function cleanPath(path: string): string {
+    if (!checkAbsolutePath(path)) {
+        return path;
+    }
+    const sep = path.includes("\\") && !path.includes("/") ? "\\" : "/";
+    const [head, ...parts] = path.split(/[/\\]+/);
+    const kept: string[] = [];
+    for (const part of parts) {
+        if (part === "" || part === ".") {
+            continue;
+        }
+        if (part === "..") {
+            kept.pop();
+            continue;
+        }
+        kept.push(part);
+    }
+    return head + sep + kept.join(sep);
+}
+
+// Whether a folder chosen for a workspace lies outside its context's folder, so it needs the confirmation (same rule as
+// OutsideContextFolder in pkg/molten/folder.go, #2518). The paths are compared as written, cleaned: the contexts route
+// also follows symbolic links, and answers with those (checkWorkspaceFolder in contexts/context-store.ts).
+export function isOutsideContextFolder(folder: string, contextFolder: string): boolean {
+    if (!folder || !contextFolder) {
+        return false;
+    }
+    if (!checkAbsolutePath(folder) || !checkAbsolutePath(contextFolder)) {
+        return true;
+    }
+    return !checkPathInside(cleanPath(folder), cleanPath(contextFolder));
+}
+
+// Where new blocks of the workspace start (same rule as StartFolder in pkg/molten/folder.go): the folder its terminal
+// last went to while it lies inside the bounding folder, else the bounding folder.
+export function effectiveWorkspaceFolder(ws: Workspace, contextFolder = ""): string {
+    const root = boundingFolder(ws, contextFolder);
+    if (readChosenWorkspaceFolder(ws) !== "") {
+        return root;
+    }
+    const followed = readWorkspaceFolder(ws);
+    if (followed !== "" && (root === "" || checkPathInside(followed, root))) {
+        return followed;
+    }
+    return root;
+}
+
+// The folder to store when the focused terminal goes to cwd, or null to leave the workspace's folder as it is. A
+// folder chosen in the settings is never replaced by the terminal's moves (#2516).
+export function nextWorkspaceFolder(stored: string, projectDir: string, cwd: string, chosen = false): string {
+    if (chosen || !checkAbsolutePath(cwd)) {
         return null;
     }
     const folder = trimTrailingSeparators(cwd);

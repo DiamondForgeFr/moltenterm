@@ -19,6 +19,8 @@ import {
     DownloadsSource,
     EmptyUsageMemory,
     makeDownloadsMemory,
+    securityFixEventsOf,
+    SecurityFixSource,
     updateEventsOf,
     UpdateSource,
     type UsageMemory,
@@ -65,19 +67,38 @@ export type HubSources = {
     // The downloads whose notification was settled or cleared: their event is handled (FR-BOSS-009, AC16).
     closedDownloadsAtom?: Atom<ReadonlySet<string>>;
     updateOfferAtom?: Atom<string>;
+    // The keys of the notifications of a security fix that are still open (FR-REV-036 AC13, #2589): the fix MoltenTerm
+    // started, or that needs the developer. A window without one leaves it out.
+    securityFixKeysAtom?: Atom<string[]>;
     usageAtom?: Atom<UsageReadings>;
     // What the usage grid reads besides the readings (#2341): the use of each agent over 7 days and the developer's
     // choices. A provider the grid does not show never brings him for its usage. A window without one leaves it out, and
     // every provider counts.
     usageContextAtom?: Atom<UsageContext>;
-    // Where the plan usage already seen is kept across restarts (#2223). A window without one starts empty each time.
+    // Where the plan usage already seen is kept across restarts (#2223), read anew at each feed: every page shares it
+    // (#2391). A window without one starts empty each time.
     usageMemory?: { read: () => UsageMemory; write: (memory: UsageMemory) => void };
+    // The update offer already shown, shared by every page (#2391). A window without one keeps it itself.
+    updateSeen?: { read: () => string; write: (offer: string) => void };
+    // The last moment the developer opened his group, in any page (FR-BOSS-009, AC106, #2391): what finished or ended
+    // before it is heard. A window without one counts from when it began to listen.
+    heardAtAtom?: Atom<number>;
+    // Changes when what the pages share changed (the client's meta): the feeds read it again.
+    sharedAtom?: Atom<unknown>;
+    // This page writes what every page computes the same way (pageWrites in brokk-marks-store.ts): the page the
+    // developer is in. A window without one writes it.
+    writesShared?: () => boolean;
     // What this tab view shows the developer (makeSeenViewAtom, #2166): what is in it does not bring him. A window
     // without one leaves it out.
     inViewAtom?: Atom<AgentSeenView>;
     // The agents whose Done card the Notifications panel still lists (#2210): a finish whose card the developer archived
     // leaves the badge. A window without one leaves it out.
     openDoneAtom?: Atom<ReadonlySet<string>>;
+    // The keys of the events of another context than the window's (FR-BOSS-009, #2476), sorted. The agents and the rows
+    // are fed whole, whichever context they are of, so that an event that merely leaves the window's scope is not taken
+    // for one that ended (which forgets what was told of it, for every view); these keys only keep such an event out of
+    // what the hub shows and counts. A window without one shows every event.
+    hiddenKeysAtom?: Atom<string[]>;
 };
 
 // Reads `atom` now and at every change, and calls `tell` with the new value each time it differs from the last. The
@@ -105,22 +126,36 @@ function follow<T>(
 // not opened Brokk since. Returns what to call on a change, on opening, and the sources to listen to.
 function extraFeeds(hub: BrokkHub, src: HubSources) {
     const { store } = src;
-    let downloads = makeDownloadsMemory(Date.now());
-    let seenUpdate = "";
-    let usage = src.usageMemory?.read() ?? EmptyUsageMemory;
-    const keepUsage = (next: UsageMemory) => {
-        if (next !== usage) {
-            usage = next;
+    const startedAt = Date.now();
+    let downloads = makeDownloadsMemory(startedAt);
+    let securitySeen: ReadonlySet<string> = new Set();
+    let localUpdate = "";
+    let localUsage = EmptyUsageMemory;
+    const seenUpdate = () => (src.updateSeen != null ? src.updateSeen.read() : localUpdate);
+    const usage = () => (src.usageMemory != null ? src.usageMemory.read() : localUsage);
+    // `gesture`: the developer opened his group here, so this page writes it. Otherwise the memory only moves because a
+    // provider cooled down, which every page reads the same: only the page the developer is in writes it.
+    const keepUsage = (before: UsageMemory, next: UsageMemory, gesture: boolean) => {
+        if (next === before) {
+            return;
+        }
+        localUsage = next;
+        if (gesture || (src.writesShared?.() ?? true)) {
             src.usageMemory?.write(next);
         }
     };
+    // The downloads that ended before his group was last opened, in any page, are heard (#2391).
+    const floor = () => (src.heardAtAtom != null ? store.get(src.heardAtAtom) || startedAt : startedAt);
     const items = () => (src.downloadsAtom != null ? store.get(src.downloadsAtom) : []);
     const offer = () => (src.updateOfferAtom != null ? store.get(src.updateOfferAtom) : "");
     const readings = () => (src.usageAtom != null ? store.get(src.usageAtom) : {});
     const usageContext = () => (src.usageContextAtom != null ? store.get(src.usageContextAtom) : undefined);
     const closed = () => (src.closedDownloadsAtom != null ? store.get(src.closedDownloadsAtom) : undefined);
-    const feedDownloads = () => hub.feed(DownloadsSource, downloadEventsOf(downloads, items(), closed()));
-    const feedUpdate = () => hub.feed(UpdateSource, updateEventsOf(offer(), seenUpdate));
+    const feedDownloads = () =>
+        hub.feed(DownloadsSource, downloadEventsOf({ ...downloads, floor: floor() }, items(), closed()));
+    const feedUpdate = () => hub.feed(UpdateSource, updateEventsOf(offer(), seenUpdate()));
+    const securityKeys = () => (src.securityFixKeysAtom != null ? store.get(src.securityFixKeysAtom) : []);
+    const feedSecurityFix = () => hub.feed(SecurityFixSource, securityFixEventsOf(securityKeys(), securitySeen));
     // Runs `run` with the rules at hand: at once when they are loaded, else when they are, and never for no reading at all,
     // which has nothing to tell.
     const withVisit = (run: (visit: UsageVisit) => void) => {
@@ -132,20 +167,31 @@ function extraFeeds(hub: BrokkHub, src: HubSources) {
     };
     const feedUsage = () =>
         withVisit((visit) => {
-            const step = visit.usageEventsAfter(usage, readings(), Date.now(), usageContext());
-            keepUsage(step.memory);
+            const before = usage();
+            const step = visit.usageEventsAfter(before, readings(), hub.now(), usageContext());
+            keepUsage(before, step.memory, false);
             hub.feed(UsageSource, step.events);
         });
     const acknowledgeUsageSeen = () =>
-        withVisit((visit) => keepUsage(visit.acknowledgeUsage(readings(), Date.now(), usage, usageContext())));
+        withVisit((visit) => {
+            const before = usage();
+            const next = visit.acknowledgeUsage(readings(), hub.now(), before, usageContext());
+            const same = next.seen.size === before.seen.size && [...next.seen].every((p) => before.seen.has(p));
+            keepUsage(before, same ? before : next, true);
+        });
     const feedAll = () => {
         feedDownloads();
         feedUpdate();
         feedUsage();
+        feedSecurityFix();
     };
     const acknowledge = () => {
         downloads = acknowledgeDownloads(downloads, items());
-        seenUpdate = offer();
+        securitySeen = new Set([...securitySeen, ...securityKeys()]);
+        if (offer() !== seenUpdate()) {
+            localUpdate = offer();
+            src.updateSeen?.write(offer());
+        }
         acknowledgeUsageSeen();
         feedAll();
     };
@@ -153,11 +199,13 @@ function extraFeeds(hub: BrokkHub, src: HubSources) {
         src.downloadsAtom != null ? store.sub(src.downloadsAtom, feedDownloads) : null,
         src.closedDownloadsAtom != null ? store.sub(src.closedDownloadsAtom, feedDownloads) : null,
         src.updateOfferAtom != null ? store.sub(src.updateOfferAtom, feedUpdate) : null,
+        src.securityFixKeysAtom != null ? store.sub(src.securityFixKeysAtom, feedSecurityFix) : null,
         src.usageAtom != null ? store.sub(src.usageAtom, feedUsage) : null,
         src.usageContextAtom != null ? store.sub(src.usageContextAtom, feedUsage) : null,
+        src.heardAtAtom != null ? store.sub(src.heardAtAtom, feedDownloads) : null,
     ].filter((stop) => stop != null);
     feedAll();
-    return { acknowledge, stop: () => stops.forEach((stop) => stop()) };
+    return { acknowledge, feedAll, stop: () => stops.forEach((stop) => stop()) };
 }
 
 export function feedBrokkHub(hub: BrokkHub, src: HubSources): () => void {
@@ -165,6 +213,10 @@ export function feedBrokkHub(hub: BrokkHub, src: HubSources): () => void {
     const readings = () => {
         if (!store.get(src.agentsLoadedAtom)) {
             return;
+        }
+        // The scope first: an event of another context read before it would bring him for a moment.
+        if (src.hiddenKeysAtom != null) {
+            hub.scope(store.get(src.hiddenKeysAtom));
         }
         hub.agents(store.get(src.agentsAtom), src.openDoneAtom != null ? store.get(src.openDoneAtom) : undefined);
         hub.syncRows(store.get(src.toHandleAtom).items);
@@ -206,6 +258,9 @@ export function feedBrokkHub(hub: BrokkHub, src: HubSources): () => void {
         store.sub(src.agentsLoadedAtom, readings),
         store.sub(src.toHandleAtom, readings),
         src.openDoneAtom != null ? store.sub(src.openDoneAtom, readings) : () => {},
+        src.hiddenKeysAtom != null ? store.sub(src.hiddenKeysAtom, readings) : () => {},
+        src.heardAtAtom != null ? follow(store, src.heardAtAtom, (at) => hub.heardUntil(at)) : () => {},
+        src.sharedAtom != null ? store.sub(src.sharedAtom, extra.feedAll) : () => {},
     ];
     readings();
     return () => stops.forEach((stop) => stop());

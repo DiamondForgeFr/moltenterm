@@ -12,6 +12,7 @@ import { waveEventSubscribeSingle } from "@/app/store/wps";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { fireAndForget } from "@/util/util";
 import { atom, PrimitiveAtom } from "jotai";
+import { agentCallName } from "../agent-state-model";
 import { t } from "../i18n/i18n";
 import { ServerText, serverText } from "../i18n/server-text";
 
@@ -57,6 +58,7 @@ export const ShownNoteMs = 6000;
 export type AgentPermission = {
     requestid: string;
     site: string;
+    framekey?: string;
     kind?: string;
     action?: string;
     actiontext?: ServerText;
@@ -194,19 +196,16 @@ export function agentShowedPage(tabs: AgentTabs, seen: ShownStamps): boolean {
     return tabsShownSince(tabs, seen).length > 0;
 }
 
-export function agentName(tab: AgentTab): string {
-    return tab?.agentname?.trim() || t("browser.agent.anAgent");
-}
-
 // The bar of a controlled tab, or null when no agent controls it (DS-BRW-011). Taking over is the user's explicit act
 // (#971): the bar offers Take over, and says so when emain just held back the user's click or key (held). For a few
 // seconds after the agent put the page in front of the developer, the bar says why it came into view (shown, #1994);
-// the hint about the held click comes first, since it answers something the developer just did.
-export function controlBarView(tab: AgentTab, held = false, shown = false): ControlBarView {
+// the hint about the held click comes first, since it answers something the developer just did. While the page waits for
+// the developer's sign-in (signInHost names the host, #2726), the line says so: that is what the agent is waiting for.
+export function controlBarView(tab: AgentTab, held = false, shown = false, signInHost = ""): ControlBarView {
     if (tab == null) {
         return null;
     }
-    const name = agentName(tab);
+    const name = agentCallName(tab, t("browser.agent.anAgent"));
     const viewport = viewportText(tab.viewport);
     if (tab.state === AgentStateTakenOver) {
         return {
@@ -229,9 +228,11 @@ export function controlBarView(tab: AgentTab, held = false, shown = false): Cont
         title: t("browser.agent.controlling", { name }),
         detail: held
             ? t("browser.agent.heldHint", { name })
-            : noted
-              ? t("browser.agent.showsYou", { name })
-              : serverText(tab.actiontext, tab.action ?? ""),
+            : signInHost !== ""
+              ? t("browser.httpAuth.agentDetail", { host: signInHost })
+              : noted
+                ? t("browser.agent.showsYou", { name })
+                : serverText(tab.actiontext, tab.action ?? ""),
         viewport,
         held,
         shown: noted,
@@ -254,11 +255,13 @@ export function viewportText(viewport: AgentViewport): string {
 
 // The permission bar of a tab whose agent waits for the user's decision, or null. For a site (DS-BRW-013), Allow once
 // is first so it is the first tab stop, and Always for this site is the primary action. For a sensitive action
-// (DS-BRW-016), Deny is the first tab stop and Allow, for this one action, the primary.
+// (DS-BRW-016), Deny is the first tab stop and Allow, for this one action, the primary; a sensitive frame also offers
+// Always for this frame, which persists only for that frame.
 export function permissionBarView(tab: AgentTab): PermissionBarView {
     if (tab?.permission?.requestid == null || tab.state !== AgentStateActive) {
         return null;
     }
+    const anAgent = t("browser.agent.anAgent");
     if (tab.permission.kind === PromptKindAction) {
         if (!tab.permission.action?.trim()) {
             return null;
@@ -269,13 +272,16 @@ export function permissionBarView(tab: AgentTab): PermissionBarView {
             requestId: tab.permission.requestid,
             site,
             title: site
-                ? t("browser.permission.actionOnSite", { name: agentName(tab), action: what, site })
-                : t("browser.permission.action", { name: agentName(tab), action: what }),
+                ? t("browser.permission.actionOnSite", { name: agentCallName(tab, anAgent), action: what, site })
+                : t("browser.permission.action", { name: agentCallName(tab, anAgent), action: what }),
             detail: t("browser.permission.actionDetail"),
             escape: "deny",
             buttons: [
                 { label: t("browser.permission.deny"), decision: "deny", primary: false },
                 { label: t("browser.permission.allow"), decision: "allow", primary: true },
+                ...(tab.permission.framekey
+                    ? [{ label: t("browser.permission.alwaysFrame"), decision: "always" as const, primary: false }]
+                    : []),
             ],
         };
     }
@@ -286,7 +292,7 @@ export function permissionBarView(tab: AgentTab): PermissionBarView {
     return {
         requestId: tab.permission.requestid,
         site,
-        title: t("browser.permission.siteTitle", { name: agentName(tab), site }),
+        title: t("browser.permission.siteTitle", { name: agentCallName(tab, anAgent), site }),
         detail: t("browser.permission.siteDetail"),
         escape: "dismiss",
         buttons: [
@@ -567,20 +573,31 @@ export class BrowserAgentModel {
     }
 
     control(browserTabId: string, action: AgentControlAction): void {
+        fireAndForget(() => this.controlAndWait(browserTabId, action));
+    }
+
+    // Whether wavesrv applied the action: the bar shows its state again when it did not.
+    async controlAndWait(browserTabId: string, action: AgentControlAction): Promise<boolean> {
         this.stateVersion++;
         globalStore.set(this.tabsAtom, applyControl(this.tabs(), browserTabId, action));
-        fireAndForget(async () => {
-            try {
-                await TabRpcClient.wshRpcCall(
-                    BrowserAgentControlCommand,
-                    { blockid: this.blockId, browsertabid: browserTabId, action },
-                    { route: BrowserAgentRouteId, timeout: ControlTimeoutMs }
-                );
-            } catch (e) {
-                console.log("browser agents: control failed", action, e);
-                await this.loadSnapshot(true);
-            }
-        });
+        try {
+            await TabRpcClient.wshRpcCall(
+                BrowserAgentControlCommand,
+                { blockid: this.blockId, browsertabid: browserTabId, action },
+                { route: BrowserAgentRouteId, timeout: ControlTimeoutMs }
+            );
+            return true;
+        } catch (e) {
+            console.log("browser agents: control failed", action, e);
+            await this.loadSnapshot(true);
+            return false;
+        }
+    }
+
+    // Takes the tab from the agent that holds it, whatever the way it got it, and says whether wavesrv did (#2727: a page
+    // that turns private or discreet is released first, and the conversion goes on only when it was).
+    stop(browserTabId: string): Promise<boolean> {
+        return this.controlAndWait(browserTabId, "stop");
     }
 
     answer(browserTabId: string, requestId: string, decision: PermissionDecision): void {
@@ -625,19 +642,37 @@ export class BrowserAgentModel {
         });
     }
 
-    async share(browserTabId: string, sessionId: string, move: boolean): Promise<ShareResult> {
+    // privateConfirmed: the developer confirmed in the window that this agent may read this private or discreet page
+    // (#2727); wavesrv refuses a private page without it.
+    async share(
+        browserTabId: string,
+        sessionId: string,
+        move: boolean,
+        privateConfirmed?: boolean
+    ): Promise<ShareResult> {
         return await TabRpcClient.wshRpcCall(
             BrowserAgentShareCommand,
-            { blockid: this.blockId, browsertabid: browserTabId, sessionid: sessionId, move },
+            {
+                blockid: this.blockId,
+                browsertabid: browserTabId,
+                sessionid: sessionId,
+                move,
+                ...(privateConfirmed ? { privateconfirmed: true } : {}),
+            },
             { route: BrowserAgentRouteId, timeout: ControlTimeoutMs }
         );
     }
 
-    // wavesrv builds the line from the panel's tab and types it: the window sends no text.
-    async shareTell(browserTabId: string): Promise<ShareTellResult> {
+    // wavesrv builds the line from the panel's tab and types it: the window sends no text, except for a private page,
+    // whose saved tab holds no address (#2727).
+    async shareTell(browserTabId: string, page?: { url: string; title?: string }): Promise<ShareTellResult> {
         return await TabRpcClient.wshRpcCall(
             BrowserAgentShareTellCommand,
-            { blockid: this.blockId, browsertabid: browserTabId },
+            {
+                blockid: this.blockId,
+                browsertabid: browserTabId,
+                ...(page != null ? { pageurl: page.url, pagetitle: page.title ?? "" } : {}),
+            },
             { route: BrowserAgentRouteId, timeout: ShareTellTimeoutMs }
         );
     }

@@ -120,6 +120,7 @@ class FakeWebContents {
     }
     send(channel: string, ...args: any[]) {
         this.sent.push({ channel, args, t: Date.now() });
+        h.trace.push(`send ${this.id} ${channel}`);
         if (channel === "wave-init") {
             h.scheduleRender(this, args[0]);
         }
@@ -153,10 +154,51 @@ class FakeWebContents {
     getOSProcessId() {
         return 0;
     }
-    // The renderer's answer to the budget's unsaved-work probe (#454).
+    // The renderer's answer to the budget's unsaved-work probe (#454); the switch picture's scripts (#2375) are kept, in
+    // order with what is sent to the view, and its settle probe answers that every panel is mounted.
     unsavedWork = false;
-    executeJavaScript(): Promise<unknown> {
+    scripts: string[] = [];
+    executeJavaScript(script?: string): Promise<unknown> {
+        // The landing check of a switch (#2419): a page drawn whole, at full opacity.
+        if (typeof script === "string" && script.includes("mt-frame-content")) {
+            h.trace.push(`js ${this.id} landing`);
+            if (script.includes("visibilityState")) {
+                return Promise.resolve({
+                    html: 1,
+                    body: 1,
+                    bodyVisibility: "visible",
+                    main: 1,
+                    content: 1,
+                    coverMark: false,
+                    overlay: false,
+                    cover: false,
+                    leaving: false,
+                    shown: true,
+                });
+            }
+            return Promise.resolve("clean");
+        }
+        if (typeof script === "string" && script.includes("mt-switch") || script?.includes("count()")) {
+            this.scripts.push(script);
+            h.trace.push(`js ${this.id} ${script.includes("count()") ? "settle" : scriptKind(script)}`);
+            if (script.includes("count()")) {
+                return Promise.resolve({ blocks: 1, visible: true });
+            }
+            return Promise.resolve(script.includes('resolve("ready")') ? "ready" : "ok");
+        }
         return Promise.resolve(this.unsavedWork);
+    }
+    // The capture of a view being left (#2375): a picture with something in it.
+    capturePage(): Promise<unknown> {
+        const image = {
+            isEmpty: () => false,
+            getSize: () => ({ width: 1200, height: 800 }),
+            resize: () => image,
+            toBitmap: () => Buffer.alloc(4),
+            toJPEG: () => Buffer.from("jpeg"),
+            toPNG: () => Buffer.from("png"),
+        };
+        return Promise.resolve(image);
     }
     // Chromium backgrounds a view's renderer while its throttling is allowed and it is not shown (#450).
     throttling = true;
@@ -239,6 +281,13 @@ class FakeBaseWindow {
     isVisible() {
         return this.visible;
     }
+    // The landing check of a switch (#2419) reads back frames only in a window that shows them.
+    isMinimized() {
+        return false;
+    }
+    isFocused() {
+        return true;
+    }
     setMenu() {}
     setFullScreen() {}
     getContentBounds() {
@@ -249,8 +298,30 @@ class FakeBaseWindow {
     }
 }
 
+// What a switch picture script does, for the trace: the picture over the view being left, the cover on the target, a
+// removal, the dissolve.
+function scriptKind(script: string): string {
+    if (script.includes('resolve("ready")')) {
+        return "prepare";
+    }
+    if (script.includes('c.id = "mt-switch-cover"')) {
+        return "cover";
+    }
+    if (script.includes("fade(c, 1, 0, dissolveMs")) {
+        return "dissolve";
+    }
+    if (script.includes("window.__mtSwitchArmed = null")) {
+        return "remove-overlay";
+    }
+    if (script.includes("ov.id")) {
+        return "overlay";
+    }
+    return "other";
+}
+
 // Harness state shared with the fakes above.
 const h = {
+    trace: [] as string[],
     backend: null as FakeBackend,
     windows: [] as FakeBaseWindow[],
     allViews: [] as FakeWebContentsView[],
@@ -259,6 +330,8 @@ const h = {
     screen: [] as [number, string][],
     ipc: new Map<string, (...args: any[]) => any>(),
     dialogs: [] as string[],
+    // The workspace of the same context wavesrv names for a window whose workspace is deleted (#2476).
+    contextLanding: null as (deletedWorkspaceId: string) => Promise<string>,
     isDev: false,
     settings: {} as Record<string, unknown>,
     // Renderers created while set never report "ready"; renderers never report "wave-ready" while set.
@@ -318,6 +391,7 @@ const h = {
             const last = h.screen[h.screen.length - 1];
             if (last == null || last[1] !== on) {
                 h.screen.push([Date.now(), on]);
+                h.trace.push(`screen ${on}`);
             }
         });
     },
@@ -493,6 +567,7 @@ let mod: any;
 async function setup(opts: { isDev?: boolean; settings?: Record<string, unknown>; silentStart?: boolean } = {}) {
     vi.resetModules();
     h.backend = new FakeBackend();
+    h.trace = [];
     h.windows = [];
     h.allViews = [];
     h.closedRenderers = [];
@@ -592,6 +667,10 @@ async function loadModules() {
         resetZoomLevel: () => {},
     }));
     vi.doMock("./emain-wsh", () => ({ ElectronWshClient: {} }));
+    vi.doMock("./moltenterm-contexts", () => ({
+        placeInContextOf: async () => {},
+        landingInContextOf: async (id: string) => (h.contextLanding != null ? await h.contextLanding(id) : null),
+    }));
     vi.doMock("./updater", () => ({ updater: null }));
     vi.doMock("./authkey", () => ({ getTrustedAppSession: () => ({}), registerTrustedAppContents: () => {} }));
     vi.doMock("./moltenterm-browseragent", () => ({
@@ -605,6 +684,7 @@ async function loadModules() {
         noteWebviewLifecycleSettings: () => {},
     }));
     vi.doMock("./moltenterm-popups", () => ({ attachWebviewWindowOpen: () => {} }));
+    vi.doMock("./moltenterm-carpet-thumb-store", () => ({ isFlatFrame: () => false }));
     vi.doMock("./moltenterm-tabview-repaint", () => ({
         checkReusedTabViewPainted: () => {},
         noteTabViewLeftScreen: () => {},
@@ -738,6 +818,43 @@ describe("window action queue: single operations", () => {
         expect(win.workspaceId).toBe(starter.oid);
         expect(h.onScreen()).toBe(starter.activetabid);
         expect(h.backend.windows.get("win-1").workspaceid).toBe(starter.oid);
+    });
+
+    // #2476: the window stays in its context; wavesrv names the workspace (or makes it) rather than the rail's order.
+    it("lands on the workspace of the same context that wavesrv names", async () => {
+        const starter = await setup();
+        const other = await addVisitedWorkspace();
+        const third = h.backend.addWorkspace("Third");
+        const asked: string[] = [];
+        h.contextLanding = async (id) => {
+            asked.push(id);
+            return third.oid;
+        };
+        try {
+            ipc("delete-workspace", other.oid);
+            await vi.advanceTimersByTimeAsync(1000);
+        } finally {
+            h.contextLanding = null;
+        }
+        expect(asked).toEqual([other.oid]);
+        expect(h.backend.workspaces.has(other.oid)).toBe(false);
+        expect(win.workspaceId).toBe(third.oid);
+        expect(win.workspaceId).not.toBe(starter.oid);
+        expect(h.onScreen()).toBe(h.backend.workspaces.get(third.oid).activetabid);
+    });
+
+    it("lands by the rail's order when wavesrv names no workspace", async () => {
+        const starter = await setup();
+        const other = await addVisitedWorkspace();
+        h.backend.addWorkspace("Third");
+        h.contextLanding = async () => null;
+        try {
+            ipc("delete-workspace", other.oid);
+            await vi.advanceTimersByTimeAsync(1000);
+        } finally {
+            h.contextLanding = null;
+        }
+        expect(win.workspaceId).toBe(starter.oid);
     });
 
     // #1324: the renderer has confirmed in its own dialog; Electron never shows a native box for a delete.
@@ -989,10 +1106,11 @@ describe("window action queue: one readiness deadline, one retry (#449, #450)", 
             h.silentBoot = true;
             h.tabviewModule.discardHotSpareTab();
             h.tabviewModule.ensureHotSpareTab({ settings: h.settings });
+            const { ViewPendingGraceMs } = await import("./moltenterm-view-pending");
             const starterView = win.activeTabView;
             const t0 = Date.now();
             ipc("switch-workspace", a.oid);
-            await vi.advanceTimersByTimeAsync(100);
+            await vi.advanceTimersByTimeAsync(ViewPendingGraceMs + 40);
             expect(lastPending(starterView)).toEqual({ phase: "loading", workspaceName: "A" });
             await vi.advanceTimersByTimeAsync(deadlineMs);
             // Before #450: the view was dropped at the deadline and nothing retried.
@@ -1002,7 +1120,7 @@ describe("window action queue: one readiness deadline, one retry (#449, #450)", 
             expect(h.onScreen()).toBe(starter.activetabid);
             await vi.advanceTimersByTimeAsync(deadlineMs);
             expect(queueLength()).toBe(0);
-            expect(Date.now() - t0).toBeLessThanOrEqual(2 * deadlineMs + 200);
+            expect(Date.now() - t0).toBeLessThanOrEqual(2 * deadlineMs + 200 + ViewPendingGraceMs + 40);
             expect(win.workspaceId).toBe(starter.oid);
             expect(backendWindowWs()).toBe(starter.oid);
             expect(h.onScreen()).toBe(starter.activetabid);
@@ -1098,18 +1216,19 @@ describe("window action queue: one readiness deadline, one retry (#449, #450)", 
 });
 
 describe("window pending state (#450)", () => {
-    it("shows the pending state within 100 ms while a view loads and clears it when the view is on screen", async () => {
+    it("shows the pending state once the grace has passed while a view loads and clears it when the view is on screen", async () => {
         await setup();
         const a = h.backend.addWorkspace("A");
         h.tabviewModule.discardHotSpareTab();
         const starterView = win.activeTabView;
+        const { ViewPendingGraceMs } = await import("./moltenterm-view-pending");
         const t0 = Date.now();
         ipc("switch-workspace", a.oid);
-        await vi.advanceTimersByTimeAsync(50);
+        await vi.advanceTimersByTimeAsync(ViewPendingGraceMs - 10);
         expect(pendingMessages(starterView)).toEqual([]);
         await vi.advanceTimersByTimeAsync(50);
         const [[shownAt, state]] = pendingMessages(starterView);
-        expect(shownAt - t0).toBeLessThanOrEqual(100);
+        expect(shownAt - t0).toBeLessThanOrEqual(ViewPendingGraceMs + 40);
         expect(state).toEqual({ phase: "loading", workspaceName: "A" });
         await vi.advanceTimersByTimeAsync(1000);
         expect(h.onScreen()).toBe(a.activetabid);
@@ -1127,9 +1246,10 @@ describe("window pending state (#450)", () => {
         const b = h.backend.addWorkspace("B");
         h.tabviewModule.discardHotSpareTab();
         const starterView = win.activeTabView;
+        const { ViewPendingGraceMs } = await import("./moltenterm-view-pending");
         const t0 = Date.now();
         ipc("switch-workspace", a.oid);
-        await vi.advanceTimersByTimeAsync(150);
+        await vi.advanceTimersByTimeAsync(ViewPendingGraceMs + 50);
         expect(lastPending(starterView)).toEqual({ phase: "loading", workspaceName: "A" });
         ipc("switch-workspace", b.oid);
         await vi.advanceTimersByTimeAsync(20);
@@ -1657,5 +1777,128 @@ describe("a burst of closes and switches (#1778)", () => {
         await vi.advanceTimersByTimeAsync(5000);
         expect(await answer).toBe(false);
         expect(tabsOf(starter.oid)).toContain(a);
+    });
+});
+
+// The switch picture (#2375): a switch shows the target's last picture at once, on the view being left; the target wears
+// it before its reinit and puts it away once painted; and none of it makes the target come on screen later.
+describe("the landing check of a switch (#2419)", () => {
+    function landingLines(): string[] {
+        return (console.log as any).mock.calls
+            .map((c: unknown[]) => String(c[0]))
+            .filter((m: string) => m.startsWith("[#2419] switch to") || m.includes("landing check"));
+    }
+
+    it("watches only the view a switch put on screen, and a newer switch replaces the watch", async () => {
+        const starter = await setup();
+        await vi.advanceTimersByTimeAsync(3000);
+        // the window's first view came with no switch: nothing is watched
+        expect(h.trace.filter((e) => e.endsWith("landing"))).toEqual([]);
+        const other = h.backend.addWorkspace("Other");
+        h.trace = [];
+        ipc("switch-workspace", other.oid);
+        await vi.advanceTimersByTimeAsync(1000);
+        ipc("switch-workspace", starter.oid);
+        await vi.advanceTimersByTimeAsync(4000);
+        expect(h.onScreen()).toBe(starter.activetabid);
+        const landed = landingLines();
+        expect(landed).toHaveLength(1);
+        expect(landed[0]).toMatch(
+            new RegExp(
+                `^\\[#2419\\] switch to ${starter.activetabid} landed: on screen, visible, background .*, content opacity 1$`
+            )
+        );
+        const starterView = viewsForTab(starter.activetabid)[0];
+        expect(h.trace.filter((e) => e.endsWith("landing"))).toEqual([`js ${starterView.webContents.id} landing`]);
+    });
+});
+
+describe("the switch picture (#2375)", () => {
+    // The starter workspace is left for another one, and its picture is kept; both views stay cached.
+    async function leaveStarter() {
+        const starter = await setup();
+        const other = await addVisitedWorkspace();
+        await vi.advanceTimersByTimeAsync(1000);
+        const leaver = win.activeTabView;
+        const target = viewsForTab(starter.activetabid)[0];
+        return { starter, other, leaver, target };
+    }
+
+    async function timeToScreen(withPictures: boolean): Promise<number> {
+        const previous = process.env.MOLTENTERM_SWITCHPICTURE;
+        process.env.MOLTENTERM_SWITCHPICTURE = withPictures ? "1" : "0";
+        try {
+            const { starter } = await leaveStarter();
+            const t0 = Date.now();
+            ipc("switch-workspace", starter.oid);
+            await vi.advanceTimersByTimeAsync(3000);
+            return screenSince(t0).find((e) => e[1] === starter.activetabid)[0];
+        } finally {
+            if (previous == null) {
+                delete process.env.MOLTENTERM_SWITCHPICTURE;
+            } else {
+                process.env.MOLTENTERM_SWITCHPICTURE = previous;
+            }
+        }
+    }
+
+    it("shows the picture on the view being left within the action, and wears it on the target before its reinit", async () => {
+        const { starter, leaver, target } = await leaveStarter();
+        h.trace = [];
+        const t0 = Date.now();
+        ipc("switch-workspace", starter.oid);
+        await vi.advanceTimersByTimeAsync(20);
+        expect(h.trace).toContain(`js ${leaver.webContents.id} overlay`);
+        await vi.advanceTimersByTimeAsync(3000);
+        const t = (entry: string) => h.trace.indexOf(entry);
+        const onTarget = (what: string) => `js ${target.webContents.id} ${what}`;
+        // the target wears the picture before it comes on screen, and puts it away once it has painted
+        expect(t(onTarget("cover"))).toBeGreaterThan(-1);
+        expect(t(onTarget("cover"))).toBeLessThan(t(`screen ${starter.activetabid}`));
+        expect(t(onTarget("dissolve"))).toBeGreaterThan(t(`screen ${starter.activetabid}`));
+        expect(t(`js ${leaver.webContents.id} remove-overlay`)).toBeGreaterThan(-1);
+        expect(h.onScreen()).toBe(starter.activetabid);
+        // never an empty window on the way
+        expect(screenSince(t0).every((e) => e[1] !== "")).toBe(true);
+        expect(h.rendererErrors).toEqual([]);
+    });
+
+    it("puts the target on screen no later than without any picture", async () => {
+        const without = await timeToScreen(false);
+        const withPicture = await timeToScreen(true);
+        expect(withPicture).toBeLessThanOrEqual(without);
+    });
+
+    it("shows no picture for a workspace not left before", async () => {
+        await setup();
+        const fresh = h.backend.addWorkspace("Fresh");
+        await warmSpare();
+        h.trace = [];
+        ipc("switch-workspace", fresh.oid);
+        await vi.advanceTimersByTimeAsync(3000);
+        expect(h.trace.filter((e) => e.startsWith("js") && !e.endsWith("settle") && !e.endsWith("landing"))).toEqual(
+            []
+        );
+        expect(h.onScreen()).toBe(fresh.activetabid);
+    });
+
+    it("holds back what is typed in the view being left while its screen shows the target, then lets it through", async () => {
+        const { starter, leaver } = await leaveStarter();
+        const key = (init: object) => {
+            const event = {
+                prevented: false,
+                preventDefault() {
+                    this.prevented = true;
+                },
+            };
+            leaver.webContents.emit("before-input-event", event, { type: "keyDown", key: "a", ...init });
+            return event.prevented;
+        };
+        ipc("switch-workspace", starter.oid);
+        await vi.advanceTimersByTimeAsync(10);
+        expect(key({})).toBe(true);
+        expect(key({ meta: true })).toBe(false);
+        await vi.advanceTimersByTimeAsync(3000);
+        expect(key({})).toBe(false);
     });
 });

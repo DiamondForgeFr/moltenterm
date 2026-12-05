@@ -81,6 +81,74 @@ func TestClassify(t *testing.T) {
 	}
 }
 
+// #2372: an error or warning field that holds nothing is the report of a success, not a problem; a real error word
+// elsewhere on the line keeps the line's kind.
+func TestAnEmptyErrorMentionIsNoProblem(t *testing.T) {
+	t.Parallel()
+	cases := map[string]string{
+		"[wavesrv] filestore flush: 2/2 entries flushed, err:<nil>":       "",
+		"[wavesrv] sync done, err=<nil>":                                  "",
+		"[wavesrv] sync done, err: <nil>":                                 "",
+		"[wavesrv] sync done, err=nil":                                    "",
+		"[wavesrv] sync done, ERR = NIL":                                  "",
+		"[wavesrv] sync done, error: <nil>":                               "",
+		"[wavesrv] sync done, error=null":                                 "",
+		`[wavesrv] sync done {"error":null,"warning":null}`:               "",
+		"[wavesrv] sync done, errors: none":                               "",
+		"[wavesrv] check done, warning: <nil>":                            "",
+		"[wavesrv] check done, warn=nil":                                  "",
+		"[wavesrv] sync done, err=nil, err=<nil>":                         "",
+		"[wavesrv] err: connection refused":                               KindError,
+		"[wavesrv] error: <nil> then failed: boom":                        KindError,
+		"[wavesrv] err=<nil> on first try, err=timeout on the second one": KindError,
+		"[wavesrv] err=nilable value":                                     KindError,
+		"[wavesrv] error: nullified handle":                               KindError,
+		"Error: undefined":                                                KindError,
+		"[wavesrv] err:<nil> but warning: disk almost full":               KindWarning,
+		"[wavesrv] warning: <nil>, error: disk full":                      KindError,
+	}
+	for text, want := range cases {
+		if got := classify(text); got != want {
+			t.Errorf("classify(%q) = %q, want %q", text, got, want)
+		}
+	}
+}
+
+// #2577: the words that make a line a problem match as words; inside an identifier (a data key such as Brokk's visit
+// reason "ciFailed") they are data. An error type's name ("TypeError") still is an error.
+func TestAWordInsideAnIdentifierIsNoProblem(t *testing.T) {
+	t.Parallel()
+	cases := map[string]string{
+		`[wavesrv] SetMetaCommand: client:2b1e0b9c-5a2f-4e44-9d1c-0b6f2a8c9e11 | map[moltenterm:brokkvisitwords:{"waitedFor":[2,0,3],"ciFailed":[3,2,1],"download":[1,3]}]`: "",
+		"[wavesrv] options {onErrorRetry:true}":         "",
+		"[wavesrv] state {noFailure:1, lastFailures:0}": "",
+		"[wavesrv] flags isFatal=false":                 "",
+		"[wavesrv] handlers onException, unfailedJobs":  "",
+		"[wavesrv] config warningsShown=3, prewarmed":   "",
+		"[wavesrv] sync failed: timeout":                KindError,
+		"error: disk full":                              KindError,
+		"ERROR disk full":                               KindError,
+		"Failed to open the store":                      KindError,
+		"[wavesrv] FAILED: open the store":              KindError,
+		"fatal: not a git repository":                   KindError,
+		"exception in the render loop":                  KindError,
+		"[wavesrv] 2 errors while saving":               KindError,
+		"[wavesrv] job errored after 3 tries":           KindError,
+		"[wavesrv] two failures in a row":               KindError,
+		"[wavesrv] sync_failed: timeout":                KindError,
+		"ReferenceError: x is not defined":              KindError,
+		"java.lang.NullPointerException at Foo.bar":     KindError,
+		"[wavesrv] got *fs.PathError from the store":    KindError,
+		"[wavesrv] warning: slow query":                 KindWarning,
+		"[wavesrv] ciFailed visit, warn: slow query":    KindWarning,
+	}
+	for text, want := range cases {
+		if got := classify(text); got != want {
+			t.Errorf("classify(%q) = %q, want %q", text, got, want)
+		}
+	}
+}
+
 // A recovered panic is one record with its stack; its top frames skip the runtime's, the panic handler's and panic()
 // itself, and the ordinary line after it is not part of it.
 func TestAPanicIsGroupedWithItsStack(t *testing.T) {

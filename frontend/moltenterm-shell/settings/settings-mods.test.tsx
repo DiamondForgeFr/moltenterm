@@ -6,8 +6,8 @@ import { Provider } from "jotai";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { MoltenHost, MoltenModStatus } from "../../molten/molten-host";
-import { formatTrustDate } from "../../molten/molten-trust-store";
 import { translate } from "../i18n/i18n-core";
+import { when } from "../time-format";
 import { formatModUsage, ModsSection, modTrustText } from "./settings-mods";
 import { ModsRevokeModel } from "./settings-mods-model";
 
@@ -108,7 +108,7 @@ describe("Settings > Mods: trust (FR-MORPH-004, #1880)", () => {
             userMod("ghost", { state: "untrusted", trusted: false }),
         ]);
         const html = render();
-        expect(rowOf(html, "clock")).toContain(`Trusted on ${formatTrustDate(trustedAt, "en")}`);
+        expect(rowOf(html, "clock")).toContain(`Trusted on ${when(trustedAt, "date", { locale: "en" })}`);
         expect(rowOf(html, "clock")).toContain('data-mod-trust="trusted"');
         expect(rowOf(html, "ghost")).toContain("Not trusted. Enabling it asks for your agreement first.");
         expect(rowOf(html, "ghost")).toContain('data-mod-trust="untrusted"');
@@ -135,7 +135,7 @@ describe("Settings > Mods: trust (FR-MORPH-004, #1880)", () => {
         expect(html.match(/data-action="revoke-trust"/g)).toHaveLength(1);
         const button = rowOf(html, "clock").match(/<button[^>]*data-action="revoke-trust"[^>]*>([^<]*)<\/button>/);
         expect(button[1]).toBe("Revoke trust");
-        expect(button[0]).toContain("border-border");
+        expect(button[0]).toContain("molten-btn-secondary");
         expect(button[0]).not.toMatch(/danger|destructive|red/);
     });
 

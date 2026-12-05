@@ -28,8 +28,10 @@ import { noteWindowCreatedLook } from "./moltenterm-window-look"; // MOLTENTERM-
 // MOLTENTERM-PATCH (#461): the tab view host owns every view and shows it (emain/moltenterm-tabview-host.ts); the
 // window's actions run in emain/moltenterm-window-actions.ts
 import { askSwitchStops, askWindowCloseStops } from "./moltenterm-busy-close-actions"; // MOLTENTERM-PATCH (#490)
+import { placeInContextOf } from "./moltenterm-contexts"; // MOLTENTERM-PATCH (#2476)
 import { BusyOutcomeCancel, BusyOutcomeClose } from "./moltenterm-busy-close-policy"; // MOLTENTERM-PATCH (#490)
 import { mt } from "./moltenterm-i18n"; // MOLTENTERM-PATCH (#623): dialogs in the interface language
+import { answerSidebarSwitch, beginSwitchPicture } from "./moltenterm-switch-picture-live"; // MOLTENTERM-PATCH (#2375, #2407)
 import {
     activeWindowTabView,
     closeWindowTabViews,
@@ -402,7 +404,8 @@ export class WaveBrowserWindow extends BaseWindow {
 
         // If the workspace is already owned by a window, then we can just call SwitchWorkspace without first prompting the user, since it'll just focus to the other window.
         const workspaceList = await WorkspaceService.ListWorkspaces();
-        if (!workspaceList?.find((wse) => wse.workspaceid === workspaceId)?.windowid) {
+        const ownedByAWindow = !!workspaceList?.find((wse) => wse.workspaceid === workspaceId)?.windowid;
+        if (!ownedByAWindow) {
             const curWorkspace = await WorkspaceService.GetWorkspace(this.workspaceId);
 
             if (curWorkspace && isNonEmptyUnsavedWorkspace(curWorkspace)) {
@@ -417,6 +420,7 @@ export class WaveBrowserWindow extends BaseWindow {
                 console.log("switchWorkspace cancelled: the workspace left runs something", this.waveWindowId);
                 return false;
             }
+            beginSwitchPicture(this, { workspaceId }); // MOLTENTERM-PATCH (#2375): the target's last picture shows at once
         }
         await this._queueActionInternal({ op: "switchworkspace", workspaceId });
         return true;
@@ -431,6 +435,9 @@ export class WaveBrowserWindow extends BaseWindow {
             setInBackend,
             primaryStartupTab ? "(primary startup)" : ""
         );
+        if (!primaryStartupTab && this.activeTabView != null && this.activeTabView.waveTabId !== tabId) {
+            beginSwitchPicture(this, { tabId }); // MOLTENTERM-PATCH (#2375): the target view's last picture shows at once
+        }
         await this._queueActionInternal({ op: "switchtab", tabId, setInBackend, primaryStartupTab });
     }
 
@@ -647,13 +654,18 @@ onAppIpc("switch-workspace", (event, workspaceId) => {
     fireAndForget(async () => {
         const ww = getWaveWindowByWebContentsId(event.sender.id);
         console.log("switch-workspace", workspaceId, ww?.waveWindowId);
-        await ww?.switchWorkspace(workspaceId, event.sender.id); // MOLTENTERM-PATCH (#1250)
+        try {
+            await ww?.switchWorkspace(workspaceId, event.sender.id); // MOLTENTERM-PATCH (#1250)
+        } finally {
+            answerSidebarSwitch(ww, workspaceId, event.sender.id); // MOLTENTERM-PATCH (#2407): a switch not made gives the view its content back
+        }
     });
 });
 
 export async function createWorkspace(window: WaveBrowserWindow) {
     const newWsId = await WorkspaceService.CreateWorkspace("", "", "", true);
     if (newWsId) {
+        await placeInContextOf(newWsId, window?.workspaceId); // MOLTENTERM-PATCH (#2476): the window's context
         if (window) {
             // MOLTENTERM-PATCH (#490): a switch the user cancelled leaves no empty workspace behind
             if (!(await window.switchWorkspace(newWsId))) {
@@ -700,6 +712,7 @@ onAppIpc("delete-workspace", (event, workspaceId) => {
                 console.log("delete-workspace: last workspace of its window, no new one made", workspaceId);
                 return;
             }
+            await placeInContextOf(newWsId, workspaceId); // MOLTENTERM-PATCH (#2476): the window stays in its context
             console.log("delete-workspace: last workspace of its window, new one to land on", workspaceId, newWsId);
         }
 
@@ -801,10 +814,12 @@ export async function createNewWaveWindow() {
         return;
     }
     console.log("creating new window");
+    const contextSource = focusedWaveWindow?.workspaceId; // MOLTENTERM-PATCH (#2476): a new blank window starts in the context of the window that was focused
     const newBrowserWindow = await createBrowserWindow(null, fullConfig, {
         unamePlatform,
         isPrimaryStartupWindow: false,
     });
+    await placeInContextOf(newBrowserWindow.workspaceId, contextSource); // MOLTENTERM-PATCH (#2476)
     if (quakeWindow == null) {
         quakeWindow = newBrowserWindow;
     }

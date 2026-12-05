@@ -258,7 +258,7 @@ function LauncherTilesView({ blockId, model }: ViewComponentProps<LauncherViewMo
                     <div
                         key={index}
                         onClick={() => model.handleWidgetSelect(widget)}
-                        title={widget.description || widget.label}
+                        data-tip={widget.description || widget.label} // MOLTENTERM-PATCH (#2661): the suite's tip, not a native title
                         className={clsx(
                             "flex flex-col items-center justify-center cursor-pointer rounded-md p-2 text-center",
                             "transition-colors duration-150",

@@ -35,9 +35,11 @@ type AgentFacts struct {
 	WeakKeys     []string    `json:"weakkeys,omitempty"`
 	SpeedKey     string      `json:"speedkey,omitempty"`
 	LimitsKey    string      `json:"limitskey,omitempty"`
-	// A neutral note the page links (Antigravity's terms on third-party apps).
-	NoteKey  string `json:"notekey,omitempty"`
-	NotePage string `json:"notepage,omitempty"`
+	// A neutral note the page links (Antigravity's terms on third-party apps, Cursor's announcement). NotePageKey is the
+	// link's own words when "Read the terms" does not fit.
+	NoteKey     string `json:"notekey,omitempty"`
+	NotePage    string `json:"notepage,omitempty"`
+	NotePageKey string `json:"notepagekey,omitempty"`
 	// writing, research, images, voice: "yes", "no" or "notstated".
 	BeyondCode map[string]string `json:"beyondcode,omitempty"`
 	// Help me choose's data (choice.json of #1697): the uses the vendor states, the subscriptions that include it.
@@ -48,14 +50,14 @@ type AgentFacts struct {
 
 var agentFactsCatalog = map[string]AgentFacts{
 	molten.AgentIdAntigravity: {
-		CheckedOn:    "2026-11-01",
+		CheckedOn:    "2026-12-03",
 		Site:         "https://antigravity.google",
 		Docs:         "https://antigravity.google/docs/getting-started?tab=cli",
 		PricingPage:  "https://antigravity.google/pricing",
 		ModelsPage:   "https://antigravity.google/docs/models",
 		FreeTier:     "yes",
 		From:         &AgentPrice{Amount: "19.99", Currency: "USD", Period: "month", Plan: "Google AI Pro", NoteKey: "library.agents.profiles.antigravity.billing"},
-		Models:       []string{"Gemini", "Claude", "GPT-OSS"},
+		Models:       []string{"Gemini", "Claude"},
 		GoodForKey:   "library.agents.profiles.antigravity.goodFor",
 		StrengthKeys: []string{"library.agents.profiles.antigravity.s1", "library.agents.profiles.antigravity.s2", "library.agents.profiles.antigravity.s3"},
 		WeakKeys:     []string{"library.agents.profiles.antigravity.w1", "library.agents.profiles.antigravity.w2"},
@@ -66,10 +68,10 @@ var agentFactsCatalog = map[string]AgentFacts{
 		BeyondCode:   map[string]string{"writing": "yes", "research": "yes", "images": "yes", "voice": "yes"},
 		Uses:         []string{"code", "write-research", "first-try"},
 		IncludedIn:   []string{"google-ai"},
-		Sources:      []string{"https://aistudio.google.com/app/api-keys", "https://antigravity.google", "https://antigravity.google/cli/install.cmd", "https://antigravity.google/cli/install.ps1", "https://antigravity.google/cli/install.sh", "https://antigravity.google/docs/cli", "https://antigravity.google/docs/cli/gcli-migration", "https://antigravity.google/docs/cli/reference/", "https://antigravity.google/docs/cli/troubleshooting/", "https://antigravity.google/docs/faq", "https://antigravity.google/docs/getting-started?tab=cli", "https://antigravity.google/docs/install/"},
+		Sources:      []string{"https://aistudio.google.com/app/api-keys", "https://antigravity.google", "https://antigravity.google/blog/gemini-4-hydrogen-in-google-antigravity", "https://antigravity.google/blog/gemini-4-neon-in-google-antigravity/", "https://antigravity.google/cli/install.cmd", "https://antigravity.google/cli/install.ps1", "https://antigravity.google/cli/install.sh", "https://antigravity.google/docs/cli", "https://antigravity.google/docs/cli/gcli-migration", "https://antigravity.google/docs/cli/reference/", "https://antigravity.google/docs/cli/troubleshooting/", "https://antigravity.google/docs/faq", "https://antigravity.google/docs/getting-started?tab=cli", "https://antigravity.google/docs/install/", "https://antigravity.google/docs/models", "https://antigravity.google/docs/plans", "https://antigravity.google/pricing", "https://gemini.google/us/subscriptions/"},
 	},
 	"claude-code": {
-		CheckedOn:    "2026-11-01",
+		CheckedOn:    "2026-12-03",
 		Site:         "https://code.claude.com/docs/en/overview",
 		Docs:         "https://code.claude.com/docs/en/quickstart",
 		PricingPage:  "https://claude.com/pricing",
@@ -88,7 +90,7 @@ var agentFactsCatalog = map[string]AgentFacts{
 		Sources:      []string{"https://claude.ai/install.cmd", "https://claude.ai/install.ps1", "https://claude.ai/install.sh", "https://claude.ai/login", "https://claude.com/pricing", "https://code.claude.com/docs/en/authentication", "https://code.claude.com/docs/en/overview", "https://code.claude.com/docs/en/quickstart", "https://code.claude.com/docs/en/setup", "https://code.claude.com/docs/en/setup#authenticate", "https://code.claude.com/docs/en/setup#remove-configuration-files", "https://code.claude.com/docs/en/setup#uninstall-claude-code"},
 	},
 	"codex": {
-		CheckedOn:    "2026-11-01",
+		CheckedOn:    "2026-12-03",
 		Site:         "https://developers.openai.com/codex",
 		Docs:         "https://learn.chatgpt.com/docs/codex/cli",
 		PricingPage:  "https://learn.chatgpt.com/docs/pricing",
@@ -107,7 +109,7 @@ var agentFactsCatalog = map[string]AgentFacts{
 		Sources:      []string{"https://chatgpt.com/codex/install.ps1", "https://chatgpt.com/codex/install.sh", "https://chatgpt.com/pricing/", "https://developers.openai.com/api/docs/supported-countries", "https://developers.openai.com/codex", "https://developers.openai.com/codex/auth", "https://developers.openai.com/codex/cli", "https://developers.openai.com/codex/config-advanced", "https://developers.openai.com/codex/pricing", "https://github.com/openai/codex", "https://github.com/openai/codex#readme", "https://github.com/openai/codex/blob/main/docs/install.md"},
 	},
 	molten.AgentIdCopilot: {
-		CheckedOn:    "2026-11-01",
+		CheckedOn:    "2026-12-03",
 		Site:         "https://github.com/features/copilot/cli",
 		Docs:         "https://docs.github.com/en/copilot/how-tos/copilot-cli",
 		PricingPage:  "https://github.com/features/copilot/plans",
@@ -126,33 +128,36 @@ var agentFactsCatalog = map[string]AgentFacts{
 		Sources:      []string{"https://docs.github.com/copilot/how-tos/manage-your-account/free-access-with-copilot-student", "https://docs.github.com/en/copilot/concepts/agents/about-copilot-cli", "https://docs.github.com/en/copilot/concepts/billing-and-usage/individuals/billing", "https://docs.github.com/en/copilot/get-started/plans", "https://docs.github.com/en/copilot/how-tos/copilot-cli", "https://docs.github.com/en/copilot/how-tos/copilot-cli/administer-copilot-cli-for-your-enterprise", "https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/authenticate-copilot-cli", "https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/configure-copilot-cli", "https://docs.github.com/en/copilot/how-tos/manage-your-account/get-free-access-to-copilot-pro", "https://docs.github.com/en/copilot/how-tos/set-up/install-copilot-cli", "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing", "https://docs.github.com/en/site-policy/other-site-policies/github-and-trade-controls"},
 	},
 	molten.AgentIdCursor: {
-		CheckedOn:    "2026-11-01",
+		CheckedOn:    "2026-12-03",
 		Site:         "https://cursor.com/cli",
-		Docs:         "https://cursor.com/docs/cli/overview",
-		PricingPage:  "https://cursor.com/en/pricing",
-		ModelsPage:   "https://cursor.com/docs/models",
+		Docs:         "https://docs.grok.com/build/overview",
+		PricingPage:  "https://grok.com/pricing",
+		ModelsPage:   "https://docs.grok.com/build/agents-window/models-and-pricing",
 		FreeTier:     "notstated",
 		From:         &AgentPrice{Amount: "8", Currency: "USD", Period: "month", Plan: "Plus (The X Subscription)", NoteKey: "library.agents.profiles.cursor.billing"},
-		Models:       []string{"Composer", "Grok", "Claude", "GPT", "Gemini", "DeepSeek", "Kimi", "GLM"},
+		Models:       []string{"Composer", "Grok", "Claude", "GPT", "Gemini", "Muse", "DeepSeek", "Kimi"},
 		GoodForKey:   "library.agents.profiles.cursor.goodFor",
 		StrengthKeys: []string{"library.agents.profiles.cursor.s1", "library.agents.profiles.cursor.s2", "library.agents.profiles.cursor.s3"},
 		WeakKeys:     []string{"library.agents.profiles.cursor.w1", "library.agents.profiles.cursor.w2"},
 		SpeedKey:     "library.agents.profiles.cursor.speed",
 		LimitsKey:    "library.agents.profiles.cursor.limits",
+		NoteKey:      "library.agents.profiles.cursor.note",
+		NotePage:     "https://grok.com/news/cursor-is-now-grok-build",
+		NotePageKey:  "library.agents.profile.noteAnnouncement",
 		BeyondCode:   map[string]string{"writing": "yes", "research": "notstated", "images": "yes", "voice": "yes"},
 		Uses:         []string{"code"},
 		IncludedIn:   []string{"x-subscription", "cursor"},
-		Sources:      []string{"https://cursor.com/cli", "https://cursor.com/dashboard", "https://cursor.com/docs/cli/installation", "https://cursor.com/docs/cli/overview", "https://cursor.com/docs/cli/reference/authentication", "https://cursor.com/docs/cli/reference/configuration", "https://cursor.com/docs/models", "https://cursor.com/en/pricing", "https://cursor.com/help/account-and-billing/pricing", "https://cursor.com/help/integrations/cli", "https://cursor.com/help/security-and-privacy/regions", "https://cursor.com/install"},
+		Sources:      []string{"https://cursor.com/cli", "https://cursor.com/install", "https://docs.grok.com/build/agents-window/help/account-and-billing/pricing", "https://docs.grok.com/build/agents-window/help/security-and-privacy/regions", "https://docs.grok.com/build/agents-window/models-and-pricing", "https://docs.grok.com/build/modes-and-commands", "https://docs.grok.com/build/overview", "https://forum.cursor.com/t/cursor-is-now-grok-build/179623", "https://grok.com/news/cursor-is-now-grok-build", "https://grok.com/pricing", "https://grok.com/product/build/changelog"},
 	},
 	molten.AgentIdGrok: {
-		CheckedOn:    "2026-11-01",
-		Site:         "https://x.ai/build",
-		Docs:         "https://docs.x.ai/build/overview",
-		PricingPage:  "https://x.ai/pricing",
-		ModelsPage:   "https://docs.x.ai/developers/models/grok-4.7",
+		CheckedOn:    "2026-12-03",
+		Site:         "https://grok.com/product/build",
+		Docs:         "https://docs.grok.com/build/overview",
+		PricingPage:  "https://grok.com/pricing",
+		ModelsPage:   "https://docs.grok.com/build/agents-window/models-and-pricing",
 		FreeTier:     "notstated",
-		From:         &AgentPrice{Amount: "", Currency: "USD", Period: "month", NoteKey: "library.agents.profiles.grok.billing"},
-		Models:       []string{"Grok", "Grok Build", "local models"},
+		From:         &AgentPrice{Amount: "8", Currency: "USD", Period: "month", Plan: "Plus (The X Subscription)", NoteKey: "library.agents.profiles.grok.billing"},
+		Models:       []string{"Grok", "Composer", "Claude", "GPT", "Gemini", "Muse", "DeepSeek", "Kimi", "local models"},
 		GoodForKey:   "library.agents.profiles.grok.goodFor",
 		StrengthKeys: []string{"library.agents.profiles.grok.s1", "library.agents.profiles.grok.s2", "library.agents.profiles.grok.s3"},
 		WeakKeys:     []string{"library.agents.profiles.grok.w1", "library.agents.profiles.grok.w2"},
@@ -160,11 +165,11 @@ var agentFactsCatalog = map[string]AgentFacts{
 		LimitsKey:    "library.agents.profiles.grok.limits",
 		BeyondCode:   map[string]string{"writing": "yes", "research": "notstated", "images": "yes", "voice": "yes"},
 		Uses:         []string{"code"},
-		IncludedIn:   []string{"x-subscription", "supergrok"},
-		Sources:      []string{"https://console.x.ai", "https://docs.x.ai/build/overview", "https://docs.x.ai/developers/models/grok-4.7", "https://docs.x.ai/developers/models/grok-build-0.1", "https://docs.x.ai/developers/pricing", "https://docs.x.ai/grok/faq", "https://docs.x.ai/grok/overview", "https://github.com/xai-org/grok-build", "https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/01-getting-started.md", "https://grok.com", "https://grok.com/supergrok?referrer=grok-build", "https://x.ai/build"},
+		IncludedIn:   []string{"x-subscription"},
+		Sources:      []string{"https://docs.grok.com/build/agents-window/help/account-and-billing/pricing", "https://docs.grok.com/build/agents-window/help/security-and-privacy/regions", "https://docs.grok.com/build/agents-window/models-and-pricing", "https://docs.grok.com/build/enterprise", "https://docs.grok.com/build/modes-and-commands", "https://docs.grok.com/build/overview", "https://docs.grok.com/build/settings/reference", "https://docs.grok.com/developers/grok-4-7", "https://docs.grok.com/developers/models", "https://github.com/xai-org/grok-build", "https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/02-authentication.md", "https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/11-custom-models.md", "https://grok.com/news/cursor-is-now-grok-build", "https://grok.com/pricing", "https://grok.com/product/build", "https://grok.com/product/build/changelog", "https://x.ai/cli/unified/install.sh"},
 	},
 	"kimi": {
-		CheckedOn:    "2026-11-01",
+		CheckedOn:    "2026-12-03",
 		Site:         "https://www.kimi.com/code",
 		Docs:         "https://www.kimi.com/code/docs/en/kimi-code-cli/guides/getting-started",
 		PricingPage:  "https://www.kimi.ai/help/membership/membership-pricing",
@@ -180,17 +185,17 @@ var agentFactsCatalog = map[string]AgentFacts{
 		BeyondCode:   map[string]string{"writing": "yes", "research": "yes", "images": "notstated", "voice": "notstated"},
 		Uses:         []string{"code", "write-research"},
 		IncludedIn:   []string{"kimi"},
-		Sources:      []string{"https://api.kimi.ai/coding/", "https://api.kimi.com/coding/", "https://code.kimi.com/kimi-code/install.ps1", "https://code.kimi.com/kimi-code/install.sh", "https://github.com/MoonshotAI/kimi-cli", "https://github.com/roomedia/ax-trend/issues/3498", "https://www.kimi.ai/blog/kimi-k3-1-pro", "https://www.kimi.ai/code/#pricing", "https://www.kimi.ai/help/membership/membership-pricing", "https://www.kimi.com/code", "https://www.kimi.com/code/console", "https://www.kimi.com/code/docs/"},
+		Sources:      []string{"https://api.kimi.ai/coding/", "https://api.kimi.com/coding/", "https://code.kimi.com/kimi-code/install.ps1", "https://code.kimi.com/kimi-code/install.sh", "https://github.com/MoonshotAI/kimi-code", "https://github.com/roomedia/ax-trend/issues/3498", "https://www.kimi.ai/blog/kimi-k3-1-pro", "https://www.kimi.ai/code/#pricing", "https://www.kimi.ai/help/membership/membership-pricing", "https://www.kimi.com/code", "https://www.kimi.com/code/console", "https://www.kimi.com/code/docs/"},
 	},
 	molten.AgentIdVibe: {
-		CheckedOn:    "2026-11-01",
+		CheckedOn:    "2026-12-03",
 		Site:         "https://mistral.ai/products/vibe/code/",
 		Docs:         "https://docs.mistral.ai/vibe/code/overview",
 		PricingPage:  "https://mistral.ai/pricing",
 		ModelsPage:   "https://docs.mistral.ai/vibe/code/cli/configuration",
 		FreeTier:     "yes",
 		From:         &AgentPrice{Amount: "14.99", Currency: "USD", Period: "month", Plan: "Pro", NoteKey: "library.agents.profiles.vibe.billing"},
-		Models:       []string{"Mistral Medium", "Devstral"},
+		Models:       []string{"Mistral Large", "Mistral Medium", "Devstral"},
 		GoodForKey:   "library.agents.profiles.vibe.goodFor",
 		StrengthKeys: []string{"library.agents.profiles.vibe.s1", "library.agents.profiles.vibe.s2", "library.agents.profiles.vibe.s3"},
 		WeakKeys:     []string{"library.agents.profiles.vibe.w1", "library.agents.profiles.vibe.w2"},
@@ -202,7 +207,7 @@ var agentFactsCatalog = map[string]AgentFacts{
 		Sources:      []string{"https://astral.sh/uv/install.ps1", "https://chat.mistral.ai/code/extensions", "https://console.mistral.ai", "https://docs.mistral.ai/le-chat/content-creation/image-generation", "https://docs.mistral.ai/le-chat/conversation/voice-mode", "https://docs.mistral.ai/mistral-vibe/introduction", "https://docs.mistral.ai/models/devstral-2-25-12", "https://docs.mistral.ai/vibe/code/cli/configuration", "https://docs.mistral.ai/vibe/code/cli/install-setup", "https://docs.mistral.ai/vibe/code/overview", "https://github.com/mistralai/mistral-vibe", "https://mistral.ai/news/mistral-vibe-2-0"},
 	},
 	"qwen-code": {
-		CheckedOn:    "2026-11-01",
+		CheckedOn:    "2026-12-03",
 		Site:         "https://github.com/QwenLM/qwen-code",
 		Docs:         "https://qwenlm.github.io/qwen-code-docs/en/users/overview",
 		PricingPage:  "https://www.qwencloud.com/pricing/token-plan",

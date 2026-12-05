@@ -8,7 +8,6 @@ import { describe, expect, it } from "vitest";
 import { fullIntegration } from "../../moltenterm-onboarding/onboarding-pour-agents";
 import { codingAgentIds, codingAgentName } from "../coding-agent/coding-agent";
 import { agentCommandTable, agentTakesModes, ClaudeCommands, CodexCommands } from "../command-panel/agent-commands";
-import { agentName } from "../companion/companion-task-model";
 import { pipelineInvocations } from "../mission/mission-model";
 import { morphCall } from "../morph/morph-call-model";
 import { matrixWith, RealMatrix, setTestMatrix } from "./agent-features-fixture";
@@ -21,12 +20,12 @@ function fakeAgent(features: AgentFeatures["features"]): AgentFeatures {
 const Adapted = { level: "adapted" as const, note: "fake", adapter: "fake" };
 
 describe("the interface reads the matrix (FR-AGC-003)", () => {
-    it("gives the lists it kept by hand for Claude Code and Codex", () => {
+    it("gives the lists the interface kept by hand", () => {
         setTestMatrix(RealMatrix);
         // CodingAgentIds
         expect(codingAgentIds()).toEqual(["claude", "codex"]);
         // UsageAgents, IntegratedAgents, UsageSourceAgent
-        expect(agentsWith(RealMatrix, "usage")).toEqual(["claude", "codex"]);
+        expect(agentsWith(RealMatrix, "usage")).toEqual(["claude", "codex", "kimi"]);
         expect(agentsWith(RealMatrix, "launcher")).toEqual(["claude", "codex"]);
         expect(agentsWith(RealMatrix, "statusline")).toEqual(["claude"]);
         // The command tables' agents and their permission modes
@@ -38,27 +37,27 @@ describe("the interface reads the matrix (FR-AGC-003)", () => {
         // FullIntegrationIds, by catalog id
         expect(
             ["claude-code", "codex", "gemini-cli", "qwen-code", "kimi"].filter((id) => fullIntegration(RealMatrix, id))
-        ).toEqual(["claude-code", "codex"]);
+        ).toEqual(["claude-code", "codex", "kimi"]);
         // MorphCalls
         expect(["claude", "codex", "kimi", "gemini", "opencode", undefined].map((a) => morphCall(a))).toEqual([
-            "/morph",
-            "$morph",
-            "/skill:morph",
-            "/morph",
-            "/morph",
-            "/morph",
+            "/mt-morph",
+            "$mt-morph",
+            "/skill:mt-morph",
+            "/mt-morph",
+            "/mt-morph",
+            "/mt-morph",
         ]);
         // PipelineInvocations (Qwen Code and the subscription CLIs joined with their rows, #1680)
         expect(pipelineInvocations(RealMatrix)).toEqual([
             {
                 agent: "Claude Code, Gemini CLI, Qwen Code, Antigravity CLI, GitHub Copilot CLI, Cursor CLI, Grok Build, Mistral Vibe",
-                invocation: "/molten-pipeline",
+                invocation: "/mt-pipeline",
             },
-            { agent: "Codex", invocation: "$molten-pipeline" },
-            { agent: "Kimi Code", invocation: "/skill:molten-pipeline" },
+            { agent: "Codex", invocation: "$mt-pipeline" },
+            { agent: "Kimi Code", invocation: "/skill:mt-pipeline" },
         ]);
         // The agent name tables
-        expect(["claude", "codex", "gemini", "kimi", "opencode"].map(agentName)).toEqual([
+        expect(["claude", "codex", "gemini", "kimi", "opencode"].map((id) => codingAgentName(id))).toEqual([
             "Claude Code",
             "Codex",
             "Gemini CLI",
@@ -66,7 +65,7 @@ describe("the interface reads the matrix (FR-AGC-003)", () => {
             "OpenCode",
         ]);
         expect(codingAgentName("codex")).toBe("Codex");
-        expect(agentName("aider")).toBe("aider");
+        expect(codingAgentName("aider")).toBe("aider");
     });
 
     it("offers a new agent where the matrix says its features work, with its own name and call", () => {
@@ -79,8 +78,8 @@ describe("the interface reads the matrix (FR-AGC-003)", () => {
             expect(featureWorks(matrix, "aider", "usage")).toBe(true);
             expect(featureWorks(matrix, "aider", "launcher")).toBe(false);
             expect(fullIntegration(matrix, "aider")).toBe(true);
-            expect(agentName("aider")).toBe("Aider");
-            expect(guideCall(matrix, "aider", "morph")).toBe("/morph");
+            expect(codingAgentName("aider")).toBe("Aider");
+            expect(guideCall(matrix, "aider", "mt-morph")).toBe("/mt-morph");
             expect(pipelineInvocations(matrix)[0].agent).toBe(
                 "Claude Code, Gemini CLI, Qwen Code, Antigravity CLI, GitHub Copilot CLI, Cursor CLI, Grok Build, Mistral Vibe, Aider"
             );
@@ -94,6 +93,6 @@ describe("the interface reads the matrix (FR-AGC-003)", () => {
     it("offers nothing to an agent without a row, or with no matrix at all", () => {
         expect(agentsWith(null, "runner")).toEqual([]);
         expect(agentCommandTable("aider")).toBeNull();
-        expect(agentName("aider")).toBe("aider");
+        expect(codingAgentName("aider")).toBe("aider");
     });
 });

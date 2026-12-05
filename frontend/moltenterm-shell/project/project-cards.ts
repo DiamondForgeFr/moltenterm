@@ -8,6 +8,11 @@
 // the foot under the row.
 
 import type { ComponentType } from "react";
+import type { SuiteIcon } from "../suite/suite";
+
+// What a framed card or the band, drawn as a section block, adds to the block's own style (#2613): the block's margin
+// above is the room of its tile and chip, which hang over its top border, so the core's gap does not have to grow.
+export const ProjectBlockClass = "mt-4 min-w-0";
 
 export type ProjectCardRegion = "header" | "map" | "band" | "cards" | "foot";
 
@@ -18,6 +23,9 @@ export type ProjectCard<P = any> = {
     title: string;
     region: ProjectCardRegion;
     order: number;
+    // The icon of the card's tile (#2613): a card framed by the core is a section block, whose brass tile wears it. A
+    // card that names none gets the grid icon.
+    icon?: SuiteIcon;
     // Drawn without the core's frame and title: the card frames itself (or shows nothing when it has nothing to say).
     bare?: boolean;
     // A card that has nothing to show leaves its place to the others (#2188): the Project steps card of a pipeline that

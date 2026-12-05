@@ -63,6 +63,10 @@ const (
 	// #906: a branch tools keep (pull request screenshots, or one the project lists in branches.tools).
 	BranchKeepPrAssets = "pr-assets"
 	BranchKeepTool     = "tool-branch"
+	// #2606: a branch that only adds images, videos or HTML pages for a pull request or a ticket (offered to be moved
+	// into pr-assets), and the branch of a pull request closed without a merge (offered to be deleted, confirmed).
+	BranchKeepResources = "resources"
+	BranchKeepClosedPr  = "closed-pr"
 
 	// The answer to the "Automatically delete head branches" offer, Turn on or Not now: it is asked once per project.
 	autoDeleteAnsweredFile = "autodelete-offer-answered"
@@ -102,8 +106,28 @@ type BranchPlan struct {
 	// Confirm: the worktree goes only when the developer checks it (another tool's, or locked); CleanBranches removes
 	// it only when its folder is in the request's Worktrees.
 	Confirm bool `json:"confirm,omitempty"`
+	// #2606: the tip a resources or closed-pr row was read at. Deleting a closed-pr branch echoes it back: the commits
+	// the developer confirmed are the ones the branch holds, and a branch that moved since is refused.
+	Head string `json:"head,omitempty"`
+	// resources: the pull requests or tickets whose files the branch holds, what the single one is (ResourceKindPr or
+	// ResourceKindTicket, "" when GitHub could not tell) and how many files it holds.
+	ResourceFor   []int  `json:"resourcefor,omitempty"`
+	ResourceKind  string `json:"resourcekind,omitempty"`
+	ResourceFiles int    `json:"resourcefiles,omitempty"`
+	// The folders of pr-assets its files would go to (2389/, mockups/2511/); none when nothing names a ticket for some
+	// file, and then the branch cannot be moved.
+	ResourceFolders []string `json:"resourcefolders,omitempty"`
+	// closed-pr (Pr is the pull request): when it was closed, how many commits the branch holds that the trunk lacks,
+	// the newest of them, and those after the pull request's last commit, which its page does not keep.
+	ClosedAt    string         `json:"closedat,omitempty"`
+	CommitCount int            `json:"commitcount,omitempty"`
+	Commits     []BranchCommit `json:"commits,omitempty"`
+	OutsidePr   int            `json:"outsidepr,omitempty"`
 	// risk: what the worktree held when it was read, so the removal refuses a worktree that grew since.
 	risk *WorktreeRisk
+	// The files of a resources row and the ticket their folder is named after.
+	resFiles  []resourceFile
+	resNumber int
 }
 
 type BranchesPlan struct {
@@ -126,6 +150,11 @@ type BranchesCleanResult struct {
 	Errors  []string `json:"errors,omitempty"`
 	// ErrorsText: Errors' codes, by position (#656).
 	ErrorsText []*uimsg.Text `json:"errorstext,omitempty"`
+	// #2606, moving a resource branch into pr-assets: the files it added there, the issues, pull requests and comments
+	// whose links it rewrote, and the folders of pr-assets the files went to.
+	Copied    int      `json:"copied,omitempty"`
+	Rewritten int      `json:"rewritten,omitempty"`
+	Folders   []string `json:"folders,omitempty"`
 }
 
 type BranchesAutoDeleteRequest struct {
@@ -149,10 +178,14 @@ type branchFacts struct {
 	openPr     *bool
 	// A merged pull request whose head is this branch's head (or one it carried), one whose head this branch has moved
 	// past, and one this branch has commits that pull request never carried.
-	mergedPr   int
-	afterPr    int
-	notInPr    int
-	tool       string
+	mergedPr int
+	afterPr  int
+	notInPr  int
+	tool     string
+	// #2606: the files of a branch that only adds resources (images, videos, HTML pages), and the pull request closed
+	// without a merge whose branch this is. Both are read only for a branch whose code is not on the trunk.
+	resFiles []resourceFile
+	closed   *closedPr
 	// The linked worktree holding the branch (not the main checkout's), and what was read of it (#906, #1028):
 	// treeKeep is why its branch stays before the worktree is even read (commits not on the trunk); treeMerged means
 	// the branch brings nothing (merged pull request, or all its commits on the trunk) so the worktree was read (fit).
@@ -224,6 +257,12 @@ func planBranch(f branchFacts, protected map[string]bool) BranchPlan {
 	case f.afterPr > 0:
 		b := keep(BranchKeepCommitsAfterPr)
 		b.Pr = f.afterPr
+		return b
+	case len(f.resFiles) > 0:
+		return keep(BranchKeepResources)
+	case f.closed != nil:
+		b := keep(BranchKeepClosedPr)
+		b.Pr = f.closed.Number
 		return b
 	case f.onTrunk == nil:
 		return keep(BranchKeepContentUnknown)
@@ -414,21 +453,26 @@ func ownTree(dataDir string, path string) bool {
 }
 
 // readPrs reads the open pull requests' head names and the merged ones by head name; each nil when GitHub did not
-// answer. Both are empty when no remote is on GitHub: no pull request exists.
-func readPrs(ctx context.Context, run Runner, dir string) (map[string]bool, map[string][]mergedPr, bool) {
+// answer. Both are empty when no remote is on GitHub: no pull request exists. The last answer is the numbers of the open
+// and merged pull requests, nil unless both lists were read (#2606: a number that is none of them is a ticket's).
+func readPrs(ctx context.Context, run Runner, dir string) (map[string]bool, map[string][]mergedPr, bool, map[int]bool) {
 	var openPrs map[string]bool
-	out, err := ghJson(ctx, run, dir, "pr", "list", "--state", "open", "--limit", "200", "--json", "headRefName")
+	var numbers map[int]bool
+	out, err := ghJson(ctx, run, dir, "pr", "list", "--state", "open", "--limit", "200", "--json", "headRefName,number")
 	if err != nil && isNotGithubError(err) {
-		return map[string]bool{}, map[string][]mergedPr{}, false
+		return map[string]bool{}, map[string][]mergedPr{}, false, nil
 	}
 	if err == nil {
 		var prs []struct {
 			HeadRefName string `json:"headRefName"`
+			Number      int    `json:"number"`
 		}
 		if json.Unmarshal(out, &prs) == nil {
 			openPrs = map[string]bool{}
+			numbers = map[int]bool{}
 			for _, pr := range prs {
 				openPrs[pr.HeadRefName] = true
+				numbers[pr.Number] = true
 			}
 		}
 	}
@@ -441,10 +485,16 @@ func readPrs(ctx context.Context, run Runner, dir string) (map[string]bool, map[
 			merged = map[string][]mergedPr{}
 			for _, pr := range prs {
 				merged[pr.HeadRefName] = append(merged[pr.HeadRefName], pr)
+				if numbers != nil {
+					numbers[pr.Number] = true
+				}
 			}
 		}
 	}
-	return openPrs, merged, true
+	if merged == nil {
+		numbers = nil
+	}
+	return openPrs, merged, true, numbers
 }
 
 // autoDeleteOff tells whether the GitHub repository keeps head branches after a merge; false when GitHub did not say.
@@ -494,7 +544,18 @@ func (r *Runs) planBranches(ctx context.Context, dir string) (BranchesPlan, erro
 			checkedOut[name] = treePath
 		}
 	}
-	openPrs, merged, onGithub := readPrs(ctx, r.git, dir)
+	openPrs, merged, onGithub, prNumbers := readPrs(ctx, r.git, dir)
+	var closed map[string][]closedPr
+	if onGithub {
+		closed = readClosedPrs(ctx, r.git, dir)
+		if prNumbers != nil {
+			for _, prs := range closed {
+				for _, pr := range prs {
+					prNumbers[pr.Number] = true
+				}
+			}
+		}
+	}
 	plan := BranchesPlan{Trunk: trunk, Branches: []BranchPlan{}}
 	if onGithub && autoDeleteOff(ctx, r.git, dir) {
 		_, err := os.Stat(r.autoDeleteAnsweredPath(dir))
@@ -545,8 +606,21 @@ func (r *Runs) planBranches(ctx context.Context, dir string) (BranchesPlan, erro
 			if f.onTrunk != nil && !*f.onTrunk {
 				f.patches = patchesOnTrunk(g, trunkRef, ref)
 			}
+			if !codeOnTrunk(f) {
+				f.resFiles = resourceFilesOf(g, trunkRef, ref)
+				if len(f.resFiles) == 0 {
+					f.closed = closedPrSignal(g, head, closed[name])
+				}
+			}
 		}
-		plan.Branches = append(plan.Branches, planBranch(f, protected))
+		b := planBranch(f, protected)
+		switch b.Reason {
+		case BranchKeepResources:
+			fillResources(g, &b, trunkRef, ref, head, f.resFiles, prNumbers)
+		case BranchKeepClosedPr:
+			fillClosed(g, &b, trunkRef, ref, head, f.closed)
+		}
+		plan.Branches = append(plan.Branches, b)
 	}
 	refFormat := "--format=%(refname:short)%09%(objectname)"
 	for _, line := range g.lines("for-each-ref", refFormat, "refs/heads") {

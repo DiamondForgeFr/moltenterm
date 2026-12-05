@@ -27,12 +27,28 @@ func TestMoltenConsentConfigCallers(t *testing.T) {
 	}
 	consent := []waveobj.MetaMapType{
 		{wconfig.ConfigKey_BrowserAgentSites: map[string]any{"bank.example": "allow"}},
+		{wconfig.ConfigKey_BrowserAgentFrameConsents: map[string]any{"bank.example|payment": "allow"}},
 		{wconfig.ConfigKey_BrowserSitePermissions: map[string]any{"bank.example": map[string]any{"camera": "allow"}}},
 		{wconfig.ConfigKey_BrowserClientCertificates: map[string]any{"bank.example": "sha256/abc"}},
 		{"term:fontsize": 12, wconfig.ConfigKey_BrowserAgentSites: nil},
 		{wconfig.ConfigKey_BrowserLocalPages: map[string]any{"/tmp/report/index.html": "allow"}},
 		// #2257: Brokk's agent acting without asking is the developer's choice, never an agent's.
 		{wconfig.ConfigKey_BossAutoApprove: true},
+		// #2392: the companion's sentences spend the developer's subscription, his to agree to.
+		{wconfig.ConfigKey_CompanionTicketSummaries: true},
+		// #2589: starting a security fix agent without a click is the developer's consent; an agent can neither give it to
+		// itself nor take it back.
+		{wconfig.ConfigKey_ReviewSecurityFix: true},
+		{wconfig.ConfigKey_ReviewSecurityFix: false},
+		{"term:fontsize": 12, wconfig.ConfigKey_ReviewSecurityFix: nil},
+		// #2687: the accounts name the folders an agent signs in to; an agent cannot add one, repoint one or drop one to
+		// start its own next terminal on another account.
+		{wconfig.ConfigKey_AgentAccounts: []any{map[string]any{"id": "p8w1zd", "agent": "claude", "name": "Pro", "folder": "/tmp/pro"}}},
+		{wconfig.ConfigKey_AgentAccounts: nil},
+		// #2773: the budget of heavy work and of agents is the developer's; an agent cannot lift the ceiling that holds it.
+		{wconfig.ConfigKey_MoltenResourcesSlots: 8, wconfig.ConfigKey_MoltenResourcesAgents: 32},
+		{wconfig.ConfigKey_MoltenResourcesReserveCores: 1, wconfig.ConfigKey_MoltenResourcesReserveMem: 1},
+		{wconfig.ConfigKey_MoltenResourcesSlots: nil},
 	}
 	for _, from := range []routetest.From{e.Window(), e.Electron()} {
 		for _, meta := range consent {
@@ -61,7 +77,11 @@ func TestMoltenConsentConfigCallers(t *testing.T) {
 func mustRefuseConsentConfig(t *testing.T, name string, err error) {
 	t.Helper()
 	if err == nil || !(strings.HasPrefix(err.Error(), "refused: a terminal cannot set browser:") ||
-		strings.HasPrefix(err.Error(), "refused: a terminal cannot set boss:autoapprove")) {
+		strings.HasPrefix(err.Error(), "refused: a terminal cannot set boss:autoapprove") ||
+		strings.HasPrefix(err.Error(), "refused: a terminal cannot set companion:ticketsummaries") ||
+		strings.HasPrefix(err.Error(), "refused: a terminal cannot set review:securityfix") ||
+		strings.HasPrefix(err.Error(), "refused: a terminal cannot set agent:accounts") ||
+		strings.HasPrefix(err.Error(), "refused: a terminal cannot set molten:resources:")) {
 		t.Errorf("%s: %v, want a refusal", name, err)
 	}
 }

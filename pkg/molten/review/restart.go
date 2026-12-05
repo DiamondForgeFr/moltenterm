@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -19,6 +18,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten/agenthandoff"
 	"github.com/wavetermdev/waveterm/pkg/molten/mission"
 	"github.com/wavetermdev/waveterm/pkg/molten/reviewsession"
+	"github.com/wavetermdev/waveterm/pkg/molten/ticketref"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 	"github.com/wavetermdev/waveterm/pkg/waveobj"
 )
@@ -75,8 +75,6 @@ const (
 	restartDirName     = "restart"
 	workTreePrefix     = "work-"
 )
-
-var branchTicketPattern = regexp.MustCompile(`^(?:feature|fix)/(\d+)(?:-|$)`)
 
 type RestartRequest struct {
 	PrKey
@@ -215,6 +213,8 @@ type RestartEnv struct {
 	// HandoffQueued (#2145): a request still waits for the agent's prompt in the handoffs' queue; a hand-off that waits
 	// there is handled. nil: none does.
 	HandoffQueued func(blockId string) bool
+	// SecurityFix (#2589, securityfix.go): the fix of a shared security block.
+	SecurityFix SecurityFixEnv
 }
 
 type Restarter struct {
@@ -227,6 +227,16 @@ type Restarter struct {
 	handed map[handedKey]handedTask
 	// The Upcoming resumes sent to a lead and still handled, by branch and sub-agent (upcoming_resume.go).
 	resumed map[string]handedTask
+	// The security fixes being followed, by project and set of advisories (securityfix_follow.go).
+	secFollows map[string]bool
+	// spawn runs the work an assessment starts apart; nil starts a goroutine (the tests run it in place).
+	spawn func(func())
+	// What the security fix told once (securityfix.go), by key.
+	secTold map[string]bool
+	// What the advisory database and the repository's collaborators answered lately, by id and by login
+	// (securityfix_advisories.go, securityfix_ticket.go).
+	secDb      map[string]advisoryAnswer
+	secWriters map[string]writerAnswer
 }
 
 func MakeRestarter(store *Store, env RestartEnv) *Restarter {
@@ -239,7 +249,7 @@ func MakeRestarter(store *Store, env RestartEnv) *Restarter {
 	if env.LeadStartPoll <= 0 {
 		env.LeadStartPoll = defaultLeadStartPoll
 	}
-	return &Restarter{env: env, store: store, running: map[PrKey]bool{}, handed: map[handedKey]handedTask{}}
+	return &Restarter{env: env, store: store, running: map[PrKey]bool{}, handed: map[handedKey]handedTask{}, secFollows: map[string]bool{}}
 }
 
 func (r *Restarter) claim(k PrKey) bool {
@@ -472,11 +482,7 @@ func restartTicket(req RestartRequest) int {
 	if req.Ticket > 0 {
 		return req.Ticket
 	}
-	if m := branchTicketPattern.FindStringSubmatch(req.HeadRef); m != nil {
-		n, _ := strconv.Atoi(m[1])
-		return n
-	}
-	return 0
+	return ticketref.OfBranch(req.Dir, req.HeadRef)
 }
 
 // commitFormat is the project's commit format with the ticket filled in: workflow.commitFormat of .saasfoundry.json

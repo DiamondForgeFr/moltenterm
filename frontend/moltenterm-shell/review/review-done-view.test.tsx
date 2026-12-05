@@ -11,7 +11,7 @@ import type { ReviewValidateModel } from "./review-validate-model";
 
 function footer(inTab: boolean): string {
     const model = { host: { inTab } } as ReviewValidateModel;
-    return renderToStaticMarkup(<MergedFooterButtons model={model} footer="done" plainClass="plain" />);
+    return renderToStaticMarkup(<MergedFooterButtons model={model} footer="done" />);
 }
 
 describe("the merged Validate sheet's footer", () => {

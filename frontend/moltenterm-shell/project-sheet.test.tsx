@@ -190,8 +190,10 @@ describe("the Project sheet (FR-SHELL-105)", () => {
 
     it("edits the type and the followed branch in labelled fields", () => {
         const html = render(twoProjects);
-        expect(html).toMatch(/<label for="([^"]+)"[^>]*>Type<\/label><input id="\1"[^>]*value="Desktop"/);
-        expect(html).toMatch(/<label for="([^"]+)"[^>]*>Branch followed<\/label><input id="\1"[^>]*value="develop"/);
+        expect(html).toMatch(/<label for="([^"]+)"[^>]*>Type<\/label><input type="text" id="\1"[^>]*value="Desktop"/);
+        expect(html).toMatch(
+            /<label for="([^"]+)"[^>]*>Branch followed<\/label><input type="text" id="\1"[^>]*value="develop"/
+        );
     });
 
     it("removes a project from a workspace of several, and unlinks the only one", () => {
@@ -234,6 +236,6 @@ describe("the Project sheet (FR-SHELL-105)", () => {
         const html = render({ ...base, meta: {} } as any as Workspace);
         expect(html).toContain('data-stub="project"');
         expect(html).toMatch(/data-action="back-to-workspace"[^>]*>‹ Workspace</);
-        expect(render(twoProjects)).toMatch(/<button type="button" class="molten-btn cursor-pointer[^"]*">Done/);
+        expect(render(twoProjects)).toMatch(/<button class="molten-btn molten-btn-md[^"]*" type="button">Done/);
     });
 });

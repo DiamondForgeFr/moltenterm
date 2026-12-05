@@ -1,4 +1,4 @@
-# Agent integrations: what MoltenTerm adds to `claude` and `codex`
+# Agent integrations: launcher additions and managed hooks
 
 Start Claude Code or Codex in a local MoltenTerm terminal the way you always do: `claude`, `codex`, with your own
 arguments. The pane then shows the agent's precise state, the companion opens on this terminal's session, the plan
@@ -13,8 +13,8 @@ your settings files are only read, and what is added lives in MoltenTerm's data 
 
 | Agent | Added to the run | How |
 | --- | --- | --- |
-| Claude Code | Agent state hooks (working, waiting, done; the `Notification` hook only for the notifications that wait for you, not the idle reminder a minute after a turn ends), the session link (`SessionStart`), the sub-agents (`SubagentStart`, `SubagentStop`), the status line relay around your own status line (for the plan usage gauges), the coffee approvals hook, the MoltenTerm browser server | `--settings <file>` and `--mcp-config <file>`, added before your arguments |
-| Codex | The same state hooks (`SessionStart`, `UserPromptSubmit`, `PostToolUse`, `Stop`, `SubagentStart`, `SubagentStop`) and the coffee approvals hook, which Codex runs once you trust them in `/hooks`; until then, a notify wrapper that runs your own `notify` first, then reports done and links the session; Codex's own notifications for what waits for you (approvals, questions), sent to the pane whatever the focus; the MoltenTerm browser server | `-c hooks.<Event>=...`, `-c notify=...`, `-c tui.notifications=...` and `-c mcp_servers.molten-browser...`, added before your arguments |
+| Claude Code | Agent state hooks (working, waiting, done; the `Notification` hook only for the notifications that wait for you, not the idle reminder a minute after a turn ends), the session link (`SessionStart`), the sub-agents (`SubagentStart`, `SubagentStop`), a sub-agent's own `molten agent plan` and the heavy commands (`PreToolUse` on the `Bash` calls that run them: see "Heavy commands" below), the status line relay around your own status line (for the plan usage gauges), the coffee approvals hook, the MoltenTerm browser server | `--settings <file>` and `--mcp-config <file>`, added before your arguments |
+| Codex | The same state hooks (`SessionStart`, `UserPromptSubmit`, `PostToolUse`, `Stop`, `SubagentStart`, `SubagentStop`), a `PreToolUse` hook on the shell calls that runs the heavy commands through a heavy-work slot ("Heavy commands" below) and the coffee approvals hook, which Codex runs once you trust them in `/hooks`; until then, a notify wrapper that runs your own `notify` first, then reports done and links the session; Codex's own notifications for what waits for you (approvals, questions), sent to the pane whatever the focus; the MoltenTerm browser server | `-c hooks.<Event>=...`, `-c notify=...`, `-c tui.notifications=...` and `-c mcp_servers.molten-browser...`, added before your arguments |
 
 Both agents' hooks run the same command, `molten agent hook --agent <claude|codex>`: Claude Code and Codex give a
 hook the same JSON input, and the handler reads the event from it (`hook_event_name`). Codex trusts a hook against
@@ -22,10 +22,32 @@ its exact definition, which MoltenTerm never changes: trust MoltenTerm's hooks o
 run warns that hooks need review) and every later run uses them. MoltenTerm never trusts them for you and never
 passes `--dangerously-bypass-hook-trust`.
 
+**Heavy commands.** A full test suite, a build or a browser test takes every core it is given, and the guides ask an agent to
+run them through `molten slot run` (`molten docs`, "heavy-work"). The `PreToolUse` hook does it for the agent, in Claude
+Code and in Codex: it hands the agent's `Bash` call back with `molten slot run --kind <tests|build|e2e> --` before each
+command it recognises (`go test`, `vitest` and `npx vitest`, `npm|pnpm|yarn|bun test` and `run test*`, `playwright test`,
+`task test*`, `build*`, `package*` and `perf*`) and, in a sub-agent, `--subagent <its id>`: the sub-agent's shell is its lead's,
+so only the hook can say which of them runs the command. Nothing else of the line changes, quotes, pipes, redirections and a
+`cd` that the agent's shell keeps for its next call included; a line the hook cannot read with certainty, a service
+(`npm run dev`, `vitest --watch`), `molten ci run` and a line that already runs `molten slot` are left as they are. Nothing is
+refused: `MOLTEN_SLOT_HOOK=context` in the agent's environment makes the hook ask the agent, in a line it reads, to run the
+command through `molten slot run` instead of changing the call, and `MOLTEN_SLOT_HOOK=off` leaves it alone. A call inside a
+slot (`MOLTEN_SLOT` set) or where `molten` is not on the `PATH` is left alone too. Claude Code evaluates your permission rules
+against the changed call, which has `molten slot run` before the command: an allow, ask or deny rule written for `go test` no
+longer matches it. Codex takes the hook
+only once you trust it in `/hooks` (it is `PreToolUse` on `^Bash$`), and an event you have hooks of your own for gets none
+of MoltenTerm's, as for the others.
+
 The MoltenTerm browser server also carries `list_agents` and `send_to_agent`: tell an agent "send this to Jérôme"
 and it hands its work to the agent of that first name with a brief (goal, context, files, links) written in
 MoltenTerm's data folder, after you allow it. Its instructions tell the agent its own first name. From a shell, the
 same is `molten agent list --active` and `molten agent send <name> --goal "..."`.
+
+The browser itself needs no MCP server either: from a shell, `molten browser list|open|read|show|close` runs the same
+tools with the same rules (the first action on a site asks you, a tab you stopped or took over is refused), so an agent
+MoltenTerm does not start with its server, Kimi Code included, opens a page in the panel next to its terminal and reads
+it. If you stopped an agent's browser server from the terminal's connections menu, its commands are refused too. See
+`pages.md` in the folder `molten docs` prints.
 
 A first name can be locked for a project, from the agent's Connections: a new agent started in that project gets the
 name back, and no agent of another project gets it. `list_agents` lists a locked name no agent holds as "locked for
@@ -54,6 +76,87 @@ Nothing is added outside a MoltenTerm terminal (another terminal app, SSH, WSL),
 `claude -p` that Claude Code runs), for commands that start no session (`claude --version`, `codex login`), or when
 MoltenTerm cannot read your settings in time: the launcher never keeps the agent from starting and, on any doubt,
 adds nothing.
+
+## Kimi Code: approved persistent hooks, no per-run launcher
+
+Kimi Code 2.6.3 is detected and has a read-only session companion, session resume and guarded commands. MoltenTerm
+does not put a `kimi` launcher on `PATH`, inject per-run hooks or update the Kimi application. Instead, the pane's
+**Set up hooks** offer and the companion Integration panel open one approval dialog naming
+`$KIMI_CODE_HOME/config.toml` (else `~/.kimi-code/config.toml`). **Install MoltenTerm hooks** writes only a marked
+managed block after that explicit approval. The dialog shows the backup and next-start behavior before the write;
+copying the documented `[[hooks]]` TOML recipe of `agent-states.md` remains a manual fallback and does not mark setup
+installed or active.
+
+Kimi Code 2.7.2 is the qualified version. Another or an undetected version is not blocked: the dialog says the version
+is not qualified yet, what that risks (hooks that do not fire or report nothing until removed), and writes only once
+you confirm. Only a version whose hook contract is known to be incompatible is a read-only compatibility review; an
+existing complete managed block can still be removed safely in that state. When the installed block differs from the
+one this version ships, the dialog lists the changed events, commands, timeouts and versions, and offers **Update
+MoltenTerm hooks**.
+Every existing-file mutation creates a backup, preserves permissions and uses a same-directory atomic write. Every
+byte outside the managed block is retained. Invalid TOML, marker conflicts, duplicate unmanaged Molten hooks,
+symlinks and stale dialog digests fail closed; installation-state failure rolls the configuration back where
+possible. Removal takes a fresh backup and removes only the identifiable block from current content, never an old
+whole-file backup over newer user edits.
+
+Integration distinguishes installed/restart-required from active/reporting. The ordinary setup proposal disappears
+only after hooks report; **Update MoltenTerm hooks**, managed-block repair and compatibility review remain visible
+after reports and take precedence over earlier dismissal or seen state. Update dismissal is revision-specific and
+never removes Integration management. All install, update, repair and removal changes apply from the next Kimi Code
+start. Legacy manual hooks are detected as manual configuration and are never adopted or rewritten.
+
+The 11 qualified hooks link sessions by `session_id` and report working, permission waits, done, errors,
+interruptions and sub-agents.
+
+Kimi's `PermissionRequest` event is observation-only, so neither coffee approvals nor the companion's Allow, Deny and
+automatic approval (FR-SHELL-018) answer it: its permission block stays terminal-only. No status-line relay,
+per-run MoltenTerm MCP server, briefing, mod parts or automatic headless runner is wired by this integration. In
+particular, `kimi -p --output-format stream-json` follows automatic permissions and can write: MoltenTerm's read-only
+`PrintArgv`, `QuickPrintArgv` and review-session flows never launch it.
+
+### Experimental managed plan usage
+
+Managed plan usage needs both `companion:usagegauges` to contain `kimi` and `companion:usagekimioauth` to be on. The
+experimental source is Kimi Code's official but undocumented managed-usage endpoint, verified against Kimi Code 2.6.3
+at source revision `3cc88fad51f53796fa8db5db59cd283bc0de57db`. It reads the five-hour, weekly and calendar-month
+windows, plus booster balance and monthly spending together. The month follows calendar resets, not a fixed 30 days.
+
+The official `.com` and `.ai` file-backed managed sign-ins are supported. After checking the managed configuration and
+its matching regional hosts, MoltenTerm reads only the credential file selected by its OAuth key, shared or scoped to an
+environment, under `$KIMI_CODE_HOME/credentials` (else `~/.kimi-code/credentials`). It reads just `access_token` and the
+Unix-seconds `expires_at`. It never refreshes or writes credentials, persists the token, follows redirects, or exposes
+the token to logs, RPC or storage. Keyring storage, custom providers or base URLs, arbitrary hosts and API-key-only
+configurations are unsupported. MoltenTerm never enumerates credential files or tries another region's endpoint.
+
+## Your SaaSFoundryAI identity
+
+A SaaSFoundryAI project asks a session for its coding-agent identity, the id `saasfoundryai agents route --provider`
+takes. SaaSFoundryAI accepts only the ids of its agent catalog (`saasfoundryai agents catalog --json`) and refuses every
+other name, so MoltenTerm hands each agent its id explicitly instead of letting it guess one from its name or folders:
+
+| Agent | SaaSFoundryAI identity |
+| --- | --- |
+| Claude Code | `claude-code` |
+| Codex | `codex` |
+| Kimi Code | `kimi` (never `kimi-code`, which is only the name of its folders) |
+| Gemini CLI | `gemini-cli` |
+| Qwen Code | `qwen-code` |
+
+The other agents have no SaaSFoundryAI profile. The ids come from SaaSFoundryAI's catalog when it is installed (read at
+each MoltenTerm start and saved in `molten/sf-agents.json` of MoltenTerm's data folder), else from the table above.
+MoltenTerm's own agent names (`claude`, `codex`, `kimi` in `molten agent list`, the hooks' `--agent`) are not these
+ids: never pass them to SaaSFoundryAI.
+
+- **`MOLTENTERM_SF_AGENT`** holds the identity in the agent's environment, and so in every command it runs: the
+  `claude` and `codex` launchers set it on the run (even one that gets nothing else added), and a terminal MoltenTerm
+  opens to start an agent (Restart work, a hand-off, a lead) has it for that agent. An agent started by another
+  agent's shell gets its own, never the other one's.
+- **`molten agent identity`** prints it for any agent, Kimi Code included (it has no launcher): it finds the agent
+  among the command's parent processes, else reads `MOLTENTERM_SF_AGENT`. `--json` adds the agent, where the answer
+  comes from and which catalog gave the id. It fails, saying so, when no agent runs it or the agent has no profile:
+  then ask the user.
+
+So in a session: `saasfoundryai agents route --task <kind> --provider "$(molten agent identity)"`.
 
 ## The `molten` command inside the agent's sandbox
 

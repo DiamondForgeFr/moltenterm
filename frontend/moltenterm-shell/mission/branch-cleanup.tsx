@@ -8,26 +8,37 @@
 import { getApi } from "@/app/store/global";
 import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
+import { Check } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useRestoreFocus } from "../busy-close";
 import { DialogFrame } from "../dialog-frame";
 import { t, tCount, useT, useTCount } from "../i18n/i18n";
 import { serverErrorText, serverText, ServerText } from "../i18n/server-text";
-import { MoltenWave } from "../molten-button";
 import { showPanel } from "../review/review-panels";
 import { DurableSession, sessionName } from "../sessions/sessions-model";
 import { DurableSessions } from "../sessions/sessions-store";
+import { MoltenButton } from "../suite/button";
+import { InlineConfirm } from "../suite/inline-confirm";
+import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { viewNameText } from "../workspace-views/workspace-views-model";
 import type { WorktreeTerminal } from "../worktree-model";
-import { ActionSecondaryClass } from "./action-button";
+import {
+    ClosedBranchActions,
+    closedPrReason,
+    ResourceBranchActions,
+    resourceReason,
+    tidyFolders,
+} from "./branch-cleanup-actions";
 import {
     branchesAutoDelete,
     branchesClean,
     BranchesCleanResult,
     branchesCloseAndClean,
+    branchesDiscard,
     branchesPlan,
     BranchesPlan,
+    branchesTidy,
     BranchKeepReason,
     BranchPlan,
 } from "./mission-client";
@@ -39,7 +50,9 @@ type PrKeepReason =
     | "worktree-in-use"
     | "worktree-operation"
     | "worktree-process"
-    | "worktree-commits";
+    | "worktree-commits"
+    | "resources"
+    | "closed-pr";
 
 const OperationKeys: Record<string, string> = {
     rebase: "mc.branches.operation.rebase",
@@ -67,9 +80,6 @@ const KeepReasonKeys: Record<Exclude<BranchKeepReason, PrKeepReason>, string> = 
     "tool-branch": "mc.branches.keep.tool",
     "worktree-refused": "mc.branches.keep.worktreeRefused",
 };
-
-const PlainButton =
-    "cursor-pointer rounded-6 border border-border px-2 py-1 text-12 text-secondary hover:bg-hover hover:text-primary";
 
 export function branchLabel(b: BranchPlan): string {
     return b.remote ? `origin/${b.name}` : b.name;
@@ -142,6 +152,10 @@ export function branchReason(b: BranchPlan, trunk: string, holders?: BranchHolde
             });
         case "worktree-commits":
             return t("mc.branches.keep.worktreeCommits", { trunk });
+        case "resources":
+            return resourceReason(b);
+        case "closed-pr":
+            return closedPrReason(b);
     }
     if (noPr && b.reason === "worktree-changes") {
         return t("mc.branches.keep.worktreeChangesNoPr");
@@ -200,7 +214,7 @@ export function KeptBranchRow({
         <div className="flex items-center gap-2 py-0.5" data-main-branch={main ? "true" : undefined}>
             <i className={cn("fa fa-solid fa-code-branch w-3.5 text-11", main ? "text-info" : "text-muted")} />
             <code className={main ? "text-info" : undefined}>{branchLabel(branch)}</code>
-            <span className="text-muted" title={branch.worktree}>
+            <span className="text-muted" data-tip={branch.worktree}>
                 — {branchReason(branch, trunk, holders)}
             </span>
         </div>
@@ -235,51 +249,68 @@ export function HeldBranchActions({
     const sessions = holdersText(holders);
     if (confirming) {
         return (
-            <div
-                role="alertdialog"
-                aria-label={tCount("mc.branches.closeTitle", holders.length, { sessions })}
-                className="my-1 ml-5.5 flex flex-col gap-2 rounded-6 border border-error/40 bg-error/10 px-3 py-2"
+            <InlineConfirm
+                tone="danger"
+                label={tCount("mc.branches.closeTitle", holders.length, { sessions })}
+                className="my-1 ml-5.5"
                 data-testid="close-and-clean-confirm"
+                actions={
+                    <>
+                        <MoltenButton
+                            variant="secondary"
+                            type="button"
+                            disabled={busy}
+                            onClick={() => setConfirming(false)}
+                            className="px-2 py-1"
+                        >
+                            {t("common.cancel")}
+                        </MoltenButton>
+                        <MoltenButton
+                            variant="destructive"
+                            type="button"
+                            disabled={busy}
+                            onClick={onCloseAndClean}
+                            className="flex items-center gap-1.5 py-1"
+                        >
+                            {busy ? <DominoLoader /> : <i className="fa fa-solid fa-power-off text-11" />}
+                            {t("mc.branches.closeAndCleanConfirm")}
+                        </MoltenButton>
+                    </>
+                }
             >
                 <div className="text-12 text-primary">
                     {tCount("mc.branches.closeConfirm", holders.length, { sessions, branch: branch.name })}
                 </div>
-                <div className="flex justify-end gap-2">
-                    <button type="button" disabled={busy} onClick={() => setConfirming(false)} className={PlainButton}>
-                        {t("common.cancel")}
-                    </button>
-                    <button
-                        type="button"
-                        disabled={busy}
-                        onClick={onCloseAndClean}
-                        className="flex cursor-pointer items-center gap-1.5 rounded-6 border border-error/60 bg-error/15 px-3 py-1 text-12 text-primary transition-colors duration-120 ease-mt hover:bg-error/25 disabled:cursor-default disabled:opacity-50"
-                    >
-                        {busy ? <DominoLoader /> : <i className="fa fa-solid fa-power-off text-11" />}
-                        {t("mc.branches.closeAndCleanConfirm")}
-                    </button>
-                </div>
-            </div>
+            </InlineConfirm>
         );
     }
     return (
         <div className="mb-1 ml-5.5 flex flex-wrap items-center gap-1.5" data-testid="held-branch-actions">
             {holders.map((h) => (
-                <button key={h.blockid} type="button" disabled={busy} onClick={() => onShow(h)} className={PlainButton}>
+                <MoltenButton
+                    key={h.blockid}
+                    variant="secondary"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => onShow(h)}
+                    className="px-2 py-1"
+                >
                     {holders.length === 1
                         ? t("mc.branches.showSession")
                         : t("mc.branches.showNamed", { session: h.name })}
-                </button>
+                </MoltenButton>
             ))}
             {/* Another tool's worktree is checked in the list once its sessions are closed, never closed and cleaned here (#1028). */}
             {branch.tool === "moltenterm" ? (
-                <button
+                <MoltenButton
+                    variant="secondary"
                     type="button"
                     disabled={busy}
                     onClick={() => setConfirming(true)}
-                    className={cn(PlainButton, "text-danger hover:text-danger")}
+                    className="px-2 py-1 text-danger"
                 >
                     {tCount("mc.branches.closeAndClean", holders.length)}
-                </button>
+                </MoltenButton>
             ) : null}
         </div>
     );
@@ -320,6 +351,75 @@ export function cleanResultLine(result: BranchesCleanResult): string {
         : tCount("mc.branches.result", result.deleted.length);
 }
 
+// What moving a resource branch into pr-assets did (#2606): where it went, how many files were copied (none when they
+// were already there), how many pull requests, tickets and comments had links rewritten, and why the branch stayed when
+// it did.
+export function tidyResultLines(result: BranchesCleanResult, b: BranchPlan, trunk: string): string[] {
+    const deleted = result.failed === 0 && (result.deleted ?? []).length > 0;
+    const lines = [
+        deleted
+            ? t("mc.branches.tidy.done", { branch: b.name, folders: tidyFolders(b) })
+            : t("mc.branches.tidy.notDeleted", { branch: b.name }),
+    ];
+    if ((result.copied ?? 0) > 0) {
+        lines.push(tCount("mc.branches.tidy.copied", result.copied));
+    } else if (deleted) {
+        lines.push(t("mc.branches.tidy.alreadyThere"));
+    }
+    if ((result.rewritten ?? 0) > 0) {
+        lines.push(tCount("mc.branches.tidy.rewritten", result.rewritten));
+    }
+    return [...lines, ...cleanErrorLines(result, trunk)];
+}
+
+// A branch with a local copy and one on origin is one branch: its action sits under the first row of its name.
+export function firstOfName(rows: BranchPlan[], b: BranchPlan): boolean {
+    return rows.find((row) => row.name === b.name) === b;
+}
+
+// The branches that hold images and mockups of pull requests and tickets (#2606), a group of their own like the
+// worktrees of other tools: each row names what it serves, and the first of each branch offers to move it. Nothing is
+// deleted before the confirmation, which says where the files go.
+export function ResourceBranchesGroup({
+    rows,
+    trunk,
+    busy,
+    confirming,
+    setConfirming,
+    onTidy,
+}: {
+    rows: BranchPlan[];
+    trunk: string;
+    busy: boolean;
+    confirming: string;
+    setConfirming: (name: string) => void;
+    onTidy: (branch: BranchPlan) => void;
+}) {
+    const t = useT();
+    return (
+        <div data-testid="resource-branches">
+            <div className="mb-0.5 font-medium text-muted">
+                {t("mc.branches.resourcesTitle", { count: rows.length })}
+            </div>
+            <p className="mb-1.5 text-12 text-muted">{t("mc.branches.resourcesHint")}</p>
+            {rows.map((b) => (
+                <div key={branchLabel(b)}>
+                    <KeptBranchRow branch={b} trunk={trunk} />
+                    {firstOfName(rows, b) ? (
+                        <ResourceBranchActions
+                            branch={b}
+                            busy={busy}
+                            confirming={confirming === b.name}
+                            setConfirming={(on) => setConfirming(on ? b.name : null)}
+                            onTidy={() => onTidy(b)}
+                        />
+                    ) : null}
+                </div>
+            ))}
+        </div>
+    );
+}
+
 export function BranchCleanupDialog({
     dir,
     onClose,
@@ -342,6 +442,11 @@ export function BranchCleanupDialog({
     const [closing, setClosing] = useState<string>(null);
     const [confirmingClose, setConfirmingClose] = useState<string>(null);
     const [closedLines, setClosedLines] = useState<string[]>(null);
+    // A resource branch being moved into pr-assets, a closed pull request's branch being deleted (#2606): the one whose
+    // confirmation is open, and the one the call is running for.
+    const [confirmingTidy, setConfirmingTidy] = useState<string>(null);
+    const [confirmingDiscard, setConfirmingDiscard] = useState<string>(null);
+    const [acting, setActing] = useState<string>(null);
     const [planRound, setPlanRound] = useState(0);
     // The worktrees of other tools, outside or locked the developer checked (#1028): none until they do.
     const [checkedTrees, setCheckedTrees] = useState<Set<string>>(() => new Set());
@@ -396,6 +501,40 @@ export function BranchCleanupDialog({
                 setConfirmingClose(null);
             }
         });
+    const tidy = (b: BranchPlan) =>
+        fireAndForget(async () => {
+            setActing(b.name);
+            setError(null);
+            try {
+                const res = await branchesTidy(dir, b.name);
+                setClosedLines(tidyResultLines(res, b, trunk));
+                onCleaned();
+                setPlanRound((n) => n + 1);
+            } catch (e) {
+                setError(serverErrorText(e));
+            } finally {
+                setActing(null);
+                setConfirmingTidy(null);
+            }
+        });
+    const headsOf = (name: string) =>
+        (plan?.branches ?? []).filter((b) => b.name === name && b.head).map((b) => b.head);
+    const discard = (b: BranchPlan) =>
+        fireAndForget(async () => {
+            setActing(b.name);
+            setError(null);
+            try {
+                const res = await branchesDiscard(dir, b.name, headsOf(b.name));
+                setClosedLines([cleanResultLine(res), ...cleanErrorLines(res, trunk)]);
+                onCleaned();
+                setPlanRound((n) => n + 1);
+            } catch (e) {
+                setError(serverErrorText(e));
+            } finally {
+                setActing(null);
+                setConfirmingDiscard(null);
+            }
+        });
     const goingAll = (plan?.branches ?? []).filter((b) => b.action === "delete");
     const toCheck = goingAll.filter((b) => b.confirm);
     const regularGoing = goingAll.filter((b) => !b.confirm);
@@ -410,7 +549,9 @@ export function BranchCleanupDialog({
             }
             return next;
         });
-    const staying = (plan?.branches ?? []).filter((b) => b.action === "keep");
+    const kept = (plan?.branches ?? []).filter((b) => b.action === "keep");
+    const resources = kept.filter((b) => b.reason === "resources");
+    const staying = kept.filter((b) => b.reason !== "resources");
     const nothingToDelete = plan != null && goingAll.length === 0;
     const trunk = plan?.trunk || t("mc.builds.theTrunk");
     const answerOffer = (enable: boolean) =>
@@ -459,31 +600,36 @@ export function BranchCleanupDialog({
             onBackdrop={onClose}
             buttons={
                 <>
-                    <button ref={closeRef} type="button" onClick={onClose} className={PlainButton}>
+                    <MoltenButton
+                        ref={closeRef}
+                        variant="secondary"
+                        type="button"
+                        onClick={onClose}
+                        className="px-2 py-1"
+                    >
                         {result || nothingToDelete ? t("common.close") : t("common.cancel")}
-                    </button>
+                    </MoltenButton>
                     {/* No button with nothing to delete: a disabled red "Delete 0 branches" still looks clickable. */}
                     {!result && going.length > 0 ? (
-                        <button
+                        <MoltenButton
+                            variant="destructive"
                             type="button"
                             disabled={busy}
                             onClick={clean}
-                            className={cn(
-                                "flex cursor-pointer items-center gap-1.5 rounded-6 border border-error/60 bg-error/15 px-3 py-1 text-12 text-primary transition-colors duration-120 ease-mt hover:bg-error/25 disabled:cursor-default disabled:opacity-50"
-                            )}
+                            className="flex items-center gap-1.5 py-1"
                         >
                             {busy ? <DominoLoader /> : <i className="fa fa-solid fa-trash-can text-11" />}
                             {tCount("mc.branches.delete", going.length)}
-                        </button>
+                        </MoltenButton>
                     ) : null}
                 </>
             }
         >
             <div data-testid="branch-cleanup">
                 {error ? (
-                    <div className="mb-2 rounded-4 border border-error/40 bg-error/10 px-2 py-1.5 text-danger">
+                    <Callout tone="danger" className="mb-2">
                         {error}
-                    </div>
+                    </Callout>
                 ) : null}
                 {plan == null && error == null ? (
                     <div className="flex items-center gap-2 text-muted">
@@ -505,17 +651,15 @@ export function BranchCleanupDialog({
                 ) : plan ? (
                     <div className="flex flex-col gap-4">
                         {closedLines ? (
-                            <div
-                                className="flex flex-col gap-0.5 rounded-6 border border-border px-3 py-2 text-12"
-                                role="status"
-                                data-testid="close-and-clean-result"
-                            >
-                                {closedLines.map((line, i) => (
-                                    <p key={i} className={i === 0 ? "text-primary" : "text-muted"}>
-                                        {line}
-                                    </p>
-                                ))}
-                            </div>
+                            <Callout plain role="status" data-testid="close-and-clean-result">
+                                <div className="flex flex-col gap-0.5">
+                                    {closedLines.map((line, i) => (
+                                        <p key={i} className={i === 0 ? "text-primary" : "text-muted"}>
+                                            {line}
+                                        </p>
+                                    ))}
+                                </div>
+                            </Callout>
                         ) : null}
                         {plan.autodeleteoffer && offerAnswer !== "later" ? (
                             <AutoDeleteOffer done={offerAnswer === "on"} busy={offerBusy} onAnswer={answerOffer} />
@@ -533,7 +677,7 @@ export function BranchCleanupDialog({
                                         <i className="fa fa-solid fa-trash-can w-3.5 text-11 text-error" />
                                         <code>{branchLabel(b)}</code>
                                         {b.reason ? (
-                                            <span className="text-muted" title={b.worktree}>
+                                            <span className="text-muted" data-tip={b.worktree}>
                                                 — {branchReason(b, trunk)}
                                             </span>
                                         ) : null}
@@ -550,7 +694,17 @@ export function BranchCleanupDialog({
                                 onToggle={toggleTree}
                             />
                         ) : null}
-                        <div>
+                        {resources.length > 0 ? (
+                            <ResourceBranchesGroup
+                                rows={resources}
+                                trunk={trunk}
+                                busy={closing != null || acting != null || busy}
+                                confirming={confirmingTidy}
+                                setConfirming={setConfirmingTidy}
+                                onTidy={tidy}
+                            />
+                        ) : null}
+                        <div hidden={staying.length === 0 && resources.length > 0}>
                             <div className="mb-1.5 font-medium text-muted">
                                 {t("mc.branches.stay", { count: staying.length })}
                             </div>
@@ -562,12 +716,21 @@ export function BranchCleanupDialog({
                                         <HeldBranchActions
                                             branch={b}
                                             holders={holders}
-                                            busy={closing != null || busy}
+                                            busy={closing != null || acting != null || busy}
                                             confirming={confirmingClose === b.name}
                                             setConfirming={(on) => setConfirmingClose(on ? b.name : null)}
                                             onShow={showHolder}
                                             onCloseAndClean={() => closeAndClean(b)}
                                         />
+                                        {firstOfName(staying, b) ? (
+                                            <ClosedBranchActions
+                                                branch={b}
+                                                busy={closing != null || acting != null || busy}
+                                                confirming={confirmingDiscard === b.name}
+                                                setConfirming={(on) => setConfirmingDiscard(on ? b.name : null)}
+                                                onDiscard={() => discard(b)}
+                                            />
+                                        ) : null}
                                     </div>
                                 );
                             })}
@@ -647,34 +810,38 @@ function AutoDeleteOffer({
     const t = useT();
     if (done) {
         return (
-            <div
-                className="rounded-6 border border-border px-3 py-2 text-12 text-secondary"
-                data-testid="autodelete-offer"
-            >
-                <i className="fa fa-solid fa-check mr-1.5 text-11 text-success" />
+            <Callout plain icon={Check} data-testid="autodelete-offer">
                 {t("mc.branches.autoDeleteDone")}
-            </div>
+            </Callout>
         );
     }
     return (
-        <div className="flex flex-col gap-2 rounded-6 border border-border px-3 py-2" data-testid="autodelete-offer">
-            <div className="text-12 text-secondary">{t("mc.branches.autoDeleteOffer")}</div>
-            <div className="flex justify-end gap-2">
-                <button type="button" disabled={busy} onClick={() => onAnswer(false)} className={PlainButton}>
-                    {t("mc.branches.notNow")}
-                </button>
-                <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => onAnswer(true)}
-                    className="molten-btn cursor-pointer rounded-6 px-3 py-1 text-12 disabled:cursor-default disabled:opacity-60"
-                >
-                    {busy ? <DominoLoader className="mr-1" /> : null}
-                    {t("mc.branches.turnOn")}
-                    <MoltenWave />
-                </button>
+        <Callout plain data-testid="autodelete-offer">
+            <div className="flex flex-col gap-2">
+                <div>{t("mc.branches.autoDeleteOffer")}</div>
+                <div className="flex justify-end gap-2">
+                    <MoltenButton
+                        variant="secondary"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => onAnswer(false)}
+                        className="px-2 py-1"
+                    >
+                        {t("mc.branches.notNow")}
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="primary"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => onAnswer(true)}
+                        className="py-1"
+                    >
+                        {busy ? <DominoLoader className="mr-1" /> : null}
+                        {t("mc.branches.turnOn")}
+                    </MoltenButton>
+                </div>
             </div>
-        </div>
+        </Callout>
     );
 }
 
@@ -683,10 +850,15 @@ export function BranchCleanupButton({ dir, onCleaned }: { dir: string; onCleaned
     const [open, setOpen] = useState(false);
     return (
         <>
-            <button type="button" onClick={() => setOpen(true)} className={ActionSecondaryClass}>
+            <MoltenButton
+                variant="secondary"
+                type="button"
+                onClick={() => setOpen(true)}
+                className="flex items-center gap-2 whitespace-nowrap"
+            >
                 <i className="fa fa-solid fa-broom text-11" />
                 {t("mc.branches.title")}
-            </button>
+            </MoltenButton>
             {open ? <BranchCleanupDialog dir={dir} onClose={() => setOpen(false)} onCleaned={onCleaned} /> : null}
         </>
     );

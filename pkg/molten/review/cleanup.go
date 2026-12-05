@@ -18,6 +18,8 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/mission"
 	"github.com/wavetermdev/waveterm/pkg/molten/reviewsession"
+	"github.com/wavetermdev/waveterm/pkg/molten/secfix"
+	"github.com/wavetermdev/waveterm/pkg/molten/ticketref"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 )
 
@@ -43,6 +45,9 @@ const (
 	CleanupStepOtherPrs     = "other-prs"
 	// CleanupStepCopyBranches: the PR's local copies the request names (#1121); never part of Validate's sheet.
 	CleanupStepCopyBranches = "copy-branches"
+	// CleanupStepUnblock: the merged PR is a security fix (FR-REV-036 AC15), so the PRs its block held are brought back; it
+	// is in the result only for such a PR, and never part of Validate's plan.
+	CleanupStepUnblock = "unblock"
 
 	// CleanupStatePlanned: a step of Validate's plan sheet, before the merge (postmerge.go).
 	CleanupStatePlanned = "planned"
@@ -59,6 +64,13 @@ const (
 	CleanupFlagNeedsAgent  = "needs-agent"
 	CleanupFlagNeedsRebase = "needs-rebase"
 	CleanupFlagChecking    = "checking"
+	// What became of a PR a merged security fix unblocked (the unblock step): its branch was updated onto the trunk, its
+	// failed checks were rerun, the rebase waits for its busy agent (rebase-queued), or someone works on it and it was left
+	// alone (agent-busy); needs-agent: it conflicts with the trunk and nobody works on it; needs-rebase: it could not be
+	// brought back; no flag: left alone, its checks do not fail.
+	CleanupFlagUpdated      = "updated"
+	CleanupFlagRerun        = "rerun"
+	CleanupFlagRebaseQueued = "rebase-queued"
 	// batch: a PR the running batch merge rebases itself in turn (FR-REV-025).
 	CleanupFlagBatch = "batch"
 
@@ -97,8 +109,10 @@ const (
 	CleanupCodePushedAfter      = "pushedafter"
 	// localfirst: origin's branch waits for the worktrees and the local branch to go (#1132).
 	CleanupCodeLocalFirst = "localfirst"
-	CleanupCodeNoOtherPr        = "noother"
-	CleanupCodeOtherPrs         = "otherprs"
+	CleanupCodeNoOtherPr  = "noother"
+	CleanupCodeOtherPrs   = "otherprs"
+	// unblocked: the merged PR was a security fix and its blocked PRs were taken in turn.
+	CleanupCodeUnblocked = "unblocked"
 	// #1121: a PR closed without merging, cleaned up from the Leftovers group (closedpr: the step is not one of its
 	// leftovers'); a lock's holder still runs (lockheld); local copies kept for their commits (copieskept).
 	CleanupCodeClosedPr   = "closedpr"
@@ -138,7 +152,8 @@ type CleanupRequest struct {
 	Dir    string `json:"dir"`
 	Repo   string `json:"repo"`
 	Number int    `json:"number"`
-	// Ticket: the PR's ticket when the caller knows it; otherwise the PR's closing issue, else the branch's {N}.
+	// Ticket: the PR's ticket when the caller knows it; otherwise the PR's closing issue, else the branch's {N}
+	// (ticketref). Only the PR's closing issues are ever closed, whatever this says (#2700).
 	Ticket int `json:"ticket,omitempty"`
 	// Steps: run these steps only (a retry, or the agent worktree after its second confirmation); all when empty.
 	Steps []string `json:"steps,omitempty"`
@@ -251,6 +266,10 @@ type CleanupEnv struct {
 	EndSession func(ctx context.Context, repo string, number int) error
 	// AskRebase hands a conflicting PR to the agent on its branch (Restarter.AskRebase, #683); never with Start.
 	AskRebase func(ctx context.Context, req RebaseRequest) (RestartResult, error)
+	// SecurityMerged takes the merge of a PR that is a security fix's (Restarter.SecurityMergedPr): the PRs its block held are
+	// brought back (securityfix_unblock.go), and the fix as it is then comes back. false when the PR is no fix, or another
+	// caller took the merge.
+	SecurityMerged func(ctx context.Context, dir string, number int) (secfix.Fix, bool)
 	// Notify, ResolveNotices: the notification center, which says why the local trunk was not updated (#909).
 	Notify         func(ctx context.Context, input molten.NotificationInput) error
 	ResolveNotices func(ctx context.Context, keyPrefix string) error
@@ -382,7 +401,7 @@ func (req CleanupRequest) check() error {
 		return err
 	}
 	for _, id := range req.Steps {
-		if !slices.Contains(CleanupSteps, id) && id != CleanupStepCopyBranches {
+		if !slices.Contains(CleanupSteps, id) && id != CleanupStepCopyBranches && id != CleanupStepUnblock {
 			return fmt.Errorf("unknown cleanup step %q", id)
 		}
 	}
@@ -411,6 +430,9 @@ func (c *Cleaner) Run(ctx context.Context, req CleanupRequest) (CleanupResult, e
 	if step, ok := r.readPr(); !ok {
 		r.add(step)
 		for _, id := range CleanupSteps[1:] {
+			if id == CleanupStepTicketDone && !ticketDoneShown(r.dir) {
+				continue
+			}
 			if r.wanted(id) {
 				r.add(skipped(id, CleanupCodePrUnconfirmed))
 			}
@@ -422,7 +444,7 @@ func (c *Cleaner) Run(ctx context.Context, req CleanupRequest) (CleanupResult, e
 	if r.wanted(CleanupStepTicketClose) {
 		r.add(r.closeTicket())
 	}
-	if r.wanted(CleanupStepTicketDone) {
+	if r.wanted(CleanupStepTicketDone) && ticketDoneShown(r.dir) {
 		r.add(r.ticketDone())
 	}
 	if r.wanted(CleanupStepReviewTree) {
@@ -447,6 +469,11 @@ func (c *Cleaner) Run(ctx context.Context, req CleanupRequest) (CleanupResult, e
 	}
 	if r.wanted(CleanupStepOtherPrs) {
 		r.add(r.checkOtherPrs())
+	}
+	if r.wanted(CleanupStepUnblock) {
+		if step, ok := r.unblockPrs(); ok {
+			r.add(step)
+		}
 	}
 	r.result.EndAt = c.env.Now().UnixMilli()
 	return r.result, nil
@@ -475,11 +502,8 @@ func (r *cleanupRun) readPr() (CleanupStepResult, bool) {
 		return failed(CleanupStepPr, fmt.Errorf("PR #%d: unusual branch names", r.req.Number)), false
 	}
 	r.ticket = r.req.Ticket
-	if r.ticket <= 0 && len(r.pr.Closing) > 0 {
-		r.ticket = r.pr.Closing[0].Number
-	}
 	if r.ticket <= 0 {
-		r.ticket = mission.TicketOfBranch(r.dir, r.pr.HeadRefName)
+		r.ticket, _ = ticketref.OfPr(r.dir, r.closingIssues(), r.pr.HeadRefName)
 	}
 	step := done(CleanupStepPr, CleanupCodeMerged)
 	if r.req.Closed {
@@ -506,24 +530,45 @@ func (r *cleanupRun) fetch() error {
 	return err
 }
 
+// closingIssues: the issues the PR closes, as GitHub links them (closingIssuesReferences).
+func (r *cleanupRun) closingIssues() []int {
+	var rtn []int
+	for _, ref := range r.pr.Closing {
+		if ref.Number > 0 && !slices.Contains(rtn, ref.Number) {
+			rtn = append(rtn, ref.Number)
+		}
+	}
+	return rtn
+}
+
+// closeTicket closes the issues the PR closes, and only those (#2700): a ticket read from the branch name, or given by
+// the caller without being one of them, is a guess, and closing the wrong issue is worse than leaving one open.
 func (r *cleanupRun) closeTicket() CleanupStepResult {
-	if r.ticket <= 0 {
+	issues := r.closingIssues()
+	if len(issues) == 0 {
 		return skipped(CleanupStepTicketClose, CleanupCodeNoTicket)
 	}
-	out, err := r.gh("issue", "view", strconv.Itoa(r.ticket), "--json", "state")
-	if err != nil {
-		return withTicket(failed(CleanupStepTicketClose, err), r.ticket)
+	closed := false
+	for _, n := range issues {
+		out, err := r.gh("issue", "view", strconv.Itoa(n), "--json", "state")
+		if err != nil {
+			return withTicket(failed(CleanupStepTicketClose, err), n)
+		}
+		var issue struct {
+			State string `json:"state"`
+		}
+		if json.Unmarshal(out, &issue) == nil && issue.State == cleanupIssueStateClosed {
+			continue
+		}
+		if _, err := r.gh("issue", "close", strconv.Itoa(n)); err != nil {
+			return withTicket(failed(CleanupStepTicketClose, err), n)
+		}
+		closed = true
 	}
-	var issue struct {
-		State string `json:"state"`
+	if !closed {
+		return withTicket(skipped(CleanupStepTicketClose, CleanupCodeAlreadyClosed), issues[0])
 	}
-	if json.Unmarshal(out, &issue) == nil && issue.State == cleanupIssueStateClosed {
-		return withTicket(skipped(CleanupStepTicketClose, CleanupCodeAlreadyClosed), r.ticket)
-	}
-	if _, err := r.gh("issue", "close", strconv.Itoa(r.ticket)); err != nil {
-		return withTicket(failed(CleanupStepTicketClose, err), r.ticket)
-	}
-	return withTicket(done(CleanupStepTicketClose, CleanupCodeClosed), r.ticket)
+	return withTicket(done(CleanupStepTicketClose, CleanupCodeClosed), issues[0])
 }
 
 func withTicket(step CleanupStepResult, ticket int) CleanupStepResult {
@@ -549,6 +594,13 @@ func UsesSfWorkflow(dir string) bool {
 	}
 	_, err = os.Stat(filepath.Join(dir, molten.ProjectSaaSFoundryFile))
 	return err == nil
+}
+
+// ticketDoneShown: the step that moves the ticket on the workflow board is a SaaSFoundry step, so a project without
+// `.saasfoundry.json` neither plans nor reports it (#2701). A SaaSFoundry project without the CLI still sees why it
+// was skipped.
+func ticketDoneShown(dir string) bool {
+	return molten.UsesSaaSFoundry(dir)
 }
 
 // ticketDone moves the ticket to Done through the project's workflow; its PR-merged guard verifies the merge. A project
@@ -1017,6 +1069,51 @@ func (r *cleanupRun) askRebase(pr openPrFacts, item *CleanupPr) {
 			item.Error = res.Status
 		}
 	}
+}
+
+// unblockPrs is the step of a merged PR that is a security fix's (FR-REV-036 AC15): the PRs its block held are brought back
+// onto the trunk, or their rebase handed to their agent, or their failed checks rerun, and the step says what became of
+// each. It is in the result only for such a PR (and only once: the follow of the fix may have taken the merge first).
+func (r *cleanupRun) unblockPrs() (CleanupStepResult, bool) {
+	if r.c.env.SecurityMerged == nil || r.pr.State != cleanupPrStateMerged {
+		return CleanupStepResult{}, false
+	}
+	fix, ok := r.c.env.SecurityMerged(r.ctx, r.dir, r.req.Number)
+	if !ok {
+		return CleanupStepResult{}, false
+	}
+	step := CleanupStepResult{Id: CleanupStepUnblock, State: CleanupStateDone, Code: CleanupCodeUnblocked, Base: r.pr.BaseRefName, Prs: []CleanupPr{}}
+	for _, item := range fix.Unblocked {
+		if item.Outcome == secfix.UnblockGone {
+			continue
+		}
+		pr := CleanupPr{Number: item.Pr, State: CleanupStateDone, Agent: item.Agent}
+		switch item.Outcome {
+		case secfix.UnblockUpdated:
+			pr.Flag = CleanupFlagUpdated
+		case secfix.UnblockRerun:
+			pr.Flag = CleanupFlagRerun
+		case secfix.UnblockHanded:
+			pr.Flag = CleanupFlagRebaseAsked
+		case secfix.UnblockQueued:
+			pr.Flag = CleanupFlagRebaseQueued
+		case secfix.UnblockWaits:
+			pr.State, pr.Flag = CleanupStateSkipped, CleanupFlagAgentBusy
+		case secfix.UnblockConflicts:
+			pr.State, pr.Flag = CleanupStateSkipped, CleanupFlagNeedsAgent
+			step.Conflicting++
+		case secfix.UnblockFailed:
+			pr.State, pr.Flag, pr.Error = CleanupStateFailed, CleanupFlagNeedsRebase, item.Detail
+			step.Failed++
+		default:
+			step.Unaffected++
+		}
+		step.Prs = append(step.Prs, pr)
+	}
+	if step.Failed > 0 {
+		step.State = CleanupStateFailed
+	}
+	return step, true
 }
 
 // checkOtherPrs leaves alone the other open PRs on the base that still merge cleanly: Validate brings a PR up to date

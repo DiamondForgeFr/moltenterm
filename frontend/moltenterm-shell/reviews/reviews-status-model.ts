@@ -6,17 +6,18 @@
 // and why ("CI finished 3 h ago, red on Backend"). It is true by construction: a card with a check running is never
 // idle, and a card where nothing runs never looks busy. Pure, so the sections, the dots and the card read the same truth.
 
-import { t } from "../i18n/i18n";
 import { phrase, type Phrase } from "../i18n/phrase";
+import { duration } from "../time-format";
 import { batchStatePhrase } from "./reviews-batch-agent";
 import type { CardInput, CardStateKind } from "./reviews-card-model";
 import { checkNames, checksOf, type ReviewCheck } from "./reviews-model";
-import { durationText, type AgentBarFacts } from "./reviews-upcoming-model";
+import { type AgentBarFacts } from "./reviews-upcoming-model";
+import { holdingFix, securityFixStatePhrase } from "./security-card-model";
 
 // running: something runs on the PR now, so the card shows the dominoes beside the line.
 export type CardStatus = { running: boolean; line: Phrase };
 
-// The agents the card names, worded by the card model (agentName, ownName).
+// The agents the card names, worded by the card model (agentCardName, ownName).
 export type StatusWho = {
     working: AgentBarFacts;
     workingName: Phrase;
@@ -47,7 +48,7 @@ function endedAt(checks: readonly ReviewCheck[]): number {
 }
 
 function elapsed(now: number, since: number): string {
-    return durationText(t, Math.max(0, now - since));
+    return duration(now - since, "coarse");
 }
 
 function runningLine(input: CardInput, kind: CardStateKind, who: StatusWho, now: number): Phrase {
@@ -122,6 +123,8 @@ function idleWhy(input: CardInput, kind: CardStateKind, who: StatusWho, now: num
             return phrase("reviews.card.status.why.interrupted", { name: who.taskName });
         case "conflicts":
             return phrase("reviews.card.status.why.conflicts", { base: pr.base });
+        case "security-alert":
+            return ciEndedWhy(input, now, false);
         case "failing":
             return checksOf(pr.ci, "failure").length > 0
                 ? ciEndedWhy(input, now, false)
@@ -150,6 +153,18 @@ function idleWhy(input: CardInput, kind: CardStateKind, who: StatusWho, now: num
 export function cardStatus(input: CardInput, kind: CardStateKind, who: StatusWho, now: number): CardStatus {
     if (running(input, kind, who)) {
         return { running: true, line: runningLine(input, kind, who, now) };
+    }
+    if (kind === "security-blocked" || kind === "fix-held") {
+        // Nothing runs on it and nothing is the developer's: the card resumes on its own once the fix is merged (FR-REV-036
+        // AC15). #2712: the line says where the fix stands, which is what the card waits for.
+        const fix = holdingFix(input.security);
+        return {
+            running: false,
+            line:
+                fix != null
+                    ? phrase("reviews.card.status.fix", { state: securityFixStatePhrase(fix, now) })
+                    : phrase("reviews.card.status.securityBlockedNoRef"),
+        };
     }
     return { running: false, line: phrase("reviews.card.status.idle", { why: idleWhy(input, kind, who, now) }) };
 }

@@ -10,7 +10,7 @@ import { MoltentermMarkPath } from "@/util/moltenterm-identity";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useFeatureMatrix } from "../moltenterm-shell/agent-info/agent-features-model";
 import { useT } from "../moltenterm-shell/i18n/i18n";
-import { MoltenWave } from "../moltenterm-shell/molten-button";
+import { MoltenButton } from "../moltenterm-shell/suite/button";
 import { DominoLoader } from "../moltenterm-shell/suite/suite";
 import { OnboardingAgents } from "./onboarding-agent-model";
 import {
@@ -490,12 +490,14 @@ export function OnboardingPour({
                             {t("onboarding.pour.later")}
                         </button>
                     ) : null}
-                    <button
+                    <MoltenButton
+                        variant="primary"
+                        size="sm"
                         type="button"
                         disabled={working}
                         aria-disabled={blocked}
                         onClick={next}
-                        className="molten-btn cursor-pointer rounded-4 px-[22px] py-3 text-15 font-semibold aria-disabled:opacity-50"
+                        className="px-[22px] py-3 text-15 font-semibold"
                         data-testid="first-run-next"
                     >
                         {working && (isLastScene(state.scene) || sceneId === "project") ? (
@@ -504,8 +506,7 @@ export function OnboardingPour({
                         {working && (isLastScene(state.scene) || sceneId === "project")
                             ? t(isLastScene(state.scene) ? "onboarding.pour.opening" : "onboarding.pour.settingUp")
                             : t(nextLabelKey(state.scene), { name: brokkName })}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 </div>
             </div>
         </div>

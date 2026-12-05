@@ -11,7 +11,8 @@ import { useState } from "react";
 import { useT } from "../i18n/i18n";
 import { LearningDefaults } from "../learning/learning-model";
 import { FoldedStep, PrefillMark } from "../learning/prefill-mark";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
+import { Tag } from "../suite/labels";
 import { DominoLoader, OptionList, OptionRow, SectionBlock, SuiteIcon } from "../suite/suite";
 import { suiteIcon, SuiteIconName } from "../suite/suite-icons";
 import type { DesignActions } from "./morph-design-actions";
@@ -30,15 +31,6 @@ import {
     stepOf,
     stepView,
 } from "./morph-design-model";
-
-const PrimaryButton =
-    "molten-btn inline-flex cursor-pointer items-center gap-1.5 rounded-6 px-3 py-1.5 text-12 disabled:cursor-default disabled:opacity-50";
-const SecondaryButton =
-    "molten-btn-secondary inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-4 px-2.5 py-1 text-12 disabled:cursor-default disabled:opacity-50";
-const GhostButton =
-    "molten-btn-ghost inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-4 px-2 py-0.5 text-12 disabled:cursor-default disabled:opacity-50";
-const DestructiveButton =
-    "molten-btn molten-btn-destructive inline-flex cursor-pointer items-center gap-1.5 rounded-6 px-3 py-1.5 text-12 disabled:cursor-default disabled:opacity-50";
 
 const StepGlyphs: Record<MorphStepId, SuiteIconName> = {
     need: "notes",
@@ -117,38 +109,44 @@ function StepControls({ id, view, ...p }: StepProps & { id: MorphStepId; view: R
         <div className="flex flex-wrap items-center gap-1.5" data-testid="morph-step-controls">
             {settled ? (
                 view === "skipped" ? (
-                    <button
+                    <MoltenButton
                         type="button"
-                        className={GhostButton}
+                        variant="ghost"
+                        size="sm"
+                        className="inline-flex shrink-0 items-center gap-1.5 text-12"
                         disabled={waiting}
                         onClick={() => p.run(`back:${id}`, () => p.actions.takeBack(id))}
                         data-testid="morph-step-back"
                     >
                         {t("morphDesign.step.back")}
-                    </button>
+                    </MoltenButton>
                 ) : null
             ) : (
                 <>
-                    <button
+                    <MoltenButton
                         type="button"
-                        className={GhostButton}
+                        variant="ghost"
+                        size="sm"
+                        className="inline-flex shrink-0 items-center gap-1.5 text-12"
                         disabled={waiting}
                         onClick={() => p.run(`skip:${id}`, () => p.actions.skipStep(id))}
                         data-testid="morph-step-skip"
                     >
                         {p.busy.has(`skip:${id}`) ? <DominoLoader /> : null}
                         {t("morphDesign.step.skip")}
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
                         type="button"
-                        className={GhostButton}
+                        variant="ghost"
+                        size="sm"
+                        className="inline-flex shrink-0 items-center gap-1.5 text-12"
                         disabled={waiting}
                         onClick={() => p.run(`terminal:${id}`, () => p.actions.doInTerminal(id))}
                         data-testid="morph-step-terminal"
                     >
                         {p.busy.has(`terminal:${id}`) ? <DominoLoader /> : null}
                         {t("morphDesign.step.terminal")}
-                    </button>
+                    </MoltenButton>
                 </>
             )}
         </div>
@@ -283,25 +281,27 @@ function PlanBody(p: StepProps) {
                 </p>
             ) : (
                 <div className="flex flex-wrap items-center gap-2">
-                    <button
+                    <MoltenButton
                         type="button"
-                        className={PrimaryButton}
+                        variant="primary"
+                        className="inline-flex items-center gap-1.5"
                         disabled={p.busy.has("agree")}
                         onClick={() => p.run("agree", () => p.actions.agree())}
                         data-testid="morph-plan-agree"
                     >
                         {p.busy.has("agree") ? <DominoLoader /> : null}
                         {t("morphDesign.plan.agree")}
-                        <MoltenWave />
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
                         type="button"
-                        className={SecondaryButton}
+                        variant="secondary"
+                        size="sm"
+                        className="inline-flex shrink-0 items-center gap-1.5 px-2.5 py-1 text-12"
                         onClick={p.focusTerminal}
                         data-testid="morph-plan-change"
                     >
                         {t("morphDesign.plan.change")}
-                    </button>
+                    </MoltenButton>
                 </div>
             )}
         </div>
@@ -316,12 +316,9 @@ function Chips({ title, items, testId }: { title: string; items: string[]; testI
         <div className="flex flex-wrap items-center gap-1.5" data-testid={testId}>
             <span className="text-11 font-medium tracking-wide text-muted uppercase">{title}</span>
             {items.map((item) => (
-                <span
-                    key={item}
-                    className="rounded-4 border border-border px-1.5 py-0.5 font-mono text-11 text-primary"
-                >
+                <Tag key={item} className="font-mono">
                     {item}
-                </span>
+                </Tag>
             ))}
         </div>
     );
@@ -337,9 +334,7 @@ function PreviewBody({ design }: StepProps) {
             {shown ? (
                 <div className="flex flex-col gap-2">
                     <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded-4 border border-border px-1.5 py-0.5 text-10 font-medium tracking-wide text-secondary uppercase">
-                            {t("morphDesign.preview.draft")}
-                        </span>
+                        <Tag>{t("morphDesign.preview.draft")}</Tag>
                         <span className="text-12 text-muted" data-testid="morph-preview-data">
                             {t(draft.state === "real" ? "morphDesign.preview.real" : "morphDesign.preview.sample")}
                         </span>
@@ -355,10 +350,7 @@ function PreviewBody({ design }: StepProps) {
             ) : (
                 <Hint testId="morph-step-empty">{t("morphDesign.step.preview.empty")}</Hint>
             )}
-            <div
-                className="flex items-center gap-3 rounded-4 border border-dashed border-border px-3 py-3 text-12 text-muted"
-                data-testid="morph-preview-placeholder"
-            >
+            <div className="flex items-center gap-3 py-2 text-12 text-muted" data-testid="morph-preview-placeholder">
                 <i className="fa fa-solid fa-window-restore text-14" aria-hidden />
                 <span className="min-w-0 flex-1">{t("morphDesign.preview.placeholder")}</span>
                 <span className="shrink-0 text-11 font-medium text-secondary">{t("morphDesign.soon")}</span>
@@ -393,42 +385,51 @@ function ValidateBody(p: StepProps) {
                     <span className="min-w-0 flex-1 basis-60 text-12 text-secondary">
                         {t("morphDesign.validate.confirm")}
                     </span>
-                    <button
+                    <MoltenButton
                         type="button"
-                        className={DestructiveButton}
+                        variant="destructive"
+                        className="inline-flex items-center gap-1.5"
                         disabled={decisionBusy(p.busy)}
                         onClick={() => p.run("giveup", () => p.actions.giveUp())}
                         data-testid="morph-giveup-yes"
                     >
                         {p.busy.has("giveup") ? <DominoLoader /> : null}
                         {t("morphDesign.validate.giveUp")}
-                    </button>
-                    <button type="button" className={GhostButton} onClick={() => setConfirming(false)}>
+                    </MoltenButton>
+                    <MoltenButton
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="inline-flex shrink-0 items-center gap-1.5 text-12"
+                        onClick={() => setConfirming(false)}
+                    >
                         {t("morphDesign.validate.keep")}
-                    </button>
+                    </MoltenButton>
                 </div>
             ) : (
                 <div className="flex flex-wrap items-center gap-2">
-                    <button
+                    <MoltenButton
                         type="button"
-                        className={PrimaryButton}
+                        variant="primary"
+                        className="inline-flex items-center gap-1.5"
                         disabled={decisionBusy(p.busy)}
                         onClick={() => p.run("validate", () => p.actions.validate())}
                         data-testid="morph-validate"
                     >
                         {p.busy.has("validate") ? <DominoLoader /> : null}
                         {t("morphDesign.validate.validate")}
-                        <MoltenWave />
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
                         type="button"
-                        className={SecondaryButton}
+                        variant="secondary"
+                        size="sm"
+                        className="inline-flex shrink-0 items-center gap-1.5 px-2.5 py-1 text-12"
                         disabled={decisionBusy(p.busy)}
                         onClick={() => setConfirming(true)}
                         data-testid="morph-giveup"
                     >
                         {t("morphDesign.validate.giveUp")}
-                    </button>
+                    </MoltenButton>
                 </div>
             )}
         </div>
@@ -439,10 +440,7 @@ function ValidateBody(p: StepProps) {
 function CollectBody() {
     const t = useT();
     return (
-        <div
-            className="flex items-center gap-3 rounded-4 border border-dashed border-border px-3 py-3 text-12 text-muted"
-            data-testid="morph-collect-placeholder"
-        >
+        <div className="flex items-center gap-3 py-2 text-12 text-muted" data-testid="morph-collect-placeholder">
             <i className="fa fa-solid fa-puzzle-piece text-14" aria-hidden />
             <span className="min-w-0 flex-1">{t("morphDesign.collect.soon")}</span>
             <span className="shrink-0 text-11 font-medium text-secondary">{t("morphDesign.soon")}</span>

@@ -1,7 +1,7 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The mod design panel (FR-MORPH-019, DS-MORPH-016): what /morph opens to the right of the agent's own terminal, in its
+// The mod design panel (FR-MORPH-019, DS-MORPH-016): what /mt-morph opens to the right of the agent's own terminal, in its
 // tab (a tab of its own, with a terminal on its left, only when it cannot go there). It carries the steps of the guide
 // in plain words, kept in step with the conversation by the agent through `molten morph design`, and relays the
 // developer's clicks to the agent. It never blocks: every step can be skipped or done in the terminal. What the
@@ -22,6 +22,7 @@ import { serverErrorText } from "../i18n/server-text";
 import { LearnedSection } from "../learning/learned-section";
 import { WorkflowMorphDesign } from "../learning/learning-model";
 import { useLearned } from "../learning/use-learned";
+import { MoltenButton } from "../suite/button";
 import { LoadingState } from "../suite/suite";
 import { DesignActions, makeDesignActions } from "./morph-design-actions";
 import {
@@ -68,9 +69,6 @@ export class MorphDesignViewModel implements ViewModel {
         return MorphDesignView;
     }
 }
-
-const HelpButton =
-    "inline-flex cursor-pointer items-center gap-1.5 rounded-4 border border-border px-2.5 py-1 text-12 text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50";
 
 // The terminal beside the panel, followed live: the agent's own terminal the panel was placed next to (term, while it
 // is still in the tab), else the one a dedicated tab opened for the mod, else the tab's first.
@@ -122,10 +120,17 @@ function AgentBar({ design, receiver, terminal }: { design: MorphDesign; receive
                                 agent: receiver.name,
                             })}
                         </span>
-                        <button type="button" className={HelpButton} onClick={goThere} data-testid="morph-agent-goto">
+                        <MoltenButton
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-12"
+                            onClick={goThere}
+                            data-testid="morph-agent-goto"
+                        >
                             <i className="fa fa-solid fa-arrow-left text-11" aria-hidden />
                             {t("morphDesign.agent.goto")}
-                        </button>
+                        </MoltenButton>
                     </>
                 ) : (
                     <>
@@ -133,15 +138,17 @@ function AgentBar({ design, receiver, terminal }: { design: MorphDesign; receive
                             {t("morphDesign.agent.none")}
                         </span>
                         {terminal ? (
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className={HelpButton}
+                                variant="secondary"
+                                size="sm"
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-12"
                                 onClick={() => focusSoon(terminal)}
                                 data-testid="morph-agent-terminal"
                             >
                                 <i className="fa fa-solid fa-arrow-left text-11" aria-hidden />
                                 {t("morphDesign.agent.terminal")}
-                            </button>
+                            </MoltenButton>
                         ) : null}
                     </>
                 )}

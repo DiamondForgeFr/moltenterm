@@ -9,6 +9,7 @@ import { waveEventSubscribeSingle } from "@/app/store/wps";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import type { ServerText } from "../i18n/server-text";
 import type { MarkReadyResult } from "../reviews/reviews-model";
+import type { SecurityFix } from "../reviews/security-fix-model";
 import type { ReviewCleanupResult, ReviewCleanupStepResult } from "./review-cleanup";
 import { ReviewAnchor, ReviewDepth, reviewScope } from "./review-session";
 
@@ -136,7 +137,15 @@ export type ReviewRestartStatus =
     | "noagent"
     | "failed"
     | "offer"
-    | "leadgone";
+    | "leadgone"
+    // The security fix (pkg/molten/review/securityfix.go): a fix already stands for the advisories, joins the one in flight,
+    // is held (the developer stopped it, or it failed), waits for a place, or is someone else's.
+    | "covered"
+    | "addendum"
+    | "held"
+    | "waiting"
+    | "external"
+    | "stopped";
 
 export type ReviewRestartResult = {
     status: ReviewRestartStatus;
@@ -199,6 +208,8 @@ export type ReviewMergeCheck = {
 export type ReviewMergeStep = { id: "update" | "waitci" | "merge" };
 // must match MergeMethod… in pkg/molten/review/mergemethod.go, in GitHub's order
 export type ReviewMergeMethod = "merge" | "squash" | "rebase";
+// must match molten.ReleasePr… in pkg/molten/branches.go
+export type ReviewReleasePr = "syncback" | "rc";
 
 export type ReviewMergePlan = {
     id: string;
@@ -223,6 +234,8 @@ export type ReviewMergePlan = {
     queue?: boolean;
     // The repository's remembered method GitHub no longer allows: the sheet says what replaces it (#957).
     methodrefused?: ReviewMergeMethod;
+    // A release pull request (#2562): a merge commit by default, any other method asks for confirmation.
+    release?: ReviewReleasePr;
     checks: ReviewMergeCheck[];
     steps: ReviewMergeStep[];
     // The cleanup after the merge, every step planned.
@@ -252,6 +265,7 @@ export type ReviewMergeState =
 export type ReviewMergeRecord = {
     planid: string;
     method: string;
+    release?: ReviewReleasePr;
     planhead: string;
     head?: string;
     mergedoid?: string;
@@ -444,10 +458,17 @@ export type ReviewMergeMethods = {
     methodrule?: "queue" | "ruleset" | "linear";
     queue?: boolean;
     methodrefused?: ReviewMergeMethod;
+    // The request's release pull requests, which merge with a merge commit whatever the method (#2562).
+    releaseprs?: number[];
 };
 
-export function reviewMergeMethods(dir: string, repo: string, base: string): Promise<ReviewMergeMethods> {
-    return call(MergeMethodsCommand, { dir, repo, base }, GitTimeoutMs);
+export function reviewMergeMethods(
+    dir: string,
+    repo: string,
+    base: string,
+    prs?: { number: number; headref: string }[]
+): Promise<ReviewMergeMethods> {
+    return call(MergeMethodsCommand, { dir, repo, base, prs }, GitTimeoutMs);
 }
 
 export function reviewMergeCancel(repo: string, num: number): Promise<void> {
@@ -705,6 +726,8 @@ export type InvestigateCheck = {
     runid?: number;
     jobid?: number;
     local?: boolean;
+    // The advisories of the shared security block the check fails on: wavesrv sets it, and never believes the window's.
+    security?: string;
 };
 
 // The blockers a row read (#1020), as InvestigateRequest in pkg/molten/review/investigate.go names them.
@@ -802,6 +825,35 @@ export function askReleaseResolve(req: {
     tabname?: string;
 }): Promise<ReviewRestartResult> {
     return call(ReleaseResolveCommand, req, RestartTimeoutMs);
+}
+
+// must match SecurityFixCommand and SecurityFixStopCommand in pkg/molten/review/securityfix.go
+const SecurityFixCommand = "moltenreviewsecurityfix";
+const SecurityFixStopCommand = "moltenreviewsecurityfixstop";
+
+// What a request for the fix of a shared security block answers: the agent that started (as for any agent MoltenTerm
+// starts, so the window can offer another one) and where the fix stands.
+export type ReviewSecurityFixResult = ReviewRestartResult & { fix?: SecurityFix };
+
+// askSecurityFix is the developer's click on "Launch the fix" of a shared security block (FR-REV-036 AC10), or their
+// answer "this time only" to the first-time ask: one ticket and one agent, in the background, in a new copy of the trunk.
+// wavesrv reads the block named by its fingerprint from its own last assessment, never the advisories from the window.
+export function askSecurityFix(req: {
+    dir: string;
+    repo: string;
+    trunk: string;
+    fingerprint: string;
+    workspaceid: string;
+    tabname?: string;
+    agent?: string;
+}): Promise<ReviewSecurityFixResult> {
+    return call(SecurityFixCommand, req, RestartTimeoutMs);
+}
+
+// stopSecurityFix is the developer's Stop, from the block, the notification or the card (FR-REV-036 AC13): the agent's
+// session ends and the fix is never started again on its own for the same advisories.
+export function stopSecurityFix(req: { dir: string; fingerprint: string }): Promise<ReviewSecurityFixResult> {
+    return call(SecurityFixStopCommand, req);
 }
 
 const MarkReadyCommand = "moltenreviewmarkready";

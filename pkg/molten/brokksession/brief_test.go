@@ -175,7 +175,7 @@ func TestTheBriefTeachesTheConclusionAndTheProject(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the conclusion's example is refused: %v", err)
 	}
-	if applied.Brief == nil || len(applied.Added) != 4 {
+	if applied.Brief == nil || len(applied.Added) != 3 {
 		t.Errorf("the example concludes %+v and adds %v", applied.Brief, applied.Added)
 	}
 	actions := map[string]bool{}
@@ -184,10 +184,17 @@ func TestTheBriefTeachesTheConclusionAndTheProject(t *testing.T) {
 			actions[n.Action] = true
 		}
 	}
-	if !actions[brainstorm.ActionProject] || !actions[brainstorm.ActionSaaSFoundry] || !actions[brainstorm.ActionHandoff] {
+	// #2701: MoltenTerm works without SaaSFoundry, so the example he is taught proposes no SaaSFoundryAI setup and
+	// its brief names no SaaSFoundryAI profile; he proposes it only when the developer asks for it.
+	if !actions[brainstorm.ActionProject] || actions[brainstorm.ActionSaaSFoundry] || !actions[brainstorm.ActionHandoff] {
 		t.Errorf("the example proposes %v", actions)
 	}
-	for _, want := range []string{`"action": "project"`, `"action": "saasfoundry"`, `"action": "handoff"`, "never prices it", "a market value, a revenue, a valuation or a success", "acts only on their click", "Never ask the developer for a key"} {
+	if applied.Brief.Profile != "" {
+		t.Errorf("the example's brief names a SaaSFoundryAI profile: %q", applied.Brief.Profile)
+	}
+	for _, want := range []string{`"action": "project"`, `"action": "saasfoundry"`, `"action": "handoff"`,
+		"only when the developer asked for SaaSFoundryAI", "never suggest it on your own",
+		"never prices it", "a market value, a revenue, a valuation or a success", "acts only on their click", "Never ask the developer for a key"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the brief lacks %q", want)
 		}

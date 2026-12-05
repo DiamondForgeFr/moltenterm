@@ -8,6 +8,7 @@
 import { cn, fireAndForget } from "@/util/util";
 import { useEffect, useId, useRef } from "react";
 import { useT } from "./i18n/i18n";
+import { Switch } from "./suite/controls";
 import { nextToggleIndex, ToggleGroup, ToggleOption } from "./suite/suite";
 import { ShownLook, useShownLook, WindowLookModel } from "./window-look";
 import {
@@ -63,7 +64,7 @@ function textureTileStyle(kind: TextureKind, look: WindowLook, drawn: WindowLook
     const translucent = isTranslucent(drawn);
     const frame = "var(--mt-surface-0)";
     const backgroundColor = translucent
-        ? `color-mix(in srgb, ${frame} ${Math.round(drawn.opacity * 100)}%, rgb(150 150 150))`
+        ? `color-mix(in srgb, ${frame} ${Math.round(drawn.opacity * 100)}%, var(--mt-window-behind))`
         : frame;
     const texture = textureBackground(kind, look.intensity, textureTone(drawn));
     return texture == null
@@ -217,22 +218,18 @@ export function OpacityControl({
                 </span>
             </div>
             <div>
-                <button
-                    type="button"
-                    role="switch"
-                    aria-checked={look.blur}
+                <Switch
+                    on={look.blur}
                     disabled={unavailable || !shown.support.blur}
-                    onClick={() => {
-                        const blur = !look.blur;
+                    onChange={(blur) => {
                         onLook({ ...look, blur, opacity: clampOpacity(look.opacity, blur) });
                         onCommit();
                     }}
                     data-action="look-blur"
-                    className="inline-flex cursor-pointer items-center gap-2 rounded-4 px-1 text-12 text-secondary disabled:cursor-default disabled:opacity-60"
+                    className="text-12 text-secondary"
                 >
-                    <span className={cn("molten-cmdpanel-switch", look.blur && "is-on")} aria-hidden />
                     {t("workspace.look.blur")}
-                </button>
+                </Switch>
             </div>
             <TextureControl shown={shown} onLook={onLook} onCommit={onCommit} />
             <div className="flex flex-wrap items-center justify-end gap-2">

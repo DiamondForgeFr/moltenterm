@@ -11,6 +11,9 @@ import { useAtomValue } from "jotai";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
 import { useT, useTCount } from "../i18n/i18n";
+import { MoltenButton } from "../suite/button";
+import { GroupHeader } from "../suite/group-header";
+import { Tag } from "../suite/labels";
 import type { OwnersFilter } from "./reviews-owners-filter";
 import { ownersNamesFitting } from "./reviews-owners-fit";
 import { MinNamesShown, OwnerFacts, ownersFilterFacts } from "./reviews-owners-model";
@@ -18,20 +21,6 @@ import type { ViewScopeState } from "./reviews-owners-store";
 import type { ElsewhereWaits } from "./reviews-workspace-model";
 
 export type OwnerCount = { name: string; count: number; subs: number };
-
-function Initial({ name, dashed }: { name: string; dashed?: boolean }) {
-    return (
-        <span
-            className={cn(
-                "inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-11 font-semibold",
-                dashed ? "border border-dashed border-border text-muted" : "bg-hover text-accent"
-            )}
-            aria-hidden
-        >
-            {dashed ? "?" : name.trim().slice(0, 1).toUpperCase()}
-        </span>
-    );
-}
 
 // Loaded on demand: the menu only shows once the developer opens it, so its code stays out of the JS every tab view
 // loads up front (NFR-PERF-003, bundle.initialJsMB).
@@ -125,25 +114,21 @@ export function OwnerChip({ owner, byHand }: { owner: OwnerFacts; byHand?: boole
     const t = useT();
     if (owner == null) {
         return byHand ? (
-            <span
-                className="shrink-0 rounded-full border border-dashed border-border px-2 text-11 leading-4 whitespace-nowrap text-muted"
-                title={t("reviews.owners.byHandTitle")}
+            <Tag
+                className="border-dashed [--df-tag-fg:var(--df-text-muted)]"
+                data-tip={t("reviews.owners.byHandTitle")}
                 data-testid="reviews-owner-chip"
                 data-owner=""
             >
                 {t("reviews.owners.byHand")}
-            </span>
+            </Tag>
         ) : null;
     }
     const text = owner.lead ? t("reviews.owners.subOf", { name: owner.name, lead: owner.lead }) : owner.name;
     return (
-        <span
-            className="shrink-0 rounded-full border border-border px-2 text-11 leading-4 whitespace-nowrap text-secondary"
-            data-testid="reviews-owner-chip"
-            data-owner={owner.name}
-        >
+        <Tag data-testid="reviews-owner-chip" data-owner={owner.name}>
             {text}
-        </span>
+        </Tag>
     );
 }
 
@@ -167,46 +152,54 @@ export function LeadGroupHeader({
     const t = useT();
     const unowned = lead === "";
     const name = unowned ? t("reviews.owners.noAgentGroup") : lead;
+    const title = subs.length > 0 ? `${name} ${t("reviews.owners.groupSubs", { names: subs.join(", ") })}` : name;
+    const hasActions = unowned || onFilter != null || onToggle != null;
     return (
-        <div
-            className="flex items-center gap-2 border-b border-border/60 bg-white/[0.02] px-3 py-1.5 text-13 last:border-b-0"
+        <GroupHeader
+            form="band"
+            title={title}
+            count={count}
+            actions={
+                hasActions ? (
+                    <span className="flex min-w-0 items-center gap-2">
+                        {unowned ? (
+                            <span className="min-w-0 truncate text-12 text-muted">
+                                {t("reviews.owners.noAgentHint")}
+                            </span>
+                        ) : null}
+                        {onFilter != null ? (
+                            <MoltenButton
+                                variant="secondary"
+                                type="button"
+                                className="h-6 rounded-full px-2.5 py-0"
+                                onClick={onFilter}
+                                data-testid="reviews-owners-group-filter"
+                            >
+                                {t("reviews.owners.filterOn", { name: lead })}
+                            </MoltenButton>
+                        ) : null}
+                        {onToggle != null ? (
+                            <MoltenButton
+                                variant="icon"
+                                type="button"
+                                className="rounded-4"
+                                aria-expanded={open}
+                                aria-label={name}
+                                onClick={onToggle}
+                                data-testid="reviews-owners-group-toggle"
+                            >
+                                <i
+                                    className={cn("fa fa-solid text-10", open ? "fa-chevron-down" : "fa-chevron-right")}
+                                    aria-hidden
+                                />
+                            </MoltenButton>
+                        ) : null}
+                    </span>
+                ) : undefined
+            }
             data-testid="reviews-owners-group"
             data-lead={lead}
-        >
-            <Initial name={name} dashed={unowned} />
-            <span className={cn("font-semibold", unowned ? "text-secondary" : "text-primary")}>{name}</span>
-            {subs.length > 0 ? (
-                <span className="text-muted">{t("reviews.owners.groupSubs", { names: subs.join(", ") })}</span>
-            ) : null}
-            <span className="text-muted tabular-nums">· {count}</span>
-            {unowned ? <span className="truncate text-12 text-muted">· {t("reviews.owners.noAgentHint")}</span> : null}
-            <span className="grow" />
-            {onFilter != null ? (
-                <button
-                    type="button"
-                    className="h-6 cursor-pointer rounded-full border border-border px-2.5 text-12 text-secondary hover:bg-hover hover:text-primary"
-                    onClick={onFilter}
-                    data-testid="reviews-owners-group-filter"
-                >
-                    {t("reviews.owners.filterOn", { name: lead })}
-                </button>
-            ) : null}
-            {onToggle != null ? (
-                <button
-                    type="button"
-                    className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-4 text-muted hover:bg-hover hover:text-primary"
-                    aria-expanded={open}
-                    aria-label={name}
-                    onClick={onToggle}
-                    data-testid="reviews-owners-group-toggle"
-                >
-                    <i
-                        className={cn("fa fa-solid text-10", open ? "fa-chevron-down" : "fa-chevron-right")}
-                        aria-hidden
-                    />
-                </button>
-            ) : null}
-        </div>
+        />
     );
 }
 
@@ -217,7 +210,9 @@ export function OthersWaitLine({
     revealed,
     onToggle,
     onOpenProject,
+    className,
 }: {
+    className?: string;
     // The hidden pull requests that wait for the developer in this project, and in the workspace's other projects: the
     // line counts them all and names the other projects (FR-REV-034 with FR-SHELL-087).
     local: number;
@@ -234,7 +229,10 @@ export function OthersWaitLine({
     }
     return (
         <div
-            className="flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-6 border border-dashed border-border bg-white/[0.02] px-3 py-2 text-13 text-secondary"
+            className={cn(
+                "flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-6 border border-dashed border-border bg-veil/[0.02] px-3 py-2 text-13 text-secondary",
+                className
+            )}
             role="status"
             data-testid="reviews-owners-waits"
             data-count={count}
@@ -247,31 +245,34 @@ export function OthersWaitLine({
                     {elsewhere.map((e, i) => (
                         <span key={e.projectId}>
                             {i > 0 ? ", " : ""}
-                            <button
+                            <MoltenButton
+                                variant="link"
                                 type="button"
-                                className="cursor-pointer text-muted hover:text-primary hover:underline"
-                                title={t("reviews.owners.openProject", { project: e.label })}
+                                className="text-13 leading-[inherit]"
+                                data-tip={t("reviews.owners.openProject", { project: e.label })}
                                 onClick={() => onOpenProject?.(e.projectId)}
                                 data-testid="reviews-owners-waits-project"
                                 data-project={e.projectId}
                             >
                                 {t("reviews.owners.inProject", { count: e.count, project: e.label })}
-                            </button>
+                            </MoltenButton>
                         </span>
                     ))}
                 </span>
             ) : null}
             <span className="grow" />
             {local > 0 ? (
-                <button
+                <MoltenButton
+                    variant="link"
+                    tone="accent"
                     type="button"
-                    className="cursor-pointer text-accent hover:underline"
+                    className="text-13 leading-[inherit]"
                     onClick={onToggle}
                     aria-pressed={revealed}
                     data-testid="reviews-owners-waits-toggle"
                 >
                     {revealed ? t("reviews.owners.waitsHide") : t("reviews.owners.waitsShow")}
-                </button>
+                </MoltenButton>
             ) : null}
         </div>
     );

@@ -14,7 +14,7 @@
 import { makeORef, useWaveObjectValue } from "@/app/store/wos";
 import { cn } from "@/util/util";
 import { atom, useAtomValue } from "jotai";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { mostUrgentAgentState } from "./agent-state-model";
 import { AgentStates } from "./agent-state-store";
 import { AgentStateDot } from "./agent-state-ui";
@@ -23,6 +23,9 @@ import { ProductCoffeeDrop } from "./keepawake-ui";
 import { productGridEntries, productIconEntry, RailProductUnit, UnitMoves, worstLabel } from "./rail-groups";
 import { RailTray, showRailMenu, useRailTrayHost } from "./rail-tray";
 import { railGroupMenu, railMoreLabel } from "./rail-tray-model";
+import { TextField } from "./suite/fields";
+import { CountBadge, type StatusDotState } from "./suite/labels";
+import { Popover } from "./suite/popover";
 import { RailBadgeClass, WorkspaceIcon } from "./workspace-icon";
 import { workspaceIconSource } from "./workspace-icon-model";
 import { RailMove } from "./workspace-order";
@@ -68,16 +71,9 @@ function RenameField({
 }) {
     const t = useT();
     const [value, setValue] = useState(initial);
-    const [place, setPlace] = useState<{ top: number; left: number }>(null);
+    const [placed, setPlaced] = useState(false);
     const inputRef = useRef<HTMLInputElement>(null);
-    useLayoutEffect(() => {
-        const rect = anchor.current?.getBoundingClientRect();
-        if (rect != null) {
-            setPlace({ top: rect.top + rect.height / 2, left: rect.right + 8 });
-        }
-    }, [anchor]);
     // Focused once placed: a hidden field cannot take the focus.
-    const placed = place != null;
     useEffect(() => {
         if (!placed) {
             return;
@@ -86,11 +82,18 @@ function RenameField({
         inputRef.current?.select();
     }, [placed]);
     return (
-        <div
-            className="fixed z-[9500] -translate-y-1/2 rounded-4 border border-border bg-surface-3 p-1 shadow-command"
-            style={{ top: place?.top ?? 0, left: place?.left ?? 0, visibility: place == null ? "hidden" : undefined }}
+        <Popover
+            anchor={anchor.current}
+            placement="right"
+            strategy="fixed"
+            gap={8}
+            edge={false}
+            dismiss={false}
+            portal={false}
+            onPlaced={setPlaced}
+            className="p-1"
         >
-            <input
+            <TextField
                 ref={inputRef}
                 aria-label={t("rail.group.nameLabel")}
                 value={value}
@@ -107,33 +110,30 @@ function RenameField({
                     }
                 }}
                 onBlur={onCancel}
-                className="w-44 rounded-4 border border-border bg-transparent px-2 py-1 text-12 text-primary outline-none focus:border-accent"
+                className="w-44"
             />
-        </div>
+        </Popover>
     );
 }
 
-export type RailAnchor = { top: number; left: number };
-
-export const WorstDotClasses: Record<string, string> = {
-    red: "bg-error",
-    amber: "bg-warning",
+// Red is blocked; amber needs an answer, so it is the waiting mark (straw is never a dot).
+export const WorstStates: Record<string, StatusDotState> = {
+    red: "blocked",
+    amber: "waiting",
 };
 
 // The badge of a member's worst state (red over amber), top-left: the unread dot holds the top-right corner, the agent
 // state the bottom-right and the coffee the bottom-left.
 export function WorstDot({ worst, className }: { worst: string; className?: string }) {
-    const color = WorstDotClasses[worst];
-    if (color == null) {
+    const state = WorstStates[worst];
+    if (state == null) {
         return null;
     }
     return (
-        <span
-            className={cn(
-                "molten-rail-worst pointer-events-none absolute top-0.5 left-0.5 h-2 w-2 rounded-full ring-2 ring-[var(--color-background)]",
-                color,
-                className
-            )}
+        <CountBadge
+            state={state}
+            dot
+            className={cn("molten-rail-worst pointer-events-none top-0.5 left-0.5", className)}
             role="img"
             aria-label={worstLabel(worst)}
         />
@@ -187,7 +187,6 @@ export function RailProduct({
     moves,
     dragOffsetY,
     onToggle,
-    onHover,
     onMove,
     onPointerDown,
     takeSuppressedClick,
@@ -204,7 +203,6 @@ export function RailProduct({
     // How far a drag draws the product from its place; null when it is not dragged.
     dragOffsetY: number;
     onToggle: () => void;
-    onHover: (label: string, anchor: RailAnchor) => void;
     onMove: (move: RailMove, refocus: boolean) => void;
     onPointerDown: (e: React.PointerEvent<HTMLElement>) => void;
     takeSuppressedClick: () => boolean;
@@ -229,7 +227,6 @@ export function RailProduct({
         if (takeSuppressedClick()) {
             return;
         }
-        onHover(null, null);
         onToggle();
     };
     const menuItems = () =>
@@ -251,7 +248,6 @@ export function RailProduct({
         if ((e.target as Element).closest?.("[data-rail-member]") != null) {
             return;
         }
-        onHover(null, null);
         showRailMenu(unit.id, menuItems(), e);
     };
     const onKeyDown = (e: React.KeyboardEvent) => {
@@ -329,12 +325,8 @@ export function RailProduct({
                     detail={count}
                     lead={36}
                     moreLabel={railMoreLabel(name)}
-                    onMore={(button) => {
-                        onHover(null, null);
-                        showRailMenu(unit.id, menuItems(), null, button);
-                    }}
+                    onMore={(button) => showRailMenu(unit.id, menuItems(), null, button)}
                     nameProps={{ onClick, onPointerDown }}
-                    onTooltip={onHover}
                 />
                 {local?.renaming ? (
                     <RenameField

@@ -14,13 +14,17 @@ import { serverErrorText } from "../i18n/server-text";
 import { LearnedSection } from "../learning/learned-section";
 import { learnFromRun } from "../learning/learning-client";
 import { applyPrefill, runLabel, stillPrefilled, WorkflowPipelineSetup } from "../learning/learning-model";
-import { PrefillMark } from "../learning/prefill-mark";
 import { useLearned } from "../learning/use-learned";
-import { MoltenWave } from "../molten-button";
 import { MotionClass } from "../molten-motion";
 import { usePanelOrigin } from "../panel-cta";
+import { MoltenButton } from "../suite/button";
+import { SegmentedControl } from "../suite/controls";
+import { SelectField, TextArea, TextField } from "../suite/fields";
+import { GroupHeader } from "../suite/group-header";
+import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { analysePipeline, optionsOfAnswers, PointAnswers, sameOptions } from "./release-setup-analyse-model";
+import { SetupBlock } from "./release-setup-block";
 import { BoardSection, useBoardText, useSetupBoard } from "./release-setup-board";
 import { acceptedBy, acceptedKeys, boardSteps, openItems, previewDraft } from "./release-setup-board-model";
 import {
@@ -83,25 +87,6 @@ import { canSaveTemplate, SetupTemplateFit } from "./release-setup-template-mode
 import { UpdateFilesNote, updateReady, useSetupCheck } from "./release-setup-update";
 
 export const NewTicketChoice: SetupTicketChoice = { ticket: 0, create: true, title: "" };
-
-const PlainButton =
-    "cursor-pointer rounded-4 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50";
-const SectionClass = "flex flex-col gap-2 rounded-6 border border-border p-3";
-const SectionTitle = "text-12 font-medium text-primary";
-
-// A block's title, with the mark of a choice the learning filled in (FR-LRN-004): it stays while the field holds the
-// value learned from the earlier runs.
-function SectionHead({ title, marked }: { title: string; marked?: boolean }) {
-    if (!marked) {
-        return <div className={SectionTitle}>{title}</div>;
-    }
-    return (
-        <div className="flex flex-wrap items-center gap-2">
-            <span className={SectionTitle}>{title}</span>
-            <PrefillMark />
-        </div>
-    );
-}
 
 function Check({
     checked,
@@ -208,44 +193,35 @@ function ManualForm({
         setText("");
     };
     return (
-        <div
-            className="flex flex-col gap-1.5 rounded-4 border border-dashed border-border p-2"
-            data-testid="setup-manual-form"
-        >
-            <input
+        <div className="flex flex-col gap-1.5 border-t border-border pt-2" data-testid="setup-manual-form">
+            <TextField
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder={t("mc.setup.manual.titlePlaceholder")}
-                className="rounded-4 border border-border bg-transparent px-2 py-1 text-12 text-primary"
                 data-testid="setup-manual-title"
             />
-            <textarea
+            <TextArea
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 placeholder={t("mc.setup.manual.textPlaceholder")}
                 rows={2}
-                className="rounded-4 border border-border bg-transparent px-2 py-1 font-mono text-11 text-primary"
+                mono
                 data-testid="setup-manual-text"
             />
             <div className="flex flex-wrap items-center gap-2 text-11 text-muted">
                 <label className="flex items-center gap-1">
                     {t("mc.setup.manual.channel")}
-                    <select
-                        value={channel}
-                        onChange={(e) => setChannel(e.target.value as "" | SetupChannel)}
-                        className="cursor-pointer rounded-4 border border-border bg-transparent px-1 py-0.5 text-11 text-primary"
-                    >
+                    <SelectField value={channel} onChange={(e) => setChannel(e.target.value as "" | SetupChannel)}>
                         <option value="">{t("mc.setup.manual.both")}</option>
                         <option value="rc">{t("mc.setup.flow.rc")}</option>
                         <option value="public">{t("mc.setup.flow.public")}</option>
-                    </select>
+                    </SelectField>
                 </label>
                 <label className="flex items-center gap-1">
                     {t("mc.setup.manual.before")}
-                    <select
+                    <SelectField
                         value={before}
                         onChange={(e) => setBefore(e.target.value)}
-                        className="cursor-pointer rounded-4 border border-border bg-transparent px-1 py-0.5 text-11 text-primary"
                         data-testid="setup-manual-before"
                     >
                         <option value="">{t("mc.setup.manual.beforeCut")}</option>
@@ -254,17 +230,18 @@ function ManualForm({
                                 {id}
                             </option>
                         ))}
-                    </select>
+                    </SelectField>
                 </label>
-                <button
+                <MoltenButton
+                    variant="secondary"
                     type="button"
                     disabled={!title.trim() || !text.trim()}
                     onClick={add}
-                    className={cn(PlainButton, "ml-auto py-1 text-11")}
+                    className="ml-auto rounded-4 py-1 text-11"
                     data-testid="setup-manual-add"
                 >
                     {t("mc.setup.manual.add")}
-                </button>
+                </MoltenButton>
             </div>
         </div>
     );
@@ -364,30 +341,20 @@ export function ChoicesStep({
     return (
         <div className="flex flex-col gap-3">
             {!bare && options.channels.length > 1 ? (
-                <div className="flex gap-1" role="tablist">
-                    {options.channels.map((c) => (
-                        <button
-                            key={c}
-                            type="button"
-                            role="tab"
-                            aria-selected={channel === c}
-                            onClick={() => setChannel(c)}
-                            className={cn(
-                                PlainButton,
-                                "py-1 text-11",
-                                channel === c && "mt-selected-action text-primary"
-                            )}
-                        >
-                            {t(`mc.setup.flow.${c}`)}
-                        </button>
-                    ))}
-                </div>
+                <SegmentedControl<SetupChannel>
+                    variant="tabs"
+                    size="sm"
+                    label={t("mc.setup.diagram.label")}
+                    className="self-start"
+                    segments={options.channels.map((c) => ({ value: c, label: t(`mc.setup.flow.${c}`) }))}
+                    selected={channel}
+                    onSelect={setChannel}
+                />
             ) : null}
             {bare ? null : <FlowDiagram model={flowModel(draft, channel, options.tagprefix)} />}
             {bare ? null : <FlowReasons draft={draft} options={options} />}
-            <div className="grid grid-cols-1 gap-3 @min-[40rem]:grid-cols-2 @min-[80rem]:grid-cols-3">
-                <div className={SectionClass}>
-                    <div className={SectionTitle}>{t("mc.setup.choices.branchModel")}</div>
+            <div className="grid grid-cols-1 gap-x-6 @min-[40rem]:grid-cols-2 @min-[80rem]:grid-cols-3">
+                <SetupBlock title={t("mc.setup.choices.branchModel")} concept="git">
                     <Choices
                         name="branchmodel"
                         choices={draft.branchmodels}
@@ -409,9 +376,8 @@ export function ChoicesStep({
                         }
                     />
                     <ReconcileCheck draft={draft} options={options} onChange={onChange} />
-                </div>
-                <div className={SectionClass}>
-                    <SectionHead title={t("mc.setup.choices.merge")} marked={marked("merge")} />
+                </SetupBlock>
+                <SetupBlock title={t("mc.setup.choices.merge")} concept="merged" learned={marked("merge")}>
                     <Choices
                         name="merge"
                         choices={draft.merges}
@@ -419,19 +385,16 @@ export function ChoicesStep({
                         onChange={(id) => onChange({ ...options, merge: id })}
                         labelOf={(id) => t(`mc.setup.merge.${id}`)}
                     />
-                </div>
-                <div className={SectionClass}>
-                    <SectionHead title={t("mc.setup.choices.tags")} marked={marked("tagprefix", "rcformat")} />
+                </SetupBlock>
+                <SetupBlock title={t("mc.setup.choices.tags")} concept="tags" learned={marked("tagprefix", "rcformat")}>
                     <label className="flex items-center gap-2 text-12 text-secondary">
                         {t("mc.setup.choices.tagPrefix")}
-                        <input
+                        <TextField
+                            mono
                             value={options.tagprefix}
                             onChange={(e) => onChange({ ...options, tagprefix: e.target.value.trim() })}
                             aria-invalid={!prefixOk}
-                            className={cn(
-                                "w-20 rounded-4 border bg-transparent px-2 py-0.5 font-mono text-12 text-primary",
-                                prefixOk ? "border-border" : "border-error/60"
-                            )}
+                            className="w-20"
                         />
                     </label>
                     <Choices
@@ -441,15 +404,15 @@ export function ChoicesStep({
                         onChange={(id) => onChange({ ...options, rcformat: id })}
                         labelOf={(id) => t(`mc.setup.rcFormat.${id}`, { prefix: options.tagprefix })}
                     />
-                </div>
-                <div className={SectionClass}>
-                    <SectionHead title={t("mc.setup.choices.notes")} marked={marked("notes")} />
+                </SetupBlock>
+                <SetupBlock title={t("mc.setup.choices.notes")} concept="notes" learned={marked("notes")}>
                     <label className="flex items-center gap-2 text-12 text-secondary">
                         {t("mc.setup.choices.notesPath")}
-                        <input
+                        <TextField
+                            mono
                             value={options.notespath}
                             onChange={(e) => onChange({ ...options, notespath: e.target.value.trim() })}
-                            className="min-w-0 flex-1 rounded-4 border border-border bg-transparent px-2 py-0.5 font-mono text-12 text-primary"
+                            className="flex-1"
                             data-testid="setup-notes-path"
                         />
                     </label>
@@ -471,9 +434,8 @@ export function ChoicesStep({
                             hint={t("mc.setup.choices.changelogHint")}
                         />
                     ))}
-                </div>
-                <div className={SectionClass}>
-                    <div className={SectionTitle}>{t("mc.setup.choices.workflows")}</div>
+                </SetupBlock>
+                <SetupBlock title={t("mc.setup.choices.workflows")} concept="ci">
                     {ciWorkflows.map((w) => (
                         <Check
                             key={w.file}
@@ -518,9 +480,12 @@ export function ChoicesStep({
                             />
                         );
                     })}
-                </div>
-                <div className={SectionClass}>
-                    <SectionHead title={t("mc.setup.choices.after")} marked={marked("milestone", "syncback")} />
+                </SetupBlock>
+                <SetupBlock
+                    title={t("mc.setup.choices.after")}
+                    concept="release"
+                    learned={marked("milestone", "syncback")}
+                >
                     <Check
                         checked={options.syncback}
                         disabled={options.branchmodel === "single"}
@@ -533,18 +498,14 @@ export function ChoicesStep({
                         onChange={(on) => onChange({ ...options, milestone: on })}
                         label={t("mc.setup.choices.milestone")}
                     />
-                </div>
-                <LabelsSection
-                    draft={draft}
-                    options={options}
-                    onChange={onChange}
-                    sectionClass={SectionClass}
-                    titleClass={SectionTitle}
-                />
+                </SetupBlock>
+                <LabelsSection draft={draft} options={options} onChange={onChange} />
             </div>
-            <div className={SectionClass}>
-                <div className={SectionTitle}>{t("mc.setup.choices.manual")}</div>
-                <p className="text-11 text-muted">{t("mc.setup.choices.manualHint")}</p>
+            <SetupBlock
+                title={t("mc.setup.choices.manual")}
+                concept="yourTurn"
+                description={t("mc.setup.choices.manualHint")}
+            >
                 {options.manual.map((m) => (
                     <div key={m.id} className="flex items-start gap-2 text-12" data-testid="setup-manual-row">
                         <i className="fa fa-solid fa-hand mt-0.5 text-11 text-accent" />
@@ -554,17 +515,18 @@ export function ChoicesStep({
                                 {m.text}
                             </span>
                         </span>
-                        <button
+                        <MoltenButton
+                            variant="link"
+                            size="sm"
                             type="button"
                             onClick={() => onChange(removeManual(options, m.id))}
-                            className="cursor-pointer text-11 text-muted hover:text-primary"
                         >
                             {t("mc.setup.manual.remove")}
-                        </button>
+                        </MoltenButton>
                     </div>
                 ))}
                 <ManualForm draft={draft} options={options} onAdd={onChange} />
-            </div>
+            </SetupBlock>
         </div>
     );
 }
@@ -574,7 +536,7 @@ export function DiffView({ before, after }: { before: string; after: string }) {
     const rows = diffHunks(lineDiff(before, after));
     return (
         <div
-            className="max-h-[max(18rem,calc(100vh-26rem))] overflow-auto rounded-6 border border-border bg-black/30 font-mono text-11"
+            className="max-h-[max(18rem,calc(100vh-26rem))] overflow-auto rounded-6 border border-border bg-sink/30 font-mono text-11"
             data-testid="setup-diff"
         >
             {rows.map((row, i) =>
@@ -1198,9 +1160,10 @@ export function ReleaseSetup({
                         )}
                     </span>
                     {at > 0 && !plainShown && (!done || step === "template") ? (
-                        <button
+                        <MoltenButton
+                            variant="secondary"
                             type="button"
-                            className={PlainButton}
+                            className="rounded-4"
                             onClick={() =>
                                 step === "understand" && path === "describe" && survey != null
                                     ? choosePath("analyse")
@@ -1209,11 +1172,12 @@ export function ReleaseSetup({
                             disabled={writing || templateForm.saving}
                         >
                             {t("mc.setup.back")}
-                        </button>
+                        </MoltenButton>
                     ) : null}
-                    <button
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
-                        className={PlainButton}
+                        className="rounded-4"
                         onClick={onClose}
                         disabled={writing || templateForm.saving}
                         data-testid="setup-close"
@@ -1225,37 +1189,33 @@ export function ReleaseSetup({
                             : done
                               ? t("common.close")
                               : t("mc.setup.stepper.close")}
-                    </button>
+                    </MoltenButton>
                     {step === "template" ? (
-                        <button
+                        <MoltenButton
                             key="save-template"
+                            variant="primary"
                             type="button"
-                            className="molten-btn inline-flex cursor-pointer items-center rounded-6 px-3 py-1.5 text-12 disabled:cursor-default disabled:opacity-50"
+                            className="inline-flex items-center"
                             disabled={!templateForm.canSave}
                             onClick={templateForm.save}
                             data-testid="setup-template-save"
                         >
                             {templateForm.saving ? <DominoLoader className="mr-1.5" /> : null}
                             {templateForm.saved ? t("mc.setup.template.savedButton") : t("mc.setup.template.save")}
-                            <MoltenWave />
-                        </button>
+                        </MoltenButton>
                     ) : step === "prepare" ? (
                         <>
-                            <button
+                            <MoltenButton
                                 key="next-template"
+                                variant={done ? "primary" : "secondary"}
                                 type="button"
-                                className={
-                                    done
-                                        ? "molten-btn cursor-pointer rounded-6 px-3 py-1.5 text-12 disabled:cursor-default disabled:opacity-50"
-                                        : PlainButton
-                                }
+                                className={done ? undefined : "rounded-4"}
                                 disabled={!ready || writing}
                                 onClick={() => goTo("template")}
                                 data-testid="setup-next-template"
                             >
                                 {t(nextLabelKey(step, path))}
-                                {done ? <MoltenWave /> : null}
-                            </button>
+                            </MoltenButton>
                             {check != null ? (
                                 <PrFooterButtons
                                     plan={check.pr}
@@ -1277,10 +1237,10 @@ export function ReleaseSetup({
                             )}
                         </>
                     ) : plainShown ? null : (
-                        <button
+                        <MoltenButton
                             key="next"
+                            variant="primary"
                             type="button"
-                            className="molten-btn cursor-pointer rounded-6 px-3 py-1.5 text-12 disabled:cursor-default disabled:opacity-50"
                             disabled={!ready}
                             onClick={() => goNext(next)}
                             data-testid="setup-next"
@@ -1290,19 +1250,15 @@ export function ReleaseSetup({
                                     ? "mc.setup.stepper.nextUpdate"
                                     : nextLabelKey(step, path)
                             )}
-                            <MoltenWave />
-                        </button>
+                        </MoltenButton>
                     )}
                 </>
             }
         >
             {(error && !(step === "detect" && survey?.pipeline === "invalid")) || (updating && upd.error) ? (
-                <p
-                    className="rounded-4 border border-error/40 bg-error/10 px-2 py-1.5 text-12 text-danger"
-                    role="alert"
-                >
+                <Callout tone="danger" role="alert">
                     {error || upd.error}
-                </p>
+                </Callout>
             ) : null}
             {step === "detect" ? (
                 survey == null && surveyError == null ? (
@@ -1387,16 +1343,13 @@ export function ReleaseSetup({
                                         draft={draft}
                                         options={updating ? { ...options, ...(check?.options ?? {}) } : options}
                                         onChange={updating ? upd.adjust : change}
-                                        sectionClass={SectionClass}
-                                        titleClass={SectionTitle}
                                     />
                                 )
                             }
                             allChoices={
                                 <fieldset disabled className="flex flex-col gap-3" data-testid="setup-all-choices">
-                                    <legend className="mb-2 text-11 font-medium text-secondary uppercase">
-                                        {t("mc.setup.analyse.allChoices")}
-                                    </legend>
+                                    <legend className="sr-only">{t("mc.setup.analyse.allChoices")}</legend>
+                                    <GroupHeader form="label" title={t("mc.setup.analyse.allChoices")} aria-hidden />
                                     {updating ? (
                                         <ChoicesStep
                                             draft={draft}
@@ -1549,7 +1502,7 @@ function SetupPanelFrame({
         <div className="@container/setup flex h-full min-h-0 w-full flex-col" data-role="mc-release-setup">
             {/* The header stays above the scrolling blocks: a chip or an icon tile rising above a block's border
                 slides under it, never over it (#1163). */}
-            <div className="relative z-10 shrink-0 border-b border-border bg-background px-8 py-3 shadow-[0_8px_12px_-10px_rgb(0_0_0/0.7)] @max-w600/setup:px-5">
+            <div className="relative z-10 shrink-0 border-b border-border bg-background px-8 py-3 shadow-[0_8px_12px_-10px_color-mix(in_srgb,var(--mt-sink)_70%,transparent)] @max-w600/setup:px-5">
                 <div className="text-13 leading-5 font-semibold">{title}</div>
                 <div className="mt-0.5 text-12 text-muted">{subtitle}</div>
                 {aside ? <div className="mt-2">{aside}</div> : null}

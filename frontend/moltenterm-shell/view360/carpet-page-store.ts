@@ -3,7 +3,7 @@
 
 // What the carpet's tab strip reads of a web page panel (FR-SHELL-125): its favicon once loaded (the copy Electron main
 // kept, never the page's own address: #2045), the agent that opened
-// it, and its page actions for the tab menu. Read from the panel's own view model (browser-view.tsx), which keeps them
+// it, and its page actions for the tab menu. Read from the panel's own view model (browser-view-model.ts), which keeps them
 // in memory, so this file stays free of the browser's React code.
 
 import { getBlockComponentModel } from "@/app/store/global";
@@ -19,6 +19,8 @@ import { pageOpener, pageShareOf, type PageAgentTab, type PageShare } from "./ca
 export type CarpetPageModel = BrowserTabActions & {
     viewType: string;
     stateAtom: Atom<BrowserState>;
+    // "private" or "discreet" for a private page (#2727).
+    modeAtom?: Atom<string>;
     loads: { loadsAtom: Atom<Record<string, TabLoad>> };
     agents: { tabsAtom: Atom<Record<string, PageAgentTab>> };
     shareItems?: (tab: BrowserTab) => Promise<ContextMenuItem[]>;
@@ -74,8 +76,10 @@ export function makeCarpetPagesAtom(blockIds: string[]): Atom<Record<string, Car
             const loads = model.loads?.loadsAtom == null ? {} : get(model.loads.loadsAtom);
             const agentTabs = model.agents?.tabsAtom == null ? {} : get(model.agents.tabsAtom);
             const active = activePageTab(state);
+            // A private or discreet page has no site icon in the strip: the tab shows its mode's icon (#2727).
+            const mode = model.modeAtom == null ? null : get(model.modeAtom);
             next[blockId] = {
-                favicon: active?.engine ? null : tabFaviconSrc(loads?.[active?.id], get(faviconsAtom)),
+                favicon: active?.engine || mode != null ? null : tabFaviconSrc(loads?.[active?.id], get(faviconsAtom)),
                 agentName: pageOpener(active?.id, agentTabs),
                 share: pageShareOf(
                     (state?.tabs ?? []).map((tab) => tab.id),

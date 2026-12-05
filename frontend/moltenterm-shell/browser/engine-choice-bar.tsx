@@ -14,6 +14,8 @@ import { cn } from "@/util/util";
 import { atom, PrimitiveAtom, useAtomValue } from "jotai";
 import { useEffect } from "react";
 import { useT } from "../i18n/i18n";
+import { MoltenButton } from "../suite/button";
+import { InfoBar } from "../suite/info-bar";
 import { browserIconClass, BrowserList, InstalledBrowser } from "./browser-engine";
 import { choiceBarVisible, choiceBrowsers, choiceOnNavigate, EngineChoice, makeEngineChoice } from "./link-choice";
 
@@ -123,11 +125,11 @@ export function EngineChoiceBar({ choices, tabId, list, onStay, onHandOff, onDis
         onDismiss();
     };
     return (
-        <div
+        <InfoBar
             role="group"
             aria-label={t("browser.choice.aria", { site: choice.site })}
             onKeyDown={onKeyDown}
-            className="molten-browser-choice flex shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-border px-2 py-1.5 text-12"
+            className="molten-browser-choice"
         >
             <i className="fa fa-solid fa-globe shrink-0 text-11 text-secondary" />
             <span className="min-w-[150px] flex-1 truncate text-secondary">
@@ -143,7 +145,7 @@ export function EngineChoiceBar({ choices, tabId, list, onStay, onHandOff, onDis
                     <button
                         type="button"
                         onClick={() => onHandOff(choice, first)}
-                        title={t("browser.choice.handOffTitle", { browser: first.name })}
+                        data-tip={t("browser.choice.handOffTitle", { browser: first.name })}
                         className={cn(
                             "flex h-full cursor-pointer items-center gap-1.5 px-2 hover:bg-hover hover:text-primary",
                             others.length > 0 ? "rounded-l-4" : "rounded-4"
@@ -156,7 +158,7 @@ export function EngineChoiceBar({ choices, tabId, list, onStay, onHandOff, onDis
                         <button
                             type="button"
                             aria-label={t("browser.choice.otherBrowsers")}
-                            title={t("browser.choice.otherBrowsers")}
+                            data-tip={t("browser.choice.otherBrowsers")}
                             onClick={showOthers}
                             className="flex h-full cursor-pointer items-center rounded-r-6 border-l border-border px-1.5 hover:bg-hover hover:text-primary"
                         >
@@ -173,16 +175,17 @@ export function EngineChoiceBar({ choices, tabId, list, onStay, onHandOff, onDis
                     />
                     {t("browser.choice.remember", { site: choice.site })}
                 </label>
-                <button
+                <MoltenButton
                     type="button"
+                    variant="ghost"
                     aria-label={t("common.dismiss")}
-                    title={t("browser.choice.dismissTitle")}
+                    data-tip={t("browser.choice.dismissTitle")}
                     onClick={onDismiss}
-                    className="cursor-pointer rounded-6 px-1 text-secondary hover:bg-hover hover:text-primary"
+                    className="px-1 py-0"
                 >
                     <i className="fa fa-solid fa-xmark text-11" />
-                </button>
+                </MoltenButton>
             </div>
-        </div>
+        </InfoBar>
     );
 }

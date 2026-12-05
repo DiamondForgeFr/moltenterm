@@ -211,15 +211,10 @@ func backupCleanupLoop() {
 	}
 }
 
+// MOLTENTERM-PATCH (#2758): at most one debug:panic event per type and minute, with its count, so a panic in a loop
+// cannot flood db_tevent again.
 func panicTelemetryHandler(panicName string) {
-	activity := wshrpc.ActivityUpdate{NumPanics: 1}
-	err := telemetry.UpdateActivity(context.Background(), activity)
-	if err != nil {
-		log.Printf("error updating activity (panicTelemetryHandler): %v\n", err)
-	}
-	telemetry.RecordTEvent(context.Background(), telemetrydata.MakeTEvent("debug:panic", telemetrydata.TEventProps{
-		PanicType: panicName,
-	}))
+	telemetry.RecordPanic(panicName)
 }
 
 func sendTelemetryWrapper() {
@@ -567,6 +562,12 @@ func main() {
 	if err != nil {
 		log.Printf("error migrating timeline blocks: %v\n", err)
 	}
+	// MOLTENTERM-PATCH (#2531): the bookmarks kept per project in each workspace's meta become records placed at levels,
+	// in the client's meta, before any window loads them
+	err = wcore.MigrateLegacyBookmarks()
+	if err != nil {
+		log.Printf("error migrating bookmarks: %v\n", err)
+	}
 	err = clearTempFiles()
 	if err != nil {
 		log.Printf("error clearing temp files: %v\n", err)
@@ -594,9 +595,13 @@ func main() {
 	molten.StartAgentGuideSync()
 	// MOLTENTERM-PATCH (#161): first run, skip variable, onboarding route
 	wcore.StartMoltenFirstRun()
+	// MOLTENTERM-PATCH (#2687): the windows manage the accounts of the coding agents
+	wcore.StartAgentAccountsRoute()
 	wcore.StartWorkspaceIconSweep() // MOLTENTERM-PATCH (#295): imported icons no workspace references
 	// MOLTENTERM-PATCH (#358): the windows move workspaces in the rail
 	wcore.StartWorkspaceOrderRoute()
+	wcore.StartContextsRoute()  // MOLTENTERM-PATCH (#2476): the windows group workspaces into contexts
+	wcore.StartContextPins()    // MOLTENTERM-PATCH (#2526): the top row of pinned views is copied into each context, once
 	wcore.StartPanelMoveRoute() // MOLTENTERM-PATCH (#414): a tab's panel dragged onto the tab shown
 	wcore.StartReopenRoute()    // MOLTENTERM-PATCH (#512): the last closed pane or tab comes back
 	wcore.StartViewPinRoute()   // MOLTENTERM-PATCH (#1184): pinned views are read and opened on a project
@@ -612,6 +617,7 @@ func main() {
 	maybeStartPprofServer()
 	go stdinReadWatch()
 	go telemetryLoop()
+	telemetry.GoRepairTEvents() // MOLTENTERM-PATCH (#2758): removes a panic flood an earlier version left, after the start
 	go diagnosticLoop()
 	setupTelemetryConfigHandler()
 	go updateTelemetryCountsLoop()

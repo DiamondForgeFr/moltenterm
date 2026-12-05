@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
-	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -19,6 +18,8 @@ import (
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentsign"
+	"github.com/wavetermdev/waveterm/pkg/molten/secfix"
+	"github.com/wavetermdev/waveterm/pkg/molten/ticketref"
 	"github.com/wavetermdev/waveterm/pkg/panichandler"
 	"github.com/wavetermdev/waveterm/pkg/wps"
 )
@@ -52,6 +53,8 @@ const (
 	ReviewReportPresent = "present"
 	ReviewReportMissing = "missing"
 	ReviewReportUnknown = "unknown"
+	// No report found in a project that does not use SaaSFoundry, which alone asks for one (#2701): not a blocker.
+	ReviewReportOptional = "optional"
 
 	ReviewCheckSuccess = "success"
 	ReviewCheckFailure = "failure"
@@ -82,9 +85,6 @@ const (
 
 var reviewFailureWords = []string{"FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"}
 var reviewPendingWords = []string{"PENDING", "EXPECTED", "QUEUED", "IN_PROGRESS", "WAITING", "REQUESTED"}
-
-// A branch named after its ticket without a declared pattern: feature/579-reviews-view, fix/12.
-var defaultTicketBranchRe = regexp.MustCompile(`^[A-Za-z]+/(\d+)(?:[-_]|$)`)
 
 // The usual wordings of a test report heading (#789): sf-workflow prescribes no heading, so agents write "## Test
 // report", "## AI Testing report (PR #763)", "## AI testing (built app, ...)", "## Test results" or the French ones.
@@ -168,6 +168,9 @@ type ReviewPr struct {
 	Agents []agentsign.Signature `json:"agents,omitempty"`
 	// WaitsOn (#1841): the open PRs or issues the PR waits on, once the reports query read them (reviews_waits.go).
 	WaitsOn []ReviewDependency `json:"waitson,omitempty"`
+	// SecurityBlock (FR-REV-036): the fingerprint of the security block the PR's failed scan belongs to, once its
+	// advisories were read (reviews_security.go); the block itself is in the answer's SecurityBlocks.
+	SecurityBlock string `json:"securityblock,omitempty"`
 	// What the PR's body says it waits on, read with the PR.
 	declared []reviewDeclared
 }
@@ -194,6 +197,15 @@ type ReviewsAnswer struct {
 	Refreshing   bool   `json:"refreshing,omitempty"`
 	ReportsAt    int64  `json:"reportsat,omitempty"`
 	ReportsError string `json:"reportserror,omitempty"`
+	// The project's failed dependency or security scans (FR-REV-036, reviews_security.go): the sets of advisories that
+	// block pull requests and why a block is or is not shared, the checks that look like the scan and wait for the
+	// developer's answer, and the scans whose advisories could not be read. Empty until a failed scan was read.
+	SecurityBlocks []secfix.Block  `json:"securityblocks,omitempty"`
+	SecurityOffers []secfix.Offer  `json:"securityoffers,omitempty"`
+	SecurityUnread []secfix.Unread `json:"securityunread,omitempty"`
+	// The fixes of those blocks (FR-REV-036 AC9 to AC13, reviews_securityfix.go): the ones in flight and the ones that ended
+	// lately, whether the developer asked for them or the consent started them.
+	SecurityFixes []secfix.Fix `json:"securityfixes,omitempty"`
 }
 
 type ghReviewRollup struct {
@@ -453,73 +465,32 @@ func reviewMergeWithChecks(merge string, ci ReviewCi) string {
 	return merge
 }
 
-var branchPatternFieldRe = regexp.MustCompile(`\\\{([A-Za-z]+)\\\}`)
-
-// branchTicketRes turns the project's branch patterns (`feature/{N}-{description}`) into expressions that read the
-// ticket back; the default one comes last.
-func branchTicketRes(patterns map[string]string) []*regexp.Regexp {
-	keys := make([]string, 0, len(patterns))
-	for key := range patterns {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	var rtn []*regexp.Regexp
-	for _, key := range keys {
-		pattern := patterns[key]
-		if !strings.Contains(pattern, "{N}") {
-			continue
-		}
-		expr := branchPatternFieldRe.ReplaceAllStringFunc(regexp.QuoteMeta(pattern), func(field string) string {
-			switch field {
-			case `\{N\}`:
-				return `(\d+)`
-			case `\{description\}`:
-				return `.*`
-			}
-			return `[^/]*`
-		})
-		if re, err := regexp.Compile("^" + expr + "$"); err == nil {
-			rtn = append(rtn, re)
-		}
-	}
-	return append(rtn, defaultTicketBranchRe)
-}
-
-func ticketOfBranch(branch string, res []*regexp.Regexp) int {
-	for _, re := range res {
-		match := re.FindStringSubmatch(branch)
-		if len(match) < 2 {
-			continue
-		}
-		var n int
-		if _, err := fmt.Sscanf(match[1], "%d", &n); err == nil && n > 0 {
-			return n
-		}
-	}
-	return 0
-}
-
-// TicketOfBranch is the ticket a PR's head branch names (the project's branchNaming patterns, else type/N-...), 0
+// TicketOfBranch is the ticket a branch names in the project (ticketref: its branchNaming, else the default naming), 0
 // when it names none.
 func TicketOfBranch(dir string, branch string) int {
-	return ticketOfBranch(branch, branchTicketRes(readBranchNaming(dir)))
+	return ticketref.OfBranch(dir, branch)
+}
+
+// prTicket is a PR's ticket through ticketref (its closing issue, else its head branch) and where Reviews says it
+// comes from (ReviewTicketFrom…).
+func prTicket(res *ticketref.Resolver, refs []struct {
+	Number int `json:"number"`
+}, branch string) (int, string) {
+	closing := make([]int, 0, len(refs))
+	for _, ref := range refs {
+		closing = append(closing, ref.Number)
+	}
+	switch n, from := res.Ticket(closing, branch); from {
+	case ticketref.FromClosing:
+		return n, ReviewTicketFromClosing
+	case ticketref.FromBranch:
+		return n, ReviewTicketFromBranch
+	}
+	return 0, ""
 }
 
 // ReviewRollup is one entry of a PR's statusCheckRollup as gh returns it.
 type ReviewRollup = ghReviewRollup
-
-func readBranchNaming(dir string) map[string]string {
-	var sf struct {
-		Workflow struct {
-			BranchNaming map[string]string `json:"branchNaming"`
-		} `json:"workflow"`
-	}
-	data, err := os.ReadFile(filepath.Join(dir, molten.ProjectSaaSFoundryFile))
-	if err != nil || json.Unmarshal(data, &sf) != nil {
-		return nil
-	}
-	return sf.Workflow.BranchNaming
-}
 
 // reviewTarget is the branch the reviewed PRs target: the declared PR target branch, else the trunk the collector
 // resolved, else the configured one.
@@ -533,7 +504,7 @@ func reviewTarget(snap Snapshot) (string, string) {
 	return molten.ResolvedBranches(snap.Dir).Trunk, ReviewTargetFromTrunk
 }
 
-func makeReviewPr(pr ghReviewPr, ticketRes []*regexp.Regexp) ReviewPr {
+func makeReviewPr(pr ghReviewPr, ticketRes *ticketref.Resolver) ReviewPr {
 	rtn := ReviewPr{
 		Number:     pr.Number,
 		Title:      pr.Title,
@@ -555,17 +526,7 @@ func makeReviewPr(pr ghReviewPr, ticketRes []*regexp.Regexp) ReviewPr {
 		ReviewDecision: pr.ReviewDecision,
 	}
 	rtn.Agents, _ = agentsign.PrAgents(nil, pr.Body)
-	for _, ref := range pr.ClosingIssuesReferences {
-		if ref.Number > 0 {
-			rtn.Ticket, rtn.TicketFrom = ref.Number, ReviewTicketFromClosing
-			break
-		}
-	}
-	if rtn.Ticket == 0 {
-		if n := ticketOfBranch(pr.HeadRefName, ticketRes); n > 0 {
-			rtn.Ticket, rtn.TicketFrom = n, ReviewTicketFromBranch
-		}
-	}
+	rtn.Ticket, rtn.TicketFrom = prTicket(ticketRes, pr.ClosingIssuesReferences, pr.HeadRefName)
 	rtn.Merge = reviewMergeWithChecks(rtn.Merge, rtn.Ci)
 	rtn.declared = withDeclared(nil, rtn, pr.Body, ReviewWaitFromBody)
 	return rtn
@@ -582,7 +543,7 @@ func BuildReviews(snap Snapshot) ReviewsAnswer {
 	}
 	answer.State, answer.Message, answer.Repo, answer.Url = gh.State, gh.Message, gh.Repo, gh.Url
 	answer.PrsError = gh.Errors["prs"]
-	ticketRes := branchTicketRes(readBranchNaming(snap.Dir))
+	ticketRes := ticketref.For(snap.Dir)
 	answer.MergedError = gh.Errors["merged"]
 	if merged, err := buildMerged(gh.Merged, answer.Target, snap.GithubAt, ticketRes); err != nil {
 		answer.MergedError = "the merged pull requests could not be read: " + err.Error()
@@ -660,6 +621,14 @@ type Reviews struct {
 	followedWant map[headKey]string
 	followCount  int
 	followEvery  time.Duration
+	// The failed dependency scans (FR-REV-036, reviews_security.go): what the developer answered about a check that
+	// looks like the scan (nil: nothing is kept), what each project's last assessment found, and the reader that keeps
+	// what a run's report or log said.
+	securityStore  *secfix.Store
+	securityReader *secfix.Reader
+	scans          map[string]*securityState
+	// The fixes of the shared blocks (reviews_securityfix.go); nil: none is kept.
+	securityFixes *secfix.FixStore
 	// publishLock orders the answers that reach the views (publishCurrent); publishWaiting counts the publishers
 	// queued behind it, which the tests wait for.
 	publishLock    sync.Mutex
@@ -668,7 +637,7 @@ type Reviews struct {
 
 func MakeReviews(collector *Collector, run Runner, publish func(ReviewsAnswer)) *Reviews {
 	return &Reviews{collector: collector, run: run, now: time.Now, publish: publish, reports: map[string]*reviewReportsState{}, ships: map[string]*reviewShipsState{}, history: map[string]*mergedHistoryState{},
-		follows: map[headKey]*headFollow{}, followedWant: map[headKey]string{}}
+		follows: map[headKey]*headFollow{}, followedWant: map[headKey]string{}, securityReader: secfix.MakeReader(), scans: map[string]*securityState{}}
 }
 
 func publishReviews(answer ReviewsAnswer) {
@@ -715,6 +684,7 @@ func (r *Reviews) Get(req ReviewsRequest) (ReviewsAnswer, error) {
 		answer := BuildReviews(snap)
 		reconcileAnswerLocalCi(r.ci, &answer, r.now())
 		r.applyKnownReports(&answer)
+		r.applySecurity(&answer)
 		return answer, nil
 	}
 	maxAge := DefaultMaxAgeSec * time.Second
@@ -730,6 +700,8 @@ func (r *Reviews) Get(req ReviewsRequest) (ReviewsAnswer, error) {
 	if start := r.prepareReports(&answer, req.Force); start {
 		go r.readReports(dir)
 	}
+	in, key := r.applySecurity(&answer)
+	r.startSecurity(answer, in, key, req.Force)
 	if start := r.prepareShips(&answer, snap, req.Force); start {
 		goRecovered("molten:mission:reviews:ships", func() { r.readShips(dir) })
 	}
@@ -851,6 +823,7 @@ func (r *Reviews) readReports(dir string) {
 	ctx, cancel := context.WithTimeout(context.Background(), reviewReportsTimeout)
 	defer cancel()
 	facts, err := readAllReviewFacts(ctx, r.run, dir, repoRef, prs)
+	facts.reports = reportsOfTheWorkflow(dir, facts.reports)
 	msg := ""
 	if err != nil {
 		msg = err.Error()
@@ -868,6 +841,21 @@ func (r *Reviews) readReports(dir string) {
 	if again {
 		r.Get(ReviewsRequest{Dir: dir})
 	}
+}
+
+// reportsOfTheWorkflow: a test report is the SaaSFoundry workflow's (AI Testing), so a project without
+// `.saasfoundry.json` misses none (#2701); its PRs without one read as optional, not missing.
+func reportsOfTheWorkflow(dir string, reports map[int]ReviewReport) map[int]ReviewReport {
+	if len(reports) == 0 || molten.UsesSaaSFoundry(dir) {
+		return reports
+	}
+	for number, report := range reports {
+		if report.State == ReviewReportMissing {
+			report.State = ReviewReportOptional
+			reports[number] = report
+		}
+	}
+	return reports
 }
 
 // publishCurrent tells the views the project's list as the collector holds it when this publisher's turn comes: the
@@ -892,6 +880,7 @@ func (r *Reviews) publishCurrent(dir string) {
 func (r *Reviews) answerOf(snap Snapshot) ReviewsAnswer {
 	answer := BuildReviews(snap)
 	reconcileAnswerLocalCi(r.ci, &answer, r.now())
+	r.applySecurity(&answer)
 	r.lock.Lock()
 	defer r.lock.Unlock()
 	r.applyLocked(&answer, r.reports[snap.Dir])

@@ -257,11 +257,11 @@ describe("the header keeps what the centre offered, as compact icon buttons (FR-
         for (const id of ["notification-mark-all-read", "notification-archive-all", "notification-settings-link"]) {
             const tag = tags(html, id)[0];
             expect(tag, id).toMatch(/aria-label="[^"]+"/);
-            expect(tag, id).toMatch(/title="[^"]+"/);
+            expect(tag, id).toMatch(/data-tip="[^"]+"/);
         }
         expect(tags(html, "notification-archive-all")[0]).toContain('aria-label="Archive all"');
         expect(html).toContain(
-            'title="Archives every card of the list. Archived notifications stay in the Archived list, where you can restore them."'
+            'data-tip="Archives every card of the list. Archived notifications stay in the Archived list, where you can restore them."'
         );
     });
 
@@ -606,7 +606,7 @@ describe("one anatomy for every kind of card (#2195, FR-MC-019 AC20)", () => {
             expect(title).not.toMatch(/font-(semibold|bold|normal)/);
         }
         const css = readFileSync(join(__dirname, "brokk-group.css"), "utf8");
-        expect(/\.mt-brokk-rt \{[^}]*font-weight: 500;/.test(css)).toBe(true);
+        expect(/\.mt-brokk-rt \{[^}]*font-weight: var\(--mt-weight-medium\);/.test(css)).toBe(true);
     });
 
     it("says the agent's name or the event, then its short text, on the title line", () => {
@@ -654,8 +654,8 @@ describe("a card that leads somewhere is a call to action (#2195, FR-MC-019 AC17
     it("shows the Integration's Go to → on the right of a Done card, before its Archive", () => {
         const card = done();
         const goTo = tags(card, "notification-goto")[0];
-        expect(goTo).toContain("rounded-4 border border-transparent");
-        expect(goTo).toContain('title="Show Bérénice&#x27;s panel"');
+        expect(goTo).toContain("molten-btn-ghost");
+        expect(goTo).toContain('data-tip="Show Bérénice&#x27;s panel"');
         expect(card).toMatch(/data-testid="notification-goto"[^>]*>Go to<i class="fa fa-solid fa-arrow-right text-10"/);
         expect(card.indexOf('data-testid="notification-goto"')).toBeLessThan(
             card.indexOf('data-testid="notification-archive"')
@@ -665,7 +665,7 @@ describe("a card that leads somewhere is a call to action (#2195, FR-MC-019 AC17
 
     it("is the very component and wording of the Integration panel's agent bar", () => {
         const bar = readFileSync(join(__dirname, "..", "reviews", "reviews-agent-bar.tsx"), "utf8");
-        expect(bar).toContain('import { BarButton, GoToButton } from "../go-to-button"');
+        expect(bar).toContain('import { GoToButton } from "../go-to-button"');
         expect(bar).toContain('testId="reviews-agent-goto"');
         const button = readFileSync(join(__dirname, "..", "go-to-button.tsx"), "utf8");
         expect(button).toContain('{t("reviewsAgents.goTo")}');

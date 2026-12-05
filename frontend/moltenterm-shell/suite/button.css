@@ -1,0 +1,349 @@
+/* Copyright 2026, DiamondForge */
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/* DiamondForge suite kit: the button (#2639), moved here from MoltenTerm's molten-button.css (FR-SHELL-014, #145). One
+   family for every call to action of every app of the suite; an app only maps the slots below on its :root (tokens.css
+   for MoltenTerm) and its theme changes the look. Plain CSS: no Tailwind, no app variable, no Wave variable.
+
+   Markup: MoltenButton (button.tsx). A primary call to action is a button with the class molten-btn and the wave layer as
+   its last child; molten-btn-warning recolours it; molten-btn-destructive turns it calm and hides its wave (FR-SHELL-116).
+   The calm variants (molten-btn-secondary, -ghost, -link, -icon) carry no wave.
+
+   Import it from the app's entry, after the app's own base styles: the colour rules of the molten variants are unlayered
+   on purpose, so they win over a sheet that styles a button more loosely (Wave's button.scss, Tailwind's utilities at equal
+   specificity). Sizes and layout sit in @layer components: a caller's utility (a padding, a radius, a width) still wins. */
+
+@layer theme, base, components, utilities;
+
+/* The slots. The defaults are neutral and sit under :where(), so any app rule wins whatever the import order. An app
+   maps its own tokens (the action colour as the fill, its state colours, its focus ring). The fill and the focus are
+   slots of their own rather than --df-accent: a block that recolours --df-accent on its subtree (tone="danger") must not
+   recolour a call to action inside it. */
+:where(:root) {
+    --df-btn-fill: var(--df-accent);
+    --df-btn-fill-fg: var(--df-accent-fg);
+    --df-btn-warning: oklch(0.84 0.14 95);
+    --df-btn-warning-fg: oklch(0 0 0);
+    --df-btn-danger: var(--df-danger);
+    --df-btn-danger-text: var(--df-danger);
+    --df-btn-ink: var(--df-accent);
+    --df-btn-ink-hover: var(--df-btn-ink);
+    --df-btn-focus: var(--df-accent);
+
+    --df-text-secondary: var(--df-text-muted);
+    --df-duration-slow: 240ms;
+    --df-ease: cubic-bezier(0.2, 0, 0, 1);
+
+    /* The two sizes: md is the dialog's and the form's button, sm the row's and the bar's. The radius of md is the
+       panel's, the radius of sm the control's. */
+    --df-btn-pad-x-md: 12px;
+    --df-btn-pad-y-md: 6px;
+    --df-btn-radius-md: var(--df-radius-lg);
+    --df-btn-text-md: var(--df-text-desc);
+    --df-btn-leading-md: 16px;
+    --df-btn-pad-x-sm: 8px;
+    --df-btn-pad-y-sm: 2px;
+    --df-btn-radius-sm: var(--df-radius-md);
+    --df-btn-text-sm: var(--df-text-chip);
+    --df-btn-icon-md: 24px;
+    --df-btn-icon-sm: 20px;
+}
+
+/* Each --molten-hi-* stays a plain `color-mix(in srgb, var(--molten-base) N%, rgb(...))`: the contrast test of the button
+   (molten-button.test.tsx) resolves them on the fill colour and keeps the text at 4.5:1 over the rest colour and both
+   highlights (NFR-SHELL-003). The highlights lighten towards warm white and yellow, so the surface reads as molten metal
+   rather than a darkened fill. The base is the fixed fill (#1319): the same molten button in every workspace. */
+.molten-btn {
+    --molten-base: var(--df-btn-fill);
+    --molten-fg: var(--df-btn-fill-fg);
+    --molten-hi-1: color-mix(in srgb, var(--molten-base) 80%, rgb(255, 246, 222));
+    --molten-hi-2: color-mix(in srgb, var(--molten-base) 70%, rgb(255, 222, 140));
+    isolation: isolate;
+    color: var(--molten-fg);
+    background-color: var(--molten-base);
+    border-color: transparent;
+    transition:
+        transform var(--df-duration-fast) var(--df-ease),
+        box-shadow var(--df-duration-slow) var(--df-ease),
+        background-color var(--df-duration-slow) var(--df-ease);
+}
+
+/* In Tailwind's components layer, so a caller's utilities (absolute, shadow-lg, cursor-*) still win: the wave only
+   needs the button to be positioned, relative or not. */
+@layer components {
+    .molten-btn {
+        position: relative;
+        cursor: pointer;
+    }
+}
+
+.molten-btn-warning {
+    --molten-base: var(--df-btn-warning);
+    --molten-fg: var(--df-btn-warning-fg);
+}
+
+.molten-btn:hover {
+    color: var(--molten-fg);
+    background-color: var(--molten-base);
+    box-shadow: 0 5px 16px -6px color-mix(in srgb, var(--molten-base) 75%, transparent);
+}
+
+.molten-btn:active {
+    transform: scale(0.98);
+    box-shadow: 0 2px 7px -3px color-mix(in srgb, var(--molten-base) 70%, transparent);
+}
+
+/* The wave sits behind the content inside the button's stacking context (isolation above), so text and icons need
+   no wrapper and keep the button's own flex layout. */
+.molten-btn-wave {
+    display: none;
+}
+
+.molten-btn > .molten-btn-wave {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity var(--df-duration-slow) var(--df-ease);
+}
+
+/* Two blobs twice the button's width, nearly round, turning slowly at different speeds: their lower edges roll
+   across the middle of the button like a viscous surface. */
+.molten-btn > .molten-btn-wave::before,
+.molten-btn > .molten-btn-wave::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 55%;
+    width: 200%;
+    aspect-ratio: 1 / 1;
+    translate: -50% -100%;
+    animation: molten-btn-turn 8s linear infinite paused;
+}
+
+.molten-btn > .molten-btn-wave::before {
+    border-radius: 43%;
+    background-color: var(--molten-hi-1);
+}
+
+.molten-btn > .molten-btn-wave::after {
+    border-radius: 40%;
+    background-color: var(--molten-hi-2);
+    translate: -50% -101.5%;
+    animation-duration: 14s;
+    animation-direction: reverse;
+}
+
+.molten-btn:hover > .molten-btn-wave {
+    opacity: 1;
+}
+
+.molten-btn:hover > .molten-btn-wave::before,
+.molten-btn:hover > .molten-btn-wave::after {
+    animation-play-state: running;
+}
+
+@keyframes molten-btn-turn {
+    to {
+        rotate: 360deg;
+    }
+}
+
+/* A destructive action is calm (FR-SHELL-116, decision 9): blocked-text words inside an ember line, no fill, a tint
+   on hover, and no wave, which only the molten actions keep. The line is an inset shadow, so the button keeps the
+   size of the molten one it replaces. Text 6.6:1 and line 4.2:1 on surface 3, the worst case (moltenterm-shell.test.ts). */
+.molten-btn.molten-btn-destructive {
+    --molten-base: var(--df-btn-danger);
+    --molten-fg: var(--df-btn-danger-text);
+    background-color: transparent;
+    box-shadow: inset 0 0 0 1px var(--df-btn-danger);
+}
+
+.molten-btn.molten-btn-destructive:hover,
+.molten-btn.molten-btn-destructive:active {
+    background-color: color-mix(in srgb, var(--df-btn-danger) 12%, transparent);
+    box-shadow: inset 0 0 0 1px var(--df-btn-danger);
+}
+
+.molten-btn.molten-btn-destructive > .molten-btn-wave {
+    display: none;
+}
+
+.molten-btn:disabled,
+.molten-btn[aria-disabled="true"] {
+    cursor: default;
+    opacity: 0.5;
+    transform: none;
+    box-shadow: none;
+}
+
+.molten-btn:disabled > .molten-btn-wave,
+.molten-btn[aria-disabled="true"] > .molten-btn-wave {
+    display: none;
+}
+
+/* Calm variants (DS-SHELL-078): no wave and no fill at rest. Secondary: a hairline around the main text colour, the
+   raised surface and a stronger line on hover; without the line it read as plain text, dimmer than a ghost (#744).
+   Ghost: text or icon only, muted, the main text colour and a wash on hover. Link: words only, underlined on hover.
+   Icon: a ghost square for one icon. */
+/* In the components layer, so a caller's text colour or border utility still wins, and so does a surface's own rule on
+   what it transitions (a control that fades in on hover keeps its opacity fade). The border is set whole: Tailwind's
+   preflight leaves a plain button at width 0. */
+@layer components {
+    .molten-btn-secondary,
+    .molten-btn-ghost,
+    .molten-btn-link,
+    .molten-btn-icon {
+        cursor: pointer;
+        transition:
+            color var(--df-duration-fast) var(--df-ease),
+            background-color var(--df-duration-fast) var(--df-ease),
+            border-color var(--df-duration-fast) var(--df-ease);
+    }
+
+    .molten-btn-secondary {
+        color: var(--df-text);
+        background-color: transparent;
+        border: 1px solid var(--df-line);
+    }
+
+    .molten-btn-secondary:hover:not(:disabled, [aria-disabled="true"]) {
+        background-color: var(--df-surface);
+        border-color: color-mix(in srgb, var(--df-text) 26%, transparent);
+    }
+
+    .molten-btn-ghost,
+    .molten-btn-icon {
+        color: var(--df-text-secondary);
+        background-color: transparent;
+    }
+
+    .molten-btn-ghost:hover:not(:disabled, [aria-disabled="true"]),
+    .molten-btn-icon:hover:not(:disabled, [aria-disabled="true"]) {
+        color: var(--df-text);
+        background-color: color-mix(in srgb, var(--df-text) 10%, transparent);
+    }
+
+    /* A button that stands for something on or open (a toggle, a disclosure): the look of its hover, held. */
+    .molten-btn-secondary.molten-btn-active {
+        background-color: var(--df-surface);
+        border-color: color-mix(in srgb, var(--df-text) 26%, transparent);
+    }
+
+    .molten-btn-ghost.molten-btn-active,
+    .molten-btn-icon.molten-btn-active {
+        color: var(--df-text);
+        background-color: color-mix(in srgb, var(--df-text) 10%, transparent);
+    }
+
+    .molten-btn-link {
+        color: var(--df-text-secondary);
+        background-color: transparent;
+        text-underline-offset: 2px;
+    }
+
+    .molten-btn-link.molten-btn-active {
+        color: var(--df-text);
+    }
+
+    .molten-btn-link:hover:not(:disabled, [aria-disabled="true"]) {
+        color: var(--df-text);
+        text-decoration-line: underline;
+    }
+
+    .molten-btn-icon {
+        display: inline-flex;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        width: var(--df-btn-icon-md);
+        height: var(--df-btn-icon-md);
+        border-radius: var(--df-btn-radius-md);
+    }
+
+    .molten-btn-icon.molten-btn-sm {
+        width: var(--df-btn-icon-sm);
+        height: var(--df-btn-icon-sm);
+        border-radius: var(--df-btn-radius-sm);
+    }
+
+    .molten-btn-md:not(.molten-btn-link, .molten-btn-icon) {
+        padding: var(--df-btn-pad-y-md) var(--df-btn-pad-x-md);
+        border-radius: var(--df-btn-radius-md);
+        font-size: var(--df-btn-text-md);
+        line-height: var(--df-btn-leading-md);
+    }
+
+    .molten-btn-sm:not(.molten-btn-link, .molten-btn-icon) {
+        padding: var(--df-btn-pad-y-sm) var(--df-btn-pad-x-sm);
+        border-radius: var(--df-btn-radius-sm);
+        font-size: var(--df-btn-text-sm);
+    }
+
+    .molten-btn-link.molten-btn-md {
+        font-size: var(--df-btn-text-md);
+        line-height: var(--df-btn-leading-md);
+    }
+
+    .molten-btn-link.molten-btn-sm {
+        font-size: var(--df-btn-text-sm);
+    }
+}
+
+/* The accent tone of a ghost or a link: the accent drawn as text. */
+.molten-btn-ghost.molten-tone-accent,
+.molten-btn-link.molten-tone-accent {
+    color: var(--df-btn-ink);
+}
+
+.molten-btn-ghost.molten-tone-accent:hover:not(:disabled, [aria-disabled="true"]),
+.molten-btn-link.molten-tone-accent:hover:not(:disabled, [aria-disabled="true"]) {
+    color: var(--df-btn-ink-hover);
+}
+
+/* One focus ring for every button, the fixed focus colour (#1319), offset from the edge. */
+.molten-btn:focus-visible,
+.molten-btn-secondary:focus-visible,
+.molten-btn-ghost:focus-visible,
+.molten-btn-link:focus-visible,
+.molten-btn-icon:focus-visible {
+    outline: 2px solid var(--df-btn-focus);
+    outline-offset: 2px;
+}
+
+@layer components {
+    .molten-btn-secondary:disabled,
+    .molten-btn-ghost:disabled,
+    .molten-btn-link:disabled,
+    .molten-btn-icon:disabled,
+    .molten-btn-secondary[aria-disabled="true"],
+    .molten-btn-ghost[aria-disabled="true"],
+    .molten-btn-link[aria-disabled="true"],
+    .molten-btn-icon[aria-disabled="true"] {
+        cursor: default;
+        opacity: 0.5;
+    }
+}
+
+/* Without motion the hover shows the highlight standing still. */
+@media (prefers-reduced-motion: reduce) {
+    .molten-btn,
+    .molten-btn > .molten-btn-wave {
+        transition: none;
+    }
+
+    .molten-btn > .molten-btn-wave::before,
+    .molten-btn > .molten-btn-wave::after {
+        animation: none;
+        rotate: 30deg;
+    }
+
+    .molten-btn:active {
+        transform: none;
+    }
+}

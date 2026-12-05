@@ -66,7 +66,6 @@
 .block.block-frame-default .block-frame-default-header .molten-header-context,
 .block.block-frame-default .block-frame-default-header .block-frame-textelems-wrapper,
 .block.block-frame-default .block-frame-default-header .block-frame-end-icons button,
-.block.block-frame-default .molten-browser-panel-buttons :is(.mt-carpet-button, .mt-pin-button),
 .block.block-frame-default .mt-focus-only {
     transition: opacity var(--mt-duration-fast) var(--mt-ease);
 }
@@ -74,7 +73,9 @@
 /* The end buttons sit in wrappers (some display: contents, which opacity skips): every button but close fades,
    "Store on the carpet" with them (#1585: kept shown alone, it floated in an empty header). While the pointer is over
    the header they all come back in place and take clicks, so the carpet stays one move away without focusing the
-   panel; nothing moves, the faded ones kept their room. The browser panel's row does the same for its panel buttons.
+   panel; nothing moves, the faded ones kept their room. The browser panel's row keeps its tools shown (FR-BRW-025,
+   #2489): only what it marks mt-focus-only (Share with the agent and Open in the browser) fades, and comes back while
+   the pointer is over the row or the keyboard focus is in it.
    The carpet button stays shown while its chooser is open, which hangs from it. The Integration panel's owners funnel
    stays shown while a filter is on, so a narrowed list is never an invisible state (FR-REV-034 AC12). */
 .block.block-frame-default:not(.block-focused) .block-frame-default-header .molten-header-context,
@@ -88,10 +89,7 @@
         .mt-owners-filter.is-on
     ),
 .block.block-frame-default:not(.block-focused)
-    .molten-browser-row:not(:hover)
-    .molten-browser-panel-buttons
-    :is(.mt-carpet-button:not(.is-open), .mt-pin-button, .mt-focus-only),
-.block.block-frame-default:not(.block-focused) .mt-focus-only:not(.molten-browser-panel-buttons .mt-focus-only) {
+    .mt-focus-only:not(.molten-browser-row:is(:hover, :focus-within) .mt-focus-only) {
     opacity: 0;
     pointer-events: none;
 }
@@ -230,7 +228,7 @@
    where it lands. */
 .molten-rail-dragging {
     cursor: grabbing;
-    filter: drop-shadow(0 2px 6px rgb(0 0 0 / 0.45));
+    filter: drop-shadow(0 2px 6px color-mix(in srgb, var(--mt-shade) 45%, transparent));
 }
 
 .molten-rail-dragging .molten-rail-item {
@@ -569,45 +567,12 @@
     animation: none;
 }
 
-/* The state marks (FR-SHELL-116, state-mark.tsx): each state has its shape, so the states stay apart without their
-   colour (WCAG 1.4.1, greyscale): blocked a diamond, running a 270° arc (its last quarter faint, so the ring still
-   reads), ready a filled dot, draft a hollow dot, waiting on you a dot with a halo. The arc turns a quarter on each
-   working beat (mt-beat-turn, #473: no animation of its own) and stands still without it (reduced motion, the view
-   not active): a three-quarter ring, still apart from a filled action. --mt-mark sets the size. */
-.mt-state-mark {
-    --mt-mark: 8px;
-    display: inline-block;
-    flex-shrink: 0;
-    width: var(--mt-mark);
-    height: var(--mt-mark);
-    box-sizing: border-box;
-    border-radius: 9999px;
-}
-
-.mt-state-mark.is-blocked {
-    border-radius: 0;
-    transform: rotate(45deg) scale(0.82);
-    background: var(--mt-state-blocked);
-}
-
-.mt-state-mark.is-running {
-    border: max(1.5px, calc(var(--mt-mark) / 4)) solid var(--mt-state-running);
-    border-right-color: color-mix(in srgb, var(--mt-state-running) 25%, transparent);
-}
-
-.mt-state-mark.is-ready {
-    background: var(--mt-state-ready);
-}
-
-.mt-state-mark.is-draft {
-    border: 1.5px solid var(--mt-state-draft);
-}
-
-.mt-state-mark.is-waiting {
-    background: var(--mt-state-waiting);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--mt-state-waiting) 30%, transparent);
-}
-
+/* The state marks (FR-SHELL-116, state-mark.tsx) are the suite's StatusDot (suite/labels.css, #2645): each state has its
+   shape, so the states stay apart without their colour (WCAG 1.4.1, greyscale): blocked a diamond, running a 270° arc
+   (its last quarter faint, so the ring still reads), ready a filled dot, draft a hollow dot, waiting on you a dot with a
+   halo. The arc turns a quarter on each working beat (mt-beat-turn, #473: no animation of its own) and stands still
+   without it (reduced motion, the view not active): a three-quarter ring, still apart from a filled action.
+   --df-status-dot-size sets the size, 8 px at least. */
 @keyframes mt-heat-cool {
     from {
         opacity: 0.8;
@@ -1345,6 +1310,12 @@
     }
 }
 
+/* The running segment of a step bar (suite/step-timeline.css, the companion's plan and every run's row) stops under
+   MoltenTerm's own reduced-motion setting too: the kit stops it under the system preference. */
+.prefers-reduced-motion .df-step-seg[data-state="in_progress"] {
+    animation: none;
+}
+
 /* The working beat (#473, working-beat.ts): every working indicator of the view moves on one clock, a phase 0 to 3 on
    the root every second, so 3 or 10 agents cost 1 frame a second, not a frame per display refresh each. The beat
    only changes opacity or a transform, in steps, on small elements. It runs only while the view is active (#455) and
@@ -1369,11 +1340,24 @@
     transform: rotate(270deg);
 }
 
+/* The switch picture (#2375, emain/moltenterm-switch-picture.ts): while a see-through view wears its last picture, its
+   live content stays out of sight under it, so the two layers never add up their see-through. Electron main sets the
+   attribute and takes it off with the picture's dissolve. */
+html[data-mt-cover="translucent"] #main {
+    opacity: 0;
+}
+
 /* The pending state of a tab view (#450, DS-PERF-005): a view reports no progress while it loads, so the large dominoes
-   fall under the workspace's name (DS-SHELL-154, #1714). The overlay fades in, so a switch that lands just after the
-   grace barely shows. */
+   fall under the workspace's name (DS-SHELL-154, #1714). The overlay is a veil over the outgoing panels (#2375) and fades
+   in, so a switch that lands just after the grace barely shows. */
 .molten-view-pending-overlay {
-    animation: mt-view-pending-in 80ms ease-out;
+    background: color-mix(in srgb, var(--color-background) 70%, transparent);
+    animation: mt-view-pending-in var(--mt-duration-fast) var(--mt-ease);
+}
+
+.molten-view-pending-overlay[data-phase="failed"],
+.molten-view-pending-overlay[data-phase="stopped"] {
+    background: var(--color-background);
 }
 
 @keyframes mt-view-pending-in {

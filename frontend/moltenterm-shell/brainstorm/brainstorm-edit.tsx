@@ -171,7 +171,7 @@ export function BrainstormEditBar() {
                 type="button"
                 className="mt-bs-editbar-close cursor-pointer"
                 aria-label={t("boss.brainstorm.edits.bar.dismiss")}
-                title={t("boss.brainstorm.edits.bar.dismiss")}
+                data-tip={t("boss.brainstorm.edits.bar.dismiss")}
                 onClick={() => model.dismissUndo()}
             >
                 <i className={makeIconClass("xmark", false)} aria-hidden />

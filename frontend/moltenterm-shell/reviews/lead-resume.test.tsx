@@ -34,6 +34,9 @@ function buttonTag(html: string, testId: string): string {
     return new RegExp(`<button[^>]*data-testid="${testId}"[^>]*>`).exec(html)?.[0] ?? "";
 }
 
+// The molten fill is the class alone: the calm variants are molten-btn-secondary and the like.
+const MoltenFill = /molten-btn\b(?!-)/;
+
 describe("Resume with a lead that no longer runs (#1779, FR-REV-022 AC19)", () => {
     it("says who is gone and what resuming does, before anything starts", () => {
         const html = renderToStaticMarkup(<LeadResumeDialog pending={pending()} />);
@@ -53,9 +56,9 @@ describe("Resume with a lead that no longer runs (#1779, FR-REV-022 AC19)", () =
 
     it("offers Cancel, New agent and a molten Resume {name}, in that order", () => {
         const html = renderToStaticMarkup(<LeadResumeDialog pending={pending()} />);
-        expect(buttonTag(html, "lead-resume-cancel")).not.toContain("molten-btn");
-        expect(buttonTag(html, "lead-resume-new")).not.toContain("molten-btn");
-        expect(buttonTag(html, "lead-resume-start")).toContain("molten-btn");
+        expect(buttonTag(html, "lead-resume-cancel")).not.toMatch(MoltenFill);
+        expect(buttonTag(html, "lead-resume-new")).not.toMatch(MoltenFill);
+        expect(buttonTag(html, "lead-resume-start")).toMatch(MoltenFill);
         expect(html).toContain(">Resume Arthur<");
         expect(html).toContain(">New agent…<");
         expect(html.indexOf("lead-resume-cancel")).toBeLessThan(html.indexOf("lead-resume-new"));

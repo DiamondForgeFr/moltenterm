@@ -19,7 +19,9 @@ import (
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentplan"
 	"github.com/wavetermdev/waveterm/pkg/molten/proctree"
+	"github.com/wavetermdev/waveterm/pkg/molten/subagentwork"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 	"github.com/wavetermdev/waveterm/pkg/molten/usage"
 	"github.com/wavetermdev/waveterm/pkg/panichandler"
@@ -81,10 +83,10 @@ const (
 // state to change (Poke), and looks again this often for what raises no event (FR-PERF-011).
 const idleTickInterval = 2 * time.Second
 
-var largeRecordMarkers = [][]byte{[]byte(`"structuredPatch"`), []byte(`"bashEditDiff"`), []byte(`"FileChange"`), []byte(`"patch_apply_begin"`)}
+var largeRecordMarkers = [][]byte{[]byte(`"structuredPatch"`), []byte(`"bashEditDiff"`), []byte(`"FileChange"`), []byte(`"patch_apply_begin"`), []byte(`"tool.call"`)}
 var asyncLaunchedMarker = []byte(`"async_launched"`)
 var taskNotificationMarker = []byte(`<task-notification>`)
-var resultIdRegex = regexp.MustCompile(`"(?:tool_use_id|call_id)"\s*:\s*"([^"]{1,200})"`)
+var resultIdRegex = regexp.MustCompile(`"(?:tool_use_id|call_id|toolCallId)"\s*:\s*"([^"]{1,200})"`)
 
 type SessionInfo struct {
 	Path     string `json:"path"`
@@ -139,10 +141,14 @@ type CompanionView struct {
 	Ended   bool         `json:"ended,omitempty"`
 	Answers []AnswerInfo `json:"answers,omitempty"`
 	// Latest: in an event, its markdown is left out (Elided) when the answer did not change since the last event.
-	Latest  *AnswerView `json:"latest,omitempty"`
-	Files   []FileInfo  `json:"files,omitempty"`
-	Todos   []Todo      `json:"todos,omitempty"`
-	Pending []ToolCall  `json:"pending,omitempty"`
+	Latest *AnswerView `json:"latest,omitempty"`
+	Files  []FileInfo  `json:"files,omitempty"`
+	Todos  []Todo      `json:"todos,omitempty"`
+	// TodosBy: where Todos comes from, the agent's native task list or the plan it published (#2430); TodosAt: when
+	// that source was last updated (unix ms).
+	TodosBy string     `json:"todosby,omitempty"`
+	TodosAt int64      `json:"todosat,omitempty"`
+	Pending []ToolCall `json:"pending,omitempty"`
 	// Usage: the agent's usage page when it has a usage adapter (FR-SHELL-026); the view holds no URL of its own.
 	Usage *usage.UsagePage `json:"usage,omitempty"`
 	// Integration: what MoltenTerm's launcher added to this run, or why nothing (FR-SHELL-036).
@@ -234,6 +240,17 @@ type Manager struct {
 	identityAdapters map[string]Adapter
 	// refusedTranscripts: the transcript a hook's state report named and the companion refused, by block (#2142).
 	refusedTranscripts map[string]string
+	// plans: the plans the agents of the blocks published with `molten agent plan` (plan.go, #2430). planDir: where
+	// each session's plan is kept on disk, so it survives a restart while the session lives; empty keeps them in memory.
+	plans   map[string]planEntry
+	planDir string
+	// subagentPlans: the plans the sub-agents of a block's agent published, by block then sub-agent (#2585), in memory.
+	subagentPlans map[string]map[string]agentplan.Plan
+	// sweeper: when each lead's sub-agents are read again (leadwork.go, #2502); afterFunc starts its timers.
+	sweeper   *leadSweeper
+	afterFunc func(d time.Duration, f func()) *time.Timer
+	// work: where the sub-agents' work is kept for the agent states to read too, nil for wavesrv's own.
+	work *subagentwork.Registry
 
 	// Injected: the agent states, the object store, the event bus, the settings and the clock; replaced in tests.
 	runOf          func(blockId string) (molten.AgentRunInfo, bool)
@@ -250,11 +267,12 @@ type Manager struct {
 	adapterFor     func(agent string) Adapter
 	openFiles      func(pid int32) []string
 	procTable      func() (*proctree.Table, error)
+	procCwd        func(pid int32) string
 	settings       func() *wconfig.SettingsType
-	// The global Codex reading (globalusage.go): its folder and its read, replaced in tests.
+	// The global provider readings (globalusage.go): Codex's folder and read, replaced in tests.
 	codexHomeDir    func() string
 	readCodexGlobal func(ctx context.Context, home string) (usage.UsageSnapshot, error)
-	globalPublished string
+	globalPublished map[string]string
 	now             func() time.Time
 	tick            time.Duration
 	idleTick        time.Duration
@@ -262,22 +280,27 @@ type Manager struct {
 
 func MakeManager() *Manager {
 	return &Manager{
-		watchers:       map[string]*watcher{},
-		reports:        map[string]sessionReport{},
-		picks:          map[string]sessionPick{},
-		claims:         map[string]sessionClaim{},
-		earlier:        map[string][]EarlierSession{},
-		usagePublished: map[string]time.Time{},
-		usageVisible:   map[string]bool{},
-		statusLines:    map[string]*statusLineGate{},
-		statusLineGap:  statusLineMinGap,
-		idMisses:       map[string]time.Time{},
-		tracks:         map[string]*runTrack{},
-		subagentPaths:  map[string]bool{},
-		adapterFor:     AdapterFor,
-		now:            time.Now,
-		tick:           tickInterval,
-		idleTick:       idleTickInterval,
+		watchers:        map[string]*watcher{},
+		reports:         map[string]sessionReport{},
+		picks:           map[string]sessionPick{},
+		claims:          map[string]sessionClaim{},
+		earlier:         map[string][]EarlierSession{},
+		usagePublished:  map[string]time.Time{},
+		globalPublished: map[string]string{},
+		usageVisible:    map[string]bool{},
+		statusLines:     map[string]*statusLineGate{},
+		statusLineGap:   statusLineMinGap,
+		idMisses:        map[string]time.Time{},
+		tracks:          map[string]*runTrack{},
+		subagentPaths:   map[string]bool{},
+		plans:           map[string]planEntry{},
+		subagentPlans:   map[string]map[string]agentplan.Plan{},
+		sweeper:         makeLeadSweeper(),
+		afterFunc:       time.AfterFunc,
+		adapterFor:      AdapterFor,
+		now:             time.Now,
+		tick:            tickInterval,
+		idleTick:        idleTickInterval,
 	}
 }
 
@@ -407,6 +430,8 @@ func (m *Manager) ForgetBlock(blockId string) {
 	delete(m.usageVisible, blockId)
 	delete(m.statusLines, blockId)
 	delete(m.refusedTranscripts, blockId)
+	delete(m.plans, blockId)
+	delete(m.subagentPlans, blockId)
 	usage.DefaultStatusLineStore.Forget(blockId)
 }
 
@@ -1286,6 +1311,16 @@ func (w *watcher) settleSubagents() {
 	}
 	w.quietAt = now
 	writer, _ := w.adapter.(SubagentWriter)
+	// The sub-agents' own files are listed outside the lock: the commands never wait for that read.
+	var files []SubagentIdentity
+	listed := ""
+	if lister, ok := w.adapter.(SubagentFileLister); ok {
+		var open []string
+		listed, open = w.sessionPathNow()
+		if listed != "" {
+			files = readSubagentFiles(lister, listed, open, w.m.leadEvidence(w.blockId))
+		}
+	}
 	w.lock.Lock()
 	defer w.lock.Unlock()
 	if w.session == nil {
@@ -1296,10 +1331,24 @@ func (w *watcher) settleSubagents() {
 	if writer != nil {
 		lastWrite = func(agentId string) int64 { return writer.SubagentWritten(path, agentId) }
 	}
+	if listed != "" && listed == path {
+		w.session.SettleSubagentFiles(files, now.UnixMilli())
+	}
 	if w.adapter.Id() == molten.AgentIdClaude {
 		w.session.ReviveSubagents(now.UnixMilli(), lastWrite)
 	}
 	w.session.QuietSubagents(now.UnixMilli(), lastWrite)
+}
+
+// sessionPathNow is the transcript the watcher follows ("" before one is linked) and the agent ids of its sub-agents
+// still taken for running or quiet.
+func (w *watcher) sessionPathNow() (string, []string) {
+	w.lock.Lock()
+	defer w.lock.Unlock()
+	if w.session == nil {
+		return "", nil
+	}
+	return w.path, w.session.settledAgentIds()
 }
 
 // readAgentFacts gives the agents their ticket and its complexity (#601). Only a refresh (a view that shows asked)
@@ -1446,11 +1495,16 @@ func sameIntegration(a *molten.AgentIntegrationReport, b *molten.AgentIntegratio
 func (w *watcher) noRun() {
 	w.lock.Lock()
 	hadSession := w.path != ""
-	if hadSession && !w.ended {
+	path := w.path
+	ending := hadSession && !w.ended
+	if ending {
 		w.ended = true
 		w.version++
 	}
 	w.lock.Unlock()
+	if ending {
+		w.m.endPlan(w.blockId, path)
+	}
 	if hadSession {
 		// The agent exited: its last session stays on screen, still followed (it may be resumed).
 		if w.follower != nil {
@@ -1784,6 +1838,7 @@ func (w *watcher) follow(path string, linkedBy string, started int64, guess stri
 	w.lock.Lock()
 	defer w.lock.Unlock()
 	w.path, w.linkedBy, w.guess, w.session = resolved, linkedBy, guess, MakeSession()
+	initSession(w.adapter, resolved, w.session)
 	// Another session's answer may have the same index and revision: the first event of this one carries its text.
 	w.latestStarted = false
 	w.status, w.message, w.messageText = StatusLoading, "", nil
@@ -1823,6 +1878,9 @@ func parseRecordLine(adapter Adapter, s *Session, line []byte) {
 	var rec map[string]any
 	if json.Unmarshal(line, &rec) != nil {
 		s.countLine(false, false)
+		if adapter.Id() == molten.AgentIdKimi {
+			s.MarkUnsupported()
+		}
 		return
 	}
 	s.countLine(true, adapter.Parse(rec, s))
@@ -1839,6 +1897,7 @@ func (w *watcher) read() bool {
 	if reset {
 		// Replaced or truncated: read it again from the start, into a new session.
 		w.session = MakeSession()
+		initSession(w.adapter, w.path, w.session)
 		w.version++
 		return true
 	}
@@ -1879,7 +1938,7 @@ func (w *watcher) viewKey() string {
 	if w.session != nil {
 		sv = w.session.Version
 	}
-	return fmt.Sprintf("%d/%d", w.version, sv)
+	return fmt.Sprintf("%d/%d/%d/%d", w.version, sv, w.m.planVersion(w.blockId), w.m.registry().Revision(w.blockId))
 }
 
 func (w *watcher) publishIfChanged() {
@@ -1949,10 +2008,11 @@ func (w *watcher) view(elide bool) CompanionView {
 		v.Latest = &latest
 	}
 	v.Files = w.session.Files()
-	v.Todos = w.session.Todos()
+	plan, _ := w.m.planFor(w.blockId, w.path)
+	v.Todos, v.TodosBy, v.TodosAt = chooseTasks(w.session.Todos(), w.session.TodosAt(), plan)
 	v.Pending = w.session.Pending()
 	v.Topics = w.session.Topics()
-	v.Subagents = w.session.Subagents()
+	v.Subagents = w.m.withLeadWork(w.blockId, w.session.Subagents())
 	v.Activity = w.session.Activity()
 	v.Commands = w.session.Commands()
 	v.CommandCounts = w.session.CommandCounts()

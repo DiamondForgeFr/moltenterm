@@ -11,12 +11,9 @@ import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { DialogFrame } from "../dialog-frame";
 import { useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 import { nextToggleIndex, RadioDot } from "../suite/suite";
 import { candidateDetails, LogWatchCandidate } from "./logwatch-model";
-
-const PlainButton =
-    "cursor-pointer rounded-4 border border-border px-3 py-1 text-12 text-secondary hover:bg-hover hover:text-primary";
 
 export function LogWatchPickDialog({
     agents,
@@ -65,24 +62,25 @@ export function LogWatchPickDialog({
             widthClass="w-[480px]"
             buttons={
                 <>
-                    <button
+                    <MoltenButton
                         type="button"
-                        className={PlainButton}
+                        variant="secondary"
+                        className="rounded-4 py-1"
                         onClick={() => onAnswer("")}
                         data-testid="logwatch-pick-cancel"
                     >
                         {t("logwatch.pick.cancel")}
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
                         type="button"
-                        className="molten-btn cursor-pointer rounded-4 px-3 py-1 text-12 disabled:cursor-default"
+                        variant="primary"
+                        className="rounded-4 py-1"
                         onClick={send}
                         disabled={!selected}
                         data-testid="logwatch-pick-send"
                     >
                         {t("logwatch.pick.send")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 </>
             }
         >
@@ -90,7 +88,7 @@ export function LogWatchPickDialog({
                 ref={listRef}
                 role="radiogroup"
                 aria-label={t("logwatch.pick.agents")}
-                className="df-option-list max-h-[320px] overflow-auto rounded-4 border border-border"
+                className="df-option-list max-h-[320px] overflow-auto border-y border-border"
                 onKeyDown={onListKeyDown}
                 data-testid="logwatch-pick"
             >

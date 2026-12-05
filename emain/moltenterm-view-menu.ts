@@ -22,6 +22,7 @@ type TargetOf = (window: electron.BaseWindow) => electron.WebContents;
 export const AppMenuKeys: Partial<Record<AppMenuCommand, string>> = {
     newview: "Cmd:n",
     newpanel: "Cmd:t",
+    newprivate: "Cmd:Shift:n",
     closeview: "Cmd:Shift:w",
     reopen: "Cmd:Shift:t",
     nextview: "Cmd:]",
@@ -78,6 +79,7 @@ export function makeMoltentermViewsMenu(targetOf: TargetOf, platform: string): M
     return [
         item("newview", mt("appMenu.newView")),
         item("newpanel", mt("appMenu.newPanel")),
+        item("newprivate", mt("appMenu.newPrivatePage")),
         item("closeview", mt("appMenu.closeView")),
         item("reopen", mt("appMenu.reopenClosed")),
         { type: "separator" },

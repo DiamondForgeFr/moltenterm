@@ -18,18 +18,15 @@ export function buildInBand(run: RunRecord): boolean {
     return run.state === "running" || (!run.closed && (run.state === "failure" || run.state === "lost"));
 }
 
-// What runs besides the local build and the release followed in the band, and besides the trunk's CI, which keeps its
-// line in Now.
+// What runs besides the local build and the release followed in the band: the CI run of any branch, the trunk's
+// included (#2613: its line in Now says "running, see above" meanwhile), and the other runs.
 export function bandWork(
     ci: CiState,
     runs: readonly RunRecord[],
     release: ReleaseSession,
-    opts: { pipelined: boolean; trunk: string }
+    opts: { pipelined: boolean }
 ): WorkItem[] {
-    const ciRun = ci?.running ? (ci.runs ?? []).find((r) => r.id === ci.running) : null;
-    const ciOnTrunk = ciRun != null && ciRun.branch === opts.trunk;
     return projectWork(ci, runs, release).filter(
-        (item) =>
-            item.kind !== "build" && !(opts.pipelined && item.kind === "release") && !(ciOnTrunk && item.kind === "ci")
+        (item) => item.kind !== "build" && !(opts.pipelined && item.kind === "release")
     );
 }

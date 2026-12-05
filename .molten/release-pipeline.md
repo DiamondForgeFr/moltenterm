@@ -7,7 +7,7 @@
 - **Kind:** distributed (versions are published)
 - **Trunk:** `develop` · **published branch:** `main`: the trunk is promoted onto the published branch, and the tag is made there.
 - **Tags:** public `vX.Y.Z`, release candidates `vX.Y.Z-N`.
-- **Published to:** DMG image, Linux packages, NSIS installer, MSI installer, GitHub Release.
+- **Published to:** DMG image, Linux packages, GitHub Release.
 - **Details** (commands, instructions, CI jobs, version files): `.molten/project.json`.
 
 ## Flow diagram

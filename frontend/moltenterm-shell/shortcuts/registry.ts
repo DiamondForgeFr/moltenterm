@@ -162,6 +162,26 @@ export const Shortcuts: Shortcut[] = [
         keys: "Cmd:t",
         keywords: ["add panel", "pointer", "beside", "terminal", "web page", "chooser"],
     },
+    // #2727: a browser's private window key, at the level of a panel: a web page in a session of its own, in memory.
+    // The key was New Window's, which moved to ⌥⌘N (Ctrl+Shift+Alt+N off macOS) in the app menu.
+    {
+        id: "new-private-page",
+        label: "New private page",
+        category: "Panels",
+        scope: "global",
+        keys: "Cmd:Shift:n",
+        keywords: ["private", "incognito", "anonymous", "web page", "new panel"],
+    },
+    {
+        id: "new-private-page-ctrl",
+        label: "New private page (outside a terminal or editor)",
+        category: "Panels",
+        scope: "global",
+        keys: "Ctrl:Shift:n",
+        keywords: ["private", "incognito", "anonymous", "web page", "new panel"],
+        notMac: true,
+        outsideTerminalOrEditor: true,
+    },
     { id: "close-panel", label: "Close the panel", category: "Panels", scope: "global", keys: "Cmd:w" },
     // #1759: off macOS the browser's Ctrl keys beside the Alt ones, wherever a terminal does not need them
     // (FR-SHELL-139 AC8).
@@ -462,20 +482,20 @@ export const Shortcuts: Shortcut[] = [
     // there); "o" is free in both families, "k" and "p" are taken (the palette, the 360 pin, Ctrl+Shift+K's focus).
     {
         id: "keep-view",
-        label: "Pin the view in this workspace, or unpin it (make it temporary)",
+        label: "Pin the view in this workspace, or unpin it",
         category: "Tabs",
         scope: "global",
         keys: "Cmd:Shift:o",
-        keywords: ["pin", "unpin", "keep", "temporary", "view"],
+        keywords: ["pin", "unpin", "keep", "view"],
         macOnly: true,
     },
     {
         id: "keep-view-other",
-        label: "Pin the view in this workspace, or unpin it (make it temporary)",
+        label: "Pin the view in this workspace, or unpin it",
         category: "Tabs",
         scope: "global",
         keys: "Ctrl:Shift:o",
-        keywords: ["pin", "unpin", "keep", "temporary", "view"],
+        keywords: ["pin", "unpin", "keep", "view"],
         notMac: true,
     },
     // Workspaces
@@ -623,13 +643,13 @@ export const Shortcuts: Shortcut[] = [
         ["Ctrl:Shift:i"],
         ["devtools", "developer tools", "inspector", "console", "network"]
     ),
-    // #2327 (FR-BRW-017): the version's page frozen into a capture to draw numbered zones on and send to an agent.
+    // #2327, #2422 (FR-BRW-017): comment on the version's live page and send the comments to an agent.
     ...browserShortcuts(
         "browser-annotate",
-        "Annotate the page",
+        "Comment on the page",
         ["Cmd:Shift:a"],
         ["Ctrl:Shift:a"],
-        ["annotate", "zones", "comment", "capture", "feedback", "draw", "markup"]
+        ["comment", "annotate", "zones", "capture", "feedback", "draw", "markup"]
     ),
     // Agents
     {

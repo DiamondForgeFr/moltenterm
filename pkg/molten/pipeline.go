@@ -10,16 +10,18 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"sort"
 	"strings"
 
+	"github.com/wavetermdev/waveterm/pkg/molten/secfix"
 	"github.com/wavetermdev/waveterm/pkg/molten/versions"
 )
 
 // A project's pipeline (FR-MC-008, DS-MC-002): `.molten/project.json`, written by the user's coding agent following
-// the molten-pipeline guide. It declares the commands Mission Control may run; Moltenterm runs them only through the
+// the mt-pipeline guide. It declares the commands Mission Control may run; Moltenterm runs them only through the
 // trust rule, and asks before every release step. Validating it runs nothing.
 
 const PipelineSchema = 1
@@ -85,6 +87,9 @@ type PipelineCi struct {
 	Prepare *PipelineCommand `json:"prepare,omitempty"`
 	// "github": each job's verdict is published as the commit status local-<job>.
 	Statuses string `json:"statuses,omitempty"`
+	// The project's dependency or security scan among its GitHub checks (FR-REV-036): what Moltenterm reads when it
+	// fails on a pull request. Declaring it needs no local job.
+	Security *secfix.Declaration `json:"security,omitempty"`
 }
 
 const PipelineCiStatusesGithub = "github"
@@ -163,9 +168,24 @@ func (s PipelineStep) IsManual() bool {
 	return strings.TrimSpace(s.Manual) != ""
 }
 
+// A check the release runs before it creates or pushes a tag (#2365), in the release worktree, on the tree that will be
+// tagged. It is a command with an exit code: 0 passes, anything else, or a command that cannot run, refuses the release.
+type PipelineCheck struct {
+	Id    string `json:"id"`
+	Title string `json:"title,omitempty"`
+	Run   string `json:"run"`
+	// Relative to the release worktree, default its root.
+	Cwd string `json:"cwd,omitempty"`
+	// What the developer does when the check fails, said with the failure.
+	Fix string `json:"fix,omitempty"`
+}
+
 type PipelineRelease struct {
-	Rc     []PipelineStep `json:"rc,omitempty"`
-	Public []PipelineStep `json:"public,omitempty"`
+	// The checks `molten release finalize`, `tag` and `tag --rc-branch` run before they create a tag, so that a release
+	// the later workflows would refuse never reaches origin.
+	Preflight []PipelineCheck `json:"preflight,omitempty"`
+	Rc        []PipelineStep  `json:"rc,omitempty"`
+	Public    []PipelineStep  `json:"public,omitempty"`
 }
 
 // An adapter step (FR-MC-007): a project-specific action shown in a panel section.
@@ -173,6 +193,8 @@ type PipelineAdapterStep struct {
 	Id      string `json:"id"`
 	Title   string `json:"title"`
 	Section string `json:"section"`
+	// What the step does, in one sentence the panel shows under its title (#2756).
+	Description string `json:"description,omitempty"`
 	// The environment a cd step deploys to (#559): the Project header offers it as "Deploy to <environment>".
 	Environment string `json:"environment,omitempty"`
 	// The deploy asks first even when its environment is not named like production.
@@ -221,6 +243,11 @@ type Pipeline struct {
 const (
 	PipelineLaunchWhereMain     = "main"
 	PipelineLaunchWhereWorktree = "worktree"
+
+	// What a launched version is (#2631): a web page, opened in a MoltenTerm browser panel, or an app, started as a
+	// temporary instance with a throw-away data folder.
+	PipelineLaunchKindWeb = "web"
+	PipelineLaunchKindApp = "app"
 )
 
 type PipelineLaunchStep struct {
@@ -238,11 +265,13 @@ type PipelineLaunchServer struct {
 }
 
 type PipelineLaunch struct {
+	// "web" or "app" (PipelineLaunchKind…); declared alone, it tells what the version is and the servers are detected.
+	Kind string `json:"kind,omitempty"`
 	// "main" (default): the main checkout, detached at the version's head; "worktree": the branch's worktree when it has one.
 	Where   string                 `json:"where,omitempty"`
 	Prepare []PipelineLaunchStep   `json:"prepare,omitempty"`
-	Servers []PipelineLaunchServer `json:"servers"`
-	// The page opened in the browser once every server is ready.
+	Servers []PipelineLaunchServer `json:"servers,omitempty"`
+	// The page opened in a browser panel once every server is ready; a web launch only.
 	Url string `json:"url,omitempty"`
 }
 
@@ -252,12 +281,39 @@ var PipelineSections = []string{"timeline", "cilocal", "ciremote", "cd"}
 const PipelineSectionCd = "cd"
 
 type PipelineReport struct {
-	Path     string    `json:"path"`
-	Present  bool      `json:"present"`
-	Valid    bool      `json:"valid"`
-	Errors   []string  `json:"errors"`
-	Warnings []string  `json:"warnings"`
+	Path     string   `json:"path"`
+	Present  bool     `json:"present"`
+	Valid    bool     `json:"valid"`
+	Errors   []string `json:"errors"`
+	Warnings []string `json:"warnings"`
+	// The fields this build does not know, by their path (e.g. "release.preflight"): ignored, each with a warning, so a
+	// file written for a newer MoltenTerm keeps working in an older one (#2370). Strict refuses them.
+	Unknown  []string  `json:"unknown,omitempty"`
 	Pipeline *Pipeline `json:"pipeline,omitempty"`
+}
+
+// Strict refuses the unknown fields instead of ignoring them: for the files MoltenTerm writes itself (the pipeline
+// setup) and for `molten project validate --strict`, where a typo must not pass as a newer field.
+func (r PipelineReport) Strict() PipelineReport {
+	if len(r.Unknown) == 0 {
+		return r
+	}
+	ignored := map[string]bool{}
+	errors := slices.Clone(r.Errors)
+	for _, field := range r.Unknown {
+		ignored[unknownFieldWarning(field)] = true
+		errors = append(errors, unknownFieldRefusal(field))
+	}
+	warnings := []string{}
+	for _, w := range r.Warnings {
+		if !ignored[w] {
+			warnings = append(warnings, w)
+		}
+	}
+	r.Errors = errors
+	r.Warnings = warnings
+	r.Valid = false
+	return r
 }
 
 var pipelineIdRegex = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
@@ -365,6 +421,15 @@ func (c *pipelineChecker) checkCommand(where string, cmd PipelineCommand) {
 		if name == "" || strings.ContainsAny(name, "= ") {
 			c.errorf("%s: env name %q is not valid", where, name)
 		}
+	}
+}
+
+func (c *pipelineChecker) checkPreflight(checks []PipelineCheck) {
+	seen := map[string]bool{}
+	for i, check := range checks {
+		label := fmt.Sprintf("release.preflight[%d]", i)
+		c.checkId(label, check.Id, seen)
+		c.checkCommand(label+" ("+check.Id+")", PipelineCommand{Run: check.Run, Cwd: check.Cwd})
 	}
 }
 
@@ -681,8 +746,11 @@ func (c *pipelineChecker) check(p *Pipeline) {
 	}
 	if p.Ci != nil {
 		seen := map[string]bool{}
-		if len(p.Ci.Jobs) == 0 {
+		if len(p.Ci.Jobs) == 0 && p.Ci.Security == nil {
 			c.errorf("ci.jobs is empty: leave ci out, or declare at least one job")
+		}
+		for _, problem := range p.Ci.Security.Problems() {
+			c.errorf("ci.security: %s", problem)
 		}
 		for i, job := range p.Ci.Jobs {
 			label := fmt.Sprintf("ci.jobs[%d]", i)
@@ -722,6 +790,7 @@ func (c *pipelineChecker) check(p *Pipeline) {
 		}
 	}
 	if p.Release != nil {
+		c.checkPreflight(p.Release.Preflight)
 		c.checkSteps("release.rc", p.Release.Rc)
 		c.checkSteps("release.public", p.Release.Public)
 	}
@@ -755,13 +824,19 @@ func (c *pipelineChecker) checkLaunch(l *PipelineLaunch) {
 	if l.Where != "" && l.Where != PipelineLaunchWhereMain && l.Where != PipelineLaunchWhereWorktree {
 		c.errorf("launch.where must be %q or %q (got %q)", PipelineLaunchWhereMain, PipelineLaunchWhereWorktree, l.Where)
 	}
+	if l.Kind != "" && l.Kind != PipelineLaunchKindWeb && l.Kind != PipelineLaunchKindApp {
+		c.errorf("launch.kind must be %q or %q (got %q)", PipelineLaunchKindWeb, PipelineLaunchKindApp, l.Kind)
+	}
+	if l.Kind == PipelineLaunchKindApp && l.Url != "" {
+		c.errorf("launch.url is for a web launch: an app opens no page")
+	}
 	seen := map[string]bool{}
 	for i, step := range l.Prepare {
 		label := fmt.Sprintf("launch.prepare[%d]", i)
 		c.checkId(label, step.Id, seen)
 		c.checkCommand(label+" ("+step.Id+")", step.PipelineCommand)
 	}
-	if len(l.Servers) == 0 {
+	if len(l.Servers) == 0 && (l.Kind == "" || len(l.Prepare) > 0 || l.Url != "") {
 		c.errorf("launch.servers is empty: declare at least one server")
 	}
 	ports := map[int]bool{}
@@ -811,12 +886,119 @@ func readProjectJson(path string, target any) bool {
 	return json.Unmarshal(data, target) == nil
 }
 
-func unknownFieldError(err error) string {
-	msg := err.Error()
-	if field, ok := strings.CutPrefix(msg, "json: unknown field "); ok {
-		return "unknown field " + field + " (see molten docs: pipeline-format.md)"
+// splitFieldPath splits "release.preflight" into where the field is ("release") and its name ("preflight").
+func splitFieldPath(path string) (string, string) {
+	i := strings.LastIndex(path, ".")
+	if i < 0 {
+		return "", path
 	}
-	return msg
+	return path[:i], path[i+1:]
+}
+
+func unknownFieldWarning(path string) string {
+	where, name := splitFieldPath(path)
+	text := fmt.Sprintf("unknown field %q ignored: it needs a newer MoltenTerm (see molten docs: pipeline-format.md)", name)
+	if where == "" {
+		return text
+	}
+	return where + ": " + text
+}
+
+func unknownFieldRefusal(path string) string {
+	where, name := splitFieldPath(path)
+	text := fmt.Sprintf("unknown field %q (see molten docs: pipeline-format.md)", name)
+	if where == "" {
+		return text
+	}
+	return where + ": " + text
+}
+
+// jsonFieldNames lists the JSON names a struct type decodes, its embedded structs' included.
+func jsonFieldNames(t reflect.Type, into map[string]reflect.Type) {
+	for i := 0; i < t.NumField(); i++ {
+		field := t.Field(i)
+		tag := field.Tag.Get("json")
+		name, _, _ := strings.Cut(tag, ",")
+		if name == "-" && !strings.Contains(tag, ",") {
+			continue
+		}
+		if field.Anonymous && name == "" && field.Type.Kind() == reflect.Struct {
+			jsonFieldNames(field.Type, into)
+			continue
+		}
+		if !field.IsExported() {
+			continue
+		}
+		if name == "" {
+			name = field.Name
+		}
+		into[name] = field.Type
+	}
+}
+
+// unknownFields walks the raw JSON along the type it decodes into and returns the paths of the keys that type does not
+// declare. Like encoding/json, a key matches a field case-insensitively. A value of the wrong shape is left to the
+// decoder, which already refused it.
+func unknownFields(path string, raw json.RawMessage, t reflect.Type) []string {
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	join := func(name string) string {
+		if path == "" {
+			return name
+		}
+		return path + "." + name
+	}
+	var found []string
+	switch t.Kind() {
+	case reflect.Struct:
+		var keys map[string]json.RawMessage
+		if json.Unmarshal(raw, &keys) != nil {
+			return nil
+		}
+		fields := map[string]reflect.Type{}
+		jsonFieldNames(t, fields)
+		names := make([]string, 0, len(keys))
+		for key := range keys {
+			names = append(names, key)
+		}
+		sort.Strings(names)
+		for _, key := range names {
+			var fieldType reflect.Type
+			for name, ft := range fields {
+				if name == key {
+					fieldType = ft
+					break
+				}
+				if fieldType == nil && strings.EqualFold(name, key) {
+					fieldType = ft
+				}
+			}
+			if fieldType == nil {
+				found = append(found, join(key))
+				continue
+			}
+			found = append(found, unknownFields(join(key), keys[key], fieldType)...)
+		}
+	case reflect.Slice, reflect.Array:
+		var items []json.RawMessage
+		if json.Unmarshal(raw, &items) != nil {
+			return nil
+		}
+		for i, item := range items {
+			found = append(found, unknownFields(fmt.Sprintf("%s[%d]", path, i), item, t.Elem())...)
+		}
+	case reflect.Map:
+		var entries map[string]json.RawMessage
+		if json.Unmarshal(raw, &entries) != nil {
+			return nil
+		}
+		for key, entry := range entries {
+			found = append(found, unknownFields(join(key), entry, t.Elem())...)
+		}
+		sort.Strings(found)
+	}
+	return found
 }
 
 // ValidatePipeline reads and checks a project's `.molten/project.json`. It never runs a declared command.
@@ -835,19 +1017,25 @@ func ValidatePipeline(dir string) PipelineReport {
 }
 
 // ValidatePipelineData checks a proposed `.molten/project.json` as if it were the project's file (FR-MC-036): the
-// release setup validates its draft before anything is written. It never runs a declared command.
+// release setup validates its draft before anything is written. It never runs a declared command. It is strict: the
+// setup writes only fields this build knows, so an unknown one is a mistake there (#2370).
 func ValidatePipelineData(dir string, data []byte) PipelineReport {
 	report := PipelineReport{Path: filepath.Join(dir, ProjectPipelineFile), Present: true, Errors: []string{}, Warnings: []string{}}
-	return validatePipelineData(dir, data, report)
+	return validatePipelineData(dir, data, report).Strict()
 }
 
+// An unknown field is ignored with a warning rather than refused (#2370): a field added by a newer MoltenTerm must not
+// lock an older build out of the whole pipeline, a release in flight included.
 func validatePipelineData(dir string, data []byte, report PipelineReport) PipelineReport {
 	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
 	var pipeline Pipeline
 	if err := decoder.Decode(&pipeline); err != nil {
-		report.Errors = append(report.Errors, unknownFieldError(err))
+		report.Errors = append(report.Errors, err.Error())
 		return report
+	}
+	report.Unknown = unknownFields("", data, reflect.TypeOf(pipeline))
+	for _, field := range report.Unknown {
+		report.Warnings = append(report.Warnings, unknownFieldWarning(field))
 	}
 	checker := &pipelineChecker{dir: dir, report: &report}
 	var keys map[string]json.RawMessage

@@ -8,13 +8,15 @@
 
 import { cn } from "@/util/util";
 import { useAtomValue } from "jotai";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import type { AgentStateInfo } from "../agent-state-model";
 import type { CompanionView } from "../companion/companion-model";
 import { useLocale, useT, useTCount } from "../i18n/i18n";
 import { AgentGlyph, WorkingDominoes } from "../sidebar/sidebar-agents";
 import { agentRowLook } from "../sidebar/sidebar-agents-model";
 import { SidebarGlyph } from "../sidebar/sidebar-icons";
+import { BlockCount, BlockRows, SectionBlock } from "../suite/suite";
+import { suiteIcon } from "../suite/suite-icons";
 import {
     subagentCardGroups,
     subagentDayLabel,
@@ -24,10 +26,10 @@ import {
     type SubagentRow,
 } from "./agent-info-model";
 import { AgentInfoModel } from "./agent-info-store";
-import { SectionTitle } from "./agent-info-window";
+import { subagentsSummary } from "./agent-info-summary";
 
 const LineButton =
-    "flex w-full cursor-pointer items-center gap-2 rounded-6 px-2 py-1.5 text-left text-12 text-secondary hover:bg-white/[0.06] hover:text-primary";
+    "flex w-full cursor-pointer items-center gap-2 px-4 py-1.5 text-left text-12 text-secondary hover:bg-hover hover:text-primary focus-visible:-outline-offset-2";
 
 function SubagentLine({ blockId, row }: { blockId: string; row: SubagentRow }) {
     const t = useT();
@@ -76,16 +78,23 @@ export function SubagentsSection({
     // One loader: the window's head shows the agent's own while it works.
     const working = groups.working > 0 && agentRowLook(info) !== "working";
     return (
-        <section data-testid="agent-info-subagents">
-            <h5 className={cn(SectionTitle, "flex items-center gap-2")}>
-                {t("agentInfo.subagents")}
-                {working ? <WorkingDominoes /> : null}
-            </h5>
-            {[...groups.running, ...groups.unseen].map((s) => (
-                <SubagentLine key={s.id} blockId={blockId} row={s} />
-            ))}
-            {groups.finished.length > 0 ? (
-                <>
+        <SectionBlock
+            icon={suiteIcon("agent")}
+            title={t("agentInfo.subagents")}
+            count={
+                <BlockCount>
+                    {rows.length}
+                    {working ? <WorkingDominoes /> : null}
+                </BlockCount>
+            }
+            summary={subagentsSummary({ t, tc }, groups.working, groups.finished.length)}
+            data-testid="agent-info-subagents"
+        >
+            <BlockRows>
+                {[...groups.running, ...groups.unseen].map((s) => (
+                    <SubagentLine key={s.id} blockId={blockId} row={s} />
+                ))}
+                {groups.finished.length > 0 ? (
                     <button
                         type="button"
                         className={LineButton}
@@ -100,22 +109,25 @@ export function SubagentsSection({
                             {tc(allToday ? "agentInfo.sub.doneToday" : "agentInfo.sub.doneAll", groups.finished.length)}
                         </span>
                     </button>
-                    {open
-                        ? days.map((day) => (
-                              <div key={day.day} data-testid="agent-info-subs-day">
-                                  {days.length > 1 || day.daysAgo !== 0 ? (
-                                      <div className="px-2 pt-1.5 pb-0.5 text-11 text-muted">
-                                          {subagentDayLabel(day, locale)}
-                                      </div>
-                                  ) : null}
-                                  {day.rows.map((s) => (
-                                      <SubagentLine key={s.id} blockId={blockId} row={s} />
-                                  ))}
-                              </div>
-                          ))
-                        : null}
-                </>
-            ) : null}
-        </section>
+                ) : null}
+                {open
+                    ? days.map((day) => (
+                          <Fragment key={day.day}>
+                              {days.length > 1 || day.daysAgo !== 0 ? (
+                                  <div
+                                      className="px-4 pt-1.5 pb-0.5 text-11 text-muted"
+                                      data-testid="agent-info-subs-day"
+                                  >
+                                      {subagentDayLabel(day, locale)}
+                                  </div>
+                              ) : null}
+                              {day.rows.map((s) => (
+                                  <SubagentLine key={s.id} blockId={blockId} row={s} />
+                              ))}
+                          </Fragment>
+                      ))
+                    : null}
+            </BlockRows>
+        </SectionBlock>
     );
 }

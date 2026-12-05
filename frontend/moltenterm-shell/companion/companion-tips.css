@@ -1,0 +1,65 @@
+/* Copyright 2026, DiamondForge */
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/* The companion's pasted images (FR-SHELL-018, #2455): the content of the image's popover, which the suite's tip surface
+   (suite/tips.css, .df-tip[data-kind="image"]) frames, and the chip that names the image. */
+.mt-tip-note {
+    display: inline-flex;
+    align-items: center;
+    color: var(--mt-text-3);
+}
+
+.mt-tip-image {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
+}
+
+.mt-tip-image img {
+    display: block;
+    border-radius: var(--mt-radius-control);
+    object-fit: contain;
+    background: var(--mt-surface-2);
+}
+
+.mt-tip-meta {
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-11);
+}
+
+/* A pasted image's chip (#2455): the placeholder "[Image #N]" of a message, small and inline: in a topic, in the hero's
+   subject and in the latest answer, where the markdown renderer draws the link the placeholder was made as this chip. */
+.mt-cdash-imgchip {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 3px;
+    margin: 0 1px;
+    padding: 0 5px;
+    border: 1px solid var(--mt-line-2);
+    border-radius: var(--mt-radius-control);
+    background: transparent;
+    color: var(--mt-text-1);
+    cursor: pointer;
+    font: inherit;
+    font-size: inherit;
+    line-height: 1.35;
+    text-decoration: none;
+    vertical-align: baseline;
+    white-space: nowrap;
+}
+
+.mt-cdash-imgchip:hover {
+    border-color: var(--mt-text-3);
+}
+
+.mt-cdash-imgchip:focus-visible {
+    outline: 1px solid var(--mt-text-3);
+    outline-offset: 1px;
+}
+
+.mt-cdash-imgchip svg {
+    align-self: center;
+    flex: none;
+    color: var(--mt-text-3);
+}

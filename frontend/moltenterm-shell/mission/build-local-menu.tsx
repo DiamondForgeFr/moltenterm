@@ -10,11 +10,12 @@ import { cn, fireAndForget } from "@/util/util";
 import { useEffect, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
-import { MoltenWave } from "../molten-button";
+import { MenuPopover, type MenuTrigger } from "../menu/menu-popover";
+import { MoltenButton } from "../suite/button";
+import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
-import { ActionRunningClass, ActionSecondaryClass, RunningDot } from "./action-button";
+import { RunningDot } from "./action-button";
 import { buildCardTitle, BuildFacts, BuildsFacts, ciLine, lastBuildLine } from "./builds-model";
-import { MenuPopover } from "./menu-popover";
 import { missionBuilds } from "./mission-client";
 import { RunRecord } from "./mission-model";
 
@@ -31,12 +32,18 @@ export function BuildLocalMenu({
     running,
     onBuild,
     onShowRun,
+    only,
+    trigger,
 }: {
     dir: string;
     projectName: string;
     running: RunRecord;
     onBuild: (buildId: string) => Promise<string>;
     onShowRun: () => void;
+    // The CI/CD panel's action of one build (#2697): the card offers that build alone, already chosen, under the caller's own
+    // button.
+    only?: string;
+    trigger?: MenuTrigger;
 }) {
     const t = useT();
     const [open, setOpen] = useState(false);
@@ -52,7 +59,7 @@ export function BuildLocalMenu({
         if (!open) {
             return;
         }
-        setChoice(null);
+        setChoice(only ?? null);
         setError(null);
         setFetching(true);
         let cancelled = false;
@@ -75,18 +82,23 @@ export function BuildLocalMenu({
         return () => {
             cancelled = true;
         };
-    }, [open, dir]);
+    }, [open, dir, only]);
 
     if (running != null) {
         return (
-            <button type="button" onClick={onShowRun} className={ActionRunningClass}>
+            <MoltenButton
+                variant="secondary"
+                type="button"
+                onClick={onShowRun}
+                className="flex items-center gap-2 whitespace-nowrap"
+            >
                 <RunningDot />
                 {t("mc.builds.running", { title: running.title })}
-            </button>
+            </MoltenButton>
         );
     }
 
-    const builds = facts?.builds ?? [];
+    const builds = (facts?.builds ?? []).filter((b) => only == null || b.id === only);
     const chosen = builds.find((b) => b.id === choice);
     const now = Date.now();
     const launch = () =>
@@ -110,10 +122,20 @@ export function BuildLocalMenu({
         });
     return (
         <div ref={setAnchor} className="relative">
-            <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className={ActionSecondaryClass}>
-                <i className="fa fa-solid fa-hammer text-11" />
-                {t("mc.builds.buildLocal")}
-            </button>
+            {trigger ? (
+                trigger({ open, toggle: () => setOpen(!open) })
+            ) : (
+                <MoltenButton
+                    variant="secondary"
+                    type="button"
+                    onClick={() => setOpen(!open)}
+                    aria-expanded={open}
+                    className="flex items-center gap-2 whitespace-nowrap"
+                >
+                    <i className="fa fa-solid fa-hammer text-11" />
+                    {t("mc.builds.buildLocal")}
+                </MoltenButton>
+            )}
             {open ? (
                 <MenuPopover anchor={anchor} onClose={() => setOpen(false)} className="flex w-80 flex-col gap-2">
                     {builds.length === 0 && !fetching ? (
@@ -145,34 +167,28 @@ export function BuildLocalMenu({
                                 <div className="mt-0.5 pr-6 text-11 text-muted">{lastBuildLine(build.last, now)}</div>
                             </button>
                             {build.last ? (
-                                <button
+                                <MoltenButton
+                                    variant="icon"
                                     type="button"
-                                    title={t("mc.builds.showInFolder")}
+                                    data-tip={t("mc.builds.showInFolder")}
                                     aria-label={t("mc.builds.showBuildInFolder", {
                                         build: buildCardTitle(projectName, build),
                                     })}
                                     onClick={() => revealBuild(build)}
-                                    className="absolute right-1.5 bottom-1.5 cursor-pointer rounded-6 p-1 text-muted transition-colors duration-120 ease-mt hover:bg-hover hover:text-primary"
+                                    className="absolute right-1.5 bottom-1.5"
                                 >
                                     <i className="fa fa-regular fa-folder-open text-12" />
-                                </button>
+                                </MoltenButton>
                             ) : null}
                         </div>
                     ))}
-                    <div className="flex items-start gap-1.5 rounded-4 border border-border bg-hover/40 p-2 text-11 text-muted">
-                        {fetching ? <DominoLoader className="mt-0.5" label={t("common.loading")} /> : null}
-                        <span>{t("mc.builds.builtFrom", { trunk: facts?.trunk || t("mc.builds.theTrunk") })}</span>
-                    </div>
-                    <button
-                        type="button"
-                        disabled={!chosen || busy}
-                        onClick={launch}
-                        className="molten-btn cursor-pointer rounded-6 px-3 py-1.5 text-12 disabled:cursor-default disabled:opacity-50"
-                    >
+                    <Callout compact plain busy={fetching} busyLabel={t("common.loading")}>
+                        {t("mc.builds.builtFrom", { trunk: facts?.trunk || t("mc.builds.theTrunk") })}
+                    </Callout>
+                    <MoltenButton variant="primary" type="button" disabled={!chosen || busy} onClick={launch}>
                         {busy ? <DominoLoader className="mr-1.5" /> : null}
                         {chosen ? t("mc.builds.buildOne", { title: chosen.title || chosen.id }) : t("mc.builds.choose")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                     {facts?.fetcherror ? (
                         <div className="text-11 text-warning">{t("mc.builds.fetchFailed")}</div>
                     ) : null}

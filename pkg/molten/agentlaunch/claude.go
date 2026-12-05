@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agenthook"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 )
 
@@ -309,6 +310,8 @@ type plannedHook struct {
 	command string
 	// timeout in seconds, 0 for Claude Code's default.
 	timeout int
+	// ifRule: the handler's `if` (permission rule syntax), "" to run on every occurrence the matcher lets through.
+	ifRule string
 }
 
 const coffeeApprovalName = "Coffee approvals"
@@ -347,6 +350,7 @@ func planClaudeHooks(managed settingsSource, sources []settingsSource, review bo
 		return hooks
 	}
 	plan.Added = append(plan.Added, addedItem(molten.IntegrationCoffeeApproval, coffeeApprovalPhrase))
+	plan.HoldsApprovals = true
 	return append(hooks, plannedHook{event: molten.ClaudePermissionHookEvent, command: molten.ClaudePermissionHookCommand, timeout: molten.ClaudePermissionHookTimeout})
 }
 
@@ -374,6 +378,23 @@ func planClaudeStateHooks(managed settingsSource, sources []settingsSource, plan
 		}
 		hooks = append(hooks, plannedHook{event: h.Event, matcher: h.Matcher, command: h.Command})
 		added = append(added, h.Event)
+	}
+	// A sub-agent's `molten agent plan` keeps to its own plan (#2585): only this hook tells it from its lead's. The same hook
+	// runs the heavy commands through a heavy-work slot and names the sub-agent that runs them (#2772). Claude Code's `if` is
+	// one rule, so there is one handler for each: a call that is neither starts no process. The handlers of the heavy
+	// commands end with a comment that names their rule: Claude Code runs a handler declared twice once, and whether it
+	// tells two by their command alone or by their `if` too is not something its documentation says, so no two of them
+	// share a command line.
+	if where := hookWhere(all, agenthook.HookEventPreToolUse, molten.IsAgentHookCommand); where != "" {
+		skipped, skippedIn = append(skipped, agenthook.HookEventPreToolUse), where
+	} else {
+		hooks = append(hooks, plannedHook{event: agenthook.HookEventPreToolUse, matcher: agenthook.ClaudeBashTool,
+			command: molten.ClaudeStateHookCommand, ifRule: agenthook.ClaudePlanHookIf})
+		for _, rule := range agenthook.HeavyHookIfs() {
+			hooks = append(hooks, plannedHook{event: agenthook.HookEventPreToolUse, matcher: agenthook.ClaudeBashTool,
+				command: molten.ClaudeStateHookCommand + " # " + rule, ifRule: rule})
+		}
+		added = append(added, agenthook.HookEventPreToolUse)
 	}
 	if len(added) > 0 {
 		plan.Added = append(plan.Added, addedItem(molten.IntegrationStateHooks, stateHooksPhrase(added)))
@@ -532,6 +553,9 @@ func claudeSettingsJSON(flag map[string]json.RawMessage, hooks []plannedHook, st
 			handler := map[string]any{"type": "command", "command": h.command}
 			if h.timeout > 0 {
 				handler["timeout"] = h.timeout
+			}
+			if h.ifRule != "" {
+				handler["if"] = h.ifRule
 			}
 			group := map[string]any{"hooks": []any{handler}}
 			if h.matcher != "" {

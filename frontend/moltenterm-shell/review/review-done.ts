@@ -7,6 +7,7 @@
 
 import type { TFunction } from "../i18n/i18n";
 import type { KnownMerge } from "../reviews/reviews-merges";
+import { when } from "../time-format";
 import type { ReviewCleanupResult } from "./review-cleanup";
 import type { ReviewMergeRecord, ReviewPrStateResult } from "./review-client";
 
@@ -90,12 +91,11 @@ function bannerWhen(t: TFunction, at: number, locale: string, now: number): stri
     if (at == null) {
         return "";
     }
-    const date = new Date(at);
-    const time = date.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
-    if (date.toDateString() === new Date(now).toDateString()) {
+    const time = when(at, "clock", { locale });
+    if (new Date(at).toDateString() === new Date(now).toDateString()) {
         return t("review.done.banner.today", { time });
     }
-    return t("review.done.banner.day", { date: date.toLocaleDateString(locale, { dateStyle: "medium" }), time });
+    return t("review.done.banner.day", { date: when(at, "date", { locale }), time });
 }
 
 // reviewMergedBanner is the line over a Review tab whose PR merged (#898): "Merged by you at 14:32, on develop". ""
@@ -105,15 +105,15 @@ export function reviewMergedBanner(t: TFunction, done: ReviewDone, locale: strin
         return "";
     }
     const who = done.byyou ? t("review.done.banner.you") : (done.by ?? "");
-    const when = bannerWhen(t, done.at, locale, now);
-    const vars = { who, when, base: done.base ?? "" };
-    if (who && when) {
+    const moment = bannerWhen(t, done.at, locale, now);
+    const vars = { who, when: moment, base: done.base ?? "" };
+    if (who && moment) {
         return t("review.done.banner.byWhen", vars);
     }
     if (who) {
         return t("review.done.banner.by", vars);
     }
-    if (when) {
+    if (moment) {
         return t("review.done.banner.when", vars);
     }
     return t("review.done.banner.plain", vars);
@@ -148,19 +148,12 @@ export function reviewDoneLabel(t: TFunction, done: ReviewDone): string {
     return "";
 }
 
-function formatAt(at: number, locale: string): string {
-    if (at == null) {
-        return "";
-    }
-    return new Date(at).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
-}
-
 // reviewDoneDetail is the hover of the header's state: where and when the PR was merged, or when it was closed.
 export function reviewDoneDetail(t: TFunction, done: ReviewDone, locale: string): string {
     if (!isReviewDone(done)) {
         return "";
     }
-    const time = formatAt(done.at, locale);
+    const time = when(done.at, "full", { locale });
     if (done.kind === "closed") {
         return time ? t("review.done.closedAt", { time }) : t("review.done.closedTitle");
     }

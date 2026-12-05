@@ -14,17 +14,7 @@
                 "keys": [["version"], ["packages", "", "version"]]
             }
         ],
-        "notesagent": [
-            "claude",
-            "-p",
-            "--disallowed-tools",
-            "Bash",
-            "Edit",
-            "Write",
-            "Read",
-            "WebFetch",
-            "WebSearch"
-        ]
+        "notesagent": ["claude", "-p", "--disallowed-tools", "Bash", "Edit", "Write", "Read", "WebFetch", "WebSearch"]
     },
     "ci": {
         "prepare": { "run": "npm install --no-audit --no-fund" },
@@ -56,6 +46,27 @@
                 "lane": "backend",
                 "run": "node scripts/moltenterm-affected.mjs --run --only go",
                 "description": "The Go packages the commit's change against develop affects, and their dependents; all of them on develop itself, or when the change touches shared ground."
+            }
+        ],
+        "security": {
+            "checks": ["Dependency security / Scan dependencies"],
+            "report": { "artifact": "dependency-security-*", "file": "report.json", "format": "moltenterm" },
+            "dependencyfiles": ["security/dependencies.json"]
+        }
+    },
+    "launch": {
+        "kind": "app",
+        "where": "worktree",
+        "prepare": [
+            { "id": "install", "title": "Install dependencies", "run": "npm install --no-audit --no-fund" },
+            { "id": "backend", "title": "Build wavesrv and wsh", "run": "task build:backend" },
+            { "id": "frontend", "title": "Build the app", "run": "npm run build:dev" }
+        ],
+        "servers": [
+            {
+                "id": "app",
+                "title": "Temporary MoltenTerm",
+                "run": "MOLTENTERM_DATA_HOME=\"$MOLTEN_LAUNCH_APP_DIR/data\" MOLTENTERM_CONFIG_HOME=\"$MOLTEN_LAUNCH_APP_DIR/config\" MOLTENTERM_HOME=\"$MOLTEN_LAUNCH_APP_DIR/no-legacy-home\" MOLTENTERM_SKIP_ONBOARDING=1 WAVETERM_NOCONFIRMQUIT=1 exec ./node_modules/.bin/electron . --user-data-dir=\"$MOLTEN_LAUNCH_APP_DIR/electron\""
             }
         ]
     },
@@ -103,6 +114,20 @@
         }
     ],
     "release": {
+        "preflight": [
+            {
+                "id": "dependency-scan",
+                "title": "Dependency scan",
+                "run": "node scripts/security/scan.mjs --out \"$(mktemp -d)/report\"",
+                "fix": "Read the report named above and security/TRIAGE.md, fix the dependency on develop, then promote and prepare the release again."
+            },
+            {
+                "id": "electron-freshness",
+                "title": "Electron engine freshness",
+                "run": "node scripts/security/electron-staleness.mjs --enforce",
+                "fix": "Bump Electron as security/ELECTRON.md describes and merge it on develop, then promote and prepare the release again."
+            }
+        ],
         "rc": [
             {
                 "id": "promote",

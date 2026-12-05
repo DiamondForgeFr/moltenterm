@@ -10,6 +10,7 @@ import { isMacOS } from "@/util/platformutil";
 import { cn } from "@/util/util";
 import { atom } from "jotai";
 import { useMemo } from "react";
+import { MorphGuideName } from "../agent-info/guide-names";
 import { I18nModel, t, useT } from "../i18n/i18n";
 import { flowColumnsClass, PageCard, PageFill, PageFlow, PageHeader, PageRowClass } from "../settings/settings-page";
 import { platformShortcuts } from "../shortcuts/registry";
@@ -23,7 +24,7 @@ type Tip = { id: string; code?: string; placeholder?: string; icon?: string };
 // Titles and texts are keys (tips.items.<id>.title and .text), translated where shown. A command is shown here, not
 // pasted, so its placeholder (tips.placeholders.<placeholder>) is translated too (#749).
 const ReshapeTips: Tip[] = [
-    { id: "morph", code: "/morph", placeholder: "request" },
+    { id: "morph", code: `/${MorphGuideName}`, placeholder: "request" },
     { id: "undo", code: "molten undo" },
     { id: "copy", code: "molten copy", placeholder: "text" },
     { id: "help", code: "molten help" },

@@ -64,7 +64,7 @@ describe("the lock in an agent's header (#2324)", () => {
     it("follows the title of an agent whose name is locked, naming the project in its tooltip", () => {
         const html = render(state({ lockedFor: "/projects/alpha", lockedName: "Flore" }));
         expect(html).toMatch(
-            /data-testid="agent-header-label"[^>]*>Flore · Claude Code<i [^>]*title="Flore is locked for alpha: a new agent there gets it back\."/
+            /data-testid="agent-header-label"[^>]*>Flore · Claude Code<i [^>]*data-tip="Flore is locked for alpha: a new agent there gets it back\."/
         );
     });
 

@@ -91,16 +91,18 @@ func TestSessionApprovalText(t *testing.T) {
 		agent     string
 		remote    bool
 		hasReport bool
+		lost      bool
 		code      string
 	}{
-		{molten.AgentIdClaude, true, true, "keepawake.session.remote"},
-		{"gemini", false, true, "keepawake.session.unsupported"},
-		{molten.AgentIdClaude, false, false, "keepawake.session.nolauncher"},
-		{molten.AgentIdClaude, false, true, "keepawake.session.tooold"},
+		{molten.AgentIdClaude, true, true, false, "keepawake.session.remote"},
+		{"gemini", false, true, false, "keepawake.session.unsupported"},
+		{molten.AgentIdClaude, false, false, false, "keepawake.session.nolauncher"},
+		{molten.AgentIdClaude, false, false, true, "keepawake.session.restarted"},
+		{molten.AgentIdClaude, false, true, false, "keepawake.session.tooold"},
 	}
 	for _, c := range cases {
-		approved, english, text := SessionApprovalText(c.agent, c.remote, report, c.hasReport, false)
-		wantApproved, wantEnglish := SessionApproval(c.agent, c.remote, report, c.hasReport, false)
+		approved, english, text := SessionApprovalText(c.agent, c.remote, report, c.hasReport, c.lost, false)
+		wantApproved, wantEnglish := SessionApproval(c.agent, c.remote, report, c.hasReport, c.lost, false)
 		if approved != wantApproved || english != wantEnglish || text == nil || text.Code != c.code {
 			t.Errorf("%+v: %v %q %+v", c, approved, english, text)
 		}

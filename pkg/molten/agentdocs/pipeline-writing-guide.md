@@ -50,6 +50,18 @@ format, for example). Keep the everyday words: release candidate, publication, w
 | you, by hand | vous, à la main | manual step, hand step | |
 | this change | ce changement | modified file, diff, patch | Outside the technical details. |
 
+## Describing a project step
+
+Each project step the panels show (the Project tab's Project steps, the CI/CD panel's tabs) carries one sentence under
+its title that says what it does. When you write or propose such a step, give it that sentence, in the `description`
+of the step (`pipeline-format.md`, `steps`), written like the panel's: plain words, present tense, what the step does
+and when it is useful, no file, command or setting. Example: "Explains which version comes next, and why, from the
+commits since the last public release." Without one the panel shows the title alone; it never invents a sentence.
+
+When a step fails, the panel shows the last meaningful line it printed as the reason. So a step's command ends a
+failure with one line that says why, in plain words. An outcome that is normal, such as "no public release yet,
+nothing to derive", is no failure: the command says so in its last line and exits 0.
+
 ## What the AI may ask
 
 Only what the developer sees, or a process decision anyone can answer. Always with visible examples, a recommended

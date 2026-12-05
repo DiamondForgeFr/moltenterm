@@ -36,6 +36,7 @@ import {
 const dir = fileURLToPath(new URL(".", import.meta.url));
 const css = readFileSync(`${dir}sidebar-heat.css`, "utf8");
 const sidebarSrc = readFileSync(`${dir}workspace-sidebar.tsx`, "utf8");
+const viewsSrc = readFileSync(`${dir}sidebar-views.tsx`, "utf8");
 const metaSrc = readFileSync(`${dir}../../../pkg/molten/settingsmeta/settingsmeta.go`, "utf8");
 
 function ruleBody(selector: string): string {
@@ -197,7 +198,7 @@ describe("the sidebar's heat (#1409)", () => {
             sidebarSrc.indexOf("</>", sidebarSrc.indexOf("<TemporaryViews"))
         );
         expect(page).toContain("<ActivityHeat shown={!hidden || peek} />");
-        expect(sidebarSrc).toMatch(
+        expect(viewsSrc).toMatch(
             /function ActivityHeat\([^)]*\) \{\s*const running = useActivityCount\(\);\s*return <SidebarHeat running=\{running\}/
         );
         expect(metaSrc).toContain(`{Key: "${SidebarHeatSettingKey}", Section: SectionAppearance, Group: "Window"`);

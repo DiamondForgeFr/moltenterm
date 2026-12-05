@@ -9,7 +9,7 @@
 
 import { makeIconClass } from "@/util/util";
 import { useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 
 export type ResumeCardTestIds = { card: string; resume: string; dismiss: string };
 
@@ -48,7 +48,7 @@ export function ResumeCard({
                     disabled={busy}
                     className="mt-brokk-resume-dismiss cursor-pointer"
                     aria-label={dismiss}
-                    title={dismiss}
+                    data-tip={dismiss}
                     data-testid={testIds.dismiss}
                     onClick={onDismiss}
                 >
@@ -56,19 +56,20 @@ export function ResumeCard({
                 </button>
             </div>
             <div className="mt-brokk-resume-main">
-                <span className="mt-brokk-resume-title" title={title} data-testid="brainstorm-resume-title">
+                <span className="mt-brokk-resume-title" data-tip={title} data-testid="brainstorm-resume-title">
                     {title}
                 </span>
-                <button
+                <MoltenButton
                     type="button"
+                    variant="primary"
+                    size="sm"
                     disabled={busy}
-                    className="molten-btn mt-brokk-resume-go cursor-pointer rounded-4 px-2.5 py-0.5 text-11 font-medium"
+                    className="mt-brokk-resume-go px-2.5 font-medium"
                     data-testid={testIds.resume}
                     onClick={onResume}
                 >
                     {t("boss.brainstorm.resumeAction")}
-                    <MoltenWave />
-                </button>
+                </MoltenButton>
             </div>
             {detail ? <span className="mt-brokk-resume-detail">{detail}</span> : null}
         </div>

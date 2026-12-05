@@ -137,9 +137,9 @@ describe("an item's source line", () => {
     it("joins the count, the confidence, the author, the run and the date", () => {
         const text = itemMeta(items[0], t, tCount, "en");
         // The day follows the machine's time zone: noon UTC is the 4th or the 5th.
-        expect(text).toMatch(/^Seen 3 times, settled · run moltenterm · Nov [45], 2026$/);
+        expect(text).toMatch(/^Seen 3 times, settled · run moltenterm · [45] Nov 2026$/);
         expect(itemMeta(items[1], t, tCount, "en")).toMatch(
-            /^Seen 2 times, likely · recorded by an agent · Nov [34], 2026$/
+            /^Seen 2 times, likely · recorded by an agent · [34] Nov 2026$/
         );
     });
 });

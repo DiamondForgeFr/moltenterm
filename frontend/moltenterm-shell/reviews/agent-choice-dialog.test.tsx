@@ -9,7 +9,10 @@ vi.mock("react-dom", async (importOriginal) => {
     return { ...actual, createPortal: (node: React.ReactNode) => node };
 });
 
-import { AgentChoiceDialog, answerAgentChoice, PendingChoice } from "./agent-choice";
+import { globalStore } from "@/app/store/jotaiStore";
+import { StartPrompt, StartQuestion } from "../agent-start/agent-start-model";
+import { answerAgentChoice, PendingChoice, pickedAgent } from "./agent-choice";
+import { AgentChoiceDialog } from "./agent-choice-dialog";
 
 beforeAll(() => {
     vi.stubGlobal("document", { body: {} });
@@ -115,5 +118,68 @@ describe("the agent choice options (#890, #930)", () => {
         expect(p.answer).not.toHaveBeenCalled();
         answerAgentChoice(p, "codex", "background");
         expect(p.answer).toHaveBeenCalledWith("background", "codex");
+    });
+});
+
+// #2770: past what this computer takes, Validate asks first, in the dialog itself.
+describe("the agent choice past what this computer takes (#2770)", () => {
+    function asking(question: StartQuestion): StartPrompt {
+        const prompt = new StartPrompt(async () => null);
+        globalStore.set(prompt.questionAtom, question);
+        return prompt;
+    }
+
+    it("asks nothing while one more agent may start", () => {
+        const html = renderToStaticMarkup(<AgentChoiceDialog pending={pending()} prompt={asking(null)} />);
+        expect(html).not.toContain("agent-start-confirm");
+        expect(validateTag(html)).not.toContain(' disabled=""');
+    });
+
+    it("shows the question under the choice, and holds Validate and the options until it is answered", () => {
+        const html = renderToStaticMarkup(
+            <AgentChoiceDialog pending={pending()} prompt={asking({ kind: "limit", working: 6, max: 6 })} />
+        );
+        expect(html).toContain('data-testid="agent-start-confirm"');
+        expect(html).toContain("6 agents already work: that is the most this computer takes. Start it anyway?");
+        expect(html).toContain('data-testid="agent-start-anyway"');
+        expect(validateTag(html)).toContain(' disabled=""');
+        for (const tag of optionTags(html)) {
+            expect(tag).toContain("disabled");
+        }
+        expect(html.indexOf('data-testid="agent-choice"')).toBeLessThan(html.indexOf('data-testid="agent-start-confirm"'));
+    });
+});
+
+describe("the agents a resume offers (FR-AGC-004, #2431)", () => {
+    it("starts from the provider that made the pull request, when it is installed", () => {
+        expect(pickedAgent(pending({ agentid: "codex", prAgent: "Claude Code" }), null)).toBe("claude");
+        expect(pickedAgent(pending({ agentid: "codex", prAgent: "Claude Code via GLM" }), null)).toBe("claude");
+    });
+
+    it("falls back to the offer's agent when the provider that made the pull request is not installed", () => {
+        const p = pending({
+            agentid: "codex",
+            prAgent: "Kimi Code",
+            agents: [
+                { id: "claude", name: "Claude Code", installed: true },
+                { id: "codex", name: "Codex", installed: true },
+            ],
+        });
+        expect(pickedAgent(p, null)).toBe("codex");
+    });
+
+    it("folds the installed providers not in use under Other agents, and never lists an absent one", () => {
+        const html = render(
+            pending({
+                agents: [
+                    { id: "claude", name: "Claude Code", installed: true },
+                    { id: "codex", name: "Codex", installed: true },
+                    { id: "gemini", name: "Gemini", installed: false },
+                ],
+            })
+        );
+        expect(html).toContain('data-testid="agent-choice-others"');
+        expect(html).not.toContain('data-testid="agent-choice-agents"');
+        expect(html).not.toContain("Gemini");
     });
 });

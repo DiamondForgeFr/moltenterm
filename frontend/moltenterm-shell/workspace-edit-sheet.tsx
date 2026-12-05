@@ -4,7 +4,8 @@
 // The workspace edit sheet (FR-SHELL-030, DS-SHELL-036, DS-SHELL-101, FR-SHELL-105): its folder under the title; an
 // Identity block (name, one Icon field, Symbol or Image, "Use the project's logo", then the colour), an Appearance
 // block (the window's look, saved on the workspace or its project), a Projects block (each project leads to its Project
-// sheet, then the working folder) and the Danger zone, in that order. Each concept has this one home: the project's
+// sheet, then the working folder), an AI accounts block once an agent has two accounts (#2688) and the Danger zone, in
+// that order. Each concept has this one home: the project's
 // own settings, its logo among them, live in the Project sheet (project-sheet.tsx). A change is saved as soon as it is
 // made, as in Wave's editor; Done, Escape and a press outside close it, and the focus goes back to what opened it.
 
@@ -15,9 +16,9 @@ import { cn, fireAndForget, makeIconClass } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { workspaceColourStops } from "./accent";
+import { useContextFolder } from "./contexts/context-store";
 import { DialogFrame } from "./dialog-frame";
 import { t as translateNow, useT } from "./i18n/i18n";
-import { MoltenWave } from "./molten-button";
 import { BlockScopeTag, SettingsScopeKind } from "./settings/settings-scope";
 import { SidebarModel } from "./sidebar/sidebar-store";
 import {
@@ -27,9 +28,15 @@ import {
     readProjects,
     WorkspaceProjectEntry,
 } from "./sidebar/workspace-projects";
+import { MoltenButton } from "./suite/button";
+import { Switch } from "./suite/controls";
+import { TextField } from "./suite/fields";
+import { Tag } from "./suite/labels";
+import { OptionTile } from "./suite/option-tile";
 import { DominoLoader, SectionBlock, ToggleGroup, ToggleOption } from "./suite/suite";
 import { suiteIcon, SuiteIconName } from "./suite/suite-icons";
 import { OpacityField, useLookScope } from "./window-look-field";
+import { WorkspaceAccountsPart } from "./workspace-accounts";
 import {
     colourChoiceCss,
     colourChoiceForeground,
@@ -58,13 +65,14 @@ import { hasImportedIcon, iconKindLabel, workspaceIconSource } from "./workspace
 import { logoPalette } from "./workspace-logo-palette";
 import {
     effectiveWorkspaceFolder,
+    isProjectOutsideBound,
     MaxProjectLogos,
     pathBaseName,
     projectLogoOf,
     readWorkspaceProject,
     repositoryLabel,
 } from "./workspace-project";
-import { WorkspaceFolderLine, WorkspaceProjectBlock } from "./workspace-project-section";
+import { OutsideFolderMark, WorkspaceFolderLine, WorkspaceProjectBlock } from "./workspace-project-section";
 import {
     chooseMoltentermPath,
     findProjectLogos,
@@ -74,13 +82,6 @@ import {
 import { askDeleteWorkspace, askResetWorkspace } from "./workspace-reset";
 
 const FieldLabelClass = "mb-1 text-12 text-secondary";
-const DangerButtonClass =
-    "shrink-0 cursor-pointer rounded-4 border border-error px-3 py-1.5 text-12 text-primary transition-colors duration-120 ease-mt hover:bg-error/15";
-const SecondaryButtonClass =
-    "shrink-0 cursor-pointer rounded-4 border border-border px-3 py-1.5 text-12 text-secondary transition-colors duration-120 ease-mt hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-60";
-const GhostButtonClass =
-    "shrink-0 cursor-pointer rounded-4 px-2 py-0.5 text-12 text-secondary transition-colors duration-120 ease-mt hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-60";
-
 const FocusRingClass =
     "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--mt-focus-ring)";
 
@@ -107,6 +108,7 @@ export function SheetSection({
     return (
         <SectionBlock
             title={title}
+            count={<BlockScopeTag scope={scope} />}
             icon={suiteIcon(concept)}
             tone={tone}
             data-section={title}
@@ -114,7 +116,6 @@ export function SheetSection({
             className="min-w-0"
         >
             {children}
-            <BlockScopeTag scope={scope} />
         </SectionBlock>
     );
 }
@@ -264,27 +265,28 @@ function ReplaceImageConfirm({ onConfirm, onCancel }: { onConfirm: () => void; o
             role="group"
             aria-label={t("workspace.edit.replaceImage")}
             data-role="replace-image-confirm"
-            className="flex flex-wrap items-center gap-2 rounded-4 border border-border px-2 py-1.5"
+            className="flex flex-wrap items-center gap-2 py-1.5"
         >
             <span className="min-w-0 flex-1 basis-48 text-12 text-secondary">
                 {t("workspace.edit.replaceImageQuestion")}
             </span>
-            <button
+            <MoltenButton
                 ref={confirmRef}
+                variant="warning"
                 type="button"
                 onClick={onConfirm}
-                className="molten-btn molten-btn-warning shrink-0 cursor-pointer rounded-4 px-2 py-1 text-12"
+                className="shrink-0 rounded-4 px-2 py-1"
             >
                 {t("workspace.edit.replace")}
-                <MoltenWave />
-            </button>
-            <button type="button" onClick={onCancel} className={cn(SecondaryButtonClass, FocusRingClass)}>
+            </MoltenButton>
+            <MoltenButton variant="secondary" type="button" onClick={onCancel} className="shrink-0 rounded-4">
                 {t("common.cancel")}
-            </button>
+            </MoltenButton>
         </div>
     );
 }
 
+const ImageTileSize = "h-10 w-10 shrink-0 text-icon-20 text-primary";
 const ImageTileClass =
     "flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-4 border text-icon-20 transition-colors duration-120 ease-mt motion-reduce:transition-none";
 
@@ -367,22 +369,25 @@ export function ImagePane({
                 )}
             >
                 {imported ? (
-                    <span
+                    <OptionTile
+                        as="span"
                         role="img"
+                        selected
+                        face="line"
                         aria-label={t("workspace.edit.importedInUse")}
-                        title={t("workspace.edit.importedImage")}
+                        data-tip={t("workspace.edit.importedImage")}
                         data-image-kind="imported"
-                        className={cn(ImageTileClass, "cursor-default border-accent bg-accent/10")}
+                        className={cn(ImageTileSize, "cursor-default")}
                     >
                         <WorkspaceIcon source={{ ...source, logo: "" }} />
-                    </span>
+                    </OptionTile>
                 ) : null}
                 <button
                     type="button"
                     disabled={busy}
                     onClick={onPick}
                     aria-label={t(imported ? "workspace.edit.replaceImported" : "workspace.edit.importImage")}
-                    title={t(imported ? "workspace.edit.replaceImported" : "workspace.edit.importImage")}
+                    data-tip={t(imported ? "workspace.edit.replaceImported" : "workspace.edit.importImage")}
                     data-action="import-image"
                     className={cn(
                         ImageTileClass,
@@ -425,22 +430,19 @@ export function LogoField({
     return (
         <div className="flex flex-wrap items-center gap-1.5" data-role="logo-choices">
             {projectImages.map((logo) => (
-                <button
+                <OptionTile
                     key={logo}
-                    type="button"
-                    aria-pressed={logo === current}
+                    role="button"
+                    selected={logo === current}
+                    face="line"
                     aria-label={t("workspace.edit.projectImage", { name: pathBaseName(logo) })}
-                    title={logo}
+                    data-tip={logo}
                     data-image-kind="project"
                     onClick={() => onLogo(logo)}
-                    className={cn(
-                        ImageTileClass,
-                        FocusRingClass,
-                        logo === current ? "border-accent bg-accent/10" : "border-border hover:bg-hover"
-                    )}
+                    className={ImageTileSize}
                 >
                     <WorkspaceIcon source={{ icon: ws.icon, color: ws.color, image: "", logo }} />
-                </button>
+                </OptionTile>
             ))}
         </div>
     );
@@ -511,18 +513,15 @@ export function UseProjectLogoField({ ws, logo }: { ws: Workspace; logo: string 
     return (
         <div className="flex min-w-0 flex-col gap-1.5" data-field="useProjectLogo">
             <div className="flex flex-wrap items-center gap-2">
-                <button
-                    type="button"
-                    role="switch"
-                    aria-checked={inUse}
+                <Switch
+                    on={inUse}
                     disabled={change.busy}
-                    onClick={toggle}
+                    onChange={() => toggle()}
                     data-action="use-project-logo"
-                    className="inline-flex cursor-pointer items-center gap-2 rounded-4 px-1 text-12 text-secondary disabled:cursor-default disabled:opacity-60"
+                    className="text-12 text-secondary"
                 >
-                    <span className={cn("molten-cmdpanel-switch", inUse && "is-on")} aria-hidden />
                     {t("workspace.edit.useProjectLogo")}
-                </button>
+                </Switch>
                 <span
                     aria-hidden
                     className="flex h-6 w-6 items-center justify-center overflow-hidden rounded-4 border border-border"
@@ -721,19 +720,16 @@ function IdentityPart({ ws, nameRef }: { ws: Workspace; nameRef: React.RefObject
                     <label htmlFor={nameId} className={cn(FieldLabelClass, "flex")}>
                         {t("workspace.edit.name")}
                     </label>
-                    <input
+                    <TextField
                         id={nameId}
                         ref={nameRef}
-                        type="text"
+                        size="lg"
                         value={name}
                         spellCheck={false}
                         aria-invalid={invalid}
                         aria-describedby={errorId}
                         onChange={(e) => onName(e.target.value)}
-                        className={cn(
-                            "w-full min-w-0 rounded-4 border bg-transparent px-2 py-1.5 text-13 leading-5 text-primary outline-none focus:border-accent",
-                            invalid ? "border-error focus:border-error" : "border-border"
-                        )}
+                        className="w-full"
                     />
                     <div id={errorId} aria-live="polite" className="mt-1 min-h-4 text-12 text-danger">
                         {invalid ? emptyNameError() : ""}
@@ -764,15 +760,17 @@ function IdentityPart({ ws, nameRef }: { ws: Workspace; nameRef: React.RefObject
                             {showsImage ? (
                                 <div className="flex flex-wrap items-center gap-2 text-12 text-muted">
                                     <span className="min-w-0 flex-1">{t("workspace.edit.railShowsImage")}</span>
-                                    <button
+                                    <MoltenButton
+                                        variant="ghost"
+                                        size="sm"
                                         type="button"
                                         disabled={busy}
                                         onClick={useSymbol}
                                         data-action="use-symbol"
-                                        className={cn(GhostButtonClass, FocusRingClass)}
+                                        className="shrink-0 text-12"
                                     >
                                         {t("workspace.edit.useSymbol")}
-                                    </button>
+                                    </MoltenButton>
                                 </div>
                             ) : null}
                             <IconChoices
@@ -819,7 +817,18 @@ function AppearancePart({ ws }: { ws: Workspace }) {
 }
 
 // One project of the Projects block: its name, folder and followed branch, and the way to its Project sheet.
-function ProjectRow({ ws, project, current }: { ws: Workspace; project: WorkspaceProjectEntry; current: boolean }) {
+function ProjectRow({
+    ws,
+    project,
+    current,
+    outside,
+}: {
+    ws: Workspace;
+    project: WorkspaceProjectEntry;
+    current: boolean;
+    // The project lies outside the folder that bounds the workspace (#2518): only marked.
+    outside: boolean;
+}) {
     const t = useT();
     const repo = projectRepoDir(project);
     return (
@@ -830,38 +839,42 @@ function ProjectRow({ ws, project, current }: { ws: Workspace; project: Workspac
                     {project.branch ? (
                         <span className="shrink-0 font-mono text-11 text-muted">{project.branch}</span>
                     ) : null}
-                    {current ? (
-                        <span className="shrink-0 rounded-4 border border-border px-1 text-11 text-muted">
-                            {t("workspace.edit.currentProject")}
-                        </span>
-                    ) : null}
+                    {current ? <Tag>{t("workspace.edit.currentProject")}</Tag> : null}
+                    {outside ? <OutsideFolderMark /> : null}
                 </div>
-                <div className="truncate font-mono text-11 text-muted" title={project.dir}>
+                <div className="truncate font-mono text-11 text-muted" data-tip={project.dir}>
                     {project.dir || t("projectSheet.noFolder")}
                     {repo !== project.dir ? ` › ${repositoryLabel(project.dir, repo)}` : ""}
                 </div>
             </div>
-            <button
+            <MoltenButton
+                variant="secondary"
                 type="button"
                 onClick={(e) => openProjectSheet(project.id, e.currentTarget, ws.oid)}
                 data-action="project-sheet"
-                className={cn(SecondaryButtonClass, FocusRingClass)}
+                className="shrink-0 rounded-4"
             >
                 {t("projectSheet.open")}
-            </button>
+            </MoltenButton>
         </li>
     );
 }
 
-// The Projects block (FR-SHELL-105): the workspace's projects, each set up in its Project sheet, and the folder its
-// terminals start in. Without a project it offers the link; nothing else in the sheet waits on it.
+// The Projects block (FR-SHELL-105, #2518): the folder the workspace stays in, with where it comes from, then its
+// projects, each set up in its Project sheet and marked when it lies outside that folder. Without a project it offers
+// the link; nothing else in the sheet waits on it.
 function ProjectsPart({ ws }: { ws: Workspace }) {
     const t = useT();
+    const contextFolder = useContextFolder(ws);
     const projects = readProjects(ws);
     const currentId = currentProjectId(ws);
     return (
         <SheetSection title={t("workspace.edit.projects")} concept="project" block="projects">
             <div className="flex min-w-0 flex-col gap-3">
+                <PartField label={t("workspace.edit.folder")} field="folder">
+                    <WorkspaceFolderLine ws={ws} />
+                </PartField>
+                <div className="h-px bg-border" aria-hidden />
                 <PartField label={t("workspace.edit.linkedProjects")} field="projects">
                     {projects.length === 0 ? (
                         <WorkspaceProjectBlock ws={ws} />
@@ -873,13 +886,11 @@ function ProjectsPart({ ws }: { ws: Workspace }) {
                                     ws={ws}
                                     project={p}
                                     current={projects.length > 1 && p.id === currentId}
+                                    outside={isProjectOutsideBound(p.dir, ws, contextFolder)}
                                 />
                             ))}
                         </ul>
                     )}
-                </PartField>
-                <PartField label={t("workspace.edit.folder")} field="folder">
-                    <WorkspaceFolderLine ws={ws} />
                 </PartField>
             </div>
         </SheetSection>
@@ -919,24 +930,16 @@ export function IconChoices({
             onSelect={onSelect}
             columns={balancedColumns(icons.length, IconGridMaxColumns)}
             renderOption={(icon, checked, tabIndex) => (
-                <button
-                    type="button"
-                    role="radio"
-                    aria-checked={checked}
+                <OptionTile
+                    selected={checked}
                     aria-label={iconName(icon)}
-                    title={iconName(icon)}
+                    data-tip={iconName(icon)}
                     tabIndex={tabIndex}
                     onClick={() => onSelect(icon)}
-                    className={cn(
-                        "flex h-8 w-8 cursor-pointer items-center justify-center rounded-4 border text-icon-16 transition-colors duration-120 ease-mt motion-reduce:transition-none",
-                        FocusRingClass,
-                        checked
-                            ? "border-accent bg-accent/10 text-primary"
-                            : "border-transparent text-secondary hover:bg-hover hover:text-primary"
-                    )}
+                    className="h-8 w-8 text-icon-16"
                 >
                     <i className={makeIconClass(icon, true)} style={checked ? { color } : undefined} />
-                </button>
+                </OptionTile>
             )}
         />
     );
@@ -978,7 +981,7 @@ export function ColourChoices({
                         role="radio"
                         aria-checked={checked}
                         aria-label={name}
-                        title={name}
+                        data-tip={name}
                         tabIndex={tabIndex}
                         onClick={() => onSelect(color)}
                         data-colour={color}
@@ -1061,7 +1064,7 @@ function CustomColour({ custom, base, onSelect }: { custom: string; base: string
             <div className={ColourGroupLabelClass}>{t("workspace.edit.customColour")}</div>
             <div className="flex items-center gap-2">
                 <label
-                    title={t("workspace.edit.pickColour")}
+                    data-tip={t("workspace.edit.pickColour")}
                     className={cn(
                         SwatchClass,
                         "relative focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary",
@@ -1089,9 +1092,9 @@ function CustomColour({ custom, base, onSelect }: { custom: string; base: string
                 <label htmlFor={hexId} className="sr-only">
                     {t("workspace.edit.hexColour")}
                 </label>
-                <input
+                <TextField
                     id={hexId}
-                    type="text"
+                    mono
                     spellCheck={false}
                     maxLength={7}
                     placeholder="#RRGGBB"
@@ -1103,7 +1106,7 @@ function CustomColour({ custom, base, onSelect }: { custom: string; base: string
                             commit();
                         }
                     }}
-                    className="w-24 min-w-0 rounded-4 border border-border bg-transparent px-2 py-1 font-mono text-12 text-primary outline-none focus:border-accent"
+                    className="w-24"
                 />
             </div>
         </div>
@@ -1188,14 +1191,15 @@ export function DangerSection({ ws, closable, onClose }: { ws: Workspace; closab
         <SheetSection title={t("workspace.edit.dangerZone")} concept="danger" tone="danger" block="danger">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0 flex-1 basis-48 text-12 text-muted">{action.text}</div>
-                <button
+                <MoltenButton
+                    variant="destructive"
                     type="button"
-                    className={cn(DangerButtonClass, FocusRingClass)}
+                    className="shrink-0 rounded-4"
                     data-action={action.kind}
                     onClick={run}
                 >
                     {action.label}
-                </button>
+                </MoltenButton>
             </div>
         </SheetSection>
     );
@@ -1214,6 +1218,7 @@ export function WorkspaceEditSheet({
     const [ws] = useWaveObjectValue<Workspace>(makeORef("workspace", workspaceId));
     const nameRef = useRef<HTMLInputElement>(null);
     const loaded = ws != null;
+    const contextFolder = useContextFolder(ws);
     useEffect(() => {
         if (!loaded) {
             return;
@@ -1226,7 +1231,7 @@ export function WorkspaceEditSheet({
         return null;
     }
     // The folder's name under the title, its full path on hover (#751): a long path was cut to its start.
-    const folder = effectiveWorkspaceFolder(ws);
+    const folder = effectiveWorkspaceFolder(ws, contextFolder);
     return (
         <DialogFrame
             role="workspace-edit"
@@ -1240,19 +1245,15 @@ export function WorkspaceEditSheet({
             suite
             onBackdrop={onClose}
             buttons={
-                <button
-                    type="button"
-                    className="molten-btn cursor-pointer rounded-4 px-4 py-1.5 text-12"
-                    onClick={onClose}
-                >
+                <MoltenButton variant="primary" type="button" className="rounded-4 px-4" onClick={onClose}>
                     {t("workspace.edit.done")}
-                    <MoltenWave />
-                </button>
+                </MoltenButton>
             }
         >
             <IdentityPart ws={ws} nameRef={nameRef} />
             <AppearancePart ws={ws} />
             <ProjectsPart ws={ws} />
+            <WorkspaceAccountsPart ws={ws} />
             <DangerSection ws={ws} closable={closable} onClose={onClose} />
         </DialogFrame>
     );

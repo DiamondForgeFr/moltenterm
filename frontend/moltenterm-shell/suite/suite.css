@@ -9,7 +9,10 @@
    wants, the type sizes and durations. --df-accent-ink, unset by default, is the accent where it is drawn as a line
    or text on the page (a radio, "Selected", a chosen toggle) rather than as a fill: an app whose accent is too light
    to read as text on its page sets it (MoltenTerm's light theme, #1341). It is read with the accent as fallback and
-   never given a default here, so a subtree that sets --df-accent alone still recolours it. The defaults below are Notulia's dark values, declared under :where() so any
+   never given a default here, so a subtree that sets --df-accent alone still recolours it. The label chip's outline and
+   underlay follow the same rule (--df-chip-edge, --df-chip-under, #2640): a surface may set them, and unset the outline
+   is the chip's own accent at 60 %, and the underlay the block's surface. Nothing on a block's line casts a drop shadow
+   (#2677). The defaults below are Notulia's dark values, declared under :where() so any
    app rule wins whatever the import order. The dimensions are Notulia's (SettingsFieldset, OptionRow, .glow-ring). */
 
 /* Tailwind's layer order, declared again so the kit's components sit above any base reset and below utilities,
@@ -29,6 +32,9 @@
     --df-text: oklch(0.97 0.002 270);
     --df-text-muted: oklch(0.66 0.01 270);
     --df-font: inherit;
+    --df-font-mono: ui-monospace, monospace;
+    /* The shade: what a shadow is drawn in and what a fill is darkened towards (#2647). Never written as a colour in a rule. */
+    --df-shade: oklch(0 0 0);
 
     /* Sharp editorial corners: 2–4 px, never more. Dots, pills and avatars stay round. */
     --df-radius-sm: 2px;
@@ -39,8 +45,9 @@
     --df-text-desc: 12px;
     --df-text-row: 14px;
     --df-text-meta: 11px;
-    --df-text-tile-icon: 20px;
+    --df-text-tile-icon: 15px;
     --df-text-toggle: 12px;
+    --df-weight-regular: 400;
     --df-weight-medium: 500;
     --df-weight-semibold: 600;
 
@@ -48,14 +55,48 @@
     --df-block-pad: 20px;
     --df-block-pad-top: 40px;
     --df-block-content-gap: 16px;
-    --df-pocket-height: 36px;
-    --df-pocket-left: 32px;
-    --df-pocket-pad: 6px;
+    /* The block's summary (#2641): one compact line of muted text under the label chip, for a block whose content opens on
+       rows or a group band. Its slots: the gap from the chip down to it, from it down to the first band or rows, its size,
+       its line height and its colour. */
+    --df-block-summary-top: 8px;
+    --df-block-summary-gap: 8px;
+    --df-block-summary-size: var(--df-text-meta);
+    --df-block-summary-leading: 16px;
+    --df-block-summary-fg: var(--df-text-muted);
+    /* The block's line (#2629): the label, the tabs and the actions sit on it, 28 px tall, centred on the 1 px border.
+       Its bar is the same 28 px, and a button in it is 20 px with 3 px all round to the bar's edge. */
+    --df-line-height: 28px;
+    --df-bar-height: 28px;
+    --df-bar-pad: 3px;
+    --df-bar-btn-height: 20px;
     --df-chip-height: 24px;
-    --df-chip-pad: 10px;
+    --df-chip-pad: 11px;
     --df-chip-tracking: 0.08em;
-    --df-tile-size: 36px;
-    --df-tile-offset: -16px;
+    /* The icon tile (#2625, the mockup validated on the ticket): 30 px, straddling the block's corner by its offset
+       (a little less than half of it hangs out), its icon half its size (--df-text-tile-icon). The three go together. */
+    --df-tile-size: 30px;
+    --df-tile-offset: -13px;
+    /* The label sits on the block's top line right after the tile, one gap away (#2625, 8 px; 16 px since #2629); a
+       block without a tile keeps its label at the same place, so the labels of a column of blocks line up. Counted from
+       the padding edge, like the tile. The gap between a label and its count pill stays --df-label-gap. */
+    --df-tile-label-gap: 16px;
+    --df-label-gap: 8px;
+    /* What sits on a block's line (the label chip, a tab, the tile, a pill, the bar) is cut out of the line with a gap of
+       this width on each side, measured by BlockLine. No colour is painted for the gap: what is behind the block shows
+       through it, so a block needs no colour of its host (#2629). */
+    --df-label-halo-width: 4px;
+    /* The clearance the line keeps round the tile (3 px), and the opaque fill of what sits on the line (a bar, a count
+       pill): the page's surface, a real token and never a host's colour, which MoltenTerm maps in tokens.css (#2629). */
+    --df-tile-halo-width: 3px;
+    --df-line-fill: var(--df-page);
+    /* The ground of a surface that hosts blocks (.df-tile-room): the page under the blocks, a step below their surface,
+       so a block rises from its host and the gutter cut round what sits on its line reads (#2675). An app maps it to a
+       token darker than --df-surface in each theme, never to the surface itself. */
+    --df-ground: var(--df-page);
+    /* How far a block's icon tile hangs out of the block's border box on the left and on top: the offset is counted
+       from the padding edge, one border inside. A surface that hosts blocks pads itself by this plus its own breathing
+       room, so no tile bites into its edge (#2611). */
+    --df-tile-overhang: calc(-1 * var(--df-tile-offset) - 1px);
     --df-tile-fg: #ffffff;
     --df-row-pad-x: 20px;
     --df-row-pad-y: 12px;
@@ -105,6 +146,8 @@
         border-radius: inherit;
         padding: var(--df-glow-width);
         pointer-events: none;
+        /* A block's line cuts its gutter out of the light as it does out of the border (BlockLine, #2629). */
+        clip-path: var(--df-glow-clip, none);
         opacity: 0;
         transition: opacity var(--df-duration-fade) ease;
         -webkit-mask:
@@ -165,9 +208,9 @@
     }
 
     /* ── Section block ────────────────────────────────────────────────────────────────────────────────────────────────
-   A bordered group whose top border breaks around an uppercase label chip, sunk halfway: the chip's top half rises
-   above the line, a pocket wraps its bottom half and the border dives around it. An optional icon tile sits on the
-   top-left corner; an optional action straddles the bottom border on the right. */
+   A bordered group with an uppercase label chip sitting on its top line, centred on it, right after the optional icon
+   tile on the top-left corner (#2625): the outline is whole and runs behind the chip. An optional action sits on the
+   bottom line on the right, the same way. */
     .df-block {
         position: relative;
         margin-top: var(--df-block-gap);
@@ -180,27 +223,21 @@
         isolation: isolate;
     }
 
-    /* The block's fill and outline, with the pockets cut out (#1615): a pocket is a notch outside the block, so the
-       background the block sits on shows around the chip. SectionBlock measures each pocket's width into
-       --df-notch-top and --df-notch-bottom; unmeasured, a notch is empty and the fill is whole. */
+    /* The block's fill and outline, whole: what sits on the line (the label, the footer) covers it, with no notch cut
+       out of it (#2625, which drops #1615's pockets). */
     .df-block::before {
-        --df-notch-height: calc(var(--df-pocket-height) / 2 + 1px);
-        --df-notch-inset: calc(var(--df-pocket-left) + 1px);
         content: "";
         position: absolute;
         inset: -1px;
         z-index: -1;
-        border: 1px solid var(--df-line);
+        border: 1px solid var(--df-rule-color, var(--df-line));
         border-radius: inherit;
         background: var(--df-surface);
         pointer-events: none;
-        mask:
-            linear-gradient(#000 0 0) var(--df-notch-inset) 0 / var(--df-notch-top, 0px) var(--df-notch-height)
-                no-repeat,
-            linear-gradient(#000 0 0) right var(--df-notch-inset) bottom 0 / var(--df-notch-bottom, 0px)
-                var(--df-notch-height) no-repeat,
-            linear-gradient(#000 0 0);
-        mask-composite: exclude;
+        /* The gutter round each item on the line: a hole in the surface and its border, measured by BlockLine (#2629). A
+           clip path, not a mask image: an image is scaled into the box snapped to the pixel grid, which moves a hole's
+           edge off the grid and leaves a line of the border in the gutter at some widths. */
+        clip-path: var(--df-block-clip, none);
     }
 
     .df-block[data-untitled] {
@@ -231,43 +268,241 @@
         color: var(--df-text-muted);
     }
 
-    .df-pocket {
-        position: absolute;
-        top: calc(var(--df-pocket-height) / -2);
-        left: var(--df-pocket-left);
-        display: inline-flex;
-        align-items: center;
-        gap: var(--df-pocket-pad);
-        height: var(--df-pocket-height);
-        max-width: calc(100% - var(--df-pocket-left) - 24px);
-        padding: 0 var(--df-pocket-pad);
+    /* The summary (#2641): a block that has one starts it a little under the chip, instead of at the block's padding, and
+       the first band or rows follow it a little lower. A line too long for its place is cut with an ellipsis. */
+    .df-block[data-summary] {
+        padding-top: calc(var(--df-chip-height) / 2 + var(--df-block-summary-top));
     }
 
-    .df-pocket::before {
-        content: "";
+    .df-block-summary {
+        margin: 0;
+        overflow: hidden;
+        color: var(--df-block-summary-fg);
+        font-size: var(--df-block-summary-size);
+        line-height: var(--df-block-summary-leading);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .df-block-body > .df-block-summary + .df-block-rows {
+        margin-top: calc(var(--df-block-summary-gap) - var(--df-block-content-gap));
+    }
+
+    /* A folded block (#2641) keeps its line only: the tile, the chip, the count and the bar stay where they are, and the
+       frame, the fill, the light and the body go. BlockLine keeps measuring its items, so the gaps stay cut. */
+    .df-block[data-folded] {
+        padding-top: calc(var(--df-line-height) / 2);
+        padding-bottom: 0;
+    }
+
+    .df-block[data-folded]::before {
+        border-color: transparent;
+        background: transparent;
+    }
+
+    .df-block[data-folded] > .df-glow,
+    .df-block[data-folded] > .df-block-body {
+        display: none;
+    }
+
+    /* The block's line (#2629): one row across the top line, from the label's place to the block's right border (the
+       outer edge of its 1 px border), centred on the line (half a pixel above the padding edge). The label (or the
+       count) starts it, one --df-tile-label-gap after the tile, or where the tile would end on a block without one
+       (--df-pocket-left overrides it); the bar of actions and tabs takes the right end, margin-left auto. Only what sits
+       on the line takes pointer events: the row is a frame. The same row on the bottom line (.df-pocket-bottom) holds
+       the actions alone, on the right. */
+    .df-pocket {
+        --df-pocket-at: var(
+            --df-pocket-left,
+            calc(var(--df-tile-offset) + var(--df-tile-size) + var(--df-tile-label-gap))
+        );
         position: absolute;
-        inset: calc(var(--df-pocket-height) / 2 - 1px) 0 0 0;
-        border: 1px solid var(--df-line);
-        border-top: 0;
-        border-radius: 0 0 var(--df-radius-md) var(--df-radius-md);
+        top: calc(var(--df-line-height) / -2 - 0.5px);
+        right: -1px;
+        left: var(--df-pocket-at);
+        display: flex;
+        align-items: center;
+        gap: var(--df-label-gap);
+        height: var(--df-line-height);
+        min-width: 0;
+        pointer-events: none;
+    }
+
+    /* The items sit above the turning light (z-index 1) that runs along the border, which they hide where they are; the
+       rule they cut stays under it. A group is a wrapper with no box of its own: its children are the line's items. */
+    .df-pocket > *,
+    .df-pocket > .df-pocket-group > * {
+        min-width: 0;
+        pointer-events: auto;
+        z-index: 2;
+    }
+
+    .df-pocket-group {
+        display: contents;
     }
 
     .df-pocket-bottom {
         top: auto;
-        bottom: calc(var(--df-pocket-height) / -2);
-        left: auto;
-        right: var(--df-pocket-left);
+        bottom: calc(var(--df-line-height) / -2 - 0.5px);
     }
 
-    .df-pocket-bottom::before {
-        inset: 0 0 calc(var(--df-pocket-height) / 2 - 1px) 0;
-        border-top: 1px solid var(--df-line);
-        border-bottom: 0;
-        border-radius: var(--df-radius-md) var(--df-radius-md) 0 0;
+    /* The line itself: the piece of the block's border on the line, the full width of the block, cut where the items of
+       the line sit. BlockLine measures them and writes their gaps into --df-rule-clip (a clip path with real gaps, so what
+       is behind the block shows through; no colour is painted for a gap, #2629). The block draws no border on a side that
+       has a line. */
+    .df-pocket::before {
+        content: "";
+        position: absolute;
+        left: calc(-1px - var(--df-pocket-at));
+        right: 0;
+        top: 50%;
+        height: 1px;
+        margin-top: -0.5px;
+        background: var(--df-rule-color, var(--df-line));
+        clip-path: var(--df-rule-clip, none);
+        pointer-events: none;
     }
 
-    .df-pocket > * {
+    .df-block[data-line]::before {
+        border-top-color: transparent;
+    }
+
+    .df-block[data-footer]::before {
+        border-bottom-color: transparent;
+    }
+
+    /* The bar of a line: the actions on the right, or the tabs of a block. It is a hairline frame on the line's own opaque
+       fill, so nothing behind the block shows through it; the line is cut where the bar sits (.df-pocket::before, #2629).
+       The 3 px of its padding is the space a button's hover fill keeps from the bar's edge on every side. */
+    .df-bar {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        flex: none;
+        box-sizing: border-box;
+        height: var(--df-bar-height);
+        max-width: 100%;
+        min-width: 0;
+        margin-left: auto;
+        padding: var(--df-bar-pad);
+        border: 1px solid var(--df-line);
+        border-radius: var(--df-radius-md);
+        background: var(--df-line-fill);
+        color: var(--df-text-muted);
+        font-size: var(--df-text-meta);
+        white-space: nowrap;
+    }
+
+    /* A bar holds its buttons whole: the label side gives way first, a button never shrinks under its text (#2629). */
+    .df-bar > * {
+        flex: none;
+    }
+
+    /* A button of a bar: the same fill for its hover, its pressed state and the chosen tab (no liseré: a tab in a bar
+       is chosen by its fill alone, the one exception to "Selected = the rounded liseré", DS-SHELL-156). */
+    /* The companion's tools are bar buttons whether they carry the class or not (#2629): a tool drawn as a plain button
+       in a bar takes the same size, fill and gap as the others. Other buttons in a footer keep their own look. */
+    .df-bar-btn,
+    .df-bar > button.mt-cb-tool {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        box-sizing: border-box;
+        height: var(--df-bar-btn-height);
+        margin: 0;
+        padding: 0 6px;
+        border: 0;
+        border-radius: var(--df-radius-sm);
+        background: transparent;
+        color: inherit;
+        cursor: pointer;
+        font: inherit;
+        font-size: inherit;
+        white-space: nowrap;
+        transition:
+            color var(--df-duration-fast) ease,
+            background-color var(--df-duration-fast) ease;
+    }
+
+    .df-bar > button.mt-cb-tool:hover:not(:disabled),
+    .df-bar-btn:hover:not(:disabled),
+    .df-bar-btn[aria-pressed="true"],
+    .df-bar-btn[aria-selected="true"] {
+        background: color-mix(in srgb, var(--df-text) 12%, transparent);
+        color: var(--df-text);
+    }
+
+    .df-bar-btn:disabled {
+        cursor: default;
+        opacity: 0.4;
+    }
+
+    .df-bar-btn:focus-visible {
+        outline: 2px solid color-mix(in srgb, var(--df-accent) 40%, transparent);
+        outline-offset: -2px;
+    }
+
+    .df-bar-btn > svg,
+    .df-bar-btn > i {
+        flex: none;
+    }
+
+    /* A BarTool (bar-tool.tsx, #2694): its icon is 14 px, its state mark has a 12 px box of its own so a dot and the
+       dominoes line up, and a bar that fits its line (fit-bar.ts) hides what it gave up: the place icons, then the labels. */
+    .df-bar-icon {
+        flex: none;
+        width: 14px;
+        height: 14px;
+    }
+
+    .df-bar-mark {
+        display: inline-flex;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        width: 12px;
+    }
+
+    .df-bar-place {
+        display: inline-flex;
+        align-items: center;
+        padding: 0 4px;
+        opacity: 0.6;
+    }
+
+    /* A label a bar gave up is gone: its tool keeps its name in its aria-label. A place mark it gave up is visually hidden,
+       not removed, so assistive technology still reads where the tools after it act. */
+    .df-bar [data-bar-label][data-fit-hidden] {
+        display: none;
+    }
+
+    .df-bar [data-bar-place][data-fit-hidden] {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    /* Two tabs of a bar are told apart by a thin separator, hidden beside the chosen one, whose fill already parts it. */
+    .df-bar-tab {
         position: relative;
+    }
+
+    /* A pipe between every two tabs, the chosen one included: 3 px from each tab's fill, centred in the 7 px gap, and kept
+       short (6 px in from the tab's top and bottom) (#2629). */
+    .df-bar-tab + .df-bar-tab::before {
+        content: "";
+        position: absolute;
+        left: -4px;
+        top: 6px;
+        bottom: 6px;
+        width: 1px;
+        background: color-mix(in srgb, var(--df-text) 18%, transparent);
     }
 
     /* The label chip: the active-tab look of Notulia's configuration. */
@@ -278,17 +513,16 @@
         min-width: 0;
         height: var(--df-chip-height);
         padding: 0 var(--df-chip-pad);
-        border: 1px solid color-mix(in srgb, var(--df-accent) 60%, transparent);
+        border: 1px solid var(--df-chip-edge, color-mix(in srgb, var(--df-accent) 60%, transparent));
         border-radius: var(--df-radius-md);
         /* Solid, never see-through (#1548): the gradient's end is mixed with the surface, not with transparency, and
            the surface is laid under it, so neither the page above the block's line nor the line itself shows through
            the chip, as in Notulia's blocks. */
         background:
             linear-gradient(to bottom, var(--df-accent), color-mix(in srgb, var(--df-accent) 85%, var(--df-surface))),
-            var(--df-surface);
-        /* Below the chip only (#1591): the blur never reaches above it, so the chip cuts the block's outline like a
-           fieldset legend and only the page shows around its top half. */
-        box-shadow: 0 5px 8px -5px color-mix(in srgb, var(--df-accent) 40%, transparent);
+            var(--df-chip-under, var(--df-surface));
+        /* Sitting on the line (#2625): the line is cut around it (.df-pocket::before, #2629), with no drop shadow (#2677). */
+        box-shadow: none;
         color: var(--df-accent-fg);
         font-size: var(--df-text-chip);
         font-weight: var(--df-weight-semibold);
@@ -314,7 +548,120 @@
         text-overflow: ellipsis;
     }
 
-    /* The block's identity icon in an accent square on the corner. */
+    /* A folding block's chip (#2641): the name is a button that fills the chip, a chevron before it turning down while the
+       block is open. The chip gives its padding to the button, so the whole chip is the toggle. */
+    .df-chip[data-fold] {
+        padding: 0;
+    }
+
+    .df-chip[data-fold] > .df-chip-text {
+        display: flex;
+        min-width: 0;
+        height: 100%;
+    }
+
+    .df-chip-fold {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        height: 100%;
+        margin: 0;
+        padding: 0 var(--df-chip-pad) 0 calc(var(--df-chip-pad) - 3px);
+        border: 0;
+        border-radius: inherit;
+        background: transparent;
+        color: inherit;
+        cursor: pointer;
+        font: inherit;
+        letter-spacing: inherit;
+        text-transform: inherit;
+        white-space: nowrap;
+    }
+
+    .df-chip-fold:focus-visible {
+        outline: 2px solid color-mix(in srgb, var(--df-accent-fg) 60%, transparent);
+        outline-offset: -3px;
+    }
+
+    .df-chip-fold-text {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .df-fold-mark {
+        flex: none;
+        width: 12px;
+        height: 12px;
+        transition: transform var(--df-duration-fast) ease;
+    }
+
+    .df-chip-fold[aria-expanded="true"] > .df-fold-mark {
+        transform: rotate(90deg);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .df-fold-mark {
+            transition: none;
+        }
+    }
+
+    .df-reduced-motion .df-fold-mark {
+        transition: none !important;
+    }
+
+    /* Tabs of a block (#2416, #2629) sit in the bar on the right of the line, not on the label's place: the chosen one
+       takes the bar's button fill, without a liseré, the others are muted text, and each carries its mark (a state dot)
+       before its name, given by the caller. */
+    .df-bar-tabs {
+        flex-wrap: nowrap;
+        /* 3 px from a tab's fill to the pipe on each side, the pipe 1 px: 7 px between two tabs (#2629). */
+        gap: 7px;
+    }
+
+    /* A tab reads as the label chip's type: 11 px, semibold, tracked, in capitals; the case is CSS only (#2629). */
+    .df-bar-tabs > .df-bar-tab {
+        color: var(--df-text-muted);
+        font-size: var(--df-text-chip);
+        font-weight: var(--df-weight-semibold);
+        letter-spacing: var(--df-chip-tracking);
+        text-transform: uppercase;
+    }
+
+    .df-bar-tabs > .df-bar-tab[aria-selected="true"] {
+        color: var(--df-text);
+    }
+
+    .df-bar-tab:focus-visible {
+        outline-offset: -2px;
+    }
+
+    /* The one count pill, on the label's side of the line: a hairline frame, cut out of the line where it sits (#2629).
+       24 px, the label chip's height, whatever it counts or says (#2645): BlockCount draws it, and a block's tag (a scope,
+       what a block stands for) is the same pill. */
+    .df-count {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        flex: none;
+        box-sizing: border-box;
+        height: var(--df-chip-height);
+        padding: 0 9px;
+        border: 1px solid var(--df-line);
+        border-radius: 9999px;
+        background: var(--df-line-fill);
+        color: var(--df-text-muted);
+        font-size: var(--df-text-meta);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+
+    /* The block's identity icon in a square on the corner: the app's one icon tile (#2611). It is painted from the
+       --df-tile-edge, --df-tile-from, --df-tile-to and --df-tile-fg slots, which an app maps once on its :root (MoltenTerm:
+       the brass recipe, tokens.css); unset, they fall back to the accent. No stylesheet recolours the tile on its own:
+       an icon that looks different from one surface to the next stops reading as the same icon. The block it sits on
+       must leave room for its overhang (--df-tile-overhang). */
     .df-icon-tile {
         position: absolute;
         top: var(--df-tile-offset);
@@ -322,16 +669,20 @@
         display: flex;
         align-items: center;
         justify-content: center;
+        box-sizing: border-box;
         width: var(--df-tile-size);
         height: var(--df-tile-size);
-        border-radius: var(--df-radius-lg);
-        background: linear-gradient(to bottom right, var(--df-accent), color-mix(in srgb, var(--df-accent) 75%, black));
+        border: 1px solid var(--df-tile-edge, transparent);
+        border-radius: var(--df-tile-radius, var(--df-radius-lg));
+        background: linear-gradient(
+            to bottom right,
+            var(--df-tile-from, var(--df-accent)),
+            var(--df-tile-to, color-mix(in srgb, var(--df-accent) 75%, var(--df-shade)))
+        );
+        background-origin: border-box;
         /* The ring cuts the outline in the page's colour; an app whose blocks sit on several backgrounds sets
-           --df-tile-ring to an empty shadow (0 0 0 0 transparent), since a ring of one colour shows as a lighter frame above the outline (#1591). The
-           drop shadow stays below the tile. */
-        box-shadow:
-            var(--df-tile-ring, 0 0 0 2px var(--df-page)),
-            0 6px 8px -6px color-mix(in srgb, var(--df-accent) 25%, transparent);
+           --df-tile-ring to an empty shadow (0 0 0 0 transparent), since a ring of one colour shows as a lighter frame above the outline (#1591). */
+        box-shadow: var(--df-tile-ring, 0 0 0 0 transparent);
         color: var(--df-tile-fg);
         font-size: var(--df-text-tile-icon);
     }
@@ -358,6 +709,12 @@
     .df-block-body > .df-block-rows:first-child {
         margin-top: calc(var(--df-block-pad) - var(--df-block-pad-top));
         border-top: 0;
+    }
+
+    /* Rows that follow rows (the groups of a list, #2641) join flush: the bottom margin of the first is the block's padding,
+       taken back here, so the second's hairline is the only line between them. */
+    .df-block-body > .df-block-rows + .df-block-rows {
+        margin-top: calc(var(--df-block-pad) - var(--df-block-content-gap));
     }
 
     .df-block[data-untitled] > .df-block-body > .df-block-rows:first-child {
@@ -468,7 +825,7 @@
     .df-option-meta {
         margin-left: 8px;
         font-size: var(--df-text-meta);
-        font-weight: normal;
+        font-weight: var(--df-weight-regular);
         color: var(--df-text-muted);
     }
 
@@ -477,6 +834,118 @@
         font-size: var(--df-text-meta);
         font-weight: var(--df-weight-medium);
         color: var(--df-accent-ink, var(--df-accent));
+    }
+
+    /* ── Check rows ───────────────────────────────────────────────────────────────────────────────────────────────────
+   One place among several that can all be on (#2531): a checkbox, an optional lead (a marker, an icon), the label with
+   a line under it, and what belongs to the row at its end (a folder picker). A real checkbox inside a label, so the
+   space bar toggles it with no script; the trailing part sits outside the label, so using it never toggles the row. */
+    .df-check-row {
+        display: flex;
+        align-items: center;
+        gap: var(--df-row-gap);
+        padding: var(--df-row-pad-y) var(--df-row-pad-x);
+        color: var(--df-text);
+        transition: background-color var(--df-duration-fast) ease;
+    }
+
+    .df-check-row:not([data-checked], [data-disabled]):hover {
+        background: var(--df-hover);
+    }
+
+    .df-check-row[data-checked] {
+        background: color-mix(in srgb, var(--df-accent) 7%, transparent);
+    }
+
+    .df-check-row[data-disabled] {
+        opacity: 0.6;
+    }
+
+    .df-check-main {
+        display: flex;
+        flex: 1;
+        align-items: center;
+        gap: var(--df-row-gap);
+        min-width: 0;
+        cursor: pointer;
+    }
+
+    .df-check-row[data-disabled] .df-check-main {
+        cursor: default;
+    }
+
+    .df-check {
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: center;
+        width: var(--df-radio-size);
+        height: var(--df-radio-size);
+        border: 1px solid color-mix(in srgb, var(--df-text-muted) 50%, transparent);
+        border-radius: var(--df-radius-md);
+        color: var(--df-accent-fg);
+        transition:
+            border-color var(--df-duration-fast) ease,
+            background-color var(--df-duration-fast) ease;
+    }
+
+    .df-check > svg {
+        width: 12px;
+        height: 12px;
+        opacity: 0;
+    }
+
+    .df-check-row[data-checked] .df-check {
+        border-color: var(--df-accent);
+        background: var(--df-accent);
+    }
+
+    .df-check-row[data-checked] .df-check > svg {
+        opacity: 1;
+    }
+
+    .df-check-main :focus-visible + .df-check {
+        outline: 2px solid color-mix(in srgb, var(--df-accent) 40%, transparent);
+        outline-offset: 2px;
+    }
+
+    .df-check-text {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+    }
+
+    .df-check-label {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: var(--df-text-row);
+        font-weight: var(--df-weight-medium);
+    }
+
+    .df-check-desc {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: var(--df-text-meta);
+        color: var(--df-text-muted);
+    }
+
+    .df-check-row[data-wraps] .df-check-desc {
+        overflow: visible;
+        text-overflow: clip;
+        white-space: normal;
+    }
+
+    .df-check-lead {
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: center;
+        width: 16px;
+        color: var(--df-text-muted);
     }
 
     /* ── Toggle group ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -546,6 +1015,16 @@
     }
 }
 
+/* A surface that hosts blocks with an icon tile (a popover, a dialog body, a page) pads its sides by the tile's overhang
+   plus its own breathing room, --df-tile-room (12px unless the surface says otherwise), so no tile ever bites into its
+   edge (#2611). Outside the layers on purpose: a popover's base utility padding (p-3) sits on the same element and must
+   lose to it. It also paints the host's ground from the kit's slot, whatever the surface's own fill (a dialog's raised
+   surface, a page's background): the blocks it hosts always rise from it (#2675). */
+.df-tile-room {
+    padding-inline: calc(var(--df-tile-overhang) + var(--df-tile-room, 12px));
+    background: var(--df-ground);
+}
+
 /* ── Falling dominoes ─────────────────────────────────────────────────────────────────────────────────────────────
    The suite's working indicator (#739): 8 bars tip over one after the other, right to left. Shared source: Notulia's
    .dominos and .domino-loader rules (src/index.css), a port of LoaderPiece.vue from the DiamondForge design system;
@@ -567,7 +1046,7 @@
         height: 7px;
         width: 25px;
         background: var(--df-accent);
-        box-shadow: 2px 2px 3px 0 oklch(0 0 0 / 0.25);
+        box-shadow: 2px 2px 3px 0 color-mix(in srgb, var(--df-shade) 25%, transparent);
         animation: df-dominos 1s ease infinite;
     }
 
@@ -735,5 +1214,22 @@
         font-size: var(--df-text-desc);
         line-height: 18px;
         color: var(--df-text-muted);
+    }
+
+    /* The loading state of rows to come (#2646): the card-size chain centred in the room the rows will take, inset when
+       the rows have a margin of their own, tinted when the room is a well of its own. */
+    .df-loading-rows {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .df-loading-rows[data-inset] {
+        padding: 12px;
+    }
+
+    .df-loading-rows[data-tinted] {
+        border-radius: var(--df-radius-md);
+        background: color-mix(in srgb, var(--df-text) 10%, transparent);
     }
 }

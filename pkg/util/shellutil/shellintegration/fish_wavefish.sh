@@ -18,6 +18,26 @@ end
 wsh token "$WAVETERM_SWAPTOKEN" fish 2>/dev/null | source
 set -e WAVETERM_SWAPTOKEN
 
+# MOLTENTERM-PATCH (#2687): the agent accounts. The token above set the folder variable of the account this terminal
+# starts on after config.fish; the pin removes it for the default account, and says so for an account that is not set up
+# on this computer. MOLTENTERM_PIN_<variable> is the folder, "-" to unset it, or "?" and the agent's name.
+if set -q MOLTENTERM_PINNED
+    for _moltenterm_v in (string split ' ' -- $MOLTENTERM_PINNED)
+        string match -rq '^[A-Za-z_][A-Za-z0-9_]*$' -- $_moltenterm_v; or continue
+        set -l _moltenterm_pin MOLTENTERM_PIN_$_moltenterm_v
+        set -q $_moltenterm_pin; or continue
+        set -l _moltenterm_val $$_moltenterm_pin
+        if test "$_moltenterm_val" = '-'
+            set -e $_moltenterm_v
+        else if test (string sub -l 1 -- "$_moltenterm_val") = '?'
+            printf 'MoltenTerm: this terminal\'s %s account is not set up on this computer.\n' (string sub -s 2 -- "$_moltenterm_val") >&2
+        else
+            set -gx $_moltenterm_v $_moltenterm_val
+        end
+    end
+end
+# MOLTENTERM-PATCH-END (#2687)
+
 # Load Wave completions
 wsh completion fish | source
 

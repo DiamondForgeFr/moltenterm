@@ -15,7 +15,10 @@ import { atom, Atom, PrimitiveAtom } from "jotai";
 import { makeSeenViewAtom } from "../agent-seen";
 import { AgentStates } from "../agent-state-store";
 import { brainstormHolds } from "../brainstorm/brainstorm-hold";
+import { ContextScope } from "../contexts/context-scope";
+import { hiddenEventKeys } from "../contexts/context-scope-model";
 import { DownloadsModel } from "../downloads/downloads-store";
+import { dropLegacy, readLegacy } from "../legacy-storage";
 import { modalIsOpen } from "../modal-open";
 import { MoltentermNotifications } from "../notifications-store";
 import { sidebarDragAtom } from "../sidebar/sidebar-drag";
@@ -31,18 +34,40 @@ import { SidebarPlace, sidebarPlaceOf } from "./brokk-edge-model";
 import {
     closedDownloadIds,
     listedUpdateCard,
+    openSecurityFixKeys,
     readUsageMemory,
     usageMemoryText,
-    UsageSeenKey,
 } from "./brokk-extra-feeds";
 import { BrokkHub } from "./brokk-hub";
 import { AvatarBadge, avatarBadgeOf } from "./brokk-hub-feed";
 import { feedBrokkHub } from "./brokk-hub-feed-store";
+import { readUpdateSeen, readUsageSeen, UpdateSeenMetaKey, UsageSeenMetaKey } from "./brokk-marks";
+import { BrokkMarks, pageWrites } from "./brokk-marks-store";
 import { openDoneBlocks } from "./brokk-notes-model";
 import { choicesOf, UsageContext } from "./brokk-usage-model";
 import { VisitSettings, visitSettingsOf } from "./brokk-visit-events";
 import { EmptyShared, readShared, sharedText, VisitShareKey } from "./brokk-visit-share";
 import { brokkPromptBusy, brokkWaiting, brokkWorking } from "./brokk-watch";
+
+// Where earlier versions kept the plan usage seen (#2223), read once and dropped (#2391).
+export const LegacyUsageSeenKey = "moltenterm:brokk-usage-seen";
+
+// The providers seen that an earlier version kept in the page's local storage join the shared ones, once.
+function adoptLegacyUsageSeen(marks: BrokkMarks): void {
+    const raw = readLegacy(LegacyUsageSeenKey);
+    if (raw == null) {
+        return;
+    }
+    dropLegacy([LegacyUsageSeenKey]);
+    const legacy = readUsageMemory(raw);
+    if (legacy.seen.size === 0) {
+        return;
+    }
+    marks.update({
+        [UsageSeenMetaKey]: (current) =>
+            usageMemoryText({ seen: new Set([...readUsageMemory(readUsageSeen(current)).seen, ...legacy.seen]) }),
+    });
+}
 
 function storage(): Storage {
     try {
@@ -76,6 +101,8 @@ export class BrokkHubModel {
     updateOfferAtom: Atom<string>;
     // The downloads whose notification the developer settled or cleared (FR-BOSS-009, AC16), the same set while it holds.
     closedDownloadsAtom: Atom<ReadonlySet<string>>;
+    // The notifications of a security fix MoltenTerm started or that needs the developer, still open (FR-REV-036 AC13).
+    securityFixKeysAtom: Atom<string[]>;
     // The agents whose Done card the Notifications panel still lists (#2210), the same set while it holds.
     openDoneAtom: Atom<ReadonlySet<string>>;
     hub: BrokkHub;
@@ -108,6 +135,15 @@ export class BrokkHubModel {
                 return closedDownloads;
             }
             closedDownloads = next;
+            return next;
+        });
+        let securityKeys: string[] = [];
+        this.securityFixKeysAtom = atom((get) => {
+            const next = openSecurityFixKeys(get(MoltentermNotifications.getInstance().entriesAtom));
+            if (next.length === securityKeys.length && next.every((key, i) => key === securityKeys[i])) {
+                return securityKeys;
+            }
+            securityKeys = next;
             return next;
         });
         let openDone: ReadonlySet<string> = new Set();
@@ -203,6 +239,7 @@ export class BrokkHubModel {
 
     // Listens to what feeds the hub, and to the other views through the storage. Returns the stop.
     start(): () => void {
+        ContextScope.getInstance().start();
         const agents = AgentStates.getInstance();
         const handoffs = PendingHandoffs.getInstance();
         const boss = BossBubbleModel.getInstance();
@@ -218,11 +255,30 @@ export class BrokkHubModel {
             })
         );
         fireAndForget(() => askUsageUse());
+        const marks = BrokkMarks.getInstance();
+        const stopMarks = marks.start();
+        adoptLegacyUsageSeen(marks);
+        // The hub is fed every context's agents and rows, and the keys of the events of other contexts only keep those out of
+        // what it shows: an event that leaves the window's scope has not ended, and what was told of it is shared by every
+        // view (FR-BOSS-009, #2476).
+        const scope = ContextScope.getInstance();
+        let hidden: string[] = [];
+        const hiddenKeysAtom = atom((get) => {
+            const next = hiddenEventKeys(
+                get(boss.allToHandleAtom),
+                get(agents.dataAtom),
+                get(scope.factsAtom),
+                get(scope.windowContextAtom)
+            );
+            hidden = next.length === hidden.length && next.every((key, i) => key === hidden[i]) ? hidden : next;
+            return hidden;
+        });
         const stopFeeds = feedBrokkHub(this.hub, {
             store: globalStore,
             agentsAtom: agents.dataAtom,
             agentsLoadedAtom: loadedAtom,
-            toHandleAtom: boss.toHandleAtom,
+            toHandleAtom: boss.allToHandleAtom,
+            hiddenKeysAtom,
             settingsAtom: this.settingsAtom,
             onAtom: boss.showAtom,
             sidebarOnScreenAtom: this.sidebarOnScreenAtom,
@@ -233,18 +289,21 @@ export class BrokkHubModel {
             downloadsAtom: DownloadsModel.getInstance().itemsAtom,
             closedDownloadsAtom: this.closedDownloadsAtom,
             updateOfferAtom: this.updateOfferAtom,
+            securityFixKeysAtom: this.securityFixKeysAtom,
             usageAtom: UsageReadingsAtom,
             usageContextAtom,
+            // What he showed and when he was last opened are the same for every page (FR-BOSS-009, AC106, #2391).
             usageMemory: {
-                read: () => readUsageMemory(storage()?.getItem(UsageSeenKey)),
-                write: (memory) => {
-                    try {
-                        storage()?.setItem(UsageSeenKey, usageMemoryText(memory));
-                    } catch {
-                        // A full or missing storage only means the next start may tell it again.
-                    }
-                },
+                read: () => readUsageMemory(readUsageSeen(marks.value(UsageSeenMetaKey))),
+                write: (memory) => marks.write({ [UsageSeenMetaKey]: usageMemoryText(memory) }),
             },
+            updateSeen: {
+                read: () => readUpdateSeen(marks.value(UpdateSeenMetaKey)),
+                write: (offer) => marks.write({ [UpdateSeenMetaKey]: offer }),
+            },
+            heardAtAtom: marks.heardAtAtom,
+            sharedAtom: marks.metaAtom,
+            writesShared: () => pageWrites(),
             inViewAtom: makeSeenViewAtom(),
             openDoneAtom: this.openDoneAtom,
         });
@@ -253,10 +312,21 @@ export class BrokkHubModel {
                 this.hub.sharedChanged(e.newValue == null ? EmptyShared : readShared(e.newValue, Date.now()));
             }
         };
+        // A hidden page's timers are slowed: the page that shows again looks at once, with what every page shares.
+        const onVisible = () => {
+            if (document.visibilityState !== "visible") {
+                return;
+            }
+            marks.refresh();
+            this.hub.wake();
+        };
         window.addEventListener("storage", onStorage);
+        document.addEventListener("visibilitychange", onVisible);
         return () => {
             window.removeEventListener("storage", onStorage);
+            document.removeEventListener("visibilitychange", onVisible);
             stopFeeds();
+            stopMarks();
         };
     }
 }

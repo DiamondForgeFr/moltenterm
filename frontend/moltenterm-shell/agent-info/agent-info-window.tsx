@@ -36,14 +36,21 @@ import { useLocale, useT, useTCount } from "../i18n/i18n";
 import { usePaneStatus } from "../pane-status";
 import { AgentAvatar, agentDisplayName, agentDoing, AgentGlyph, WorkingDominoes } from "../sidebar/sidebar-agents";
 import { agentRowLook } from "../sidebar/sidebar-agents-model";
+import { StateMark, type StateMarkKind } from "../state-mark";
 import type { PaneState } from "../status-bar-model";
-import { DominoLoader } from "../suite/suite";
+import { MoltenButton } from "../suite/button";
+import { GroupHeader } from "../suite/group-header";
+import { Tag } from "../suite/labels";
+import { BlockCount, BlockRows, DominoLoader, SectionBlock } from "../suite/suite";
+import { suiteIcon } from "../suite/suite-icons";
 import { always, TabActivity } from "../tab-activity";
 import { useTabIdentity } from "../tab-identity-ui";
+import { when } from "../time-format";
 import { pathBaseName, readWorkspaceProject } from "../workspace-project";
 import { readWorktreeLink } from "../worktree-model";
 import { goToAgent, useLinkedAgents, useWorkspaceName, type LinkedAgentRow } from "./agent-info-hooks";
 import { agentTool, sharedPages, startedAgo, type SharedPage } from "./agent-info-model";
+import { linkedSummary, pagesSummary, toolkitSummary } from "./agent-info-summary";
 import {
     commandRows,
     fetchAgentToolkit,
@@ -57,14 +64,12 @@ import {
 import { AgentWorks } from "./agent-works";
 import { SubagentsSection } from "./subagents-section";
 
-export const PlainButton =
-    "cursor-pointer rounded-6 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary";
-const AccentButton = "molten-btn cursor-pointer rounded-6 px-3 py-1.5 text-12";
-export const SectionTitle = "mt-3.5 mb-1.5 text-11 font-semibold tracking-[0.07em] text-muted uppercase";
-const Line = "flex w-full items-center gap-2 rounded-6 px-2 py-1.5 text-left text-12 text-secondary";
-const LineButton = cn(Line, "cursor-pointer hover:bg-white/[0.06] hover:text-primary");
-const Chip =
-    "inline-flex h-5 items-center gap-1 rounded-full bg-white/[0.07] px-[7px] font-mono text-11 text-secondary";
+// A row of a block's list is flush with the block's edges (BlockRows), its hover fill too; PlainLine is the one row of a
+// block that has no list, which stands in the block's padding.
+const Line = "flex w-full items-center gap-2 px-4 py-1.5 text-left text-12 text-secondary";
+const LineButton = cn(Line, "cursor-pointer hover:bg-hover hover:text-primary focus-visible:-outline-offset-2");
+const PlainLine =
+    "flex w-full cursor-pointer items-center gap-2 rounded-6 px-2 py-1.5 text-left text-12 text-secondary hover:bg-veil/[0.06] hover:text-primary";
 const PagesPollMs = 5000;
 const PageCallTimeoutMs = 3000;
 
@@ -92,7 +97,7 @@ export function Fact({ label, value, title }: { label: string; value: string; ti
         return null;
     }
     return (
-        <div className="min-w-0 rounded-6 bg-white/[0.05] px-[11px] py-[9px]" title={title ?? value}>
+        <div className="min-w-0 rounded-6 bg-veil/[0.05] px-[11px] py-[9px]" data-tip={title ?? value}>
             <small className="block text-11 text-muted">{label}</small>
             <b className="block truncate text-12 font-semibold text-primary">{value}</b>
         </div>
@@ -130,7 +135,7 @@ function FactsSection({ ctx }: { ctx: AgentInfoContext }) {
             <Fact
                 label={t("agentInfo.fact.started")}
                 value={startedAgo(started, Date.now(), locale)}
-                title={started ? new Date(started).toLocaleString(locale) : undefined}
+                title={started ? when(started, "full", { locale }) : undefined}
             />
         </div>
     );
@@ -163,7 +168,7 @@ function LinkedLine({ row, ctx }: { row: LinkedAgentRow; ctx: AgentInfoContext }
         <button
             type="button"
             className={LineButton}
-            title={t("agentInfo.link.goTo", { name: row.name })}
+            data-tip={t("agentInfo.link.goTo", { name: row.name })}
             data-testid="agent-info-link"
             onClick={() => {
                 ctx.close();
@@ -176,36 +181,49 @@ function LinkedLine({ row, ctx }: { row: LinkedAgentRow; ctx: AgentInfoContext }
 }
 
 function LinkedSection({ ctx }: { ctx: AgentInfoContext }) {
-    const t = useT();
     const rows = useLinkedAgents(ctx.blockId);
+    return <LinkedBlock rows={rows} name={agentDisplayName(ctx.info)} ctx={ctx} />;
+}
+
+// The block itself, over the rows the section read (the preview server draws it over invented data).
+export function LinkedBlock({ rows, name, ctx }: { rows: LinkedAgentRow[]; name: string; ctx: AgentInfoContext }) {
+    const t = useT();
+    const tc = useTCount();
     if (rows.length === 0) {
         return null;
     }
     return (
-        <section data-testid="agent-info-linked">
-            <h5 className={SectionTitle}>{t("agentInfo.linked")}</h5>
-            {rows.map((r) => (
-                <LinkedLine key={`${r.dir}:${r.blockId}`} row={r} ctx={ctx} />
-            ))}
-        </section>
+        <SectionBlock
+            icon={suiteIcon("connections")}
+            title={t("agentInfo.linked")}
+            count={<BlockCount>{rows.length}</BlockCount>}
+            summary={linkedSummary({ t, tc }, name, rows)}
+            data-testid="agent-info-linked"
+        >
+            <BlockRows>
+                {rows.map((r) => (
+                    <LinkedLine key={`${r.dir}:${r.blockId}`} row={r} ctx={ctx} />
+                ))}
+            </BlockRows>
+        </SectionBlock>
     );
 }
 
-const McpDot: Record<string, string> = {
-    connected: "bg-success",
-    reconnecting: "bg-warning",
-    broken: "bg-error",
-    stopped: "bg-secondary",
-    legacy: "bg-success",
+const McpMarks: Record<string, StateMarkKind> = {
+    connected: "ready",
+    reconnecting: "running",
+    broken: "blocked",
+    stopped: "draft",
+    legacy: "ready",
 };
 
-const ConfigDot: Record<string, string> = {
-    configured: "bg-secondary",
-    needsapproval: "bg-warning",
-    off: "bg-white/20",
+const ConfigMarks: Record<string, StateMarkKind> = {
+    configured: "draft",
+    needsapproval: "waiting",
+    off: "draft",
 };
 
-type ToolkitLoad = { status: "loading" | "ready" | "failed"; toolkit?: AgentToolkit };
+export type ToolkitLoad = { status: "loading" | "ready" | "failed"; toolkit?: AgentToolkit };
 
 // Read once when the window opens (and when the agent or its folder changes): no poller (Epic #446).
 function useAgentToolkit(agent: string, cwd: string): ToolkitLoad {
@@ -242,28 +260,19 @@ function Preview<T>({ rows, render, testId }: { rows: T[]; render: (row: T) => R
     const [open, setOpen] = useState(false);
     const shown = open ? rows : rows.slice(0, ToolkitPreviewRows);
     return (
-        <div data-testid={testId}>
+        <BlockRows data-testid={testId}>
             {shown.map(render)}
             {rows.length > ToolkitPreviewRows ? (
                 <button
                     type="button"
-                    className="cursor-pointer px-2 py-1 text-11 text-muted hover:text-primary"
+                    className="w-full cursor-pointer px-4 py-1.5 text-left text-11 text-muted hover:bg-hover hover:text-primary focus-visible:-outline-offset-2"
                     aria-expanded={open}
                     onClick={() => setOpen(!open)}
                 >
                     {open ? t("agentInfo.toolkit.showLess") : t("agentInfo.toolkit.showAll", { count: rows.length })}
                 </button>
             ) : null}
-        </div>
-    );
-}
-
-function SubTitle({ label, count }: { label: string; count: number }) {
-    return (
-        <h6 className="mt-2.5 mb-0.5 flex items-baseline gap-1.5 px-2 text-11 font-semibold text-secondary">
-            {label}
-            <span className="font-normal text-muted">{count}</span>
-        </h6>
+        </BlockRows>
     );
 }
 
@@ -274,13 +283,8 @@ function ServerLine({ row }: { row: ServerRow }) {
     const short =
         row.state === "needsapproval" || row.state === "off" ? t(`agentInfo.toolkit.stateShort.${row.state}`) : "";
     return (
-        <div className={Line} title={stateText} data-testid="agent-info-server">
-            <span
-                className={cn(
-                    "h-[6px] w-[6px] shrink-0 rounded-full",
-                    (live ? McpDot : ConfigDot)[row.state] ?? "bg-secondary"
-                )}
-            />
+        <div className={Line} data-tip={stateText} data-testid="agent-info-server">
+            <StateMark kind={(live ? McpMarks : ConfigMarks)[row.state] ?? "draft"} />
             <span
                 className={cn(
                     "min-w-0 truncate font-mono text-11",
@@ -309,7 +313,11 @@ function ServerLine({ row }: { row: ServerRow }) {
 function SkillLine({ skill }: { skill: ToolkitSkill }) {
     const t = useT();
     return (
-        <div className={cn(Line, "items-start")} title={skill.description || skill.name} data-testid="agent-info-skill">
+        <div
+            className={cn(Line, "items-start")}
+            data-tip={skill.description || skill.name}
+            data-testid="agent-info-skill"
+        >
             <span className="min-w-0 shrink-0 font-mono text-11 text-primary">{skill.name}</span>
             <span className="min-w-0 flex-1 truncate text-11 text-muted">{skill.description}</span>
             <span className="shrink-0 text-11 text-muted">{originLabel(t, skill.scope, skill.plugin)}</span>
@@ -320,16 +328,16 @@ function SkillLine({ skill }: { skill: ToolkitSkill }) {
 function PluginChip({ plugin }: { plugin: ToolkitPlugin }) {
     const t = useT();
     return (
-        <span
-            className={cn(Chip, !plugin.enabled && "opacity-60")}
-            title={[plugin.source, t(plugin.enabled ? "agentInfo.toolkit.pluginOn" : "agentInfo.toolkit.pluginOff")]
+        <Tag
+            className={cn("font-mono", !plugin.enabled && "opacity-60")}
+            data-tip={[plugin.source, t(plugin.enabled ? "agentInfo.toolkit.pluginOn" : "agentInfo.toolkit.pluginOff")]
                 .filter(Boolean)
                 .join(" · ")}
             data-testid="agent-info-plugin"
         >
-            <span className={cn("h-[5px] w-[5px] rounded-full", plugin.enabled ? "bg-success" : "bg-white/20")} />
+            <StateMark kind={plugin.enabled ? "ready" : "draft"} />
             {plugin.name}
-        </span>
+        </Tag>
     );
 }
 
@@ -337,37 +345,69 @@ function PluginChip({ plugin }: { plugin: ToolkitPlugin }) {
 // configuration declares for this folder, read-only. Choosing what stays usable is #550: until then no "Manage…"
 // entry, since a button that does nothing would be a dead end.
 function ToolkitSection({ ctx }: { ctx: AgentInfoContext }) {
-    const t = useT();
     // The folder the agent started in: the one its configuration is resolved for.
     const cwd = ctx.meta?.["cmd:cwd"] || ctx.pane?.dir || "";
     const load = useAgentToolkit(ctx.info?.agent ?? "", cwd);
+    return (
+        <ToolkitBlock
+            name={agentDisplayName(ctx.info)}
+            tool={agentTool(ctx.info)}
+            servers={serverRows(ctx.links, load.toolkit)}
+            load={load}
+        />
+    );
+}
+
+// The block itself, over what the section read (the preview server draws it over invented data).
+export function ToolkitBlock({
+    name,
+    tool,
+    servers,
+    load,
+}: {
+    name: string;
+    tool: string;
+    servers: ServerRow[];
+    load: ToolkitLoad;
+}) {
+    const t = useT();
+    const tc = useTCount();
     const toolkit = load.toolkit;
-    const servers = serverRows(ctx.links, toolkit);
     const skills = toolkit?.skills ?? [];
     const plugins = toolkit?.plugins ?? [];
-    const name = agentDisplayName(ctx.info);
     let note: string = null;
     if (load.status === "loading") {
         note = t("agentInfo.toolkit.loading");
     } else if (load.status === "failed") {
         note = t("agentInfo.toolkit.failed");
     } else if (!toolkit?.supported) {
-        note = t("agentInfo.toolkit.unsupported", { tool: agentTool(ctx.info) || name });
+        note = t("agentInfo.toolkit.unsupported", { tool: tool || name });
     } else if (servers.length + skills.length + plugins.length === 0) {
         note = t("agentInfo.toolkit.empty");
     }
+    const summary = toolkitSummary({ t, tc }, servers, skills.length, plugins.length, !!toolkit?.supported);
+    const readOnly = toolkit?.supported
+        ? [t("agentInfo.toolkit.readOnly"), toolkit.online ? t("agentInfo.toolkit.online") : ""]
+              .filter(Boolean)
+              .join(" ")
+        : "";
     return (
-        <section data-testid="agent-info-toolkit">
-            <h5 className={SectionTitle}>{t("agentInfo.toolkit.title", { name })}</h5>
+        <SectionBlock
+            icon={suiteIcon("mods")}
+            title={t("agentInfo.toolkit.title", { name })}
+            summary={summary}
+            summaryTip={summary && readOnly ? `${summary}. ${readOnly}` : undefined}
+            data-testid="agent-info-toolkit"
+        >
             {note ? (
-                <div className="px-2 py-1 text-12 text-muted">
+                <div className="text-12 text-muted">
                     {load.status === "loading" ? <DominoLoader className="mr-1.5" /> : null}
                     {note}
                 </div>
             ) : null}
             {servers.length > 0 ? (
                 <>
-                    <SubTitle label={t("agentInfo.toolkit.servers")} count={servers.length} />
+                    <GroupHeader form="band" title={t("agentInfo.toolkit.servers")} count={servers.length} />
                     <Preview
                         rows={servers}
                         testId="agent-info-servers"
@@ -377,7 +417,7 @@ function ToolkitSection({ ctx }: { ctx: AgentInfoContext }) {
             ) : null}
             {skills.length > 0 ? (
                 <>
-                    <SubTitle label={t("agentInfo.toolkit.skills")} count={skills.length} />
+                    <GroupHeader form="band" title={t("agentInfo.toolkit.skills")} count={skills.length} />
                     <Preview
                         rows={skills}
                         testId="agent-info-skills"
@@ -387,22 +427,17 @@ function ToolkitSection({ ctx }: { ctx: AgentInfoContext }) {
             ) : null}
             {plugins.length > 0 ? (
                 <>
-                    <SubTitle label={t("agentInfo.toolkit.plugins")} count={plugins.length} />
-                    <div className="flex flex-wrap gap-1 px-2 pt-0.5">
-                        {plugins.map((p) => (
-                            <PluginChip key={`${p.source ?? ""}:${p.name}`} plugin={p} />
-                        ))}
-                    </div>
+                    <GroupHeader form="band" title={t("agentInfo.toolkit.plugins")} count={plugins.length} />
+                    <BlockRows>
+                        <div className="flex flex-wrap gap-1 px-4 py-2.5">
+                            {plugins.map((p) => (
+                                <PluginChip key={`${p.source ?? ""}:${p.name}`} plugin={p} />
+                            ))}
+                        </div>
+                    </BlockRows>
                 </>
             ) : null}
-            {toolkit?.supported ? (
-                <div className="mt-3 px-2 text-11 text-muted">
-                    {[t("agentInfo.toolkit.readOnly"), toolkit.online ? t("agentInfo.toolkit.online") : ""]
-                        .filter(Boolean)
-                        .join(" ")}
-                </div>
-            ) : null}
-        </section>
+        </SectionBlock>
     );
 }
 
@@ -414,12 +449,13 @@ function WorksSection({ ctx }: { ctx: AgentInfoContext }) {
         return null;
     }
     return (
-        <section data-testid="agent-info-works">
-            <h5 className={SectionTitle}>
-                {t("agentWorks.sectionTitle", { name: agentTool(ctx.info) || agentDisplayName(ctx.info) })}
-            </h5>
-            <AgentWorks agent={agent} className="px-2 text-12" />
-        </section>
+        <SectionBlock
+            icon={suiteIcon("verification")}
+            title={t("agentWorks.sectionTitle", { name: agentTool(ctx.info) || agentDisplayName(ctx.info) })}
+            data-testid="agent-info-works"
+        >
+            <AgentWorks agent={agent} className="text-12" />
+        </SectionBlock>
     );
 }
 
@@ -431,17 +467,16 @@ function CommandsSection({ ctx }: { ctx: AgentInfoContext }) {
         return null;
     }
     return (
-        <section data-testid="agent-info-commands">
-            <h5 className={SectionTitle}>{t("agentInfo.commands")}</h5>
+        <SectionBlock icon={suiteIcon("companion")} title={t("agentInfo.commands")} data-testid="agent-info-commands">
             <div className="flex flex-wrap gap-1">
                 {rows.map((c) => (
-                    <span key={c.name} className={Chip} title={tc("agentInfo.commandCount", c.count)}>
+                    <Tag key={c.name} className="font-mono" data-tip={tc("agentInfo.commandCount", c.count)}>
                         {c.name}
                         {c.count > 1 ? <span className="text-muted">{c.count}</span> : null}
-                    </span>
+                    </Tag>
                 ))}
             </div>
-        </section>
+        </SectionBlock>
     );
 }
 
@@ -502,44 +537,55 @@ function usePagesOf(workspaceId: string, agentBlockId: string): SharedPage[] {
 }
 
 function PagesSection({ ctx }: { ctx: AgentInfoContext }) {
-    const t = useT();
     const pages = usePagesOf(ctx.info?.workspaceid, ctx.blockId);
+    return <PagesBlock pages={pages} name={agentDisplayName(ctx.info)} ctx={ctx} />;
+}
+
+// The block itself, over the pages the section read (the preview server draws it over invented data).
+export function PagesBlock({ pages, name, ctx }: { pages: SharedPage[]; name: string; ctx: AgentInfoContext }) {
+    const t = useT();
+    const tc = useTCount();
     if (pages.length === 0) {
         return null;
     }
-    const name = agentDisplayName(ctx.info);
     return (
-        <section data-testid="agent-info-pages">
-            <h5 className={SectionTitle}>{t("agentInfo.pages", { name })}</h5>
-            {pages.map((p) => (
-                <button
-                    key={`${p.panelBlockId}:${p.browserTabId}`}
-                    type="button"
-                    className={LineButton}
-                    title={p.url}
-                    onClick={() => {
-                        ctx.close();
-                        fireAndForget(async () => {
-                            await RpcApi.SetMetaCommand(TabRpcClient, {
-                                oref: WOS.makeORef("block", p.panelBlockId),
-                                meta: { [BrowserActiveMetaKey]: p.browserTabId } as MetaType,
+        <SectionBlock
+            icon={suiteIcon("web")}
+            title={t("agentInfo.pages", { name })}
+            summary={pagesSummary({ t, tc }, name, pages)}
+            data-testid="agent-info-pages"
+        >
+            <BlockRows>
+                {pages.map((p) => (
+                    <button
+                        key={`${p.panelBlockId}:${p.browserTabId}`}
+                        type="button"
+                        className={LineButton}
+                        data-tip={p.url}
+                        onClick={() => {
+                            ctx.close();
+                            fireAndForget(async () => {
+                                await RpcApi.SetMetaCommand(TabRpcClient, {
+                                    oref: WOS.makeORef("block", p.panelBlockId),
+                                    meta: { [BrowserActiveMetaKey]: p.browserTabId } as MetaType,
+                                });
+                                await goToAgent({
+                                    workspaceid: ctx.info?.workspaceid,
+                                    tabid: p.tabId,
+                                    blockid: p.panelBlockId,
+                                });
                             });
-                            await goToAgent({
-                                workspaceid: ctx.info?.workspaceid,
-                                tabid: p.tabId,
-                                blockid: p.panelBlockId,
-                            });
-                        });
-                    }}
-                >
-                    <i className={cn(makeIconClass("globe", true), "w-3.5 text-center text-11")} aria-hidden />
-                    <span className="min-w-0 truncate text-primary">{p.title}</span>
-                    <span className="ml-auto shrink-0 text-11 text-muted">
-                        {t(p.shared ? "agentInfo.pageShared" : "agentInfo.pageOpened")}
-                    </span>
-                </button>
-            ))}
-        </section>
+                        }}
+                    >
+                        <i className={cn(makeIconClass("globe", true), "w-3.5 text-center text-11")} aria-hidden />
+                        <span className="min-w-0 truncate text-primary">{p.title}</span>
+                        <span className="ml-auto shrink-0 text-11 text-muted">
+                            {t(p.shared ? "agentInfo.pageShared" : "agentInfo.pageOpened")}
+                        </span>
+                    </button>
+                ))}
+            </BlockRows>
+        </SectionBlock>
     );
 }
 
@@ -554,11 +600,10 @@ function ViewSection({ ctx }: { ctx: AgentInfoContext }) {
     }
     const panels = tab.blockids?.length ?? 0;
     return (
-        <section data-testid="agent-info-view">
-            <h5 className={SectionTitle}>{t("agentInfo.view")}</h5>
+        <SectionBlock icon={suiteIcon("display")} title={t("agentInfo.view")} data-testid="agent-info-view">
             <button
                 type="button"
-                className={LineButton}
+                className={PlainLine}
                 onClick={() => {
                     ctx.close();
                     fireAndForget(() => goToAgent(ctx.info));
@@ -571,7 +616,7 @@ function ViewSection({ ctx }: { ctx: AgentInfoContext }) {
                 <span className="min-w-0 truncate text-primary">{identity.name}</span>
                 <span className="ml-auto shrink-0 text-11 text-muted">{tc("agentInfo.panels", panels)}</span>
             </button>
-        </section>
+        </SectionBlock>
     );
 }
 
@@ -665,26 +710,28 @@ export function AgentInfoWindow({ blockId, onClose }: { blockId: string; onClose
             role="agent-info"
             title={t("agentInfo.title", { name })}
             widthClass="w-[1080px]"
+            suite
             onBackdrop={onClose}
             onEscape={onClose}
             buttons={
                 <>
-                    <button
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
-                        className={cn(PlainButton, "mr-auto")}
+                        className="mr-auto"
                         aria-expanded={connectionsOpen}
                         data-testid="agent-info-connections"
                         onClick={() => setConnectionsOpen(!connectionsOpen)}
                     >
                         {t("agentInfo.connections")}
-                    </button>
-                    <button type="button" className={PlainButton} data-testid="agent-info-close" onClick={onClose}>
+                    </MoltenButton>
+                    <MoltenButton variant="secondary" type="button" data-testid="agent-info-close" onClick={onClose}>
                         {t("agentInfo.close")}
-                    </button>
+                    </MoltenButton>
                     {live != null && info.tabid !== activeTabId ? (
-                        <button
+                        <MoltenButton
+                            variant="primary"
                             type="button"
-                            className={AccentButton}
                             data-testid="agent-info-goto"
                             onClick={() => {
                                 onClose();
@@ -692,7 +739,7 @@ export function AgentInfoWindow({ blockId, onClose }: { blockId: string; onClose
                             }}
                         >
                             {t("agentInfo.goToView")}
-                        </button>
+                        </MoltenButton>
                     ) : null}
                 </>
             }
@@ -707,21 +754,20 @@ export function AgentInfoWindow({ blockId, onClose }: { blockId: string; onClose
                     <div className="min-w-0" data-testid="agent-info-main">
                         <SectionsOf column="main" ctx={ctx} />
                     </div>
-                    <div
-                        className="min-w-0 min-[900px]:border-l min-[900px]:border-border min-[900px]:pl-6"
-                        data-testid="agent-info-side"
-                    >
+                    <div className="min-w-0" data-testid="agent-info-side">
                         <SectionsOf column="side" ctx={ctx} />
                     </div>
                 </div>
                 {connectionsOpen ? (
-                    <section
+                    <SectionBlock
                         ref={connectionsRef}
-                        className="mt-3.5 rounded-6 border border-border p-3 [&>div]:w-full"
+                        icon={suiteIcon("integration")}
+                        title={t("agentInfo.connections")}
+                        className="[&>.df-block-body>div]:w-full"
                         data-testid="agent-info-connections-panel"
                     >
                         <AgentLinksPanel blockId={blockId} />
-                    </section>
+                    </SectionBlock>
                 ) : null}
             </div>
         </DialogFrame>

@@ -6,6 +6,7 @@
 // their radio groups, and the double-click handed over between two tab views.
 
 import { t } from "./i18n/i18n";
+import { nextToggleIndex, toggleTabStop } from "./suite/suite";
 import { colourChoiceName } from "./workspace-colour";
 import { lastWorkspaceReason } from "./workspace-reset-model";
 
@@ -55,7 +56,7 @@ export type WorkspaceEditField = "name" | "icon" | "useProjectLogo" | "colour" |
 export const WorkspaceEditParts: Record<WorkspaceEditPart, readonly WorkspaceEditField[]> = {
     identity: ["name", "icon", "useProjectLogo", "colour"],
     appearance: ["look"],
-    projects: ["projects", "folder"],
+    projects: ["folder", "projects"],
 };
 
 export function partOfField(field: WorkspaceEditField): WorkspaceEditPart {
@@ -97,33 +98,15 @@ export function dangerAction(closable: boolean): DangerAction {
     return { kind: "reset", label: t("workspace.edit.resetLabel"), text: `${lastWorkspaceReason()}.` };
 }
 
-// The option a key moves to in a radio group of count options (WAI-ARIA radio group: the arrows move and select, and
-// wrap; Home and End go to the ends). -1 when the key does not move.
+// The option a key moves to in a radio group of count options: the suite's one rule (nextToggleIndex), from the first
+// option when the focus is not on one. -1 when the key does not move.
 export function moveRadio(key: string, index: number, count: number): number {
-    if (count <= 0) {
-        return -1;
-    }
-    const from = index >= 0 && index < count ? index : 0;
-    switch (key) {
-        case "ArrowRight":
-        case "ArrowDown":
-            return (from + 1) % count;
-        case "ArrowLeft":
-        case "ArrowUp":
-            return (from - 1 + count) % count;
-        case "Home":
-            return 0;
-        case "End":
-            return count - 1;
-        default:
-            return -1;
-    }
+    return nextToggleIndex(key, index >= 0 && index < count ? index : 0, count);
 }
 
 // The option that takes the tab stop of a radio group: the selected one, else the first.
 export function radioTabStop(options: string[], selected: string): number {
-    const index = (options ?? []).indexOf(selected);
-    return index >= 0 ? index : 0;
+    return toggleTabStop((options ?? []).indexOf(selected));
 }
 
 // A click on another workspace in the rail switches the window to another tab view, that is another renderer. The

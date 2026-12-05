@@ -122,6 +122,8 @@ type SettingsType struct {
 
 	// MOLTENTERM-PATCH (#141): the agent companion also reads coding agents' sessions from these configuration folders.
 	AgentSessionRoots map[string][]string `json:"agent:sessionroots,omitempty" jsonschema_description:"Extra configuration folders per coding agent (claude: like CLAUDE_CONFIG_DIR, codex: like CODEX_HOME) whose sessions the agent companion reads"`
+	// MOLTENTERM-PATCH (#2687): the agent accounts (FR-ACCT-001), one configuration folder of an agent each (pkg/molten/agentaccounts).
+	AgentAccounts []AgentAccountConfig `json:"agent:accounts,omitempty" jsonschema_description:"The accounts of coding agents (claude, codex), each one configuration folder of the agent with a name: terminals of a workspace bound to an account start with the agent's folder variable (CLAUDE_CONFIG_DIR, CODEX_HOME) set to its folder. An empty folder is the agent's default folder, with the variable removed. Changed from MoltenTerm's own window only"`
 	// MOLTENTERM-PATCH (#322): turn MoltenTerm's agent integration at launch off, for every agent or some (FR-SHELL-040).
 	AgentIntegrate    *bool    `json:"agent:integrate,omitempty" jsonschema_description:"Add MoltenTerm's integration (state hooks, session link, status line relay, browser server) to claude and codex started in a local terminal, for that run only; nothing of yours is edited. Default true; false turns it off for every agent from the next launch"`
 	AgentIntegrateOff []string `json:"agent:integrateoff,omitempty" jsonschema_description:"Agents (claude, codex) started without MoltenTerm's integration, from the next launch; the others keep it"`
@@ -134,16 +136,23 @@ type SettingsType struct {
 	ReviewReviewerName string `json:"review:reviewername,omitempty" jsonschema_description:"Your first name in the Reviewed by line MoltenTerm writes in a pull request's body when you validate it; unset, the first word of the project's git user.name"`
 	// MOLTENTERM-PATCH (#912): Validate stays blocked while checks run instead of queuing the PR (FR-REV-026 AC10).
 	ReviewValidateGreenOnly bool `json:"review:validategreenonly,omitempty" jsonschema_description:"Validate a pull request only once its CI is green; off (the default), a pull request whose checks still run can be validated and the merge queue merges it once green"`
+	// MOLTENTERM-PATCH (#2589): the consent to start a security fix without a click (FR-REV-036 AC10, pkg/molten/secfix). A
+	// pointer: unset means the Integration panel never asked, false that the developer said it only offers the fix.
+	ReviewSecurityFix *bool `json:"review:securityfix,omitempty" jsonschema_description:"Start the fix of a dependency advisory that blocks pull requests on its own, in the background, as soon as MoltenTerm sees the block (one ticket and one agent per set of advisories; it never merges). Off when unset or false: MoltenTerm only offers the fix. Counts only once confirmed in MoltenTerm's own window, which asks once; a terminal cannot set it"`
 	// MOLTENTERM-PATCH (#623): the interface language (FR-I18N-001, frontend/moltenterm-shell/i18n).
 	AppLanguage string `json:"app:language,omitempty" jsonschema_description:"The interface language: system (the OS preferred languages, the default), en, fr or an installed language"`
 
 	// MOLTENTERM-PATCH (#261): the coding agents whose plan usage gauges the agent companion shows (FR-SHELL-027, pkg/molten/usage).
-	CompanionUsageGauges []string `json:"companion:usagegauges,omitempty" jsonschema_description:"Coding agents (claude, codex) whose plan usage gauges the agent companion shows; empty shows none. Set from the companion's Show plan usage"`
+	CompanionUsageGauges []string `json:"companion:usagegauges,omitempty" jsonschema_description:"Coding agents (claude, codex, kimi) whose plan usage gauges the agent companion shows; empty shows none. Set from the companion's Show plan usage"`
 	// MOLTENTERM-PATCH (#262): Claude Code's experimental plan usage source, off unless confirmed in the companion (FR-SHELL-028).
 	CompanionUsageClaudeOAuth bool `json:"companion:usageclaudeoauth,omitempty" jsonschema_description:"Also read Claude Code's model limits and credits from Anthropic's undocumented usage endpoint, with Claude Code's own sign-in token (experimental). Set from the companion's confirmation"`
+	// MOLTENTERM-PATCH (#2393): Kimi Code's experimental managed plan usage source, off unless confirmed in the companion (FR-CONT-030).
+	CompanionUsageKimiOAuth bool `json:"companion:usagekimioauth,omitempty" jsonschema_description:"Also read Kimi Code's managed usage limits, booster balance and monthly spending from its undocumented endpoint for the configured .com or .ai region, with the configured file-backed managed OAuth sign-in (experimental). Set from the companion's confirmation"`
+	// MOLTENTERM-PATCH (#2392): one sentence per milestone ticket in the interface language, off until the developer agrees (FR-SHELL-018).
+	CompanionTicketSummaries bool `json:"companion:ticketsummaries,omitempty" jsonschema_description:"Explain each ticket of the active milestone in one sentence in the interface language, written by the project's coding agent with a small model, at most 24 times a day. Off by default; turned on from the companion's offer or here, with a confirmation"`
 	// MOLTENTERM-PATCH (#403): the All line maps and All CI/CD panels scopes of their command panel options (FR-SHELL-049).
 	LineMapAnimation *bool  `json:"linemap:animation,omitempty" jsonschema_description:"Whether the line map panels animate (the load sequence and the moving trains); reduced motion turns it off anyway"`
-	CicdRuns         string `json:"cicd:runs,omitempty" jsonschema:"enum=local,enum=remote,enum=cd" jsonschema_description:"Which runs a CI/CD panel shows: local CI, remote CI or CD (default remote)"`
+	CicdRuns         string `json:"cicd:runs,omitempty" jsonschema:"enum=live,enum=history,enum=builds" jsonschema_description:"Which tab a CI/CD panel opens on: what runs now, the history of the runs, or the builds and releases (default live). The values local, remote and cd, saved before the panel's tabs changed, open the history or the builds"`
 
 	EditorMinimapEnabled      bool    `json:"editor:minimapenabled,omitempty"`
 	EditorStickyScrollEnabled bool    `json:"editor:stickyscrollenabled,omitempty"`
@@ -162,6 +171,8 @@ type SettingsType struct {
 	BrowserSites     map[string]string `json:"browser:sites,omitempty" jsonschema_description:"Per-site engine, host (subdomains included) to app, installed or a browser id"`
 	// MOLTENTERM-PATCH (#301): site permissions of the agents in the browser panel (FR-BRW-009, pkg/molten/browseragent).
 	BrowserAgentSites map[string]string `json:"browser:agentsites,omitempty" jsonschema_description:"Sites agents may use in the browser panel: a site (registrable domain, or host:port for localhost and IP addresses) to allow or block; set from the panel's permission bar, Block wins"`
+	// MOLTENTERM-PATCH (#1984): the sensitive frames whose clicks the user allowed permanently (FR-BRW-010).
+	BrowserAgentFrameConsents map[string]string `json:"browser:agentframeconsents,omitempty" jsonschema_description:"Sensitive frames whose clicks are allowed without asking again: the site and normalized frame source to allow; set from the sensitive-frame bar, never by a terminal"`
 	// MOLTENTERM-PATCH (#1992): where the downloads of web pages are saved (FR-MC-019 AC12).
 	BrowserDownloadAsk bool `json:"browser:downloadask,omitempty" jsonschema_description:"Ask where to save each download of a web page; off (the default) saves it straight to the system Downloads folder with no dialog"`
 	// MOLTENTERM-PATCH (#663): what pages of the browser panel may use (camera, microphone, location, notifications).
@@ -198,7 +209,7 @@ type SettingsType struct {
 	// read once at startup to migrate (MigratePowerSettings) and never written again.
 	PowerSleepPolicy      string `json:"power:sleeppolicy,omitempty" jsonschema:"enum=allow,enum=untilworkends,enum=letsleep" jsonschema_description:"Replaced by power:automatic and power:terminalrequests; MoltenTerm moves its value to them at startup and removes it"`
 	PowerAutomatic        bool   `json:"power:automatic,omitempty" jsonschema_description:"Automatic keep-awake: while any agent works on this computer, MoltenTerm keeps it awake itself and releases it after the grace delay (power:graceminutes). The display may always sleep"`
-	PowerGraceMinutes    *int64 `json:"power:graceminutes,omitempty" jsonschema:"enum=1,enum=2,enum=5,enum=10,enum=15" jsonschema_description:"Minutes the computer stays awake after the last work stopped (1, 2, 5, 10 or 15); 2 when unset"`
+	PowerGraceMinutes     *int64 `json:"power:graceminutes,omitempty" jsonschema:"enum=1,enum=2,enum=5,enum=10,enum=15" jsonschema_description:"Minutes the computer stays awake after the last work stopped (1, 2, 5, 10 or 15); 2 when unset"`
 	PowerWorkAgents       *bool  `json:"power:workagents,omitempty" jsonschema_description:"An agent at work, or still busy with background subagents or commands after its turn, counts as work; true when unset"`
 	PowerWorkCommands     *bool  `json:"power:workcommands,omitempty" jsonschema_description:"A foreground command in a terminal that is not an idle shell counts as work; true when unset"`
 	PowerWorkProjects     *bool  `json:"power:workprojects,omitempty" jsonschema_description:"A Mission Control run of a project counts as work; true when unset"`
@@ -280,6 +291,16 @@ type SettingsType struct {
 	// MOLTENTERM-PATCH (#2257): Brokk's agent's permission requests approved without asking (pkg/molten/brokksession/permit.go).
 	BossAutoApprove bool `json:"boss:autoapprove,omitempty" jsonschema_description:"Approve without asking the requests of Brokk's agent that stay in his own folder (reading and editing his files, simple read-only commands, git status, diff, log, show, tests), each one shown as a line in his talk window; everything else still asks. Counts only once confirmed in MoltenTerm's settings. Off when unset"`
 
+	// MOLTENTERM-PATCH (#2431): the days of recent use that put an installed agent in use (frontend/moltenterm-shell/agent-info/providers-in-use.ts).
+	MoltentermProvidersUseDays *int64 `json:"moltenterm:providersusedays,omitempty" jsonschema_description:"The days of recent use that put an installed agent in use: it leads the agent lists and Brokk's usage gauges, the others are folded under Other agents and hidden from the gauges. 7 when unset"`
+
+	// MOLTENTERM-PATCH (#2773): the budget of heavy work and of agents, by hand when the formula is too strict or too loose (FR-SHELL-161, pkg/molten/resources).
+	// Pointers: unset is automatic, and so is the word auto or any value out of range, since a number of another type is skipped on read.
+	MoltenResourcesReserveCores *int64 `json:"molten:resources:reservecores,omitempty" jsonschema:"minimum=1,maximum=32" jsonschema_description:"The processor cores MoltenTerm keeps for your own apps before it budgets heavy work (1 to 32, and fewer than this computer has). Unset, auto or out of range: a quarter of the cores, at least 2"`
+	MoltenResourcesReserveMem   *int64 `json:"molten:resources:reservemem,omitempty" jsonschema:"minimum=1,maximum=512" jsonschema_description:"The memory MoltenTerm keeps for your own apps before it budgets heavy work, in GiB (1 to 512, and less than this computer has). Unset, auto or out of range: a fifth of the memory, at least 4 GiB"`
+	MoltenResourcesSlots        *int64 `json:"molten:resources:slots,omitempty" jsonschema:"minimum=1,maximum=8" jsonschema_description:"How many heavy commands (full test suites, builds, browser tests) may run at once (1 to 8). A number wins over the formula, never below 1. Unset, auto or out of range: worked out from the cores and the memory"`
+	MoltenResourcesAgents       *int64 `json:"molten:resources:agents,omitempty" jsonschema:"minimum=1,maximum=32" jsonschema_description:"How many agents may work at once (1 to 32). A number wins over the formula. Unset, auto or out of range: worked out from the heavy-work places, the memory and what this computer learned of your agents"`
+
 	// MOLTENTERM-PATCH (#1407): the molten reveal of a settings block opened in the library (FR-SHELL-088, frontend/moltenterm-shell/library/settings-reveal.ts).
 	MoltentermSettingsReveal *bool `json:"moltenterm:settingsreveal,omitempty" jsonschema_description:"A settings block opened in the library is revealed by molten flows that cool and break open, under 700 ms; false, or reduced motion, fades it in instead"`
 
@@ -296,11 +317,17 @@ type SettingsType struct {
 	MoltentermTerminalScreenReader string `json:"moltenterm:terminalscreenreader,omitempty" jsonschema:"enum=auto,enum=on,enum=off" jsonschema_description:"Terminal screen reader support: auto follows system detection on macOS and Windows; on or off overrides detection. Applies immediately to existing terminals without restarting sessions. On is available when automatic detection is unavailable"`
 
 	// MOLTENTERM-PATCH (#845): the coding agent MoltenTerm starts, by default for every project (pkg/molten/agentchoice).
-	MoltentermCodingAgent string `json:"moltenterm:codingagent,omitempty" jsonschema:"enum=claude,enum=codex" jsonschema_description:"The coding agent MoltenTerm starts on its own (reviews: investigate, rebase, restart work, batch merge, the assisted review; the release notes; the companion's Start the agent here) when a project chose none in a panel's options: claude (Claude Code) or codex (Codex). Unset: the first installed of Claude Code, then Codex. A chosen agent that is not installed is reported, never replaced"`
+	MoltentermCodingAgent string `json:"moltenterm:codingagent,omitempty" jsonschema:"enum=claude,enum=codex,enum=kimi" jsonschema_description:"The coding agent MoltenTerm starts on its own (reviews: investigate, rebase, restart work, batch merge, the assisted review; the release notes; the companion's Start the agent here) when a project chose none in a panel's options: claude (Claude Code), codex (Codex) or kimi (Kimi Code). Unset: the first installed of Claude Code, then Codex. A chosen agent that is not installed is reported, never replaced"`
 
 	// MOLTENTERM-PATCH (#1758): the Integration panel's sort and folded sections, the same in every view and after a restart (frontend/moltenterm-shell/reviews/reviews-order-store.ts).
 	MoltentermReviewsSort  string          `json:"moltenterm:reviewssort,omitempty" jsonschema:"enum=state,enum=merge" jsonschema_description:"How the Integration panel sorts its pull requests: state (by state, the default when unset) or merge (the suggested merge order, which reruns the fewest CI runs). Set by the panel's switch"`
 	MoltentermReviewsFolds map[string]bool `json:"moltenterm:reviewsfolds,omitempty" jsonschema_description:"The Integration panel's sections the developer opened (true) or folded (false), by section: yours, ready, agents, blocked, waiting, notes, leftovers, upcoming, merged. A section not listed follows its default. Set by the sections' headers"`
+
+	// MOLTENTERM-PATCH (#2697, #2747): obsolete since #2747, which drew the actions as a block that is always shown. A saved value stays valid, and nothing reads it.
+	MoltentermCicdActions map[string]bool `json:"moltenterm:cicdactions,omitempty" jsonschema_description:"Obsolete since #2747: the CI/CD panel's Actions list is always shown; nothing reads it"`
+
+	// MOLTENTERM-PATCH (#2747): the CI/CD panel's live blocks the developer folded, the same in every view and after a restart (frontend/moltenterm-shell/mission/cicd-live-folds.ts).
+	MoltentermCicdFolds map[string]bool `json:"moltenterm:cicdfolds,omitempty" jsonschema_description:"The CI/CD panel's live blocks the developer folded (false), by block: running, waiting, recent. A block not listed is open. Set by the blocks' label chips"`
 
 	// MOLTENTERM-PATCH (#1763): the Settings screen's last tab and the materials seen per project, kept after a restart (frontend/moltenterm-shell/library/library-prefs.ts).
 	MoltentermSettingsTab   string           `json:"moltenterm:settingstab,omitempty" jsonschema_description:"The tab the Settings screen opens on: the one the developer chose last (overview when unset). Set by the screen's tabs"`
@@ -311,6 +338,9 @@ type SettingsType struct {
 
 	// MOLTENTERM-PATCH (#2312): the note about the default search engine, shown once (frontend/moltenterm-shell/browser/search-engine.ts).
 	MoltentermSearchEngineNote bool `json:"moltenterm:searchenginenote,omitempty" jsonschema_description:"Whether the one-time note about the default search engine was shown in a web page panel (Searches use Brave Search, with a way to change it). Set by the panel the first time it shows the note"`
+
+	// MOLTENTERM-PATCH (#2537): the comment mode's first-use hint, shown once (frontend/moltenterm-shell/browser/annotate-layer.tsx).
+	MoltentermAnnotateHint bool `json:"moltenterm:annotatehint,omitempty" jsonschema_description:"Whether the comment mode of a web page panel already showed its first-use hint (Draw, frame or click an element to comment on it. Escape to leave). Set by the mode the first time it starts"`
 
 	WidgetClear    bool  `json:"widget:*,omitempty"`
 	WidgetShowHelp *bool `json:"widget:showhelp,omitempty"`

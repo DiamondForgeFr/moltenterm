@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // The three states of a view (FR-SHELL-080) in the window: pinning in the workspace (the tab keeps its
-// configuration), pinning everywhere (the client keeps one configuration, each workspace opens its own instance on
-// its own project), unpinning, saving a changed pinned view or bringing it back, and closing the finished temporary
-// views. wavesrv reads and makes the views (pkg/molten/viewpin).
+// configuration), pinning everywhere (the client keeps one configuration per context, #2526: each workspace of the
+// context opens its own instance on its own project), unpinning, saving a changed pinned view or bringing it back, and
+// closing the finished temporary views. wavesrv reads and makes the views (pkg/molten/viewpin). "Global" names, in the
+// identifiers below, what a pin of the top row is called in the tabs' meta: the row they belong to is the context's.
 
 import { ClientModel } from "@/app/store/client-model";
 import { atoms, getApi, globalStore, WOS } from "@/app/store/global";
@@ -15,7 +16,8 @@ import { fireAndForget } from "@/util/util";
 import * as jotai from "jotai";
 import { AgentStates } from "../agent-state-store";
 import { fetchCodingAgent } from "../coding-agent/coding-agent";
-import { projectTabIds, slotMembers } from "../hidden-tabs";
+import { isPageView } from "../favicon/site";
+import { projectTabIds, slotMembers, visibleTabIds } from "../hidden-tabs";
 import { I18nModel, t, tCount } from "../i18n/i18n";
 import { translate } from "../i18n/i18n-core";
 import { pipelineAgentOf } from "../mission/pipeline-agent";
@@ -27,9 +29,12 @@ import { workspaceShownName } from "../workspace-default-name";
 import { readWorkspaceProject } from "../workspace-project";
 import { AgentSlotAgentMetaKey } from "../workspace-views/view-suggestions";
 import { ViewNameKeyMetaKey, ViewPendingMetaKey } from "../workspace-views/workspace-views-model";
+import { contextPinsKey, readContextPins, windowContextIdOf } from "./context-pins-model";
 import { localizedPin, SeedGlobalPinsMetaKey, seedPinsMeta, typedNamePin } from "./default-pins";
 import { PinnedClosePlan, planPinnedClose } from "./pinned-close-model";
+import { moveTabBefore } from "./sidebar-model";
 import { showUndoToast } from "./sidebar-undo";
+import { folderedViews, readViewFolders } from "./view-folders-model";
 import { moveBeside, readViewIcon, sameOrder, undoOrder, ViewIconMetaKey, withMissingPanels } from "./view-menu-model";
 import {
     agentBlocksOf,
@@ -39,7 +44,7 @@ import {
     GlobalPin,
     GlobalPinMetaKey,
     GlobalPinRevMetaKey,
-    GlobalPinsMetaKey,
+    insertPin,
     InstanceMetaKey,
     instanceStale,
     isProjectTab,
@@ -57,7 +62,6 @@ import {
     planPinUpdate,
     planViewFork,
     planViewMove,
-    readGlobalPins,
     readPinConfig,
     replacePin,
     SlotHintMetaKey,
@@ -70,6 +74,7 @@ import {
     ViewPinBuildCommand,
     ViewPinCaptureCommand,
     ViewPinRoute,
+    ViewProjectHintMetaKey,
     ViewState,
     viewStateOf,
     withoutPin,
@@ -108,6 +113,13 @@ export function shownName(tab: Tab): string {
     return viewDisplayName(tab);
 }
 
+// A view whose first panel is a web page, named after the page it shows (#2817).
+function namedAfterPage(tab: Tab, name: string): boolean {
+    const first = tab?.blockids?.[0];
+    const meta = first ? globalStore.get(WOS.getWaveObjectAtom<Block>(WOS.makeORef("block", first)))?.meta : null;
+    return isPageView(meta?.view ?? "") && name === shownName(tab);
+}
+
 // A new workspace's view not opened yet (#1305): pinned in the workspace, its panels still to be made.
 function viewPending(tab: Tab): boolean {
     return !!tab?.meta?.[ViewPendingMetaKey] && (tab.blockids?.length ?? 0) === 0;
@@ -117,12 +129,17 @@ function pinError(e: any) {
     showToast({ kind: "error", title: t("sidebar.pins.failed"), message: String(e?.message ?? e) });
 }
 
+// The row of a context this window just wrote, until the client's meta echoes it.
+export type PendingPins = { contextId: string; pins: GlobalPin[] };
+
 export class ViewPins {
     private static instance: ViewPins = null;
 
     draftAtom = jotai.atom(null) as jotai.PrimitiveAtom<PinDraft>;
-    // The pins this window just wrote, until the client's meta echoes them.
-    pendingPinsAtom = jotai.atom(null) as jotai.PrimitiveAtom<GlobalPin[]>;
+    pendingPinsAtom = jotai.atom(null) as jotai.PrimitiveAtom<PendingPins>;
+    // The context this window shows: the one of its workspace.
+    contextIdAtom!: jotai.Atom<string>;
+    // The top row of this window's context.
     globalPinsAtom!: jotai.Atom<GlobalPin[]>;
     stateAtoms = new Map<string, jotai.Atom<ViewState>>();
     modifiedAtoms = new Map<string, jotai.Atom<boolean>>();
@@ -136,18 +153,15 @@ export class ViewPins {
     seedMarkAtom!: jotai.Atom<boolean>;
 
     private constructor() {
-        this.globalPinsAtom = jotai.atom((get) => {
-            const i18n = I18nModel.getInstance();
-            get(i18n.languagesVersionAtom);
-            const locale = get(i18n.localeAtom);
-            const tr = (key: string) => translate(locale, key);
-            const pending = get(this.pendingPinsAtom);
-            if (pending != null) {
-                return pending.map((p) => localizedPin(p, tr));
-            }
+        this.contextIdAtom = jotai.atom((get) => {
             const clientAtom = ClientModel.getInstance().clientAtom;
-            return readGlobalPins(clientAtom == null ? null : get(clientAtom)?.meta).map((p) => localizedPin(p, tr));
+            const workspaceAtom = atoms?.workspace;
+            return windowContextIdOf(
+                clientAtom == null ? null : get(clientAtom)?.meta,
+                workspaceAtom == null ? null : get(workspaceAtom)?.meta
+            );
         });
+        this.globalPinsAtom = jotai.atom((get) => this.pinsIn(get, get(this.contextIdAtom)));
         this.seedMarkAtom = jotai.atom((get) => {
             const clientAtom = ClientModel.getInstance().clientAtom;
             return clientAtom != null && !!get(clientAtom)?.meta?.[SeedGlobalPinsMetaKey];
@@ -156,9 +170,14 @@ export class ViewPins {
             const data = get(AgentStates.getInstance().dataAtom);
             const ids = new Set(get(this.globalPinsAtom).map((p) => p.id));
             const ws = get(atoms.workspace);
+            // The views in folders stay, as for Clear (FR-SHELL-080, #2484).
+            const kept = folderedViews(visibleTabIds(ws), readViewFolders(ws?.meta));
             return projectTabIds(ws).filter((id) => {
                 const tab = get(tabAtom(id));
-                return tab != null && viewStateOf(tab, ids) === "temporary" && !tab.meta?.["molten:projecttab"]
+                return tab != null &&
+                    !kept.has(id) &&
+                    viewStateOf(tab, ids) === "temporary" &&
+                    !tab.meta?.["molten:projecttab"]
                     ? viewFinished(data, tab.blockids)
                     : false;
             });
@@ -172,6 +191,28 @@ export class ViewPins {
         return ViewPins.instance;
     }
 
+    // The row of a context as the window shows it: what this window just wrote until the client echoes it, else the
+    // context's own row, its seeded names in the interface language.
+    private pinsIn(get: jotai.Getter, contextId: string): GlobalPin[] {
+        const i18n = I18nModel.getInstance();
+        get(i18n.languagesVersionAtom);
+        const locale = get(i18n.localeAtom);
+        const tr = (key: string) => translate(locale, key);
+        const pending = get(this.pendingPinsAtom);
+        if (pending != null && pending.contextId === contextId) {
+            return pending.pins.map((p) => localizedPin(p, tr));
+        }
+        const clientAtom = ClientModel.getInstance().clientAtom;
+        return readContextPins(clientAtom == null ? null : get(clientAtom)?.meta, contextId).map((p) =>
+            localizedPin(p, tr)
+        );
+    }
+
+    contextId(): string {
+        return globalStore.get(this.contextIdAtom);
+    }
+
+    // The top row of the window's context.
     globalPins(): GlobalPin[] {
         return globalStore.get(this.globalPinsAtom);
     }
@@ -380,11 +421,14 @@ export class ViewPins {
         return ids.filter((id) => globalStore.get(tabAtom(id))?.meta?.[GlobalPinMetaKey] === pinId);
     }
 
-    // A fresh install's default top row (#1296), written once by the first window that sees wavesrv's mark.
+    // A fresh install's default top row (#1296), written once by the first window that sees wavesrv's mark, in the
+    // row of its own context.
     seedDefaultPins(): Promise<void> {
         const clientAtom = ClientModel.getInstance().clientAtom;
+        const contextId = this.contextId();
         const meta = seedPinsMeta(
             clientAtom == null ? null : globalStore.get(clientAtom)?.meta,
+            contextId,
             t,
             Date.now(),
             Math.random
@@ -393,29 +437,33 @@ export class ViewPins {
             return Promise.resolve();
         }
         this.seeding = true;
-        const pins = meta[GlobalPinsMetaKey] as GlobalPin[];
-        if (pins != null) {
-            globalStore.set(this.pendingPinsAtom, pins);
+        const pins = meta[contextPinsKey(contextId)] as GlobalPin[];
+        const pending: PendingPins = pins != null ? { contextId, pins } : null;
+        if (pending != null) {
+            globalStore.set(this.pendingPinsAtom, pending);
         }
         return RpcApi.SetMetaCommand(TabRpcClient, {
             oref: WOS.makeORef("client", ClientModel.getInstance().clientId),
             meta: meta as MetaType,
         }).finally(() => {
             this.seeding = false;
-            if (pins != null && globalStore.get(this.pendingPinsAtom) === pins) {
+            if (pending != null && globalStore.get(this.pendingPinsAtom) === pending) {
                 globalStore.set(this.pendingPinsAtom, null);
             }
         });
     }
 
+    // Pinning, unpinning and reordering change the row of the window's context and no other (#2526).
     private writeGlobalPins(pins: GlobalPin[]): Promise<void> {
         const clientId = ClientModel.getInstance().clientId;
-        globalStore.set(this.pendingPinsAtom, pins);
+        const contextId = this.contextId();
+        const pending: PendingPins = { contextId, pins };
+        globalStore.set(this.pendingPinsAtom, pending);
         return RpcApi.SetMetaCommand(TabRpcClient, {
             oref: WOS.makeORef("client", clientId),
-            meta: { [GlobalPinsMetaKey]: pins } as MetaType,
+            meta: { [contextPinsKey(contextId)]: pins } as MetaType,
         }).finally(() => {
-            if (globalStore.get(this.pendingPinsAtom) === pins) {
+            if (globalStore.get(this.pendingPinsAtom) === pending) {
                 globalStore.set(this.pendingPinsAtom, null);
             }
         });
@@ -463,6 +511,23 @@ export class ViewPins {
         );
     }
 
+    // One panel of a view, read to make a view of it (#2548): copy keeps where it is (the page's address, the terminal's
+    // folder), otherwise it is read as a pin reads it, to follow the project.
+    async capturePanel(tabId: string, blockId: string, copy: boolean): Promise<PinConfig> {
+        const data = globalStore.get(AgentStates.getInstance().dataAtom);
+        return TabRpcClient.wshRpcCall(
+            ViewPinCaptureCommand,
+            {
+                workspaceid: globalStore.get(atoms.workspaceId),
+                tabid: tabId,
+                tree: { blockid: blockId },
+                agentblocks: agentBlocksOf(data, [blockId]),
+                copy,
+            },
+            { route: ViewPinRoute, timeout: CaptureTimeoutMs }
+        );
+    }
+
     private build(req: {
         tabid?: string;
         name?: string;
@@ -470,6 +535,8 @@ export class ViewPins {
         config: PinConfig;
         background?: boolean;
         pending?: boolean;
+        adoptblockid?: string;
+        adoptfromtabid?: string;
     }): Promise<{ tabid: string }> {
         return TabRpcClient.wshRpcCall(
             ViewPinBuildCommand,
@@ -490,9 +557,21 @@ export class ViewPins {
         tabId?: string;
         // a new tab that does not take the screen yet; the caller shows it
         background?: boolean;
+        // A view made from a panel (#2548): the pin or the tile keeps config (what a pin is: it follows the project),
+        // while this workspace's view is made from instanceConfig, a copy that keeps where the panel is.
+        instanceConfig?: PinConfig;
+        // A panel moved into the new view rather than made again, from the view it leaves.
+        adopt?: { blockid: string; fromtabid: string };
+        // The project a temporary view is made for, in a workspace with two projects or more.
+        projectId?: string;
+        // The pin the new one lands before in the top row; none: after the last.
+        beforePinId?: string;
     }): Promise<string> {
         const nameKey = req.name?.trim() ? null : req.nameKey;
         const tabmeta: Record<string, any> = nameKey ? { [ViewNameKeyMetaKey]: nameKey } : {};
+        if (req.projectId) {
+            tabmeta[ViewProjectHintMetaKey] = req.projectId;
+        }
         const shown = nameKey ? t(nameKey) : req.name.trim();
         let tabName = nameKey ?? shown;
         if (req.scope === "workspace") {
@@ -509,14 +588,21 @@ export class ViewPins {
             if (nameKey) {
                 pin.namekey = nameKey;
             }
-            await this.writeGlobalPins([...this.globalPins(), pin]);
+            await this.writeGlobalPins(insertPin(this.globalPins(), pin, req.beforePinId));
             tabmeta[GlobalPinMetaKey] = pin.id;
             tabmeta[GlobalPinRevMetaKey] = pin.rev;
             delete tabmeta[ViewNameKeyMetaKey];
             tabName = shown;
         }
         if (!req.tabId) {
-            const built = await this.build({ name: tabName, tabmeta, config: req.config, background: req.background });
+            const built = await this.build({
+                name: tabName,
+                tabmeta,
+                config: req.instanceConfig ?? req.config,
+                background: req.background,
+                adoptblockid: req.adopt?.blockid,
+                adoptfromtabid: req.adopt?.fromtabid,
+            });
             return built?.tabid ?? null;
         }
         await this.build({ tabid: req.tabId, config: req.config });
@@ -541,7 +627,9 @@ export class ViewPins {
         globalStore.set(this.draftAtom, null);
         const tab = globalStore.get(tabAtom(draft.tabId));
         const name = draft.name.trim() || tab?.name || "";
-        if (tab != null && name !== tab.name) {
+        // A web page's name, left as the pin page offered it, is not written into the tab: the view stays named after
+        // the page it shows, as before it was pinned (#2817).
+        if (tab != null && name !== tab.name && !namedAfterPage(tab, name)) {
             await RpcApi.UpdateTabNameCommand(TabRpcClient, draft.tabId, name);
         }
         if (draft.scope === "everywhere") {
@@ -709,6 +797,24 @@ export class ViewPins {
         }
     }
 
+    // Moves a new tab before another in the workspace's order (a view made from a panel lands where it was dropped);
+    // none: it stays at the end.
+    async placeBefore(tabId: string, beforeId: string): Promise<void> {
+        if (!beforeId) {
+            return;
+        }
+        await waitFor(() => (globalStore.get(atoms.workspace)?.tabids ?? []).includes(tabId));
+        const ws = globalStore.get(atoms.workspace);
+        const ids = ws?.tabids ?? [];
+        if (!ids.includes(tabId) || !ids.includes(beforeId)) {
+            return;
+        }
+        const next = moveTabBefore(ids, tabId, beforeId);
+        if (!sameOrder(next, ids)) {
+            await RpcApi.UpdateWorkspaceTabIdsCommand(TabRpcClient, ws.oid, next);
+        }
+    }
+
     // Moves a new tab right after another in the workspace's order.
     private async placeAfter(tabId: string, afterId: string): Promise<void> {
         await waitFor(() => (globalStore.get(atoms.workspace)?.tabids ?? []).includes(tabId));
@@ -745,7 +851,7 @@ export class ViewPins {
         }
     }
 
-    // Reorders the top row, the same in every workspace.
+    // Reorders the top row, the same in every workspace of the context.
     async reorderTop(dragged: string, target: string, after: boolean): Promise<void> {
         const pins = this.globalPins();
         const before = pins.map((p) => p.id);

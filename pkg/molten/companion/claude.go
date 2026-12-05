@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -102,29 +101,23 @@ func (a *ClaudeAdapter) SubagentWritten(sessionPath string, agentId string) int6
 }
 
 // SubagentIds reads the sub-agents' agent-<id>.meta.json files next to the session: each names the call that started
-// its agent (toolUseId), foreground agents included.
+// its agent (toolUseId), foreground agents included. The most recently written are read first (#2397).
 func (a *ClaudeAdapter) SubagentIds(sessionPath string) map[string]string {
 	if !strings.HasSuffix(sessionPath, ".jsonl") {
 		return nil
 	}
-	dir := filepath.Join(strings.TrimSuffix(sessionPath, ".jsonl"), "subagents")
-	entries, err := os.ReadDir(dir)
-	if err != nil {
+	dir := claudeSubagentDir(sessionPath)
+	entries := claudeSubagentEntries(dir)
+	if entries == nil {
 		return nil
 	}
 	rtn := map[string]string{}
-	read := 0
-	for _, e := range entries {
-		name := e.Name()
-		agentId, ok := strings.CutSuffix(strings.TrimPrefix(name, "agent-"), ".meta.json")
-		if !ok || !strings.HasPrefix(name, "agent-") || !claudeAgentIdRegex.MatchString(agentId) || !e.Type().IsRegular() {
-			continue
-		}
-		if read >= claudeMaxSubagentMetas {
+	for i, e := range entries {
+		if i >= claudeMaxSubagentMetas {
 			break
 		}
-		read++
-		meta, ok := readClaudeSubagentMeta(filepath.Join(dir, name))
+		agentId := e.id
+		meta, ok := readClaudeSubagentMeta(filepath.Join(dir, "agent-"+agentId+".meta.json"))
 		if !ok || meta.ToolUseId == "" {
 			continue
 		}
@@ -134,8 +127,9 @@ func (a *ClaudeAdapter) SubagentIds(sessionPath string) map[string]string {
 }
 
 // ReadSubagent reads the end of a sub-agent's transcript for its latest model (the model's own answers) and effort,
-// and its branch from its own folder on disk (#967): its worktree's (agent-<id>.meta.json), else its records' cwd.
-// The branch its records name is never taken: Claude Code shares it across the worktrees of one process.
+// and its branch from its own folder on disk (#967): its worktree's (agent-<id>.meta.json), else the worktree its tool
+// calls work in (#2522), else its records' cwd. The branch its records name is never taken: Claude Code shares it
+// across the worktrees of one process.
 func (a *ClaudeAdapter) ReadSubagent(sessionPath string, agentId string) (SubagentFacts, bool) {
 	if !claudeAgentIdRegex.MatchString(agentId) || !strings.HasSuffix(sessionPath, ".jsonl") {
 		return SubagentFacts{}, false
@@ -151,9 +145,9 @@ func (a *ClaudeAdapter) ReadSubagent(sessionPath string, agentId string) (Subage
 	}
 	meta, _ := readClaudeSubagentMeta(filepath.Join(subs, "agent-"+agentId+".meta.json"))
 	dir := meta.WorktreePath
-	tf := claudeTailFacts(tail, dir == "")
+	tf := claudeTailFacts(tail, dir == "", dir == "")
 	if dir == "" {
-		dir = tf.cwd
+		dir = claudeSubagentWorkFolder(tf.cwd, tf.folders)
 	}
 	model, effort := a.withAgentDefinition(tf.model, tf.effort, meta.AgentType, dir)
 	facts := SubagentFacts{Model: model, Effort: effort, Worktree: dir}
@@ -162,10 +156,13 @@ func (a *ClaudeAdapter) ReadSubagent(sessionPath string, agentId string) (Subage
 }
 
 type claudeTailRec struct {
-	Cwd     string `json:"cwd"`
-	Effort  string `json:"effort"`
-	Message struct {
-		Model string `json:"model"`
+	Type      string `json:"type"`
+	Timestamp string `json:"timestamp"`
+	Cwd       string `json:"cwd"`
+	Effort    string `json:"effort"`
+	Message   struct {
+		Model   string          `json:"model"`
+		Content json.RawMessage `json:"content"`
 	} `json:"message"`
 }
 
@@ -394,6 +391,8 @@ func (a *ClaudeAdapter) parseUser(rec map[string]any, s *Session, at int64) {
 			s.SubagentResult(id, str(result, "status") == "async_launched", boolean(block, "is_error"), str(result, "resolvedModel"))
 			s.SetSubagentId(id, str(result, "agentId"))
 			a.parseResume(result, s, at)
+			a.parseTaskStop(result, s)
+			claudeTaskResult(id, boolean(block, "is_error"), result, s)
 		case "text":
 			text := str(block, "text")
 			if a.parseNotifications(text, s) {
@@ -534,7 +533,7 @@ func (a *ClaudeAdapter) parseAssistant(rec map[string]any, s *Session, at int64)
 			if name == "Artifact" {
 				s.notePublishInput(str(block, "id"), claudePublishFiles(input))
 			}
-			a.parseTasks(name, input, s)
+			claudeTaskCall(str(block, "id"), name, input, s)
 			a.parseSubagent(str(block, "id"), name, input, s, at)
 		}
 	}
@@ -560,6 +559,15 @@ func (a *ClaudeAdapter) parseResume(result map[string]any, s *Session, at int64)
 	s.WakeSubagent(agentId, at)
 }
 
+// parseTaskStop reads the result of a TaskStop that stopped an agent: {message: "Successfully stopped task: …",
+// task_id, task_type: "local_agent"}. A TaskStop that found nothing to stop gives an error text instead.
+func (a *ClaudeAdapter) parseTaskStop(result map[string]any, s *Session) {
+	if str(result, "task_type") != "local_agent" || !strings.HasPrefix(str(result, "message"), "Successfully stopped task") {
+		return
+	}
+	s.StoppedSubagentTask(str(result, "task_id"))
+}
+
 // parseNotifications ends the background agents a record notifies about; true when the text holds nothing else (it
 // is the agent's own message, not a prompt of the user).
 func (a *ClaudeAdapter) parseNotifications(text string, s *Session) bool {
@@ -570,78 +578,14 @@ func (a *ClaudeAdapter) parseNotifications(text string, s *Session) bool {
 	return only
 }
 
-// parseTasks follows the task list: TodoWrite replaces it; TaskCreate and TaskUpdate change one task.
-func (a *ClaudeAdapter) parseTasks(tool string, input map[string]any, s *Session) {
-	switch tool {
-	case "TodoWrite":
-		var todos []Todo
-		for _, item := range arr(input, "todos") {
-			todo := asObj(item)
-			text := str(todo, "content")
-			if text == "" {
-				text = str(todo, "subject")
-			}
-			if text != "" {
-				todos = append(todos, Todo{Text: text, Status: str(todo, "status")})
-			}
-		}
-		s.SetTodos(todos)
-	case "TaskCreate":
-		text := str(input, "subject")
-		if text == "" {
-			text = str(input, "description")
-		}
-		if text != "" {
-			s.UpsertTodo(len(s.todos), text, str(input, "status"))
-		}
-	case "TaskUpdate":
-		index, ok := taskIndex(input["taskId"])
-		if ok {
-			s.UpsertTodo(index, str(input, "subject"), str(input, "status"))
-		}
-	}
-}
-
-// Task ids count from 1.
-func taskIndex(v any) (int, bool) {
-	switch id := v.(type) {
-	case float64:
-		return int(id) - 1, id >= 1
-	case string:
-		n, err := strconv.Atoi(strings.TrimPrefix(id, "#"))
-		return n - 1, err == nil && n >= 1
-	}
-	return 0, false
-}
-
-// Task reminders repeat the task list as Claude Code sees it.
+// Task reminders repeat the task list as Claude Code sees it (claudetasks.go).
 func (a *ClaudeAdapter) parseAttachment(att map[string]any, s *Session) {
 	switch str(att, "type") {
 	case "queued_command":
 		if prompt, ok := att["prompt"].(string); ok {
 			a.parseNotifications(prompt, s)
 		}
-		return
 	case "task_reminder", "todo_reminder":
-	default:
-		return
-	}
-	items := arr(att, "content")
-	if len(items) == 0 {
-		return
-	}
-	var todos []Todo
-	for _, item := range items {
-		todo := asObj(item)
-		text := str(todo, "subject")
-		if text == "" {
-			text = str(todo, "content")
-		}
-		if text != "" {
-			todos = append(todos, Todo{Text: text, Status: str(todo, "status")})
-		}
-	}
-	if len(todos) > 0 {
-		s.SetTodos(todos)
+		claudeReadTaskList(arr(att, "content"), s)
 	}
 }

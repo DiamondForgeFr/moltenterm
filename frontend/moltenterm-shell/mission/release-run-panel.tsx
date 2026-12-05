@@ -10,16 +10,20 @@
 import { atoms, getApi } from "@/app/store/global";
 import { globalStore } from "@/app/store/jotaiStore";
 import { cn, fireAndForget } from "@/util/util";
+import { Hand, Hourglass, ListChecks, UserCheck } from "lucide-react";
 import { ReactNode, useEffect, useMemo, useState } from "react";
 import { t, useLocale, useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
-import { MoltenWave } from "../molten-button";
 import { openWebLink } from "../open-web-link";
 import { useNewViewHint, usePanelOrigin } from "../panel-cta";
 import { askReleaseResolve } from "../review/review-client";
 import { showStartedAgent } from "../reviews/agent-choice";
+import { MoltenButton } from "../suite/button";
+import { TextArea } from "../suite/fields";
+import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { whileShown } from "../tab-activity";
+import { duration } from "../time-format";
 import { everyInPanel, usePanelBlockId } from "../view360/offcarpet-model";
 import type { ReleaseCiAwait } from "./branch-ci";
 import { openCicdTab } from "./cicd-open";
@@ -69,17 +73,6 @@ const Says: Record<PhaseStatus, string> = labelRecord("mc.releaseRun.says", [
     "todo",
 ]);
 
-export const PlainButton =
-    "cursor-pointer rounded-4 border border-border px-2.5 py-1 text-12 text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50";
-const AccentButton =
-    "molten-btn cursor-pointer rounded-4 px-3 py-1 text-12 disabled:cursor-default disabled:opacity-50";
-
-// A remark inside the unfolded phase: tinted, with no frame of its own (#2188).
-const CalloutBase = "flex items-start gap-1.5 rounded-4 px-2.5 py-1.5 text-12";
-const NeutralCallout = "bg-hover/40 text-secondary";
-const WarningCallout = "bg-warning/10 text-secondary";
-const ErrorCallout = "bg-error/10 text-danger";
-
 export type ReleasePanelActions = {
     // Resolves true when a step started: the card stays pending until it read the release again. A manual step whose
     // check failed is recorded only once confirmed: onUnproved hears what is missing, and the action resolves false.
@@ -112,17 +105,12 @@ function jobStatus(job: ReleaseGhJob): PhaseStatus {
     return job.conclusion === "skipped" ? "todo" : "failed";
 }
 
-function jobDuration(job: ReleaseGhJob, now: number): string {
+function jobTook(job: ReleaseGhJob, now: number): string {
     if (!job.startedAt) {
         return "";
     }
     const end = job.completedAt ? new Date(job.completedAt).getTime() : now;
-    const s = Math.max(0, Math.round((end - new Date(job.startedAt).getTime()) / 1000));
-    if (s < 60) {
-        return `${s}s`;
-    }
-    const m = Math.floor(s / 60);
-    return m >= 10 ? `${m}m` : `${m}m ${String(s % 60).padStart(2, "0")}s`;
+    return duration(end - new Date(job.startedAt).getTime());
 }
 
 function Jobs({ jobs }: { jobs: ReleaseGhJob[] }) {
@@ -150,7 +138,7 @@ function Jobs({ jobs }: { jobs: ReleaseGhJob[] }) {
                             <StatusIcon status={status} small />
                         </span>
                         <span className="min-w-0 flex-1 truncate text-secondary">{job.name}</span>
-                        <span className="text-muted tabular-nums">{jobDuration(job, now)}</span>
+                        <span className="text-muted tabular-nums">{jobTook(job, now)}</span>
                     </li>
                 );
             })}
@@ -236,8 +224,7 @@ export function UncoveredNote({ failure }: { failure: ManualCheckFailure }) {
     const shown = items.slice(0, MaxUncoveredShown);
     const vars = { version: failure.version || failure.contains, path: failure.path, since: failure.since };
     return (
-        <div className={cn(CalloutBase, WarningCallout)} data-testid="release-run-uncovered">
-            <i className="fa fa-solid fa-triangle-exclamation mt-0.5 text-11 text-warning" />
+        <Callout tone="warning" plain data-testid="release-run-uncovered">
             <div className="flex min-w-0 flex-col gap-1">
                 <span className="break-words">
                     {failure.since ? t("mc.releaseRun.uncovered", vars) : t("mc.releaseRun.uncoveredFirst", vars)}
@@ -261,7 +248,7 @@ export function UncoveredNote({ failure }: { failure: ManualCheckFailure }) {
                     {t("mc.releaseRun.uncoveredRead", { dir: failure.dir })}
                 </span>
             </div>
-        </div>
+        </Callout>
     );
 }
 
@@ -277,13 +264,12 @@ function ScopeNote({ scope, withNotes }: { scope: ChangelogScope; withNotes: boo
         text = scope.since ? t("mc.releaseRun.scopeRc", { since: scope.since }) : t("mc.releaseRun.scopeRcFirst");
     }
     return (
-        <p className={cn("mt-2", CalloutBase, NeutralCallout)} data-testid="release-run-scope">
-            <i className="fa fa-solid fa-list-check mt-0.5 text-11 text-accent" />
-            <span className="min-w-0 break-words">
+        <Callout plain icon={ListChecks} className="mt-2" data-testid="release-run-scope">
+            <span className="break-words">
                 {text}
                 {scope.public && withNotes ? ` ${t("mc.releaseRun.scopeSource")}` : null}
             </span>
-        </p>
+        </Callout>
     );
 }
 
@@ -304,7 +290,7 @@ function ActionButton({
     const [notice, setNotice] = useState<string>(null); // an i18n key, worded at render: the language may change meanwhile
     const [unproved, setUnproved] = useState<ManualCheckFailure>(null);
     const [forcing, setForcing] = useState(false);
-    const confirm = action.kind === "step" || action.kind === "dispatch" ? action.confirm : null;
+    const confirm = action.kind === "prepare" ? null : action.confirm;
     const key = `${plain ? "redo" : "action"}:${action.label}`;
     const busy = lock.pending === key;
     // The warning stays up while its check runs again: the list is replaced by the new one, or goes once recorded.
@@ -349,32 +335,31 @@ function ActionButton({
     }
     return (
         <div className="mt-3 flex flex-col gap-2">
-            {confirming && confirm ? (
-                <p className="rounded-4 bg-warning/10 px-2.5 py-1.5 text-12 text-warning">{confirm}</p>
-            ) : null}
+            {confirming && confirm ? <Callout tone="warning">{confirm}</Callout> : null}
             <div className="flex justify-end gap-2">
                 {confirming ? (
-                    <button
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
                         disabled={lock.pending !== ""}
-                        className={PlainButton}
+                        className="rounded-4 px-2.5 py-1"
                         onClick={() => setConfirming(false)}
                     >
                         {t("common.cancel")}
-                    </button>
+                    </MoltenButton>
                 ) : null}
-                <button
+                <MoltenButton
+                    variant={plain ? "secondary" : "primary"}
                     type="button"
                     disabled={lock.pending !== ""}
                     aria-busy={busy}
-                    className={cn(plain ? PlainButton : AccentButton, "inline-flex items-center")}
+                    className={cn("inline-flex items-center rounded-4 py-1", plain && "px-2.5")}
                     onClick={() => (confirm && !confirming ? setConfirming(true) : go(false))}
                     data-testid={plain ? "release-run-redo" : "release-run-action"}
                 >
                     {busy ? <DominoLoader className="mr-1.5" /> : null}
                     {busy ? (action.busy ?? action.label) : confirming ? t("common.confirm") : action.label}
-                    {plain ? null : <MoltenWave />}
-                </button>
+                </MoltenButton>
             </div>
             {notice ? (
                 <p className="text-right text-12 text-warning" role="status" data-testid="release-run-notice">
@@ -419,9 +404,8 @@ export function UnprovedWarning({
             {failure.uncovered?.length > 0 ? (
                 <UncoveredNote failure={failure} />
             ) : (
-                <p className={cn(CalloutBase, "bg-warning/10 text-warning")}>
-                    <i className="fa fa-solid fa-triangle-exclamation mt-0.5 text-11" />
-                    <span className="min-w-0 break-words">
+                <Callout tone="warning">
+                    <span className="break-words">
                         {failure.missing
                             ? t("mc.releaseRun.uncheckedMissing", { path: failure.path, dir: failure.dir })
                             : t("mc.releaseRun.uncheckedLacks", {
@@ -430,17 +414,24 @@ export function UnprovedWarning({
                                   dir: failure.dir,
                               })}
                     </span>
-                </p>
+                </Callout>
             )}
             <div className="flex justify-end gap-2">
-                <button type="button" disabled={locked} className={PlainButton} onClick={onCancel}>
+                <MoltenButton
+                    variant="secondary"
+                    type="button"
+                    disabled={locked}
+                    className="rounded-4 px-2.5 py-1"
+                    onClick={onCancel}
+                >
                     {t("common.cancel")}
-                </button>
-                <button
+                </MoltenButton>
+                <MoltenButton
+                    variant="secondary"
                     type="button"
                     disabled={locked}
                     aria-busy={busy === "check"}
-                    className={cn(PlainButton, "inline-flex items-center")}
+                    className="inline-flex items-center rounded-4 px-2.5 py-1"
                     onClick={onCheckAgain}
                     data-testid="release-run-check-again"
                 >
@@ -449,17 +440,18 @@ export function UnprovedWarning({
                         label={t("mc.releaseRun.checking")}
                         idle={t("mc.releaseRun.checkAgain")}
                     />
-                </button>
-                <button
+                </MoltenButton>
+                <MoltenButton
+                    variant="secondary"
                     type="button"
                     disabled={locked}
                     aria-busy={busy === "force"}
-                    className={cn(PlainButton, "inline-flex items-center")}
+                    className="inline-flex items-center rounded-4 px-2.5 py-1"
                     onClick={onForce}
                     data-testid="release-run-mark-anyway"
                 >
                     <PendingLabel busy={busy === "force"} label={busyLabel} idle={t("mc.releaseRun.markDoneAnyway")} />
-                </button>
+                </MoltenButton>
             </div>
             {notice ? (
                 <p className="text-right text-12 text-warning" role="status" data-testid="release-run-notice">
@@ -527,18 +519,15 @@ function NotesEditor({
     return (
         <div className="mt-3 flex flex-col gap-2">
             <div className="text-11 text-muted">{t("mc.releaseRun.publicNotes")}</div>
-            <textarea
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                className="min-h-48 rounded-4 border border-border bg-transparent p-2 font-mono text-12 text-primary"
-            />
+            <TextArea mono value={text} onChange={(e) => setText(e.target.value)} className="min-h-48" />
             <div className="flex justify-end gap-2">
                 {rewrite ? (
-                    <button
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
                         disabled={locked}
                         aria-busy={lock.pending === "notes:rewrite"}
-                        className={cn(PlainButton, "inline-flex items-center")}
+                        className="inline-flex items-center rounded-4 px-2.5 py-1"
                         onClick={() => runLocked("notes:rewrite", () => actions.run(rewrite))}
                         data-testid="release-run-rewrite"
                     >
@@ -547,13 +536,14 @@ function NotesEditor({
                             label={t("mc.releaseRun.pending.rewriting")}
                             idle={t("mc.releaseRun.rewrite")}
                         />
-                    </button>
+                    </MoltenButton>
                 ) : null}
-                <button
+                <MoltenButton
+                    variant="secondary"
                     type="button"
                     disabled={!dirty || locked}
                     aria-busy={lock.pending === "notes:save"}
-                    className={cn(PlainButton, "inline-flex items-center")}
+                    className="inline-flex items-center rounded-4 px-2.5 py-1"
                     onClick={() =>
                         runLocked("notes:save", async () => {
                             await actions.saveNotes(text);
@@ -567,7 +557,7 @@ function NotesEditor({
                         label={t("mc.releaseRun.pending.saving")}
                         idle={t("common.save")}
                     />
-                </button>
+                </MoltenButton>
             </div>
             {error ? (
                 <p className="text-right text-12 text-danger" role="alert">
@@ -584,43 +574,36 @@ function UnformattedNote({ format }: { format: ReleaseFormat }) {
     const t = useT();
     const failed = format.state === "failed";
     return (
-        <div
-            className={cn("mt-2", CalloutBase, failed ? WarningCallout : NeutralCallout)}
-            data-testid="release-run-unformatted"
-        >
-            <i
-                className={cn(
-                    "fa fa-solid mt-0.5 text-11",
-                    failed ? "fa-triangle-exclamation text-warning" : "fa-circle-info text-muted"
-                )}
-            />
-            <div className="flex min-w-0 flex-col gap-1">
+        <Callout tone={failed ? "warning" : "info"} plain className="mt-2" data-testid="release-run-unformatted">
+            <div className="flex flex-col gap-1">
                 <span>{failed ? t("mc.releaseRun.formatFailed") : t("mc.releaseRun.formatNone")}</span>
                 {failed && format.command ? (
                     <code className="font-mono text-11 break-all text-primary">{format.command}</code>
                 ) : null}
             </div>
-        </div>
+        </Callout>
     );
 }
 
-// The CI the release waits on, in the CI/CD panel's Remote tab: beside the panel this card is in, in the same view; a new
-// view only with Shift held (#1844, FR-SHELL-139 AC13).
+// The CI the release waits on, in the CI/CD panel's History tab, on the trunk and release branches' CI (#2699): beside the
+// panel this card is in, in the same view; a new view only with Shift held (#1844, FR-SHELL-139 AC13).
 export function ShowCiButton() {
     const t = useT();
     const origin = usePanelOrigin();
     const hint = useNewViewHint();
     return (
-        <button
+        <MoltenButton
+            variant="secondary"
+            size="sm"
             type="button"
-            className="flex cursor-pointer items-center gap-1 rounded-6 border border-border px-2 py-0.5 text-11 text-secondary hover:bg-hover hover:text-primary"
-            onClick={(e) => fireAndForget(() => openCicdTab("remote", origin(e)))}
-            title={hint(t("mc.releaseRun.showCi"))}
+            className="flex items-center gap-1 rounded-6"
+            onClick={(e) => fireAndForget(() => openCicdTab({ tab: "history", section: "trunk" }, origin(e)))}
+            data-tip={hint(t("mc.releaseRun.showCi"))}
             data-testid="release-run-show-ci"
         >
             <i className="fa fa-solid fa-cloud text-11" />
             {t("mc.releaseRun.showCi")}
-        </button>
+        </MoltenButton>
     );
 }
 
@@ -652,45 +635,37 @@ export function Detail({
             </div>
             <p className="mt-1 text-12 text-secondary">{phase.expect}</p>
             {phase.manual ? (
-                <p
-                    className={cn("mt-2", CalloutBase, "bg-hover/40 whitespace-pre-wrap text-primary")}
-                    data-testid="release-run-manual"
-                >
-                    <i className="fa fa-solid fa-hand mt-0.5 text-11 text-accent" />
-                    {phase.manual}
-                </p>
+                <Callout plain icon={Hand} className="mt-2" data-testid="release-run-manual">
+                    <span className="whitespace-pre-wrap text-primary">{phase.manual}</span>
+                </Callout>
             ) : null}
             {phase.scope ? <ScopeNote scope={phase.scope} withNotes={editing} /> : null}
             {phase.approval ? (
-                <p className={cn("mt-2", CalloutBase, WarningCallout)} data-testid="release-run-approval">
-                    <i className="fa fa-solid fa-user-check mt-0.5 text-11 text-warning" />
+                <Callout tone="warning" plain icon={UserCheck} className="mt-2" data-testid="release-run-approval">
                     {t("mc.releaseRun.approvalHint", { environment: phase.approval.environment })}
-                </p>
+                </Callout>
             ) : null}
             {awaits != null && phase.id === run.current ? (
-                <div
-                    className={cn("mt-2 flex-wrap items-center gap-2", CalloutBase, WarningCallout)}
-                    data-testid="release-run-awaits-ci"
-                >
-                    <i className="fa fa-solid fa-hourglass-half text-11 text-warning" />
-                    <span className="min-w-0 flex-1">
-                        {t("mc.releaseRun.awaitsCi", {
-                            branch: awaits.branch,
-                            sha: awaits.sha.slice(0, 7),
-                            workflows: (awaits.workflows ?? []).join(", ") || "CI",
-                        })}
-                    </span>
-                    <ShowCiButton />
-                </div>
+                <Callout tone="warning" plain icon={Hourglass} className="mt-2" data-testid="release-run-awaits-ci">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <span className="min-w-0 flex-1">
+                            {t("mc.releaseRun.awaitsCi", {
+                                branch: awaits.branch,
+                                sha: awaits.sha.slice(0, 7),
+                                workflows: (awaits.workflows ?? []).join(", ") || "CI",
+                            })}
+                        </span>
+                        <ShowCiButton />
+                    </div>
+                </Callout>
             ) : null}
             {phase.id === "cut" && phase.status !== "done" && run.unformatted ? (
                 <UnformattedNote format={run.unformatted} />
             ) : null}
             {phase.cause ? (
-                <p className={cn("mt-2", CalloutBase, ErrorCallout)}>
-                    <i className="fa fa-solid fa-triangle-exclamation mt-0.5 text-11" />
+                <Callout tone="danger" className="mt-2">
                     {phase.cause}
-                </p>
+                </Callout>
             ) : null}
             {phase.id === "build" && jobs.length > 0 ? <Jobs jobs={jobs} /> : null}
             {phase.status !== "done" && tail.length > 0 ? (

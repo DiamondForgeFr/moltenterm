@@ -1,0 +1,537 @@
+/* Copyright 2026, DiamondForge */
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/* The suite's surfaces (#2646): the popover card, the pane overlay, the inline confirm, the panel bars and the small
+   states every panel of an app draws the same way. Like suite.css it is plain CSS over the --df-* slots: no Tailwind,
+   no app variable. An app maps the slots below on its own :root (MoltenTerm: tokens.css); only the theme changes the
+   look, never a surface. The defaults are declared under :where() so any app rule wins whatever the import order. */
+
+@layer theme, base, components, utilities;
+
+:where(:root) {
+    --df-warning: oklch(0.8 0.15 85);
+
+    /* The elevations of a floating card: a hint, a card of actions, a card as heavy as a dialog. */
+    --df-shadow-raised: 0 6px 20px -4px oklch(0 0 0 / 50%);
+    --df-shadow-popover: 0 16px 40px oklch(0 0 0 / 50%);
+    --df-shadow-dialog: 0 16px 40px -8px oklch(0 0 0 / 60%);
+
+    /* The layers of a floating card: above the panes and under the dialogs (popover), beside what it describes (hint),
+       in a toolbar (flyout). */
+    --df-z-popover: 9500;
+    --df-z-hint: 1000;
+    --df-z-flyout: 50;
+
+    --df-radius-panel: 6px;
+
+    /* The type of a fact row's name and description, the same default as fields.css (an app maps both once). */
+    --df-text-field-lg: 13px;
+
+    /* A pane's own ground (what a page that covers it is drawn on), the deeper ground under a dimmed pane, and the
+       scrim that dims a window or a pane. */
+    --df-pane: oklch(0.155 0.005 270);
+    --df-pane-deep: oklch(0.1 0.005 270);
+    --df-scrim: oklch(0 0 0 / 55%);
+
+    /* The colour that lowers a surface into itself: a toolbar's well is this at 10 % or 20 %. */
+    --df-sink: oklch(0 0 0);
+}
+
+@layer components {
+    /* ── Popover ─────────────────────────────────────────────────────────────────────────────────────────────────
+       The card of everything that floats at its anchor (popover.tsx). The padding and the width are the caller's. */
+    .df-popover {
+        z-index: var(--df-z-popover);
+        border: 1px solid var(--df-line);
+        border-radius: var(--df-radius-md);
+        background: var(--df-page);
+        color: var(--df-text);
+        box-shadow: var(--df-shadow-popover);
+    }
+
+    .df-popover[data-elevation="raised"] {
+        box-shadow: var(--df-shadow-raised);
+    }
+
+    .df-popover[data-elevation="dialog"] {
+        box-shadow: var(--df-shadow-dialog);
+    }
+
+    .df-popover[data-layer="hint"] {
+        z-index: var(--df-z-hint);
+    }
+
+    .df-popover[data-layer="flyout"] {
+        z-index: var(--df-z-flyout);
+    }
+
+    /* ── Pane overlay ────────────────────────────────────────────────────────────────────────────────────────────
+       A layer over one pane (pane-overlay.tsx): the pane's host is positioned, the layer fills it. page covers it with
+       its own ground (an error page, a start page), dim dims it under a card, veil lightly veils what stays in sight. */
+    .df-pane-overlay {
+        position: absolute;
+        inset: 0;
+    }
+
+    .df-pane-overlay[data-tone="page"] {
+        background: var(--df-pane);
+    }
+
+    .df-pane-overlay[data-tone="dim"] {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        background: color-mix(in srgb, var(--df-pane-deep) 70%, transparent);
+    }
+
+    .df-pane-overlay[data-tone="veil"] {
+        background: color-mix(in srgb, var(--df-scrim) 45%, transparent);
+    }
+
+    /* ── Inline confirm ──────────────────────────────────────────────────────────────────────────────────────────
+       A question asked in place (inline-confirm.tsx): the card that holds the question and its answers. row sets the
+       answers on the question's line, stack under it; a card with a lead mark stands at its left. */
+    .df-confirm {
+        display: flex;
+        box-sizing: border-box;
+        border: 1px solid var(--df-line);
+        border-radius: var(--df-radius-md);
+        font-size: var(--df-text-desc);
+    }
+
+    .df-confirm[data-layout="row"] {
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 8px;
+    }
+
+    .df-confirm[data-layout="stack"] {
+        flex-direction: column;
+        gap: 8px;
+        padding: 8px 12px;
+    }
+
+    .df-confirm[data-lead] {
+        flex-direction: row;
+        flex-wrap: nowrap;
+        align-items: flex-start;
+        gap: 8px;
+        padding: 8px 10px;
+    }
+
+    .df-confirm[data-tone="neutral"]:not([data-lead]) {
+        padding: 8px;
+    }
+
+    .df-confirm[data-tone="warning"],
+    .df-confirm[data-tone="danger"] {
+        border-radius: var(--df-radius-panel);
+    }
+
+    .df-confirm[data-tone="warning"] {
+        border-color: color-mix(in oklab, var(--df-warning) 40%, transparent);
+        background: color-mix(in oklab, var(--df-warning) 10%, transparent);
+    }
+
+    .df-confirm[data-tone="danger"] {
+        border-color: color-mix(in oklab, var(--df-danger) 40%, transparent);
+        background: color-mix(in oklab, var(--df-danger) 10%, transparent);
+    }
+
+    .df-confirm-body,
+    .df-confirm-main {
+        min-width: 0;
+    }
+
+    .df-confirm-body {
+        flex: 1 1 auto;
+    }
+
+    .df-confirm-main {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .df-confirm-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .df-confirm-actions[data-align="end"] {
+        justify-content: flex-end;
+    }
+
+    /* The answers of a row are items of the row itself, so each one wraps on its own. */
+    .df-confirm[data-layout="row"] > .df-confirm-actions {
+        display: contents;
+    }
+
+    /* ── Info bar ────────────────────────────────────────────────────────────────────────────────────────────────
+       The strip under a page's own bar (info-bar.tsx): a line that wraps when it is narrow, or a stack. */
+    .df-info-bar {
+        display: flex;
+        flex-shrink: 0;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 10px;
+        padding: 6px 8px;
+        border-bottom: 1px solid var(--df-line);
+        font-size: var(--df-text-desc);
+    }
+
+    .df-info-bar[data-layout="stack"] {
+        flex-direction: column;
+        flex-wrap: nowrap;
+        align-items: stretch;
+        row-gap: 6px;
+    }
+
+    .df-info-bar-mark {
+        display: flex;
+        width: 20px;
+        height: 20px;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: center;
+        border-radius: var(--df-radius-md);
+    }
+
+    .df-info-bar-mark[data-tone="accent"] {
+        background: color-mix(in oklab, var(--df-accent) 15%, transparent);
+        color: var(--df-accent);
+    }
+
+    .df-info-bar-mark[data-tone="warning"] {
+        background: color-mix(in oklab, var(--df-warning) 15%, transparent);
+        color: var(--df-warning);
+    }
+
+    /* ── Empty line ──────────────────────────────────────────────────────────────────────────────────────────────
+       The muted line of a list, a block or a menu with no rows (empty-line.tsx). */
+    .df-empty-line {
+        color: var(--df-text-muted);
+        font-size: var(--df-text-desc);
+    }
+
+    .df-empty-line[data-size="sm"] {
+        font-size: var(--df-text-meta);
+    }
+
+    .df-empty-line[data-loose] {
+        line-height: 18px;
+    }
+
+    .df-empty-line[data-pad="sm"] {
+        padding: 4px 6px;
+    }
+
+    .df-empty-line[data-pad="md"] {
+        padding: 6px 8px;
+    }
+
+    .df-empty-line[data-pad="lg"] {
+        padding: 10px 14px;
+    }
+
+    .df-empty-line[data-pad="block"] {
+        padding: 14px var(--df-block-pad);
+    }
+
+    /* ── Panel toolbar ───────────────────────────────────────────────────────────────────────────────────────────────
+       The bar under a panel's own header (panel-toolbar.tsx): a note, a filter of chips, a status, a count and its
+       refresh. line keeps its items on one line, wrap lets a status wrap by words, chips lets a row of chips wrap by
+       chips. The density is the bar's height (4, 6 or 8 px above and below); well and note sink it into the panel. The
+       text colour and any width stay the caller's. */
+    .df-panel-toolbar {
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 12px;
+        border-bottom: 1px solid var(--df-line);
+    }
+
+    .df-panel-toolbar[data-layout="wrap"] {
+        flex-wrap: wrap;
+        gap: 4px 12px;
+    }
+
+    .df-panel-toolbar[data-layout="chips"] {
+        flex-wrap: wrap;
+        align-items: stretch;
+        gap: 6px;
+    }
+
+    .df-panel-toolbar[data-density="tight"] {
+        padding-block: 4px;
+    }
+
+    .df-panel-toolbar[data-density="roomy"] {
+        padding-block: 8px;
+    }
+
+    .df-panel-toolbar[data-size="meta"] {
+        font-size: var(--df-text-meta);
+    }
+
+    .df-panel-toolbar[data-size="desc"] {
+        font-size: var(--df-text-desc);
+    }
+
+    .df-panel-toolbar[data-tone="well"] {
+        background: color-mix(in oklab, var(--df-sink) 10%, transparent);
+    }
+
+    .df-panel-toolbar[data-tone="note"] {
+        padding-inline: 10px;
+        border-bottom-color: color-mix(in oklab, var(--df-line) 60%, transparent);
+        background: color-mix(in oklab, var(--df-sink) 20%, transparent);
+        color: var(--df-text-secondary);
+    }
+
+    /* ── Group header ────────────────────────────────────────────────────────────────────────────────────────────────
+       The head of a group of rows (group-header.tsx): a mark, the group's name, how many it holds and what it is. row is
+       a line of a table, label is the small caps that open a list of cards. */
+    .df-group-header {
+        display: flex;
+        min-width: 0;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .df-group-header[data-form="label"] {
+        padding: 10px 0 2px;
+        color: var(--df-text-muted);
+        font-size: var(--df-text-meta);
+        font-weight: var(--df-weight-semibold);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+    }
+
+    .df-group-title {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .df-group-header[data-form="row"] > .df-group-title {
+        color: var(--df-text);
+        font-size: var(--df-text-desc);
+        font-weight: var(--df-weight-semibold);
+    }
+
+    .df-group-count {
+        font-variant-numeric: tabular-nums;
+    }
+
+    /* The band form: the head of a group of rows on a raised band across its block, flush with the block's edges like
+       BlockRows, under the hairline of the rows above. The name and the count stand on the rows' text column
+       (--df-row-inset), the group's own action on the right. It says nothing a block's own pill already says: no summary.
+       The first band of a block sits where its rows would, flush under the line. */
+    .df-group-header[data-form="band"] {
+        justify-content: flex-start;
+        gap: 12px;
+        margin: 14px calc(var(--df-block-pad) * -1) 0;
+        padding: 7px 16px 7px var(--df-row-inset, 16px);
+        border-top: 1px solid color-mix(in srgb, var(--df-line) 60%, transparent);
+        background: var(--df-hover);
+        color: var(--df-text-secondary);
+        font-size: var(--df-text-meta);
+        font-weight: var(--df-weight-semibold);
+        letter-spacing: var(--df-chip-tracking, 0.08em);
+        text-transform: uppercase;
+    }
+
+    .df-group-header[data-form="band"][data-first] {
+        margin-top: calc(var(--df-block-pad) - var(--df-block-pad-top));
+    }
+
+    /* A band under the block's summary stands one summary gap below it, never glued to the line. */
+    .df-block-body > .df-block-summary + .df-group-header[data-form="band"] {
+        margin-top: calc(var(--df-block-summary-gap) - var(--df-block-content-gap));
+    }
+
+    /* The rows a band heads follow it with no gap and no second hairline: the band is their head, not a block of its own. */
+    .df-block-body > .df-group-header[data-form="band"] + .df-block-rows {
+        margin-top: calc(var(--df-block-content-gap) * -1);
+        border-top: 0;
+    }
+
+    .df-group-actions {
+        display: inline-flex;
+        flex: none;
+        align-items: center;
+        margin-left: auto;
+        letter-spacing: normal;
+        text-transform: none;
+        font-weight: var(--df-weight-regular);
+    }
+
+    /* ── Fact row ────────────────────────────────────────────────────────────────────────────────────────────────────
+       One thing described in a few lines (fact-row.tsx): a job, an action. Its name and where it lives, what it is for, its
+       facts in words, its relations, and on the right its state and its actions. compact is the row of a long list. The
+       column its text stands on is --df-row-inset's default, 16 px. */
+    .df-fact-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        column-gap: 16px;
+        padding: 14px 16px;
+    }
+
+    .df-fact-row[data-density="compact"] {
+        padding: 10px 16px;
+    }
+
+    .df-fact-main {
+        display: flex;
+        min-width: 0;
+        flex-direction: column;
+        gap: 4px;
+    }
+
+    .df-fact-head {
+        display: flex;
+        min-width: 0;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 8px;
+    }
+
+    .df-fact-title {
+        min-width: 0;
+        overflow: hidden;
+        color: var(--df-text);
+        font-size: var(--df-text-field-lg);
+        font-weight: var(--df-weight-semibold);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .df-fact-desc {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: var(--df-text-secondary);
+        font-size: var(--df-text-field-lg);
+        line-height: 1.45;
+    }
+
+    .df-fact-row[data-density="compact"] .df-fact-desc {
+        font-size: var(--df-text-row);
+    }
+
+    .df-fact-facts {
+        display: flex;
+        min-width: 0;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 16px;
+        color: var(--df-text-muted);
+        font-size: var(--df-text-row);
+    }
+
+    .df-fact {
+        display: inline-flex;
+        min-width: 0;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .df-fact > svg {
+        flex: none;
+        width: 14px;
+        height: 14px;
+    }
+
+    .df-fact-relations {
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .df-fact-side {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 8px;
+    }
+
+    .df-fact-status {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--df-text-muted);
+        font-size: var(--df-text-row);
+        white-space: nowrap;
+    }
+
+    .df-fact-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .df-group-swatch {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        flex-shrink: 0;
+        border-radius: var(--df-radius-md);
+    }
+
+    /* ── Option tile ─────────────────────────────────────────────────────────────────────────────────────────────────
+       One tile of an exclusive set (option-tile.tsx): a shape, an emblem, an image, a favourite. Its face is bare (no edge
+       until it is chosen), line (an edge at rest) or card (an edge and the surface's fill). The chosen tile carries the
+       selected liseré over a faint accent wash, never an edge of its own colour (DS-SHELL-156). */
+    .df-option-tile {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
+        border: 1px solid transparent;
+        border-radius: var(--df-radius-md);
+        background: transparent;
+        color: var(--df-text-secondary);
+        cursor: pointer;
+        font: inherit;
+        transition:
+            color var(--df-duration-fast) var(--df-ease, ease),
+            background-color var(--df-duration-fast) var(--df-ease, ease),
+            border-color var(--df-duration-fast) var(--df-ease, ease);
+    }
+
+    .df-option-tile[data-face="line"],
+    .df-option-tile[data-face="card"] {
+        border-color: var(--df-line);
+    }
+
+    .df-option-tile[data-face="card"] {
+        border-radius: var(--df-radius-panel);
+        background: var(--df-surface);
+    }
+
+    .df-option-tile:not([data-selected]):hover {
+        background: color-mix(in srgb, var(--df-text) 10%, transparent);
+        color: var(--df-text);
+    }
+
+    .df-option-tile[data-selected] {
+        background: color-mix(in oklab, var(--df-accent) 10%, transparent);
+        box-shadow: var(--df-selected-line, none);
+        color: var(--df-text);
+    }
+
+    .df-option-tile:focus-visible {
+        outline: 2px solid var(--df-btn-focus, var(--df-accent));
+        outline-offset: 2px;
+    }
+}

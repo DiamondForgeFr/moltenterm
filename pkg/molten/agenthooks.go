@@ -4,6 +4,7 @@
 package molten
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -11,16 +12,20 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+
+	"github.com/BurntSushi/toml"
 )
 
 // The hook setup offer (#221, FR-SHELL-011): an agent whose hooks never reported shows its states from its pane's
-// output only (#217); the pane header offers the setup of agentdocs/agent-states.md, which makes them precise. The
-// user applies it: MoltenTerm only reads the agent's configuration, to leave out an agent already set up, and never
-// writes it.
+// output only (#217). Every provider of agentHookSetups gets the same flow (#2595, agenthookfile.go): the dialog shows
+// what changes, Apply writes it into the file the offer names after a backup, Copy keeps the manual recipe. The
+// adapters: Kimi Code's managed TOML block (kimihooks.go), Claude Code's and Codex's JSON hooks (agenthookjson.go).
 
 const (
 	AgentHookOfferCommand   = "moltenagenthookoffer"
 	AgentHookDismissCommand = "moltenagenthookdismiss"
+	AgentHookApplyCommand   = "moltenagenthookapply"
+	AgentHookRemoveCommand  = "moltenagenthookremove"
 	AgentStatesDocCommand   = "moltenagentstatesdoc"
 
 	// What every hook of agent-states.md runs; a configuration that runs it is set up.
@@ -40,6 +45,27 @@ const (
 	HookOfferConfigured  = "configured"
 	// The agent was started through MoltenTerm's launcher, which added its hooks to the run (FR-SHELL-036).
 	HookOfferIntegrated = "integrated"
+
+	HookStatusAbsent              = "absent"
+	HookStatusCurrent             = "current"
+	HookStatusDefinitionUpdate    = "definition-update"
+	HookStatusCompatibilityReview = "compatibility-review"
+	HookStatusDrift               = "drift"
+	HookStatusInvalid             = "invalid"
+	HookStatusConflict            = "conflict"
+	HookStatusManual              = "manual"
+	HookStatusNotReporting        = "installed-not-reporting"
+	HookStatusReporting           = "reporting"
+
+	HookActionInstall = "install"
+	HookActionUpdate  = "update"
+	HookActionRepair  = "repair"
+	HookActionReview  = "review"
+	HookActionRemove  = "remove"
+
+	HookUpdateDefinition    = "definition"
+	HookUpdateCompatibility = "compatibility"
+	HookUpdateRepair        = "repair"
 )
 
 // The hooks of agent-states.md (#988): the same events and the same command as the launcher's, so a pasted copy is the
@@ -47,6 +73,7 @@ const (
 var (
 	claudeHooksSnippet = hooksSnippet(AgentStateHooks(AgentIdClaude))
 	codexHooksSnippet  = hooksSnippet(AgentStateHooks(AgentIdCodex))
+	kimiHooksSnippet   = kimiHooksTOML(AgentStateHooks(AgentIdKimi))
 )
 
 // The notify line an older agent-states.md offered Codex: a config.toml running it is still set up.
@@ -84,6 +111,21 @@ func hooksSnippet(entries []AgentHookEntry) string {
 	return b.String()
 }
 
+// kimiHooksTOML writes the [[hooks]] entries of Kimi Code's config.toml, one event per rule.
+func kimiHooksTOML(entries []AgentHookEntry) string {
+	var b strings.Builder
+	for i, entry := range entries {
+		if i > 0 {
+			b.WriteString("\n")
+		}
+		fmt.Fprintf(&b, "[[hooks]]\nevent = %q\ncommand = %q\n", entry.Event, entry.Command)
+		if entry.Timeout > 0 {
+			fmt.Fprintf(&b, "timeout = %d\n", entry.Timeout)
+		}
+	}
+	return strings.TrimSuffix(b.String(), "\n")
+}
+
 type agentHookSetup struct {
 	language string
 	snippet  string
@@ -92,24 +134,45 @@ type agentHookSetup struct {
 	also       string
 	brings     string
 	configured func(env AgentEnv, cwd string) bool
+	// adapter reads, applies and removes MoltenTerm's hooks in file; every provider has one (agenthookflow_test.go).
+	adapter agentHookAdapter
+}
+
+func claudeUserSettingsPath(env AgentEnv) string {
+	return filepath.Join(claudeConfigDir(env), "settings.json")
+}
+
+func codexUserHooksPath(env AgentEnv) string {
+	return filepath.Join(codexHome(env), CodexHooksFile)
 }
 
 var agentHookSetups = map[string]agentHookSetup{
 	"claude": {
 		language:   "json",
 		snippet:    claudeHooksSnippet,
-		file:       func(env AgentEnv) string { return filepath.Join(claudeConfigDir(env), "settings.json") },
+		file:       claudeUserSettingsPath,
 		also:       "or in a project's .claude/settings.json, merged with the hooks you already have",
 		brings:     "waiting when it asks for a permission, done when its turn ends, working again once you approved",
 		configured: claudeHooksConfigured,
+		adapter:    jsonHookAdapter{agent: AgentIdClaude, path: claudeUserSettingsPath, configured: claudeHooksConfigured},
 	},
 	"codex": {
 		language:   "json",
 		snippet:    codexHooksSnippet,
-		file:       func(env AgentEnv) string { return filepath.Join(codexHome(env), CodexHooksFile) },
+		file:       codexUserHooksPath,
 		also:       "or in a project's .codex/hooks.json, merged with the hooks you already have; Codex runs them once you trust them in /hooks",
 		brings:     "working while it works, done when its turn ends, and its session linked as soon as it starts",
 		configured: codexHooksConfigured,
+		adapter:    jsonHookAdapter{agent: AgentIdCodex, path: codexUserHooksPath, configured: codexHooksConfigured, trust: true},
+	},
+	"kimi": {
+		language:   "toml",
+		snippet:    kimiHooksSnippet,
+		file:       func(env AgentEnv) string { return filepath.Join(kimiCodeHome(env), "config.toml") },
+		also:       "merged with the hooks you already have; Kimi Code reads hooks from this user file, not from the project",
+		brings:     "working, waiting for a permission, done, errors and interruptions, plus the session and sub-agent links",
+		configured: kimiHooksConfigured,
+		adapter:    kimiHookAdapter{},
 	},
 }
 
@@ -128,6 +191,37 @@ type AgentHookOffer struct {
 	Brings    string `json:"brings,omitempty"`
 	Language  string `json:"language,omitempty"`
 	Snippet   string `json:"snippet,omitempty"`
+
+	Persistent                 bool     `json:"persistent,omitempty"`
+	Status                     string   `json:"status,omitempty"`
+	Action                     string   `json:"action,omitempty"`
+	UpdateKind                 string   `json:"updatekind,omitempty"`
+	UpdateKey                  string   `json:"updatekey,omitempty"`
+	DefinitionVersion          int      `json:"definitionversion,omitempty"`
+	DefinitionSHA256           string   `json:"definitionsha256,omitempty"`
+	InstalledDefinitionVersion int      `json:"installeddefinitionversion,omitempty"`
+	InstalledDefinitionSHA256  string   `json:"installeddefinitionsha256,omitempty"`
+	InstalledKimiVersion       string   `json:"installedkimiversion,omitempty"`
+	CurrentKimiVersion         string   `json:"currentkimiversion,omitempty"`
+	QualifiedKimiVersion       string   `json:"qualifiedkimiversion,omitempty"`
+	Events                     []string `json:"events,omitempty"`
+	Managed                    bool     `json:"managed,omitempty"`
+	ConfigDigest               string   `json:"configdigest,omitempty"`
+	CanApply                   bool     `json:"canapply,omitempty"`
+	CanRemove                  bool     `json:"canremove,omitempty"`
+	ErrorCode                  string   `json:"errorcode,omitempty"`
+	DetectionError             string   `json:"detectionerror,omitempty"`
+	// Changes: what differs between the installed MoltenTerm hooks and the available ones (#2543).
+	Changes []AgentHookChange `json:"changes,omitempty"`
+	// Unqualified: the agent's version is not the qualified one nor known incompatible. Applying is allowed once the
+	// developer confirms the risk (ConfirmUnqualified); only a known incompatible version stays read-only.
+	Unqualified bool `json:"unqualified,omitempty"`
+	// TrustRequired: the agent runs hooks it was not shown before only once the developer trusts them in its own
+	// screen (Codex's /hooks); MoltenTerm never answers that for them.
+	TrustRequired bool `json:"trustrequired,omitempty"`
+	// LauncherAlso: this run was started by MoltenTerm's launcher, which added its current hooks, so the older
+	// MoltenTerm hooks of the file run next to them until the update replaces them (#2595).
+	LauncherAlso bool `json:"launcheralso,omitempty"`
 }
 
 type AgentHookOfferRequest struct {
@@ -135,7 +229,37 @@ type AgentHookOfferRequest struct {
 }
 
 type AgentHookDismissRequest struct {
-	Agent string `json:"agent"`
+	Agent     string `json:"agent"`
+	UpdateKey string `json:"updatekey,omitempty"`
+}
+
+type AgentHookMutationRequest struct {
+	BlockId string `json:"blockid"`
+	// Agent is the run's agent, which wavesrv sets from the terminal; what a caller sends there is ignored.
+	Agent          string `json:"agent,omitempty"`
+	Action         string `json:"action"`
+	UpdateKey      string `json:"updatekey"`
+	ExpectedDigest string `json:"expecteddigest"`
+	// The developer confirmed writing hooks for a version that is not qualified yet.
+	ConfirmUnqualified bool `json:"confirmunqualified,omitempty"`
+}
+
+type AgentHookMutationResult struct {
+	Offer      AgentHookOffer `json:"offer"`
+	BackupPath string         `json:"backuppath,omitempty"`
+}
+
+// AgentHookDetection is the bounded, cached Kimi probe result supplied by attention.
+type AgentHookDetection struct {
+	Installed bool
+	Version   string
+	Reason    string
+}
+
+// Registered by agentcontinuity, which owns the bounded stat-cached detector. A callback avoids an import cycle through
+// the companion while keeping detection out of the pure offer engine.
+var DetectKimiHookVersion = func(context.Context) AgentHookDetection {
+	return AgentHookDetection{Reason: "Kimi version detector is unavailable"}
 }
 
 func claudeConfigDir(env AgentEnv) string {
@@ -144,6 +268,10 @@ func claudeConfigDir(env AgentEnv) string {
 
 func codexHome(env AgentEnv) string {
 	return envOr(env, "CODEX_HOME", filepath.Join(env.Home, ".codex"))
+}
+
+func kimiCodeHome(env AgentEnv) string {
+	return envOr(env, "KIMI_CODE_HOME", filepath.Join(env.Home, ".kimi-code"))
 }
 
 // Claude Code's managed settings, set by an administrator; a var so tests do not read the real one.
@@ -234,6 +362,27 @@ func codexHooksConfigured(env AgentEnv, cwd string) bool {
 	return false
 }
 
+// kimiHooksConfigured reads only Kimi Code's hooks table. An invalid file is not called configured.
+func kimiHooksConfigured(env AgentEnv, cwd string) bool {
+	data, err := os.ReadFile(filepath.Join(kimiCodeHome(env), "config.toml"))
+	if err != nil {
+		return false
+	}
+	var config struct {
+		Hooks []struct {
+			Command string `toml:"command"`
+		} `toml:"hooks"`
+	}
+	if err := toml.Unmarshal(data, &config); err != nil {
+		return false
+	}
+	return slices.ContainsFunc(config.Hooks, func(h struct {
+		Command string `toml:"command"`
+	}) bool {
+		return IsAgentStateHookCommand(h.Command)
+	})
+}
+
 // guideProfileOfAgent maps an agent state id (claude) to its guides' profile (claude-code), for `molten agent remove`.
 func guideProfileOfAgent(agent string) string {
 	kind := FindAgentKind(agent)
@@ -261,34 +410,24 @@ func displayHomePath(env AgentEnv, path string) string {
 
 // MakeAgentHookOffer decides the offer for an agent running in a local terminal whose folder is cwd. hooked: its hooks
 // reported in this run of MoltenTerm. The user's refusal of MoltenTerm's guides for the agent (`molten agent remove`)
-// is a refusal of the offer too.
+// is a refusal of the initial offer too. Kimi update, repair and compatibility offers take precedence over that memory.
 func MakeAgentHookOffer(env AgentEnv, agent string, cwd string, hooked bool) AgentHookOffer {
+	return MakeAgentHookOfferDetected(env, agent, cwd, hooked, AgentHookDetection{})
+}
+
+func MakeAgentHookOfferDetected(env AgentEnv, agent string, cwd string, hooked bool, detection AgentHookDetection) AgentHookOffer {
 	offer := AgentHookOffer{Agent: agent, AgentName: AgentDisplayName(agent)}
 	setup, ok := agentHookSetups[agent]
-	switch {
-	case !ok:
+	if !ok {
 		offer.Reason = HookOfferUnsupported
-	case hooked:
-		offer.Reason = HookOfferHooked
-	case AgentHooksSeen(env.DataDir, agent):
-		offer.Reason = HookOfferSeen
-	case IsAgentHooksOfferDeclined(env.DataDir, agent):
-		offer.Reason = HookOfferDeclined
-	case guideProfileOfAgent(agent) != "" && IsAgentDeclined(env.DataDir, guideProfileOfAgent(agent)):
-		offer.Reason = HookOfferRemoved
-	case setup.configured(env, cwd):
-		offer.Reason = HookOfferConfigured
-	}
-	if offer.Reason != "" {
 		return offer
 	}
-	offer.Show = true
 	offer.File = displayHomePath(env, setup.file(env))
 	offer.Also = setup.also
 	offer.Brings = setup.brings
 	offer.Language = setup.language
 	offer.Snippet = setup.snippet
-	return offer
+	return setup.adapter.offer(env, offer, cwd, hooked, detection)
 }
 
 // AgentStatesDocPath writes the documentation of this version where `molten docs` does, and returns its page on

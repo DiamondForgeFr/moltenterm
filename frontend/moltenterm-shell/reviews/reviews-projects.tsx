@@ -18,6 +18,8 @@ import { useTrustDirs } from "../mission/trust-approval";
 import { type ReviewNotes, useReviewNotes } from "../review/review-notes";
 import { ProjectChip } from "../sidebar/project-chips";
 import { projectLabel, projectRepoDir, WorkspaceProjectEntry } from "../sidebar/workspace-projects";
+import { MoltenButton } from "../suite/button";
+import { PanelToolbar } from "../suite/panel-toolbar";
 import { DominoLoader } from "../suite/suite";
 import { openProjectSheet } from "../workspace-edit";
 import { useCardContext } from "./reviews-agent-bar";
@@ -78,10 +80,11 @@ export function ProjectChips({
         />
     );
     return (
-        <div
+        <PanelToolbar
+            layout="chips"
+            density="roomy"
             role="radiogroup"
             aria-label={t("reviews.projects.filter")}
-            className="flex shrink-0 flex-wrap gap-1.5 border-b border-border px-3 py-2"
             data-testid="reviews-project-chips"
         >
             {chip(
@@ -90,7 +93,7 @@ export function ProjectChips({
                 projects.reduce((sum, p) => sum + waitingOf(p), 0)
             )}
             {projects.map((p) => chip(p.id, projectLabel(p), waitingOf(p)))}
-        </div>
+        </PanelToolbar>
     );
 }
 
@@ -276,25 +279,26 @@ export function AllProjectsList({
                 />
             ))}
             <OwnersFilterHost filter={filter} view={view} owners={owners} hidden={hiddenRows.length} />
-            <div className="flex items-center gap-2 border-b border-border px-3 py-2">
+            <PanelToolbar density="roomy">
                 <span className="text-12 text-secondary">
                     {t("reviews.projects.count", { count: projects.length })}
                 </span>
-                <button
+                <MoltenButton
+                    variant="icon"
                     type="button"
                     aria-label={t("mc.frame.refresh")}
-                    title={t("mc.frame.refreshTitle")}
+                    data-tip={t("mc.frame.refreshTitle")}
                     onClick={() => setRefreshKey((k) => k + 1)}
-                    className="ml-auto flex h-6 w-6 cursor-pointer items-center justify-center rounded-6 text-secondary hover:bg-hover hover:text-primary"
+                    className="ml-auto"
                 >
                     {loading ? (
                         <DominoLoader className="mt-dominos-icon" />
                     ) : (
                         <i className="fa fa-solid fa-rotate text-11" />
                     )}
-                </button>
-            </div>
-            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-3">
+                </MoltenButton>
+            </PanelToolbar>
+            <div className="df-tile-room flex min-h-0 flex-1 flex-col gap-4 overflow-auto py-3">
                 <AllProblemLines problems={problems} marks={marks} />
                 {lanes.map((lane) => (
                     <AllLane key={lane.turn} lane={lane} facts={facts} marks={marks} edges={edges} onOpen={open} />
@@ -306,7 +310,7 @@ export function AllProjectsList({
                     onToggle={() => setRevealed((v) => !v)}
                 />
                 {sources.length > 0 ? (
-                    <>
+                    <div className="flex flex-col">
                         <AllUpcomingSection sources={sources} names={view.names} marks={marks} />
                         <AllNotesSection sources={sources} blockId={blockId} ask={notesAsk} marks={marks} />
                         <AllMergedSection
@@ -316,7 +320,7 @@ export function AllProjectsList({
                                 setNotesAsk({ filter: text, projectId: source.project.id, at: Date.now() })
                             }
                         />
-                    </>
+                    </div>
                 ) : null}
                 <AllLaunchDialogs sources={sources} />
             </div>

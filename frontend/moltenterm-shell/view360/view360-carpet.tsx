@@ -5,22 +5,24 @@
 // around its panels: the surface under them (no frame since #1545: it holds the observer's sensors), then the fixed
 // zone's grip, the edge peeks and the tab strip (#617, #1395) above them.
 
-import { globalStore } from "@/app/store/jotaiStore";
 import type { LayoutModel } from "@/layout/lib/layoutModel";
 import { cn } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { CSSProperties, lazy, memo, Suspense, useEffect, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { Rect } from "./carpet-model";
-import { canScrollX, horizontalWheelDelta, routeHorizontalWheel, wheelDeltaPx } from "./carpet-wheel";
+import { carpetWheelListener } from "./carpet-wheel";
 import type { View360Model } from "./view360-model";
 import { CarpetSensors } from "./view360-offcarpet";
-import { View360Radar } from "./view360-radar";
 import "./view360.css";
 
 // Loaded on demand: the offers of the first time only show until the developer answers them, so their cards stay out of
 // the JS every tab view loads up front (NFR-PERF-003, bundle.initialJsMB).
 const View360Offers = lazy(() => import("./view360-offer-card").then((m) => ({ default: m.View360Offers })));
+
+// The tab strip, the edge peeks and their captures load the first time a tab is drawn in 360 view (#2433): a tab in the
+// grid never needs them.
+const View360Radar = lazy(() => import("./view360-radar").then((m) => ({ default: m.View360Radar })));
 
 function OffersHost({ view360 }: { view360: View360Model }) {
     const offer = useAtomValue(view360.offerAtom);
@@ -67,9 +69,8 @@ export const View360Overlay = memo(({ layoutModel }: { layoutModel: LayoutModel 
     const layout = useAtomValue(view360.layoutAtom);
     const active = layout != null;
 
-    // Trackpad horizontal scroll and Shift + wheel over the carpet scroll it, unless the focused panel under the pointer
-    // can still scroll that way (#676); vertical scroll stays with the panels. Browser panels route their own wheel
-    // (carpet-wheel-webview.ts): it never reaches this DOM.
+    // Only the tab strip's wheel moves the carpet (#2680): a horizontal swipe, Shift + wheel or a vertical wheel over its
+    // tabs, visible area or "+". Over a panel the wheel stays the panel's, sideways included (carpet-wheel.ts).
     useEffect(() => {
         if (!active) {
             return;
@@ -78,30 +79,11 @@ export const View360Overlay = memo(({ layoutModel }: { layoutModel: LayoutModel 
         if (root == null) {
             return;
         }
-        const onWheel = (e: WheelEvent) => {
-            const current = view360.layout;
-            if (current == null || current.maxScroll <= 0) {
-                return;
-            }
-            const delta = horizontalWheelDelta(e);
-            if (delta == null) {
-                return;
-            }
-            const bounds = root.getBoundingClientRect();
-            const x = e.clientX - bounds.left;
-            if (x < current.surface.left || x > current.surface.left + current.surface.width) {
-                return;
-            }
-            const block = e.target instanceof Element ? e.target.closest<HTMLElement>(".block[data-blockid]") : null;
-            const focusedId = globalStore.get(layoutModel.focusedNode)?.data?.blockId;
-            const focused = block != null && block.dataset.blockid === focusedId;
-            if (routeHorizontalWheel(focused, focused && canScrollX(e.target, delta, block)) === "panel") {
-                return;
-            }
-            e.preventDefault();
-            e.stopPropagation();
-            view360.scrollBy(wheelDeltaPx(delta, e.deltaMode, current.viewport.width), e.timeStamp);
-        };
+        const onWheel = carpetWheelListener({
+            scrollable: () => (view360.layout?.maxScroll ?? 0) > 0,
+            pagePx: () => view360.layout?.viewport.width ?? 0,
+            scrollBy: (dx, at) => view360.scrollBy(dx, at),
+        });
         // Panels laid past the carpet's right edge overflow the layout: a focus moving into one of them would let the
         // browser scroll the layout itself, shifting the fixed zone off the window. Only the carpet scrolls.
         const onScroll = () => {
@@ -135,7 +117,9 @@ export const View360Overlay = memo(({ layoutModel }: { layoutModel: LayoutModel 
                         }}
                     />
                 )}
-                <View360Radar layoutModel={layoutModel} layout={layout} />
+                <Suspense fallback={null}>
+                    <View360Radar layoutModel={layoutModel} layout={layout} />
+                </Suspense>
             </div>
             <OffersHost view360={view360} />
         </>

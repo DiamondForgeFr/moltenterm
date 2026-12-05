@@ -20,8 +20,10 @@ import (
 
 // The coffee approvals (FR-SHELL-063, DS-SHELL-110): Claude Code's PermissionRequest hook runs `molten agent
 // permission`, added by the launcher. It hands the request to wavesrv, which approves it while the pane's workspace
-// has its coffee on and the deny list lets it through. It prints the allow decision only then: any other answer, an
-// error or a timeout prints nothing and exits 0, and the agent shows its own prompt (NFR-SHELL-033).
+// has its coffee on or the agent session was set to approve its own requests, and the deny list lets it through; and
+// which holds it, within the hook's budget, while a window shows the companion of the pane (#2474), where the developer
+// allows or denies it. It prints the allow or deny decision only then: any other answer, an error or a timeout prints
+// nothing and exits 0, and the agent shows its own prompt (NFR-SHELL-033).
 
 const (
 	moltenAgentPermissionTimeoutMs = 5000
@@ -65,6 +67,8 @@ type permissionHookDecision struct {
 	Behavior           string `json:"behavior"`
 	UpdatedPermissions []any  `json:"updatedPermissions,omitempty"`
 	Message            string `json:"message,omitempty"`
+	// UpdatedInput: the tool's input with the developer's answers to a question of Brokk's agent (#2382).
+	UpdatedInput map[string]any `json:"updatedInput,omitempty"`
 }
 
 type permissionHookSpecific struct {
@@ -89,20 +93,24 @@ func readPermissionRequest(r io.Reader, blockId string, agent string) (keepawake
 	return keepawake.PermissionRequest{
 		BlockId: blockId, Agent: agent, SessionId: input.SessionId, Cwd: input.Cwd, PermissionMode: input.PermissionMode,
 		ToolName: input.ToolName, ToolInput: input.ToolInput, Suggestions: input.PermissionSuggestions,
-		HoldMs: permissionHoldMs(agent, os.Getenv(molten.OwnSessionEnvVar) == "1"),
+		HoldMs: permissionHoldMs(agent, os.Getenv(molten.OwnSessionEnvVar) == "1"), Pid: int32(os.Getpid()),
 	}, true
 }
 
-// permissionHoldMs is how long wavesrv may keep the request for the developer's answer: 0 (an answer at once) in any
-// terminal but Brokk's own session, which asks in his layer (#2257); there, the hook's budget less a margin, so the
-// hook always prints before the agent kills it.
+// permissionHoldMs is how long wavesrv may keep the request for the developer's answer: the hook's budget less a
+// margin, so the hook always prints before the agent kills it. Brokk's own session asks in his layer (#2257) and has the
+// long budget; any other terminal's request is held only for the companion (#2474), which wavesrv decides: it does so
+// while a window shows that terminal's companion and the run's launcher gave the hook its budget, and answers at once
+// otherwise. A hook that names no agent, or one MoltenTerm does not answer, is never held.
 func permissionHoldMs(agent string, ownSession bool) int64 {
-	if !ownSession {
-		return 0
-	}
-	budget := int64(molten.CodexPermissionHookTimeout)
-	if agent == molten.AgentIdClaude {
+	budget := int64(0)
+	switch {
+	case agent == molten.AgentIdClaude && ownSession:
 		budget = int64(molten.ClaudeOwnSessionPermissionHookTimeout)
+	case agent == molten.AgentIdClaude:
+		budget = int64(molten.ClaudePermissionHookTimeout)
+	case agent == molten.AgentIdCodex:
+		budget = int64(molten.CodexPermissionHookTimeout)
 	}
 	return max(budget*1000-moltenAgentPermissionMarginMs, 0)
 }
@@ -131,6 +139,9 @@ func runAgentPermission(r io.Reader, w io.Writer, blockId string, agent string, 
 		return
 	}
 	decision := permissionHookDecision{Behavior: answer.Decision, UpdatedPermissions: answer.Updated, Message: answer.Message}
+	if answer.Decision == keepawake.PermissionAllow {
+		decision.UpdatedInput = answer.Input
+	}
 	out, err := json.Marshal(permissionHookOutput{HookSpecificOutput: permissionHookSpecific{
 		HookEventName: molten.ClaudePermissionHookEvent, Decision: decision,
 	}})
@@ -138,6 +149,30 @@ func runAgentPermission(r io.Reader, w io.Writer, blockId string, agent string, 
 		return
 	}
 	fmt.Fprintf(w, "%s\n", out)
+}
+
+// permissionCall is one call to wavesrv's keep-awake route and the time it may take, in milliseconds.
+type permissionCall func(command string, data any, timeoutMs int64) (keepawake.PermissionAnswer, error)
+
+// exchangePermission asks wavesrv for the answer to a request. The first call takes the short time a hook always had,
+// however long the hook is willing to wait: a request that is not held (the usual one) is answered within it, or the
+// agent's own prompt takes it. Only when wavesrv says it holds the request for the companion does the hook wait, in a
+// second call, for what wavesrv said at most and what its own budget leaves. Brokk's own session (#2257) asks in one call
+// that waits for his answer.
+func exchangePermission(call permissionCall, req keepawake.PermissionRequest, ownSession bool) (keepawake.PermissionAnswer, error) {
+	timeout := int64(moltenAgentPermissionTimeoutMs)
+	if ownSession && req.HoldMs > 0 {
+		timeout = max(req.HoldMs+moltenAgentPermissionReplyMs, timeout)
+	}
+	answer, err := call(keepawake.PermissionCommand, req, timeout)
+	if err != nil || answer.Wait == "" {
+		return answer, err
+	}
+	wait := min(answer.WaitMs, req.HoldMs)
+	if wait <= 0 {
+		return keepawake.PermissionAnswer{}, nil
+	}
+	return call(keepawake.PermissionWaitCommand, keepawake.PermissionWait{BlockId: req.BlockId, Id: answer.Wait}, wait+moltenAgentPermissionReplyMs)
 }
 
 func sendPermissionRequest(req keepawake.PermissionRequest) (keepawake.PermissionAnswer, error) {
@@ -149,17 +184,16 @@ func sendPermissionRequest(req keepawake.PermissionRequest) (keepawake.Permissio
 	if err := setupHookRpcClient(jwtToken); err != nil {
 		return answer, err
 	}
-	timeout := int64(moltenAgentPermissionTimeoutMs)
-	if req.HoldMs > 0 {
-		timeout = max(req.HoldMs+moltenAgentPermissionReplyMs, timeout)
+	call := func(command string, data any, timeoutMs int64) (keepawake.PermissionAnswer, error) {
+		var rtn keepawake.PermissionAnswer
+		out, err := RpcClient.SendRpcRequest(command, data, &wshrpc.RpcOpts{Route: keepawake.Route, Timeout: timeoutMs})
+		if err != nil {
+			return rtn, err
+		}
+		err = utilfn.ReUnmarshal(&rtn, out)
+		return rtn, err
 	}
-	opts := &wshrpc.RpcOpts{Route: keepawake.Route, Timeout: timeout}
-	out, err := RpcClient.SendRpcRequest(keepawake.PermissionCommand, req, opts)
-	if err != nil {
-		return answer, err
-	}
-	err = utilfn.ReUnmarshal(&answer, out)
-	return answer, err
+	return exchangePermission(call, req, os.Getenv(molten.OwnSessionEnvVar) == "1")
 }
 
 // Never an error or an exit code: a failing hook must leave the agent's prompt as it is.

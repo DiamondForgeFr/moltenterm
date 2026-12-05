@@ -45,30 +45,21 @@ export const CssSurfaces: [string, string, string][] = [
     ["frontend/moltenterm-shell/library/library.css", ".mt-lib-tile.is-on", "var(--mt-selected-line),"],
     ["frontend/moltenterm-shell/library/library.css", '.mt-lib-set[aria-current="true"]', "var(--mt-selected-line-action),"],
     ["frontend/moltenterm-shell/library/library.css", ".mt-lib-mrow.is-on", "box-shadow: var(--mt-selected-line);"],
-    ["frontend/moltenterm-shell/view360/view360.css", ".mt-places-seg-choice.is-on", "box-shadow: var(--mt-selected-line-action);"],
     ["frontend/moltenterm-shell/tab-bar.css", ".tab.molten-tab.active .tab-inner", "box-shadow: var(--mt-selected-line);"],
-    ["frontend/moltenterm-shell/command-panel/command-panel.css", ".molten-cmdpanel-segmented .is-active", "var(--mt-selected-line-action),"],
 ];
 
 // Surfaces that draw it in a class string take the shared class: file → [classes, one of which it must hold].
 export const ClassSurfaces: [string, string[]][] = [
-    ["frontend/moltenterm-shell/sidebar/workspace-sidebar.tsx", ["mt-sb-selected", "mt-selected "]],
+    ["frontend/moltenterm-shell/sidebar/sidebar-tiles.tsx", ["mt-sb-selected", "mt-selected "]],
+    ["frontend/moltenterm-shell/sidebar/sidebar-views.tsx", ["mt-sb-selected", "mt-selected "]],
+    ["frontend/moltenterm-shell/sidebar/sidebar-top-row.tsx", ["mt-sb-selected", "mt-selected "]],
+    ["frontend/moltenterm-shell/contexts/ribbon-menu.tsx", ['"mt-selected"']],
+    ["frontend/moltenterm-shell/contexts/manage-contexts.tsx", ["mt-selected-action"]],
     ["frontend/moltenterm-shell/workspace-views/workspace-views-settings.tsx", ["mt-sb-selected"]],
     ["frontend/moltenterm-shell/settings/settings-screen.tsx", ["mt-selected-action"]],
-    ["frontend/moltenterm-shell/mission/cicd-view.tsx", ["mt-selected-action"]],
-    ["frontend/moltenterm-shell/mission/release-setup.tsx", ["mt-selected-action"]],
-    ["frontend/moltenterm-shell/mission/release-setup-analyse.tsx", ["mt-selected-action"]],
-    ["frontend/moltenterm-shell/mission/release-setup-update.tsx", ["mt-selected-action"]],
-    ["frontend/moltenterm-shell/mission/line-map.tsx", ["mt-selected-action"]],
-    ["frontend/moltenterm-shell/segmented-control.tsx", ["mt-selected-action"]],
-    ["frontend/moltenterm-shell/notification-settings.tsx", ["mt-selected-action"]],
-    ["frontend/moltenterm-shell/settings/settings-site-lists.tsx", ["mt-selected-action"]],
-    ["frontend/moltenterm-shell/review/review-view.tsx", ["mt-selected-action"]],
-    ["frontend/moltenterm-shell/review/review-comments-view.tsx", ["mt-selected-action"]],
-    ["frontend/moltenterm-shell/review/review-actions-view.tsx", ["mt-selected-action"]],
-    ["frontend/moltenterm-shell/reviews/reviews-order.tsx", ["mt-selected-action"]],
     ["frontend/moltenterm-shell/browser/version-card.tsx", ["mt-selected-action"]],
-    ["frontend/moltenterm-shell/browser/annotate-layer.tsx", ["mt-selected-action"]],
+    ["frontend/moltenterm-shell/browser/annotate-toolbar.tsx", ["mt-selected-action"]],
+    ["frontend/moltenterm-shell/browser/annotate-review.tsx", ["mt-selected-action"]],
     ["frontend/moltenterm-shell/brainstorm/brainstorm-launch.tsx", ["mt-selected-action"]],
     ["frontend/builder/builder-apppanel.tsx", ["mt-selected-action"]],
 ];
@@ -133,9 +124,40 @@ describe("every selected tab-like surface takes the shared line", () => {
 
     it("keeps the sidebar's tile in one place: the old bar under it is gone", () => {
         const sidebarCss = read("frontend/moltenterm-shell/sidebar/sidebar.css");
-        const sidebar = read("frontend/moltenterm-shell/sidebar/workspace-sidebar.tsx");
+        const sidebar = read("frontend/moltenterm-shell/sidebar/sidebar-tiles.tsx");
         expect(sidebarCss).not.toContain("mt-sb-tile-place");
         expect(sidebar).not.toContain("mt-sb-tile-place");
+    });
+});
+
+// The suite's segmented control (#2644) is the one track of segments: its chosen segment takes the app's selected line
+// through the --df-selected-line slot, which tokens.css maps onto the action liseré. No other surface draws a segment.
+describe("the suite's segmented control carries the selected liseré (#2644)", () => {
+    it("reads the app's selected line, which tokens.css maps onto the action's", () => {
+        const controls = read("frontend/moltenterm-shell/suite/controls.css");
+        expect(controls).toMatch(/\.df-seg-btn\[aria-selected="true"\] \{[^}]*box-shadow: var\(--df-selected-line, none\);/);
+        expect(read("frontend/moltenterm-shell/tokens.css")).toContain("--df-selected-line: var(--mt-selected-line-action);");
+    });
+});
+
+// The exception (#2629): a tab in a block's bar (the suite's .df-bar-tab, in the line of a block) is chosen by its fill,
+// the same as a hovered button's, and carries no liseré. A tab in a bar is never a place of the workspace, nor a segment
+// of a track: it is one of a block's few actions, on the line.
+describe("a tab in a block's bar is chosen by its fill, not by the liseré (#2629)", () => {
+    const suiteCss = read("frontend/moltenterm-shell/suite/suite.css");
+
+    it("takes the bar's button fill when chosen, and writes no liseré of its own", () => {
+        // The hover, pressed and chosen buttons share one rule, a list of selectors.
+        const chosen = /[^{}]*\.df-bar-btn\[aria-selected="true"\][^{}]*\{([^}]*)\}/.exec(suiteCss)?.[1] ?? "";
+        expect(chosen).toContain("background: color-mix(in srgb, var(--df-text) 12%, transparent);");
+        expect(chosen).not.toContain("box-shadow");
+        expect(suiteCss).not.toMatch(/\.df-bar[^{]*\{[^}]*--mt-selected-line/);
+    });
+
+    it("is marked by no selected class: a block's tabs are the bar's, never mt-selected", () => {
+        const tabs = read("frontend/moltenterm-shell/suite/suite.tsx");
+        expect(tabs).toContain('className="df-bar-btn df-bar-tab"');
+        expect(tabs).not.toMatch(/df-bar-tab[^"]*mt-selected/);
     });
 });
 

@@ -283,7 +283,7 @@ const AIToolUse = memo(({ part, isStreaming }: AIToolUseProps) => {
                                 model.openRestoreBackupModal(toolData.toolcallid);
                             }}
                             className="flex-shrink-0 px-1.5 py-0.5 border border-line-strong hover:border-line-control hover:bg-hover rounded cursor-pointer transition-colors flex items-center gap-1 text-muted"
-                            title="Restore backup file"
+                            data-tip="Restore backup file" // MOLTENTERM-PATCH (#2661): the suite's tip
                         >
                             <span className="text-xs">Revert File</span>
                             <i className="fa fa-clock-rotate-left text-xs"></i>
@@ -293,7 +293,7 @@ const AIToolUse = memo(({ part, isStreaming }: AIToolUseProps) => {
                     <button
                         onClick={handleOpenDiff}
                         className="flex-shrink-0 px-1.5 py-0.5 border border-line-strong hover:border-line-control hover:bg-hover rounded cursor-pointer transition-colors flex items-center gap-1 text-muted"
-                        title="Open in diff viewer"
+                        data-tip="Open in diff viewer" // MOLTENTERM-PATCH (#2661)
                     >
                         <span className="text-xs">Show Diff</span>
                         <i className="fa fa-arrow-up-right-from-square text-xs"></i>

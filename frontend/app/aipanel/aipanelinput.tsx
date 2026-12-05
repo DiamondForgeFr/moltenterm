@@ -5,7 +5,6 @@
 import { formatFileSizeError, isAcceptableFile, validateFileSize } from "@/app/aipanel/ai-utils";
 import { waveAIHasFocusWithin } from "@/app/aipanel/waveai-focus-utils";
 import { type WaveAIModel } from "@/app/aipanel/waveai-model";
-import { Tooltip } from "@/element/tooltip";
 import { cn } from "@/util/util";
 import { useAtom, useAtomValue } from "jotai";
 import { memo, useCallback, useEffect, useRef } from "react";
@@ -159,9 +158,11 @@ export const AIPanelInput = memo(({ onSubmit, status, model }: AIPanelInputProps
                         style={{ fontSize: "13px" }}
                         rows={2}
                     />
-                    <Tooltip content="Attach files" placement="top" divClassName="absolute bottom-6.5 right-1">
+                    {/* MOLTENTERM-PATCH (#2661): the suite's tip (data-tip) in place of Wave's Tooltip */}
+                    <div className="absolute bottom-6.5 right-1" data-tip="Attach files">
                         <button
                             type="button"
+                            aria-label="Attach files"
                             onClick={handleUploadClick}
                             className={cn(
                                 "w-5 h-5 transition-colors flex items-center justify-center text-muted hover:text-accent cursor-pointer"
@@ -169,11 +170,12 @@ export const AIPanelInput = memo(({ onSubmit, status, model }: AIPanelInputProps
                         >
                             <i className="fa fa-paperclip text-sm"></i>
                         </button>
-                    </Tooltip>
+                    </div>
                     {status === "streaming" ? (
-                        <Tooltip content="Stop Response" placement="top" divClassName="absolute bottom-1.5 right-1">
+                        <div className="absolute bottom-1.5 right-1" data-tip="Stop Response">
                             <button
                                 type="button"
+                                aria-label="Stop Response"
                                 onClick={() => model.stopResponse()}
                                 className={cn(
                                     "w-5 h-5 transition-colors flex items-center justify-center",
@@ -182,11 +184,12 @@ export const AIPanelInput = memo(({ onSubmit, status, model }: AIPanelInputProps
                             >
                                 <i className="fa fa-square text-sm"></i>
                             </button>
-                        </Tooltip>
+                        </div>
                     ) : (
-                        <Tooltip content="Send message (Enter)" placement="top" divClassName="absolute bottom-1.5 right-1">
+                        <div className="absolute bottom-1.5 right-1" data-tip="Send message (Enter)">
                             <button
                                 type="submit"
+                                aria-label="Send message (Enter)"
                                 disabled={status !== "ready" || !input.trim()}
                                 className={cn(
                                     "w-5 h-5 transition-colors flex items-center justify-center",
@@ -197,7 +200,7 @@ export const AIPanelInput = memo(({ onSubmit, status, model }: AIPanelInputProps
                             >
                                 <i className="fa fa-paper-plane text-sm"></i>
                             </button>
-                        </Tooltip>
+                        </div>
                     )}
                 </div>
             </form>

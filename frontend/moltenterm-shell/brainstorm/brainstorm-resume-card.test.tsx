@@ -41,17 +41,17 @@ describe("the resume card", () => {
             /class="mt-brokk-resume-eyebrow"><i class="[^"]*fa-clock-rotate-left[^"]*" aria-hidden="true"><\/i><span class="mt-brokk-resume-eyebrow-text">Last brainstorm</
         );
         expect(html).toMatch(
-            /<button type="button" class="mt-brokk-resume-dismiss cursor-pointer" aria-label="Not now" title="Not now" data-testid="later"><i class="[^"]*fa-xmark[^"]*" aria-hidden="true"><\/i><\/button>/
+            /<button type="button" class="mt-brokk-resume-dismiss cursor-pointer" aria-label="Not now" data-tip="Not now" data-testid="later"><i class="[^"]*fa-xmark[^"]*" aria-hidden="true"><\/i><\/button>/
         );
         expect(html).toMatch(
-            /<button type="button" class="molten-btn mt-brokk-resume-go [^"]*" data-testid="go">Resume<i class="molten-btn-wave" aria-hidden="true"><\/i><\/button>/
+            /<button class="molten-btn [^"]*mt-brokk-resume-go[^"]*" type="button" data-testid="go">Resume<i class="molten-btn-wave" aria-hidden="true"><\/i><\/button>/
         );
         expect(html).not.toContain("mt-brokk-resume-detail");
     });
 
     it("keeps the whole title in its tooltip and shows it on one line", () => {
         expect(card()).toContain(
-            `<span class="mt-brokk-resume-title" title="${Long}" data-testid="brainstorm-resume-title">${Long}</span>`
+            `<span class="mt-brokk-resume-title" data-tip="${Long}" data-testid="brainstorm-resume-title">${Long}</span>`
         );
         const title = rule(".mt-brokk-resume-title");
         expect(title).toContain("white-space: nowrap;");
@@ -73,7 +73,7 @@ describe("the resume card", () => {
     it("shows a line under the title when it has one, and holds both buttons while it acts", () => {
         const html = card({ detail: "Last change Nov 12, 2026", busy: true });
         expect(html).toContain('<span class="mt-brokk-resume-detail">Last change Nov 12, 2026</span>');
-        expect(html.match(/<button type="button" disabled=""/g)).toHaveLength(2);
+        expect(html.match(/<button[^>]*disabled=""/g)).toHaveLength(2);
         expect(Css).not.toContain("not-allowed");
     });
 });

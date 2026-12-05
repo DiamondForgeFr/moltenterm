@@ -504,6 +504,7 @@ func makeSwapToken(ctx context.Context, logCtx context.Context, blockId string, 
 	for k, v := range envMap {
 		token.Env[k] = v
 	}
+	moltenAccountEnv(ctx, blockId, blockMeta, remoteName, token, envMap) // MOLTENTERM-PATCH (#2687): the account of the terminal's agents
 	token.ScriptText = getCustomInitScript(logCtx, blockMeta, remoteName, shellType)
 	return token
 }

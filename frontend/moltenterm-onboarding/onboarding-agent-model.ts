@@ -116,6 +116,7 @@ export type AgentFacts = {
     limitskey?: string;
     notekey?: string;
     notepage?: string;
+    notepagekey?: string;
     beyondcode?: Record<string, FactAnswer>;
     uses?: string[];
     includedin?: string[];
@@ -126,7 +127,7 @@ export type OnboardingAgents = { agents: OnboardingAgent[]; version: string };
 
 export type AgentGuideState = "installed" | "outdated" | "foreign" | "missing";
 
-// The call without its "<request>" part: "/morph", "$morph", "/skill:morph".
+// The call without its "<request>" part: "/mt-morph", "$mt-morph", "/skill:mt-morph".
 export function guideCall(invocation: string): string {
     return (invocation ?? "").replace(/\s*<request>\s*$/, "").trim();
 }
@@ -169,7 +170,7 @@ export function preselectedAgent(list: OnboardingAgents, saved: string): string 
     return found.length === 1 ? found[0].id : null;
 }
 
-// Whether `/morph` works in the agent now: its morph guide is written by molten and the agent was not declined.
+// Whether `/mt-morph` works in the agent now: its morph guide is written by molten and the agent was not declined.
 export function canMorph(agent: OnboardingAgent): boolean {
     return agent != null && !agent.declined && agent.installed && !agent.foreign;
 }

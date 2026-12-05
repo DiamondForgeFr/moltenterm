@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentaccounts"
 	"github.com/wavetermdev/waveterm/pkg/molten/attention"
 	"github.com/wavetermdev/waveterm/pkg/molten/localroute"
 	"github.com/wavetermdev/waveterm/pkg/molten/proctree"
@@ -53,6 +54,14 @@ type diffRequest struct {
 	Path    string `json:"path"`
 }
 
+// imageRequest names an image by its number in the session, never by a path. At: the time of the message that holds
+// its placeholder (Unix ms), when the window knows it.
+type imageRequest struct {
+	BlockId string `json:"blockid"`
+	N       int    `json:"n"`
+	At      int64  `json:"at,omitempty"`
+}
+
 type subagentDetailRequest struct {
 	BlockId string `json:"blockid"`
 	Id      string `json:"id"`
@@ -74,11 +83,13 @@ func (l *routeLink) route() localroute.Route {
 				molten.CompanionSessionCommand:  localroute.AllowLocalTerminal,
 				molten.AgentStatusLineCommand:   localroute.AllowLocalTerminal,
 				molten.CompanionSubagentCommand: localroute.AllowLocalTerminal,
+				molten.CompanionPlanCommand:     localroute.AllowLocalTerminal,
 			},
 			Refusals: map[string]string{
 				molten.CompanionSessionCommand:  "no companion for a remote terminal",
 				molten.AgentStatusLineCommand:   "no companion for a remote terminal",
 				molten.CompanionSubagentCommand: "no companion for a remote terminal",
+				molten.CompanionPlanCommand:     "no companion for a remote terminal",
 			},
 		},
 		Handler: func(_ context.Context, command string, caller localroute.Caller, data any) (any, error) {
@@ -137,6 +148,12 @@ func (l *routeLink) handle(command string, caller localroute.Caller, data any) (
 			return nil, err
 		}
 		return l.m.Diff(req.BlockId, req.Path)
+	case molten.CompanionImageCommand:
+		var req imageRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		return l.m.Image(req.BlockId, req.N, req.At)
 	case molten.CompanionSubagentDetailCommand:
 		var req subagentDetailRequest
 		if err := utilfn.ReUnmarshal(&req, data); err != nil {
@@ -185,6 +202,15 @@ func (l *routeLink) handle(command string, caller localroute.Caller, data any) (
 			return nil, err
 		}
 		return nil, l.m.ReportSession(req)
+	case molten.CompanionPlanCommand:
+		var req molten.AgentPlanRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		if err := ownBlock(caller, req.BlockId); err != nil {
+			return nil, err
+		}
+		return l.m.ApplyPlan(req)
 	case molten.CompanionSubagentCommand:
 		var req molten.AgentSubagentRequest
 		if err := utilfn.ReUnmarshal(&req, data); err != nil {
@@ -193,7 +219,11 @@ func (l *routeLink) handle(command string, caller localroute.Caller, data any) (
 		if err := ownBlock(caller, req.BlockId); err != nil {
 			return nil, err
 		}
-		return nil, defaultSubagentHooks.add(req)
+		if err := defaultSubagentHooks.add(req); err != nil {
+			return nil, err
+		}
+		l.m.SweepLead(req.BlockId)
+		return nil, nil
 	}
 	return nil, fmt.Errorf("unknown companion command %q", command)
 }
@@ -244,6 +274,7 @@ func handleBlockClose(m *Manager, event *wps.WaveEvent) {
 		return
 	}
 	m.ForgetBlock(blockId)
+	m.ForgetLead(blockId)
 	ForgetHookSubagents(blockId)
 }
 
@@ -252,9 +283,10 @@ var defaultManager *Manager
 // Start registers the companion's route; wavesrv calls it once at startup, after the agent states.
 func Start() {
 	SetConfiguredRoots(func() map[string][]string {
-		return wconfig.GetWatcher().GetFullConfig().Settings.AgentSessionRoots
+		return agentaccounts.WithAccountFolders(wconfig.GetWatcher().GetFullConfig().Settings.AgentSessionRoots)
 	})
 	m := MakeManager()
+	m.planDir = planDirUnder(wavebase.GetWaveDataDir())
 	m.runOf = attention.AgentRun
 	m.setSettings = attention.SetAgentSettings
 	m.integrationOf = attention.AgentIntegration
@@ -262,6 +294,7 @@ func Start() {
 	m.blockInfo = readBlockInfo
 	m.openFiles = proctree.OpenFiles
 	m.procTable = proctree.Read
+	m.procCwd = proctree.Cwd
 	m.ticketLabels = GhIssueLabels
 	m.branchPRLookup = GhBranchPRs
 	m.publish = publishView
@@ -277,6 +310,9 @@ func Start() {
 	m.startProcessLinks()
 	usage.DefaultCodexUsage.SetTranscript(m.CodexLimits)
 	wconfig.GetWatcher().RegisterUpdateHandler(func(config wconfig.FullConfigType) {
+		if settingsUnreadable(config) {
+			return
+		}
 		m.settingsChanged(&config.Settings)
 		go func() {
 			defer func() {
@@ -300,6 +336,7 @@ func Start() {
 		var info molten.AgentStateInfo
 		if utilfn.ReUnmarshal(&info, event.Data) == nil && info.BlockId != "" {
 			m.Poke(info.BlockId)
+			m.leadStateChanged(info)
 		}
 	})
 	wshclient.EventSubCommand(rpcClient, wps.SubscriptionRequest{Event: molten.AgentStateEvent, AllScopes: true}, nil)

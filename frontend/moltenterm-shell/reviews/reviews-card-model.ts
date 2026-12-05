@@ -8,24 +8,39 @@
 // #1876: the sections are by what the developer must do (FR-REV-001 AC16) and the card carries one true status line
 // (reviews-status-model.ts): what runs now, or "Nothing runs" and why.
 
-import { getLocale } from "../i18n/i18n";
 import { phrase, type Phrase } from "../i18n/phrase";
+import { when } from "../time-format";
 import { batchStatePhrase } from "./reviews-batch-agent";
 import type { BatchItem, BatchRun, GroupHold } from "./reviews-batch-model";
 import { blockedReasons, checkNames, checksOf, LeadFacts, ReviewDependency, ReviewPr } from "./reviews-model";
 import { cardStatus, type CardStatus } from "./reviews-status-model";
 import type { PrTask, PrTaskState } from "./reviews-task-model";
 import type { AgentBarFacts, DraftTurn } from "./reviews-upcoming-model";
+import {
+    holdingFix,
+    securityCoversFailing,
+    securityFixName,
+    securityFixRef,
+    securityFixTarget,
+    securityScanChecks,
+    type SecurityCardFacts,
+} from "./security-card-model";
+import { isSecurityFixStoppable, type SecurityFix } from "./security-fix-model";
 
-// In precedence order: the first that applies is the card's state.
+// In precedence order: the first that applies is the card's state. #2712: the mandatory fix's own pull request, green, comes
+// first of all (it is the one merge to make), and a pull request its fix holds says so before what it would ask otherwise.
 export const CardStateKinds = [
+    "fix-merge",
     "agent-waiting",
     "agent-working",
     "waiting-on",
+    "security-blocked",
     "agent-finish",
     "interrupted",
     "conflicts",
+    "security-alert",
     "failing",
+    "fix-held",
     "queue-stopped",
     "ci-trust",
     "ci-stopped",
@@ -77,12 +92,14 @@ export type CardActionId =
     | "run-ci"
     | "launch"
     | "github"
-    | "go-to-pr";
+    | "go-to-pr"
+    | "see-alert"
+    | "stop-security-fix";
 
 // An action of the card. disabled: why GitHub refuses it (shown, never hidden); confirm: what the developer confirms
 // before it runs (#943: a soft signal asks, it never blocks); blockId: the agent's terminal it acts on; target: the PR
 // or issue it goes to (#1841). confirmKeys: the keys of the confirmation's two buttons when they are not "Validate
-// anyway" and "Cancel" (#2318).
+// anyway" and "Cancel" (#2318). fingerprint: the security block it brings into view (FR-REV-036).
 export type CardAction = {
     id: CardActionId;
     label: Phrase;
@@ -91,6 +108,7 @@ export type CardAction = {
     confirmKeys?: { yes: string; no: string };
     blockId?: string;
     target?: ReviewDependency;
+    fingerprint?: string;
 };
 
 // running: checks still run, with a still mark (the card's one animation is its state line or its agent line, #1085).
@@ -98,6 +116,15 @@ export type CardFactTone = "ok" | "soft" | "bad" | "muted" | "running";
 
 // title: what the fact means, on hover, when its few words alone do not say it.
 export type CardFact = { id: string; text: Phrase; tone: CardFactTone; title?: Phrase };
+
+// A small tag after the card's title (FR-REV-036 AC15): the security alert or fix that holds the pull request, or what its
+// merge unblocks. bad: the heat of a blocked card; good: the patina of what can move forward.
+export type CardTag = {
+    id: "security-alert" | "security-fix" | "unblocks";
+    tone: "bad" | "good";
+    text: Phrase;
+    title?: Phrase;
+};
 
 export type CardState = {
     kind: CardStateKind;
@@ -117,6 +144,8 @@ export type CardState = {
     facts: CardFact[];
     // What a stopped task left, one muted line ("Salomé stopped without fixing Backend").
     history?: Phrase;
+    // What a shared security block says of the card (FR-REV-036): the tags after its title.
+    tags: CardTag[];
     // Something runs on the PR now (#1085, FR-REV-022 AC13; #1876: the status line's truth, whatever the card's state):
     // the dominoes' meaning.
     works: boolean;
@@ -167,6 +196,8 @@ export type CardInput = {
     batchStopped?: boolean;
     // What a running group merge holds of the PR (#2318, groupHoldOf): its Validate waits for the run.
     groupHold?: GroupHold;
+    // What the answer's shared security blocks and fixes say of the PR (FR-REV-036, securityCardFacts).
+    security?: SecurityCardFacts;
 };
 
 // openWaits (#1841): what a PR waits on that is still open, as wavesrv last read it.
@@ -176,12 +207,16 @@ export function openWaits(pr: ReviewPr): ReviewDependency[] {
 
 // Exported for the legend of the colours (#2332), which a test checks against every tone a state can take.
 export const CardStateTones: Record<CardStateKind, CardTone> = {
+    "fix-merge": "ready",
+    "fix-held": "wait",
     "agent-waiting": "you",
     "agent-working": "agent",
     "waiting-on": "wait",
     "agent-finish": "draft",
     interrupted: "you",
     conflicts: "broken",
+    "security-blocked": "wait",
+    "security-alert": "broken",
     failing: "broken",
     "queue-stopped": "you",
     "ci-trust": "you",
@@ -194,12 +229,16 @@ export const CardStateTones: Record<CardStateKind, CardTone> = {
 };
 
 const Turns: Record<CardStateKind, CardTurn> = {
+    "fix-merge": "yours",
+    "fix-held": "waiting",
     "agent-waiting": "yours",
     "agent-working": "waiting",
     "waiting-on": "agents",
     "agent-finish": "agents",
     interrupted: "yours",
     conflicts: "yours",
+    "security-blocked": "waiting",
+    "security-alert": "yours",
     failing: "yours",
     "queue-stopped": "yours",
     "ci-trust": "yours",
@@ -215,8 +254,17 @@ const Turns: Record<CardStateKind, CardTurn> = {
 // (#1085): their card shows the dominoes.
 const CalmKinds = new Set<CardStateKind>(["agent-working", "ci-running"]);
 // A draft left to its agent (#1212), or held until another PR merges (#1841), asks nothing of the developer either, but
-// nothing works on it: calm, no dominoes.
-const QuietKinds = new Set<CardStateKind>([...CalmKinds, "waiting-on", "agent-finish", "ci-elsewhere"]);
+// nothing works on it: calm, no dominoes. A card held by a shared security block asks nothing either: the panel's block
+// at the top holds the one action (FR-REV-036 AC15).
+const QuietKinds = new Set<CardStateKind>([
+    ...CalmKinds,
+    "waiting-on",
+    "agent-finish",
+    "ci-elsewhere",
+    "security-blocked",
+    "security-alert",
+    "fix-held",
+]);
 
 // agentLineMoves: an agent line shows the dominoes (reviews-agent-bar.tsx) while its agent works or runs in the
 // background, unless it tells a stopped task. The card reads the same so it never shows a second animation.
@@ -246,9 +294,15 @@ export function busyAgentOf(card: CardState): string {
     return card.agent?.name || card.agent?.parentName || "";
 }
 
-// agentName: how the card names an agent: its first name, a sub-agent by its parent, a background agent by its
+// heldByFix (#2712): the card waits for a mandatory fix in flight. It takes no place in the merge order: the fix merges
+// first, and the card comes back with its own state once it did.
+export function heldByFix(card: CardState): boolean {
+    return card?.kind === "fix-held" || card?.kind === "security-blocked";
+}
+
+// agentCardName: how the card names an agent: its first name, a sub-agent by its parent, a background agent by its
 // parent session when known.
-export function agentName(agent: AgentBarFacts): Phrase {
+export function agentCardName(agent: AgentBarFacts): Phrase {
     if (agent == null) {
         return phrase("reviews.card.anAgent");
     }
@@ -374,6 +428,13 @@ function pickKind(input: CardInput, waiting: AgentBarFacts, working: AgentBarFac
     if (inferred && pr.draft) {
         return "agent-working";
     }
+    // FR-REV-036: the one thing that fails is the shared dependency scan, which is not the PR's own: a fix is on it, or the
+    // block at the top of the panel asks. Nothing else of the PR is wrong, so nothing on the card is the developer's.
+    // #2712: a fix in flight holds the card before a resume, a relaunch or a rebase could compete with it.
+    const scanOnly = securityCoversFailing(input.security, checksOf(pr.ci, "failure")) && !changesRequested(pr);
+    if (scanOnly && input.security.blocked.fix != null) {
+        return "security-blocked";
+    }
     // #1212: a draft no agent works on is still its agent's (it stopped before marking it ready), whatever its CI or
     // its conflicts: never the developer's.
     if (input.agentReadies && pr.draft) {
@@ -387,8 +448,16 @@ function pickKind(input: CardInput, waiting: AgentBarFacts, working: AgentBarFac
     if (pr.merge === "conflicts") {
         return "conflicts";
     }
+    if (scanOnly) {
+        return "security-alert";
+    }
     if (checksOf(pr.ci, "failure").length > 0 || changesRequested(pr)) {
         return "failing";
+    }
+    // #2712: a mandatory fix is in flight on its base. Whatever the PR would ask now (a review, its CI, its merge) waits
+    // for the fix to merge first; what is broken on the PR itself stays the developer's (above).
+    if (holdingFix(input.security) != null) {
+        return "fix-held";
     }
     if (input.taskState === "stuck") {
         return "interrupted";
@@ -417,12 +486,11 @@ function pickKind(input: CardInput, waiting: AgentBarFacts, working: AgentBarFac
     if (pr.draft) {
         return "draft-ready";
     }
+    // #2712: the fix's own PR, green: merging it is the one move that unblocks the others.
+    if (input.security?.own != null) {
+        return "fix-merge";
+    }
     return "ready";
-}
-
-// When a local CI check was last heard of, in the interface's language.
-function stoppedWhen(ms: number): string {
-    return new Intl.DateTimeFormat(getLocale(), { dateStyle: "medium", timeStyle: "short" }).format(new Date(ms));
 }
 
 function taskWhat(task: PrTask): Phrase {
@@ -437,7 +505,18 @@ function cardFacts(input: CardInput, kind: CardStateKind, said: Set<string>): Ca
     const failed = checksOf(pr.ci, "failure");
     const success = pr.ci?.success ?? 0;
     const pending = pr.ci?.pending ?? 0;
-    if (failed.length > 0 && !said.has("ci")) {
+    const scan = securityScanChecks(input.security, failed);
+    const securityKind = kind === "security-blocked" || kind === "security-alert";
+    if (securityKind) {
+        // The sentence says the block; the facts say what ran and which scan failed, and where its fix is (FR-REV-036).
+        if (checks.length > 0) {
+            facts.push({
+                id: "ci",
+                text: phrase("reviews.card.fact.ciCount", { success, total: checks.length }),
+                tone: "muted",
+            });
+        }
+    } else if (failed.length > 0 && !said.has("ci")) {
         facts.push({
             id: "ci",
             text: phrase("reviews.card.fact.ciFailing", { names: checkNames(failed) }),
@@ -446,10 +525,11 @@ function cardFacts(input: CardInput, kind: CardStateKind, said: Set<string>): Ca
     } else if (failed.length > 0 && success > 0) {
         facts.push({ id: "ci", text: phrase("reviews.card.fact.othersGreen", { count: success }), tone: "muted" });
     } else if (checks.length > 0 && failed.length === 0 && pending === 0 && success === checks.length) {
+        // #2712: green checks under a mandatory fix are no green light: the fix may change what they read.
         facts.push({
             id: "ci",
             text: phrase("reviews.card.fact.ciGreen", { success, total: checks.length }),
-            tone: "ok",
+            tone: kind === "fix-held" ? "muted" : "ok",
         });
     } else if (checks.length > 0 && failed.length === 0 && pending === 0) {
         // Skipped or neutral checks are done but not green (#1085): no check mark, and they are named.
@@ -461,6 +541,19 @@ function cardFacts(input: CardInput, kind: CardStateKind, said: Set<string>): Ca
                 skipped: checks.length - success,
             }),
             tone: "muted",
+        });
+    }
+    const scanRef =
+        scan.length > 0 ? securityFixRef(input.security.blocked.fix ?? input.security.blocked.merged) : null;
+    if (scan.length > 0 && (securityKind || scanRef != null)) {
+        const ref = scanRef;
+        facts.push({
+            id: "scan",
+            text: phrase(ref != null ? "reviews.card.fact.scanFix" : "reviews.card.fact.scan", {
+                names: checkNames(scan),
+                number: ref?.number ?? 0,
+            }),
+            tone: "bad",
         });
     }
     if (pr.report?.state === "present") {
@@ -517,14 +610,30 @@ function cardFacts(input: CardInput, kind: CardStateKind, said: Set<string>): Ca
     return facts;
 }
 
+// fixHoldRefusal (#2712): a mandatory fix in flight on the PR's base merges first; the PR's merge waits for it.
+export function fixHoldRefusal(input: CardInput): Phrase {
+    const fix = holdingFix(input.security);
+    if (fix == null) {
+        return null;
+    }
+    const name = securityFixName(fix);
+    return name != null
+        ? phrase("reviews.validate.fixFirst", { fix: name, base: input.pr.base })
+        : phrase("reviews.validate.fixFirstNoRef", { base: input.pr.base });
+}
+
 // The merge action of the menu: Validate on a ready PR, Mark ready on a draft; refused or confirmed as it must be.
-function mergeAction(input: CardInput, working: AgentBarFacts): CardAction {
+// #2712: nothing is merged or taken out of draft from a card while work runs on it (busy says what runs), and nothing
+// merges before a mandatory fix in flight on its base.
+function mergeAction(input: CardInput, working: AgentBarFacts, busy?: Phrase): CardAction {
     const { pr } = input;
     const notes: Phrase[] = [];
-    if (working != null) {
-        notes.push(phrase("reviews.card.confirm.agentWorking", { name: agentName(working) }));
-    }
+    const running =
+        busy ?? (working != null ? phrase("reviews.validate.agentWorking", { name: agentCardName(working) }) : null);
     if (pr.draft) {
+        if (running != null) {
+            return { id: "mark-ready", label: phrase("reviews.card.action.markReady"), disabled: running };
+        }
         if (pr.report?.state === "missing") {
             notes.push(phrase("reviews.card.confirm.noReport"));
         }
@@ -534,7 +643,7 @@ function mergeAction(input: CardInput, working: AgentBarFacts): CardAction {
             confirm: notes.length > 0 ? { join: notes, sep: " " } : undefined,
         };
     }
-    const refused = validateRefusal(pr) ?? groupHoldRefusal(pr, input.groupHold);
+    const refused = fixHoldRefusal(input) ?? validateRefusal(pr) ?? groupHoldRefusal(pr, input.groupHold) ?? running;
     if (refused != null) {
         return { id: "validate", label: phrase("reviews.validate.button"), disabled: refused };
     }
@@ -580,7 +689,7 @@ function agentActions(agent: AgentBarFacts): CardAction[] {
     }
     return [
         { ...action("open-work", "reviews.card.action.openWork"), blockId: agent.blockId },
-        { ...action("stop", "reviews.card.action.stop", { name: agentName(agent) }), blockId: agent.blockId },
+        { ...action("stop", "reviews.card.action.stop", { name: agentCardName(agent) }), blockId: agent.blockId },
     ];
 }
 
@@ -627,6 +736,90 @@ function menuOrder(menu: CardAction[]): CardAction[] {
     return [{ ...ready, label: phrase("reviews.card.action.markReadyMenu") }, ...menu.filter((a) => a !== ready)];
 }
 
+// Why a failed dependency scan is not the pull request's own, as the block found it: the trunk fails the same way, other
+// pull requests do, or it changes no dependency file.
+function securityWhy(security: SecurityCardFacts, base: string): Phrase {
+    const reasons = security?.blocked?.reasons ?? [];
+    if (reasons.includes("trunk")) {
+        return phrase("reviews.card.why.securityTrunk", { base });
+    }
+    if (reasons.includes("prs")) {
+        return phrase("reviews.card.why.securityPrs");
+    }
+    return phrase("reviews.card.why.securityNoDeps");
+}
+
+// The sentence of a card a fix holds (#2712): "Waits for the fix #2710 · PR #2711".
+function fixWaitSentence(fix: SecurityFix): Phrase {
+    const name = securityFixName(fix);
+    return name != null
+        ? phrase("reviews.card.state.fixWaits", { fix: name })
+        : phrase("reviews.card.state.fixWaitsNoRef");
+}
+
+// Following the fix a card waits for (#2712): its pull request's card, else its ticket; nothing when it has neither yet.
+function followFix(fix: SecurityFix): CardAction {
+    const ref = securityFixRef(fix);
+    if (ref == null) {
+        return null;
+    }
+    return {
+        ...action("go-to-pr", "reviews.card.action.followFix", { number: ref.number }),
+        target: securityFixTarget(ref),
+    };
+}
+
+// Stop works from the card of the fix's pull request as from the block and the notification (FR-REV-036 AC13): it ends the
+// fix, and the fix is never started again on its own. It takes the place of the agent's own Stop, which would end its
+// session without telling the fix.
+function withSecurityStop(menu: CardAction[], fingerprint: string): CardAction[] {
+    const stop: CardAction = { ...action("stop-security-fix", "reviews.card.action.stopSecurityFix"), fingerprint };
+    const rest = menu.filter((a) => a.id !== "stop");
+    const github = rest.findIndex((a) => a.id === "github");
+    return github < 0 ? [...rest, stop] : [...rest.slice(0, github), stop, ...rest.slice(github)];
+}
+
+// The tags after the card's title (FR-REV-036 AC15): the alert or the fix its failed scan belongs to, and what its own
+// merge unblocks when it is a fix's pull request.
+function cardTags(input: CardInput): CardTag[] {
+    const tags: CardTag[] = [];
+    const blocked = input.security?.blocked;
+    if (blocked != null && securityScanChecks(input.security, checksOf(input.pr.ci, "failure")).length > 0) {
+        const fix = blocked.fix ?? blocked.merged;
+        const ref = securityFixRef(fix);
+        if (fix == null) {
+            tags.push({
+                id: "security-alert",
+                tone: "bad",
+                text: phrase("reviews.card.tag.securityAlert"),
+                title: phrase("reviews.card.tag.securityAlertTitle"),
+            });
+        } else {
+            tags.push({
+                id: "security-fix",
+                tone: "bad",
+                text: ref
+                    ? phrase("reviews.card.tag.securityFix", { number: ref.number })
+                    : phrase("reviews.card.tag.securityFixNoRef"),
+                title: phrase("reviews.card.tag.securityFixTitle"),
+            });
+        }
+    }
+    const own = input.security?.own;
+    if (own != null && own.unblocks.length > 0) {
+        const numbers = own.unblocks.map((n) => `#${n}`).join(", ");
+        tags.push({
+            id: "unblocks",
+            tone: "good",
+            text: phrase(own.fix.state === "ready" ? "reviews.card.tag.unblocks" : "reviews.card.tag.willUnblock", {
+                count: own.unblocks.length,
+            }),
+            title: phrase("reviews.card.tag.unblocksTitle", { numbers }),
+        });
+    }
+    return tags;
+}
+
 // cardState: the card's one state, its sentence, its primary action (none when nothing is the developer's to do and
 // there is no agent to follow), its menu and its facts.
 export function cardState(input: CardInput): CardState {
@@ -652,9 +845,9 @@ export function cardState(input: CardInput): CardState {
     switch (kind) {
         case "agent-waiting":
             agent = waiting;
-            sentence = phrase("reviews.card.state.agentWaiting", { name: agentName(waiting) });
+            sentence = phrase("reviews.card.state.agentWaiting", { name: agentCardName(waiting) });
             primary = {
-                ...action("answer", "reviews.card.action.answer", { name: agentName(waiting) }),
+                ...action("answer", "reviews.card.action.answer", { name: agentCardName(waiting) }),
                 blockId: waiting.blockId,
             };
             // A stop MoltenTerm holds for a decision is the developer's to settle too (#1876); an agent's own prompt is
@@ -669,7 +862,7 @@ export function cardState(input: CardInput): CardState {
             break;
         case "agent-working": {
             agent = working;
-            const name = agentName(working);
+            const name = agentCardName(working);
             const task = input.task;
             const onTask =
                 working != null && task != null && input.taskState === "running" && input.taskOwner === working;
@@ -692,6 +885,10 @@ export function cardState(input: CardInput): CardState {
             } else if (failed.length > 0) {
                 why = phrase("reviews.card.why.ciFailing", { names: checkNames(failed) });
                 said.add("ci");
+            } else if (input.security?.own != null) {
+                why = phrase(
+                    input.security.own.fix.auto ? "reviews.card.why.securityFixAuto" : "reviews.card.why.securityFix"
+                );
             } else if (input.boardStatus) {
                 why = phrase("reviews.card.why.board", { status: input.boardStatus });
                 said.add("board");
@@ -704,13 +901,12 @@ export function cardState(input: CardInput): CardState {
             // Without a terminal to follow, the card asks nothing (#1085): a primary would read as the developer's
             // task. Everything stays in the menu.
             primary = blockId ? { ...action("follow", "reviews.card.action.follow", { name }), blockId } : null;
-            menu = [
-                ...agentActions(working),
-                AssistedReview(),
-                mergeAction(input, working ?? null),
-                Launch(),
-                Github(),
-            ];
+            // #2712: while a known agent works on it, the card offers what follows or stops the work and what reads, never
+            // an action that would run beside it; its merge says why it waits.
+            menu =
+                working != null
+                    ? [...agentActions(working), mergeAction(input, working), Github()]
+                    : [...agentActions(working), AssistedReview(), mergeAction(input, null), Launch(), Github()];
             break;
         }
         case "waiting-on": {
@@ -759,7 +955,7 @@ export function cardState(input: CardInput): CardState {
                 why = phrase("reviews.card.why.agentFinish");
             }
             primary = action("resume", "reviews.card.action.resume", {
-                name: lead?.name ? phrase("reviews.card.name", { name: lead.name }) : agentName(agent),
+                name: lead?.name ? phrase("reviews.card.name", { name: lead.name }) : agentCardName(agent),
             });
             menu = [
                 ...agentActions(agent),
@@ -792,6 +988,43 @@ export function cardState(input: CardInput): CardState {
             why = phrase("reviews.card.why.nobody");
             said.add("conflicts");
             primary = action("rebase", "reviews.card.action.rebase");
+            menu = [AssistedReview(), mergeAction(input, null), Github()];
+            break;
+        case "security-blocked": {
+            // A fix is in flight for the advisories the dependency scan fails on: nothing is the developer's to do here, and
+            // the card resumes on its own once the fix is merged (FR-REV-036 AC15). #2712: it says which fix it waits for,
+            // and offers only what reads: following the fix and the PR on GitHub. Its merge says why it waits.
+            sentence = fixWaitSentence(input.security.blocked.fix);
+            why = securityWhy(input.security, pr.base);
+            primary = followFix(input.security.blocked.fix);
+            menu = [mergeAction(input, null), Github()];
+            break;
+        }
+        case "fix-held":
+            // #2712: a mandatory fix in flight on its base merges first; the card follows it and waits.
+            sentence = fixWaitSentence(holdingFix(input.security));
+            why = phrase("reviews.card.why.fixHeld", { base: pr.base });
+            primary = followFix(holdingFix(input.security));
+            menu = [mergeAction(input, null), Github()];
+            break;
+        case "fix-merge":
+            // #2712: the mandatory fix's own PR, green: the one merge to make, before any other.
+            sentence = phrase("reviews.card.state.fixMerge");
+            why = phrase(
+                input.security.own.unblocks.length > 0 ? "reviews.card.why.fixMerge" : "reviews.card.why.fixMergeAlone",
+                { count: input.security.own.unblocks.length, base: pr.base }
+            );
+            primary = { ...mergeAction(input, null), label: phrase("reviews.card.action.mergeFixFirst") };
+            menu = [AssistedReview(), Github()];
+            break;
+        case "security-alert":
+            // The scan fails on advisories the PR did not bring and no fix is on them: the block at the top asks.
+            sentence = phrase("reviews.card.state.securityAlert");
+            why = securityWhy(input.security, pr.base);
+            primary = {
+                ...action("see-alert", "reviews.card.action.seeAlert"),
+                fingerprint: input.security.blocked.fingerprint,
+            };
             menu = [AssistedReview(), mergeAction(input, null), Github()];
             break;
         case "failing": {
@@ -839,7 +1072,7 @@ export function cardState(input: CardInput): CardState {
             sentence = phrase("reviews.card.state.ciStopped");
             why =
                 at > 0
-                    ? phrase("reviews.card.why.ciStopped", { when: stoppedWhen(at), names: checkNames(stopped) })
+                    ? phrase("reviews.card.why.ciStopped", { when: when(at), names: checkNames(stopped) })
                     : phrase("reviews.card.why.ciStoppedUnknown", { names: checkNames(stopped) });
             primary = action("run-ci", "reviews.card.action.runCi");
             menu = [AssistedReview(), mergeAction(input, null), Github()];
@@ -853,7 +1086,7 @@ export function cardState(input: CardInput): CardState {
             why =
                 posted > 0
                     ? phrase("reviews.card.why.ciElsewhere", {
-                          when: stoppedWhen(posted),
+                          when: when(posted),
                           names: checkNames(elsewhere),
                       })
                     : phrase("reviews.card.why.ciElsewhereUnknown", { names: checkNames(elsewhere) });
@@ -880,15 +1113,20 @@ export function cardState(input: CardInput): CardState {
             break;
         case "ci-running": {
             const running = checksOf(pr.ci, "pending");
-            if (running.length > 0 || (pr.ci?.pending ?? 0) > 0) {
-                // What runs, and for how long, is the status line's (#1876).
-                sentence = phrase("reviews.card.state.ciRunning");
-            } else {
-                sentence = phrase("reviews.card.state.mergeChecking");
-            }
+            const checksRun = running.length > 0 || (pr.ci?.pending ?? 0) > 0;
+            // What runs, and for how long, is the status line's (#1876).
+            sentence = phrase(checksRun ? "reviews.card.state.ciRunning" : "reviews.card.state.mergeChecking");
             said.add("ci");
-            primary = AssistedReview();
-            menu = [mergeAction(input, null), Launch(), Github()];
+            // #2712: nothing is offered beside what runs, and the merge waits for it.
+            primary = null;
+            menu = [
+                mergeAction(
+                    input,
+                    null,
+                    phrase(checksRun ? "reviews.validate.ciRunning" : "reviews.validate.mergeChecking")
+                ),
+                Github(),
+            ];
             break;
         }
         case "ready":
@@ -897,14 +1135,17 @@ export function cardState(input: CardInput): CardState {
             menu = [AssistedReview(), Launch(), Github()];
             break;
     }
+    if (input.security?.own != null && isSecurityFixStoppable(input.security.own.fix)) {
+        menu = withSecurityStop(menu, input.security.own.fix.fingerprint);
+    }
     const status = cardStatus(
         input,
         kind,
         {
             working,
-            workingName: agentName(working),
-            waitingName: agentName(waiting),
-            stoppedName: lead?.name ? phrase("reviews.card.name", { name: lead.name }) : agentName(agent),
+            workingName: agentCardName(working),
+            waitingName: agentCardName(waiting),
+            stoppedName: lead?.name ? phrase("reviews.card.name", { name: lead.name }) : agentCardName(agent),
             taskName: phrase("reviews.card.name", { name: input.task?.name || "" }),
         },
         input.now ?? Date.now()
@@ -924,9 +1165,12 @@ export function cardState(input: CardInput): CardState {
         agent,
         lead,
         primary,
-        molten: primary != null && !QuietKinds.has(kind) && primary.disabled == null,
+        // #2712: while a mandatory fix holds the card, merging the fix is the one move: no other card's primary is filled.
+        molten:
+            primary != null && !QuietKinds.has(kind) && primary.disabled == null && holdingFix(input.security) == null,
         menu: menuOrder(menu.filter((a) => a != null && a.id !== primary?.id)),
         facts: [...extra, ...cardFacts(input, kind, said)],
         history,
+        tags: cardTags(input),
     };
 }

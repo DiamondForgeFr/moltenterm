@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-const src = fs.readFileSync(path.join(__dirname, "workspace-sidebar.tsx"), "utf8");
+const src = fs.readFileSync(path.join(__dirname, "sidebar-workspace-dots.tsx"), "utf8");
 const css = fs.readFileSync(path.join(__dirname, "sidebar.css"), "utf8");
 
 function rule(selector: string): string {

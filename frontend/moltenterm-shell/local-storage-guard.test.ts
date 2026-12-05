@@ -14,13 +14,15 @@ const Allowed: Record<string, string> = {
     "sidebar/sidebar-switch.ts":
         "the switch's slide handed to the tab view that shows the new workspace, 2.5 s at most",
     "sidebar/sidebar-snapshot.ts": "captures of each workspace's sidebar for the swipe, retaken by each view at rest",
-    "sidebar/workspace-sidebar.tsx": "the last workspace list, drawn by a new tab view until wavesrv answers",
+    "sidebar/sidebar-workspaces.ts": "the last workspace list, drawn by a new tab view until wavesrv answers",
+    "switch-layout/layout-memory.ts":
+        "this run's copy of each workspace's remembered layout, read by every view at once (#2407); the workspace's meta keeps it across a restart",
+    "switch-layout/layout-recorder.ts": "drops this run's layout copies of workspaces that are gone (#2407)",
+    "switch-layout/layout-arrival.ts": "reads the switch's record of sidebar-switch.ts, the same moment (#2407)",
     "legacy-storage.ts": "reads and drops what earlier versions kept, to move it into the settings or the meta",
     "reviews/reviews-order-store.ts": "the same move, for the Integration panel's sort and folds (#1758)",
     "boss/brokk-hub-store.ts":
         "what Brokk told and the Plus tard delay, handed from one view to the next within a run, so that a visit is not played again in each view (#2002); a restart starts them over",
-    "boss/boss-store.ts":
-        "the rows of À traiter the developer settled or ignored, handed from one view and window to the next within a run, for the episode they were made on (#2026); a restart starts them over, as the agents' states and their times do",
 };
 
 const Root = "frontend/moltenterm-shell";
@@ -51,8 +53,12 @@ function usersOfLocalStorage(): string[] {
 }
 
 describe("localStorage in the MoltenTerm shell (#1763)", () => {
+    // Scanned while the file is collected, not in the tests: collection has no timeout, and a loaded machine stretches
+    // this whole-tree scan past a test's 5 s (#2496).
+    const users = new Set(usersOfLocalStorage());
+
     it("is used only where it holds no preference", () => {
-        const unexpected = usersOfLocalStorage().filter((path) => Allowed[path] == null);
+        const unexpected = [...users].filter((path) => Allowed[path] == null);
         expect(
             unexpected,
             "localStorage is emptied at every restart: keep a preference in a setting or in its object's meta"
@@ -60,7 +66,6 @@ describe("localStorage in the MoltenTerm shell (#1763)", () => {
     });
 
     it("lists no file that stopped using it", () => {
-        const users = new Set(usersOfLocalStorage());
         expect(Object.keys(Allowed).filter((path) => !users.has(path))).toEqual([]);
     });
 

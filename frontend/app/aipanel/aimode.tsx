@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // MOLTENTERM-PATCH (#1339): Tailwind greys replaced by the Coulée surface, line and text tokens.
 
-import { Tooltip } from "@/app/element/tooltip";
 import { atoms, getSettingsKeyAtom } from "@/app/store/global";
 import { RpcApi } from "@/app/store/wshclientapi";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
@@ -219,7 +218,7 @@ export const AIModeDropdown = memo(({ compatibilityMode = false }: AIModeDropdow
                     "group flex items-center gap-1.5 px-2 py-1 text-xs text-secondary hover:text-white rounded transition-colors cursor-pointer border border-line-strong/50",
                     isOpen ? "bg-surface-3" : "bg-surface-2/50 hover:bg-hover"
                 )}
-                title={`AI Mode: ${displayName}`}
+                data-tip={`AI Mode: ${displayName}`} // MOLTENTERM-PATCH (#2661): the suite's tip, not a native title
             >
                 <i className={cn(makeIconClass(displayIcon, false), "text-[10px]")}></i>
                 <span className={`text-[11px]`}>{displayName}</span>
@@ -227,21 +226,14 @@ export const AIModeDropdown = memo(({ compatibilityMode = false }: AIModeDropdow
             </button>
 
             {showNoToolsWarning && (
-                <Tooltip
-                    content={
-                        <div className="max-w-xs">
-                            Warning: This custom mode was configured without the "tools" capability in the
-                            "ai:capabilities" array. Without tool support, Wave AI will not be able to interact with
-                            widgets or files.
-                        </div>
-                    }
-                    placement="bottom"
+                <div
+                    className="flex items-center gap-1 text-[10px] text-yellow-600 mt-1 ml-1 cursor-default"
+                    data-tip={`Warning: This custom mode was configured without the "tools" capability in the "ai:capabilities" array. Without tool support, Wave AI will not be able to interact with widgets or files.`} // MOLTENTERM-PATCH (#2661): the suite's tip, not Wave's Tooltip
+                    data-tip-placement="bottom"
                 >
-                    <div className="flex items-center gap-1 text-[10px] text-yellow-600 mt-1 ml-1 cursor-default">
-                        <i className="fa fa-triangle-exclamation"></i>
-                        <span>No Tools Support</span>
-                    </div>
-                </Tooltip>
+                    <i className="fa fa-triangle-exclamation"></i>
+                    <span>No Tools Support</span>
+                </div>
             )}
 
             {isOpen && (

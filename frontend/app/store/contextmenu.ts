@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // MOLTENTERM-PATCH (#371): renderer presentation with correlated, exactly-once sessions.
 // MOLTENTERM-PATCH (#408): native menus get the host's sections and Developer gate (FR-SHELL-054).
+// MOLTENTERM-PATCH (#2724): a native menu takes the rows that change in place as they are when it opens.
 
+import { resolveLiveItems } from "../../moltenterm-shell/menu/menu-live";
 import { layoutMenuTree } from "../../moltenterm-shell/menu/menu-model";
 import { atoms, getApi, globalStore } from "./global";
 
@@ -88,7 +90,8 @@ class ContextMenuModel {
                 role: item.role,
                 type: item.type,
                 label: item.label,
-                sublabel: item.sublabel,
+                // MOLTENTERM-PATCH (#2688): a native menu has no inline hint or end action: they join the sublabel.
+                sublabel: item.sublabel ?? ([item.hint, item.trail].filter((s) => !!s).join(" · ") || undefined),
                 checked: item.checked,
                 accelerator: item.accelerator,
                 visible: item.visible,
@@ -126,7 +129,9 @@ class ContextMenuModel {
             this.presenter(session);
             return;
         }
-        const items = this._convertAndRegisterMenu(layoutMenuTree(menu, { developer: !!(ev as any)?.altKey }));
+        const items = this._convertAndRegisterMenu(
+            layoutMenuTree(resolveLiveItems(menu), { developer: !!(ev as any)?.altKey })
+        );
         const oid = globalStore.get(atoms.workspaceId) ?? globalStore.get(atoms.builderId);
         this.nativeTarget = getApi().captureContextMenuTarget?.((ev as any).contextMenuGuestId);
         getApi().showContextMenu(oid, items, token, this.nativeTarget);

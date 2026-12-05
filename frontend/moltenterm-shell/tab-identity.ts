@@ -9,6 +9,7 @@ import { MoltentermOnboardingView } from "../moltenterm-onboarding/onboarding-st
 import { AiIcon, terminalIcon } from "./ai-icon";
 import { MoltentermBrowserView } from "./browser/browser-model";
 import { MoltentermCompanionView } from "./companion/companion-model";
+import { browserModeOf, ModeDiscreet } from "./browser/private-page";
 import { isPageView, pageUrlOfMeta } from "./favicon/site";
 import { t } from "./i18n/i18n";
 import { MoltentermLineMapView } from "./mission/line-map-model";
@@ -72,6 +73,8 @@ export type PanelMeta = {
     // The web page panel's tabs and its shown tab: the page it shows now (#1962).
     "molten:browser:tabs"?: unknown;
     "molten:browser:active"?: string;
+    // "private" or "discreet" for a private page panel (#2727).
+    "molten:browser:mode"?: string;
     connection?: string;
     "cmd:cwd"?: string;
     "display:icon"?: string;
@@ -98,6 +101,11 @@ export function panelIcon(meta: PanelMeta, agentRunning = false): string {
     }
     if (meta.view === "term") {
         return terminalIcon(agentRunning);
+    }
+    // A private or discreet page wears its mode's icon in the lists of views and panels (#2727).
+    const mode = isPageView(meta.view ?? "") ? browserModeOf(meta as Record<string, any>) : null;
+    if (mode != null) {
+        return mode === ModeDiscreet ? "eye-slash" : "user-secret";
     }
     return Views[meta.view ?? ""]?.icon ?? DefaultTabIcon;
 }
@@ -131,6 +139,12 @@ export function panelTitle(meta: PanelMeta, homeDir = ""): string {
         return pathBaseName(meta.file ?? "") || viewTitle;
     }
     if (isPageView(view)) {
+        // A private or discreet page is named by its mode, never by the site it shows (#2727): the name reaches the
+        // window title and the lists of views, which outlive the page.
+        const mode = browserModeOf(meta as Record<string, any>);
+        if (mode != null) {
+            return t(mode === ModeDiscreet ? "browser.private.titleDiscreet" : "browser.private.titlePrivate");
+        }
         return hostOf(pageUrlOfMeta(meta)) || viewTitle;
     }
     return viewTitle;

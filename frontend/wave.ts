@@ -36,7 +36,8 @@ import { isMacOS, setMacOSVersion } from "@/util/platformutil";
 import { MoltentermWindowTitle } from "@/util/moltenterm-identity"; // MOLTENTERM-PATCH (#4)
 import { startMoltenHost } from "./molten/molten-start"; // MOLTENTERM-PATCH (#18)
 import "./moltenterm-shell/moltenterm-shell.css"; // MOLTENTERM-PATCH (#48)
-import "./moltenterm-shell/molten-button.css"; // MOLTENTERM-PATCH (#145): molten call-to-action buttons, after the shell
+import "./moltenterm-shell/suite/button.css"; // MOLTENTERM-PATCH (#145, #2639): molten call-to-action buttons (the suite kit's), after the shell
+import "./moltenterm-shell/molten-button.css"; // MOLTENTERM-PATCH (#145): Wave's Button on the molten family
 import { startMoltentermAccent } from "./moltenterm-shell/accent"; // MOLTENTERM-PATCH (#47)
 import { startAppTheme } from "./moltenterm-shell/app-theme"; // MOLTENTERM-PATCH (#1341)
 import { installCanvasFontTrim } from "./moltenterm-shell/canvas-font"; // MOLTENTERM-PATCH (#2065)
@@ -45,6 +46,9 @@ import { startFaviconCache } from "./moltenterm-shell/favicon/favicon-store"; //
 import { startCarpetThumbCleanup } from "./moltenterm-shell/view360/carpet-thumbs"; // MOLTENTERM-PATCH (#1814)
 import { startMoltentermI18n, whenMoltentermI18nReady } from "./moltenterm-shell/i18n/i18n-start"; // MOLTENTERM-PATCH (#623, #1213)
 import { reconnectWSIfClosed } from "./moltenterm-shell/ws-health"; // MOLTENTERM-PATCH (#223)
+import { primeWindowLook } from "./moltenterm-shell/window-look"; // MOLTENTERM-PATCH (#2390)
+import { wearSwitchArrival } from "./moltenterm-shell/switch-layout/layout-arrival"; // MOLTENTERM-PATCH (#2407)
+import { beginViewTransit } from "./moltenterm-shell/term-visibility/view-transit"; // MOLTENTERM-PATCH (#2685)
 import { startWosResync } from "./moltenterm-shell/wos-resync"; // MOLTENTERM-PATCH (#1950)
 import { pinTabWorkspace } from "./moltenterm-shell/tab-workspace"; // MOLTENTERM-PATCH (#447)
 import { TabActivity } from "./moltenterm-shell/tab-activity"; // MOLTENTERM-PATCH (#455)
@@ -115,6 +119,8 @@ async function initWaveWrap(initOpts: WaveInitOpts) {
 
 async function reinitWave() {
     console.log("Reinit Wave");
+    beginViewTransit(); // MOLTENTERM-PATCH (#2685): terminals keep their size until main puts the view on screen
+    wearSwitchArrival(globalStore.get(atoms.workspace)?.oid, savedInitOpts?.tabId); // MOLTENTERM-PATCH (#2407): before it is on screen
     getApi().sendLog("Reinit Wave");
     if (reconnectWSIfClosed(globalWS, "reinit")) {
         getApi().sendLog("Reinit Wave: websocket was closed, reconnecting"); // MOLTENTERM-PATCH (#223)
@@ -194,7 +200,9 @@ async function initWave(initOpts: WaveInitOpts) {
             setMacOSVersion(macOSVersion);
         }
         const [_client, waveWindow, initialTab] = await Promise.all([
-            WOS.loadAndPinWaveObject<Client>(WOS.makeORef("client", initOpts.clientId)),
+            // MOLTENTERM-PATCH (#2526): a spare view loaded the client when it was made and heard none of its changes
+            // since: read again, or a workspace made in a new context shows the contexts and top rows of that moment.
+            WOS.reloadWaveObject<Client>(WOS.makeORef("client", initOpts.clientId)),
             WOS.loadAndPinWaveObject<WaveWindow>(WOS.makeORef("window", initOpts.windowId)),
             WOS.loadAndPinWaveObject<Tab>(WOS.makeORef("tab", initOpts.tabId)),
         ]);
@@ -233,6 +241,8 @@ async function initWave(initOpts: WaveInitOpts) {
     startMoltentermAccent(atoms.workspace); // MOLTENTERM-PATCH (#47): before the first render, so no green flash
     startAppTheme(atoms.settingsAtom); // MOLTENTERM-PATCH (#1341): the interface theme, before the first render
     await startMoltentermI18n(); // MOLTENTERM-PATCH (#623, #1213): the interface language, loaded before the first render
+    await primeWindowLook(); // MOLTENTERM-PATCH (#2390): the workspace's look drawn and sent before the first paint
+    wearSwitchArrival(globalStore.get(atoms.workspace)?.oid, initOpts.tabId); // MOLTENTERM-PATCH (#2407): the remembered layout's frames before the first paint
     const reactElem = createElement(App, { onFirstRender: firstRenderResolveFn }, null);
     const elem = document.getElementById("main");
     const root = createRoot(elem);

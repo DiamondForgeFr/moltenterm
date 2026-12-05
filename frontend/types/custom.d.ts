@@ -157,12 +157,13 @@ declare global {
         revealNativePath(filePath: string): void; // reveal-native-path; MOLTENTERM-PATCH (#1575)
         copyFileToClipboard(filePath: string): Promise<"copied" | "unsupported" | "invalid" | "failed">; // moltenterm-copy-file; MOLTENTERM-PATCH (#2115): puts the file itself on the clipboard (FR-FILE-005)
         openThirdPartyNotices: () => Promise<boolean>; // moltenterm-open-third-party-notices; MOLTENTERM-PATCH (#2126): false when the build holds no notices file
+        openWorkspaceWindow: (workspaceId: string) => Promise<"opened" | "focused" | "invalid">; // moltenterm-open-workspace-window; MOLTENTERM-PATCH (#2476): "Open a context in a new window" opens a window on a workspace, or brings the window that shows it forward
         captureScreenshot(rect: Electron.Rectangle, opts?: { width?: number; flatSkipTop?: number }): Promise<string>; // capture-screenshot; MOLTENTERM-PATCH (#1545, #1814): optional thumbnail width (a JPEG), and the share of the top left out when a frame of one flat colour is refused (the answer is then "")
         setKeyboardChordMode: () => void; // set-keyboard-chord-mode
         clearWebviewStorage: (webContentsId: number) => Promise<void>; // clear-webview-storage
         setWaveAIOpen: (isOpen: boolean) => void; // set-waveai-open
         setWindowButtons: (state: { visible: boolean; zoom: number; peekGap?: number } | null) => void; // moltenterm-window-buttons, MOLTENTERM-PATCH (#1216, #1279, #1293)
-        setWindowLook: (look: { translucent: boolean; blur: boolean }) => void; // moltenterm-window-look, MOLTENTERM-PATCH (#1281)
+        setWindowLook: (look: { translucent: boolean; blur: boolean; reducedMotion?: boolean }) => void; // moltenterm-window-look, MOLTENTERM-PATCH (#1281, #2390)
         getWindowLookSupport: () => Promise<{ translucent: boolean; blur: boolean }>; // MOLTENTERM-PATCH (#1281)
         moltentermGetSystemIdleSec: () => Promise<number>; // moltenterm-system-idle-get, MOLTENTERM-PATCH (#1958)
         // Brokk's kind colleague runs in Electron main (emain/moltenterm-colleague.ts), MOLTENTERM-PATCH (#2221): the
@@ -219,6 +220,21 @@ declare global {
         sublabel?: string;
         accelerator?: string; // MOLTENTERM-PATCH (#370): an Electron accelerator, from the shortcut registry
         tooltip?: string; // MOLTENTERM-PATCH (#1344): shown on hover by MoltenTerm's menus, not by native ones
+        // MOLTENTERM-PATCH (#2688): a state mark in the icon's place (the heat scale's dot), a muted word after the label on
+        // the same line, an action word at the row's end (the row's click does it) and a row that only says something. The
+        // native menus fold the hint and the action into the sublabel and drop the others.
+        dot?: "ready" | "draft" | "running" | "waiting";
+        hint?: string;
+        trail?: string;
+        note?: boolean;
+        // MOLTENTERM-PATCH (#2724): a row that changes in place. stays: its click runs and the menu stays open; live: the row
+        // as it is now (its fields replace this item's own), read from a store; action: a button, a busy mark or a done tag at
+        // the row's end, which the row's own click does; tone: the sublabel's colour. A native menu cannot change once shown:
+        // it takes a live row as it is when it opens, and folds the action's words into the sublabel.
+        stays?: boolean;
+        live?: jotai.Atom<ContextMenuItem>;
+        action?: { label: string; kind?: "primary" | "secondary" | "busy" | "done"; icon?: "rotate" | "plug" };
+        tone?: "muted" | "danger";
     };
 
     type KeyPressDecl = {

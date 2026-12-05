@@ -11,9 +11,10 @@ import { atoms, getConnStatusAtom, globalStore, refocusNode } from "@/app/store/
 import { getWaveObjectAtom, makeORef } from "@/app/store/wos";
 import { cn, isLocalConnName, makeIconClass, NullAtom, useAtomValueSafe } from "@/util/util";
 import { Atom, PrimitiveAtom, useAtomValue } from "jotai";
+import { CircleCheck, CircleX } from "lucide-react";
 import type { ReactElement, RefObject } from "react";
 import { useEffect } from "react";
-import { AgentHookOfferHost } from "../agent-hooks-ui";
+import { AgentHookOfferHost } from "../agent-hooks-host";
 import { AgentNameLockMark } from "../agent-name-lock-mark";
 import {
     agentEffortPart,
@@ -21,20 +22,31 @@ import {
     agentModelPart,
     agentModelTitle,
     agentStateTitle,
+    type AgentStateInfo,
 } from "../agent-state-model";
 import { useBlockAgentState } from "../agent-state-ui";
 import { openCommandPanel } from "../command-panel/command-panel-store";
 import { sessionTooltipLine } from "../companion/companion-model";
 import { toggleCompanion } from "../companion/companion-open";
 import { CompanionSessions } from "../companion/companion-session-store";
+import { useContextOf } from "../contexts/context-store";
 import { useT } from "../i18n/i18n";
 import { usePaneStatus } from "../pane-status";
+import { usePanelOrigin } from "../panel-cta";
+import { hasMultiAccount, paneAccountView, type PaneAccountView } from "../settings/agent-accounts-model";
+import { usePaneAccount } from "../settings/agent-accounts-pane";
+import { useAccountsActive, useAgentAccounts } from "../settings/agent-accounts-store";
 import { formatShortcutById } from "../shortcuts/format";
 import { blockFolder, makePaneView } from "../status-bar-model";
+import { Tag } from "../suite/labels";
+import { DominoLoader } from "../suite/suite";
 import { TermUpdateHost } from "../termupdate/termupdate-ui";
 import { useWorkingBeat } from "../working-beat";
 import { readWorktreeDismissed, readWorktreeLink, TreeMarker, treeMarker, worktreeOffer } from "../worktree-model";
 import { unlinkWorktree } from "../worktree-store";
+import { WorktreeChip } from "../worktree-ui";
+import { runContextClick } from "./context-click";
+import { HeaderAccount } from "./header-account";
 import {
     agentErrorPill,
     durablePill,
@@ -95,6 +107,12 @@ export type MoltenHeaderState = {
     modelUnavailable: boolean;
     effort: string;
     effortTitle: string;
+    // The account of the pane's agent, once that agent has two accounts or more (#2688); null otherwise. Set as it is by
+    // the preview; a live header sets accountPart instead.
+    account?: PaneAccountView;
+    // A live pane whose header has an account part (#2702): set only while the setting gives an agent two accounts, and
+    // carrying the pane's agent, which may be null (a terminal with no agent running).
+    accountPart?: { agent: AgentStateInfo };
     pill: HeaderPillSpec;
     working: boolean;
     termHeader: boolean;
@@ -128,6 +146,34 @@ function useTermTree(blockId: string) {
     return { folder: probeDir, pane, marker };
 }
 
+// The account of a pane's agent (#2688): asked of wavesrv only while an agent has two accounts or more, and read with the
+// pane's own choices, its workspace's and its context's, which are all on the window already. It is its own component,
+// mounted only while the setting gives an agent two accounts (#2702): with fewer, a header reads no list, no context and no
+// pane, and a change of the client's data does not draw it again. The pane's account is asked again when its agent starts,
+// not at each working and idle flip.
+export function PaneHeaderAccount({ blockId, agent }: { blockId: string; agent: AgentStateInfo }) {
+    const t = useT();
+    const list = useAgentAccounts();
+    const block = useAtomValue(blockId ? getWaveObjectAtom<Block>(makeORef("block", blockId)) : NullBlockAtom);
+    const ws = useAtomValue(atoms.workspace);
+    const context = useContextOf(ws);
+    const multi = blockId != null && hasMultiAccount(list);
+    const pane = usePaneAccount(blockId, multi && agent?.agent != null, `${agent?.agent}:${agent?.started}`);
+    if (!multi) {
+        return null;
+    }
+    const account = paneAccountView({
+        list,
+        runningAgent: agent?.agent ?? "",
+        pane,
+        blockMeta: block?.meta,
+        workspaceMeta: ws?.meta,
+        contextAccounts: context?.accounts,
+        t,
+    });
+    return account == null ? null : <HeaderAccount blockId={blockId} account={account} />;
+}
+
 // Called once by the header; both the lead and the pill draw from it.
 export function useMoltenHeader(input: MoltenHeaderInput): MoltenHeaderState {
     const { blockId, viewModel, preview, termHeader, manageConnection, connection } = input;
@@ -141,6 +187,7 @@ export function useMoltenHeader(input: MoltenHeaderInput): MoltenHeaderState {
     const multiInput = useAtomValueSafe(termHeader ? termModel?.tabModel?.isTermMultiInput : null);
     const durableConfigured = useAtomValueSafe(termHeader ? termModel?.termConfigedDurable : null);
     const durableStatus = useAtomValueSafe(termHeader ? termModel?.termDurableStatus : null);
+    const accountsActive = useAccountsActive();
 
     const title = termHeader ? termHeaderTitle(agent, input.frameTitle, "") : input.frameTitle || input.viewName;
     const titleHint =
@@ -164,6 +211,11 @@ export function useMoltenHeader(input: MoltenHeaderInput): MoltenHeaderState {
                   branch: tree.pane.branch,
                   branchTitle: tree.pane.branchTitle,
                   marker: tree.marker,
+                  sha: tree.pane.sha,
+                  ahead: tree.pane.ahead,
+                  dirty: tree.pane.dirty,
+                  ci: tree.pane.ci,
+                  pr: tree.pane.pr,
               })
             : [];
     const pill = pickHeaderPill([
@@ -201,6 +253,7 @@ export function useMoltenHeader(input: MoltenHeaderInput): MoltenHeaderState {
         modelUnavailable: !!agent?.modelunavailable,
         effort: agentEffortPart(agent),
         effortTitle: agentEffortTitle(agent),
+        accountPart: accountsActive && termHeader && !preview && blockId != null ? { agent } : null,
         pill,
         working: agent?.state === "working",
         termHeader,
@@ -220,13 +273,91 @@ type LeadProps = {
     preIcon: ReactElement;
 };
 
-function ContextPart({ part }: { part: HeaderContextPart }) {
+// The CI verdict as the header's tag (#2740): the word CI with the state's mark, in the state's tone of the heat scale. A
+// narrow header drops the word and keeps the mark, the tone and the frame (header.css); the button's name says the rest.
+function CiTag({ status }: { status: string }) {
+    const t = useT();
+    const word = <span className="molten-header-ci-word">{t("shell.header.ci.tag")}</span>;
+    if (status === "running") {
+        return (
+            <Tag tone="running" className="molten-header-ci-tag">
+                <DominoLoader />
+                {word}
+            </Tag>
+        );
+    }
+    const passed = status === "success";
     return (
-        <span className="molten-header-context-part" title={part.title}>
+        <Tag
+            tone={passed ? "success" : "danger"}
+            icon={passed ? CircleCheck : CircleX}
+            className="molten-header-ci-tag"
+        >
+            {word}
+        </Tag>
+    );
+}
+
+function ContextPartBody({ part }: { part: HeaderContextPart }) {
+    const t = useT();
+    if (part.ci != null) {
+        return <CiTag status={part.ci.status} />;
+    }
+    return (
+        <>
             {part.icon ? (
                 <i className={cn(makeIconClass(part.icon, false), "text-11", part.iconClass)} aria-hidden />
             ) : null}
+            {part.key === "branch" ? <i className="fa fa-solid fa-code-branch text-11" aria-hidden /> : null}
             <span className="truncate">{part.text}</span>
+            {part.ahead > 0 ? <span className="shrink-0 text-muted">↑{part.ahead}</span> : null}
+            {part.dirty ? (
+                <span
+                    className="shrink-0 text-warning"
+                    role="img"
+                    data-tip={t("shell.header.dirty")}
+                    aria-label={t("shell.header.dirty")}
+                >
+                    ●
+                </span>
+            ) : null}
+        </>
+    );
+}
+
+function ContextPart({ part }: { part: HeaderContextPart }) {
+    const origin = usePanelOrigin();
+    if (part.marker != null) {
+        return (
+            <span className="molten-header-context-part" data-testid="molten-header-worktree">
+                <WorktreeChip marker={part.marker} hideBranch={true} />
+            </span>
+        );
+    }
+    if (part.click != null) {
+        return (
+            <button
+                type="button"
+                className={cn(
+                    "molten-header-context-part molten-header-link cursor-pointer",
+                    part.ci != null ? "is-ci" : "px-1"
+                )}
+                data-tip={part.title}
+                aria-label={part.ci != null ? part.title : undefined}
+                data-testid={`molten-header-${part.key}`}
+                onMouseDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                    e.stopPropagation();
+                    runContextClick(part, origin(e));
+                }}
+            >
+                <ContextPartBody part={part} />
+            </button>
+        );
+    }
+    return (
+        <span className="molten-header-context-part" data-tip={part.title}>
+            <ContextPartBody part={part} />
         </span>
     );
 }
@@ -251,7 +382,7 @@ export function MoltenHeaderLead({
             role="button"
             tabIndex={0}
             className="block-frame-view-icon molten-header-icon-switch cursor-pointer rounded-4 hover:bg-hover"
-            title={`${
+            data-tip={`${
                 localHostName
                     ? t("shell.header.connectedLocalHost", { host: localHostName })
                     : t("shell.header.connectedLocal")
@@ -287,7 +418,7 @@ export function MoltenHeaderLead({
                     <button
                         type="button"
                         className="block-frame-view-type molten-header-title px-1"
-                        title={state.titleHint}
+                        data-tip={state.titleHint}
                         onMouseDown={(e) => e.stopPropagation()}
                         onClick={(e) => {
                             e.stopPropagation();
@@ -307,6 +438,12 @@ export function MoltenHeaderLead({
                 ) : (
                     <div className="block-frame-view-type molten-header-title">{state.title}</div>
                 )}
+                {state.title && state.account != null && !state.preview ? (
+                    <HeaderAccount blockId={blockId} account={state.account} />
+                ) : null}
+                {state.title && state.account == null && state.accountPart != null && !state.preview ? (
+                    <PaneHeaderAccount blockId={blockId} agent={state.accountPart.agent} />
+                ) : null}
             </div>
             {preIcon}
             {state.context.length > 0 || state.remoteConnection || (state.model && !state.preview) ? (
@@ -327,7 +464,7 @@ export function MoltenHeaderLead({
                             role="button"
                             tabIndex={0}
                             className="molten-header-context-part molten-header-link cursor-pointer px-1"
-                            title={`${state.remoteTitle}\n${t("shell.header.clickToSwitch")}`}
+                            data-tip={`${state.remoteTitle}\n${t("shell.header.clickToSwitch")}`}
                             onMouseDown={(e) => e.stopPropagation()}
                             onClick={(e) => {
                                 e.stopPropagation();

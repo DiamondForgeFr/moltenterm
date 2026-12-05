@@ -213,14 +213,52 @@ export function tabNumbers(ticks: RadarTick[], leafNodeIds: string[], held: bool
 
 // ---- order (AC5) ------------------------------------------------------------------------------------------------
 
-// Where a dragged tab drops: the index, among the tabs in their current order, before which it goes (the tab itself
-// still counted), from the centres of the tabs and the pointer.
-export function dropIndex(centers: number[], x: number): number {
-    if (!centers?.length || !Number.isFinite(x)) {
-        return 0;
+// A tab's box on the strip in client pixels, where its slot is: the offset of a drag left out.
+export type StripTabBox = { columnId: string; left: number; right: number };
+
+// The strip as it is drawn at a moment of a drag (#2730): its tabs in their order, the visible area (null when no tab is
+// in view) and the left of the tab list, from which the drop mark is placed.
+export type StripGeometry = { tabs: StripTabBox[]; frame: { left: number; right: number }; listLeft: number };
+
+// Where a dragged tab would drop: the index among the strip's tabs before which it goes (the tab itself counted, the
+// count of tabs for the end), the column it goes before (null at the end), the drop mark's x in the tab list, and whether
+// the pointer is inside the visible area.
+export type StripDrop = { index: number; beforeId: string; markX: number; inFrame: boolean };
+
+// Where the tab of columnId drops once dragged by dx with the pointer at pointerX (AC5), read from the strip as it is
+// drawn now. The tab goes where it is drawn: before the first tab on its left whose centre its left edge has passed, or
+// after the last tab on its right whose centre its right edge has passed. Never the pointer nor the strip as it was at the
+// press (#2730): with them, a tab grabbed by its right half and laid over its left neighbour, or dragged while the strip
+// is laid out again (a tab added, the visible area moving), goes back to its place.
+export function stripDropAt(geometry: StripGeometry, columnId: string, dx: number, pointerX: number): StripDrop {
+    const tabs = geometry?.tabs ?? [];
+    const frame = geometry?.frame;
+    const inFrame = frame != null && pointerX >= frame.left && pointerX <= frame.right;
+    const from = tabs.findIndex((tab) => tab.columnId === columnId);
+    if (from === -1 || !Number.isFinite(dx)) {
+        return { index: -1, beforeId: null, markX: 0, inFrame };
     }
-    const at = centers.findIndex((c) => x < c);
-    return at === -1 ? centers.length : at;
+    const centre = (tab: StripTabBox) => (tab.left + tab.right) / 2;
+    const left = tabs[from].left + dx;
+    const right = tabs[from].right + dx;
+    let index = tabs.findIndex((tab, i) => i < from && left < centre(tab));
+    if (index === -1) {
+        index = from;
+        for (let i = tabs.length - 1; i > from; i--) {
+            if (right > centre(tabs[i])) {
+                index = i + 1;
+                break;
+            }
+        }
+    }
+    const n = tabs.length;
+    const edge = index < n ? tabs[index].left - TabGapPx / 2 : tabs[n - 1].right + TabGapPx / 2;
+    return {
+        index,
+        beforeId: index < n ? tabs[index].columnId : null,
+        markX: edge - (geometry.listLeft ?? 0),
+        inFrame,
+    };
 }
 
 // The carpet order once the column moves before the column at toIndex (columnIds.length: at the end); null when it

@@ -9,14 +9,18 @@
 import { WOS } from "@/app/store/global";
 import { globalStore } from "@/app/store/jotaiStore";
 import { cn, fireAndForget, makeIconClass } from "@/util/util";
+import type { VirtualElement } from "@floating-ui/react";
 import * as jotai from "jotai";
 import { useAtomValue } from "jotai";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { FaviconMark } from "../favicon/favicon-mark";
 import { faviconsAtom, requestFavicons } from "../favicon/favicon-store";
 import { panelSiteOf, siteNameOf } from "../favicon/site";
 import { faviconGlyphOf, pageOriginsOf } from "../favicon/site-glyph";
 import { useT } from "../i18n/i18n";
+import { TextField } from "../suite/fields";
+import { OptionTile } from "../suite/option-tile";
+import { Popover } from "../suite/popover";
 import { SidebarGlyph } from "./sidebar-icons";
 import { screenGlyphAtom, ViewGlyph } from "./view-glyph";
 import { configPaneMetas, siteIconChoice, ViewIconChoices, type GlyphFavicon } from "./view-menu-model";
@@ -63,13 +67,13 @@ function RenameBody({ state }: { state: ViewPopoverState }) {
         <>
             <div className="mt-sb-pop-head">{t("sidebar.views.renameTitle")}</div>
             <div className="px-1.5 pt-0.5 pb-1.5">
-                <input
+                <TextField
                     ref={inputRef}
-                    type="text"
+                    fill="sunk"
                     defaultValue={state.name}
                     aria-label={t("sidebar.views.renameTitle")}
                     data-testid="sidebar-rename-field"
-                    className="h-7 w-full rounded-6 border border-white/[0.12] bg-black/25 px-2 text-13 text-primary outline-none focus:border-accent"
+                    className="w-full"
                     onKeyDown={(e) => {
                         if (e.key === "Enter") {
                             e.preventDefault();
@@ -139,8 +143,8 @@ function IconBody({ state }: { state: ViewPopoverState }) {
                             key={site.origin}
                             type="button"
                             className={cn(
-                                "flex w-full cursor-pointer items-center gap-2 rounded-6 px-2 py-1.5 text-left text-12 text-primary transition-colors duration-120 ease-mt hover:bg-white/[0.08]",
-                                state.icon === siteIconChoice(site.origin) && "bg-white/[0.14]"
+                                "flex w-full cursor-pointer items-center gap-2 rounded-6 px-2 py-1.5 text-left text-12 text-primary transition-colors duration-120 ease-mt hover:bg-veil/[0.08]",
+                                state.icon === siteIconChoice(site.origin) && "bg-veil/[0.14]"
                             )}
                             aria-pressed={state.icon === siteIconChoice(site.origin)}
                             data-testid="sidebar-icon-site"
@@ -158,27 +162,24 @@ function IconBody({ state }: { state: ViewPopoverState }) {
             ) : null}
             <div className="grid grid-cols-6 gap-0.5 px-1.5 pb-1" role="group">
                 {ViewIconChoices.map((icon) => (
-                    <button
+                    <OptionTile
                         key={icon}
-                        type="button"
-                        className={cn(
-                            "flex h-8 w-8 cursor-pointer items-center justify-center rounded-6 text-primary transition-colors duration-120 ease-mt hover:bg-white/[0.12]",
-                            state.icon === icon && "bg-white/[0.14]"
-                        )}
-                        aria-pressed={state.icon === icon}
+                        role="button"
+                        selected={state.icon === icon}
                         aria-label={t("sidebar.views.iconChoice", { icon: icon.replace(/^brands@/, "") })}
                         data-testid="sidebar-icon-choice"
                         data-icon={icon}
+                        className="h-8 w-8 rounded-6 text-primary"
                         onClick={() => choose(icon)}
                     >
                         <i className={cn(makeIconClass(icon, true), "text-icon-16")} aria-hidden />
-                    </button>
+                    </OptionTile>
                 ))}
             </div>
-            <div className="mx-1.5 my-1 h-px bg-white/10" />
+            <div className="mx-1.5 my-1 h-px bg-veil/10" />
             <button
                 type="button"
-                className="mx-1 mb-1 flex w-[calc(100%-8px)] cursor-pointer items-center gap-2 rounded-6 px-2 py-1.5 text-left text-12 text-secondary transition-colors duration-120 ease-mt hover:bg-white/[0.08] hover:text-primary"
+                className="mx-1 mb-1 flex w-[calc(100%-8px)] cursor-pointer items-center gap-2 rounded-6 px-2 py-1.5 text-left text-12 text-secondary transition-colors duration-120 ease-mt hover:bg-veil/[0.08] hover:text-primary"
                 data-testid="sidebar-icon-panels"
                 onClick={() => choose(null)}
             >
@@ -193,17 +194,10 @@ function IconBody({ state }: { state: ViewPopoverState }) {
 export function ViewPopoverHost() {
     const state = useAtomValue(viewPopoverAtom);
     const boxRef = useRef<HTMLDivElement>(null);
-    const [pos, setPos] = useState<{ left: number; top: number }>(null);
-    useLayoutEffect(() => {
-        if (state == null || boxRef.current == null) {
-            setPos(null);
-            return;
-        }
-        const box = boxRef.current.getBoundingClientRect();
-        const left = Math.max(EdgeGap, Math.min(state.x, window.innerWidth - box.width - EdgeGap));
-        const top = Math.max(EdgeGap, Math.min(state.y, window.innerHeight - box.height - EdgeGap));
-        setPos({ left, top });
-    }, [state]);
+    const x = state?.x ?? 0;
+    const y = state?.y ?? 0;
+    // Placed where the menu was opened, kept inside the window.
+    const anchor = useMemo<VirtualElement>(() => ({ getBoundingClientRect: () => new DOMRect(x, y, 0, 0) }), [x, y]);
     useEffect(() => {
         if (state == null) {
             return;
@@ -231,19 +225,22 @@ export function ViewPopoverHost() {
         return null;
     }
     return (
-        <div
-            ref={boxRef}
+        <Popover
+            anchor={anchor}
+            strategy="fixed"
+            gap={0}
+            edge={EdgeGap}
+            slide
+            layer="hint"
+            dismiss={false}
+            portal={false}
+            elementRef={boxRef}
             role="dialog"
-            className="mt-sb-pop fixed z-[1000] rounded-4 py-1"
-            style={{
-                width: PopoverWidth[state.kind],
-                left: pos?.left ?? state.x,
-                top: pos?.top ?? state.y,
-                visibility: pos == null ? "hidden" : "visible",
-            }}
+            className="py-1"
+            style={{ width: PopoverWidth[state.kind] }}
             data-testid={`sidebar-${state.kind}-popover`}
         >
             {state.kind === "rename" ? <RenameBody state={state} /> : <IconBody state={state} />}
-        </div>
+        </Popover>
     );
 }

@@ -6,13 +6,15 @@
 // rebase #737 on develop".
 
 import { useLocale, useT } from "../i18n/i18n";
+import { PanelToolbar } from "../suite/panel-toolbar";
+import { when } from "../time-format";
 
 // must match OriginMetaKey and AgentOrigin in pkg/molten/review/agentstart.go, and Origin in
 // pkg/molten/brainstorm/launch.go (kind "brainstorm", its step "setup", "update" or "handoff", #2251)
 export const OriginMetaKey = "molten:origin";
 
 export type AgentOrigin = {
-    kind: "rebase" | "restart" | "batch" | "investigate" | "release" | "finish" | "lead" | "brainstorm";
+    kind: "rebase" | "restart" | "batch" | "investigate" | "release" | "finish" | "lead" | "brainstorm" | "security";
     repo: string;
     number: number;
     branch: string;
@@ -26,6 +28,11 @@ export type AgentOrigin = {
     tag?: string;
     phase?: string;
     step?: string;
+    // The ticket and the advisories a security fix's agent works on (#2589); auto: started under the developer's consent,
+    // without a click.
+    ticket?: number;
+    advisories?: string;
+    auto?: boolean;
     mode: string;
     at: number;
 };
@@ -39,6 +46,7 @@ const OriginKinds: AgentOrigin["kind"][] = [
     "finish",
     "lead",
     "brainstorm",
+    "security",
 ];
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
@@ -59,7 +67,7 @@ export function readOrigin(value: any): AgentOrigin {
 }
 
 export function originTime(at: number, locale?: string): string {
-    return new Date(at).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+    return when(at, "clock", { locale });
 }
 
 export function originText(origin: AgentOrigin, translate: Translate, locale?: string): string {
@@ -72,7 +80,12 @@ export function originText(origin: AgentOrigin, translate: Translate, locale?: s
         count: origin.count ?? 0,
         tag: origin.tag ?? "",
         step: origin.step ?? "",
+        ticket: origin.ticket ?? 0,
+        advisories: origin.advisories ?? "",
     };
+    if (origin.kind === "security") {
+        return translate(origin.auto ? "agentOrigin.securityAuto" : "agentOrigin.security", vars);
+    }
     if (origin.kind === "release") {
         return translate(origin.mode === "together" ? "agentOrigin.releaseTogether" : "agentOrigin.release", vars);
     }
@@ -114,13 +127,16 @@ export function AgentOriginBanner({ value }: { value: any }) {
         return null;
     }
     return (
-        <div
-            className="flex shrink-0 items-center gap-2 border-b border-border/60 bg-black/20 px-2.5 py-1 text-11 leading-4 text-secondary"
+        <PanelToolbar
+            tone="note"
+            density="tight"
+            size="meta"
+            className="leading-4"
             data-testid="agent-origin"
             role="note"
         >
             <i className="fa fa-solid fa-circle-info text-10 text-muted" aria-hidden />
             <span className="min-w-0 truncate">{originText(origin, t, locale)}</span>
-        </div>
+        </PanelToolbar>
     );
 }

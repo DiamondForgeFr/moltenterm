@@ -14,36 +14,8 @@ import { OverlayScrollbarsComponent } from "overlayscrollbars-react";
 import * as React from "react";
 import { useT } from "../../moltenterm-shell/i18n/i18n"; // MOLTENTERM-PATCH (#623)
 import { DominoLoader } from "../../moltenterm-shell/suite/suite"; // MOLTENTERM-PATCH (#1714)
+import { duration } from "../../moltenterm-shell/time-format"; // MOLTENTERM-PATCH (#2643)
 import { BlockEnv } from "./blockenv";
-
-function formatElapsedTime(elapsedMs: number): string {
-    if (elapsedMs <= 0) {
-        return "";
-    }
-
-    const elapsedSeconds = Math.floor(elapsedMs / 1000);
-
-    if (elapsedSeconds < 60) {
-        return `${elapsedSeconds}s`;
-    }
-
-    const elapsedMinutes = Math.floor(elapsedSeconds / 60);
-    if (elapsedMinutes < 60) {
-        return `${elapsedMinutes}m`;
-    }
-
-    const elapsedHours = Math.floor(elapsedMinutes / 60);
-    const remainingMinutes = elapsedMinutes % 60;
-
-    if (elapsedHours < 24) {
-        if (remainingMinutes === 0) {
-            return `${elapsedHours}h`;
-        }
-        return `${elapsedHours}h${remainingMinutes}m`;
-    }
-
-    return "more than a day";
-}
 
 const StalledOverlay = React.memo(
     ({
@@ -73,7 +45,7 @@ const StalledOverlay = React.memo(
                 const now = Date.now();
                 const lastActivity = connStatus.lastactivitybeforestalledtime!;
                 const elapsed = now - lastActivity;
-                setElapsedTime(formatElapsedTime(elapsed));
+                setElapsedTime(elapsed > 0 ? duration(elapsed) : ""); // MOLTENTERM-PATCH (#2643)
             };
 
             updateElapsed();
@@ -90,7 +62,7 @@ const StalledOverlay = React.memo(
                 <div className="flex items-center gap-3 w-full pt-2.5 pb-2.5 pr-2 pl-3">
                     <i
                         className="fa-solid fa-triangle-exclamation text-warning text-base shrink-0"
-                        title={t("wave.conn.stalledTitle")} // MOLTENTERM-PATCH (#623)
+                        data-tip={t("wave.conn.stalledTitle")} // MOLTENTERM-PATCH (#623, #2661)
                     ></i>
                     <div className="text-[11px] font-semibold leading-4 tracking-[0.11px] text-white min-w-0 flex-1 break-words @max-xxs:hidden">
                         {t("wave.conn.stalled", { name: connName })}
@@ -100,7 +72,7 @@ const StalledOverlay = React.memo(
                     <Button
                         className="outlined grey text-[11px] py-[3px] px-[7px] @max-w350:text-[12px] @max-w350:py-[5px] @max-w350:px-[6px]"
                         onClick={handleDisconnect}
-                        title={t("wave.conn.disconnect")} // MOLTENTERM-PATCH (#623)
+                        data-tip={t("wave.conn.disconnect")} // MOLTENTERM-PATCH (#623, #2661)
                     >
                         <span className="@max-w350:hidden!">{t("wave.conn.disconnect")}</span>
                         <i className="fa-solid fa-link-slash hidden! @max-w350:inline!"></i>

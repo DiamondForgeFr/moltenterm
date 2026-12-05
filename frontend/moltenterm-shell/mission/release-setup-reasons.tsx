@@ -6,6 +6,9 @@
 
 import { cn } from "@/util/util";
 import { useT, useTCount } from "../i18n/i18n";
+import { MoltenButton } from "../suite/button";
+import { Callout } from "../suite/labels";
+import { SetupBlock } from "./release-setup-block";
 import {
     dismissedLabel,
     diverged,
@@ -134,20 +137,16 @@ export function FlowReasons({ draft, options }: { draft: SetupDraft; options: Se
     }
     const warn = requiresPr(draft.facts.protection) || diverged(draft.facts.divergence);
     return (
-        <div
-            className={cn(
-                "flex flex-col gap-1 rounded-6 border px-3 py-2 text-12 text-secondary",
-                warn ? "border-warning/40 bg-warning/5" : "border-border"
-            )}
-            data-testid="setup-why"
-        >
-            <div className="text-12 text-primary">{t("mc.setup.why.title")}</div>
-            {protection != null ? <p data-testid="setup-why-protection">{protection}</p> : null}
-            {divergence.length > 0 ? <p data-testid="setup-why-divergence">{divergence.join(" ")}</p> : null}
-            {others.map((line) => (
-                <p key={line}>{line}</p>
-            ))}
-        </div>
+        <Callout tone={warn ? "warning" : "info"} plain data-testid="setup-why">
+            <div className="flex flex-col gap-1">
+                <div className="text-12 text-primary">{t("mc.setup.why.title")}</div>
+                {protection != null ? <p data-testid="setup-why-protection">{protection}</p> : null}
+                {divergence.length > 0 ? <p data-testid="setup-why-divergence">{divergence.join(" ")}</p> : null}
+                {others.map((line) => (
+                    <p key={line}>{line}</p>
+                ))}
+            </div>
+        </Callout>
     );
 }
 
@@ -192,14 +191,10 @@ export function LabelsSection({
     draft,
     options,
     onChange,
-    sectionClass,
-    titleClass,
 }: {
     draft: SetupDraft;
     options: SetupOptions;
     onChange: (o: SetupOptions) => void;
-    sectionClass: string;
-    titleClass: string;
 }) {
     const t = useT();
     const labels = draft.facts.labels ?? [];
@@ -207,8 +202,7 @@ export function LabelsSection({
         return null;
     }
     return (
-        <div className={sectionClass} data-testid="setup-labels">
-            <div className={titleClass}>{t("mc.setup.choices.labels")}</div>
+        <SetupBlock title={t("mc.setup.choices.labels")} concept="ribbon" data-testid="setup-labels">
             <p className="text-11 text-muted">
                 {t("mc.setup.choices.labelsHint", { version: draft.facts.currentversion ?? "" })}
             </p>
@@ -256,17 +250,19 @@ export function LabelsSection({
                                 )}
                             </span>
                         </label>
-                        <button
+                        <MoltenButton
+                            variant="secondary"
+                            size="sm"
                             type="button"
-                            className="shrink-0 cursor-pointer rounded-4 border border-border px-1.5 py-0.5 text-11 text-muted hover:text-primary"
+                            className="shrink-0 px-1.5"
                             onClick={() => onChange(dismissedLabel(options, l, !dismissed))}
                             data-testid="setup-label-dismiss"
                         >
                             {dismissed ? t("mc.setup.choices.notLabelUndo") : t("mc.setup.choices.notLabel")}
-                        </button>
+                        </MoltenButton>
                     </div>
                 );
             })}
-        </div>
+        </SetupBlock>
     );
 }

@@ -5,10 +5,12 @@
 // subtitle, the content, then the buttons; Escape answers like the dialog's cancel.
 
 import { cn } from "@/util/util";
+import { X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { captureModalInvoker, containModalFocus, modalOwnsKeys, topModal } from "./modal-focus";
 import { ScrimClass } from "./modal-open";
+import { MoltenButton } from "./suite/button";
 import { GlowRing } from "./suite/suite";
 
 // The overlay rule and its scrim live in modal-open.ts, which the global keys read without loading React.
@@ -17,6 +19,9 @@ export { modalIsOpen, ScrimClass } from "./modal-open";
 // The suite's dialog frame (#658, #890, #905): 4 px corners, the thin border, the raised surface. Wave's Modal draws the
 // same frame through modal.scss and carries the same marker, which the frame test looks for on every dialog.
 export const DialogFrameClass = "molten-dialog-frame rounded-4 border border-border bg-surface-3 shadow-e3";
+// A dialog that hosts section blocks stands on the blocks' host ground (--df-ground, the body's df-tile-room) from its
+// header to its buttons: on the raised surface the blocks would sink into it, or match it in light (#2675).
+export const SuiteDialogFrameClass = "molten-dialog-frame rounded-4 border border-border bg-(--df-ground) shadow-e3";
 
 // enabled may be a function, read at the key press, for a state the component does not render from.
 export function useEscape(enabled: boolean | (() => boolean), onEscape: () => void, role?: string | string[]) {
@@ -55,6 +60,7 @@ export function DialogFrame({
     fill,
     onBackdrop,
     onEscape,
+    closeButton,
     suite,
     noGlow,
     children,
@@ -83,6 +89,9 @@ export function DialogFrame({
     onBackdrop?: () => void;
     // Undefined keeps Escape blocked while a confirmation is busy.
     onEscape?: () => void;
+    // A cross at the header's right, for a dialog the developer may want to leave in one click (Manage contexts, #2534).
+    // It answers like the dialog's cancel; the label names it for assistive tech.
+    closeButton?: { label: string; onClick: () => void; testId?: string };
     // The DiamondForge suite frame (#658): room for its section blocks' chips and corner icons.
     suite?: boolean;
     // Every open dialog carries the suite's turning light (#890). Opt out only for a reason worth writing at the call
@@ -96,6 +105,19 @@ export function DialogFrame({
     const [invoker] = useState(captureModalInvoker);
     const escape = useRef(onEscape);
     escape.current = onEscape;
+    const heading = (
+        <>
+            <div className="text-13 leading-5 font-semibold">{title}</div>
+            {subtitle ? (
+                <div
+                    className={cn("mt-0.5 text-muted", !subtitleWraps && "truncate", subtitleClass ?? "text-12")}
+                    data-tip={subtitleTooltip ?? (subtitleWraps ? undefined : subtitle)}
+                >
+                    {subtitle}
+                </div>
+            ) : null}
+        </>
+    );
     // A layout effect: a dialog opened from a pane (branch cleaning, #746) sees the pane take its focus back in the
     // same click, before a passive effect would be listening.
     useLayoutEffect(() => {
@@ -138,26 +160,31 @@ export function DialogFrame({
                 tabIndex={-1}
                 className={cn(
                     "relative flex max-h-[calc(100vh-64px)] max-w-[calc(100vw-32px)] flex-col",
-                    DialogFrameClass,
+                    suite ? SuiteDialogFrameClass : DialogFrameClass,
                     fill
                         ? "h-[calc(100vh-64px)] w-[calc(100vw-32px)]"
                         : (widthClass ?? (wide ? "w-[600px]" : "w-[500px]"))
                 )}
             >
                 <div className="shrink-0 border-b border-border px-4 py-3">
-                    <div className="text-13 leading-5 font-semibold">{title}</div>
-                    {subtitle ? (
-                        <div
-                            className={cn(
-                                "mt-0.5 text-muted",
-                                !subtitleWraps && "truncate",
-                                subtitleClass ?? "text-12"
-                            )}
-                            title={subtitleTooltip ?? (subtitleWraps ? undefined : subtitle)}
-                        >
-                            {subtitle}
+                    {closeButton != null ? (
+                        <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">{heading}</div>
+                            <MoltenButton
+                                variant="icon"
+                                type="button"
+                                aria-label={closeButton.label}
+                                data-tip={closeButton.label}
+                                data-testid={closeButton.testId}
+                                className="-mt-0.5 -mr-1 rounded-4"
+                                onClick={closeButton.onClick}
+                            >
+                                <X className="h-4 w-4" aria-hidden />
+                            </MoltenButton>
                         </div>
-                    ) : null}
+                    ) : (
+                        heading
+                    )}
                     {belowSubtitle}
                 </div>
                 {noGlow ? null : <GlowRing on />}
@@ -165,7 +192,7 @@ export function DialogFrame({
                     className={cn(
                         "flex min-h-0 flex-col overflow-auto text-12",
                         fill && "flex-1",
-                        suite ? "px-6 pt-1 pb-6" : "gap-3 px-4 py-3"
+                        suite ? "df-tile-room [--df-tile-room:9px] pt-1 pb-6" : "gap-3 px-4 py-3"
                     )}
                 >
                     {children}

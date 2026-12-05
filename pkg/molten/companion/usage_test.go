@@ -30,7 +30,7 @@ func TestUsageHiddenBehindAProvider(t *testing.T) {
 	}
 }
 
-func TestEverySupportedAgentHasAUsagePage(t *testing.T) {
+func TestSupportedAgentsWithUsageHaveAnAdapter(t *testing.T) {
 	for _, agent := range SupportedAgents {
 		if usage.For(agent) == nil {
 			t.Errorf("%s has a companion but no usage adapter", agent)

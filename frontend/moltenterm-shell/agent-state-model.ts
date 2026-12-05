@@ -7,6 +7,7 @@
 
 import { t } from "./i18n/i18n";
 import { serverText, ServerText } from "./i18n/server-text";
+import type { StateMarkKind } from "./state-mark";
 
 // must match pkg/molten/agentstate.go
 export const AgentStateEvent = "molten:agentstate";
@@ -15,6 +16,144 @@ export const AgentStatesCommand = "moltenagentstates";
 export const AgentStateSeenCommand = "moltenagentstateseen";
 export const AgentStopSettleCommand = "moltenagentstopsettle";
 export const AgentUseCommand = "moltenagentuse";
+// How loaded this computer is, read while the activity popover is open (#2502).
+export const MachineLoadCommand = "moltenmachineload";
+// Whether one more agent may start without going past what this computer takes (#2770), read before MoltenTerm starts one.
+export const AgentStartAdviceCommand = "moltenagentstartadvice";
+
+// must match BackgroundJob in pkg/molten/agentwork.go: a command a sub-agent left running in the background (#2502),
+// named by its kind in plain words (activity/job-words.ts); arg is the one word a kind may carry; since is when it
+// started, in Unix milliseconds.
+export type BackgroundJob = { kind: string; arg?: string; since?: number };
+
+// must match SubagentWork in pkg/molten/agentwork.go: a sub-agent of the agent's session that works now, with the jobs
+// it waits for (#2502).
+export type SubagentWork = {
+    id: string;
+    description?: string;
+    kind?: string;
+    started?: number;
+    waiting?: boolean;
+    jobs?: BackgroundJob[];
+};
+
+// must match Reading in pkg/molten/machineload/machineload.go
+export type MachineLoad = { known: boolean; load1?: number; cores?: number; percore?: number; loaded?: boolean };
+
+// What this computer takes (#2766, #2767, FR-SHELL-161): the companion's Resources block and the activity popover's strip
+// read it, only while they show.
+export const ResourcesCommand = "moltenresources";
+
+// must match HeavyRun in pkg/molten/resources/view.go: a heavy command that holds a place, waits for one or runs outside
+// the queue. Only the fields that mean something for its list are set; since is when it started or began to waiting
+// (Unix ms), cores and mem what its process tree takes now (cores busy, bytes resident).
+export type ResourcesHeavyRun = {
+    id?: string;
+    agent?: string;
+    ticket?: number;
+    kind?: string;
+    branch?: string;
+    // The workspace of the terminal the command runs in, read from the caller's own token: absent when wavesrv does not
+    // know that terminal.
+    workspaceid?: string;
+    // The developer chose to run it anyway (#2768), so it holds a place over the ceiling (holders only).
+    over?: boolean;
+    since?: number;
+    position?: number;
+    cores?: number;
+    mem?: number;
+};
+
+// must match Machine in pkg/molten/resources/view.go: a number the system did not give is absent, never guessed.
+export type ResourcesMachine = {
+    known: boolean;
+    cores: number;
+    perfcores?: number;
+    load1?: number;
+    load5?: number;
+    percore?: number;
+    cpubusy?: number;
+    cpupressure?: number;
+    memtotal?: number;
+    memavailable?: number;
+    swapused?: number;
+    pressure: "normal" | "warn" | "critical" | "unknown";
+    loaded: boolean;
+};
+
+// must match Slots in pkg/molten/resources/view.go
+export type ResourcesSlots = {
+    max: number;
+    ceiling: number;
+    inuse: number;
+    threads: number;
+    open: boolean;
+    reason?: string;
+    holders: ResourcesHeavyRun[];
+    queued: ResourcesHeavyRun[];
+    outside: ResourcesHeavyRun[];
+    // What the run times say of a wider slot, by kind of heavy command (#2773): advice only.
+    width?: ResourcesWidthNote[];
+};
+
+// must match WidthNote in pkg/molten/resources/learn.go: the narrowest and the widest width a kind of heavy command ran at,
+// their median run times in ms, and whether the wider one was clearly faster.
+export type ResourcesWidthNote = {
+    kind: string;
+    narrow: number;
+    wide: number;
+    narrowms: number;
+    widems: number;
+    helps: boolean;
+};
+
+// Where a share of the budget comes from (pkg/molten/resources FromDefault, FromMeasured, FromLearned): the formula's own
+// default, the agents at work now, or what this computer learned of its own agents.
+export type ResourcesShareFrom = "default" | "measured" | "learned";
+
+// must match Agents in pkg/molten/resources/view.go
+export type ResourcesAgents = {
+    working: number;
+    max: number;
+    available: number;
+    reason?: string;
+    perslot: number;
+    permem: number;
+    // Where those two come from, and since when what was learned was taken (Unix ms, absent unless learned) (#2773).
+    permemfrom?: ResourcesShareFrom;
+    permemsince?: number;
+    perslotfrom?: ResourcesShareFrom;
+    perslotsince?: number;
+    measured: number;
+    mem?: number;
+};
+
+// must match Setting in pkg/molten/resources/settings.go: whether the developer's number is in force, what is in use and what
+// automatic gives with the other settings as they are. The memory is in bytes.
+export type ResourcesSetting = { set: boolean; value: number; auto: number };
+
+// must match SettingsView in pkg/molten/resources/settings.go (#2773)
+export type ResourcesSettings = {
+    reservecores: ResourcesSetting;
+    reservemem: ResourcesSetting;
+    slots: ResourcesSetting;
+    agents: ResourcesSetting;
+};
+
+// must match Disk in pkg/molten/resources/disk.go: the volume the data lives on, absent when it could not be read.
+export type ResourcesDisk = { data?: { free: number; total: number }; low: boolean };
+
+// must match View in pkg/molten/resources/view.go
+export type ResourcesView = {
+    at: number;
+    machine: ResourcesMachine;
+    reserve: { cores: number; mem: number };
+    slots: ResourcesSlots;
+    agents: ResourcesAgents;
+    settings?: ResourcesSettings;
+    disk?: ResourcesDisk;
+    advice?: string;
+};
 
 // How long a done agent's pane must stay in view, unfocused, before it counts as seen (#784).
 export const AgentSeenDwellMs = 1500;
@@ -58,6 +197,13 @@ export type AgentStateInfo = {
     // session's prompt is idle and takes a message.
     subagents?: number;
     background?: boolean;
+    // The sub-agents at work as their own files say (#2502), with the background jobs they wait for: those that wait
+    // on their own tests or build after the lead's turn ended are in it, and counted by subagents.
+    work?: SubagentWork[];
+    // The services the session left running in the background (#2583): a dev server, a daemon. One entry each, in the
+    // order they started: the words the agent gave it, "" when it gave none. A service is not work: state is never
+    // working because of one.
+    services?: string[];
     cleared?: boolean;
     // The block is Brokk's own session (FR-BOSS-009, AC26): no list of agents shows it, his face alone shows it works.
     own?: boolean;
@@ -253,18 +399,20 @@ export function agentStateLabel(state: string): string {
     return state ?? "";
 }
 
-// The dot's colour and shape per state, as class strings (the heat tokens, FR-SHELL-116). Working is an incandescent
-// 270° arc, like the tab's mark, which turns on the working beat and stays apart from waiting's haloed violet dot when
-// it stands still (#473: the dot has no animation of its own).
-export const AgentStateDotClasses: Record<string, string> = {
-    waiting:
-        "bg-[var(--mt-state-waiting)] shadow-[0_0_0_2px_color-mix(in_srgb,var(--mt-state-waiting)_30%,transparent)]",
-    error: "rounded-none rotate-45 scale-[0.82] bg-[var(--mt-state-blocked)]",
-    working:
-        "border-2 border-[var(--mt-state-running)] border-r-[color-mix(in_srgb,var(--mt-state-running)_25%,transparent)]",
-    done: "bg-[var(--mt-state-ready)]",
-    idle: "bg-secondary",
+// The agent's state on the heat scale (FR-SHELL-116), drawn by StateMark: working is an incandescent 270° arc, like the
+// tab's mark, which turns on the working beat and stays apart from waiting's haloed violet dot when it stands still
+// (#473); an idle agent is a hollow dot.
+export const AgentStateMarks: Record<string, StateMarkKind> = {
+    waiting: "waiting",
+    error: "blocked",
+    working: "running",
+    done: "ready",
+    idle: "draft",
 };
+
+export function agentStateMark(state: string): StateMarkKind {
+    return AgentStateMarks[state] ?? AgentStateMarks.idle;
+}
 
 // How a list or a title names a session's agent (FR-CONT-014): "Jérôme · Claude Code", the agent's name alone without
 // a first name. Must match AgentLabel in pkg/molten/agentstate.go.
@@ -311,9 +459,12 @@ export function agentProviderLabel(info: AgentStateInfo, fallback = "Agent"): st
     return first ? `${first} · ${kind}` : kind;
 }
 
+// What names an agent in a sentence: a session's state, or a page an agent holds (which has no first name).
+export type AgentCallNameSource = { firstname?: string; agentname?: string; agent?: string };
+
 // How a sentence names a session's agent: its first name, else the agent's name ("Shared with Jérôme").
-export function agentCallName(info: AgentStateInfo, fallback = "Agent"): string {
-    return (info?.firstname ?? "").trim() || info?.agentname || info?.agent || fallback;
+export function agentCallName(info: AgentCallNameSource, fallback = "Agent"): string {
+    return (info?.firstname ?? "").trim() || (info?.agentname ?? "").trim() || (info?.agent ?? "").trim() || fallback;
 }
 
 export function agentStateTitle(info: AgentStateInfo): string {

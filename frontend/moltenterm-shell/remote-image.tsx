@@ -25,7 +25,7 @@ export function RemoteImageLink({ src, alt }: { src: string; alt?: string }) {
                 e.preventDefault();
                 void openLink(src);
             }}
-            title={t("wave.markdown.remoteImageTitle", { address: src })}
+            data-tip={t("wave.markdown.remoteImageTitle", { address: src })}
             data-testid="remote-image-link"
             className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-4 border border-border px-1.5 py-0.5 align-middle text-accent hover:underline"
         >

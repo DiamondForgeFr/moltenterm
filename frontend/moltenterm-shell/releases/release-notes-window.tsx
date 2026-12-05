@@ -15,9 +15,12 @@ import { BuildIdentity, isReleaseChannel } from "../build/build-identity";
 import type { MoltentermBuildChange } from "../build/build-info";
 import { currentBuildIdentity, readBuildInfo } from "../build/current-build";
 import { DialogFrame } from "../dialog-frame";
-import { getLocale, useT } from "../i18n/i18n";
+import { useT } from "../i18n/i18n";
 import { readableSubject } from "../mission/versions";
+import { MoltenButton } from "../suite/button";
+import { Tag } from "../suite/labels";
 import { SuiteSignature } from "../suite/suite";
+import { when } from "../time-format";
 import { BuildChanges, BundledReleaseNotes } from "./release-notes-bundle";
 import { entryFor, groupBuildChanges, groupReleases, ReleaseNoteEntry, visibleEntries } from "./release-notes-catalog";
 import { ReleaseNotesModel } from "./release-notes-store";
@@ -75,24 +78,9 @@ export function makeReleaseHistory(
     return { rows, selectable: rows.filter((r) => r.kind !== "upcoming").map((r) => r.key) };
 }
 
-function Badge({ children, tone }: { children: React.ReactNode; tone?: "accent" | "muted" }) {
-    return (
-        <span
-            className={cn(
-                "shrink-0 rounded-4 border px-1 text-11 leading-4 font-medium",
-                tone === "accent" ? "border-accent/60 text-accent" : "border-border text-muted"
-            )}
-        >
-            {children}
-        </span>
-    );
-}
-
 function formatDate(date: string): string {
     const d = /^\d{4}-\d{2}-\d{2}$/.test(date ?? "") ? new Date(`${date}T12:00:00Z`) : null;
-    return d == null || Number.isNaN(d.getTime())
-        ? ""
-        : d.toLocaleDateString(getLocale(), { day: "numeric", month: "long", year: "numeric" });
+    return d == null ? "" : when(d, "dayLongYear");
 }
 
 function ChangeList({ title, changes }: { title: string; changes: MoltentermBuildChange[] }) {
@@ -106,7 +94,7 @@ function ChangeList({ title, changes }: { title: string; changes: MoltentermBuil
                 {changes.map((c) => {
                     const s = readableSubject(c.subject);
                     return (
-                        <li key={c.sha} className="flex min-w-0 gap-1.5" title={c.subject}>
+                        <li key={c.sha} className="flex min-w-0 gap-1.5" data-tip={c.subject}>
                             <span className="shrink-0 font-mono text-11 text-muted">{c.sha}</span>
                             <span className="min-w-0 truncate">
                                 {s.ticket ? <span className="text-muted">#{s.ticket} </span> : null}
@@ -134,9 +122,7 @@ function ThisBuildPane({ identity }: { identity: BuildIdentity }) {
                 <div className="mt-0.5 text-12 text-secondary">{identity.buildLine}</div>
                 {identity.commitLine ? <div className="font-mono text-11 text-muted">{identity.commitLine}</div> : null}
                 {build?.builtAt ? (
-                    <div className="text-11 text-muted">
-                        {t("releases.built", { date: new Date(build.builtAt).toLocaleString(getLocale()) })}
-                    </div>
+                    <div className="text-11 text-muted">{t("releases.built", { date: when(build.builtAt) })}</div>
                 ) : null}
             </header>
             {total === 0 ? (
@@ -273,13 +259,9 @@ export function ReleaseNotesWindow() {
             trapFocus={true}
             onBackdrop={() => model.close()}
             buttons={
-                <button
-                    type="button"
-                    onClick={() => model.close()}
-                    className="cursor-pointer rounded-6 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary"
-                >
+                <MoltenButton type="button" variant="secondary" onClick={() => model.close()}>
                     {t("common.close")}
-                </button>
+                </MoltenButton>
             }
         >
             <div className="-mx-4 -my-3 flex h-[min(62vh,520px)] min-h-0" data-testid="release-notes-window">
@@ -326,7 +308,7 @@ export function ReleaseNotesWindow() {
                                         {row.kind === "build" ? (
                                             <>
                                                 <span>{t("releases.thisBuild")}</span>
-                                                <Badge tone="accent">{t("releases.installed")}</Badge>
+                                                <Tag tone="success">{t("releases.installed")}</Tag>
                                             </>
                                         ) : (
                                             <>
@@ -334,11 +316,11 @@ export function ReleaseNotesWindow() {
                                                     {row.entry.version}
                                                 </span>
                                                 {row.offered ? (
-                                                    <Badge tone="accent">{t("releases.offered")}</Badge>
+                                                    <Tag tone="accent">{t("releases.offered")}</Tag>
                                                 ) : installed(row.entry) ? (
-                                                    <Badge tone="accent">{t("releases.installed")}</Badge>
+                                                    <Tag tone="success">{t("releases.installed")}</Tag>
                                                 ) : row.entry.prerelease ? (
-                                                    <Badge>{t("releases.candidateBadge")}</Badge>
+                                                    <Tag>{t("releases.candidateBadge")}</Tag>
                                                 ) : null}
                                             </>
                                         )}

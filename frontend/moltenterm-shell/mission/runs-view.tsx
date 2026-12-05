@@ -2,36 +2,35 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // Starting and following a project's declared builds (FR-MC-006, DS-MC-005): the trust prompt the first run of a
-// project's commands asks for, the log a run's panels read, and the list of recent builds. The build's row in the
-// overview's band is build-run-row.tsx (#2188).
+// project's commands asks for and the log a run's panels read. The build's row in the overview's band is
+// build-run-row.tsx (#2188), the list of recent builds is the Builds and releases tab's (cicd-builds.tsx, #2699).
 
 import { getApi } from "@/app/store/global";
-import { cn, fireAndForget } from "@/util/util";
+import { fireAndForget } from "@/util/util";
 import { useEffect, useRef, useState } from "react";
 import { useRestoreFocus } from "../busy-close";
 import { DialogFrame } from "../dialog-frame";
 import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
+import { Tag, type TagTone } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { whileShown } from "../tab-activity";
 import { everyInPanel, usePanelBlockId } from "../view360/offcarpet-model";
 import { pathParent } from "../workspace-project";
 import { BuildManifest } from "./builds-model";
 import { missionBuilds, missionLog, missionRun, missionTrust } from "./mission-client";
-import { logTail, RunRecord, RunState, RunStateLabels, UntrustedInfo } from "./mission-model";
-import { timeAgo } from "./time-format";
+import { RunRecord, RunState, RunStateLabels, UntrustedInfo } from "./mission-model";
+import { SlotAsk } from "./slot-ask";
+import type { SlotAnswer, SlotBusy } from "./slot-ask-model";
 
-const StateClasses: Record<RunState, string> = {
-    running: "bg-accent/20 text-primary",
-    success: "bg-success/20 text-success",
-    failure: "bg-error/20 text-primary",
-    cancelled: "bg-hover text-muted",
-    lost: "bg-warning/20 text-warning",
+const StateTones: Record<RunState, TagTone> = {
+    running: "neutral",
+    success: "success",
+    failure: "danger",
+    cancelled: "neutral",
+    lost: "warning",
 };
-
-const PlainButton =
-    "cursor-pointer rounded-6 border border-border px-2 py-1 text-12 text-secondary hover:bg-hover hover:text-primary";
 
 export function TrustPrompt({
     projectName,
@@ -78,29 +77,30 @@ export function TrustPrompt({
             onBackdrop={busy ? undefined : onCancel}
             buttons={
                 <>
-                    <button
+                    <MoltenButton
                         ref={cancelRef}
+                        variant="secondary"
                         type="button"
                         onClick={onCancel}
                         disabled={busy}
-                        className={cn(PlainButton, "disabled:cursor-default disabled:opacity-50")}
+                        className="px-2 py-1"
                     >
                         {t("common.cancel")}
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="primary"
                         type="button"
                         onClick={onTrust}
                         disabled={busy}
                         aria-busy={busy}
-                        className="molten-btn inline-flex cursor-pointer items-center rounded-6 px-3 py-1 text-12 disabled:cursor-default disabled:opacity-50"
+                        className="inline-flex items-center py-1"
                         data-testid="mc-trust-go"
                     >
                         {busy ? <DominoLoader className="mr-1.5" /> : null}
                         {busy
                             ? t(approveOnly ? "mc.trust.trusting" : "mc.common.starting")
                             : t(approveOnly ? "mc.trust.trust" : "mc.trust.trustAndRun")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 </>
             }
         >
@@ -108,9 +108,7 @@ export function TrustPrompt({
                 {info.commands.map((c) => (
                     <div key={`${c.kind}:${c.id}`} className="border-b border-border py-1.5 last:border-b-0">
                         <div className="text-12">
-                            <span className="mr-1.5 rounded-4 bg-hover px-1 text-11 text-muted uppercase">
-                                {c.kind}
-                            </span>
+                            <Tag className="mr-1.5">{c.kind}</Tag>
                             {c.title || c.id}
                         </div>
                         <code className="block text-11 break-all text-secondary">
@@ -126,18 +124,43 @@ export function TrustPrompt({
 
 type PendingRun = { kind: string; id: string; info: UntrustedInfo };
 
+// A build the developer started while every heavy-work slot is taken (#2768): it waits for the answer.
+type AskedRun = { kind: string; id: string; busy: SlotBusy };
+
+export type StartRunOptions = {
+    // A build asks the developer before it waits for a heavy-work slot, and the question is the returned ask: the host draws
+    // it where the build was started. Without it a build queues, ahead of the agents', and says so in its row.
+    asks?: boolean;
+    // The developer answered the question and the build started.
+    onAnswered?: (kind: string, id: string) => void;
+};
+
 // Starts a declared command; the first time (or after a change) the user reviews and trusts the project's commands.
-export function useStartRun(dir: string, projectName: string) {
+export function useStartRun(dir: string, projectName: string, options?: StartRunOptions) {
     const [pending, setPending] = useState<PendingRun>(null);
+    const [asked, setAsked] = useState<AskedRun>(null);
+    const [starting, setStarting] = useState(false);
     const [error, setError] = useState<string>(null);
-    // Resolves to the error, if any; an untrusted start opens the trust prompt.
+    const asks = options?.asks === true;
+    // Whether the command started: an untrusted one opens the trust prompt and a build that would wait asks first.
+    const runCommand = async (kind: string, id: string, place?: SlotAnswer): Promise<boolean> => {
+        const asking = asks && kind === "build" ? { ask: true, place } : undefined;
+        const result = await missionRun(dir, kind, id, undefined, asking);
+        if (result?.untrusted) {
+            setPending({ kind, id, info: result.untrusted });
+            return false;
+        }
+        if (result?.busy) {
+            setAsked({ kind, id, busy: result.busy });
+            return false;
+        }
+        return true;
+    };
+    // Resolves to the error, if any.
     const startAsync = async (kind: string, id: string): Promise<string> => {
         setError(null);
         try {
-            const result = await missionRun(dir, kind, id);
-            if (result?.untrusted) {
-                setPending({ kind, id, info: result.untrusted });
-            }
+            await runCommand(kind, id);
             return "";
         } catch (e) {
             return serverErrorText(e);
@@ -156,11 +179,41 @@ export function useStartRun(dir: string, projectName: string) {
             setPending(null);
             try {
                 await missionTrust(dir, run.info.hash);
-                await missionRun(dir, run.kind, run.id);
+                await runCommand(run.kind, run.id);
             } catch (e) {
                 setError(serverErrorText(e));
             }
         });
+    const answer = (place: SlotAnswer) =>
+        fireAndForget(async () => {
+            const run = asked;
+            setStarting(true);
+            setError(null);
+            try {
+                if (await runCommand(run.kind, run.id, place)) {
+                    setAsked(null);
+                    options?.onAnswered?.(run.kind, run.id);
+                }
+            } catch (e) {
+                setError(serverErrorText(e));
+            } finally {
+                setStarting(false);
+            }
+        });
+    const ask =
+        asked != null ? (
+            <SlotAsk
+                busy={asked.busy}
+                starting={starting}
+                error={error}
+                onAnswer={answer}
+                onCancel={() => {
+                    setAsked(null);
+                    setError(null);
+                }}
+                className="mx-4 my-2"
+            />
+        ) : null;
     const prompt =
         pending != null ? (
             <TrustPrompt
@@ -171,7 +224,7 @@ export function useStartRun(dir: string, projectName: string) {
                 onCancel={() => setPending(null)}
             />
         ) : null;
-    return { start, startAsync, prompt, error, clearError: () => setError(null) };
+    return { start, startAsync, prompt, ask, error: asked != null ? null : error, clearError: () => setError(null) };
 }
 
 function openPath(path: string) {
@@ -181,26 +234,6 @@ function openPath(path: string) {
 // The folder a build was delivered to, in the system's file manager.
 export function showBuildInFolder(run: RunRecord) {
     openPath(pathParent(run.artifact));
-}
-
-// The artifact a build produced: opened (an app starts), or shown in the system's file manager through its folder.
-export function ArtifactActions({ run }: { run: RunRecord }) {
-    const t = useT();
-    if (!run.artifact || run.state !== "success") {
-        return null;
-    }
-    return (
-        <>
-            <button type="button" onClick={() => openPath(run.artifact)} className={PlainButton} title={run.artifact}>
-                <i className="fa fa-solid fa-play mr-1 text-11" />
-                {t("common.open")}
-            </button>
-            <button type="button" onClick={() => openPath(pathParent(run.artifact))} className={PlainButton}>
-                <i className="fa fa-solid fa-folder-open mr-1 text-11" />
-                {t("mc.builds.showInFolder")}
-            </button>
-        </>
-    );
 }
 
 // The log of a run, read from where the last read stopped, every second while the run goes on.
@@ -240,10 +273,10 @@ export function useRunLog(run: RunRecord): string {
 
 export function RunStateBadge({ state }: { state: RunState }) {
     return (
-        <span className={cn("rounded-4 px-1.5 py-0.5 text-11 font-medium", StateClasses[state])}>
-            {state === "running" ? <DominoLoader className="mr-1 text-accent" /> : null}
+        <Tag tone={StateTones[state]}>
+            {state === "running" ? <DominoLoader className="text-accent" /> : null}
             {RunStateLabels[state] ?? state}
-        </span>
+        </Tag>
     );
 }
 
@@ -268,55 +301,4 @@ export function useDeliveredManifest(dir: string, run: RunRecord): BuildManifest
         };
     }, [dir, run?.id, run?.state]);
     return manifest;
-}
-
-export function RecentBuilds({ runs }: { runs: RunRecord[] }) {
-    const t = useT();
-    const builds = (runs ?? []).filter((r) => r.kind === "build").slice(0, 10);
-    if (builds.length === 0) {
-        return <p className="p-3 text-13 leading-5 text-muted">{t("mc.builds.noLocalBuild")}</p>;
-    }
-    return (
-        <>
-            {builds.map((run) => (
-                <BuildHistoryRow key={run.id} run={run} />
-            ))}
-        </>
-    );
-}
-
-function BuildLog({ run }: { run: RunRecord }) {
-    const t = useT();
-    const lines = logTail(useRunLog(run), 2000);
-    return (
-        <pre className="mt-2 max-h-[50vh] overflow-auto rounded-6 border border-border bg-black/30 px-2 py-1.5 font-mono text-11 leading-relaxed whitespace-pre-wrap text-secondary">
-            {lines.length === 0 ? t("mc.run.noOutput") : lines.join("\n")}
-        </pre>
-    );
-}
-
-function BuildHistoryRow({ run }: { run: RunRecord }) {
-    const t = useT();
-    const [log, setLog] = useState(false);
-    return (
-        <div className="border-b border-border px-3 py-2 last:border-b-0" data-testid="build-history-row">
-            <div className="flex flex-wrap items-center gap-2">
-                <RunStateBadge state={run.state} />
-                <span className="min-w-0 flex-1 truncate text-13 leading-5 text-primary" title={run.command}>
-                    {run.title}
-                </span>
-                {run.commit ? (
-                    <code className="text-11 text-muted" title={t("mc.builds.builtFromCommit", { commit: run.commit })}>
-                        {run.commit.slice(0, 7)}
-                    </code>
-                ) : null}
-                <span className="text-12 text-muted">{timeAgo(new Date(run.startedat).toISOString())}</span>
-                <ArtifactActions run={run} />
-                <button type="button" onClick={() => setLog(!log)} className={PlainButton} aria-expanded={log}>
-                    {log ? t("mc.run.less") : t("mc.run.log")}
-                </button>
-            </div>
-            {log ? <BuildLog run={run} /> : null}
-        </div>
-    );
 }

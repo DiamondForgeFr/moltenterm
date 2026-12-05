@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/wavetermdev/waveterm/pkg/molten/agentconfig"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentparts"
 	"github.com/wavetermdev/waveterm/pkg/util/envutil"
 	"github.com/wavetermdev/waveterm/pkg/util/shellutil"
@@ -18,7 +19,7 @@ import (
 // agent that launched MoltenTerm (#106), with the Claude Code slots of the mods (FR-MORPH-010) and with BROWSER
 // pointing to molten-open (FR-BRW-007).
 func localShellBaseEnv() []string {
-	env := envutil.StripAgentSessionMarkers(os.Environ())
+	env := stripAccountPins(envutil.StripAgentSessionMarkers(os.Environ()))
 	if value, set := moltenAgentPartsEnv(); set {
 		env = replaceEnvVar(env, agentparts.PluginDirsVarName, value)
 	}
@@ -26,6 +27,53 @@ func localShellBaseEnv() []string {
 		env = replaceEnvVar(env, shellutil.BrowserVarName, value)
 	}
 	return env
+}
+
+// stripAccountPins drops the pins a MoltenTerm that started this one left in its environment: a terminal's pins come from
+// its own swap token, so a terminal bound to no account never puts back an account of another terminal (#2687).
+func stripAccountPins(env []string) []string {
+	kept := make([]string, 0, len(env))
+	for _, kv := range env {
+		if strings.HasPrefix(kv, agentconfig.PinPrefix) || strings.HasPrefix(kv, agentconfig.PinnedVar+"=") {
+			continue
+		}
+		kept = append(kept, kv)
+	}
+	return kept
+}
+
+// localShellEnv is the environment a local shell or command starts from, with what the swap token says of the accounts
+// (#2687): the variables it removes (the default account of an agent is its folder variable removed, whatever the wavesrv
+// that started the shell inherited) and the folders it sets. The folders are set here as well as by the token's own
+// exports: a shell with no integration (sh, ksh, nu) never runs the token, and the terminal would otherwise start on the
+// account it records and use another.
+func localShellEnv(token *shellutil.TokenSwapEntry) []string {
+	env := localShellBaseEnv()
+	if token == nil {
+		return env
+	}
+	for _, name := range token.UnsetEnv {
+		env = replaceEnvVar(env, name, "")
+	}
+	for name, value := range accountEnvOf(token) {
+		env = replaceEnvVar(env, name, value)
+	}
+	return env
+}
+
+// accountEnvOf is the account variables of a swap token (#2687): the pinned variables it sets. A command that a job runs
+// gets no swap token, so these are its only part of the token's environment.
+func accountEnvOf(token *shellutil.TokenSwapEntry) map[string]string {
+	rtn := map[string]string{}
+	if token == nil {
+		return rtn
+	}
+	for _, name := range strings.Fields(token.Env[agentconfig.PinnedVar]) {
+		if value := token.Env[name]; value != "" {
+			rtn[name] = value
+		}
+	}
+	return rtn
 }
 
 // replaceEnvVar drops every inherited entry of name, then sets it to value; an empty value leaves it unset.

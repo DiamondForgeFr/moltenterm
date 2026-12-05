@@ -5,9 +5,9 @@
 // the header's segmented control (by state, or by merge order). The merge queue itself, with its cost, is
 // reviews-queue.tsx's (#1062); the order is reviews-order-model.ts's.
 
-import { cn } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useT } from "../i18n/i18n";
+import { SegmentedControl } from "../suite/controls";
 import { ReviewsSortPref } from "./reviews-order-store";
 import type { ReviewsSort } from "./reviews-sections-model";
 
@@ -25,35 +25,19 @@ export function useReviewsSort(): ReviewsSort {
 export function SortControl({ sort }: { sort: ReviewsSort }) {
     const t = useT();
     return (
-        <span
-            role="group"
-            aria-label={t("reviews.sort.aria")}
-            className="inline-flex shrink-0 overflow-hidden rounded-4 border border-border"
+        <SegmentedControl<ReviewsSort>
+            label={t("reviews.sort.aria")}
+            size="sm"
             data-testid="reviews-sort"
-        >
-            {Sorts.map((s, i) => {
-                const on = s.sort === sort;
-                return (
-                    <button
-                        key={s.sort}
-                        type="button"
-                        aria-pressed={on}
-                        title={t(s.title)}
-                        onClick={() => ReviewsSortPref.getInstance().set(s.sort)}
-                        className={cn(
-                            "cursor-pointer px-2 py-0.5 text-11 leading-4 whitespace-nowrap transition-colors duration-120 ease-mt",
-                            i > 0 && "border-l border-border",
-                            on
-                                ? "mt-selected-action bg-hover text-primary"
-                                : "text-muted hover:bg-hover/60 hover:text-primary"
-                        )}
-                        data-testid={`reviews-sort-${s.sort}`}
-                    >
-                        {t(s.label)}
-                    </button>
-                );
-            })}
-        </span>
+            segments={Sorts.map((s) => ({
+                value: s.sort,
+                label: t(s.label),
+                title: t(s.title),
+                testId: `reviews-sort-${s.sort}`,
+            }))}
+            selected={sort}
+            onSelect={(next) => ReviewsSortPref.getInstance().set(next)}
+        />
     );
 }
 
@@ -66,7 +50,7 @@ export function MergeOrderRank({ rank }: { rank: number }) {
     return (
         <span
             className="mr-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-4 border border-accent/50 bg-accent/10 px-1 align-[1px] text-10 leading-none font-semibold text-accent tabular-nums"
-            title={t("reviews.order.rankTitle", { rank })}
+            data-tip={t("reviews.order.rankTitle", { rank })}
             data-testid="reviews-order-rank"
         >
             {rank}

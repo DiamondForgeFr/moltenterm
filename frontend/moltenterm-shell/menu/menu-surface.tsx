@@ -1,6 +1,7 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import { globalStore } from "@/app/store/jotaiStore";
 import {
     autoUpdate,
     flip,
@@ -21,11 +22,25 @@ import {
     useListNavigation,
     useTypeahead,
 } from "@floating-ui/react";
+import { useAtomValue } from "jotai";
+import { Check, Plug, RotateCw } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FaviconMark } from "../favicon/favicon-mark";
 import { useFloatingInPlace } from "../floating-in-place";
 import { t } from "../i18n/i18n";
-import { actionableMenuItem, layoutMenuItems, menuItemRole, menuLabel, shortcutLabel } from "./menu-model";
+import { MoltenButton } from "../suite/button";
+import { StatusDot, Tag } from "../suite/labels";
+import { DominoLoader } from "../suite/suite";
+import { liveItemsAtom } from "./menu-live";
+import {
+    actionableMenuItem,
+    activateMenuItem,
+    activatesRow,
+    layoutMenuItems,
+    menuItemRole,
+    menuLabel,
+    shortcutLabel,
+} from "./menu-model";
 import { menuDisplayLabel } from "./menu-text";
 import "./menu.css";
 
@@ -75,7 +90,12 @@ function MenuBranch({
     }, [tree, parentId, nodeId, nested, open]);
     const listRef = useRef<Array<HTMLElement>>([]);
     const labelsRef = useRef<Array<string>>([]);
-    const visible = useMemo(() => layoutMenuItems(items, { developer }), [items, developer]);
+    const laidOut = useMemo(() => layoutMenuItems(items, { developer }), [items, developer]);
+    // A row with a live atom is drawn from what the atom says now (#2724); the atom may hide it, which the layout above
+    // cannot know.
+    const liveRows = useMemo(() => liveItemsAtom(laidOut), [laidOut]);
+    const resolved = useAtomValue(liveRows, { store: globalStore });
+    const visible = useMemo(() => resolved.filter((entry) => entry.visible !== false), [resolved]);
     const visibleRef = useRef(visible);
     visibleRef.current = visible;
     // Keyed by content, not position: the Developer rows appearing must not hand one row's state to another.
@@ -265,6 +285,30 @@ function MenuBranch({
                                             developer={developer}
                                         />
                                     );
+                                const activate = () => activateMenuItem(entry, onSelect);
+                                // A row with an action holds a button of its own, which a button cannot hold: it is a div,
+                                // and the keys a button answers by itself are answered here (#2724).
+                                if (entry.action)
+                                    return (
+                                        <div
+                                            {...props}
+                                            key={keys[index]}
+                                            ref={ref}
+                                            className="molten-menu-item cursor-pointer"
+                                            role={menuItemRole(entry)}
+                                            aria-disabled={entry.enabled === false || undefined}
+                                            data-context-menu-item={menuLabel(entry)}
+                                            data-tip={entry.tooltip || undefined}
+                                            onClick={entry.enabled === false ? undefined : activate}
+                                            onKeyDown={(event: React.KeyboardEvent) => {
+                                                if (entry.enabled === false || !activatesRow(event.key)) return;
+                                                event.preventDefault();
+                                                activate();
+                                            }}
+                                        >
+                                            <MenuItemContent item={entry} />
+                                        </div>
+                                    );
                                 return (
                                     <button
                                         {...props}
@@ -280,9 +324,10 @@ function MenuBranch({
                                                 : undefined
                                         }
                                         data-context-menu-item={menuLabel(entry)}
-                                        title={entry.tooltip || undefined}
+                                        data-tip={entry.tooltip || undefined}
                                         data-destructive={entry.destructive || undefined}
-                                        onClick={() => onSelect(entry)}
+                                        data-note={entry.note || undefined}
+                                        onClick={activate}
                                     >
                                         <MenuItemContent item={entry} />
                                     </button>
@@ -295,6 +340,36 @@ function MenuBranch({
         </FloatingNode>
     );
 }
+const ActionIcons = { rotate: RotateCw, plug: Plug };
+
+// What a row's action looks like (#2724): the suite's small call to action or its quiet alternative, the domino of a wait,
+// or the done tag. The row's own click does it, so a button here never takes the keyboard.
+function MenuAction({ action }: { action: ContextMenuItem["action"] }) {
+    if (action.kind === "busy") {
+        return <DominoLoader label={action.label} />;
+    }
+    if (action.kind === "done") {
+        return (
+            <Tag tone="success" icon={Check}>
+                {action.label}
+            </Tag>
+        );
+    }
+    const Icon = action.icon ? ActionIcons[action.icon] : null;
+    return (
+        <MoltenButton
+            variant={action.kind === "secondary" ? "secondary" : "primary"}
+            size="sm"
+            type="button"
+            tabIndex={-1}
+            className="inline-flex items-center gap-[5px]"
+        >
+            {Icon ? <Icon size={11} aria-hidden="true" /> : null}
+            {action.label}
+        </MoltenButton>
+    );
+}
+
 function MenuItemContent({ item, submenu }: { item: ContextMenuItem; submenu?: boolean }) {
     return (
         <>
@@ -305,17 +380,31 @@ function MenuItemContent({ item, submenu }: { item: ContextMenuItem; submenu?: b
                     ) : (
                         "✓"
                     )
+                ) : item.dot ? (
+                    <StatusDot state={item.dot} />
                 ) : item.iconImage ? (
                     <FaviconMark url={item.iconImage} dark={item.iconImageDark} />
                 ) : item.icon ? (
                     <i className={`fa fa-${item.icon}`} />
                 ) : null}
             </span>
-            <span className="molten-menu-label">
+            <span className="molten-menu-label" data-inline={item.hint ? "" : undefined}>
                 <span>{menuDisplayLabel(item)}</span>
-                {item.sublabel && <span className="molten-menu-sublabel">{item.sublabel}</span>}
+                {item.hint && <span className="molten-menu-hint">{item.hint}</span>}
+                {item.sublabel && (
+                    <span className="molten-menu-sublabel" data-tone={item.tone}>
+                        {item.sublabel}
+                    </span>
+                )}
             </span>
-            <span className="molten-menu-shortcut">{shortcutLabel(item.accelerator)}</span>
+            {item.trail && <span className="molten-menu-trail">{item.trail}</span>}
+            {item.action ? (
+                <span className="molten-menu-action">
+                    <MenuAction action={item.action} />
+                </span>
+            ) : (
+                <span className="molten-menu-shortcut">{shortcutLabel(item.accelerator)}</span>
+            )}
             {submenu && (
                 <span aria-hidden="true" className="molten-menu-chevron">
                     ›

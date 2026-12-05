@@ -26,6 +26,8 @@ const (
 	opNavigate = "Molten.navigate"
 	opPageText = "Molten.pageText"
 	opCapture  = "Molten.capture"
+	// Whether the tab waits for the developer's HTTP sign-in, and for which host: two fields, never a credential (#2726).
+	opHttpAuthState = "Molten.httpAuthState"
 
 	navigateTimeout = 30 * time.Second
 	// Redirects to other hosts each come back to wavesrv for their site; a chain longer than this is refused.
@@ -169,6 +171,14 @@ func (m *Manager) onPageMode(ctx context.Context, s sessionInfo, loc BlockLocati
 		}
 		if action != "" {
 			m.noteAction(s.id, tabId, action)
+		}
+		// A page that waits for the developer's sign-in shows the page before it, or nothing: reading it would mislead
+		// the agent (#2726). An input tool keeps its own refusals.
+		if !acting {
+			if state := m.signInState(ctx, key); state.Waiting {
+				result = signInWaitingResult(tabId, state.Host)
+				return nil
+			}
 		}
 		result, err = fn(ctx, p)
 		if err != nil {
@@ -367,9 +377,52 @@ func errorCodeChars(text string) string {
 	}, text)
 }
 
+// lookalikeCode is what emain reports when it held the navigation as a lookalike domain; it must match
+// LookalikeRefusalCode in emain/moltenterm-lookalike-agent.ts.
+const lookalikeCode = "ERR_LOOKALIKE_DOMAIN"
+
+// signInWaitingCode is what emain reports when the page asked for an HTTP sign-in; it must match SignInWaitingCode in
+// emain/moltenterm-http-auth-agent.ts.
+const signInWaitingCode = "ERR_SIGNIN_WAITING"
+
+// signInWaitingResult tells the agent that the page waits for the developer, as tabs_create does for a page of theirs: a
+// status, then why. It is not an error: nothing failed, and the question stays open in the tab.
+func signInWaitingResult(tabId int64, host string) mcpbrowser.CallResult {
+	head := map[string]any{"tabId": tabId, "status": mcpbrowser.ReuseWaitingStatus}
+	if site := siteOf("https://" + host); site != "" {
+		head["site"] = site
+	}
+	return mcpbrowser.TextResult(jsonText(head) + "\n" + mcpbrowser.SignInWaitingText)
+}
+
+type httpAuthState struct {
+	Waiting bool   `json:"waiting"`
+	Host    string `json:"host"`
+}
+
+// signInState asks emain whether the tab waits for the developer's sign-in. A tab that cannot say does not wait: the
+// read goes on as before.
+func (m *Manager) signInState(ctx context.Context, key TabKey) httpAuthState {
+	var state httpAuthState
+	if err := m.cdp(ctx, key, opHttpAuthState, map[string]any{}, &state); err != nil {
+		return httpAuthState{}
+	}
+	return state
+}
+
 func (m *Manager) navigateOutcome(s sessionInfo, tabId int64, target string, nav navigateResult) mcpbrowser.CallResult {
 	if nav.Error != "" {
 		code := errorCodeChars(nav.Error)
+		if code == lookalikeCode {
+			return mcpbrowser.ErrorResult(mcpbrowser.ErrLookalikeRefused)
+		}
+		if code == signInWaitingCode {
+			host := hostOf(nav.Url)
+			if host == "" {
+				host = hostOf(target)
+			}
+			return signInWaitingResult(tabId, host)
+		}
 		if len(code) > 60 {
 			code = code[:60]
 		}

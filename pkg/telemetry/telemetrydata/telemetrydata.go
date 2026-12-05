@@ -119,6 +119,8 @@ type TEventProps struct {
 	ActionType      string `json:"action:type,omitempty"`
 
 	PanicType string `json:"debug:panictype,omitempty"`
+	// MOLTENTERM-PATCH (#2758): the panics of this type since the last recorded one, rate limiting included.
+	PanicCount int `json:"debug:paniccount,omitempty"`
 
 	BlockView       string `json:"block:view,omitempty"`
 	BlockController string `json:"block:controller,omitempty"`

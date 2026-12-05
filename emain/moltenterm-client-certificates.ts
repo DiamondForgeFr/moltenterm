@@ -31,6 +31,7 @@ import {
 import { DecisionDismiss } from "../frontend/moltenterm-shell/browser/site-permission";
 import { ElectronWshClient } from "./emain-wsh";
 import { onAppIpc } from "./moltenterm-privileged-ipc";
+import { familyOfContents, PrivateFamily } from "./moltenterm-private-sessions";
 import { isAppRenderer, panelGuestOf } from "./moltenterm-site-permissions";
 import { liveWebContentsFromId } from "./moltenterm-webcontents-id";
 
@@ -47,6 +48,8 @@ const AskTimeoutMs = 5 * 60 * 1000;
 type PendingAsk = {
     key: string;
     hostId: number;
+    // The session the choice is remembered in, when the page lives in a private one: never the settings (#2727).
+    family: PrivateFamily;
     guest: electron.WebContents;
     site: string;
     offered: OfferedCertificate[];
@@ -83,7 +86,11 @@ function finish(requestId: string, answer: CertificateAnswer): void {
     ask.guest.off("did-start-navigation", ask.onNavigate);
     ask.guest.off("destroyed", ask.onDestroyed);
     if (answer.decision !== DecisionDismiss) {
-        persist(withCertificateChoice(store, ask.site, answer));
+        if (ask.family != null) {
+            ask.family.certificates = withCertificateChoice(ask.family.certificates, ask.site, answer);
+        } else {
+            persist(withCertificateChoice(store, ask.site, answer));
+        }
     }
     const host = liveWebContentsFromId(ask.hostId);
     if (host != null) {
@@ -94,7 +101,12 @@ function finish(requestId: string, answer: CertificateAnswer): void {
     }
 }
 
-function ask(guest: electron.WebContents, site: string, offered: OfferedCertificate[]): Promise<CertificateAnswer> {
+function ask(
+    guest: electron.WebContents,
+    site: string,
+    offered: OfferedCertificate[],
+    family: PrivateFamily
+): Promise<CertificateAnswer> {
     const host = guest.hostWebContents;
     if (host == null || host.isDestroyed()) {
         return Promise.resolve({ decision: DecisionDismiss });
@@ -120,6 +132,7 @@ function ask(guest: electron.WebContents, site: string, offered: OfferedCertific
         pending.set(requestId, {
             key,
             hostId: host.id,
+            family,
             guest,
             site,
             offered,
@@ -146,7 +159,10 @@ export async function chooseClientCertificate(
     }
     const site = clientCertificateSite(requested);
     const offered = offeredCertificates(list);
-    const remembered = rememberedCertificate(store, site, offered);
+    const family = familyOfContents(wc);
+    // A private session starts with no remembered choice: a certificate chosen for the site elsewhere would tell it who
+    // is behind this page (#2727).
+    const remembered = rememberedCertificate(family == null ? store : family.certificates, site, offered);
     let fingerprint: string = null;
     if (remembered.verdict === "use") {
         fingerprint = remembered.fingerprint;
@@ -155,7 +171,7 @@ export async function chooseClientCertificate(
         if (guest == null || guest.isDestroyed()) {
             return null;
         }
-        const answer = await ask(guest, site, offered);
+        const answer = await ask(guest, site, offered, family);
         fingerprint = answer.decision === CertificateUse ? answer.fingerprint : null;
     }
     if (fingerprint == null) {

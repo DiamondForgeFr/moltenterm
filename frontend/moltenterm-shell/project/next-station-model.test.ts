@@ -45,6 +45,8 @@ function git(extra: Partial<MissionGit> = {}): MissionGit {
         ahead: Pending,
         sincepublic: [...Pending].reverse(),
         tagprefix: "v",
+        // A project whose settings declare its versions: before its first tag, the first number is a decision.
+        versionsdeclared: true,
         ...extra,
     };
 }
@@ -59,6 +61,34 @@ const Pipeline = { schema: 1, name: "p", ci: { jobs: [{ name: "lint", run: "true
 function session(channel: "rc" | "public", version: string, tag = `v${version}`): ReleaseSession {
     return { channel, version, tag, startedat: Now };
 }
+
+describe("a project without a version scheme (#2556)", () => {
+    const NoScheme = git({ versionsdeclared: false, trunk: "development", trunkfrom: "origin/HEAD" });
+
+    it("invents no first version without a tag or settings", () => {
+        const station = nextStation(NoScheme, null);
+        expect(station).toMatchObject({ tag: null, state: "nothing", noscheme: true });
+        const model = buildLineMap({ git: NoScheme, now: Now, days: 21 });
+        expect(model.terminus.tag).toBeNull();
+        expect(terminusText(model).status).toBe("no version tagged yet");
+        expect(canSetUpRelease(model.terminus, null)).toBe(false);
+    });
+
+    it("reads the scheme from a tag, a release candidate or the settings", () => {
+        const tagged = git({
+            versionsdeclared: false,
+            tags: [{ name: "v0.3.0-1", sha: "t1", date: "2026-09-20T10:00:00Z" }],
+        });
+        expect(nextStation(tagged, null).noscheme).toBeUndefined();
+        expect(nextStation(git(), null)).toMatchObject({ tag: "v1.0.0", state: "decision" });
+    });
+
+    it("still follows a milestone that names a version", () => {
+        expect(
+            nextStation(NoScheme, null, [{ number: 1, title: "2.0.0", open_issues: 3 } as Milestone], Now)
+        ).toMatchObject({ tag: "v2.0.0", state: "planned" });
+    });
+});
 
 describe("next station", () => {
     it("reads 'to decide' before the first public release", () => {
@@ -317,13 +347,13 @@ describe("the next station's schedule", () => {
             m(12, "1.0.0", { due_on: "2026-10-13T07:00:00Z", created_at: "2026-09-20T00:00:00Z" }),
         ];
         expect(stationSchedule(station, milestones, "v", Oct12)).toEqual({
-            due: "due Oct 13",
+            due: "due 13 Oct",
             overdue: false,
             chip: "due tomorrow",
             urgent: false,
-            title: "Due Oct 13 (milestone 1.0.0)",
+            title: "Due 13 Oct (milestone 1.0.0)",
             then: {
-                label: "then v1.1.0 · Oct 20",
+                label: "then v1.1.0 · 20 Oct",
                 url: "https://github.com/o/r/milestone/13",
                 title: "Open the milestone 1.1.0 on GitHub",
             },
@@ -373,7 +403,7 @@ describe("the next station's schedule", () => {
         expect(chip("2026-10-13T07:00:00Z", "2026-10-12T23:59:00Z")).toEqual(["due tomorrow", false]);
         expect(chip("2026-10-16T07:00:00Z", "2026-10-13T23:00:00Z")).toEqual(["due in 3 days", false]);
         expect(chip("2026-10-19T07:00:00Z", "2026-10-13T09:00:00Z")).toEqual(["due in 6 days", false]);
-        expect(chip("2026-10-20T07:00:00Z", "2026-10-13T09:00:00Z")).toEqual(["due Oct 20", false]);
+        expect(chip("2026-10-20T07:00:00Z", "2026-10-13T09:00:00Z")).toEqual(["due 20 Oct", false]);
         expect(chip("2026-10-12T07:00:00Z", "2026-10-13T00:01:00Z")).toEqual(["overdue by 1 day", true]);
         expect(chip("2026-10-11T07:00:00Z", "2026-10-13T09:00:00Z")).toEqual(["overdue by 2 days", true]);
         // A due date a few hours later in the day is the same day, whatever time GitHub stored.
@@ -398,7 +428,7 @@ describe("the next station with its milestone's due date", () => {
             state: "decision",
             chip: "due today",
             urgent: true,
-            chiptitle: "Due Oct 13 (milestone 1.0.0)",
+            chiptitle: "Due 13 Oct (milestone 1.0.0)",
             note: "First public release: the number is a choice, pick it in the Release menu.",
         });
         expect(nextStation(git(), null, [m("1.0.0", "2026-10-16T07:00:00Z")], Oct13)).toMatchObject({
@@ -413,7 +443,7 @@ describe("the next station with its milestone's due date", () => {
 
     it("keeps the bump level in the note of a derived station", () => {
         const s = nextStation(Released, null, [m("1.2.0", "2026-10-20T07:00:00Z")], Oct13);
-        expect(s).toMatchObject({ tag: "v1.2.0", state: "derived", chip: "due Oct 20", urgent: false });
+        expect(s).toMatchObject({ tag: "v1.2.0", state: "derived", chip: "due 20 Oct", urgent: false });
         expect(s.note).toMatch(/^A minor release, derived from the commits: 3 new feature/);
         const chosen = nextStation(Released, session("public", "2.0.0"), [m("v2", "2026-10-13T07:00:00Z")], Oct13);
         expect(chosen).toMatchObject({ tag: "v2.0.0", state: "chosen", chip: "due today", urgent: true });
@@ -462,7 +492,7 @@ describe("the planned station: the open milestone when nothing is released (FR-M
             state: "planned",
             chip: "due in 3 days",
             urgent: false,
-            chiptitle: "Due Oct 16 (milestone v1.1.1)",
+            chiptitle: "Due 16 Oct (milestone v1.1.1)",
             note: Note,
         });
     });
@@ -578,12 +608,12 @@ describe("the planned station on SaaSFoundryAI's data (#1808)", () => {
         expect(station).toMatchObject({
             tag: "v1.1.1",
             state: "planned",
-            chip: "due Nov 13",
-            chiptitle: "Due Nov 13 (milestone v1.1.1)",
+            chip: "due 13 Nov",
+            chiptitle: "Due 13 Nov (milestone v1.1.1)",
             note: "Planned — milestone v1.1.1, 23 open, nothing on develop yet",
         });
         const map = buildLineMap({ git: SaasFoundry, milestones: Milestones, now: Nov3, days: 21 });
-        expect(map.terminus).toMatchObject({ tag: "v1.1.1", state: "planned", chip: "due Nov 13" });
+        expect(map.terminus).toMatchObject({ tag: "v1.1.1", state: "planned", chip: "due 13 Nov" });
         expect(stationSchedule(station, Milestones, "v", Nov3).then?.label).toContain("v1.2.0");
     });
 
@@ -619,10 +649,10 @@ describe("the dated milestone due first wins over the derived version (FR-MC-021
         expect(station).toMatchObject({
             tag: "v1.1.1",
             state: "derived",
-            chip: "due Nov 20",
-            chiptitle: "Due Nov 20 (milestone v1.1.1)",
+            chip: "due 20 Nov",
+            chiptitle: "Due 20 Nov (milestone v1.1.1)",
         });
-        expect(stationSchedule(station, Both, "v", Nov7).then.label).toBe("then v1.2.0 · Dec 4");
+        expect(stationSchedule(station, Both, "v", Nov7).then.label).toBe("then v1.2.0 · 4 Dec");
         const map = buildLineMap({ git: Project, milestones: Both, now: Nov7, days: 21 });
         expect(map.terminus).toMatchObject({ tag: "v1.1.1", note: station.note });
     });
@@ -647,7 +677,7 @@ describe("the dated milestone due first wins over the derived version (FR-MC-021
         const later = [ms(9, "v1.3.0", "2026-11-14T00:00:00Z"), ms(10, "v1.2.0", "2026-11-20T00:00:00Z")];
         expect(nextStation(Project, null, later, Nov7)).toMatchObject({
             tag: "v1.3.0",
-            chip: "due Nov 14",
+            chip: "due 14 Nov",
             note: "Milestone v1.3.0 is due first; the changes on develop fit in it.",
             derivedtag: "v1.2.0",
             bigger: false,

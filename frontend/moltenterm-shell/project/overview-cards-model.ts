@@ -7,9 +7,9 @@
 import { AgentStateInfo } from "../agent-state-model";
 import { CompanionView } from "../companion/companion-model";
 import { AgentRow, agentsView } from "../companion/companion-recap-model";
-import { getLocale, t, tCount } from "../i18n/i18n";
+import { t, tCount } from "../i18n/i18n";
 import { branchCi, CiState, CiStatusLabels } from "../mission/ci-model";
-import { Milestone, milestoneKey, releaseNotesText } from "../mission/github";
+import { GithubRelease, Milestone, milestoneKey, releaseNotesText } from "../mission/github";
 import {
     GithubState,
     MissionGit,
@@ -19,7 +19,9 @@ import {
     RunRecord,
     RunStateLabels,
 } from "../mission/mission-model";
+import type { ReleaseRun } from "../mission/release-run";
 import { ReleaseState } from "../mission/versions";
+import { ago, duration, when } from "../time-format";
 
 const TypeRegex = /^([a-z]+)(\([^)]*\))?!?:/;
 const NotesExcerptChars = 220;
@@ -214,41 +216,6 @@ export function releasesView(state: ReleaseState, tagPrefix = "v"): ReleasesView
     };
 }
 
-export function agoText(at: number, now = Date.now()): string {
-    if (!at) {
-        return "";
-    }
-    const minutes = Math.round((now - at) / 60_000);
-    if (minutes < 1) {
-        return t("project.justNow");
-    }
-    const rtf = new Intl.RelativeTimeFormat(getLocale(), { numeric: "auto" });
-    if (minutes < 60) {
-        return rtf.format(-minutes, "minute");
-    }
-    const hours = Math.round(minutes / 60);
-    if (hours < 48) {
-        return rtf.format(-hours, "hour");
-    }
-    return rtf.format(-Math.round(hours / 24), "day");
-}
-
-export function formatWhen(iso: string): string {
-    return new Date(iso).toLocaleString(getLocale() === "en" ? "en-GB" : getLocale(), {
-        dateStyle: "medium",
-        timeStyle: "short",
-    });
-}
-
-export function clockElapsed(ms: number): string {
-    const seconds = Math.max(0, Math.floor(ms / 1000));
-    const h = Math.floor(seconds / 3600);
-    const m = Math.floor((seconds % 3600) / 60);
-    const s = seconds % 60;
-    const mmss = `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-    return h > 0 ? `${h}:${mmss}` : mmss;
-}
-
 function ciTone(status: string): CardTone {
     if (status === "running" || status === "queued") {
         return "running";
@@ -262,8 +229,9 @@ function ciTone(status: string): CardTone {
     return "neutral";
 }
 
-// The local CI on the trunk: running with its elapsed time, else the result of the last run of the trunk's head and
-// when, else the verdict the CI keeps for the head's code, else "not run".
+// The local CI on the trunk: while it runs it is a row of the "In progress" band with its jobs (#2613), so the line
+// says "running, see above"; else the result of the last run of the trunk's head and when, else the verdict the CI
+// keeps for the head's code, else "not run".
 export function trunkCiLine(ci: CiState, trunk: string, now = Date.now()): NowLine {
     if (!trunk) {
         return null;
@@ -275,7 +243,7 @@ export function trunkCiLine(ci: CiState, trunk: string, now = Date.now()): NowLi
         const done = running.jobs.filter((j) => j.status === "success").length;
         return {
             label,
-            text: t("project.now.running", { elapsed: clockElapsed(now - running.startedat) }),
+            text: t("project.now.runningAbove"),
             tone: "running",
             title: t("project.now.jobsDone", { done, total: running.jobs.length }),
         };
@@ -283,7 +251,7 @@ export function trunkCiLine(ci: CiState, trunk: string, now = Date.now()): NowLi
     // The status bar reads the CI's verdict on the checked-out code: a run of an older trunk commit says nothing about
     // the trunk as it is now, so the line follows the trunk's head (#234). CI/CD's branch marks read the same rule.
     const lastText = last
-        ? [CiStatusLabels[last.status] ?? last.status, agoText(last.finishedat || last.startedat, now)]
+        ? [CiStatusLabels[last.status] ?? last.status, ago(last.finishedat || last.startedat, now)]
               .filter((s) => s)
               .join(" · ")
         : "";
@@ -334,8 +302,8 @@ export function lastBuildLine(build: RunRecord, now = Date.now()): NowLine {
     const state = RunStateLabels[build.state] ?? build.state;
     const text =
         build.state === "running"
-            ? `${state} · ${clockElapsed(now - build.startedat)}`
-            : [state, agoText(build.finishedat || build.startedat, now)].filter((s) => s).join(" · ");
+            ? `${state} · ${duration(now - build.startedat, "clock")}`
+            : [state, ago(build.finishedat || build.startedat, now)].filter((s) => s).join(" · ");
     return {
         label,
         text,
@@ -357,31 +325,67 @@ export function buildNowLine(build: RunRecord, inBand: boolean, now = Date.now()
     };
 }
 
-// The latest release the history holds, a candidate or a public one: "published 4 min ago". While a release is a row
-// of the band, its line says where to look. null when the project has never released.
+// The release in the band, as its Now line reads it: where it is, from its phases.
+export type RunningRelease = { tag: string; failed?: boolean; building?: boolean; published?: boolean };
+
+export function runningRelease(run: Pick<ReleaseRun, "tag" | "current" | "phases">): RunningRelease {
+    const phase = (id: string) => run.phases.find((p) => p.id === id);
+    return {
+        tag: run.tag,
+        failed: run.phases.some((p) => p.status === "failed"),
+        building: run.current === "build",
+        published: phase("publish")?.status === "done",
+    };
+}
+
+// The latest release the history holds, a candidate or a public one. A tag is not a publication (#2368): "published
+// 4 min ago" only once its GitHub release exists and is not a draft, "tag pushed 4 min ago" while that is not known.
+// While a release is a row of the band, its line says where it is and where to look. null when the project has never
+// released. releases: the project's GitHub releases, null when they were not read.
 export function releaseNowLine(
     state: ReleaseState,
-    running: { tag: string; failed?: boolean } | null,
-    now = Date.now()
+    running: RunningRelease | null,
+    now = Date.now(),
+    releases: readonly GithubRelease[] = null
 ): NowLine {
     if (running != null) {
-        return {
-            label: t("project.now.release", { tag: running.tag }),
-            text: running.failed ? t("project.now.failedAbove") : t("project.now.runningAbove"),
-            tone: running.failed ? "failure" : "running",
-        };
+        const label = t("project.now.release", { tag: running.tag });
+        if (running.failed) {
+            return { label, text: t("project.now.failedAbove"), tone: "failure" };
+        }
+        const text = running.published
+            ? t("project.now.publishedAbove")
+            : running.building
+              ? t("project.now.buildingAbove")
+              : t("project.now.runningAbove");
+        return { label, text, tone: "running" };
     }
     const tags = [state?.lastRc, state?.lastPublic].filter((tag) => tag != null);
     const latest = tags.sort((a, b) => Date.parse(b.date) - Date.parse(a.date))[0];
     if (latest == null) {
         return null;
     }
-    const ago = agoText(Date.parse(latest.date), now);
+    const label = t("project.now.release", { tag: latest.name });
+    const release = (releases ?? []).find((r) => r.tagName === latest.name);
+    if (release != null && !release.isDraft) {
+        const at = release.publishedAt || latest.date;
+        const age = ago(at, now);
+        return {
+            label,
+            text: age ? t("project.now.published", { ago: age }) : t("project.now.publishedUndated"),
+            tone: "success",
+            title: when(at),
+        };
+    }
+    if (release != null) {
+        return { label, text: t("project.now.draftRelease"), tone: "neutral", title: when(latest.date) };
+    }
+    const age = ago(latest.date, now);
     return {
-        label: t("project.now.release", { tag: latest.name }),
-        text: ago ? t("project.now.published", { ago }) : t("project.now.publishedUndated"),
-        tone: "success",
-        title: formatWhen(latest.date),
+        label,
+        text: age ? t("project.now.tagPushed", { ago: age }) : t("project.now.tagPushedUndated"),
+        tone: "neutral",
+        title: when(latest.date),
     };
 }
 

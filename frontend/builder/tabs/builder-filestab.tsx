@@ -321,7 +321,8 @@ const BuilderFilesTab = memo(() => {
                         className="px-3 py-1 text-sm font-medium rounded bg-panel border border-border hover:bg-hover transition-colors cursor-pointer"
                         onClick={handleRefresh}
                         disabled={loading}
-                        title="Refresh file list"
+                        aria-label="Refresh file list" // MOLTENTERM-PATCH (#2661): the suite's tip, not a native title
+                        data-tip="Refresh file list"
                     >
                         <i className="fa fa-refresh" />
                     </button>
@@ -387,7 +388,8 @@ const BuilderFilesTab = memo(() => {
                                     <button
                                         className="px-2 py-1 hover:bg-hover rounded transition-colors cursor-pointer"
                                         onClick={(e) => handleContextMenu(e, file.name)}
-                                        title="File options"
+                                        aria-label="File options" // MOLTENTERM-PATCH (#2661)
+                                        data-tip="File options"
                                     >
                                         <i className="fa fa-ellipsis-vertical" />
                                     </button>

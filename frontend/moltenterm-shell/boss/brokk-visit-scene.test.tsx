@@ -235,7 +235,7 @@ describe("the forge scene (FR-BOSS-009, AC6)", () => {
             const html = render(severity);
             const label = sceneLabel(t, "Brokk", severity);
             expect(attr(html, "brokk-scene-hit", "aria-label")).toBe(label);
-            expect(attr(html, "brokk-scene-hit", "title")).toBe(label);
+            expect(attr(html, "brokk-scene-hit", "data-tip")).toBe(label);
         }
         expect(sceneLabel(t, "Brokk", "grave")).toContain("Brokk");
         expect(sceneLabel(t, "Brokk", "grave")).toContain(t("boss.visit.severity.grave"));
@@ -440,7 +440,9 @@ describe("the title row stays on top and clickable (AC6)", () => {
 
     it("has a subtle top gradient under the row, not a bar", () => {
         const topfade = rule(scene, ".mt-brokk-scene-topfade");
-        expect(topfade).toMatch(/linear-gradient\(to bottom, rgba\(10, 8, 7, 0\.6\), rgba\(10, 8, 7, 0\)\)/);
+        expect(topfade).toMatch(
+            /linear-gradient\(\s*in srgb to bottom,\s*color-mix\(in srgb, var\(--mt-scene-ink\) 60%, transparent\),\s*transparent\s*\)/
+        );
         expect(topfade).not.toMatch(/border/);
     });
 });
@@ -551,7 +553,7 @@ describe("the forge has no box (AC6)", () => {
             '.mt-brokk-scene[data-severity="grave"] .mt-brokk-scene-glow',
         ]) {
             const glow = rule(scene, selector);
-            expect(glow, selector).toMatch(/radial-gradient\(\s*ellipse closest-side,/);
+            expect(glow, selector).toMatch(/radial-gradient\(\s*in srgb ellipse closest-side,/);
             expect(glow, selector).toMatch(/transparent 100%\s*\)/);
         }
         expect(rule(scene, ".mt-brokk-scene-glow")).not.toMatch(/border-radius/);
@@ -565,7 +567,7 @@ describe("the forge has no box (AC6)", () => {
 
 describe("the title row holds nothing for the scene to step aside from (AC6, #2003)", () => {
     const sidebar = css("sidebar.css", join(__dirname, "..", "sidebar"));
-    const source = readFileSync(join(__dirname, "..", "sidebar", "workspace-sidebar.tsx"), "utf8");
+    const source = readFileSync(join(__dirname, "..", "sidebar", "sidebar-window-row.tsx"), "utf8");
     const windowRow = source.slice(
         source.indexOf("function WindowRow"),
         source.indexOf("// Whether the floating panel")

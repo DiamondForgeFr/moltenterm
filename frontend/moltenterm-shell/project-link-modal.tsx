@@ -15,13 +15,19 @@ import { atom, Atom, useAtomValue } from "jotai";
 import { useEffect, useMemo, useState } from "react";
 import { DialogFrame } from "./dialog-frame";
 import { useT } from "./i18n/i18n";
-import { MoltenWave } from "./molten-button";
 import { hasDefaultName, nextProjectOffer, ProjectOffer, readDismissed, withDismissed } from "./project-detect";
 import { offerProjectIcon } from "./project-icon-offer";
+import { MoltenButton } from "./suite/button";
 import { workspaceShownName } from "./workspace-default-name";
 import { WorkspaceEditModel } from "./workspace-edit";
 import { hasImportedIcon } from "./workspace-icon-model";
-import { nextWorkspaceFolder, pathBaseName, readWorkspaceFolder, readWorkspaceProject } from "./workspace-project";
+import {
+    nextWorkspaceFolder,
+    pathBaseName,
+    readChosenWorkspaceFolder,
+    readWorkspaceFolder,
+    readWorkspaceProject,
+} from "./workspace-project";
 import {
     dismissProject,
     findOfferedProject,
@@ -32,10 +38,6 @@ import {
 } from "./workspace-project-store";
 
 const NoFocusedNode = atom(null) as Atom<{ data?: { blockId?: string } }>;
-
-const AccentButton = "molten-btn cursor-pointer rounded-6 px-3 py-1.5 text-12";
-const PlainButton =
-    "cursor-pointer rounded-6 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary";
 
 // Reports the folder of a local terminal block as the shell moves (shell integration updates cmd:cwd).
 function TerminalFolder({ blockId, onFolder }: { blockId: string; onFolder: (cwd: string) => void }) {
@@ -94,13 +96,12 @@ function ProjectLinkModal({ offer, ws, onClose }: { offer: ProjectOffer; ws: Wor
             onEscape={decline}
             buttons={
                 <>
-                    <button type="button" disabled={busy} onClick={decline} className={PlainButton}>
+                    <MoltenButton variant="secondary" type="button" disabled={busy} onClick={decline}>
                         {t("workspace.link.notNow")}
-                    </button>
-                    <button type="button" disabled={busy} onClick={accept} className={AccentButton}>
+                    </MoltenButton>
+                    <MoltenButton variant="primary" type="button" disabled={busy} onClick={accept}>
                         {t("workspace.link.link")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 </>
             }
         >
@@ -177,12 +178,13 @@ export function ProjectLinkDetector() {
         fireAndForget(() => offerProjectIcon(ws, offer.dir, project.repo || offer.dir));
     }, [offerKey, shown, answered, waveModalOpen, editing]);
     // The workspace works where its terminal goes (FR-SHELL-009). Only when the terminal moves, so a Reset holds until
-    // the next move; only from the view in front, on one of the workspace's own tabs (#80).
+    // the next move; only from the view in front, on one of the workspace's own tabs (#80). A folder chosen in the
+    // settings is never replaced: the terminal moving elsewhere used to overwrite it right after Change… (#2516).
     useEffect(() => {
         if (ws == null || document.visibilityState !== "visible" || !ws.tabids?.includes(staticTabId)) {
             return;
         }
-        const next = nextWorkspaceFolder(folder, project.dir, terminalFolder);
+        const next = nextWorkspaceFolder(folder, project.dir, terminalFolder, readChosenWorkspaceFolder(ws) !== "");
         if (next != null) {
             fireAndForget(() => setWorkspaceFolder(ws.oid, next));
         }

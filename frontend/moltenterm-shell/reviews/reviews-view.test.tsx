@@ -123,7 +123,7 @@ describe("Reviews card (#1060)", () => {
         expect(primary(html)).toContain('data-action="assisted-review"');
     });
 
-    it("CI running: incandescent, a calm Assisted review, no molten button", () => {
+    it("CI running: incandescent, no action beside it, no molten button (#2712)", () => {
         const html = rowHtml(
             pr(8, {
                 ci: {
@@ -137,8 +137,8 @@ describe("Reviews card (#1060)", () => {
         );
         expect(html).toContain('data-state="ci-running"');
         expect(html).toContain("background:color-mix(in srgb, var(--mt-state-running) 60%, transparent)");
-        expect(html).not.toContain("molten-btn");
-        expect(primary(html)).toContain("Assisted review");
+        expect(html).not.toMatch(/molten-btn\b(?!-)/);
+        expect(primary(html)).toBe("");
     });
 
     it("something works: the dominoes sit beside the status line, which says what runs (#1085, #1876)", () => {
@@ -185,7 +185,7 @@ describe("Reviews card (#1060)", () => {
         expect(button).toContain('data-action="validate"');
         expect(button).toContain("Validate");
         expect(html).not.toMatch(/molten-btn\b(?!-)/);
-        expect(button).toContain("border-border");
+        expect(button).toContain("molten-btn-secondary");
         expect(primary(rowHtml(pr(12), true))).toContain("molten-btn");
     });
 
@@ -207,7 +207,7 @@ describe("Reviews card (#1060)", () => {
         const fact = /<span[^>]*data-testid="reviews-fact-report"[^>]*>/.exec(html)?.[0] ?? "";
         expect(fact).toContain("text-muted");
         expect(fact).not.toContain("mt-state-warning");
-        expect(fact).toContain('title="No test report comment on this pull request yet.');
+        expect(fact).toContain('data-tip="No test report comment on this pull request yet.');
     });
 
     it("the card's accessible name carries its state and facts", () => {
@@ -229,7 +229,7 @@ describe("Reviews card (#1060)", () => {
         it("words the missing report and its tooltip", () => {
             const html = rowHtml(pr(12, { report: { state: "missing" } }));
             expect(html).toContain(">sans rapport de test<");
-            expect(html).toContain('title="Pas encore de commentaire de rapport de test');
+            expect(html).toContain('data-tip="Pas encore de commentaire de rapport de test');
         });
     });
 });

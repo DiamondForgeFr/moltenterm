@@ -28,6 +28,7 @@ export const ReviewView = "molten-review";
 const PlatformVariants: Record<string, string> = {
     "new-view-favorite": "new-view-favorite-other",
     "reopen-closed": "reopen-closed-ctrl",
+    "new-private-page": "new-private-page-ctrl",
     "keep-view": "keep-view-other",
 };
 

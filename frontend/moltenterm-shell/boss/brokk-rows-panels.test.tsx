@@ -164,7 +164,7 @@ describe("the Agents panel (FR-BOSS-009, AC19)", () => {
         expect(working).not.toContain("rounded-full");
         const waiting = rowOf(html, "zoe");
         expect(waiting).toMatch(
-            /data-testid="brokk-agent-mark"[^>]*><span class="inline-block h-2 w-2 [^"]*rounded-full/
+            /data-testid="brokk-agent-mark"[^>]*><span class="df-status-dot"[^>]*data-state="waiting"/
         );
         expect(waiting).not.toContain("df-domino-loader");
     });
@@ -230,7 +230,7 @@ describe("the Sessions panel (FR-BOSS-009, AC19)", () => {
 
     it("explains a disabled Aller à with its reason, as the Sessions view does", () => {
         load(session("gone", { canshow: false, reason: "panegone", command: "vim" }));
-        expect(sessions()).toMatch(/disabled=""[^>]*title="[^"]+"|title="[^"]+"[^>]*disabled=""/);
+        expect(sessions()).toMatch(/disabled=""[^>]*data-tip="[^"]+"|data-tip="[^"]+"[^>]*disabled=""/);
     });
 });
 

@@ -121,7 +121,7 @@ describe("a lead's line (#1848)", () => {
         const html = renderToStaticMarkup(<AgentBar facts={facts} />);
         expect(html).toMatch(/data-testid="reviews-agent-name"[^>]*>Léa</);
         expect(html).toMatch(
-            /title="Codex · gpt-5.5 · high" data-testid="reviews-agent-details">Codex · gpt-5.5 · high</
+            /data-tip="Codex · gpt-5.5 · high" data-testid="reviews-agent-details">Codex · gpt-5.5 · high</
         );
         expect(html.indexOf("reviews-agent-name")).toBeLessThan(html.indexOf("reviews-agent-details"));
         expect(html).toContain('aria-label="Léa, Codex · gpt-5.5 · high,');

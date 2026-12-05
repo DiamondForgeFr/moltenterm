@@ -7,8 +7,10 @@
 
 import { cn, makeIconClass } from "@/util/util";
 import { useEffect, useRef } from "react";
+import { MorphGuideName } from "../moltenterm-shell/agent-info/guide-names";
 import { useT } from "../moltenterm-shell/i18n/i18n";
 import { formatShortcutById } from "../moltenterm-shell/shortcuts/format";
+import { ago } from "../moltenterm-shell/time-format";
 import { ViewSuggestions } from "../moltenterm-shell/workspace-views/view-suggestions";
 import type { OnboardingAgent } from "./onboarding-agent-model";
 import {
@@ -31,7 +33,6 @@ export type ProjectChip = { name: string; colour: string };
 
 const PourStaggerMs = 350;
 const PourFirstDelayMs = 300;
-const DayMs = 24 * 60 * 60 * 1000;
 // The sample workspace the place scene shows next to the user's: a next one, empty of views of its own.
 const NextWorkspaceColour = WorkspaceColours[5];
 
@@ -57,17 +58,6 @@ export function previewName(folder: string): string {
 export function chipOf(path: string): ProjectChip {
     const name = previewName(path);
     return name ? { name, colour: projectColour(name) } : null;
-}
-
-function ago(modtime: number, now: number, t: (key: string, vars?: Record<string, any>) => string): string {
-    if (!modtime) {
-        return "";
-    }
-    const days = Math.floor((now - modtime) / DayMs);
-    if (days <= 0) {
-        return t("onboarding.pour.project.today");
-    }
-    return t(days === 1 ? "onboarding.pour.project.dayAgo" : "onboarding.pour.project.daysAgo", { n: days });
 }
 
 // Scene 3, your project (P-4): create a folder, or find one already on this computer. Leaving the scene creates or
@@ -138,7 +128,7 @@ export function ProjectScene({
                             <span
                                 className="mt-pb-field"
                                 data-mono=""
-                                title={draft.location}
+                                data-tip={draft.location}
                                 data-testid="pour-project-in"
                             >
                                 {shownPath(draft.location, home)}
@@ -197,7 +187,9 @@ export function ProjectScene({
                                     <em>
                                         {c.recent
                                             ? t(`${p}.find.recent`)
-                                            : [t(`${p}.find.repo`), ago(c.modtime, now, t)].filter(Boolean).join(" · ")}
+                                            : [t(`${p}.find.repo`), ago(c.modtime, now, "day")]
+                                                  .filter(Boolean)
+                                                  .join(" · ")}
                                     </em>
                                 </button>
                             ))}
@@ -618,7 +610,7 @@ export type ReadyRecap = {
     workspace: string;
 };
 
-// Scene 6, ready (P-6): what was set, the one line on /morph and the Library, and how the next views are made.
+// Scene 6, ready (P-6): what was set, the one line on /mt-morph and the Library, and how the next views are made.
 export function ReadyScene({ markPath, recap }: { markPath: string; recap: ReadyRecap }) {
     const t = useT();
     const r = "onboarding.pour.start";
@@ -669,7 +661,7 @@ export function ReadyScene({ markPath, recap }: { markPath: string; recap: Ready
                     </div>
                 )}
             </div>
-            <p className="mt-pb-morphline">{withCodes(t(`${r}.morph`), { morph: "/morph" })}</p>
+            <p className="mt-pb-morphline">{withCodes(t(`${r}.morph`), { morph: `/${MorphGuideName}` })}</p>
             <div className="mt-pb-next" data-testid="pour-next-views">
                 <span>
                     <b>{t(`${r}.nextTitle`)}</b> {withKeys(t(`${r}.nextText`), keys)}

@@ -87,7 +87,7 @@ export type MorphHandoff = {
     at: number;
 };
 
-// What the panel shows: the mod, as /morph named it, the folder it was opened in, and the agent's terminal beside it
+// What the panel shows: the mod, as /mt-morph named it, the folder it was opened in, and the agent's terminal beside it
 // when the panel was placed next to one.
 export type MorphDesignTarget = { mod: string; name?: string; dir: string; term?: string };
 
@@ -128,7 +128,7 @@ export function readMorphHandoff(data: any): MorphHandoff {
     return { ...data, kind } as MorphHandoff;
 }
 
-// The title the panel carries in its header and in a tab's name: "Conception · <mod>", the name /morph gave else the id.
+// The title the panel carries in its header and in a tab's name: "Conception · <mod>", the name /mt-morph gave else the id.
 export function panelTitleOf(
     target: MorphDesignTarget,
     tr: (key: string, vars?: Record<string, string>) => string
@@ -152,7 +152,7 @@ export function readMorphDesign(data: any): MorphDesign {
     } as MorphDesign;
 }
 
-// The mod as the developer reads it: the name /morph gave, else its id.
+// The mod as the developer reads it: the name /mt-morph gave, else its id.
 export function designTitle(design: Pick<MorphDesign, "mod" | "name">): string {
     return design?.name || design?.mod || "";
 }

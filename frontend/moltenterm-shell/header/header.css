@@ -38,6 +38,13 @@
     gap: 0;
 }
 
+/* The CI verdict is a Tag (#2740): it carries its own padding and never shrinks, so the project and the branch give way
+   first (FR-SHELL-160) and the tag is never clipped in the middle. */
+.molten-header-context-part.is-ci {
+    flex-shrink: 0;
+    padding: 0;
+}
+
 .molten-header-context-part + .molten-header-context-part::before {
     content: "·";
     padding-right: var(--mt-space-4);
@@ -78,6 +85,48 @@ button.molten-header-link:hover {
 
 button.molten-header-link:hover {
     color: var(--mt-text-main);
+}
+
+/* The account of a pane's agent (#2688): after the agent's name, in the title's own text; a pane that is not on the account its
+   workspace names frames it in the info colour of the heat scale, no other colour. */
+button.molten-header-account {
+    flex-shrink: 0;
+    padding: 1px 4px;
+    border-radius: var(--mt-radius-control);
+    color: var(--mt-text-main);
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+button.molten-header-account:hover,
+button.molten-header-account[aria-expanded="true"] {
+    background: var(--color-hover);
+}
+
+button.molten-header-account[data-framed] {
+    margin-left: 2px;
+    padding: 0 5px;
+    border: 1px solid color-mix(in srgb, var(--mt-state-info) 55%, transparent);
+    color: var(--mt-state-info);
+}
+
+button.molten-header-account:focus-visible {
+    outline: 2px solid var(--mt-accent);
+    outline-offset: 1px;
+}
+
+/* The dot and the name run on from the title: the header's 8 px gap between its parts is taken back, so the line reads
+   "Name · Agent · Account" as one title. */
+.molten-header-account-run {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    margin-left: calc(var(--mt-space-8) * -1);
+}
+
+.molten-header-account-dot {
+    flex-shrink: 0;
+    padding-right: 3px;
 }
 
 /* The Pill: 20 px high, radius 6, 11/500, three tones (neutral, warning, danger), an optional 6 px dot and an optional
@@ -289,6 +338,16 @@ button.molten-header-link:focus-visible {
 @container molten-header (max-width: 339px) {
     .block-frame-default-header .block-frame-default-header-iconview {
         flex-shrink: 1 !important;
+    }
+
+    /* Where the header already folds its buttons, the CI tag drops its word and keeps its mark, its tone and its frame
+       (#2740): the button's name and its tip still say what it is. */
+    .molten-header-ci-word {
+        display: none;
+    }
+
+    .molten-header-ci-tag {
+        padding: 0 3px;
     }
 }
 

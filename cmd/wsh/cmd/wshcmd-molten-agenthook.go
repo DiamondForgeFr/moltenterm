@@ -27,7 +27,8 @@ var moltenAgentHookCmd = &cobra.Command{
 	Long: "Read a coding agent's hook input on stdin and report what its event means for this terminal: " +
 		"SessionStart links the session and makes the states precise, UserPromptSubmit and PostToolUse report " +
 		"working, Notification waiting, Stop done, SubagentStart and SubagentStop the sub-agents. Claude Code and " +
-		"Codex send the same input. It prints nothing. See agent-states.md in the folder `molten docs` prints.",
+		"Codex send the same input. It prints nothing, except the changed call of a PreToolUse and, after a compaction " +
+		"or a resume, a reminder to set the plan again. See agent-states.md in the folder `molten docs` prints.",
 	Args:    cobra.NoArgs,
 	RunE:    moltenHookWrap(moltenAgentHookRun),
 	PreRunE: preRunCheckJwt,

@@ -6,11 +6,16 @@
 // what belongs to the project is a blank filled in on the next one. Nothing here writes the project.
 
 import { cn, fireAndForget } from "@/util/util";
+import { Check } from "lucide-react";
 import { useState } from "react";
 import { TFunction, useLocale, useT, useTCount } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
+import { MoltenButton } from "../suite/button";
+import { SelectField, TextField } from "../suite/fields";
+import { Callout, Tag } from "../suite/labels";
+import { when } from "../time-format";
+import { SetupBlock } from "./release-setup-block";
 import { setupSaveTemplate } from "./release-setup-client";
-import { BlockClass, ChipClass } from "./release-setup-detect";
 import { FlowDiagram } from "./release-setup-diagram";
 import { flowModel, SetupChannel, SetupDraft, SetupOptions } from "./release-setup-model";
 import { AppTypes, SetupAppType } from "./release-setup-stepper";
@@ -26,18 +31,7 @@ import {
     TextOf,
 } from "./release-setup-template-model";
 
-const InputClass =
-    "w-full max-w-96 rounded-4 border border-border bg-transparent px-2 py-1 text-12 text-primary focus:border-accent/60 focus:outline-none";
-
-function formatDay(ms: number, locale: string): string {
-    try {
-        return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" }).format(
-            new Date(ms)
-        );
-    } catch {
-        return new Date(ms).toISOString().slice(0, 10);
-    }
-}
+const FieldWidth = "w-full max-w-96";
 
 function textOf(t: TFunction, tCount: (key: string, count: number, vars?: any) => string, text: TextOf): string {
     if (text.key === "mc.setup.template.publishes") {
@@ -155,9 +149,9 @@ function Tick({
     return (
         <label
             className={cn(
-                "flex items-start gap-2 rounded-4 border px-2.5 py-1.5 text-12 transition-colors duration-120 ease-mt",
+                "flex items-start gap-2 rounded-4 px-2.5 py-1.5 text-12 transition-colors duration-120 ease-mt",
                 disabled ? "" : "cursor-pointer",
-                checked ? "border-accent/60 bg-accent/10" : "border-border hover:border-secondary/40"
+                checked ? "bg-accent/10" : "hover:bg-hover"
             )}
         >
             <input
@@ -192,12 +186,9 @@ export function TemplateStep({
     const locale = useLocale();
     if (!canSaveTemplate(draft, options)) {
         return (
-            <p
-                className="rounded-4 border border-warning/40 bg-warning/10 px-3 py-2 text-12 text-secondary"
-                data-testid="setup-template-unavailable"
-            >
+            <Callout tone="warning" plain data-testid="setup-template-unavailable">
                 {options?.kind === "saas" ? t("mc.setup.template.saasLater") : t("mc.setup.template.invalidDraft")}
-            </p>
+            </Callout>
         );
     }
     const flow = flowToSave(draft, options, form.keepManual, form.keepPublish);
@@ -207,26 +198,28 @@ export function TemplateStep({
     const targetNames = all.publish.map((id) => t(`mc.setup.describe.target.${id}`)).join(", ");
     return (
         <div className="flex flex-col gap-3" data-testid="setup-template">
-            <div className="grid grid-cols-1 gap-3 @min-[48rem]:grid-cols-2">
-                <div className={BlockClass}>
-                    <span className={ChipClass}>{t("mc.setup.template.saveTitle")}</span>
-                    <p className="text-12 text-secondary">{t("mc.setup.template.saveIntro")}</p>
+            <div className="grid grid-cols-1 gap-x-6 @min-[48rem]:grid-cols-2">
+                <SetupBlock
+                    title={t("mc.setup.template.saveTitle")}
+                    concept="backup"
+                    description={t("mc.setup.template.saveIntro")}
+                >
                     <label className="flex flex-col gap-1 text-12 text-secondary">
                         <span>{t("mc.setup.template.name")}</span>
-                        <input
+                        <TextField
                             value={form.name}
                             maxLength={80}
                             onChange={(e) => form.setName(e.target.value)}
-                            className={InputClass}
+                            className={FieldWidth}
                             data-testid="setup-template-name"
                         />
                     </label>
                     <label className="flex flex-col gap-1 text-12 text-secondary">
                         <span>{t("mc.setup.template.forType")}</span>
-                        <select
+                        <SelectField
                             value={form.type}
                             onChange={(e) => form.setType(e.target.value as SetupAppType)}
-                            className={cn(InputClass, "cursor-pointer")}
+                            className={FieldWidth}
                             data-testid="setup-template-type"
                         >
                             {AppTypes.filter((type) => type !== "web").map((type) => (
@@ -234,7 +227,7 @@ export function TemplateStep({
                                     {t(`mc.setup.appType.${type}`)}
                                 </option>
                             ))}
-                        </select>
+                        </SelectField>
                     </label>
                     <div className="flex flex-col gap-1.5">
                         <span className="text-12 text-secondary">{t("mc.setup.template.kept")}</span>
@@ -268,18 +261,15 @@ export function TemplateStep({
                         <span className="text-12 text-secondary">{t("mc.setup.template.blanks")}</span>
                         <div className="flex flex-wrap gap-1" data-testid="setup-template-blanks">
                             {blanks.map((b) => (
-                                <span
-                                    key={b.key}
-                                    className="rounded-4 border border-border px-1.5 py-0.5 font-mono text-11 text-secondary"
-                                >
+                                <Tag key={b.key} className="font-mono">
                                     {textOf(t, tCount, b)}
-                                </span>
+                                </Tag>
                             ))}
                         </div>
                     </div>
                     <div className="flex flex-col gap-1.5">
                         <span className="text-12 text-secondary">{t("mc.setup.template.where")}</span>
-                        <div className="flex items-start gap-2 rounded-4 border border-accent/60 bg-accent/10 px-2.5 py-1.5">
+                        <div className="flex items-start gap-2 rounded-4 bg-accent/10 px-2.5 py-1.5">
                             <span className="mt-[3px] h-3 w-3 shrink-0 rounded-full border border-accent bg-accent" />
                             <span className="flex min-w-0 flex-col">
                                 <span className="text-12 font-medium text-primary">
@@ -289,10 +279,12 @@ export function TemplateStep({
                             </span>
                         </div>
                     </div>
-                </div>
-                <div className={BlockClass}>
-                    <span className={ChipClass}>{t("mc.setup.template.previewTitle")}</span>
-                    <p className="text-12 text-secondary">{t("mc.setup.template.previewIntro")}</p>
+                </SetupBlock>
+                <SetupBlock
+                    title={t("mc.setup.template.previewTitle")}
+                    concept="overview"
+                    description={t("mc.setup.template.previewIntro")}
+                >
                     {channels.map((c) => (
                         <div key={c} className="flex flex-col gap-1">
                             <div className="text-11 text-muted">{t(`mc.setup.flow.${c}`)}</div>
@@ -309,31 +301,24 @@ export function TemplateStep({
                         <li>
                             {t("mc.setup.template.fromLine", {
                                 project: projectName,
-                                date: formatDay(Date.now(), locale),
+                                date: when(Date.now(), "dayYear", { locale }),
                             })}
                         </li>
                     </ul>
-                </div>
+                </SetupBlock>
             </div>
             {form.error ? (
-                <p
-                    className="rounded-4 border border-error/40 bg-error/10 px-2 py-1.5 text-12 text-danger"
-                    role="alert"
-                >
+                <Callout tone="danger" role="alert">
                     {form.error}
-                </p>
+                </Callout>
             ) : null}
             {form.saved ? (
-                <p
-                    className="rounded-4 border border-success/40 bg-success/10 px-3 py-2 text-12 text-secondary"
-                    role="status"
-                    data-testid="setup-template-saved"
-                >
+                <Callout plain icon={Check} role="status" data-testid="setup-template-saved">
                     {t("mc.setup.template.saved", {
                         name: form.saved.name,
                         type: t(`mc.setup.appType.${form.saved.apptype}`),
                     })}
-                </p>
+                </Callout>
             ) : null}
         </div>
     );
@@ -381,8 +366,8 @@ export function TemplateChoices({
                     <div
                         key={tpl.id}
                         className={cn(
-                            "flex flex-col rounded-4 border transition-colors duration-120 ease-mt",
-                            on ? "border-accent/60 bg-accent/10" : "border-border hover:border-secondary/40",
+                            "flex flex-col rounded-4 transition-colors duration-120 ease-mt",
+                            on ? "bg-accent/10" : "hover:bg-hover",
                             !fit.sametype && !on && "opacity-60"
                         )}
                     >
@@ -433,54 +418,52 @@ export function TemplateChoices({
                                 <span className="text-11 text-muted">
                                     {t("mc.setup.template.savedFrom", {
                                         project: tpl.from,
-                                        date: formatDay(tpl.savedat, locale),
+                                        date: when(tpl.savedat, "dayYear", { locale }),
                                     })}
                                 </span>
                             </span>
-                            <span
-                                className={cn(
-                                    "shrink-0 rounded-4 border px-1.5 font-mono text-10",
-                                    !fit.sametype
-                                        ? "border-error/50 text-danger"
-                                        : full
-                                          ? "border-success/50 text-success"
-                                          : "border-warning/50 text-warning"
-                                )}
-                                title={t("mc.setup.template.fitTitle", { met: fit.met, total: fit.total })}
+                            <Tag
+                                tone={!fit.sametype ? "danger" : full ? "success" : "warning"}
+                                className="font-mono"
+                                data-tip={t("mc.setup.template.fitTitle", { met: fit.met, total: fit.total })}
                                 data-testid="setup-template-fit"
                             >
                                 {t("mc.setup.template.fit", { met: fit.met, total: fit.total })}
-                            </span>
+                            </Tag>
                         </button>
                         <div className="flex items-center gap-2 px-2.5 pb-1.5 pl-[30px] text-11">
                             {confirming === tpl.id ? (
                                 <>
                                     <span className="text-secondary">{t("mc.setup.template.forgetAsk")}</span>
-                                    <button
+                                    <MoltenButton
+                                        variant="destructive"
+                                        size="sm"
                                         type="button"
                                         onClick={() => forget(fit)}
-                                        className="cursor-pointer rounded-4 border border-error/50 px-1.5 text-danger hover:bg-error/10"
+                                        className="px-1.5 py-0"
                                         data-testid="setup-template-forget-yes"
                                     >
                                         {t("mc.setup.template.forgetYes")}
-                                    </button>
-                                    <button
+                                    </MoltenButton>
+                                    <MoltenButton
+                                        variant="link"
+                                        size="sm"
                                         type="button"
                                         onClick={() => setConfirming(null)}
-                                        className="cursor-pointer text-muted hover:text-primary"
                                     >
                                         {t("common.cancel")}
-                                    </button>
+                                    </MoltenButton>
                                 </>
                             ) : (
-                                <button
+                                <MoltenButton
+                                    variant="link"
+                                    size="sm"
                                     type="button"
                                     onClick={() => setConfirming(tpl.id)}
-                                    className="cursor-pointer text-muted hover:text-primary"
                                     data-testid="setup-template-forget"
                                 >
                                     {t("mc.setup.template.forget")}
-                                </button>
+                                </MoltenButton>
                             )}
                         </div>
                     </div>

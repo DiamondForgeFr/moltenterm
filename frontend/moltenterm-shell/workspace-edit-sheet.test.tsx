@@ -40,6 +40,7 @@ vi.mock("./workspace-project-store", () => ({
 vi.mock("./workspace-project-section", () => ({
     WorkspaceProjectBlock: () => <div data-stub="project">Link a project…</div>,
     WorkspaceFolderLine: () => <div data-stub="folder">Change…</div>,
+    OutsideFolderMark: () => <span data-stub="outside-folder">outside the folder</span>,
 }));
 vi.mock("./window-look-field", () => ({
     OpacityField: () => <div data-stub="opacity">Opacity</div>,
@@ -102,7 +103,8 @@ describe("workspace edit sheet (FR-SHELL-030-AC5…AC8)", () => {
         expect(headings).toEqual(["Identity", "Appearance", "Projects", "Danger zone"]);
         expect([...html.matchAll(/<section aria-labelledby="([^"]+)"/g)]).toHaveLength(4);
         expect(html.match(/class="df-icon-tile"/g)).toHaveLength(4);
-        expect(html.indexOf('data-stub="project"')).toBeLessThan(html.indexOf('data-stub="folder"'));
+        // #2518: the folder comes first, then the linked projects.
+        expect(html.indexOf('data-stub="folder"')).toBeLessThan(html.indexOf('data-stub="project"'));
     });
 
     // The scope tag of each block, in order (FR-SHELL-101): Appearance follows "Apply to".
@@ -148,11 +150,13 @@ describe("workspace edit sheet (FR-SHELL-030-AC5…AC8)", () => {
         expect(fieldsByPart(html)).toEqual({
             Identity: ["name", "icon", "useProjectLogo", "colour"],
             Appearance: ["look"],
-            Projects: ["projects", "folder"],
+            Projects: ["folder", "projects"],
             "Danger zone": [],
         });
         expect(html).toMatch(/data-project="p1"[\s\S]*Desktop[\s\S]*\/code\/client-a/);
-        expect(html).toMatch(/data-action="project-sheet" class="[^"]*cursor-pointer[^"]*">Set up the project ›/);
+        expect(html).toMatch(
+            /<button class="molten-btn-secondary[^"]*" type="button" data-action="project-sheet">Set up the project ›/
+        );
         expect(html).toMatch(/role="switch" aria-checked="true"[^>]*data-action="use-project-logo"/);
         expect(html).toContain("Use the project&#x27;s logo");
         expect(html).not.toContain('data-image-kind="project"');
@@ -179,9 +183,34 @@ describe("workspace edit sheet (FR-SHELL-030-AC5…AC8)", () => {
         );
     });
 
+    // #2518: a project outside the folder chosen for the workspace is only marked, never hidden or refused.
+    it("marks a linked project outside the workspace's folder, and no other", () => {
+        current.ws = {
+            ...ws,
+            meta: {
+                "molten:folder": "/code/client-a",
+                "molten:folderchosen": true,
+                "molten:currentproject": "p1",
+                "molten:project": "/code/client-a/site",
+                "molten:projects": [
+                    { id: "p1", type: "Website", dir: "/code/client-a/site" },
+                    { id: "p2", type: "Desktop", dir: "/code/other/desk" },
+                ],
+            },
+        } as any as Workspace;
+        const html = renderToStaticMarkup(<WorkspaceEditSheet workspaceId="w1" closable onClose={() => {}} />);
+        expect(html.match(/data-stub="outside-folder"/g)).toHaveLength(1);
+        expect(html).toMatch(/data-project="p2"[\s\S]*data-stub="outside-folder"[\s\S]*\/code\/other\/desk/);
+        expect(html).not.toMatch(/data-project="p1"[\s\S]*data-stub="outside-folder"[\s\S]*data-project="p2"/);
+        current.ws = { ...(current.ws as any), meta: { ...(current.ws.meta as any), "molten:folderchosen": null } };
+        expect(renderToStaticMarkup(<WorkspaceEditSheet workspaceId="w1" closable onClose={() => {}} />)).not.toContain(
+            'data-stub="outside-folder"'
+        );
+    });
+
     it("offers to link a project when none is linked, and keeps the folder, without blocking the rest (TC-SHELL-207)", () => {
         const html = sheet(true);
-        expect(fieldsByPart(html).Projects).toEqual(["projects", "folder"]);
+        expect(fieldsByPart(html).Projects).toEqual(["folder", "projects"]);
         expect(html).toContain('data-stub="project"');
         expect(html).not.toContain("disabled");
         expect(fieldsByPart(html).Identity).toEqual(["name", "icon", "colour"]);
@@ -189,7 +218,7 @@ describe("workspace edit sheet (FR-SHELL-030-AC5…AC8)", () => {
 
     it("holds a labelled name field and a preview of the rail badge at its real size", () => {
         const html = sheet(true);
-        expect(html).toMatch(/<label for="([^"]+)"[^>]*>Name<\/label><input id="\1"/);
+        expect(html).toMatch(/<label for="([^"]+)"[^>]*>Name<\/label><input type="text" id="\1"/);
         expect(html).toContain('value="Client A"');
         expect(html).toContain('aria-invalid="false"');
         expect(html).toMatch(/data-role="rail-preview" class="[^"]*\bh-9 w-9\b[^"]*text-icon-16/);
@@ -217,7 +246,7 @@ describe("workspace edit sheet (FR-SHELL-030-AC5…AC8)", () => {
     });
 
     it("closes with Done, a molten call to action", () => {
-        expect(sheet(true)).toMatch(/<button type="button" class="molten-btn cursor-pointer[^"]*">Done/);
+        expect(sheet(true)).toMatch(/<button class="molten-btn molten-btn-md[^"]*" type="button">Done/);
     });
 
     it("shows nothing until the workspace is known", () => {
@@ -305,7 +334,8 @@ describe("one Icon field, Symbol or Image (FR-SHELL-059-AC1, FR-SHELL-031)", () 
             ["brand.png", "true"],
             ["icon.png", "false"],
         ]);
-        expect(html).toContain("cursor-pointer");
+        expect(html).toContain('class="df-option-tile h-10 w-10');
+        expect(html).toContain("data-selected");
         // The project's logo stays chosen while the workspace shows an imported image (FR-SHELL-105).
         expect(logoField({ "molten:workspaceicon": Stored }, ["/p/icon.png"])).toContain('aria-pressed="true"');
         expect(logoField({}, [])).toContain("No image found in the project.");
@@ -357,7 +387,7 @@ describe("icon and colour choices are named radio groups (NFR-SHELL-014)", () =>
             ["Star", "true", "0"],
             ["Hot mug", "false", "-1"],
         ]);
-        expect(html).toContain("cursor-pointer");
+        expect(html).toContain('class="df-option-tile h-8 w-8');
         expect(html).toContain("h-8 w-8");
         expect(html).toContain("grid-template-columns:repeat(3, max-content)");
     });

@@ -12,7 +12,7 @@ import { branchTicketNumber } from "../agent-work-model";
 import { TFunction } from "../i18n/i18n";
 import { phrase, serverPhrase, type Phrase } from "../i18n/phrase";
 import type { ServerText } from "../i18n/server-text";
-import { dateLocale } from "../mission/time-format";
+import { duration, when } from "../time-format";
 import type { LeftoverOwner } from "./reviews-leftover-owner-model";
 import type { ReviewsAnswer } from "./reviews-model";
 
@@ -105,6 +105,9 @@ export type UpcomingPrBranch = {
     worktree?: string;
 };
 
+// must match UpcomingStarter in pkg/molten/mission/upcoming_starters.go
+export type UpcomingStarter = { branch: string; worktree: string; blockid: string };
+
 // must match UpcomingAnswer in pkg/molten/mission/upcoming.go
 export type UpcomingAnswer = {
     dir: string;
@@ -114,6 +117,8 @@ export type UpcomingAnswer = {
     drafts?: UpcomingDraft[];
     leftovers?: UpcomingLeftover[];
     prbranches?: UpcomingPrBranch[];
+    // #2572: the linked worktrees whose work a still running agent terminal started.
+    starters?: UpcomingStarter[];
     // Whether the project's workflow has a Human Testing column (#1172); unset when it declares no statuses.
     humantesting?: "yes" | "no";
     error?: string;
@@ -146,6 +151,8 @@ export type AgentBarFacts = {
     effort?: string;
     description?: string;
     subState?: SubagentState;
+    // A finished sub-agent while another sub-agent of the same branch or ticket runs (#2634): history, not the state.
+    superseded?: boolean;
     // When the agent's state last changed, and whether it is in error (#954: a task's agent stopped since the ask).
     stateSince?: number;
     errored?: boolean;
@@ -256,7 +263,9 @@ const SubagentRunningRank = 5;
 // ticket: the branch's own ticket, when the caller knows it (a PR's), else read from the branch name; pr: its PR's
 // number, when it has one. A running sub-agent placed on no branch (a read-only one, without a worktree: #1825) is the
 // branch's when its task names the ticket or the PR and its lead already works on the branch (#2297: a "#N" in a task
-// alone is no evidence; another lead's tasks number other work).
+// alone is no evidence; another lead's tasks number other work). A PR's card also lists the sub-agents placed in a
+// worktree on another branch of its ticket (#2634, FR-SHELL-018): a retry started on its own branch that pushes to the
+// PR's branch is the ticket's work, and a finished sub-agent it replaced is marked superseded.
 export function branchAgents(
     upcoming: UpcomingAnswer,
     states: AgentStatesData,
@@ -269,8 +278,13 @@ export function branchAgents(
     }
     const own = { ticket: ticket || branchTicketNumber(branch), pr: pr ?? 0 };
     const leads = leadsOnBranch(upcoming, branch);
+    const siblings = ticketSiblings(upcoming, branch, own);
     const found: AgentBarFacts[] = [];
     for (const a of upcoming.agents) {
+        if (a.kind === "subagent" && siblingSubagent(a, branch, own, siblings)) {
+            found.push(subagentFacts(a, states));
+            continue;
+        }
         if (
             a.kind === "subagent" &&
             !a.branch &&
@@ -278,6 +292,10 @@ export function branchAgents(
             leads.has(a.parentblockid) &&
             namesWork(a.description, own)
         ) {
+            found.push(subagentFacts(a, states));
+            continue;
+        }
+        if (ticketlessSubagentNames(a, branch, own)) {
             found.push(subagentFacts(a, states));
             continue;
         }
@@ -331,10 +349,38 @@ export function branchAgents(
             : f.kind === "subagent" && f.subState === "running"
               ? SubagentRunningRank
               : 0);
+    const anyRunning = found.some((f) => f.kind === "subagent" && f.subState === "running");
     return found
         .map((facts, i) => ({ facts, i }))
         .sort((x, y) => rank(y.facts) - rank(x.facts) || x.i - y.i)
-        .map((x) => x.facts);
+        .map((x) =>
+            anyRunning && x.facts.kind === "subagent" && x.facts.subState === "done"
+                ? { ...x.facts, superseded: true }
+                : x.facts
+        );
+}
+
+// ticketSiblings (#2634): the other branches of a PR's ticket, as wavesrv placed them on the PR (the project's own
+// branch naming) or as their name reads. Empty without a PR: an Upcoming row is one branch, never its ticket.
+function ticketSiblings(upcoming: UpcomingAnswer, branch: string, own: { ticket: number; pr: number }): Set<string> {
+    if (!(own.pr > 0)) {
+        return new Set();
+    }
+    return new Set(prOtherBranches(upcoming, { number: own.pr, branch, ticket: own.ticket }).map((b) => b.branch));
+}
+
+// siblingSubagent (#2634): a sub-agent placed in a worktree on another branch of the PR's ticket, in any state. Its
+// branch names the ticket, so it is the ticket's work whatever branch it pushes to.
+function siblingSubagent(
+    a: BranchAgent,
+    branch: string,
+    own: { ticket: number; pr: number },
+    siblings: Set<string>
+): boolean {
+    if (!(own.pr > 0) || !a.branch || a.branch === branch || !a.worktree) {
+        return false;
+    }
+    return siblings.has(a.branch) || (own.ticket > 0 && branchTicketNumber(a.branch) === own.ticket);
 }
 
 // busyElsewhere (#1796, FR-REV-022): a panel on the branch whose main session is idle and whose working state is only
@@ -359,7 +405,8 @@ export function busyElsewhere(
         return null;
     }
     const own = { ticket, pr: pr ?? 0 };
-    if (subs.some((a) => a.branch === branch || namesWork(a.description, own))) {
+    const sameTicket = (a: BranchAgent) => own.ticket > 0 && !!a.branch && branchTicketNumber(a.branch) === own.ticket;
+    if (subs.some((a) => a.branch === branch || sameTicket(a) || namesWork(a.description, own))) {
         return null;
     }
     if (subs.some((a) => !a.branch && workNamed(a.description) === 0)) {
@@ -384,6 +431,21 @@ function leadsOnBranch(upcoming: UpcomingAnswer, branch: string): Set<string> {
         }
     }
     return rtn;
+}
+
+// ticketlessSubagentNames (#2397): a sub-agent at work in one of the project's worktrees whose branch names no ticket
+// yet (Claude Code starts it on worktree-agent-<id>, before it checks out its ticket's branch) is the ticket's that its
+// task names: the worktree places it in this project, so its "#N" is this project's work.
+function ticketlessSubagentNames(a: BranchAgent, branch: string, own: { ticket: number; pr: number }): boolean {
+    return (
+        a.kind === "subagent" &&
+        !!a.branch &&
+        a.branch !== branch &&
+        !!a.worktree &&
+        a.state !== "done" &&
+        branchTicketNumber(a.branch) === 0 &&
+        namesWork(a.description, own)
+    );
 }
 
 // namesWork: a sub-agent's task names the ticket ("#1821") or the PR ("PR #1824", "#1824", "PR 1824").
@@ -525,58 +587,22 @@ export function draftTurn(
     return { owner: "developer", kind: "yours", status: draft?.status };
 }
 
-const ClockFormats = new Map<string, Intl.DateTimeFormat>();
-
-function clockFormat(): Intl.DateTimeFormat {
-    const locale = dateLocale();
-    let f = ClockFormats.get(locale);
-    if (f == null) {
-        f = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" });
-        ClockFormats.set(locale, f);
-    }
-    return f;
-}
-
-// "12 min", "2 h 05", "3 d": how long, at minute granularity.
-export function durationText(t: TFunction, ms: number): string {
-    const minutes = Math.max(0, Math.floor(ms / 60_000));
-    if (minutes < 1) {
-        return t("reviewsAgents.duration.lessThanMinute");
-    }
-    if (minutes < 60) {
-        return t("reviewsAgents.duration.minutes", { count: minutes });
-    }
-    const hours = Math.floor(minutes / 60);
-    if (hours < 24) {
-        return t("reviewsAgents.duration.hours", { hours, minutes: String(minutes % 60).padStart(2, "0") });
-    }
-    return t("reviewsAgents.duration.days", { count: Math.floor(hours / 24) });
-}
-
-// When: the clock time today, the day and time before.
-export function sinceText(since: number, now: number): string {
-    const date = new Date(since);
-    const clock = clockFormat().format(date);
-    if (new Date(now).toDateString() === date.toDateString()) {
-        return clock;
-    }
-    return `${new Intl.DateTimeFormat(dateLocale(), { day: "numeric", month: "short" }).format(date)} ${clock}`;
-}
-
 // The bar's time line: "for 12 min · since 20:41", or for a background agent "last change 3 min ago".
 export function barTimeText(t: TFunction, facts: AgentBarFacts, now: number): string {
     // A lead only passing through the branch has no time on it (#1841).
     if (facts == null || !facts.since || facts.visiting) {
         return "";
     }
-    const elapsed = durationText(t, now - facts.since);
+    const elapsed = duration(now - facts.since, "coarse");
     if (facts.kind === "subagent" && facts.subState === "done") {
-        return t("reviewsAgents.subagent.finishedAgo", { duration: elapsed });
+        return t(facts.superseded ? "reviewsAgents.subagent.supersededAgo" : "reviewsAgents.subagent.finishedAgo", {
+            duration: elapsed,
+        });
     }
     if (facts.kind === "background" || facts.kind === "subagent") {
         return t("reviewsAgents.lastChange", { duration: elapsed });
     }
-    return t("reviewsAgents.forSince", { duration: elapsed, since: sinceText(facts.since, now) });
+    return t("reviewsAgents.forSince", { duration: elapsed, since: when(facts.since, "moment", { now }) });
 }
 
 // barPlaceText: what a panel's line says instead of its state when its state is not work on this branch: a lead busy

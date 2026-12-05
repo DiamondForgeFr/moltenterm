@@ -6,7 +6,9 @@
 // the rules can be tested without the app.
 
 import { t } from "../i18n/i18n";
+import { duration } from "../time-format";
 import { BuildManifest, BuildPhaseDef, buildRunView } from "./builds-model";
+import type { CiJobRecord, CiStatus } from "./ci-model";
 import { RunRecord } from "./mission-model";
 import { PhaseStatus, ReleaseGhJob, ReleaseRun } from "./release-run";
 
@@ -26,6 +28,9 @@ export type RowPhase = {
     progress: string;
     // The phase's state in words, for assistive technologies (the colour is never alone).
     says: string;
+    // Where the phase runs among its siblings (a local CI job's lane): said after its name in the unfolded steps, never
+    // under the bar.
+    lane?: string;
 };
 
 export type BandRowKind = "build" | "release" | "work";
@@ -167,6 +172,24 @@ export function releaseContext(run: ReleaseRun): string {
     return cut?.status === "done" ? t("project.band.releaseTagged", { channel }) : channel;
 }
 
+// What the row says under its name (#2368): why the release stopped (the failed step, the failed jobs), or that its
+// failed jobs run again, with the attempt. A row that only goes on says nothing more than its bar.
+export function releaseNote(run: ReleaseRun): string {
+    const failed = run.phases.find((p) => p.status === "failed");
+    if (failed != null) {
+        return failed.cause ?? failed.expect ?? "";
+    }
+    const current = run.phases.find((p) => p.id === run.current);
+    if (current == null) {
+        return "";
+    }
+    const parts = [
+        current.attempt > 1 ? t("project.band.rerunAttempt", { attempt: current.attempt }) : "",
+        current.status === "running" ? (current.cause ?? "") : "",
+    ];
+    return parts.filter((s) => s).join(" · ");
+}
+
 export function releaseBandRow(run: ReleaseRun, jobs: readonly ReleaseGhJob[], startedat: number): BandRow {
     const { done, total } = jobsDone(jobs);
     const phases = run.phases.map((p): RowPhase => {
@@ -198,7 +221,7 @@ export function releaseBandRow(run: ReleaseRun, jobs: readonly ReleaseGhJob[], s
         tone: failed ? "failed" : waiting ? "waiting" : "working",
         name: t("project.band.release", { tag: run.tag }),
         context: releaseContext(run),
-        note: "",
+        note: releaseNote(run),
         phases,
         startedat,
         endedat: 0,
@@ -206,8 +229,40 @@ export function releaseBandRow(run: ReleaseRun, jobs: readonly ReleaseGhJob[], s
     };
 }
 
-// Any other run the overview lists: its name, its detail and its start, with no phases.
-export function workBandRow(item: { id: string; label: string; detail: string; startedat: number }): BandRow {
+// A job of the local CI in the status of a phase: queued and cancelled ones have not run, an interrupted one did not end.
+const JobPhaseStatus: Record<CiStatus, PhaseStatus> = {
+    queued: "todo",
+    cancelled: "todo",
+    running: "running",
+    success: "done",
+    failure: "failed",
+    interrupted: "failed",
+};
+
+// One segment per job of a CI run, in the order the run lists them (#2613): the job's name, its state, and for the one
+// that runs the time it has been going. A running job's share is not known (the CI keeps no estimate), so its segment
+// is part filled like a build's phase without one.
+export function ciJobPhases(jobs: readonly CiJobRecord[], now: number): RowPhase[] {
+    return (jobs ?? []).map((job): RowPhase => {
+        const status = JobPhaseStatus[job.status] ?? "todo";
+        const running = status === "running";
+        return {
+            id: job.name,
+            label: job.title || job.name,
+            status,
+            fill: running ? IndeterminateFill : status === "todo" ? 0 : 1,
+            current: running || status === "failed",
+            progress: running && job.startedat > 0 ? duration(now - job.startedat) : "",
+            says: saysOf(status),
+        };
+    });
+}
+
+// Any other run the overview lists: its name, its detail and its start, with its jobs as phases when it has some (a CI).
+export function workBandRow(
+    item: { id: string; label: string; detail: string; startedat: number; jobs?: readonly CiJobRecord[] },
+    now: number = Date.now()
+): BandRow {
     return {
         id: item.id,
         kind: "work",
@@ -215,28 +270,9 @@ export function workBandRow(item: { id: string; label: string; detail: string; s
         name: item.label,
         context: item.detail,
         note: "",
-        phases: [],
+        phases: ciJobPhases(item.jobs, now),
         startedat: item.startedat,
         endedat: 0,
         estimateMs: 0,
     };
-}
-
-// "3 min 12", "18 min", "45 s": the time of a run, for a row.
-export function durationText(ms: number): string {
-    const seconds = Math.max(0, Math.floor(ms / 1000));
-    if (seconds < 60) {
-        return t("project.band.duration.seconds", { seconds });
-    }
-    const minutes = Math.floor(seconds / 60);
-    if (minutes < 10) {
-        return t("project.band.duration.minutesSeconds", { minutes, seconds: String(seconds % 60).padStart(2, "0") });
-    }
-    if (minutes < 60) {
-        return t("project.band.duration.minutes", { minutes });
-    }
-    return t("project.band.duration.hoursMinutes", {
-        hours: Math.floor(minutes / 60),
-        minutes: String(minutes % 60).padStart(2, "0"),
-    });
 }

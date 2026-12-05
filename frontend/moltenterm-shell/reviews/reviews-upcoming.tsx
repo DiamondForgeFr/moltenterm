@@ -18,14 +18,18 @@ import { AgentStates } from "../agent-state-store";
 import { TFunction, useT, useTCount } from "../i18n/i18n";
 import { errorPhrase, useWordPhrase, type Phrase } from "../i18n/phrase";
 import { serverText } from "../i18n/server-text";
-import { MoltenWave } from "../molten-button";
 import { openWebLink } from "../open-web-link";
 import { resumeUpcoming } from "../review/review-client";
 import { showPanel } from "../review/review-panels";
 import { StateMark } from "../state-mark";
-import { DominoLoader } from "../suite/suite";
+import { MoltenButton } from "../suite/button";
+import { EmptyLine } from "../suite/empty-line";
+import { Tag } from "../suite/labels";
+import { BlockRows, DominoLoader } from "../suite/suite";
+import { suiteIcon } from "../suite/suite-icons";
+import { duration } from "../time-format";
 import { AgentBar, useMinuteNow } from "./reviews-agent-bar";
-import { CalmButton, MoltenButton, MoreButton, RailColours, SentenceClasses, ToneMarks } from "./reviews-card";
+import { RailColours, SentenceClasses, ToneMarks } from "./reviews-card";
 import type { CardTone } from "./reviews-card-model";
 import { LaunchCardActions } from "./reviews-launch";
 import { LaunchModel } from "./reviews-launch-client";
@@ -34,9 +38,10 @@ import type { ReviewsAnswer } from "./reviews-model";
 import { NumberLink } from "./reviews-number-link";
 import { ReviewsFolds, sectionOpen } from "./reviews-order-store";
 import { branchOwner, inScope, type ScopeNames } from "./reviews-owners-model";
-import { SectionHeading } from "./reviews-section-heading";
+import { ReviewsSection } from "./reviews-section";
 import { upcomingEntries, UpcomingEntry, UpcomingItem, upcomingWaitingCount } from "./reviews-sections-model";
 import { ReviewsModel } from "./reviews-store";
+import { upcomingSummary } from "./reviews-summary";
 import { useUpcomingAnswer, useUpcomingWatch } from "./reviews-upcoming-client";
 import {
     afterPrText,
@@ -45,7 +50,6 @@ import {
     aheadText,
     boardStatusText,
     branchAgent,
-    durationText,
     stoppedWithoutPr,
     UpcomingBranch,
     upcomingFocusBranch,
@@ -225,30 +229,34 @@ export function UpcomingView({
     const t = useT();
     const tCount = useTCount();
     return (
-        <section className="flex flex-col gap-2" aria-label={t("reviewsAgents.upcoming.title")}>
-            <SectionHeading
-                title={t("reviewsAgents.upcoming.title")}
-                count={count}
-                hint={waiting > 0 ? tCount("reviewsAgents.upcoming.waitingHint", waiting) : undefined}
-                open={open}
-                onToggle={onToggle}
-                testId="reviews-upcoming-toggle"
-            />
+        <ReviewsSection
+            icon={suiteIcon("tasks")}
+            title={t("reviewsAgents.upcoming.title")}
+            count={count}
+            summary={typeof count === "number" ? upcomingSummary({ t, tc: tCount }, count, waiting) : undefined}
+            open={open}
+            onToggle={onToggle}
+            testId="reviews-upcoming-toggle"
+        >
+            {open && ticketsError ? (
+                <div className="text-11 text-muted" data-tip={ticketsErrorTitle}>
+                    {t("reviewsAgents.upcoming.ticketsError")}
+                </div>
+            ) : null}
             {!open || !ready ? null : cards.length === 0 ? (
-                <p
-                    className="rounded-4 border border-border px-3 py-3 text-13 leading-5 text-muted"
-                    data-testid="reviews-upcoming-empty"
-                    title={emptyTitle || undefined}
-                >
-                    {t("reviewsAgents.upcoming.none")}
-                </p>
+                <BlockRows>
+                    <EmptyLine
+                        as="p"
+                        pad="block"
+                        loose
+                        data-testid="reviews-upcoming-empty"
+                        data-tip={emptyTitle || undefined}
+                    >
+                        {t("reviewsAgents.upcoming.none")}
+                    </EmptyLine>
+                </BlockRows>
             ) : (
-                <div
-                    ref={listRef}
-                    className="overflow-clip rounded-4 border border-border [overflow-clip-margin:1px]"
-                    role="list"
-                    data-testid="reviews-upcoming"
-                >
+                <BlockRows ref={listRef} role="list" data-testid="reviews-upcoming">
                     {cards.map((card) =>
                         card.entry.kind === "session" ? (
                             <SessionCard
@@ -272,14 +280,9 @@ export function UpcomingView({
                             />
                         )
                     )}
-                </div>
+                </BlockRows>
             )}
-            {open && ticketsError ? (
-                <div className="text-11 text-muted" title={ticketsErrorTitle}>
-                    {t("reviewsAgents.upcoming.ticketsError")}
-                </div>
-            ) : null}
-        </section>
+        </ReviewsSection>
     );
 }
 
@@ -441,10 +444,10 @@ function UpcomingRow({
             }}
             aria-current={marked || undefined}
             className={cn(
-                "relative flex cursor-pointer flex-col gap-1 border-b border-border py-2.5 pr-3 pl-[15px] outline-none last:border-b-0 hover:bg-hover focus-visible:bg-hover",
+                "relative flex cursor-pointer flex-col gap-1 px-4 py-2.5 outline-none hover:bg-hover focus-visible:bg-hover",
                 marked && "bg-hover/60 ring-2 ring-accent/70 ring-inset"
             )}
-            title={panel ? t("reviewsAgents.upcoming.openAgent") : t("reviewsAgents.upcoming.openTicket")}
+            data-tip={panel ? t("reviewsAgents.upcoming.openAgent") : t("reviewsAgents.upcoming.openTicket")}
             data-testid="reviews-upcoming-row"
         >
             <span
@@ -465,7 +468,7 @@ function UpcomingRow({
                             #{branch.ticket}
                         </NumberLink>
                         {mark}
-                        <span className="min-w-0 truncate" title={branch.branch}>
+                        <span className="min-w-0 truncate" data-tip={branch.branch}>
                             {branch.title || branch.branch}
                         </span>
                     </div>
@@ -480,7 +483,10 @@ function UpcomingRow({
                         {afterText ? <span data-testid="reviews-upcoming-after">{afterText}</span> : null}
                         {branch.remote && !state.saysStatus ? <span>{t("reviewsAgents.upcoming.remote")}</span> : null}
                         {branch.status && !state.saysStatus ? (
-                            <span title={t("reviewsAgents.upcoming.statusTitle")} data-testid="reviews-upcoming-status">
+                            <span
+                                data-tip={t("reviewsAgents.upcoming.statusTitle")}
+                                data-testid="reviews-upcoming-status"
+                            >
                                 {boardStatusText(t, branch.status)}
                             </span>
                         ) : null}
@@ -489,7 +495,8 @@ function UpcomingRow({
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                     {primary != null ? (
-                        <button
+                        <MoltenButton
+                            variant={primary.molten ? "primary" : "secondary"}
                             type="button"
                             onClick={(e) => {
                                 e.stopPropagation();
@@ -497,33 +504,36 @@ function UpcomingRow({
                             }}
                             onKeyDown={stop}
                             disabled={primary.run === runResume && resume.busy}
-                            title={
+                            data-tip={
                                 primary.run === runResume
                                     ? t("reviewsAgents.upcoming.resume.title", {
                                           name: agent?.parentName || t("reviewsAgents.subagent.name"),
                                       })
                                     : undefined
                             }
-                            className={primary.molten ? MoltenButton : CalmButton}
+                            className={cn(
+                                "flex h-[26px] shrink-0 items-center gap-1.5 px-2.5 py-0",
+                                !primary.molten && "whitespace-nowrap"
+                            )}
                             data-testid="reviews-upcoming-primary"
                             data-molten={primary.molten || undefined}
                         >
                             {primary.label}
-                            {primary.molten ? <MoltenWave /> : null}
-                        </button>
+                        </MoltenButton>
                     ) : null}
-                    <button
+                    <MoltenButton
+                        variant="icon"
                         type="button"
                         onClick={openMenu}
                         onKeyDown={stop}
                         aria-haspopup="menu"
                         aria-label={t("reviewsAgents.upcoming.moreTitle", { ticket: branch.ticket })}
-                        title={t("reviews.card.more")}
-                        className={MoreButton}
+                        data-tip={t("reviews.card.more")}
+                        className="h-[26px] w-[26px]"
                         data-testid="reviews-upcoming-more"
                     >
                         <i className="fa fa-solid fa-ellipsis text-12" aria-hidden />
-                    </button>
+                    </MoltenButton>
                 </div>
             </div>
             {agent != null ? <AgentBar facts={agent} /> : null}
@@ -610,8 +620,8 @@ function SessionCard({
                 e.preventDefault();
                 goThere();
             }}
-            className="relative flex cursor-pointer flex-col gap-1 border-b border-border py-2.5 pr-3 pl-[15px] outline-none last:border-b-0 hover:bg-hover focus-visible:bg-hover"
-            title={t("reviewsAgents.upcoming.openAgent")}
+            className="relative flex cursor-pointer flex-col gap-1 px-4 py-2.5 outline-none hover:bg-hover focus-visible:bg-hover"
+            data-tip={t("reviewsAgents.upcoming.openAgent")}
             data-testid="reviews-upcoming-session"
         >
             <span className="absolute inset-y-0 left-0 w-[3px]" style={{ background: RailColours[tone] }} aria-hidden />
@@ -624,9 +634,7 @@ function SessionCard({
                                 : t("reviewsAgents.upcoming.session.titleUnknown")}
                         </span>
                         {mark}
-                        <span className="shrink-0 rounded-4 border border-border px-1 text-10 leading-[14px] font-semibold tracking-[0.06em] text-muted uppercase">
-                            {tCount("reviewsAgents.upcoming.session.agents", entry.items.length)}
-                        </span>
+                        <Tag>{tCount("reviewsAgents.upcoming.session.agents", entry.items.length)}</Tag>
                     </div>
                     <StateLine state={{ tone, sentence }} />
                     {resume.note != null ? (
@@ -636,36 +644,40 @@ function SessionCard({
                     ) : null}
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
-                    <button
+                    <MoltenButton
+                        variant={entry.waiting ? "primary" : "secondary"}
                         type="button"
                         onClick={(e) => {
                             e.stopPropagation();
                             goThere();
                         }}
                         onKeyDown={stop}
-                        className={entry.waiting ? MoltenButton : CalmButton}
+                        className={cn(
+                            "flex h-[26px] shrink-0 items-center gap-1.5 px-2.5 py-0",
+                            !entry.waiting && "whitespace-nowrap"
+                        )}
                         data-testid="reviews-upcoming-primary"
                     >
                         {entry.waiting
                             ? t("reviews.card.action.answer", { name })
                             : t("reviewsAgents.upcoming.goThere")}
-                        {entry.waiting ? <MoltenWave /> : null}
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="icon"
                         type="button"
                         onClick={openMenu}
                         onKeyDown={stop}
                         aria-haspopup="menu"
                         aria-label={t("reviews.card.more")}
-                        title={t("reviews.card.more")}
-                        className={MoreButton}
+                        data-tip={t("reviews.card.more")}
+                        className="h-[26px] w-[26px]"
                         data-testid="reviews-upcoming-more"
                     >
                         <i className="fa fa-solid fa-ellipsis text-12" aria-hidden />
-                    </button>
+                    </MoltenButton>
                 </div>
             </div>
-            <div className="-mx-3 -mb-2.5 mt-1 flex flex-col border-t border-border bg-black/10">
+            <div className="-mx-4 -mb-2.5 mt-1 flex flex-col border-t border-border bg-sink/10">
                 {entry.items.map((item) => (
                     <SessionLine
                         key={item.branch.branch}
@@ -691,7 +703,7 @@ function SessionLine({ item, now, url, marked }: { item: UpcomingItem; now: numb
             : stopped
               ? t("reviewsAgents.upcoming.stoppedLine")
               : agent.subState === "done"
-                ? t("reviewsAgents.subagent.finishedAgo", { duration: durationText(t, now - (agent.since ?? now)) })
+                ? t("reviewsAgents.subagent.finishedAgo", { duration: duration(now - (agent.since ?? now), "coarse") })
                 : agent.subState === "quiet"
                   ? t("reviewsAgents.subagent.state.quiet")
                   : t("reviewsAgents.state.working");
@@ -713,11 +725,11 @@ function SessionLine({ item, now, url, marked }: { item: UpcomingItem; now: numb
                 fireAndForget(() => openWebLink(url));
             }}
             className={cn(
-                "flex min-w-0 items-center gap-2 border-b border-border/60 px-3 py-1.5 pl-[15px] text-11 leading-4 text-muted outline-none last:border-b-0",
+                "flex min-w-0 items-center gap-2 px-4 py-1.5 text-11 leading-4 text-muted outline-none",
                 url && "cursor-pointer hover:text-secondary",
                 marked && "ring-2 ring-accent/70 ring-inset"
             )}
-            title={url ? t("reviewsAgents.upcoming.openTicket") : undefined}
+            data-tip={url ? t("reviewsAgents.upcoming.openTicket") : undefined}
             data-testid="reviews-upcoming-session-line"
         >
             <NumberLink

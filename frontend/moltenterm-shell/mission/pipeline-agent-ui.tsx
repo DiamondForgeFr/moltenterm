@@ -16,13 +16,11 @@ import { useBlockAgentState } from "../agent-state-ui";
 import { CodingAgentModel } from "../coding-agent/coding-agent";
 import { openCommandPanelOn } from "../command-panel/command-panel-store";
 import { getLocale, useT } from "../i18n/i18n";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { pipelineAgentOf, PipelineAskResult, pipelineTerminalOf } from "./pipeline-agent";
 import { usePipelineTab } from "./pipeline-tab-context";
 import { helpContextOf, SetupHelp } from "./release-setup-help-model";
-
-const HelpButton =
-    "inline-flex cursor-pointer items-center gap-1.5 rounded-4 border border-border px-2.5 py-1 text-12 text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50";
 
 const ResultKeys: Record<PipelineAskResult, string> = {
     sent: "pipelineTab.help.sent",
@@ -84,10 +82,16 @@ export function PipelineHelp() {
                         ? t("pipelineTab.help.missing", { agent: known.name })
                         : t("pipelineTab.help.none")}
                 </span>
-                <button type="button" className={HelpButton} onClick={chooseAgent} data-testid="pipeline-agent-choose">
+                <MoltenButton
+                    variant="secondary"
+                    type="button"
+                    className="inline-flex items-center gap-1.5 rounded-4 px-2.5 py-1"
+                    onClick={chooseAgent}
+                    data-testid="pipeline-agent-choose"
+                >
                     <i className="fa fa-solid fa-robot text-11" />
                     {t("pipelineTab.help.choose")}
-                </button>
+                </MoltenButton>
             </div>
         );
     }
@@ -105,10 +109,17 @@ export function PipelineHelp() {
     const name = known?.state === "ready" ? known.agent.name : "";
     return (
         <div className="flex flex-wrap items-center gap-2 text-12">
-            <button type="button" onClick={ask} disabled={busy} className={HelpButton} data-testid="pipeline-help">
+            <MoltenButton
+                variant="secondary"
+                type="button"
+                onClick={ask}
+                disabled={busy}
+                className="inline-flex items-center gap-1.5 rounded-4 px-2.5 py-1"
+                data-testid="pipeline-help"
+            >
                 {busy ? <DominoLoader /> : <i className="fa fa-solid fa-circle-question text-11" />}
                 {t("pipelineTab.help.ask")}
-            </button>
+            </MoltenButton>
             {result && result !== "sent" ? (
                 <span className="text-warning" data-testid="pipeline-help-result">
                     {t(ResultKeys[result], { agent: name })}
@@ -167,16 +178,17 @@ function LinkedTerminal({ terminal, fallbackName }: { terminal: string; fallback
                       ? t("pipelineTab.help.linkedTerminalNamed", { agent: fallbackName })
                       : t("pipelineTab.help.linkedTerminal")}{" "}
             </span>
-            <button
+            <MoltenButton
+                variant="secondary"
                 type="button"
-                className={HelpButton}
+                className="inline-flex items-center gap-1.5 rounded-4 px-2.5 py-1"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => focusTerminalSoon(terminal)}
                 data-testid="pipeline-help-goto"
             >
                 <i className="fa fa-solid fa-arrow-left text-11" />
                 {t("pipelineTab.help.goto")}
-            </button>
+            </MoltenButton>
         </span>
     );
 }

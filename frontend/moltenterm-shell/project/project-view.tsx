@@ -5,17 +5,18 @@
 // Project tab (FR-SHELL-015, DS-SHELL-015). Top to bottom: the header band with the actions, the line map, the "In
 // progress" band while something runs (#2188), then one row of four cards that wraps on narrow panes, and under it the
 // foot. The core reads the project's data once and lays out the slots; the cards themselves come from the registry
-// (project-cards.ts), built-in ones first.
+// (project-cards.ts), built-in ones first. A card the core frames is a suite section block (#2613): its icon on the
+// brass tile, its title in the label chip; the content is the card's own.
 
 import type { BlockNodeModel } from "@/app/block/blocktypes";
 import { ErrorBoundary } from "@/app/element/errorboundary";
 import { cn, fireAndForget } from "@/util/util";
 import { atom } from "jotai";
+import { LayoutGrid } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { I18nModel, t, useLocale, useT } from "../i18n/i18n";
 import { hasKey } from "../i18n/i18n-core";
 import { serverErrorText } from "../i18n/server-text";
-import { Notice, Problem } from "../mission/cicd-panels";
 import { MoltentermCicdView } from "../mission/cicd-view";
 import {
     ciRun,
@@ -32,11 +33,20 @@ import { TrustPrompt, useStartRun } from "../mission/runs-view";
 import { openMoltentermView } from "../open-view";
 import { useNewViewHint, usePanelOrigin } from "../panel-cta";
 import { ProjectSwitchChips } from "../sidebar/project-chips";
+import { MoltenButton } from "../suite/button";
+import { Callout } from "../suite/labels";
+import { SectionBlock } from "../suite/suite";
 import { openProjectSheet } from "../workspace-edit";
 import { pathBaseName } from "../workspace-project";
 import { useMapFull } from "./map-full";
 import { BuiltinProjectCards, LineMapCardId, RunningBandCardId } from "./project-builtin-cards";
-import { layoutProjectCards, ProjectCard, shownProjectCards } from "./project-cards";
+import {
+    layoutProjectCards,
+    ProjectBlockClass,
+    ProjectCard,
+    ProjectCardRegion,
+    shownProjectCards,
+} from "./project-cards";
 import { ProjectCardProps, registerProjectCard, useProjectCards } from "./project-context";
 import { MoltentermProjectView } from "./project-model";
 
@@ -100,7 +110,11 @@ function ProjectView({ blockId, model }: ViewComponentProps<ProjectViewModel>) {
 
 function CardFailed({ error, title }: { error?: Error; title: string }) {
     const t = useT();
-    return <Problem text={t("project.cardFailed", { title, error: error?.message ?? t("project.unknownError") })} />;
+    return (
+        <Callout tone="danger">
+            {t("project.cardFailed", { title, error: error?.message ?? t("project.unknownError") })}
+        </Callout>
+    );
 }
 
 // A built-in card's title in the interface language (project.cards.<id>); a mod's card keeps its own title.
@@ -118,7 +132,7 @@ function CardBody({ card, props }: { card: ProjectCard<ProjectCardProps>; props:
     );
 }
 
-function CardSlot({ card, props }: { card: ProjectCard<ProjectCardProps>; props: ProjectCardProps }) {
+export function CardSlot({ card, props }: { card: ProjectCard<ProjectCardProps>; props: ProjectCardProps }) {
     useLocale();
     if (card.bare) {
         return (
@@ -128,15 +142,64 @@ function CardSlot({ card, props }: { card: ProjectCard<ProjectCardProps>; props:
         );
     }
     return (
-        <section
-            className="flex min-w-0 flex-col gap-3 overflow-visible rounded-6 border border-border bg-panel px-4 py-3.5"
+        <SectionBlock
+            title={cardTitle(card)}
+            icon={card.icon ?? LayoutGrid}
+            className={ProjectBlockClass}
             data-card={card.id}
         >
-            <h2 className="text-11 font-semibold tracking-[0.14em] text-muted uppercase">{cardTitle(card)}</h2>
             <div className="flex min-h-0 flex-1 flex-col">
                 <CardBody card={card} props={props} />
             </div>
-        </section>
+        </SectionBlock>
+    );
+}
+
+// What the view shows under its header band: the notices it is given, then the line map, the "In progress" band, the row
+// of cards and the foot. The blocks' tiles hang out of their corners, so the content pads its sides by their overhang
+// (the df-tile-room class, #2611) and the row's columns are as far apart (#2613).
+export function ProjectBody({
+    regions,
+    rowCards,
+    props,
+    children,
+}: {
+    regions: Record<ProjectCardRegion, ProjectCard<ProjectCardProps>[]>;
+    rowCards: ProjectCard<ProjectCardProps>[];
+    props: ProjectCardProps;
+    children?: React.ReactNode;
+}) {
+    return (
+        <div className="df-tile-room flex flex-col gap-3 py-3">
+            {children}
+            {regions.map.length > 0 ? (
+                <div className="flex flex-col gap-3" data-slot="map">
+                    {regions.map.map((card) => (
+                        <CardSlot key={card.id} card={card} props={props} />
+                    ))}
+                </div>
+            ) : null}
+            {regions.band.map((card) => (
+                <CardSlot key={card.id} card={card} props={props} />
+            ))}
+            {rowCards.length > 0 ? (
+                <div
+                    className={cn(
+                        "grid gap-y-3 gap-x-[calc(var(--df-tile-overhang)_+_var(--df-tile-room,12px))]",
+                        cardColumns(rowCards.length)
+                    )}
+                    data-slot="cards"
+                    data-testid="project-cards"
+                >
+                    {rowCards.map((card) => (
+                        <CardSlot key={card.id} card={card} props={props} />
+                    ))}
+                </div>
+            ) : null}
+            {regions.foot.map((card) => (
+                <CardSlot key={card.id} card={card} props={props} />
+            ))}
+        </div>
     );
 }
 
@@ -146,16 +209,17 @@ export function CicdHeaderButton() {
     const origin = usePanelOrigin();
     const hint = useNewViewHint();
     return (
-        <button
+        <MoltenButton
             type="button"
+            variant="ghost"
             onClick={(e) => fireAndForget(() => openMoltentermView(MoltentermCicdView, origin(e)))}
-            className="flex cursor-pointer items-center gap-1.5 rounded-6 px-2 py-1 text-12 text-secondary hover:bg-hover hover:text-primary"
-            title={hint(t("project.openCicdTitle"))}
+            className="flex items-center gap-1.5 px-2 py-1"
+            data-tip={hint(t("project.openCicdTitle"))}
             data-testid="project-open-cicd"
         >
             <i className="fa fa-solid fa-list-check text-11" />
             CI/CD
-        </button>
+        </MoltenButton>
     );
 }
 
@@ -271,15 +335,16 @@ function ProjectContent({
     return (
         <>
             <MissionHeader project={project} snapshot={snapshot} onRefresh={refresh}>
-                <button
+                <MoltenButton
                     type="button"
+                    variant="ghost"
                     onClick={(e) => openProjectSheet(undefined, e.currentTarget, project.workspace?.oid)}
-                    className="flex cursor-pointer items-center gap-1.5 rounded-6 px-2 py-1 text-12 text-secondary hover:bg-hover hover:text-primary"
+                    className="flex items-center gap-1.5 px-2 py-1"
                     data-action="project-sheet"
-                    title={t("projectSheet.openTitle")}
+                    data-tip={t("projectSheet.openTitle")}
                 >
                     {t("projectSheet.open")}
-                </button>
+                </MoltenButton>
                 <CicdHeaderButton />
             </MissionHeader>
             <ProjectSwitchChips workspace={project.workspace} />
@@ -308,53 +373,29 @@ function ProjectContent({
                         ))}
                     </section>
                 ) : null}
-                <div className="flex flex-col gap-3 p-3">
+                <ProjectBody regions={regions} rowCards={rowCards} props={props}>
                     <PipelineBanner dir={dir} report={report} />
                     {problem ? (
                         <div className="flex items-center gap-2">
                             <div className="flex-1">
-                                <Problem text={problem} />
+                                <Callout tone="danger">{problem}</Callout>
                             </div>
-                            <button
+                            <MoltenButton
                                 type="button"
+                                variant="link"
                                 onClick={() => {
                                     clearError();
                                     setCiError(null);
                                 }}
-                                className="cursor-pointer text-12 text-muted hover:text-primary"
                             >
                                 {t("common.dismiss")}
-                            </button>
+                            </MoltenButton>
                         </div>
                     ) : null}
                     {snapshot?.git?.fetcherror ? (
-                        <Notice text={t("project.fetchFailed", { error: snapshot.git.fetcherror })} />
+                        <Callout>{t("project.fetchFailed", { error: snapshot.git.fetcherror })}</Callout>
                     ) : null}
-                    {regions.map.length > 0 ? (
-                        <div className="flex flex-col gap-3" data-slot="map">
-                            {regions.map.map((card) => (
-                                <CardSlot key={card.id} card={card} props={props} />
-                            ))}
-                        </div>
-                    ) : null}
-                    {regions.band.map((card) => (
-                        <CardSlot key={card.id} card={card} props={props} />
-                    ))}
-                    {rowCards.length > 0 ? (
-                        <div
-                            className={cn("grid gap-3", cardColumns(rowCards.length))}
-                            data-slot="cards"
-                            data-testid="project-cards"
-                        >
-                            {rowCards.map((card) => (
-                                <CardSlot key={card.id} card={card} props={props} />
-                            ))}
-                        </div>
-                    ) : null}
-                    {regions.foot.map((card) => (
-                        <CardSlot key={card.id} card={card} props={props} />
-                    ))}
-                </div>
+                </ProjectBody>
             </div>
             {prompt}
             {untrusted != null ? (

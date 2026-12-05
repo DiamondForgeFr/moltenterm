@@ -44,6 +44,7 @@ describe("View menu (FR-SHELL-113)", () => {
         expect(labelled(items).map((i) => i.label)).toEqual([
             "appMenu.newView",
             "appMenu.newPanel",
+            "appMenu.newPrivatePage",
             "appMenu.closeView",
             "appMenu.reopenClosed",
             "appMenu.nextView",
@@ -60,6 +61,7 @@ describe("View menu (FR-SHELL-113)", () => {
         expect(items.map((i) => i.accelerator ?? "")).toEqual([
             "Command+N",
             "Command+T",
+            "Command+Shift+N",
             "Command+Shift+W",
             "Command+Shift+T",
             "Command+]",
@@ -78,7 +80,8 @@ describe("View menu (FR-SHELL-113)", () => {
         const items = labelled(makeMoltentermViewsMenu(() => null, "linux"));
         expect(items[0].accelerator).toBe("Alt+N");
         expect(items[1].accelerator).toBe("Alt+T");
-        expect(items[2].accelerator).toBe("Alt+Shift+W");
+        expect(items[2].accelerator).toBe("Alt+Shift+N");
+        expect(items[3].accelerator).toBe("Alt+Shift+W");
     });
 
     it("a click sends its command to the window's active view", () => {
@@ -93,6 +96,7 @@ describe("View menu (FR-SHELL-113)", () => {
             [
                 "newview",
                 "newpanel",
+                "newprivate",
                 "closeview",
                 "reopen",
                 "nextview",

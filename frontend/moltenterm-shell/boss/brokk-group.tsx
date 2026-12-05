@@ -35,7 +35,7 @@ import {
     useRef,
     useState,
 } from "react";
-import { AgentStates } from "../agent-state-store";
+import { ContextScope } from "../contexts/context-scope";
 import { AiIcon } from "../ai-icon";
 import { BrainstormStateAtom } from "../brainstorm/brainstorm-boot";
 import { isActive, overallDownloadProgress } from "../downloads/downloads-model";
@@ -104,6 +104,7 @@ import "./brokk-group.css";
 import { BrokkHubModel } from "./brokk-hub-store";
 import { BrokkKeepAwakePanel } from "./brokk-keepawake-panel";
 import { brokkMenuItems } from "./brokk-menu";
+import type { Slide } from "./brokk-mooring-model";
 import { buildNotes, consultedIds, noteFacts, NoteRow } from "./brokk-notes-model";
 import { NotificationsPanel } from "./brokk-notes-panel";
 import { PanelContentAttr, PanelHeadAttr } from "./brokk-panel-frame";
@@ -115,6 +116,7 @@ import { useBrokkActions } from "./use-brokk-actions";
 import { useAvatarKeys } from "./use-brokk-hub";
 import { useCardLive } from "./use-brokk-live";
 import { useBrokkMoment } from "./use-brokk-moment";
+import { useMooringSlide } from "./use-brokk-mooring";
 import { useTalkFace } from "./use-brokk-talk-face";
 
 // How often "up 12 min" and the ages are read again while the group shows.
@@ -165,6 +167,10 @@ export type GroupFrame = {
     origin: { x: number; y: number };
     // The ember thread from the face to the square: its left, its top and its width in the layer's coordinates.
     thread: { x: number; y: number; w: number };
+    // The sidebar's slide when the frame moved with it (#2421): the group and the thread move in its time and curve.
+    slide?: Slide;
+    // The layer's left edge on screen, which moves when the sidebar docks or undocks.
+    layerX?: number;
 };
 
 function focusIsAtHome(root: HTMLElement): boolean {
@@ -337,7 +343,7 @@ export function BrokkGroup({ frame, shown }: { frame: GroupFrame; shown: boolean
     const talk = useAtomValue(session.stateAtom, { store: globalStore });
     const exchange = useAtomValue(session.exchangeAtom, { store: globalStore });
     const unseenId = useAtomValue(session.unseenIdAtom, { store: globalStore });
-    const agentStates = useAtomValue(AgentStates.getInstance().dataAtom, { store: globalStore });
+    const agentStates = useAtomValue(ContextScope.getInstance().scopedAgentsAtom, { store: globalStore });
     const downloadItems = useAtomValue(downloads.itemsAtom, { store: globalStore });
     const running = useAtomValue(downloads.ringAtom, { store: globalStore });
     const transfers = useAtomValue(downloads.transfersAtom, { store: globalStore });
@@ -352,6 +358,7 @@ export function BrokkGroup({ frame, shown }: { frame: GroupFrame; shown: boolean
     const brainstormingRef = useRef(brainstorming);
     brainstormingRef.current = brainstorming;
     const rootRef = useRef<HTMLDivElement>(null);
+    useMooringSlide(rootRef, frame, shown);
     const panelRef = useRef<HTMLDivElement>(null);
     const [now, setNow] = useState(Date.now());
     const [typing, setTyping] = useState(false);
@@ -838,7 +845,7 @@ export function BrokkGroup({ frame, shown }: { frame: GroupFrame; shown: boolean
                         type="button"
                         className="mt-brokk-sq-menu"
                         aria-label={t("boss.panel.menu", { name })}
-                        title={t("boss.panel.menu", { name })}
+                        data-tip={t("boss.panel.menu", { name })}
                         aria-haspopup="menu"
                         data-testid="brokk-panel-menu"
                         onClick={showMenu}
@@ -894,7 +901,7 @@ export function BrokkGroup({ frame, shown }: { frame: GroupFrame; shown: boolean
                                 aria-selected={on}
                                 aria-controls="brokk-panel"
                                 aria-label={railLabel(id)}
-                                title={railLabel(id)}
+                                data-tip={railLabel(id)}
                                 tabIndex={on || (active == null && id === RailPanels[0]) ? 0 : -1}
                                 data-rail-id={id}
                                 data-testid={`brokk-rail-${id}`}

@@ -70,10 +70,16 @@ import { planMoltentermCookieEncryption, startMoltentermCookieEncryption } from 
 import { initMoltentermKeepAwake } from "./moltenterm-keepawake"; // MOLTENTERM-PATCH (#276)
 import { refreshTabViewsAfterWake } from "./moltenterm-resume"; // MOLTENTERM-PATCH (#199)
 import { initMoltentermSitePermissions, installMoltentermSitePermissionHandlers } from "./moltenterm-site-permissions"; // MOLTENTERM-PATCH (#663)
+import { isAgentControlledContents } from "./moltenterm-browseragent"; // MOLTENTERM-PATCH (#2482)
+import { installMoltentermConnection } from "./moltenterm-connection"; // MOLTENTERM-PATCH (#1980)
+import { installMoltentermLookalike, setLookalikeAgentProbe } from "./moltenterm-lookalike"; // MOLTENTERM-PATCH (#2482)
 import {
     initMoltentermClientCertificates,
     installMoltentermClientCertificateHandler,
 } from "./moltenterm-client-certificates"; // MOLTENTERM-PATCH (#1979)
+import { installMoltentermHttpAuthHandler } from "./moltenterm-http-auth"; // MOLTENTERM-PATCH (#2726)
+import { installMoltentermPrivateErase } from "./moltenterm-private-erase"; // MOLTENTERM-PATCH (#2727)
+import { initMoltentermPrivateSessions, installMoltentermPrivateSessions } from "./moltenterm-private-sessions"; // MOLTENTERM-PATCH (#2727)
 import { initMoltentermScreen } from "./moltenterm-screen"; // MOLTENTERM-PATCH (#1083)
 import { initMoltentermSystemIdle } from "./moltenterm-system-idle"; // MOLTENTERM-PATCH (#1958)
 import { initMoltentermSystemNotify } from "./moltenterm-system-notify"; // MOLTENTERM-PATCH (#605)
@@ -454,6 +460,12 @@ async function appMain() {
     initMoltentermI18nIpc(); // MOLTENTERM-PATCH (#623): the OS languages for the renderers, their resolved language
     installMoltentermSitePermissionHandlers(); // MOLTENTERM-PATCH (#663): what pages may use, before any page loads
     installMoltentermClientCertificateHandler(); // MOLTENTERM-PATCH (#1979): no page gets a client certificate the user did not pick
+    installMoltentermHttpAuthHandler(); // MOLTENTERM-PATCH (#2726): a 401 or a proxy's 407 asks the developer in the tab, never a page
+    installMoltentermPrivateSessions(); // MOLTENTERM-PATCH (#2727): the in-memory sessions of private pages, before any page loads
+    installMoltentermPrivateErase(); // MOLTENTERM-PATCH (#2727): what a page that turns private asks to be erased of its traces
+    installMoltentermConnection(); // MOLTENTERM-PATCH (#1980): how each page is served, observed before any page loads
+    setLookalikeAgentProbe(isAgentControlledContents); // MOLTENTERM-PATCH (#2482)
+    installMoltentermLookalike(); // MOLTENTERM-PATCH (#2482): a navigation to a lookalike domain is held before it is sent
     initMoltentermHangWatch(); // MOLTENTERM-PATCH (#849): windows that stop answering, gone processes, slow sendSync
     initMoltentermLogs(); // MOLTENTERM-PATCH (#2335): the size and the clear of the logs, and the note past the high mark
 
@@ -471,6 +483,7 @@ async function appMain() {
     initMoltentermTheme(fullConfig); // MOLTENTERM-PATCH (#1341): nativeTheme.themeSource follows moltenterm:theme, live
     initMoltentermSitePermissions(fullConfig); // MOLTENTERM-PATCH (#663): the remembered site permissions, live
     initMoltentermClientCertificates(fullConfig); // MOLTENTERM-PATCH (#1979): the remembered certificate per site, live
+    initMoltentermPrivateSessions(); // MOLTENTERM-PATCH (#2727): a private session is cleared when its last panel closes
     initMoltentermDownloads(fullConfig); // MOLTENTERM-PATCH (#1992): the downloads of the web pages, their history and their notifications
     initMoltentermColleague(); // MOLTENTERM-PATCH (#2221): Brokk's kind colleague, one run for every tab and window
     checkIfRunningUnderARM64Translation(fullConfig);

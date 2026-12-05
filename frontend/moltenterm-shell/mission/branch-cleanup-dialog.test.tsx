@@ -22,6 +22,7 @@ vi.mock("../sessions/sessions-store", async () => {
 });
 vi.mock("../review/review-panels", () => ({ showPanel: vi.fn() }));
 
+import { MoltenButton } from "../suite/button";
 import {
     BranchCleanupDialog,
     branchHolders,
@@ -108,10 +109,11 @@ describe("a merged branch held by a session (#932)", () => {
                 node.forEach(walk);
                 return;
             }
-            if (node.type === "button") {
+            if (node.type === MoltenButton) {
                 buttons.push(node);
             }
             walk(node.props?.children);
+            walk(node.props?.actions);
         };
         walk(tree);
         return { html, buttons };

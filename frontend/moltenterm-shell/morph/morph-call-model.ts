@@ -1,10 +1,11 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Asking the workspace's agent for a missing tool with /morph (#1653, #1672): the Library's "Missing a tool?" card
+// Asking the workspace's agent for a missing tool with /mt-morph (#1653, #1672): the Library's "Missing a tool?" card
 // and the new view launcher's empty result share these rules. Pure functions, tested without the app.
 
 import { agentRow, currentFeatureMatrix, guideCall, type FeatureMatrix } from "../agent-info/agent-features-model";
+import { MorphGuideName } from "../agent-info/guide-names";
 import { agentPromptState, type AgentStateInfo, type AgentStatesData } from "../agent-state-model";
 import { workspaceAgents } from "../library/library-model";
 
@@ -13,12 +14,12 @@ import { workspaceAgents } from "../library/library-model";
 // The agent named nowhere yet (no state id) is taken as one with the guides.
 export function morphCall(agent: string, matrix: FeatureMatrix = currentFeatureMatrix()): string {
     if (!agent) {
-        return "/morph";
+        return `/${MorphGuideName}`;
     }
     if (agentRow(matrix, agent) == null) {
         return "";
     }
-    return guideCall(matrix, agent, "morph");
+    return guideCall(matrix, agent, MorphGuideName);
 }
 
 // What is typed into the agent's terminal: the call, a space and the request, never Enter, so the developer completes

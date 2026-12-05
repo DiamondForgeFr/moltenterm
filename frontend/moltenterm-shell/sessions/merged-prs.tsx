@@ -9,6 +9,7 @@ import { fireAndForget } from "@/util/util";
 import { useEffect, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { TreeBranch, TreePr, treePrs } from "../mission/mission-client";
+import { Tag } from "../suite/labels";
 import { whileShown } from "../tab-activity";
 import { everyInPanel } from "../view360/offcarpet-model";
 import type { DurableSession } from "./sessions-model";
@@ -58,14 +59,14 @@ export function MergedPrMark({ session, pr }: { session: DurableSession; pr: num
         return null;
     }
     return (
-        <span
-            className="inline-flex shrink-0 items-center gap-1 rounded-4 border border-success/50 px-1.5 text-11 leading-[16px] whitespace-nowrap text-success"
-            title={t("sessions.view.prMergedTitle", { pr, branch: session.worktree?.branch ?? "" })}
+        <Tag
+            tone="success"
+            data-tip={t("sessions.view.prMergedTitle", { pr, branch: session.worktree?.branch ?? "" })}
             data-testid="session-pr-merged"
         >
             <i className="fa fa-solid fa-code-merge shrink-0 text-11" />
             {t("sessions.view.prMerged", { pr })}
-        </span>
+        </Tag>
     );
 }
 

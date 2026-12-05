@@ -19,6 +19,7 @@ vi.mock("../i18n/i18n", async (original) => ({
     useT: () => (key: string) => key,
 }));
 
+import { MoltenButton } from "../suite/button";
 import { BuildLocalMenu } from "./build-local-menu";
 
 function find(node: any, predicate: (node: any) => boolean): any {
@@ -42,7 +43,10 @@ describe("build folder action", () => {
             false, null, false, null, null,
         ];
         const element = BuildLocalMenu({ dir: "/tmp/project", projectName: "Example", running: null, onBuild: vi.fn(), onShowRun: vi.fn() });
-        const button = find(element, (node) => node.type === "button" && node.props.title === "mc.builds.showInFolder");
+        const button = find(
+            element,
+            (node) => node.type === MoltenButton && node.props["data-tip"] === "mc.builds.showInFolder"
+        );
         expect(button).toBeTruthy();
         button.props.onClick();
         expect(mocks.reveal).toHaveBeenCalledExactlyOnceWith(target);

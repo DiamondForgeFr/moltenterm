@@ -25,6 +25,12 @@ const (
 	RoleDocs    = "docs"
 	RoleOther   = "other"
 
+	PlatformMac     = "mac"
+	PlatformLinux   = "linux"
+	PlatformWindows = "windows"
+	// A workflow that packages the app and does not say on which platform: any target of the config may come from it.
+	PlatformAny = "any"
+
 	maxWorkflowBytes = 512 << 10
 )
 
@@ -46,6 +52,8 @@ type Workflow struct {
 	Role           string   `json:"role"`
 	// What it builds or ships (packager target ids, see rules.go).
 	Ships []string `json:"ships,omitempty"`
+	// The platforms a workflow that packages the app builds for (#2800); empty for any other workflow.
+	Platforms []string `json:"platforms,omitempty"`
 }
 
 var (
@@ -56,6 +64,12 @@ var (
 	desktopBuildRegex = regexp.MustCompile(`tauri-apps/tauri-action|electron-builder|\btauri build\b`)
 	deployWordRegex   = regexp.MustCompile(`(?i)deploy`)
 	docsWordRegex     = regexp.MustCompile(`(?i)\b(docs?|documentation|pages|site|website)\b`)
+
+	// A GitHub-hosted runner label or the packager's platform flag; a self-hosted runner names no platform.
+	macPlatformRegex     = regexp.MustCompile(`\bmacos-[\w.-]+|--mac\b`)
+	linuxPlatformRegex   = regexp.MustCompile(`\bubuntu-[\w.-]+|--linux\b`)
+	windowsPlatformRegex = regexp.MustCompile(`\bwindows-[\w.-]+|--win(dows)?\b`)
+	selfHostedRegex      = regexp.MustCompile(`\bself-hosted\b`)
 )
 
 // ReadWorkflows reads every workflow of the repository; an unreadable one is skipped.
@@ -157,6 +171,7 @@ func ParseWorkflow(file string, data []byte) (Workflow, bool) {
 		}
 	}
 	wf.Ships = shipsOf(text)
+	wf.Platforms = platformsOf(text)
 	wf.Role = roleOf(wf, text)
 	return wf, true
 }
@@ -221,6 +236,27 @@ func shipsOf(text string) []string {
 	}
 	if pagesRegex.MatchString(text) {
 		rtn = append(rtn, TargetPages)
+	}
+	return rtn
+}
+
+// platformsOf: where a workflow that packages the app runs its builds. A runner it leaves unnamed, or none at all,
+// counts as every platform: reading too few would drop a target the workflow does build.
+func platformsOf(text string) []string {
+	if !desktopBuildRegex.MatchString(text) {
+		return nil
+	}
+	var rtn []string
+	for _, p := range []struct {
+		id    string
+		regex *regexp.Regexp
+	}{{PlatformMac, macPlatformRegex}, {PlatformLinux, linuxPlatformRegex}, {PlatformWindows, windowsPlatformRegex}} {
+		if p.regex.MatchString(text) {
+			rtn = append(rtn, p.id)
+		}
+	}
+	if len(rtn) == 0 || selfHostedRegex.MatchString(text) {
+		rtn = append(rtn, PlatformAny)
 	}
 	return rtn
 }

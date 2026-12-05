@@ -65,7 +65,7 @@ func TestInitializeTellsEveryAgentToShowPagesInMoltenTerm(t *testing.T) {
 			c.send(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","clientInfo":{"name":"` + client + `"}}}`)
 			instructions := c.recv()["result"].(map[string]any)["instructions"].(string)
 			c.close()
-			for _, want := range []string{"tabs_create", "navigate", "tabs_show", "molten open", "pages.md", "xdg-open", "system browser", "keyboard focus"} {
+			for _, want := range []string{"tabs_create", "navigate", "tabs_show", "molten open", "molten browser list|open|read|show|close", "pages.md", "xdg-open", "system browser", "keyboard focus"} {
 				if !strings.Contains(instructions, want) {
 					t.Fatalf("instructions for %s (%T) lack %q: %s", client, backend, want, instructions)
 				}
@@ -78,12 +78,15 @@ func TestInitializeTellsEveryAgentToShowPagesInMoltenTerm(t *testing.T) {
 	}
 }
 
-// Claude Code and Codex both learn of the project's bookmarks from the molten browser server (FR-BRW-020).
+// Claude Code and Codex both learn of the bookmarks visible from their terminal (the app's, the context's, the
+// workspace's and the project's) from the molten browser server (FR-BRW-020, #2531).
 func TestAgentInstructionsMentionMoltenBookmarks(t *testing.T) {
 	for _, name := range []string{"", "Olivia"} {
 		got := AgentInstructions(name)
-		if !strings.Contains(got, "molten bookmarks list") || !strings.Contains(got, "bookmarks.md") {
-			t.Fatalf("instructions for %q do not mention molten bookmarks: %s", name, got)
+		for _, want := range []string{"molten bookmarks list", "bookmarks.md", "visible from your terminal", "the app, a context, a workspace or a project"} {
+			if !strings.Contains(got, want) {
+				t.Fatalf("instructions for %q lack %q: %s", name, want, got)
+			}
 		}
 	}
 }

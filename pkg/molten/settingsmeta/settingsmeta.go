@@ -139,9 +139,9 @@ var comingOptions = []Option{{Value: "vient", Label: "Comes to fetch me"}, {Valu
 // phrasing by his model. The scale grows: 1.1.0 adds close and partner (#2156), so a value is added, never a switch.
 var proximityOptions = []Option{{Value: "discreet", Label: "Discreet"}, {Value: "colleague", Label: "Colleague"}}
 
-var graceOptions =[]Option{{Value: "1", Label: "1 minute"}, {Value: "2", Label: "2 minutes"}, {Value: "5", Label: "5 minutes"}, {Value: "10", Label: "10 minutes"}, {Value: "15", Label: "15 minutes"}}
+var graceOptions = []Option{{Value: "1", Label: "1 minute"}, {Value: "2", Label: "2 minutes"}, {Value: "5", Label: "5 minutes"}, {Value: "10", Label: "10 minutes"}, {Value: "15", Label: "15 minutes"}}
 
-var blockedOptions =[]Option{{Value: "2", Label: "2 minutes"}, {Value: "5", Label: "5 minutes"}, {Value: "10", Label: "10 minutes"}, {Value: "15", Label: "15 minutes"}}
+var blockedOptions = []Option{{Value: "2", Label: "2 minutes"}, {Value: "5", Label: "5 minutes"}, {Value: "10", Label: "10 minutes"}, {Value: "15", Label: "15 minutes"}}
 
 var onOff = []Option{{Value: "off", Label: "Off"}, {Value: "on", Label: "On"}, {Value: "term", Label: "Terminals only"}}
 
@@ -230,8 +230,12 @@ var settings = []Setting{
 	{Key: "conn:localhostdisplayname", Section: SectionTerminal, Group: "Connections", Label: "Name of this computer", Description: "How the local connection is named in headers and menus.", Control: ControlText},
 
 	// Agents
-	{Key: "companion:usagegauges", Section: SectionAgents, Group: "Companion", Label: "Plan usage", Description: "The agents whose plan usage the companion shows.", Control: ControlMulti, Options: []Option{{Value: "claude", Label: "Claude Code"}, {Value: "codex", Label: "Codex"}}},
+	{Key: "companion:usagegauges", Section: SectionAgents, Group: "Companion", Label: "Plan usage", Description: "The agents whose plan usage the companion shows.", Control: ControlMulti, Options: []Option{{Value: "claude", Label: "Claude Code"}, {Value: "codex", Label: "Codex"}, {Value: "kimi", Label: "Kimi Code"}}},
 	{Key: "agent:sessionroots", Section: SectionAgents, Group: "Companion", Label: "More session folders", Description: "Extra configuration folders per agent whose sessions the companion reads.", Control: ControlJSON},
+	// The accounts of the coding agents (FR-ACCT-001, #2687): the Accounts block of this section replaces the raw row;
+	// Advanced › JSON still shows the list.
+	{Key: "agent:accounts", Section: SectionAgents, Group: "Accounts", Label: "Accounts", Description: "The accounts of your coding agents, one folder each. Workspaces and contexts pick which one terminals use.", Control: ControlJSON},
+	{Key: "companion:ticketsummaries", Section: SectionAgents, Group: "Companion", Label: "Explain each ticket in one sentence", Description: "The Tasks block's tickets, in your language. Uses your agent (a small model), at most 24 times a day.", Control: ControlToggle},
 
 	// The foreman (FR-BOSS-001): the bubble that counts what waits across every workspace.
 	// Range, for a text, is its length in characters.
@@ -276,13 +280,14 @@ var settings = []Setting{
 	{Key: "moltenterm:hiddenpagediscardmin", Section: SectionBrowser, Group: "Browser panel", Label: "Unload hidden pages after", Description: "A page not on screen this long is unloaded, then reloads when shown; 0 keeps pages loaded.", Control: ControlNumber, Range: rng(0, 1440, 1), Unit: "min", Default: 10},
 	{Key: "browser:downloadask", Section: SectionBrowser, Group: "Downloads", Label: "Always ask where to save", Description: "Ask for a folder before each download; off saves it straight to your Downloads folder.", Control: ControlToggle},
 	{Key: "browser:agentsites", Section: SectionBrowser, Group: "Agents", Label: "Agent site permissions", Description: "Sites agents may use or are blocked from in the browser panel.", Control: ControlJSON},
+	{Key: "browser:agentframeconsents", Section: SectionBrowser, Group: "Agents", Label: "Sensitive frame permissions", Description: "Sensitive frames an agent may click without asking again. Remove an entry to ask again.", Control: ControlJSON},
 	{Key: "browser:sitepermissions", Section: SectionBrowser, Group: "Browser panel", Label: "Site permissions", Description: "What each site may use: camera, microphone, location, notifications.", Control: ControlJSON},
 	{Key: "browser:clientcertificates", Section: SectionBrowser, Group: "Browser panel", Label: "Client certificates", Description: "The certificate each site gets to identify you, or none.", Control: ControlJSON},
 	{Key: "browser:localpages", Section: SectionBrowser, Group: "Browser panel", Label: "Files opened without asking", Description: "Files from this computer that a terminal or an agent may open in the browser panel without a question.", Control: ControlJSON},
 
 	// Mission Control
 	{Key: "linemap:animation", Section: SectionMission, Group: "Line map", Label: "Animate the line map", Description: "Play the load sequence and the moving trains; reduced motion turns it off.", Control: ControlToggle, Default: true},
-	{Key: "cicd:runs", Section: SectionMission, Group: "CI/CD", Label: "Runs shown", Description: "Which runs a CI/CD panel shows first.", Control: ControlSelect, Default: "remote", Options: []Option{{Value: "local", Label: "Local CI"}, {Value: "remote", Label: "Remote CI"}, {Value: "cd", Label: "CD"}}},
+	{Key: "cicd:runs", Section: SectionMission, Group: "CI/CD", Label: "Runs shown", Description: "Which runs a CI/CD panel shows first.", Control: ControlSelect, Default: "live", Options: []Option{{Value: "live", Label: "Live"}, {Value: "history", Label: "History"}, {Value: "builds", Label: "Builds and releases"}}},
 
 	// Keyboard
 	{Key: "app:globalhotkey", Section: SectionKeyboard, Group: "Keys", Label: "Global shortcut", Description: "A system-wide shortcut that brings MoltenTerm to the front.", Control: ControlText},
@@ -320,6 +325,7 @@ var settings = []Setting{
 	{Key: "term:disablewebgl", Section: SectionAdvanced, Group: "Terminal", Label: "No WebGL in terminals", Description: "Draw terminals without WebGL, slower but safer on some GPUs.", Control: ControlToggle},
 	{Key: "term:showsplitbuttons", Section: SectionAdvanced, Group: "Terminal", Label: "Split buttons in headers", Description: "Show split buttons in terminal headers.", Control: ControlToggle},
 	{Key: "companion:usageclaudeoauth", Section: SectionAdvanced, Group: "Agents", Label: "Claude Code limits (experimental)", Description: "Read Claude Code's limits from Anthropic's undocumented endpoint with its own sign-in.", Control: ControlToggle},
+	{Key: "companion:usagekimioauth", Section: SectionAdvanced, Group: "Agents", Label: "Kimi Code managed limits (experimental)", Description: "Read Kimi Code's managed limits for its official .com or .ai region with its file-backed OAuth sign-in.", Control: ControlToggle},
 	{Key: "debug:pprofport", Section: SectionAdvanced, Group: "Debugging", Label: "Profiler port", Description: "Serve Go's pprof on this port.", Control: ControlNumber, Range: rng(0, 65535, 1)},
 	{Key: "debug:pprofmemprofilerate", Section: SectionAdvanced, Group: "Debugging", Label: "Memory profile rate", Description: "Go's memory profile sampling rate.", Control: ControlNumber, Range: rng(0, 1048576, 1)},
 	{Key: "debug:webglstatus", Section: SectionAdvanced, Group: "Debugging", Label: "WebGL status", Description: "Show whether each terminal draws with WebGL.", Control: ControlToggle},
@@ -340,10 +346,22 @@ var settings = []Setting{
 	{Key: "review:reviewername", Section: SectionAgents, Group: "Code review", Label: "Your first name", Description: "Written as \"Reviewed by\" in the pull requests you validate; empty: from the project's git user name.", Control: ControlText},
 	// Agents, Code review (FR-REV-026 AC10, #912).
 	{Key: "review:validategreenonly", Section: SectionAgents, Group: "Code review", Label: "Validate only once CI is green", Description: "Off: a PR whose checks still run can be validated; the merge queue merges it once green.", Control: ControlToggle},
+	// Agents, Code review (FR-REV-036 AC10, #2589): the one setting that lets MoltenTerm start an agent without a click.
+	{Key: "review:securityfix", Section: SectionAgents, Group: "Code review", Label: "Fix a shared security block on its own", Description: "A shared advisory gets one ticket and one agent, started for you. Its ids are looked up on GitHub and OSV.", Control: ControlToggle},
 	// General, Language (FR-I18N-001): listed last so the rows above keep their order.
 	{Key: "app:language", Section: SectionGeneral, Group: "Language", Label: "Interface language", Description: "The language of menus, panels and dialogs. Applies at once.", Control: ControlSelect, OptionsFrom: OptionsLanguages, UnsetLabel: "Same as the system"},
 	// Agents, Coding agent (#845): the default of the Agent option in the panels that start an agent.
 	{Key: "moltenterm:codingagent", Section: SectionAgents, Group: "Coding agent", Label: "Default coding agent", Description: "The agent MoltenTerm starts for reviews, release notes and the companion when a project chose none.", Control: ControlSelect, UnsetLabel: "The first installed", Options: codingAgentOptions()},
+
+	// Agents, providers in use (#2431): the days of recent use that put an installed agent in use, first in the lists.
+	{Key: "moltenterm:providersusedays", Section: SectionAgents, Group: "Coding agent", Label: "Days of recent use", Description: "Installed agents used within these days lead the agent lists and Brokk's gauges; the others fold away.", Control: ControlNumber, Range: rng(1, 30, 1), Unit: "days", Default: 7},
+
+	// Agents, Resources (#2773, FR-SHELL-161): the budget of heavy work and of agents, by hand. An empty field is automatic, and
+	// the screen says what automatic is worth on this computer (ResourceSettingKeys in settings/resources-settings-model.ts).
+	{Key: "molten:resources:reservecores", Section: SectionAgents, Group: "Resources", Label: "Cores kept for you", Description: "Cores left to your own apps. Empty: worked out.", Control: ControlNumber, Range: rng(1, 32, 1), Unit: "cores"},
+	{Key: "molten:resources:reservemem", Section: SectionAgents, Group: "Resources", Label: "Memory kept for you", Description: "Memory left to your own apps. Empty: worked out.", Control: ControlNumber, Range: rng(1, 512, 1), Unit: "GB"},
+	{Key: "molten:resources:slots", Section: SectionAgents, Group: "Resources", Label: "Heavy commands at once", Description: "Full test suites and builds at once. Empty: worked out.", Control: ControlNumber, Range: rng(1, 8, 1), Unit: "slots"},
+	{Key: "molten:resources:agents", Section: SectionAgents, Group: "Resources", Label: "Agents at once", Description: "Agents working together. Empty: worked out.", Control: ControlNumber, Range: rng(1, 32, 1), Unit: "agents"},
 
 	// Terminal accessibility (#808): append to preserve existing row orders; the screen groups it under Behaviour.
 	{Key: "moltenterm:terminalscreenreader", Section: SectionTerminal, Group: "Behaviour", Label: "Screen reader support", Description: "Automatic follows system detection. On and Off override it, without restarting terminals.", Control: ControlSelect, Options: []Option{{Value: "auto", Label: "Automatic"}, {Value: "on", Label: "On"}, {Value: "off", Label: "Off"}}},
@@ -372,6 +390,10 @@ var settings = []Setting{
 	// The Integration panel's sort and folds (#1758): its switch and section headers are their control.
 	hidden("moltenterm:reviewssort"),
 	hidden("moltenterm:reviewsfolds"),
+	// The projects whose Pipeline actions the CI/CD panel showed unfolded (#2697), obsolete since #2747, and the live blocks
+	// it folded (#2747): the blocks' label chips are the control.
+	hidden("moltenterm:cicdactions"),
+	hidden("moltenterm:cicdfolds"),
 	// The Settings screen's last tab and the materials seen (#1763): the screen's tabs and the materials section set them.
 	hidden("moltenterm:settingstab"),
 	hidden("moltenterm:materialsseen"),
@@ -379,6 +401,8 @@ var settings = []Setting{
 	hidden("moltenterm:browserinspectorsize"),
 	// The note about the default search engine (#2312): the panel that shows it sets it.
 	hidden("moltenterm:searchenginenote"),
+	// The comment mode's first-use hint (#2537): the mode that shows it sets it.
+	hidden("moltenterm:annotatehint"),
 	// The providers Brokk's usage grid always shows or never shows (FR-BOSS-009, AC97, #2341): a row's menu and the
 	// Not used lately list set them, so the screen has no row for them.
 	hidden("boss:usageshow"),

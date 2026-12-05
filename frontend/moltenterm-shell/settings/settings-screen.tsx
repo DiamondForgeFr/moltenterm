@@ -38,21 +38,28 @@ import { languageName } from "../i18n/i18n-core";
 import { AutomaticSetting } from "../keepawake-model";
 import { KeepAwakeDetails } from "../keepawake-ui";
 import { LogsCard } from "../logs/logs-settings";
-import { MoltenWave } from "../molten-button";
 import { NewViewOpenKey } from "../newview/new-view-model";
 import { NewViewChoicesOptions, NewViewFavorites, useNewViewChoices } from "../newview/new-view-settings";
 import { NotificationSubjectsCard } from "../notification-settings";
 import { platformShortcuts } from "../shortcuts/registry";
 import { filterShortcuts } from "../shortcuts/shortcuts-search";
 import { ShortcutSections } from "../shortcuts/shortcuts-sheet";
+import { MoltenButton } from "../suite/button";
+import { Switch } from "../suite/controls";
+import { SearchField, SelectField, TextField } from "../suite/fields";
+import { InlineConfirm } from "../suite/inline-confirm";
 import { SuiteSignature } from "../suite/suite";
 import { suiteIcon } from "../suite/suite-icons";
+import { useCopiedFlash } from "../suite/use-copied-flash";
 import { TipsCards } from "../tips/tips-view";
 import { View360SettingKey } from "../view360/view360-decision";
 import { workspaceShownName } from "../workspace-default-name";
 import { openCurrentWorkspaceEditor } from "../workspace-edit";
 import { NewWorkspaceViewsCard } from "../workspace-views/workspace-views-settings";
+import { AccountsSettingKey } from "./agent-accounts-model";
+import { resourceSettingOfKey } from "./resources-settings-model";
 import { AboutBuildCard, AboutUpdatesCard } from "./settings-about";
+import { AgentAccountsCard } from "./settings-accounts";
 import { BookmarksCard } from "./settings-bookmarks";
 import {
     clampSetting,
@@ -88,6 +95,7 @@ import { ModsSection } from "./settings-mods";
 import { readSettingsKey, readSettingsSection, SettingsKeyMetaKey, SettingsSectionMetaKey } from "./settings-open";
 import { settingOverriders } from "./settings-overrides";
 import { flowColumnsClass, PageCard, PageColumns, pageColumns, PageFill, PageFlow, PageHeader } from "./settings-page";
+import { ResourcesAutoNote } from "./settings-resources";
 import { OverriddenNotice, ScopeLine } from "./settings-scope";
 import { SearchEnginePicker } from "./settings-search-engine";
 import { SecretsSection } from "./settings-secrets";
@@ -131,14 +139,6 @@ const PlaceholderKeyFor: Partial<Record<string, string>> = { number: "settings.a
 
 // The select filled with the interface languages (settingsmeta.OptionsLanguages).
 const LanguagesOptions = "languages";
-
-const InputClass =
-    "h-row max-w-full min-w-0 rounded-4 border border-line-strong bg-transparent px-2 text-12 text-primary outline-none placeholder:text-muted focus:border-accent";
-const GhostButton =
-    "molten-btn-ghost inline-flex h-row shrink-0 cursor-pointer items-center gap-1.5 rounded-4 px-2 text-12";
-// A labelled action of a row (Open →, Edit in JSON, Add a language): the calm button, which keeps its outline at rest.
-const SecondaryButton =
-    "molten-btn-secondary inline-flex h-row shrink-0 cursor-pointer items-center gap-1.5 rounded-4 px-2 text-12";
 
 // The section each screen was last on, so a remount (a tab switch) keeps it.
 const LastSection = new Map<string, SettingsSectionId>();
@@ -195,18 +195,7 @@ function useClientMeta(): Record<string, any> {
 }
 
 function Toggle({ entry, on, onSet }: { entry: SettingEntry; on: boolean; onSet: (v: unknown) => void }) {
-    return (
-        <button
-            type="button"
-            role="switch"
-            aria-checked={on}
-            aria-label={entry.label}
-            onClick={() => onSet(!on)}
-            className="inline-flex h-row cursor-pointer items-center rounded-4 px-1"
-        >
-            <span className={cn("molten-cmdpanel-switch", on && "is-on")} aria-hidden />
-        </button>
-    );
+    return <Switch on={on} onChange={onSet} aria-label={entry.label} />;
 }
 
 const NoClientAtom = jotai.atom(null) as jotai.Atom<Client>;
@@ -255,36 +244,40 @@ function ConfirmedToggle({
                 }}
             />
             {asking ? (
-                <span
-                    role="alertdialog"
-                    aria-label={entry.label}
+                <InlineConfirm
+                    label={entry.label}
                     data-testid="settings-confirm-on"
-                    className="flex max-w-[420px] flex-col gap-2 rounded-4 border border-border p-2 text-12 text-secondary"
+                    className="max-w-[420px] text-secondary"
+                    actions={
+                        <>
+                            <MoltenButton
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="py-1 text-12"
+                                onClick={() => setAsking(false)}
+                            >
+                                {t(`${base}.confirmCancel`)}
+                            </MoltenButton>
+                            <MoltenButton
+                                type="button"
+                                variant="warning"
+                                size="sm"
+                                data-testid="settings-confirm-on-yes"
+                                className="py-1 text-12"
+                                onClick={() => {
+                                    setAsking(false);
+                                    writeConsent(entry.key, true);
+                                    onSet(true);
+                                }}
+                            >
+                                {t(`${base}.confirmOn`)}
+                            </MoltenButton>
+                        </>
+                    }
                 >
                     <span>{t(`${base}.confirm`)}</span>
-                    <span className="inline-flex justify-end gap-2">
-                        <button
-                            type="button"
-                            className="cursor-pointer rounded-4 px-2 py-1 text-12 text-secondary hover:bg-hover"
-                            onClick={() => setAsking(false)}
-                        >
-                            {t(`${base}.confirmCancel`)}
-                        </button>
-                        <button
-                            type="button"
-                            data-testid="settings-confirm-on-yes"
-                            className="molten-btn molten-btn-warning cursor-pointer rounded-4 px-2 py-1 text-12"
-                            onClick={() => {
-                                setAsking(false);
-                                writeConsent(entry.key, true);
-                                onSet(true);
-                            }}
-                        >
-                            {t(`${base}.confirmOn`)}
-                            <MoltenWave />
-                        </button>
-                    </span>
-                </span>
+                </InlineConfirm>
             ) : null}
         </span>
     );
@@ -308,11 +301,11 @@ function Select({
         list.unshift({ value: current, label: current });
     }
     return (
-        <select
+        <SelectField
             aria-label={entry.label}
             value={current}
             onChange={(e) => onSet(e.target.value === "" ? null : e.target.value)}
-            className={cn(InputClass, "max-w-56 cursor-pointer bg-surface-2 pr-1")}
+            className="max-w-56"
         >
             {entry.unsetLabel != null || current === "" ? (
                 <option value="">{entry.unsetLabel ?? t("settings.default")}</option>
@@ -322,17 +315,18 @@ function Select({
                     {o.label}
                 </option>
             ))}
-        </select>
+        </SelectField>
     );
 }
 
 // A text field commits on Enter or when it loses focus; Escape puts the saved value back.
-function TextField({
+function SettingTextField({
     entry,
     value,
     onSet,
     parse,
     className,
+    mono,
     placeholder,
     maxLength,
 }: {
@@ -341,6 +335,7 @@ function TextField({
     onSet: (v: unknown) => void;
     parse?: (raw: string) => unknown;
     className?: string;
+    mono?: boolean;
     placeholder?: string;
     maxLength?: number;
 }) {
@@ -364,8 +359,8 @@ function TextField({
         onSet(next);
     };
     return (
-        <input
-            type="text"
+        <TextField
+            mono={mono}
             aria-label={entry.label}
             value={draft}
             spellCheck={false}
@@ -383,7 +378,7 @@ function TextField({
                     setDraft(saved);
                 }
             }}
-            className={cn(InputClass, className)}
+            className={className}
         />
     );
 }
@@ -392,7 +387,7 @@ function NumberField({ entry, value, onSet }: { entry: SettingEntry; value: unkn
     const t = useT();
     return (
         <span className="inline-flex items-center gap-1.5">
-            <TextField
+            <SettingTextField
                 entry={entry}
                 value={value}
                 onSet={onSet}
@@ -433,26 +428,28 @@ function MultiChoice({ entry, value, onSet }: { entry: SettingEntry; value: unkn
 }
 
 // A language MoltenTerm does not ship comes from the developer's agent (FR-I18N-002): the button copies the ready
-// /morph request of the language pack template.
+// /mt-morph request of the language pack template.
 function AddLanguageButton() {
     const t = useT();
-    const [copied, setCopied] = useState(false);
-    useEffect(() => {
-        if (!copied) return;
-        const timer = setTimeout(() => setCopied(false), 2000);
-        return () => clearTimeout(timer);
-    }, [copied]);
+    const [copied, flashCopied] = useCopiedFlash();
     const onClick = () => {
         fireAndForget(async () => {
             await navigator.clipboard.writeText(addLanguageRequest());
-            setCopied(true);
+            flashCopied();
         });
     };
     return (
-        <button type="button" className={SecondaryButton} title={t("language.addHint")} onClick={onClick}>
+        <MoltenButton
+            type="button"
+            variant="secondary"
+            size="sm"
+            className="inline-flex h-row shrink-0 items-center gap-1.5 text-12"
+            data-tip={t("language.addHint")}
+            onClick={onClick}
+        >
             <i className={cn("fa-solid", copied ? "fa-check" : "fa-language")} />
             {copied ? t("language.addCopied") : t("language.add")}
-        </button>
+        </MoltenButton>
     );
 }
 
@@ -519,7 +516,7 @@ function Control({
             return <SettingsSlider entry={entry} value={shown} onSet={onSet} flush={flushSlider} />;
         case "text":
             return (
-                <TextField
+                <SettingTextField
                     entry={entry}
                     value={value}
                     onSet={onSet}
@@ -530,11 +527,12 @@ function Control({
             );
         case "path":
             return (
-                <TextField
+                <SettingTextField
                     entry={entry}
                     value={value}
                     onSet={onSet}
-                    className="w-64 font-mono text-11"
+                    mono
+                    className="w-64 text-11"
                     placeholder={t("settings.notSet")}
                 />
             );
@@ -548,9 +546,15 @@ function Control({
             return (
                 <span className="inline-flex items-center gap-2">
                     <span className="text-12 text-muted">{jsonSummary(value, t)}</span>
-                    <button type="button" className={SecondaryButton} onClick={onOpenJson}>
+                    <MoltenButton
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        className="inline-flex h-row shrink-0 items-center gap-1.5 text-12"
+                        onClick={onOpenJson}
+                    >
                         {t("settings.editInJson")}
-                    </button>
+                    </MoltenButton>
                 </span>
             );
     }
@@ -571,14 +575,16 @@ function WorkspaceSheetCard({ name }: { name: string }) {
                 <div className="min-w-0 flex-1 basis-60 text-12 text-muted">
                     {t("settings.workspaceSheet.text", { name })}
                 </div>
-                <button
+                <MoltenButton
                     type="button"
-                    className={cn(SecondaryButton, "ml-auto")}
+                    variant="secondary"
+                    size="sm"
+                    className="ml-auto inline-flex h-row shrink-0 items-center gap-1.5 text-12"
                     onClick={(e) => openCurrentWorkspaceEditor(e.currentTarget)}
                 >
                     {t("settings.workspaceSheet.open")}
                     <i className="fa fa-solid fa-chevron-right text-10" aria-hidden />
-                </button>
+                </MoltenButton>
             </div>
         </PageCard>
     );
@@ -624,15 +630,17 @@ const SettingRow = memo(({ entry, rowId, value, overriddenIn, themes, highlighte
         }
     };
     const reset = changed ? (
-        <button
+        <MoltenButton
             type="button"
-            className={cn(GhostButton, "px-1.5")}
+            variant="ghost"
+            size="sm"
+            className="inline-flex h-row shrink-0 items-center gap-1.5 px-1.5 text-12"
             aria-label={t("settings.reset.label", { label: entry.label })}
-            title={t("settings.reset.title")}
+            data-tip={t("settings.reset.title")}
             onClick={() => fireAndForget(() => set(null))}
         >
             <i className="fa fa-solid fa-rotate-left text-icon-14" aria-hidden />
-        </button>
+        </MoltenButton>
     ) : null;
     return (
         <div
@@ -649,23 +657,30 @@ const SettingRow = memo(({ entry, rowId, value, overriddenIn, themes, highlighte
                     otherwise squeeze the label to a few letters. */}
                 <div className="min-w-0 flex-1 basis-60">
                     <div className="flex min-w-0 items-center gap-2">
-                        <span className="truncate text-12 font-medium text-primary" title={entry.key}>
+                        <span className="truncate text-12 font-medium text-primary" data-tip={entry.key}>
                             {entry.label}
                         </span>
                     </div>
                     {entry.description ? (
-                        <div className="truncate text-12 text-muted" title={entry.description}>
+                        <div className="truncate text-12 text-muted" data-tip={entry.description}>
                             {entry.description}
                         </div>
                     ) : null}
+                    {resourceSettingOfKey(entry.key) != null ? <ResourcesAutoNote entryKey={entry.key} /> : null}
                     <OverriddenNotice names={overriddenIn} />
                     {error ? (
                         <div role="alert" className="text-12 text-danger">
                             {error}
                             {state.failed ? (
-                                <button type="button" className={GhostButton} onClick={writer.retry}>
+                                <MoltenButton
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    className="inline-flex h-row shrink-0 items-center gap-1.5 text-12"
+                                    onClick={writer.retry}
+                                >
                                     {t("settings.retry")}
-                                </button>
+                                </MoltenButton>
                             ) : null}
                         </div>
                     ) : null}
@@ -728,10 +743,16 @@ function FileRows({ files, onOpenFile }: { files: SettingsFile[]; onOpenFile: (p
                                     : (f.description ?? "")}
                             </div>
                         </div>
-                        <button type="button" className={SecondaryButton} onClick={() => onOpenFile(f.path)}>
+                        <MoltenButton
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            className="inline-flex h-row shrink-0 items-center gap-1.5 text-12"
+                            onClick={() => onOpenFile(f.path)}
+                        >
                             {t("common.open")}
                             <i className="fa fa-solid fa-arrow-right text-11" aria-hidden />
-                        </button>
+                        </MoltenButton>
                     </div>
                 ))}
         </PageCard>
@@ -861,8 +882,11 @@ export function SettingsSectionPage({
     const t = useT();
     const bossName = useBossName();
     const currentSection = data.sections.find((s) => s.id === section);
-    const groups = groupEntries(sectionEntries(data.catalog, section));
-    const flowBlocks = sectionFlowBlocks(section, groups.length);
+    // The accounts' raw JSON row gives way to the AI accounts block, which comes first in its section (#2688).
+    const allGroups = groupEntries(sectionEntries(data.catalog, section));
+    const accountsGroup = allGroups.find((g) => g.entries.some((e) => e.key === AccountsSettingKey));
+    const groups = allGroups.filter((g) => g !== accountsGroup);
+    const flowBlocks = sectionFlowBlocks(section, allGroups.length);
     const openSettingsJson = () => onOpenFile("settings.json");
     return (
         <>
@@ -879,6 +903,9 @@ export function SettingsSectionPage({
                 <PageFlow columns={pageColumns(flowBlocks)}>
                     {section === "advanced" ? <FileRows files={files} onOpenFile={onOpenFile} /> : null}
                     {section === "advanced" ? <LogsCard /> : null}
+                    {accountsGroup != null ? (
+                        <AgentAccountsCard glow={highlight === AccountsSettingKey} id={rowId(AccountsSettingKey)} />
+                    ) : null}
                     {groups.map((g) => (
                         <PageCard
                             key={g.group}
@@ -1092,7 +1119,7 @@ export function SettingsScreen({ blockId, files, onOpenFile, model, initialSecti
                                 key={s.id}
                                 type="button"
                                 aria-current={current ? "page" : undefined}
-                                title={s.title}
+                                data-tip={s.title}
                                 onClick={() => {
                                     setQuery("");
                                     setSection(s.id);
@@ -1118,27 +1145,21 @@ export function SettingsScreen({ blockId, files, onOpenFile, model, initialSecti
                 </nav>
                 <div ref={contentRef} className="@container/page min-w-0 flex-1 overflow-y-auto">
                     <PageFill width={width}>
-                        <div className="relative">
-                            <i
-                                className="fa fa-solid fa-magnifying-glass pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-11 text-muted"
-                                aria-hidden
-                            />
-                            <input
-                                ref={searchRef}
-                                type="text"
-                                role="combobox"
-                                aria-expanded={searching}
-                                aria-controls={`molten-settings-results-${blockId}`}
-                                aria-activedescendant={activeId}
-                                aria-label={t("settings.search.label")}
-                                placeholder={t("settings.search.label")}
-                                value={query}
-                                spellCheck={false}
-                                onChange={(e) => setQuery(e.target.value)}
-                                onKeyDown={onSearchKey}
-                                className={cn(InputClass, "h-row-lg w-full pl-7 text-13")}
-                            />
-                        </div>
+                        <SearchField
+                            ref={searchRef}
+                            size="lg"
+                            role="combobox"
+                            aria-expanded={searching}
+                            aria-controls={`molten-settings-results-${blockId}`}
+                            aria-activedescendant={activeId}
+                            aria-label={t("settings.search.label")}
+                            placeholder={t("settings.search.label")}
+                            value={query}
+                            spellCheck={false}
+                            onChange={(e) => setQuery(e.target.value)}
+                            onKeyDown={onSearchKey}
+                            className="h-row-lg w-full"
+                        />
                         {searching ? (
                             results.length === 0 ? (
                                 <EmptyState

@@ -65,6 +65,7 @@ const (
 	ConfigKey_TermTrimTrailingWhitespace     = "term:trimtrailingwhitespace"
 
 	ConfigKey_AgentSessionRoots              = "agent:sessionroots"
+	ConfigKey_AgentAccounts                  = "agent:accounts"
 	ConfigKey_AgentIntegrate                 = "agent:integrate"
 	ConfigKey_AgentIntegrateOff              = "agent:integrateoff"
 
@@ -72,11 +73,14 @@ const (
 	ConfigKey_ReviewPublishLanguage          = "review:publishlanguage"
 	ConfigKey_ReviewReviewerName             = "review:reviewername"
 	ConfigKey_ReviewValidateGreenOnly        = "review:validategreenonly"
+	ConfigKey_ReviewSecurityFix              = "review:securityfix"
 
 	ConfigKey_AppLanguage                    = "app:language"
 
 	ConfigKey_CompanionUsageGauges           = "companion:usagegauges"
 	ConfigKey_CompanionUsageClaudeOAuth      = "companion:usageclaudeoauth"
+	ConfigKey_CompanionUsageKimiOAuth        = "companion:usagekimioauth"
+	ConfigKey_CompanionTicketSummaries       = "companion:ticketsummaries"
 
 	ConfigKey_LineMapAnimation               = "linemap:animation"
 
@@ -97,6 +101,7 @@ const (
 	ConfigKey_BrowserDefault                 = "browser:default"
 	ConfigKey_BrowserSites                   = "browser:sites"
 	ConfigKey_BrowserAgentSites              = "browser:agentsites"
+	ConfigKey_BrowserAgentFrameConsents      = "browser:agentframeconsents"
 	ConfigKey_BrowserDownloadAsk             = "browser:downloadask"
 	ConfigKey_BrowserSitePermissions         = "browser:sitepermissions"
 	ConfigKey_BrowserClientCertificates      = "browser:clientcertificates"
@@ -171,6 +176,13 @@ const (
 	ConfigKey_BossProjectsDir                = "boss:projectsdir"
 	ConfigKey_BossAutoApprove                = "boss:autoapprove"
 
+	ConfigKey_MoltentermProvidersUseDays     = "moltenterm:providersusedays"
+
+	ConfigKey_MoltenResourcesReserveCores    = "molten:resources:reservecores"
+	ConfigKey_MoltenResourcesReserveMem      = "molten:resources:reservemem"
+	ConfigKey_MoltenResourcesSlots           = "molten:resources:slots"
+	ConfigKey_MoltenResourcesAgents          = "molten:resources:agents"
+
 	ConfigKey_MoltentermSettingsReveal       = "moltenterm:settingsreveal"
 	ConfigKey_MoltentermTheme                = "moltenterm:theme"
 	ConfigKey_MoltentermView360              = "moltenterm:view360"
@@ -179,10 +191,13 @@ const (
 	ConfigKey_MoltentermCodingAgent          = "moltenterm:codingagent"
 	ConfigKey_MoltentermReviewsSort          = "moltenterm:reviewssort"
 	ConfigKey_MoltentermReviewsFolds         = "moltenterm:reviewsfolds"
+	ConfigKey_MoltentermCicdActions          = "moltenterm:cicdactions"
+	ConfigKey_MoltentermCicdFolds            = "moltenterm:cicdfolds"
 	ConfigKey_MoltentermSettingsTab          = "moltenterm:settingstab"
 	ConfigKey_MoltentermMaterialsSeen        = "moltenterm:materialsseen"
 	ConfigKey_MoltentermBrowserInspectorSize = "moltenterm:browserinspectorsize"
 	ConfigKey_MoltentermSearchEngineNote     = "moltenterm:searchenginenote"
+	ConfigKey_MoltentermAnnotateHint         = "moltenterm:annotatehint"
 
 	ConfigKey_WidgetClear                    = "widget:*"
 	ConfigKey_WidgetShowHelp                 = "widget:showhelp"

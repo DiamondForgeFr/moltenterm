@@ -99,7 +99,7 @@ describe("why a dot rings (#2265)", () => {
     });
 
     it("gives the dot's popover and its accessible name the same lines", () => {
-        const source = fs.readFileSync(path.join(__dirname, "workspace-sidebar.tsx"), "utf8");
+        const source = fs.readFileSync(path.join(__dirname, "sidebar-workspace-dots.tsx"), "utf8");
         const start = source.indexOf("function WorkspaceDot(");
         const body = source.slice(start, source.indexOf("\nfunction ", start + 1));
         expect(body).toContain("const attention = dotAttention(");
@@ -159,7 +159,7 @@ describe("the hover's timing", () => {
 });
 
 describe("the dot itself", () => {
-    const source = fs.readFileSync(path.join(__dirname, "workspace-sidebar.tsx"), "utf8");
+    const source = fs.readFileSync(path.join(__dirname, "sidebar-workspace-dots.tsx"), "utf8");
     const start = source.indexOf("function WorkspaceDot(");
     const body = source.slice(start, source.indexOf("\nfunction ", start + 1));
 

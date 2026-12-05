@@ -4,7 +4,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { DialogFrame } from "./dialog-frame";
 import { useT } from "./i18n/i18n";
-import { MoltenWave } from "./molten-button";
+import { MoltenButton } from "./suite/button";
 
 export function TabCloseConfirmation({ onAnswer }: { onAnswer: (confirmed: boolean) => void }) {
     const t = useT();
@@ -49,22 +49,12 @@ export function TabCloseConfirmation({ onAnswer }: { onAnswer: (confirmed: boole
                 onBackdrop={() => onAnswer(false)}
                 buttons={
                     <>
-                        <button
-                            ref={cancelRef}
-                            type="button"
-                            className="cursor-pointer rounded-6 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary"
-                            onClick={() => onAnswer(false)}
-                        >
+                        <MoltenButton ref={cancelRef} variant="secondary" type="button" onClick={() => onAnswer(false)}>
                             {t("common.cancel")}
-                        </button>
-                        <button
-                            type="button"
-                            className="molten-btn molten-btn-destructive cursor-pointer rounded-6 px-3 py-1.5 text-12"
-                            onClick={() => onAnswer(true)}
-                        >
+                        </MoltenButton>
+                        <MoltenButton variant="destructive" type="button" onClick={() => onAnswer(true)}>
                             {t("dialog.closeTab.button")}
-                            <MoltenWave />
-                        </button>
+                        </MoltenButton>
                     </>
                 }
             >

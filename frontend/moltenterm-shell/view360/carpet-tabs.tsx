@@ -257,7 +257,7 @@ function StripPlus({ onAdd }: { onAdd: () => void }) {
             type="button"
             className="mt-strip-plus cursor-pointer"
             aria-label={StripText.add}
-            title={StripText.add}
+            data-tip={StripText.add}
             data-testid="mt-carpet-add"
             onMouseDown={(e) => e.preventDefault()}
             onClick={onAdd}

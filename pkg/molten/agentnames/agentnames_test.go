@@ -79,19 +79,45 @@ func TestResumeInTheSamePaneKeepsTheName(t *testing.T) {
 	}
 }
 
+// A name remembered while another owner holds it stays the holder's: the other owner gets another name, and is told
+// once (#2626).
 func TestRememberedNameTakenMeanwhileGivesAnother(t *testing.T) {
 	a := MakeAllocator([]string{"Alice", "Bruno"})
 	a.intn = func(n int) int { return 0 }
-	a.Take("b1")
-	a.Release("b1")
-	a.Forget("b1")
-	a.Prefer("b1", "Alice")
 	if name, _ := a.Take("b2"); name != "Alice" {
 		t.Fatalf("b2 got %s", name)
 	}
+	a.Prefer("b1", "Alice")
 	name, fresh := a.Take("b1")
 	if name != "Bruno" || !fresh {
 		t.Fatalf("b1 got %s (fresh %v), want Bruno", name, fresh)
+	}
+	if lost := a.Lost("b1"); lost != "Alice" {
+		t.Fatalf("lost: %q", lost)
+	}
+	if lost := a.Lost("b1"); lost != "" {
+		t.Fatalf("told twice: %q", lost)
+	}
+}
+
+// Two owners remember the same name (read back after a restart): the one that held it last keeps it, whatever the
+// order they are read in.
+func TestPreferAtKeepsTheNameForTheOwnerThatHeldItLast(t *testing.T) {
+	for _, order := range [][]string{{"older", "recent"}, {"recent", "older"}} {
+		a := MakeAllocator([]string{"Alice", "Bruno"})
+		at := map[string]int64{"older": 100, "recent": 200}
+		for _, owner := range order {
+			a.PreferAt(owner, "Alice", at[owner])
+		}
+		if name, _ := a.Take("older"); name != "Bruno" {
+			t.Fatalf("order %v: older got %s", order, name)
+		}
+		if name, fresh := a.Take("recent"); name != "Alice" || fresh {
+			t.Fatalf("order %v: recent got %s (fresh %v)", order, name, fresh)
+		}
+		if a.Lost("older") != "Alice" || a.Lost("recent") != "" {
+			t.Fatalf("order %v: lost marks", order)
+		}
 	}
 }
 
@@ -118,7 +144,8 @@ func TestExhaustionAddsANumberedSuffix(t *testing.T) {
 	if third != "Alice 2" || fourth != "Alice 3" {
 		t.Fatalf("got %s and %s", third, fourth)
 	}
-	a.Release("b3")
+	// A numbered name is its pane's too while the pane is open (#2626): closed, it is drawn again.
+	a.Forget("b3")
 	if again, _ := a.Take("b5"); again != "Alice 2" {
 		t.Fatalf("freed suffix not reused: %s", again)
 	}

@@ -9,14 +9,17 @@
 // holds the detail open, and a click on a row goes to that item's place. The drawing is in activity-icon.css.
 
 import { cn, fireAndForget, makeIconClass } from "@/util/util";
-import { autoUpdate, FloatingPortal, offset, shift } from "@floating-ui/react";
+import { Activity } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useFloatingInPlace } from "../floating-in-place";
+import type { MachineLoad, ResourcesView } from "../agent-state-model";
 import { useT, useTCount } from "../i18n/i18n";
 import { serverText } from "../i18n/server-text";
-import { formatAge } from "../notifications-model";
 import { useMinuteNow } from "../reviews/reviews-agent-bar";
+import { Popover } from "../suite/popover";
+import { DominoLoader } from "../suite/suite";
+import { duration } from "../time-format";
 import "./activity-icon.css";
+import { showsLoadWarning, useMachineLoad } from "./activity-load";
 import {
     activityGlyph,
     ActivityGlyph,
@@ -24,6 +27,7 @@ import {
     activityGroups,
     activityPopoverTitle,
     ActivityRow,
+    ActivitySubRow,
     ActivitySummary,
     ActivityTarget,
     activityTexts,
@@ -31,6 +35,7 @@ import {
 } from "./activity-model";
 import { openActivity } from "./activity-open";
 import { useActivity } from "./activity-store";
+import { useResources } from "./resources-watch";
 
 export const ActivityOpenDelayMs = 150;
 export const ActivityCloseDelayMs = 250;
@@ -52,15 +57,88 @@ export function ActivityMark({ glyph, waits = false }: { glyph: ActivityGlyph; w
     );
 }
 
-// The detail by group: the title, then AGENTS, CI and BUILD with a row for each item that runs.
+// One sub-agent under its agent (#2502): its ticket and task with its age, then the dominoes, what it waits for and since
+// when. A click goes to its agent, like the agent's own row.
+function ActivitySubButton({
+    sub,
+    words,
+    onGo,
+}: {
+    sub: ActivitySubRow;
+    words: ActivityWords;
+    onGo: (target: ActivityTarget) => void;
+}) {
+    const name = [[sub.ticket, sub.title].filter(Boolean).join(" "), sub.age, sub.waits, sub.job, sub.jobAge]
+        .filter(Boolean)
+        .join(", ");
+    return (
+        <button
+            type="button"
+            className="mt-act-sub"
+            data-tip={words.t(sub.whereKey)}
+            aria-label={name}
+            data-testid="activity-sub"
+            data-waiting={sub.waits ? "" : undefined}
+            onClick={() => onGo(sub.target)}
+        >
+            <span className="mt-act-sub-l1">
+                {sub.ticket ? <span className="mt-act-sub-id">{sub.ticket}</span> : null}
+                <span className="mt-act-sub-title">{sub.title}</span>
+                {sub.age ? <span className="mt-act-sub-age">{sub.age}</span> : null}
+            </span>
+            <span className="mt-act-sub-l2">
+                <DominoLoader className="mt-act-dom" />
+                <span className="mt-act-sub-job" data-testid="activity-sub-job">
+                    {sub.job}
+                </span>
+                {sub.jobAge ? <span className="mt-act-sub-since">{`· ${sub.jobAge}`}</span> : null}
+            </span>
+        </button>
+    );
+}
+
+// The heavy-work slots the strip says are taken (#2769), from the same reading the companion's Resources block draws.
+export function slotsTaken(resources: ResourcesView): { inuse: number; ceiling: number } {
+    const slots = resources?.slots;
+    return slots != null && slots.ceiling > 0 ? { inuse: slots.inuse, ceiling: slots.ceiling } : null;
+}
+
+// The discreet strip of a loaded machine (#2502): the pulse glyph and one sentence, in the warm tone, never red. With the
+// slots' reading it adds how many heavy-work slots are taken ("2 slots of 2 taken", #2769).
+export function ActivityLoadStrip({
+    words,
+    slots,
+}: {
+    words: ActivityWords;
+    slots?: { inuse: number; ceiling: number };
+}) {
+    const warning = words.t("activity.load.warning");
+    const text =
+        slots == null
+            ? warning
+            : `${warning} · ${words.tc("activity.load.slots", slots.inuse, { ceiling: slots.ceiling })}`;
+    return (
+        <div className="mt-act-load" role="status" aria-label={text} data-testid="activity-load">
+            <Activity size={13} strokeWidth={2} aria-hidden />
+            <span>{text}</span>
+        </div>
+    );
+}
+
+// The detail by group: the title, then the agents each with its sub-agents under it, then what runs outside any agent,
+// and the machine's load when it is high.
 export function ActivityPopoverBody({
     summary,
     words,
     onGo,
+    load,
+    resources,
 }: {
     summary: ActivitySummary;
     words: ActivityWords;
     onGo: (row: ActivityRow) => void;
+    load?: MachineLoad;
+    resources?: ResourcesView;
 }) {
     const groups = activityGroups(summary, words);
     return (
@@ -79,20 +157,39 @@ export function ActivityPopoverBody({
                         {group.title}
                     </div>
                     {group.rows.map((row) => (
-                        <button
-                            key={row.id}
-                            type="button"
-                            className="-mx-1.5 flex cursor-pointer items-baseline justify-between gap-2.5 rounded-4 px-1.5 py-[3px] text-left text-12 text-primary transition-colors duration-120 ease-mt hover:bg-hover"
-                            title={row.whereKey ? words.t(row.whereKey) : undefined}
-                            data-testid="activity-row"
-                            onClick={() => onGo(row)}
-                        >
-                            <span className="min-w-0 truncate">
-                                {row.what}
-                                {row.detail ? <span className="text-secondary">{` · ${row.detail}`}</span> : null}
-                            </span>
-                            <span className="shrink-0 whitespace-nowrap text-secondary tabular-nums">{row.since}</span>
-                        </button>
+                        <div key={row.id} className="mt-act-entry" data-testid="activity-entry">
+                            <button
+                                type="button"
+                                className="-mx-1.5 flex cursor-pointer items-baseline justify-between gap-2.5 rounded-4 px-1.5 py-[3px] text-left text-12 text-primary transition-colors duration-120 ease-mt hover:bg-hover"
+                                data-tip={row.whereKey ? words.t(row.whereKey) : undefined}
+                                data-testid="activity-row"
+                                onClick={() => onGo(row)}
+                            >
+                                <span className="min-w-0 truncate">
+                                    {row.what}
+                                    {row.detail ? (
+                                        <span
+                                            className={cn(row.subs?.length > 0 ? "mt-act-sub-count" : "text-secondary")}
+                                        >{` · ${row.detail}`}</span>
+                                    ) : null}
+                                </span>
+                                <span className="shrink-0 whitespace-nowrap text-secondary tabular-nums">
+                                    {row.since}
+                                </span>
+                            </button>
+                            {row.subs?.length > 0 ? (
+                                <div className="mt-act-subs" data-testid="activity-subs">
+                                    {row.subs.map((sub) => (
+                                        <ActivitySubButton
+                                            key={sub.id}
+                                            sub={sub}
+                                            words={words}
+                                            onGo={(target) => onGo({ ...row, target })}
+                                        />
+                                    ))}
+                                </div>
+                            ) : null}
+                        </div>
                     ))}
                 </div>
             ))}
@@ -101,6 +198,7 @@ export function ActivityPopoverBody({
                     {words.t("activity.popover.none")}
                 </div>
             ) : null}
+            {showsLoadWarning(load) ? <ActivityLoadStrip words={words} slots={slotsTaken(resources)} /> : null}
         </>
     );
 }
@@ -132,41 +230,43 @@ function ActivityPopover({
             floatingRef.current?.querySelector<HTMLElement>("[data-testid='activity-row']")?.focus();
         }
     }, [focusFirst]);
-    const words = useMemo<ActivityWords>(() => ({ t, tc, now, age: formatAge, server: serverText }), [t, tc, now]);
-    const { refs, floatingStyles } = useFloatingInPlace({
-        open: true,
-        placement: "bottom-end",
-        elements: { reference: anchor },
-        middleware: [offset(6), shift({ padding: 8 })],
-        whileElementsMounted: autoUpdate,
-    });
+    // Every age of the popover reads as the sub-agents' and the companion's do: "7 min", "1 h 02".
+    const words = useMemo<ActivityWords>(
+        () => ({ t, tc, now, age: (startedat, at) => duration(at - startedat, "coarse"), server: serverText }),
+        [t, tc, now]
+    );
+    // Asked only while the popover shows: it unmounts with it.
+    const load = useMachineLoad();
+    const resources = useResources();
     return (
-        <FloatingPortal>
-            <div
-                ref={(el) => {
-                    refs.setFloating(el);
-                    floatingRef.current = el;
-                }}
-                style={floatingStyles}
-                className="z-[1000]"
-                data-testid="activity-popover"
-                onPointerEnter={onEnter}
-                onPointerLeave={onLeave}
-                onKeyDown={(e) => {
-                    if (e.key === "Escape") {
-                        onClose();
-                    }
-                }}
-            >
-                <div
-                    className="mt-sb-pop mt-act-pop flex flex-col rounded-4 px-3.5 py-3"
-                    role="dialog"
-                    aria-label={activityPopoverTitle(summary, t)}
-                >
-                    <ActivityPopoverBody summary={summary} words={words} onGo={(row) => onGo(row.target)} />
-                </div>
-            </div>
-        </FloatingPortal>
+        <Popover
+            anchor={anchor}
+            placement="bottom-end"
+            gap={6}
+            edge={8}
+            layer="hint"
+            dismiss={false}
+            elementRef={floatingRef}
+            className="mt-act-pop flex flex-col px-3.5 py-3"
+            role="dialog"
+            aria-label={activityPopoverTitle(summary, t)}
+            data-testid="activity-popover"
+            onPointerEnter={onEnter}
+            onPointerLeave={onLeave}
+            onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                    onClose();
+                }
+            }}
+        >
+            <ActivityPopoverBody
+                summary={summary}
+                words={words}
+                onGo={(row) => onGo(row.target)}
+                load={load}
+                resources={resources}
+            />
+        </Popover>
     );
 }
 

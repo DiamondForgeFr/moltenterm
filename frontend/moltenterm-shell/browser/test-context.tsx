@@ -13,11 +13,13 @@ import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
-import { MenuPopover } from "../mission/menu-popover";
+import { MenuPopover } from "../menu/menu-popover";
 import { MissionRouteId, MissionUpdateEvent } from "../mission/mission-client";
 import { MissionPaneEvent } from "../pane-status";
 import { LaunchEvent } from "../reviews/reviews-launch-client";
 import type { LaunchState } from "../reviews/reviews-launch-model";
+import { StateMark } from "../state-mark";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { TabActivity, whileShown } from "../tab-activity";
 import { isShowing } from "../tab-activity-model";
@@ -40,10 +42,11 @@ const TestContextRpcTimeoutMs = 15000;
 const TestContextPollMs = 5000;
 const TestContextUnfocusedPollMs = 15000;
 
+// Only the unknown chip is muted, a state mark: the others take the secondary button's text.
 const ToneClasses: Record<ChipTone, string> = {
-    pr: "text-secondary",
-    future: "text-secondary",
-    branch: "text-secondary",
+    pr: "",
+    future: "",
+    branch: "",
     unknown: "text-muted",
 };
 
@@ -166,23 +169,24 @@ export function TestContextChip({
     }
     return (
         <>
-            <button
+            <MoltenButton
                 type="button"
-                title={view.title}
+                size="sm"
+                data-tip={view.title}
                 aria-label={view.title}
                 aria-expanded={anchor != null}
                 onClick={(e) => setAnchor(anchor == null ? e.currentTarget : null)}
                 data-testid="browser-test-context"
                 data-tone={view.tone}
                 className={cn(
-                    "flex h-6 max-w-[35%] min-w-0 shrink cursor-pointer items-center gap-1.5 rounded-4 border border-border px-2 text-12 hover:bg-hover hover:text-primary",
+                    "flex h-6 max-w-[35%] min-w-0 shrink items-center gap-1.5 text-12",
                     ToneClasses[view.tone]
                 )}
             >
                 <i className={cn("fa fa-solid shrink-0 text-11", ToneGlyph[view.tone])} aria-hidden />
                 <span className="truncate">{view.label}</span>
-                {answer.dirty ? <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-warning" aria-hidden /> : null}
-            </button>
+                {answer.dirty ? <StateMark kind="waiting" /> : null}
+            </MoltenButton>
             {anchor != null ? (
                 <MenuPopover
                     anchor={anchor}

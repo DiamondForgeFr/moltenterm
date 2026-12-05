@@ -41,11 +41,12 @@ import { startNotificationSettling } from "./notification-settle-start";
 import { startNotificationToasts } from "./notification-toasts";
 import { WorkspaceLabel } from "./notification-workspace";
 import { WorkspaceChip } from "./notification-workspace-chip";
-import { formatAge } from "./notifications-model";
 import { MoltentermNotifications, registerNotificationGesture, startNotificationAutoRead } from "./notifications-store";
 import { showProjectTab } from "./project/project-tab";
 import { canStop, stopWork, WorkItem } from "./running-work";
+import { MoltenButton } from "./suite/button";
 import { DominoLoader } from "./suite/suite";
+import { ago } from "./time-format";
 import { ToastStack } from "./toast-stack";
 import { Toasts } from "./toast-store";
 import { pathParent } from "./workspace-project";
@@ -106,7 +107,7 @@ export function WorkRow({ item, label, now }: { item: WorkItem; label: Workspace
     const [confirming, setConfirming] = useState(false);
     const [error, setError] = useState<string>(null);
     const measured = item.progress >= 0;
-    const elapsed = item.startedat ? formatAge(item.startedat, now) : "";
+    const elapsed = ago(item.startedat, now, "short");
     return (
         <div className="border-b border-border px-3 py-2" data-testid="running-work">
             <div className="flex items-center gap-2">
@@ -116,14 +117,16 @@ export function WorkRow({ item, label, now }: { item: WorkItem; label: Workspace
                     <span className="text-12 text-muted tabular-nums">{Math.round(item.progress * 100)}%</span>
                 ) : null}
                 {canStop(item) && !confirming ? (
-                    <button
+                    <MoltenButton
+                        variant="ghost"
+                        size="sm"
                         type="button"
                         data-testid="running-work-stop"
                         onClick={() => setConfirming(true)}
-                        className="cursor-pointer rounded-6 px-1.5 py-0.5 text-12 text-secondary hover:bg-hover hover:text-primary"
+                        className="rounded-6 px-1.5 text-12"
                     >
                         {t("notif.work.stop")}
-                    </button>
+                    </MoltenButton>
                 ) : null}
             </div>
             <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-hover">
@@ -159,14 +162,18 @@ export function WorkRow({ item, label, now }: { item: WorkItem; label: Workspace
                     <span className="mr-auto text-secondary">
                         {t("notif.work.stopQuestion", { title: item.title })}
                     </span>
-                    <button
+                    <MoltenButton
+                        variant="ghost"
+                        size="sm"
                         type="button"
                         onClick={() => setConfirming(false)}
-                        className="cursor-pointer rounded-6 px-1.5 py-0.5 text-secondary hover:bg-hover hover:text-primary"
+                        className="rounded-6 px-1.5 text-12"
                     >
                         {t("notif.work.keepIt")}
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="destructive"
+                        size="sm"
                         type="button"
                         data-testid="running-work-confirm-stop"
                         onClick={() =>
@@ -179,10 +186,10 @@ export function WorkRow({ item, label, now }: { item: WorkItem; label: Workspace
                                 }
                             })
                         }
-                        className="cursor-pointer rounded-6 border border-error/50 px-1.5 py-0.5 text-danger hover:bg-error/10"
+                        className="rounded-6 px-1.5 text-12"
                     >
                         {t("notif.work.stop")}
-                    </button>
+                    </MoltenButton>
                 </div>
             ) : null}
             {error ? <div className="mt-1 text-12 text-danger">{serverErrorText(error)}</div> : null}

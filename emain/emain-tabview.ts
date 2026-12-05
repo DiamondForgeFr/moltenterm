@@ -23,6 +23,9 @@ import { ElectronWshClient } from "./emain-wsh";
 import { openLinkInApp } from "./moltenterm-external-links"; // MOLTENTERM-PATCH (#663, #2176)
 import { watchGuestFavicons } from "./moltenterm-favicons"; // MOLTENTERM-PATCH (#1962)
 import { attachWebviewWindowOpen } from "./moltenterm-popups"; // MOLTENTERM-PATCH (#207)
+import { observeConnectionGuest } from "./moltenterm-connection"; // MOLTENTERM-PATCH (#1980)
+import { observeLookalikeGuest } from "./moltenterm-lookalike"; // MOLTENTERM-PATCH (#2482)
+import { NewWindowWaveKey } from "./moltenterm-new-window-keys"; // MOLTENTERM-PATCH (#2727)
 import { acquireViewForTab, noteTabViewDestroyed, noteTabViewDestroying } from "./moltenterm-tabview-host"; // MOLTENTERM-PATCH (#461)
 import { opaqueBackground } from "./moltenterm-theme"; // MOLTENTERM-PATCH (#1341)
 
@@ -33,7 +36,9 @@ function handleWindowsMenuAccelerators(
 ): boolean {
     const waveWindow = getWaveWindowById(tabView.waveWindowId);
 
-    if (checkKeyPressed(waveEvent, "Ctrl:Shift:n")) {
+    // MOLTENTERM-PATCH (#2727): New Window moved from Ctrl+Shift+N, which opens a private page, to Ctrl+Shift+Alt+N (a Ctrl and Alt
+    // chord is AltGr+N on keyboards that have an AltGr key)
+    if (checkKeyPressed(waveEvent, NewWindowWaveKey)) {
         createNewWaveWindow();
         return true;
     }
@@ -277,6 +282,8 @@ export async function getOrCreateWebViewForTab(
     tabView.webContents.on("did-attach-webview", (event, wc) => {
         attachWebviewWindowOpen(tabView, wc);
         watchGuestFavicons(wc); // MOLTENTERM-PATCH (#1962): a page's declared icon is kept per origin
+        observeConnectionGuest(wc); // MOLTENTERM-PATCH (#1980): the page's address, certificate and insecure content
+        observeLookalikeGuest(wc); // MOLTENTERM-PATCH (#2482): the domains the developer opens often
     });
     tabView.webContents.on("before-input-event", (e, input) => {
         const waveEvent = adaptFromElectronKeyEvent(input);

@@ -13,6 +13,7 @@ import type { WaveConfigViewModel } from "@/app/view/waveconfig/waveconfig-model
 import { useAtomValue } from "jotai";
 import { lazy, memo, Suspense } from "react";
 import { useT } from "../i18n/i18n";
+import { MoltenButton } from "../suite/button";
 
 // The screen loads when a settings block first opens, out of the JS every tab view loads up front (NFR-PERF-003,
 // bundle.initialJsMB).
@@ -62,14 +63,15 @@ export const MoltentermSettingsView = memo((props: ViewComponentProps<WaveConfig
     return (
         <div className="flex h-full w-full min-h-0 flex-col">
             <div className="flex h-row-lg shrink-0 items-center gap-2 border-b border-line px-2">
-                <button
+                <MoltenButton
                     type="button"
+                    variant="ghost"
                     onClick={() => closeConfigFile(model)}
-                    className="molten-btn-ghost inline-flex h-row cursor-pointer items-center gap-1.5 rounded-6 px-2 text-12"
+                    className="inline-flex h-row items-center gap-1.5 px-2"
                 >
                     <i className="fa fa-solid fa-chevron-left text-11" aria-hidden />
                     {t("settings.title")}
-                </button>
+                </MoltenButton>
                 <span className="text-12 text-muted">{t("settings.files.title")}</span>
             </div>
             <div className="relative min-h-0 flex-1">

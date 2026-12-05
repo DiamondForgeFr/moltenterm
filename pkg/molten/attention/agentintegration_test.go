@@ -14,7 +14,7 @@ import (
 // DS-SHELL-051: a launcher's report speaks for the run it was sent for: same agent and process, still running.
 func TestIntegrationReportFollowsItsRun(t *testing.T) {
 	h := makeAgentHarness()
-	reports := &integrationReports{reports: map[string]molten.AgentIntegrationReport{}, now: func() time.Time { return h.clock }}
+	reports := makeIntegrationReports(func() time.Time { return h.clock })
 	current := func(block string) bool {
 		rec, ok := h.states.runRecord(block)
 		_, found := reports.current(block, rec, ok)
@@ -61,7 +61,7 @@ func TestIntegrationReportFollowsItsRun(t *testing.T) {
 }
 
 func TestIntegrationReportIsBounded(t *testing.T) {
-	reports := &integrationReports{reports: map[string]molten.AgentIntegrationReport{}, now: time.Now}
+	reports := makeIntegrationReports(time.Now)
 	if err := reports.record(molten.AgentIntegrationReport{Agent: "claude"}); err == nil {
 		t.Fatalf("a report needs a block")
 	}
@@ -80,13 +80,13 @@ func TestIntegrationReportIsBounded(t *testing.T) {
 	for i := 0; i < maxIntegrationReports+5; i++ {
 		reports.record(molten.AgentIntegrationReport{BlockId: "blk" + strings.Repeat("z", i%7) + string(rune('a'+i%26)) + time.Now().String(), Agent: "claude"})
 	}
-	if len(reports.reports) > maxIntegrationReports {
-		t.Fatalf("%d reports kept", len(reports.reports))
+	if len(reports.entries) > maxIntegrationReports {
+		t.Fatalf("%d reports kept", len(reports.entries))
 	}
 }
 
 func TestIntegrationReportDropsControlCharacters(t *testing.T) {
-	reports := &integrationReports{reports: map[string]molten.AgentIntegrationReport{}, now: time.Now}
+	reports := makeIntegrationReports(time.Now)
 	reports.record(molten.AgentIntegrationReport{BlockId: "b", Agent: "claude", RealPath: "/x\x1b]8;;evil\x07y", StepAside: "a\nb\x9bc"})
 	rep, _ := reports.get("b")
 	if rep.RealPath != "/x]8;;evily" || rep.StepAside != "abc" {
@@ -98,8 +98,8 @@ func TestIntegrationReportDropsControlCharacters(t *testing.T) {
 // path, or with the integration off) is never taken for an integrated one.
 func TestRunEndDropsIntegrationReport(t *testing.T) {
 	h := makeAgentHarness()
-	reports := &integrationReports{reports: map[string]molten.AgentIntegrationReport{}, now: func() time.Time { return h.clock }}
-	h.states.onRunEnd = reports.forget
+	reports := makeIntegrationReports(func() time.Time { return h.clock })
+	h.states.onRunEnd = reports.runEnded
 	h.out("b1", cmdMark("claude"))
 	reports.record(molten.AgentIntegrationReport{BlockId: "b1", Agent: "claude"})
 	h.out("b1", doneMark(0)+promptMark)

@@ -12,6 +12,7 @@ import { getOrCreateWebViewForTab } from "./emain-tabview";
 import type { WaveBrowserWindow } from "./emain-window";
 import { getWaveWindowById } from "./emain-window";
 import { ActionRun, isSuperseded } from "./moltenterm-action-queue";
+import { landingInContextOf } from "./moltenterm-contexts";
 import { noteTabViewWorkspace } from "./moltenterm-tabview-budget";
 import {
     acquireWindowTabView,
@@ -26,6 +27,13 @@ import {
     windowShowsLiveView,
     windowViewPending,
 } from "./moltenterm-tabview-host";
+import { SwitchWaitingGraceMs } from "./moltenterm-switch-picture";
+import {
+    cancelSwitchPicture,
+    dropSwitchPictureOfTab,
+    dropSwitchPicturesOfWorkspace,
+    switchPictureActive,
+} from "./moltenterm-switch-picture-live";
 import { beginTabViewWork, endTabViewWork } from "./moltenterm-tabview-priority";
 import { StartupPendingGraceMs } from "./moltenterm-view-pending";
 import { releaseTabViewFromOtherWindow, tabViewsToCloseOnLeave } from "./moltenterm-workspace-switch";
@@ -113,6 +121,7 @@ export async function runWindowAction(win: WaveBrowserWindow, entry: WindowActio
         endTabViewWork();
         if (win.actionQueue.length <= 1) {
             windowViewPending(win).settle();
+            cancelSwitchPicture(win); // a picture whose target never came on screen goes (#2375)
         }
         enforceHiddenTabViewBudget();
     }
@@ -197,6 +206,7 @@ async function runAction(win: WaveBrowserWindow, entry: WindowAction, run: Actio
                 return;
             }
             removeTabViewLater(win, tabId, 1000);
+            dropSwitchPictureOfTab(tabId);
             if (rtn.closewindow) {
                 win.close();
                 return;
@@ -221,6 +231,7 @@ async function runAction(win: WaveBrowserWindow, entry: WindowAction, run: Actio
             const resetWs = await WorkspaceService.GetWorkspace(win.workspaceId);
             tabId = await WorkspaceService.ResetWorkspace(win.workspaceId);
             tabViewsToClose = resetWs?.tabids ?? [];
+            dropSwitchPicturesOfWorkspace(win.workspaceId); // the views it showed are gone (#2375)
             break;
         }
         case "undoworkspace": {
@@ -335,7 +346,8 @@ async function runSwitchWorkspace(win: WaveBrowserWindow, workspaceId: string, r
         win,
         newWs.name,
         () => fireAndForget(() => win.switchWorkspace(workspaceId)),
-        startedAt
+        startedAt,
+        switchPictureActive(win) ? SwitchWaitingGraceMs : undefined // over a picture the wait shows later (#2375)
     );
     try {
         const [tabView, tabInitialized] = await acquireWindowTabView(win, tabId, run);
@@ -394,13 +406,16 @@ async function runDeleteWorkspace(win: WaveBrowserWindow, workspaceId: string, r
     }
 }
 
+function backendLandingOf(win: WaveBrowserWindow, list: WorkspaceListEntry[], goneId: string): string {
+    return (list ?? []).find((e) => e != null && e.workspaceid != goneId && e.windowid == win.waveWindowId)?.workspaceid ?? null;
+}
+
 // The workspace a window lands on when the one it shows goes: the one its backend window is on, else the one the
 // backend's DeleteWorkspace picks (the last unclaimed one before it in the list, else the first after it).
 function landingWorkspace(win: WaveBrowserWindow, list: WorkspaceListEntry[], goneId: string): string {
-    const entries = (list ?? []).filter((e) => e != null && e.workspaceid != goneId);
-    const backendOn = entries.find((e) => e.windowid == win.waveWindowId);
+    const backendOn = backendLandingOf(win, list, goneId);
     if (backendOn != null) {
-        return backendOn.workspaceid;
+        return backendOn;
     }
     let before: string = null;
     let passed = false;
@@ -431,9 +446,15 @@ async function listWorkspaces(): Promise<WorkspaceListEntry[]> {
 }
 
 // A switch away that fails or is superseded does not stop the delete: the user asked for it, and the window then
-// lands as before (#449).
+// lands as before (#449). The window stays in the context of the workspace it leaves (#2476): the one its backend window
+// is on still comes first, then a workspace of that context (wavesrv makes one when none is free), then the order of
+// the rail.
 async function leaveBeforeDelete(win: WaveBrowserWindow, workspaceId: string, run: ActionRun) {
-    const target = landingWorkspace(win, await listWorkspaces(), workspaceId);
+    const list = await listWorkspaces();
+    const target =
+        backendLandingOf(win, list, workspaceId) ??
+        (await landingInContextOf(workspaceId)) ??
+        landingWorkspace(win, list, workspaceId);
     if (target == null) {
         return;
     }
@@ -466,6 +487,7 @@ async function applyDeleteWorkspace(win: WaveBrowserWindow, workspaceId: string,
     const onThisWindow = win.workspaceId == workspaceId || backendWorkspaceOf(win) == workspaceId;
     const newWorkspaceId = await deleteWorkspaceFromBackend(win, workspaceId);
     console.log("delete-workspace done", workspaceId, win.waveWindowId);
+    dropSwitchPicturesOfWorkspace(workspaceId);
     if (!onThisWindow) {
         return;
     }

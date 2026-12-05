@@ -43,7 +43,7 @@ describe("opening the design's tab", () => {
         expect(shown).toEqual(["tab-design"]);
     });
 
-    it("names the tab with the mod's id when /morph gave no name", async () => {
+    it("names the tab with the mod's id when /mt-morph gave no name", async () => {
         const { deps, calls } = fakeDeps();
         await openMorphDesignTab({ ...handoff, name: undefined }, "ws-1", deps);
         expect(calls[0]).toMatchObject({ tabname: "Design · branch-box" });

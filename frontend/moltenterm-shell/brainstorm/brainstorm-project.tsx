@@ -14,7 +14,8 @@ import { useAtomValue } from "jotai";
 import { useEffect, useId } from "react";
 import { BossBubbleModel } from "../boss/boss-store";
 import { TFunction, useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
+import { SelectField, TextField } from "../suite/fields";
 import { DominoLoader } from "../suite/suite";
 import type { BrainstormState } from "./brainstorm-boot";
 import type { ProjectBrief } from "./brainstorm-brief-model";
@@ -63,9 +64,8 @@ function WorkspaceField({
                 <label className="mt-bsj-key" htmlFor={id}>
                     {t("boss.brainstorm.project.workspace")}
                 </label>
-                <select
+                <SelectField
                     id={id}
-                    className="mt-bsj-select cursor-pointer"
                     value={choiceValue(choice)}
                     disabled={disabled}
                     data-testid="brainstorm-project-workspace"
@@ -81,7 +81,7 @@ function WorkspaceField({
                             {ws.name}
                         </option>
                     ))}
-                </select>
+                </SelectField>
             </div>
             {replaced !== "" ? (
                 <p className="mt-bsj-note mt-bsj-replaces" data-testid="brainstorm-project-replaces">
@@ -190,7 +190,7 @@ function Ready({
                         {preview == null ? (
                             <DominoLoader label={t("boss.brainstorm.project.previewing")} />
                         ) : (
-                            <code className="mt-bsj-path" title={preview.path} data-testid="brainstorm-project-path">
+                            <code className="mt-bsj-path" data-tip={preview.path} data-testid="brainstorm-project-path">
                                 {preview.path ?? ""}
                             </code>
                         )}
@@ -210,9 +210,9 @@ function Ready({
                 <label className="mt-bsj-key" htmlFor={nameId}>
                     {t("boss.brainstorm.project.name")}
                 </label>
-                <input
+                <TextField
                     id={nameId}
-                    className={cn("mt-bsj-input", badName && "is-bad")}
+                    mono
                     value={value}
                     maxLength={64}
                     disabled={busy}
@@ -244,16 +244,16 @@ function Ready({
             {busy ? (
                 <Working t={t} />
             ) : (
-                <button
+                <MoltenButton
                     type="button"
-                    className="molten-btn mt-bsj-create cursor-pointer rounded-4 px-3 py-1.5 text-12"
+                    variant="primary"
+                    className="mt-bsj-create rounded-4"
                     disabled={!canCreate(preview, value, busy) || failure != null}
                     data-testid="brainstorm-project-create"
                     onClick={() => void model.create()}
                 >
                     {t("boss.brainstorm.project.create", { name: preview?.name || value })}
-                    <MoltenWave />
-                </button>
+                </MoltenButton>
             )}
         </>
     );
@@ -285,7 +285,7 @@ function Done({
                 <i className={makeIconClass("check", false)} aria-hidden />
                 <span>{t("boss.brainstorm.project.done")}</span>
             </div>
-            <code className="mt-bsj-path" title={promotion.dir} data-testid="brainstorm-project-dir">
+            <code className="mt-bsj-path" data-tip={promotion.dir} data-testid="brainstorm-project-dir">
                 {promotion.dir}
             </code>
             {promotion.workspace ? (
@@ -321,28 +321,28 @@ function Done({
                     {t("boss.brainstorm.project.show")}
                 </button>
                 {promotion.workspace ? (
-                    <button
+                    <MoltenButton
                         type="button"
-                        className="molten-btn cursor-pointer rounded-4 px-3 py-1.5 text-12"
-                        title={t("boss.brainstorm.project.goToTitle")}
+                        variant="primary"
+                        className="rounded-4"
+                        data-tip={t("boss.brainstorm.project.goToTitle")}
                         data-testid="brainstorm-project-goto"
                         onClick={() => void model.goTo(promotion.workspace)}
                     >
                         {workspace != null
                             ? t("boss.brainstorm.project.goTo", { workspace: workspace.name })
                             : t("boss.brainstorm.project.goToThere")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 ) : state.brief != null && !busy ? (
-                    <button
+                    <MoltenButton
                         type="button"
-                        className="molten-btn cursor-pointer rounded-4 px-3 py-1.5 text-12"
+                        variant="primary"
+                        className="rounded-4"
                         data-testid="brainstorm-project-link"
                         onClick={() => void model.link(promotion.dir)}
                     >
                         {t("boss.brainstorm.project.link")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 ) : null}
             </div>
         </>
@@ -388,7 +388,7 @@ export function ProjectCard({ state }: { state: BrainstormState }) {
                     className="mt-bsj-fold cursor-pointer"
                     aria-expanded={!folded}
                     aria-label={t(folded ? "boss.brainstorm.project.unfold" : "boss.brainstorm.project.fold")}
-                    title={t(folded ? "boss.brainstorm.project.unfold" : "boss.brainstorm.project.fold")}
+                    data-tip={t(folded ? "boss.brainstorm.project.unfold" : "boss.brainstorm.project.fold")}
                     data-testid="brainstorm-project-fold"
                     onClick={() => model.toggleFold()}
                 >
@@ -405,7 +405,7 @@ export function ProjectCard({ state }: { state: BrainstormState }) {
                         <>
                             {card.brief != null ? (
                                 <div className="mt-bsj-head">
-                                    <div className="mt-bsj-title" title={card.brief.name}>
+                                    <div className="mt-bsj-title" data-tip={card.brief.name}>
                                         {card.brief.name}
                                     </div>
                                     <p className="mt-bsj-pitch">{card.brief.pitch}</p>

@@ -50,13 +50,52 @@ It has a TypeScript/React frontend and a Go backend. They talk together over `ws
 - _never_ use cursor-help, or cursor-not-allowed (it looks terrible)
 - We have custom CSS setup as well, so it is a hybrid system. For new code we prefer tailwind, and are working to migrate code to all use tailwind.
 - For accent buttons, use "bg-accent/80 text-primary rounded hover:bg-accent transition-colors cursor-pointer" (if you do "bg-accent hover:bg-accent/80" it looks weird as on hover the button gets darker instead of lighter)
-  - **Moltenterm (MOLTENTERM-PATCH #145):** this replaces the line above. A call-to-action button takes the class `molten-btn` (add `molten-btn-destructive` or `molten-btn-warning` for those) with sizes only from Tailwind (e.g. `"molten-btn cursor-pointer rounded px-3 py-1.5 text-xs"`, no `bg-*`, `text-*` colour or `hover:bg-*`), and `<MoltenWave />` from `frontend/moltenterm-shell/molten-button.tsx` as its last child. Wave's `Button` does this itself: no class or the `green` class gives the molten primary. Secondary actions stay calm (bordered or ghost). The style lives in `frontend/moltenterm-shell/molten-button.css`.
+  - **Moltenterm (MOLTENTERM-PATCH #145, #2639):** this replaces the line above. Every button of MoltenTerm's own surfaces is a `MoltenButton` (`frontend/moltenterm-shell/suite/button.tsx`): never a `molten-btn` class, a bordered or hover-wash button in Tailwind, or a local `PlainButton`; `className` only adds layout or a kept metric. Variants, sizes and the `--df-btn-*` slots: `frontend/moltenterm-shell/suite/suite-language.md`, "Buttons". `frontend/moltenterm-shell/build/molten-button-guard.test.ts` guards it.
 
 ### Selected = the rounded liseré (Moltenterm, MOLTENTERM-PATCH #2189)
 
 - The selected one among siblings (a tab, a segment of a track, a section's entry, a view's tile or row) carries the carpet strip's liseré: an inset line along its bottom edge, never a bar, a border or an underline (DS-SHELL-156). It is defined once, in `frontend/moltenterm-shell/moltenterm-shell.css`; write no inset line of your own.
-- Add the class `mt-selected` (place colour: what stands for a place of the workspace, like the strip's tabs and the sidebar's views) or `mt-selected-action` (action colour: every other tab or segment) to the selected element, and keep its own fill. A surface with other shadow layers composes the token into its own `box-shadow` instead: `var(--mt-selected-line)` or `var(--mt-selected-line-action)`.
+- Add the class `mt-selected` (place colour) or `mt-selected-action` (action colour) to the selected element, and keep its own fill; a surface with other shadow layers composes `var(--mt-selected-line)` or `var(--mt-selected-line-action)`. Which class is which, and the tab-in-a-bar exception: `frontend/moltenterm-shell/suite/suite-language.md`, "Selection".
 - A checkbox, switch, radio dot, swatch, pill chip or list cursor is another kind: it keeps its own mark. `frontend/moltenterm-shell/build/selected-line.test.ts` guards the rule and lists the surfaces.
+- **Exception: a tab in a block's bar** (#2629) is chosen by its fill, with no liseré (`.df-bar-tab`, `BlockTabs`). The guard is in `selected-line.test.ts` ("a tab in a block's bar is chosen by its fill").
+
+### Section blocks (Moltenterm, MOLTENTERM-PATCH #2611)
+
+- A titled group of controls or information is a `SectionBlock` (`frontend/moltenterm-shell/suite/suite.tsx`): the label chip on its top border, an icon tile on its corner, an optional scope pill. Never draw a card of your own for it.
+- Its icon tile is the app's one brass tile (the companion's recipe: the heat scale's running colour over the surfaces, no new colour). It is written once, as the `--df-tile-edge`, `--df-tile-from`, `--df-tile-to` and `--df-tile-fg` slots in `frontend/moltenterm-shell/tokens.css`, in both themes; `.df-icon-tile` (every block's, the companion's included) and `.mt-icon-tile` paint from those slots and nothing else. Write no colour of your own on a tile, and give a new tile the slots. The label chips stay grey: orange marks actions only.
+- The tile hangs out of its block's corner by `--df-tile-overhang` (derived from `--df-tile-offset`). The surface that hosts blocks (a popover, a dialog body, a page) takes the class `df-tile-room`, which pads its sides by that overhang plus `--df-tile-room` (its own breathing room, 12 px by default): never a bare `px-*` that happens to fit, which a bigger tile would bite through.
+- The line is one component for every block: `BlockLine` draws it (with `BlockBar` and `BlockTabs`), and no block draws a line of its own. The tile, the chip and the holes that the line cuts round its items sit on a line with no notch; the companion's block (`CompanionBlock`) is the suite's block, so no surface copies the block, tile, chip or count recipe into its stylesheet (`build/companion-suite-block.test.ts`). Geometry, bar and companion detail: `frontend/moltenterm-shell/suite/suite-language.md`, "Block line, tiles, selection and buttons".
+- A block that stands for a state, the Project's "In progress" band, carries `data-tile-heat="running|waiting|blocked"`: its tile is the same recipe over that state of the heat scale (`--df-tile-heat`, set in `tokens.css`), never a colour of the block's own. Its line and its chip's text take the same heat through `--df-tile-heat`.
+- `frontend/moltenterm-shell/build/section-block-tile.test.ts` guards the rule: it fails when a stylesheet recolours a tile, when the recipe is written twice, when a component draws a tile of its own, when a component other than the band carries a heat, and when a listed host loses its room.
+- A section that folds is `collapsible` (MOLTENTERM-PATCH #2641): `SectionBlock collapsible open onToggle`, the label chip is the toggle and a folded block keeps its line only. A list in a block is `BlockRows` (never `border-b last:border-b-0`), a sub-heading is a `GroupHeader` (`band` over a group of rows, `label` over cards), and a block whose body opens on rows or a band opens with a `summary` line, never rows or a band glued to the line. `frontend/moltenterm-shell/build/section-recipes.test.ts` guards it.
+
+### Small labels (Moltenterm, MOLTENTERM-PATCH #2645)
+
+- A state mark, a count on an icon, a short label and a banner are `StatusDot` (in the app `StateMark`), `CountBadge`, `Tag` and `Callout` (`frontend/moltenterm-shell/suite/labels.tsx`), never a recipe written again in a surface. `suite/suite-language.md` gives each one's states and tones; a call site picks the state by its meaning, and orange marks only what pushes a choice.
+- `frontend/moltenterm-shell/build/small-labels.test.ts` fails when a surface draws a dot, a count badge, a tag or a banner by hand again.
+
+### No frame inside a frame (Moltenterm, MOLTENTERM-PATCH #2753, #2760)
+
+- A surface that is framed already (a `SectionBlock`, a dialog, a popover, a panel's card) holds flat content: rows divided by the block's hairlines (`BlockRows`), groups headed by `GroupHeader`, never another bordered, rounded box. A thing that needs a place in a block is a row of it (`px-4 py-2.5`, its state told by the rail on its left), not a card.
+- A button, an input, a `Tag`, a `CountBadge`, a key, a swatch or tile of a fixed size, an image or a drawing, a code well (monospace) and a surface that floats keep their own outline: that is not a frame. A component that stands on a page's ground may be a card, and takes `inBlock` for the flat form.
+- A `Callout` (a banner tinted by its state) is a box on a page's ground only: inside a block, a popover or a confirm it is a flat row with a rail (`suite/labels.css`), so a caller writes `<Callout>` and never a tinted box of its own.
+- `frontend/moltenterm-shell/build/no-frame-in-frame.test.ts` fails when a component or a stylesheet draws a bordered, rounded box of its own, with the reasoned allow-lists (`Allowed`, `AllowedCss`). `suite/suite-language.md`, "No frame inside a frame", has the rest.
+
+### Panel bars, group heads and tiles (Moltenterm, MOLTENTERM-PATCH #2656)
+
+- `PanelToolbar`, `GroupHeader` and `OptionTile` (`suite/`) draw them; a chosen tile carries the liseré. See `suite/suite-language.md`; `build/panel-surfaces.test.ts` guards it.
+
+### CI/CD kit pieces (Moltenterm, MOLTENTERM-PATCH #2694)
+
+- A tool of a block's bar is a `BarTool` (the companion's `BlockTool` is one), a bar of tools fits its line by itself (`BlockBar`: place icons first, then labels from the right, then icons only), a run's steps are a `StepBar` (folded) and a `StepTimeline` (unfolded), a group of rows is headed by `GroupHeader form="band"`, a panel's tabs shrink to icons with `SegmentedControl compact`, and a job or an action row is a `FactRow`. Never drawn again in a surface; the kit reads only `--df-*` slots and takes its words through props. See `suite/suite-language.md`, "The CI/CD kit pieces"; `build/panel-surfaces.test.ts` and `build/section-block-tile.test.ts` guard it.
+
+### No raw colours: veil, sink and weights (Moltenterm, MOLTENTERM-PATCH #2647)
+
+- A hover, a selection, a chip, an inset, a fill or a fade over the app's own surfaces is the theme's veil (`--mt-veil`, raises) or sink (`--mt-sink`, lowers): `bg-veil/5`, `border-veil/10`, `bg-sink/30` in Tailwind, `color-mix(in srgb, var(--mt-veil) 10%, transparent)` in CSS. They turn around in the light theme. Never `bg-white/5`, `bg-black/30`, `rgb(0 0 0 / 0.4)` or `rgba(255, 255, 255, 0.2)`.
+- A shadow (a drop shadow, a ring that outlines a dot, the fade on a pulled edge) is the shade (`--mt-shade`) or an elevation (`--mt-shadow-e*`), never the sink, which stays pale in light (#2703).
+- White and black that never follow the theme (the end a tint is mixed towards, the light of a scene) are `--mt-white` and `--mt-black`. Brokk's workshop and screen are lit scenes, the same in every theme: they read the `--mt-scene-*` and `--mt-forge-*` tokens of `tokens.css`. A new colour is a token there first.
+- A weight is a token: `--mt-weight-regular`, `--mt-weight-medium`, `--mt-weight-semibold` in CSS and in a style (`font-normal`, `font-medium`, `font-semibold` in Tailwind), never `font-weight: 600` or `font-[600]`.
+- `frontend/moltenterm-shell/build/token-lint.test.ts` fails on a raw colour (`rgb()`, `rgba()`, `hsl()`, a bare `white` or `black`, a Tailwind white or black with an alpha) and on a literal weight outside a token definition in a theme scope (`:root`, `:where(.df-light)`). The few that cannot be tokens (a canvas, a 3D scene, a literal a test reads) are in `ColourDataFiles` and `ColourExceptions` of `build/token-lint.ts`, each with its reason: a new entry needs one as good.
 
 ### Agent left, graphics right (Moltenterm, MOLTENTERM-PATCH #1165)
 
@@ -70,6 +109,11 @@ It has a TypeScript/React frontend and a Go backend. They talk together over `ws
 - Resolve at render or call time, never into a module-level constant: the language changes without a restart. Keep keys as data (`labelKey`) and translate where the text is shown.
 - Interpolated values are text, never HTML. The output of `molten` and `wsh` stays English (agents parse it).
 - UI text never names the machine or the OS (Mac, macOS, Finder, Windows Explorer): say "this computer", "Show in folder", "the system keychain". Shortcut glyphs adapt per platform (⌘ / Ctrl), and a feature that only exists on one platform may say so (allow-list in `frontend/moltenterm-shell/i18n/neutral-words.test.ts`).
+
+### Tooltips (Moltenterm, MOLTENTERM-PATCH #2642)
+
+- A hover text is `data-tip="…"` on the element, never a native `title` (a different look, delay and no description for assistive technology), and one `TipHost` draws it. `data-tip` names nothing: an icon-only control also takes an `aria-label`. A tip that holds a link or a button is `useInteractiveTip`, and no tooltip is drawn of your own. Accents, placement, anchor and the rest: `frontend/moltenterm-shell/suite/suite-language.md`, "Tips".
+- `frontend/moltenterm-shell/build/tooltips.test.ts` guards it, Wave's own code (`frontend/app`, `builder`, `layout`) included: there is no Wave `Tooltip` element.
 
 ### Licence headers (Moltenterm, MOLTENTERM-PATCH #1870)
 
@@ -232,10 +276,4 @@ If there are no Go errors in VSCode you can assume the code compiles fine.
 
 ### Load-proof tests (Moltenterm, MOLTENTERM-PATCH #651)
 
-Tests run in parallel on loaded machines (CI, full local runs): a test must pass however slow the machine is, and fail only when its behaviour breaks.
-
-- **No wall-clock assertions.** Check what happened, not how long it took. Example: the fake `codex` writes `$FAKE_LOG.eof` once its stdin closes and the test checks that file, instead of `took < codexAppServerExitGrace`. When "does not wait" is the behaviour, make the wait longer than any bound, so a wrong wait shows as a hang (`TestRunCodexAppServerErrors`).
-- **No fixed sleeps.** Wait for a signal, or poll a condition. A deadline only bounds a failing run: make it generous (30 s to 1 min). Example: `waitRun` polls the run's state with a 1 min deadline.
-- **Wait for background work before cleanup.** A goroutine or process still writing in a `t.TempDir` makes its removal fail with "directory not empty". Register the wait with `t.Cleanup` after the temp folders, since cleanups run in reverse order. Example: `t.Cleanup(func() { waitRunsIdle(t, r) })` in the `pkg/molten/mission` fixtures.
-- **Top-level imports in vitest.** A test's 5 s timeout must not pay for loading a module graph. Import statically: it loads while the file is collected, which has no timeout. When each test needs fresh modules (`vi.resetModules()`), still load the graph once first (a static import, or a `beforeAll` with a generous timeout when `vi.doMock` must run before). Example: `frontend/moltenterm-shell/busy-close-guard.test.ts`.
-- **Prove it** before calling a test fixed: 50 Go runs (`go test -count=50 -run '^TestX$' ./pkg/...`) or 30 vitest runs while a loop keeps `go test -count=1 ./...` running, then break the guarded behaviour once and see the test fail.
+- No wall-clock assertions, no fixed sleeps, cleanup after background work, top-level vitest imports, and the proof before a test is called fixed: the rules are in `AGENTS.md`, "Load-proof tests" (the one copy, with its examples).

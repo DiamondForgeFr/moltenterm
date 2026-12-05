@@ -1,0 +1,333 @@
+/* Copyright 2026, DiamondForge */
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/* The small labels of the DiamondForge suite kit (#2645): the state mark (StatusDot), the rail's count badge (CountBadge),
+   the inline tag (Tag) and the banner (Callout). Self-contained like suite.css: plain CSS, no Tailwind, no app variable.
+
+   An app maps the heat scale on its :root, once: --df-state-blocked, -running, -ready, -draft, -waiting, -warning and
+   -info are the marks and the fills, --df-state-blocked-text the ember lightened for text, --df-state-fg, -blocked-fg
+   and -running-fg the text on a solid fill. A state has one colour and one shape (StatusDot), so it never rests on its
+   colour alone. The defaults below are the suite's own dark values, under :where() so any app rule wins. The other slots
+   are the secondary text (--df-text-secondary), the accent as text and as a wash (--df-accent-text, --df-accent-wash:
+   orange marks an action) and the colour of the host a badge sits on (--df-badge-ring). */
+
+@layer theme, base, components, utilities;
+
+:where(:root) {
+    --df-state-blocked: #ee4f6b;
+    --df-state-blocked-text: #ff8a9a;
+    --df-state-running: #ffb547;
+    --df-state-ready: #4cc38a;
+    --df-state-draft: #8e8780;
+    --df-state-waiting: #b59cf5;
+    --df-state-warning: #e8d46a;
+    --df-state-info: #7faee6;
+    --df-state-fg: #000000;
+    --df-state-blocked-fg: #f7f7f7;
+    --df-state-running-fg: #000000;
+
+    --df-text-secondary: var(--df-text-muted);
+    --df-accent-text: var(--df-accent-ink, var(--df-accent));
+    --df-accent-wash: color-mix(in srgb, var(--df-accent) 12%, transparent);
+    --df-badge-ring: var(--df-page);
+
+    --df-status-dot-size: 8px;
+    --df-tag-height: 18px;
+    --df-badge-size: 14px;
+}
+
+:where(.df-light, [data-df-theme="light"]) {
+    --df-state-blocked: rgb(180 46 74);
+    --df-state-blocked-text: rgb(180 46 74);
+    --df-state-running: rgb(184 110 0);
+    --df-state-ready: rgb(30 127 82);
+    --df-state-draft: rgb(119 112 106);
+    --df-state-waiting: rgb(110 82 200);
+    --df-state-warning: rgb(118 90 0);
+    --df-state-info: rgb(47 102 176);
+    --df-state-fg: rgb(255 255 255);
+    --df-state-blocked-fg: rgb(255 255 255);
+    --df-state-running-fg: rgb(0 0 0);
+}
+
+@layer components {
+    /* ── Status dot ─────────────────────────────────────────────────────────────────────────────────────────────────
+       The heat scale's mark, one shape per state (FR-SHELL-116, WCAG 1.4.1): a diamond when blocked, a three-quarter arc
+       when running, a filled dot when ready, a hollow dot for a draft or what is off, a haloed dot when it waits. It is
+       8 px at least: the arc and the diamond stop reading below. --df-status-dot-size sets a bigger one. The arc stands
+       still; an app turns it on its own clock. */
+    .df-status-dot {
+        --df-dot: max(8px, var(--df-status-dot-size));
+        display: inline-block;
+        flex-shrink: 0;
+        width: var(--df-dot);
+        height: var(--df-dot);
+        box-sizing: border-box;
+        border-radius: 9999px;
+    }
+
+    .df-status-dot[data-state="blocked"] {
+        border-radius: 0;
+        transform: rotate(45deg) scale(0.82);
+        background: var(--df-state-blocked);
+    }
+
+    .df-status-dot[data-state="running"] {
+        border: max(1.5px, calc(var(--df-dot) / 4)) solid var(--df-state-running);
+        border-right-color: color-mix(in srgb, var(--df-state-running) 25%, transparent);
+    }
+
+    .df-status-dot[data-state="ready"] {
+        background: var(--df-state-ready);
+    }
+
+    .df-status-dot[data-state="draft"] {
+        border: 1.5px solid var(--df-state-draft);
+    }
+
+    .df-status-dot[data-state="waiting"] {
+        background: var(--df-state-waiting);
+        box-shadow: 0 0 0 2px color-mix(in srgb, var(--df-state-waiting) 30%, transparent);
+    }
+
+    /* ── Count badge ────────────────────────────────────────────────────────────────────────────────────────────────
+       A count on an icon's corner, in a state's colour. It sits over a positioned host, which the caller places it on,
+       and a ring of the host's colour cuts it out of the icon. A dot is the same badge without its number. */
+    .df-count-badge {
+        position: absolute;
+        box-sizing: border-box;
+        min-width: var(--df-badge-size);
+        padding: 0 3px;
+        border-radius: 9999px;
+        box-shadow: 0 0 0 2px var(--df-badge-ring);
+        text-align: center;
+        font-size: var(--df-text-meta);
+        font-weight: var(--df-weight-semibold);
+        font-variant-numeric: tabular-nums;
+        line-height: var(--df-badge-size);
+        color: var(--df-state-fg);
+    }
+
+    .df-count-badge[data-dot] {
+        width: 8px;
+        height: 8px;
+        min-width: 0;
+        padding: 0;
+    }
+
+    .df-count-badge[data-state="blocked"] {
+        background: var(--df-state-blocked);
+        color: var(--df-state-blocked-fg);
+    }
+
+    .df-count-badge[data-state="running"] {
+        background: var(--df-state-running);
+        color: var(--df-state-running-fg);
+    }
+
+    .df-count-badge[data-state="ready"] {
+        background: var(--df-state-ready);
+    }
+
+    .df-count-badge[data-state="draft"] {
+        background: var(--df-state-draft);
+    }
+
+    .df-count-badge[data-state="waiting"] {
+        background: var(--df-state-waiting);
+    }
+
+    /* ── Tag ────────────────────────────────────────────────────────────────────────────────────────────────────────
+       A short label with one shape: 18 px, the control radius, 11 px medium, no capitals, an optional icon. Five tones:
+       neutral, accent (the action's orange, for an action's outcome only), success, warning and danger. Round is for
+       dots and pills, never for a tag. */
+    .df-tag {
+        --df-tag-edge: var(--df-line);
+        --df-tag-fill: transparent;
+        --df-tag-fg: var(--df-text-secondary);
+        display: inline-flex;
+        flex-shrink: 0;
+        align-items: center;
+        gap: 4px;
+        box-sizing: border-box;
+        height: var(--df-tag-height);
+        padding: 0 6px;
+        border: 1px solid var(--df-tag-edge);
+        border-radius: var(--df-radius-lg);
+        background: var(--df-tag-fill);
+        color: var(--df-tag-fg);
+        font-size: var(--df-text-meta);
+        font-weight: var(--df-weight-medium);
+        line-height: 1;
+        white-space: nowrap;
+    }
+
+    .df-tag > svg {
+        flex: none;
+        width: 11px;
+        height: 11px;
+    }
+
+    .df-tag[data-tone="accent"] {
+        --df-tag-edge: color-mix(in srgb, var(--df-accent) 50%, transparent);
+        --df-tag-fill: var(--df-accent-wash);
+        --df-tag-fg: var(--df-accent-text);
+    }
+
+    .df-tag[data-tone="success"] {
+        --df-tag-edge: color-mix(in srgb, var(--df-state-ready) 45%, transparent);
+        --df-tag-fill: color-mix(in srgb, var(--df-state-ready) 10%, transparent);
+        --df-tag-fg: var(--df-state-ready);
+    }
+
+    .df-tag[data-tone="warning"] {
+        --df-tag-edge: color-mix(in srgb, var(--df-state-warning) 45%, transparent);
+        --df-tag-fill: color-mix(in srgb, var(--df-state-warning) 10%, transparent);
+        --df-tag-fg: var(--df-state-warning);
+    }
+
+    .df-tag[data-tone="danger"] {
+        --df-tag-edge: color-mix(in srgb, var(--df-state-blocked) 45%, transparent);
+        --df-tag-fill: color-mix(in srgb, var(--df-state-blocked) 10%, transparent);
+        --df-tag-fg: var(--df-state-blocked-text);
+    }
+
+    /* What goes on now (#2740): the running heat on the edge and the wash, as success and danger are drawn. The word stays
+       in the secondary text, since the running colour is a mark's and not a text's (the light theme's amber is under
+       4.5:1 on white); only the dominoes inside take the heat, and fit the tag's 18 px. */
+    .df-tag[data-tone="running"] {
+        --df-tag-edge: color-mix(in srgb, var(--df-state-running) 45%, transparent);
+        --df-tag-fill: color-mix(in srgb, var(--df-state-running) 10%, transparent);
+        --df-tag-fg: var(--df-text-secondary);
+    }
+
+    .df-tag[data-tone="running"] > .df-domino-loader {
+        width: 26px;
+        color: var(--df-state-running);
+    }
+
+    /* Pressed into the surface: the theme's sink, which turns round in the light theme, and the neutral text. */
+    .df-tag[data-tone="sunk"] {
+        --df-tag-edge: var(--df-line);
+        --df-tag-fill: color-mix(in srgb, var(--df-sink) 34%, transparent);
+        --df-tag-fg: var(--df-text);
+    }
+
+    .df-tag[data-pattern="dashed"] {
+        border-style: dashed;
+    }
+
+    /* ── Callout ────────────────────────────────────────────────────────────────────────────────────────────────────
+       A banner in a tone: danger (what went wrong), warning (what to watch), info (what is so). An icon, a wash of the
+       tone and its border; the text takes the tone's colour for a short message, the secondary text for a longer one
+       (plain). The busy callout has the inline dominoes in place of the icon. */
+    .df-callout {
+        --df-callout-edge: var(--df-line);
+        --df-callout-fill: color-mix(in srgb, var(--df-text) 5%, transparent);
+        --df-callout-fg: var(--df-text-secondary);
+        --df-callout-icon: var(--df-state-info);
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        box-sizing: border-box;
+        padding: 8px 12px;
+        border: 1px solid var(--df-callout-edge);
+        border-radius: var(--df-radius-lg);
+        background: var(--df-callout-fill);
+        color: var(--df-callout-fg);
+        font-size: var(--df-text-desc);
+        line-height: 16px;
+    }
+
+    .df-callout > .df-callout-icon {
+        flex: none;
+        width: 14px;
+        height: 14px;
+        margin-top: 1px;
+        color: var(--df-callout-icon);
+    }
+
+    .df-callout > .df-domino-loader {
+        margin-top: 1px;
+    }
+
+    .df-callout-body {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .df-callout[data-compact] {
+        gap: 6px;
+        padding: 5px 8px;
+        font-size: var(--df-text-meta);
+    }
+
+    .df-callout[data-compact] > .df-callout-icon {
+        width: 12px;
+        height: 12px;
+        margin-top: 2px;
+    }
+
+    .df-callout[data-tone="danger"] {
+        --df-callout-edge: color-mix(in srgb, var(--df-state-blocked) 40%, transparent);
+        --df-callout-fill: color-mix(in srgb, var(--df-state-blocked) 8%, transparent);
+        --df-callout-fg: var(--df-state-blocked-text);
+        --df-callout-icon: var(--df-state-blocked);
+    }
+
+    .df-callout[data-tone="warning"] {
+        --df-callout-edge: color-mix(in srgb, var(--df-state-warning) 40%, transparent);
+        --df-callout-fill: color-mix(in srgb, var(--df-state-warning) 8%, transparent);
+        --df-callout-fg: var(--df-state-warning);
+        --df-callout-icon: var(--df-state-warning);
+    }
+
+    .df-callout[data-plain] {
+        color: var(--df-text-secondary);
+    }
+
+    /* Inside a framed surface (a block, a popover, a confirm) a callout is no frame in a frame (#2760): a flat row of the
+       surface, its tone told by a rail on its left edge, its icon and its text, with no box and no wash. Directly in a
+       block's body it runs flush with the block's edges between two hairlines, as the rows of BlockRows do; in a
+       block's rows it is one of them; anywhere else in the block it keeps its place, with the rail on its own edge. On a
+       page's ground it stays the box above. */
+    .df-block .df-callout,
+    .df-popover .df-callout,
+    .df-confirm .df-callout {
+        --df-rail-width: 3px;
+        position: relative;
+        padding-left: calc(var(--df-rail-width) + 9px);
+        border: 0;
+        border-radius: 0;
+        background: none;
+    }
+
+    .df-block .df-callout::before,
+    .df-popover .df-callout::before,
+    .df-confirm .df-callout::before {
+        content: "";
+        position: absolute;
+        inset: 0 auto 0 0;
+        width: var(--df-rail-width);
+        background: var(--df-callout-icon);
+    }
+
+    .df-block-body > .df-callout {
+        margin-inline: calc(var(--df-block-pad) * -1);
+        padding-inline: var(--df-block-pad);
+        border-block: 1px solid color-mix(in srgb, var(--df-line) 60%, transparent);
+    }
+
+    .df-block-body > .df-callout + .df-callout {
+        margin-top: calc(var(--df-block-content-gap) * -1);
+        border-top: 0;
+    }
+
+    .df-block-rows > .df-callout {
+        padding-inline: var(--df-block-pad);
+    }
+
+    .df-block-rows > * + .df-callout {
+        border-top: 1px solid color-mix(in srgb, var(--df-line) 60%, transparent);
+    }
+}

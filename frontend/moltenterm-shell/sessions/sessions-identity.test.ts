@@ -127,7 +127,7 @@ describe("state", () => {
         const now = start + 90 * 60 * 1000;
         const title = activityTitle(session("a", { startedat: start }), now, "en-GB");
         expect(title).toContain("Started 09:05");
-        expect(title).toContain("Running for 1 h 30 min");
+        expect(title).toContain("Running for 1 h 30");
     });
 
     it("offers Interrupt only to a working local agent in a pane", () => {

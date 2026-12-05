@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // The launcher's way forward when nothing matches (FR-SHELL-089, #1672): ask the workspace's agent for the tool with
-// /morph, or, with no agent in the workspace, show the agents that can start. Mounted only on an empty result, so the
+// /mt-morph, or, with no agent in the workspace, show the agents that can start. Mounted only on an empty result, so the
 // agents' state changes re-render nothing else of the launcher.
 
 import { atoms } from "@/app/store/global";
@@ -15,8 +15,8 @@ import { useFeatureMatrix } from "../agent-info/agent-features-model";
 import { agentCallName, type AgentStateInfo } from "../agent-state-model";
 import { AgentStates } from "../agent-state-store";
 import { useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
 import { morphCall, morphCallText, workspaceMorphChoice } from "../morph/morph-call-model";
+import { MoltenButton } from "../suite/button";
 
 type NewViewMorphHintProps = {
     query: string;
@@ -44,24 +44,23 @@ export function NewViewMorphHint({ query, onAsk, onStartAgent, actionRef }: NewV
             actionRef.current = null;
         };
     });
-    const btn = "molten-btn cursor-pointer self-start rounded-4 px-2.5 py-1 text-12";
     if (agent) {
         const name = agentCallName(agent);
         return (
             <div className="flex flex-col gap-2 px-3.5 pb-3" data-testid="new-view-morph">
-                <button
+                <MoltenButton
                     type="button"
-                    className={btn}
+                    variant="primary"
+                    className="self-start rounded-4 px-2.5 py-1"
                     data-testid="new-view-morph-ask"
-                    title={t("newView.morph.askTitle", { text: morphCallText(agent.agent, query), agent: name })}
+                    data-tip={t("newView.morph.askTitle", { text: morphCallText(agent.agent, query), agent: name })}
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={ask}
                 >
                     {morphCall(agent.agent)
                         ? t("newView.morph.ask", { agent: name, morph: morphCall(agent.agent) })
                         : t("newView.morph.askPlain", { agent: name })}
-                    <MoltenWave />
-                </button>
+                </MoltenButton>
             </div>
         );
     }
@@ -72,17 +71,17 @@ export function NewViewMorphHint({ query, onAsk, onStartAgent, actionRef }: NewV
                     ? gateMessage(actionGate(matrix, unable.agent, "morph"), unable.agentname)
                     : t("newView.morph.noAgent")}
             </span>
-            <button
+            <MoltenButton
                 type="button"
-                className={btn}
+                variant="primary"
+                className="self-start rounded-4 px-2.5 py-1"
                 data-testid="new-view-morph-start"
-                title={t("newView.morph.startTitle")}
+                data-tip={t("newView.morph.startTitle")}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={onStartAgent}
             >
                 {unable ? t("newView.morph.startOther") : t("newView.morph.start")}
-                <MoltenWave />
-            </button>
+            </MoltenButton>
         </div>
     );
 }

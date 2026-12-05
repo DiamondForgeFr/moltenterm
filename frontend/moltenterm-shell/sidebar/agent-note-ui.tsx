@@ -64,7 +64,7 @@ export function NoteGlyph() {
 // readers.
 export function AgentNoteTag({ text }: { text: string }) {
     return (
-        <span className="mt-sb-note" title={text} data-testid="sidebar-agent-note">
+        <span className="mt-sb-note" data-tip={text} data-testid="sidebar-agent-note">
             <NoteGlyph />
             <span className="mt-sb-note-t">{text}</span>
         </span>
@@ -140,7 +140,7 @@ export function AgentNoteFull({ subject }: { subject: NoteSubject }) {
         <button
             type="button"
             className="mt-sb-note-full"
-            title={t("sidebar.agents.note.edit")}
+            data-tip={t("sidebar.agents.note.edit")}
             data-testid="sidebar-agent-note-full"
             onClick={() => AgentNotesModel.getInstance().startEdit(subject.at, subject.workspaceId, subject.key)}
         >

@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/resources"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 	"github.com/wavetermdev/waveterm/pkg/panichandler"
 )
@@ -58,6 +59,9 @@ type CiJobRecord struct {
 	StartedAt  int64  `json:"startedat,omitempty"`
 	FinishedAt int64  `json:"finishedat,omitempty"`
 	Exit       *int   `json:"exit,omitempty"`
+	// Why a queued job has not started: its lane waits for a heavy-work place (#2768). Empty once the lane has one.
+	Wait     string      `json:"wait,omitempty"`
+	WaitText *uimsg.Text `json:"waittext,omitempty"`
 }
 
 type CiRunRecord struct {
@@ -136,17 +140,32 @@ type CiRunRequest struct {
 	From  string   `json:"from,omitempty"`
 	Force bool     `json:"force,omitempty"`
 	Only  []string `json:"only,omitempty"`
+	// Ask: the window asks the developer before a run that would wait for a heavy-work place (#2768), instead of queuing it.
+	Ask bool `json:"ask,omitempty"`
+	// Place is the developer's answer to that question: SlotFirst or SlotAnyway.
+	Place string `json:"place,omitempty"`
+	// Nested is the heavy-work place the caller runs in (MOLTEN_SLOT): the first lane runs in it and takes no second one.
+	Nested string `json:"nested,omitempty"`
+	// Developer: a window started the run. The route sets it, never the request: a terminal's run is an agent's.
+	Developer bool `json:"-"`
+	// carried is the place of the build that starts the run (builds.go): the first lane runs in it.
+	carried *resources.Held
 }
 
 type CiRunResult struct {
 	Run       *CiRunRecord   `json:"run,omitempty"`
 	Untrusted *UntrustedInfo `json:"untrusted,omitempty"`
+	// Busy: every place is taken and the window asks the developer what to do, nothing started.
+	Busy *SlotBusy `json:"busy,omitempty"`
 }
 
 type ciActive struct {
 	runId     string
 	cancelled bool
 	pids      map[string]int
+	// ctx ends when the run is cancelled or over: a lane that waits for a place stops waiting.
+	ctx  context.Context
+	stop context.CancelFunc
 }
 
 type Ci struct {
@@ -157,6 +176,8 @@ type Ci struct {
 	publish func(CiRunRecord)
 	now     func() time.Time
 	active  map[string]*ciActive
+	// slots: the heavy-work places the lanes take; nil, a lane runs at once.
+	slots resources.Places
 }
 
 func MakeCi(baseDir string, trust *TrustStore, run Runner, publish func(CiRunRecord)) *Ci {
@@ -522,7 +543,8 @@ func (c *Ci) Status(dir string, rev string) (CiCodeVerdict, error) {
 	verdicts := c.readVerdictsOf(dir, tree, pipeline.Ci.Jobs)
 	status, failed, missing := codeVerdict(pipeline.Ci.Jobs, verdicts)
 	if active := c.activeRun(dir); active != nil {
-		if rec, err := c.readRecord(dir, active.runId); err == nil && rec.Tree == tree && status != CiStateFailure {
+		// #2762: a run whose record is over still holds the project while it gives back its places; it no longer runs.
+		if rec, err := c.readRecord(dir, active.runId); err == nil && rec.Tree == tree && rec.Status == CiStateRunning && status != CiStateFailure {
 			status = CiStateRunning
 		}
 	}
@@ -607,6 +629,10 @@ func (c *Ci) startAt(req CiRunRequest, project string) (CiRunResult, error) {
 		}
 		return CiRunResult{}, uimsg.Errorf(uimsg.Make("mission.ci.alreadyGreen"), "the local CI is already green on this code: choose Run all again to run it anyway")
 	}
+	ask := slotAsk{developer: req.Developer, ask: req.Ask, answer: req.Place, nested: req.Nested, carried: req.carried}
+	if busy := askBusy(c.slots, ask); busy != nil {
+		return CiRunResult{Busy: busy}, nil
+	}
 	now := c.now()
 	rec := CiRunRecord{
 		project:   project,
@@ -634,7 +660,7 @@ func (c *Ci) startAt(req CiRunRequest, project string) (CiRunResult, error) {
 	}
 	c.prune(dir)
 	c.emit(rec)
-	go c.execute(rec, pipeline, jobs)
+	go c.execute(rec, pipeline, jobs, ask)
 	return CiRunResult{Run: &rec}, nil
 }
 
@@ -645,7 +671,8 @@ func (c *Ci) claim(dir string, runId string) error {
 	if running := c.active[key]; running != nil {
 		return uimsg.Errorf(uimsg.Make("mission.ci.inProgress", "run", running.runId), "a local CI run is in progress (%s)", running.runId)
 	}
-	c.active[key] = &ciActive{runId: runId, pids: map[string]int{}}
+	ctx, stop := context.WithCancel(context.Background())
+	c.active[key] = &ciActive{runId: runId, pids: map[string]int{}, ctx: ctx, stop: stop}
 	return nil
 }
 
@@ -654,8 +681,21 @@ func (c *Ci) release(dir string, runId string) {
 	defer c.lock.Unlock()
 	key := projectKey(dir)
 	if running := c.active[key]; running != nil && running.runId == runId {
+		running.stop()
 		delete(c.active, key)
 	}
+}
+
+// runContext ends when the project's run is cancelled or over.
+func (c *Ci) runContext(dir string) context.Context {
+	c.lock.Lock()
+	defer c.lock.Unlock()
+	if running := c.active[projectKey(dir)]; running != nil {
+		return running.ctx
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	stop()
+	return ctx
 }
 
 func (c *Ci) setPid(dir string, job string, pid int) bool {
@@ -691,6 +731,7 @@ func (c *Ci) Cancel(dir string, runId string) error {
 			return uimsg.Errorf(uimsg.Make("mission.ci.notRunning"), "this local CI run is not running")
 		}
 		running.cancelled = true
+		running.stop()
 		for _, pid := range running.pids {
 			pids = append(pids, pid)
 		}
@@ -728,9 +769,14 @@ func (p *ciRunProgress) update(change func(rec *CiRunRecord)) CiRunRecord {
 }
 
 func (p *ciRunProgress) setJob(name string, change func(job *CiJobRecord)) CiRunRecord {
+	return p.setJobs([]string{name}, change)
+}
+
+// setJobs changes several jobs of the run in one write.
+func (p *ciRunProgress) setJobs(names []string, change func(job *CiJobRecord)) CiRunRecord {
 	return p.update(func(rec *CiRunRecord) {
 		for i := range rec.Jobs {
-			if rec.Jobs[i].Name == name {
+			if slices.Contains(names, rec.Jobs[i].Name) {
 				change(&rec.Jobs[i])
 			}
 		}
@@ -765,7 +811,7 @@ func (c *Ci) heartbeat(progress *ciRunProgress) func() {
 	}
 }
 
-func (c *Ci) execute(rec CiRunRecord, pipeline *molten.Pipeline, jobs []molten.PipelineJob) {
+func (c *Ci) execute(rec CiRunRecord, pipeline *molten.Pipeline, jobs []molten.PipelineJob, ask slotAsk) {
 	defer func() {
 		panichandler.PanicHandler("molten:mission:ci", recover())
 	}()
@@ -773,6 +819,12 @@ func (c *Ci) execute(rec CiRunRecord, pipeline *molten.Pipeline, jobs []molten.P
 	progress := &ciRunProgress{rec: rec, ci: c}
 	stopBeat := c.heartbeat(progress)
 	defer stopBeat()
+	// Registered after the release: the run's places go back before it reads as over, so that whoever waits for the end of
+	// the run finds them free.
+	slots := c.openLaneSlots(c.runContext(rec.Dir), rec, ask)
+	if slots != nil {
+		defer slots.close()
+	}
 	tree, err := c.prepare(rec, pipeline)
 	if err != nil {
 		progress.update(func(r *CiRunRecord) {
@@ -798,13 +850,21 @@ func (c *Ci) execute(rec CiRunRecord, pipeline *molten.Pipeline, jobs []molten.P
 				panichandler.PanicHandler("molten:mission:ci:lane", recover())
 			}()
 			defer wg.Done()
+			place, err := c.takeLane(progress, slots, lane)
+			if err != nil {
+				for _, job := range lane {
+					progress.setJob(job.Name, func(j *CiJobRecord) { j.Status = CiStateCancelled })
+				}
+				return
+			}
+			defer slots.give(place)
 			stopped := false
 			for _, job := range lane {
 				if stopped || c.checkCancelled(rec.Dir) {
 					progress.setJob(job.Name, func(j *CiJobRecord) { j.Status = CiStateCancelled })
 					continue
 				}
-				status := c.runJob(progress, rec, tree, job, statuses)
+				status := c.runJob(progress, rec, tree, job, statuses, place.run())
 				stopped = status != CiStateSuccess
 			}
 		}(lane)
@@ -876,7 +936,7 @@ func (c *Ci) prepare(rec CiRunRecord, pipeline *molten.Pipeline) (string, error)
 		return "", err
 	}
 	fmt.Fprintf(logFile, "$ %s\n", prepare.Run)
-	exit, err := c.runCommand(rec.Dir, ciPrepareLog, filepath.Join(tree, prepare.Cwd), prepare.Run, prepare.Env, logFile)
+	exit, err := c.runCommand(rec.Dir, ciPrepareLog, filepath.Join(tree, prepare.Cwd), prepare.Run, prepare.Env, logFile, jobRun{})
 	if err != nil {
 		return "", err
 	}
@@ -902,7 +962,7 @@ func shortSha(sha string) string {
 
 func ciJobEnv(extra map[string]string) []string {
 	var env []string
-	for _, kv := range commandEnv() {
+	for _, kv := range stepEnv() {
 		if strings.HasPrefix(kv, "NO_COLOR=") || strings.HasPrefix(kv, "CI=") {
 			continue
 		}
@@ -915,18 +975,22 @@ func ciJobEnv(extra map[string]string) []string {
 	return env
 }
 
-// runCommand runs one command in its own process group, so cancelling stops everything it started.
-func (c *Ci) runCommand(projectDir string, name string, cwd string, run string, env map[string]string, out *os.File) (int, error) {
+// runCommand runs one command in its own process group, so cancelling stops everything it started. A command that runs in a
+// heavy-work place (#2768) gets its width, runs politer than the developer's own apps and stops with wavesrv where the system
+// can.
+func (c *Ci) runCommand(projectDir string, name string, cwd string, run string, env map[string]string, out *os.File, in jobRun) (int, error) {
 	cmd := exec.Command("/bin/sh", "-c", run)
 	cmd.Dir = cwd
-	cmd.Env = ciJobEnv(env)
 	cmd.Stdout = out
 	cmd.Stderr = out
 	cmd.Stdin = nil
 	detachRun(cmd)
+	in.prepare(cmd, ciJobEnv(env))
+	defer in.pinThread()()
 	if err := cmd.Start(); err != nil {
 		return -1, fmt.Errorf("starting %s: %w", name, err)
 	}
+	in.started(cmd.Process.Pid)
 	if !c.setPid(projectDir, name, cmd.Process.Pid) {
 		stopRunGroup(cmd.Process.Pid)
 	}
@@ -942,7 +1006,7 @@ func (c *Ci) runCommand(projectDir string, name string, cwd string, run string, 
 }
 
 // runJob reads the run's fixed fields from rec, never from the shared progress record the lanes write.
-func (c *Ci) runJob(progress *ciRunProgress, rec CiRunRecord, tree string, job molten.PipelineJob, statuses bool) string {
+func (c *Ci) runJob(progress *ciRunProgress, rec CiRunRecord, tree string, job molten.PipelineJob, statuses bool, in jobRun) string {
 	started := c.now()
 	progress.setJob(job.Name, func(j *CiJobRecord) {
 		j.Status = CiStateRunning
@@ -959,7 +1023,7 @@ func (c *Ci) runJob(progress *ciRunProgress, rec CiRunRecord, tree string, job m
 		command, runErr := expandCommand(job.Run, CommandVars{Branch: c.branchOf(rec)})
 		if runErr == nil {
 			fmt.Fprintf(logFile, "$ %s\n", command)
-			exit, runErr = c.runCommand(rec.Dir, job.Name, filepath.Join(tree, job.Cwd), command, job.Env, logFile)
+			exit, runErr = c.runCommand(rec.Dir, job.Name, filepath.Join(tree, job.Cwd), command, job.Env, logFile, in)
 		}
 		if runErr != nil {
 			fmt.Fprintf(logFile, "%v\n", runErr)

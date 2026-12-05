@@ -12,8 +12,7 @@
 
 import { atoms, getApi } from "@/app/store/global";
 import { globalStore } from "@/app/store/jotaiStore";
-import { WorkspaceService } from "@/app/store/services";
-import { getWaveObjectAtom, makeORef, useWaveObjectValue } from "@/app/store/wos";
+import { makeORef, useWaveObjectValue } from "@/app/store/wos";
 import { waveEventSubscribeSingle } from "@/app/store/wps";
 import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
@@ -77,6 +76,7 @@ import { AssistedReviewHost } from "./reviews/assisted-review-dialog";
 import { LeadResumeHost } from "./reviews/lead-resume";
 import { installReviewHandoff } from "./reviews/reviews-handoff";
 import { PaneFocusKeeper } from "./sessions/pane-focus";
+import { MoltenButton } from "./suite/button";
 import { handOverWorkspaceEdit, openWorkspaceEditor, recordSwitchClick, takeSwitchClick } from "./workspace-edit";
 import { WorkspaceEditHost } from "./workspace-edit-host";
 import { RailBadgeClass, WorkspaceIcon } from "./workspace-icon";
@@ -88,34 +88,10 @@ import { railMoveKey } from "./workspace-rail-drag";
 import { makeWorkspaceRailEntries, WorkspaceRailEntry, WorkspaceRailSource } from "./workspace-rail-model";
 import { askDeleteWorkspace, askResetWorkspace, WorkspaceResetHost, WorkspaceUndoHost } from "./workspace-reset";
 import { canCloseWorkspace, lastWorkspaceReason } from "./workspace-reset-model";
+import { loadWorkspaceSources } from "./workspace-sources";
 import { WorktreeCloseHost } from "./worktree-close";
 
-export async function loadWorkspaceSources(): Promise<WorkspaceRailSource[]> {
-    const list = await WorkspaceService.ListWorkspaces();
-    const sources: WorkspaceRailSource[] = [];
-    for (const entry of list ?? []) {
-        // Wave's switcher does the same: the object atom must exist before the editor writes through it.
-        globalStore.get(getWaveObjectAtom(makeORef("workspace", entry.workspaceid)));
-        sources.push({ workspace: await WorkspaceService.GetWorkspace(entry.workspaceid), windowId: entry.windowid });
-    }
-    return sources;
-}
-
-type Anchor = { top: number; left: number };
-
-function RailTooltip({ label, anchor }: { label: string; anchor: Anchor }) {
-    if (anchor == null) {
-        return null;
-    }
-    return (
-        <div
-            className="pointer-events-none fixed z-[9500] -translate-y-1/2 rounded-4 border border-border bg-surface-3 px-2 py-1 text-12 whitespace-pre text-primary shadow-e2"
-            style={{ top: anchor.top, left: anchor.left }}
-        >
-            {label}
-        </div>
-    );
-}
+export { loadWorkspaceSources };
 
 type RailItemMoves = {
     up: RailMove;
@@ -156,7 +132,6 @@ function RailButton({
     entry,
     closable,
     unread,
-    onHover,
     moves,
     unitId,
     member,
@@ -168,7 +143,6 @@ function RailButton({
     // Deleting it lands the user on another workspace (#222); otherwise it is reset instead.
     closable: boolean;
     unread: number;
-    onHover: (label: string, anchor: Anchor) => void;
     moves: RailItemMoves;
     // Set when the item is a rail unit of its own, the box a drag drops around.
     unitId?: string;
@@ -195,12 +169,10 @@ function RailButton({
             : { icon: entry.icon, color: entry.color, image: "", logo: "" };
     // The item itself is the opener: the tray's buttons are hidden once the sheet is open.
     const edit = () => {
-        onHover(null, null);
         RailTrayModel.getInstance().closeAll();
         openWorkspaceEditor(entry.id, ref.current);
     };
     const setCoffee = (on: boolean) => {
-        onHover(null, null);
         fireAndForget(async () => {
             try {
                 await KeepAwakeModel.getInstance().setCoffee(entry.id, on);
@@ -269,7 +241,6 @@ function RailButton({
         if (!entry.saved) {
             return;
         }
-        onHover(null, null);
         showRailMenu(entry.id, menuItems(), e);
     };
     const onKeyDown = (e: React.KeyboardEvent) => {
@@ -302,9 +273,9 @@ function RailButton({
             : { kind: "edit", label: railEditLabel(entry.name), onActivate: edit };
     const dot =
         unread > 0
-            ? { className: "bg-primary", label: tc("rail.unread", unread) }
+            ? { label: tc("rail.unread", unread) }
             : agent?.state === "waiting"
-              ? { className: "bg-[var(--mt-state-waiting)]", label: agentStateTitle(agent) }
+              ? { state: "waiting" as const, label: agentStateTitle(agent) }
               : undefined;
     return (
         <div
@@ -329,17 +300,9 @@ function RailButton({
                 onKeyDown={onKeyDown}
                 onFocus={nav.onFocused}
                 onPointerDown={moves.onPointerDown}
-                onMouseEnter={(e) => {
-                    if (entry.saved) {
-                        return;
-                    }
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    onHover(t("rail.unsavedClickToSave"), {
-                        top: rect.top + rect.height / 2,
-                        left: rect.right + 8,
-                    });
-                }}
-                onMouseLeave={() => onHover(null, null)}
+                // A saved item says its name in its tray; a drag has no tip to say.
+                data-tip={entry.saved || dragging ? undefined : t("rail.unsavedClickToSave")}
+                data-tip-placement="right"
                 className={cn(
                     "molten-rail-item molten-rail-anchor cursor-pointer transition-colors duration-120 ease-mt hover:bg-hover",
                     RailBadgeClass,
@@ -375,12 +338,8 @@ function RailButton({
                     dot={dot}
                     primary={primary}
                     moreLabel={railMoreLabel(entry.name)}
-                    onMore={(button) => {
-                        onHover(null, null);
-                        showRailMenu(entry.id, menuItems(), null, button);
-                    }}
+                    onMore={(button) => showRailMenu(entry.id, menuItems(), null, button)}
                     nameProps={{ onClick, onDoubleClick, onPointerDown: moves.onPointerDown }}
-                    onTooltip={onHover}
                 />
             ) : null}
         </div>
@@ -391,7 +350,6 @@ export function WorkspaceRail() {
     const t = useT();
     const active = useAtomValue(atoms.workspace);
     const [sources, setSources] = useState<WorkspaceRailSource[]>([]);
-    const [tooltip, setTooltip] = useState<{ label: string; anchor: Anchor }>(null);
     // The local group whose name is being edited (Rename group…).
     const [renaming, setRenaming] = useState<string>(null);
     // The rail item that last held the focus: the rail's tab stop (DS-SHELL-081).
@@ -600,15 +558,8 @@ export function WorkspaceRail() {
             RailTrayModel.getInstance().setDragging(dragging);
         }
     );
-    useEffect(() => {
-        if (drag.view != null) {
-            setTooltip(null);
-        }
-    }, [drag.view]);
     const notifications = useAtomValue(MoltentermNotifications.getInstance().shownEntriesAtom);
     const unread = unreadByWorkspace(notifications);
-    const onHover = (label: string, anchor: Anchor) =>
-        setTooltip(label == null || drag.view != null ? null : { label, anchor });
     const itemMoves = (id: string, moves: { up: RailMove; down: RailMove }): RailItemMoves => ({
         up: moves.up,
         down: moves.down,
@@ -698,7 +649,6 @@ export function WorkspaceRail() {
                     unitId={entry.saved ? unit.id : undefined}
                     closable={canCloseWorkspace(entries, entry.id)}
                     unread={unread.get(entry.id) ?? 0}
-                    onHover={onHover}
                     moves={itemMoves(entry.id, entry.saved ? unitMoves(units, unit.id) : { up: null, down: null })}
                     grouping={itemGrouping(entry)}
                     nav={navOf(unit.id)}
@@ -719,7 +669,6 @@ export function WorkspaceRail() {
                 moves={unitMoves(units, unit.id)}
                 dragOffsetY={drag.view?.id === unit.id ? drag.view.offsetY : null}
                 onToggle={() => setOpenProduct(isCollapsed ? unit.key : null)}
-                onHover={onHover}
                 onMove={applyMove}
                 onPointerDown={(e) => drag.onPointerDown(e, unit.id)}
                 takeSuppressedClick={() => drag.takeSuppressedClick(unit.id)}
@@ -760,7 +709,6 @@ export function WorkspaceRail() {
                                   entry={entry}
                                   closable={canCloseWorkspace(entries, entry.id)}
                                   unread={unread.get(entry.id) ?? 0}
-                                  onHover={onHover}
                                   moves={itemMoves(entry.id, memberMoves(unit, entry.id))}
                                   grouping={local != null ? itemGrouping(entry) : undefined}
                                   member={{
@@ -797,24 +745,18 @@ export function WorkspaceRail() {
                     aria-hidden
                 />
             ) : null}
-            <button
+            <MoltenButton
+                variant="icon"
                 type="button"
                 aria-label={t("rail.createWorkspace")}
-                className="mt-1 flex h-9 w-9 cursor-pointer items-center justify-center rounded-6 text-secondary transition-colors duration-120 ease-mt hover:bg-hover hover:text-primary"
+                className="mt-1 h-9 w-9"
+                data-tip={t("rail.createWorkspace")}
+                data-tip-placement="right"
                 onClick={() => getApi().createWorkspace()}
-                onMouseEnter={(e) => {
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    setTooltip({
-                        label: t("rail.createWorkspace"),
-                        anchor: { top: rect.top + rect.height / 2, left: rect.right + 8 },
-                    });
-                }}
-                onMouseLeave={() => setTooltip(null)}
             >
                 <i className="fa fa-solid fa-plus" />
-            </button>
-            <RailTools onHover={(label, anchor) => setTooltip(label == null ? null : { label, anchor })} />
-            <RailTooltip label={tooltip?.label} anchor={tooltip?.anchor} />
+            </MoltenButton>
+            <RailTools />
             <RailConnectBanner navRef={navRef} name={connectName} />
             <WorkspaceRailHosts entries={entries} />
         </nav>

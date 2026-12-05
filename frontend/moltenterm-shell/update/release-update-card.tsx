@@ -5,22 +5,21 @@
 // window loads up front (NFR-PERF-003), while this card is only read in Settings, which loads on demand.
 
 import { globalStore } from "@/app/store/jotaiStore";
-import { cn, fireAndForget } from "@/util/util";
+import { fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useEffect, useState } from "react";
 import { useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
+import { ago } from "../time-format";
 import { notesAsText, ReleaseOffer } from "./release-feed";
 import { ReleaseInstallError } from "./release-install";
 import { releaseCardView } from "./release-install-view";
-import { ageWords, checkedWhen, openReleasePage, ReleaseUpdateModel } from "./release-update-store";
+import { checkedWhen, openReleasePage, ReleaseUpdateModel } from "./release-update-store";
 import { restartWarning, TerminalSummary } from "./update-model";
 import { readTerminals } from "./update-store";
 
-const SecondaryButton =
-    "inline-flex cursor-pointer items-center gap-1.5 rounded-4 border border-line-strong px-3 py-1 text-12 text-primary transition-colors duration-120 ease-mt hover:bg-surface-2 disabled:cursor-default disabled:opacity-60";
-const CtaButton = "molten-btn cursor-pointer rounded-6 px-3 py-1.5 text-12";
+const SecondaryLayoutClass = "inline-flex items-center gap-1.5 rounded-4 py-1";
 
 // Settings › About › Updates (#1806, #1860): the version running, the last check, Check for updates, and where the
 // update stands: offered, downloading, checked, ready to restart, or refused with its reason. The answer is also a
@@ -51,20 +50,21 @@ export function ReleaseUpdateCard() {
                     </span>
                     <span data-testid="release-last-check">
                         {lastChecked > 0
-                            ? t("update.check.lastChecked", { when: ageWords(lastChecked, now) })
+                            ? t("update.check.lastChecked", { when: ago(lastChecked, now) })
                             : t("update.check.never")}
                     </span>
                 </div>
-                <button
+                <MoltenButton
+                    variant="secondary"
                     type="button"
                     data-testid="release-check-now"
                     disabled={checking}
                     onClick={() => model.checkNow()}
-                    className={SecondaryButton}
+                    className={SecondaryLayoutClass}
                 >
                     {checking ? <DominoLoader className="mr-1.5" /> : null}
                     {t("update.check.button")}
-                </button>
+                </MoltenButton>
             </div>
             <ReleaseCardState view={view} now={now} />
         </div>
@@ -108,34 +108,33 @@ function Offered({ offer, mode, reason }: { offer: ReleaseOffer; mode: string; r
             {mode !== "swap" ? <Why plan={{ reason }} /> : null}
             <div className="flex flex-wrap items-center gap-2">
                 {mode === "none" ? (
-                    <button
+                    <MoltenButton
+                        variant="primary"
                         type="button"
                         data-testid="release-open-page"
                         onClick={() => openReleasePage(offer.url)}
-                        className={cn(CtaButton)}
                     >
                         {t("update.release.download")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 ) : (
                     <>
-                        <button
+                        <MoltenButton
+                            variant="primary"
                             type="button"
                             data-testid="release-install"
                             onClick={() => fireAndForget(() => model.install())}
-                            className={CtaButton}
                         >
                             {mode === "swap" ? t("update.release.update") : t("update.release.download")}
-                            <MoltenWave />
-                        </button>
-                        <button
+                        </MoltenButton>
+                        <MoltenButton
+                            variant="secondary"
                             type="button"
                             data-testid="release-notes"
                             onClick={() => openReleasePage(offer.url)}
-                            className={SecondaryButton}
+                            className={SecondaryLayoutClass}
                         >
                             {t("update.release.notes")}
-                        </button>
+                        </MoltenButton>
                     </>
                 )}
             </div>
@@ -157,15 +156,14 @@ function Restart() {
                 {terminals ? restartWarning(terminals) : <DominoLoader className="mr-1.5" />}
             </span>
             <div className="flex flex-wrap items-center gap-2">
-                <button
+                <MoltenButton
+                    variant="primary"
                     type="button"
                     data-testid="release-restart"
                     onClick={() => fireAndForget(() => model.apply("now"))}
-                    className={CtaButton}
                 >
                     {t("update.install.restart")}
-                    <MoltenWave />
-                </button>
+                </MoltenButton>
             </div>
         </div>
     );
@@ -191,9 +189,14 @@ function ReleaseCardState({ view, now }: { view: ReturnType<typeof releaseCardVi
             return (
                 <div className="flex items-center gap-2 text-12 text-danger">
                     <span data-testid="release-check-error">{t("update.check.error")}</span>
-                    <button type="button" onClick={() => model.checkNow()} className={SecondaryButton}>
+                    <MoltenButton
+                        variant="secondary"
+                        type="button"
+                        onClick={() => model.checkNow()}
+                        className={SecondaryLayoutClass}
+                    >
                         {t("update.check.retry")}
-                    </button>
+                    </MoltenButton>
                 </div>
             );
         case "latest":
@@ -231,14 +234,15 @@ function ReleaseCardState({ view, now }: { view: ReturnType<typeof releaseCardVi
                         </div>
                     ) : null}
                     <div>
-                        <button
+                        <MoltenButton
+                            variant="secondary"
                             type="button"
                             data-testid="release-cancel"
                             onClick={() => fireAndForget(() => model.cancel())}
-                            className={SecondaryButton}
+                            className={SecondaryLayoutClass}
                         >
                             {t("update.install.cancel")}
-                        </button>
+                        </MoltenButton>
                     </div>
                 </div>
             );
@@ -265,13 +269,14 @@ function ReleaseCardState({ view, now }: { view: ReturnType<typeof releaseCardVi
                     <Why plan={{ reason: plan?.reason }} />
                     <span className="break-all font-mono text-11 text-muted">{view.file}</span>
                     <div>
-                        <button
+                        <MoltenButton
+                            variant="secondary"
                             type="button"
                             onClick={() => fireAndForget(() => model.reveal())}
-                            className={SecondaryButton}
+                            className={SecondaryLayoutClass}
                         >
                             {t("update.install.showInFolder")}
-                        </button>
+                        </MoltenButton>
                     </div>
                 </div>
             );
@@ -284,24 +289,26 @@ function ReleaseCardState({ view, now }: { view: ReturnType<typeof releaseCardVi
                     <ErrorText error={view.error} />
                     <div className="flex flex-wrap items-center gap-2">
                         {view.retry && view.offer != null ? (
-                            <button
+                            <MoltenButton
+                                variant="secondary"
                                 type="button"
                                 data-testid="release-retry"
                                 onClick={() => fireAndForget(() => model.install())}
-                                className={SecondaryButton}
+                                className={SecondaryLayoutClass}
                             >
                                 {t("update.check.retry")}
-                            </button>
+                            </MoltenButton>
                         ) : null}
                         {view.offer != null ? (
-                            <button
+                            <MoltenButton
+                                variant="secondary"
                                 type="button"
                                 data-testid="release-failed-page"
                                 onClick={() => openReleasePage(view.offer.url)}
-                                className={SecondaryButton}
+                                className={SecondaryLayoutClass}
                             >
                                 {t("update.install.releasePage")}
-                            </button>
+                            </MoltenButton>
                         ) : null}
                     </div>
                 </div>

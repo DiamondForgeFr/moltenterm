@@ -36,6 +36,7 @@ const ActionFg = shellToken("--mt-action-fg");
 // Design tokens v2 (FR-SHELL-044, DS-SHELL-077) and the cast-iron neutrals (FR-SHELL-115) of tokens.css.
 const tokensCss = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
 const tokensRoot = /\n:root \{([^}]*)\}/.exec(tokensCss)[1];
+const labelsCss = readFileSync(new URL("./suite/labels.css", import.meta.url), "utf8");
 
 function token(name: string): Rgb {
     return parseColor(new RegExp(`${name}: (#[0-9a-f]{6});`).exec(tokensRoot)?.[1]);
@@ -250,22 +251,29 @@ describe("states by heat (FR-SHELL-116)", () => {
     });
 
     it("gives each state its shape, so greyscale keeps them apart (WCAG 1.4.1)", () => {
-        const mark = (kind: string) => new RegExp(`\\n\\.mt-state-mark\\.is-${kind} \\{([^}]*)\\}`).exec(shellCss)?.[1];
+        const mark = (kind: string) =>
+            new RegExp(`\\n\\s*\\.df-status-dot\\[data-state="${kind}"\\] \\{([^}]*)\\}`).exec(labelsCss)?.[1];
         expect(mark("blocked")).toMatch(/transform: rotate\(45deg\)/);
-        expect(mark("running")).toMatch(/border: [^;]+ solid var\(--mt-state-running\);/);
-        expect(mark("running")).toMatch(/border-right-color: color-mix\(in srgb, var\(--mt-state-running\) 25%/);
-        expect(mark("ready")).toContain("background: var(--mt-state-ready);");
-        expect(mark("draft")).toContain("border: 1.5px solid var(--mt-state-draft);");
+        expect(mark("running")).toMatch(/border: [^;]+ solid var\(--df-state-running\);/);
+        expect(mark("running")).toMatch(/border-right-color: color-mix\(in srgb, var\(--df-state-running\) 25%/);
+        expect(mark("ready")).toContain("background: var(--df-state-ready);");
+        expect(mark("draft")).toContain("border: 1.5px solid var(--df-state-draft);");
         expect(mark("draft")).not.toContain("background");
-        expect(mark("waiting")).toContain("background: var(--mt-state-waiting);");
+        expect(mark("waiting")).toContain("background: var(--df-state-waiting);");
         expect(mark("waiting")).toMatch(/box-shadow: 0 0 0 2px/);
+    });
+
+    it("maps the suite's state slots onto the heat scale, once, in tokens.css (#2645)", () => {
+        for (const state of ["blocked", "blocked-text", "running", "ready", "draft", "waiting", "warning", "info"]) {
+            expect(tokensCss, state).toContain(`--df-state-${state}: var(--mt-state-${state});`);
+        }
     });
 
     it("turns the running arc on the shared beat only, never with an animation of its own (#473)", () => {
         const source = readFileSync(new URL("./state-mark.tsx", import.meta.url), "utf8");
         expect(source).toContain('running && "mt-beat-turn"');
         expect(source).toContain("useWorkingBeat(running)");
-        expect(/\n\.mt-state-mark[^{]*\{[^}]*animation/.test(shellCss)).toBe(false);
+        expect(/\n\s*\.df-status-dot[^{]*\{[^}]*animation/.test(labelsCss)).toBe(false);
     });
 
     it("draws the project charts in the fixed steel blue, not the action or a state", () => {
@@ -289,23 +297,27 @@ describe("text on the accent (NFR-SHELL-003, #244)", () => {
     );
     const covered = rule == null ? [] : [...rule[1].matchAll(/bg-accent\/(\d+)/g)].map((m) => Number(m[1]));
 
-    // Every `bg-accent/<n>` written in frontend/, Wave's code included: the rule matches class substrings. A
-    // `disabled:` fill is left out of the contrast check, as WCAG exempts inactive controls.
-    function usedOpacities({ withDisabled }: { withDisabled: boolean }): Set<number> {
+    // Every `bg-accent/<n>` written in frontend/, Wave's code included: the rule matches class substrings. Scanned
+    // here, while the file is collected: collection has no timeout, and a loaded machine stretches this whole-tree scan
+    // past a test's 5 s (#2488). The tests below only read the result.
+    function scanOpacityUses(): { pct: number; disabled: boolean }[] {
         const root = fileURLToPath(new URL("..", import.meta.url));
-        const found = new Set<number>();
+        const uses: { pct: number; disabled: boolean }[] = [];
         for (const file of readdirSync(root, { recursive: true }) as string[]) {
             if (!/\.(tsx?|s?css)$/.test(file) || /\.test\./.test(file)) {
                 continue;
             }
             for (const m of readFileSync(join(root, file), "utf8").matchAll(/([\w:-]*)\bbg-accent\/(\d+)\b/g)) {
-                if (!withDisabled && m[1].includes("disabled:")) {
-                    continue;
-                }
-                found.add(Number(m[2]));
+                uses.push({ pct: Number(m[2]), disabled: m[1].includes("disabled:") });
             }
         }
-        return found;
+        return uses;
+    }
+    const opacityUses = scanOpacityUses();
+
+    // A `disabled:` fill is left out of the contrast check, as WCAG exempts inactive controls.
+    function usedOpacities({ withDisabled }: { withDisabled: boolean }): Set<number> {
+        return new Set(opacityUses.filter((use) => withDisabled || !use.disabled).map((use) => use.pct));
     }
 
     // The worst case, over the window, panel and dialog backgrounds (fixed cast iron, FR-SHELL-115), of a text colour
@@ -362,8 +374,9 @@ const IndicatorSources = [
     "mission/action-button.tsx",
     "mission/branch-cleanup.tsx",
     "mission/build-local-menu.tsx",
-    "mission/ci-local-panel.tsx",
-    "mission/cicd-panels.tsx",
+    "mission/cicd-builds.tsx",
+    "mission/cicd-history.tsx",
+    "mission/cicd-run-mark.tsx",
     "mission/line-map.tsx",
     "mission/mission-frame.tsx",
     "mission/release-menu.tsx",
@@ -408,21 +421,30 @@ describe("running indicators (NFR-MC-004)", () => {
 });
 
 describe("design tokens v2: colours (FR-SHELL-044 AC2, AC5)", () => {
-    // The shell's only blue is the info tone; the menus' hard-coded pink became the danger text.
-    it("leaves no stray blue and no #ff9a9a in MoltenTerm-owned code", () => {
-        const frontend = fileURLToPath(new URL("..", import.meta.url));
-        for (const dir of ["moltenterm-shell", "moltenterm-onboarding"]) {
-            for (const file of readdirSync(join(frontend, dir), { recursive: true }) as string[]) {
-                if (!/\.(tsx?|css)$/.test(file) || /\.test\./.test(file)) {
-                    continue;
-                }
-                const src = readFileSync(join(frontend, dir, file), "utf8");
-                expect(src, `${dir}/${file}`).not.toMatch(
-                    /\b(?:text|bg|border|ring|fill|stroke|from|to)-(?:sky|blue|cyan|indigo)-\d/
-                );
-                expect(src.toLowerCase(), `${dir}/${file}`).not.toContain("#ff9a9a");
+    // Scanned while the file is collected, not in the test: collection has no timeout, and a loaded machine stretches a
+    // whole-tree scan past a test's 5 s (#2488).
+    const frontend = fileURLToPath(new URL("..", import.meta.url));
+    const strayBlue: string[] = [];
+    const strayPink: string[] = [];
+    for (const dir of ["moltenterm-shell", "moltenterm-onboarding"]) {
+        for (const file of readdirSync(join(frontend, dir), { recursive: true }) as string[]) {
+            if (!/\.(tsx?|css)$/.test(file) || /\.test\./.test(file)) {
+                continue;
+            }
+            const src = readFileSync(join(frontend, dir, file), "utf8");
+            if (/\b(?:text|bg|border|ring|fill|stroke|from|to)-(?:sky|blue|cyan|indigo)-\d/.test(src)) {
+                strayBlue.push(`${dir}/${file}`);
+            }
+            if (src.toLowerCase().includes("#ff9a9a")) {
+                strayPink.push(`${dir}/${file}`);
             }
         }
+    }
+
+    // The shell's only blue is the info tone; the menus' hard-coded pink became the danger text.
+    it("leaves no stray blue and no #ff9a9a in MoltenTerm-owned code", () => {
+        expect(strayBlue).toEqual([]);
+        expect(strayPink).toEqual([]);
     });
 });
 
@@ -453,18 +475,20 @@ describe("focus ring (#751, #1319)", () => {
         expect(shellCss).toMatch(/:root(?:,\n[^{]*)? \{[^}]*--mt-focus: #ffa45c;/);
     });
 
-    it("leaves no MoltenTerm focus ring in the raw accent or in white", () => {
-        const root = fileURLToPath(new URL(".", import.meta.url));
-        const offenders: string[] = [];
-        for (const file of readdirSync(root, { recursive: true }) as string[]) {
-            if (!/\.(tsx?|css)$/.test(file) || /\.test\./.test(file)) {
-                continue;
-            }
-            if (/focus-visible:(outline|ring)-(accent|primary)\b/.test(readFileSync(join(root, file), "utf8"))) {
-                offenders.push(file);
-            }
+    // Scanned while the file is collected, not in the test: see "design tokens v2: colours" (#2488).
+    const shellRoot = fileURLToPath(new URL(".", import.meta.url));
+    const rawRingFiles: string[] = [];
+    for (const file of readdirSync(shellRoot, { recursive: true }) as string[]) {
+        if (!/\.(tsx?|css)$/.test(file) || /\.test\./.test(file)) {
+            continue;
         }
-        expect(offenders).toEqual([]);
+        if (/focus-visible:(outline|ring)-(accent|primary)\b/.test(readFileSync(join(shellRoot, file), "utf8"))) {
+            rawRingFiles.push(file);
+        }
+    }
+
+    it("leaves no MoltenTerm focus ring in the raw accent or in white", () => {
+        expect(rawRingFiles).toEqual([]);
     });
 });
 
@@ -501,13 +525,11 @@ describe("action and place (#1319)", () => {
         }
         expect(root).toContain("--color-accentbg: var(--mt-action-wash);");
         expect(root).toContain("--color-accenthover: var(--mt-action-hover);");
-        for (const slot of [
-            "--df-accent: var(--mt-action);",
-            "--df-accent-fg: var(--mt-action-fg);",
-            "--df-tile-fg: var(--mt-action-fg);",
-        ]) {
+        // The icon tile is no longer on the action: it is brass, from its own slots (#2611, build/section-block-tile.test.ts).
+        for (const slot of ["--df-accent: var(--mt-action);", "--df-accent-fg: var(--mt-action-fg);"]) {
             expect(tokensCss).toContain(slot);
         }
+        expect(tokensCss).not.toContain("--df-tile-fg: var(--mt-action-fg);");
     });
 
     it("reads text on the action at 4.5:1 at rest, on hover and pressed (NFR-SHELL-003)", () => {
@@ -544,7 +566,7 @@ describe("action and place (#1319)", () => {
         expect(sidebarCss).not.toContain("mt-sb-tile-place");
     });
 
-    it("runs the place strip down the sidebar's left edge, top to bottom, inset from the floating sidebar's corners (#1630)", () => {
+    it("runs the place strip down the sidebar's left edge, top to bottom; the floating sidebar draws none (#1630, #2389)", () => {
         const sidebarCss = readFileSync(new URL("./sidebar/sidebar.css", import.meta.url), "utf8");
         const strip = /\n\.mt-sb-place-strip \{([^}]*)\}/.exec(sidebarCss)?.[1] ?? "";
         expect(strip).toMatch(/top: 0;/);
@@ -554,8 +576,8 @@ describe("action and place (#1319)", () => {
         expect(strip).not.toMatch(/right:|height:/);
         expect(strip).toMatch(/linear-gradient\(\s*to bottom,/);
         const floating = /\n\.mt-sb\.is-hidden \.mt-sb-place-strip \{([^}]*)\}/.exec(sidebarCss)?.[1] ?? "";
-        expect(floating).toMatch(/top: var\(--mt-radius-panel\);/);
-        expect(floating).toMatch(/bottom: var\(--mt-radius-panel\);/);
+        // The window's edge line (.mt-sb-edge-line) is the one line while the sidebar is hidden (FR-SHELL-079, #2389).
+        expect(floating).toMatch(/display: none;/);
     });
 
     it("keeps the window, the floating sidebar, the library, the 360 carpet and the agent avatar on cast iron (AC-1)", () => {
@@ -586,7 +608,7 @@ describe("action and place (#1319)", () => {
     });
 
     it("keeps the workspace colour off the buttons, the hold-to-confirm and the suite kit", () => {
-        for (const file of ["molten-button.css", "hold-to-confirm.css", "suite/suite.css"]) {
+        for (const file of ["molten-button.css", "suite/button.css", "hold-to-confirm.css", "suite/suite.css"]) {
             const css = readFileSync(new URL(`./${file}`, import.meta.url), "utf8");
             expect(css, file).not.toContain("--mt-place");
         }

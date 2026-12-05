@@ -5,35 +5,21 @@
 // header/panel-header.tsx), the tab and the workspace icon of the rail (a dot with the most urgent state).
 
 import { getWaveObjectAtom, makeORef } from "@/app/store/wos";
-import { cn, NullAtom } from "@/util/util";
+import { NullAtom } from "@/util/util";
 import { atom, Atom, useAtomValue } from "jotai";
 import { useMemo } from "react";
-import { AgentStateDotClasses, AgentStateInfo, agentStateTitle } from "./agent-state-model";
+import { AgentStateInfo, agentStateMark, agentStateTitle } from "./agent-state-model";
 import { AgentStates } from "./agent-state-store";
 import { useLocale } from "./i18n/i18n";
-import { useWorkingBeat } from "./working-beat";
+import { StateMark } from "./state-mark";
 
 export function AgentStateDot({ info, className }: { info: AgentStateInfo; className?: string }) {
-    const working = info?.state === "working";
-    useWorkingBeat(working);
     // The title is built by the model with t(): reading the language re-renders the dot when it changes.
     useLocale();
     if (info == null) {
         return null;
     }
-    return (
-        <span
-            className={cn(
-                "inline-block h-2 w-2 shrink-0 rounded-full",
-                AgentStateDotClasses[info.state] ?? AgentStateDotClasses.idle,
-                working && "mt-beat-turn",
-                className
-            )}
-            role="img"
-            aria-label={agentStateTitle(info)}
-            title={agentStateTitle(info)}
-        />
-    );
+    return <StateMark kind={agentStateMark(info.state)} label={agentStateTitle(info)} className={className} />;
 }
 
 // Without a block (a preview, another view) the store is not even started.

@@ -77,6 +77,15 @@ func TestAgentInputTypesTheCommand(t *testing.T) {
 	}
 }
 
+// #2724: Claude Code reconnects MoltenTerm's browser server from a typed line, only at an idle, empty prompt.
+func TestAgentInputMcpReconnectTypesTheServersName(t *testing.T) {
+	f := claudeInputTerm()
+	out := ask(f, AgentInputRequest{Action: agentcontinuity.ActionMcpReconnect})
+	if out.Result != InputSent || strings.Join(f.input, "|") != "\x15|/mcp reconnect molten-browser|\r" {
+		t.Fatalf("got %+v, typed %q", out, f.input)
+	}
+}
+
 func TestAgentInputQuitUsesTheAdapterExit(t *testing.T) {
 	f := claudeInputTerm()
 	out := ask(f, AgentInputRequest{Action: agentcontinuity.ActionQuit})
@@ -118,6 +127,13 @@ func TestAgentInputRefusals(t *testing.T) {
 		{"not in the table", func(f *inputTerm) {}, AgentInputRequest{Action: "rm -rf /"}, InputReasonUnknownAction, ""},
 		{"codex command for claude", func(f *inputTerm) {}, AgentInputRequest{Action: agentcontinuity.ActionDiff}, InputReasonUnknownAction, ""},
 		{"draft", func(f *inputTerm) { f.state.Draft = true }, AgentInputRequest{Action: agentcontinuity.ActionClear}, InputReasonDraft, ""},
+		{"mcp reconnect over a draft", func(f *inputTerm) { f.state.Draft = true }, AgentInputRequest{Action: agentcontinuity.ActionMcpReconnect}, InputReasonDraft, ""},
+		{"mcp reconnect while working", func(f *inputTerm) { f.run.State = molten.AgentStateWorking }, AgentInputRequest{Action: agentcontinuity.ActionMcpReconnect}, InputReasonWorking, OfferInterrupt},
+		{"mcp reconnect while waiting", func(f *inputTerm) { f.run.State = molten.AgentStateWaiting }, AgentInputRequest{Action: agentcontinuity.ActionMcpReconnect}, InputReasonWaiting, OfferGoto},
+		{"mcp reconnect is not a Codex command", func(f *inputTerm) {
+			f.procs[1].Name = "codex"
+			f.run.Agent = "codex"
+		}, AgentInputRequest{Agent: "codex", Action: agentcontinuity.ActionMcpReconnect}, InputReasonUnknownAction, ""},
 		{"shell ended", func(f *inputTerm) { f.procs = nil }, AgentInputRequest{Action: agentcontinuity.ActionClear}, InputReasonTerminalGone, ""},
 		{"terminal closed", func(f *inputTerm) { f.closed = true }, AgentInputRequest{Action: agentcontinuity.ActionClear}, InputReasonTerminalGone, ""},
 		{"tab not loaded, job gone", func(f *inputTerm) { f.attachErr = ErrTerminalGone }, AgentInputRequest{Action: agentcontinuity.ActionClear}, InputReasonTerminalGone, ""},
@@ -200,6 +216,20 @@ func TestAgentInputCodexTable(t *testing.T) {
 	f.input = nil
 	if out := ask(f, AgentInputRequest{Agent: "codex", Action: agentcontinuity.ActionPermissionMode}); out.Reason != InputReasonUnknownAction || len(f.input) != 0 {
 		t.Fatalf("codex has no Shift+Tab mode: %+v %q", out, f.input)
+	}
+}
+
+func TestAgentInputKimiTable(t *testing.T) {
+	f := claudeInputTerm()
+	f.procs[1].Name = "kimi"
+	f.run.Agent = "kimi"
+	out := ask(f, AgentInputRequest{Agent: "kimi", Action: agentcontinuity.ActionPermissions})
+	if out.Result != InputSent || strings.Join(f.input, "|") != "\x15|/permission|\r" || out.AgentName != "Kimi Code" {
+		t.Fatalf("got %+v, typed %q", out, f.input)
+	}
+	f.input = nil
+	if out := ask(f, AgentInputRequest{Agent: "kimi", Action: agentcontinuity.ActionPermissionMode}); out.Reason != InputReasonUnknownAction || len(f.input) != 0 {
+		t.Fatalf("kimi has no generalized permission mode: %+v %q", out, f.input)
 	}
 }
 

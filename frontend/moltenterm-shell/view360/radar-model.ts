@@ -146,10 +146,12 @@ function isHandoffApproval(entry: MoltentermNotification): boolean {
 
 // What each block waits for, from the signals the app already has: an agent waiting for an answer (FR-SHELL-011), a
 // handoff waiting for approval (FR-CONT-015, raised on the asking agent's block), an open notification on the block
-// (FR-SHELL-002; the shown ones, so a subject turned off never pulses).
+// (FR-SHELL-002; the shown ones, so a subject turned off never pulses), a page waiting for the developer's sign-in
+// (signIns: block id to the number of open questions, #2726; a tab or a panel out of sight would wait unseen otherwise).
 export function attentionByBlock(
     agentStates: Record<string, AgentStateInfo>,
-    notifications: MoltentermNotification[]
+    notifications: MoltentermNotification[],
+    signIns: Record<string, number> = {}
 ): Record<string, RadarAttention> {
     const rtn: Record<string, RadarAttention> = {};
     for (const entry of notifications ?? []) {
@@ -164,6 +166,11 @@ export function attentionByBlock(
     for (const info of Object.values(agentStates ?? {})) {
         if (info?.blockid && info.state === "waiting") {
             rtn[info.blockid] = "answer";
+        }
+    }
+    for (const [blockId, count] of Object.entries(signIns ?? {})) {
+        if (blockId && count > 0) {
+            rtn[blockId] = "answer";
         }
     }
     return rtn;

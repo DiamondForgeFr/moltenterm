@@ -10,15 +10,15 @@ function agent(id: string, invocation: string): OnboardingAgent {
         id,
         name: id,
         path: "/p",
-        invocation: invocation.replace("{name}", "morph"),
+        invocation: invocation.replace("{name}", "mt-morph"),
         format: "skill",
         installed: true,
         found: true,
         guides: [
             {
-                name: "molten-pipeline",
+                name: "mt-pipeline",
                 path: "/p",
-                invocation: invocation.replace("{name}", "molten-pipeline"),
+                invocation: invocation.replace("{name}", "mt-pipeline"),
                 installed: true,
             },
         ],
@@ -49,13 +49,13 @@ describe("your project step (FR-ONB-004)", () => {
         expect(WorkspaceColours).toContain(projectColour(""));
     });
 
-    it("writes /molten-pipeline in the chosen agent's syntax, else the generic sentence", () => {
-        expect(pipelineCall(agent("codex", "${name} <request>"), null)).toBe("$molten-pipeline");
-        expect(pipelineCall(agent("kimi", "/skill:{name} <request>"), null)).toBe("/skill:molten-pipeline");
+    it("writes /mt-pipeline in the chosen agent's syntax, else the generic sentence", () => {
+        expect(pipelineCall(agent("codex", "${name} <request>"), null)).toBe("$mt-pipeline");
+        expect(pipelineCall(agent("kimi", "/skill:{name} <request>"), null)).toBe("/skill:mt-pipeline");
         const generic = agent("generic", "Read /d/{name}.md and follow it with my request: <request>");
         expect(pipelineCall(null, generic)).toBe(
-            "Read /d/molten-pipeline.md and follow it with my request: connect this project to Mission Control"
+            "Read /d/mt-pipeline.md and follow it with my request: connect this project to Mission Control"
         );
-        expect(pipelineCall(null, null)).toBe("/molten-pipeline");
+        expect(pipelineCall(null, null)).toBe("/mt-pipeline");
     });
 });

@@ -89,7 +89,7 @@ const UserMessageFiles = memo(({ fileParts }: UserMessageFilesProps) => {
                             </div>
                             <div
                                 className="text-[10px] text-primary truncate w-full max-w-16"
-                                title={file.data?.filename || "File"}
+                                data-tip={file.data?.filename || "File"} // MOLTENTERM-PATCH (#2661): the suite's tip
                             >
                                 {file.data?.filename || "File"}
                             </div>

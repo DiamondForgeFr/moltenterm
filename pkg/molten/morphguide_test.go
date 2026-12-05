@@ -13,7 +13,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten/agentdocs"
 )
 
-// FR-MORPH-018 (TC-MORPH-024): the /morph guide follows the v7 flow, the same nine steps for every agent.
+// FR-MORPH-018 (TC-MORPH-024): the /mt-morph guide follows the v7 flow, the same nine steps for every agent.
 
 var morphV7Steps = []string{
 	"Look first.",
@@ -279,7 +279,7 @@ func TestMorphOutOfReachPointsToTheV7Stories(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"#1890", "#1892", "#1897", "#1898", "A mod built through `/morph` asks for this trust at one moment"} {
+	for _, want := range []string{"#1890", "#1892", "#1897", "#1898", "A mod built through `/mt-morph` asks for this trust at one moment"} {
 		if !strings.Contains(string(format), want) {
 			t.Errorf("mod-format.md lacks %q", want)
 		}
@@ -303,7 +303,7 @@ func TestMorphGuideWrittenByMoltenDocsHasTheSameFlow(t *testing.T) {
 	if err := WriteDocs(dir); err != nil {
 		t.Fatal(err)
 	}
-	written, err := os.ReadFile(filepath.Join(dir, "morph.md"))
+	written, err := os.ReadFile(filepath.Join(dir, "mt-morph.md"))
 	if err != nil {
 		t.Fatal(err)
 	}

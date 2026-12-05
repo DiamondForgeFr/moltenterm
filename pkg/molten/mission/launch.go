@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -32,7 +33,9 @@ import (
 // launch checks the version out (the main checkout detached at its head, or the branch's worktree), runs the recipe's
 // preparation in order, starts its servers each in a session of its own and waits for their ports. Its state and the
 // log of each step live in <data>/molten/launch/<project>/ and survive a wavesrv restart: the servers keep running and
-// are followed again. Nothing starts unasked: every start, stop and retry is a click in a window.
+// are followed again. Nothing starts unasked: every start, stop and retry is a click in a window. A web version's page
+// opens in a browser panel; an app version (#2631) runs as a temporary instance on a data folder the launch makes and,
+// once the instance ends (Stop, a replacing launch, the developer closing it), removes.
 
 const (
 	LaunchPlanCommand  = "moltenmissionlaunchplan"
@@ -73,6 +76,13 @@ const (
 	launchGitTimeout     = 2 * time.Minute
 	launchMaxDirty       = 20
 	launchHoldersTimeout = 5 * time.Second
+
+	// An app launch's throw-away data folder (#2631), handed to its steps: the server commands point the app at it.
+	LaunchAppDirEnv = "MOLTEN_LAUNCH_APP_DIR"
+	// Marks a folder the launch made, so that it never removes one it did not make.
+	launchAppMarker = ".moltenterm-launch-app"
+	// Short on purpose: an app such as MoltenTerm puts a unix socket in its data folder, whose path has a length limit.
+	launchAppPrefix = "mtl-"
 )
 
 // must match LaunchTarget in frontend/moltenterm-shell/reviews/reviews-launch-model.ts
@@ -105,6 +115,10 @@ type LaunchState struct {
 	Dir    string       `json:"dir"`
 	Id     string       `json:"id"`
 	Target LaunchTarget `json:"target"`
+	// The recipe's kind (molten.PipelineLaunchKind…): a web launch opens Url in a browser panel, an app opens nothing.
+	Kind string `json:"kind,omitempty"`
+	// An app launch's throw-away data folder; emptied once the instance ends and the folder is removed.
+	AppDir string `json:"appdir,omitempty"`
 	// The folder served: the project's main checkout, or the branch's worktree.
 	ServeDir string       `json:"servedir"`
 	Worktree bool         `json:"worktree,omitempty"`
@@ -186,8 +200,11 @@ type Launches struct {
 	// The processes listening on a local port; tests replace it.
 	holders      func(ctx context.Context, port int) ([]LaunchPortHolder, error)
 	readyTimeout time.Duration
-	states       map[string]*LaunchState
-	runs         map[string]*launchRun
+	// Where app launches make their data folders, and how the processes still naming one are ended; tests replace both.
+	appBase   string
+	killByDir func(dir string)
+	states    map[string]*LaunchState
+	runs      map[string]*launchRun
 	// The servers this wavesrv started, by pid: their end is known at once.
 	exited   map[int]chan struct{}
 	watching map[string]bool
@@ -202,6 +219,7 @@ func LaunchDir(dataDir string) string {
 func MakeLaunches(baseDir string, git Runner, publish func(LaunchState)) *Launches {
 	return &Launches{baseDir: baseDir, recipes: &launchRecipes{file: filepath.Join(baseDir, launchRecipesFile)}, git: git,
 		publish: publish, now: time.Now, holders: listeningHolders, readyTimeout: launchReadyTimeout,
+		appBase: launchAppBase(), killByDir: killProcessesNaming,
 		states: map[string]*LaunchState{}, runs: map[string]*launchRun{}, exited: map[int]chan struct{}{},
 		watching: map[string]bool{}, stopping: map[int]bool{}}
 }
@@ -259,13 +277,21 @@ func (l *Launches) loadLocked(dir string) *LaunchState {
 	if state.State == LaunchStateStarting {
 		l.failLocked(&state, -1, uimsg.Make("mission.launch.interrupted"), "MoltenTerm stopped while the version was starting")
 	}
+	lost := false
 	if state.State == LaunchStateRunning {
 		for _, step := range state.Steps {
 			if step.Kind == LaunchStepServer && step.Pid > 0 && !processAlive(step.Pid) {
 				l.failLocked(&state, -1, uimsg.Make("mission.launch.lost"), "a server of the version stopped while MoltenTerm was closed")
+				lost = true
 				break
 			}
 		}
+	}
+	// An app instance that ended while MoltenTerm was closed leaves no data folder behind.
+	if state.AppDir != "" && (lost || state.State == LaunchStateStopped) {
+		l.removeAppDir(state.AppDir)
+		state.AppDir = ""
+		l.writeStateLocked(&state)
 	}
 	l.states[dir] = &state
 	if state.State == LaunchStateRunning {
@@ -484,7 +510,11 @@ func launchSteps(recipe *LaunchRecipe) []LaunchStep {
 	return steps
 }
 
+// launchUrl is the page a web launch opens; an app opens none, whatever its servers listen on.
 func launchUrl(recipe *LaunchRecipe) string {
+	if recipe.Kind == molten.PipelineLaunchKindApp {
+		return ""
+	}
 	if recipe.Url != "" {
 		return recipe.Url
 	}
@@ -529,6 +559,10 @@ func (l *Launches) Start(req LaunchStartRequest) (LaunchState, error) {
 	if recipe == nil {
 		return LaunchState{}, uimsg.Errorf(uimsg.Make("mission.launch.noRecipe"), "the project has no confirmed launch recipe")
 	}
+	// A recipe confirmed before the kind was asked (#2631) is confirmed again: nothing is guessed from its URL.
+	if recipe.Kind != molten.PipelineLaunchKindWeb && recipe.Kind != molten.PipelineLaunchKindApp {
+		return LaunchState{}, uimsg.Errorf(uimsg.Make("mission.launch.noKind"), "the launch recipe does not say whether the version is a web page or an app")
+	}
 	plan, err := l.Plan(LaunchPlanRequest{Dir: req.Dir, Target: req.Target})
 	if err != nil {
 		return LaunchState{}, err
@@ -551,8 +585,15 @@ func (l *Launches) Start(req LaunchStartRequest) (LaunchState, error) {
 	}
 	previous := l.stopActive(req.Dir)
 	now := l.now()
-	state := &LaunchState{Dir: filepath.Clean(req.Dir), Id: newRunId(now), Target: req.Target, ServeDir: plan.ServeDir, Worktree: plan.Worktree,
+	state := &LaunchState{Dir: filepath.Clean(req.Dir), Id: newRunId(now), Target: req.Target, Kind: recipe.Kind, ServeDir: plan.ServeDir, Worktree: plan.Worktree,
 		State: LaunchStateStarting, Steps: launchSteps(recipe), Url: launchUrl(recipe), StartedAt: now.UnixMilli()}
+	if recipe.Kind == molten.PipelineLaunchKindApp {
+		appDir, err := l.makeAppDir()
+		if err != nil {
+			return LaunchState{}, uimsg.Errorf(uimsg.Make("mission.launch.appDirFailed", "detail", err.Error()), "the app's data folder could not be made: %w", err)
+		}
+		state.AppDir = appDir
+	}
 	if previous != nil && previous.Previous != "" && !previous.Worktree {
 		state.Previous = previous.Previous
 	}
@@ -699,10 +740,12 @@ func (l *Launches) stopServers(state *LaunchState) {
 		}(step.Pid)
 	}
 	wg.Wait()
+	appDir := ""
 	l.setState(state.Dir, func(s *LaunchState) {
 		if s.Id != state.Id {
 			return
 		}
+		appDir, s.AppDir = s.AppDir, ""
 		for i := range s.Steps {
 			if s.Steps[i].State == LaunchStepRunning || (s.Steps[i].Kind == LaunchStepServer && s.Steps[i].State == LaunchStepDone) {
 				s.Steps[i].State = LaunchStepStopped
@@ -713,6 +756,50 @@ func (l *Launches) stopServers(state *LaunchState) {
 			s.State = LaunchStateStopped
 		}
 	})
+	l.removeAppDir(appDir)
+}
+
+func launchAppBase() string {
+	if runtime.GOOS == "windows" {
+		return os.TempDir()
+	}
+	return "/tmp"
+}
+
+// makeAppDir makes an app launch's throw-away data folder, marked as the launch's own.
+func (l *Launches) makeAppDir() (string, error) {
+	if err := os.MkdirAll(l.appBase, 0700); err != nil {
+		return "", err
+	}
+	dir, err := os.MkdirTemp(l.appBase, launchAppPrefix)
+	if err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(filepath.Join(dir, launchAppMarker), []byte("MoltenTerm launch\n"), 0600); err != nil {
+		os.RemoveAll(dir)
+		return "", err
+	}
+	return dir, nil
+}
+
+func launchAppDirMarked(dir string) bool {
+	_, err := os.Stat(filepath.Join(dir, launchAppMarker))
+	return err == nil
+}
+
+// removeAppDir ends what still runs from an app instance's data folder (`pkill -9 -f <dir>`: its helpers may have left
+// the server's process group) and removes the folder, only when the launch made it.
+func (l *Launches) removeAppDir(dir string) {
+	if dir == "" {
+		return
+	}
+	if !launchAppDirMarked(dir) {
+		return
+	}
+	if l.killByDir != nil {
+		l.killByDir(dir)
+	}
+	os.RemoveAll(dir)
 }
 
 // Stop stops the project's version; the checkout stays as it is.
@@ -731,7 +818,7 @@ func (l *Launches) Retry(req LaunchDirRequest) (LaunchState, error) {
 	}
 	dir := filepath.Clean(req.Dir)
 	l.lock.Lock()
-	state := l.loadLocked(dir)
+	state := copyLaunchState(l.loadLocked(dir))
 	running := l.runs[dir] != nil
 	l.lock.Unlock()
 	if state == nil || state.State != LaunchStateFailed || running {
@@ -747,7 +834,16 @@ func (l *Launches) Retry(req LaunchDirRequest) (LaunchState, error) {
 	if l.recipes.get(dir) == nil {
 		return LaunchState{}, uimsg.Errorf(uimsg.Make("mission.launch.noRecipe"), "the project has no confirmed launch recipe")
 	}
+	kind, appDir := state.Kind, state.AppDir
+	if kind == molten.PipelineLaunchKindApp && (appDir == "" || !launchAppDirMarked(appDir)) {
+		made, err := l.makeAppDir()
+		if err != nil {
+			return LaunchState{}, uimsg.Errorf(uimsg.Make("mission.launch.appDirFailed", "detail", err.Error()), "the app's data folder could not be made: %w", err)
+		}
+		appDir = made
+	}
 	rtn := l.setState(dir, func(s *LaunchState) {
+		s.AppDir = appDir
 		s.State = LaunchStateStarting
 		s.Error, s.ErrorText = "", nil
 		for i := from; i < len(s.Steps); i++ {
@@ -1075,12 +1171,31 @@ func launchTargetLabel(target LaunchTarget) string {
 func (l *Launches) stepCommand(state *LaunchState, step LaunchStep, logFile *os.File) *exec.Cmd {
 	cmd := exec.Command("/bin/sh", "-c", step.Run)
 	cmd.Dir = filepath.Join(state.ServeDir, filepath.FromSlash(step.Cwd))
-	cmd.Env = append(commandEnv(), "MOLTEN_LAUNCH_DIR="+state.ServeDir, "MOLTEN_LAUNCH_COMMIT="+state.Commit, "MOLTEN_LAUNCH_BRANCH="+state.Target.Branch)
+	env := stepEnv()
+	if state.AppDir != "" {
+		env = launchAppEnv(env, state.AppDir)
+	}
+	cmd.Env = append(env, "MOLTEN_LAUNCH_DIR="+state.ServeDir, "MOLTEN_LAUNCH_COMMIT="+state.Commit, "MOLTEN_LAUNCH_BRANCH="+state.Target.Branch)
 	cmd.Stdout = logFile
 	cmd.Stderr = logFile
 	cmd.Stdin = nil
 	detachRun(cmd)
 	return cmd
+}
+
+// launchAppEnv keeps MoltenTerm's own variables (its data and config homes, its sockets' tokens, Electron's run-as-node)
+// away from an app instance, so that it never reaches the developer's data or the gold, and names its data folder.
+func launchAppEnv(env []string, appDir string) []string {
+	rtn := []string{}
+	for _, kv := range env {
+		name, _, _ := strings.Cut(kv, "=")
+		upper := strings.ToUpper(name)
+		if strings.HasPrefix(upper, "WAVETERM_") || strings.HasPrefix(upper, "MOLTENTERM_") || upper == "ELECTRON_RUN_AS_NODE" || upper == "ELECTRON_RENDERER_URL" || upper == LaunchAppDirEnv {
+			continue
+		}
+		rtn = append(rtn, kv)
+	}
+	return append(rtn, LaunchAppDirEnv+"="+appDir)
 }
 
 // lastLogLine is a failed step's reason as its log tells it.
@@ -1255,13 +1370,46 @@ func (l *Launches) serverExited(dir string, id string, i int, pid int, code int)
 	if stopping {
 		return
 	}
+	var ended *LaunchState
 	l.setState(dir, func(s *LaunchState) {
 		if s.Id != id || i >= len(s.Steps) || s.Steps[i].Pid != pid || s.Steps[i].State == LaunchStepStopped {
+			return
+		}
+		if s.Kind == molten.PipelineLaunchKindApp {
+			ended = l.appEndedLocked(s, i, code)
 			return
 		}
 		last := l.lastLogLine(dir, s.Steps[i].Id)
 		l.failLocked(s, i, uimsg.Make("mission.launch.serverExited", "code", strconv.Itoa(code), "line", last), fmt.Sprintf("the server stopped (exit %d): %s", code, last))
 	})
+	l.endAppInstance(ended)
+}
+
+// appEndedLocked records the end of an app instance's process: closing the app (exit 0) stops the version as Stop
+// does, a crash fails it. Returns the state whose other servers and data folder go with it.
+func (l *Launches) appEndedLocked(s *LaunchState, i int, code int) *LaunchState {
+	if code == 0 {
+		s.Steps[i].State = LaunchStepStopped
+		s.Steps[i].FinishedAt = l.now().UnixMilli()
+		s.State = LaunchStateStopped
+	} else {
+		last := l.lastLogLine(s.Dir, s.Steps[i].Id)
+		l.failLocked(s, i, uimsg.Make("mission.launch.serverExited", "code", strconv.Itoa(code), "line", last), fmt.Sprintf("the app stopped (exit %d): %s", code, last))
+	}
+	return copyLaunchState(s)
+}
+
+// endAppInstance stops what the ended instance still runs and removes its data folder, off the exit's goroutine.
+func (l *Launches) endAppInstance(state *LaunchState) {
+	if state == nil {
+		return
+	}
+	go func() {
+		defer func() {
+			panichandler.PanicHandler("molten:mission:launch:app-ended", recover())
+		}()
+		l.stopServers(state)
+	}()
 }
 
 // watchLocked follows a running version's servers this wavesrv did not start (after a restart).
@@ -1294,13 +1442,20 @@ func (l *Launches) watchLocked(dir string) {
 				if l.exitedChan(step.Pid) != nil || l.isStopping(step.Pid) || processAlive(step.Pid) {
 					continue
 				}
+				var ended *LaunchState
 				l.setState(dir, func(s *LaunchState) {
 					if s.Id != state.Id || s.Steps[i].Pid != step.Pid || s.Steps[i].State != LaunchStepDone {
+						return
+					}
+					// Its exit code is unknown here: an app most often ends because the developer closed it.
+					if s.Kind == molten.PipelineLaunchKindApp {
+						ended = l.appEndedLocked(s, i, 0)
 						return
 					}
 					l.failLocked(s, i, uimsg.Make("mission.launch.serverExited", "code", "?", "line", l.lastLogLine(dir, step.Id)),
 						"the server stopped")
 				})
+				l.endAppInstance(ended)
 			}
 		}
 	}()

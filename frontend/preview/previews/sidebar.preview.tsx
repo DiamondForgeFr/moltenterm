@@ -2,11 +2,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // The workspace sidebar (#1183, FR-SHELL-079) in a window-sized frame, on mock objects: a workspace with its Project
-// tab (a tile) and three temporary views, to compare with the #1181 prototype.
+// tab (a tile) and three temporary views, to compare with the #1181 prototype. ?theme=light shows the light theme.
 
 import { mockObjectForPreview } from "@/app/store/wos";
 import { PreviewTabId, PreviewWindowId, PreviewWorkspaceId } from "@/preview/mock/mockwaveenv";
+import { DndProvider } from "react-dnd";
+import { HTML5Backend } from "react-dnd-html5-backend";
+import "../../moltenterm-shell/moltenterm-shell.css";
 import { SidebarContentStrip, WorkspaceSidebar } from "../../moltenterm-shell/sidebar/workspace-sidebar";
+import { installPreviewRpc } from "../mock/preview-rpc";
+
+if (new URLSearchParams(globalThis.location?.search).get("theme") === "light") {
+    globalThis.document?.documentElement.classList.add("mt-light", "df-light");
+}
+
+installPreviewRpc("preview-sidebar-tab");
 
 const ProjectTabId = "preview-sidebar-project";
 const OtherTabIds = ["preview-sidebar-review", "preview-sidebar-docs"];
@@ -45,19 +55,21 @@ seed();
 
 export function SidebarPreview() {
     return (
-        <div
-            className="relative flex overflow-hidden rounded-6 border border-border"
-            style={{ width: 1100, height: 720, background: "#3a2416" }}
-            data-testid="sidebar-preview-frame"
-        >
-            <WorkspaceSidebar />
-            <div className="flex min-w-0 flex-grow flex-col overflow-hidden pr-[5px] pb-2">
-                <SidebarContentStrip />
-                <div className="flex min-h-0 flex-grow gap-1.5">
-                    <div className="flex-1 rounded-6 bg-[#1b1917] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)]" />
-                    <div className="flex-1 rounded-6 bg-[#1b1917] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)]" />
+        <DndProvider backend={HTML5Backend}>
+            <div
+                className="relative flex overflow-hidden rounded-6 border border-border"
+                style={{ width: 1100, height: 720, background: "#3a2416" }}
+                data-testid="sidebar-preview-frame"
+            >
+                <WorkspaceSidebar />
+                <div className="flex min-w-0 flex-grow flex-col overflow-hidden pr-[5px] pb-2">
+                    <SidebarContentStrip />
+                    <div className="flex min-h-0 flex-grow gap-1.5">
+                        <div className="flex-1 rounded-6 bg-[#1b1917] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)]" />
+                        <div className="flex-1 rounded-6 bg-[#1b1917] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)]" />
+                    </div>
                 </div>
             </div>
-        </div>
+        </DndProvider>
     );
 }

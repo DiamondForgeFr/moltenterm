@@ -12,7 +12,6 @@ import {
     clearArchiveUpdate,
     clearedMarks,
     ClosedRetentionMs,
-    formatAge,
     handledUpdate,
     makeNotificationId,
     MaxClosedPerKey,
@@ -307,13 +306,6 @@ describe("situations (FR-MC-010)", () => {
 describe("helpers", () => {
     it("makes sortable unique ids", () => {
         expect(makeNotificationId(36, () => 0)).toBe("10-000000");
-    });
-
-    it("formats ages", () => {
-        expect(formatAge(0, 30_000)).toBe("now");
-        expect(formatAge(0, 5 * 60_000)).toBe("5 min");
-        expect(formatAge(0, 3 * 3600_000)).toBe("3 h");
-        expect(formatAge(0, 49 * 3600_000)).toBe("2 d");
     });
 });
 

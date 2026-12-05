@@ -26,6 +26,8 @@ import {
 import { SlowSyncIpcMs } from "./moltenterm-hang-model";
 // MOLTENTERM-PATCH (#2335): the log files' size and clear, and the note past the high mark
 import { LogsClearChannel, LogsHighChannel, LogsInfoChannel, LogsListenChannel } from "./moltenterm-logs-ipc";
+import { PictureChannel } from "./moltenterm-switch-picture"; // MOLTENTERM-PATCH (#2375)
+import { receivePicture } from "./moltenterm-switch-picture-receive"; // MOLTENTERM-PATCH (#2375)
 import { webBlockWebviewSelector } from "./moltenterm-webselector-policy"; // MOLTENTERM-PATCH (#1961)
 
 function sendSync(channel: string, ...args: any[]): any {
@@ -34,6 +36,12 @@ function sendSync(channel: string, ...args: any[]): any {
 
 // Answered on the page's own thread: a page stuck in a long task answers late, which is what Electron main measures.
 ipcRenderer.on(HangPingChannel, (_event, seq: number) => ipcRenderer.send(HangPongChannel, seq));
+
+// MOLTENTERM-PATCH (#2375): the picture of a switch arrives as bytes, becomes a blob URL on the page's root, and the
+// scripts main runs read it (emain/moltenterm-switch-picture-receive.ts)
+ipcRenderer.on(PictureChannel, (_event, mime: unknown, bytes: unknown) =>
+    receivePicture(document.documentElement, mime, bytes)
+);
 
 // update type in custom.d.ts (ElectronApi type)
 contextBridge.exposeInMainWorld("api", {
@@ -120,6 +128,7 @@ contextBridge.exposeInMainWorld("api", {
     revealNativePath: (filePath: string) => ipcRenderer.send("reveal-native-path", filePath), // MOLTENTERM-PATCH (#1575)
     copyFileToClipboard: (filePath: string) => ipcRenderer.invoke("moltenterm-copy-file", filePath), // MOLTENTERM-PATCH (#2115): emain/moltenterm-file-clipboard.ts
     openThirdPartyNotices: () => ipcRenderer.invoke("moltenterm-open-third-party-notices"), // MOLTENTERM-PATCH (#2126)
+    openWorkspaceWindow: (workspaceId: string) => ipcRenderer.invoke("moltenterm-open-workspace-window", workspaceId), // MOLTENTERM-PATCH (#2476): emain/moltenterm-contexts-ipc.ts
     captureScreenshot: (rect: Rectangle, opts?: { width?: number; flatSkipTop?: number }) =>
         ipcRenderer.invoke("capture-screenshot", rect, opts), // MOLTENTERM-PATCH (#1545, #1814): optional thumbnail width, flat-frame check
     setKeyboardChordMode: () => ipcRenderer.send("set-keyboard-chord-mode"),
@@ -129,7 +138,8 @@ contextBridge.exposeInMainWorld("api", {
     setWindowButtons: (state: { visible: boolean; zoom: number; peekGap?: number } | null) =>
         ipcRenderer.send("moltenterm-window-buttons", state),
     // MOLTENTERM-PATCH (#1281): the workspace's look, see-through and blur (emain/moltenterm-window-look.ts)
-    setWindowLook: (look: { translucent: boolean; blur: boolean }) => ipcRenderer.send("moltenterm-window-look", look),
+    setWindowLook: (look: { translucent: boolean; blur: boolean; reducedMotion?: boolean }) =>
+        ipcRenderer.send("moltenterm-window-look", look), // MOLTENTERM-PATCH (#2390): with the page's reduced-motion rule
     getWindowLookSupport: () => ipcRenderer.invoke("moltenterm-window-look-support"),
     closeBuilderWindow: () => ipcRenderer.send("close-builder-window"),
     incrementTermCommands: (opts?: { isRemote?: boolean; isWsl?: boolean; isDurable?: boolean }) =>
@@ -169,8 +179,18 @@ contextBridge.exposeInMainWorld("api", {
         browserTabId: string,
         webContentsId: number,
         tabId?: string,
-        workspaceId?: string
-    ) => ipcRenderer.send("moltenterm-webview-registered", blockId, browserTabId, webContentsId, tabId, workspaceId),
+        workspaceId?: string,
+        downloadOpener?: { blockId: string; browserTabId: string }
+    ) =>
+        ipcRenderer.send(
+            "moltenterm-webview-registered",
+            blockId,
+            browserTabId,
+            webContentsId,
+            tabId,
+            workspaceId,
+            downloadOpener
+        ),
     // MOLTENTERM-PATCH (#2310): a web page panel's docked developer tools and site data (emain/moltenterm-browser-inspector.ts)
     moltentermInspectorOpen: (pageId: number, place: unknown, point: unknown) =>
         ipcRenderer.invoke("moltenterm-inspector-open", pageId, place, point),
@@ -203,6 +223,26 @@ contextBridge.exposeInMainWorld("api", {
     // MOLTENTERM-PATCH (#1979): the user's pick of a client certificate for a site (emain/moltenterm-client-certificates.ts)
     moltentermClientCertificateAnswer: (requestId: string, decision: string, fingerprint?: string) =>
         ipcRenderer.send("moltenterm-client-certificate-answer", requestId, decision, fingerprint),
+    // MOLTENTERM-PATCH (#2726): the developer's sign-in to a page behind HTTP authentication (emain/moltenterm-http-auth.ts)
+    moltentermHttpAuthAnswer: (requestId: string, decision: string, username?: string, password?: string) =>
+        ipcRenderer.send("moltenterm-http-auth-answer", requestId, decision, username, password),
+    // MOLTENTERM-PATCH (#2727): the in-memory session of a private page's panel (emain/moltenterm-private-sessions.ts)
+    moltentermPrivateSession: (blockId: string, request: unknown) =>
+        ipcRenderer.invoke("moltenterm-private-session", blockId, request),
+    // a page that turns private or discreet, or back to normal, and what it asks to erase of its traces
+    moltentermPrivateConvert: (blockId: string, request: unknown) =>
+        ipcRenderer.invoke("moltenterm-private-convert", blockId, request),
+    moltentermPrivateErase: (blockId: string, request: unknown) =>
+        ipcRenderer.invoke("moltenterm-private-erase", blockId, request),
+    // MOLTENTERM-PATCH (#1980): the connection state main keeps for a page (emain/moltenterm-connection.ts)
+    moltentermConnectionGet: (webContentsId: number) => ipcRenderer.invoke("moltenterm-connection-get", webContentsId),
+    // MOLTENTERM-PATCH (#2482): the lookalike warning (emain/moltenterm-lookalike.ts): the addresses the window knows, the
+    // navigation held for a page, and the user's Continue
+    moltentermLookalikeKnown: (bookmarks: string[], pinned: string[]) =>
+        ipcRenderer.send("moltenterm-lookalike-known", bookmarks, pinned),
+    moltentermLookalikeHeld: (webContentsId: number) => ipcRenderer.invoke("moltenterm-lookalike-held", webContentsId),
+    moltentermLookalikeContinue: (webContentsId: number) =>
+        ipcRenderer.send("moltenterm-lookalike-continue", webContentsId),
     // MOLTENTERM-PATCH (#161): the app menu's Getting Started (emain/moltenterm-onboarding.ts)
     onMoltentermGettingStarted: (callback: () => void) =>
         ipcRenderer.on("moltenterm-getting-started", () => callback()),
@@ -226,6 +266,9 @@ contextBridge.exposeInMainWorld("api", {
     onMoltentermViewPending: (callback: (state: any) => void) =>
         ipcRenderer.on("moltenterm-view-pending", (_event, state) => callback(state)),
     moltentermViewPendingAction: (action: string) => ipcRenderer.send("moltenterm-view-pending-action", action),
+    // MOLTENTERM-PATCH (#2375): a hover, a focus or a press on a workspace's dot prepares its switch picture
+    moltentermSwitchIntent: (target: { workspaceId?: string; tabId?: string }) =>
+        ipcRenderer.send("moltenterm-switch-intent", target),
     // MOLTENTERM-PATCH (#455): the window's focus, minimised and shown state for the tab activity model
     // (emain/moltenterm-tab-activity.ts)
     moltentermGetWindowActivity: () => sendSync("moltenterm-window-activity-get"),
@@ -412,6 +455,34 @@ ipcRenderer.on("moltenterm-client-certificate-done", (e, requestId) => {
     window.dispatchEvent(
         new CustomEvent("moltenterm-client-certificate-done", { detail: { requestid: requestId } })
     );
+});
+
+// MOLTENTERM-PATCH (#2726): a page asks for a user name and a password (emain/moltenterm-http-auth.ts). Same path as the
+// certificate question: the panel tab's webview shows the dialog, a webview no panel handles cancels the request.
+ipcRenderer.on("moltenterm-http-auth-ask", (e, requestId, webContentsId, ask) => {
+    const source = webviewByContentsId(webContentsId);
+    const event = new CustomEvent("moltenterm-http-auth", {
+        detail: ask,
+        cancelable: true,
+    });
+    const handled = source != null && !source.dispatchEvent(event);
+    if (!handled) {
+        ipcRenderer.send("moltenterm-http-auth-answer", requestId, "dismiss");
+    }
+});
+ipcRenderer.on("moltenterm-http-auth-done", (e, requestId) => {
+    window.dispatchEvent(new CustomEvent("moltenterm-http-auth-done", { detail: { requestid: requestId } }));
+});
+
+// MOLTENTERM-PATCH (#2482): a navigation of a page was held as a lookalike domain (emain/moltenterm-lookalike.ts); the
+// panel tab's webview shows the warning.
+ipcRenderer.on("moltenterm-lookalike-held-event", (e, webContentsId, hold) => {
+    webviewByContentsId(webContentsId)?.dispatchEvent(new CustomEvent("moltenterm-lookalike-held", { detail: hold }));
+});
+
+// MOLTENTERM-PATCH (#1980): how a page is served changed (emain/moltenterm-connection.ts); the panel tab's webview shows it.
+ipcRenderer.on("moltenterm-connection-state", (e, webContentsId, state) => {
+    webviewByContentsId(webContentsId)?.dispatchEvent(new CustomEvent("moltenterm-connection", { detail: state }));
 });
 
 ipcRenderer.on("webcontentsid-from-blockid", (e, blockId, responseCh) => {

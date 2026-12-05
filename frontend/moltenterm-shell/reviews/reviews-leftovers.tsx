@@ -16,12 +16,14 @@ import { useEffect, useMemo } from "react";
 import { AgentStates } from "../agent-state-store";
 import { DialogFrame } from "../dialog-frame";
 import { useT, useTCount } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
 import { openWebLink } from "../open-web-link";
 import { showPanel } from "../review/review-panels";
 import { keptButtonLabel, lossLines, panelLines } from "../review/review-stepper";
-import { DominoLoader } from "../suite/suite";
-import { CalmButton, MoltenButton, MoreButton, RailColours, SentenceClasses } from "./reviews-card";
+import { BarTool } from "../suite/bar-tool";
+import { MoltenButton } from "../suite/button";
+import { BlockRows, DominoLoader } from "../suite/suite";
+import { suiteIcon } from "../suite/suite-icons";
+import { RailColours, SentenceClasses } from "./reviews-card";
 import { LeftoverAsks, useLeftoverAsks } from "./reviews-leftover-asks";
 import { heldByLiveOwner, unreachableOwner } from "./reviews-leftover-owner-model";
 import { LeftoverConfirm, LeftoversModel, LeftoverState } from "./reviews-leftovers-client";
@@ -35,11 +37,9 @@ import {
 } from "./reviews-leftovers-model";
 import type { ReviewsAnswer } from "./reviews-model";
 import { ReviewsFolds, sectionOpen } from "./reviews-order-store";
-import { SectionHeading } from "./reviews-section-heading";
+import { ReviewsSection } from "./reviews-section";
+import { leftoversSummary } from "./reviews-summary";
 import type { UpcomingAnswer, UpcomingLeftover } from "./reviews-upcoming-model";
-
-const DestructiveButton =
-    "molten-btn molten-btn-destructive flex h-[26px] shrink-0 cursor-pointer items-center gap-1.5 rounded-6 px-2.5 text-12 disabled:cursor-default disabled:opacity-50";
 
 const PartIcons: Record<string, string> = {
     worktree: "folder",
@@ -131,6 +131,7 @@ export function LeftoversView({
     onToggle: (open: boolean) => void;
 }) {
     const t = useT();
+    const tCount = useTCount();
     const model = LeftoversModel.getInstance();
     const cleanup = useAtomValue(model.statesAtom);
     const all = useAtomValue(model.allAtom);
@@ -139,50 +140,48 @@ export function LeftoversView({
     const confirming = targets.find((x) => stateOf(x).confirm != null);
     const anyBusy = targets.some((x) => stateOf(x).busy);
     return (
-        <section className="flex flex-col gap-2" aria-label={t("reviewsAgents.leftovers.title")}>
-            <SectionHeading
+        <>
+            <ReviewsSection
+                icon={suiteIcon("delete")}
                 title={t("reviewsAgents.leftovers.title")}
                 count={items.length}
-                hint={t("reviewsAgents.leftovers.hint")}
+                summary={leftoversSummary({ t, tc: tCount }, items.length)}
                 open={open}
                 onToggle={() => onToggle(!open)}
                 testId="reviews-leftovers-toggle"
-            >
-                {items.length > 1 ? (
-                    <button
-                        type="button"
-                        className={CalmButton}
-                        disabled={anyBusy}
-                        onClick={() => model.askAll(targets)}
-                        data-testid="reviews-leftovers-all"
-                    >
-                        {t("reviewsAgents.leftovers.cleanAll")}
-                    </button>
-                ) : null}
-            </SectionHeading>
-            {open ? (
-                <div
-                    className="overflow-clip rounded-4 border border-border [overflow-clip-margin:1px]"
-                    role="list"
-                    data-testid="reviews-leftovers"
-                >
-                    {items.map((item) => (
-                        <LeftoverCard
-                            key={`${item.target.dir}:${item.target.leftover.branch}`}
-                            target={item.target}
-                            state={stateOf(item.target)}
-                            repoUrl={item.repoUrl}
-                            mark={item.mark}
+                actions={
+                    items.length > 1 ? (
+                        <BarTool
+                            label={t("reviewsAgents.leftovers.cleanAll")}
+                            icon={suiteIcon("delete")}
+                            text={t("reviewsAgents.leftovers.cleanAll")}
+                            disabled={anyBusy}
+                            onClick={() => model.askAll(targets)}
+                            testId="reviews-leftovers-all"
                         />
-                    ))}
-                </div>
-            ) : null}
+                    ) : undefined
+                }
+            >
+                {open ? (
+                    <BlockRows role="list" data-testid="reviews-leftovers">
+                        {items.map((item) => (
+                            <LeftoverCard
+                                key={`${item.target.dir}:${item.target.leftover.branch}`}
+                                target={item.target}
+                                state={stateOf(item.target)}
+                                repoUrl={item.repoUrl}
+                                mark={item.mark}
+                            />
+                        ))}
+                    </BlockRows>
+                ) : null}
+            </ReviewsSection>
             {confirming != null ? (
                 <ConfirmDialog target={confirming} confirm={stateOf(confirming).confirm} />
             ) : all != null ? (
                 <AllDialog targets={all} projects={projectNames(items)} />
             ) : null}
-        </section>
+        </>
     );
 }
 
@@ -249,7 +248,7 @@ function LeftoverCard({
             role="listitem"
             data-branch={leftover.branch}
             data-tone="wait"
-            className="relative flex flex-col gap-1 border-b border-border py-2.5 pr-3 pl-[15px] last:border-b-0"
+            className="relative flex flex-col gap-1 px-4 py-2.5"
             data-testid="reviews-leftover"
         >
             <span className="absolute inset-y-0 left-0 w-[3px]" style={{ background: RailColours.wait }} aria-hidden />
@@ -258,7 +257,7 @@ function LeftoverCard({
                     <div className="flex min-w-0 items-center gap-1.5 text-13 leading-5 font-medium">
                         <span className="shrink-0 text-muted">#{leftover.pr}</span>
                         {mark}
-                        <span className="min-w-0 truncate" title={leftover.branch}>
+                        <span className="min-w-0 truncate" data-tip={leftover.branch}>
                             {leftover.title || leftover.branch}
                         </span>
                     </div>
@@ -273,7 +272,7 @@ function LeftoverCard({
                             <li
                                 key={`${part.kind}-${i}`}
                                 className="flex min-w-0 items-center gap-1"
-                                title={part.title}
+                                data-tip={part.title}
                                 data-testid={`reviews-leftover-part-${part.kind}`}
                             >
                                 <i className={cn("fa fa-solid text-10", `fa-${PartIcons[part.kind]}`)} aria-hidden />
@@ -284,38 +283,40 @@ function LeftoverCard({
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                     {unreachableFolder ? (
-                        <button
+                        <MoltenButton
+                            variant="secondary"
                             type="button"
-                            className={CalmButton}
-                            title={t("reviewsAgents.leftovers.owner.goToFolder")}
+                            className="flex h-[26px] shrink-0 items-center gap-1.5 px-2.5 py-0 whitespace-nowrap"
+                            data-tip={t("reviewsAgents.leftovers.owner.goToFolder")}
                             onClick={() => getApi().openNativePath(unreachableFolder)}
                             data-testid="reviews-leftover-goto"
                         >
                             {t("reviewsAgents.goTo")}
-                        </button>
+                        </MoltenButton>
                     ) : null}
-                    <button
+                    <MoltenButton
+                        variant="primary"
                         type="button"
-                        className={cn(MoltenButton, "disabled:cursor-default disabled:opacity-60")}
+                        className="flex h-[26px] shrink-0 items-center gap-1.5 px-2.5 py-0"
                         disabled={state.busy}
                         onClick={() => fireAndForget(() => model.cleanUp(target))}
                         data-testid="reviews-leftover-clean"
                     >
                         {state.busy ? <DominoLoader className="mr-1.5" /> : null}
                         {state.busy ? t("reviewsAgents.leftovers.cleaning") : t("reviewsAgents.leftovers.clean")}
-                        <MoltenWave />
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="icon"
                         type="button"
                         onClick={openMenu}
                         aria-haspopup="menu"
                         aria-label={t("reviewsAgents.leftovers.moreTitle", { number: leftover.pr })}
-                        title={t("reviews.card.more")}
-                        className={MoreButton}
+                        data-tip={t("reviews.card.more")}
+                        className="h-[26px] w-[26px]"
                         data-testid="reviews-leftover-more"
                     >
                         <i className="fa fa-solid fa-ellipsis text-12" aria-hidden />
-                    </button>
+                    </MoltenButton>
                 </div>
             </div>
             {state.error ? (
@@ -359,18 +360,23 @@ function ConfirmDialog({ target, confirm }: { target: Target; confirm: LeftoverC
             suite
             buttons={
                 <>
-                    <button type="button" className={CalmButton} onClick={cancel}>
-                        {t("common.cancel")}
-                    </button>
-                    <button
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
-                        className={DestructiveButton}
+                        className="flex h-[26px] shrink-0 items-center gap-1.5 px-2.5 py-0 whitespace-nowrap"
+                        onClick={cancel}
+                    >
+                        {t("common.cancel")}
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="destructive"
+                        type="button"
+                        className="flex h-[26px] shrink-0 items-center gap-1.5 px-2.5 py-0"
                         onClick={() => fireAndForget(() => model.confirm(target))}
                         data-testid="reviews-leftover-confirm"
                     >
                         {label}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 </>
             }
         >
@@ -401,18 +407,23 @@ function AllDialog({ targets, projects }: { targets: Target[]; projects: Record<
             suite
             buttons={
                 <>
-                    <button type="button" className={CalmButton} onClick={() => model.cancelAll()}>
-                        {t("common.cancel")}
-                    </button>
-                    <button
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
-                        className={DestructiveButton}
+                        className="flex h-[26px] shrink-0 items-center gap-1.5 px-2.5 py-0 whitespace-nowrap"
+                        onClick={() => model.cancelAll()}
+                    >
+                        {t("common.cancel")}
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="destructive"
+                        type="button"
+                        className="flex h-[26px] shrink-0 items-center gap-1.5 px-2.5 py-0"
                         onClick={() => fireAndForget(() => model.confirmAll())}
                         data-testid="reviews-leftovers-all-confirm"
                     >
                         {tCount("reviewsAgents.leftovers.all.button", targets.length)}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 </>
             }
         >

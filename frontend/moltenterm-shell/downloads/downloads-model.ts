@@ -58,6 +58,9 @@ export type DownloadRecord = DownloadOrigin & {
     // web: a page's download. files: the Files panel's Download of a file on a connection (#2163), whose address is
     // MoltenTerm's own local stream and whose host is the connection's name.
     source?: DownloadRecordSource;
+    // The page lived in a private session (#2727): the record stays in memory, never in the history file, carries no
+    // page address or title, and goes when that session is cleared. The file itself stays where it was saved.
+    private?: boolean;
 };
 
 export type DownloadRecordSource = "web" | "files";

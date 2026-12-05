@@ -11,6 +11,8 @@
 import { nativeImage, type WebContents } from "electron";
 import { markHeld, noteAgentDownload } from "./moltenterm-download-hold";
 import { onAppIpc, onGuestIpc } from "./moltenterm-privileged-ipc";
+import { popupOpenerIdOf } from "./moltenterm-popups";
+import { isPrivateContents, onBlockConverted } from "./moltenterm-private-sessions"; // MOLTENTERM-PATCH (#2727)
 import { liveWebContentsFromId } from "./moltenterm-webcontents-id";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { AuthKey } from "./authkey";
@@ -36,6 +38,7 @@ import {
     nativeMouseSignature,
     navigateParams,
     OpCapture,
+    OpHttpAuthState,
     OpInspect,
     OpNavigate,
     OpPageText,
@@ -55,8 +58,21 @@ import {
     validRegistration,
     webviewKey,
 } from "./moltenterm-browseragent-policy";
+import {
+    agentNavigationWasHeld,
+    beginAgentNavigation,
+    endAgentNavigation,
+    LookalikeRefusalCode,
+} from "./moltenterm-lookalike-agent"; // MOLTENTERM-PATCH (#2482)
+import {
+    beginAgentHttpNavigation,
+    endAgentHttpNavigation,
+    httpAuthStateOf,
+    onHttpAuthAsked,
+    SignInWaitingCode,
+} from "./moltenterm-http-auth-agent";
 
-// Sent by frontend/moltenterm-shell/browser/browser-view.tsx when a tab's webview is ready.
+// Sent by frontend/moltenterm-shell/browser/browser-webview.tsx when a tab's webview is ready.
 export const WebviewRegisteredChannel = "moltenterm-webview-registered";
 // Asked synchronously by a panel page's preload (emain/preload-webview.ts) on each trusted press or key down (#971).
 export const WebviewInputChannel = "moltenterm-webview-input";
@@ -78,11 +94,21 @@ const RegistrationWaitMs = 5000;
 const RegistrationPollMs = 50;
 
 export type CdpCallData = { blockid: string; browsertabid: string; method: string; params?: any; token: string };
-export type ControlData = { blockid: string; browsertabid: string; controlled: boolean; token: string };
+// privateconfirmed: the developer shared this tab while its page is private and confirmed it (#2727).
+export type ControlData = {
+    blockid: string;
+    browsertabid: string;
+    controlled: boolean;
+    privateconfirmed?: boolean;
+    token: string;
+};
+export const PrivateRefusedMessage = "This page is private: only the developer can share it with an agent";
 // Asks wavesrv whether a download a controlled tab started may go on; resolves to the user's answer, with the agent's
 // name when it is an Allow (the Downloads section shows who started the file, #1992).
 export type DownloadAnswer = boolean | { allow: boolean; agentname?: string };
 export type DownloadAsk = (blockId: string, browserTabId: string, host: string) => Promise<DownloadAnswer>;
+
+type DownloadOpener = { blockId: string; browserTabId: string };
 
 // tabId and workspaceId say where the panel lives, for the downloads that start in its page (#1992).
 type Registration = {
@@ -91,10 +117,17 @@ type Registration = {
     webContentsId: number;
     tabId: string;
     workspaceId: string;
+    downloadOpener?: DownloadOpener;
 };
 
 const registry = new Map<string, Registration>();
 const controlled = new Set<string>();
+// The tabs wavesrv says the developer shared while their page is private, and confirmed (#2727). A page of a private
+// session is driven only for these, whatever else is known of the panel: the session is main's own fact, so a page that
+// turned private cannot be driven on a control that predates it.
+const privateShared = new Set<string>();
+// A controlled opener's identity outlives its webContents so a child download cannot escape when that opener is gone.
+const controlledRegistrations = new Map<string, Registration>();
 const watchers = new Map<number, () => void>();
 const synthetic = new SyntheticInputLedger();
 // The classification of one native input event, shared by every listener that sees the same event object.
@@ -237,8 +270,52 @@ function stopWatching(wc: WebContents): void {
     release.then(() => wc.debugger.sendCommand("Emulation.clearDeviceMetricsOverride", {})).then(detach, detach);
 }
 
+type DownloadControl = { registration: Registration; failClosed: boolean };
+
+function controlledRegistrationOfContents(wcId: number): Registration {
+    for (const reg of controlledRegistrations.values()) {
+        if (reg.webContentsId === wcId) {
+            return reg;
+        }
+    }
+    return null;
+}
+
+function controlOfRegistration(reg: Registration, seen: Set<string>): DownloadControl {
+    if (reg == null) {
+        return null;
+    }
+    const key = webviewKey(reg.blockId, reg.browserTabId);
+    if (seen.has(key)) {
+        return null;
+    }
+    seen.add(key);
+    if (controlled.has(key)) {
+        return { registration: reg, failClosed: liveContents(reg.webContentsId) == null };
+    }
+    if (reg.downloadOpener == null) {
+        return null;
+    }
+    const openerKey = webviewKey(reg.downloadOpener.blockId, reg.downloadOpener.browserTabId);
+    return controlOfRegistration(registry.get(openerKey) ?? controlledRegistrations.get(openerKey), seen);
+}
+
+function downloadControlOf(sourceId: number, seenSources = new Set<number>()): DownloadControl {
+    if (seenSources.has(sourceId)) {
+        return null;
+    }
+    seenSources.add(sourceId);
+    const reg = registrationOf(sourceId) ?? controlledRegistrationOfContents(sourceId);
+    if (reg != null) {
+        return controlOfRegistration(reg, new Set());
+    }
+    const openerId = popupOpenerIdOf(sourceId);
+    return openerId == null ? null : downloadControlOf(openerId, seenSources);
+}
+
 // Downloads of a tab under an agent's control wait for the user (DS-BRW-016): emain cancels them and asks wavesrv,
-// which shows Allow / Deny on the tab; on Allow emain starts the same URL again, and it goes through once.
+// which shows Allow / Deny on the tab; on Allow emain starts the same URL again, and it goes through once. A child panel
+// or popup asks on its controlling opener, but the download restarts on the child and the child gains no control (#1985).
 function hookDownloads(wc: WebContents): void {
     const ses = wc.session;
     if (ses == null || hookedSessions.has(ses)) {
@@ -246,12 +323,8 @@ function hookDownloads(wc: WebContents): void {
     }
     hookedSessions.add(ses);
     ses.on("will-download", (event, item, source) => {
-        const reg = source == null ? null : registrationOf(source.id);
-        if (reg == null) {
-            return;
-        }
-        const key = webviewKey(reg.blockId, reg.browserTabId);
-        if (!controlled.has(key)) {
+        const control = source == null ? null : downloadControlOf(source.id);
+        if (control == null) {
             return;
         }
         const url = item.getURL();
@@ -262,16 +335,21 @@ function hookDownloads(wc: WebContents): void {
         }
         event.preventDefault();
         markHeld(item);
-        if (pendingDownloads.has(source.id)) {
+        if (control.failClosed || pendingDownloads.has(source.id)) {
             return;
         }
         pendingDownloads.add(source.id);
         const sourceId = source.id;
-        askDownload(reg.blockId, reg.browserTabId, downloadHost(url)).then(
+        const controlKey = webviewKey(control.registration.blockId, control.registration.browserTabId);
+        askDownload(control.registration.blockId, control.registration.browserTabId, downloadHost(url)).then(
             (answer) => {
                 pendingDownloads.delete(sourceId);
+                const current = downloadControlOf(sourceId);
+                const currentKey = current
+                    ? webviewKey(current.registration.blockId, current.registration.browserTabId)
+                    : "";
                 const allow = typeof answer === "object" ? answer?.allow === true : answer === true;
-                if (!allow || source.isDestroyed()) {
+                if (!allow || source.isDestroyed() || current?.failClosed !== false || currentKey !== controlKey) {
                     return;
                 }
                 allowedDownloads.set(source.id, { url, until: Date.now() + DownloadAllowanceMs });
@@ -305,24 +383,60 @@ export function webviewOwner(wcId: number): { blockId: string; browserTabId: str
         : { blockId: reg.blockId, browserTabId: reg.browserTabId, tabId: reg.tabId, workspaceId: reg.workspaceId };
 }
 
+function privateRefused(key: string, wc: WebContents): boolean {
+    return wc != null && isPrivateContents(wc) && !privateShared.has(key);
+}
+
+// A panel moved to another session: what its agent held in the old one ends, whatever wavesrv last said (#2727).
+function revokeControlOfBlock(blockId: string): void {
+    const prefix = `${blockId}/`;
+    for (const key of Array.from(privateShared)) {
+        if (key.startsWith(prefix)) {
+            privateShared.delete(key);
+        }
+    }
+    for (const key of Array.from(controlled)) {
+        if (key.startsWith(prefix)) {
+            controlled.delete(key);
+            applyControl(key);
+        }
+    }
+}
+
 function applyControl(key: string): void {
     const reg = registry.get(key);
     const wc = reg ? liveContents(reg.webContentsId) : null;
-    if (wc == null) {
-        return;
+    if (controlled.has(key) && privateRefused(key, wc)) {
+        controlled.delete(key);
     }
     if (controlled.has(key)) {
+        if (reg != null) {
+            controlledRegistrations.set(key, reg);
+        }
+        if (wc == null) {
+            return;
+        }
         startWatching(reg, wc);
         for (const listener of controlListeners) {
             listener(wc.id);
         }
         return;
     }
-    stopWatching(wc);
+    controlledRegistrations.delete(key);
+    if (wc != null) {
+        stopWatching(wc);
+    }
 }
 
 function placeId(id: unknown): string {
     return typeof id === "string" && id.length <= 200 ? id : "";
+}
+
+function validDownloadOpener(value: unknown): DownloadOpener {
+    const opener = value as DownloadOpener;
+    return validRegistration(opener?.blockId, opener?.browserTabId, 1)
+        ? { blockId: opener.blockId, browserTabId: opener.browserTabId }
+        : null;
 }
 
 function register(
@@ -331,7 +445,8 @@ function register(
     browserTabId: unknown,
     webContentsId: unknown,
     tabId?: unknown,
-    workspaceId?: unknown
+    workspaceId?: unknown,
+    downloadOpener?: unknown
 ): void {
     if (!validRegistration(blockId, browserTabId, webContentsId)) {
         return;
@@ -345,6 +460,9 @@ function register(
     const previous = registry.get(key);
     // dom-ready comes again with each page load of the same webview.
     if (previous?.webContentsId === wc.id) {
+        previous.tabId = placeId(tabId);
+        previous.workspaceId = placeId(workspaceId);
+        previous.downloadOpener = validDownloadOpener(downloadOpener) ?? undefined;
         applyControl(key);
         return;
     }
@@ -360,6 +478,7 @@ function register(
         webContentsId: wc.id,
         tabId: placeId(tabId),
         workspaceId: placeId(workspaceId),
+        downloadOpener: validDownloadOpener(downloadOpener) ?? undefined,
     };
     registry.set(key, reg);
     wc.once("destroyed", () => {
@@ -383,6 +502,11 @@ export function setBrowserAgentControl(data: ControlData): void {
         return;
     }
     const key = webviewKey(data.blockid, data.browsertabid);
+    if (data.controlled && data.privateconfirmed === true) {
+        privateShared.add(key);
+    } else {
+        privateShared.delete(key);
+    }
     if (data.controlled) {
         controlled.add(key);
     } else {
@@ -429,6 +553,10 @@ export async function runBrowserAgentCdp(data: CdpCallData): Promise<any> {
     // The wait may have outlived the agent's control of the tab.
     if (!controlled.has(key)) {
         throw new Error("This tab is not under agent control");
+    }
+    if (privateRefused(key, wc)) {
+        applyControl(key);
+        throw new Error(PrivateRefusedMessage);
     }
     if (operation) {
         return runOperation(wc, data.method, data.params);
@@ -620,6 +748,7 @@ function navigateOp(wc: WebContents, raw: any): Promise<NavigateOutcome> {
         let started = false;
         let finished = false;
         let redirect = "";
+        let waitingForSignIn = false;
         // A history move is stopped too when the entry's server now redirects elsewhere.
         let current = params.url ?? params.history?.expect;
         const onNavigate = (_e: Electron.Event, _url: string, code: number) => {
@@ -640,6 +769,8 @@ function navigateOp(wc: WebContents, raw: any): Promise<NavigateOutcome> {
             }
             finished = true;
             clearTimeout(timer);
+            offAsked();
+            endAgentHttpNavigation(wc.id);
             wc.off("did-navigate", onNavigate);
             wc.off("did-start-loading", onStart);
             wc.off("did-fail-load", onFail);
@@ -648,6 +779,19 @@ function navigateOp(wc: WebContents, raw: any): Promise<NavigateOutcome> {
             wc.off("will-redirect", onRedirect);
             if (wc.isDestroyed()) {
                 resolve({ url: "", title: "", status, error: error || "ERR_TAB_CLOSED" });
+                return;
+            }
+            // MOLTENTERM-PATCH (#2482): the agent's navigation was held as a lookalike domain: a refusal only the
+            // developer can lift, from the tab (FR-BRW-024 AC7).
+            endAgentNavigation(wc.id);
+            if (agentNavigationWasHeld(wc.id)) {
+                resolve({ url: wc.getURL(), title: "", status: 0, error: LookalikeRefusalCode });
+                return;
+            }
+            // MOLTENTERM-PATCH (#2726): the page asks for a sign-in only the developer can give: the agent is told to wait,
+            // and the question stays open in the tab.
+            if (waitingForSignIn) {
+                resolve({ url: current ?? wc.getURL(), title: "", status: 0, error: SignInWaitingCode });
                 return;
             }
             if (redirect !== "") {
@@ -679,12 +823,20 @@ function navigateOp(wc: WebContents, raw: any): Promise<NavigateOutcome> {
             finish();
         };
         const timer = setTimeout(finish, params.timeoutMs);
+        const offAsked = onHttpAuthAsked((webContentsId) => {
+            if (webContentsId === wc.id) {
+                waitingForSignIn = true;
+                finish();
+            }
+        });
         wc.on("will-redirect", onRedirect);
         wc.on("did-navigate", onNavigate);
         wc.on("did-start-loading", onStart);
         wc.on("did-fail-load", onFail);
         wc.on("did-stop-loading", onStop);
         wc.on("did-navigate-in-page", onInPage);
+        beginAgentNavigation(wc.id); // MOLTENTERM-PATCH (#2482)
+        beginAgentHttpNavigation(wc.id);
         if (params.url != null) {
             wc.loadURL(params.url).then(finish, finish);
             return;
@@ -818,6 +970,8 @@ function runOperation(wc: WebContents, method: string, params: any): Promise<any
             return inspectOp(wc, params);
         case OpSetField:
             return setFieldOp(wc, params);
+        case OpHttpAuthState:
+            return Promise.resolve(httpAuthStateOf(wc.id));
     }
     return Promise.reject(new Error("unknown operation"));
 }
@@ -874,4 +1028,5 @@ export function initMoltentermBrowserAgent(ask: DownloadAsk): void {
     askDownload = ask;
     onAppIpc(WebviewRegisteredChannel, register);
     onGuestIpc(WebviewInputChannel, pageInput);
+    onBlockConverted(revokeControlOfBlock); // MOLTENTERM-PATCH (#2727)
 }

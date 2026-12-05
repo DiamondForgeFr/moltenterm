@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/wavetermdev/waveterm/pkg/molten"
 )
 
 // The companion's recap (#555): the recent topics of the session, the agents at work and what the main one does now.
@@ -43,6 +45,13 @@ const SubagentQuietAfter = 30 * time.Minute
 
 // A finished agent that writes its own transcript this long after its end runs again (#1941).
 const SubagentReviveAfter = time.Minute
+
+// An agent whose latest notification says it waits on its own background work (a test run, a monitor) writes
+// nothing until that work reports, often for longer than SubagentQuietAfter: it stays running this long (#2498).
+const SubagentWaitingQuietAfter = 2 * time.Hour
+
+// The most levels of sub-agents' sub-agents followed up to the session's own (a guard against a loop in the records).
+const maxSubagentDepth = 8
 
 var (
 	taskNotificationRegex = regexp.MustCompile(`(?s)<task-notification>.*?</task-notification>`)
@@ -86,13 +95,24 @@ type subagent struct {
 	started    int64
 	ended      int64
 	// woke: when a follow-up last sent it back to work (a Codex agent's "interacted" activity).
-	woke   int64
-	ticket ticketRef
+	woke int64
+	// waiting: its latest notification says it waits on its own background work (#2498). Claude Code marks its meta
+	// file finished as that turn ends, so its files do not end it: only a real end does (a notification that it
+	// finished, a TaskStop).
+	waiting bool
+	ticket  ticketRef
 	// path: the agent's place in its tree as Codex names it (/root/audit_reliability), which links a sub-agent
 	// rollout to its call when no activity gave its thread id.
 	path string
 	// found: an agent read only from its own rollout (a sub-agent's sub-agent): its rollout's turns say its state.
 	found bool
+	// parentId: the agent id of the sub-agent that started this one (#2587), "" for the session's own sub-agents.
+	parentId string
+	// turnStart: when its latest turn began, as its own transcript says (#2783), 0 when unknown.
+	turnStart int64
+	// evidence: its latest settle had the lead's process tree (#2783): its state is that evidence's, which the
+	// silence rule of QuietSubagents never overrides.
+	evidence bool
 }
 
 // PRLink is a pull request the session pushed, as the agent recorded it (Claude Code's pr-link records).
@@ -131,6 +151,16 @@ type SubagentInfo struct {
 	// entry for the model usage journal (#556).
 	Ticket     int    `json:"ticket,omitempty"`
 	Complexity string `json:"complexity,omitempty"`
+	// AgentId: the agent's own id in its CLI, "" before it is known (#2502). Waiting: its turn ended on background work
+	// of its own and it runs on (#2498); Jobs: what it waits for, read from its own transcript (leadwork.go).
+	AgentId string                 `json:"agentid,omitempty"`
+	Waiting bool                   `json:"waiting,omitempty"`
+	Jobs    []molten.BackgroundJob `json:"jobs,omitempty"`
+	// ParentId: the AgentId of the sub-agent that started this one (#2587), absent for the session's own.
+	ParentId string `json:"parentid,omitempty"`
+	// Since: when its current turn began (its start, its latest wake or resume), what a duration counts from (#2783);
+	// absent when it is not at work. Never its first start when it sat idle between two turns.
+	Since int64 `json:"since,omitempty"`
 }
 
 // ActivityInfo is the main agent's latest tool call: the tool and what it was given (a command's description, a
@@ -331,11 +361,20 @@ func (s *Session) StartSubagent(id string, description string, kind string, mode
 	}
 	sa.description = cutRunes(oneLine(description), MaxSubagentText)
 	sa.kind = cutString(kind, 100)
-	sa.model = cutString(model, 100)
-	sa.effort = cutString(effort, 40)
+	if model != "" || !sa.found {
+		sa.model = cutString(model, 100)
+	}
+	if effort != "" || !sa.found {
+		sa.effort = cutString(effort, 40)
+	}
 	sa.background = background
 	sa.state = SubagentRunning
 	sa.started = at
+	sa.waiting = false
+	sa.evidence = false
+	// A row its own files added before the call reached the transcript (#2468) is now a recorded agent: its parent's
+	// records tell its end.
+	sa.found = false
 	s.touch()
 }
 
@@ -359,6 +398,40 @@ func (s *Session) SetSubagentId(callId string, agentId string) {
 		return
 	}
 	sa.agentId = cutString(agentId, 200)
+	s.mergeSubagentRows(sa)
+}
+
+// mergeSubagentRows folds into the call's row another row of the same agent (#2468): its own files listed it while
+// the transcript had not yet named its call, the call's result then gives its agent id. The call's row keeps its
+// start and state; the files' row only fills what the call's row lacks.
+func (s *Session) mergeSubagentRows(sa *subagent) {
+	for i, other := range s.subagents {
+		if other == sa || other.agentId != sa.agentId {
+			continue
+		}
+		if sa.worktree == "" {
+			sa.worktree = other.worktree
+		}
+		if sa.branch == "" {
+			sa.branch = other.branch
+		}
+		if sa.model == "" {
+			sa.model = other.model
+		}
+		if sa.effort == "" {
+			sa.effort = other.effort
+		}
+		if sa.started == 0 {
+			sa.started = other.started
+		}
+		if sa.parentId == "" {
+			sa.parentId = other.parentId
+		}
+		sa.turnStart = max(sa.turnStart, other.turnStart)
+		s.subagents = append(s.subagents[:i:i], s.subagents[i+1:]...)
+		s.touch()
+		return
+	}
 }
 
 // QuietSubagents settles the background agents whose end the transcript did not tell: one that wrote nothing for
@@ -367,15 +440,19 @@ func (s *Session) SetSubagentId(callId string, agentId string) {
 func (s *Session) QuietSubagents(now int64, lastWrite func(agentId string) int64) bool {
 	changed := false
 	for _, sa := range s.subagents {
-		if !sa.background || (sa.state != SubagentRunning && sa.state != SubagentQuiet) {
+		if !sa.background || sa.evidence || (sa.state != SubagentRunning && sa.state != SubagentQuiet) {
 			continue
 		}
 		last := max(sa.started, sa.woke)
 		if sa.agentId != "" && lastWrite != nil {
 			last = max(last, lastWrite(sa.agentId))
 		}
+		quietAfter := SubagentQuietAfter
+		if sa.waiting {
+			quietAfter = SubagentWaitingQuietAfter
+		}
 		state := SubagentRunning
-		if last > 0 && now-last > SubagentQuietAfter.Milliseconds() {
+		if last > 0 && now-last > quietAfter.Milliseconds() {
 			state = SubagentQuiet
 		}
 		if state != sa.state {
@@ -450,9 +527,11 @@ func (s *Session) EndSubagent(id string, status string) {
 		return
 	}
 	if status == notificationWaitingStatus {
+		sa.waiting = true
 		s.WakeSubagent(sa.id, s.recordAt)
 		return
 	}
+	sa.waiting = false
 	state := SubagentDone
 	switch status {
 	case "failed", "error":
@@ -465,6 +544,17 @@ func (s *Session) EndSubagent(id string, status string) {
 	}
 	sa.state = state
 	sa.ended = max(sa.ended, s.recordAt)
+	s.touch()
+}
+
+// StoppedSubagentTask takes a TaskStop that stopped an agent: it no longer waits on its own background work, so the
+// end its own files tell ends it (#2498).
+func (s *Session) StoppedSubagentTask(id string) {
+	sa := s.subagent(id)
+	if sa == nil || !sa.waiting {
+		return
+	}
+	sa.waiting = false
 	s.touch()
 }
 
@@ -513,6 +603,7 @@ func (s *Session) WakeSubagent(id string, at int64) {
 		return
 	}
 	sa.woke = max(sa.woke, at)
+	sa.evidence = false
 	if sa.state == SubagentRunning && sa.background {
 		return
 	}
@@ -542,6 +633,7 @@ func (s *Session) AddFoundSubagent(f FoundSubagent) {
 	s.subagents = append(s.subagents, &subagent{
 		id: cutString(f.AgentId, 200), agentId: cutString(f.AgentId, 200), description: cutRunes(oneLine(f.Name), MaxSubagentText),
 		kind: cutString(f.Kind, 100), background: true, state: SubagentRunning, started: f.Started, path: cutString(f.Path, 300), found: true,
+		parentId: cutString(f.ParentId, 200),
 	})
 	s.trimSubagents()
 	s.touch()
@@ -570,14 +662,54 @@ func (s *Session) oldestSubagent(match func(sa *subagent) bool) int {
 	return -1
 }
 
+// awaitedParents are the agent ids of the sub-agents one of whose own sub-agents runs, at any depth (#2587): an agent
+// that waits on the agents it started is at work, whatever its own files say (Claude Code marks its meta finished when
+// its turn ends on background agents; it writes nothing while a foreground one works).
+func (s *Session) awaitedParents() map[string]bool {
+	byAgent := map[string]*subagent{}
+	for _, sa := range s.subagents {
+		if sa.agentId != "" {
+			byAgent[sa.agentId] = sa
+		}
+	}
+	awaited := map[string]bool{}
+	for _, sa := range s.subagents {
+		if sa.state != SubagentRunning {
+			continue
+		}
+		parent := sa.parentId
+		for depth := 0; parent != "" && depth < maxSubagentDepth && !awaited[parent]; depth++ {
+			awaited[parent] = true
+			p := byAgent[parent]
+			if p == nil {
+				break
+			}
+			parent = p.parentId
+		}
+	}
+	return awaited
+}
+
+// Subagents lists the session's sub-agents. One whose own sub-agents still run is shown at work, waiting on them,
+// even when it ended its turn or went quiet: its end shows again once they end.
 func (s *Session) Subagents() []SubagentInfo {
 	rtn := make([]SubagentInfo, 0, len(s.subagents))
+	awaited := s.awaitedParents()
 	for _, sa := range s.subagents {
+		state, ended, waiting := sa.state, sa.ended, sa.waiting && sa.state == SubagentRunning
+		if sa.agentId != "" && awaited[sa.agentId] && (state == SubagentDone || state == SubagentQuiet) {
+			state, ended, waiting = SubagentRunning, 0, true
+		}
+		since := int64(0)
+		if state == SubagentRunning {
+			since = max(sa.started, sa.woke, sa.turnStart)
+		}
 		rtn = append(rtn, SubagentInfo{
 			Id: sa.id, Description: sa.description, Kind: sa.kind, Model: sa.model, Effort: sa.effort, Branch: sa.branch,
 			Worktree:   sa.worktree,
-			Background: sa.background, State: sa.state, Started: sa.started, Ended: sa.ended,
+			Background: sa.background, State: state, Started: sa.started, Ended: ended,
 			Ticket: sa.ticket.number, Complexity: sa.ticket.complexity,
+			AgentId: sa.agentId, Waiting: waiting, ParentId: sa.parentId, Since: since,
 		})
 	}
 	return rtn

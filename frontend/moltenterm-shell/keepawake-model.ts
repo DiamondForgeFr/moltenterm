@@ -7,6 +7,7 @@
 
 import { t, tCount } from "./i18n/i18n";
 import { ServerText, serverText, serverTexts } from "./i18n/server-text";
+import { duration } from "./time-format";
 import { workspaceShownName } from "./workspace-default-name";
 import { viewNameText } from "./workspace-views/workspace-views-model";
 
@@ -123,6 +124,8 @@ export type KeepAwakeApproval = {
     tool: string;
     detail?: string;
     outcome: "approved" | "asked";
+    // "autonomous": an agent session the developer set to approve its own requests (#2474); a coffee's have none.
+    source?: "autonomous";
     reason?: string;
     reasontext?: ServerText;
 };
@@ -174,12 +177,14 @@ export function railCoffeeLabel(name: string, on: boolean, _platform: string): s
     return t("keepawake.railStart", { name });
 }
 
+// How long a hold still lasts, in whole seconds rounded up so it never reads 0 before it ends.
+function leftMs(endsAt: number, now: number): number {
+    return Math.max(0, Math.ceil((endsAt - now) / 1000)) * 1000;
+}
+
 // m:ss, never below 0:00.
 export function formatCountdown(endsAt: number, now: number): string {
-    const left = Math.max(0, Math.ceil((endsAt - now) / 1000));
-    const minutes = Math.floor(left / 60);
-    const seconds = left % 60;
-    return `${minutes}:${seconds.toString().padStart(2, "0")}`;
+    return duration(leftMs(endsAt, now), "clock");
 }
 
 // The condition of a coffee, the Manual switch, in a few words: it holds until the developer turns it off (#2089).
@@ -241,19 +246,9 @@ export type KeepAwakeHold = {
     canStop: boolean;
 };
 
-// "2 h 40", "12 min", "45 s": how long a hold still lasts, rounded up so it never reads 0 before it ends.
+// "2 h 40", "12 min 05", "45 s": how long a hold still lasts.
 export function formatTimeLeft(endsAt: number, now: number): string {
-    const seconds = Math.max(0, Math.ceil((endsAt - now) / 1000));
-    if (seconds < 60) {
-        return t("keepawake.left.seconds", { count: seconds });
-    }
-    const minutes = Math.ceil(seconds / 60);
-    if (minutes < 60) {
-        return t("keepawake.left.minutes", { count: minutes });
-    }
-    const hours = Math.floor(minutes / 60);
-    const rest = minutes % 60;
-    return t("keepawake.left.hours", { hours, minutes: rest.toString().padStart(2, "0") });
+    return duration(leftMs(endsAt, now));
 }
 
 function terminalHold(blockid: string, attempts: KeepAwakeAttempt[], now: number): KeepAwakeHold {
@@ -477,8 +472,9 @@ export function coffeeApprovalLines(state: KeepAwakeState, workspaceId: string):
     return lines;
 }
 
+// The coffee's decisions: the ones a session approved on its own (#2474) are the main agent block's.
 export function coffeeApprovals(state: KeepAwakeState, workspaceId: string): KeepAwakeApproval[] {
-    return (state.approvals ?? []).filter((a) => a.workspaceid === workspaceId);
+    return (state.approvals ?? []).filter((a) => a.workspaceid === workspaceId && a.source !== "autonomous");
 }
 
 export function approvalCounts(approvals: KeepAwakeApproval[]): { approved: number; asked: number } {

@@ -3,16 +3,22 @@
 
 import { describe, expect, it } from "vitest";
 import {
+    boundingFolder,
+    boundingScope,
+    canResetWorkspaceFolder,
     checkAbsolutePath,
     checkPathInside,
     declaredProjectIcon,
     effectiveWorkspaceFolder,
+    isOutsideContextFolder,
+    isProjectOutsideBound,
     linkUpdate,
     logoProbeOrder,
     logoUrl,
     nextWorkspaceFolder,
     pathBaseName,
     pathParent,
+    projectBound,
     projectFilePath,
     ProjectLogoChoiceMetaKey,
     ProjectLogoMetaKey,
@@ -23,6 +29,7 @@ import {
     projectName,
     ProjectRepoMetaKey,
     projectRepoOf,
+    readChosenWorkspaceFolder,
     readmeFirstImage,
     readWorkspaceFolder,
     readWorkspaceProject,
@@ -30,7 +37,9 @@ import {
     repositoryValues,
     shouldOfferLogo,
     unlinkUpdate,
+    WorkspaceFolderChosenMetaKey,
     WorkspaceFolderMetaKey,
+    workspaceFolderView,
 } from "./workspace-project";
 
 function ws(meta: Record<string, any>): Workspace {
@@ -249,4 +258,184 @@ describe("workspace folder (FR-SHELL-009)", () => {
         expect(nextWorkspaceFolder("", "", "~/code")).toBeNull();
         expect(nextWorkspaceFolder("", "", "")).toBeNull();
     });
+
+    // #2516: the folder chosen with Change… was overwritten as soon as the focused terminal reported its own folder.
+    it("never lets the terminal replace a folder chosen in the settings", () => {
+        expect(nextWorkspaceFolder("/clients/sefers", "", "/Users/me", true)).toBeNull();
+        expect(nextWorkspaceFolder("/clients/sefers", "", "/clients/sefers/docs", true)).toBeNull();
+    });
+
+    // #2516: context ⊃ workspace ⊃ project, a new panel starts at the narrowest root that applies.
+    it("bounds the workspace by its context, its chosen folder and its project", () => {
+        const chosen = (folder: string, more: Record<string, any> = {}) =>
+            ws({ [WorkspaceFolderMetaKey]: folder, [WorkspaceFolderChosenMetaKey]: true, ...more });
+        expect(readChosenWorkspaceFolder(ws({ [WorkspaceFolderMetaKey]: "/tmp" }))).toBe("");
+        expect(readChosenWorkspaceFolder(chosen("/w"))).toBe("/w");
+        expect(boundingFolder(ws({}), "/c")).toBe("/c");
+        expect(effectiveWorkspaceFolder(ws({}), "/c")).toBe("/c");
+        expect(effectiveWorkspaceFolder(ws({ [WorkspaceFolderMetaKey]: "/c/x" }), "/c")).toBe("/c/x");
+        expect(effectiveWorkspaceFolder(ws({ [WorkspaceFolderMetaKey]: "/Users/me" }), "/c")).toBe("/c");
+        expect(boundingFolder(chosen("/c/w"), "/c")).toBe("/c/w");
+        expect(boundingFolder(chosen("/elsewhere"), "/c")).toBe("/elsewhere");
+        expect(boundingFolder(chosen("/w", { [ProjectMetaKey]: "/w/p" }))).toBe("/w/p");
+        expect(boundingFolder(chosen("/w", { [ProjectMetaKey]: "/q" }))).toBe("/w");
+        expect(boundingFolder(ws({ [ProjectMetaKey]: "/q" }), "/c")).toBe("/c");
+        expect(effectiveWorkspaceFolder(chosen("/c/w", { [ProjectMetaKey]: "/c/w/p" }), "/c")).toBe("/c/w/p");
+        expect(effectiveWorkspaceFolder(chosen("/w"))).toBe("/w");
+    });
+
+    // #2518: the level that sets the bound is the one the file panel's texts name.
+    it("names the level that sets the bound", () => {
+        const chosen = (folder: string, more: Record<string, any> = {}) =>
+            ws({ [WorkspaceFolderMetaKey]: folder, [WorkspaceFolderChosenMetaKey]: true, ...more });
+        expect(boundingScope(ws({}))).toBe("");
+        expect(boundingScope(ws({ [WorkspaceFolderMetaKey]: "/followed" }))).toBe("");
+        expect(boundingScope(ws({ [ProjectMetaKey]: "/p" }))).toBe("project");
+        expect(boundingScope(chosen("/w"))).toBe("workspace");
+        expect(boundingScope(ws({}), "/c")).toBe("context");
+        expect(boundingScope(ws({ [WorkspaceFolderMetaKey]: "/c/x" }), "/c")).toBe("context");
+        expect(boundingScope(chosen("/c/w"), "/c")).toBe("workspace");
+        expect(boundingScope(chosen("/elsewhere"), "/c")).toBe("workspace");
+        expect(boundingScope(chosen("/w", { [ProjectMetaKey]: "/w/p" }), "/c")).toBe("project");
+        expect(boundingScope(ws({ [ProjectMetaKey]: "/c/p" }), "/c")).toBe("project");
+        expect(boundingScope(chosen("/w", { [ProjectMetaKey]: "/q" }))).toBe("workspace");
+        expect(boundingScope(ws({ [ProjectMetaKey]: "/q" }), "/c")).toBe("context");
+    });
+
+    it("always names the scope whose folder boundingFolder returns", () => {
+        const cases: [Workspace, string][] = [
+            [ws({}), ""],
+            [ws({ [ProjectMetaKey]: "/p" }), ""],
+            [ws({ [WorkspaceFolderMetaKey]: "/w", [WorkspaceFolderChosenMetaKey]: true }), "/c"],
+            [
+                ws({ [WorkspaceFolderMetaKey]: "/w", [WorkspaceFolderChosenMetaKey]: true, [ProjectMetaKey]: "/w/p" }),
+                "/c",
+            ],
+            [ws({ [ProjectMetaKey]: "/q" }), "/c"],
+        ];
+        for (const [workspace, contextFolder] of cases) {
+            const scope = boundingScope(workspace, contextFolder);
+            const folder = boundingFolder(workspace, contextFolder);
+            expect(scope === "").toBe(folder === "");
+            if (scope === "project") {
+                expect(folder).toBe(readWorkspaceProject(workspace).dir);
+            } else if (scope === "workspace") {
+                expect(folder).toBe(readChosenWorkspaceFolder(workspace));
+            } else if (scope === "context") {
+                expect(folder).toBe(contextFolder);
+            }
+        }
+    });
+});
+
+// #2518: the workspace sheet's Folder line says where the folder comes from, in one line.
+describe("the workspace's Folder line", () => {
+    const chosen = (folder: string, more: Record<string, any> = {}) =>
+        ws({ [WorkspaceFolderMetaKey]: folder, [WorkspaceFolderChosenMetaKey]: true, ...more });
+
+    it("shows the folder chosen for the workspace, whatever its context sets", () => {
+        expect(workspaceFolderView(chosen("/c/w"), "/c")).toEqual({ kind: "chosen", folder: "/c/w" });
+        expect(workspaceFolderView(chosen("/elsewhere"), "/c")).toEqual({ kind: "chosen", folder: "/elsewhere" });
+        expect(workspaceFolderView(chosen("/w"), "")).toEqual({ kind: "chosen", folder: "/w" });
+    });
+
+    it("says the folder is the context's when none is chosen, even if the terminal went elsewhere", () => {
+        expect(workspaceFolderView(ws({}), "/c")).toEqual({ kind: "inherited", folder: "/c" });
+        expect(workspaceFolderView(ws({ [WorkspaceFolderMetaKey]: "/Users/me" }), "/c")).toEqual({
+            kind: "inherited",
+            folder: "/c",
+        });
+    });
+
+    it("keeps what it showed before when the context sets no folder", () => {
+        expect(workspaceFolderView(ws({}), "")).toEqual({ kind: "none" });
+        expect(workspaceFolderView(ws({ [WorkspaceFolderMetaKey]: "/tmp/x" }), "")).toEqual({
+            kind: "followed",
+            folder: "/tmp/x",
+            outsideProject: false,
+            stored: true,
+        });
+        expect(workspaceFolderView(ws({ [WorkspaceFolderMetaKey]: "/p/src", [ProjectMetaKey]: "/p" }), "")).toEqual({
+            kind: "followed",
+            folder: "/p/src",
+            outsideProject: false,
+            stored: true,
+        });
+        expect(workspaceFolderView(ws({ [WorkspaceFolderMetaKey]: "/tmp", [ProjectMetaKey]: "/p" }), "")).toEqual({
+            kind: "followed",
+            folder: "/p",
+            outsideProject: true,
+            stored: true,
+        });
+        expect(workspaceFolderView(ws({ [ProjectMetaKey]: "/p" }), "")).toEqual({
+            kind: "followed",
+            folder: "/p",
+            outsideProject: false,
+            stored: false,
+        });
+    });
+
+    it("offers Reset for a chosen folder and for a followed one, never for the context's", () => {
+        expect(canResetWorkspaceFolder(workspaceFolderView(chosen("/w"), "/c"))).toBe(true);
+        expect(canResetWorkspaceFolder(workspaceFolderView(ws({ [WorkspaceFolderMetaKey]: "/tmp/x" }), ""))).toBe(true);
+        expect(canResetWorkspaceFolder(workspaceFolderView(ws({}), "/c"))).toBe(false);
+        expect(canResetWorkspaceFolder(workspaceFolderView(ws({}), ""))).toBe(false);
+        expect(canResetWorkspaceFolder(workspaceFolderView(ws({ [ProjectMetaKey]: "/p" }), ""))).toBe(false);
+    });
+});
+
+// #2518: a linked project outside the folder that bounds its workspace is only marked.
+describe("a project outside the folder that bounds it", () => {
+    const chosen = (folder: string) => ws({ [WorkspaceFolderMetaKey]: folder, [WorkspaceFolderChosenMetaKey]: true });
+
+    it("is bounded by the workspace's folder, else by the context's, else by nothing", () => {
+        expect(projectBound(chosen("/c/w"), "/c")).toBe("/c/w");
+        expect(projectBound(ws({}), "/c")).toBe("/c");
+        expect(projectBound(ws({ [WorkspaceFolderMetaKey]: "/followed" }), "")).toBe("");
+    });
+
+    it("is outside when it does not lie in that folder", () => {
+        expect(isProjectOutsideBound("/c/w/app", chosen("/c/w"), "/c")).toBe(false);
+        expect(isProjectOutsideBound("/c/w", chosen("/c/w"), "/c")).toBe(false);
+        expect(isProjectOutsideBound("/c/other", chosen("/c/w"), "/c")).toBe(true);
+        expect(isProjectOutsideBound("/c/w2", chosen("/c/w"), "/c")).toBe(true);
+        expect(isProjectOutsideBound("/c/other", ws({}), "/c")).toBe(false);
+        expect(isProjectOutsideBound("/q", ws({}), "/c")).toBe(true);
+    });
+
+    it("is never outside what bounds nothing, and an empty project is not one", () => {
+        expect(isProjectOutsideBound("/anywhere", ws({}), "")).toBe(false);
+        expect(isProjectOutsideBound("", chosen("/c/w"), "/c")).toBe(false);
+    });
+});
+
+// #2518: a workspace folder outside its context's folder asks for the confirmation, and is never blocked. Only whole
+// path elements count: a sibling that shares a prefix is outside.
+describe("a workspace folder outside its context's folder", () => {
+    const cases: [string, string, string, boolean][] = [
+        ["the context's own folder", "/a/b", "/a/b", false],
+        ["inside", "/a/b/c", "/a/b", false],
+        ["trailing separators on both", "/a/b/c/", "/a/b/", false],
+        ["the same folder with a trailing separator", "/a/b/", "/a/b", false],
+        ["a sibling sharing the prefix", "/a/bc", "/a/b", true],
+        ["a sibling sharing the prefix, trailing separator", "/a/bc/", "/a/b/", true],
+        ["the parent", "/a", "/a/b", true],
+        ["a folder named like a parent step", "/a/b/..c", "/a/b", false],
+        ["leaving through a parent step", "/a/b/../c", "/a/b", true],
+        ["coming back through a parent step", "/a/c/../b/x", "/a/b", false],
+        ["a current-folder step", "/a/./b/./c", "/a/b", false],
+        ["elsewhere", "/home/me", "/a/b", true],
+        ["a root context", "/anything", "/", false],
+        ["no context folder is no bound", "/home/me", "", false],
+        ["no workspace folder asks nothing", "", "/a/b", false],
+        ["a relative folder cannot be confirmed as inside", "b/c", "/a/b", true],
+        ["a windows folder inside", "C:\\Clients\\sefers\\app", "C:\\Clients\\sefers", false],
+        ["a windows sibling sharing the prefix", "C:\\Clients\\sefers2", "C:\\Clients\\sefers", true],
+        ["a windows parent step", "C:\\Clients\\sefers\\..\\other", "C:\\Clients\\sefers", true],
+    ];
+    for (const [name, folder, contextFolder, want] of cases) {
+        it(name, () => {
+            expect(isOutsideContextFolder(folder, contextFolder)).toBe(want);
+        });
+    }
 });

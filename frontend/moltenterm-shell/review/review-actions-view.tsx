@@ -10,7 +10,9 @@ import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useEffect, useRef, useState } from "react";
 import { TFunction, useT } from "../i18n/i18n";
-import { MoltenWave } from "../molten-button";
+import { MoltenButton } from "../suite/button";
+import { SegmentedControl } from "../suite/controls";
+import { TextArea } from "../suite/fields";
 import { DominoLoader } from "../suite/suite";
 import { ReviewCommentKind } from "./review-client";
 import { CommentCard, KindToggle } from "./review-comments-view";
@@ -19,9 +21,6 @@ import type { ReviewDepth } from "./review-session";
 import type { ReviewComposer, ReviewTabModel } from "./review-tab-model";
 
 import "./review.css";
-
-const SmallButton =
-    "flex h-6 cursor-pointer items-center gap-1.5 rounded-6 border border-border bg-modalbg px-2 text-12 whitespace-nowrap text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50";
 
 const IsMac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform ?? "");
 const AltKey = IsMac ? "⌥" : "Alt+";
@@ -53,24 +52,26 @@ export function SelectionOverlay({ model }: { model: ReviewTabModel }) {
             aria-label={t("review.select.selected", { anchor: anchorLabel(selection.anchor) })}
             data-testid="review-selection-actions"
         >
-            <button
+            <MoltenButton
+                variant="secondary"
                 type="button"
-                className={SmallButton}
+                className="flex h-6 items-center gap-1.5 px-2 py-0 whitespace-nowrap"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => model.askSelection()}
-                title={t("review.select.askTitle", { lines: linesLabel(selection.anchor), key: `${AltKey}A` })}
+                data-tip={t("review.select.askTitle", { lines: linesLabel(selection.anchor), key: `${AltKey}A` })}
                 data-testid="review-ask"
             >
                 <i className="fa fa-solid fa-sparkles text-11 text-accent" />
                 {t("review.select.ask")}
                 <kbd className="text-10 text-muted">{AltKey}A</kbd>
-            </button>
-            <button
+            </MoltenButton>
+            <MoltenButton
+                variant="secondary"
                 type="button"
-                className={SmallButton}
+                className="flex h-6 items-center gap-1.5 px-2 py-0 whitespace-nowrap"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => model.openComposer()}
-                title={
+                data-tip={
                     selection.linecomment
                         ? t("review.select.commentTitle", { lines: linesLabel(selection.anchor), key: `${AltKey}C` })
                         : `${selection.filereason} (${AltKey}C)`
@@ -80,7 +81,7 @@ export function SelectionOverlay({ model }: { model: ReviewTabModel }) {
                 <i className="fa fa-solid fa-comment text-11" />
                 {selection.linecomment ? t("review.select.comment") : t("review.select.commentFile")}
                 <kbd className="text-10 text-muted">{AltKey}C</kbd>
-            </button>
+            </MoltenButton>
         </div>
     );
 }
@@ -145,7 +146,7 @@ function CommentBox({
                 <div className="text-11 text-muted">{composer.filereason}</div>
             ) : null}
             <KindToggle value={kind} onChange={setKind} />
-            <textarea
+            <TextArea
                 ref={ref}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
@@ -154,7 +155,8 @@ function CommentBox({
                 placeholder={
                     kind === "change" ? t("review.composer.placeholderChange") : t("review.composer.placeholderComment")
                 }
-                className="w-full resize-y rounded-4 border border-border bg-background px-2 py-1.5 text-12 text-primary outline-none focus:border-accent/60"
+                fill="sunk"
+                className="w-full"
                 data-testid="review-comment-text"
             />
             {composer.error ? <div className="text-11 text-danger">{composer.error}</div> : null}
@@ -162,19 +164,24 @@ function CommentBox({
                 <span className="mr-auto text-11 text-muted">
                     {t("review.composer.keys", { key: IsMac ? "⌘" : "Ctrl+" })}
                 </span>
-                <button type="button" className={SmallButton} onClick={() => model.closeComposer()}>
-                    {t("common.cancel")}
-                </button>
-                <button
+                <MoltenButton
+                    variant="secondary"
                     type="button"
-                    className="molten-btn cursor-pointer rounded-6 px-2.5 py-1 text-12"
+                    className="flex h-6 items-center gap-1.5 px-2 py-0 whitespace-nowrap"
+                    onClick={() => model.closeComposer()}
+                >
+                    {t("common.cancel")}
+                </MoltenButton>
+                <MoltenButton
+                    variant="primary"
+                    type="button"
+                    className="px-2.5 py-1"
                     disabled={text.trim() === "" || composer.saving}
                     onClick={save}
                     data-testid="review-comment-save"
                 >
                     {composer.id ? t("common.save") : t("review.composer.saveDraft")}
-                    <MoltenWave />
-                </button>
+                </MoltenButton>
             </div>
         </div>
     );
@@ -270,20 +277,21 @@ export function AskBox({ model }: { model: ReviewTabModel }) {
                     <div className="flex items-center gap-1.5">
                         <span
                             className="min-w-0 flex-1 truncate font-mono text-11"
-                            title={anchorLabel(ask.anchor)}
+                            data-tip={anchorLabel(ask.anchor)}
                             data-testid="review-ask-anchor"
                         >
                             {anchorLabel(ask.anchor)}
                         </span>
-                        <button
+                        <MoltenButton
+                            variant="icon"
+                            size="sm"
                             type="button"
-                            className="cursor-pointer px-1 text-muted hover:text-primary"
                             onClick={() => model.clearAskSelection()}
-                            title={t("review.ask.wholePrTitle")}
+                            data-tip={t("review.ask.wholePrTitle")}
                             aria-label={t("review.ask.removeSelection")}
                         >
                             <i className="fa fa-solid fa-xmark text-11" />
-                        </button>
+                        </MoltenButton>
                     </div>
                     <pre className="max-h-20 overflow-hidden font-mono text-11 whitespace-pre-wrap text-muted">
                         {excerpt.slice(0, 4).join("\n")}
@@ -293,29 +301,30 @@ export function AskBox({ model }: { model: ReviewTabModel }) {
             ) : (
                 <div className="text-11 text-muted">{t("review.ask.wholePr")}</div>
             )}
-            <textarea
+            <TextArea
                 ref={ref}
                 value={question}
                 onChange={(e) => setQuestion(e.target.value)}
                 onKeyDown={onKeyDown}
                 rows={3}
                 placeholder={t("review.ask.placeholder")}
-                className="w-full resize-y rounded-4 border border-border bg-background px-2 py-1.5 text-12 text-primary outline-none focus:border-accent/60"
+                fill="sunk"
+                className="w-full"
                 data-testid="review-ask-question"
             />
             <div className="flex items-center gap-1.5">
                 <span className="mr-auto text-11 text-muted">{t("review.ask.keys")}</span>
-                <button
+                <MoltenButton
+                    variant="primary"
                     type="button"
-                    className="molten-btn cursor-pointer rounded-6 px-2.5 py-1 text-12"
+                    className="px-2.5 py-1"
                     disabled={question.trim() === "" || ask.sending}
                     onClick={send}
                     data-testid="review-ask-send"
                 >
                     {ask.sending ? <DominoLoader className="mr-1.5" /> : null}
                     {ask.sending ? t("review.ask.sending") : t("review.ask.send")}
-                    <MoltenWave />
-                </button>
+                </MoltenButton>
             </div>
             <AskOutcome ask={ask} waiting={(ai.session?.questions ?? []).map((q) => q.id)} />
         </section>
@@ -333,31 +342,20 @@ function DepthToggle({ model }: { model: ReviewTabModel }) {
     const t = useT();
     const depth = useAtomValue(model.depthAtom);
     return (
-        <div
-            className="ml-auto flex items-center rounded-6 border border-border p-0.5 text-11 font-normal"
-            role="radiogroup"
-            aria-label={t("review.ask.depthGroup")}
-            title={t("review.ask.depthHint")}
+        <SegmentedControl<ReviewDepth>
+            label={t("review.ask.depthGroup")}
+            size="sm"
+            className="ml-auto"
             data-testid="review-depth"
-        >
-            {DepthOptions.map((o) => (
-                <button
-                    key={o.depth}
-                    type="button"
-                    role="radio"
-                    aria-checked={depth === o.depth}
-                    className={cn(
-                        "cursor-pointer rounded-4 px-1.5 py-0.5 transition-colors duration-120 ease-mt",
-                        depth === o.depth ? "mt-selected-action bg-hover text-primary" : "text-muted hover:text-primary"
-                    )}
-                    onClick={() => globalStore.set(model.depthAtom, o.depth)}
-                    title={`${t(o.hint)} ${t("review.ask.depthHint")}`}
-                    data-testid={`review-depth-${o.depth}`}
-                >
-                    {t(o.label)}
-                </button>
-            ))}
-        </div>
+            segments={DepthOptions.map((o) => ({
+                value: o.depth,
+                label: t(o.label),
+                title: `${t(o.hint)} ${t("review.ask.depthHint")}`,
+                testId: `review-depth-${o.depth}`,
+            }))}
+            selected={depth}
+            onSelect={(next) => globalStore.set(model.depthAtom, next)}
+        />
     );
 }
 

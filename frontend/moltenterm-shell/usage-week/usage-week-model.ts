@@ -6,13 +6,21 @@
 // last reset (0 %, where the fill starts and runs forward round the week) and its pace (consumed against the share of
 // the window elapsed since that reset). Pure and tied to no surface: Brokk's group shows it, and so do the companion's
 // gauges (#2102).
+//
+// A window is a pool (the window of the global reset, weekly or monthly) and a plan may also have a session (the short
+// window, 5 h). A monthly pool spreads its used share over its days from the reset, each worth 1/D of it, and shows one
+// calendar week at a time (#2532). A weekly or monthly row tells how many days late or ahead it is and, for a plan
+// with a session window whose worth is measured, the share that can no longer be used before the reset.
 
 import type { UsageWindow } from "../companion/companion-gauges-model";
+import { getLocale, t } from "../i18n/i18n";
+import { when, whenRange } from "../time-format";
 
 export const WeekWindowId = "week";
+export const MonthWindowId = "month";
 // A window known only by its length: seven days.
 const WeekMins = 7 * 24 * 60;
-const SessionWindowId = "session";
+export const SessionWindowId = "session";
 const SessionMins = 5 * 60;
 const SpendWindowId = "spend";
 const ModelWindowPrefix = "model:";
@@ -32,9 +40,34 @@ const MinAllowedPercent = 0.5;
 
 const DaysInWeek = 7;
 const MinsPerDay = 24 * 60;
+const DayMs = MinsPerDay * 60 * 1000;
+
+// A row reads "on time" within this many days of its pace, and a lost share under this many percent is not told.
+export const OnTimeDays = 0.5;
+export const MinLostPercent = 1;
+// Below this many days a figure shows its decimal ("1.2 d"); from it, whole days.
+const WholeDaysFrom = 3;
 
 // The keys of the week's initials (usageWeek.day.*), Monday first in every language.
 export const WeekDayKeys = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+
+// What a pool window says in days (#2532). Absent while its reset time is not known.
+export type WindowSpan = {
+    // The reset date that opened the window, at local midnight (Unix ms): its first day.
+    startDay: number;
+    // The calendar days of the window, from that date to the next reset's date (31 for a 31-day month, 7 for a week):
+    // each is worth 1/days of the window.
+    days: number;
+    // A calendar month is shown one calendar week at a time; a week is shown as it always was.
+    monthly: boolean;
+    // How far behind (positive) or ahead of (negative) its pace the window is, in days: the days elapsed since the
+    // reset less the days consumed. What cannot be used any more (`lost`) is left out of it.
+    late: number;
+    // The share of the pool no session can still use before the reset; absent without a measured worth.
+    lost?: LostShare;
+};
+
+export type LostShare = { percent: number; days: number };
 
 export type UsageWeekLine = {
     // Rounded, as shown.
@@ -49,7 +82,41 @@ export type UsageWeekLine = {
     windowMins: number;
     // The block of the last reset, where the fill starts (0 for Monday); -1 without a reset time.
     start: number;
+    // The used share as the reader gave it, unrounded: a share under 1 % reads "< 1 %" (#2451).
+    used?: number;
+    // A window that is neither weekly nor monthly (a five-hour session, a 30-day window) draws one plain gauge, not the
+    // seven days (#2451, #2532). The companion sets it (isWeekWindow); Brokk's group draws every provider's main window
+    // on the week.
+    plain?: boolean;
+    // The window's days, its days late or ahead and the share lost (#2532).
+    span?: WindowSpan;
 };
+
+// The narrowest day block a figure fits under without touching its neighbour's: three tabular digits at 11 px ("130")
+// and a little air (#2451, #2458). usage-week.css hides the figure of a block narrower than this (@container
+// max-width, MinFigureBlockPx less 0.02), by the width of that block, whatever the label column and the percent take.
+export const MinFigureBlockPx = 22;
+// The block width from which a figure also shows its "%" unit (usage-week.css, @container min-width).
+export const MinUnitBlockPx = 32;
+
+// The windows the seven days tell something of: a week (Claude's per-model weeks included) and a calendar month, which
+// shows one week of its days at a time (#2532). Any other window is a plain gauge (#2451).
+export function isWeekWindow(window: UsageWindow): boolean {
+    return (
+        window.id === WeekWindowId ||
+        window.id === MonthWindowId ||
+        isModelWindow(window) ||
+        windowLength(window) === WeekMins
+    );
+}
+
+// The percent as a row shows it: "< 1 %" for a share above 0 and under 1 %, never "0 %" (#2451).
+export function percentText(line: Pick<UsageWeekLine, "percent" | "used">): string {
+    if (line.used > 0 && line.used < 1) {
+        return t("usageWeek.percentBelowOne");
+    }
+    return t("usageWeek.percent", { percent: line.percent });
+}
 
 function isModelWindow(window: UsageWindow): boolean {
     return window.id?.startsWith(ModelWindowPrefix) === true;
@@ -83,21 +150,27 @@ function isRunning(window: UsageWindow, now: number): boolean {
     return window != null && Number.isFinite(window.usedpercent) && !(window.resetsat > 0 && window.resetsat <= now);
 }
 
-// The main window of a reading: its longest running one, whatever its length (a week, 30 days…). A reading whose only
-// window is the 5-hour session gives that one; none without a running window.
+function mainWindowRank(window: UsageWindow): number {
+    if (window.id === MonthWindowId) {
+        return Number.POSITIVE_INFINITY;
+    }
+    return usageWindowMins(window);
+}
+
+// A calendar month ranks above a week, a week above a session, without inventing a month duration.
 export function mainWindow(windows: UsageWindow[], now: number): UsageWindow {
     let best: UsageWindow = null;
-    let bestLength = -1;
+    let bestRank = -1;
     for (const w of windows ?? []) {
         if (!isRunning(w, now)) {
             continue;
         }
-        const length = usageWindowMins(w);
-        if (length < 0 || length <= bestLength) {
+        const rank = mainWindowRank(w);
+        if (rank < 0 || rank <= bestRank) {
             continue;
         }
         best = w;
-        bestLength = length;
+        bestRank = rank;
     }
     return best;
 }
@@ -107,7 +180,7 @@ export function resetDay(resetsAt: number, locale: string): string {
     if (!(resetsAt > 0)) {
         return "";
     }
-    return new Date(resetsAt).toLocaleDateString(locale, { weekday: "long" });
+    return when(resetsAt, "weekday", { locale });
 }
 
 // The day's place in the calendar week, in local time: 0 for Monday, 6 for Sunday.
@@ -127,6 +200,17 @@ export function lastReset(resetsAt: number, windowMins: number): number {
     const d = new Date(resetsAt);
     d.setDate(d.getDate() - windowMins / MinsPerDay);
     return d.getTime();
+}
+
+export function previousMonthReset(resetsAt: number): number {
+    const reset = new Date(resetsAt);
+    const day = reset.getDate();
+    const previous = new Date(reset.getTime());
+    previous.setDate(1);
+    previous.setMonth(previous.getMonth() - 1);
+    const daysInPreviousMonth = new Date(previous.getFullYear(), previous.getMonth() + 1, 0).getDate();
+    previous.setDate(Math.min(day, daysInPreviousMonth));
+    return previous.getTime();
 }
 
 // The block the fill starts on, the reset day's (0 %): the weekday of the window's last reset, which a weekly window
@@ -156,6 +240,229 @@ export function dayFills(percent: number, start = 0): number[] {
 // They are the blocks' fills, so the two can never disagree.
 export function dayShares(percent: number, start = 0): number[] {
     return dayFills(percent, start).map((fill) => Math.round(fill * 100));
+}
+
+// The day figures as one sentence, for a row that draws no figure under its blocks (#2450): "Mon 100 %, Tue 100 %, Wed
+// 69 %, Thu 0 %…", Monday first, the days in the interface language. They are the figures dayShares gives.
+export function dayFiguresText(percent: number, start = 0): string {
+    return dayShares(percent, start)
+        .map((share, i) =>
+            t("usageWeek.dayFigure", {
+                // 2024-01-01 was a Monday.
+                day: when(new Date(2024, 0, 1 + i), "weekdayShort"),
+                share,
+            })
+        )
+        .join(", ");
+}
+
+// The fill of the day k days after the reset, when `units` days' worth has been used: whole days full from the reset
+// forward, the next one partly, the rest empty. It is the rule of dayFills for a window of any length (#2532).
+export function dayFill(units: number, k: number): number {
+    return Math.min(1, Math.max(0, units - k));
+}
+
+// ---- the days of a window, one calendar week at a time (#2532) ----
+
+// Local midnight of the day holding `at`.
+export function dayStart(at: number): number {
+    const d = new Date(at);
+    d.setHours(0, 0, 0, 0);
+    return d.getTime();
+}
+
+// The day `n` calendar days after the one starting at `day`, at local midnight: a change of daylight saving time never
+// shifts it.
+export function addDays(day: number, n: number): number {
+    const d = new Date(day);
+    d.setDate(d.getDate() + n);
+    return d.getTime();
+}
+
+// The whole calendar days from one local midnight to another.
+export function dayDiff(from: number, to: number): number {
+    return Math.round((to - from) / DayMs);
+}
+
+function mondayOf(day: number): number {
+    return addDays(day, -weekdayIndex(day));
+}
+
+// The calendar weeks, Monday to Sunday, that hold a day of the window: the first one's Monday and how many there are.
+export type WindowWeeks = { first: number; count: number };
+
+export function windowWeeks(span: WindowSpan): WindowWeeks {
+    const first = mondayOf(span.startDay);
+    const lastDay = addDays(span.startDay, Math.max(1, span.days) - 1);
+    return { first, count: Math.floor(dayDiff(first, lastDay) / DaysInWeek) + 1 };
+}
+
+// The week holding today, the first or the last when today is outside the window.
+export function currentWeekIndex(weeks: WindowWeeks, now: number): number {
+    const index = Math.floor(dayDiff(weeks.first, dayStart(now)) / DaysInWeek);
+    return Math.min(weeks.count - 1, Math.max(0, index));
+}
+
+// The week a control moves to: the next or the previous one, never past the first or the last of the window.
+export function stepWeek(index: number, count: number, dir: "prev" | "next"): number {
+    return Math.min(count - 1, Math.max(0, index + (dir === "next" ? 1 : -1)));
+}
+
+// Which calendar week a monthly row shows: "Week 2 of 5" (the row's accessible name), "Wk 2/5" (the line under the row,
+// #2565) and "8–14 Jan". The range is the calendar week's, Monday to Sunday, in the interface language.
+export type WeekCaption = { count: string; short: string; range: string };
+
+export function weekCaption(weeks: WindowWeeks, index: number): WeekCaption {
+    const monday = addDays(weeks.first, index * DaysInWeek);
+    const sunday = addDays(monday, DaysInWeek - 1);
+    return {
+        count: t("usageWeek.weekOf", { week: index + 1, weeks: weeks.count }),
+        short: t("usageWeek.weekShort", { week: index + 1, weeks: weeks.count }),
+        range: whenRange(monday, sunday, "day"),
+    };
+}
+
+// One day block of a row.
+export type DayCell = {
+    // How full it is, 0 to 1.
+    fill: number;
+    // The figure under it, in whole percent; null for a day outside the window.
+    share: number | null;
+    // A day before the window's reset date, or from the next reset's date on.
+    out: boolean;
+    // How much of the end of the day is lost (0 to 1): hatched, and left out of the days late.
+    lost: number;
+    // The window's first day: the reset's ring.
+    reset: boolean;
+    today: boolean;
+};
+
+// The lost days sit at the end of the window: the day k (0 for the reset day) loses what of it lies past D - lostDays.
+export function lostPart(k: number, windowDays: number, lostDays: number): number {
+    if (!(lostDays > 0)) {
+        return 0;
+    }
+    return Math.min(1, Math.max(0, k + 1 - (windowDays - lostDays)));
+}
+
+// The seven day blocks of a line, Monday to Sunday. A monthly window shows the calendar week `weekIndex` of its days (the
+// one holding today when not given), each day worth 1/D of it from the reset date; any other week is drawn as it
+// always was, from its reset day round the week. The lost days, when the line has some, are hatched at the end of the
+// window.
+export function lineCells(line: UsageWeekLine, now: number, weekIndex?: number): DayCell[] {
+    const span = line.span;
+    const today = dayStart(now);
+    const lostDays = span?.lost?.days ?? 0;
+    if (span?.monthly) {
+        const weeks = windowWeeks(span);
+        const index = Math.min(weeks.count - 1, Math.max(0, weekIndex ?? currentWeekIndex(weeks, now)));
+        const monday = addDays(weeks.first, index * DaysInWeek);
+        const units = (Math.min(100, Math.max(0, line.used ?? line.percent)) * span.days) / 100;
+        return Array.from({ length: DaysInWeek }, (_, i) => {
+            const day = addDays(monday, i);
+            const k = dayDiff(span.startDay, day);
+            const out = k < 0 || k >= span.days;
+            const fill = out ? 0 : dayFill(units, k);
+            return {
+                fill,
+                share: out ? null : Math.round(fill * 100),
+                out,
+                lost: out ? 0 : lostPart(k, span.days, lostDays),
+                reset: k === 0,
+                today: day === today,
+            };
+        });
+    }
+    const fills = dayFills(line.percent, line.start);
+    const todayIndex = weekdayIndex(now);
+    return fills.map((fill, i) => ({
+        fill,
+        share: Math.round(fill * 100),
+        out: false,
+        lost:
+            span != null && line.start >= 0
+                ? lostPart((i - line.start + DaysInWeek) % DaysInWeek, span.days, lostDays)
+                : 0,
+        reset: i === line.start,
+        today: i === todayIndex,
+    }));
+}
+
+// The figure under each day block of a line; null for a day outside the window.
+export function lineDayShares(line: UsageWeekLine, now: number, weekIndex?: number): (number | null)[] {
+    return lineCells(line, now, weekIndex).map((c) => c.share);
+}
+
+// The day figures of a line as one sentence (dayFiguresText), for the row's name and tooltip: a day outside the window is
+// left out, a day lost says so.
+export function lineDayFiguresText(line: UsageWeekLine, now: number, weekIndex?: number): string {
+    return lineCells(line, now, weekIndex)
+        .map((cell, i) => {
+            if (cell.out) {
+                return "";
+            }
+            // 2024-01-01 was a Monday.
+            const day = when(new Date(2024, 0, 1 + i), "weekdayShort");
+            return cell.lost >= 1
+                ? t("usageWeek.dayLost", { day })
+                : t("usageWeek.dayFigure", { day, share: cell.share });
+        })
+        .filter((s) => s !== "")
+        .join(", ");
+}
+
+// ---- the days late or ahead, and the share lost (#2532) ----
+
+// A figure of days: one decimal under ten days, whole days from there, in the interface language ("1.2", "1,2", "12").
+export function daysFigure(days: number): string {
+    const value = Math.abs(days);
+    const digits = value < WholeDaysFrom ? 1 : 0;
+    return new Intl.NumberFormat(getLocale(), { maximumFractionDigits: digits }).format(value);
+}
+
+// What no session can still use before the pool resets: the session windows left (the time left over the session's
+// length) times what a full session is worth in percent of the pool; what the pool has left beyond that is lost, in
+// percent of the pool and in days of the window. Undefined without a measured worth, without a session length, with
+// nothing left of the window, and under MinLostPercent of the pool: nothing is ever guessed.
+export function lostShare(
+    used: number,
+    resetsAt: number,
+    now: number,
+    sessionMins: number,
+    worth: number,
+    windowDays: number
+): LostShare | undefined {
+    if (!(worth > 0) || !(sessionMins > 0) || !(resetsAt > now) || !(windowDays > 0)) {
+        return undefined;
+    }
+    const sessionsLeft = (resetsAt - now) / (sessionMins * 60 * 1000);
+    const left = Math.max(0, 100 - Math.max(0, used));
+    const percent = left - sessionsLeft * worth;
+    if (Math.round(percent) < MinLostPercent) {
+        return undefined;
+    }
+    return { percent, days: (percent * windowDays) / 100 };
+}
+
+// How the days late or ahead of a row read, the lost share beside them: "8 d late", "1.2 d ahead", "on time", and
+// "13 % lost (4 d)". Empty without a window to tell them of.
+export type PaceNote = { pace: string; lost: string };
+
+export function paceNote(line: UsageWeekLine): PaceNote | null {
+    const span = line.span;
+    if (span == null) {
+        return null;
+    }
+    let pace = t("usageWeek.onTime");
+    if (span.late >= OnTimeDays) {
+        pace = t("usageWeek.late", { days: daysFigure(span.late) });
+    } else if (span.late <= -OnTimeDays) {
+        pace = t("usageWeek.ahead", { days: daysFigure(span.late) });
+    }
+    const lost = span.lost
+        ? t("usageWeek.lost", { percent: Math.round(span.lost.percent), days: daysFigure(span.lost.days) })
+        : "";
+    return { pace, lost };
 }
 
 // The pace of a window: what it consumed against what the time gone since its last reset allows (two days into a week
@@ -221,22 +528,73 @@ export function legendColours(): { under: string; on: string; above: string } {
     };
 }
 
-// The line one window draws.
-export function usageWeekLine(window: UsageWindow, now: number): UsageWeekLine {
-    const percent = Math.round(Math.min(100, Math.max(0, window.usedpercent)));
+function windowAllowedPercent(window: UsageWindow, now: number): number {
+    const resetsAt = window.resetsat ?? 0;
+    if (window.id !== MonthWindowId) {
+        return allowedPercent(resetsAt, windowLength(window), now);
+    }
+    if (!(resetsAt > 0)) {
+        return -1;
+    }
+    const previous = previousMonthReset(resetsAt);
+    return Math.min(1, Math.max(0, (now - previous) / (resetsAt - previous))) * 100;
+}
+
+// The window's last reset (Unix ms): a month uses calendar arithmetic in local time, never a fixed duration.
+function windowLastReset(window: UsageWindow): number {
+    const resetsAt = window.resetsat ?? 0;
+    return window.id === MonthWindowId ? previousMonthReset(resetsAt) : lastReset(resetsAt, windowLength(window));
+}
+
+// The days of a window that is a week or a month, with its days late or ahead and its share lost; undefined without a
+// reset time. The session limits the use: its length is the one the worth was measured on (sessionmins), else the length
+// of the session among `windows`, the windows of the reading. The worth itself is the reader's history's, on the pool's
+// own window (sessionworth).
+function windowSpan(window: UsageWindow, now: number, used: number, windows: UsageWindow[]): WindowSpan | undefined {
+    const resetsAt = window.resetsat ?? 0;
+    if (!(resetsAt > 0) || !isWeekWindow(window)) {
+        return undefined;
+    }
+    const lastResetAt = windowLastReset(window);
+    const startDay = dayStart(lastResetAt);
+    const monthly = window.id === MonthWindowId;
+    const days = monthly ? Math.max(1, dayDiff(startDay, dayStart(resetsAt))) : DaysInWeek;
+    const elapsed = Math.min(days, Math.max(0, (now - lastResetAt) / DayMs));
+    const consumed = (Math.min(100, used) * days) / 100;
+    const session = (windows ?? []).find((w) => w.id === SessionWindowId);
+    const sessionMins = window.sessionmins > 0 ? window.sessionmins : session ? windowLength(session) : 0;
+    const lost = lostShare(used, resetsAt, now, sessionMins, window.sessionworth ?? 0, days);
+    // The lost days can never be caught up: the days late only counts what still can.
+    const behind = elapsed - consumed;
+    const late = lost && behind > 0 ? Math.max(0, behind - lost.days) : behind;
+    return { startDay, days, monthly, late, lost };
+}
+
+// The line one window draws. `windows` are all the windows of its reading, for the session that limits it (#2532).
+export function usageWeekLine(window: UsageWindow, now: number, windows?: UsageWindow[]): UsageWeekLine {
+    const used = Math.max(0, window.usedpercent);
+    // A provider's own share stops at 100.
+    const percent = Math.round(Math.min(100, used));
     const resetsAt = window.resetsat ?? 0;
     const windowMins = windowLength(window);
+    const allowed = windowAllowedPercent(window, now);
+    const pace =
+        allowed < 0 ? (percent > GravePercent ? PaceRedAt * 2 : 1) : percent / Math.max(MinAllowedPercent, allowed);
+    const unused = allowed < 0 ? 0 : Math.max(0, allowed - percent);
+    const start = !(resetsAt > 0) ? -1 : weekdayIndex(windowLastReset(window));
     return {
         percent,
-        pace: paceRatio(percent, resetsAt, windowMins, now),
-        unused: unusedPoints(percent, resetsAt, windowMins, now),
+        pace,
+        unused,
         resetsAt,
         windowMins,
-        start: startIndex(resetsAt, windowMins),
+        start,
+        used,
+        span: windowSpan(window, now, used, windows),
     };
 }
 
 // The line of each running window of a list, in the reader's order: a window past its reset draws none.
 export function usageWeekLines(windows: UsageWindow[], now: number): UsageWeekLine[] {
-    return (windows ?? []).filter((w) => isRunning(w, now)).map((w) => usageWeekLine(w, now));
+    return (windows ?? []).filter((w) => isRunning(w, now)).map((w) => usageWeekLine(w, now, windows));
 }

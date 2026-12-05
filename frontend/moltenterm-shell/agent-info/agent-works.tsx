@@ -7,6 +7,8 @@
 import { cn } from "@/util/util";
 import { useId, useState } from "react";
 import { useLocale, useT } from "../i18n/i18n";
+import { StateMark } from "../state-mark";
+import { MoltenButton } from "../suite/button";
 import { useFeatureMatrix } from "./agent-features-model";
 import { TriedLine } from "./agent-tried";
 import { agentTried } from "./agent-tried-model";
@@ -34,10 +36,9 @@ function GroupLine({ labelKey, items, muted }: { labelKey: string; items: WorksI
 
 function DetailLine({ detail }: { detail: WorksDetail }) {
     const t = useT();
-    const dot = detail.level === "works" ? "bg-success" : detail.level === "partly" ? "bg-warning" : "bg-white/[0.25]";
     return (
         <li className="flex items-start gap-1.5" data-testid="agent-works-detail" data-level={detail.level}>
-            <span className={cn("mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full", dot)} aria-hidden />
+            <StateMark kind={detail.level === "works" ? "ready" : "draft"} className="mt-1" />
             <span className="min-w-0">
                 <span className="inline-block text-primary first-letter:uppercase">
                     {t(`agentWorks.feature.${detail.feature}`)}
@@ -46,6 +47,7 @@ function DetailLine({ detail }: { detail: WorksDetail }) {
                     {" · "}
                     {t(detailLevelKey(detail))}
                     {detail.reason ? ` — ${t(reasonKey(detail.reason))}` : ""}
+                    {detail.detailKey ? ` — ${t(detail.detailKey)}` : ""}
                 </span>
             </span>
         </li>
@@ -86,16 +88,18 @@ export function AgentWorks({
             <GroupLine labelKey="agentWorks.follows" items={works.follows} />
             <GroupLine labelKey="agentWorks.uses" items={works.uses} />
             <GroupLine labelKey="agentWorks.notYet" items={works.missing} muted />
-            <button
+            <MoltenButton
+                variant="link"
+                size="sm"
                 type="button"
-                className="mt-0.5 w-fit cursor-pointer border-0 bg-transparent p-0 text-left text-11 text-muted underline-offset-2 hover:text-secondary hover:underline"
+                className="mt-0.5 w-fit text-left"
                 aria-expanded={open}
                 aria-controls={detailsId}
                 onClick={() => setOpen(!open)}
                 data-testid="agent-works-toggle"
             >
                 {t(open ? "agentWorks.hideDetails" : "agentWorks.details")}
-            </button>
+            </MoltenButton>
             {open ? (
                 <ul id={detailsId} className="mt-1 flex flex-col gap-1" data-testid="agent-works-details">
                     {works.details.map((d) => (

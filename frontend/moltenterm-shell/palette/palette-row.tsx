@@ -9,10 +9,14 @@ import { cn, makeIconClass } from "@/util/util";
 import React from "react";
 import { EngineMark } from "../browser/engine-mark";
 import { FaviconMark } from "../favicon/favicon-mark";
+import { hasProviderMark, ProviderMark } from "../provider-marks/provider-mark";
 import { ViewCube } from "../sidebar/view-cube";
 import { isGlyphCube, isGlyphFavicon } from "../sidebar/view-menu-model";
 import { WorkspaceIcon } from "../workspace-icon";
 import { entryMatch, highlightRuns, PaletteEntry } from "./palette-model";
+
+// The slot of a provider's mark: the width of the icon column (w-4), so a row with a mark lines up with the others.
+const AgentMarkSlot = 16;
 
 export function Highlighted({ text, indices }: { text: string; indices: number[] }) {
     if (!indices?.length) {
@@ -55,7 +59,7 @@ export function PaletteRow({ entry, index, selected, query, onHover, onOpen }: P
             onMouseMove={() => onHover(index)}
             onMouseDown={(e) => e.preventDefault()}
             onClick={(e) => onOpen(entry, e.altKey || e.metaKey)}
-            title={entry.cli && !entry.keyPath ? `${entry.label} — ${entry.cli}` : entry.label}
+            data-tip={entry.cli && !entry.keyPath ? `${entry.label} — ${entry.cli}` : entry.label}
             className={cn(
                 "flex cursor-pointer items-center gap-2.5 px-3.5 py-1.5 text-13",
                 selected ? "molten-palette-selected text-primary" : "text-secondary"
@@ -67,6 +71,8 @@ export function PaletteRow({ entry, index, selected, query, onHover, onOpen }: P
                 </span>
             ) : entry.mark ? (
                 <EngineMark letters={entry.mark} />
+            ) : hasProviderMark(entry.agent) ? (
+                <ProviderMark agent={entry.agent} slot={AgentMarkSlot} />
             ) : (
                 <i
                     className={cn(

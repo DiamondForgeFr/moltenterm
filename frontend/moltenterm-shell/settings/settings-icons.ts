@@ -6,16 +6,16 @@
 // interface language; a group missing here gets the "tools" icon.
 
 import {
+    Activity,
     AppWindow,
     ArrowDownAZ,
+    Boxes,
     Clock,
-    Cloud,
     ExternalLink,
     Eye,
-    Laptop,
+    History,
     LayoutGrid,
     Moon,
-    Rocket,
     Shapes,
     Square,
     Sun,
@@ -77,6 +77,8 @@ const GroupConcepts: Record<string, SuiteIconName> = {
     hisAgent: "boss",
     brainstorms: "boss",
     codingAgent: "agent",
+    resources: "resources",
+    accounts: "accounts",
     browserPanel: "web",
     openingPages: "openExternal",
     downloads: "folder",
@@ -96,7 +98,7 @@ export function settingsGroupIcon(slug: string): SuiteIconName {
 const OptionIcons: Record<string, Record<string, SuiteIcon>> = {
     "browser:default": { app: AppWindow, installed: ExternalLink },
     "preview:defaultsort": { name: ArrowDownAZ, type: Shapes, modtime: Clock },
-    "cicd:runs": { local: Laptop, remote: Cloud, cd: Rocket },
+    "cicd:runs": { live: Activity, history: History, builds: Boxes },
     "term:cursor": { block: Square, bar: TextCursor, underline: Underline },
     "moltenterm:view360": { auto: Wand2, grid: LayoutGrid, always: Eye },
     "moltenterm:theme": { dark: Moon, light: Sun, system: SunMoon },

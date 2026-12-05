@@ -12,6 +12,8 @@ import { useAtomValue } from "jotai";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
+import { MoltenButton } from "../suite/button";
+import { Tag } from "../suite/labels";
 import { AnswerGroup, citedLine, groupAnswers, PrAnswersKey } from "./review-answers";
 import { ReviewExplanation } from "./review-client";
 import { parseFileLink } from "./review-model";
@@ -94,24 +96,22 @@ function QueuedRow({
                     <span className="min-w-0 truncate font-mono text-11 text-muted">
                         {question.anchor ? anchorLabel(question.anchor) : t("review.answers.wholePr")}
                     </span>
-                    {question.depth === "detailed" ? (
-                        <span className="shrink-0 rounded-4 border border-border px-1 text-10 text-muted">
-                            {t("review.answers.depthDetailed")}
-                        </span>
-                    ) : null}
+                    {question.depth === "detailed" ? <Tag>{t("review.answers.depthDetailed")}</Tag> : null}
                 </span>
                 <span className="line-clamp-2 whitespace-pre-wrap">{question.question}</span>
             </div>
-            <button
+            <MoltenButton
+                variant="icon"
+                size="sm"
                 type="button"
-                className="cursor-pointer px-1 text-muted hover:text-error"
+                className="hover:text-error"
                 onClick={onRemove}
-                title={t("review.answers.removeQuestion")}
+                data-tip={t("review.answers.removeQuestion")}
                 aria-label={t("review.answers.removeQuestion")}
                 data-testid="review-queued-remove"
             >
                 <i className="fa fa-solid fa-xmark text-11" />
-            </button>
+            </MoltenButton>
         </li>
     );
 }
@@ -191,23 +191,22 @@ function AnswerGroupCard({
                 {group.key === PrAnswersKey ? (
                     <span className="min-w-0 truncate font-medium">{t("review.answers.wholePr")}</span>
                 ) : (
-                    <button
+                    <MoltenButton
+                        variant="link"
+                        size="sm"
                         type="button"
-                        className="min-w-0 cursor-pointer truncate text-left font-mono text-11 text-secondary hover:text-primary"
+                        className="min-w-0 truncate text-left font-mono"
                         onClick={() => model.revealAnchor(group.anchor)}
-                        title={t("review.answers.showLines")}
+                        data-tip={t("review.answers.showLines")}
                         data-testid="review-answer-anchor"
                     >
                         {anchorLabel(group.anchor)}
-                    </button>
+                    </MoltenButton>
                 )}
                 {group.stale ? (
-                    <span
-                        className="ml-auto shrink-0 rounded-4 border border-warning/50 px-1 text-10 text-warning"
-                        title={t("review.answers.earlierHeadHint")}
-                    >
+                    <Tag tone="warning" className="ml-auto" data-tip={t("review.answers.earlierHeadHint")}>
                         {t("review.answers.earlierHead")}
-                    </span>
+                    </Tag>
                 ) : null}
             </div>
             {group.anchor?.excerpt ? (
@@ -270,7 +269,15 @@ function AnswerBody({
 }
 
 // KeepButton keeps the answer as a note of the project (FR-REV-008 AC1), listed in the Reviews view's Notes.
-function KeepButton({ model, answer, notes }: { model: ReviewTabModel; answer: ReviewExplanation; notes: NotesHandle }) {
+function KeepButton({
+    model,
+    answer,
+    notes,
+}: {
+    model: ReviewTabModel;
+    answer: ReviewExplanation;
+    notes: NotesHandle;
+}) {
     const t = useT();
     const pr = useAtomValue(model.prAtom);
     const [busy, setBusy] = useState(false);
@@ -305,24 +312,26 @@ function KeepButton({ model, answer, notes }: { model: ReviewTabModel; answer: R
             {kept ? (
                 <span
                     className="flex items-center gap-1 text-success"
-                    title={t("review.notes.keptHint", { title: kept.title })}
+                    data-tip={t("review.notes.keptHint", { title: kept.title })}
                     data-testid="review-answer-kept"
                 >
                     <i className="fa fa-solid fa-bookmark text-10" />
                     {t("review.notes.kept")}
                 </span>
             ) : (
-                <button
+                <MoltenButton
+                    variant="secondary"
+                    size="sm"
                     type="button"
-                    className="flex cursor-pointer items-center gap-1 rounded-4 border border-border px-1.5 py-0.5 text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50"
+                    className="flex items-center gap-1 px-1.5"
                     onClick={keep}
                     disabled={busy || notes.notes == null}
-                    title={t("review.notes.keepHint")}
+                    data-tip={t("review.notes.keepHint")}
                     data-testid="review-answer-keep"
                 >
                     <i className="fa fa-regular fa-bookmark text-10" />
                     {t("review.notes.keep")}
-                </button>
+                </MoltenButton>
             )}
             {error ? <span className="text-danger">{error}</span> : null}
         </div>
@@ -339,30 +348,22 @@ function AnswerHeading({ answer }: { answer: ReviewExplanation }) {
             {technique ? (
                 <span
                     className="min-w-0 font-semibold text-primary"
-                    title={t("review.answers.techniqueHint")}
+                    data-tip={t("review.answers.techniqueHint")}
                     data-testid="review-answer-technique"
                 >
                     {technique}
                 </span>
             ) : null}
             {answer.depth ? (
-                <span
-                    className="rounded-4 border border-border px-1 text-10 text-muted"
-                    data-testid="review-answer-depth"
-                >
+                <Tag data-testid="review-answer-depth">
                     {DepthKeys[answer.depth] ? t(DepthKeys[answer.depth]) : answer.depth}
-                </span>
+                </Tag>
             ) : null}
             {answer.updatedat ? <span className="text-10 text-muted">{t("review.answers.updated")}</span> : null}
             {principles.map((p) => (
-                <span
-                    key={p}
-                    className="rounded-4 bg-accent/10 px-1 text-10 text-accent"
-                    title={t("review.answers.principleHint")}
-                    data-testid="review-answer-principle"
-                >
+                <Tag key={p} data-tip={t("review.answers.principleHint")} data-testid="review-answer-principle">
                     {p}
-                </span>
+                </Tag>
             ))}
         </div>
     );
@@ -376,15 +377,17 @@ function CodeRef({ model, text }: { model: ReviewTabModel; text: string }) {
         return <span className="break-words">{text}</span>;
     }
     return (
-        <button
+        <MoltenButton
+            variant="link"
+            size="sm"
             type="button"
-            className="cursor-pointer text-left font-mono break-all text-secondary hover:text-primary hover:underline"
+            className="text-left font-mono break-all"
             onClick={() => model.openCodeLink(link)}
-            title={t("review.answers.openLine")}
+            data-tip={t("review.answers.openLine")}
             data-testid="review-answer-coderef"
         >
             {text}
-        </button>
+        </MoltenButton>
     );
 }
 

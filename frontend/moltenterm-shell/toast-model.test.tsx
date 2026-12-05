@@ -232,7 +232,7 @@ describe("the stack comes from the bell (#1403)", () => {
         });
         const html = renderToStaticMarkup(<ToastStack onOpenCenter={() => {}} />);
         expect(html).toContain("flex flex-wrap items-center gap-1");
-        const buttons = html.match(/<button type="button"[^>]*>Ouvrir[^<]*<\/button>/g);
+        const buttons = html.match(/<button class="[^"]*"[^>]*>Ouvrir[^<]*<\/button>/g);
         expect(buttons).toHaveLength(2);
         for (const button of buttons) {
             expect(button).toContain("min-h-6");

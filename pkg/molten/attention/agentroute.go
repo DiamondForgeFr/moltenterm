@@ -11,6 +11,7 @@ import (
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/localroute"
+	"github.com/wavetermdev/waveterm/pkg/molten/machineload"
 	"github.com/wavetermdev/waveterm/pkg/util/utilfn"
 	"github.com/wavetermdev/waveterm/pkg/wavebase"
 	"github.com/wavetermdev/waveterm/pkg/wps"
@@ -22,7 +23,8 @@ import (
 // command names, like Mission Control (pkg/molten/mission/route.go): nothing is declared in pkg/wshrpc.
 
 const (
-	agentReportTimeout = 5 * time.Second
+	agentReportTimeout       = 5 * time.Second
+	agentHookMutationTimeout = 15 * time.Second
 	// The job status and the controller status a terminal whose shell ended reports.
 	shellStatusDone = "done"
 )
@@ -38,6 +40,12 @@ var agentRoute = localroute.Route{
 			molten.AgentStatesCommand:            localroute.AllowUi,
 			molten.AgentStopSettleCommand:        localroute.AllowUi,
 			molten.AgentUseCommand:               localroute.AllowUi,
+			molten.MachineLoadCommand:            localroute.AllowUi,
+			molten.ResourcesCommand:              localroute.AllowLocal,
+			molten.AgentStartAdviceCommand:       localroute.AllowUi,
+			molten.SlotAcquireCommand:            localroute.AllowLocalTerminal,
+			molten.SlotRenewCommand:              localroute.AllowLocalTerminal,
+			molten.SlotReleaseCommand:            localroute.AllowLocalTerminal,
 			molten.AgentNameLocksCommand:         localroute.AllowUi,
 			molten.AgentNameLockCommand:          localroute.AllowUi,
 			molten.AgentNameUnlockCommand:        localroute.AllowUi,
@@ -46,7 +54,10 @@ var agentRoute = localroute.Route{
 			molten.AgentIntegrationStatusCommand: localroute.AllowAny,
 		},
 	},
-	Handler: func(_ context.Context, command string, caller localroute.Caller, data any) (any, error) {
+	Handler: func(ctx context.Context, command string, caller localroute.Caller, data any) (any, error) {
+		if isSlotCommand(command) {
+			return handleSlotCommand(ctx, systemSlotEnv(), command, caller, data)
+		}
 		return handleAgentCommand(command, caller, data)
 	},
 }
@@ -65,6 +76,7 @@ func handleAgentCommand(command string, caller localroute.Caller, data any) (any
 		if err := ReportAgentState(ctx, req); err != nil {
 			return nil, err
 		}
+		defaultAgentStates.noteSession(caller, req)
 		linkTranscript(caller, req)
 		return nil, nil
 	case molten.AgentStateSeenCommand:
@@ -81,6 +93,12 @@ func handleAgentCommand(command string, caller localroute.Caller, data any) (any
 		return molten.AgentStopSettleResult{Status: SettleAgentStop(req.BlockId, "", req.Note)}, nil
 	case molten.AgentUseCommand:
 		return AgentUseSummary(), nil
+	case molten.MachineLoadCommand:
+		return machineload.Default.Read(), nil
+	case molten.ResourcesCommand:
+		return ResourcesView(), nil
+	case molten.AgentStartAdviceCommand:
+		return AgentStartAdvice(), nil
 	case molten.AgentNameLocksCommand:
 		return defaultAgentStates.nameLocksResult(), nil
 	case molten.AgentNameLockCommand:
@@ -108,7 +126,23 @@ func handleAgentCommand(command string, caller localroute.Caller, data any) (any
 		if err := utilfn.ReUnmarshal(&req, data); err != nil {
 			return nil, err
 		}
-		return nil, DismissAgentHookOffer(req.Agent)
+		return nil, DismissAgentHookOffer(req.Agent, req.UpdateKey)
+	case molten.AgentHookApplyCommand:
+		var req molten.AgentHookMutationRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), agentHookMutationTimeout)
+		defer cancel()
+		return mutateAgentHook(ctx, req, false)
+	case molten.AgentHookRemoveCommand:
+		var req molten.AgentHookMutationRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), agentHookMutationTimeout)
+		defer cancel()
+		return mutateAgentHook(ctx, req, true)
 	case molten.AgentStatesDocCommand:
 		var req molten.AgentDocRequest
 		if data != nil {

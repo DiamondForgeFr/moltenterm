@@ -55,6 +55,7 @@ describe("the split's picker (FR-SHELL-042-AC6, DS-SHELL-066)", () => {
         expect(sections[0].entries.map((e) => e.label)).toEqual([
             "Terminal",
             "Web page",
+            "New private page",
             "Files",
             "Project",
             "Line map",

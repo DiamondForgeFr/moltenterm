@@ -21,9 +21,11 @@ import (
 // used only when it is an absolute path (~ expanded) to an existing directory the user owns and others cannot write
 // to: a session root is where the companion accepts transcripts a hook reports.
 
-const maxExtraRoots = 8
+// The folders of the agent accounts (#2687) are session roots too, under the same checks: 8 for the setting, 8 for the
+// accounts.
+const maxExtraRoots = 16
 
-var sessionSubdirs = map[string]string{molten.AgentIdClaude: "projects", molten.AgentIdCodex: "sessions"}
+var sessionSubdirs = map[string]string{molten.AgentIdClaude: "projects", molten.AgentIdCodex: "sessions", molten.AgentIdKimi: "sessions"}
 
 var configuredRootsLock sync.Mutex
 var configuredRoots func() map[string][]string

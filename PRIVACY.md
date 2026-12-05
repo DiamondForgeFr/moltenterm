@@ -1,12 +1,18 @@
 # Privacy
 
 MoltenTerm sends no usage data and has no account. It connects to the network only for what you ask: links you open,
-GitHub for a project you link to Mission Control, the release feed, and, only if you turn it on, Anthropic's usage
-endpoint (see "Optional: Claude Code plan usage" below).
+words you search for, GitHub for a project you link to Mission Control, the release feed, and, only if you turn them on,
+Anthropic's usage endpoint and Kimi's (see "Optional: Claude Code plan usage" and "Optional: Kimi Code plan usage"
+below).
 
-MoltenTerm ships no AI and does not read your agents' credentials, apart from that one optional reading. The coding
-agents you run in it (Claude Code, Codex, Gemini CLI or any other) connect to their own services under their own terms,
-exactly as in any other terminal.
+MoltenTerm is a fork of Wave Terminal and contacts none of Wave's servers: its telemetry upload, its ping and its AI
+service have no address in the code, so no request can be made to them, and no screen of the app links to Wave's website
+or documentation. The About screens credit Wave Terminal with a link to its GitHub repository, which opens only when you
+click it.
+
+MoltenTerm ships no AI and does not read your agents' credentials, apart from two optional readings: the Claude Code
+token and the Kimi Code token, each behind its own switch. The coding agents you run in it (Claude Code, Codex, Gemini
+CLI or any other) connect to their own services under their own terms, exactly as in any other terminal.
 
 ## Optional: Claude Code plan usage
 
@@ -27,6 +33,77 @@ them.
 The other plan usage readings use no credential of yours: Claude Code's status line data, handed over by Claude Code
 itself, and Codex's own session files and `codex` program, which uses its own sign-in.
 
+## Optional: Kimi Code plan usage
+
+This is off by default, and it needs two things: Kimi Code in the list of agents whose plan usage the companion shows
+(Settings › Agents › Plan usage), and the switch "Kimi Code managed limits (experimental)". The plan usage section of
+the companion asks you to confirm the switch, and says where the token is read from; the same switch is in
+Settings › Advanced.
+
+When both are on, MoltenTerm first reads Kimi Code's `config.toml`, in `~/.kimi-code` (or in the folder that
+`KIMI_CODE_HOME` names), to check that you use Kimi Code's own managed sign-in, kept in a file, on its official .com or
+.ai region. From that file it keeps only the default model and its provider, the provider's addresses and the reference
+to the sign-in, never an API key. If the setup matches, it reads the sign-in token from the credential file that
+reference names, in the `credentials` folder of that same folder: only `access_token` and `expires_at`. It uses the
+token for one thing: asking Kimi's usage endpoint for the limits of your subscription, so the companion can show them.
+The endpoint is `https://api.kimi.com/coding/v1/usages`, or `https://api.kimi.ai/coding/v1/usages` for the .ai region.
+
+- The token goes to that address only, over HTTPS, in the request itself, and no redirect is followed. MoltenTerm sends
+  nothing else about you.
+- It keeps the token in memory for the length of one request. It never writes, refreshes or copies it, and never logs,
+  displays or sends it anywhere else. A token that has expired is not sent: the companion keeps showing the last reading,
+  marked as earlier, and checks every 30 seconds whether Kimi Code has written a new credential file (by its size and
+  date, never its content).
+- It reads the token again for each request: at most every 5 minutes, or once a minute when you press Refresh, and only
+  while a MoltenTerm window shows the companion.
+- What the endpoint answers stays on this computer, in MoltenTerm's own data folder, never in Kimi Code's: the last
+  reading (the limit windows, the booster balance and the monthly spending), so the companion can show it again while
+  the token has expired, and the readings of the limit windows, added to a usage history.
+- Turning the switch off, or taking Kimi Code out of the plan usage list, stops the readings at once and deletes both.
+- The endpoint is not documented by Kimi, so it may change or stop working. Only Kimi Code's official file-backed
+  sign-in is read: its keyring storage, custom providers or addresses, and API keys are not.
+
+## Web search
+
+Words you type in a browser panel's address bar, in the sidebar's top field, in the chooser of a new view or panel or in
+the command palette, and that are not an address, are searched with the default engine, Brave Search
+(`https://search.brave.com/search?q={query}`). The words go to that engine as the address of the results page you open,
+exactly as in any browser, and to nothing else: MoltenTerm asks no engine for suggestions while you type. The first time
+a search opens with the default engine, the browser panel says so in a note, with a Change link.
+
+To use another engine, choose it in Settings › Browser › Search engine (Brave Search, DuckDuckGo, Startpage, Qwant,
+Ecosia, Google or Bing), or write your own address in "Search address" with `{query}` where the words go. The setting is
+`web:defaultsearch` in `settings.json`. A change applies to the next search.
+
+## Editor
+
+The code editor makes no network request of its own. It does not fetch JSON or YAML schemas: a `$schema` address in a
+file you open is not followed. Its language support and the schemas of MoltenTerm's own configuration files are
+bundled with the app, so completion and checks on those files work offline.
+
+## Markdown and answers
+
+A Markdown file you preview, and the answers the app shows (the companion's and Brokk's), load no image and no other
+resource from the web on their own: a remote image (an address that starts with `http://` or `https://`) is not
+requested, and shows as a link with its description and its site, or as its description alone. A link opens in the
+browser panel only when you click it. The application page's security policy also refuses every web image, audio,
+video, script, style, font, frame and connection, so an `<img>` or an `<iframe>` written by hand in a file gets no
+further.
+
+## Browser panel
+
 The browser panel is Chromium. It loads the pages you or your agents open, and those sites see what they would see in
 any browser. It does not block ads or trackers yet: that is planned
 ([#426](https://github.com/DiamondForgeFr/moltenterm/issues/426)) and not part of 1.0.0.
+
+## Warning before a lookalike domain
+
+When a tab of the browser panel is about to open a domain that imitates one you know (`paypa1.com` for `paypal.com`),
+MoltenTerm warns you first. The check is local: no request is made to decide it, no list is downloaded and nothing is
+sent to anyone. It compares the domain with your bookmarks and pinned sites, the domains you open often and a short list
+of well-known sites that ships with the app.
+
+To know the domains you open often, and the ones you chose to continue to, MoltenTerm keeps two small files in its own
+data folder (`lookalike-visits.json` and `lookalike-allowed.json`). They hold domains only, with for each a count of
+visits and the time of the last one (`example.com`, 3): never an address, a page or a title. A page an agent opens never
+adds to them. Delete the files, or the data folder, to forget them.

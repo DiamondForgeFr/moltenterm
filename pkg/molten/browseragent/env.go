@@ -12,11 +12,12 @@ import (
 	"encoding/json"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/mcpbrowser"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 )
 
 const (
-	TabStateActive    = "active"
+	TabStateActive    = mcpbrowser.TabStateActive
 	TabStateTakenOver = "takenover"
 	TabStateStopped   = "stopped"
 
@@ -60,6 +61,9 @@ type Panel struct {
 	TabId       string
 	WorkspaceId string
 	Tabs        []molten.BrowserPanelTab
+	// Private: a private or discreet page (#2727). Its saved tabs hold no address: an agent never lists it, reuses it or
+	// opens a page in it, and it is shared only after the developer's confirmation.
+	Private bool
 }
 
 // WorkspacePanel is a browser panel of the workspace with where it is (#2333).
@@ -154,6 +158,8 @@ type PermissionPrompt struct {
 	Action    string `json:"action,omitempty"`
 	// ActionText: Action's code for the window (#656).
 	ActionText *uimsg.Text `json:"actiontext,omitempty"`
+	// FrameKey: set on a sensitive frame click, whose bar also offers Always for this frame.
+	FrameKey string `json:"framekey,omitempty"`
 }
 
 // PanelReuseAsk is an agent asking to use a page the user opened in this panel (#2333): the tab's bar asks, and the
@@ -188,7 +194,7 @@ type StateRequest struct {
 }
 
 // AnswerRequest is the user's answer in the permission bar: once, always, block or dismiss (Escape) for a site; allow,
-// deny or dismiss for a sensitive action.
+// deny, always for a sensitive frame, or dismiss for a sensitive action.
 type AnswerRequest struct {
 	BlockId      string `json:"blockid"`
 	BrowserTabId string `json:"browsertabid"`
@@ -237,13 +243,18 @@ type Env interface {
 	// Cdp runs one DevTools method on the tab's webview through emain's allow-list (DS-BRW-012).
 	Cdp(ctx context.Context, key TabKey, method string, params any) (json.RawMessage, error)
 	// SetControl tells emain whether a tab is driven by an agent: takeover detection, no background throttling,
-	// and detaching the debugger when control ends.
-	SetControl(key TabKey, controlled bool)
+	// and detaching the debugger when control ends. privateConfirmed says the developer shared the tab while its page is
+	// private and confirmed it: emain drives a page of a private session only with that (#2727).
+	SetControl(key TabKey, controlled bool, privateConfirmed bool)
 	Publish(state PanelState)
 	// AgentSites is browser:agentsites, the stored site decisions (site to allow or block).
 	AgentSites() map[string]string
 	// SetAgentSite stores a site decision in the user's settings; an empty decision removes it.
 	SetAgentSite(site string, decision string) error
+	// AgentFrameConsents is browser:agentframeconsents, the persistent consent to click a specific sensitive frame.
+	AgentFrameConsents() map[string]string
+	// SetAgentFrameConsent stores or revokes a frame's persistent click consent.
+	SetAgentFrameConsent(frameKey string, allow bool) error
 	// TypeLine types a line into the prompt of the agent in a terminal, without Enter, with the guarded agent input's
 	// checks (pkg/molten/termupdate); it says whether it typed and why not.
 	TypeLine(ctx context.Context, blockId string, line string) TypeLineResult

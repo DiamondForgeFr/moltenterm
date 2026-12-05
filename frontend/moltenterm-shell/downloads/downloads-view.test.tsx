@@ -120,7 +120,7 @@ describe("the Downloads section (FR-MC-019 AC7, AC8)", () => {
         expect(html).toContain('aria-valuenow="22"');
         expect(html).toContain("412\u00a0MB of 1.8\u00a0GB");
         expect(html).toContain("14.2\u00a0MB/s");
-        expect(html).toContain("about 1 min 38 s left");
+        expect(html).toContain("about 1 min 38 left");
         expect(html).toContain('data-testid="download-pause"');
         expect(html).toContain('data-testid="download-cancel"');
         expect(html).not.toContain('data-testid="download-open"');

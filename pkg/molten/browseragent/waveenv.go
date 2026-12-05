@@ -56,7 +56,10 @@ type EmainControlRequest struct {
 	BlockId      string `json:"blockid"`
 	BrowserTabId string `json:"browsertabid"`
 	Controlled   bool   `json:"controlled"`
-	Token        string `json:"token"`
+	// PrivateConfirmed: the developer shared this tab while its page is private, and confirmed it (#2727). emain drives a
+	// page of a private session only with it, whatever wavesrv's own copy of the panel says.
+	PrivateConfirmed bool   `json:"privateconfirmed,omitempty"`
+	Token            string `json:"token"`
 }
 
 var emainToken = sync.OnceValue(func() string {
@@ -122,7 +125,8 @@ func (waveEnv) TabPanels(ctx context.Context, tabId string) ([]string, any, erro
 		if err != nil || block == nil {
 			continue
 		}
-		if block.Meta.GetString(waveobj.MetaKey_View, "") == molten.BrowserView {
+		// An agent's new page never lands beside a private or discreet panel (#2727).
+		if block.Meta.GetString(waveobj.MetaKey_View, "") == molten.BrowserView && !molten.IsPrivateBrowser(block.Meta) {
 			panels = append(panels, blockId)
 		}
 	}
@@ -145,7 +149,7 @@ func (waveEnv) ReadPanel(ctx context.Context, panelId string) (Panel, bool, erro
 	if err != nil {
 		return Panel{}, false, nil
 	}
-	return Panel{BlockId: panelId, TabId: tabId, WorkspaceId: wsId, Tabs: molten.BrowserPanelTabs(block.Meta)}, true, nil
+	return Panel{BlockId: panelId, TabId: tabId, WorkspaceId: wsId, Tabs: molten.BrowserPanelTabs(block.Meta), Private: molten.IsPrivateBrowser(block.Meta)}, true, nil
 }
 
 func (waveEnv) WorkspacePanels(ctx context.Context, workspaceId string) ([]WorkspacePanel, error) {
@@ -167,6 +171,11 @@ func (waveEnv) WorkspacePanels(ctx context.Context, workspaceId string) ([]Works
 		for _, blockId := range tab.BlockIds {
 			block, err := wstore.DBGet[*waveobj.Block](ctx, blockId)
 			if err != nil || block == nil || block.Meta.GetString(waveobj.MetaKey_View, "") != molten.BrowserView {
+				continue
+			}
+			// The pages an agent may list or reuse are the developer's normal ones: a private or discreet panel is out of
+			// every listing, whether it is shared or not (#2727). A page shared with it is read through its own tab.
+			if molten.IsPrivateBrowser(block.Meta) {
 				continue
 			}
 			order++
@@ -292,12 +301,13 @@ func (waveEnv) Cdp(ctx context.Context, key TabKey, method string, params any) (
 	}
 }
 
-func (waveEnv) SetControl(key TabKey, controlled bool) {
+func (waveEnv) SetControl(key TabKey, controlled bool, privateConfirmed bool) {
 	wshclient.GetBareRpcClient().SendCommand(EmainControlCommand, EmainControlRequest{
-		BlockId:      key.PanelId,
-		BrowserTabId: key.BrowserTabId,
-		Controlled:   controlled,
-		Token:        emainToken(),
+		BlockId:          key.PanelId,
+		BrowserTabId:     key.BrowserTabId,
+		Controlled:       controlled,
+		PrivateConfirmed: controlled && privateConfirmed,
+		Token:            emainToken(),
 	}, &wshrpc.RpcOpts{Route: wshutil.ElectronRoute})
 }
 
@@ -320,6 +330,26 @@ func (waveEnv) SetAgentSite(site string, decision string) error {
 		return wconfig.SetBaseConfigValue(waveobj.MetaMapType{wconfig.ConfigKey_BrowserAgentSites: nil})
 	}
 	return wconfig.SetBaseConfigValue(waveobj.MetaMapType{wconfig.ConfigKey_BrowserAgentSites: sites})
+}
+
+func (waveEnv) AgentFrameConsents() map[string]string {
+	return wconfig.GetWatcher().GetFullConfig().Settings.BrowserAgentFrameConsents
+}
+
+func (waveEnv) SetAgentFrameConsent(frameKey string, allow bool) error {
+	consents := make(map[string]string)
+	for k, v := range wconfig.GetWatcher().GetFullConfig().Settings.BrowserAgentFrameConsents {
+		consents[k] = v
+	}
+	if allow {
+		consents[frameKey] = SiteAllow
+	} else {
+		delete(consents, frameKey)
+	}
+	if len(consents) == 0 {
+		return wconfig.SetBaseConfigValue(waveobj.MetaMapType{wconfig.ConfigKey_BrowserAgentFrameConsents: nil})
+	}
+	return wconfig.SetBaseConfigValue(waveobj.MetaMapType{wconfig.ConfigKey_BrowserAgentFrameConsents: consents})
 }
 
 func (waveEnv) TypeLine(ctx context.Context, blockId string, line string) TypeLineResult {

@@ -35,6 +35,7 @@ type routeLink struct {
 	asks      *TrustAsks
 	setup     *pipelinesetup.Setup
 	board     *SetupBoardRoute
+	cicd      *Cicd
 }
 
 type ciLogRequest struct {
@@ -90,6 +91,28 @@ func (l *routeLink) handleCi(command string, data any) (any, error) {
 		return l.ci.StatusFrom(req.Dir, req.Rev, req.From)
 	}
 	return nil, fmt.Errorf("unknown mission control command %q", command)
+}
+
+// handleFrom is handle with who asked known: a run a window starts is the developer's own (#2768), which goes ahead of the
+// agents' for a heavy-work place and may ask before it waits; a terminal's run is an agent's and queues.
+func (l *routeLink) handleFrom(command string, data any, caller localroute.Caller) (any, error) {
+	switch command {
+	case CiRunCommand:
+		var req CiRunRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		req.Developer = caller.IsUi()
+		return l.ci.Start(req)
+	case RunCommand:
+		var req RunRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		req.Developer = caller.IsUi()
+		return l.runs.Start(req)
+	}
+	return l.handle(command, data)
 }
 
 type runIdRequest struct {
@@ -201,6 +224,18 @@ func (l *routeLink) handleRun(command string, data any) (any, error) {
 			return nil, err
 		}
 		return l.runs.CloseAndCleanBranch(req, registeredTerminalCloser())
+	case BranchesTidyCommand:
+		var req BranchesTidyRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		return l.runs.TidyResourceBranch(req)
+	case BranchesDiscardCommand:
+		var req BranchesDiscardRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		return l.runs.DiscardClosedBranch(req)
 	case TreePrsCommand:
 		var req TreePrsRequest
 		if err := utilfn.ReUnmarshal(&req, data); err != nil {
@@ -265,6 +300,39 @@ func (l *routeLink) handleGithubRun(command string, data any) (any, error) {
 		return l.collector.ReadGithubRunLog(req)
 	}
 	return nil, l.collector.RerunGithubRun(req)
+}
+
+func isCicdCommand(command string) bool {
+	return command == CicdLiveCommand || command == CicdDismissCommand || command == CicdPlanCommand
+}
+
+// handleCicd answers the CI/CD live answer's commands. Only a MoltenTerm window shows a project: what a terminal asks
+// (an agent, a script) is read as a passive ask, whatever it says, so that it neither starts GitHub's reader nor keeps it
+// going.
+func (l *routeLink) handleCicd(command string, data any, caller localroute.Caller) (any, error) {
+	if l.cicd == nil {
+		return nil, fmt.Errorf("the CI/CD live answer is not available")
+	}
+	switch command {
+	case CicdLiveCommand:
+		var req CicdLiveRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		req.Passive = req.Passive || !caller.IsWindow
+		return l.cicd.Get(req)
+	case CicdDismissCommand:
+		var req CicdDismissRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		return nil, l.cicd.Dismiss(req)
+	}
+	var req CicdPlanRequest
+	if err := utilfn.ReUnmarshal(&req, data); err != nil {
+		return nil, err
+	}
+	return l.cicd.Plan(req)
 }
 
 func handleJobs(command string, data any) (any, error) {
@@ -361,6 +429,13 @@ func (l *routeLink) handle(command string, data any) (any, error) {
 			return nil, err
 		}
 		return l.reviews.RerunFailed(req)
+	}
+	if command == ReviewsSecurityCommand {
+		var req ReviewsSecurityRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		return l.reviews.AnswerSecurityScan(req)
 	}
 	if command == MergedHistoryCommand {
 		var req MergedHistoryRequest
@@ -494,9 +569,12 @@ var windowCommands = map[string]string{
 	BranchesCleanCommand:   "branches can only be deleted from a MoltenTerm window",
 	BranchesAutoDeleteCmd:  "the repository setting can only be changed from a MoltenTerm window",
 	BranchesCloseCommand:   "sessions can only be closed for a branch cleanup from a MoltenTerm window",
+	BranchesTidyCommand:    "resource branches can only be moved into pr-assets from a MoltenTerm window",
+	BranchesDiscardCommand: "a closed pull request's branch can only be deleted from a MoltenTerm window",
 	GitInitCommand:         "a repository can only be initialized here from a MoltenTerm window",
 	GithubRunRerunCommand:  "a GitHub run can only be started again from a MoltenTerm window",
 	ReviewsRerunCommand:    "a pull request's failed jobs can only be rerun from a MoltenTerm window",
+	ReviewsSecurityCommand: "which check is the project's security scan is answered from a MoltenTerm window",
 	JobDescribeCommand:     "an agent can only be asked to describe a job from a MoltenTerm window",
 	WorktreeRemoveCommand:  "a worktree can only be removed from a MoltenTerm window",
 	ProjectTabCommand:      "the Project tab can only be opened from a MoltenTerm window",
@@ -508,6 +586,7 @@ var windowCommands = map[string]string{
 	ReleaseDispatchCommand: "a release's workflow is started by hand from a MoltenTerm window",
 	ReleaseSaveCommand:     "release notes are saved from a MoltenTerm window",
 	VerifyHereCommand:      "a build is verified here instead of by GitHub's CI from a MoltenTerm window",
+	CicdDismissCommand:     "a red run is dismissed from the CI/CD queue from a MoltenTerm window",
 	// The release setup writes in the project and starts a coding agent (FR-MC-036): the developer's click only.
 	SetupRefineCommand: "a release setup is refined from a MoltenTerm window",
 	SetupWriteCommand:  "a release setup is written from a MoltenTerm window",
@@ -595,7 +674,11 @@ func (l *routeLink) route() localroute.Route {
 				}
 				return l.board.Handle(ctx, command, caller, data)
 			}
-			answer, err := l.handle(command, data)
+			// Before handle, which hands every command that starts with "moltenmissionci" to the local CI.
+			if isCicdCommand(command) {
+				return l.handleCicd(command, data, caller)
+			}
+			answer, err := l.handleFrom(command, data, caller)
 			if err != nil {
 				return answer, err
 			}
@@ -617,7 +700,7 @@ func (l *routeLink) route() localroute.Route {
 	}
 }
 
-func registerRoute(collector *Collector, runs *Runs, ci *Ci, panes *Panes, worktrees *Worktrees, groups *Groups, reviews *Reviews, launches *Launches, asks *TrustAsks, setupTrees string, setupAnswers string, setupTemplates string) error {
+func registerRoute(collector *Collector, runs *Runs, ci *Ci, cicd *Cicd, panes *Panes, worktrees *Worktrees, groups *Groups, reviews *Reviews, launches *Launches, asks *TrustAsks, setupTrees string, setupAnswers string, setupTemplates string) error {
 	setup := pipelinesetup.MakeSetup(pipelinesetup.Runner(ExecRunner), refineAgent)
 	setup.TreesDir = setupTrees
 	setup.AnswersDir = setupAnswers
@@ -626,7 +709,7 @@ func registerRoute(collector *Collector, runs *Runs, ci *Ci, panes *Panes, workt
 	setup.OnDraftPr = MakeSetupPrWatch(setup.Run).Watch
 	link := &routeLink{collector: collector, runs: runs, ci: ci, panes: panes, worktrees: worktrees, groups: groups, reviews: reviews,
 		branchCi: MakeBranchCi(collector, runs, ExecRunner), treePrs: MakeTreePrs(ExecRunner),
-		testCtx: MakeTestContexts(panes, collector), launches: launches, asks: asks, setup: setup, board: MakeSetupBoardRoute()}
+		testCtx: MakeTestContexts(panes, collector), launches: launches, asks: asks, setup: setup, board: MakeSetupBoardRoute(), cicd: cicd}
 	_, err := localroute.Register(wshutil.DefaultRouter, link.route())
 	return err
 }

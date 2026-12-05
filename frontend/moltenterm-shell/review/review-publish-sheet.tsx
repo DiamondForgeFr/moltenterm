@@ -11,8 +11,10 @@ import { useEffect, useRef, useState } from "react";
 import { DialogFrame } from "../dialog-frame";
 import { useLocale } from "../i18n/i18n";
 import { serverText } from "../i18n/server-text";
-import { MoltenWave } from "../molten-button";
 import { openWebLink } from "../open-web-link";
+import { MoltenButton } from "../suite/button";
+import { TextArea } from "../suite/fields";
+import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { ReviewComment, ReviewCommentText, ReviewPublishRecord, ReviewState, ReviewSummaryId } from "./review-client";
 import { shortOid } from "./review-model";
@@ -30,11 +32,6 @@ import {
     retryable,
 } from "./review-publish";
 import { ReviewPublishSheet, ReviewTabModel } from "./review-tab-model";
-
-const PlainButton =
-    "cursor-pointer rounded-6 border border-border px-2 py-1 text-12 text-secondary hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-50";
-const TextBox =
-    "min-h-[56px] w-full resize-y rounded-6 border border-border bg-surface-1 px-2 py-1.5 text-12 leading-5 text-primary outline-none focus:border-accent disabled:opacity-60";
 
 export function PublishSheet({ model }: { model: ReviewTabModel }) {
     useLocale();
@@ -60,8 +57,16 @@ export function PublishSheet({ model }: { model: ReviewTabModel }) {
             trapFocus
             buttons={<SheetButtons model={model} sheet={sheet} state={state} record={record} />}
         >
-            {sheet.error ? <ErrorLine text={sheet.error} testid="publish-error" /> : null}
-            {sheet.languageError ? <ErrorLine text={sheet.languageError} testid="publish-language-error" /> : null}
+            {sheet.error ? (
+                <Callout tone="danger" compact data-testid="publish-error">
+                    {sheet.error}
+                </Callout>
+            ) : null}
+            {sheet.languageError ? (
+                <Callout tone="danger" compact data-testid="publish-language-error">
+                    {sheet.languageError}
+                </Callout>
+            ) : null}
             {record != null || sheet.posting ? (
                 <PublishOutcome record={record} posting={sheet.posting} state={state} />
             ) : null}
@@ -92,14 +97,6 @@ export function PublishSheet({ model }: { model: ReviewTabModel }) {
                 </>
             ) : null}
         </DialogFrame>
-    );
-}
-
-function ErrorLine({ text, testid }: { text: string; testid: string }) {
-    return (
-        <div className="rounded-4 border border-error/40 bg-error/10 px-2 py-1.5 text-danger" data-testid={testid}>
-            {text}
-        </div>
     );
 }
 
@@ -137,7 +134,7 @@ function TranslateLine({
     const waiting = sheet.translate.status === "asking" || (sheet.translate.status === "sent" && missing > 0);
     return (
         <div
-            className="flex items-center gap-2 rounded-6 border border-border px-2 py-1.5"
+            className="flex items-center gap-2 py-1.5"
             data-testid="publish-translate"
             data-status={sheet.translate.status}
             data-missing={missing}
@@ -147,17 +144,18 @@ function TranslateLine({
                 {missing > 0 ? `${PublishText.missing(missing, sheet.language.name)} ` : ""}
                 {sheet.translate.status === "sent" && missing === 0 ? "" : message}
             </span>
-            <button
+            <MoltenButton
+                variant="secondary"
                 type="button"
-                className={PlainButton}
+                className="px-2 py-1"
                 disabled={sheet.translate.status === "asking"}
-                title={PublishText.translateAgainTitle}
+                data-tip={PublishText.translateAgainTitle}
                 onClick={() => fireAndForget(() => model.requestTranslation(missing === 0))}
                 data-testid="publish-translate-again"
             >
                 <i className="fa fa-solid fa-language mr-1 text-11" />
                 {missing > 0 ? PublishText.translate : PublishText.translateAgain}
-            </button>
+            </MoltenButton>
         </div>
     );
 }
@@ -193,8 +191,8 @@ function EditableText({
     };
     return (
         <div className="flex flex-col gap-1">
-            <textarea
-                className={TextBox}
+            <TextArea
+                className="min-h-[56px] w-full"
                 value={text}
                 placeholder={placeholder}
                 disabled={disabled}
@@ -316,7 +314,7 @@ function CommentRow({
     const land = landing(comment);
     return (
         <section
-            className="flex flex-col gap-1.5 rounded-6 border border-border px-3 py-2"
+            className="flex flex-col gap-1.5 border-t border-border pt-2"
             data-testid="publish-comment"
             data-id={comment.id}
             data-state={comment.state}
@@ -329,7 +327,7 @@ function CommentRow({
                         comment.kind === "change" ? "fa-pen-to-square text-warning" : "fa-comment text-muted"
                     )}
                 />
-                <span className="truncate font-mono text-primary" title={comment.anchor.path}>
+                <span className="truncate font-mono text-primary" data-tip={comment.anchor.path}>
                     {comment.anchor.path}
                 </span>
                 <span className="font-mono text-muted">{linesLabel(comment)}</span>
@@ -366,7 +364,7 @@ function PublishOutcome({
         record?.state === "failed" ? "text-danger" : record?.state === "partial" ? "text-warning" : "text-primary";
     return (
         <div
-            className="flex flex-col gap-1.5 rounded-6 border border-border px-3 py-2"
+            className="flex flex-col gap-1.5 border-b border-border pb-2"
             data-testid="publish-outcome"
             data-state={running ? "publishing" : record?.state}
         >
@@ -374,15 +372,17 @@ function PublishOutcome({
                 {running ? <DominoLoader /> : null}
                 <span>{running ? PublishText.posting : publishStateLabel(record)}</span>
                 {record?.url && !running ? (
-                    <button
+                    <MoltenButton
+                        variant="link"
+                        tone="accent"
                         type="button"
-                        className="ml-auto cursor-pointer text-12 text-accent hover:underline"
+                        className="ml-auto"
                         onClick={() => fireAndForget(() => openWebLink(record.url))}
                         data-testid="publish-open-review"
                     >
                         {PublishText.openOnGithub}
                         <i className="fa fa-solid fa-arrow-up-right-from-square ml-1 text-10" />
-                    </button>
+                    </MoltenButton>
                 ) : null}
             </div>
             {record?.message && !running ? (
@@ -423,9 +423,9 @@ function SheetButtons({
 }) {
     if (record?.state === "published") {
         return (
-            <button type="button" className={PlainButton} onClick={() => model.closePublish()}>
+            <MoltenButton variant="secondary" type="button" className="px-2 py-1" onClick={() => model.closePublish()}>
                 {PublishText.close}
-            </button>
+            </MoltenButton>
         );
     }
     const lang = sheet.language?.lang;
@@ -434,26 +434,34 @@ function SheetButtons({
     const again = retryable(state?.publish);
     return (
         <>
-            <button type="button" className={PlainButton} disabled={sheet.posting} onClick={() => model.closePublish()}>
+            <MoltenButton
+                variant="secondary"
+                type="button"
+                className="px-2 py-1"
+                disabled={sheet.posting}
+                onClick={() => model.closePublish()}
+            >
                 {PublishText.cancel}
-            </button>
+            </MoltenButton>
             {missing > 0 ? (
-                <button
+                <MoltenButton
+                    variant="secondary"
                     type="button"
-                    className={PlainButton}
+                    className="px-2 py-1"
                     disabled={!canPost(state, lang, true, busy)}
-                    title={PublishText.postAsWrittenTitle}
+                    data-tip={PublishText.postAsWrittenTitle}
                     onClick={() => fireAndForget(() => model.postReview(true))}
                     data-testid="publish-as-written"
                 >
                     {PublishText.postAsWritten}
-                </button>
+                </MoltenButton>
             ) : null}
-            <button
+            <MoltenButton
+                variant="primary"
                 type="button"
-                className="molten-btn flex cursor-pointer items-center gap-1.5 rounded-6 px-3 py-1 text-12 disabled:cursor-default disabled:opacity-50"
+                className="flex items-center gap-1.5 py-1"
                 disabled={!canPost(state, lang, false, busy) || !hasSomethingToPublish(state)}
-                title={
+                data-tip={
                     missing > 0
                         ? PublishText.missing(missing, sheet.language?.name ?? "")
                         : again
@@ -465,8 +473,7 @@ function SheetButtons({
             >
                 <i className="fa fa-solid fa-paper-plane text-11" />
                 {again ? PublishText.postAgain : PublishText.post}
-                <MoltenWave />
-            </button>
+            </MoltenButton>
         </>
     );
 }

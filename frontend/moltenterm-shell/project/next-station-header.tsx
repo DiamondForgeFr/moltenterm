@@ -6,18 +6,19 @@
 // to, Clean branches), and a fixed list of the latest pending changes. What it shows comes from next-station-model.ts.
 // The Waiting block opens what would ship, grouped by ticket (#903, pending-changes-dialog.tsx).
 
-import { cn, fireAndForget } from "@/util/util";
+import { fireAndForget } from "@/util/util";
 import { useMemo, useState } from "react";
 import { useLocale, useT, useTCount } from "../i18n/i18n";
-import { ActionPrimaryClass, RunningDot } from "../mission/action-button";
+import { RunningDot } from "../mission/action-button";
 import { BranchCleanupButton } from "../mission/branch-cleanup";
 import { BuildLocalMenu } from "../mission/build-local-menu";
 import { DeployMenu } from "../mission/deploy-menu";
 import { deployRevision, deployTargets, stepRunning } from "../mission/deploy-model";
 import { latestRun } from "../mission/mission-model";
 import { ReleaseMenu, ReleaseSetupEntry } from "../mission/release-menu";
-import { MoltenWave } from "../molten-button";
 import { openWebLink } from "../open-web-link";
+import { MoltenButton } from "../suite/button";
+import { Tag, type TagTone } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { WorkspaceIcon } from "../workspace-icon";
 import { WorkspaceIconSource, workspaceIconSource } from "../workspace-icon-model";
@@ -25,7 +26,6 @@ import {
     countsLine,
     NextStation,
     nextStation,
-    NextStationState,
     runCiTarget,
     StationSchedule,
     stationSchedule,
@@ -38,23 +38,13 @@ import { ProjectCardProps } from "./project-context";
 
 const LatestShown = 3;
 
-const WarningChipClass = "border-warning/50 bg-warning/10 text-warning";
-
-// Only a decision asks for something: it gets the warning tone, the other states stay calm.
-const ChipClass: Record<NextStationState, string> = {
-    decision: WarningChipClass,
-    chosen: "border-accent/50 bg-[color-mix(in_srgb,var(--mt-accent)_10%,transparent)] text-primary",
-    derived: "border-border text-secondary",
-    planned: "border-border text-secondary",
-    nothing: "border-border text-muted",
-};
-
-// A chip that shows the due date asks for attention only once the day has come or passed.
-function chipClass(station: NextStation): string {
+// Only a decision asks for something: it gets the warning tone, the other states stay calm. A chip that shows the due
+// date asks for attention only once the day has come or passed.
+function chipTone(station: NextStation): TagTone {
     if (station.chiptitle == null) {
-        return ChipClass[station.state];
+        return station.state === "decision" ? "warning" : "neutral";
     }
-    return station.urgent ? WarningChipClass : ChipClass.derived;
+    return station.urgent ? "warning" : "neutral";
 }
 
 function Eyebrow({ children }: { children: React.ReactNode }) {
@@ -95,7 +85,7 @@ function StationScheduleText({ schedule }: { schedule: StationSchedule }) {
                     type="button"
                     onClick={() => fireAndForget(() => openWebLink(schedule.then.url))}
                     className="cursor-pointer rounded-4 text-muted hover:text-primary"
-                    title={schedule.then.title}
+                    data-tip={schedule.then.title}
                     data-testid="next-station-then"
                 >
                     {schedule.then.label}
@@ -140,12 +130,12 @@ function LatestChanges({ items, trunk, total }: { items: TickerItem[]; trunk: st
                                     fireAndForget(() => openWebLink(item.url));
                                 }}
                                 className="min-w-0 cursor-pointer truncate rounded-4 hover:text-primary"
-                                title={t("project.latest.openTicket", { ticket: item.ticket })}
+                                data-tip={t("project.latest.openTicket", { ticket: item.ticket })}
                             >
                                 <ChangeText item={item} />
                             </a>
                         ) : (
-                            <span className="min-w-0 truncate" title={item.text}>
+                            <span className="min-w-0 truncate" data-tip={item.text}>
                                 <ChangeText item={item} />
                             </span>
                         )}
@@ -202,16 +192,13 @@ export function NextStationHeader({
                                 {station?.tag ?? (station ? t("project.station.nothingYet") : "…")}
                             </span>
                             {station?.chip ? (
-                                <span
-                                    className={cn(
-                                        "rounded-4 border px-2 py-0.5 text-12 font-semibold",
-                                        chipClass(station)
-                                    )}
-                                    title={station.chiptitle}
+                                <Tag
+                                    tone={chipTone(station)}
+                                    data-tip={station.chiptitle}
                                     data-testid="next-station-state"
                                 >
                                     {station.chip}
-                                </span>
+                                </Tag>
                             ) : null}
                             {schedule?.then ? <StationScheduleText schedule={schedule} /> : null}
                         </div>
@@ -226,7 +213,7 @@ export function NextStationHeader({
                     type="button"
                     disabled={git == null}
                     onClick={() => setShipOpen(true)}
-                    title={t("project.ship.openTitle")}
+                    data-tip={t("project.ship.openTitle")}
                     className="-mx-2 -my-1 flex min-w-0 cursor-pointer flex-col gap-0.5 rounded-4 px-2 py-1 text-left hover:bg-hover disabled:cursor-default disabled:hover:bg-transparent"
                     data-testid="next-station-waiting"
                 >
@@ -246,30 +233,30 @@ export function NextStationHeader({
                     data-testid="project-actions"
                 >
                     {target.running ? (
-                        <button
+                        <MoltenButton
+                            variant="primary"
                             type="button"
-                            className={ActionPrimaryClass}
+                            className="flex items-center gap-2 font-medium whitespace-nowrap"
                             onClick={showRuns}
-                            title={t("project.runCi.runningTitle", { branch: target.branch })}
+                            data-tip={t("project.runCi.runningTitle", { branch: target.branch })}
                         >
                             <RunningDot className="text-current" />
                             {t("project.runCi.running", { branch: target.branch })}
-                            <MoltenWave />
-                        </button>
+                        </MoltenButton>
                     ) : !hasCiJobs ? null : (
                         // Hidden rather than disabled without CI jobs: a disabled primary button still reads as the
                         // main action (#745); the hint below and the pipeline banner say what brings it.
-                        <button
+                        <MoltenButton
+                            variant="primary"
                             type="button"
-                            className={ActionPrimaryClass}
+                            className="flex items-center gap-2 font-medium whitespace-nowrap"
                             disabled={target.disabled != null}
                             onClick={() => runCi(target.branch)}
-                            title={target.disabled ?? t("project.runCi.title", { branch: target.branch })}
+                            data-tip={target.disabled ?? t("project.runCi.title", { branch: target.branch })}
                         >
                             <i className="fa fa-solid fa-play text-11" />
                             {t("project.runCi.button", { branch: target.branch || trunk })}
-                            <MoltenWave />
-                        </button>
+                        </MoltenButton>
                     )}
                     {pipeline ? (
                         <BuildLocalMenu

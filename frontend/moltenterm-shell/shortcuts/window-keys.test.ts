@@ -29,6 +29,7 @@ function fakeActions(inTerminalOrEditor = false) {
     const calls: string[] = [];
     const actions: WindowKeyActions = {
         newPanel: () => void calls.push("newPanel"),
+        newPrivatePage: () => void calls.push("newPrivatePage"),
         newView: () => void calls.push("newView"),
         closePanel: () => void calls.push("closePanel"),
         closeView: () => void calls.push("closeView"),
@@ -82,21 +83,34 @@ afterEach(() => {
 });
 
 describe("the key tables of each platform (FR-SHELL-139 AC8, AC9, AC10)", () => {
-    it("binds on macOS only the panel keys, F6 and find previous: no Ctrl key for the window", () => {
+    it("binds on macOS only the panel keys, the private page, F6 and find previous: no Ctrl key for the window", () => {
         const { actions } = fakeActions();
         expect(sorted(windowKeyBindings(true, actions))).toEqual(
-            ["Cmd:Alt:ArrowLeft", "Cmd:Alt:ArrowRight", "Ctrl:PageUp", "Ctrl:PageDown", "F6", "Shift:Cmd:g"].sort()
+            [
+                ...["Cmd:Alt:ArrowLeft", "Cmd:Alt:ArrowRight", "Cmd:Shift:n"],
+                ...["Ctrl:PageUp", "Ctrl:PageDown", "F6", "Shift:Cmd:g"],
+            ].sort()
         );
     });
 
-    it("binds off macOS the browser's Ctrl keys, the panel keys, F6 and find next and previous", () => {
+    it("binds off macOS the browser's Ctrl keys, the private page, the panel keys, F6 and find next and previous", () => {
         const { actions } = fakeActions();
         expect(sorted(windowKeyBindings(false, actions))).toEqual(
             [
-                ...["Ctrl:t", "Ctrl:n", "Ctrl:w", "Ctrl:Shift:w", "Ctrl:l"],
+                ...["Ctrl:t", "Ctrl:n", "Ctrl:w", "Ctrl:Shift:w", "Ctrl:l", "Ctrl:Shift:n", "Cmd:Shift:n"],
                 ...["Ctrl:PageUp", "Ctrl:PageDown", "F6", "Ctrl:g", "Ctrl:Shift:g"],
             ].sort()
         );
+    });
+
+    it("opens a private page with the browsers' key: ⇧⌘N on macOS, Ctrl+Shift+N elsewhere, but not in a terminal (#2727)", () => {
+        const mac = fakeActions();
+        expect(dispatch(windowKeyBindings(true, mac.actions), { key: "N", meta: true, shift: true })).toBe(true);
+        const other = fakeActions();
+        expect(dispatch(windowKeyBindings(false, other.actions), { key: "N", ctrl: true, shift: true })).toBe(true);
+        const terminal = fakeActions(true);
+        expect(dispatch(windowKeyBindings(false, terminal.actions), { key: "N", ctrl: true, shift: true })).toBe(false);
+        expect([...mac.calls, ...other.calls, ...terminal.calls]).toEqual(["newPrivatePage", "newPrivatePage"]);
     });
 
     it("never binds the keys of the other platform, nor Cmd:g, which keymodel.ts keeps with the connection", () => {
@@ -235,11 +249,12 @@ describe("Windows and Linux: the browser's Ctrl keys outside a terminal or an ed
         expect(dispatch(map, { key: "ArrowRight", alt: true })).toBeUndefined();
     });
 
-    it("takes no Ctrl key a terminal needs and no other, such as Ctrl+Shift+T (reopen) or Ctrl+Shift+N", () => {
+    it("takes no Ctrl key a terminal needs and no other, such as Ctrl+Shift+T (reopen) or Ctrl+Shift+Alt+N (New Window)", () => {
         const { actions } = fakeActions(false);
         const map = windowKeyBindings(false, actions);
         expect(dispatch(map, { key: "T", ctrl: true, shift: true })).toBeUndefined();
-        expect(dispatch(map, { key: "N", ctrl: true, shift: true })).toBeUndefined();
+        expect(dispatch(map, { key: "n", ctrl: true, alt: true })).toBeUndefined();
+        expect(dispatch(map, { key: "N", ctrl: true, shift: true, alt: true })).toBeUndefined();
         expect(dispatch(map, { key: "r", ctrl: true })).toBeUndefined();
         expect(dispatch(map, { key: "f", ctrl: true })).toBeUndefined();
     });

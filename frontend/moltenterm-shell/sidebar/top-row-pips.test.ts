@@ -9,7 +9,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-const src = fs.readFileSync(path.join(__dirname, "workspace-sidebar.tsx"), "utf8");
+const src = ["sidebar-tiles.tsx", "sidebar-top-row.tsx"]
+    .map((file) => fs.readFileSync(path.join(__dirname, file), "utf8"))
+    .join("\n");
 const css = fs.readFileSync(path.join(__dirname, "sidebar.css"), "utf8");
 
 function functionSource(name: string): string {
@@ -90,8 +92,9 @@ describe("the sidebar's status dots (#1304)", () => {
         expect(block).toContain("const showsName = topRowShowsName(fit, active);");
         expect(block).toMatch(/showsName \? \(\s*<span\s+className=\{cn\("min-w-0 truncate/);
         expect(block).toContain('showsName && (stacked ? "flex-col gap-[3px] px-1" : "gap-1.5 px-3")');
-        expect(block).toContain("aria-label={summary ? `${pin.name}, ${summary}` : pin.name}");
-        expect(block).toMatch(/"sidebar\.pins\.topTitle", \{\s*name: pin\.name/);
+        // The shown name: the pin's, or the page a pinned page shows now (#2817).
+        expect(block).toContain("aria-label={summary ? `${name}, ${summary}` : name}");
+        expect(block).toMatch(/"sidebar\.pins\.topTitle", \{\s*name\s*\}/);
         const row = functionSource("TopRow");
         expect(row).toContain("topRowLines(topRowBlocks(pins, instances, favicons))");
         expect(row).toContain("topRowLineFit(width, line.length)");

@@ -5,6 +5,7 @@
 // the transcript (pkg/molten/companion/topics.go) and the pane's agent state. Nothing here is written by a model: a
 // line the data cannot support is left out. Pure, so it is tested without a window.
 
+import { JobsView, jobsView } from "../activity/job-words";
 import {
     agentLabel,
     AgentStateInfo,
@@ -13,19 +14,21 @@ import {
     stateWithSubagents,
 } from "../agent-state-model";
 import { t } from "../i18n/i18n";
-import { CompanionSubagent, CompanionTopic, CompanionView, relativeTime } from "./companion-model";
+import { ticketOfBranch } from "../ticket-ref";
+import { ago } from "../time-format";
+import { CompanionSubagent, CompanionTopic, CompanionView } from "./companion-model";
 import { modelDisplayName, ProportionHint, proportionHint } from "./companion-proportion";
 
-// The branch naming of the workflow (feature/{N}-…, fix/{N}-…): the number is the ticket.
-const BranchTicketRegex = /^(?:feature|fix)\/(\d+)(?:-|$)/;
 const MaxWorkLines = 3;
 
+// The ticket a branch names, read by ticket-ref.ts, as "#12"; "" when it names none.
 export function branchTicket(branch: string): string {
-    const m = BranchTicketRegex.exec(branch ?? "");
-    return m == null ? "" : `#${m[1]}`;
+    const ticket = ticketOfBranch(branch);
+    return ticket > 0 ? `#${ticket}` : "";
 }
 
-export type TopicRow = { key: string; text: string; facts: string[]; title: string };
+// at: when the prompt was typed, which tells a pasted image's chip which message holds it (#2455).
+export type TopicRow = { key: string; text: string; facts: string[]; title: string; at: number };
 
 // Each topic is the user's own prompt; its facts are the ticket of its branch, the files it changed, the PRs it
 // opened and when it was last worked on.
@@ -40,11 +43,12 @@ export function topicRows(topics: CompanionTopic[], now: number): TopicRow[] {
                   })
                 : "",
             ...(topic.prs ?? []).map((pr) => `PR #${pr.number}`),
-            relativeTime(topic.last || topic.at, now),
+            ago(topic.last || topic.at, now, "compact"),
         ].filter((s) => !!s);
         return {
             key: `${topic.at ?? 0}:${i}`,
             text: topic.text,
+            at: topic.at ?? 0,
             facts,
             title: [topic.text, topic.branch ? t("companion.branch", { branch: topic.branch }) : ""]
                 .filter((s) => !!s)
@@ -61,6 +65,9 @@ export type AgentRow = {
     id: string;
     main: boolean;
     name: string;
+    // The main agent's first name and its tool, which name is made of: the work area draws them apart (#2418).
+    first?: string;
+    tool?: string;
     state: AgentRowState;
     stateLabel: string;
     config: string;
@@ -72,8 +79,14 @@ export type AgentRow = {
     complexity?: string;
     hint?: ProportionHint;
     background?: boolean;
+    // A sub-agent whose turn ended on background work of its own, which it waits for (#2498, #2502): its row stays at
+    // the top and says what for. job is the oldest of its jobs, worded; absent when its files name none.
+    waiting?: boolean;
+    job?: JobsView;
     // A sub-agent's own branch, read from its folder (#967).
     branch?: string;
+    // How deep a sub-agent's sub-agent sits under the session's own (#2587): 1 under one of them, absent for those.
+    depth?: number;
     portrait?: string;
     capabilities?: string[];
 };
@@ -151,6 +164,8 @@ export function mainAgentRow(view: CompanionView, agentState: AgentStateInfo): A
         id: "main",
         main: true,
         name: agentState?.firstname ? agentLabel(agentState) : view?.agentname || agentState?.agentname || "Agent",
+        first: (agentState?.firstname ?? "").trim(),
+        tool: (agentState?.agentname || view?.agentname || "").trim(),
         state,
         stateLabel: ended ? t("companion.agents.exited") : agentStateLabel(state),
         config: ended ? "" : configLabel(me.modelName, me.effort, false),
@@ -165,7 +180,8 @@ function stillRunning(sub: CompanionSubagent, view: CompanionView, agentState: A
     if (sub.state !== "running" || view?.ended) {
         return false;
     }
-    if (sub.background) {
+    // One that waits on its own tests or build lives on its own work, whatever its lead's turn does (#2498).
+    if (sub.background || sub.waiting) {
         return true;
     }
     const state = agentState?.state;
@@ -174,7 +190,7 @@ function stillRunning(sub: CompanionSubagent, view: CompanionView, agentState: A
 
 // A sub-agent's model and effort: its own, else its parent's, marked inherited (#601).
 export function subagentRow(sub: CompanionSubagent, now: number, parent?: ModelEffort): AgentRow {
-    const started = relativeTime(sub.started, now);
+    const started = ago(sub.started, now, "compact");
     const what = [
         sub.kind,
         sub.background ? t("companion.agents.background") : "",
@@ -202,6 +218,8 @@ export function subagentRow(sub: CompanionSubagent, now: number, parent?: ModelE
         configTitle: titleParts.join("\n"),
         lines: what.length > 0 ? [what.join(" · ")] : [],
         background: sub.background,
+        waiting: sub.waiting === true,
+        job: jobsView(t, sub.jobs) ?? undefined,
         branch: sub.branch || undefined,
         ...ticketFacts(sub.ticket, sub.complexity, model, effort),
     };
@@ -209,21 +227,83 @@ export function subagentRow(sub: CompanionSubagent, now: number, parent?: ModelE
 
 export type AgentsView = { rows: AgentRow[]; finished: number; failed: number };
 
-// The agents at work: the main session first, then the sub-agents it started that still run, newest first; those
-// that ended are counted.
+// The most levels of sub-agents' sub-agents drawn under each other (pkg/molten/companion/topics.go maxSubagentDepth).
+const MaxNestDepth = 8;
+
+// Each sub-agent's own sub-agents right under it (#2587), in the order given, with their depth; the others keep their
+// place. A sub-agent whose parent is not at work, or a loop in the records, stays at the first level.
+export function nestRows(subs: CompanionSubagent[], rows: AgentRow[]): AgentRow[] {
+    const byId = new Map((subs ?? []).map((s) => [s.id, s]));
+    const rowOfAgent = new Map<string, AgentRow>();
+    for (const row of rows) {
+        const agentId = byId.get(row.id)?.agentid;
+        if (agentId) {
+            rowOfAgent.set(agentId, row);
+        }
+    }
+    const children = new Map<string, AgentRow[]>();
+    const roots: AgentRow[] = [];
+    for (const row of rows) {
+        const parentId = byId.get(row.id)?.parentid;
+        const parent = parentId ? rowOfAgent.get(parentId) : null;
+        if (parent == null || parent === row) {
+            roots.push(row);
+            continue;
+        }
+        children.set(parent.id, [...(children.get(parent.id) ?? []), row]);
+    }
+    const out: AgentRow[] = [];
+    const seen = new Set<string>();
+    const visit = (row: AgentRow, depth: number) => {
+        if (seen.has(row.id)) {
+            return;
+        }
+        seen.add(row.id);
+        out.push(depth > 0 ? { ...row, depth } : row);
+        for (const child of children.get(row.id) ?? []) {
+            visit(child, Math.min(depth + 1, MaxNestDepth));
+        }
+    };
+    roots.forEach((row) => visit(row, 0));
+    for (const row of rows) {
+        if (!seen.has(row.id)) {
+            seen.add(row.id);
+            out.push(row);
+        }
+    }
+    return out;
+}
+
+// The agents at work: the main session first, then the sub-agents it started that still run, the ones that wait on
+// their own work first (#2502), then the newest first, each with its own sub-agents under it (#2587); those that ended
+// are counted.
 export function agentsView(view: CompanionView, agentState: AgentStateInfo, now: number): AgentsView {
     const subs = view?.subagents ?? [];
     const parent = mainModelEffort(view, agentState);
-    const running = subs
+    const sorted = subs
         .filter((s) => stillRunning(s, view, agentState))
-        .sort((a, b) => (b.started ?? 0) - (a.started ?? 0))
-        .map((s) => subagentRow(s, now, parent));
+        .sort((a, b) => Number(b.waiting === true) - Number(a.waiting === true) || (b.started ?? 0) - (a.started ?? 0));
+    const running = nestRows(
+        sorted,
+        sorted.map((s) => subagentRow(s, now, parent))
+    );
     // The main session reads as working in the background while its sub-agents work, not as finished above them (#2294).
     return {
         rows: [mainAgentRow(view, stateWithSubagents(agentState, running.length)), ...running],
         finished: subs.filter((s) => s.state === "done").length,
         failed: subs.filter((s) => s.state === "failed").length,
     };
+}
+
+// The most finished sub-agents the quiet line lists when it is opened.
+export const MaxFinishedRows = 12;
+
+// The sub-agents that finished or failed, the last to end first: what "N finished · see" opens (#2502).
+export function finishedSubagents(view: CompanionView): CompanionSubagent[] {
+    return (view?.subagents ?? [])
+        .filter((s) => s.state === "done" || s.state === "failed")
+        .sort((a, b) => (b.ended ?? b.started ?? 0) - (a.ended ?? a.started ?? 0))
+        .slice(0, MaxFinishedRows);
 }
 
 export function finishedLabel(finished: number, failed: number): string {

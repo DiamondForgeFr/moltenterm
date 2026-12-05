@@ -26,7 +26,7 @@ import { PageCard } from "./settings-page";
 export const SidebarTintKey = "moltenterm:sidebartint";
 
 const TileClass =
-    "relative flex h-[52px] min-w-0 cursor-pointer flex-col items-center justify-center gap-[5px] rounded-6 bg-white/[0.09] px-1 text-11 text-primary transition-colors duration-120 ease-mt select-none hover:bg-white/15";
+    "relative flex h-[52px] min-w-0 cursor-pointer flex-col items-center justify-center gap-[5px] rounded-6 bg-veil/[0.09] px-1 text-11 text-primary transition-colors duration-120 ease-mt select-none hover:bg-veil/15";
 
 type SidebarMode = "docked" | "floating";
 
@@ -105,7 +105,7 @@ export function TopRowCard() {
                                 role="option"
                                 aria-selected={false}
                                 tabIndex={0}
-                                title={pin.name}
+                                data-tip={pin.name}
                                 data-top-pin={i}
                                 data-testid="settings-top-row-tile"
                                 className={cn(

@@ -10,6 +10,9 @@ import { cn, fireAndForget } from "@/util/util";
 import { useState } from "react";
 import { TFunction, useLocale, useT, useTCount } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
+import { MoltenButton } from "../suite/button";
+import { SelectField, TextField } from "../suite/fields";
+import { when } from "../time-format";
 import { learningEdit, learningForget, learningReset } from "./learning-client";
 import {
     ByAgent,
@@ -26,14 +29,6 @@ import {
     workflowInfo,
 } from "./learning-model";
 import { useLearned } from "./use-learned";
-
-const SecondaryButton =
-    "molten-btn-secondary inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-4 px-2 py-0.5 text-12";
-const GhostButton =
-    "molten-btn-ghost inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-4 px-2 py-0.5 text-12";
-const DangerButton = "molten-btn molten-btn-destructive cursor-pointer rounded-6 px-3 py-1.5 text-12";
-const InputClass =
-    "h-7 max-w-full min-w-0 rounded-4 border border-line-strong bg-transparent px-2 text-12 text-primary outline-none placeholder:text-muted focus:border-accent";
 
 export function workflowName(workflow: string, t: TFunction): string {
     const info = workflowInfo(workflow);
@@ -56,9 +51,7 @@ export function itemMeta(
         parts.push(t("learning.meta.run", { run: item.source.run }));
     }
     if (item.source?.at > 0) {
-        parts.push(
-            new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" }).format(item.source.at)
-        );
+        parts.push(when(item.source.at, "dayYear", { locale }));
     }
     return parts.join(" · ");
 }
@@ -123,11 +116,10 @@ function ItemRow({
                     <div className="flex flex-wrap items-center gap-2">
                         <span className="text-12 text-secondary">{itemTitle(workflow, item, t)}</span>
                         {choices.length > 0 ? (
-                            <select
+                            <SelectField
                                 aria-label={sentence}
                                 value={draft}
                                 onChange={(e) => setDraft(e.target.value)}
-                                className={cn(InputClass, "cursor-pointer bg-surface-2 pr-1")}
                                 data-testid="learning-edit-field"
                             >
                                 {choices.some((c) => c.value === draft) ? null : <option value={draft}>{draft}</option>}
@@ -136,9 +128,9 @@ function ItemRow({
                                         {c.label}
                                     </option>
                                 ))}
-                            </select>
+                            </SelectField>
                         ) : (
-                            <input
+                            <TextField
                                 aria-label={sentence}
                                 value={draft}
                                 maxLength={200}
@@ -147,7 +139,7 @@ function ItemRow({
                                     if (e.key === "Enter") save();
                                     if (e.key === "Escape") setEditing(false);
                                 }}
-                                className={cn(InputClass, "w-48")}
+                                className="w-48"
                                 data-testid="learning-edit-field"
                             />
                         )}
@@ -162,25 +154,35 @@ function ItemRow({
             <div className="flex shrink-0 items-center gap-1.5">
                 {editing ? (
                     <>
-                        <button
+                        <MoltenButton
                             type="button"
-                            className={SecondaryButton}
+                            variant="secondary"
+                            size="sm"
+                            className="inline-flex shrink-0 items-center gap-1.5 text-12"
                             onClick={save}
                             disabled={draft.trim() === ""}
                             data-testid="learning-save"
                         >
                             {t("learning.save")}
-                        </button>
-                        <button type="button" className={GhostButton} onClick={() => setEditing(false)}>
+                        </MoltenButton>
+                        <MoltenButton
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="inline-flex shrink-0 items-center gap-1.5 text-12"
+                            onClick={() => setEditing(false)}
+                        >
                             {t("learning.cancel")}
-                        </button>
+                        </MoltenButton>
                     </>
                 ) : (
                     <>
                         {editable ? (
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className={GhostButton}
+                                variant="ghost"
+                                size="sm"
+                                className="inline-flex shrink-0 items-center gap-1.5 text-12"
                                 onClick={() => {
                                     setDraft(item.value ?? "");
                                     setEditing(true);
@@ -188,11 +190,18 @@ function ItemRow({
                                 data-testid="learning-edit"
                             >
                                 {t("learning.edit")}
-                            </button>
+                            </MoltenButton>
                         ) : null}
-                        <button type="button" className={GhostButton} onClick={forget} data-testid="learning-forget">
+                        <MoltenButton
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="inline-flex shrink-0 items-center gap-1.5 text-12"
+                            onClick={forget}
+                            data-testid="learning-forget"
+                        >
                             {t("learning.forget")}
-                        </button>
+                        </MoltenButton>
                     </>
                 )}
             </div>
@@ -250,27 +259,35 @@ export function LearnedWorkflowBody({
                         <span className="min-w-0 flex-1 basis-60 text-12 text-secondary" role="alert">
                             {tCount("learning.reset.confirm", items.length)}
                         </span>
-                        <button
+                        <MoltenButton
                             type="button"
-                            className={DangerButton}
+                            variant="destructive"
                             onClick={reset}
                             data-testid="learning-reset-confirm"
                         >
                             {t("learning.reset.yes")}
-                        </button>
-                        <button type="button" className={GhostButton} onClick={() => setConfirming(false)}>
+                        </MoltenButton>
+                        <MoltenButton
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="inline-flex shrink-0 items-center gap-1.5 text-12"
+                            onClick={() => setConfirming(false)}
+                        >
                             {t("learning.cancel")}
-                        </button>
+                        </MoltenButton>
                     </>
                 ) : (
-                    <button
+                    <MoltenButton
                         type="button"
-                        className={SecondaryButton}
+                        variant="secondary"
+                        size="sm"
+                        className="inline-flex shrink-0 items-center gap-1.5 text-12"
                         onClick={() => setConfirming(true)}
                         data-testid="learning-reset"
                     >
                         {t("learning.reset.button")}
-                    </button>
+                    </MoltenButton>
                 )}
             </div>
         </div>

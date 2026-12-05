@@ -18,7 +18,7 @@ describe("the workspace title (#1278)", () => {
     });
 
     it("has no separator under the top row, and a title one step bigger", () => {
-        const src = fs.readFileSync(path.join(__dirname, "workspace-sidebar.tsx"), "utf8");
+        const src = fs.readFileSync(path.join(__dirname, "sidebar-header.tsx"), "utf8");
         const header = src.slice(
             src.indexOf('data-testid="sidebar-header"') - 200,
             src.indexOf('data-testid="sidebar-workspace-name"')

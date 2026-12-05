@@ -6,7 +6,8 @@ package agentnames
 import "strings"
 
 // A first name can be locked for a project (FR-CONT-014, DS-CONT-028, #2324): the allocator never gives it to a session
-// without a project nor to another project's, and a session that starts in the project settles on it when it is free.
+// without a project nor to another project's, and a new session that starts in the project settles on it when it is
+// free and no other terminal remembers it: a terminal's own name comes first (#2626).
 // A project is its folder, as wavesrv resolves it for a terminal; this package only compares the strings it is given.
 
 // The outcomes of Lock.
@@ -135,10 +136,12 @@ func (a *Allocator) SetLocks(locks []Lock) {
 	}
 }
 
-// Settle moves the owner's name to the first free name locked for project, in locking order, unless it already holds
-// one of the project's. It is how a session that started in a project gets the name it is locked to: wavesrv knows the
-// project of a terminal only once it has located it. The owner's old name is freed. A session holds no name when it
-// ended meanwhile, and changed is then false.
+// Settle gives the owner its name in its project: wavesrv knows the project of a terminal only once it has located it.
+// An owner whose remembered name is locked for this project and free gets it back. Otherwise only a new agent (one
+// whose name was drawn while it remembered none) moves, to the first free name locked for project, in locking order,
+// that no other owner remembers: a terminal's own name always comes before a lock (#2626). The owner's old name is
+// freed, and the name it ends with is the one it remembers. A session holds no name when it ended meanwhile, and
+// changed is then false.
 func (a *Allocator) Settle(owner string, project string) (name string, changed bool) {
 	a.lock.Lock()
 	defer a.lock.Unlock()
@@ -146,18 +149,32 @@ func (a *Allocator) Settle(owner string, project string) (name string, changed b
 	if !ok {
 		return "", false
 	}
-	if project == "" || a.lockedForLocked(cur) == project {
+	isNew := a.drawn[owner]
+	delete(a.drawn, owner)
+	claim := a.remembered[owner]
+	if project != "" && claim != "" && nameKey(claim) != nameKey(cur) && a.lockedForLocked(claim) == project && a.active[nameKey(claim)] == "" {
+		a.moveLocked(owner, cur, claim)
+		return claim, true
+	}
+	if project == "" || !isNew || a.lockedForLocked(cur) == project {
+		a.remembered[owner] = cur
 		return cur, false
 	}
+	reserved := a.reservedLocked(owner)
 	for _, l := range a.locks {
-		if l.Project != project || a.active[nameKey(l.Name)] != "" {
+		if l.Project != project || a.active[nameKey(l.Name)] != "" || reserved[nameKey(l.Name)] {
 			continue
 		}
-		if a.active[nameKey(cur)] == owner {
-			delete(a.active, nameKey(cur))
-		}
-		a.holdLocked(owner, l.Name)
+		a.moveLocked(owner, cur, l.Name)
 		return l.Name, true
 	}
+	a.remembered[owner] = cur
 	return cur, false
+}
+
+func (a *Allocator) moveLocked(owner string, cur string, name string) {
+	if a.active[nameKey(cur)] == owner {
+		delete(a.active, nameKey(cur))
+	}
+	a.holdLocked(owner, name)
 }

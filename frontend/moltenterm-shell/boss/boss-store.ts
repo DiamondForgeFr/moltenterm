@@ -11,9 +11,12 @@ import { getSettingsKeyAtom, globalStore, WOS } from "@/app/store/global";
 import { atom, Atom, PrimitiveAtom } from "jotai";
 import { selectAtom } from "jotai/utils";
 import { AgentStates } from "../agent-state-store";
+import { ContextScope } from "../contexts/context-scope";
+import { scopeToHandle } from "../contexts/context-scope-model";
 import { I18nModel } from "../i18n/i18n";
 import { keepAwakeActive } from "../keepawake-model";
 import { KeepAwakeModel } from "../keepawake-store";
+import { dropLegacy, readLegacy } from "../legacy-storage";
 import { MoltentermNotifications } from "../notifications-store";
 import type { ReviewsAnswer } from "../reviews/reviews-model";
 import { SharedReadiedAtom, SharedReviewsAnswersAtom } from "../reviews/reviews-state-atoms";
@@ -21,7 +24,6 @@ import { DurableSessions } from "../sessions/sessions-store";
 import { FocusTarget, focusTargetOf, restoreFocus } from "./boss-card-model";
 import {
     EmptyHandled,
-    HandledKey,
     HandledRow,
     HandledRows,
     handledText,
@@ -38,11 +40,26 @@ import { buildToHandle, keptReviewAnswers, peekRowOf, toHandleBadge, ToHandleLis
 import { startUsageReadings, UsageReadingsAtom } from "./boss-usage";
 import { PanelId, PanelRequest } from "./brokk-group-model";
 import { faceRowKeys } from "./brokk-hub-feed";
+import {
+    clearParked,
+    HandledMetaKey,
+    HeardMetaKey,
+    parkedKeysOf,
+    ParkedMetaKey,
+    parkedText,
+    parkRow,
+    readHeard,
+    readParked,
+} from "./brokk-marks";
+import { BrokkMarks } from "./brokk-marks-store";
 import type { ArchivePlan } from "./brokk-notes-model";
 import { visitSettingsOf } from "./brokk-visit-events";
 import { arrivalsAfter, EmptyArrivals, unseenItems } from "./brokk-watch";
 
 // The slice of the document the model listens on, so the rules run against a stand-in in the tests.
+// Where earlier versions kept the rows settled or ignored (#2026), read once and dropped (#2391).
+export const LegacyHandledKey = "moltenterm:brokk-handled";
+
 export type BossDom = {
     addEventListener: (type: string, listener: (event: any) => void, options?: any) => void;
     removeEventListener: (type: string, listener: (event: any) => void, options?: any) => void;
@@ -56,14 +73,6 @@ export type CloseCardOptions = {
     restoreFocus?: boolean;
 };
 
-function storage(): Storage {
-    try {
-        return globalThis.localStorage;
-    } catch {
-        return null;
-    }
-}
-
 export class BossBubbleModel {
     private static instance: BossBubbleModel = null;
 
@@ -76,8 +85,9 @@ export class BossBubbleModel {
     cardPinnedAtom = atom(false) as PrimitiveAtom<boolean>;
     // The tab a surface asked the panel to show: the panel reads it when it changes (showPanel).
     tabRequestAtom = atom(null) as PrimitiveAtom<PanelRequest>;
-    // The To handle rows set aside with Later, by their key: back at the card's next opening (FR-BOSS-003).
-    parkedAtom = atom({}) as PrimitiveAtom<Record<string, boolean>>;
+    // The To handle rows set aside with Later, by their key: back at the card's next opening in any page (FR-BOSS-003,
+    // FR-BOSS-009 AC106, #2391).
+    parkedAtom: Atom<Record<string, boolean>>;
     // The developer writes to him or his session answers (the field of the group): the title-bar face shows the sign of
     // a conversation then, and not merely because the group is open (FR-BOSS-009, AC17, #2032).
     talkingAtom = atom(false) as PrimitiveAtom<boolean>;
@@ -86,8 +96,8 @@ export class BossBubbleModel {
     faceLentAtom = atom(0) as PrimitiveAtom<number>;
     // Something keeps this computer awake: the cup shows as a small mark on the title-bar face while the group is closed.
     keepAwakeAtom: Atom<boolean>;
-    // The rows settled or ignored, for the episode they were in, shared by the views and windows of this computer
-    // (FR-BOSS-009, AC16).
+    // The rows settled or ignored, for the episode they were in, shared by every page through the client's meta
+    // (FR-BOSS-009, AC16, AC106).
     handledAtom = atom(EmptyHandled) as PrimitiveAtom<HandledRows>;
     // The rows an undo gives back, until they are listed again: their return is no arrival (#2210).
     givenBack = new Set<string>();
@@ -95,7 +105,9 @@ export class BossBubbleModel {
     nameAtom: Atom<string>;
     showAtom: Atom<boolean>;
     // The rows the To handle tab shows, and the badge that counts them: the one cue follows the badge, whatever the row.
+    // They are the window's context's; allToHandleAtom is every context's, which Brokk's hub is fed (FR-BOSS-009, #2476).
     toHandleAtom: Atom<ToHandleList>;
+    allToHandleAtom: Atom<ToHandleList>;
     badgeAtom: Atom<Badge>;
     // The agents at work: Brokk's face thinks while some do and nothing waits (FR-BOSS-007).
     workingCountAtom: Atom<number>;
@@ -106,6 +118,23 @@ export class BossBubbleModel {
     private dom: BossDom = null;
 
     private constructor() {
+        const marks = BrokkMarks.getInstance();
+        // Read anew only when the parked marks change, not for every mark another page writes (his mood, the usage seen):
+        // a new object would build the rows To handle again.
+        let parkedRaw: unknown = undefined;
+        let parked: Record<string, boolean> = {};
+        this.parkedAtom = atom((get) => {
+            const raw = get(marks.metaAtom)[ParkedMetaKey];
+            if (raw !== parkedRaw) {
+                parkedRaw = raw;
+                const next = parkedKeysOf(readParked(raw));
+                const keys = Object.keys(next);
+                if (keys.length !== Object.keys(parked).length || keys.some((key) => !parked[key])) {
+                    parked = next;
+                }
+            }
+            return parked;
+        });
         this.nameAtom = atom((get) => bossName(get(getSettingsKeyAtom(BossNameSettingKey as keyof SettingsType))));
         this.showAtom = atom((get) => bossSettingOn(get(getSettingsKeyAtom(BossShowSettingKey as keyof SettingsType))));
         let answers: Record<string, ReviewsAnswer> = {};
@@ -113,7 +142,9 @@ export class BossBubbleModel {
             answers = keptReviewAnswers(answers, get(SharedReviewsAnswersAtom));
             return answers;
         });
-        this.toHandleAtom = atom((get) =>
+        // In a window he talks about that window's context only (FR-BOSS-009, #2476): its rows, its agents, its counts.
+        const scope = ContextScope.getInstance();
+        this.allToHandleAtom = atom((get) =>
             buildToHandle({
                 states: get(AgentStates.getInstance().dataAtom),
                 notifications: get(MoltentermNotifications.getInstance().shownEntriesAtom),
@@ -125,16 +156,19 @@ export class BossBubbleModel {
                 handoffs: get(PendingHandoffs.getInstance().dataAtom),
             })
         );
+        this.toHandleAtom = atom((get) =>
+            scopeToHandle(get(this.allToHandleAtom), get(scope.factsAtom), get(scope.windowContextAtom))
+        );
         this.badgeAtom = selectAtom(
             atom((get) => toHandleBadge(get(this.toHandleAtom))),
             (badge) => badge,
             (a, b) => a.count === b.count && a.tone === b.tone
         );
-        this.workingCountAtom = atom((get) => workingCount(get(AgentStates.getInstance().dataAtom)));
+        this.workingCountAtom = atom((get) => workingCount(get(scope.scopedAgentsAtom)));
         this.keepAwakeAtom = atom((get) => keepAwakeActive(get(KeepAwakeModel.getInstance().stateAtom)));
         this.peekAtom = atom((get) => {
             get(I18nModel.getInstance().localeAtom);
-            const states = get(AgentStates.getInstance().dataAtom);
+            const states = get(scope.scopedAgentsAtom);
             return makePeek({
                 states,
                 toHandle: unseenItems(get(this.toHandleAtom)).map(peekRowOf),
@@ -165,7 +199,7 @@ export class BossBubbleModel {
             return;
         }
         this.cardReturn = returnTo ?? focusTargetOf(this.dom?.activeElement, this.dom);
-        globalStore.set(this.parkedAtom, {});
+        this.heard();
         globalStore.set(this.tabRequestAtom, null);
         globalStore.set(this.cardPinnedAtom, options.pinned !== false);
         globalStore.set(this.cardOpenAtom, true);
@@ -212,9 +246,19 @@ export class BossBubbleModel {
         globalStore.set(this.tabRequestAtom, { tab, seq, highlight });
     }
 
-    // Sets a To handle row aside until the card is next opened (Later, FR-BOSS-003).
+    // The developer opened his group (AC106): what waited is heard and the rows set aside come back, in every page.
+    heard(): void {
+        const now = Date.now();
+        BrokkMarks.getInstance().update({
+            [HeardMetaKey]: (raw) => Math.max(readHeard(raw), now),
+            [ParkedMetaKey]: (raw) => parkedText(clearParked(readParked(raw), now)),
+        });
+    }
+
+    // Sets a To handle row aside until the card is next opened, in any page (Later, FR-BOSS-003).
     park(key: string): void {
-        globalStore.set(this.parkedAtom, { ...globalStore.get(this.parkedAtom), [key]: true });
+        const now = Date.now();
+        BrokkMarks.getInstance().update({ [ParkedMetaKey]: (raw) => parkedText(parkRow(readParked(raw), key, now)) });
     }
 
     // The developer settled or ignored this row (FR-BOSS-009, AC16): it stays away while the fact it shows stays what it
@@ -238,17 +282,28 @@ export class BossBubbleModel {
         this.changeHandled((handled, now) => rows.reduce((next, row) => unmarkRowHandled(next, row.key, now), handled));
     }
 
+    // The change is applied to the marks the meta holds, merged with this page's: again to another page's write that
+    // comes before this one's echo (brokk-marks-store.ts update), so no page's mark is lost.
     private changeHandled(change: (handled: HandledRows, now: number) => HandledRows): void {
         const now = Date.now();
-        const store = storage();
-        const shared = readHandled(store?.getItem(HandledKey), now);
-        const next = change(mergeHandled(globalStore.get(this.handledAtom), shared, now), now);
-        globalStore.set(this.handledAtom, next);
-        try {
-            store?.setItem(HandledKey, handledText(next));
-        } catch {
-            // A full or missing storage only means this view's marks stay in this view.
+        const apply = (raw: unknown) =>
+            change(mergeHandled(globalStore.get(this.handledAtom), readHandled(raw, now), now), now);
+        globalStore.set(this.handledAtom, apply(BrokkMarks.getInstance().value(HandledMetaKey)));
+        BrokkMarks.getInstance().update({ [HandledMetaKey]: (raw) => handledText(apply(raw)) });
+    }
+
+    // Earlier versions kept the marks in the page's local storage (#2026): moved to the shared marks once, then dropped.
+    private adoptLegacyHandled(): void {
+        const raw = readLegacy(LegacyHandledKey);
+        if (raw == null) {
+            return;
         }
+        dropLegacy([LegacyHandledKey]);
+        const legacy = readHandled(raw, Date.now());
+        if (Object.keys(legacy).length === 0) {
+            return;
+        }
+        this.changeHandled((handled, now) => mergeHandled(handled, legacy, now));
     }
 
     // Archives cards (#2195): the notifications go to the Archived list and the rows that stand for a fact are marked as
@@ -269,8 +324,8 @@ export class BossBubbleModel {
         };
     }
 
-    // Another view or window wrote the marks.
-    handledChanged(raw: string): void {
+    // Another page wrote the marks.
+    handledChanged(raw: unknown): void {
         const now = Date.now();
         const current = globalStore.get(this.handledAtom);
         const next = mergeHandled(current, readHandled(raw, now), now);
@@ -350,18 +405,19 @@ export class BossBubbleModel {
     // the tooltip tells.
     attach(dom: BossDom): () => void {
         this.dom = dom;
-        this.handledChanged(storage()?.getItem(HandledKey));
-        const onStorage = (e: StorageEvent) => {
-            if (e.key === HandledKey && e.newValue != null) {
-                this.handledChanged(e.newValue);
-            }
-        };
-        globalThis.addEventListener?.("storage", onStorage);
+        const marks = BrokkMarks.getInstance();
+        const stopMarks = marks.start();
+        this.handledChanged(marks.value(HandledMetaKey));
+        this.adoptLegacyHandled();
+        const stopShared = globalStore.sub(marks.metaAtom, () =>
+            this.handledChanged(globalStore.get(marks.metaAtom)[HandledMetaKey])
+        );
         const stopHandoffs = PendingHandoffs.getInstance().start();
         const stopCount = this.watchCount();
         const stopUsage = startUsageReadings();
         return () => {
-            globalThis.removeEventListener?.("storage", onStorage);
+            stopShared();
+            stopMarks();
             stopCount();
             stopHandoffs();
             stopUsage();

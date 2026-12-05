@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/resources"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 	"github.com/wavetermdev/waveterm/pkg/panichandler"
 )
@@ -108,6 +109,12 @@ type RunRequest struct {
 	Kind    string `json:"kind"`
 	Id      string `json:"id"`
 	Version string `json:"version,omitempty"`
+	// Ask: the window asks the developer before a build that would wait for a heavy-work place (#2768), instead of queuing
+	// it; Place is the answer (SlotFirst or SlotAnyway).
+	Ask   bool   `json:"ask,omitempty"`
+	Place string `json:"place,omitempty"`
+	// Developer: a window started the run. The route sets it, never the request: a terminal's build is an agent's.
+	Developer bool `json:"-"`
 }
 
 type RunResult struct {
@@ -115,6 +122,8 @@ type RunResult struct {
 	Untrusted *UntrustedInfo `json:"untrusted,omitempty"`
 	// A manual release step's check failed (#1095): nothing is recorded until it is confirmed anyway.
 	Unproved *ManualCheckFailure `json:"unproved,omitempty"`
+	// Busy: every place is taken and the window asks the developer what to do, nothing started (#2768).
+	Busy *SlotBusy `json:"busy,omitempty"`
 }
 
 type LogChunk struct {
@@ -159,6 +168,10 @@ type Runs struct {
 	pollEvery time.Duration
 	// How long a build's git step or prepare command may take; zero is buildStepTimeout. Tests shorten it.
 	stepTimeout time.Duration
+	// slots: the heavy-work places a build takes (#2768); nil, a build never waits. places is the place each build holds, by
+	// run id, from the first heavy step of its verify to its end.
+	slots  resources.Places
+	places map[string]*buildPlace
 }
 
 func (r *Runs) pollInterval() time.Duration {
@@ -402,7 +415,11 @@ func (r *Runs) Start(req RunRequest) (RunResult, error) {
 		return RunResult{}, errAlreadyRunning(running.Title)
 	}
 	if req.Kind == RunKindBuild {
-		rec, err := r.startBuildAt(dir, project, findBuild(report.Pipeline, req.Id), req.Version)
+		ask := slotAsk{developer: req.Developer, ask: req.Ask, answer: req.Place}
+		if busy := askBusy(r.slots, ask); busy != nil {
+			return RunResult{Busy: busy}, nil
+		}
+		rec, err := r.startBuildAt(dir, project, findBuild(report.Pipeline, req.Id), req.Version, ask)
 		if err != nil {
 			return RunResult{}, err
 		}
@@ -469,7 +486,7 @@ func (r *Runs) launchAt(dir, project string, command TrustedCommand, artifact st
 	// The supervisor records the run's end separately, even after a MoltenTerm restart.
 	cmd := r.supervisedCommand(rec)
 	cmd.Dir = filepath.Join(project, rec.Cwd)
-	cmd.Env = commandEnv()
+	cmd.Env = stepEnv()
 	for k, v := range command.Env {
 		cmd.Env = append(cmd.Env, k+"="+v)
 	}
@@ -498,11 +515,8 @@ func (r *Runs) launchAt(dir, project string, command TrustedCommand, artifact st
 	return rec, nil
 }
 
-// update follows output and authoritative completion independently; even a missing log cannot hide completion.
-func (r *Runs) update(rec *RunRecord) bool {
-	if rec.State != RunStateRunning {
-		return false
-	}
+// readOutput takes the log's size and the phase markers it holds onto the record; true when either changed.
+func (r *Runs) readOutput(rec *RunRecord) bool {
 	data, _ := os.ReadFile(r.logFile(rec.storageProject(), rec.Id))
 	changed := int64(len(data)) != rec.LogSize
 	rec.LogSize = int64(len(data))
@@ -518,16 +532,30 @@ func (r *Runs) update(rec *RunRecord) bool {
 		rec.Phases = phases
 		changed = true
 	}
+	return changed
+}
+
+// update follows output and authoritative completion independently; even a missing log cannot hide completion.
+func (r *Runs) update(rec *RunRecord) bool {
+	if rec.State != RunStateRunning {
+		return false
+	}
+	// Completion is read before the log, never after: the supervisor publishes it once the command has exited, so a
+	// log read after it holds the whole output. Read the other way round, a run that ended between the two reads was
+	// recorded as finished with the phases of the earlier read, and a finished record is never read again (#2568).
+	code, done := r.completion(*rec)
+	changed := r.readOutput(rec)
 	if rec.Preparing {
 		return changed
 	}
-	if code, ok := r.completion(*rec); ok {
+	if done {
 		r.complete(rec, code)
 		return true
 	}
 	if !processAlive(rec.Pid) {
 		// The supervisor may have published between the first read and its process exiting.
 		if code, ok := r.completion(*rec); ok {
+			r.readOutput(rec)
 			r.complete(rec, code)
 			return true
 		}

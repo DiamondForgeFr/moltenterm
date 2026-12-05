@@ -150,13 +150,15 @@ export type PaneView = {
     projectTitle: string;
     branch: string;
     branchTitle: string;
+    // The commit the tree is at, which the local CI verdict is about.
+    sha: string;
     ahead: number;
     dirty: boolean;
     ci: CiVerdictView;
     pr: PaneState["pr"];
 };
 
-function shortSha(sha: string): string {
+export function shortSha(sha: string): string {
     return (sha ?? "").slice(0, 7);
 }
 
@@ -228,6 +230,7 @@ export function makePaneView(folder: string, state: PaneState, ws: Workspace): P
             .join("\n"),
         branch,
         branchTitle: branchLines.join("\n"),
+        sha: state?.sha ?? "",
         ahead: branch !== "" ? (state.ahead ?? 0) : 0,
         dirty: branch !== "" && !!state.dirty,
         ci,

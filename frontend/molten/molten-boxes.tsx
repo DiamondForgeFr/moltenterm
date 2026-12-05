@@ -10,6 +10,7 @@ import { cn } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useEffect, useState } from "react";
 import { useT } from "../moltenterm-shell/i18n/i18n";
+import { MoltenButton } from "../moltenterm-shell/suite/button";
 import { TabActivity, whileShown } from "../moltenterm-shell/tab-activity";
 import type { MoltenBoxAction } from "./molten-api";
 import type { MoltenBoxEntry, MoltenHost } from "./molten-host";
@@ -60,19 +61,19 @@ function BoxActionButton({ action }: { action: MoltenBoxAction }) {
         }
     };
     return (
-        <button
+        <MoltenButton
+            variant="ghost"
+            size="sm"
+            tone={feedback != null ? "accent" : undefined}
             type="button"
-            title={action.label}
+            data-tip={action.label}
             aria-label={action.label}
-            className={cn(
-                "flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-secondary hover:bg-hover hover:text-primary",
-                feedback != null && "text-accent hover:text-accent"
-            )}
+            className="flex items-center gap-1 rounded text-sm"
             onClick={onClick}
         >
             <i className={cn("fa fa-solid", feedback != null ? "fa-check" : `fa-${action.icon ?? "play"}`)} />
             {feedback != null ? <span className="text-xs">{feedback}</span> : null}
-        </button>
+        </MoltenButton>
     );
 }
 
@@ -98,15 +99,17 @@ function MoltenBox({ host, box }: { host: MoltenHost; box: MoltenBoxEntry }) {
                 {box.actions.map((action, i) => (
                     <BoxActionButton key={i} action={action} />
                 ))}
-                <button
+                <MoltenButton
+                    variant="ghost"
+                    size="sm"
                     type="button"
-                    title={t("molten.box.closeTitle")}
+                    data-tip={t("molten.box.closeTitle")}
                     aria-label={t("common.close")}
-                    className="cursor-pointer rounded px-1.5 py-0.5 text-secondary hover:bg-hover hover:text-primary"
+                    className="rounded text-sm"
                     onClick={() => host.dismissBox(box.id)}
                 >
                     <i className="fa fa-solid fa-xmark" />
-                </button>
+                </MoltenButton>
             </div>
             <pre
                 className={cn(

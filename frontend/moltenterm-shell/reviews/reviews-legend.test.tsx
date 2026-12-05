@@ -159,7 +159,7 @@ describe("the card (AC1)", () => {
     });
 
     it("sits on a low-cornered surface of the theme, with no colour of its own", () => {
-        expect(html).toMatch(/class="[^"]*\brounded-4\b[^"]*\bbg-surface-3\b/);
+        expect(html).toMatch(/class="df-popover\b/);
         expect(html).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/);
         expect(html).not.toContain("cursor-help");
     });
@@ -306,8 +306,8 @@ describe("the button (AC1, rule: no surprise in the UI)", () => {
         expect(html).not.toContain("reviews-legend-line");
     });
 
-    it("has the pointer cursor, no help cursor, and no native tooltip over the card", () => {
-        expect(html).toContain("cursor-pointer");
+    it("is a kit icon button (its pointer cursor), no help cursor, and no native tooltip over the card", () => {
+        expect(html).toContain("molten-btn-icon");
         expect(html).not.toContain("cursor-help");
         expect(html).not.toContain(" title=");
     });

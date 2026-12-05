@@ -25,7 +25,6 @@ import {
 import { DialogFrame } from "./dialog-frame";
 import { t as translateNow, useT } from "./i18n/i18n";
 import { serverErrorText } from "./i18n/server-text";
-import { MoltenWave } from "./molten-button";
 import { openMoltentermView } from "./open-view";
 import { RepositoryField } from "./project-repository";
 import { MoltentermProjectView } from "./project/project-model";
@@ -38,6 +37,8 @@ import {
 } from "./sidebar/workspace-projects";
 import { projectDraftProblem, projectTypeSuggestions } from "./sidebar/workspace-projects-edit";
 import { editWorkspaceProject, removeWorkspaceProject } from "./sidebar/workspace-projects-edit-store";
+import { MoltenButton } from "./suite/button";
+import { TextField } from "./suite/fields";
 import { DominoLoader, ToggleGroup, ToggleOption } from "./suite/suite";
 import { projectSheetBlocks } from "./workspace-edit-model";
 import { LogoField, ResultLine, SheetSection, useProjectLogos } from "./workspace-edit-sheet";
@@ -53,12 +54,6 @@ import {
 } from "./workspace-project-store";
 
 const FieldLabelClass = "mb-1 flex text-12 text-secondary";
-const InputClass =
-    "w-full min-w-0 rounded-4 border border-border bg-transparent px-2 py-1.5 text-13 leading-5 text-primary outline-none placeholder:text-muted focus:border-accent";
-const SecondaryButtonClass =
-    "shrink-0 cursor-pointer rounded-4 border border-border px-3 py-1.5 text-12 text-secondary transition-colors duration-120 ease-mt hover:bg-hover hover:text-primary disabled:cursor-default disabled:opacity-60";
-const FocusRingClass =
-    "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--mt-focus-ring)";
 
 // The project the sheet shows: the asked one, else the current one.
 export function sheetProject(ws: Workspace, projectId: string): WorkspaceProjectEntry {
@@ -162,28 +157,30 @@ function RepositoryBlock({
                             {project.dir ? (facts?.name ?? pathBaseName(project.dir)) : t("projectSheet.noFolder")}
                         </div>
                         {project.dir ? (
-                            <div className="truncate font-mono text-11 text-muted" title={project.dir}>
+                            <div className="truncate font-mono text-11 text-muted" data-tip={project.dir}>
                                 {project.dir}
                             </div>
                         ) : null}
                     </div>
-                    <button
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
                         onClick={change}
                         data-action="project-folder"
-                        className={cn(SecondaryButtonClass, FocusRingClass)}
+                        className="shrink-0 rounded-4"
                     >
                         {t("workspace.project.change")}
-                    </button>
-                    <button
+                    </MoltenButton>
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
                         onClick={leave}
                         data-action={`project-${exit}`}
-                        title={exit === "remove" ? t("sidebar.project.removeTitle") : undefined}
-                        className={cn(SecondaryButtonClass, FocusRingClass)}
+                        data-tip={exit === "remove" ? t("sidebar.project.removeTitle") : undefined}
+                        className="shrink-0 rounded-4"
                     >
                         {exit === "remove" ? t("sidebar.project.remove") : t("workspace.project.unlink")}
-                    </button>
+                    </MoltenButton>
                 </div>
                 <div className="text-12 text-muted">{t("projectSheet.folderHint")}</div>
                 {facts != null && !facts.exists ? (
@@ -196,7 +193,8 @@ function RepositoryBlock({
                             value={project.repo ?? ""}
                             onChange={chooseRepo}
                             labelClassName={FieldLabelClass}
-                            selectClassName={cn(InputClass, "cursor-pointer")}
+                            selectClassName="w-full"
+                            selectLook={{ size: "lg" }}
                             hintClassName="mt-1 text-12 text-muted"
                         />
                     </div>
@@ -252,16 +250,16 @@ function DetailsBlock({ ws, project }: { ws: Workspace; project: WorkspaceProjec
                     <label htmlFor={typeId} className={FieldLabelClass}>
                         {t("sidebar.project.type")}
                     </label>
-                    <input
+                    <TextField
                         id={typeId}
-                        type="text"
+                        size="lg"
                         list={listId}
                         value={shownType}
                         placeholder={t("sidebar.project.typePlaceholder")}
                         onChange={(e) => setType(e.target.value)}
                         onBlur={commit}
                         onKeyDown={onKeyDown}
-                        className={InputClass}
+                        className="w-full"
                     />
                     <datalist id={listId}>
                         {projectTypeSuggestions(t("sidebar.project.typeSuggestions")).map((s) => (
@@ -273,16 +271,17 @@ function DetailsBlock({ ws, project }: { ws: Workspace; project: WorkspaceProjec
                     <label htmlFor={branchId} className={FieldLabelClass}>
                         {t("sidebar.project.branch")}
                     </label>
-                    <input
+                    <TextField
                         id={branchId}
-                        type="text"
+                        size="lg"
+                        mono
                         spellCheck={false}
                         value={shownBranch}
                         placeholder={t("sidebar.project.branchPlaceholder")}
                         onChange={(e) => setBranch(e.target.value)}
                         onBlur={commit}
                         onKeyDown={onKeyDown}
-                        className={cn(InputClass, "font-mono text-12")}
+                        className="w-full text-12"
                     />
                 </div>
                 {error ? (
@@ -349,14 +348,15 @@ function PipelineBlock({
                     {facts?.harness ? ` · ${facts.harness}` : ""}
                 </div>
                 {isCurrent && windowWs != null ? (
-                    <button
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
                         onClick={openPanel}
                         data-action="open-project-panel"
-                        className={cn(SecondaryButtonClass, FocusRingClass)}
+                        className="shrink-0 rounded-4"
                     >
                         {t("projectSheet.openPanel")}
-                    </button>
+                    </MoltenButton>
                 ) : null}
             </div>
         </SheetSection>
@@ -447,15 +447,16 @@ function AgentNamesBlock({ dir }: { dir: string }) {
                                         ? t("agentNames.running")
                                         : t("agentNames.notRunning")}
                                 </span>
-                                <button
+                                <MoltenButton
+                                    variant="secondary"
                                     type="button"
                                     onClick={() => unlock(lock.name)}
                                     aria-label={t("agentNames.unlockNamed", { name: lock.name })}
                                     data-action="unlock-name"
-                                    className={cn(SecondaryButtonClass, FocusRingClass)}
+                                    className="shrink-0 rounded-4"
                                 >
                                     {t("agentNames.unlock")}
-                                </button>
+                                </MoltenButton>
                             </li>
                         ))}
                     </ul>
@@ -510,22 +511,18 @@ export function ProjectSheet({
             onBackdrop={onClose}
             buttons={
                 <>
-                    <button
+                    <MoltenButton
+                        variant="secondary"
                         type="button"
                         onClick={onBack}
                         data-action="back-to-workspace"
-                        className={cn(SecondaryButtonClass, FocusRingClass, "mr-auto")}
+                        className="mr-auto shrink-0 rounded-4"
                     >
                         {t("projectSheet.back")}
-                    </button>
-                    <button
-                        type="button"
-                        className="molten-btn cursor-pointer rounded-4 px-4 py-1.5 text-12"
-                        onClick={onClose}
-                    >
+                    </MoltenButton>
+                    <MoltenButton variant="primary" type="button" className="rounded-4 px-4" onClick={onClose}>
                         {t("workspace.edit.done")}
-                        <MoltenWave />
-                    </button>
+                    </MoltenButton>
                 </>
             }
         >

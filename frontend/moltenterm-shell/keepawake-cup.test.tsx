@@ -14,7 +14,7 @@ vi.mock("@/app/store/global", async () => {
 vi.mock("@/util/platformutil", () => ({ PLATFORM: "darwin" }));
 vi.mock("./settings/settings-open", () => ({ openSettingsKey: vi.fn() }));
 vi.mock("./review/review-panels", () => ({ showPanel: vi.fn() }));
-vi.mock("./mission/menu-popover", () => ({
+vi.mock("./menu/menu-popover", () => ({
     MenuPopover: ({ children }: { children: React.ReactNode }) => <div data-testid="menu-popover">{children}</div>,
 }));
 vi.mock("./keepawake-store", async () => {
@@ -96,14 +96,14 @@ describe("keep-awake cup (FR-SHELL-103, #1408)", () => {
         });
         const html = item();
         expect(html).toContain(
-            'title="This computer stays awake\nAutomatic (Léa: working)\n• Automatic · until the work ends'
+            'data-tip="This computer stays awake\nAutomatic (Léa: working)\n• Automatic · until the work ends'
         );
         expect(html).toContain("Manual for “Alpha”: off\nAutomatic: on");
         expect(html).toContain('aria-pressed="false"');
         setState({ hold: true, coffees: [{ workspaceid: "ws1", workspacename: "Alpha", since: 1, working: true }] });
-        expect(item()).toContain('title="This computer stays awake\nManual (Alpha)');
+        expect(item()).toContain('data-tip="This computer stays awake\nManual (Alpha)');
         setState({});
-        expect(item()).toContain('title="Not keeping this computer awake\nAutomatic and manual are off.');
+        expect(item()).toContain('data-tip="Not keeping this computer awake\nAutomatic and manual are off.');
     });
 
     it("does not show on when only something else holds: the icon is not coloured, a click turns coffee on", () => {
@@ -260,7 +260,7 @@ describe("keep-awake popover (FR-SHELL-103, #1408)", () => {
         const rows = html.split('data-testid="keepawake-hold"').slice(1);
         expect(rows).toHaveLength(3);
         expect(rows[0]).toContain("Terminal in “Scoping”");
-        expect(rows[0]).toContain("caffeinate -i -t 600 · 10 min left");
+        expect(rows[0]).toContain("caffeinate -i -t 600 · 10 min 00 left");
         expect(rows[0]).toContain(">Show<");
         expect(rows[0]).toContain('aria-label="Stop keeping this computer awake from Terminal in “Scoping”"');
         expect(rows[1]).toContain("Stop keeping this computer awake for Beta");

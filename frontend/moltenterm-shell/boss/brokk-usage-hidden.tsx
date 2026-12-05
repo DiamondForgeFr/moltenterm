@@ -7,18 +7,17 @@
 // does. The list is the same under the grid and in the usage detail.
 
 import { cn } from "@/util/util";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { useState } from "react";
-import { relativeTime } from "../companion/companion-model";
-import { agentName } from "../companion/companion-task-model";
+import { codingAgentName } from "../coding-agent/coding-agent";
 import { useT } from "../i18n/i18n";
+import { MoltenButton } from "../suite/button";
+import { ago } from "../time-format";
 import type { HiddenUsage, UsageChoice } from "./brokk-usage-model";
-
-const ChoiceButtonClasses =
-    "shrink-0 cursor-pointer rounded-4 px-1.5 py-0.5 text-11 text-secondary hover:bg-hover hover:text-primary";
 
 function lastUseText(t: ReturnType<typeof useT>, item: HiddenUsage, now: number): string {
     if (item.lastUse > 0) {
-        return t("usageWeek.hidden.lastUse", { ago: relativeTime(item.lastUse, now) });
+        return t("usageWeek.hidden.lastUse", { ago: ago(item.lastUse, now, "compact") });
     }
     return t("usageWeek.hidden.noUse");
 }
@@ -40,7 +39,7 @@ export function UsageHiddenList({
             data-testid="brokk-usage-hidden"
         >
             {items.map((item) => {
-                const name = agentName(item.provider);
+                const name = codingAgentName(item.provider);
                 return (
                     <li
                         key={item.provider}
@@ -59,25 +58,29 @@ export function UsageHiddenList({
                         <span className="min-w-0 flex-1 truncate text-muted" data-testid="brokk-usage-hidden-last">
                             {lastUseText(t, item, now)}
                         </span>
-                        <button
+                        <MoltenButton
                             type="button"
-                            className={ChoiceButtonClasses}
+                            variant="ghost"
+                            size="sm"
+                            className="shrink-0 px-1.5"
                             aria-label={t("usageWeek.hidden.for", { action: t("usageWeek.hidden.alwaysShow"), name })}
                             data-testid="brokk-usage-hidden-show"
                             onClick={() => onChoose(item.provider, "show")}
                         >
                             {t("usageWeek.hidden.alwaysShow")}
-                        </button>
+                        </MoltenButton>
                         {item.reason === "chosen" ? (
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className={ChoiceButtonClasses}
+                                variant="ghost"
+                                size="sm"
+                                className="shrink-0 px-1.5"
                                 aria-label={t("usageWeek.hidden.for", { action: t("usageWeek.hidden.auto"), name })}
                                 data-testid="brokk-usage-hidden-auto"
                                 onClick={() => onChoose(item.provider, "auto")}
                             >
                                 {t("usageWeek.hidden.auto")}
-                            </button>
+                            </MoltenButton>
                         ) : null}
                     </li>
                 );
@@ -86,7 +89,8 @@ export function UsageHiddenList({
     );
 }
 
-// Under the grid: nothing while no provider is left out.
+// Under the grid, under a thin line (#2565): its name on the left, how many wait and a chevron on the right. Nothing
+// while no provider is left out. The button's own name keeps the count in it, as it always did.
 export function UsageHidden({
     items,
     now,
@@ -101,19 +105,27 @@ export function UsageHidden({
     if (items.length === 0) {
         return null;
     }
+    const Chevron = open ? ChevronDown : ChevronRight;
     return (
-        <div className="mt-1" data-testid="brokk-usage-hidden-block">
+        <div className="mt-3 border-t border-line pt-1.5" data-testid="brokk-usage-hidden-block">
             <button
                 type="button"
                 className={cn(
-                    "cursor-pointer rounded-4 py-0.5 text-11 text-muted hover:text-primary",
+                    "flex w-full cursor-pointer items-center justify-between gap-2 rounded-4 py-0.5 text-11 text-muted hover:text-primary",
                     open && "text-secondary"
                 )}
                 aria-expanded={open}
+                aria-label={t("usageWeek.hidden.toggle", { count: items.length })}
                 data-testid="brokk-usage-hidden-toggle"
                 onClick={() => setOpen(!open)}
             >
-                {t("usageWeek.hidden.toggle", { count: items.length })}
+                <span className="min-w-0 truncate">{t("usageWeek.hidden.title")}</span>
+                <span className="flex shrink-0 items-center gap-1.5">
+                    <span className="tabular-nums" data-testid="brokk-usage-hidden-count">
+                        {items.length}
+                    </span>
+                    <Chevron size={10} strokeWidth={1.75} aria-hidden="true" />
+                </span>
             </button>
             {open ? <UsageHiddenList items={items} now={now} onChoose={onChoose} /> : null}
         </div>

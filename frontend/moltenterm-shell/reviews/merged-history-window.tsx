@@ -11,10 +11,14 @@ import { useAtomValue } from "jotai";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DialogFrame } from "../dialog-frame";
 import { useLocale, useT, useTCount } from "../i18n/i18n";
-import { dateLocale, formatWhen } from "../mission/time-format";
+import { MenuSelect } from "../menu/menu-select";
 import { openWebLink } from "../open-web-link";
 import { useReviewNotes } from "../review/review-notes";
+import { MoltenButton } from "../suite/button";
+import { SearchField, TextField } from "../suite/fields";
+import { Tag } from "../suite/labels";
 import { DominoLoader, LoadingState } from "../suite/suite";
+import { when } from "../time-format";
 import {
     AllKey,
     byDay,
@@ -35,19 +39,37 @@ import { PrSignature } from "./pr-signature";
 import { notesByPr, shipsLabel } from "./reviews-merged-model";
 
 const Chip = "inline-flex items-center gap-1 rounded-4 border px-1.5 py-0.5 text-11 leading-4 whitespace-nowrap";
-const ShipsClasses = {
-    success: "border-success/40 bg-success/10 text-success",
-    neutral: "border-border bg-hover text-muted",
-};
-const FieldClass =
-    "h-7 rounded-4 border border-border bg-surface-1 px-2 text-12 text-primary outline-none focus:border-accent";
+
+// The day's heading is 24 px (4 + 16 + 4), and the list keeps that much room under its top edge: the scroll padding is
+// where a row stops and where a focused row is brought, so the heading never covers one (#2752).
+export const DayHeadClass = "h-6 leading-4";
+export const PaneSnapClass = "snap-y snap-proximity scroll-pt-6";
+
+// A filter's rows in the app menu: "any" first, then each value, the chosen one ticked.
+function choiceItems(
+    chosen: string,
+    any: string,
+    values: string[],
+    choose: (value: string) => void
+): ContextMenuItem[] {
+    return [
+        { label: any, type: "radio", checked: chosen === "", click: () => choose("") },
+        { type: "separator" },
+        ...values.map((value) => ({
+            label: value,
+            type: "radio" as const,
+            checked: chosen === value,
+            click: () => choose(value),
+        })),
+    ];
+}
 
 function formatLongDay(day: string): string {
     const d = /^\d{4}-\d{2}-\d{2}$/.test(day) ? new Date(`${day}T12:00:00`) : null;
     if (d == null || Number.isNaN(d.getTime())) {
         return day;
     }
-    return d.toLocaleDateString(dateLocale(), { weekday: "short", day: "numeric", month: "long", year: "numeric" });
+    return when(d, "weekdayDayLongYear");
 }
 
 function formatMonth(month: string): string {
@@ -55,7 +77,7 @@ function formatMonth(month: string): string {
     if (d == null || Number.isNaN(d.getTime())) {
         return month;
     }
-    return d.toLocaleDateString(dateLocale(), { month: "long", year: "numeric" });
+    return when(d, "monthYearLong");
 }
 
 export function MergedHistoryWindow({
@@ -193,20 +215,21 @@ export function MergedHistoryWindow({
             buttons={
                 <>
                     <div className="mr-auto flex min-w-0 items-center gap-3">
-                        <button
+                        <MoltenButton
+                            variant="secondary"
                             type="button"
                             onClick={() => setRefreshAt(Date.now())}
                             disabled={answer?.loading}
-                            className="shrink-0 cursor-pointer rounded-4 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary disabled:opacity-50"
+                            className="shrink-0 rounded-4"
                             data-testid="merged-history-refresh"
                         >
                             <i className="fa fa-solid fa-rotate mr-1.5" aria-hidden />
                             {t("reviews.history.refresh")}
-                        </button>
+                        </MoltenButton>
                         {status && !firstRead ? (
                             <span
                                 className={cn("min-w-0 truncate text-11", failure ? "text-warning" : "text-muted")}
-                                title={failure ?? undefined}
+                                data-tip={failure ?? undefined}
                                 role="status"
                                 aria-live="polite"
                                 data-testid="merged-history-status"
@@ -216,85 +239,80 @@ export function MergedHistoryWindow({
                             </span>
                         ) : null}
                     </div>
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        className="cursor-pointer rounded-4 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary"
-                    >
+                    <MoltenButton variant="secondary" type="button" onClick={onClose} className="rounded-4">
                         {t("common.close")}
-                    </button>
+                    </MoltenButton>
                 </>
             }
         >
             <div className="-mx-4 -my-3 flex h-[min(72vh,640px)] min-h-0 flex-col" data-testid="merged-history">
                 <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2">
-                    <input
-                        type="search"
+                    <SearchField
                         value={filters.text}
                         onChange={(e) => setFilter({ text: e.target.value })}
                         placeholder={t("reviews.history.search")}
                         aria-label={t("reviews.history.search")}
-                        className={cn(FieldClass, "min-w-[220px] flex-1")}
+                        clearLabel={t("common.clearSearch")}
+                        onClear={() => setFilter({ text: "" })}
+                        className="min-w-[220px] flex-1"
                         data-testid="merged-history-search"
                         autoFocus
                     />
-                    <select
-                        value={filters.milestone}
-                        onChange={(e) => setFilter({ milestone: e.target.value })}
+                    <MenuSelect
+                        items={() =>
+                            choiceItems(filters.milestone, t("reviews.history.anyMilestone"), choices.milestones, (m) =>
+                                setFilter({ milestone: m })
+                            )
+                        }
                         aria-label={t("reviews.history.milestone")}
-                        className={cn(FieldClass, "max-w-[160px] cursor-pointer")}
+                        className="max-w-[160px]"
                         data-testid="merged-history-milestone"
                     >
-                        <option value="">{t("reviews.history.anyMilestone")}</option>
-                        {choices.milestones.map((m) => (
-                            <option key={m} value={m}>
-                                {m}
-                            </option>
-                        ))}
-                    </select>
-                    <select
-                        value={filters.person}
-                        onChange={(e) => setFilter({ person: e.target.value })}
+                        <span className="min-w-0 truncate">
+                            {filters.milestone || t("reviews.history.anyMilestone")}
+                        </span>
+                    </MenuSelect>
+                    <MenuSelect
+                        items={() =>
+                            choiceItems(filters.person, t("reviews.history.anyPerson"), choices.people, (p) =>
+                                setFilter({ person: p })
+                            )
+                        }
                         aria-label={t("reviews.history.person")}
-                        className={cn(FieldClass, "max-w-[180px] cursor-pointer")}
+                        className="max-w-[180px]"
                         data-testid="merged-history-person"
                     >
-                        <option value="">{t("reviews.history.anyPerson")}</option>
-                        {choices.people.map((p) => (
-                            <option key={p} value={p}>
-                                {p}
-                            </option>
-                        ))}
-                    </select>
+                        <span className="min-w-0 truncate">{filters.person || t("reviews.history.anyPerson")}</span>
+                    </MenuSelect>
+                    {/* The suite has no date field: the native one, in the text field's frame (fields.css, #2752). */}
                     <label className="flex items-center gap-1 text-11 text-muted">
                         {t("reviews.history.from")}
-                        <input
+                        <TextField
                             type="date"
                             value={filters.from}
                             onChange={(e) => setFilter({ from: e.target.value })}
-                            className={cn(FieldClass, "cursor-pointer")}
                             data-testid="merged-history-from"
                         />
                     </label>
                     <label className="flex items-center gap-1 text-11 text-muted">
                         {t("reviews.history.to")}
-                        <input
+                        <TextField
                             type="date"
                             value={filters.to}
                             onChange={(e) => setFilter({ to: e.target.value })}
-                            className={cn(FieldClass, "cursor-pointer")}
                             data-testid="merged-history-to"
                         />
                     </label>
                     {hasFilters(filters) ? (
-                        <button
+                        <MoltenButton
+                            variant="link"
+                            tone="accent"
                             type="button"
                             onClick={() => setFilters(NoFilters)}
-                            className="cursor-pointer text-12 text-accent hover:underline"
                             data-testid="merged-history-clear"
                         >
                             {t("reviews.history.clear")}
-                        </button>
+                        </MoltenButton>
                     ) : null}
                 </div>
                 {firstRead ? (
@@ -330,7 +348,7 @@ export function MergedHistoryWindow({
                                         tabIndex={active ? 0 : -1}
                                         aria-current={active ? "true" : undefined}
                                         onClick={() => setSelected(entry.key)}
-                                        title={
+                                        data-tip={
                                             entry.kind === "next"
                                                 ? t("reviews.history.nextTitle")
                                                 : entry.kind === "unknown"
@@ -357,12 +375,15 @@ export function MergedHistoryWindow({
                                 );
                             })}
                         </div>
+                        {/* The day's heading stays on top of the list (sticky) and is DayHeadHeight tall: the list stops
+                            with a row's top under it (snap, scroll padding), and a row focused from the keyboard is
+                            brought below it too, never under it (#2752). */}
                         <div
-                            className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-3"
+                            className={cn("min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-3", PaneSnapClass)}
                             data-testid="merged-history-pane"
                         >
                             {current ? (
-                                <div className="mb-2 flex items-baseline gap-2">
+                                <div className="mb-2 flex snap-start items-baseline gap-2">
                                     <h2 className="text-14 font-semibold text-primary">{entryLabel(current)}</h2>
                                     <span className="text-12 text-muted">
                                         {tCount("reviews.history.prs", prs.length)}
@@ -380,10 +401,16 @@ export function MergedHistoryWindow({
                             ) : null}
                             {days.map((group) => (
                                 <section key={group.day} className="mb-3">
-                                    <h3 className="sticky top-[-12px] z-[1] bg-surface-3 py-1 text-11 font-semibold tracking-wide text-muted uppercase">
+                                    <h3
+                                        className={cn(
+                                            "sticky top-[-12px] z-[1] bg-surface-3 py-1 text-11 font-semibold tracking-wide text-muted uppercase",
+                                            DayHeadClass
+                                        )}
+                                        data-testid="merged-history-day"
+                                    >
                                         {formatLongDay(group.day)}
                                     </h3>
-                                    <div className="overflow-clip rounded-4 border border-border" role="list">
+                                    <div className="overflow-clip border-y border-border" role="list">
                                         {group.prs.map((pr) => (
                                             <HistoryRow
                                                 key={pr.number}
@@ -399,18 +426,20 @@ export function MergedHistoryWindow({
                                 </section>
                             ))}
                             {prs.length > shown ? (
-                                <button
+                                <MoltenButton
+                                    variant="secondary"
                                     type="button"
                                     onClick={() => setShown((n) => n + HistoryPageSize)}
-                                    className="w-full cursor-pointer rounded-4 border border-border px-3 py-1.5 text-12 text-secondary hover:bg-hover hover:text-primary"
+                                    className="w-full rounded-4"
                                     data-testid="merged-history-more"
                                 >
                                     {t("reviews.history.showMore", {
                                         count: Math.min(HistoryPageSize, prs.length - shown),
                                         left: prs.length - shown,
                                     })}
-                                </button>
+                                </MoltenButton>
                             ) : null}
+                            <div className="snap-end" aria-hidden />
                         </div>
                     </div>
                 )}
@@ -423,7 +452,7 @@ function HistoryRow({ pr, notes, onShowNotes }: { pr: MergedHistoryPr; notes: nu
     const t = useT();
     const ships = shipsLabel(pr);
     const openPr = () => fireAndForget(() => openWebLink(pr.url));
-    const when = formatWhen(pr.mergedat);
+    const mergedWhen = when(pr.mergedat);
     const ticketUrl =
         pr.ticketurl || (pr.ticket && pr.url ? pr.url.replace(/\/pull\/\d+$/, `/issues/${pr.ticket}`) : "");
     return (
@@ -431,7 +460,7 @@ function HistoryRow({ pr, notes, onShowNotes }: { pr: MergedHistoryPr; notes: nu
             role="listitem"
             tabIndex={0}
             data-history-pr={pr.number}
-            title={t("reviews.merged.openTitle", { number: pr.number })}
+            data-tip={t("reviews.merged.openTitle", { number: pr.number })}
             onClick={openPr}
             onKeyDown={(e) => {
                 if (e.key !== "Enter" || e.target !== e.currentTarget) {
@@ -440,7 +469,7 @@ function HistoryRow({ pr, notes, onShowNotes }: { pr: MergedHistoryPr; notes: nu
                 e.preventDefault();
                 openPr();
             }}
-            className="flex cursor-pointer flex-col gap-1 border-b border-border px-3 py-2 outline-none last:border-b-0 hover:bg-hover focus-visible:bg-hover"
+            className="flex cursor-pointer snap-start flex-col gap-1 border-b border-border px-3 py-2 outline-none last:border-b-0 hover:bg-hover focus-visible:bg-hover"
             data-testid="merged-history-row"
         >
             <div className="flex items-start justify-between gap-3">
@@ -456,17 +485,12 @@ function HistoryRow({ pr, notes, onShowNotes }: { pr: MergedHistoryPr; notes: nu
                                     {t("reviews.history.ticketLine", { number: pr.ticket, title: pr.tickettitle })}
                                 </span>
                             ) : null}
-                            {pr.tickettype ? (
-                                <span className={cn(Chip, "border-border text-muted")}>{pr.tickettype}</span>
-                            ) : null}
+                            {pr.tickettype ? <Tag>{pr.tickettype}</Tag> : null}
                             {pr.milestone ? (
-                                <span
-                                    className={cn(Chip, "border-border text-muted")}
-                                    title={t("reviews.history.milestoneTitle", { name: pr.milestone })}
-                                >
+                                <Tag data-tip={t("reviews.history.milestoneTitle", { name: pr.milestone })}>
                                     <i className="fa fa-solid fa-flag text-10" aria-hidden />
                                     {pr.milestone}
-                                </span>
+                                </Tag>
                             ) : null}
                         </div>
                     ) : null}
@@ -474,8 +498,8 @@ function HistoryRow({ pr, notes, onShowNotes }: { pr: MergedHistoryPr; notes: nu
                         PR #{pr.number} · <code>{pr.branch}</code>
                         {pr.author ? ` · ${pr.author}` : ""} ·{" "}
                         {pr.mergedby
-                            ? t("reviews.history.mergedBy", { when, who: pr.mergedby })
-                            : t("reviews.history.mergedOn", { when })}
+                            ? t("reviews.history.mergedBy", { when: mergedWhen, who: pr.mergedby })
+                            : t("reviews.history.mergedOn", { when: mergedWhen })}
                         {pr.mergemethod === "merge"
                             ? ` · ${t("reviews.history.methodMerge")}`
                             : pr.mergemethod === "linear"
@@ -489,9 +513,9 @@ function HistoryRow({ pr, notes, onShowNotes }: { pr: MergedHistoryPr; notes: nu
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
                     {ships ? (
-                        <span
-                            className={cn(Chip, ShipsClasses[ships.tone])}
-                            title={ships.title}
+                        <Tag
+                            tone={ships.tone === "success" ? "success" : "neutral"}
+                            data-tip={ships.title}
                             data-testid="merged-history-ships"
                         >
                             <i
@@ -499,7 +523,7 @@ function HistoryRow({ pr, notes, onShowNotes }: { pr: MergedHistoryPr; notes: nu
                                 aria-hidden
                             />
                             {ships.label}
-                        </span>
+                        </Tag>
                     ) : null}
                     {ticketUrl ? (
                         <button
@@ -509,7 +533,7 @@ function HistoryRow({ pr, notes, onShowNotes }: { pr: MergedHistoryPr; notes: nu
                                 fireAndForget(() => openWebLink(ticketUrl));
                             }}
                             className={cn(Chip, "cursor-pointer border-border text-secondary hover:text-primary")}
-                            title={t("reviews.history.ticketTitle", { number: pr.ticket })}
+                            data-tip={t("reviews.history.ticketTitle", { number: pr.ticket })}
                             data-testid="merged-history-ticket-link"
                         >
                             <i className="fa fa-solid fa-ticket text-10" aria-hidden />#{pr.ticket}
@@ -526,7 +550,7 @@ function HistoryRow({ pr, notes, onShowNotes }: { pr: MergedHistoryPr; notes: nu
                                 Chip,
                                 "cursor-pointer border-accent/40 bg-accent/10 text-accent hover:brightness-125"
                             )}
-                            title={t("reviews.merged.notesTitle", { number: pr.number })}
+                            data-tip={t("reviews.merged.notesTitle", { number: pr.number })}
                             data-testid="merged-history-notes"
                         >
                             <i className="fa fa-solid fa-book-open text-10" aria-hidden />

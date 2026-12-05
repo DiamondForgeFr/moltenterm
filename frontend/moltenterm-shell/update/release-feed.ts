@@ -287,9 +287,3 @@ export function updateCheckStateOf(check: ReleaseCheck): UpdateCheckState {
     }
     return { state: "latest", version: check.version ?? "", checkedat: check.checkedat ?? 0 };
 }
-
-// A check made a moment ago reads "just now"; an older one is shown by its age.
-export const JustNowMs = 60 * 1000;
-export function isJustNow(checkedat: number, now: number): boolean {
-    return checkedat > 0 && now - checkedat < JustNowMs;
-}
