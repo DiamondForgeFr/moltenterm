@@ -133,9 +133,10 @@ func TestActivityIgnoredOnceHooksReport(t *testing.T) {
 	h.clock = h.clock.Add(time.Second)
 	h.stream("b1", 100*time.Millisecond, 5*time.Second)
 	if got := h.state("b1"); got != molten.AgentStateIdle {
-		t.Fatalf("a hooked pane gets no working from output, got %q", got)
+		t.Fatalf("a hooked pane gets no working from a short run of output (#2871), got %q", got)
 	}
 	// The same agent run again in the pane keeps its hooks.
+	h.clock = h.clock.Add(activityGap + time.Second)
 	h.out("b1", doneMark(0)+promptMark+cmdMark("claude"))
 	h.stream("b1", 100*time.Millisecond, 5*time.Second)
 	if got := h.state("b1"); got != molten.AgentStateIdle {
