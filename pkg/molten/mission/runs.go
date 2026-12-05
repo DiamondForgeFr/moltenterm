@@ -18,6 +18,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
@@ -52,8 +53,6 @@ const (
 	maxLogRead        = 256 << 10
 	runPollInterval   = 700 * time.Millisecond
 )
-
-var phaseRegex = regexp.MustCompile(`(?m)^\s*▶ phase:\s*(.+?)\s*$`)
 
 type RunRecord struct {
 	// Runtime storage identity stays stable if the requested symlink is retargeted. The folder's project.json
@@ -172,6 +171,9 @@ type Runs struct {
 	// run id, from the first heavy step of its verify to its end.
 	slots  resources.Places
 	places map[string]*buildPlace
+	// The cursor that follows each running command's log, by run id (#819), and the log bytes they read.
+	logCursors sync.Map
+	logRead    atomic.Int64
 }
 
 func (r *Runs) pollInterval() time.Duration {
@@ -515,24 +517,25 @@ func (r *Runs) launchAt(dir, project string, command TrustedCommand, artifact st
 	return rec, nil
 }
 
-// readOutput takes the log's size and the phase markers it holds onto the record; true when either changed.
+// readOutput takes the log's size and the phase markers it holds onto the record; true when either changed. It reads
+// only what was appended since the run's last update (run_log.go).
 func (r *Runs) readOutput(rec *RunRecord) bool {
-	data, _ := os.ReadFile(r.logFile(rec.storageProject(), rec.Id))
-	changed := int64(len(data)) != rec.LogSize
-	rec.LogSize = int64(len(data))
-	phases := []string{}
-	for _, m := range phaseRegex.FindAllSubmatch(data, -1) {
-		phases = append(phases, string(m[1]))
+	size, phases := r.logCursor(rec.Id).follow(r.logFile(rec.storageProject(), rec.Id), rec.Phases, &r.logRead)
+	changed := size != rec.LogSize
+	rec.LogSize = size
+	if phases == nil {
+		return changed
 	}
-	if len(phases) != len(rec.Phases) {
-		seen := r.now().UnixMilli()
-		for len(rec.PhaseAt) < len(phases) {
-			rec.PhaseAt = append(rec.PhaseAt, seen)
-		}
-		rec.Phases = phases
-		changed = true
+	// A phase keeps the time it was first seen at its place, the provisional last line's included once complete.
+	if len(rec.PhaseAt) > len(phases) {
+		rec.PhaseAt = rec.PhaseAt[:len(phases)]
 	}
-	return changed
+	seen := r.now().UnixMilli()
+	for len(rec.PhaseAt) < len(phases) {
+		rec.PhaseAt = append(rec.PhaseAt, seen)
+	}
+	rec.Phases = phases
+	return true
 }
 
 // update follows output and authoritative completion independently; even a missing log cannot hide completion.
@@ -564,6 +567,7 @@ func (r *Runs) update(rec *RunRecord) bool {
 		if rec.Cancelled {
 			rec.State = RunStateCancelled
 		}
+		r.dropLogCursor(rec.Id)
 		return true
 	}
 	return changed
