@@ -423,6 +423,11 @@
     }
 }
 
+/* Out of sight only (#2849): the ring breathes on in a window that shows without the focus, as it always did. */
+:root[data-mt-sight="away"] .mt-sb-dot.has-ring::after {
+    animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .mt-sb-dot.has-ring::after {
         animation: none;
@@ -527,6 +532,12 @@
         transform: translate(var(--mt-sb-ripple-shift), var(--mt-sb-ripple-shift)) scale(1);
         opacity: 0;
     }
+}
+
+/* Out of sight only (#2849), as the ring's. */
+:root[data-mt-sight="away"] .mt-sb-dot.is-working:not(.has-ring)::before,
+:root[data-mt-sight="away"] .mt-sb-dot.is-working:not(.has-ring)::after {
+    animation-play-state: paused;
 }
 
 /* Reduced motion: no ripple, a faint fixed halo in the workspace colour around the dot instead. It stands in the first

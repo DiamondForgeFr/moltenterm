@@ -717,6 +717,17 @@
     animation: none;
 }
 
+/* Out of sight only (#2849): a loop paused on data-mt-sight goes on in a window that shows without the focus, which
+   data-mt-motion="still" above would stop. data-mt-sight is "away" while another tab or workspace is on screen or the
+   window is hidden or minimised (tab-activity.ts). The suite kit's loops are paused here, as the dominoes are stood
+   still above: the kit knows no data-mt-* attribute. */
+:root[data-mt-sight="away"] .molten-browser-progress-bar,
+:root[data-mt-sight="away"] .df-glow-on > .df-glow::before,
+:root[data-mt-sight="away"] .df-glow[data-on]::before,
+:root[data-mt-sight="away"] .df-step-seg[data-state="in_progress"] {
+    animation-play-state: paused;
+}
+
 /* Where the inline chain stands in a slot sized for an icon, it shrinks rather than push the column: a step node of the
    line maps (28 px round) takes it at three quarters, an icon slot of a list (14 to 16 px) at half. The transform keeps
    the chain's proportions; the negative margins give the slot back the width it no longer draws. */

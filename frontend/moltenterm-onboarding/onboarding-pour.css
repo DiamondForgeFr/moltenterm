@@ -397,6 +397,11 @@
     }
 }
 
+/* Out of sight only (#2849): the heating ingot moves a background, which repaints at every frame it runs. */
+:root[data-mt-sight="away"] .mt-pour-agent[data-heating] .mt-pour-ingot {
+    animation-play-state: paused;
+}
+
 .mt-pour-status-dot {
     width: 7px;
     height: 7px;

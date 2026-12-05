@@ -25,6 +25,7 @@ import { readinessDeadlineMs, WindowActionQueue } from "./moltenterm-action-queu
 import { handleAppIpc, onAppIpc } from "./moltenterm-privileged-ipc"; // MOLTENTERM-PATCH (#806)
 import { opaqueBackground, titleBarSymbolColor } from "./moltenterm-theme"; // MOLTENTERM-PATCH (#1341)
 import { noteWindowCreatedLook } from "./moltenterm-window-look"; // MOLTENTERM-PATCH (#1281)
+import { viewsNeedPlacing } from "./moltenterm-window-sight"; // MOLTENTERM-PATCH (#2849)
 // MOLTENTERM-PATCH (#461): the tab view host owns every view and shows it (emain/moltenterm-tabview-host.ts); the
 // window's actions run in emain/moltenterm-window-actions.ts
 import { askSwitchStops, askWindowCloseStops } from "./moltenterm-busy-close-actions"; // MOLTENTERM-PATCH (#490)
@@ -240,12 +241,21 @@ export class WaveBrowserWindow extends BaseWindow {
         );
         this.waveWindowId = waveWindow.oid;
         this.workspaceId = waveWindow.workspaceid;
+        let shownOnce = false; // MOLTENTERM-PATCH (#2849)
+        this.once("show", () => {
+            shownOnce = true;
+        });
         const winBoundsPoller = setInterval(() => {
             if (this.isDestroyed()) {
                 clearInterval(winBoundsPoller);
                 return;
             }
             if (this.actionQueue.length > 0) {
+                return;
+            }
+            // MOLTENTERM-PATCH (#2849): nobody sees the views of a minimised or hidden window; the first tick after it shows
+            // again places them
+            if (!viewsNeedPlacing(this, shownOnce)) {
                 return;
             }
             this.finalizePositioning();

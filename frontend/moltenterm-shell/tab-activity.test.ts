@@ -74,6 +74,7 @@ describe("TabActivity", () => {
     });
     afterEach(() => {
         vi.useRealTimers();
+        vi.unstubAllGlobals();
         delete (globalThis as any).api;
         TabActivity.resetInstance();
     });
@@ -118,6 +119,31 @@ describe("TabActivity", () => {
         const activity = TabActivity.getInstance();
         activity.start();
         expect(activity.state()).toBe("active");
+    });
+
+    // #2849: still is every state but the focused one, away only the states where nobody can see the view. A window that
+    // shows without the focus keeps what Brokk and the sidebar draw.
+    it("tells the root whether anybody can see the view, apart from whether it moves", () => {
+        const api = installApi(Focused);
+        const root = { dataset: {} as Record<string, string> };
+        vi.stubGlobal("document", {
+            documentElement: root,
+            visibilityState: "visible",
+            hasFocus: () => true,
+            addEventListener: () => {},
+        });
+        vi.stubGlobal("window", { addEventListener: () => {} });
+        TabActivity.getInstance().start();
+        const read = () => [root.dataset.mtActivity, root.dataset.mtMotion, root.dataset.mtSight];
+        expect(read()).toEqual(["active", "live", "shown"]);
+        api.push(Unfocused);
+        expect(read()).toEqual(["visible", "still", "shown"]);
+        api.push(Minimized);
+        expect(read()).toEqual(["minimized", "still", "away"]);
+        api.push({ focused: false, minimized: false, shown: false });
+        expect(read()).toEqual(["minimized", "still", "away"]);
+        api.push(Focused);
+        expect(read()).toEqual(["active", "live", "shown"]);
     });
 });
 

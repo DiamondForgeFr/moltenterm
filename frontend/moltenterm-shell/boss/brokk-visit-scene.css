@@ -178,6 +178,13 @@
     }
 }
 
+/* Out of sight only (#2849): the flick animates a filter, so it repaints at every frame it runs. It and the embers go on
+   in a window that shows without the focus, and stand still where nobody can see the scene. */
+:root[data-mt-sight="away"] .mt-brokk-scene-glow,
+:root[data-mt-sight="away"] .mt-brokk-scene-embers i {
+    animation-play-state: paused;
+}
+
 .mt-brokk-scene-embers {
     position: absolute;
     inset: 0;

@@ -839,6 +839,11 @@
     }
 }
 
+/* Out of sight only (#2849): arranging goes on in a window that shows without the focus. */
+:root[data-mt-sight="away"] .mt-cdash-flow[data-arranging] > .mt-cb:not([data-dragging]) {
+    animation-play-state: paused;
+}
+
 /* The block in the hand: lifted over the others, which go on without it. The flow's transitions never reach it: it
    follows the pointer frame by frame. */
 .mt-cdash-flow > .mt-cb[data-dragging],

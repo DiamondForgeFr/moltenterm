@@ -175,6 +175,12 @@
     }
 }
 
+/* Out of sight only (#2849): his screen keeps moving in a window that shows without the focus, and stands still where
+   nobody can see it (another tab or workspace on screen, a minimised window). */
+:root[data-mt-sight="away"] .mt-brokk-scan {
+    animation-play-state: paused;
+}
+
 /* The vignette and the warm inner glow. */
 .mt-brokk-vig {
     position: absolute;

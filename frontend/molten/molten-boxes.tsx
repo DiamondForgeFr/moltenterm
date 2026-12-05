@@ -11,11 +11,10 @@ import { useAtomValue } from "jotai";
 import { useEffect, useState } from "react";
 import { useT } from "../moltenterm-shell/i18n/i18n";
 import { MoltenButton } from "../moltenterm-shell/suite/button";
-import { TabActivity, whileShown } from "../moltenterm-shell/tab-activity";
 import type { MoltenBoxAction } from "./molten-api";
+import { pollAnchors } from "./molten-boxes-poll";
 import type { MoltenBoxEntry, MoltenHost } from "./molten-host";
 
-const PositionPollMs = 250;
 const ActionFeedbackMs = 1500;
 // Polls in a row without the block before its boxes close: a block re-mounting during a layout change comes back.
 const MissingBlockPolls = 4;
@@ -173,7 +172,7 @@ export function MoltenBoxes({ host }: { host: MoltenHost }) {
             });
         };
         update();
-        const stop = TabActivity.getInstance().every(whileShown(PositionPollMs), update, "molten-box-anchors");
+        const stop = pollAnchors(update);
         window.addEventListener("resize", update);
         return () => {
             stop();
