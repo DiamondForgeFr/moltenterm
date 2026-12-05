@@ -7,6 +7,7 @@
 // request and its cache) and the renderer (the notification), and kept free of both so that the rules are tested alone.
 
 import { GitHubReleaseLink, isWebLink } from "../../util/moltenterm-web-link";
+import { LocalizedNotes, notesIn } from "../releases/notes-language";
 import { compareVersions, releaseOf, Version, VersionRules } from "../releases/versions";
 
 // At most one request a day, whatever the number of windows and restarts.
@@ -21,6 +22,10 @@ export const ReleaseNotesMaxChars = 600;
 // The GitHub release body is the public notes, then the install text release.yml appends under this heading
 // (UPSTREAM.md, "Release notes").
 const InstallHeadingRegex = /^##\s+Install\b/m;
+// The public notes are the English ones, then the same notes in each other language under a heading that carries the
+// language's code, `## Français <!-- notes:fr -->` (#2834, scripts/moltenterm-release-notes-body.mjs writes it). The
+// heading is a title with nothing under it to a 1.0.0 app, which shows the English notes it reads first.
+const LanguageHeadingRegex = /^#{1,6}[^\n]*<!--\s*notes:([a-z]{2,3}(?:-[a-z0-9]{2,8})*)\s*-->[ \t]*$/gm;
 const OwnVersionRegex = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(0|[1-9]\d*))?$/;
 
 // Off by default: release candidates are offered only to whoever asks for them (#948).
@@ -48,7 +53,12 @@ export type ReleaseOffer = {
     tag: string;
     version: string;
     url: string;
+    // The public notes in English, the reference.
     notes: string;
+    // The same notes in the other languages the release body carries, by language code; absent for a release whose
+    // body is in English only (every 1.0.0 release). The language is picked where the notes are shown (offerNotes),
+    // so a change of interface language applies to an offer already made.
+    localized?: LocalizedNotes;
     publishedat: string;
 };
 
@@ -159,18 +169,57 @@ export function isNewerRelease(release: Version, ownVersion: string): boolean {
     return compareVersions(release, own) > 0;
 }
 
-export function releaseNotesOf(body: string): string {
-    let text = (body ?? "").replace(/\r\n/g, "\n");
-    const install = InstallHeadingRegex.exec(text);
-    if (install) {
-        text = text.slice(0, install.index);
-    }
+function cutNotes(text: string): string {
     text = text.trim();
     if (text.length <= ReleaseNotesMaxChars) {
         return text;
     }
     const cut = text.lastIndexOf("\n", ReleaseNotesMaxChars);
     return text.slice(0, cut > ReleaseNotesMaxChars / 2 ? cut : ReleaseNotesMaxChars).trimEnd() + "\n…";
+}
+
+// The notes of a release body before its install text, split at the language headings: the reference notes, in English,
+// and each other language's.
+export function splitReleaseNotes(body: string): { reference: string; others: LocalizedNotes } {
+    let text = (body ?? "").replace(/\r\n/g, "\n");
+    const install = InstallHeadingRegex.exec(text);
+    if (install) {
+        text = text.slice(0, install.index);
+    }
+    const headings = [...text.matchAll(LanguageHeadingRegex)];
+    const others: LocalizedNotes = {};
+    headings.forEach((heading, i) => {
+        const language = heading[1];
+        const end = i + 1 < headings.length ? headings[i + 1].index : text.length;
+        if (others[language] == null) {
+            others[language] = text.slice(heading.index + heading[0].length, end);
+        }
+    });
+    return { reference: headings.length > 0 ? text.slice(0, headings[0].index) : text, others };
+}
+
+// The reference (English) notes of a release body, cut for the notification.
+export function releaseNotesOf(body: string): string {
+    return cutNotes(splitReleaseNotes(body).reference);
+}
+
+// The notes of the other languages of a release body, each cut as the reference notes are; undefined when the body has
+// none, so an offer for an English-only release is what it always was.
+export function releaseNotesByLanguage(body: string): LocalizedNotes {
+    const rtn: LocalizedNotes = {};
+    for (const [language, text] of Object.entries(splitReleaseNotes(body).others)) {
+        const cut = cutNotes(text);
+        if (cut) {
+            rtn[language] = cut;
+        }
+    }
+    return Object.keys(rtn).length > 0 ? rtn : undefined;
+}
+
+// What the offer says, in the interface language (a locale such as "fr"): its translation of the notes when the release
+// has one, else the English notes.
+export function offerNotes(offer: ReleaseOffer, locale: string): string {
+    return notesIn(offer?.notes ?? "", offer?.localized, locale);
 }
 
 // The newest published release offered, if it is newer than the build. The user's preference alone decides (#948),
@@ -206,11 +255,13 @@ export function pickReleaseOffer(
     if (best == null) {
         return null;
     }
+    const localized = releaseNotesByLanguage(best.body);
     return {
         tag: best.tag_name,
         version: best.tag_name.replace(/^[^0-9]*/, ""),
         url: best.html_url,
         notes: releaseNotesOf(best.body),
+        ...(localized ? { localized } : {}),
         publishedat: best.published_at ?? "",
     };
 }

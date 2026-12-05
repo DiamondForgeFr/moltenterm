@@ -8,13 +8,17 @@
 // are grouped under the version they lead to, which Notulia does not do.
 
 import type { MoltentermBuildChange } from "../build/build-info";
+import type { LocalizedNotes } from "./notes-language";
 import { compareVersions, formatVersion, parseVersion, Version } from "./versions";
 
 export type ReleaseNoteEntry = {
     // 1.0.0-3, without the tag prefix.
     version: string;
-    // The markdown after the front matter.
+    // The markdown after the front matter: the reference notes, in English.
     notes: string;
+    // The same notes in the other languages that have a file that is not a draft (v1.0.0.fr.md), by language code
+    // (#2834); a language with none reads `notes`.
+    localized?: LocalizedNotes;
     // A release candidate (X.Y.Z-N), offered to testers only.
     prerelease: boolean;
     // The day of the cut (YYYY-MM-DD), "" when the notes do not say.
@@ -31,7 +35,9 @@ export type ReleaseGroup = {
 };
 
 const KeyLine = /^([a-z][a-z0-9]*)\s*:\s*(.*?)\s*$/;
-const NotesFileRegex = /(?:^|\/)v([^/]+)\.md$/;
+// v1.0.0-3.md, or v1.0.0.fr.md for its translation: the language is a lowercase code before the extension, as
+// pkg/molten/pipeline.go's NotesLanguagePath writes it.
+const NotesFileRegex = /(?:^|\/)v([^/]+?)(?:\.([a-z]{2,3}(?:-[a-z0-9]{2,8})*))?\.md$/;
 
 export type ParsedNotes = { front: Record<string, string>; body: string };
 
@@ -65,13 +71,20 @@ export function isDraftNotes(front: Record<string, string>): boolean {
     return ["true", "yes", "1"].includes(String(front?.draft ?? "").toLowerCase());
 }
 
-// /releases/v1.0.0-3.md → 1.0.0-3; an engineering record, a translation or anything else → null.
-export function versionOfNotesFile(path: string): string {
+// /releases/v1.0.0-3.md → its version and no language; /releases/v1.0.0.fr.md → its version and "fr"; an engineering
+// record or anything else → null.
+export function notesFileOf(path: string): { version: string; language: string } {
     const m = NotesFileRegex.exec(path ?? "");
     if (!m || m[1].endsWith(".internal")) {
         return null;
     }
-    return parseVersion(m[1]) ? m[1] : null;
+    return parseVersion(m[1]) ? { version: m[1], language: m[2] ?? "" } : null;
+}
+
+// /releases/v1.0.0-3.md → 1.0.0-3; an engineering record, a translation or anything else → null.
+export function versionOfNotesFile(path: string): string {
+    const file = notesFileOf(path);
+    return file != null && file.language === "" ? file.version : null;
 }
 
 function versionOf(entry: { version: string }): Version {
@@ -79,12 +92,14 @@ function versionOf(entry: { version: string }): Version {
 }
 
 // The bundled files as entries, newest first. Drafts and empty notes have no entry: a version with nothing to say yet
-// is not listed rather than shown blank.
+// is not listed rather than shown blank. A translation that is a draft or empty is left out the same way, so its
+// language reads the English notes (#2834); one of a version that has no entry is left out with it.
 export function catalogFromFiles(files: Record<string, string>): ReleaseNoteEntry[] {
     const entries: ReleaseNoteEntry[] = [];
+    const translations = new Map<string, LocalizedNotes>();
     for (const [path, raw] of Object.entries(files ?? {})) {
-        const version = versionOfNotesFile(path);
-        if (version == null) {
+        const file = notesFileOf(path);
+        if (file == null) {
             continue;
         }
         const parsed = parseReleaseNotes(raw);
@@ -92,7 +107,18 @@ export function catalogFromFiles(files: Record<string, string>): ReleaseNoteEntr
         if (!notes || isDraftNotes(parsed.front)) {
             continue;
         }
+        if (file.language) {
+            translations.set(file.version, { ...translations.get(file.version), [file.language]: notes });
+            continue;
+        }
+        const { version } = file;
         entries.push({ version, notes, prerelease: versionOf({ version }).rc !== 0, date: parsed.front.date ?? "" });
+    }
+    for (const entry of entries) {
+        const localized = translations.get(entry.version);
+        if (localized != null) {
+            entry.localized = localized;
+        }
     }
     return entries.sort((a, b) => compareVersions(versionOf(b), versionOf(a)));
 }
