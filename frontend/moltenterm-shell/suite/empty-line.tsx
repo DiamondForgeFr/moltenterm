@@ -6,7 +6,7 @@
 // line inside a place that stays drawn.
 
 import type { HTMLAttributes } from "react";
-import { joinClasses } from "./suite";
+import { BlockRows, joinClasses } from "./suite";
 import "./suite-surfaces.css";
 
 export type EmptyLineSize = "sm" | "md";
@@ -32,5 +32,19 @@ export function EmptyLine({ as: Tag = "div", size = "md", pad = "none", loose, c
             data-pad={pad === "none" ? undefined : pad}
             data-loose={loose ? "" : undefined}
         />
+    );
+}
+
+export type BlockEmptyProps = Omit<EmptyLineProps, "pad" | "loose">;
+
+// What a block holds when it has nothing to list (#2831): its empty line, in rows of its own. Under the block's line it
+// stands as far from the chip and the tile above as from the bottom border below, whatever the surface's own pad
+// (suite-surfaces.css, --df-block-empty-room), so every empty block of the app reads the same. A block's empty text is
+// this, never a BlockRows that holds an EmptyLine by hand (section-recipes.test.ts).
+export function BlockEmpty(props: BlockEmptyProps) {
+    return (
+        <BlockRows data-empty="">
+            <EmptyLine {...props} pad="block" loose />
+        </BlockRows>
     );
 }

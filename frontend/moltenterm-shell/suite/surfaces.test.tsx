@@ -6,7 +6,7 @@ import { join } from "path";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { EmptyLine } from "./empty-line";
+import { BlockEmpty, EmptyLine } from "./empty-line";
 import { InfoBar, InfoBarMark } from "./info-bar";
 import { InlineConfirm } from "./inline-confirm";
 import { PaneOverlay } from "./pane-overlay";
@@ -186,6 +186,18 @@ describe("the suite's empty line (#2646)", () => {
         );
         expect(item).toBe(
             '<li data-testid="none" class="df-empty-line" data-size="sm" data-pad="sm" data-loose="">None</li>'
+        );
+    });
+
+    it("is the empty text of a block in rows of its own, marked for the rule that centres it (#2831)", () => {
+        expect(
+            renderToStaticMarkup(
+                <BlockEmpty as="p" data-testid="none">
+                    Nothing yet
+                </BlockEmpty>
+            )
+        ).toBe(
+            '<div data-empty="" class="df-block-rows"><p data-testid="none" class="df-empty-line" data-size="md" data-pad="block" data-loose="">Nothing yet</p></div>'
         );
     });
 

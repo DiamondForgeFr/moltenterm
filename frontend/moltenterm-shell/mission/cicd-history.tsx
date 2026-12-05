@@ -4,7 +4,7 @@
 // The History tab of the CI/CD panel (#2699, epic #2693, mockup v5): every run of the project, on this computer and on GitHub,
 // by day with a filter; then the trunk and release branches' latest CI, which a release waits on; then the scheduled
 // workflows. It replaces the CI local and CI remote tabs. Everything is composed from the suite's kit (SectionBlock,
-// GroupHeader band, the compact RunRow, StepTimeline through RunSteps, FactRow, EmptyLine); nothing here draws a mark, a band
+// GroupHeader band, the compact RunRow, StepTimeline through RunSteps, FactRow, BlockEmpty); nothing here draws a mark, a band
 // or a bar. The data comes in as props and the commands through HistoryEnv, so the preview server and the tests draw it
 // without wavesrv.
 
@@ -27,7 +27,7 @@ import { serverErrorText, serverText } from "../i18n/server-text";
 import { StateMark } from "../state-mark";
 import { MoltenButton } from "../suite/button";
 import { SegmentedControl } from "../suite/controls";
-import { EmptyLine } from "../suite/empty-line";
+import { BlockEmpty } from "../suite/empty-line";
 import { FactRow } from "../suite/fact-row";
 import { GroupHeader } from "../suite/group-header";
 import { Callout, Tag } from "../suite/labels";
@@ -467,11 +467,7 @@ export function HistoryBlock({
             {runs == null ? (
                 <LoadingState height={132} testId="cicd-history-loading" />
             ) : days.length === 0 ? (
-                <BlockRows>
-                    <EmptyLine pad="block" loose data-testid="cicd-history-empty">
-                        {t(historyEmptyKey(filter, pipelineFact))}
-                    </EmptyLine>
-                </BlockRows>
+                <BlockEmpty data-testid="cicd-history-empty">{t(historyEmptyKey(filter, pipelineFact))}</BlockEmpty>
             ) : (
                 days.map((day) => (
                     <Fragment key={day.day}>
@@ -541,17 +537,17 @@ export function TrunkBlock({ answer, error, now, github, unfolded }: TrunkBlockP
                         data-testid="ci-branch"
                         data-branch={branch.branch}
                     />
-                    <BlockRows>
-                        {branch.error ? (
+                    {branch.error ? (
+                        <BlockRows>
                             <div className="px-4 py-3">
                                 <Callout tone="danger">{branch.error}</Callout>
                             </div>
-                        ) : branch.lines.length === 0 ? (
-                            <EmptyLine pad="block" loose>
-                                {t("mc.remote.noBranchRun", { branch: branch.branch })}
-                            </EmptyLine>
-                        ) : (
-                            branch.lines.map((line) => (
+                        </BlockRows>
+                    ) : branch.lines.length === 0 ? (
+                        <BlockEmpty>{t("mc.remote.noBranchRun", { branch: branch.branch })}</BlockEmpty>
+                    ) : (
+                        <BlockRows>
+                            {branch.lines.map((line) => (
                                 <HistoryRow
                                     key={line.run.id}
                                     run={line.run}
@@ -560,9 +556,9 @@ export function TrunkBlock({ answer, error, now, github, unfolded }: TrunkBlockP
                                     github={github}
                                     open={unfolded?.includes(line.run.id)}
                                 />
-                            ))
-                        )}
-                    </BlockRows>
+                            ))}
+                        </BlockRows>
+                    )}
                 </Fragment>
             ))}
         </SectionBlock>
@@ -589,11 +585,7 @@ export function ScheduledBlock({ lines, now }: ScheduledBlockProps) {
             {lines == null ? (
                 <LoadingState height={92} testId="cicd-history-scheduled-loading" />
             ) : lines.length === 0 ? (
-                <BlockRows>
-                    <EmptyLine pad="block" loose>
-                        {t("mc.remote.noScheduled")}
-                    </EmptyLine>
-                </BlockRows>
+                <BlockEmpty>{t("mc.remote.noScheduled")}</BlockEmpty>
             ) : (
                 <BlockRows>
                     {lines.map((line) => (

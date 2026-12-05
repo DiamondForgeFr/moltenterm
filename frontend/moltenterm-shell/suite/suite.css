@@ -55,6 +55,9 @@
     --df-block-pad: 20px;
     --df-block-pad-top: 40px;
     --df-block-content-gap: 16px;
+    /* An empty block's text (#2831, BlockEmpty): the room it keeps below the label chip and the tile, and above the bottom
+       border. The chip covers the first half of its height under the line, so the text starts that much lower. */
+    --df-block-empty-room: 18px;
     /* The block's summary (#2641): one compact line of muted text under the label chip, for a block whose content opens on
        rows or a group band. Its slots: the gap from the chip down to it, from it down to the first band or rows, its size,
        its line height and its colour. */

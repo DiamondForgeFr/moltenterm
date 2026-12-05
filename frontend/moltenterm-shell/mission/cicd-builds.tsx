@@ -4,7 +4,7 @@
 // The Builds and releases tab of the CI/CD panel (#2699, epic #2693, mockup v5): today's CD tab, renamed and drawn from the
 // suite's kit. The builds made on this computer, with their logs and what they delivered, and the tag registry: every version
 // tag, the versions a milestone plans, the release candidates and the public releases with their notes and the builds made
-// from each. Everything is composed from the kit (SectionBlock, the compact RunRow, FactRow, Tag, EmptyLine); nothing here
+// from each. Everything is composed from the kit (SectionBlock, the compact RunRow, FactRow, Tag, BlockEmpty); nothing here
 // draws a mark, a row or a card. The data comes in as props and the commands through BuildsEnv, so the preview server and the
 // tests draw it without wavesrv.
 
@@ -13,7 +13,7 @@ import { ExternalLink, Flag, FolderOpen, Hammer, MapPin, Package, Play, Tags } f
 import { createContext, useContext, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
-import { EmptyLine } from "../suite/empty-line";
+import { BlockEmpty } from "../suite/empty-line";
 import { FactRow } from "../suite/fact-row";
 import { Callout, Tag } from "../suite/labels";
 import { BlockRows, SectionBlock, type SuiteIcon } from "../suite/suite";
@@ -142,15 +142,17 @@ export function LocalBuildsBlock({ runs, declared, now, unfolded }: LocalBuildsB
             description={t("mc.registry.localBuildsHint")}
             data-testid="cicd-builds-local"
         >
-            <BlockRows>
-                {builds.length === 0 ? (
-                    <EmptyLine pad="block" loose data-testid="cicd-builds-empty">
-                        {t(declared ? "mc.builds.noLocalBuild" : "mc.registry.noBuildDeclared")}
-                    </EmptyLine>
-                ) : (
-                    builds.map((run) => <BuildRow key={run.id} run={run} now={now} open={unfolded?.includes(run.id)} />)
-                )}
-            </BlockRows>
+            {builds.length === 0 ? (
+                <BlockEmpty data-testid="cicd-builds-empty">
+                    {t(declared ? "mc.builds.noLocalBuild" : "mc.registry.noBuildDeclared")}
+                </BlockEmpty>
+            ) : (
+                <BlockRows>
+                    {builds.map((run) => (
+                        <BuildRow key={run.id} run={run} now={now} open={unfolded?.includes(run.id)} />
+                    ))}
+                </BlockRows>
+            )}
         </SectionBlock>
     );
 }
@@ -295,13 +297,11 @@ export function RegistryBlock({ rows, repoUrl, githubNote, githubOk, unfolded }:
                     </Callout>
                 </div>
             ) : null}
-            <BlockRows>
-                {rows.length === 0 ? (
-                    <EmptyLine pad="block" loose>
-                        {t("mc.registry.noTag")}
-                    </EmptyLine>
-                ) : (
-                    rows.map((row) => (
+            {rows.length === 0 ? (
+                <BlockEmpty>{t("mc.registry.noTag")}</BlockEmpty>
+            ) : (
+                <BlockRows>
+                    {rows.map((row) => (
                         <RegistryItem
                             key={`${row.kind}:${row.tag}`}
                             row={row}
@@ -309,9 +309,9 @@ export function RegistryBlock({ rows, repoUrl, githubNote, githubOk, unfolded }:
                             githubOk={githubOk}
                             notes={unfolded?.includes(row.tag)}
                         />
-                    ))
-                )}
-            </BlockRows>
+                    ))}
+                </BlockRows>
+            )}
         </SectionBlock>
     );
 }

@@ -23,7 +23,7 @@ import { resumeUpcoming } from "../review/review-client";
 import { showPanel } from "../review/review-panels";
 import { StateMark } from "../state-mark";
 import { MoltenButton } from "../suite/button";
-import { EmptyLine } from "../suite/empty-line";
+import { BlockEmpty } from "../suite/empty-line";
 import { Tag } from "../suite/labels";
 import { BlockRows, DominoLoader } from "../suite/suite";
 import { suiteIcon } from "../suite/suite-icons";
@@ -244,17 +244,9 @@ export function UpcomingView({
                 </div>
             ) : null}
             {!open || !ready ? null : cards.length === 0 ? (
-                <BlockRows>
-                    <EmptyLine
-                        as="p"
-                        pad="block"
-                        loose
-                        data-testid="reviews-upcoming-empty"
-                        data-tip={emptyTitle || undefined}
-                    >
-                        {t("reviewsAgents.upcoming.none")}
-                    </EmptyLine>
-                </BlockRows>
+                <BlockEmpty as="p" data-testid="reviews-upcoming-empty" data-tip={emptyTitle || undefined}>
+                    {t("reviewsAgents.upcoming.none")}
+                </BlockEmpty>
             ) : (
                 <BlockRows ref={listRef} role="list" data-testid="reviews-upcoming">
                     {cards.map((card) =>
