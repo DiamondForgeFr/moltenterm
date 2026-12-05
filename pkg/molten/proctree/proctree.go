@@ -54,13 +54,11 @@ func MakeTable(list []Proc) *Table {
 	return t
 }
 
-// Read reads the whole process table.
+// Read reads the whole process table now. It is the call for a decision that needs the table as it is (a process that
+// has just started, one that has just ended); a loop or a view takes Cached instead. The table it reads is kept for the
+// callers of Cached.
 func Read() (*Table, error) {
-	list, err := readProcs()
-	if err != nil {
-		return nil, err
-	}
-	return MakeTable(list), nil
+	return shared.Fresh()
 }
 
 func (t *Table) Get(pid int32) *Proc {

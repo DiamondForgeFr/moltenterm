@@ -98,6 +98,8 @@ type procWatcher struct {
 	agents    *agentStates
 }
 
+// The watch reads the table with proctree.Read, not Cached: its first look after a command starts has to see the agent's
+// process, and the table it reads is the one the loops that take an older table share (#2845).
 func makeProcWatcher(agents *agentStates) *procWatcher {
 	return &procWatcher{
 		shells:     map[string]*shellWatch{},

@@ -127,7 +127,7 @@ func MakeMeasurer(src MeasureSources) *Measurer {
 // SystemMeasurer reads this computer's process table.
 func SystemMeasurer() *Measurer {
 	return MakeMeasurer(MeasureSources{
-		Table: proctree.Read,
+		Table: proctree.CachedReader(proctree.MaxAgeLoop),
 		Rss:   systemRss,
 		Cpu: func(pid int32) (time.Duration, bool) {
 			cpu, ok := proctree.ReadCpu(pid)

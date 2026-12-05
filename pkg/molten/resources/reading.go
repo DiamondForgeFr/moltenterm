@@ -56,7 +56,7 @@ func systemSources() sources {
 		cores:     runtime.NumCPU,
 		memory:    systemMemory,
 		swap:      systemSwap,
-		processes: proctree.Read,
+		processes: proctree.CachedReader(proctree.MaxAgeLoop),
 		rss:       systemRss,
 		args:      proctree.ReadArgs,
 		cwd:       proctree.Cwd,

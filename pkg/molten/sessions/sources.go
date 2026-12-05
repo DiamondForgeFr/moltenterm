@@ -308,7 +308,7 @@ func (src *liveSources) readProcs(s *Snapshot) {
 			return
 		}
 	}
-	table, err := proctree.Read()
+	table, err := proctree.Cached(proctree.MaxAgeLoop)
 	if err != nil {
 		return
 	}

@@ -293,7 +293,10 @@ func Start() {
 	m.allRuns = attention.AgentRuns
 	m.blockInfo = readBlockInfo
 	m.openFiles = proctree.OpenFiles
+	// The lead's evidence of a sub-agent's work (#2783) needs the table as it is; the process links loop looks again every
+	// few seconds, and takes the shared read (#2845).
 	m.procTable = proctree.Read
+	m.linkTable = proctree.CachedReader(proctree.MaxAgeLoop)
 	m.procCwd = proctree.Cwd
 	m.ticketLabels = GhIssueLabels
 	m.branchPRLookup = GhBranchPRs
