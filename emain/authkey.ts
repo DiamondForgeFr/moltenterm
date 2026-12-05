@@ -3,11 +3,10 @@
 // MOLTENTERM-PATCH (#805): private app sessions and registered-frame caller credentials.
 
 import { configurePrivilegedIpc, onAppIpc } from "./moltenterm-privileged-ipc"; // MOLTENTERM-PATCH (#806)
-import { session } from "electron";
+import { app, session } from "electron";
 import { liveWebContentsFromId } from "./moltenterm-webcontents-id"; // MOLTENTERM-PATCH (#928)
 import { randomBytes } from "node:crypto";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import { getWebServerEndpoint, getWSServerEndpoint } from "../frontend/util/endpoints";
 import { configureNativeFetchPolicy } from "../frontend/util/fetchutil";
 import { getElectronAppBasePath, isDevVite } from "./emain-platform";
@@ -23,7 +22,15 @@ import {
 } from "./moltenterm-app-auth-policy";
 import { allowsWebviewPartition } from "./moltenterm-private-sessions"; // MOLTENTERM-PATCH (#2727)
 import { hardenWebviewAttach, webviewPreloadFile } from "./moltenterm-webview-attach-policy"; // MOLTENTERM-PATCH (#1961)
-import { configureAppCsp, CspViolationLog, cspModeFromEnv, isBuilderContents } from "./moltenterm-app-csp"; // MOLTENTERM-PATCH (#1977)
+import {
+    type AppCspDeps,
+    appCspHeaders,
+    configureAppCsp,
+    CspViolationLog,
+    cspModeFromEnv,
+    isBuilderContents,
+} from "./moltenterm-app-csp"; // MOLTENTERM-PATCH (#1977)
+import { AppDocumentUrl, appCodeCacheDir, installAppScheme } from "./moltenterm-app-scheme"; // MOLTENTERM-PATCH (#2847)
 
 const AuthKeyHeader = "X-AuthKey";
 export const WaveAuthKeyEnv = "WAVETERM_AUTH_KEY";
@@ -51,16 +58,16 @@ configureNativeFetchPolicy((url, init) => {
     return { ...init, headers, redirect: "error" };
 });
 
+// MOLTENTERM-PATCH (#2847): the packaged page is served by the app scheme, not loaded from a file.
 export function getAppDocumentUrl(): string {
-    return isDevVite
-        ? `${process.env.ELECTRON_RENDERER_URL}/index.html`
-        : pathToFileURL(path.join(getElectronAppBasePath(), "frontend", "index.html")).href;
+    return isDevVite ? `${process.env.ELECTRON_RENDERER_URL}/index.html` : AppDocumentUrl;
 }
 
 export function getTrustedAppSession(): Electron.Session {
     const appSession = session.fromPartition(AppSessionPartition);
     configureAuthKeyRequestInjection(appSession);
     configureAppContentSecurityPolicy(appSession); // MOLTENTERM-PATCH (#1977)
+    configureAppScheme(appSession); // MOLTENTERM-PATCH (#2847)
     return appSession;
 }
 
@@ -68,12 +75,28 @@ export function getTrustedAppSession(): Electron.Session {
 function configureAppContentSecurityPolicy(appSession: Electron.Session) {
     if (policySessions.has(appSession)) return;
     policySessions.add(appSession);
-    configureAppCsp(appSession, {
+    configureAppCsp(appSession, appCspDeps());
+}
+
+function appCspDeps(): AppCspDeps {
+    return {
         webEndpoint: getWebServerEndpoint,
         wsEndpoint: getWSServerEndpoint,
         devOrigin: AppOrigin,
         reportOnly: cspModeFromEnv(process.env, !!isDevVite) === "report-only",
         isBuilder: isBuilderContents,
+    };
+}
+
+// MOLTENTERM-PATCH (#2847): the app scheme serves the built page on the private app session, and on no other. Under the
+// dev server the page is the server's, and the scheme has no handler at all.
+function configureAppScheme(appSession: Electron.Session) {
+    if (isDevVite) return;
+    const csp = appCspDeps();
+    installAppScheme(appSession, {
+        root: path.join(getElectronAppBasePath(), "frontend"),
+        securityHeaders: () => appCspHeaders(csp),
+        codeCacheDir: appCodeCacheDir(app.getPath("userData")),
     });
 }
 

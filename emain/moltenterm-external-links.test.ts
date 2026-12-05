@@ -67,9 +67,19 @@ describe("external link rule (#663)", () => {
             null,
             42,
             "https://",
+            "molten-app://app/index.html",
+            "MOLTEN-APP://app/assets/x.js",
         ]) {
             expect(externalLinkAction(url).action).toBe(ExternalDrop);
         }
+    });
+
+    it("never asks about, nor hands to the system, an address of the app's own page scheme (#2847)", async () => {
+        expect(await openExternalLink("molten-app://app/index.html")).toBe(false);
+        expect(await openLinkInApp("molten-app://app/index.html", undefined)).toBe(false);
+        expect(Mocks.showMessageBox).not.toHaveBeenCalled();
+        expect(Mocks.openExternal).not.toHaveBeenCalled();
+        expect(Mocks.showItemInFolder).not.toHaveBeenCalled();
     });
 
     it("asks for any other scheme, naming it", () => {
