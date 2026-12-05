@@ -12,7 +12,7 @@ import {
     registerGlobalKeys,
 } from "@/app/store/keymodel";
 import { modalsModel } from "@/app/store/modalmodel";
-import { globalWS } from "@/app/store/ws"; // MOLTENTERM-PATCH (#223)
+import { globalWS, WSPingMs } from "@/app/store/ws"; // MOLTENTERM-PATCH (#223, #2849)
 import { RpcApi } from "@/app/store/wshclientapi";
 import { makeBuilderRouteId, makeTabRouteId } from "@/app/store/wshrouter";
 import { initWshrpc, TabRpcClient } from "@/app/store/wshrpcutil";
@@ -51,7 +51,7 @@ import { wearSwitchArrival } from "./moltenterm-shell/switch-layout/layout-arriv
 import { beginViewTransit } from "./moltenterm-shell/term-visibility/view-transit"; // MOLTENTERM-PATCH (#2685)
 import { startWosResync } from "./moltenterm-shell/wos-resync"; // MOLTENTERM-PATCH (#1950)
 import { pinTabWorkspace } from "./moltenterm-shell/tab-workspace"; // MOLTENTERM-PATCH (#447)
-import { TabActivity } from "./moltenterm-shell/tab-activity"; // MOLTENTERM-PATCH (#455)
+import { TabActivity, whileShown } from "./moltenterm-shell/tab-activity"; // MOLTENTERM-PATCH (#455, #2849)
 import { installUnsavedWorkProbe } from "./moltenterm-shell/unsaved-work"; // MOLTENTERM-PATCH (#476)
 import { setWindowTitleTab } from "./moltenterm-shell/window-title"; // MOLTENTERM-PATCH (#741)
 import { createElement } from "react";
@@ -213,6 +213,7 @@ async function initWave(initOpts: WaveInitOpts) {
         loadAllWorkspaceTabs(ws);
         pinTabWorkspace(waveWindow.workspaceid); // MOLTENTERM-PATCH (#447): the view keeps its tab's workspace
         TabActivity.getInstance().start(); // MOLTENTERM-PATCH (#455): periodic work follows the view's activity
+        globalWS.pingWhile((ping) => TabActivity.getInstance().every(whileShown(WSPingMs), ping, "ws-ping")); // MOLTENTERM-PATCH (#2849): a view nobody sees sends no ping
         installUnsavedWorkProbe(); // MOLTENTERM-PATCH (#476): the tab view budget never destroys unsaved edits
         WOS.wpsSubscribeToObject(WOS.makeORef("workspace", waveWindow.workspaceid));
         setWindowTitleTab(initialTab); // TODO update with tab name change (MOLTENTERM-PATCH #4, #741)
