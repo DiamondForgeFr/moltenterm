@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { globalStore } from "@/app/store/jotaiStore";
-import { Markdown } from "@/element/markdown";
+import { Markdown } from "../../../moltenterm-shell/lazy/markdown-lazy"; // MOLTENTERM-PATCH (#2846): the renderer loads on first use
 import { getOverrideConfigAtom } from "@/store/global";
 import { useAtomValue } from "jotai";
 import { useEffect, useMemo } from "react";

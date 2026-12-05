@@ -22,6 +22,7 @@ import * as jotai from "jotai";
 import * as React from "react";
 import { useBlockAgentState } from "../../moltenterm-shell/agent-state-ui"; // MOLTENTERM-PATCH (#112)
 import { isDarkSurface } from "../../moltenterm-shell/dark-surface"; // MOLTENTERM-PATCH (#1341)
+import { CssTreeLoadedAtom } from "../../moltenterm-shell/lazy/css-tree-lazy"; // MOLTENTERM-PATCH (#2846)
 import { PanelArrivalEdge } from "../../moltenterm-shell/panel-motion/panel-arrival"; // MOLTENTERM-PATCH (#1349)
 import { openBlockBodyMenu } from "../../moltenterm-shell/split/split-body-menu"; // MOLTENTERM-PATCH (#370)
 import { SplitPlaceOverlay } from "../../moltenterm-shell/split/split-place-overlay"; // MOLTENTERM-PATCH (#370, #701)
@@ -124,6 +125,7 @@ const BlockFrame_Default_Component = (props: BlockFrameProps) => {
     const iconColor = jotai.useAtomValue(waveEnv.getBlockMetaKeyAtom(nodeModel.blockId, "icon:color"));
     const noHeader = util.useAtomValueSafe(viewModel?.noHeader);
     const agentState = useBlockAgentState(preview ? null : nodeModel.blockId); // MOLTENTERM-PATCH (#112)
+    jotai.useAtomValue(CssTreeLoadedAtom); // MOLTENTERM-PATCH (#2846): a background with a URL draws once css-tree has loaded
 
     React.useEffect(() => {
         if (!manageConnection) {

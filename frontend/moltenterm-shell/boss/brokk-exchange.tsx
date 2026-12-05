@@ -15,9 +15,9 @@ import { globalStore } from "@/app/store/jotaiStore";
 import { useAtomValue } from "jotai";
 import { useMemo } from "react";
 import { useT } from "../i18n/i18n";
+import { BrokkMarkdown } from "../lazy/markdown-lazy";
 import { MoltenButton } from "../suite/button";
 import { ExchangeItem, InlineAction, offersActions, revealedMarkdown } from "./brokk-exchange-model";
-import { BrokkMarkdown } from "./brokk-markdown";
 import { BrokkSpeech, Shown } from "./brokk-speech";
 
 function revealedOf(item: ExchangeItem, shown: Shown): number {

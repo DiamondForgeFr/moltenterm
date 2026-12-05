@@ -6,49 +6,23 @@
 // Review tab's close path (it asks first when an agent works in the terminal);
 // the answers are saved per project by wavesrv as they change, so the setup reopens where it was left.
 
-import type { BlockNodeModel } from "@/app/block/blocktypes";
 import { getWaveObjectAtom, makeORef } from "@/app/store/wos";
-import { atom, useAtomValue } from "jotai";
+import { useAtomValue } from "jotai";
 import { lazy, Suspense } from "react";
 import { EmptyState } from "../empty-state";
 import { useT } from "../i18n/i18n";
 import { closeThisTab } from "../review/review-tab-close";
 import { pathBaseName } from "../workspace-project";
-import { tAtom } from "./mission-i18n";
 import { askPipelineAgent } from "./pipeline-agent";
 import { PipelineHelp } from "./pipeline-agent-ui";
 import { PipelineTabContext, PipelineTabValue } from "./pipeline-tab-context";
-import {
-    MoltentermPipelineView,
-    PipelinePanelMetaKey,
-    PipelineTabIcon,
-    readPipelineTarget,
-} from "./pipeline-tab-model";
-
-export { MoltentermPipelineView };
+import { PipelinePanelMetaKey, PipelineTabIcon, readPipelineTarget } from "./pipeline-tab-model";
+import type { PipelineViewModel } from "./pipeline-tab-view-model";
 
 // The stepper loads with the first setup panel, out of the entry every tab view evaluates (NFR-PERF-003).
 const ReleaseSetup = lazy(() => import("./release-setup").then((m) => ({ default: m.ReleaseSetup })));
 
-export class PipelineViewModel implements ViewModel {
-    viewType = MoltentermPipelineView;
-    blockId: string;
-    nodeModel: BlockNodeModel;
-    viewIcon = atom(PipelineTabIcon);
-    viewName = tAtom("pipelineTab.viewName");
-    noPadding = atom(true);
-
-    constructor({ blockId, nodeModel }: ViewModelInitType) {
-        this.blockId = blockId;
-        this.nodeModel = nodeModel;
-    }
-
-    get viewComponent(): ViewComponent {
-        return PipelineView;
-    }
-}
-
-function PipelineView({ model }: ViewComponentProps<PipelineViewModel>) {
+export function PipelineView({ model }: ViewComponentProps<PipelineViewModel>) {
     const t = useT();
     const block = useAtomValue(getWaveObjectAtom<Block>(makeORef("block", model.blockId)));
     const target = readPipelineTarget(block?.meta?.[PipelinePanelMetaKey]);

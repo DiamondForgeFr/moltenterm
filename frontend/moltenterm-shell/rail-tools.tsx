@@ -26,7 +26,7 @@ import { DurableSessions } from "./sessions/sessions-store";
 import { openSettings } from "./settings/settings-open";
 import { CountBadge, type StatusDotState } from "./suite/labels";
 import { Popover } from "./suite/popover";
-import { MoltentermTipsView } from "./tips/tips-view";
+import { MoltentermTipsView } from "./tips/tips-view-model";
 import { readWorkspaceProject } from "./workspace-project";
 
 const FlyoutPlacement = "right-end";
