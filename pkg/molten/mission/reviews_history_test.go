@@ -65,6 +65,9 @@ func (g *historyGh) run(ctx context.Context, dir string, name string, args ...st
 	if args[0] == "repo" {
 		return []byte(`{"nameWithOwner":"acme/app","url":"https://github.com/acme/app"}`), nil
 	}
+	if isCollectQuery(args) {
+		return collectAnswerFromGh("[]", "[]", "[]"), nil
+	}
 	if args[0] != "api" || args[1] != "graphql" {
 		return []byte(`[]`), nil
 	}

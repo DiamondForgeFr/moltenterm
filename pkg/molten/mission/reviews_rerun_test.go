@@ -40,6 +40,8 @@ func (g *rerunGh) run(ctx context.Context, d string, name string, args ...string
 	switch {
 	case args[0] == "repo":
 		return []byte(`{"nameWithOwner":"acme/app","url":"https://github.com/acme/app"}`), nil
+	case isCollectQuery(args):
+		return collectAnswerFromGh(rerunPrs, "[]", "[]"), nil
 	case args[0] == "pr":
 		return []byte(rerunPrs), nil
 	case args[0] == "run" && args[1] == "view" && args[2] == "800":

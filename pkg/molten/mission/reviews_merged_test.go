@@ -67,11 +67,12 @@ func TestBuildMergedKeepsTheWindow(t *testing.T) {
 	}
 }
 
-func TestMergedPrsArgsNameTheTarget(t *testing.T) {
+func TestCollectArgsNameTheClosedWindowAndTheTarget(t *testing.T) {
 	t.Parallel()
 	dir := reviewsProject(t, reviewsSfManifest)
-	args := strings.Join(mergedPrsArgs(dir, time.Date(2026, 10, 16, 1, 0, 0, 0, time.UTC)), " ")
-	if !strings.Contains(args, "--state closed") || !strings.Contains(args, "closed:>=2026-10-08") || !strings.Contains(args, "--base develop") {
+	args := strings.Join(githubCollectArgs(dir, time.Date(2026, 10, 16, 1, 0, 0, 0, time.UTC)), " ")
+	want := "closedQuery=closed:>=2026-10-08 sort:updated-desc base:develop repo:{owner}/{repo} state:closed type:pr"
+	if !strings.Contains(args, want) {
 		t.Fatalf("args: %s", args)
 	}
 }
@@ -117,6 +118,8 @@ func TestReviewsGetReadsShips(t *testing.T) {
 		switch {
 		case args[0] == "repo":
 			return []byte(`{"nameWithOwner":"acme/app","url":"https://github.com/acme/app"}`), nil
+		case isCollectQuery(args):
+			return collectAnswerFromGh("[]", merged, "[]"), nil
 		case args[0] == "pr" && strings.Contains(strings.Join(args, " "), "--state closed"):
 			return []byte(merged), nil
 		}
