@@ -64,6 +64,9 @@ export type ReleaseFacts = {
     notes?: string;
     // The notes were written since the release started: a step of this release drafted them.
     notesdrafted?: boolean;
+    // The languages of the notes besides the reference one, English (versions.notelanguages, #2834): each has its own
+    // file, which the notes editor reads and saves by language.
+    notelanguages?: string[];
     // The project is not on GitHub: no run, release or pull request of it is to be waited for.
     nogithub?: boolean;
     githuberror?: string;
@@ -162,6 +165,8 @@ export type ReleaseRun = {
     current: ReleasePhase;
     // The public notes can be edited: the next step is the cut that cannot be taken back.
     editNotes: boolean;
+    // The notes' languages besides English, when the project declares some (#2834): the editor has a tab for each.
+    noteLanguages?: string[];
     notesStep: PipelineReleaseStep;
     // Changes whenever the notes step ran again: the editor then reads the notes again.
     notesRevision: string;
@@ -748,5 +753,17 @@ export function releaseRun(facts: ReleaseFacts, declared: readonly PipelineRelea
     const notesRevision = rewritten ? `${rewritten.runid}:${rewritten.state}` : "";
     const unformatted =
         !facts.tagexists && facts.format != null && facts.format.state !== "formatted" ? facts.format : undefined;
-    return { active: current != null, tag, channel, phases, current, editNotes, notesStep, notesRevision, unformatted };
+    const noteLanguages = facts.notelanguages?.length ? { noteLanguages: facts.notelanguages } : {};
+    return {
+        active: current != null,
+        tag,
+        channel,
+        phases,
+        current,
+        editNotes,
+        ...noteLanguages,
+        notesStep,
+        notesRevision,
+        unformatted,
+    };
 }

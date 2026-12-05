@@ -109,6 +109,9 @@ type ReleaseFacts struct {
 	Notes string `json:"notes,omitempty"`
 	// The notes were written since the release started: a step of this release drafted them.
 	NotesDrafted bool `json:"notesdrafted"`
+	// The languages of the notes besides the reference one, English (versions.notelanguages, #2834): each has its own
+	// file beside Notes, which the notes editor reads and saves by language.
+	NoteLanguages []string `json:"notelanguages,omitempty"`
 	// The project is not on GitHub: no run, release or pull request of it is to be waited for.
 	NoGithub bool `json:"nogithub"`
 	// GitHub, through the user's gh: the runs the tag started, the newest one's jobs, the release.
@@ -168,6 +171,8 @@ type ReleaseNotesRequest struct {
 	Dir  string `json:"dir"`
 	Tag  string `json:"tag"`
 	Text string `json:"text,omitempty"`
+	// One of ReleaseFacts.NoteLanguages; empty for the reference notes.
+	Language string `json:"language,omitempty"`
 }
 
 type ReleaseNotes struct {
@@ -487,6 +492,9 @@ func (r *Runs) ReleaseFactsOf(dir string) (ReleaseFacts, error) {
 		facts.ChangelogScope = r.changelogScope(ctx, dir, p, session)
 		facts.Notes = r.notesPath(ctx, dir, p, session.Tag, announced, since)
 		facts.NotesDrafted = facts.Notes != "" && facts.Session != nil && writtenSince(facts.Notes, since)
+		if facts.Notes != "" && p.Versions != nil {
+			facts.NoteLanguages = p.Versions.NoteLanguages
+		}
 		if releasesByPr(p) {
 			facts.ReleasePr = r.releasePrOf(ctx, dir, session.Tag)
 		}
@@ -637,7 +645,9 @@ func (r *Runs) RerunFailedJobs(dir string, tag string) error {
 	return err
 }
 
-func (r *Runs) releaseNotesPath(dir string, tag string) (string, error) {
+// releaseNotesPath is the notes file of a language beside the reference notes the cut announced ("" for the reference
+// ones). Only the languages the project declares have a file here.
+func (r *Runs) releaseNotesPath(dir string, tag string, language string) (string, error) {
 	facts, err := r.ReleaseFactsOf(dir)
 	if err != nil {
 		return "", err
@@ -648,12 +658,28 @@ func (r *Runs) releaseNotesPath(dir string, tag string) (string, error) {
 	if facts.Notes == "" {
 		return "", uimsg.Errorf(uimsg.Make("mission.release.noNotes"), "no public notes are drafted for this release")
 	}
-	return facts.Notes, nil
+	if language == "" || language == molten.NotesReferenceLanguage {
+		return facts.Notes, nil
+	}
+	if !slices.Contains(facts.NoteLanguages, language) {
+		return "", uimsg.Errorf(uimsg.Make("mission.release.notesLanguage", "language", language), "%s is not a language of this project's release notes", language)
+	}
+	path := molten.NotesLanguagePath(facts.Notes, language)
+	if !isFile(path) {
+		return "", uimsg.Errorf(uimsg.Make("mission.release.noNotesIn", "language", language), "no public notes in %s are drafted for this release", language)
+	}
+	return path, nil
 }
 
 // ReadReleaseNotes returns the public notes drafted for the cut.
 func (r *Runs) ReadReleaseNotes(dir string, tag string) (ReleaseNotes, error) {
-	path, err := r.releaseNotesPath(dir, tag)
+	return r.ReadReleaseNotesIn(dir, tag, "")
+}
+
+// ReadReleaseNotesIn returns the public notes drafted for the cut in one of the project's note languages ("" for the
+// reference ones).
+func (r *Runs) ReadReleaseNotesIn(dir string, tag string, language string) (ReleaseNotes, error) {
+	path, err := r.releaseNotesPath(dir, tag, language)
 	if err != nil {
 		return ReleaseNotes{}, err
 	}
@@ -672,7 +698,12 @@ func (r *Runs) ReadReleaseNotes(dir string, tag string) (ReleaseNotes, error) {
 // whose folder resolves inside the project or one of its repository's worktrees, and replaced by a rename, which never
 // follows a link (#662).
 func (r *Runs) SaveReleaseNotes(dir string, tag string, text string) error {
-	path, err := r.releaseNotesPath(dir, tag)
+	return r.SaveReleaseNotesIn(dir, tag, text, "")
+}
+
+// SaveReleaseNotesIn is SaveReleaseNotes for one of the project's note languages ("" for the reference notes).
+func (r *Runs) SaveReleaseNotesIn(dir string, tag string, text string, language string) error {
+	path, err := r.releaseNotesPath(dir, tag, language)
 	if err != nil {
 		return err
 	}

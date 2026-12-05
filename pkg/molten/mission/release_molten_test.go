@@ -190,6 +190,22 @@ func cutMoltentermRelease(t *testing.T, r *Runs, dir string, origin string, chan
 	if err := r.SaveReleaseNotes(dir, tag, text.Text+"\nEdited before the cut.\n"); err != nil {
 		t.Fatal(err)
 	}
+	// MoltenTerm's notes are in English and French (#2834): with the notes agent off, the French file is the English text
+	// marked draft, which the cut refuses until the notes editor's second tab has it translated.
+	if facts.NoteLanguages == nil || strings.Join(facts.NoteLanguages, ",") != "fr" {
+		t.Fatalf("%s: the languages of the notes: %v", tag, facts.NoteLanguages)
+	}
+	french, err := r.ReadReleaseNotesIn(dir, tag, "fr")
+	if err != nil || !strings.Contains(french.Text, "draft: true") || !strings.Contains(french.Text, "A feature for "+tag) {
+		t.Fatalf("%s: the French notes before their translation: %+v %v", tag, french, err)
+	}
+	if rec := runStep(t, r, dir, tag, "finalize"); rec.State == RunStateSuccess {
+		t.Fatalf("%s: the cut took a French draft", tag)
+	}
+	translated := strings.Replace(french.Text, "draft: true\n", "", 1) + "\nÉdité avant la coupe.\n"
+	if err := r.SaveReleaseNotesIn(dir, tag, translated, "fr"); err != nil {
+		t.Fatal(err)
+	}
 	mustSucceed(t, r, dir, tag+" finalize", runStep(t, r, dir, tag, "finalize"))
 	if facts = mustFacts(t, r, dir); !facts.TagExists {
 		t.Fatalf("%s: the tag is not on origin", tag)
@@ -205,6 +221,9 @@ func cutMoltentermRelease(t *testing.T, r *Runs, dir string, origin string, chan
 	}
 	if !strings.Contains(gitIn(t, origin, "show", "develop:releases/"+tag+".md"), "Edited before the cut.") {
 		t.Fatalf("%s: the edited notes did not go out", tag)
+	}
+	if got := gitIn(t, origin, "show", "develop:releases/"+tag+".fr.md"); !strings.Contains(got, "Édité avant la coupe.") || strings.Contains(got, "draft") {
+		t.Fatalf("%s: the French notes did not go out as translated:\n%s", tag, got)
 	}
 	if err := r.EndRelease(dir); err != nil {
 		t.Fatal(err)

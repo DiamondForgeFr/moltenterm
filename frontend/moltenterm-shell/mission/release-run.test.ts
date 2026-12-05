@@ -316,6 +316,18 @@ describe("a pipeline without phases (#230)", () => {
         expect(old.editNotes).toBe(false);
     });
 
+    it("carries the languages of the notes the project declares to the editor (#2834), and nothing for a project of one", () => {
+        const drafted = facts({
+            preparation: ok(),
+            steps: { promote: ok(), prepare: ok() },
+            notes: "/p-release/releases/v1.2.0-1.md",
+            notesdrafted: true,
+        });
+        expect(releaseRun({ ...drafted, notelanguages: ["fr"] }, notulia).noteLanguages).toEqual(["fr"]);
+        expect("noteLanguages" in releaseRun(drafted, notulia)).toBe(false);
+        expect("noteLanguages" in releaseRun({ ...drafted, notelanguages: [] }, notulia)).toBe(false);
+    });
+
     it("offers the step before a failed one again", () => {
         const run = releaseRun(
             facts({
