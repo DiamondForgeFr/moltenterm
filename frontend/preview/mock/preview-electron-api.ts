@@ -63,6 +63,7 @@ const previewElectronApi: ElectronApi = {
     openThirdPartyNotices: async () => false, // MOLTENTERM-PATCH (#2126)
     openWorkspaceWindow: async () => "invalid" as const, // MOLTENTERM-PATCH (#2476)
     captureScreenshot: (_rect: Electron.Rectangle) => Promise.resolve(""),
+    captureBitmap: (_rect: Electron.Rectangle) => Promise.resolve(null as CapturedBitmap), // MOLTENTERM-PATCH (#2843)
     setKeyboardChordMode: () => {},
     clearWebviewStorage: (_webContentsId: number) => Promise.resolve(),
     setWaveAIOpen: (_isOpen: boolean) => {},

@@ -1,35 +1,45 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// A hidden workspace's side panel capture stays current (#2438, FR-SHELL-082): its view keeps capturing after each
-// change of its rows while it is hidden, at the same throttle, and a switch that lands on a capture still behind brings
-// the real side panel in by a short fade instead of a row popping in. On the real module, a fake page and a fake clock.
+// The side panel capture of a view on screen (#2438, #2843, FR-SHELL-082): a view that is not shown never captures, its
+// rows' changes only make its capture behind, a view about to be left brings the capture up to date at once, and a
+// switch that lands on a capture still behind brings the real side panel in by a short fade instead of a row popping
+// in. On the real module, a fake page, a fake clock and a fake store.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const api = vi.hoisted(() => ({ shots: [] as { x: number; y: number; width: number; height: number }[], rows: 2 }));
+const api = vi.hoisted(() => ({
+    shots: [] as { x: number; y: number; width: number; height: number }[],
+    rows: 2,
+    // What the page holds while a capture is under way (a capture that takes a while).
+    held: null as Promise<void>,
+}));
 
 vi.mock("@/app/store/global", () => ({
     getApi: () => ({
-        captureScreenshot: async (rect: { x: number; y: number; width: number; height: number }) => {
+        captureBitmap: async (rect: { x: number; y: number; width: number; height: number }) => {
             api.shots.push(rect);
-            return `data:image/png;base64,rows${api.rows}`;
+            await api.held;
+            return { width: rect.width * 2, height: rect.height * 2, order: "bgra", data: new Uint8Array(4) };
         },
     }),
 }));
-vi.mock("./sidebar-material", () => ({ withoutMaterial: async (url: string) => url }));
+vi.mock("./sidebar-material", () => ({
+    snapshotBlob: async () => Object.assign(new Blob(["png"], { type: "image/png" }), { tag: `rows${api.rows}` }),
+}));
 
 import {
-    landSidebar,
+    flushSidebarCapture,
     LandingPictureClass,
+    landSidebar,
     readSnapshot,
     resetSidebarClocks,
     sidebarCaptureCurrent,
     SnapshotMinGapMs,
     SnapshotSettleMs,
-    snapshotKey,
     startSidebarCapture,
 } from "./sidebar-snapshot";
+import { memoryBackend, setSnapshotStore, SidebarSnapshotStore, type SnapshotNote } from "./sidebar-snapshot-store";
 
 const Ws = "ws-andvari";
 const Box = { left: 8, top: 80, width: 256, height: 900 };
@@ -123,15 +133,6 @@ class FakeEl {
     }
 }
 
-function fakeStorage() {
-    const m = new Map<string, string>();
-    return {
-        getItem: (k: string) => m.get(k) ?? null,
-        setItem: (k: string, v: string) => void m.set(k, v),
-        removeItem: (k: string) => void m.delete(k),
-    };
-}
-
 let viewport: FakeEl;
 let content: FakeEl;
 let row: FakeEl;
@@ -139,6 +140,10 @@ let ghost: FakeEl;
 let atRest = true;
 let stop: () => void = null;
 let doc: any;
+let store: SidebarSnapshotStore;
+let storageCalls: string[];
+let notes: SnapshotNote[];
+let revoked: string[];
 
 function setVisibility(v: "visible" | "hidden") {
     doc.visibilityState = v;
@@ -151,6 +156,7 @@ beforeEach(() => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     api.shots = [];
     api.rows = 2;
+    api.held = null;
     atRest = true;
     observers.clear();
     resetSidebarClocks();
@@ -162,7 +168,7 @@ beforeEach(() => {
     ghost.className = "mt-sb-ghost";
     const listeners = new Set<() => void>();
     doc = {
-        visibilityState: "hidden",
+        visibilityState: "visible",
         listeners,
         documentElement: { classList: { contains: () => false } },
         createElement: () => new FakeEl(),
@@ -171,17 +177,40 @@ beforeEach(() => {
     };
     vi.stubGlobal("document", doc);
     const noop = () => {};
-    vi.stubGlobal("window", { localStorage: fakeStorage(), addEventListener: noop, removeEventListener: noop });
+    storageCalls = [];
+    const recordingStorage = new Proxy(
+        {},
+        {
+            get: (_t, name) => {
+                storageCalls.push(String(name));
+                return () => null;
+            },
+        }
+    );
+    vi.stubGlobal("window", { localStorage: recordingStorage, addEventListener: noop, removeEventListener: noop });
     vi.stubGlobal("getComputedStyle", (el: FakeEl) => ({
         getPropertyValue: () => "",
         position: el?.style?.position || "static",
     }));
     vi.stubGlobal("MutationObserver", FakeObserver);
+    notes = [];
+    revoked = [];
+    store = new SidebarSnapshotStore({
+        backend: memoryBackend(),
+        channel: { post: (n) => notes.push(n), listen: () => () => {} },
+        createUrl: (blob) => "blob:" + (blob as any).tag,
+        revokeUrl: (url) => revoked.push(url),
+        later: () => {},
+        visible: () => doc.visibilityState === "visible",
+        onVisible: () => () => {},
+    });
+    setSnapshotStore(store);
 });
 
 afterEach(() => {
     stop?.();
     stop = null;
+    setSnapshotStore(null);
     vi.useRealTimers();
     vi.unstubAllGlobals();
 });
@@ -194,22 +223,21 @@ function start() {
     });
 }
 
-describe("a hidden workspace's side panel capture (#2438)", () => {
-    it("is taken while the view is hidden, once its rows settled", async () => {
+describe("the side panel capture of a view on screen", () => {
+    it("is taken once its rows settled", async () => {
         start();
         await vi.advanceTimersByTimeAsync(SnapshotSettleMs - 1);
         expect(api.shots).toHaveLength(0);
         await vi.advanceTimersByTimeAsync(1);
         expect(api.shots).toEqual([{ x: 8, y: 80, width: 256, height: 900 }]);
-        expect(readSnapshot(Ws)?.url).toBe("data:image/png;base64,rows2");
+        expect(readSnapshot(Ws)?.url).toBe("blob:rows2");
         expect(sidebarCaptureCurrent(Ws, 256, 900)).toBe(true);
     });
 
-    it("is refreshed when its rows change while it is hidden, within the throttle", async () => {
+    it("is refreshed when its rows change, within the throttle", async () => {
         start();
         await vi.advanceTimersByTimeAsync(SnapshotSettleMs);
         expect(api.shots).toHaveLength(1);
-        // An agent starts in the hidden workspace: a row is added.
         await vi.advanceTimersByTimeAsync(1000);
         api.rows = 3;
         content.appendChild(new FakeEl());
@@ -218,7 +246,7 @@ describe("a hidden workspace's side panel capture (#2438)", () => {
         await vi.advanceTimersByTimeAsync(SnapshotMinGapMs + SnapshotSettleMs);
         expect(api.shots).toHaveLength(2);
         const snap = readSnapshot(Ws);
-        expect(snap.url).toBe("data:image/png;base64,rows3");
+        expect(snap.url).toBe("blob:rows3");
         expect(snap.at - changedAt).toBeLessThanOrEqual(SnapshotMinGapMs + SnapshotSettleMs);
         expect(sidebarCaptureCurrent(Ws, 256, 900)).toBe(true);
     });
@@ -245,7 +273,7 @@ describe("a hidden workspace's side panel capture (#2438)", () => {
         expect(api.shots).toHaveLength(1);
     });
 
-    it("ignores a neighbour's new capture in its ghost: no capture loop between hidden views", async () => {
+    it("ignores a neighbour's new capture in its ghost: no capture loop between views", async () => {
         start();
         await vi.advanceTimersByTimeAsync(SnapshotSettleMs);
         expect(api.shots).toHaveLength(1);
@@ -266,6 +294,154 @@ describe("a hidden workspace's side panel capture (#2438)", () => {
         vi.advanceTimersByTime(10);
         start();
         expect(sidebarCaptureCurrent(Ws, 256, 900)).toBe(false);
+    });
+
+    it("stops asking once it is current: no timer runs while nothing changes", async () => {
+        start();
+        await vi.advanceTimersByTimeAsync(SnapshotSettleMs);
+        expect(vi.getTimerCount()).toBe(0);
+        await vi.advanceTimersByTimeAsync(10 * SnapshotMinGapMs);
+        expect(api.shots).toHaveLength(1);
+    });
+
+    it("writes nothing to localStorage, and announces the new capture to the other views once it is saved (#2843)", async () => {
+        start();
+        await vi.advanceTimersByTimeAsync(SnapshotSettleMs);
+        await store.idle();
+        expect(storageCalls).toEqual([]);
+        expect(notes).toEqual([{ id: Ws, at: readSnapshot(Ws).at }]);
+    });
+});
+
+describe("a view that is not shown never captures (#2843)", () => {
+    it("takes no capture while hidden, however its rows change", async () => {
+        setVisibility("hidden");
+        start();
+        for (let i = 0; i < 20; i++) {
+            row.touch();
+            content.appendChild(new FakeEl());
+            await vi.advanceTimersByTimeAsync(SnapshotMinGapMs);
+        }
+        expect(api.shots).toHaveLength(0);
+        expect(readSnapshot(Ws)).toBeNull();
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("keeps the capture it had when it was left, and notes that it is behind", async () => {
+        start();
+        await vi.advanceTimersByTimeAsync(SnapshotSettleMs);
+        expect(sidebarCaptureCurrent(Ws, 256, 900)).toBe(true);
+        await vi.advanceTimersByTimeAsync(10);
+        setVisibility("hidden");
+        api.rows = 3;
+        row.touch();
+        await vi.advanceTimersByTimeAsync(SnapshotMinGapMs * 3);
+        expect(api.shots).toHaveLength(1);
+        expect(readSnapshot(Ws)?.url).toBe("blob:rows2");
+        expect(sidebarCaptureCurrent(Ws, 256, 900)).toBe(false);
+    });
+
+    it("captures again once it is shown, after its rows settled", async () => {
+        start();
+        await vi.advanceTimersByTimeAsync(SnapshotSettleMs + 10);
+        setVisibility("hidden");
+        api.rows = 3;
+        row.touch();
+        await vi.advanceTimersByTimeAsync(SnapshotMinGapMs * 2);
+        expect(api.shots).toHaveLength(1);
+        setVisibility("visible");
+        await vi.advanceTimersByTimeAsync(SnapshotSettleMs);
+        expect(api.shots).toHaveLength(2);
+        expect(readSnapshot(Ws)?.url).toBe("blob:rows3");
+        expect(sidebarCaptureCurrent(Ws, 256, 900)).toBe(true);
+    });
+
+    it("lets a capture that was asked for when it was shown go if it is hidden before it runs", async () => {
+        start();
+        await vi.advanceTimersByTimeAsync(SnapshotSettleMs - 10);
+        setVisibility("hidden");
+        await vi.advanceTimersByTimeAsync(SnapshotMinGapMs);
+        expect(api.shots).toHaveLength(0);
+    });
+
+    it("takes no capture on a flush either", async () => {
+        setVisibility("hidden");
+        start();
+        flushSidebarCapture(Ws);
+        await vi.advanceTimersByTimeAsync(SnapshotMinGapMs);
+        expect(api.shots).toHaveLength(0);
+    });
+});
+
+describe("a view about to be left brings its capture up to date (#2843)", () => {
+    it("takes the capture it is behind on at once, without waiting for the throttle", async () => {
+        start();
+        await vi.advanceTimersByTimeAsync(SnapshotSettleMs);
+        expect(api.shots).toHaveLength(1);
+        // Rows change a second later: the capture is behind and the throttle would hold the next one for seconds.
+        await vi.advanceTimersByTimeAsync(1000);
+        api.rows = 3;
+        row.touch();
+        expect(sidebarCaptureCurrent(Ws, 256, 900)).toBe(false);
+        flushSidebarCapture(Ws);
+        await vi.advanceTimersByTimeAsync(0);
+        await pageIdle();
+        expect(api.shots).toHaveLength(2);
+        expect(readSnapshot(Ws)?.url).toBe("blob:rows3");
+        expect(sidebarCaptureCurrent(Ws, 256, 900)).toBe(true);
+    });
+
+    it("does nothing when the capture is current", async () => {
+        start();
+        await vi.advanceTimersByTimeAsync(SnapshotSettleMs);
+        flushSidebarCapture(Ws);
+        await vi.advanceTimersByTimeAsync(SnapshotMinGapMs);
+        expect(api.shots).toHaveLength(1);
+    });
+
+    it("does nothing for another workspace, or once the view stopped", async () => {
+        start();
+        await vi.advanceTimersByTimeAsync(SnapshotSettleMs);
+        row.touch();
+        flushSidebarCapture("another-workspace");
+        stop();
+        stop = null;
+        flushSidebarCapture(Ws);
+        await vi.advanceTimersByTimeAsync(SnapshotMinGapMs);
+        expect(api.shots).toHaveLength(1);
+    });
+
+    it("waits for the rest when something covers the sidebar, then takes it", async () => {
+        start();
+        await vi.advanceTimersByTimeAsync(SnapshotSettleMs);
+        await vi.advanceTimersByTimeAsync(1000);
+        row.touch();
+        atRest = false;
+        flushSidebarCapture(Ws);
+        await vi.advanceTimersByTimeAsync(SnapshotMinGapMs);
+        expect(api.shots).toHaveLength(1);
+        atRest = true;
+        await vi.advanceTimersByTimeAsync(SnapshotSettleMs);
+        expect(api.shots).toHaveLength(2);
+    });
+
+    it("never runs two captures at once", async () => {
+        let release: () => void;
+        api.held = new Promise<void>((resolve) => (release = resolve));
+        start();
+        await vi.advanceTimersByTimeAsync(SnapshotSettleMs);
+        expect(api.shots).toHaveLength(1);
+        await vi.advanceTimersByTimeAsync(10);
+        row.touch();
+        flushSidebarCapture(Ws);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(api.shots).toHaveLength(1);
+        api.held = null;
+        release();
+        await vi.advanceTimersByTimeAsync(SnapshotMinGapMs + SnapshotSettleMs);
+        await pageIdle();
+        expect(api.shots).toHaveLength(2);
+        expect(sidebarCaptureCurrent(Ws, 256, 900)).toBe(true);
     });
 });
 
@@ -292,7 +468,7 @@ describe("a switch landing on the side panel (#2438)", () => {
         expect(viewport.children.includes(img)).toBe(false);
         expect([img.style.top, img.style.left, img.style.width]).toEqual(["34px", "0px", "256px"]);
         expect(content.style.position).toBe("relative");
-        expect(img.src).toBe("data:image/png;base64,rows2");
+        expect(img.src).toBe("blob:rows2");
         expect(img.style.pointerEvents).toBe("none");
         expect(img.animations[0].frames).toEqual([{ opacity: 1 }, { opacity: 0 }]);
         img.animations[0].onfinish();
@@ -327,12 +503,35 @@ describe("a switch landing on the side panel (#2438)", () => {
     });
 
     it("fades the real side panel in when no capture fits, never showing a loader", () => {
-        window.localStorage.setItem(
-            snapshotKey(Ws),
-            JSON.stringify({ url: "data:image/png;base64,old", width: 300, height: 900, at: 1 })
-        );
+        store.publish(Ws, Object.assign(new Blob(["png"]), { tag: "old" }), 300, 900, 1);
         expect(landSidebar(viewport as any, content as any, Ws)).toBe("fade");
         expect(content.animations[0].frames).toEqual([{ opacity: 0 }, { opacity: 1 }]);
         expect(content.children).toEqual([row]);
     });
+
+    it("starts from the capture an earlier view of the workspace kept, until it captures its own", async () => {
+        // Written by a view that is gone: the database holds it, this view's cache does not.
+        await store.deps.backend.put(Ws, {
+            bytes: new Uint8Array([1, 2, 3]).buffer,
+            mime: "image/png",
+            width: 256,
+            height: 900,
+            at: 1,
+        });
+        // The fake page names a blob by its tag; one the store builds from a record has none.
+        store.deps.createUrl = () => "blob:kept";
+        atRest = false;
+        start();
+        await vi.advanceTimersByTimeAsync(0);
+        await pageIdle();
+        expect(readSnapshot(Ws)?.url).toBe("blob:kept");
+        expect(landSidebar(viewport as any, content as any, Ws)).toBe("picture");
+    });
 });
+
+// What the page does in the real event loop meanwhile (a blob's bytes, a module's load) is not a timer of the fake clock.
+async function pageIdle() {
+    for (let i = 0; i < 5; i++) {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+}

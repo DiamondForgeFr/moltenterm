@@ -131,6 +131,7 @@ contextBridge.exposeInMainWorld("api", {
     openWorkspaceWindow: (workspaceId: string) => ipcRenderer.invoke("moltenterm-open-workspace-window", workspaceId), // MOLTENTERM-PATCH (#2476): emain/moltenterm-contexts-ipc.ts
     captureScreenshot: (rect: Rectangle, opts?: { width?: number; flatSkipTop?: number }) =>
         ipcRenderer.invoke("capture-screenshot", rect, opts), // MOLTENTERM-PATCH (#1545, #1814): optional thumbnail width, flat-frame check
+    captureBitmap: (rect: Rectangle) => ipcRenderer.invoke("capture-screenshot", rect, { bitmap: true }), // MOLTENTERM-PATCH (#2843): the raw pixels of the sidebar snapshot, null when the view is not on screen
     setKeyboardChordMode: () => ipcRenderer.send("set-keyboard-chord-mode"),
     clearWebviewStorage: (webContentsId: number) => ipcRenderer.invoke("clear-webview-storage", webContentsId),
     setWaveAIOpen: (isOpen: boolean) => ipcRenderer.send("set-waveai-open", isOpen),

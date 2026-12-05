@@ -2,23 +2,27 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { describe, expect, it, vi } from "vitest";
-import { materialOffset, uncomposite } from "./sidebar-material";
-import { parseSnapshot, sidebarAtRest, snapshotFits, snapshotKey, staleSnapshotKeys } from "./sidebar-snapshot";
+import { materialOffset, straightPixels, uncomposite } from "./sidebar-material";
+import { sidebarAtRest, snapshotFits } from "./sidebar-snapshot";
+import { parseRecord, SnapshotMaxBytes, staleSnapshotIds } from "./sidebar-snapshot-store";
 
 vi.mock("../switch-layout/layout-frames", () => ({ switchLayoutOn: () => true }));
 
 describe("the neighbour's captured sidebar (#1261, TC-SHELL-218)", () => {
-    it("reads back only a well-formed image capture", () => {
-        const raw = JSON.stringify({ url: "data:image/png;base64,AAA", width: 256, height: 1041, at: 5 });
-        expect(parseSnapshot(raw)).toEqual({ url: "data:image/png;base64,AAA", width: 256, height: 1041, at: 5 });
-        expect(parseSnapshot(JSON.stringify({ url: "https://example.com/x.png", width: 1, height: 1 }))).toBeNull();
-        expect(parseSnapshot(JSON.stringify({ url: "data:image/png;base64,AAA", width: 0, height: 1 }))).toBeNull();
-        expect(parseSnapshot("not json")).toBeNull();
-        expect(parseSnapshot(null)).toBeNull();
+    it("reads back only a well-formed image capture (#2843)", () => {
+        const record = { bytes: new ArrayBuffer(8), mime: "image/png", width: 256, height: 1041, at: 5 };
+        expect(parseRecord(record)).toEqual(record);
+        expect(parseRecord({ ...record, mime: "text/html" })).toBeNull();
+        expect(parseRecord({ ...record, bytes: "data:image/png;base64,AAA" })).toBeNull();
+        expect(parseRecord({ ...record, bytes: new ArrayBuffer(0) })).toBeNull();
+        expect(parseRecord({ ...record, bytes: new ArrayBuffer(SnapshotMaxBytes + 1) })).toBeNull();
+        expect(parseRecord({ ...record, width: 0 })).toBeNull();
+        expect(parseRecord({ ...record, at: NaN })).toBeNull();
+        expect(parseRecord(undefined)).toBeNull();
     });
 
     it("is shown only when the sidebar kept its size, so the swipe lands on the same pixels", () => {
-        const snap = { url: "data:image/png;base64,AAA", width: 256, height: 1041, at: 0 };
+        const snap = { url: "blob:a", width: 256, height: 1041, at: 0 };
         expect(snapshotFits(snap, 256, 1041)).toBe(true);
         expect(snapshotFits(snap, 256.5, 1040.4)).toBe(true);
         expect(snapshotFits(snap, 300, 1041)).toBe(false);
@@ -26,8 +30,8 @@ describe("the neighbour's captured sidebar (#1261, TC-SHELL-218)", () => {
     });
 
     it("drops the captures of workspaces that no longer exist, and nothing else", () => {
-        const keys = [snapshotKey("a"), snapshotKey("b"), "moltenterm:sidebar-switch", "other"];
-        expect(staleSnapshotKeys(keys, ["a"])).toEqual([snapshotKey("b")]);
+        expect(staleSnapshotIds(["a", "b", "c"], ["a", "c"])).toEqual(["b"]);
+        expect(staleSnapshotIds(["a"], ["a"])).toEqual([]);
     });
 
     it("never captures while the library covers the sidebar (#1392)", () => {
@@ -47,7 +51,7 @@ function over(src: number[], dst: number[]): number[] {
     if (a <= 0) {
         return [0, 0, 0, 0];
     }
-    const rgb = [0, 1, 2].map((c) => Math.round(((src[c] / 255) * as + (dst[c] / 255) * ad * (1 - as)) / a * 255));
+    const rgb = [0, 1, 2].map((c) => Math.round((((src[c] / 255) * as + (dst[c] / 255) * ad * (1 - as)) / a) * 255));
     return [...rgb, Math.round(a * 255)];
 }
 
@@ -102,5 +106,43 @@ describe("the neighbour's sidebar without the window's material (#2407)", () => 
 
     it("finds the frame's corner where the capture, whose rectangle is rounded, has it", () => {
         expect(materialOffset({ left: 0, top: 0 }, { left: 8.4, top: 81.6 })).toEqual({ x: -8, y: -82 });
+    });
+});
+
+// The straight pixel a premultiplied one stands for, the way an image encoder writes it.
+function unpremultiplied(r: number, g: number, b: number, a: number): number[] {
+    return a === 0 ? [0, 0, 0, 0] : [r, g, b].map((c) => Math.min(255, Math.round((c * 255) / a))).concat(a);
+}
+
+describe("the raw capture's pixels (#2843)", () => {
+    it("puts red and blue where a canvas holds them, from either byte order", () => {
+        // One opaque pixel: red 10, green 20, blue 30.
+        const bgra = { width: 1, height: 1, order: "bgra" as const, data: new Uint8Array([30, 20, 10, 255]) };
+        const rgba = { width: 1, height: 1, order: "rgba" as const, data: new Uint8Array([10, 20, 30, 255]) };
+        expect(Array.from(straightPixels(bgra))).toEqual([10, 20, 30, 255]);
+        expect(Array.from(straightPixels(rgba))).toEqual([10, 20, 30, 255]);
+    });
+
+    it("undoes the premultiplication of the see-through pixels, as the PNG the capture used to be encoded as did", () => {
+        // Bytes from a real Electron capture's bitmap: B, G, R, A of a pixel at half alpha, and of nothing at all.
+        const data = new Uint8Array([40, 20, 10, 128, 0, 0, 0, 0, 3, 2, 1, 255]);
+        const pixels = straightPixels({ width: 3, height: 1, order: "bgra", data });
+        expect(Array.from(pixels)).toEqual([...unpremultiplied(10, 20, 40, 128), 0, 0, 0, 0, 1, 2, 3, 255]);
+        expect(Array.from(pixels.slice(0, 4))).toEqual([20, 40, 80, 128]);
+    });
+
+    it("never overflows a channel that is more than its alpha (a rounding of the compositor)", () => {
+        const pixels = straightPixels({
+            width: 1,
+            height: 1,
+            order: "bgra",
+            data: new Uint8Array([200, 200, 200, 100]),
+        });
+        expect(Array.from(pixels)).toEqual([255, 255, 255, 100]);
+    });
+
+    it("keeps the size of the capture, one pixel for four bytes", () => {
+        const data = new Uint8Array(4 * 6 * 5).fill(255);
+        expect(straightPixels({ width: 6, height: 5, order: "bgra", data })).toHaveLength(data.length);
     });
 });
