@@ -288,6 +288,7 @@ func TestTranscriptReadersShareASessionWithoutRacing(t *testing.T) {
 	t.Parallel()
 	f := makeSharedFixture(t)
 	f.openCompanion()
+	f.waitView(func(v CompanionView) bool { return v.Status == StatusLive && len(v.Files) == 2 })
 	const answers = 150
 	last := fmt.Sprintf("answer %d", answers-1)
 	var wg sync.WaitGroup
@@ -331,6 +332,73 @@ func TestTranscriptReadersShareASessionWithoutRacing(t *testing.T) {
 	tr := f.transcript()
 	if st := tr.readStats(); st.Bytes != fileBytes(t, f.path) {
 		t.Fatalf("every byte was read once: %+v for %d bytes (view: %+v)", st, fileBytes(t, f.path), v.Status)
+	}
+}
+
+// A companion that opens on a transcript the checkpoint and Brokk already follow, while it grows, has the session read
+// again once for the diffs, swapped in whole: nothing races, and nobody misses a line.
+func TestCompanionJoiningALiveTranscriptSwapsInAFullSessionOnce(t *testing.T) {
+	t.Parallel()
+	f := makeSharedFixture(t)
+	const answers = 150
+	last := fmt.Sprintf("answer %d", answers-1)
+	readers := []*SessionReader{f.reader(), f.reader()}
+	for _, r := range readers {
+		if _, err := r.Poll(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var wg sync.WaitGroup
+	started := make(chan struct{})
+	var startOnce sync.Once
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		defer startOnce.Do(func() { close(started) })
+		out, err := os.OpenFile(f.path, os.O_APPEND|os.O_WRONLY, 0)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer out.Close()
+		for i := 0; i < answers; i++ {
+			if _, err := out.WriteString(answerLine(fmt.Sprintf("answer %d", i))); err != nil {
+				t.Error(err)
+				return
+			}
+			if i == 10 {
+				startOnce.Do(func() { close(started) })
+			}
+		}
+	}()
+	deadline := time.Now().Add(time.Minute)
+	for _, r := range readers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for time.Now().Before(deadline) {
+				if _, err := r.Poll(); err != nil {
+					t.Error(err)
+					return
+				}
+				if a, ok := r.LatestAnswer(); ok && strings.HasSuffix(a.Markdown, last) {
+					return
+				}
+				runtime.Gosched()
+			}
+			t.Error("a reader never saw the last answer")
+		}()
+	}
+	<-started
+	f.openCompanion()
+	wg.Wait()
+	f.waitView(func(v CompanionView) bool { return v.Latest != nil && strings.HasSuffix(v.Latest.Markdown, last) })
+	if diff, err := f.m.Diff("b1", "/work/demo/hello.go"); err != nil || diff.Diff == "" {
+		t.Fatalf("the companion has the diffs: %+v %v", diff, err)
+	}
+	tr := f.transcript()
+	if st := tr.readStats(); st.Opens != 2 || st.Bytes < fileBytes(t, f.path) {
+		t.Fatalf("one follower, then the one that read the session again for the diffs: %+v for %d bytes", st, fileBytes(t, f.path))
 	}
 }
 
