@@ -47,6 +47,10 @@ type PipelineVersions struct {
 	// The coding agent CLI that writes the public notes from the release's facts (FR-REL-003), as argv: the prompt goes
 	// to its standard input and the notes come back on its standard output. Empty: the notes are the commit subjects.
 	NotesAgent []string `json:"notesagent,omitempty"`
+	// The languages of the public notes besides the reference one, English (#2834): each has its own file beside the
+	// reference, named like it with the language before its extension (releases/v1.2.0.fr.md). The cut refuses a
+	// release whose notes miss one of them or leave it as a draft.
+	NoteLanguages []string `json:"notelanguages,omitempty"`
 	// Files a release may change beside the version files and the notes, such as changelogs edited by hand before the cut
 	// (FR-MC-037): the cut commits them with the release.
 	Changelogs []string `json:"changelogs,omitempty"`
@@ -318,6 +322,23 @@ func (r PipelineReport) Strict() PipelineReport {
 
 var pipelineIdRegex = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
 var tagPrefixRegex = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9._/-]*$`)
+
+// A language of the public notes: its lowercase code, "fr" or "pt-br". It becomes part of a file name.
+var NotesLanguageRegex = regexp.MustCompile(`^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$`)
+
+// The language of the notes file versions.notes names, which the other languages translate (#2834).
+const NotesReferenceLanguage = "en"
+
+// NotesLanguagePath is the notes file of a language beside the reference file: the same name with the language before
+// its extension (releases/v1.2.0.md, releases/v1.2.0.fr.md). The reference language keeps the file as it is.
+func NotesLanguagePath(referencePath string, language string) string {
+	if language == "" || language == NotesReferenceLanguage {
+		return referencePath
+	}
+	ext := filepath.Ext(referencePath)
+	return strings.TrimSuffix(referencePath, ext) + "." + language + ext
+}
+
 var pipelineVariableRegex = regexp.MustCompile(`\{[a-z]+\}`)
 
 var dependencyBranchRegex = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]*$`)
@@ -686,6 +707,16 @@ func (c *pipelineChecker) checkVersions(v *PipelineVersions) {
 	for i, arg := range v.NotesAgent {
 		if strings.TrimSpace(arg) == "" {
 			c.errorf("versions.notesagent[%d] is empty: name the program, then its arguments (e.g. [\"claude\", \"-p\"])", i)
+		}
+	}
+	for i, language := range v.NoteLanguages {
+		switch {
+		case !NotesLanguageRegex.MatchString(language):
+			c.errorf("versions.notelanguages[%d] must be a lowercase language code such as \"fr\" or \"pt-br\" (got %q)", i, language)
+		case language == NotesReferenceLanguage:
+			c.errorf("versions.notelanguages[%d]: %q is the language of the file versions.notes names; list only the others", i, language)
+		case slices.Index(v.NoteLanguages, language) != i:
+			c.errorf("versions.notelanguages lists %q twice", language)
 		}
 	}
 	if v.FirstPublic != "" {

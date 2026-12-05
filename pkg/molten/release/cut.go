@@ -140,7 +140,10 @@ func (e *Env) prepare(ctx context.Context, tag string, pr bool) error {
 			return err
 		}
 		e.printf("Engineering record written: %s.\n", p.InternalNotesFile(tag))
-		if err := e.keepNotes(notesPath, facts.Repo); err != nil {
+		if err := e.keepNotes(notesPath, notesRel, facts.Repo); err != nil {
+			return err
+		}
+		if err := e.keepTranslations(ctx, wt, p, tag, facts.Repo); err != nil {
 			return err
 		}
 	} else if _, err := e.writeNotes(ctx, wt, p, tag, v, false); err != nil {
@@ -192,6 +195,9 @@ func (e *Env) releasesNotCarriedBack(ctx context.Context, p *Project) []string {
 // releaseFiles are the paths a prepared tree may change: the version files and the tag's notes.
 func (p *Project) releaseFiles(tag string) map[string]bool {
 	allowed := map[string]bool{filepath.ToSlash(p.NotesFile(tag)): true, filepath.ToSlash(p.InternalNotesFile(tag)): true}
+	for _, language := range p.NoteLanguages {
+		allowed[filepath.ToSlash(p.NotesFileIn(tag, language))] = true
+	}
 	for _, f := range p.Files {
 		allowed[filepath.ToSlash(filepath.Clean(f.Path))] = true
 	}
@@ -354,16 +360,8 @@ func (e *Env) checkPrepared(ctx context.Context, p *Project, wt string, tag stri
 	if len(unexpected) > 0 {
 		return nil, fmt.Errorf("the prepared tree holds more than the release (%s): prepare %s again", strings.Join(unexpected, ", "), tag)
 	}
-	notesRel := p.NotesFile(tag)
-	if !insideDir(wt, filepath.Join(wt, notesRel)) {
-		return nil, fmt.Errorf("versions.notes (%s) leaves the project", p.Notes)
-	}
-	notes, err := os.ReadFile(filepath.Join(wt, notesRel))
-	if err != nil || strings.TrimSpace(string(notes)) == "" {
-		return nil, fmt.Errorf("%s is missing or empty: write the notes, or prepare %s again", notesRel, tag)
-	}
-	if err := checkPublicNotes(string(notes), e.originRepo(ctx, wt)); err != nil {
-		return nil, fmt.Errorf("%s: %w; edit them, or rewrite them (molten release notes %s)", notesRel, err, tag)
+	if _, err := e.checkNotesFiles(ctx, p, wt, tag); err != nil {
+		return nil, err
 	}
 	return allowed, nil
 }

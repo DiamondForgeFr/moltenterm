@@ -112,6 +112,53 @@ func TestValidatePipelineErrors(t *testing.T) {
 	}
 }
 
+func TestValidatePipelineNoteLanguages(t *testing.T) {
+	report := validateWith(t, map[string]string{".molten/project.json": `{
+	  "schema": 1, "name": "x",
+	  "versions": {"notes": "releases/{tag}.md", "notelanguages": ["fr", "pt-br"]}
+	}`})
+	if !report.Valid || len(report.Errors) != 0 {
+		t.Fatalf("errors: %v", report.Errors)
+	}
+	if got := report.Pipeline.Versions.NoteLanguages; len(got) != 2 || got[0] != "fr" || got[1] != "pt-br" {
+		t.Fatalf("languages %v", got)
+	}
+	report = validateWith(t, map[string]string{".molten/project.json": `{
+	  "schema": 1, "name": "x",
+	  "versions": {"notelanguages": ["FR", "fr/../../x", "en", "de", "de", ""]}
+	}`})
+	if report.Valid {
+		t.Fatal("languages that cannot be part of a file name, the reference language and a repeat must be refused")
+	}
+	for _, want := range []string{
+		`versions.notelanguages[0] must be a lowercase language code`,
+		`versions.notelanguages[1] must be a lowercase language code`,
+		`"en" is the language of the file versions.notes names`,
+		`versions.notelanguages lists "de" twice`,
+		`versions.notelanguages[5] must be a lowercase language code`,
+	} {
+		if !hasMessage(report.Errors, want) {
+			t.Errorf("missing error %q in %v", want, report.Errors)
+		}
+	}
+}
+
+func TestNotesLanguagePath(t *testing.T) {
+	cases := []struct{ path, language, want string }{
+		{"releases/v1.0.1.md", "", "releases/v1.0.1.md"},
+		{"releases/v1.0.1.md", NotesReferenceLanguage, "releases/v1.0.1.md"},
+		{"releases/v1.0.1.md", "fr", "releases/v1.0.1.fr.md"},
+		{"releases/v1.0.1-3.md", "pt-br", "releases/v1.0.1-3.pt-br.md"},
+		{"docs/notes/v2.markdown", "de", "docs/notes/v2.de.markdown"},
+		{"NOTES", "fr", "NOTES.fr"},
+	}
+	for _, c := range cases {
+		if got := NotesLanguagePath(c.path, c.language); got != c.want {
+			t.Errorf("%s in %q: %s, want %s", c.path, c.language, got, c.want)
+		}
+	}
+}
+
 func TestValidatePipelineStepEnvironments(t *testing.T) {
 	report := validateWith(t, map[string]string{".molten/project.json": `{
 	  "schema": 1, "name": "x",
