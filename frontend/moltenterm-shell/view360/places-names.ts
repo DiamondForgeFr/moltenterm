@@ -8,6 +8,7 @@
 import { getWaveObjectAtom, makeORef } from "@/app/store/wos";
 import { atom, Atom } from "jotai";
 import { agentCallName, type AgentStateInfo } from "../agent-state-model";
+import { agentOfBlockAtom } from "../agent-state-slices";
 import { AgentStates } from "../agent-state-store";
 import { browserTabTitle, MoltentermBrowserView, readBrowserState } from "../browser/browser-model";
 import { I18nModel } from "../i18n/i18n";
@@ -37,11 +38,15 @@ export function makePlaceNamesAtom(blockIds: string[]): Atom<Record<string, stri
     let last: Record<string, string> = {};
     return atom((get) => {
         get(I18nModel.getInstance().localeAtom);
-        const agents = get(AgentStates.getInstance().dataAtom).states;
+        const dataAtom = AgentStates.getInstance().dataAtom;
         const next: Record<string, string> = {};
         for (const blockId of blockIds) {
             const block = get(getWaveObjectAtom<Block>(makeORef("block", blockId)));
-            next[blockId] = placeSentenceName((block?.meta ?? {}) as PanelMeta, agents[blockId], getHomeDir());
+            next[blockId] = placeSentenceName(
+                (block?.meta ?? {}) as PanelMeta,
+                get(agentOfBlockAtom(dataAtom, blockId)),
+                getHomeDir()
+            );
         }
         const same =
             Object.keys(next).length === Object.keys(last).length && Object.keys(next).every((k) => next[k] === last[k]);

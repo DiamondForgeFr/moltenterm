@@ -10,7 +10,7 @@ import { fireAndForget } from "@/util/util";
 import { atom, useAtomValue, useSetAtom, type PrimitiveAtom } from "jotai";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { workspaceColourStops } from "../accent";
-import { AgentStates } from "../agent-state-store";
+import { useWorkspaceActivity } from "../agent-state-reads";
 import { useT, useTCount } from "../i18n/i18n";
 import { SidebarHeatSettingKey } from "../sidebar/sidebar-heat";
 import type { WorkspaceRailEntry } from "../workspace-rail-model";
@@ -19,13 +19,7 @@ import { chooseContext, openContextInNewWindow } from "./context-actions";
 import { ContextRibbon, contextIdOf, makeRibbons, shapeSubjects, waitingElsewhere } from "./context-model";
 import { assignContextShapes, useContexts } from "./context-store";
 import { RibbonButton } from "./ribbon";
-import {
-    ribbonHeatLevel,
-    ribbonLabel,
-    waitingAgentsIn,
-    windowRibbonPaint,
-    workingAgentsIn,
-} from "./ribbon-model";
+import { ribbonHeatLevel, ribbonLabel, windowRibbonPaint } from "./ribbon-model";
 import { isShapeId, shapesToAssign, type ShapeSubject } from "./ribbon-shapes";
 
 // The menu is its own chunk, loaded the first time the ribbon is clicked (NFR-PERF-003).
@@ -63,7 +57,7 @@ export function ContextRibbonHost({ mode, entries }: { mode: RibbonMode; entries
     const tc = useTCount();
     const contexts = useContexts();
     const ws = useAtomValue(atoms.workspace);
-    const agents = useAtomValue(AgentStates.getInstance().dataAtom);
+    const activity = useWorkspaceActivity();
     const heatSetting = useAtomValue(getSettingsKeyAtom(SidebarHeatSettingKey));
     const openManage = useSetAtom(ManageContextsOpenAtom);
     const buttonRef = useRef<HTMLButtonElement>(null);
@@ -75,11 +69,11 @@ export function ContextRibbonHost({ mode, entries }: { mode: RibbonMode; entries
                 contexts,
                 entries,
                 currentId,
-                (id) => waitingAgentsIn(agents, id),
+                (id) => activity[id]?.waiting ?? 0,
                 t,
-                (id) => workingAgentsIn(agents, id)
+                (id) => activity[id]?.working ?? 0
             ),
-        [contexts, entries, currentId, agents, t]
+        [contexts, entries, currentId, activity, t]
     );
     const subjects = useMemo(() => shapeSubjects(contexts, entries), [contexts, entries]);
     useShapeMigration(subjects);

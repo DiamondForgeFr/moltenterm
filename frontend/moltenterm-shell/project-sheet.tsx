@@ -14,7 +14,7 @@ import { useEffect, useId, useState } from "react";
 import { useFeatureMatrix } from "./agent-info/agent-features-model";
 import { locksOfProject, unlockFailureText } from "./agent-name-locks-model";
 import { AgentNameLocks, unlockAgentName } from "./agent-name-locks-store";
-import { AgentStates } from "./agent-state-store";
+import { useAgentFirstNames } from "./agent-state-reads";
 import {
     codingAgentIds,
     CodingAgentModel,
@@ -417,10 +417,10 @@ function AgentBlock({ dir }: { dir: string }) {
 function AgentNamesBlock({ dir }: { dir: string }) {
     const t = useT();
     const locks = useAtomValue(AgentNameLocks.getInstance().locksAtom);
-    const states = useAtomValue(AgentStates.getInstance().dataAtom);
+    const firstNames = useAgentFirstNames();
     const [error, setError] = useState("");
     const names = locksOfProject(locks, dir);
-    const running = new Set(Object.values(states.states).map((a) => (a.firstname ?? "").toLowerCase()));
+    const running = new Set(firstNames);
     const unlock = (name: string) =>
         fireAndForget(async () => {
             setError("");

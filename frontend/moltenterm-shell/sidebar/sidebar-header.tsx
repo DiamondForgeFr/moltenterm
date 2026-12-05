@@ -9,7 +9,7 @@ import { getObjectValue, makeORef } from "@/app/store/wos";
 import { useAtomValue } from "jotai";
 import { useMemo, useRef, useState } from "react";
 import { agentStateMark } from "../agent-state-model";
-import { AgentStates } from "../agent-state-store";
+import { useWorkspaceAgentsData } from "../agent-state-reads";
 import { useT } from "../i18n/i18n";
 import { usePlatform } from "../keepawake-ui";
 import { StateMark } from "../state-mark";
@@ -65,7 +65,7 @@ export function WorkspaceHeader({ workspaces }: { workspaces: SidebarWorkspaces 
     useProjectFollowToast(ws, projects.length > 1 ? (current?.id ?? "") : "");
     const foundLogos = useFoundLogos(projects.length > 1 ? (current?.dir ?? "") : "");
     const icon = headerIcon(ws, foundLogos);
-    const agentStates = useAtomValue(AgentStates.getInstance().dataAtom);
+    const agentStates = useWorkspaceAgentsData(ws?.oid);
     const activity = useMemo(
         () =>
             otherProjectsActivity(

@@ -9,7 +9,6 @@
 
 import { makeORef, useWaveObjectValue } from "@/app/store/wos";
 import { cn, fireAndForget } from "@/util/util";
-import { useAtomValue } from "jotai";
 import { useMemo, useState } from "react";
 import { AgentNameLockMark } from "../agent-name-lock-mark";
 import {
@@ -21,7 +20,7 @@ import {
     agentStateTitle,
     stateWithSubagents,
 } from "../agent-state-model";
-import { AgentStates } from "../agent-state-store";
+import { useWorkspaceAgentsData } from "../agent-state-reads";
 import { agentWorkText, batchOriginOf } from "../agent-work-model";
 import { useCompanionFollow } from "../companion/companion-follow";
 import { useLocale, useT } from "../i18n/i18n";
@@ -323,7 +322,7 @@ function AgentSubagents({
 
 function Agents({ workspaceId, dir }: { workspaceId: string; dir: string }) {
     const t = useT();
-    const data = useAtomValue(AgentStates.getInstance().dataAtom);
+    const data = useWorkspaceAgentsData(workspaceId);
     const agents = useMemo(() => workspaceAgents(data.states, workspaceId), [data, workspaceId]);
     if (agents.length === 0) {
         return <p className="text-12 text-muted">{t("project.agents.none", { keys: paletteShortcut() })}</p>;

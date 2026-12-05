@@ -18,6 +18,7 @@ import { cn, fireAndForget, makeIconClass } from "@/util/util";
 import { atom, PrimitiveAtom, useAtomValue } from "jotai";
 import { useEffect, useMemo, useState } from "react";
 import type { AgentStatesData } from "../agent-state-model";
+import { useAgentsRead } from "../agent-state-reads";
 import { AgentStates } from "../agent-state-store";
 import { GoToButton } from "../go-to-button";
 import { TFunction, useT } from "../i18n/i18n";
@@ -111,8 +112,7 @@ export function useMinuteNow(): number {
 // The agent on a branch of the project, live: wavesrv's placement and the windows' agent states.
 export function useBranchAgent(dir: string, branch: string): AgentBarFacts {
     const upcoming = useUpcomingAnswer(dir);
-    const states = useAtomValue(AgentStates.getInstance().dataAtom);
-    return useMemo(() => branchAgent(upcoming, states, branch), [upcoming, states, branch]);
+    return useAgentsRead((states) => branchAgent(upcoming, states, branch), [upcoming, branch]);
 }
 
 // The agent a row's task is judged against, with every agent on the branch (#1057) and the merge queue's agent on the

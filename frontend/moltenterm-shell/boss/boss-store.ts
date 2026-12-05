@@ -10,6 +10,7 @@
 import { getSettingsKeyAtom, globalStore, WOS } from "@/app/store/global";
 import { atom, Atom, PrimitiveAtom } from "jotai";
 import { selectAtom } from "jotai/utils";
+import { handlingAgentsAtom } from "../agent-state-slices";
 import { AgentStates } from "../agent-state-store";
 import { ContextScope } from "../contexts/context-scope";
 import { scopeToHandle } from "../contexts/context-scope-model";
@@ -146,7 +147,7 @@ export class BossBubbleModel {
         const scope = ContextScope.getInstance();
         this.allToHandleAtom = atom((get) =>
             buildToHandle({
-                states: get(AgentStates.getInstance().dataAtom),
+                states: get(handlingAgentsAtom(AgentStates.getInstance().dataAtom)),
                 notifications: get(MoltentermNotifications.getInstance().shownEntriesAtom),
                 answers: get(answersAtom),
                 readied: get(SharedReadiedAtom),

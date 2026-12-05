@@ -17,7 +17,7 @@ import { cn, fireAndForget } from "@/util/util";
 import { atom, useAtomValue } from "jotai";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { agentStatesOfBlocks } from "../agent-state-model";
+import { readAgentsOfBlocks } from "../agent-state-slices";
 import { AgentStates } from "../agent-state-store";
 import { pageUrlOfMeta, registrableDomain, siteNameOf } from "../favicon/site";
 import { useT, useTCount } from "../i18n/i18n";
@@ -40,14 +40,13 @@ export function useFolderFacts(members: string[]): { kinds: ViewKindFact[]; news
     const factsAtom = useMemo(
         () =>
             atom((get) => {
-                const states = get(AgentStates.getInstance().dataAtom);
                 let news = false;
                 const kinds = members.map((id) => {
                     const tab = get(getWaveObjectAtom<Tab>(makeORef("tab", id)));
                     const blockIds = tab?.blockids ?? [];
                     const first = blockIds[0] ? get(getWaveObjectAtom<Block>(makeORef("block", blockIds[0]))) : null;
                     const meta = (first?.meta ?? {}) as Record<string, any>;
-                    const agents = agentStatesOfBlocks(states, blockIds);
+                    const agents = readAgentsOfBlocks(get, AgentStates.getInstance().dataAtom, blockIds);
                     if (
                         viewHasNews(
                             get(getTabBadgeAtom(id)).length,

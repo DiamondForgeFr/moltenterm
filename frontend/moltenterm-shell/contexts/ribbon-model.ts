@@ -6,11 +6,8 @@
 // workspace (the workspace keeps its colour; the context reads by its emblem) and the ink that reads on it.
 
 import { MoltentermDefaultAccent, parseColor, readableInk } from "../accent";
-import {
-    agentStatesOfWorkspace,
-    workingAgentCount,
-    type AgentStatesData,
-} from "../agent-state-model";
+import type { AgentStatesData } from "../agent-state-model";
+import { activityOfWorkspaces } from "../agent-state-slices";
 import type { TFunction } from "../i18n/i18n";
 import { colourChoiceCss, colourChoiceInk, colourStops } from "../workspace-colour";
 import type { ContextHint } from "./context-model";
@@ -49,7 +46,7 @@ export function ribbonHeatLevel(working: number): number {
 
 // The agents of a workspace that work.
 export function workingAgentsIn(data: AgentStatesData, workspaceId: string): number {
-    return workingAgentCount(agentStatesOfWorkspace(data, workspaceId));
+    return activityOfWorkspaces(data)[workspaceId]?.working ?? 0;
 }
 
 export function hintText(hint: ContextHint, t: TFunction, tc: TCountFunction): string {
@@ -71,7 +68,7 @@ export function ribbonLabel(name: string, waiting: number, t: TFunction, tc: TCo
 
 // The agents of a workspace that wait for the developer.
 export function waitingAgentsIn(data: AgentStatesData, workspaceId: string): number {
-    return agentStatesOfWorkspace(data, workspaceId).filter((s) => s.state === "waiting").length;
+    return activityOfWorkspaces(data)[workspaceId]?.waiting ?? 0;
 }
 
 // The ribbon at the window's edge shows while the sidebar is collapsed and quiet: not while the sidebar slides over it

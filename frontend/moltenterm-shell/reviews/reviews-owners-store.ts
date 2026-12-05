@@ -13,6 +13,7 @@ import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { atom, Atom, PrimitiveAtom, useAtomValue } from "jotai";
 import { useCallback, useEffect, useMemo } from "react";
 import { AgentChain } from "../agent-chain-store";
+import { sameStrings, selectedAgentsAtom } from "../agent-state-slices";
 import { AgentStates } from "../agent-state-store";
 import {
     effectiveScope,
@@ -126,16 +127,29 @@ export type ViewScopeState = {
 
 const NoAgents: string[] = [];
 
+// The names of the agents running in a view, as a list that is the same while the names are: the agents' other changes
+// do not reach the readers.
+export function presentNamesAtom(tabId: string): Atom<string[]> {
+    return selectedAgentsAtom(
+        AgentStates.getInstance().dataAtom,
+        "present-names",
+        tabId,
+        (data) => presentAgentNames(data, tabId),
+        sameStrings
+    );
+}
+
+const NoPresentNamesAtom = atom(NoAgents) as Atom<string[]>;
+
 // The panel's filter for the view it sits in. Until the first agent states arrive nothing is written: the agents of the
 // view are not known yet, and the filter would open on none.
 export function useViewScope(): ViewScopeState {
     const tabId = useAtomValue(atoms.staticTabId);
     const store = ViewScope.getInstance();
     const saved = useAtomValue(store.scopeAtom(tabId ?? ""));
-    const states = useAtomValue(AgentStates.getInstance().dataAtom);
+    const present = useAtomValue(tabId ? presentNamesAtom(tabId) : NoPresentNamesAtom);
     const loaded = useAtomValue(AgentStates.getInstance().loadedAtom);
     const edges = useAtomValue(AgentChain.getInstance().edgesAtom);
-    const present = useMemo(() => (tabId ? presentAgentNames(states, tabId) : NoAgents), [states, tabId]);
     useEffect(() => {
         if (loaded) {
             store.ensure(tabId, present);

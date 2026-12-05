@@ -14,7 +14,7 @@ import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { agentFactsLine } from "../agent-facts";
-import { AgentStates } from "../agent-state-store";
+import { useAgentsRead } from "../agent-state-reads";
 import { TFunction, useT, useTCount } from "../i18n/i18n";
 import { errorPhrase, useWordPhrase, type Phrase } from "../i18n/phrase";
 import { serverText } from "../i18n/server-text";
@@ -113,20 +113,19 @@ export function UpcomingSection({
 }) {
     useUpcomingWatch(dir, reviews);
     const upcoming = useUpcomingAnswer(dir);
-    const states = useAtomValue(AgentStates.getInstance().dataAtom);
     const folds = useAtomValue(ReviewsFolds.getInstance().foldsAtom);
     const rows = useMemo(
         () => upcomingRows(upcoming, reviews).filter((b) => inScope(branchOwner(upcoming, b.branch), names)),
         [upcoming, reviews, names]
     );
-    const entries = useMemo(
-        () =>
+    const entries = useAgentsRead(
+        (states) =>
             upcomingEntries(
                 rows,
                 (branch) => branchAgent(upcoming, states, branch),
                 (blockId) => states?.states?.[blockId]?.state === "waiting"
             ),
-        [rows, upcoming, states]
+        [rows, upcoming]
     );
     const waiting = upcomingWaitingCount(entries);
     const open = sectionOpen(folds, dir, "upcoming", defaultOpen || waiting > 0);
