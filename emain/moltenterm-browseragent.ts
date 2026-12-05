@@ -14,7 +14,7 @@ import { onAppIpc, onGuestIpc } from "./moltenterm-privileged-ipc";
 import { popupOpenerIdOf } from "./moltenterm-popups";
 import { isPrivateContents, onBlockConverted } from "./moltenterm-private-sessions"; // MOLTENTERM-PATCH (#2727)
 import { liveWebContentsFromId } from "./moltenterm-webcontents-id";
-import { isGateHello, WebviewGateChannel, WebviewInputChannel } from "./moltenterm-webview-input-gate";
+import { gateArmedSeq, isGateHello, WebviewGateChannel, WebviewInputChannel } from "./moltenterm-webview-input-gate";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { AuthKey } from "./authkey";
 import {
@@ -161,20 +161,87 @@ export function isAgentControlledContents(webContentsId: number): boolean {
     return false;
 }
 
+// How long the agent's first input waits for the page's gate to say it asks (#2852), once per take of control.
+const InputGateWaitMs = 1000;
+
+// What the gate of a controlled page has said. `since` numbers the first message of the take and only an answer to a
+// message of this take counts, so the answer to an earlier take cannot arm a later one. `deaf`: it did not answer in
+// time, so the agent's next inputs do not wait for it again.
+type InputGate = { since: number; armed: boolean; deaf: boolean; waiting: (() => void)[] };
+const inputGates = new Map<number, InputGate>();
+let inputGateSeq = 0;
+
 // The page's preload asks emain about a press or key down only while an agent controls its page, so it keeps a copy of
 // that fact (emain/moltenterm-webview-input-gate.ts). Every change of the fact is sent to it, and the sends to a frame
 // arrive in order. A copy that lags behind a release only asks about a page nobody controls, which emain answers with
 // true. One that lags behind a take is covered by the native observers of startWatching, which hold the user's input
-// from the moment control is set, and by the send that precedes each press and key the agent dispatches.
+// from the moment control is set, and by the agent's first input waiting for the gate to answer (whenInputGateArmed).
 function pushInputGate(wc: WebContents): void {
     if (wc == null || wc.isDestroyed()) {
         return;
     }
+    const controlledNow = isAgentControlledContents(wc.id);
+    const seq = ++inputGateSeq;
+    if (!controlledNow) {
+        dropInputGate(wc.id);
+    } else if (!inputGates.has(wc.id)) {
+        inputGates.set(wc.id, { since: seq, armed: false, deaf: false, waiting: [] });
+    }
     try {
-        wc.send(WebviewGateChannel, isAgentControlledContents(wc.id));
+        wc.send(WebviewGateChannel, controlledNow, seq);
     } catch (e) {
         console.log("molten browser agent: input gate push failed", e);
     }
+}
+
+function dropInputGate(wcId: number): void {
+    const gate = inputGates.get(wcId);
+    inputGates.delete(wcId);
+    gate?.waiting.splice(0).forEach((wake) => wake());
+}
+
+// The gate of the page says it asks now: an answer to a message of this take, from the page itself.
+function noteInputGateArmed(wc: WebContents, seq: number): void {
+    const gate = inputGates.get(wc.id);
+    if (gate == null || seq < gate.since || seq > inputGateSeq) {
+        return;
+    }
+    gate.armed = true;
+    gate.waiting.splice(0).forEach((wake) => wake());
+}
+
+// Resolves once the gate of the page asks about each press and key down, or after InputGateWaitMs. An input the agent
+// dispatches while the gate does not ask yet reaches the page unasked, and the entry the ledger holds for it, which no
+// question will claim, would sit there for two seconds for a later input of the user's to match. A page whose gate does
+// not answer (no preload runs in it, or its thread is stuck) is waited for once per take.
+function whenInputGateArmed(wc: WebContents): Promise<void> {
+    let gate = inputGates.get(wc.id);
+    if (gate == null) {
+        pushInputGate(wc);
+        gate = inputGates.get(wc.id);
+    }
+    if (gate == null || gate.armed || gate.deaf) {
+        return Promise.resolve();
+    }
+    const waiting = gate;
+    if (waiting.waiting.length === 0) {
+        pushInputGate(wc);
+    }
+    return new Promise((resolve) => {
+        const wake = () => {
+            clearTimeout(timer);
+            resolve();
+        };
+        const timer = setTimeout(() => {
+            waiting.deaf = true;
+            wake();
+        }, InputGateWaitMs);
+        waiting.waiting.push(wake);
+    });
+}
+
+function inputGateArmed(wc: WebContents): boolean {
+    return inputGates.get(wc.id)?.armed === true && isAgentControlledContents(wc.id);
 }
 
 function fromWavesrv(token: unknown): boolean {
@@ -511,6 +578,7 @@ function register(
         pendingDownloads.delete(reg.webContentsId);
         heldButtons.delete(reg.webContentsId);
         readerContexts.delete(reg.webContentsId);
+        dropInputGate(reg.webContentsId);
         if (registry.get(key)?.webContentsId === reg.webContentsId) {
             registry.delete(key);
         }
@@ -583,6 +651,17 @@ export async function runBrowserAgentCdp(data: CdpCallData): Promise<any> {
     if (operation) {
         return runOperation(wc, data.method, data.params);
     }
+    if (isSyntheticInputMethod(data.method)) {
+        await whenInputGateArmed(wc);
+        // The wait may have outlived the agent's control of the tab, or the page.
+        if (!controlled.has(key) || wc.isDestroyed()) {
+            throw new Error("This tab is not under agent control");
+        }
+        if (privateRefused(key, wc)) {
+            applyControl(key);
+            throw new Error(PrivateRefusedMessage);
+        }
+    }
     attachDebugger(wc);
     let params = data.params ?? {};
     if (isSyntheticInputMethod(data.method)) {
@@ -595,8 +674,7 @@ export async function runBrowserAgentCdp(data: CdpCallData): Promise<any> {
         }
         const signature = expectedSignature(data.method, params);
         if (signature != null) {
-            synthetic.expect(wc.id, signature, Date.now());
-            pushInputGate(wc);
+            synthetic.expect(wc.id, signature, Date.now(), inputGateArmed(wc) ? [] : ["page"]);
         }
     } else if (data.method === "Emulation.setDeviceMetricsOverride") {
         params = sanitizeEmulationParams(params);
@@ -1028,10 +1106,17 @@ export function hostsBrowserPage(hostWebContentsId: number): boolean {
 // (emain/moltenterm-webview-input-gate.ts): yes for a page under no agent's control and for the agent's own input,
 // claimed by sequence; the user's is held back (#971). before-input-event and before-mouse-event also hold back native
 // input the page's frames get. The preload asks only while an agent controls the page, or until it has been told it
-// does not: its hello, sent once per document, is answered with the state (a synchronous caller is not left waiting).
+// does not: its hello, sent once per document, is answered with the state, and it answers a message that says an agent
+// controls the page with the number of that message (a synchronous caller of either is not left waiting).
 function pageInput(event: Electron.IpcMainEvent, report: unknown): void {
     if (isGateHello(report)) {
         pushInputGate(event.sender);
+        event.returnValue = true;
+        return;
+    }
+    const armedSeq = gateArmedSeq(report);
+    if (armedSeq != null) {
+        noteInputGateArmed(event.sender, armedSeq);
         event.returnValue = true;
         return;
     }

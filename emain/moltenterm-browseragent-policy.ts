@@ -468,10 +468,12 @@ export class SyntheticInputLedger {
     entries = new Map<number, LedgerEntry[]>();
     nextSeq = 1;
 
-    expect(wcId: number, signature: InputSignature, now: number): number {
+    // `settled` names the observers that will not see this input (#2852): the page's gate, while it does not ask yet,
+    // never claims the entry, so it is born claimed by it instead of lingering for a later input to match.
+    expect(wcId: number, signature: InputSignature, now: number, settled: InputChannel[] = []): number {
         const list = this.prune(wcId, now);
         const seq = this.nextSeq++;
-        list.push({ seq, at: now, signature, claimed: new Set() });
+        list.push({ seq, at: now, signature, claimed: new Set(settled) });
         this.entries.set(wcId, list);
         return seq;
     }
