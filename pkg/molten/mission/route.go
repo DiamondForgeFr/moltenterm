@@ -191,9 +191,9 @@ func (l *routeLink) handleRun(command string, data any) (any, error) {
 		case ReleaseRerunCommand:
 			return nil, l.runs.RerunFailedJobs(req.Dir, req.Tag)
 		case ReleaseNotesCommand:
-			return l.runs.ReadReleaseNotes(req.Dir, req.Tag)
+			return l.runs.ReadReleaseNotesIn(req.Dir, req.Tag, req.Language)
 		}
-		return nil, l.runs.SaveReleaseNotes(req.Dir, req.Tag, req.Text)
+		return nil, l.runs.SaveReleaseNotesIn(req.Dir, req.Tag, req.Text, req.Language)
 	case WorkCommand:
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()

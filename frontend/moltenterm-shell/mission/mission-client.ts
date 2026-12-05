@@ -556,12 +556,14 @@ export function releaseDispatchWorkflow(dir: string, tag: string, workflow: stri
     return releaseCall(MissionReleaseDispatchCommand, { dir, tag, workflow });
 }
 
-export function releaseNotes(dir: string, tag: string): Promise<{ path: string; text: string }> {
-    return releaseCall(MissionReleaseNotesCommand, { dir, tag });
+// The public notes of the cut, in one of the project's note languages (ReleaseFacts.notelanguages); the reference notes,
+// in English, when no language is given.
+export function releaseNotes(dir: string, tag: string, language?: string): Promise<{ path: string; text: string }> {
+    return releaseCall(MissionReleaseNotesCommand, language ? { dir, tag, language } : { dir, tag });
 }
 
-export function releaseNotesSave(dir: string, tag: string, text: string): Promise<void> {
-    return releaseCall(MissionReleaseNotesSaveCommand, { dir, tag, text });
+export function releaseNotesSave(dir: string, tag: string, text: string, language?: string): Promise<void> {
+    return releaseCall(MissionReleaseNotesSaveCommand, language ? { dir, tag, text, language } : { dir, tag, text });
 }
 
 // The open milestone of a public version and its open issues; null when the project has none.

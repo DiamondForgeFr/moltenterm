@@ -13,12 +13,14 @@ import { cn, fireAndForget } from "@/util/util";
 import { Hand, Hourglass, ListChecks, UserCheck } from "lucide-react";
 import { ReactNode, useEffect, useMemo, useState } from "react";
 import { t, useLocale, useT } from "../i18n/i18n";
+import { languageName } from "../i18n/i18n-core";
 import { serverErrorText } from "../i18n/server-text";
 import { openWebLink } from "../open-web-link";
 import { useNewViewHint, usePanelOrigin } from "../panel-cta";
 import { askReleaseResolve } from "../review/review-client";
 import { showStartedAgent } from "../reviews/agent-choice";
 import { MoltenButton } from "../suite/button";
+import { SegmentedControl } from "../suite/controls";
 import { TextArea } from "../suite/fields";
 import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
@@ -43,6 +45,15 @@ import { labelRecord } from "./mission-i18n";
 import { CoverageItem, latestRun, ManualCheckFailure, PipelineDef, RunRecord, UntrustedInfo } from "./mission-model";
 import { ActionOutcome, PendingLock, runAction, useCardLock, usePendingLock } from "./pending-action";
 import { ReleaseSession } from "./release-model";
+import {
+    dirtyNotes,
+    isDraftTranslation,
+    loadNotesTexts,
+    notesLanguages,
+    NotesTexts,
+    ReferenceNotesLanguage,
+    saveNotesTexts,
+} from "./release-notes-editor";
 import { ReleaseFailureActions, ReleaseResolveActions } from "./release-resolve";
 import {
     ChangelogScope,
@@ -77,8 +88,9 @@ export type ReleasePanelActions = {
     // Resolves true when a step started: the card stays pending until it read the release again. A manual step whose
     // check failed is recorded only once confirmed: onUnproved hears what is missing, and the action resolves false.
     run: (action: PhaseAction, onUnproved?: (failure: ManualCheckFailure) => void) => Promise<boolean | void>;
-    loadNotes: () => Promise<string>;
-    saveNotes: (text: string) => Promise<void>;
+    // The notes of the cut in a language of ReleaseRun.noteLanguages, English when none is given (#2834).
+    loadNotes: (language?: string) => Promise<string>;
+    saveNotes: (text: string, language?: string) => Promise<void>;
 } & Partial<ReleaseResolveActions>;
 
 function StatusIcon({ status, small }: { status: PhaseStatus; small?: boolean }) {
@@ -476,21 +488,32 @@ export function PendingLabel({ busy, label, idle }: { busy: boolean; label: stri
     );
 }
 
+const NoNotesLanguages: string[] = [];
+
+// The notes of the cut, English first and then each language the project declares (#2834): one text per language, saved
+// together, so a translation edited and an English text edited are never one save apart.
 function NotesEditor({
     actions,
     rewrite,
+    languages,
     onDirty,
 }: {
     actions: ReleasePanelActions;
     rewrite: PhaseAction;
+    languages: string[];
     onDirty: (dirty: boolean) => void;
 }) {
-    const t = useT();
-    const [text, setText] = useState<string>(null);
-    const [saved, setSaved] = useState<string>(null);
+    // The facts are read again every few seconds with new arrays: the languages are what they say, not which array
+    // says it, or the notes would be read again, and an edit lost, at each reading.
+    const declared = languages.join(",");
+    const codes = useMemo(() => notesLanguages(declared === "" ? [] : declared.split(",")), [declared]);
+    const [texts, setTexts] = useState<NotesTexts>(null);
+    const [saved, setSaved] = useState<NotesTexts>(null);
+    // A language whose file could not be read (not written yet): why, in its tab, in place of its text.
+    const [unreadable, setUnreadable] = useState<NotesTexts>({});
+    const [language, setLanguage] = useState(ReferenceNotesLanguage);
     const lock = useCardLock();
     const [error, setError] = useState<string>(null);
-    const locked = lock.pending !== "";
     const runLocked = (key: string, fn: () => Promise<boolean | void>) =>
         fireAndForget(async () => {
             setError(null);
@@ -502,37 +525,128 @@ function NotesEditor({
         });
     const load = () =>
         fireAndForget(async () => {
-            try {
-                const next = await actions.loadNotes();
-                setText(next);
-                setSaved(next);
-            } catch (e) {
-                setError(serverErrorText(e));
+            const { read, failed } = await loadNotesTexts(actions.loadNotes, codes, serverErrorText);
+            if (read[ReferenceNotesLanguage] == null) {
+                setError(failed[ReferenceNotesLanguage]);
+                return;
             }
+            setTexts(read);
+            setSaved(read);
+            setUnreadable(failed);
         });
-    useEffect(load, [actions]);
-    const dirty = text != null && text !== saved;
+    useEffect(load, [actions, codes]);
+    const dirtyCodes = dirtyNotes(codes, texts, saved);
+    const dirty = dirtyCodes.length > 0;
     useEffect(() => onDirty(dirty), [dirty]);
-    if (text == null) {
+    if (texts == null) {
         return error ? <p className="mt-3 text-12 text-danger">{error}</p> : null;
     }
     return (
+        <NotesEditorView
+            codes={codes}
+            language={language}
+            texts={texts}
+            unreadable={unreadable}
+            pending={lock.pending}
+            dirty={dirty}
+            canRewrite={rewrite != null}
+            error={error}
+            onLanguage={setLanguage}
+            onText={(code, text) => setTexts({ ...texts, [code]: text })}
+            onRewrite={() => runLocked("notes:rewrite", () => actions.run(rewrite))}
+            onSave={() =>
+                runLocked("notes:save", () =>
+                    saveNotesTexts(actions.saveNotes, dirtyCodes, texts, (code, text) =>
+                        setSaved((now) => ({ ...now, [code]: text }))
+                    )
+                )
+            }
+        />
+    );
+}
+
+// The editor as it shows: a tab for each language when the project declares some, the text of the one chosen, and what
+// stands between it and the cut.
+export function NotesEditorView({
+    codes,
+    language,
+    texts,
+    unreadable,
+    pending,
+    dirty,
+    canRewrite,
+    error,
+    onLanguage,
+    onText,
+    onRewrite,
+    onSave,
+}: {
+    codes: string[];
+    language: string;
+    texts: NotesTexts;
+    unreadable: NotesTexts;
+    pending: string;
+    dirty: boolean;
+    canRewrite: boolean;
+    error: string;
+    onLanguage: (language: string) => void;
+    onText: (language: string, text: string) => void;
+    onRewrite: () => void;
+    onSave: () => void;
+}) {
+    const t = useT();
+    const locked = pending !== "";
+    const text = texts[language];
+    return (
         <div className="mt-3 flex flex-col gap-2">
             <div className="text-11 text-muted">{t("mc.releaseRun.publicNotes")}</div>
-            <TextArea mono value={text} onChange={(e) => setText(e.target.value)} className="min-h-48" />
+            {codes.length > 1 ? (
+                <SegmentedControl
+                    variant="tabs"
+                    size="sm"
+                    label={t("mc.releaseRun.notesLanguages")}
+                    selected={language}
+                    onSelect={onLanguage}
+                    data-testid="release-run-notes-languages"
+                    segments={codes.map((code) => ({
+                        value: code,
+                        label: languageName(code),
+                        testId: `release-run-notes-language-${code}`,
+                    }))}
+                />
+            ) : null}
+            {text == null ? (
+                <Callout tone="warning" plain data-testid="release-run-notes-unreadable">
+                    {unreadable[language]}
+                </Callout>
+            ) : (
+                <TextArea
+                    mono
+                    value={text}
+                    onChange={(e) => onText(language, e.target.value)}
+                    className="min-h-48"
+                    data-testid="release-run-notes-text"
+                />
+            )}
+            {isDraftTranslation(language, text) ? (
+                <Callout tone="warning" plain data-testid="release-run-notes-draft">
+                    {t("mc.releaseRun.notesDraft")}
+                </Callout>
+            ) : null}
             <div className="flex justify-end gap-2">
-                {rewrite ? (
+                {canRewrite ? (
                     <MoltenButton
                         variant="secondary"
                         type="button"
                         disabled={locked}
-                        aria-busy={lock.pending === "notes:rewrite"}
+                        aria-busy={pending === "notes:rewrite"}
                         className="inline-flex items-center rounded-4 px-2.5 py-1"
-                        onClick={() => runLocked("notes:rewrite", () => actions.run(rewrite))}
+                        onClick={onRewrite}
+                        data-tip={codes.length > 1 ? t("mc.releaseRun.rewriteTip") : undefined}
                         data-testid="release-run-rewrite"
                     >
                         <PendingLabel
-                            busy={lock.pending === "notes:rewrite"}
+                            busy={pending === "notes:rewrite"}
                             label={t("mc.releaseRun.pending.rewriting")}
                             idle={t("mc.releaseRun.rewrite")}
                         />
@@ -542,18 +656,13 @@ function NotesEditor({
                     variant="secondary"
                     type="button"
                     disabled={!dirty || locked}
-                    aria-busy={lock.pending === "notes:save"}
+                    aria-busy={pending === "notes:save"}
                     className="inline-flex items-center rounded-4 px-2.5 py-1"
-                    onClick={() =>
-                        runLocked("notes:save", async () => {
-                            await actions.saveNotes(text);
-                            setSaved(text);
-                        })
-                    }
+                    onClick={onSave}
                     data-testid="release-run-save-notes"
                 >
                     <PendingLabel
-                        busy={lock.pending === "notes:save"}
+                        busy={pending === "notes:save"}
                         label={t("mc.releaseRun.pending.saving")}
                         idle={t("common.save")}
                     />
@@ -674,7 +783,13 @@ export function Detail({
                 </pre>
             ) : null}
             {editing ? (
-                <NotesEditor key={run.notesRevision} actions={actions} rewrite={rewrite} onDirty={setNotesDirty} />
+                <NotesEditor
+                    key={run.notesRevision}
+                    actions={actions}
+                    rewrite={rewrite}
+                    languages={run.noteLanguages ?? NoNotesLanguages}
+                    onDirty={setNotesDirty}
+                />
             ) : null}
             {phase.links.length > 0 ? (
                 <div className="mt-3 flex flex-wrap gap-2">
@@ -813,8 +928,8 @@ export function useReleaseFollow({
                 reload();
                 return true;
             },
-            loadNotes: async () => (await releaseNotes(dir, tag))?.text ?? "",
-            saveNotes: (text) => releaseNotesSave(dir, tag, text),
+            loadNotes: async (language) => (await releaseNotes(dir, tag, language))?.text ?? "",
+            saveNotes: (text, language) => releaseNotesSave(dir, tag, text, language),
             rerunRuns: async (failed) => {
                 for (const r of failed) {
                     await githubRunRerun(dir, r.runid, true);

@@ -6073,6 +6073,9 @@
             },
             "publicNotes": "Public notes: what the release page says",
             "rewrite": "Rewrite",
+            "rewriteTip": "Writes the English notes again from the commits, then translates them into the other languages. What you edited in any of them is replaced.",
+            "notesLanguages": "Language of the notes",
+            "notesDraft": "This translation is still a draft. Translate it, then remove the draft line, or the cut is refused.",
             "saveBeforeCut": "Save the notes before cutting.",
             "awaitsCi": "Waiting for {workflows} on {branch} ({sha}) to be green on GitHub.",
             "showCi": "See it in CI/CD",
@@ -12191,6 +12194,8 @@
                 "noRerun": "No GitHub run of {tag} to rerun.",
                 "noDispatch": "{workflow} is not a workflow {tag} starts that can be dispatched.",
                 "noNotes": "No public notes are drafted for this release.",
+                "noNotesIn": "No public notes in {language} are drafted for this release. Translate the English notes first.",
+                "notesLanguage": "{language} is not a language of this project's release notes.",
                 "notesTooLarge": "{path} is too large to edit here.",
                 "notesLink": "{path} is not a regular file: release notes are not written through a link.",
                 "notesOutside": "{path} is outside the project: release notes are not written there."

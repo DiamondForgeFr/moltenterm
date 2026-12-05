@@ -14,7 +14,8 @@
                 "keys": [["version"], ["packages", "", "version"]]
             }
         ],
-        "notesagent": ["claude", "-p", "--disallowed-tools", "Bash", "Edit", "Write", "Read", "WebFetch", "WebSearch"]
+        "notesagent": ["claude", "-p", "--disallowed-tools", "Bash", "Edit", "Write", "Read", "WebFetch", "WebSearch"],
+        "notelanguages": ["fr"]
     },
     "ci": {
         "prepare": { "run": "npm install --no-audit --no-fund" },
