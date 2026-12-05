@@ -15,12 +15,13 @@ import { BuildIdentity, isReleaseChannel } from "../build/build-identity";
 import type { MoltentermBuildChange } from "../build/build-info";
 import { currentBuildIdentity, readBuildInfo } from "../build/current-build";
 import { DialogFrame } from "../dialog-frame";
-import { useT } from "../i18n/i18n";
+import { useLocale, useT } from "../i18n/i18n";
 import { readableSubject } from "../mission/versions";
 import { MoltenButton } from "../suite/button";
 import { Tag } from "../suite/labels";
 import { SuiteSignature } from "../suite/suite";
 import { when } from "../time-format";
+import { notesIn } from "./notes-language";
 import { BuildChanges, BundledReleaseNotes } from "./release-notes-bundle";
 import { entryFor, groupBuildChanges, groupReleases, ReleaseNoteEntry, visibleEntries } from "./release-notes-catalog";
 import { ReleaseNotesModel } from "./release-notes-store";
@@ -166,8 +167,9 @@ const NotesMarkdown = memo(({ notes }: { notes: string }) => {
 });
 NotesMarkdown.displayName = "NotesMarkdown";
 
-function EntryPane({ entry }: { entry: ReleaseNoteEntry }) {
+export function EntryPane({ entry }: { entry: ReleaseNoteEntry }) {
     const t = useT();
+    const locale = useLocale();
     const date = formatDate(entry.date);
     return (
         <article aria-label={`MoltenTerm ${entry.version}`} className="flex flex-col gap-2">
@@ -180,7 +182,7 @@ function EntryPane({ entry }: { entry: ReleaseNoteEntry }) {
                 </div>
             </header>
             <div className="molten-release-notes min-w-0">
-                <NotesMarkdown notes={entry.notes} />
+                <NotesMarkdown notes={notesIn(entry.notes, entry.localized, locale)} />
             </div>
         </article>
     );

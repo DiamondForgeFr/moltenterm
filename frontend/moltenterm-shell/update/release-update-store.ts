@@ -20,7 +20,7 @@ import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { GitHubReleaseLink } from "@/util/moltenterm-web-link";
 import { fireAndForget } from "@/util/util";
 import { atom, PrimitiveAtom } from "jotai";
-import { t } from "../i18n/i18n";
+import { getLocale, t } from "../i18n/i18n";
 import {
     addMoltentermNotification,
     registerNotificationGesture,
@@ -33,6 +33,7 @@ import { ago } from "../time-format";
 import { showToast } from "../toast-store";
 import {
     notesAsText,
+    offerNotes,
     ReleaseCandidatesSettingKey,
     ReleaseCheck,
     ReleaseCheckMode,
@@ -125,7 +126,12 @@ export function checkForUpdatesNow() {
 }
 
 export function sameOffer(a: ReleaseOffer, b: ReleaseOffer): boolean {
-    return a?.tag === b?.tag && a?.url === b?.url && a?.notes === b?.notes;
+    return (
+        a?.tag === b?.tag &&
+        a?.url === b?.url &&
+        a?.notes === b?.notes &&
+        JSON.stringify(a?.localized ?? null) === JSON.stringify(b?.localized ?? null)
+    );
 }
 
 export function openReleasePage(url: string) {
@@ -601,7 +607,7 @@ export class ReleaseUpdateModel {
             global: true,
             kind: "info",
             title: t("update.release.title", { version: offer.version }),
-            message: notesAsText(offer.notes) || t("update.release.seeNotes"),
+            message: notesAsText(offerNotes(offer, getLocale())) || t("update.release.seeNotes"),
             actions,
         });
     }

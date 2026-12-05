@@ -142,8 +142,10 @@ jobs:
                   fi
                   if [ ! -s "releases/$TAG.md" ]; then
                       echo "::warning::releases/$TAG.md is missing: the release text will say so"
-                  elif node scripts/moltenterm-release-notes-body.mjs --draft "releases/$TAG.md"; then
-                      echo "::error::releases/$TAG.md is marked draft: true: its notes were never finished (molten release finalize refuses them)"
+                  fi
+                  # A draft is never published, and each language of versions.notelanguages (.molten/project.json) must have
+                  # its notes too: the script names each file that fails (UPSTREAM.md, "Release notes").
+                  if ! node scripts/moltenterm-release-notes-body.mjs --check "releases/$TAG.md"; then
                       exit 1
                   fi
                   echo "mode=release" >> "$GITHUB_OUTPUT"
@@ -561,7 +563,8 @@ jobs:
               run: |
                   {
                       if [ -s "releases/$TAG.md" ]; then
-                          # The public notes without their front matter (UPSTREAM.md, "Release notes").
+                          # The public notes without their front matter, English first and then each other language under
+                          # its heading (UPSTREAM.md, "Release notes").
                           node scripts/moltenterm-release-notes-body.mjs "releases/$TAG.md"
                       else
                           echo "The notes of $TAG are missing."
