@@ -445,6 +445,7 @@ func (m *Manager) forEachWatcher(fn func(w *watcher)) {
 func (w *watcher) forgetLimits() {
 	w.lock.Lock()
 	defer w.lock.Unlock()
+	defer w.lockSession()()
 	if w.agent == "codex" && w.session != nil {
 		w.session.ClearCodexLimits()
 	}
@@ -454,11 +455,14 @@ func (w *watcher) forgetLimits() {
 // loading, so the gauges wait instead of showing nothing known.
 func (w *watcher) rereadLimits() {
 	w.lock.Lock()
+	unlock := w.lockSession()
 	if w.agent != "codex" || w.session == nil {
+		unlock()
 		w.lock.Unlock()
 		return
 	}
 	w.session.ClearCodexLimits()
+	unlock()
 	w.reread = true
 	w.status = StatusLoading
 	w.version++
@@ -466,16 +470,19 @@ func (w *watcher) rereadLimits() {
 	w.poke()
 }
 
+// rereadIfAsked follows the session again from its start. The transcript's other readers read it with the limits the
+// gauges forgot, so it is read again for all of them, into a session that is swapped in whole.
 func (w *watcher) rereadIfAsked() {
 	w.lock.Lock()
 	asked := w.reread
 	w.reread = false
 	path, linkedBy, started, guess := w.path, w.linkedBy, w.linkedStarted, w.guess
 	w.lock.Unlock()
-	if !asked || w.follower == nil || path == "" {
+	if !asked || w.tr == nil || path == "" {
 		return
 	}
-	w.closeFollower()
+	w.fresh = true
+	w.dropTranscript()
 	w.follow(path, linkedBy, started, guess)
 }
 
@@ -506,6 +513,7 @@ func (m *Manager) CodexLimits(blockId string) (usage.CodexTranscriptLimits, bool
 func (w *watcher) codexLimits() (usage.CodexTranscriptLimits, bool) {
 	w.lock.Lock()
 	defer w.lock.Unlock()
+	defer w.lockSession()()
 	if w.agent != "codex" || w.session == nil {
 		return usage.CodexTranscriptLimits{}, false
 	}
@@ -518,6 +526,7 @@ func (w *watcher) codexLimits() (usage.CodexTranscriptLimits, bool) {
 func (w *watcher) limitsState() (*Session, int64, bool) {
 	w.lock.Lock()
 	defer w.lock.Unlock()
+	defer w.lockSession()()
 	if w.agent != "codex" || w.session == nil {
 		return nil, 0, false
 	}

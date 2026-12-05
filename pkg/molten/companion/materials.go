@@ -216,7 +216,8 @@ func (s *Session) MaterialSignals(after int64) MaterialBatch {
 
 // MaterialSignals is the reader's signals after seq, read by the last Poll.
 func (r *SessionReader) MaterialSignals(after int64) MaterialBatch {
-	b := r.session.MaterialSignals(after)
+	var b MaterialBatch
+	r.withSession(func(s *Session) { b = s.MaterialSignals(after) })
 	if b.SessionId == "" && r.adapter.Id() == molten.AgentIdClaude {
 		b.SessionId = strings.TrimSuffix(filepath.Base(r.Path), ".jsonl")
 	}

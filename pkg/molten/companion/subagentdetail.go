@@ -97,6 +97,7 @@ func (w *watcher) subagentDetail(id string) (SubagentDetail, error) {
 func (w *watcher) subagentIds(id string) (sessionPath string, agentId string, callId string, err error) {
 	w.lock.Lock()
 	defer w.lock.Unlock()
+	defer w.lockSession()()
 	if w.session == nil {
 		return "", "", "", errNoSession()
 	}

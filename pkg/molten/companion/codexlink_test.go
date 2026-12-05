@@ -364,7 +364,7 @@ func TestGuessBecomesDiscovery(t *testing.T) {
 	w.info = blockInfo{cwd: cwd, term: true}
 	w.infoAt = now
 	w.follow(path, LinkGuessed, now.Add(-2*time.Hour).UnixMilli(), GuessRecent)
-	defer w.closeFollower()
+	defer w.dropTranscript()
 	run, _ := m.runOf("a")
 	w.link(run)
 	if by, guess := w.linkKind(); by != LinkDiscovery || guess != "" {

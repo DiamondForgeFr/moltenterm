@@ -202,6 +202,16 @@ func MakeLeanSession() *Session {
 	return s
 }
 
+// dropDiffs frees the diffs the session holds and keeps none from now on: the last companion that read them is gone,
+// and only the files' counts are left for the readers that remain (#2841).
+func (s *Session) dropDiffs() {
+	for _, fc := range s.files {
+		fc.chunks, fc.size, fc.truncated = nil, 0, false
+	}
+	s.diffBytes = 0
+	s.lean = true
+}
+
 // SetRecordTime gives the time of the record about to be parsed (0 when the record has none).
 func (s *Session) SetRecordTime(at int64) {
 	if at > 0 {

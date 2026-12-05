@@ -22,6 +22,19 @@ const (
 	tailReadSize = 256 * 1024
 )
 
+// ReadStats counts what a follower asked of the file system: the stats of the path, the reads that returned bytes, the
+// bytes read and the opens (the measure of #2841: a transcript is read once per change, whoever follows it).
+type ReadStats struct {
+	Stats int64
+	Reads int64
+	Bytes int64
+	Opens int64
+}
+
+func (s ReadStats) add(o ReadStats) ReadStats {
+	return ReadStats{Stats: s.Stats + o.Stats, Reads: s.Reads + o.Reads, Bytes: s.Bytes + o.Bytes, Opens: s.Opens + o.Opens}
+}
+
 // follower reads a transcript as it grows: only the appended bytes, complete lines only (the last line may be
 // half-written), and starts over when the file shrinks or is replaced. The file is opened read-only.
 type follower struct {
@@ -32,6 +45,7 @@ type follower struct {
 	partial  []byte
 	skipping bool
 	buf      []byte
+	stats    ReadStats
 }
 
 func openFollower(path string) (*follower, error) {
@@ -59,6 +73,7 @@ func (f *follower) open() error {
 	if f.file != nil {
 		f.file.Close()
 	}
+	f.stats.Opens++
 	f.file, f.info = file, info
 	f.offset, f.partial, f.skipping = 0, nil, false
 	return nil
@@ -74,6 +89,7 @@ func (f *follower) close() {
 // poll reads what was appended since the last call and hands each complete line to emit. reset tells that the file
 // was replaced or truncated: what was read before no longer holds. more tells that unread bytes remain.
 func (f *follower) poll(emit func(line []byte)) (reset bool, more bool, err error) {
+	f.stats.Stats++
 	cur, err := os.Stat(f.path)
 	if err != nil {
 		return false, false, err
@@ -109,6 +125,8 @@ func (f *follower) poll(emit func(line []byte)) (reset bool, more bool, err erro
 		}
 		n, rerr := f.file.ReadAt(f.buf[:want], f.offset)
 		if n > 0 {
+			f.stats.Reads++
+			f.stats.Bytes += int64(n)
 			f.offset += int64(n)
 			f.feed(f.buf[:n], emit)
 		}
