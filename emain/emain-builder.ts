@@ -12,6 +12,7 @@ import { getElectronAppBasePath, isDevVite, unamePlatform } from "./emain-platfo
 import { calculateWindowBounds, MinWindowHeight, MinWindowWidth } from "./emain-window";
 import { ElectronWshClient } from "./emain-wsh";
 import { registerBuilderContents } from "./moltenterm-app-csp"; // MOLTENTERM-PATCH (#1977)
+import { AppDocumentUrl, appRendererPreferences } from "./moltenterm-app-scheme"; // MOLTENTERM-PATCH (#2847)
 
 export type BuilderWindowType = BrowserWindow & {
     builderId: string;
@@ -70,6 +71,7 @@ export async function createBuilderWindow(appId: string): Promise<BuilderWindowT
             session: getTrustedAppSession(),
             preload: path.join(getElectronAppBasePath(), "preload", "index.cjs"),
             webviewTag: true,
+            ...appRendererPreferences(!!isDevVite), // MOLTENTERM-PATCH (#2847)
         },
     });
 
@@ -78,7 +80,7 @@ export async function createBuilderWindow(appId: string): Promise<BuilderWindowT
     if (isDevVite) {
         await builderWindow.loadURL(`${process.env.ELECTRON_RENDERER_URL}/index.html`);
     } else {
-        await builderWindow.loadFile(path.join(getElectronAppBasePath(), "frontend", "index.html"));
+        await builderWindow.loadURL(AppDocumentUrl); // MOLTENTERM-PATCH (#2847): served by the app scheme, not loaded from a file
     }
 
     const initOpts: BuilderInitOpts = {

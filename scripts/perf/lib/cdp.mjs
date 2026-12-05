@@ -163,7 +163,7 @@ export const InventoryExpr = `(async () => { const { webContents, BaseWindow } =
     for (const wc of webContents.getAllWebContents()) {
         if (wc.isDestroyed()) continue;
         const type = wc.getType(); const url = wc.getURL();
-        const isTabView = type !== "webview" && /\\/frontend\\/index\\.html/.test(url);
+        const isTabView = type !== "webview" && /^molten-app:\\/\\/app\\/index\\.html|\\/frontend\\/index\\.html/.test(url);
         let tabId = null;
         if (isTabView) {
             tabId = await Promise.race([

@@ -63,6 +63,8 @@ describe("webview attach policy (#1961)", () => {
             "devtools://devtools/bundled/inspector.html",
             "chrome-devtools://x",
             "view-source:https://example.test",
+            "molten-app://app/index.html",
+            " MOLTEN-APP://app/assets/entry.js",
         ]) {
             expect(refusedWebviewSrc(src)).toBe(true);
             expect(hardenWebviewAttach({}, { src }, PagePreload)).toBe(false);

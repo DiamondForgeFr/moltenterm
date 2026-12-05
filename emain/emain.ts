@@ -64,6 +64,7 @@ import { BusyOutcomeCancel, BusyOutcomeClose } from "./moltenterm-busy-close-pol
 import { initMoltentermHangWatch } from "./moltenterm-hang-watch"; // MOLTENTERM-PATCH (#849)
 import { initMoltentermLogs } from "./moltenterm-logs"; // MOLTENTERM-PATCH (#2335)
 import { exportSystemLanguageToEnv, initMoltentermI18n, initMoltentermI18nIpc, mt } from "./moltenterm-i18n"; // MOLTENTERM-PATCH (#623)
+import { registerAppSchemePrivileges } from "./moltenterm-app-scheme"; // MOLTENTERM-PATCH (#2847)
 import { initMoltentermColleague } from "./moltenterm-colleague"; // MOLTENTERM-PATCH (#2221)
 import { initMoltentermDownloads } from "./moltenterm-downloads"; // MOLTENTERM-PATCH (#1992)
 import { planMoltentermCookieEncryption, startMoltentermCookieEncryption } from "./moltenterm-cookie-encryption"; // MOLTENTERM-PATCH (#2058)
@@ -98,6 +99,7 @@ const waveDataDir = getWaveDataDir();
 const waveConfigDir = getWaveConfigDir();
 
 initMoltentermThemeDefault(); // MOLTENTERM-PATCH (#1341): dark until the settings are read, then moltenterm:theme
+registerAppSchemePrivileges(electron.protocol); // MOLTENTERM-PATCH (#2847): the page's scheme, before `ready`
 
 console.log = log;
 console.log(

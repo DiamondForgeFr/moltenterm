@@ -66,9 +66,11 @@ The perf harness (`scripts/perf/`) launches every instance this way unless `run 
 electron-builder right before it signs (`electronFuses` in `electron-builder.config.cjs`, the set and its reasons in
 `build/moltenterm/electron-fuses.cjs`): `runAsNode`, `enableNodeOptionsEnvironmentVariable` and
 `enableNodeCliInspectArguments` off, `enableEmbeddedAsarIntegrityValidation` and `onlyLoadAppFromAsar` on.
-`grantFileProtocolExtraPrivileges` stays on while the app page is loaded by `loadFile()` (a `file:` URL inside
-`app.asar`): with it off, a packaged app never loads that page (`ERR_FILE_NOT_FOUND`, checked on an arm64 build). It goes
-off when a custom protocol serves the page. What follows for the people who run the app:
+`grantFileProtocolExtraPrivileges` was on while the app page was a `file:` URL inside `app.asar` loaded by `loadFile()`:
+with the fuse off a packaged app never loaded it (`ERR_FILE_NOT_FOUND`, checked on an arm64 build). Since #2847 a custom
+scheme serves that page (`emain/moltenterm-app-scheme.ts`, `molten-app://app/`, which also gives the renderers a V8 code
+cache), so the fuse is off, as `scripts/moltenterm-check-fuses.test.mjs` requires once nothing calls `loadFile()`. A
+`file:` page of the browser panel gets what a page gets in a browser. What follows for the people who run the app:
 
 - The dev build (`task dev`, `task start`, `node_modules/electron` with `.`) keeps Electron's default fuses. The perf
   harness and the accessibility scripts drive it through `--inspect` and `--remote-debugging-port`, and keep working.
@@ -1054,6 +1056,7 @@ DO NOT EDIT.` near the top), which `task generate` would strip of one; they stil
 | `frontend/app/aipanel/telemetryrequired.tsx`, `frontend/app/aipanel/byokannouncement.tsx` | `telemetryrequired.tsx` is deleted (nothing mounted it since #5 put `NoAIModeMessage` in its place); the BYOK announcement has no "View Docs" link. `byokannouncement.tsx` is the only one kept | Both pointed to Wave's online docs and privacy page | #2827 |
 | `frontend/app/block/durable-session-flyover.tsx`, `frontend/app/modals/about.tsx`, `frontend/preview/previews/modal-about.preview.tsx` | Wave's durable-session flyover and its About modal are deleted, with the preview of the About modal (they stay deleted when merging a Wave release): nothing imports the flyover (the header draws none, `frontend/moltenterm-shell/header/pill.test.tsx`), and the registry's `AboutModal` is `moltenterm-about.tsx` | Dead code that held links to docs.waveterm.dev and to Wave's site | #2827 |
 | `frontend/app/onboarding/onboarding-upgrade*.tsx`, `frontend/app/modals/modalregistry.tsx`, `frontend/preview/previews/onboarding.preview.tsx` | Wave's upgrade onboarding (the modal, its minor and patch pages and the ten per-version pages) is deleted and no longer registered as a modal (they stay deleted when merging a Wave release); the preview server no longer draws them. The new-install pages and the star ask stay (unmounted since #161). Files `modalregistry.tsx` already patched | Never mounted since #161, they held links to docs.waveterm.dev | #2827 |
+| `emain/authkey.ts`, `emain/emain-tabview.ts`, `emain/emain-builder.ts`, `emain/emain-wavesrv.ts`, `emain/emain.ts`, `emain/emain-util.ts`, `pkg/authkey/authkey.go` | The packaged app page is served by a privileged custom scheme, `molten-app://app/`, instead of being loaded with `loadFile()` (`emain/moltenterm-app-scheme.ts`): `emain.ts` registers the scheme before `ready`, `getTrustedAppSession()` handles it on the private app session only (and gives that session's V8 code cache a folder on disk), the tab views and the builder window `loadURL(AppDocumentUrl)` with `v8CacheOptions: bypassHeatCheck`, `getAppDocumentUrl()` is the registered frame's address, `emain-wavesrv.ts` hands wavesrv the scheme's origin (`WAVETERM_APP_ORIGIN`), and the PDF viewer's frame may use a blob of that origin where it used `blob:file:///` (`emain-util.ts`). The CSP is unchanged and also set by the handler itself (`appCspHeaders`); `pkg/authkey/authkey.go` reflects the scheme's origin in CORS only with the renderer proof, and no longer `null` or `file://` once that origin is configured (`pkg/authkey/caller_policy.go`). Files already patched | A renderer has no V8 code cache for a `file:` page: each one compiled the 9.79 MB entry from scratch, the hot spare and every new window included (FR-BRW-014, v1.0.0 audit #2829 lead 6B) | #2847 |
 
 ## Known upstream items
 
