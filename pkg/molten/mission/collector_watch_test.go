@@ -186,7 +186,8 @@ func TestCollectorRereadsOnChangeOnlyForAView(t *testing.T) {
 		if name == "gh" {
 			return nil, &MissingProgramError{Name: "gh"}
 		}
-		if len(args) > 0 && args[0] == "rev-parse" && len(args) > 1 && args[1] == "--git-dir" {
+		// A read of a project's git lists its refs once.
+		if len(args) > 0 && args[0] == "for-each-ref" {
 			gitReads.Add(1)
 		}
 		return plainRunner(ctx, d, name, args...)

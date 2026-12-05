@@ -217,6 +217,9 @@ type upcomingState struct {
 	ticketsAt time.Time
 	tickets   map[int]upcomingTicket
 	ticketErr string
+	// The commits each candidate has ahead of the target, by the two commits (aheadKey): the last answer's, so a branch
+	// nobody touched costs no git call (#2844).
+	ahead map[string]int
 }
 
 type Upcoming struct {
@@ -401,7 +404,7 @@ func (u *Upcoming) compute(dir string, places []AgentPlace) UpcomingAnswer {
 	}
 	starters := u.starters.Note(trees, answer.Agents, liveLeads(places), answer.At)
 	answer.Agents, answer.Starters = WithStarters(trees, answer.Agents, places, starters)
-	refs := parseBranchRefs(g.lines("for-each-ref", "--format=%(refname)%00%(committerdate:unix)", "refs/heads", "refs/remotes/origin"))
+	refs := parseBranchRefs(g.lines("for-each-ref", "--format=%(refname)%00%(committerdate:unix)%00%(objectname)", "refs/heads", "refs/remotes/origin"))
 	heads, known := openPrHeads(snap)
 	if !known {
 		// Without the open PRs every branch would look upcoming: say nothing rather than something wrong.
@@ -413,6 +416,13 @@ func (u *Upcoming) compute(dir string, places []AgentPlace) UpcomingAnswer {
 	remotes := remoteBranches(refs)
 	prTickets := openPrTickets(snap, ticketRes)
 	branches := make([]UpcomingBranch, 0, len(candidates))
+	shas := refShas(refs)
+	targetSha := shas[targetRef]
+	if targetSha == "" {
+		targetSha = shas["refs/heads/"+targetRef]
+	}
+	state := u.stateOf(dir)
+	aheadNow := map[string]int{}
 	for _, c := range candidates {
 		ref := "refs/heads/" + c.Branch
 		if c.Remote {
@@ -427,11 +437,11 @@ func (u *Upcoming) compute(dir string, places []AgentPlace) UpcomingAnswer {
 			continue
 		}
 		c = withAfter(c, done)
-		out, err := g.out("rev-list", "--count", targetRef+".."+ref)
-		if err != nil {
+		ahead, ok := u.aheadOf(g, state, aheadNow, aheadKey(targetSha, shas[ref]), targetRef, ref)
+		if !ok {
 			continue
 		}
-		c.Ahead, _ = strconv.Atoi(strings.TrimSpace(out))
+		c.Ahead = ahead
 		if c.Ahead == 0 && !agentBranches(answer.Agents)[c.Branch] {
 			continue
 		}
@@ -441,6 +451,7 @@ func (u *Upcoming) compute(dir string, places []AgentPlace) UpcomingAnswer {
 		}
 		branches = append(branches, c)
 	}
+	u.keepAhead(state, aheadNow)
 	reviewTrees := ""
 	if u.env.ReviewTreesDir != nil {
 		reviewTrees = realPath(u.env.ReviewTreesDir(dir))
@@ -561,23 +572,83 @@ type branchRef struct {
 	name     string
 	remote   bool
 	commitAt int64
+	// The commit the branch points at.
+	sha string
 }
 
 func parseBranchRefs(lines []string) []branchRef {
 	var rtn []branchRef
 	for _, line := range lines {
-		parts := strings.SplitN(line, "\x00", 2)
-		if len(parts) != 2 {
+		parts := strings.SplitN(line, "\x00", 3)
+		if len(parts) < 2 {
 			continue
 		}
 		at, _ := strconv.ParseInt(strings.TrimSpace(parts[1]), 10, 64)
+		sha := ""
+		if len(parts) == 3 {
+			sha = strings.TrimSpace(parts[2])
+		}
 		if name, ok := strings.CutPrefix(parts[0], "refs/heads/"); ok {
-			rtn = append(rtn, branchRef{name: name, commitAt: at * 1000})
+			rtn = append(rtn, branchRef{name: name, commitAt: at * 1000, sha: sha})
 		} else if name, ok := strings.CutPrefix(parts[0], "refs/remotes/origin/"); ok && name != "HEAD" {
-			rtn = append(rtn, branchRef{name: name, remote: true, commitAt: at * 1000})
+			rtn = append(rtn, branchRef{name: name, remote: true, commitAt: at * 1000, sha: sha})
 		}
 	}
 	return rtn
+}
+
+// refShas are the commits the listed branches point at, by their full ref name.
+func refShas(refs []branchRef) map[string]string {
+	rtn := make(map[string]string, len(refs))
+	for _, ref := range refs {
+		if ref.sha == "" {
+			continue
+		}
+		if ref.remote {
+			rtn["refs/remotes/origin/"+ref.name] = ref.sha
+		} else {
+			rtn["refs/heads/"+ref.name] = ref.sha
+		}
+	}
+	return rtn
+}
+
+// aheadKey names the count of commits between two commits; empty when one of them is not known, which keeps nothing.
+func aheadKey(targetSha string, headSha string) string {
+	if targetSha == "" || headSha == "" {
+		return ""
+	}
+	return targetSha + ".." + headSha
+}
+
+// aheadOf counts a candidate's commits ahead of the target: from what the last answer counted for the same two commits,
+// else with git. ok is false when git could not count. now collects the counts this answer used.
+func (u *Upcoming) aheadOf(g *gitReader, state *upcomingState, now map[string]int, key string, targetRef string, ref string) (int, bool) {
+	if key != "" {
+		u.lock.Lock()
+		count, ok := state.ahead[key]
+		u.lock.Unlock()
+		if ok {
+			now[key] = count
+			return count, true
+		}
+	}
+	out, err := g.out("rev-list", "--count", targetRef+".."+ref)
+	if err != nil {
+		return 0, false
+	}
+	count, _ := strconv.Atoi(strings.TrimSpace(out))
+	if key != "" {
+		now[key] = count
+	}
+	return count, true
+}
+
+// keepAhead keeps the counts the answer just used, and none of the others.
+func (u *Upcoming) keepAhead(state *upcomingState, counts map[string]int) {
+	u.lock.Lock()
+	defer u.lock.Unlock()
+	state.ahead = counts
 }
 
 // openPrHeads: the head branches of the repository's open PRs in the collector's snapshot, whatever their base; false
