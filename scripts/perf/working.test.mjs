@@ -1,13 +1,13 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-/* global Buffer, process */
+/* global Buffer, process, setImmediate */
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   AgentCommitter,
   claudeRecord,
@@ -29,6 +29,10 @@ import {
   writeSubagents,
   writeTranscript,
 } from "./lib/working.mjs";
+
+// These tests start git and sh, a handful of processes each: on a loaded machine that is seconds, and the 5 s default
+// would measure the machine. The bound only ends a stuck run.
+vi.setConfig({ testTimeout: 60000, hookTimeout: 60000 });
 
 const temps = [];
 function tempDir(prefix) {
@@ -299,6 +303,25 @@ describe("the invented git project", () => {
     expect(git(dir, "log", "-1", "--format=%s")).toBe("The agent's change 2");
     expect(git(dir, "status", "--porcelain")).toBe("");
   });
+
+  it("is stopped only once the commit that is running has ended, so that its folder can go", async () => {
+    const dir = path.join(tempDir("mtperf-git-"), "project");
+    makeGitProject(dir, { branches: 2, tags: 1, nowMs: NowMs, worktrees: 1 });
+    const before = Number(git(dir, "rev-list", "--count", "HEAD"));
+    const committer = new AgentCommitter(dir);
+    committer.start(5);
+    // Until a commit is on its way; a deadline only bounds a run in which none ever starts.
+    const deadline = Date.now() + 30000;
+    while (!committer.running && Date.now() < deadline) {
+      await new Promise((r) => setImmediate(r));
+    }
+    expect(committer.running).toBe(true);
+    await committer.stop();
+    expect(committer.running).toBe(false);
+    expect(committer.timer).toBeNull();
+    expect(git(dir, "status", "--porcelain")).toBe("");
+    expect(Number(git(dir, "rev-list", "--count", "HEAD"))).toBe(before + committer.count);
+  });
 });
 
 describe("a history stream for git fast-import", () => {
@@ -308,19 +331,27 @@ describe("a history stream for git fast-import", () => {
 });
 
 describe("the whole data of the scenario", () => {
-  const tiny = {
-    ...DataSizes.quick,
-    transcriptBytes: 8 * 1024,
-    bigTranscriptBytes: 64 * 1024,
-    rollouts: 6,
-    codexNewestBytes: 8 * 1024,
-    branches: 4,
-    tags: 2,
-  };
+  const tiny = DataSizes.tiny;
+  // Two builds of the same data, made once: each starts a dozen git processes.
+  let base = null;
+  let data = null;
+  let again = null;
+  const root = () => path.join(base, "first");
+
+  beforeAll(() => {
+    base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mtperf-data-")));
+    for (const name of ["first", "second"]) {
+      fs.mkdirSync(path.join(base, name));
+    }
+    data = makeWorkingData(path.join(base, "first"), tiny, { nowMs: NowMs });
+    again = makeWorkingData(path.join(base, "second"), tiny, { nowMs: NowMs });
+  });
+
+  afterAll(() => {
+    fs.rmSync(base, { recursive: true, force: true });
+  });
 
   it("holds the project, the agents' folders and transcripts, the Codex tree and the fake gh, all inside the root", () => {
-    const root = tempDir("mtperf-data-");
-    const data = makeWorkingData(root, tiny, { nowMs: NowMs });
     expect(data.claude).toHaveLength(tiny.transcripts + 1);
     expect(data.claude.filter((f) => f.big)).toHaveLength(1);
     const cwds = data.claude.map((f) => f.cwd);
@@ -331,37 +362,26 @@ describe("the whole data of the scenario", () => {
       expect(f.path).toBe(path.join(data.home, ".claude", "projects", claudeSlug(f.cwd), `${f.sessionId}.jsonl`));
       expect(fs.statSync(f.path).size).toBe(f.size);
       expect(fs.existsSync(f.cwd)).toBe(true);
-      expect(path.relative(root, f.path).startsWith("..")).toBe(false);
+      expect(path.relative(root(), f.path).startsWith("..")).toBe(false);
     }
     expect(data.claude.at(-1).size).toBeGreaterThan(data.claude[0].size);
     expect(fs.existsSync(path.join(data.claude[0].path.replace(/\.jsonl$/, ""), "subagents"))).toBe(true);
     expect(data.codexNewest).toHaveLength(CodexNewestFiles);
     expect(fs.readFileSync(data.ghLog, "utf8")).toBe("");
     expect(fs.statSync(path.join(data.bin, "gh")).mode & 0o111).not.toBe(0);
-    expect(data.home).toBe(path.join(root, "home"));
+    expect(data.home).toBe(path.join(root(), "home"));
   });
 
   it("is the same data each run", () => {
-    const first = makeWorkingData(tempDir("mtperf-data-"), tiny, { nowMs: NowMs });
-    const second = makeWorkingData(tempDir("mtperf-data-"), tiny, { nowMs: NowMs });
-    expect(git(first.project, "rev-parse", "develop")).toBe(git(second.project, "rev-parse", "develop"));
-    expect(first.claude.map((f) => f.sessionId)).toEqual(second.claude.map((f) => f.sessionId));
+    expect(git(data.project, "rev-parse", "develop")).toBe(git(again.project, "rev-parse", "develop"));
+    expect(data.claude.map((f) => f.sessionId)).toEqual(again.claude.map((f) => f.sessionId));
   });
 });
 
 describe("the growth of the transcripts", () => {
   it("adds a record of 2 KB to each transcript and to the newest Codex rollout on each tick", () => {
     const root = tempDir("mtperf-grow-");
-    const tiny = {
-      ...DataSizes.quick,
-      transcriptBytes: 8 * 1024,
-      bigTranscriptBytes: 16 * 1024,
-      rollouts: 5,
-      codexNewestBytes: 8 * 1024,
-      branches: 2,
-      tags: 1,
-    };
-    const data = makeWorkingData(root, tiny, { nowMs: NowMs });
+    const data = makeWorkingData(root, DataSizes.tiny, { nowMs: NowMs });
     const grower = new TranscriptGrower({
       claude: data.claude,
       codexNewest: data.codexNewest[0],
