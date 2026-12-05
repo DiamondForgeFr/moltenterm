@@ -88,7 +88,7 @@ import {
     waitsForYou,
 } from "./reviews-owners-model";
 import { useViewScope, ViewScope } from "./reviews-owners-store";
-import { NoneOpenLine, ProjectTail } from "./reviews-project-tail";
+import { NoneOpenSection, ProjectTail } from "./reviews-project-tail";
 import {
     AllProjects,
     followedAgentFolders,
@@ -926,10 +926,10 @@ function ReviewsList({
                 ) : null}
                 {bannerOnTop ? <BatchBanner run={batchRun} ids={shownIds} /> : null}
                 {queueTurn == null ? queueBlock(false) : null}
-                {sections.length === 0 ? (
-                    <NoneOpenLine target={answer.target} hidden={scoped.hidden.length > 0} />
-                ) : null}
                 <div className="relative flex flex-col">
+                    {sections.length === 0 ? (
+                        <NoneOpenSection dir={dir} target={answer.target} hidden={scoped.hidden.length > 0} />
+                    ) : null}
                     <CardMotion dir={dir} layout={motionLayout} merged={mergedNumbers} around={motionAround}>
                         {sections.map((section) => {
                             const isOpen = turnOpen(section.turn);

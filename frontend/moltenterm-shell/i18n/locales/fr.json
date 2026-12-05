@@ -10509,6 +10509,7 @@
             "readyHint": "CI verte, rien d'ouvert",
             "waiting": "En cours",
             "agents": "Aux agents",
+            "open": "Pull requests ouvertes",
             "none": "Aucune pull request ouverte vers",
             "working": "Du travail est en cours dans cette section"
         },
@@ -11731,6 +11732,7 @@
                 }
             },
             "openLine": "Ouvrir le fichier à cette ligne, tel qu'après le merge de la PR ou sur la branche de base",
+            "noneYet": "Aucune note pour l'instant. Gardez une explication de l'IA depuis une vue Revue : elle reste ici après le merge.",
             "emptyLine": "aucune. Gardez une explication de l'IA depuis une vue Revue : elle reste ici après le merge."
         }
     },
