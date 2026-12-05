@@ -4,6 +4,7 @@
 import { createHmac } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { GateHello, WebviewGateChannel, WebviewInputChannel } from "./moltenterm-webview-input-gate";
 
 const Mocks = vi.hoisted(() => ({
     fromId: vi.fn(),
@@ -65,6 +66,7 @@ describe("browser agent takeover and input", () => {
             getURL: () => "https://example.com/login",
             setBackgroundThrottling: vi.fn(),
             downloadURL: vi.fn(),
+            send: vi.fn(),
             debugger: {
                 isAttached: () => attached,
                 attach: vi.fn(() => {
@@ -84,7 +86,7 @@ describe("browser agent takeover and input", () => {
         ask = vi.fn(async () => true);
         agent.initMoltentermBrowserAgent(ask);
         register = Mocks.on.mock.calls.find(([channel]) => channel === agent.WebviewRegisteredChannel)[1];
-        const inputHandler = Mocks.on.mock.calls.find(([channel]) => channel === agent.WebviewInputChannel)[1];
+        const inputHandler = Mocks.on.mock.calls.find(([channel]) => channel === WebviewInputChannel)[1];
         input = (event, payload) => {
             const sent = { ...event, senderFrame: event.sender.mainFrame };
             inputHandler(sent, payload);
@@ -103,6 +105,7 @@ describe("browser agent takeover and input", () => {
             getType: () => "webview",
             setBackgroundThrottling: vi.fn(),
             downloadURL: vi.fn(),
+            send: vi.fn(),
             debugger: { isAttached: () => false },
         });
         contents.set(id, page);
@@ -646,6 +649,145 @@ describe("browser agent takeover and input", () => {
         wc.getURL = () => "https://example.com/login";
         wc.emit("destroyed");
         expect(agent.hostsBrowserPage(1)).toBe(false);
+    });
+
+    // #2852: the page's preload asks emain about each press and key down only while an agent controls its page, so emain tells
+    // it whenever that changes, in the order of the changes. A page that has not heard keeps asking, and emain answers a
+    // page nobody controls as it always did, so a copy that is late or older is wrong only on the side that asks too much.
+    describe("what the page's preload is told of the control of its page (#2852)", () => {
+        const gateSends = (page: Record<string, any> = wc): boolean[] =>
+            page.send.mock.calls
+                .filter(([channel]: any[]) => channel === WebviewGateChannel)
+                .map(([, controlled]: any[]) => controlled);
+        const control = (controlled: boolean) =>
+            agent.setBrowserAgentControl({ blockid: "panel", browsertabid: "agent-tab", controlled, token: Token });
+
+        it("is told an agent controls it as the control is taken, with the native observers already watching", () => {
+            control(false);
+            wc.send.mockClear();
+            const watching: number[] = [];
+            wc.send.mockImplementation(() => watching.push(wc.listenerCount("before-input-event")));
+            control(true);
+            expect(gateSends()).toEqual([true]);
+            expect(watching).toEqual([1]);
+        });
+
+        it("is told the control ended when it ends, whoever ends it", () => {
+            wc.send.mockClear();
+            control(false);
+            expect(gateSends()).toEqual([false]);
+            control(true);
+            expect(gateSends()).toEqual([false, true]);
+        });
+
+        it("is told, as it registers, what the control said before it did", () => {
+            agent.setBrowserAgentControl({ blockid: "late", browsertabid: "tab", controlled: true, token: Token });
+            const late = addPage(60);
+            const free = addPage(61);
+            expect(late.send).not.toHaveBeenCalled();
+            registerPage("late", "tab", late);
+            registerPage("free", "tab", free);
+            expect(gateSends(late)).toEqual([true]);
+            expect(gateSends(free)).toEqual([false]);
+        });
+
+        it("is told a webview that replaces its tab's is the driven one, and the old one is free", () => {
+            const next = addPage(62);
+            wc.send.mockClear();
+            registerPage("panel", "agent-tab", next);
+            expect(gateSends()).toEqual([false]);
+            expect(gateSends(next)).toEqual([true]);
+            expect(agent.isAgentControlledContents(wc.id)).toBe(false);
+        });
+
+        it("is told it is not controlled when a private page loses the control it had", () => {
+            Mocks.isPrivate.mockImplementation((page: unknown) => page === wc);
+            wc.send.mockClear();
+            control(true);
+            expect(gateSends()).toEqual([false]);
+            expect(agent.isAgentControlledContents(wc.id)).toBe(false);
+        });
+
+        it("is told it is not controlled when its panel changes session", () => {
+            wc.send.mockClear();
+            Mocks.converted[0]("panel");
+            expect(gateSends()).toEqual([false]);
+            wc.send.mockClear();
+            Mocks.converted[0]("another-panel");
+            expect(gateSends()).toEqual([]);
+        });
+
+        it("answers the hello of a page with what it holds now, to that page only, and never as the user's input", () => {
+            wc.send.mockClear();
+            input({ sender: wc }, GateHello);
+            expect(gateSends()).toEqual([true]);
+            expect(held()).toBe(0);
+            const other = addPage(63);
+            input({ sender: other }, GateHello);
+            expect(gateSends(other)).toEqual([false]);
+            expect(gateSends()).toEqual([true]);
+            control(false);
+            wc.send.mockClear();
+            input({ sender: wc }, GateHello);
+            expect(gateSends()).toEqual([false]);
+            expect(held()).toBe(0);
+        });
+
+        it("is told again ahead of each press and key down the agent dispatches, never for a move", async () => {
+            wc.send.mockClear();
+            await agent.runBrowserAgentCdp(press(100, 200));
+            const sent = wc.debugger.sendCommand.mock.calls.findIndex(
+                ([method, params]: any[]) => method === "Input.dispatchMouseEvent" && params.type === "mousePressed"
+            );
+            expect(sent).toBeGreaterThanOrEqual(0);
+            expect(gateSends()).toEqual([true]);
+            expect(wc.send.mock.invocationCallOrder[0]).toBeLessThan(
+                wc.debugger.sendCommand.mock.invocationCallOrder[sent]
+            );
+            await agent.runBrowserAgentCdp(
+                call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1, moltenhost: "example.com" })
+            );
+            expect(gateSends()).toEqual([true]);
+            await agent.runBrowserAgentCdp(
+                call("Input.dispatchKeyEvent", {
+                    type: "rawKeyDown",
+                    key: "a",
+                    code: "KeyA",
+                    moltenhost: "example.com",
+                })
+            );
+            expect(gateSends()).toEqual([true, true]);
+        });
+
+        it("keeps the control, and the native observers, when the push fails", () => {
+            const log = vi.spyOn(console, "log").mockImplementation(() => {});
+            control(false);
+            wc.send.mockImplementation(() => {
+                throw new Error("Object has been destroyed");
+            });
+            expect(() => control(true)).not.toThrow();
+            expect(agent.isAgentControlledContents(wc.id)).toBe(true);
+            expect(wc.listenerCount("before-input-event")).toBe(1);
+            expect(wc.listenerCount("before-mouse-event")).toBe(1);
+            log.mockRestore();
+        });
+
+        it("sends nothing to a page that is gone", () => {
+            wc.isDestroyed = () => true;
+            wc.send.mockClear();
+            expect(() => control(false)).not.toThrow();
+            expect(wc.send).not.toHaveBeenCalled();
+        });
+
+        it("still holds back the user's input of a page that asks, whatever it was told", () => {
+            const user = input({ sender: wc }, { type: "keydown", key: "a", code: "KeyA" });
+            expect(user.returnValue).toBe(false);
+            expect(held()).toBe(1);
+            control(false);
+            const free = input({ sender: wc }, { type: "keydown", key: "a", code: "KeyA" });
+            expect(free.returnValue).toBe(true);
+            expect(held()).toBe(1);
+        });
     });
 
     // #2727: Electron main knows which pages live in a private session, and drives one only when wavesrv says the developer

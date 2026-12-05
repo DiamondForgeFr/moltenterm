@@ -14,6 +14,7 @@ import { onAppIpc, onGuestIpc } from "./moltenterm-privileged-ipc";
 import { popupOpenerIdOf } from "./moltenterm-popups";
 import { isPrivateContents, onBlockConverted } from "./moltenterm-private-sessions"; // MOLTENTERM-PATCH (#2727)
 import { liveWebContentsFromId } from "./moltenterm-webcontents-id";
+import { isGateHello, WebviewGateChannel, WebviewInputChannel } from "./moltenterm-webview-input-gate";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { AuthKey } from "./authkey";
 import {
@@ -74,8 +75,8 @@ import {
 
 // Sent by frontend/moltenterm-shell/browser/browser-webview.tsx when a tab's webview is ready.
 export const WebviewRegisteredChannel = "moltenterm-webview-registered";
-// Asked synchronously by a panel page's preload (emain/preload-webview.ts) on each trusted press or key down (#971).
-export const WebviewInputChannel = "moltenterm-webview-input";
+// WebviewInputChannel (emain/moltenterm-webview-input-gate.ts) is asked synchronously by a panel page's preload
+// (emain/preload-webview.ts) on each trusted press or key down while an agent controls the page (#971, #2852).
 // Sent to the window around an agent's mouse press (#971): the press would move the window's keyboard focus into the
 // page, and the user's next key, typed for the terminal, would land in the page and take over.
 export const AgentPressChannel = "moltenterm-agent-press";
@@ -158,6 +159,22 @@ export function isAgentControlledContents(webContentsId: number): boolean {
         }
     }
     return false;
+}
+
+// The page's preload asks emain about a press or key down only while an agent controls its page, so it keeps a copy of
+// that fact (emain/moltenterm-webview-input-gate.ts). Every change of the fact is sent to it, and the sends to a frame
+// arrive in order. A copy that lags behind a release only asks about a page nobody controls, which emain answers with
+// true. One that lags behind a take is covered by the native observers of startWatching, which hold the user's input
+// from the moment control is set, and by the send that precedes each press and key the agent dispatches.
+function pushInputGate(wc: WebContents): void {
+    if (wc == null || wc.isDestroyed()) {
+        return;
+    }
+    try {
+        wc.send(WebviewGateChannel, isAgentControlledContents(wc.id));
+    } catch (e) {
+        console.log("molten browser agent: input gate push failed", e);
+    }
 }
 
 function fromWavesrv(token: unknown): boolean {
@@ -417,6 +434,7 @@ function applyControl(key: string): void {
             return;
         }
         startWatching(reg, wc);
+        pushInputGate(wc);
         for (const listener of controlListeners) {
             listener(wc.id);
         }
@@ -425,6 +443,7 @@ function applyControl(key: string): void {
     controlledRegistrations.delete(key);
     if (wc != null) {
         stopWatching(wc);
+        pushInputGate(wc);
     }
 }
 
@@ -481,6 +500,9 @@ function register(
         downloadOpener: validDownloadOpener(downloadOpener) ?? undefined,
     };
     registry.set(key, reg);
+    if (previous != null) {
+        pushInputGate(liveContents(previous.webContentsId));
+    }
     wc.once("destroyed", () => {
         watchers.delete(reg.webContentsId);
         synthetic.forget(reg.webContentsId);
@@ -574,6 +596,7 @@ export async function runBrowserAgentCdp(data: CdpCallData): Promise<any> {
         const signature = expectedSignature(data.method, params);
         if (signature != null) {
             synthetic.expect(wc.id, signature, Date.now());
+            pushInputGate(wc);
         }
     } else if (data.method === "Emulation.setDeviceMetricsOverride") {
         params = sanitizeEmulationParams(params);
@@ -1004,8 +1027,14 @@ export function hostsBrowserPage(hostWebContentsId: number): boolean {
 // The preload asks, synchronously, whether a press or key down in the page's main frame may reach the page
 // (emain/moltenterm-webview-input-gate.ts): yes for a page under no agent's control and for the agent's own input,
 // claimed by sequence; the user's is held back (#971). before-input-event and before-mouse-event also hold back native
-// input the page's frames get.
+// input the page's frames get. The preload asks only while an agent controls the page, or until it has been told it
+// does not: its hello, sent once per document, is answered with the state (a synchronous caller is not left waiting).
 function pageInput(event: Electron.IpcMainEvent, report: unknown): void {
+    if (isGateHello(report)) {
+        pushInputGate(event.sender);
+        event.returnValue = true;
+        return;
+    }
     event.returnValue = pageInputAllowed(event.sender, report);
 }
 
