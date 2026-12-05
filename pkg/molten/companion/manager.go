@@ -251,6 +251,8 @@ type Manager struct {
 	afterFunc func(d time.Duration, f func()) *time.Timer
 	// work: where the sub-agents' work is kept for the agent states to read too, nil for wavesrv's own.
 	work *subagentwork.Registry
+	// transcripts: where the followed transcripts are shared with the checkpoint and Brokk's reader (transcript.go).
+	transcripts *transcriptHub
 
 	// Injected: the agent states, the object store, the event bus, the settings and the clock; replaced in tests.
 	runOf          func(blockId string) (molten.AgentRunInfo, bool)
@@ -296,6 +298,7 @@ func MakeManager() *Manager {
 		plans:           map[string]planEntry{},
 		subagentPlans:   map[string]map[string]agentplan.Plan{},
 		sweeper:         makeLeadSweeper(),
+		transcripts:     sharedTranscripts,
 		afterFunc:       time.AfterFunc,
 		adapterFor:      AdapterFor,
 		now:             time.Now,
@@ -1090,8 +1093,13 @@ type watcher struct {
 	// integration: the launcher's report for the current run, nil without one.
 	integration *molten.AgentIntegrationReport
 
+	// tr: the hold on the shared transcript (transcript.go, #2841), nil without a session to follow. The loop changes it
+	// under lock. The other readers of the transcript parse into session, so lockSession guards every use of it.
+	tr *transcriptHandle
+	// fresh: the next follow reads the session again from the start, whatever the other readers of the transcript read.
+	fresh bool
+
 	// The loop's own state.
-	follower      *follower
 	adapter       Adapter
 	info          blockInfo
 	infoAt        time.Time
@@ -1138,6 +1146,7 @@ func (w *watcher) currentRun() (molten.AgentRunInfo, bool) {
 func (w *watcher) currentCandidate() (Candidate, bool) {
 	w.lock.Lock()
 	defer w.lock.Unlock()
+	defer w.lockSession()()
 	if w.path == "" || w.session == nil {
 		return Candidate{}, false
 	}
@@ -1155,11 +1164,23 @@ func (w *watcher) currentCandidate() (Candidate, bool) {
 	return c, true
 }
 
+// lockSession holds the transcript's lock, which every reader of the transcript takes to parse into its session or
+// read it, and refreshes the session this watcher reads from it. The caller holds the watcher's lock, and calls the
+// returned function to let go of the transcript's. A watcher without a transcript (a test's) holds nothing.
+func (w *watcher) lockSession() func() {
+	if w.tr == nil {
+		return func() {}
+	}
+	s, unlock := w.tr.lockSession()
+	w.session = s
+	return unlock
+}
+
 func (w *watcher) loop() {
 	defer func() {
 		panichandler.PanicHandler("molten:companion", recover())
 	}()
-	defer w.closeFollower()
+	defer w.dropTranscript()
 	timer := time.NewTimer(w.m.tick)
 	defer timer.Stop()
 	for {
@@ -1199,10 +1220,17 @@ func (w *watcher) idle() bool {
 	return w.ended
 }
 
-func (w *watcher) closeFollower() {
-	if w.follower != nil {
-		w.follower.close()
-		w.follower = nil
+// dropTranscript lets go of the transcript the watcher follows, and of the session it read from it: the other readers of
+// the transcript go on parsing into that session.
+func (w *watcher) dropTranscript() {
+	w.lock.Lock()
+	h := w.tr
+	if h != nil {
+		w.tr, w.session = nil, nil
+	}
+	w.lock.Unlock()
+	if h != nil {
+		h.release()
 	}
 }
 
@@ -1291,7 +1319,7 @@ func (w *watcher) step() bool {
 	}
 	w.rereadIfAsked()
 	w.link(run)
-	if w.follower == nil {
+	if w.tr == nil {
 		return false
 	}
 	more := w.read()
@@ -1323,6 +1351,7 @@ func (w *watcher) settleSubagents() {
 	}
 	w.lock.Lock()
 	defer w.lock.Unlock()
+	defer w.lockSession()()
 	if w.session == nil {
 		return
 	}
@@ -1345,6 +1374,7 @@ func (w *watcher) settleSubagents() {
 func (w *watcher) sessionPathNow() (string, []string) {
 	w.lock.Lock()
 	defer w.lock.Unlock()
+	defer w.lockSession()()
 	if w.session == nil {
 		return "", nil
 	}
@@ -1360,6 +1390,7 @@ func (w *watcher) readAgentFacts() {
 	dir := w.info.cwd
 	w.lock.Lock()
 	defer w.lock.Unlock()
+	defer w.lockSession()()
 	if w.session == nil {
 		return
 	}
@@ -1507,7 +1538,7 @@ func (w *watcher) noRun() {
 	}
 	if hadSession {
 		// The agent exited: its last session stays on screen, still followed (it may be resumed).
-		if w.follower != nil {
+		if w.tr != nil {
 			w.read()
 		}
 		return
@@ -1522,7 +1553,7 @@ func (w *watcher) unlink() {
 
 // giveBack drops the link without keeping the session among the pane's earlier ones: it is another terminal's.
 func (w *watcher) giveBack() {
-	w.closeFollower()
+	w.dropTranscript()
 	w.m.releaseClaims(w.blockId)
 	w.lock.Lock()
 	defer w.lock.Unlock()
@@ -1536,12 +1567,15 @@ func (w *watcher) giveBack() {
 // may be another pane's).
 func (w *watcher) retire() {
 	w.lock.Lock()
+	unlock := w.lockSession()
 	// An earlier session the user looks at is already among them, and the session it replaced is the agent's own.
 	if w.path == "" || w.session == nil || w.linkedBy == LinkGuessed || w.earlier {
+		unlock()
 		w.lock.Unlock()
 		return
 	}
 	e := EarlierSession{Path: w.path, Title: w.session.Title(), Command: w.session.FirstCommand(), Started: w.session.StartedAt(), Until: w.m.now().UnixMilli()}
+	unlock()
 	w.lock.Unlock()
 	w.m.addEarlier(w.blockId, e)
 }
@@ -1549,11 +1583,11 @@ func (w *watcher) retire() {
 // link finds the session to follow, the most reliable source first: the agent hook's report, the user's pick, then
 // discovery. A link by discovery gives way to a report or a pick, this block's or another's.
 func (w *watcher) link(run molten.AgentRunInfo) {
-	if w.follower != nil && w.m.claimOwner(w.path) != w.blockId {
+	if w.tr != nil && w.m.claimOwner(w.path) != w.blockId {
 		// Another terminal's hook or pick took the session discovery had linked here.
 		w.giveBack()
 	}
-	if by, _ := w.linkKind(); w.follower != nil && weakLink(by) && w.m.reportedByOther(w.blockId, w.path) {
+	if by, _ := w.linkKind(); w.tr != nil && weakLink(by) && w.m.reportedByOther(w.blockId, w.path) {
 		// Another terminal's hook reports it while that terminal's companion is closed (no claim of its own).
 		w.giveBack()
 	}
@@ -1585,7 +1619,7 @@ func (w *watcher) link(run molten.AgentRunInfo) {
 	}
 	now := w.m.now()
 	interval := discoverInterval
-	if w.follower != nil {
+	if w.tr != nil {
 		interval = rediscoverInterval
 	}
 	if now.Sub(w.discoveredAt) < interval {
@@ -1620,7 +1654,7 @@ func (w *watcher) link(run molten.AgentRunInfo) {
 	if now.Sub(time.UnixMilli(run.Started)) < resumeGrace {
 		written = 0
 	}
-	if by, _ := w.linkKind(); w.follower != nil && by == LinkGuessed && current != nil && guessedElsewhere == 0 {
+	if by, _ := w.linkKind(); w.tr != nil && by == LinkGuessed && current != nil && guessedElsewhere == 0 {
 		// A guess made while discovery could not tell (within the resume grace, before the session's first record)
 		// becomes discovery's link once discovery would choose the same session on its own (#799).
 		if chosen, ambiguous := chooseCandidate(free, written, run.Started, runs); chosen != nil && !ambiguous && chosen.Path == w.path {
@@ -1628,7 +1662,7 @@ func (w *watcher) link(run molten.AgentRunInfo) {
 			return
 		}
 	}
-	if by, _ := w.linkKind(); w.follower != nil && by == LinkGuessed {
+	if by, _ := w.linkKind(); w.tr != nil && by == LinkGuessed {
 		// Several panes of the folder keep a guess from following a /clear by the rule below. A guess moves to a
 		// session started after the linked one only when this pane's agent wrote it as far as its activity tells and
 		// no other pane's agent may have: otherwise two panes would race for the newest session.
@@ -1644,7 +1678,7 @@ func (w *watcher) link(run molten.AgentRunInfo) {
 			return
 		}
 	}
-	if w.follower != nil {
+	if w.tr != nil {
 		// Already linked by discovery: move only to the one session started after the linked one (a /clear).
 		var newer []Candidate
 		for _, c := range free {
@@ -1804,7 +1838,7 @@ func (w *watcher) setEarlier(earlier bool, live string) {
 
 func (w *watcher) follow(path string, linkedBy string, started int64, guess string) {
 	w.lock.Lock()
-	same := w.path == path && w.follower != nil
+	same := w.path == path && w.tr != nil
 	if same && (w.linkedBy != linkedBy || w.guess != guess) {
 		w.linkedBy, w.guess = linkedBy, guess
 		w.version++
@@ -1825,32 +1859,37 @@ func (w *watcher) follow(path string, linkedBy string, started int64, guess stri
 		return
 	}
 	w.retire()
-	w.closeFollower()
-	f, err := openFollower(resolved)
+	fresh := w.fresh
+	w.fresh = false
+	// The transcript is shared with the checkpoint and Brokk's reader: this one reads the diffs too, and what the others
+	// already read is not read again (#2841).
+	h, err := w.m.transcripts.acquire(w.adapter, resolved, true, fresh)
 	if err != nil {
+		w.dropTranscript()
 		w.m.releaseClaims(w.blockId)
 		w.setStatus(StatusSearching, uimsg.Make("companion.transcriptunopened"), "The session transcript could not be opened.")
 		return
 	}
-	w.follower = f
 	w.linkedStarted = started
 	w.quietAt = time.Time{}
+	session, unlockSession := h.lockSession()
+	unlockSession()
 	w.lock.Lock()
-	defer w.lock.Unlock()
-	w.path, w.linkedBy, w.guess, w.session = resolved, linkedBy, guess, MakeSession()
-	initSession(w.adapter, resolved, w.session)
+	old := w.tr
+	w.tr = h
+	w.path, w.linkedBy, w.guess, w.session = resolved, linkedBy, guess, session
 	// Another session's answer may have the same index and revision: the first event of this one carries its text.
 	w.latestStarted = false
 	w.status, w.message, w.messageText = StatusLoading, "", nil
 	w.version++
+	w.lock.Unlock()
+	if old != nil {
+		old.release()
+	}
 }
 
-// parseLine reads one record into the session. A very large record (a tool's whole output) is decoded only when it
-// may carry a file change; otherwise only the call it ends is read from it.
-func (w *watcher) parseLine(s *Session, line []byte) {
-	parseRecordLine(w.adapter, s, line)
-}
-
+// parseRecordLine reads one record into the session. A very large record (a tool's whole output) is decoded only when
+// it may carry a file change; otherwise only the call it ends is read from it.
 func parseRecordLine(adapter Adapter, s *Session, line []byte) {
 	if len(line) > largeRecordBytes {
 		carries := false
@@ -1891,19 +1930,11 @@ func parseRecordLine(adapter Adapter, s *Session, line []byte) {
 func (w *watcher) read() bool {
 	w.lock.Lock()
 	defer w.lock.Unlock()
-	reset, more, err := w.follower.poll(func(line []byte) {
-		w.parseLine(w.session, line)
-	})
-	if reset {
-		// Replaced or truncated: read it again from the start, into a new session.
-		w.session = MakeSession()
-		initSession(w.adapter, w.path, w.session)
-		w.version++
-		return true
-	}
-	if err != nil {
-		w.follower.close()
-		w.follower = nil
+	res := w.tr.sync(1)
+	if res.err != nil {
+		h := w.tr
+		w.tr, w.session = nil, nil
+		h.release()
 		w.path = ""
 		w.status, w.message = StatusSearching, "The session transcript is no longer readable."
 		w.messageText = uimsg.Make("companion.transcriptgone")
@@ -1911,6 +1942,13 @@ func (w *watcher) read() bool {
 		w.m.releaseClaims(w.blockId)
 		return false
 	}
+	defer w.lockSession()()
+	if res.replaced {
+		// Replaced or truncated, or read again: the session is another, read again from the start.
+		w.version++
+		return true
+	}
+	more := res.more
 	// Limits that arrive while the gauges are off are not kept.
 	if w.agent == "codex" && !w.m.codexLimitsKept() {
 		w.session.ClearCodexLimits()
@@ -1934,6 +1972,7 @@ func (w *watcher) read() bool {
 func (w *watcher) viewKey() string {
 	w.lock.Lock()
 	defer w.lock.Unlock()
+	defer w.lockSession()()
 	sv := int64(0)
 	if w.session != nil {
 		sv = w.session.Version
@@ -1958,6 +1997,7 @@ func (w *watcher) publishIfChanged() {
 func (w *watcher) view(elide bool) CompanionView {
 	w.lock.Lock()
 	defer w.lock.Unlock()
+	defer w.lockSession()()
 	v := CompanionView{
 		BlockId: w.blockId,
 		Version: w.m.nextVersion(),
@@ -2022,6 +2062,7 @@ func (w *watcher) view(elide bool) CompanionView {
 func (w *watcher) answer(index int) (AnswerView, error) {
 	w.lock.Lock()
 	defer w.lock.Unlock()
+	defer w.lockSession()()
 	if w.session == nil {
 		return AnswerView{}, errNoSession()
 	}
@@ -2035,6 +2076,7 @@ func (w *watcher) answer(index int) (AnswerView, error) {
 func (w *watcher) diff(path string) (FileDiff, error) {
 	w.lock.Lock()
 	defer w.lock.Unlock()
+	defer w.lockSession()()
 	if w.session == nil {
 		return FileDiff{}, errNoSession()
 	}

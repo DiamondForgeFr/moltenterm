@@ -13,7 +13,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten"
 )
 
-func copyFixture(t *testing.T, fixture string, dest string) {
+func copyFixture(t testing.TB, fixture string, dest string) {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join("testdata", fixture))
 	if err != nil {
@@ -53,9 +53,11 @@ func TestSessionReaderClaudeDigest(t *testing.T) {
 	if len(d.Files) != 2 || d.Files[0].Path != "/work/demo/notes.md" {
 		t.Fatalf("files: %+v", d.Files)
 	}
-	if r.session.diffBytes != 0 {
-		t.Fatal("a reader keeps no diff")
-	}
+	r.withSession(func(s *Session) {
+		if s.diffBytes != 0 {
+			t.Fatal("a reader keeps no diff")
+		}
+	})
 
 	f, _ := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
 	f.WriteString(`{"type":"user","message":{"role":"user","content":"<system-reminder>x</system-reminder>Third prompt"},"sessionId":"11111111-2222-3333-4444-555555555555","timestamp":"2026-10-04T10:02:00.000Z"}` + "\n")
