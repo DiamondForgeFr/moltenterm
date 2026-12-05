@@ -104,6 +104,10 @@ func ExecRunnerInput(ctx context.Context, dir string, input []byte, name string,
 	if err != nil {
 		return nil, err
 	}
+	// Every gh call goes through the one GithubClient (#2850), which runs the program through this function again.
+	if name == "gh" && input == nil && !runsDirect(ctx) {
+		return sharedGithubClient().Run(ctx, dir, name, args...)
+	}
 	// The program is resolved before the command is built: exec.Command looks the bare name up in the process's own
 	// PATH and keeps that failure in cmd.Err, which setting cmd.Path afterwards does not clear.
 	cmd := spawns.Command(ctx, program, args...)

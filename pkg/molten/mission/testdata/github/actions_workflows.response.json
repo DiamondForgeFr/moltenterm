@@ -1,0 +1,1 @@
+{"total_count":3,"workflows":[{"id":11,"name":"CI Workflow","path":".github/workflows/ci.yml","state":"active"},{"id":12,"name":"Release Workflow","path":".github/workflows/release.yml","state":"active"},{"id":13,"name":"Nightly Workflow","path":".github/workflows/nightly.yml","state":"disabled_manually"}]}
