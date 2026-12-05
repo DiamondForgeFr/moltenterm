@@ -13,7 +13,6 @@ const Allowed: Record<string, string> = {
     "workspace-edit.ts": "a double-click handed from one tab view to the next across a switch, read within 500 ms",
     "sidebar/sidebar-switch.ts":
         "the switch's slide handed to the tab view that shows the new workspace, 2.5 s at most",
-    "sidebar/sidebar-snapshot.ts": "captures of each workspace's sidebar for the swipe, retaken by each view at rest",
     "sidebar/sidebar-workspaces.ts": "the last workspace list, drawn by a new tab view until wavesrv answers",
     "switch-layout/layout-memory.ts":
         "this run's copy of each workspace's remembered layout, read by every view at once (#2407); the workspace's meta keeps it across a restart",

@@ -16,6 +16,7 @@ import { prefersReducedMotion } from "../molten-motion";
 import { readWorkspaceSources } from "../workspace-sources";
 import { settleFrames, SettleMs, settleOffset, SwipeAbsorb, SwipeSettle, workspaceAtNumber } from "./sidebar-swipe";
 import { clearLeave, holdLeave, playLeave, prepareLeave } from "../switch-layout/layout-frames";
+import { flushSidebarCapture } from "./sidebar-snapshot";
 import { makeSwitchIntent } from "./switch-intent";
 
 export const SwitchIntentKey = "moltenterm:sidebar-switch";
@@ -149,6 +150,7 @@ export function switchFromSidebar(workspaceId: string, direction: -1 | 1, swipe?
     if (!workspaceId || workspaceId === globalStore.get(atoms.workspace)?.oid) {
         return;
     }
+    flushLeavingCapture();
     const token = ++switchToken;
     if (swipe != null) {
         askSwitch(workspaceId, direction, swipe);
@@ -200,7 +202,16 @@ function askSwitch(workspaceId: string, direction: -1 | 1, swipe: SwitchSwipe) {
     getApi().switchWorkspace(workspaceId);
 }
 
-const dotIntent = makeSwitchIntent((workspaceId) => (getApi() as any).moltentermSwitchIntent?.({ workspaceId }));
+// The view on screen is about to be left: its sidebar's capture is brought up to date while it still is on screen, for
+// the neighbours that show it in a swipe (#2843, sidebar-snapshot.ts).
+function flushLeavingCapture() {
+    flushSidebarCapture(globalStore.get(atoms.workspace)?.oid);
+}
+
+const dotIntent = makeSwitchIntent((workspaceId) => {
+    flushLeavingCapture();
+    (getApi() as any).moltentermSwitchIntent?.({ workspaceId });
+});
 
 // The pointer rests on a workspace's dot (a dwell, not a sweep across it): main decodes that workspace's last picture
 // ahead of the click (#2375).
