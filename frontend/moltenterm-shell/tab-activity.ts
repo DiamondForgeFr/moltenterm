@@ -10,7 +10,10 @@
 // Every periodic job of the MoltenTerm frontend goes through every(): it declares its period in each state, pauses
 // when it should not run and runs at once when it comes back overdue. A lint rule keeps setInterval out of the other
 // MoltenTerm files. The root element carries data-mt-motion="still" whenever the view is not active, so infinite
-// working animations stand still (moltenterm-shell.css).
+// working animations stand still (moltenterm-shell.css). It carries data-mt-sight="away" only while nobody can see the
+// view (another tab or workspace on screen, a hidden or minimised window): an animation that must keep running in a
+// window that is shown but has not the focus (Brokk's comm screen, the sidebar's dots) stops on that one alone, so
+// nothing changes for a view that shows (#2849).
 
 import { atoms } from "@/app/store/global-atoms";
 import { globalStore } from "@/app/store/jotaiStore";
@@ -22,6 +25,7 @@ import {
     ActivityScheduler,
     ActivityState,
     deriveActivity,
+    isShowing,
     WindowActivity,
 } from "./tab-activity-model";
 import { getWindowWorkspaceIdAtom } from "./tab-workspace";
@@ -169,6 +173,7 @@ export class TabActivity {
         }
         root.dataset.mtActivity = state;
         root.dataset.mtMotion = state === "active" ? "live" : "still";
+        root.dataset.mtSight = isShowing(state) ? "shown" : "away";
     }
 }
 

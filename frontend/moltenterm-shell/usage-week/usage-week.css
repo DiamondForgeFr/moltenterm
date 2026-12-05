@@ -238,6 +238,11 @@ button.mt-uw-logo:focus-visible {
     }
 }
 
+/* Out of sight only (#2849): the sheen moves a background, which repaints at every frame it runs. */
+:root[data-mt-sight="away"] .mt-uw-cell.is-reset::after {
+    animation-play-state: paused;
+}
+
 /* A day outside a month's window (#2532), before its reset date or from the next reset's date on: an empty block with a
    dashed outline, no fill and no figure. */
 .mt-uw-cell.is-out {

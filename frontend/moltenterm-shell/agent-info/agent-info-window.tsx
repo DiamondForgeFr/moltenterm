@@ -43,13 +43,13 @@ import { GroupHeader } from "../suite/group-header";
 import { Tag } from "../suite/labels";
 import { BlockCount, BlockRows, DominoLoader, SectionBlock } from "../suite/suite";
 import { suiteIcon } from "../suite/suite-icons";
-import { always, TabActivity } from "../tab-activity";
 import { useTabIdentity } from "../tab-identity-ui";
 import { when } from "../time-format";
 import { pathBaseName, readWorkspaceProject } from "../workspace-project";
 import { readWorktreeLink } from "../worktree-model";
 import { goToAgent, useLinkedAgents, useWorkspaceName, type LinkedAgentRow } from "./agent-info-hooks";
 import { agentTool, sharedPages, startedAgo, type SharedPage } from "./agent-info-model";
+import { pollPages } from "./agent-info-pages-poll";
 import { linkedSummary, pagesSummary, toolkitSummary } from "./agent-info-summary";
 import {
     commandRows,
@@ -70,7 +70,6 @@ const Line = "flex w-full items-center gap-2 px-4 py-1.5 text-left text-12 text-
 const LineButton = cn(Line, "cursor-pointer hover:bg-hover hover:text-primary focus-visible:-outline-offset-2");
 const PlainLine =
     "flex w-full cursor-pointer items-center gap-2 rounded-6 px-2 py-1.5 text-left text-12 text-secondary hover:bg-veil/[0.06] hover:text-primary";
-const PagesPollMs = 5000;
 const PageCallTimeoutMs = 3000;
 
 // What a section reads: the agent, its companion, its links and where it works.
@@ -527,7 +526,7 @@ function usePagesOf(workspaceId: string, agentBlockId: string): SharedPage[] {
                 }
             });
         load();
-        const stop = TabActivity.getInstance().every(always(PagesPollMs), load, "agent-info-pages");
+        const stop = pollPages(load);
         return () => {
             cancelled = true;
             stop();
