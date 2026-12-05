@@ -1,16 +1,18 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-/* global process, URL */
+/* global console, process, URL */
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+    BundlePaths,
     changedFiles,
+    describeSelection,
     extraVitestFiles,
     goGraph,
     GoReaders,
@@ -20,14 +22,17 @@ import {
     moltenAnswers,
     parseArgs,
     parseJsonStream,
+    PerfBundleTask,
+    perfCommand,
+    PerfPaths,
     planChanges,
     queryImporters,
     runSelection,
     select,
     selectGoPackages,
     selectGoReaders,
-    slotted,
     SlotRunPrefix,
+    slotted,
     VitestSetupFiles,
 } from "./moltenterm-affected.mjs";
 
@@ -165,6 +170,7 @@ describe("shared ground and job decisions", () => {
         const plan = planChanges(["frontend/app/view/term/term.tsx", file]);
         expect(plan.full ?? "(a selection)", `${file} must run everything`).toContain(file);
         expect(Object.values(plan.jobs).every((job) => job.run)).toBe(true);
+        expect(plan.local.bundle.run, `${file} must run the bundle check`).toBe(true);
     });
 
     it("traces the RPC handlers like any other code", () => {
@@ -213,6 +219,43 @@ describe("shared ground and job decisions", () => {
         const withReader = planChanges(["UPSTREAM.md"], { goReaders: { "cmd/wsh/cmd": ["UPSTREAM.md"] } });
         expect(withReader.jobs.backend).toMatchObject({ run: true });
         expect(withReader.jobs.gobuild.run).toBe(false);
+    });
+
+    it("builds the bundle in the local CI only for a change that can move it (#2354)", () => {
+        const bundle = (...files) => planChanges(files).local.bundle;
+        for (const file of [
+            "frontend/app/view/term/term.tsx",
+            "emain/emain.ts",
+            "index.html",
+            "public/logo.svg",
+            "scripts/perf/budgets.json",
+            "schema/settings.json",
+            "pkg/wconfig/defaultconfig/settings.json",
+            "pkg/molten/buildchannel/gated-features.json",
+        ]) {
+            expect(bundle(file).run, file).toBe(true);
+        }
+        // A Go-only change, a test, a document and the pipeline's own file leave the bundle as it was. CI's Perf budgets
+        // job still runs for wavesrv's start-up (cmd/server, db): the bundle check does not.
+        for (const file of [
+            "pkg/molten/x.go",
+            "pkg/wconfig/settingsconfig.go",
+            "cmd/server/main-server.go",
+            "db/migrations/1.sql",
+            "frontend/app/view/term/term.test.tsx",
+            "README.md",
+            ".molten/project.json",
+        ]) {
+            expect(bundle(file).run, file).toBe(false);
+        }
+        expect(planChanges(["cmd/server/main-server.go"]).jobs.perf.run).toBe(true);
+        expect(bundle("pkg/molten/x.go").why).toMatch(/nothing the bundle is built from/);
+        expect(bundle("pkg/molten/x.go", "frontend/a.ts", "frontend/b.ts").why).toBe(
+            "frontend/a.ts changed (and 1 more)"
+        );
+        expect(bundle("package.json").why).toMatch(/everything runs: package.json is shared ground/);
+        expect(PerfPaths).toEqual(expect.arrayContaining(BundlePaths));
+        expect(PerfPaths).toContain("cmd/server/");
     });
 
     it("names every vitest setup file of the configuration as shared ground", () => {
@@ -280,7 +323,8 @@ describe("arguments", () => {
             full: true,
             fullReason: "push to develop",
         });
-        expect(() => parseArgs(["--only", "rust"])).toThrow(/go or vitest/);
+        expect(parseArgs(["--run", "--only", "perf"])).toMatchObject({ mode: "run", only: "perf", extra: [] });
+        expect(() => parseArgs(["--only", "rust"])).toThrow(/go, vitest or perf/);
         expect(() => parseArgs(["--run", "--", "-v"])).toThrow(/need --only/);
         expect(() => parseArgs(["--base"])).toThrow(/needs a value/);
         expect(() => parseArgs(["--bogus"])).toThrow(/unknown argument/);
@@ -311,6 +355,20 @@ describe("heavy-work slots (#2767)", () => {
         expect(moltenAnswers(answer({ status: null, signal: "SIGTERM", error: new Error("ETIMEDOUT") }))).toBe(false);
     });
 
+    it("names the run: a bundle build takes a build slot, a suite a tests slot", () => {
+        expect(slotted(PerfBundleTask, true, "build")).toEqual([
+            "molten",
+            "slot",
+            "run",
+            "--kind",
+            "build",
+            "--",
+            "task",
+            "perf:bundle",
+        ]);
+        expect(slotted(PerfBundleTask, false, "build")).toEqual(PerfBundleTask);
+    });
+
     it("does not ask when no suite runs", () => {
         let asked = 0;
         const nothing = {
@@ -324,6 +382,108 @@ describe("heavy-work slots (#2767)", () => {
             })
         ).toBe(0);
         expect(asked).toBe(0);
+    });
+});
+
+describe("the bundle budgets in the local CI (#2354)", () => {
+    const quiet = () => vi.spyOn(console, "log").mockImplementation(() => {});
+
+    it("runs the Taskfile's `perf:bundle`, which gates with the profile and the budgets file CI uses", () => {
+        expect(perfCommand([])).toEqual(["task", "perf:bundle"]);
+        expect(perfCommand(["--out", "x"])).toEqual(["task", "perf:bundle", "--", "--out", "x"]);
+        const taskfile = fs.readFileSync(path.join(RepoRoot, "Taskfile.yml"), "utf8");
+        const target = taskfile.match(/^ {4}perf:bundle:\n((?: {8}.*\n|\n)+)/m)?.[1] ?? "";
+        expect(target).toContain("npm run build:prod");
+        expect(target).toContain("perf.mjs run --profile ci --scenarios bundle --gate ci");
+        const workflow = fs.readFileSync(path.join(RepoRoot, ".github/workflows/ci.yml"), "utf8");
+        expect(workflow).toContain("perf.mjs run --profile ci --gate ci");
+    });
+
+    it("is a job of the project's local CI, in a lane of its own", () => {
+        const pipeline = JSON.parse(fs.readFileSync(path.join(RepoRoot, ".molten/project.json"), "utf8"));
+        const job = pipeline.ci.jobs.find((candidate) => candidate.name === "perf");
+        expect(job.run).toBe("node scripts/moltenterm-affected.mjs --run --only perf");
+        expect(job.lane).toBe("perf");
+        expect(pipeline.ci.jobs.filter((candidate) => candidate.lane === "perf")).toHaveLength(1);
+    });
+
+    it("builds the bundle in a build slot when the change can move it, and fails with the check's exit code", () => {
+        const log = quiet();
+        const ran = [];
+        const suite = (name, command) => {
+            ran.push([name, ...command]);
+            return 0;
+        };
+        const selected = { perf: { run: true, why: "frontend/a.ts changed" } };
+        expect(runSelection(selected, RepoRoot, [], () => true, suite)).toBe(0);
+        expect(runSelection(selected, RepoRoot, [], () => false, suite)).toBe(0);
+        expect(ran).toEqual([
+            ["perf", "molten", "slot", "run", "--kind", "build", "--", "task", "perf:bundle"],
+            ["perf", "task", "perf:bundle"],
+        ]);
+        expect(
+            runSelection(
+                selected,
+                RepoRoot,
+                [],
+                () => false,
+                () => 1
+            )
+        ).toBe(1);
+        log.mockRestore();
+    });
+
+    it("builds nothing, and asks nothing, when the change cannot move the bundle", () => {
+        const log = quiet();
+        let asked = 0;
+        const suite = () => {
+            throw new Error("no suite may start");
+        };
+        const skipped = { perf: { run: false, why: "the change touches nothing the bundle is built from" } };
+        expect(
+            runSelection(
+                skipped,
+                RepoRoot,
+                [],
+                () => {
+                    asked++;
+                    return true;
+                },
+                suite
+            )
+        ).toBe(0);
+        expect(asked).toBe(0);
+        expect(log).toHaveBeenCalledWith(expect.stringContaining("no bundle build"));
+        log.mockRestore();
+    });
+
+    // A relative import that leaves frontend/ reads a file the renderer bundle is built from (the settings schemas, the
+    // defaults, the gated features): BundlePaths must name it, or a change to it is never checked. Scanned while the
+    // file is collected (no timeout there, AGENTS.md "Load-proof tests"). Stylesheets are not read: none leaves.
+    const RelativeImport =
+        /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\bnew URL\(\s*)["'](\.{1,2}\/[^"'?\n]+)(?:\?[^"'\n]*)?["']/g;
+    const leaving = (() => {
+        const found = new Map();
+        for (const name of fs.readdirSync(path.join(RepoRoot, "frontend"), { recursive: true })) {
+            const rel = `frontend/${name.split(path.sep).join("/")}`;
+            if (!/\.(ts|tsx|js|jsx|mjs|cjs)$/.test(rel) || /\.(test|spec)\.|\.d\.ts$|(^|\/)node_modules\//.test(rel)) {
+                continue;
+            }
+            const source = fs.readFileSync(path.join(RepoRoot, rel), "utf8");
+            for (const [, specifier] of source.matchAll(RelativeImport)) {
+                const target = path.posix.join(path.posix.dirname(rel), specifier);
+                if (!target.startsWith("frontend/") && !found.has(target)) {
+                    found.set(target, rel);
+                }
+            }
+        }
+        return found;
+    })();
+
+    it("names every file the renderer imports from outside frontend/", () => {
+        expect([...leaving.keys()].some((target) => target.startsWith("schema/"))).toBe(true);
+        const unnamed = [...leaving].filter(([target]) => !planChanges([target]).local.bundle.run);
+        expect(unnamed.map(([target, importer]) => `${target} (imported by ${importer})`)).toEqual([]);
     });
 });
 
@@ -381,6 +541,31 @@ describe("the change, from git", () => {
                 "old.txt",
             ]);
             expect(changedFiles(dir, "develop", "HEAD").files).toEqual(["new.txt", "old.txt"]);
+        },
+        GitTimeout.timeout
+    );
+
+    it(
+        "selects only the bundle check with --only perf: none for a Go-only change, no Go or vitest graph either way (#2354)",
+        async () => {
+            repo();
+            write("pkg/molten/x.go", "package molten\n");
+            const goOnly = await select({ root: dir, base: "develop", only: "perf" });
+            expect(goOnly.perf).toMatchObject({ run: false });
+            expect(goOnly.perf.why).toMatch(/nothing the bundle is built from/);
+            expect(goOnly.go).toBeNull();
+            expect(goOnly.vitest).toBeNull();
+            write("frontend/a.ts", "edited\n");
+            const frontend = await select({ root: dir, base: "develop", only: "perf" });
+            expect(frontend.perf).toEqual({ run: true, why: "frontend/a.ts changed" });
+            expect(frontend.go).toBeNull();
+            expect(frontend.vitest).toBeNull();
+            expect(describeSelection(frontend)).toMatch(/bundle\s+runs \(local CI only\): frontend\/a\.ts changed/);
+            git("checkout", "--quiet", "--", ".");
+            fs.rmSync(path.join(dir, "pkg"), { recursive: true });
+            const unchanged = await select({ root: dir, base: "develop", only: "perf" });
+            expect(unchanged.perf.run).toBe(true);
+            expect(unchanged.perf.why).toMatch(/no change against the base/);
         },
         GitTimeout.timeout
     );

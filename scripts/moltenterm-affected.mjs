@@ -19,18 +19,21 @@
 // any error on the way. Never less.
 //
 // Usage: node scripts/moltenterm-affected.mjs [--print | --run | --plan] [--base <ref>] [--head <ref>]
-//            [--only go|vitest] [--full [--full-reason <text>]] [--json] [--summary] [--outputs] [-- <suite args>]
+//            [--only go|vitest|perf] [--full [--full-reason <text>]] [--json] [--summary] [--outputs] [-- <suite args>]
 //   --print    what to run (the default). --run runs it. --plan prints the CI's job decisions (needs neither Go nor
 //              node_modules).
 //   --head     diffs the base with that commit instead of the working tree; the graphs stay the working tree's.
 //   --summary  appends the selection to $GITHUB_STEP_SUMMARY; --outputs writes the plan to $GITHUB_OUTPUT.
+//   --only     one suite. `perf` is the performance budgets of the renderer bundle (#2354): with --run it builds the
+//              frontend and checks them (`task perf:bundle`, the one command and the one budgets file CI's Perf budgets
+//              job gates with), only when the change touches what the bundle is built from, and never without --only perf.
 //   -- <args>  extra arguments for the one suite --only names (e.g. `-- -count=1` for go test).
 // Exit code: the suites' with --run, 2 on a usage error.
 //
-// Heavy-work slots (#2767, FR-SHELL-161): a suite takes every core it is given, so with --run each of the two goes through
-// `molten slot run --kind tests -- <command>` when `molten` answers (a MoltenTerm terminal, a MoltenTerm that knows slots):
-// it waits for its turn, runs narrower and at a lower priority, and exits with the suite's own code. Anywhere else the
-// suites run as they always did.
+// Heavy-work slots (#2767, FR-SHELL-161): a suite takes every core it is given, so with --run each of them goes through
+// `molten slot run --kind tests -- <command>` (`--kind build` for the bundle) when `molten` answers (a MoltenTerm terminal,
+// a MoltenTerm that knows slots): it waits for its turn, runs narrower and at a lower priority, and exits with the suite's
+// own code. Anywhere else the suites run as they always did.
 
 /* global console, process */
 
@@ -96,9 +99,23 @@ export const GoReaderPattern =
 export const VitestReaderPattern =
     /\bfrom\s+["'](node:)?(fs|fs\/promises|child_process)["']|\b(require|import)\(\s*["'](node:)?(fs|fs\/promises|child_process)["']\s*\)/;
 
-// What the Perf budgets measure (scripts/perf/README.md): the renderer bundle, Electron main, wavesrv's start-up and
-// the harness. Test files move none of it.
-export const PerfPaths = ["frontend/", "emain/", "index.html", "public/", "scripts/perf/", "cmd/server/", "db/"];
+// What the renderer bundle (dist/frontend) is built from, and what its budgets are measured with (#2354): the renderer's
+// sources, Electron main (the same `npm run build:prod` builds it, and CI's budgets have always listed it), the harness,
+// and the data files the renderer imports from outside frontend/ (the settings schemas and defaults, the gated-features
+// registry). Test files move none of it. A relative import that leaves frontend/ must name its target here:
+// scripts/moltenterm-affected.test.mjs fails otherwise.
+export const BundlePaths = [
+    "frontend/",
+    "emain/",
+    "index.html",
+    "public/",
+    "scripts/perf/",
+    "schema/",
+    "pkg/wconfig/defaultconfig/",
+    "pkg/molten/buildchannel/gated-features.json",
+];
+// What the Perf budgets measure (scripts/perf/README.md): the bundle's inputs and wavesrv's start-up.
+export const PerfPaths = [...BundlePaths, "cmd/server/", "db/"];
 // What the dependency scan reads (scripts/security/scan.mjs), and the scanner itself.
 export const DepsPaths = [
     "package.json",
@@ -208,7 +225,7 @@ export function selectGoReaders(files, readers) {
 
 // The job decisions, from the changed paths alone (no Go, no node_modules): what CI's Select job needs.
 export function planChanges(files, { localeKinds = {}, goReaders = {}, full = null } = {}) {
-    const plan = { files, full, localesAdded: [], goReaders: [], jobs: {} };
+    const plan = { files, full, localesAdded: [], goReaders: [], jobs: {}, local: {} };
     if (plan.full == null && files.length === 0) {
         plan.full = "no change against the base: the base itself is checked";
     }
@@ -232,6 +249,7 @@ export function planChanges(files, { localeKinds = {}, goReaders = {}, full = nu
     const goFiles = files.filter((file) => under(file, GoSourceRoots) != null);
     const goBuilt = goFiles.filter((file) => !isTestFile(file));
     const perf = files.filter((file) => under(file, PerfPaths) != null && !isTestFile(file));
+    const bundle = files.filter((file) => under(file, BundlePaths) != null && !isTestFile(file));
     const deps = files.filter((file) => under(file, DepsPaths) != null);
     const changed = (list) =>
         list.length > 0 ? `${list[0]} changed${list.length > 1 ? ` (and ${list.length - 1} more)` : ""}` : null;
@@ -250,6 +268,14 @@ export function planChanges(files, { localeKinds = {}, goReaders = {}, full = nu
             `the change touches nothing the budgets measure (${PerfPaths.join(", ")}; test files excluded)`
         ),
         deps: decide(changed(deps), "no manifest, lock file or scanner file changed"),
+    };
+    // What only the local CI decides: CI's Perf budgets job also measures wavesrv's start-up, which the bundle check
+    // does not, so a Go-only change never pays for a bundle build.
+    plan.local = {
+        bundle: decide(
+            changed(bundle),
+            `the change touches nothing the bundle is built from (${BundlePaths.join(", ")}; test files excluded)`
+        ),
     };
     return plan;
 }
@@ -578,6 +604,7 @@ export async function select(options) {
         plan: null,
         go: null,
         vitest: null,
+        perf: null,
     };
     let files = [];
     let full = options.full ? options.fullReason || "--full was given" : null;
@@ -606,6 +633,10 @@ export async function select(options) {
     const plan = planChanges(files, { localeKinds, goReaders, full });
     selection.plan = plan;
     if (options.mode === "plan") {
+        return selection;
+    }
+    if (options.only === "perf") {
+        selection.perf = plan.local.bundle;
         return selection;
     }
     if (options.only !== "vitest") {
@@ -667,6 +698,14 @@ function vitestCommand(vitest, extra) {
         : ["npx", "vitest", "run", ...vitest.files, ...extra];
 }
 
+// The Taskfile's own target builds the frontend and checks the bundle scenario against scripts/perf/budgets.json, as CI's
+// Perf budgets job does for the whole `ci` profile: the budgets and the tolerances are written once, there.
+export const PerfBundleTask = ["task", "perf:bundle"];
+
+export function perfCommand(extra) {
+    return extra.length > 0 ? [...PerfBundleTask, "--", ...extra] : PerfBundleTask;
+}
+
 export function describeSelection(selection) {
     const lines = [];
     const { plan } = selection;
@@ -679,6 +718,9 @@ export function describeSelection(selection) {
     }
     for (const [job, { run: runs, why }] of Object.entries(plan.jobs)) {
         lines.push(`  ${job.padEnd(8)} ${runs ? "runs" : "skips"}: ${why}`);
+    }
+    for (const [job, { run: runs, why }] of Object.entries(plan.local)) {
+        lines.push(`  ${job.padEnd(8)} ${runs ? "runs" : "skips"} (local CI only): ${why}`);
     }
     if (selection.go != null) {
         const go = selection.go;
@@ -775,11 +817,16 @@ function runSuite(name, command, root) {
 // The command a suite is run through to take a heavy-work slot, and what it asks MoltenTerm: a terminal of MoltenTerm that
 // knows slots answers `molten slot status` with exit 0. Nothing waits for the answer for long, and any other answer (no
 // `molten`, not in a MoltenTerm terminal, an older MoltenTerm) runs the suite as it is.
-export const SlotRunPrefix = ["molten", "slot", "run", "--kind", "tests", "--"];
+export const SlotRunPrefix = slotRunPrefix("tests");
 export const SlotProbeTimeoutMs = 15_000;
 
-export function slotted(command, throughSlot) {
-    return throughSlot ? [...SlotRunPrefix, ...command] : command;
+// `molten slot run --kind` names the run: tests, or build for the bundle.
+function slotRunPrefix(kind) {
+    return ["molten", "slot", "run", "--kind", kind, "--"];
+}
+
+export function slotted(command, throughSlot, kind = "tests") {
+    return throughSlot ? [...slotRunPrefix(kind), ...command] : command;
 }
 
 export function moltenAnswers(spawn = spawnSync) {
@@ -790,33 +837,41 @@ export function moltenAnswers(spawn = spawnSync) {
     return result.error == null && result.status === 0;
 }
 
-export function runSelection(selection, root, extra, answers = moltenAnswers) {
+export function runSelection(selection, root, extra, answers = moltenAnswers, suite = runSuite) {
     let status = 0;
     let throughSlot = null;
     // Asked once, and only when a suite runs.
-    const inSlot = (command) => {
+    const inSlot = (command, kind) => {
         throughSlot ??= answers();
-        return slotted(command, throughSlot);
+        return slotted(command, throughSlot, kind);
     };
     if (selection.vitest != null) {
         if (selection.vitest.full == null && selection.vitest.files.length === 0) {
             console.log("\n▶ frontend: no test file selected");
         } else {
-            status ||= runSuite("frontend", inSlot(vitestCommand(selection.vitest, extra)), root);
+            status ||= suite("frontend", inSlot(vitestCommand(selection.vitest, extra)), root);
         }
     }
     if (selection.go != null) {
         if (selection.go.full == null && selection.go.packages.length === 0) {
             console.log("\n▶ go: no package selected");
         } else {
-            status ||= runSuite("go", inSlot(goCommand(selection.go, extra)), root);
+            status ||= suite("go", inSlot(goCommand(selection.go, extra)), root);
+        }
+    }
+    if (selection.perf != null) {
+        if (!selection.perf.run) {
+            console.log(`\n▶ perf: no bundle build, ${selection.perf.why}`);
+        } else {
+            console.log(`\n▶ perf: the bundle budgets are checked (${selection.perf.why})`);
+            status ||= suite("perf", inSlot(perfCommand(extra), "build"), root);
         }
     }
     return status;
 }
 
 const Usage =
-    "Usage: node scripts/moltenterm-affected.mjs [--print | --run | --plan] [--base <ref>] [--head <ref>] [--only go|vitest] " +
+    "Usage: node scripts/moltenterm-affected.mjs [--print | --run | --plan] [--base <ref>] [--head <ref>] [--only go|vitest|perf] " +
     "[--full [--full-reason <text>]] [--json] [--summary] [--outputs] [-- <suite args>]";
 
 export function parseArgs(argv) {
@@ -867,8 +922,8 @@ export function parseArgs(argv) {
                 throw new Error(`unknown argument ${arg}`);
         }
     }
-    if (options.only != null && !["go", "vitest"].includes(options.only)) {
-        throw new Error("--only takes go or vitest");
+    if (options.only != null && !["go", "vitest", "perf"].includes(options.only)) {
+        throw new Error("--only takes go, vitest or perf");
     }
     if (options.extra.length > 0 && options.only == null) {
         throw new Error("arguments after -- need --only, to say which suite takes them");

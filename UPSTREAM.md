@@ -227,6 +227,7 @@ files. CI compares a pull request's merge commit with its first parent (`--base 
 | --- | --- |
 | `node scripts/moltenterm-affected.mjs --print` | Lists the Go packages and vitest files to run, each with why, and the CI job decisions |
 | `node scripts/moltenterm-affected.mjs --run` | Runs them (`--only go` or `--only vitest` for one suite; arguments after `--` go to it) |
+| `node scripts/moltenterm-affected.mjs --run --only perf` | The bundle's performance budgets (`task perf:bundle`), only when the change touches what the renderer bundle is built from; never part of a plain `--run` |
 | `node scripts/moltenterm-affected.mjs --plan` | The CI job decisions only, without Go or `node_modules` |
 | `--base <ref>`, `--head <ref>`, `--full` | Another base; a commit instead of the working tree; everything |
 
@@ -246,8 +247,17 @@ files. CI compares a pull request's merge commit with its first parent (`--base 
   setup file, and the script itself. Everything also runs on more than 100 changed files, on no change at all (the base
   itself is checked, like the gold's local CI on develop), and on any error on the way. Never less.
 - **Perf budgets** build and measure when the change touches `frontend/`, `emain/`, `index.html`, `public/`,
-  `scripts/perf/`, `cmd/server/` or `db/` (test files excluded). **Dependency security** runs when a manifest or lock
-  file it reads, `security/` or `scripts/security/` changes.
+  `scripts/perf/`, the JSON the renderer imports from outside `frontend/` (`schema/`, `pkg/wconfig/defaultconfig/`,
+  `pkg/molten/buildchannel/gated-features.json`), `cmd/server/` or `db/` (test files excluded; `BundlePaths` and
+  `PerfPaths` in the script, and a test fails when the renderer imports a file outside `frontend/` that the list lacks).
+  **Dependency security** runs when a manifest or lock file it reads, `security/` or `scripts/security/` changes.
+- **The bundle check of the local CI** (#2354) is the same decision without wavesrv's start-up (`cmd/server/`, `db/`):
+  the `perf` job of `.molten/project.json` runs `--only perf`, which runs `task perf:bundle` (the frontend build and the
+  `bundle` scenario of `scripts/perf/perf.mjs`, gated with `--profile ci --gate ci` against `scripts/perf/budgets.json`,
+  the file CI's Perf budgets job reads) when the change touches `BundlePaths` or shared ground, and passes at once
+  otherwise. It sits in a lane of its own so that a red test does not hide a budget overrun, and it takes a `build`
+  heavy-work slot. Draft pull requests skip CI's job; the local CI is where an overrun shows before the pull request is
+  ready. Its start-up and leak scenarios need the whole app and stay in CI.
 
 **What runs everything.** A push to `develop` or `main` runs everything, and Go's test cache is off (`-count=1`) so a
 cached pass cannot hide a flaky test. So does a run started by hand. `ci-nightly.yml` dispatches `ci.yml` on `develop`
@@ -267,7 +277,7 @@ budgets restore a Go build and module cache instead, which the nightly run saves
 found none). Frontend and Perf budgets also cache Electron's download, which setup-node's npm cache does not cover.
 
 **Agents and the local CI.** Agents run `node scripts/moltenterm-affected.mjs --run` while they work (AGENTS.md,
-"Development Commands"). The local CI's `vitest` and `gotest` jobs run it too, with `--only`. It keeps a verdict per git
+"Development Commands"). The local CI's `vitest`, `gotest` and `perf` jobs run it too, with `--only`. It keeps a verdict per git
 tree: a branch whose tree lands on develop unchanged keeps its selected verdict, so the gold's verify does not run it
 again. The full run on that push to develop covers it.
 

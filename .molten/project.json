@@ -46,6 +46,13 @@
                 "lane": "backend",
                 "run": "node scripts/moltenterm-affected.mjs --run --only go",
                 "description": "The Go packages the commit's change against develop affects, and their dependents; all of them on develop itself, or when the change touches shared ground."
+            },
+            {
+                "name": "perf",
+                "title": "Performance budgets",
+                "lane": "perf",
+                "run": "node scripts/moltenterm-affected.mjs --run --only perf",
+                "description": "The renderer bundle's budgets (the startup JavaScript and the rest of the bundle scenario, scripts/perf/budgets.json), as CI's Perf budgets job gates them, so an overrun shows before the pull request is ready. Builds the frontend only when the change touches what the bundle is built from (scripts/moltenterm-affected.mjs); a Go-only change passes at once."
             }
         ],
         "security": {

@@ -11,7 +11,7 @@ budgets in `budgets.json` and with a stored baseline (FR-PERF-006, NFR-PERF-001 
 | `task perf`        | Builds the app (`build:backend`, `npm run build:prod`) and runs every scenario, full sampling | ~15 min |
 | `task perf:quick`  | Same scenarios, fewer samples and shorter settles; good for iterating, not for a PR report    | ~6 min  |
 | `task perf:ci`     | The CI subset (bundle, JS evaluated, start-up smoke, leaks), gated like CI                    | ~2 min  |
-| `task perf:bundle` | Builds the frontend and checks the bundle budgets only                                        | ~1 min  |
+| `task perf:bundle` | Builds the frontend and checks the bundle budgets only                                        | ~2 min  |
 
 Arguments after `--` go to `perf.mjs run`, for example `task perf -- --scenarios startup,session --out /tmp/before`.
 Without building first: `node scripts/perf/perf.mjs run --profile full`.
@@ -126,6 +126,21 @@ The `Perf budgets` job of `.github/workflows/ci.yml` (ready pull requests and pu
 `perf.mjs run --profile ci --gate ci` under Xvfb, writes the report to the job summary and posts it on the pull request
 as one comment it keeps up to date. It fails when a `ci` metric breaks its budget or regresses, or when the app does
 not start. Times appear in the report but are not gated there.
+
+## Local CI (#2354)
+
+CI's job skips draft pull requests, so the project's local CI (`.molten/project.json`, `ci.jobs`, the `perf` job) runs
+the bundle part of the same check before the pull request is ready: `node scripts/moltenterm-affected.mjs --run --only
+perf`, which runs `task perf:bundle` (`npm run build:prod`, then `perf.mjs run --profile ci --scenarios bundle --gate
+ci`) against the same `budgets.json` and baseline. It builds only when the change touches what the renderer bundle is
+built from or shared ground (`BundlePaths` in `scripts/moltenterm-affected.mjs`), so a Go-only change, a test or a
+document costs nothing. The start-up and leak scenarios need the whole app and stay in CI.
+
+A failed gate prints one line per metric (and puts them at the top of `report.md`, which CI posts on the pull request):
+which metric, its value, how much it grew over the baseline and what the tolerance allows, or by how much it crosses
+its budget. A metric that counts JavaScript loaded at first paint says to lazy-load what is not needed then
+(`frontend/moltenterm-shell/lazy/`, `build/entry-guard.ts`). Never raise a budget, a tolerance or the baseline to get
+green.
 
 ## Performance pull requests (FR-PERF-007 and later)
 
