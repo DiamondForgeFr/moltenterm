@@ -42,9 +42,20 @@ const InstallExpr = `(() => { const { BaseWindow, dialog } = require("electron")
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// The tab activity model reads the window's focus from the main process (DS-PERF-008). The harness never takes the
+// user's focus: the window reports itself focused and announces it, which is all a focused window changes for the
+// view; Chromium draws a visible window the same, focused or not (#473 checked it against a real focus on the same
+// build, 3 agents: 36.3 % emulated, 35.9 % focused).
+const EmulateFocusExpr = `(() => { for (const w of require("electron").BaseWindow.getAllWindows()) {
+    if (w.isMinimized()) w.restore(); w.showInactive(); w.isFocused = () => true; w.emit("focus"); } return 1; })()`;
+
+// What a scenario asks of an instance, through the main process's inspector (this class) or, for a packaged build, through
+// its renderers (PackagedDriver in packaged.mjs): the two answer the same questions the same way.
 export class Driver {
   inst;
   main = null;
+  // Whether the window can be minimised and restored.
+  canMinimise = true;
 
   constructor(inst) {
     this.inst = inst;
@@ -159,10 +170,20 @@ export class Driver {
     return this.pageEval("globalStore.get(globalAtoms.workspace)?.oid", true);
   }
 
+  // [time, on-screen tab ids] for each change of what is on screen since sinceMs.
+  screenLog(sinceMs) {
+    return this.mainEval(`__mtperf.log.filter((e) => e[0] >= ${sinceMs})`);
+  }
+
+  async emulateFocus() {
+    await this.mainEval(EmulateFocusExpr);
+    return true;
+  }
+
   async waitOnScreen(t0, pred, timeoutMs = 30000) {
     const end = Date.now() + timeoutMs;
     while (Date.now() < end) {
-      const log = await this.mainEval(`__mtperf.log.filter((e) => e[0] >= ${t0})`);
+      const log = await this.screenLog(t0);
       const hit = log.find((e) => pred(e[1]));
       if (hit) {
         return hit;
@@ -246,7 +267,7 @@ export class Driver {
       await this.send(`window.api.deleteWorkspace(${JSON.stringify(created)}); 1`, receivedRe("delete", created));
     }
     await sleep(settleMs);
-    const screen = await this.mainEval(`__mtperf.log.filter((e) => e[0] >= ${t0}).map((e) => [e[0] - ${t0}, e[1]])`);
+    const screen = (await this.screenLog(t0)).map((e) => [e[0] - t0, e[1]]);
     const waveReady = this.inst.log(t0).filter((l) => /^wave-ready init time/.test(l.s));
     // How long the window's action queue stayed blocked: the last wave-ready logged after the race, measured from
     // the create (5000 ms when it waited for a view that never became ready).
