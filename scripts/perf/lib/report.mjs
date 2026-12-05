@@ -221,8 +221,12 @@ export function renderMarkdown(report, evaluation) {
   const out = [];
   out.push(`# MoltenTerm performance report`);
   out.push("");
+  const build = m.packaged
+    ? `Packaged build \`${m.packaged.version ?? "?"}\` (\`${m.packaged.bundle ?? m.packaged.executable}\`, ` +
+      `harness commit \`${m.harnessCommit}\`)`
+    : `Commit \`${m.commit}\`${m.dirty ? " (uncommitted changes)" : ""}`;
   out.push(
-    `Commit \`${m.commit}\`${m.dirty ? " (uncommitted changes)" : ""} · profile \`${m.profile}\` · ${m.startedAt} · ` +
+    `${build} · profile \`${m.profile}\` · ${m.startedAt} · ` +
       `${m.durationS} s · ${m.machine.platform}/${m.machine.arch}, ${m.machine.cpu} (${m.machine.cores} cores), ` +
       `${m.machine.memGB} GB · load average ${m.machine.loadAvg} · Electron ${m.electron ?? "?"} · memory: ${m.memoryMethod ?? "?"}`
   );
@@ -352,6 +356,11 @@ export function renderMarkdown(report, evaluation) {
     out.push("#### Mods on and off");
     out.push("");
     out.push("```json", JSON.stringify(d.mods, null, 1), "```", "");
+  }
+  if (d.transcripts) {
+    out.push("#### Agents at work with transcripts");
+    out.push("");
+    out.push("```json", JSON.stringify(d.transcripts, null, 1), "```", "");
   }
   if (d.renderer) {
     out.push("#### Renderer (visible tab, idle)");

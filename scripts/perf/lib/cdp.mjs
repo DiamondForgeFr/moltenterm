@@ -119,8 +119,9 @@ export async function connectMain(inspectPort) {
   } catch (e) {
     throw new Error(
       `the main-process inspector on port ${inspectPort} does not answer (${e.message}). A packaged build has ` +
-        `--inspect off (the EnableNodeCliInspectArguments fuse, #1975): this harness drives the dev build in ` +
-        `node_modules/electron, and a packaged app is qualified by scripts/moltenterm-qualify-packaged.mjs.`
+        `--inspect off (the EnableNodeCliInspectArguments fuse, #1975): the dev build in node_modules/electron is ` +
+        `driven through it, \`perf.mjs run --executable <app>\` measures a packaged app through its renderers, and ` +
+        `scripts/moltenterm-qualify-packaged.mjs qualifies it.`
     );
   }
   if (!targets.length) {
