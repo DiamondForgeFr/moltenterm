@@ -162,8 +162,9 @@ and the nightly run run everything.
 | Frontend      | Skipped on draft pull requests    | `npm ci`, `npx tsc --noEmit` (the command behind `task check:ts`), `npx eslint . --quiet`, the affected vitest files, `npm run build:prod`             |
 | Backend       | Skipped on draft pull requests, and when no Go test is affected | `node scripts/moltenterm-go-toolchain.mjs --check`, the affected Go packages (`-count=1` on a full run), `task build:backend` when a built Go file changed (Linux; wavesrv's CGO build uses Zig) |
 | Perf budgets  | Skipped on draft pull requests, and when the change touches nothing the budgets measure | Builds the app and runs `node scripts/perf/perf.mjs run --profile ci --gate ci` under Xvfb (bundle, JS evaluated, start-up, leaked views); posts the report on the pull request (`scripts/perf/README.md`) |
-| macOS tests   | Every run but a pull request's (a push, a dispatch, the nightly run) | `npm ci`, then the whole vitest suite and the whole Go suite (`-count=1`) on a `macos-latest` runner: the darwin-only code and tests run nowhere else. A local build of the Gold takes a run's result for its verification only when a job of that run was green on a macOS runner (#2277, `pkg/molten/remoteci`) |
-| Required gate | Always, from the start of the run | Requires Affected tests, Quick checks and Frontend success (Frontend skipped only on a draft); Backend, Perf budgets and Dependency security success or skipped; and, on every event but a pull request's, macOS tests success |
+| macOS frontend tests | Every run but a pull request's (a push, a dispatch, the nightly run) | `npm ci`, then the whole vitest suite on a `macos-latest` runner |
+| macOS backend tests | Every run but a pull request's (a push, a dispatch, the nightly run) | The whole Go suite (`-count=1`) on a `macos-latest` runner, without `npm ci`. It and macOS frontend tests start with the run and run side by side (#2855): the darwin-only code and tests run nowhere else. A local build of the Gold takes a run's result for its verification only when a job of that run was green on a macOS runner (#2277, `pkg/molten/remoteci`) |
+| Required gate | Always, from the start of the run | Requires Affected tests, Quick checks and Frontend success (Frontend skipped only on a draft); Backend, Perf budgets and Dependency security success or skipped; and, on every event but a pull request's, the success of both macOS frontend tests and macOS backend tests |
 | Report a failed full run | A full run on `develop` or `main` with a failed job | Opens the issue "CI: the full suites fail on <branch>", or comments on the one still open |
 
 Marking a draft pull request ready for review starts the heavy jobs, and returning it to draft cancels that run.
@@ -184,7 +185,7 @@ HEAD: its `ci.prepare` runs `npm install`, which would heal the working tree's l
 
 **The private character package (#1904).** `package.json` names `@diamondforge/character` by its Git URL
 (`git+ssh://git@github.com/DiamondForgeFr/character-studio.git#v0.8.0`), and its repository is private. Every job
-that runs `npm ci` (the Frontend and Perf budgets jobs, and the release, rehearsal and publish jobs, and the macOS signing
+that runs `npm ci` (the Frontend, Perf budgets and macOS frontend tests jobs, and the release, rehearsal and publish jobs, and the macOS signing
 probe) first runs a "Private package access" step that rewrites that URL to HTTPS with a read-only token, held as the
 repository secret `DIAMONDFORGE_CHARACTER_TOKEN` (a fine-grained token with read-only `Contents` access to that
 repository alone). Until the secret exists those jobs fail at `npm ci`, and so does a pull request from a fork, which has

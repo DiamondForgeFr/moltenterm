@@ -239,16 +239,17 @@ jobs:
                       ~/go/pkg/mod
                   key: go-${{ runner.os }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
 
-    macos:
-        # The Go and frontend suites on macOS, for a push, a dispatch or a schedule (#2277). The code and the tests that
-        # only exist on macOS (the darwin files of proctree, termupdate and procinfo, the Gold's signature and update
-        # swap tests) run nowhere else, and the Gold is built for macOS: a local build takes this run's result for its
-        # own verification only when a job of the run was green on a macOS runner. A pull request does not run it, and the
-        # gate waits for it on every other event. No `needs`: it starts with the run.
-        name: macOS tests
+    # The frontend and Go suites on macOS, for a push, a dispatch or a schedule (#2277). The code and the tests that only
+    # exist on macOS (the darwin files of proctree, termupdate and procinfo, the Gold's signature and update swap tests)
+    # run nowhere else, and the Gold is built for macOS: a local build takes this run's result for its own verification
+    # only when a job of the run was green on a macOS runner. A pull request runs neither job, and the gate waits for both
+    # on every other event. No `needs`: they start with the run. The two suites are two jobs on two runners, side by
+    # side, so the slower one alone sets how long macOS takes, not their sum (#2855).
+    macos-frontend:
+        name: macOS frontend tests
         if: github.event_name != 'pull_request'
         runs-on: macos-latest
-        timeout-minutes: 45
+        timeout-minutes: 30
         env:
             NODE_OPTIONS: --max-old-space-size=4096
             # Tests run under Node, so they do not need native modules rebuilt for Electron.
@@ -264,6 +265,8 @@ jobs:
               with:
                   node-version: ${{ env.NODE_VERSION }}
                   cache: npm
+            # Some vitest files run `go` (scripts/notices/golang.test.mjs skips without it): the same toolchain as before
+            # the split, so no frontend test runs differently.
             - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
               with:
                   go-version-file: go.mod
@@ -273,11 +276,34 @@ jobs:
                   CHARACTER_REPO_TOKEN: ${{ secrets.DIAMONDFORGE_CHARACTER_TOKEN }}
               run: git config --global url."https://x-access-token:${CHARACTER_REPO_TOKEN}@github.com/DiamondForgeFr/character-studio.git".insteadOf "ssh://git@github.com/DiamondForgeFr/character-studio.git"
             - run: scripts/moltenterm-npm-ci.sh --no-audit --no-fund
-            - name: Go toolchain matches go.mod
-              run: node scripts/moltenterm-go-toolchain.mjs --check
             # Everything runs: a push, a dispatch and a schedule are full runs (Affected tests says so too).
             - name: Frontend tests
               run: node scripts/moltenterm-affected.mjs --run --summary --only vitest --base HEAD^1 --full --full-reason "a $EVENT run on $REF"
+
+    macos-backend:
+        # No `npm ci`: the Go suite reads no npm package, as Backend shows on Linux. Node runs the selection script.
+        name: macOS backend tests
+        if: github.event_name != 'pull_request'
+        runs-on: macos-latest
+        timeout-minutes: 30
+        env:
+            EVENT: ${{ github.event_name }}
+            REF: ${{ github.ref_name }}
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  fetch-depth: 2
+                  persist-credentials: false
+            - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+              with:
+                  node-version: ${{ env.NODE_VERSION }}
+            - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+              with:
+                  go-version-file: go.mod
+                  cache: false
+            - name: Go toolchain matches go.mod
+              run: node scripts/moltenterm-go-toolchain.mjs --check
+            # Everything runs: a push, a dispatch and a schedule are full runs (Affected tests says so too).
             - name: Backend tests
               run: node scripts/moltenterm-affected.mjs --run --summary --only go --base HEAD^1 --full --full-reason "a $EVENT run on $REF" -- -count=1
 
@@ -381,7 +407,8 @@ jobs:
         # Affected tests' outputs (or a draft), so with Affected tests green their skip is the selection's; a job skipped
         # because Affected tests failed fails through Affected tests' own entry. A called workflow's jobs are named
         # "<caller> / <job>" while it runs and "<caller>" when it is skipped: the gate compares the part before " / ".
-        # macOS tests run on every event but a pull request's, and the gate requires its success there only (#2277).
+        # The macOS frontend and backend tests run on every event but a pull request's, and the gate requires the success
+        # of both there only (#2277, #2855).
         name: Required gate
         runs-on: ubuntu-latest
         timeout-minutes: 45
@@ -399,7 +426,7 @@ jobs:
                   selected='["success", "skipped"]'
                   if [ "$DRAFT" = "true" ]; then heavy='["skipped"]'; selected='["skipped"]'; fi
                   want="{\"Affected tests\": [\"success\"], \"Quick checks\": [\"success\"], \"Dependency security\": [\"success\", \"skipped\"], \"Frontend\": $heavy, \"Backend\": $selected, \"Perf budgets\": $selected}"
-                  if [ "$EVENT" != pull_request ]; then want=$(echo "$want" | jq -c '. + {"macOS tests": ["success"]}'); fi
+                  if [ "$EVENT" != pull_request ]; then want=$(echo "$want" | jq -c '. + {"macOS frontend tests": ["success"], "macOS backend tests": ["success"]}'); fi
                   verdict="wait"
                   while [ "$verdict" = "wait" ]; do
                       sleep 10
@@ -421,7 +448,7 @@ jobs:
         # A failed full run on develop or main (a push, or the nightly dispatch) opens an issue, or adds to the one still
         # open. It never blocks a pull request: it is how a gap in the selection, or a flaky test, surfaces within a day.
         name: Report a failed full run
-        needs: [select, quick, security, frontend, backend, macos, perf]
+        needs: [select, quick, security, frontend, backend, macos-frontend, macos-backend, perf]
         if: always() && github.event_name != 'pull_request' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main') && contains(needs.*.result, 'failure')
         runs-on: ubuntu-latest
         timeout-minutes: 5
