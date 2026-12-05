@@ -8,8 +8,8 @@ budgets in `budgets.json` and with a stored baseline (FR-PERF-006, NFR-PERF-001 
 
 | Command            | What it does                                                                                  | Time    |
 | ------------------ | --------------------------------------------------------------------------------------------- | ------- |
-| `task perf`        | Builds the app (`build:backend`, `npm run build:prod`) and runs every scenario, full sampling | ~15 min |
-| `task perf:quick`  | Same scenarios, fewer samples and shorter settles; good for iterating, not for a PR report    | ~6 min  |
+| `task perf`        | Builds the app (`build:backend`, `npm run build:prod`) and runs every scenario, full sampling | ~21 min |
+| `task perf:quick`  | Same scenarios, fewer samples and shorter settles; good for iterating, not for a PR report    | ~8 min  |
 | `task perf:ci`     | The CI subset (bundle, JS evaluated, start-up smoke, leaks), gated like CI                    | ~2 min  |
 | `task perf:bundle` | Builds the frontend and checks the bundle budgets only                                        | ~2 min  |
 
@@ -150,7 +150,9 @@ The window (`windowS`: 300 s in `full`, 60 s in `quick`) gives the metrics `tran
 tree and of wavesrv, git and gh started by wavesrv (`moltenmissionspawns`), `gh` calls (the fake's log), snapshot files
 rewritten and their bytes (seen from outside), and the counters below. `transcripts.companionsLive` says how many of the
 six companions followed their agent's transcript: below 6, the panes were not linked (the report's `companions` lists each
-status), and the numbers are not those of agents being followed. In `full`, wavesrv's CPU profile of the first 30 s of the
+status), and the numbers are not those of agents being followed. The panes are linked by discovery (each terminal's folder
+holds its transcript, and its agent is set `working` through `moltenagentstateset`), because a window cannot report a
+transcript for a terminal; a pane's script calling `molten agent session` is the other way. In `full`, wavesrv's CPU profile of the first 30 s of the
 window (`debug:pprofport`) is saved as `pprof-transcripts.pb.gz` in the report folder: `go tool pprof -top <file>`.
 
 ## Counters (#2856)
@@ -169,13 +171,13 @@ out.
 
 Their metrics are `idle.procTableReads1wsPerMin` and `...6wsPerMin` (session), `transcripts.procTableReadsPerMin`,
 `transcripts.transcriptMBReadPerMin`, `transcripts.snapshotPublishesPerMin` and `transcripts.snapshotPublishedKBPerMin`.
-The two providers are registered in `pkg/blockcontroller/moltenterm_perfcounters.go`, where the packages they count can
-all be imported.
+A part that keeps counts of its own hands them over from `pkg/blockcontroller/moltenterm_perfcounters.go`, where the
+packages they count can all be imported (the route itself starts there too).
 
 What is seen from outside works on every build, v1.0.0's included, which is why it is the comparison's common ground:
 
-- `gh` calls: the fake gh's log (`transcripts.ghCallsPerMin`), exact; `moltenmissionspawns` counts the same calls from
-  inside (`counts.gh`) and every other program wavesrv starts (`counts.git`...).
+- `gh` calls: the fake gh's log (`transcripts.ghCallsPerMin`), exact. `moltenmissionspawns` counts from inside the programs
+  wavesrv starts for its own work, `gh` and `git` among them (`transcripts.spawnsPerMin`).
 - Snapshot files rewritten and their bytes (`transcripts.snapshotWritesPerMin`, `...WrittenKBPerMin`): a look every 100 ms
   at `data/molten/mission/*.json`, which wavesrv replaces by renaming a temporary file over it. Two rewrites inside one
   look count once.
