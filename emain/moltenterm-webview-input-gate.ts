@@ -11,6 +11,9 @@
 // The question is asked only while an agent controls the page (#2852): a synchronous call blocks the page until emain
 // answers, and emain answers `true` to every page no agent drives. emain tells the gate when that changes, and answers
 // the gate's hello with the state it holds. Until it has told the gate, the gate does not know: it asks, as it always did.
+// When the gate learns that an agent controls the page it says so back (the acknowledgement), and emain sends the
+// agent's first input only after that: an input the agent dispatched to a gate that does not ask yet would leave an
+// entry no question ever claims, which a later input of the user's could then match.
 
 // The press and key reports emain matches against what the agent dispatched: a button and a point, or a key, never the
 // text of a field.
@@ -21,15 +24,23 @@ export type InputReport =
 // Answers whether the input may reach the page: true for the agent's own input and for a page under no agent's control.
 export type InputAsk = (report: InputReport) => boolean;
 
-// preload to emain: the press and key reports (synchronous) and the hello (asynchronous).
+// preload to emain: the press and key reports (synchronous), the hello and the acknowledgement (asynchronous).
 export const WebviewInputChannel = "moltenterm-webview-input";
-// emain to preload: whether an agent controls the page, as a boolean. Only emain sends it, to the page's main frame.
+// emain to preload: whether an agent controls the page, as a boolean, and the number of the message. Only emain sends
+// it, to the page's main frame.
 export const WebviewGateChannel = "moltenterm-webview-gate";
 
 export const GateHello = { type: "gate" } as const;
 
 export function isGateHello(report: unknown): boolean {
     return (report as { type?: unknown } | null)?.type === GateHello.type;
+}
+
+// The number of the message of emain's that told the gate an agent controls the page, when the report is that
+// acknowledgement, and null for anything else.
+export function gateArmedSeq(report: unknown): number {
+    const armed = report as { type?: unknown; seq?: unknown } | null;
+    return armed?.type === "armed" && Number.isSafeInteger(armed.seq) ? (armed.seq as number) : null;
 }
 
 // "unknown": emain has not said yet, which asks like "agent". "free": no agent controls the page, so nothing is asked.
@@ -136,10 +147,18 @@ export type GateTarget = {
 
 // The listener of the state is set before the hello is sent, so the answer cannot arrive unheard. The hello is sent
 // again once the document is parsed if nothing came back: emain drops a hello that reaches it while the page's frame is
-// not yet the one it knows, and the gate keeps asking until it has been told.
+// not yet the one it knows, and the gate keeps asking until it has been told. A document the browser restores from its
+// back-forward cache runs neither its preload nor its DOMContentLoaded again and may have missed what emain said while
+// it was stored, so a restored one forgets what it knew and says hello again; the page cannot make that happen, only
+// the browser's own `pageshow` counts.
 export function installWebviewInputGate(ipc: GateIpc, win: GateTarget, doc: GateTarget): WebviewInputGate {
     const gate = new WebviewInputGate((report) => ipc.sendSync(WebviewInputChannel, report) !== false);
-    ipc.on(WebviewGateChannel, (_event, controlled) => gate.setControl(controlled));
+    ipc.on(WebviewGateChannel, (_event, controlled, seq) => {
+        gate.setControl(controlled);
+        if (gate.control === "agent" && Number.isSafeInteger(seq)) {
+            ipc.send(WebviewInputChannel, { type: "armed", seq });
+        }
+    });
     for (const type of GateEventTypes) {
         win.addEventListener(type, (event) => gate.handle(event), true);
     }
@@ -148,6 +167,13 @@ export function installWebviewInputGate(ipc: GateIpc, win: GateTarget, doc: Gate
         if (gate.control === "unknown") {
             ipc.send(WebviewInputChannel, GateHello);
         }
+    });
+    win.addEventListener("pageshow", (event: { isTrusted: boolean; persisted?: boolean }) => {
+        if (!event.isTrusted || event.persisted !== true) {
+            return;
+        }
+        gate.setControl(null);
+        ipc.send(WebviewInputChannel, GateHello);
     });
     return gate;
 }

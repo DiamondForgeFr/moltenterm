@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import {
     GateEventTypes,
+    gateArmedSeq,
     GateHello,
     InputReport,
     installWebviewInputGate,
@@ -75,14 +76,14 @@ const makeFakes = () => {
         log,
         syncs,
         sends,
-        // emain tells the page.
-        tell: (controlled: unknown) => {
+        // emain tells the page, with the number of its message.
+        tell: (controlled: unknown, seq?: unknown) => {
             for (const listener of listeners.get(WebviewGateChannel) ?? []) {
-                listener({}, controlled);
+                listener({}, controlled, seq);
             }
         },
         // The page's own input reaches the window's listeners, the capture ones first.
-        dispatch: (e: ReturnType<typeof event>) => {
+        dispatch: <T extends { type: string }>(e: T): T => {
             for (const listener of domListeners.get(`win:${e.type}`) ?? []) {
                 listener(e);
             }
@@ -323,6 +324,63 @@ describe("the preload's wiring of the page's input gate (#2852)", () => {
         answered.tell(false);
         answered.parsed();
         expect(answered.sends).toHaveLength(1);
+    });
+
+    it("answers a message that says an agent controls the page with its number, once it asks", () => {
+        const fakes = makeFakes();
+        const states: string[] = [];
+        const installed: { gate?: WebviewInputGate } = {};
+        const send = fakes.ipc.send;
+        fakes.ipc.send = (channel: string, ...args: unknown[]) => {
+            if ((args[0] as { type?: string })?.type === "armed") {
+                states.push(installed.gate.control);
+            }
+            send(channel, ...args);
+        };
+        installed.gate = installWebviewInputGate(fakes.ipc, fakes.win, fakes.doc);
+        fakes.sends.length = 0;
+        fakes.tell(false, 5);
+        fakes.tell(true);
+        fakes.tell("true", 6);
+        fakes.tell(true, 1.5);
+        fakes.tell(true, "7");
+        expect(fakes.sends).toEqual([]);
+        fakes.tell(true, 8);
+        expect(fakes.sends).toEqual([{ channel: WebviewInputChannel, report: { type: "armed", seq: 8 } }]);
+        expect(states).toEqual(["agent"]);
+        expect(gateArmedSeq({ type: "armed", seq: 8 })).toBe(8);
+        for (const unreadable of [null, undefined, "armed", {}, { type: "armed" }, { type: "armed", seq: "8" }]) {
+            expect(gateArmedSeq(unreadable)).toBeNull();
+        }
+        expect(gateArmedSeq({ type: "armed", seq: 1.5 })).toBeNull();
+        expect(gateArmedSeq(GateHello)).toBeNull();
+    });
+
+    // A document restored from the back-forward cache runs neither its preload nor its DOMContentLoaded again.
+    it("asks again and says hello again when the browser restores the document from its cache", () => {
+        const fakes = makeFakes();
+        installWebviewInputGate(fakes.ipc, fakes.win, fakes.doc);
+        fakes.tell(false, 1);
+        fakes.dispatch(event("keydown", { key: "a", code: "KeyA" }));
+        expect(fakes.syncs).toHaveLength(0);
+        fakes.dispatch({ type: "pageshow", isTrusted: true, persisted: true });
+        expect(fakes.sends).toEqual([
+            { channel: WebviewInputChannel, report: GateHello },
+            { channel: WebviewInputChannel, report: GateHello },
+        ]);
+        fakes.dispatch(event("keydown", { key: "a", code: "KeyA" }));
+        expect(fakes.syncs).toHaveLength(1);
+    });
+
+    it("keeps what it knows for a page shown for the first time, and for a pageshow the page made up", () => {
+        const fakes = makeFakes();
+        installWebviewInputGate(fakes.ipc, fakes.win, fakes.doc);
+        fakes.tell(false, 1);
+        fakes.dispatch({ type: "pageshow", isTrusted: true, persisted: false });
+        fakes.dispatch({ type: "pageshow", isTrusted: false, persisted: true });
+        fakes.dispatch(event("keydown", { key: "a", code: "KeyA" }));
+        expect(fakes.syncs).toHaveLength(0);
+        expect(fakes.sends).toHaveLength(1);
     });
 
     it("is what the page preload installs, so no event of the page asks emain by another way", () => {
