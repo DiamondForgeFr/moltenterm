@@ -17,7 +17,7 @@ import { openWebLink } from "../open-web-link";
 import { useReviewNotes } from "../review/review-notes";
 import { BarTool } from "../suite/bar-tool";
 import { MoltenButton } from "../suite/button";
-import { EmptyLine } from "../suite/empty-line";
+import { BlockEmpty } from "../suite/empty-line";
 import { PanelToolbar } from "../suite/panel-toolbar";
 import { BlockRows } from "../suite/suite";
 import { suiteIcon } from "../suite/suite-icons";
@@ -90,11 +90,9 @@ export function MergedSection({
                 ) : null}
                 {!open ? null : merged.length === 0 ? (
                     answer.mergederror ? null : (
-                        <BlockRows>
-                            <EmptyLine as="p" pad="block" loose data-testid="reviews-merged-empty">
-                                {t("reviews.merged.none", { target: answer.target, days: MergedDays })}
-                            </EmptyLine>
-                        </BlockRows>
+                        <BlockEmpty as="p" data-testid="reviews-merged-empty">
+                            {t("reviews.merged.none", { target: answer.target, days: MergedDays })}
+                        </BlockEmpty>
                     )
                 ) : (
                     groups.map((group) => (

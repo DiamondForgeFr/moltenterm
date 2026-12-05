@@ -4,7 +4,7 @@
 // The live blocks of the CI/CD panel's "En direct" tab (#2696, #2747, epic #2693): what runs now (EN COURS), what waits (EN
 // ATTENTE, only while something does) and what ended lately (TERMINÉS RÉCEMMENT), each one the Integration panel's section
 // (ReviewsSection: brass tile, folding chip, count, summary line, its own action on the line), and the host's Actions block
-// last. Everything is composed from the suite's kit (RunRow, StepTimeline, EmptyLine, BarTool); nothing here draws a mark, a
+// last. Everything is composed from the suite's kit (RunRow, StepTimeline, BlockEmpty, BarTool); nothing here draws a mark, a
 // band, a bar or a block of its own. The data comes in as props, the folds through `folds` and the commands through
 // CicdLiveEnv, so the preview server and the tests draw the blocks without wavesrv.
 
@@ -28,7 +28,7 @@ import { ReviewsSection } from "../reviews/reviews-section";
 import { StateMark } from "../state-mark";
 import { BarTool } from "../suite/bar-tool";
 import { MoltenButton } from "../suite/button";
-import { EmptyLine } from "../suite/empty-line";
+import { BlockEmpty } from "../suite/empty-line";
 import { Callout, Tag } from "../suite/labels";
 import { BlockRows, DominoLoader, LoadingState, type SuiteIcon } from "../suite/suite";
 import { suiteIcon } from "../suite/suite-icons";
@@ -382,14 +382,12 @@ export function CicdLiveBlocks({ live, now, github, actions, unfolded, folds = A
                 working={view.runs.some((run) => run.state === "running") ? t("mc.cicd.live.working") : undefined}
             >
                 {view.empty ? (
-                    <BlockRows>
-                        <EmptyLine pad="block" loose data-testid="cicd-live-empty">
-                            <span className="block text-secondary">{cicdEmptyText(view)}</span>
-                            {actions != null ? (
-                                <span className="block text-muted">{t("mc.cicd.live.emptyHint")}</span>
-                            ) : null}
-                        </EmptyLine>
-                    </BlockRows>
+                    <BlockEmpty data-testid="cicd-live-empty">
+                        <span className="block text-secondary">{cicdEmptyText(view)}</span>
+                        {actions != null ? (
+                            <span className="block text-muted">{t("mc.cicd.live.emptyHint")}</span>
+                        ) : null}
+                    </BlockEmpty>
                 ) : (
                     <BlockRows data-testid="cicd-live-runs">
                         {view.runs.map((run) => (
@@ -448,11 +446,9 @@ export function CicdLiveBlocks({ live, now, github, actions, unfolded, folds = A
                 }
             >
                 {view.recent.length === 0 ? (
-                    <BlockRows>
-                        <EmptyLine as="p" pad="block" loose data-testid="cicd-live-recent-empty">
-                            {t("mc.cicd.live.recentEmpty")}
-                        </EmptyLine>
-                    </BlockRows>
+                    <BlockEmpty as="p" data-testid="cicd-live-recent-empty">
+                        {t("mc.cicd.live.recentEmpty")}
+                    </BlockEmpty>
                 ) : (
                     <BlockRows>
                         {view.recent.map((run) => (
