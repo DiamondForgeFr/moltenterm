@@ -301,10 +301,12 @@ type CodexUsage struct {
 	nextAuto   time.Time
 	failures   int
 	generation int64
+	// homeReader keeps where each global pass stopped in Codex's newest rollouts (codexhome.go, #2841).
+	homeReader *CodexHomeReader
 }
 
 func MakeCodexUsage(run CodexAppServerRun) *CodexUsage {
-	return &CodexUsage{run: run, now: time.Now, sem: make(chan struct{}, 1)}
+	return &CodexUsage{run: run, now: time.Now, sem: make(chan struct{}, 1), homeReader: MakeCodexHomeReader()}
 }
 
 // DefaultCodexUsage is the built-in Codex adapter's state; the companion gives it the session lookup at start.
