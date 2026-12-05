@@ -53,9 +53,9 @@ func (g *pushGh) run(ctx context.Context, d string, name string, args ...string)
 		return nil, errors.New("no git here")
 	case args[0] == "repo":
 		return []byte(`{"nameWithOwner":"acme/app","url":"https://github.com/acme/app"}`), nil
-	case args[0] == "pr" && args[1] == "list" && strings.Contains(strings.Join(args, " "), "--state open"):
+	case isCollectQuery(args):
 		g.lists++
-		return []byte("[" + pushedPr(pushedOldHead, "CONFLICTING", "DIRTY", pushedRedRollup, "OPEN") + "]"), nil
+		return collectAnswerFromGh("["+pushedPr(pushedOldHead, "CONFLICTING", "DIRTY", pushedRedRollup, "OPEN")+"]", "[]", "[]"), nil
 	case args[0] == "pr" && args[1] == "view":
 		g.views++
 		if g.state != "OPEN" {

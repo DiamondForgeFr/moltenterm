@@ -277,12 +277,15 @@ func TestCollectGithubNamesTheRepository(t *testing.T) {
 	var calls [][]string
 	run := func(ctx context.Context, dir string, name string, args ...string) ([]byte, error) {
 		calls = append(calls, args)
-		if args[0] == "repo" {
-			return []byte(`{"nameWithOwner":"acme/app","url":"https://github.com/acme/app"}`), nil
+		if args[0] == "api" && args[1] == "graphql" {
+			return []byte(`{"data":{"repository":{"nameWithOwner":"acme/app","url":"https://github.com/acme/app","prs":{"nodes":[]},"releases":{"nodes":[]}},"merged":{"nodes":[]}}}`), nil
 		}
 		return []byte(`[]`), nil
 	}
 	CollectGithub(context.Background(), run, t.TempDir())
+	if len(calls) < 2 {
+		t.Fatalf("the REST reads follow the query: %v", calls)
+	}
 	for _, args := range calls[1:] {
 		joined := strings.Join(args, " ")
 		if !strings.Contains(joined, "--repo acme/app") && !strings.Contains(joined, "repos/acme/app/") {
@@ -347,6 +350,8 @@ func TestReviewsGetPublishesReports(t *testing.T) {
 		switch {
 		case args[0] == "repo":
 			return []byte(`{"nameWithOwner":"acme/app","url":"https://github.com/acme/app"}`), nil
+		case isCollectQuery(args):
+			return collectAnswerFromGh(reviewsPrs, "[]", "[]"), nil
 		case args[0] == "pr":
 			return []byte(reviewsPrs), nil
 		case args[0] == "api" && args[1] == "graphql":
@@ -409,6 +414,8 @@ func TestReviewsPassiveGet(t *testing.T) {
 			switch {
 			case args[0] == "repo":
 				return []byte(`{"nameWithOwner":"acme/app","url":"https://github.com/acme/app"}`), nil
+			case isCollectQuery(args):
+				return collectAnswerFromGh(reviewsPrs, "[]", "[]"), nil
 			case args[0] == "pr":
 				return []byte(reviewsPrs), nil
 			case args[0] == "api" && args[1] == "graphql":
