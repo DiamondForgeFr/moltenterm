@@ -35,6 +35,7 @@ var moltenReleaseWorkflows []string
 var moltenReleaseDryRun bool
 var moltenReleaseNotesPlain bool
 var moltenReleaseNotesCheck bool
+var moltenReleaseNotesTranslate bool
 var moltenReleaseNotesNoReview bool
 var moltenReleaseRef string
 var moltenReleaseRehearseWorkflow string
@@ -131,7 +132,7 @@ var moltenReleaseTagCmd = &cobra.Command{
 
 var moltenReleaseNotesCmd = &cobra.Command{
 	Use:   "notes <tag>",
-	Short: "rewrite the notes of a prepared release with the project's coding agent (or from the commit subjects), or audit them",
+	Short: "rewrite the notes of a prepared release with the project's coding agent (or from the commit subjects), in every language the project declares, or audit them",
 	Args:  cobra.ExactArgs(1),
 	RunE:  moltenWrap(moltenReleaseNotesRun),
 }
@@ -203,7 +204,8 @@ func init() {
 	moltenReleasePromoteCmd.Flags().StringArrayVar(&moltenReleaseWorkflows, "workflow", nil, "a GitHub workflow that must be green on the trunk's commit (repeatable)")
 	moltenReleasePromoteCmd.Flags().BoolVar(&moltenReleaseDryRun, "dry-run", false, "check everything, push nothing and start no workflow")
 	moltenReleaseNotesCmd.Flags().BoolVar(&moltenReleaseNotesPlain, "plain", false, "write the public notes from the commit subjects, without the agent")
-	moltenReleaseNotesCmd.Flags().BoolVar(&moltenReleaseNotesCheck, "check", false, "only audit the notes as they are, as finalize does")
+	moltenReleaseNotesCmd.Flags().BoolVar(&moltenReleaseNotesCheck, "check", false, "only audit the notes of every language as they are, as finalize does")
+	moltenReleaseNotesCmd.Flags().BoolVar(&moltenReleaseNotesTranslate, "translate", false, "keep the English notes as they are and translate them again into the other languages (versions.notelanguages)")
 	moltenReleaseNotesCmd.Flags().BoolVar(&moltenReleaseNotesNoReview, "no-review", false, "never ask to accept, edit or redo, even in a terminal")
 	moltenReleaseRehearseCmd.Flags().StringVar(&moltenReleaseRehearseWorkflow, "workflow", "", "the GitHub workflow that rehearses the release on workflow_dispatch")
 	moltenReleaseRehearseCmd.Flags().StringVar(&moltenReleaseRef, "ref", "", "the branch to build (default: the trunk)")
@@ -350,19 +352,24 @@ func moltenReleaseNotesRun(cmd *cobra.Command, args []string) error {
 	ctx := context.Background()
 	env := moltenReleaseEnv()
 	tag := args[0]
-	if err := env.Notes(ctx, tag, release.NotesOptions{Plain: moltenReleaseNotesPlain, Check: moltenReleaseNotesCheck}); err != nil {
+	if err := env.Notes(ctx, tag, release.NotesOptions{Plain: moltenReleaseNotesPlain, Check: moltenReleaseNotesCheck, Translate: moltenReleaseNotesTranslate}); err != nil {
 		return err
 	}
 	if moltenReleaseNotesCheck || moltenReleaseNotesNoReview || !term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stdout.Fd())) {
 		return nil
 	}
-	path, err := env.PreparedNotesPath(ctx, tag)
+	paths, err := env.PreparedNotesPaths(ctx, tag)
 	if err != nil {
 		return err
 	}
+	path := paths[0]
+	translations := ""
+	if len(paths) > 1 {
+		translations = ", [t]ranslate the English notes again"
+	}
 	reader := bufio.NewReader(os.Stdin)
 	for {
-		WriteStdout("\nPublic notes of %s: [a]ccept, [e]dit, [r]edo with the agent, [p]lain from the commit subjects, [q]uit? ", tag)
+		WriteStdout("\nPublic notes of %s: [a]ccept, [e]dit, [r]edo with the agent, [p]lain from the commit subjects%s, [q]uit? ", tag, translations)
 		line, err := reader.ReadString('\n')
 		if err != nil && line == "" {
 			return fmt.Errorf("no answer: the notes stay in %s", path)
@@ -384,7 +391,7 @@ func moltenReleaseNotesRun(cmd *cobra.Command, args []string) error {
 				editor = "vi"
 			}
 			fields := strings.Fields(editor)
-			edit := exec.Command(fields[0], append(fields[1:], path)...)
+			edit := exec.Command(fields[0], append(fields[1:], paths...)...)
 			edit.Stdin, edit.Stdout, edit.Stderr = os.Stdin, os.Stdout, os.Stderr
 			if err := edit.Run(); err != nil {
 				WriteStdout("%s: %v\n", editor, err)
@@ -395,6 +402,13 @@ func moltenReleaseNotesRun(cmd *cobra.Command, args []string) error {
 		case "r", "p":
 			plain := strings.ToLower(strings.TrimSpace(line)) == "p"
 			if err := env.Notes(ctx, tag, release.NotesOptions{Plain: plain}); err != nil {
+				WriteStdout("%v\n", err)
+			}
+		case "t":
+			if len(paths) < 2 {
+				continue
+			}
+			if err := env.Notes(ctx, tag, release.NotesOptions{Translate: true}); err != nil {
 				WriteStdout("%v\n", err)
 			}
 		case "q":

@@ -105,6 +105,9 @@ type Project struct {
 	Release string
 	// versions.notesagent: the coding agent CLI that writes the public notes, empty for none.
 	NotesAgent []string
+	// versions.notelanguages: the languages of the public notes besides the reference one, English, each in a file of its
+	// own beside it (#2834).
+	NoteLanguages []string
 	// versions.changelogs: files the cut may commit beside the version files and the notes.
 	Changelogs []string
 	// Where the release branch's name was read (molten.BranchFrom…), for the messages that name it.
@@ -263,6 +266,7 @@ func (e *Env) LoadProject(ctx context.Context) (*Project, error) {
 	p := &Project{Root: root, Name: report.Pipeline.Name, Rules: versions.Rules{TagPrefix: versions.DefaultTagPrefix}, Notes: DefaultNotesPath}
 	if v := report.Pipeline.Versions; v != nil {
 		p.NotesAgent = v.NotesAgent
+		p.NoteLanguages = v.NoteLanguages
 		p.Changelogs = v.Changelogs
 		p.Format = strings.TrimSpace(v.Format)
 		if v.TagPrefix != "" {
@@ -288,9 +292,15 @@ func (e *Env) LoadProject(ctx context.Context) (*Project, error) {
 	return p, nil
 }
 
-// NotesFile is the notes path of a tag, relative to the project's root.
+// NotesFile is the notes path of a tag, relative to the project's root: the reference notes, in English.
 func (p *Project) NotesFile(tag string) string {
 	return strings.ReplaceAll(p.Notes, "{tag}", tag)
+}
+
+// NotesFileIn is the notes path of a tag in one of the project's note languages (releases/v1.2.0.fr.md beside
+// releases/v1.2.0.md), relative to the project's root.
+func (p *Project) NotesFileIn(tag string, language string) string {
+	return molten.NotesLanguagePath(p.NotesFile(tag), language)
 }
 
 // InternalNotesFile is where the engineering record of a tag sits: beside its public notes (releases/v1.2.0.internal.md
