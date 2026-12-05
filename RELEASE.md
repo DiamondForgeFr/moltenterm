@@ -303,7 +303,8 @@ On a separate macOS user that never ran MoltenTerm:
       › Open Anyway). Afterwards, MoltenTerm opens normally.
 - [ ] About MoltenTerm shows the version (the candidate's `X.Y.Z-N`, or `package.json`'s for a rehearsal) and the
       channel. The status bar badge shows the version.
-- [ ] The version history (from the status bar badge or About) shows this version's notes (#187).
+- [ ] The version history (from the status bar badge or About) shows this version's notes (#187), in French with the
+      interface in French and in English with it in English (#2834).
 - [ ] The first run shows the onboarding; finish it.
 - [ ] A terminal works: `wsh version` and `molten version` answer and name this build.
 - [ ] An agent session (Claude Code or Codex) starts in a block. Its attention state shows in the tab and in Mission
@@ -348,8 +349,8 @@ itself, never an older one); on, candidates too. Needs two successive candidates
 - [ ] With the option off (the default, also on a fresh candidate install), the earlier candidate shows nothing for the
       later candidate; it shows the public release once one newer than it is out.
 - [ ] Turn "Also get release candidates" on: at the next check (a window getting the focus, no restart), the earlier
-      candidate shows "MoltenTerm X is available" with the notes and a download link to the release page. The link
-      opens the right release. Turning it off again withdraws the candidate's notification.
+      candidate shows "MoltenTerm X is available" with the notes (in the interface language, #2834) and a download link
+      to the release page. The link opens the right release. Turning it off again withdraws the candidate's notification.
 - [ ] Turning the notification off in the settings stops it. A gold and a dev build never show it.
 
 Install from the app (#1860), with the earlier candidate installed from its zip (macOS) or AppImage (Linux) in a folder
@@ -367,6 +368,6 @@ the user can write, and the later one published and signed (`SHA256SUMS.txt.asc`
 
 ### 5. The release page
 
-- [ ] The title, the notes (plain words, no ticket numbers), the install text and the Verify section (its
-      fingerprint once the release is signed) are right. A candidate is a
+- [ ] The title, the notes (plain words, no ticket numbers; English first, then each other language under its
+      heading, #2834), the install text and the Verify section (its fingerprint once the release is signed) are right. A candidate is a
       prerelease and not the latest release; a public release waits as a draft until it is published.

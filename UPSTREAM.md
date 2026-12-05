@@ -309,7 +309,7 @@ Release candidates are `v1.0.0-N` until the first public release, `v1.0.0` (FR-R
 | Phase   | Step                                               | What happens                                                                                                                                                                                                 |
 | ------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | prepare | `molten release promote --workflow ci.yml`         | `develop` reaches `main` (fast-forward, else a merge commit) once CI is green on its commit. Refused while `main` holds a release commit `develop` lacks: merge the previous sync-back first.                |
-| prepare | `molten release prepare <tag>`                     | In `../MoltenTerm-release` (a worktree on `origin/main`): `package.json` and `package-lock.json` bumped, `releases/<tag>.md` and `releases/<tag>.internal.md` written ("Release notes", below). Review the notes before the cut. |
+| prepare | `molten release prepare <tag>`                     | In `../MoltenTerm-release` (a worktree on `origin/main`): `package.json` and `package-lock.json` bumped, `releases/<tag>.md`, its translations (`releases/<tag>.fr.md`) and `releases/<tag>.internal.md` written ("Release notes", below). Review the notes before the cut. |
 | cut     | `molten release finalize <tag>`                    | First the preflight (`release.preflight`, #2365): the dependency scan and the Electron freshness rule run in the release worktree, and a failed check refuses the release before anything is committed, tagged or pushed (`RELEASE.md`, "The preflight"). Then commit `chore(release): <tag> (rc\|public)`, tag, `git push --atomic origin main <tag>` (as a repository admin: the `main` ruleset accepts pull requests only). |
 | build   | `.github/workflows/release.yml`                    | On the tag: macOS arm64 and x64 (dmg, zip; public tags require Developer ID, notarization and final delivery verification) and Linux x64 and arm64 (AppImage, deb), checked to come from `main` and carry the tag's version. |
 | publish | release.yml, then `molten release close-milestone` | The GitHub release with every file, `SHA256SUMS.txt` and electron-builder's `latest*.yml`: a candidate is published as a prerelease, a public release waits as a draft. Its milestone closes once published. |
@@ -348,7 +348,7 @@ General › Updates, "Also get release candidates", off by default, #948) alone 
 first: off, only public releases newer than the build are offered (a candidate install moves to the next public release,
 never an older one); on, the next candidate or public release, whichever is newer. The build's channel only decides
 whether it looks at all. A newer release shows once in the notification center ("MoltenTerm X
-is available", its public notes up to the release body's `## Install` heading, a Download button to its github.com
+is available", its public notes in the interface language up to the release body's `## Install` heading, a Download button to its github.com
 release page), one window announcing it for all, and as a status bar entry that opens the page; a release no longer
 offered is withdrawn. The setting `moltenterm:releasenotify` turns it off. Golds (local update, #64) and dev or local
 builds never ask. The check downloads nothing, and Wave's auto-updater stays off (#5). A test instance
@@ -380,13 +380,15 @@ user to install. A test instance serves the files with `MOLTENTERM_RELEASE_DOWNL
 
 ### Release notes
 
-Every release has two files in `releases/`, committed with the version bump by `molten release finalize` (FR-REL-003).
+Every release has two files in `releases/`, committed with the version bump by `molten release finalize` (FR-REL-003),
+and one more for each language the project declares besides English (#2834, "One notes file per language", below).
 The paths come from `versions.notes` in `.molten/project.json` (`releases/{tag}.md`), so any project using the
-generic commands gets the same pair.
+generic commands gets the same files.
 
 | File                          | Who reads it | Where it goes                                                                                                              |
 | ----------------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| `releases/<tag>.md`           | users        | The GitHub release body (`release.yml`, before the install text), the app's version history (bundled at build time), the update notification. |
+| `releases/<tag>.md`           | users        | The GitHub release body (`release.yml`, before the install text), the app's version history (bundled at build time), the update notification. The reference text, in English. |
+| `releases/<tag>.fr.md`        | users        | The same places, for a French interface: the translation of the reference text, one file for each language of `versions.notelanguages`. |
 | `releases/<tag>.internal.md`  | developers   | Nowhere but the repository: every ticket of the range with its title and link, the commits claiming no ticket, the diff link. Never bundled. |
 
 `<tag>` is the full tag: `v1.0.0-3` for a release candidate, `v1.0.0` for a public release. The public file is markdown
@@ -410,7 +412,8 @@ One short paragraph, then at most three `###` sections.
   (what `release.yml` uses), `pkg/molten/release/notes_format.go`, and the app's catalog in `frontend/moltenterm-shell/releases`.
 
 The public text must pass the audit (`molten release notes <tag> --check`, also run by finalize): no ticket reference
-(`#123`), no link into the repository, no commit or ticket count, at most 25 non-empty lines.
+(`#123`), no link into the repository, no commit or ticket count, at most 25 non-empty lines. Each language's file
+passes it on its own.
 
 How the notes are written, during `molten release prepare <tag>`:
 
@@ -427,6 +430,64 @@ How the notes are written, during `molten release prepare <tag>`:
 Review them before the cut: in Mission Control, the release panel edits the file and "Rewrite" runs the
 `rewrite-notes` step (`molten release notes {tag}`); in a terminal, `molten release notes <tag>` rewrites them and offers
 accept, edit (`$EDITOR`), redo, plain (from the commit subjects) or quit. The cut (finalize) is the acceptance.
+
+#### One notes file per language (#2834)
+
+MoltenTerm's interface is in English and French, so its release notes are: the user in French is told about a release,
+and reads its history, in French. `.molten/project.json` declares the languages besides English,
+`"versions": { "notelanguages": ["fr"] }` (lowercase codes such as `fr` or `pt-br`, never `en`); a language's file is
+the reference file's name with the language before its extension, `releases/v1.0.1.md` and `releases/v1.0.1.fr.md`, with
+the same front matter. A project that declares none keeps its one file.
+
+- **Writing.** `molten release prepare` writes the English notes as above, then the agent of `versions.notesagent`
+  translates them: it is given the English text alone, never the commits, so the languages say the same thing. A
+  translation is audited like the English notes, and must keep their structure (the same headings at the same levels, the
+  same number of list items). After two refused or failed attempts, with no agent, or with `--plain`, the language's file
+  holds the English text marked `draft: true`: it is there to translate by hand, and the cut refuses it until the line is
+  removed. Notes already on `main` are kept as above, a missing language file is translated from them, an existing one is
+  kept with its `date` stamped. `molten release notes <tag>` rewrites every language; `--translate` keeps the English
+  notes as they are (reviewed, edited) and translates them again, which the terminal review offers as `[t]`.
+- **The audit.** `molten release notes <tag> --check`, finalize and `release.yml` check every file of the release, and
+  name each one that fails: a declared language that is missing or empty, `draft: true`, or what the audit finds in it.
+  Finalize commits all of them with the version bump.
+- **The release panel** edits one tab for each language, saved together, and "Rewrite" redoes all of them.
+- **The GitHub release body** is the English notes, then each other language under a heading that names it and carries
+  its code, then the install text:
+
+  ```markdown
+  ## What this version brings
+
+  …
+
+  ## Français <!-- notes:fr -->
+
+  ## Ce qu'apporte cette version
+
+  …
+
+  ## Install
+  ```
+
+  `scripts/moltenterm-release-notes-body.mjs` writes it (the name of a language is its own, from `Intl.DisplayNames`).
+  A language that is a draft or missing is never written into it.
+- **The version history** bundles `releases/v*.<language>.md` beside each version's file and shows the one of the
+  interface language: its own code (`pt-br`), else its base language (`fr` for `fr-CA`), else the English notes. A
+  translation that is a draft or empty counts as missing, so a release candidate with no translation reads in English.
+- **The update notification** reads the same release body, so it needs no other request, asset or host: the app splits
+  the body at the language headings, `ReleaseOffer.notes` keeps the English notes and `ReleaseOffer.localized` holds the
+  others, each cut to 600 characters as before. The language is chosen where the notes are shown (the notification when it
+  is published, Settings › About while it is offered), so it follows the interface language. A body with no language
+  heading, such as every release up to 1.0.0, reads as it always did.
+  - Why the body, not a notes file among the release assets: the body has to carry both languages for the GitHub page
+    anyway, so an asset would be a second copy that can differ from it; an asset is one more request, to another host than
+    the Releases API, where the body costs none; and the releases the day's check read are kept with their bodies
+    (`release-check.json`), so a change of interface language needs no request at all.
+  - Why a heading with its code in a comment, not a bare comment: a 1.0.0 app, which knows nothing of the languages, reads
+    such a body. It cuts it at its install heading and at 600 characters, so it shows the English notes first. Its plain
+    text reading of the notification turns a heading into a label that the next heading replaces, so the language heading
+    leaves no trace there, and when the English notes are short both languages read in order; a bare comment would show as
+    a line of the notification. `frontend/moltenterm-shell/update/release-feed-languages.test.ts` keeps the 1.0.0 reading
+    as it shipped and runs it on the body this script writes.
 
 ## Remotes, once per clone
 
