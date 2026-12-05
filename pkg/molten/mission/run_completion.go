@@ -86,6 +86,7 @@ func (r *Runs) complete(rec *RunRecord, code int) {
 	default:
 		rec.State = RunStateFailure
 	}
+	r.dropLogCursor(rec.Id)
 }
 
 // Serialize each lifecycle transaction, including cancellation, without holding the watcher-map lock or
@@ -118,6 +119,7 @@ func (r *Runs) refreshRecord(dir, id string) (RunRecord, bool, error) {
 		rec.Preparing = false
 		rec.State = RunStateLost
 		rec.FinishedAt = r.now().UnixMilli()
+		r.dropLogCursor(rec.Id)
 		changed = true
 	} else {
 		changed = r.update(&rec)
