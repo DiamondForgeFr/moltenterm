@@ -120,6 +120,9 @@ needs only what 11.0.4 already has: the `braceExpandMax` option, which 11.0.4 ha
 uses for its root. A local check built glob 14.0.6's `Ignore` over eight groups of ten alternatives (10^8 expansions)
 on that tree and got 10,000 matchers in under 100 ms. Moving minimatch to 11.0.5 or later, which also serves
 app-builder-lib, @electron/universal and typescript-estree, needs its own qualification and is not part of this fix.
+The minimatch override then moved to 11.0.8 (#2738: GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4, GHSA-hqmv-qgp3-jx75) and
+to 11.0.10 (#2830: GHSA-3924-r96c-gp9w, a proto key bypassing the shared matcher cache's weighting), both patches of the 11.0 line
+with the same dependencies and the same API.
 
 Lock resolution initially hit npm 10.9.2's internal Arborist `edgesOut` null error when introducing Vitest 4.
 An isolated npm 11.16.0 resolved the peers; npm 10.9.2 then reconciled the lock and reproduced clean `npm ci`.
