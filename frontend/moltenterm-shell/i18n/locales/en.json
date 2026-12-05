@@ -10509,6 +10509,7 @@
             "readyHint": "CI green, nothing open",
             "waiting": "In progress",
             "agents": "With the agents",
+            "open": "Open pull requests",
             "none": "No pull request open into",
             "working": "Work in progress in this section"
         },
@@ -11721,6 +11722,7 @@
             "deleteConfirm": "Delete this note?",
             "byAgent": "Explained by {agent}",
             "openLine": "Open the file at this line, as of the merged PR or the base branch",
+            "noneYet": "No note yet. Keep an AI explanation from a Review view: it stays here after the merge.",
             "emptyLine": "none. Keep an AI explanation from a Review view: it stays here after the merge.",
             "summary": {
                 "count": {

@@ -15,7 +15,7 @@ import { sourceOf, type AllSource, type ProjectMarkFacts } from "./reviews-all-m
 import {
     AllLane,
     AllMergedSection,
-    AllNoneOpenLine,
+    AllNoneOpenSection,
     AllNotesSection,
     AllProblemLines,
     AllUpcomingSection,
@@ -343,11 +343,15 @@ describe("the open pull requests of every project", () => {
         expect(html).not.toContain("reviews-all-tag");
     });
 
-    it("says no pull request is open once, for the whole workspace", () => {
-        const html = renderToStaticMarkup(<AllNoneOpenLine hidden={false} />);
+    it("says no pull request is open once, for the whole workspace, in the block every section has (#2831)", () => {
+        const html = renderToStaticMarkup(<AllNoneOpenSection hidden={false} />);
         expect(count(html, "reviews-none-open")).toBe(1);
+        expect(count(html, "reviews-none-open-empty")).toBe(1);
+        expect(html).toMatch(/<section[^>]*class="df-block"/);
         expect(html).toContain("No open pull request in your projects.");
-        expect(renderToStaticMarkup(<AllNoneOpenLine hidden />)).toContain("Nothing of the followed agents is open.");
+        expect(renderToStaticMarkup(<AllNoneOpenSection hidden />)).toContain(
+            "Nothing of the followed agents is open."
+        );
     });
 });
 
@@ -387,7 +391,7 @@ describe("the views stay apart", () => {
 
     it("draws a project's own view as before, with no mark on its cards", () => {
         expect(ViewSource).toMatch(/<ProjectTail\s/);
-        expect(ViewSource).toMatch(/<NoneOpenLine\s/);
+        expect(ViewSource).toMatch(/<NoneOpenSection\s/);
         expect(ViewSource).not.toMatch(/import \{[^}]*\b(UpcomingSection|MergedSection|NotesSection)\b/);
         expect(ViewSource).not.toContain("ProjectMark");
         expect(ViewSource).not.toContain("reviews-all-");

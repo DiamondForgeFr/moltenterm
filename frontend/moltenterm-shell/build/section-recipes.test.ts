@@ -20,10 +20,8 @@ const Migrated = ["mission", "reviews", "library", "agent-info"].map((dir) => `$
 
 // file → why a bordered box of this size is a content card, not a section.
 const CardAllowed: Record<string, string> = {
-    "frontend/moltenterm-shell/reviews/reviews-project-tail.tsx":
-        "NoneOpenLine: the one line that says no pull request is open, standing where the sections would be",
     "frontend/moltenterm-shell/reviews/reviews-all-sections.tsx":
-        "AllProblemLines and AllNoneOpenLine: the lines on top of All projects, standing where the lanes would be, never a section",
+        "AllProblemLines: the lines on top of All projects, standing where the lanes would be, never a section",
     "frontend/moltenterm-shell/mission/release-setup-prepared.tsx":
         "the Sources disclosure of the prepared step: a details of technical content inside the page, not a section",
     "frontend/moltenterm-shell/mission/release-setup-describe.tsx":
@@ -127,6 +125,22 @@ function stringLiterals(text: string): string[] {
     return text.match(/"[^"\n]*"|'[^'\n]*'|`[^`]*`/g) ?? [];
 }
 
+// The BlockRows that open on an EmptyLine of a block's padding (`pad="block"`), straight or as the true branch of a
+// ternary: the empty text of a block written by hand (#2831), which BlockEmpty draws once, centred between the chip and
+// the bottom border. An EmptyLine of a list's or a popover's own padding is another thing.
+function handWrittenEmpty(code: string): number {
+    let found = 0;
+    for (const m of code.matchAll(/<BlockRows\b/g)) {
+        const tag = openingTag(code, m.index);
+        const after = code.slice(m.index + tag.length).trimStart();
+        const line = /^(?:\{[^<]*?\?\s*\(?\s*)?(<EmptyLine\b)/.exec(after);
+        if (line != null && /\bpad="block"/.test(openingTag(after, line[0].length - line[1].length))) {
+            found++;
+        }
+    }
+    return found;
+}
+
 const CardTokens = [/\brounded-(?:4|6)\b/, /(?:^|\s)border(?:\s|$)/, /\bborder-border(?:\/\d+)?\b/, /\b(?:p|px)-3\b/];
 
 function scan() {
@@ -139,11 +153,15 @@ function scan() {
     const chevrons: string[] = [];
     const glued: string[] = [];
     const unsummarised: string[] = [];
+    const emptyRows: string[] = [];
     for (const path of tsx) {
         const code = read(path);
         const inScope = migrated(path);
         if (/last:border-b-0|last:border-0|divide-y/.test(code)) {
             divided.push(path);
+        }
+        if (path !== `${Shell}/suite/empty-line.tsx` && handWrittenEmpty(code) > 0) {
+            emptyRows.push(path);
         }
         if (!inScope) {
             continue;
@@ -186,7 +204,7 @@ function scan() {
     const textTransform = css
         .filter((path) => migrated(path))
         .filter((path) => /text-transform:\s*uppercase/.test(read(path)));
-    return { cards, names, caps, divided, chevrons, glued, unsummarised, textTransform };
+    return { cards, names, caps, divided, chevrons, glued, unsummarised, emptyRows, textTransform };
 }
 
 const Scan = scan();
@@ -236,6 +254,25 @@ describe("a section is drawn by the suite, not by the surface (#2641)", () => {
 
     it("folds a section through the kit: no chevron that turns beside a title in a migrated surface", () => {
         expect(Scan.chevrons.filter((path) => ChevronAllowed[path] == null)).toEqual([]);
+    });
+
+    // #2831: the empty text of a block sits as far from the chip above as from the border below, by one suite rule that
+    // reads the rows BlockEmpty draws. The same rows written by hand would sit 14 px under the line and over the border.
+    it("draws a block's empty text with BlockEmpty, never an EmptyLine in BlockRows written by hand", () => {
+        expect(Scan.emptyRows, "BlockRows that open on an EmptyLine: use BlockEmpty").toEqual([]);
+    });
+
+    it("sees an EmptyLine written in BlockRows, straight or in a ternary, and not a list or a loose EmptyLine", () => {
+        expect(handWrittenEmpty('<BlockRows>\n    <EmptyLine pad="block" loose>none</EmptyLine>\n</BlockRows>')).toBe(1);
+        expect(
+            handWrittenEmpty('<BlockRows data-testid="x">{rows.length === 0 ? (<EmptyLine pad="block">none</EmptyLine>) : null}</BlockRows>')
+        ).toBe(1);
+        expect(handWrittenEmpty("<BlockRows>{rows.map((row) => <Row key={row} />)}</BlockRows>")).toBe(0);
+        expect(handWrittenEmpty('<BlockRows><Row />{x ? <EmptyLine pad="block" /> : null}</BlockRows>')).toBe(0);
+        expect(handWrittenEmpty('<BlockRows role="listbox">{x ? <EmptyLine pad="lg">none</EmptyLine> : null}</BlockRows>')).toBe(0);
+        expect(handWrittenEmpty('<BlockRows><EmptyLine as="p" loose>none</EmptyLine></BlockRows>')).toBe(0);
+        expect(handWrittenEmpty('<EmptyLine pad="block">none</EmptyLine>')).toBe(0);
+        expect(handWrittenEmpty('<BlockEmpty as="p">none</BlockEmpty>')).toBe(0);
     });
 });
 
