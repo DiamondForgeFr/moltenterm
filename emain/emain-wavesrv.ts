@@ -8,6 +8,7 @@ import * as readline from "readline";
 import { WebServerEndpointVarName, WSServerEndpointVarName } from "../frontend/util/endpoints";
 import { AppOrigin, AuthKey, CallerSecret, WaveAuthKeyEnv } from "./authkey";
 import { AppOriginEnv, CallerSecretEnv } from "./moltenterm-app-auth-policy";
+import { AppSchemeOrigin } from "./moltenterm-app-scheme"; // MOLTENTERM-PATCH (#2847)
 import { setForceQuit, setUserConfirmedQuit } from "./emain-activity";
 import {
     getElectronAppResourcesPath,
@@ -73,7 +74,7 @@ export function runWaveSrv(handleWSEvent: (evtMsg: WSEventType) => void): Promis
     envCopy[WaveAppElectronExecPath] = electronBinaryToRunAsNode(getElectronExecPath(), electron.app.isPackaged); // MOLTENTERM-PATCH (#1975)
     envCopy[WaveAuthKeyEnv] = AuthKey;
     envCopy[CallerSecretEnv] = CallerSecret;
-    envCopy[AppOriginEnv] = AppOrigin;
+    envCopy[AppOriginEnv] = AppOrigin || AppSchemeOrigin; // MOLTENTERM-PATCH (#2847): the dev server's origin, or the app scheme's
     envCopy[WaveDataHomeVarName] = getWaveDataDir();
     envCopy[WaveConfigHomeVarName] = getWaveConfigDir();
     Object.assign(envCopy, currentWavesrvChannelEnv(electron.app.isPackaged)); // MOLTENTERM-PATCH (#2246): wavesrv's lock of the channel-gated features
