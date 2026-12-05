@@ -21,6 +21,7 @@ import {
   pickBurned,
   RendererAttribution,
   rendererPids,
+  TabViewUrl,
 } from "./lib/packaged.mjs";
 import { planRun } from "./lib/plan.mjs";
 import { launchInstance, makeInstance, Profiles, Runners } from "./lib/scenarios.mjs";
@@ -173,7 +174,7 @@ function fakeWindow(world = null) {
     lists: 0,
   };
   const tabView = (id, tabId, state) => ({
-    target: { id, type: "page", url: "file:///app/dist/frontend/index.html", webSocketDebuggerUrl: `ws://fake/${id}` },
+    target: { id, type: "page", url: "molten-app://app/index.html", webSocketDebuggerUrl: `ws://fake/${id}` },
     answer: { tabId, state, focused: state === "active" },
     fail: null,
   });
@@ -248,6 +249,14 @@ function driverFor(app, world = fakeProcesses({})) {
 }
 
 describe("the packaged driver reads the renderers instead of Electron's main process", () => {
+  it("knows a tab view by the address of the app's page: the app scheme's, or a file's", () => {
+    expect(TabViewUrl.test("molten-app://app/index.html")).toBe(true);
+    expect(TabViewUrl.test("file:///app/dist/frontend/index.html")).toBe(true);
+    for (const url of ["molten-app://other/index.html", "molten-app://app/other.html", "https://example.invalid/", ""]) {
+      expect(TabViewUrl.test(url), url).toBe(false);
+    }
+  });
+
   it("tells which tab views are on screen from what they say of themselves", async () => {
     const app = fakeWindow();
     app.add("p1", "tab-b", "active");

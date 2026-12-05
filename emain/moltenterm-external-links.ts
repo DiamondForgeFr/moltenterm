@@ -10,6 +10,7 @@
 import * as electron from "electron";
 import { fileURLToPath } from "url";
 import { callWithOriginalXdgCurrentDesktopAsync } from "./emain-platform";
+import { AppScheme } from "./moltenterm-app-scheme";
 import { mt } from "./moltenterm-i18n";
 
 export const ExternalOpen = "open";
@@ -18,7 +19,10 @@ export const ExternalConfirm = "confirm";
 export const ExternalDrop = "drop";
 
 const OpenSchemes = ["http:", "https:", "mailto:"];
-const DroppedSchemes = ["javascript:", "data:", "blob:", "about:", "vbscript:", "view-source:", "chrome:", "devtools:"];
+const DroppedSchemes = [
+    ...["javascript:", "data:", "blob:", "about:", "vbscript:", "view-source:", "chrome:", "devtools:"],
+    `${AppScheme}:`, // the app's own page scheme (#2847): it means nothing to the system, and never asks
+];
 // A dialog shows this much of the target: enough to recognise it, never a wall of text.
 const ShownTargetMax = 300;
 

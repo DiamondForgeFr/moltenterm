@@ -64,8 +64,9 @@ func AllowsCORS(r *http.Request) bool {
 		return true
 	}
 	// Packaged preflights and responses require the same injected main-frame authority as their actual request.
-	// An opaque origin alone is never reflected. Electron's hook authenticates its app's OPTIONS request too.
-	return (origin == "null" || origin == "file://") && ValidateRendererRequest(r) == nil
+	// An origin alone is never reflected. Electron's hook authenticates its app's OPTIONS request too.
+	// MOLTENTERM-PATCH (#2847): the packaged page's origin is the app scheme's, which the policy was given.
+	return callers.allowsPackagedOrigin(origin) && ValidateRendererRequest(r) == nil
 }
 
 func GetAuthKey() string {

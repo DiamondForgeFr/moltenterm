@@ -81,8 +81,9 @@ class FakeWebContents {
             fn(...args);
         }
     }
-    loadURL() {}
-    loadFile() {
+    loadedUrl: string = null;
+    loadURL(address: string) {
+        this.loadedUrl = address;
         const silent = h.silentBoot;
         setTimeout(() => {
             if (this.destroyed || silent) {
@@ -446,6 +447,13 @@ describe("tab view host: a window's views", () => {
         expect(Array.from(win.allLoadedTabViews.keys())).toEqual([starterTab]);
         expect(states()).toEqual({ [starterTab]: "shown (active)", "(spare)": "spare" });
         expect(h.hostModule.invalidTabViewTransitions()).toBe(0);
+    });
+
+    it("loads its page from the app scheme, never from a file (#2847)", async () => {
+        await setup();
+        await warmSpare();
+        expect(win.activeTabView.webContents.loadedUrl).toBe("molten-app://app/index.html");
+        expect(h.tabviewModule.getSpareTab().webContents.loadedUrl).toBe("molten-app://app/index.html");
     });
 
     it("hides the view left and shows the cached one at once on a tab switch", async () => {

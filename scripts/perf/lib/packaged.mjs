@@ -35,8 +35,9 @@ const MinBurnShare = 0.5;
 // A renderer whose CPU time moved more than this share of the winner's is not told apart from it.
 const MaxRunnerUpShare = 0.5;
 
-// A tab view loads the app's page from the package (file://.../frontend/index.html).
-export const TabViewUrl = /\/frontend\/index\.html/;
+// A tab view loads the app's page from the package: served by the app scheme (molten-app://app/index.html, #2847), a
+// file (file://.../frontend/index.html) before.
+export const TabViewUrl = /^molten-app:\/\/app\/index\.html|\/frontend\/index\.html/;
 
 const UnsupportedMain =
   "this needs the Electron main process's inspector, which a packaged build has off (the EnableNodeCliInspectArguments " +
