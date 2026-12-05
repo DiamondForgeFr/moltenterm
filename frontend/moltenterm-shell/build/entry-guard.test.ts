@@ -1,12 +1,17 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import { existsSync } from "fs";
+import { join } from "path";
+import { fileURLToPath } from "url";
 import { describe, expect, it } from "vitest";
 import {
     entryStaticChunks,
     findHeavyInEntryGraph,
     heavyModulePreloads,
     heavyPackageOf,
+    HeavySources,
+    heavySourceOf,
     moltentermEntryGuard,
     type GuardAsset,
     type GuardChunk,
@@ -36,12 +41,44 @@ describe("heavyPackageOf", () => {
         ["/repo/node_modules/ai/dist/index.mjs", "ai"],
         ["/repo/node_modules/@ai-sdk/provider-utils/dist/index.mjs", "@ai-sdk"],
         ["/repo/node_modules/zod/v4/core/schemas.js", "zod"],
+        // The Markdown renderers and the CSS parser load on demand (#2846).
+        ["/repo/node_modules/react-markdown/lib/index.js", "react-markdown"],
+        ["/repo/node_modules/remark-gfm/lib/index.js", "remark"],
+        ["/repo/node_modules/remark-flexible-toc/dist/index.js", "remark"],
+        ["/repo/node_modules/rehype-highlight/lib/index.js", "rehype"],
+        ["/repo/node_modules/rehype-raw/lib/index.js", "rehype"],
+        ["/repo/node_modules/highlight.js/es/index.js", "highlight.js"],
+        ["/repo/node_modules/lowlight/lib/index.js", "lowlight"],
+        ["/repo/node_modules/parse5/dist/index.js", "parse5"],
+        ["/repo/node_modules/css-tree/lib/index.js", "css-tree"],
+        ["/repo/node_modules/remarkable/index.js", null],
         ["/repo/node_modules/airbnb-prop-types/index.js", null],
         ["/repo/node_modules/react/index.js", null],
         ["/repo/node_modules/shikimori/index.js", null],
         [App, null],
     ])("%s -> %s", (id, pkg) => {
         expect(heavyPackageOf(id)).toBe(pkg);
+    });
+});
+
+describe("heavySourceOf", () => {
+    it.each([
+        ["/repo/frontend/app/element/markdown.tsx", "app/element/markdown.tsx"],
+        ["C:\\repo\\frontend\\moltenterm-shell\\reviews\\reviews-view.tsx", "moltenterm-shell/reviews/reviews-view.tsx"],
+        ["/repo/frontend/moltenterm-shell/reviews/reviews-view-model.ts", null],
+        ["/repo/frontend/moltenterm-shell/lazy/markdown-lazy.tsx", null],
+        ["/repo/frontend/app/element/markdown-util.ts", null],
+        ["/repo/node_modules/some/frontend/app/element/markdown.tsx", null],
+    ])("%s -> %s", (id, source) => {
+        expect(heavySourceOf(id)).toBe(source);
+    });
+
+    // Every component the guard names loads behind its model's dynamic import, so each is a file that exists.
+    it("names files that exist in the frontend", () => {
+        const root = fileURLToPath(new URL("../..", import.meta.url));
+        for (const rel of HeavySources) {
+            expect(existsSync(join(root, rel)), rel).toBe(true);
+        }
     });
 });
 
@@ -54,6 +91,36 @@ describe("findHeavyInEntryGraph", () => {
         };
         expect(entryStaticChunks(bundle).map((c) => c.fileName)).toEqual(["index.js", "vendor.js"]);
         expect(findHeavyInEntryGraph(bundle)).toEqual([]);
+    });
+
+    it("reports a view component or a Markdown renderer that the entry imports statically (#2846)", () => {
+        const Reviews = "/repo/frontend/moltenterm-shell/reviews/reviews-view.tsx";
+        const ReviewsModel = "/repo/frontend/moltenterm-shell/reviews/reviews-view-model.ts";
+        const bundle: Record<string, GuardChunk | GuardAsset> = {
+            "index.js": chunk("index.js", ["a.js"], [App, ReviewsModel], true),
+            "a.js": chunk("a.js", [], [Reviews, "/repo/frontend/app/element/markdown.tsx"]),
+            "reviews.js": chunk("reviews.js", [], [Reviews]),
+        };
+        expect(findHeavyInEntryGraph(bundle)).toEqual([
+            { chunk: "a.js", pkg: "moltenterm-shell/reviews/reviews-view.tsx", moduleId: Reviews },
+            { chunk: "a.js", pkg: "app/element/markdown.tsx", moduleId: "/repo/frontend/app/element/markdown.tsx" },
+        ]);
+    });
+
+    it("reports the Markdown stack and css-tree in the entry (#2846)", () => {
+        const bundle: Record<string, GuardChunk | GuardAsset> = {
+            "index.js": chunk(
+                "index.js",
+                [],
+                [
+                    App,
+                    "/repo/node_modules/react-markdown/lib/index.js",
+                    "/repo/node_modules/css-tree/lib/index.js",
+                ],
+                true
+            ),
+        };
+        expect(findHeavyInEntryGraph(bundle).map((h) => h.pkg)).toEqual(["react-markdown", "css-tree"]);
     });
 
     it("reports a heavy library in the entry or in a chunk the entry imports statically", () => {
@@ -77,8 +144,13 @@ describe("heavyModulePreloads", () => {
             '<link rel="modulepreload" crossorigin href="./assets/vendor-123.js">',
             '<link rel="modulepreload" crossorigin href="./assets/shiki-BfBl.js">',
             '<link rel="modulepreload" crossorigin href="./assets/monaco-Yh.js">',
+            '<link rel="modulepreload" crossorigin href="./assets/markdown-Q1.js">',
         ].join("\n");
-        expect(heavyModulePreloads(html)).toEqual(["./assets/shiki-BfBl.js", "./assets/monaco-Yh.js"]);
+        expect(heavyModulePreloads(html)).toEqual([
+            "./assets/shiki-BfBl.js",
+            "./assets/monaco-Yh.js",
+            "./assets/markdown-Q1.js",
+        ]);
     });
 });
 

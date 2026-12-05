@@ -6,12 +6,12 @@
 // marker's click brings its group into view. The answers' markdown is the agent's: rendered, never executed; links
 // into the PR open the file in the diff.
 
-import { Markdown } from "@/app/element/markdown";
 import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
+import { Markdown } from "../lazy/markdown-lazy";
 import { MoltenButton } from "../suite/button";
 import { Tag } from "../suite/labels";
 import { AnswerGroup, citedLine, groupAnswers, PrAnswersKey } from "./review-answers";

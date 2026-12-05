@@ -6,12 +6,12 @@
 // the file read from the project's git at the PR's merged commit, its head or the base branch, so they keep working
 // after the merge. A note is renamed or deleted here, and nothing else removes one.
 
-import { Markdown } from "@/app/element/markdown";
 import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useT, useTCount } from "../i18n/i18n";
 import { errorPhrase, Phrase, useWordPhrase } from "../i18n/phrase";
+import { Markdown } from "../lazy/markdown-lazy";
 import { citedLine } from "../review/review-answers";
 import { FileLink, parseFileLink } from "../review/review-model";
 import {

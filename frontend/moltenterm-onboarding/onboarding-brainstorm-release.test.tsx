@@ -76,7 +76,8 @@ vi.mock("../moltenterm-shell/build/features-narrowing", () => ({
 }));
 
 import { BrokkScene } from "./onboarding-pour-brokk";
-import { FirstRunPanel, OnboardingViewModel } from "./onboarding-view";
+import { FirstRunPanel } from "./onboarding-view";
+import { OnboardingViewModel } from "./onboarding-view-model";
 
 // A public release: the baked channel of the build, read once by the window's gate. Stubbed before the first render.
 vi.stubGlobal("__MOLTENTERM_BUILD__", { channel: "public", version: "1.0.0" });

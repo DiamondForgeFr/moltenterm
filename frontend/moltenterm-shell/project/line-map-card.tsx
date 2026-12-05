@@ -8,7 +8,7 @@ import { getBlockMetaKeyAtom } from "@/app/store/global";
 import { cn } from "@/util/util";
 import { atom, Atom, useAtomValue } from "jotai";
 import { LineMap } from "../mission/line-map";
-import { ciRunningBranch } from "../mission/line-map-view";
+import { ciRunningBranch } from "../mission/line-map-model";
 import { ProjectBranchesMetaKey } from "../widget-options";
 import { ProjectCardProps } from "./project-context";
 

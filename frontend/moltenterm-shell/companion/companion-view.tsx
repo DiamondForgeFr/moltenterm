@@ -4,7 +4,6 @@
 // The agent companion's view (FR-SHELL-018): next to a terminal running a coding agent, its session as wavesrv reads
 // it from the agent's own transcript. Display only: nothing is sent to the agent.
 
-import type { BlockNodeModel } from "@/app/block/blocktypes";
 import { ClientModel } from "@/app/store/client-model";
 import { ContextMenuModel } from "@/app/store/contextmenu";
 import { atoms } from "@/app/store/global";
@@ -12,7 +11,7 @@ import { getWaveObjectAtom, makeORef } from "@/app/store/wos";
 import { waveEventSubscribeSingle } from "@/app/store/wps";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { cn, fireAndForget, useAtomValueSafe } from "@/util/util";
-import { atom, PrimitiveAtom, useAtom, useAtomValue } from "jotai";
+import { useAtom, useAtomValue } from "jotai";
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from "react";
 import { AgentHookOffers } from "../agent-hooks-store";
 import { AgentStartConfirm } from "../agent-start/agent-start-confirm";
@@ -21,7 +20,7 @@ import { agentProviderName } from "../agent-state-model";
 import { useBlockAgentState } from "../agent-state-ui";
 import { CodingAgentModel } from "../coding-agent/coding-agent";
 import { EmptyState, EmptyStateAction } from "../empty-state";
-import { I18nModel, t as translate, useT } from "../i18n/i18n";
+import { t as translate, useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
 import { MoltenButton } from "../suite/button";
 import { TextField } from "../suite/fields";
@@ -52,12 +51,10 @@ import {
     CompanionPickCommand,
     CompanionRoute,
     CompanionSessionsCommand,
-    CompanionTargetMetaKey,
     CompanionView,
     hasIntegrationDetails,
     integrationProblem,
     isIntegrated,
-    MoltentermCompanionView,
     needsLatest,
     newerView,
     statusMessage,
@@ -68,8 +65,7 @@ import { SessionHistoryList } from "./companion-session-ui";
 import { CompanionTips } from "./companion-tips";
 import { UsageButton } from "./companion-usage";
 import { hiddenRowsOf } from "./companion-usage-rows-model";
-
-export { MoltentermCompanionView };
+import type { CompanionViewModel } from "./companion-view-model";
 
 const RpcTimeoutMs = 5000;
 // The lease wavesrv keeps a follower for is 45 s.
@@ -78,38 +74,6 @@ const RefreshMs = 10000;
 
 function companionCall<T>(command: string, data: any): Promise<T> {
     return TabRpcClient.wshRpcCall(command, data, { route: CompanionRoute, timeout: RpcTimeoutMs });
-}
-
-export class CompanionViewModel implements ViewModel {
-    viewType = MoltentermCompanionView;
-    blockId: string;
-    nodeModel: BlockNodeModel;
-    viewIcon = atom("book-open");
-    viewName = atom((get) => {
-        get(I18nModel.getInstance().localeAtom);
-        return translate("companion.viewName");
-    });
-    noPadding = atom(true);
-    // The folder's sessions to pick from, opened by Choose from the folder's sessions, the session bar or the command
-    // panel's Linked session (FR-SHELL-049).
-    historyAtom = atom(false) as PrimitiveAtom<boolean>;
-    // Launcher additions or persistent hook management, opened by the Integration badge.
-    integrationAtom = atom(false) as PrimitiveAtom<boolean>;
-    // The arranging mode, opened by the Arrange button of the session bar (#2395).
-    arrangeAtom = atom(false) as PrimitiveAtom<boolean>;
-    targetAtom = atom<string>((get) => {
-        const block = get(getWaveObjectAtom<Block>(makeORef("block", this.blockId)));
-        return (block?.meta?.[CompanionTargetMetaKey] as string) ?? null;
-    });
-
-    constructor({ blockId, nodeModel }: ViewModelInitType) {
-        this.blockId = blockId;
-        this.nodeModel = nodeModel;
-    }
-
-    get viewComponent(): ViewComponent {
-        return CompanionPanel;
-    }
 }
 
 // Follows a terminal's companion: opens it in wavesrv under this mount's own lease (a remount or a second companion
@@ -223,7 +187,7 @@ function useCompanion(target: string): {
 
 // The panel's popovers (#2455) serve every state of the companion: the dashboard, the history, the integration page and
 // the empty states.
-function CompanionPanel(props: ViewComponentProps<CompanionViewModel>) {
+export function CompanionPanel(props: ViewComponentProps<CompanionViewModel>) {
     const target = useAtomValue(props.model.targetAtom);
     const session = useAtomValue(CompanionSessions.getInstance().sessionAtom(target));
     return (
