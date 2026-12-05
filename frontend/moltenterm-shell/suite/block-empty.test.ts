@@ -3,8 +3,9 @@
 
 // An empty block's text is centred (#2831): as far under the label chip and the tile as above the bottom border. A browser
 // lays the block out; here the stylesheets are read and the tokens resolved, so the geometry is measured the way the
-// browser would measure it, in CSS px, for the panel's pad (20 px) and for the companion's two (12 px, under two line
-// heights). The rendered measure of the same blocks is the evidence on the pull request.
+// browser would measure it, in CSS px, for the panel's pad (20 px) and for the companion's two (a 12 px pad, with a top
+// pad of 28 px in its dashboard and 30 px in its work area). The rendered measure of the same blocks is the evidence on
+// the pull request.
 
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
