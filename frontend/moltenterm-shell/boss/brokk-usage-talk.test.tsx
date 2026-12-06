@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/app/store/jotaiStore", async () => ({ globalStore: (await import("jotai")).createStore() }));
 vi.mock("@/app/store/wps", () => ({ waveEventSubscribeSingle: vi.fn(() => () => {}) }));
@@ -72,6 +72,7 @@ import { getSettingsKeyAtom } from "@/app/store/global";
 import { globalStore } from "@/app/store/jotaiStore";
 import type { PrimitiveAtom } from "jotai";
 import { BrainstormLastLeftAtom, BrainstormStateAtom } from "../brainstorm/brainstorm-boot";
+import { loadBrokkMarkdown } from "../lazy/markdown-lazy";
 import { UsageReadingsAtom, UsageUnreadableAtom, UsageUseAtom } from "./boss-usage";
 import { answerPermission, BrokkPermissions } from "./brokk-permission";
 import { BrokkSession } from "./brokk-session";
@@ -79,6 +80,12 @@ import { BrokkTalk, keepDraft } from "./brokk-talk";
 import { BrokkUsageTab } from "./brokk-usage-tab";
 
 const Now = Date.now();
+
+// His answers are Markdown, drawn by a renderer that loads on demand (#2846): the window has it loaded by the time
+// the first answer shows, and these tests start from there.
+beforeAll(async () => {
+    await loadBrokkMarkdown();
+}, 30000);
 
 beforeEach(() => {
     keepDraft("");

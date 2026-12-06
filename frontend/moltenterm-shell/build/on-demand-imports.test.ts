@@ -61,6 +61,30 @@ describe("on-demand modules stay out of the entry chunk (#2200)", () => {
         ["../lazy/aipanel-lazy.tsx", "@/app/aipanel/aipanel"],
         // The sysinfo chart's libraries, d3 with them, load when the first chart mounts (#2616).
         ["../lazy/plot-lazy.ts", "./plot-libs"],
+        // The Markdown renderers (react-markdown, the plugins, highlight.js, parse5) load with the first Markdown drawn (#2846).
+        ["../lazy/markdown-lazy.tsx", "@/app/element/markdown"],
+        ["../lazy/markdown-lazy.tsx", "../boss/brokk-markdown"],
+        ["../companion/companion-view.tsx", "./companion-dashboard"],
+        ["../releases/release-notes-host.tsx", "./release-notes-window"],
+        // css-tree loads with the first background that names a URL, and with the vdom view (#2846).
+        ["../lazy/css-tree-lazy.ts", "css-tree"],
+        ["../../app/view/vdom/vdom-model.tsx", "@/app/view/vdom/vdom"],
+        // Wave's file panel (directory table, CSV and image views, editors) loads with the first file panel (#2846).
+        ["../../app/view/preview/preview-model.tsx", "./preview"],
+        // Each view's component loads when the first block of its view mounts; the model stays in the entry (#2846).
+        ["../browser/browser-view-model.ts", "./browser-view"],
+        ["../companion/companion-view-model.ts", "./companion-view"],
+        ["../mission/cicd-view-model.ts", "./cicd-view"],
+        ["../mission/line-map-view-model.ts", "./line-map-view"],
+        ["../mission/pipeline-tab-view-model.ts", "./pipeline-tab-view"],
+        ["../morph-design/morph-design-view-model.ts", "./morph-design-view"],
+        ["../project/project-view-model.ts", "./project-view"],
+        ["../review/review-ai-view-model.ts", "./review-ai-view"],
+        ["../review/review-view-model.ts", "./review-view"],
+        ["../reviews/reviews-view-model.ts", "./reviews-view"],
+        ["../sessions/sessions-view-model.ts", "./sessions-view"],
+        ["../tips/tips-view-model.ts", "./tips-view"],
+        ["../../moltenterm-onboarding/onboarding-view-model.ts", "./onboarding-view"],
     ])("%s imports %s on demand only", (file, mod) => {
         const text = source(file);
         expect(staticImports(text)).not.toContain(mod);
@@ -100,7 +124,48 @@ describe("on-demand modules stay out of the entry chunk (#2200)", () => {
     it("Observable Plot and htl are imported by the chart's on-demand module alone", () => {
         expect(plotOwners).toEqual(["moltenterm-shell/lazy/plot-libs.ts"]);
     });
+
+    // The whole frontend, read here for the same reason (#2274): the Markdown renderers and css-tree are Wave's own and
+    // MoltenTerm's code, so the scan covers both (#2846).
+    const frontendImports = frontendSources().map((file) => ({
+        file: file.replace(/\\/g, "/").slice(file.replace(/\\/g, "/").lastIndexOf("/frontend/") + "/frontend/".length),
+        imports: staticImports(readFileSync(file, "utf8")),
+    }));
+    const frontendOwnersOf = (isMod: (mod: string) => boolean) =>
+        frontendImports.filter((s) => s.imports.some(isMod)).map((s) => s.file);
+
+    // Every surface that draws Markdown takes it through lazy/markdown-lazy.tsx. The two that import the renderer
+    // themselves are chunks that load on demand already (the companion's dashboard, the release notes' window), and the
+    // build guard refuses the renderer in the entry whoever imports it.
+    it("the Markdown renderers are imported by the surfaces that load on demand alone", () => {
+        expect(frontendOwnersOf(isMarkdownRenderer)).toEqual([
+            "moltenterm-shell/companion/companion-dashboard.tsx",
+            "moltenterm-shell/releases/release-notes-window.tsx",
+        ]);
+    });
+
+    it("css-tree is imported by no module: it comes through lazy/css-tree-lazy.ts", () => {
+        expect(frontendOwnersOf((mod) => mod === "css-tree")).toEqual([]);
+    });
 });
+
+function isMarkdownRenderer(mod: string): boolean {
+    return /(^|\/)element\/markdown$/.test(mod) || /(^|\/)brokk-markdown$/.test(mod);
+}
+
+function frontendSources(): string[] {
+    const root = fileURLToPath(new URL("../..", import.meta.url));
+    // The component preview server (frontend/preview) is not part of the app's bundle.
+    return (readdirSync(root, { recursive: true }) as string[])
+        .filter(
+            (rel) =>
+                /\.(ts|tsx)$/.test(rel) &&
+                !/\.test\.tsx?$/.test(rel) &&
+                !/^(preview|node_modules)[\\/]/.test(rel)
+        )
+        .map((rel) => join(root, rel))
+        .sort();
+}
 
 function isThree(mod: string): boolean {
     return mod === "three" || mod.startsWith("three/");

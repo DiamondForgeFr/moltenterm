@@ -5,19 +5,16 @@
 // Wave's tips view under the same view type ("tips"), whose content was about Wave's blocks and wsh. The shortcuts come
 // from the shortcuts registry, so they always match Settings > Keyboard.
 
-import type { BlockNodeModel } from "@/app/block/blocktypes";
 import { isMacOS } from "@/util/platformutil";
 import { cn } from "@/util/util";
-import { atom } from "jotai";
 import { useMemo } from "react";
 import { MorphGuideName } from "../agent-info/guide-names";
-import { I18nModel, t, useT } from "../i18n/i18n";
+import { useT } from "../i18n/i18n";
 import { flowColumnsClass, PageCard, PageFill, PageFlow, PageHeader, PageRowClass } from "../settings/settings-page";
 import { platformShortcuts } from "../shortcuts/registry";
 import { filterShortcuts } from "../shortcuts/shortcuts-search";
 import { ShortcutSections } from "../shortcuts/shortcuts-sheet";
-
-export const MoltentermTipsView = "tips";
+import type { TipsViewModel } from "./tips-view-model";
 
 type Tip = { id: string; code?: string; placeholder?: string; icon?: string };
 
@@ -36,27 +33,6 @@ const WorkTips: Tip[] = [
     { id: "split", icon: "table-columns" },
     { id: "gettingStarted", icon: "compass" },
 ];
-
-export class TipsViewModel implements ViewModel {
-    viewType = MoltentermTipsView;
-    blockId: string;
-    nodeModel: BlockNodeModel;
-    viewIcon = atom("lightbulb");
-    viewName = atom((get) => {
-        get(I18nModel.getInstance().localeAtom);
-        return t("tips.viewName");
-    });
-    noPadding = atom(true);
-
-    constructor({ blockId, nodeModel }: ViewModelInitType) {
-        this.blockId = blockId;
-        this.nodeModel = nodeModel;
-    }
-
-    get viewComponent(): ViewComponent {
-        return TipsView;
-    }
-}
 
 export function tipCode(tip: Tip, translate: (key: string) => string): string {
     if (!tip.placeholder) {
@@ -120,7 +96,7 @@ export function TipsCards() {
     );
 }
 
-function TipsView(_props: ViewComponentProps<TipsViewModel>) {
+export function TipsView(_props: ViewComponentProps<TipsViewModel>) {
     const t = useT();
     return (
         <div

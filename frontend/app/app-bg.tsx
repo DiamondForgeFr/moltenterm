@@ -8,6 +8,7 @@ import useResizeObserver from "@react-hook/resize-observer";
 import { useAtomValue } from "jotai";
 import { CSSProperties, useCallback, useLayoutEffect, useRef } from "react";
 import { debounce } from "throttle-debounce";
+import { CssTreeLoadedAtom } from "../moltenterm-shell/lazy/css-tree-lazy"; // MOLTENTERM-PATCH (#2846)
 import { atoms, getApi, WOS } from "./store/global";
 import { useWaveObjectValue } from "./store/wos";
 
@@ -24,6 +25,7 @@ export function AppBackground() {
     const tabBg = useAtomValue(env.getTabMetaKeyAtom(tabId, "tab:background"));
     const configBg = useAtomValue(env.getConfigBackgroundAtom(tabBg));
     const resolvedMeta: Omit<BackgroundConfigType, "display:name"> = tabBg && configBg ? configBg : tabData?.meta;
+    useAtomValue(CssTreeLoadedAtom); // MOLTENTERM-PATCH (#2846): a background with a URL draws once css-tree has loaded
     const style: CSSProperties = computeBgStyleFromMeta(resolvedMeta, 0.5) ?? {};
     const getAvgColor = useCallback(
         debounce(30, () => {

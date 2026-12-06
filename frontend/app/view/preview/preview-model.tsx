@@ -29,9 +29,13 @@ import {
 } from "../../../moltenterm-shell/file-confine/file-confine";
 import { FileCopyModel } from "../../../moltenterm-shell/file-copy/file-copy"; // MOLTENTERM-PATCH (#2115)
 import { FileFilterModel } from "../../../moltenterm-shell/file-filter/file-filter"; // MOLTENTERM-PATCH (#1625)
-import { PreviewView } from "./preview";
+import { lazyViewComponent } from "../../../moltenterm-shell/lazy/view-lazy"; // MOLTENTERM-PATCH (#2846)
 import { makeDirectoryDefaultMenuItems } from "./preview-directory-utils";
 import type { PreviewEnv } from "./previewenv";
+
+// MOLTENTERM-PATCH (#2846): the panel's component, with its directory table, its CSV and image views and its editors,
+// loads when the first file panel mounts, not with the entry every tab view evaluates.
+const LazyPreviewView = lazyViewComponent(() => import("./preview").then((m) => m.PreviewView));
 
 // MOLTENTERM-PATCH (#1624): never settles, so a confined panel shows nothing of a path before the gate answers
 const UndecidedPath = new Promise<never>(() => {});
@@ -590,7 +594,7 @@ export class PreviewModel implements ViewModel {
     }
 
     get viewComponent(): ViewComponent {
-        return PreviewView;
+        return LazyPreviewView; // MOLTENTERM-PATCH (#2846)
     }
 
     async getSpecializedView(getFn: Getter): Promise<{ specializedView?: string; errorStr?: string }> {

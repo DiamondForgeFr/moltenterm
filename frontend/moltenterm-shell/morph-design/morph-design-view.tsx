@@ -7,17 +7,15 @@
 // developer's clicks to the agent. It never blocks: every step can be skipped or done in the terminal. What the
 // developer decides is remembered by the workflow's memory (#1879), shown at the end.
 
-import type { BlockNodeModel } from "@/app/block/blocktypes";
 import { getApi, refocusNode } from "@/app/store/global";
 import { globalStore } from "@/app/store/jotaiStore";
 import { getActiveTabModel } from "@/app/store/tab-model";
 import { getWaveObjectAtom, makeORef } from "@/app/store/wos";
-import { Atom, atom, useAtomValue } from "jotai";
+import { atom, useAtomValue } from "jotai";
 import { useCallback, useMemo, useState } from "react";
 import { useBlockAgentState } from "../agent-state-ui";
 import { EmptyState } from "../empty-state";
-import { I18nModel, useT } from "../i18n/i18n";
-import { translate } from "../i18n/i18n-core";
+import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
 import { LearnedSection } from "../learning/learned-section";
 import { WorkflowMorphDesign } from "../learning/learning-model";
@@ -27,48 +25,20 @@ import { LoadingState } from "../suite/suite";
 import { DesignActions, makeDesignActions } from "./morph-design-actions";
 import {
     designTitle,
-    MoltentermMorphDesignView,
     MorphDesign,
     MorphDesignPanelMetaKey,
     MorphDesignTabIcon,
     MorphDesignTermMetaKey,
     MorphReceiver,
     MorphSteps,
-    panelTitleOf,
     readMorphDesignTarget,
     receiverOf,
     ToldKeys,
     withLiveAgent,
 } from "./morph-design-model";
 import { StepBlock } from "./morph-design-steps";
+import type { MorphDesignViewModel } from "./morph-design-view-model";
 import { useMorphDesign } from "./use-morph-design";
-
-export { MoltentermMorphDesignView };
-
-export class MorphDesignViewModel implements ViewModel {
-    viewType = MoltentermMorphDesignView;
-    blockId: string;
-    nodeModel: BlockNodeModel;
-    viewIcon = atom(MorphDesignTabIcon);
-    // "Conception · <mod>", following the interface language: the panel's title in its header, beside the agent.
-    viewName: Atom<string>;
-    noPadding = atom(true);
-
-    constructor({ blockId, nodeModel }: ViewModelInitType) {
-        this.blockId = blockId;
-        this.nodeModel = nodeModel;
-        const blockAtom = getWaveObjectAtom<Block>(makeORef("block", blockId));
-        this.viewName = atom((get) => {
-            const locale = get(I18nModel.getInstance().localeAtom);
-            const target = readMorphDesignTarget(get(blockAtom)?.meta?.[MorphDesignPanelMetaKey]);
-            return panelTitleOf(target, (key, vars) => translate(locale, key, vars));
-        });
-    }
-
-    get viewComponent(): ViewComponent {
-        return MorphDesignView;
-    }
-}
 
 // The terminal beside the panel, followed live: the agent's own terminal the panel was placed next to (term, while it
 // is still in the tab), else the one a dedicated tab opened for the mod, else the tab's first.
@@ -166,7 +136,7 @@ function AgentBar({ design, receiver, terminal }: { design: MorphDesign; receive
     );
 }
 
-function MorphDesignView({ model }: ViewComponentProps<MorphDesignViewModel>) {
+export function MorphDesignView({ model }: ViewComponentProps<MorphDesignViewModel>) {
     const t = useT();
     const block = useAtomValue(getWaveObjectAtom<Block>(makeORef("block", model.blockId)));
     const target = readMorphDesignTarget(block?.meta?.[MorphDesignPanelMetaKey]);
