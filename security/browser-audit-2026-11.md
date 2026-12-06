@@ -108,7 +108,7 @@ fixes between MoltenTerm releases.
   `emain/moltenterm-webselector-gate.test.ts`. Still open there: a live question on the Wave web block itself, which
   has no permission bar, so the user allows the site once in the browser panel.
 
-#### H3. Electron fuses are left at their defaults (fixed in #1975, T1, and #2058 for cookies; the file protocol fuse remains)
+#### H3. Electron fuses are left at their defaults (fixed in #1975, T1, #2058 for cookies and #2847 for the file protocol)
 
 - **Evidence.** `electron-builder.config.cjs` sets no `electronFuses` and nothing else flips them (`@electron/fuses` is
   only a transitive build dependency). Defaults keep `RunAsNode`, `EnableNodeOptionsEnvironmentVariable`,
@@ -132,9 +132,10 @@ fixes between MoltenTerm releases.
   the dev build in `node_modules/electron`, whose fuses stay at the defaults, so they needed no move.
   `scripts/moltenterm-check-fuses.mjs` reads the fuses back from every packaged app of a release. The app builder used the
   app's own binary as Node.js for its Tailwind step; a packaged app now uses `node` from the PATH.
-- **Residual: `grantFileProtocolExtraPrivileges` stays on.** The app page is loaded with `loadFile()`, and with the fuse
-  off a packaged app never loads it (`ERR_FILE_NOT_FOUND` for `app.asar/dist/frontend/index.html`). It goes off with a
-  custom protocol for the app page (pair with T3 and T4); M3's `file:` pages keep the extra privileges until then.
+- **Fixed in #2847: `grantFileProtocolExtraPrivileges` is off.** The app page was loaded with `loadFile()`, and with the
+  fuse off a packaged app never loaded it (`ERR_FILE_NOT_FOUND` for `app.asar/dist/frontend/index.html`). It is now
+  served by a custom scheme (`molten-app://app/`, `emain/moltenterm-app-scheme.ts`), so the fuse went off with it: M3's
+  `file:` pages no longer get more than a browser gives them.
 - **Residual: cookies are not encrypted.** Electron stores a session's cookies in clear unless the separate
   `enableCookieEncryption` fuse is on (it is a one-way migration, and its key is a keychain item per signing identity),
   so the scenario above was wrong about a "cookie encryption key": today a same-user process reads the cookie database

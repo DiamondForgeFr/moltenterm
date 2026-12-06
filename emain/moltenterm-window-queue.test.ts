@@ -114,8 +114,9 @@ class FakeWebContents {
         }
     }
 
-    loadURL() {}
-    loadFile() {
+    loadedUrl: string = null;
+    loadURL(address: string) {
+        this.loadedUrl = address;
         h.scheduleBoot(this);
     }
     send(channel: string, ...args: any[]) {

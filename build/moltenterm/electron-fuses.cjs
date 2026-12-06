@@ -36,10 +36,11 @@ const ElectronFuses = {
     // ignores the fuse), and nothing else: an `app` folder beside it is never loaded.
     enableEmbeddedAsarIntegrityValidation: true,
     onlyLoadAppFromAsar: true,
-    // Still on: the app page is loaded with loadFile() (a file: URL inside app.asar, see emain/emain-tabview.ts) and its
-    // module scripts, workers and fetches need what the fuse grants. It goes off when that page is served by a custom
-    // protocol (FR-BRW-014).
-    grantFileProtocolExtraPrivileges: true,
+    // Off since #2847: the app page is served by the app scheme (emain/moltenterm-app-scheme.ts), not loaded with
+    // loadFile(), and needs nothing from this fuse (scripts/moltenterm-check-fuses.test.mjs ties it to loadFile()). A
+    // `file:` page the browser panel opens (a local page the developer allowed, FR-BRW-014, #1978) gets what a page gets in
+    // a browser: no fetch(), no service worker and no cross-file request of a file URL.
+    grantFileProtocolExtraPrivileges: false,
 };
 
 module.exports = { ElectronFuses, FuseWireOrder };

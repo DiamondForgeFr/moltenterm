@@ -138,6 +138,7 @@ describe("the drift from the expected fuses", () => {
     enableNodeCliInspectArguments: false,
     enableEmbeddedAsarIntegrityValidation: true,
     onlyLoadAppFromAsar: true,
+    grantFileProtocolExtraPrivileges: false,
   };
 
   it("is empty for a build with the fuses flipped", () => {
@@ -146,8 +147,9 @@ describe("the drift from the expected fuses", () => {
 
   it("names every fuse of a build left at Electron's defaults", () => {
     const drift = fuseDrift(readFuseWires(binaryWith({})));
-    expect(drift).toHaveLength(6);
+    expect(drift).toHaveLength(7);
     expect(drift.join("\n")).toMatch(/runAsNode is on, expected off/);
+    expect(drift.join("\n")).toMatch(/grantFileProtocolExtraPrivileges is on, expected off/);
     expect(drift.join("\n")).toMatch(/enableCookieEncryption is off, expected on/);
     expect(drift.join("\n")).toMatch(/enableNodeOptionsEnvironmentVariable is on, expected off/);
     expect(drift.join("\n")).toMatch(/enableNodeCliInspectArguments is on, expected off/);
@@ -216,11 +218,12 @@ describe("a packaged app on disk", () => {
           enableNodeCliInspectArguments: false,
           enableEmbeddedAsarIntegrityValidation: true,
           onlyLoadAppFromAsar: true,
+          grantFileProtocolExtraPrivileges: false,
         })
       );
       fs.writeFileSync(bad, binaryWith({}));
       expect(checkPackagedApp(good).problems).toEqual([]);
-      expect(checkPackagedApp(bad).problems).toHaveLength(6);
+      expect(checkPackagedApp(bad).problems).toHaveLength(7);
       expect(checkPackagedApp(path.join(dir, "missing")).problems[0]).toMatch(/does not exist/);
 
       const script = path.join(root, "scripts", "moltenterm-check-fuses.mjs");

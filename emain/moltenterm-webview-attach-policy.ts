@@ -8,9 +8,13 @@
 
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { AppScheme } from "./moltenterm-app-scheme";
 
-// Schemes a guest never starts on: script URLs and the engine's own pages.
-const RefusedSrcSchemes = ["javascript:", "vbscript:", "chrome:", "devtools:", "chrome-devtools:", "view-source:"];
+// Schemes a guest never starts on: script URLs, the engine's own pages and the app's own page scheme (#2847).
+const RefusedSrcSchemes = [
+    ...["javascript:", "vbscript:", "chrome:", "devtools:", "chrome-devtools:", "view-source:"],
+    `${AppScheme}:`,
+];
 
 type Preferences = Record<string, unknown>;
 

@@ -2,9 +2,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { EventEmitter } from "node:events";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { fetch as appFetch } from "../frontend/util/fetchutil";
 import {
+    AppOrigin,
     AuthKey,
     getAppDocumentUrl,
     getTrustedAppSession,
@@ -12,6 +16,7 @@ import {
     registerTrustedAppContents,
 } from "./authkey";
 import { AppSessionPartition, CallerHeader, CallerProofHeader } from "./moltenterm-app-auth-policy";
+import { AppCodeCacheDirName, AppDocumentUrl, AppScheme } from "./moltenterm-app-scheme";
 
 const env = vi.hoisted(() => ({
     contents: new Map<number, any>(),
@@ -21,8 +26,12 @@ const env = vi.hoisted(() => ({
     installPolicy: vi.fn(),
     headersReceived: null as (details: any, callback: (result: any) => void) => void,
     appSession: {} as any,
+    handle: vi.fn(),
+    codeCache: vi.fn(),
+    base: "",
 }));
 vi.mock("electron", () => ({
+    app: { getPath: (name: string) => (name === "userData" ? "/data/electron" : "/unexpected") },
     ipcMain: { on: (name: string, callback: any) => env.ipc.set(name, callback) },
     webContents: {
         fromId: (id: number) => {
@@ -34,12 +43,19 @@ vi.mock("electron", () => ({
     session: { fromPartition: () => env.appSession },
     net: undefined,
 }));
-vi.mock("./emain-platform", () => ({ getElectronAppBasePath: () => "/app", isDevVite: false }));
+vi.mock("./emain-platform", () => ({ getElectronAppBasePath: () => env.base, isDevVite: false }));
 vi.mock("../frontend/util/endpoints", () => ({
     getWebServerEndpoint: () => "http://127.0.0.1:12345",
     getWSServerEndpoint: () => "ws://127.0.0.1:12346",
 }));
 
+env.base = fs.mkdtempSync(path.join(os.tmpdir(), "mt-app-auth-"));
+fs.mkdirSync(path.join(env.base, "frontend"));
+fs.writeFileSync(path.join(env.base, "frontend", "index.html"), "<!doctype html><title>app</title>");
+afterAll(() => fs.rmSync(env.base, { recursive: true, force: true }));
+
+env.appSession.protocol = { handle: env.handle };
+env.appSession.setCodeCachePath = env.codeCache;
 env.appSession.webRequest = {
     onBeforeSendHeaders: (_filter: any, callback: any) => {
         env.install();
@@ -125,6 +141,49 @@ describe("Electron app caller integration", () => {
         expect(page["Content-Security-Policy"][0]).not.toContain("script-src *");
         const guestLike = { "Content-Type": ["text/html"] };
         expect(answer("https://example.test/", guestLike)).toBe(guestLike);
+    });
+
+    it("serves the packaged page by the app scheme on the private app session, once, and keeps its code cache on disk (#2847)", async () => {
+        contents(31);
+        contents(32);
+        expect(AppOrigin).toBe("");
+        expect(getAppDocumentUrl()).toBe(AppDocumentUrl);
+        expect(env.handle).toHaveBeenCalledTimes(1);
+        expect(env.handle.mock.calls[0][0]).toBe(AppScheme);
+        expect(env.codeCache).toHaveBeenCalledExactlyOnceWith(path.join("/data/electron", AppCodeCacheDirName));
+        const handler = env.handle.mock.calls[0][1];
+        const page = await handler(new Request(AppDocumentUrl));
+        expect(page.status).toBe(200);
+        expect(await page.text()).toBe("<!doctype html><title>app</title>");
+        const policy = page.headers.get("Content-Security-Policy");
+        expect(policy).toContain("script-src 'self' 'wasm-unsafe-eval' blob:");
+        expect(policy).toContain("connect-src http://127.0.0.1:12345 ws://127.0.0.1:12346");
+        // The scheme's origin is not the dev server's: it must never bring the dev server's allowances.
+        expect(/script-src ([^;]*)/.exec(policy)?.[1]).not.toContain("unsafe-inline");
+        expect(policy).not.toContain(AppScheme);
+        const hooked = await new Promise<any>((resolve) =>
+            env.headersReceived({ url: AppDocumentUrl, webContentsId: 31, responseHeaders: {} }, resolve)
+        );
+        expect(hooked.responseHeaders["Content-Security-Policy"]).toEqual([policy]);
+        expect((await handler(new Request(`${AppDocumentUrl}/../../secret`))).status).toBe(404);
+        expect((await handler(new Request("molten-app://app/%2e%2e%2f%2e%2e%2fsecret"))).status).toBe(404);
+    });
+
+    it("trusts the page of the app scheme as the registered document, and no file or other address", () => {
+        const app = contents(33);
+        expect(request(app)["X-AuthKey"]).toBe(AuthKey);
+        for (const url of [
+            "file:///app/frontend/index.html",
+            "molten-app://app/other.html",
+            "molten-app://app/index.html?x=1",
+            "molten-app://evil/index.html",
+            "other-app://app/index.html",
+        ]) {
+            app.mainFrame.url = url;
+            expect(request(app), url).toEqual({ Range: "bytes=0-3" });
+        }
+        app.mainFrame.url = AppDocumentUrl;
+        expect(request(app)["X-AuthKey"]).toBe(AuthKey);
     });
 
     it("strips copied credentials from guests, popups, child frames, navigation and retired contents", () => {
@@ -231,10 +290,12 @@ describe("Electron app caller integration", () => {
             webviewTag: false,
         });
         expect(injected.preload).toBeUndefined();
-        const own: any = { preload: "/app/preload/preload-webview.cjs" };
+        const ownPreload = path.join(env.base, "preload", "preload-webview.cjs");
+        const own: any = { preload: ownPreload };
         expect(attach(own, { src: "https://example.test/" })).toBe(true);
-        expect(own.preload).toBe("/app/preload/preload-webview.cjs");
+        expect(own.preload).toBe(ownPreload);
         expect(attach({}, { src: "javascript:alert(1)" })).toBe(false);
+        expect(attach({}, { src: "molten-app://app/index.html" })).toBe(false);
     });
 
     it("protects native global-fetch fallback and refuses redirect credential forwarding", async () => {
