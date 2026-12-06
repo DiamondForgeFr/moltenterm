@@ -4,16 +4,18 @@
 // The harness scenarios (FR-PERF-006, DS-PERF-001). Each one starts its own isolated instance and disposes of it in
 // a finally block; a failing scenario is recorded in the report and the next one still runs.
 
-/* global console, setTimeout */
+/* global Buffer, console, fetch, process, setInterval, clearInterval, setTimeout */
 
 import fs from "node:fs";
 import path from "node:path";
 import { analyzeBundle } from "./bundle.mjs";
-import { BusyLoad, Instance } from "./instance.mjs";
+import { counterRates, ghRate, rateOf, readCounters, readGhCalls, snapshotRate, SnapshotWatcher } from "./counters.mjs";
+import { BusyLoad, freePort, Instance } from "./instance.mjs";
+import { isolatedEnv, makeDriver } from "./packaged.mjs";
 import { memory, sampleCpu } from "./procs.mjs";
 import { idleMetrics, jsEvaluated, trace } from "./renderer.mjs";
 import { median, round, single, summarize } from "./stats.mjs";
-import { Driver } from "./workspace.mjs";
+import { AgentCommitter, DataSizes, makeWorkingData, TranscriptGrower } from "./working.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -23,9 +25,14 @@ const GatedLoops = 5;
 // reports it in the details.
 const MemLoops = 20;
 
+// `transcripts` sets that scenario: the size of the invented data (DataSizes in working.mjs), the window over which the
+// counters are read, how often the project is asked for, how often the agent commits, and the CPU profile of wavesrv
+// taken during the window (0: none). A test shortens startS (the wait after the app is ready, 3 s by default) and
+// growEveryMs (the transcripts' growth tick, 1 s by default; a tick adds its share of the 2 KB a second).
 export const Profiles = {
   full: {
-    scenarios: ["bundle", "startup", "session", "leaks", "load", "mods", "working"],
+    scenarios: ["bundle", "startup", "session", "leaks", "load", "mods", "working", "transcripts"],
+    transcripts: { size: "full", settleS: 20, windowS: 300, askEveryS: 15, commitEveryS: 30, pprofS: 30 },
     coldRuns: 3,
     warmRuns: 4,
     settleS: 60,
@@ -44,7 +51,8 @@ export const Profiles = {
     traceS: 5,
   },
   quick: {
-    scenarios: ["bundle", "startup", "session", "leaks", "load", "mods", "working"],
+    scenarios: ["bundle", "startup", "session", "leaks", "load", "mods", "working", "transcripts"],
+    transcripts: { size: "quick", settleS: 10, windowS: 60, askEveryS: 15, commitEveryS: 20, pprofS: 0 },
     coldRuns: 2,
     warmRuns: 2,
     settleS: 20,
@@ -78,6 +86,20 @@ export const Profiles = {
 };
 
 const log = (msg) => console.error(`perf: ${msg}`);
+
+// The instance of a scenario: the dev build of the checkout, or the packaged app `run --executable` names.
+export function makeInstance(ctx) {
+  return ctx.track(Instance.create(ctx.repoRoot, ctx.tmpBase, { executable: ctx.executable ?? null }));
+}
+
+// A packaged build has no main-process inspector to open, and gets a home of its own (nothing of the developer's is read
+// or written through "~"); a scenario that needs more environment adds it.
+export function launchInstance(ctx, inst, { extraEnv = {} } = {}) {
+  return inst.launch({
+    inspect: !ctx.executable,
+    extraEnv: { ...(ctx.executable ? isolatedEnv(inst.root) : {}), ...extraEnv },
+  });
+}
 
 // Memory of the tree, with each tab view's renderer attributed to it (active, hidden, spare) and the webviews.
 async function memoryWithViews(inst, driver) {
@@ -133,11 +155,20 @@ export function spawnsPerMinute(before, after) {
   };
 }
 
+// The reads of the process table a minute, for the builds that count them (the counters of pkg/molten/perfcounters).
+function noteIdleCounters(ctx, label, visible) {
+  const reads = rateOf(visible.counters, "proctree.reads");
+  if (reads != null) {
+    ctx.metrics[`idle.procTableReads${label}PerMin`] = single(reads);
+  }
+}
+
 async function idleCondition(ctx, inst, driver, label, { withRenderer = false } = {}) {
   const p = ctx.profile;
   const out = {};
   await driver.stopPoll();
-  for (const state of ["visible", "minimised"]) {
+  // A packaged build's window cannot be minimised from a page: its minimised state is not measured.
+  for (const state of driver.canMinimise ? ["visible", "minimised"] : ["visible"]) {
     if (state === "minimised") {
       await driver.minimize();
       await sleep(p.minimisedSettleS * 1000);
@@ -145,8 +176,14 @@ async function idleCondition(ctx, inst, driver, label, { withRenderer = false } 
     const window = await driver.windowState();
     log(`idle ${label} ${state}: sampling ${p.samples} x ${p.intervalS} s`);
     const spawnsBefore = await readSpawns(driver);
+    const countersBefore = await readCounters(driver);
     const cpu = await sampleCpu(inst.pid, { samples: p.samples, intervalS: p.intervalS });
-    out[state] = { ...cpu, window, spawns: spawnsPerMinute(spawnsBefore, await readSpawns(driver)) };
+    out[state] = {
+      ...cpu,
+      window,
+      spawns: spawnsPerMinute(spawnsBefore, await readSpawns(driver)),
+      counters: counterRates(countersBefore, await readCounters(driver)),
+    };
     ctx.details.idle[`${label} ${state}`] = out[state];
     if (state === "visible") {
       // A few snapshots, so that memory gets a median and a spread like CPU (the GPU process moves the most).
@@ -195,11 +232,11 @@ export async function runBundle(ctx) {
 }
 
 async function launchAndMeasure(ctx, inst, kind, { js = true } = {}) {
-  await inst.launch();
+  await launchInstance(ctx, inst);
   const t = await inst.waitReady((ctx.profile.readyTimeoutS ?? 60) * 1000);
   const run = { kind, ...t, jsEvaluatedMB: null };
   if (!t.timedOut && js) {
-    const driver = new Driver(inst);
+    const driver = makeDriver(inst);
     try {
       await driver.attach();
       await sleep(3000);
@@ -228,7 +265,7 @@ export async function runStartup(ctx) {
   const p = ctx.profile;
   ctx.details.startup = { runs: [] };
   for (let i = 0; i < p.coldRuns; i++) {
-    const inst = ctx.track(Instance.create(ctx.repoRoot, ctx.tmpBase));
+    const inst = makeInstance(ctx);
     try {
       await launchAndMeasure(ctx, inst, "cold");
       if (i === 0) {
@@ -256,10 +293,10 @@ export async function runStartup(ctx) {
 export async function runSession(ctx) {
   const p = ctx.profile;
   const samples = opSamples(ctx);
-  const inst = ctx.track(Instance.create(ctx.repoRoot, ctx.tmpBase));
-  const driver = new Driver(inst);
+  const inst = makeInstance(ctx);
+  const driver = makeDriver(inst);
   try {
-    await inst.launch();
+    await launchInstance(ctx, inst);
     const t = await inst.waitReady();
     if (t.timedOut) {
       throw new Error("the app did not reach wave-ready");
@@ -268,10 +305,13 @@ export async function runSession(ctx) {
     await sleep(p.settleS * 1000);
     const idle1 = await idleCondition(ctx, inst, driver, "1 ws", { withRenderer: true });
     ctx.metrics["idle.cpu1wsVisiblePct"] = idle1.visible.total;
-    ctx.metrics["idle.cpu1wsMinimisedPct"] = idle1.minimised.total;
+    if (idle1.minimised) {
+      ctx.metrics["idle.cpu1wsMinimisedPct"] = idle1.minimised.total;
+    }
     if (idle1.visible.spawns != null) {
       ctx.metrics["idle.spawns1wsPerMin"] = single(idle1.visible.spawns.gitGhPerMin);
     }
+    noteIdleCounters(ctx, "1ws", idle1.visible);
     ctx.metrics["mem.total1wsMB"] = idle1.memory.total;
     ctx.metrics["renderer.taskMsPerS"] = single(ctx.details.renderer.metrics.taskMsPerS);
     ctx.metrics["renderer.timerFiresPerS"] = single(ctx.details.renderer.trace.timerFiresPerS);
@@ -285,7 +325,9 @@ export async function runSession(ctx) {
         await sleep(p.settleS * 1000);
         const idle3 = await idleCondition(ctx, inst, driver, "3 ws");
         ctx.metrics["idle.cpu3wsVisiblePct"] = idle3.visible.total;
-        ctx.metrics["idle.cpu3wsMinimisedPct"] = idle3.minimised.total;
+        if (idle3.minimised) {
+          ctx.metrics["idle.cpu3wsMinimisedPct"] = idle3.minimised.total;
+        }
       }
     }
 
@@ -293,7 +335,7 @@ export async function runSession(ctx) {
     driver.detach();
     await inst.stop();
     await sleep(1000);
-    await inst.launch();
+    await launchInstance(ctx, inst);
     const relaunch = await inst.waitReady();
     ctx.details.workspaces.relaunch6ws = relaunch;
     await driver.attach();
@@ -319,10 +361,13 @@ export async function runSession(ctx) {
     await sleep(p.settleS * 1000);
     const idle6 = await idleCondition(ctx, inst, driver, "6 ws");
     ctx.metrics["idle.cpu6wsVisiblePct"] = idle6.visible.total;
-    ctx.metrics["idle.cpu6wsMinimisedPct"] = idle6.minimised.total;
+    if (idle6.minimised) {
+      ctx.metrics["idle.cpu6wsMinimisedPct"] = idle6.minimised.total;
+    }
     if (idle6.visible.spawns != null) {
       ctx.metrics["idle.spawns6wsPerMin"] = single(idle6.visible.spawns.gitGhPerMin);
     }
+    noteIdleCounters(ctx, "6ws", idle6.visible);
     ctx.metrics["mem.total6wsMB"] = idle6.memory.total;
     ctx.metrics["mem.gpu6wsMB"] = idle6.memory.gpu;
     ctx.metrics["mem.hiddenViewMB"] = idle6.memory.hiddenView;
@@ -393,12 +438,12 @@ async function removeOrThrow(ctx, driver, ws) {
 // of the workspaces this scenario deleted.
 export async function runLeaks(ctx) {
   const p = ctx.profile;
-  const inst = ctx.track(Instance.create(ctx.repoRoot, ctx.tmpBase));
-  const driver = new Driver(inst);
+  const inst = makeInstance(ctx);
+  const driver = makeDriver(inst);
   const leaks = {};
   ctx.details.leaks = leaks;
   try {
-    await inst.launch();
+    await launchInstance(ctx, inst);
     const t = await inst.waitReady((p.readyTimeoutS ?? 60) * 1000);
     if (t.timedOut) {
       throw new Error("the app did not reach wave-ready");
@@ -459,18 +504,18 @@ export async function runLeaks(ctx) {
 // NFR-PERF-005: first tab with N busy processes, and whether the window stays blank.
 export async function runLoad(ctx) {
   const p = ctx.profile;
-  const inst = ctx.track(Instance.create(ctx.repoRoot, ctx.tmpBase));
+  const inst = makeInstance(ctx);
   const load = new BusyLoad();
   try {
-    await inst.launch();
+    await launchInstance(ctx, inst);
     await inst.waitReady();
     await inst.stop();
     load.start(p.loadProcs);
     await sleep(3000);
-    await inst.launch();
+    await launchInstance(ctx, inst);
     const t = await inst.waitReady(p.loadTimeoutS * 1000);
     let onScreen = null;
-    const driver = new Driver(inst);
+    const driver = makeDriver(inst);
     try {
       await driver.attach();
       onScreen = await driver.onScreen();
@@ -497,13 +542,13 @@ export async function runMods(ctx) {
   const p = ctx.profile;
   const res = {};
   for (const state of ["on", "off"]) {
-    const inst = ctx.track(Instance.create(ctx.repoRoot, ctx.tmpBase));
-    const driver = new Driver(inst);
+    const inst = makeInstance(ctx);
+    const driver = makeDriver(inst);
     try {
       if (state === "off") {
         inst.writeConfig("molten/mods.json", { enabled: [], disabled: ["copy-box"] });
       }
-      await inst.launch();
+      await launchInstance(ctx, inst);
       const t = await inst.waitReady();
       await driver.attach();
       await sleep(p.modsSettleS * 1000);
@@ -544,8 +589,8 @@ function writePerfMod(inst, id) {
 async function runManyMods(ctx, res) {
   const p = ctx.profile;
   for (const state of ["none", "many"]) {
-    const inst = ctx.track(Instance.create(ctx.repoRoot, ctx.tmpBase));
-    const driver = new Driver(inst);
+    const inst = makeInstance(ctx);
+    const driver = makeDriver(inst);
     try {
       const ids = [];
       if (state === "many") {
@@ -559,7 +604,7 @@ async function runManyMods(ctx, res) {
       inst.writeData("molten/trust.json", {
         trusted: Object.fromEntries(ids.map((id) => [id, { name: id, trustedat: new Date().toISOString() }])),
       });
-      await inst.launch();
+      await launchInstance(ctx, inst);
       const t = await inst.waitReady();
       await driver.attach();
       for (let i = 1; i < p.modsWorkspaces; i++) {
@@ -609,12 +654,6 @@ const WorkingSetupExpr = (count, shellPath) => `(async () => {
     }
     return ids.length; })()`;
 
-// The tab activity model reads the window's focus from the main process (DS-PERF-008). The harness never takes the
-// user's focus: the window reports itself focused and announces it, which is all a focused window changes for the
-// view; Chromium draws a visible window the same, focused or not (#473 checked it against a real focus on the same
-// build, 3 agents: 36.3 % emulated, 35.9 % focused).
-const EmulateFocusExpr = `(() => { for (const w of require("electron").BaseWindow.getAllWindows()) {
-    if (w.isMinimized()) w.restore(); w.showInactive(); w.isFocused = () => true; w.emit("focus"); } return 1; })()`;
 const WorkingStateExpr = `(() => ({ activity: globalThis.moltenTabActivity?.state() ?? null,
     motion: document.documentElement.dataset.mtMotion ?? null,
     headers: document.querySelectorAll('[data-role="molten-header-working"]').length,
@@ -623,14 +662,14 @@ const WorkingStateExpr = `(() => ({ activity: globalThis.moltenTabActivity?.stat
 // The working indicators' budget (#473): the whole app with 3, then 10 agents working on the focused tab.
 export async function runWorking(ctx) {
   const p = ctx.profile;
-  const inst = ctx.track(Instance.create(ctx.repoRoot, ctx.tmpBase));
-  const driver = new Driver(inst);
+  const inst = makeInstance(ctx);
+  const driver = makeDriver(inst);
   const res = {};
   try {
     // Not exec'd: the script's command line names the root, so the clean-up finds it and its sleep.
     const shellPath = path.join(inst.root, "agent-shell.sh");
     fs.writeFileSync(shellPath, "#!/bin/sh\n/bin/sleep 86400\n", { mode: 0o755 });
-    await inst.launch();
+    await launchInstance(ctx, inst);
     const t = await inst.waitReady();
     if (t.timedOut) {
       throw new Error("the app did not reach wave-ready");
@@ -640,14 +679,18 @@ export async function runWorking(ctx) {
     await sleep(3000);
     for (const count of [3, 10]) {
       await driver.pageEval(WorkingSetupExpr(count, shellPath));
-      await driver.mainEval(EmulateFocusExpr);
+      // A packaged build's window cannot be given the focus from a page: its view is shown, focused or not.
+      const emulated = await driver.emulateFocus();
       await sleep(p.workingSettleS * 1000);
       log(`working ${count}: sampling ${p.samples} x ${p.intervalS} s`);
       const cpu = await sampleCpu(inst.pid, { samples: p.samples, intervalS: p.intervalS });
       const view = await driver.pageEval(WorkingStateExpr);
       res[count] = { ...cpu, view };
       log(`working ${count}: ${cpu.total.value} % ${JSON.stringify(view)}`);
-      if (view?.activity !== "active" || view?.headers !== count) {
+      const shown = emulated
+        ? view?.activity === "active"
+        : view?.activity === "active" || view?.activity === "visible";
+      if (!shown || view?.headers !== count) {
         throw new Error(`working ${count}: the view was ${view?.activity} with ${view?.headers} working headers`);
       }
     }
@@ -658,6 +701,231 @@ export async function runWorking(ctx) {
   ctx.details.working = res;
   ctx.metrics["working.cpu3Pct"] = res[3].total;
   ctx.metrics["working.cpu10Pct"] = res[10].total;
+}
+
+// The transcripts scenario's panes: one terminal for each transcript, in the folder its agent works in, as a terminal
+// the developer starts an agent in. Like the working scenario, the "shell" is a script that only sleeps, and the focused
+// tab's own panels are replaced once the new ones exist (deleting a tab's last panel closes the tab).
+const TranscriptsSetupExpr = (cwds, shellPath) => `(async () => {
+    const tabId = globalStore.get(globalAtoms.staticTabId);
+    const tab = await WOS.callBackendService("object", "GetObject", ["tab:" + tabId]);
+    const ids = [];
+    for (const cwd of ${JSON.stringify(cwds)}) {
+        const oref = await RpcApi.CreateBlockCommand(TabRpcClient, { tabid: tabId,
+            blockdef: { meta: { view: "term", controller: "shell", "term:localshellpath": ${JSON.stringify(shellPath)}, "cmd:cwd": cwd } } });
+        ids.push(String(oref).replace(/^block:/, ""));
+    }
+    for (const blockid of tab?.blockids ?? []) {
+        await RpcApi.DeleteBlockCommand(TabRpcClient, { blockid });
+    }
+    await new Promise((r) => setTimeout(r, 1500));
+    return ids; })()`;
+
+// The run starts as a hook's SessionStart would say it; a build that refuses the start flag still gets the working state
+// the working scenario sets.
+const AgentStartExpr = (blockid) => `(async () => {
+    const report = (extra) => TabRpcClient.wshRpcCall("moltenagentstateset",
+        { blockid: ${JSON.stringify(blockid)}, state: "working", agent: "claude", ...extra }, { route: "molten:agents", timeout: 5000 });
+    try { return await report({ start: true }); } catch { return await report({}); } })()`;
+
+// A view opens its companion and renews the lease (45 s) while it shows it: the harness does the same.
+const CompanionOpenExpr = (blockid) =>
+  `TabRpcClient.wshRpcCall("moltencompanionopen", { blockid: ${JSON.stringify(blockid)}, viewid: "perf-harness", refresh: true }, { route: "molten:companion", timeout: 10000 })`;
+
+// What a Mission Control view asks every 15 s while it is shown.
+const MissionAskExpr = (dir, maxAgeSec) =>
+  `TabRpcClient.wshRpcCall("moltenmissionget", { dir: ${JSON.stringify(dir)}, maxagesec: ${maxAgeSec} }, { route: "molten:mission", timeout: 60000 })`;
+
+const CompanionLeaseMs = 20000;
+
+// Runs `fn` every `everyMs` until stopped; a run still going when the next is due is not started again, and a failing
+// run is only a missed one.
+function every(everyMs, fn) {
+  let busy = false;
+  const timer = setInterval(() => {
+    if (busy) {
+      return;
+    }
+    busy = true;
+    Promise.resolve()
+      .then(fn)
+      .catch(() => null)
+      .finally(() => {
+        busy = false;
+      });
+  }, everyMs);
+  return () => clearInterval(timer);
+}
+
+// The environment of the agents' world: a home of its own holding their folders, the fake gh in front of the search path
+// (the login shell's too, which wavesrv would otherwise ask), and the sizes of what wavesrv publishes counted.
+export function workingEnv(root, data) {
+  const searchPath = `${data.bin}${path.delimiter}${process.env.PATH ?? ""}`;
+  return {
+    ...isolatedEnv(root),
+    PATH: searchPath,
+    MOLTENTERM_LOGIN_PATH: searchPath,
+    MOLTENTERM_PERF_SIZES: "1",
+    GIT_TERMINAL_PROMPT: "0",
+  };
+}
+
+// wavesrv's CPU profile of the window (`debug:pprofport`, read once at start): go tool pprof -top reads it.
+async function fetchPprof(port, seconds, file) {
+  try {
+    const res = await fetch(`http://localhost:${port}/debug/pprof/profile?seconds=${seconds}`);
+    if (!res.ok) {
+      return null;
+    }
+    fs.writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+    return path.basename(file);
+  } catch {
+    return null;
+  }
+}
+
+// The metrics of the window. A counter the build does not have leaves its metric out; what is seen from outside (the fake
+// gh's calls, the snapshot files, the programs wavesrv started) is there for every build.
+export function transcriptMetrics({ cpu, spawns, counters, gh, snapshots, companionsLive }) {
+  const metrics = { "transcripts.cpuPct": cpu.total };
+  const put = (id, value) => {
+    if (value != null) {
+      metrics[id] = single(value);
+    }
+  };
+  put("transcripts.wavesrvCpuPct", cpu.perKind?.wavesrv?.cpuMed);
+  put("transcripts.spawnsPerMin", spawns?.gitGhPerMin);
+  put("transcripts.ghCallsPerMin", gh?.perMin);
+  put("transcripts.snapshotWritesPerMin", snapshots?.writesPerMin);
+  put("transcripts.snapshotWrittenKBPerMin", snapshots?.kbPerMin);
+  put("transcripts.procTableReadsPerMin", rateOf(counters, "proctree.reads"));
+  put("transcripts.transcriptMBReadPerMin", rateOf(counters, "transcript.bytes", 1e6));
+  put("transcripts.snapshotPublishesPerMin", rateOf(counters, "mission.publishes"));
+  put("transcripts.snapshotPublishedKBPerMin", rateOf(counters, "mission.publishbytes", 1024));
+  put("transcripts.companionsLive", companionsLive);
+  return metrics;
+}
+
+// Agents at work on a project (#2856): six terminals whose agents' transcripts grow by 2 KB a second (five of a few
+// hundred KB, one of 100 MB), their companions open, the project's Mission Control read as a view reads it, an agent
+// that commits now and then, a gh that logs each call, and a Codex tree of 2,000 rollouts. The window is the audit's
+// phase 2 "working" measurement: what wavesrv costs while agents work, in CPU, programs started, gh calls, snapshot
+// writes and, where the build counts them, process-table reads, transcript bytes and snapshots published.
+export async function runTranscripts(ctx) {
+  const p = ctx.profile;
+  const w = p.transcripts;
+  const inst = makeInstance(ctx);
+  const driver = makeDriver(inst);
+  const stops = [];
+  try {
+    const data = makeWorkingData(inst.root, DataSizes[w.size]);
+    const shellPath = path.join(inst.root, "agent-shell.sh");
+    fs.writeFileSync(shellPath, "#!/bin/sh\n/bin/sleep 86400\n", { mode: 0o755 });
+    const pprofPort = await freePort();
+    inst.writeConfig("settings.json", { "debug:pprofport": pprofPort });
+    await launchInstance(ctx, inst, { extraEnv: workingEnv(inst.root, data) });
+    const t = await inst.waitReady((p.readyTimeoutS ?? 60) * 1000);
+    if (t.timedOut) {
+      throw new Error("the app did not reach wave-ready");
+    }
+    await driver.attach();
+    await driver.stopPoll();
+    await sleep((w.startS ?? 3) * 1000);
+
+    const blocks = await driver.pageEval(
+      TranscriptsSetupExpr(
+        data.claude.map((f) => f.cwd),
+        shellPath
+      )
+    );
+    await driver.emulateFocus();
+    for (const blockid of blocks) {
+      await driver.pageEval(AgentStartExpr(blockid));
+    }
+    // A companion that cannot be opened is a status of its own, which the report shows.
+    const openCompanions = async () => {
+      const statuses = [];
+      for (const blockid of blocks) {
+        try {
+          statuses.push((await driver.pageEval(CompanionOpenExpr(blockid)))?.status ?? null);
+        } catch (e) {
+          statuses.push(`error: ${e.message}`);
+        }
+      }
+      return statuses;
+    };
+    const opened = await openCompanions();
+    stops.push(every(CompanionLeaseMs, openCompanions));
+    await driver.pageEval(MissionAskExpr(data.project, w.askEveryS));
+    stops.push(every(w.askEveryS * 1000, () => driver.pageEval(MissionAskExpr(data.project, w.askEveryS))));
+
+    const grower = new TranscriptGrower({
+      claude: data.claude,
+      codexNewest: data.codexNewest[0],
+      intervalMs: w.growEveryMs ?? 1000,
+    });
+    grower.start();
+    stops.push(() => grower.stop());
+    const committer = new AgentCommitter(data.project);
+    committer.start(w.commitEveryS * 1000);
+    stops.push(() => committer.stop());
+
+    await sleep(w.settleS * 1000);
+    const watcher = new SnapshotWatcher(path.join(inst.dataDir, "molten", "mission"));
+    watcher.start();
+    stops.push(() => watcher.stop());
+    const spawns0 = await readSpawns(driver);
+    const counters0 = await readCounters(driver);
+    const gh0 = readGhCalls(data.ghLog);
+    const from = Date.now();
+    const samples = Math.max(1, Math.round(w.windowS / p.intervalS));
+    log(`transcripts: sampling ${samples} x ${p.intervalS} s with ${data.claude.length} agents at work`);
+    const pprofFile = w.pprofS > 0 ? path.join(ctx.outDir, "pprof-transcripts.pb.gz") : null;
+    const [cpu, pprof] = await Promise.all([
+      sampleCpu(inst.pid, { samples, intervalS: p.intervalS }),
+      pprofFile ? fetchPprof(pprofPort, w.pprofS, pprofFile) : null,
+    ]);
+    const to = Date.now();
+    const snapshots = snapshotRate(watcher.stop(), (to - from) / 1000);
+    const gh1 = readGhCalls(data.ghLog);
+    const counters = counterRates(counters0, await readCounters(driver));
+    const spawns = spawnsPerMinute(spawns0, await readSpawns(driver));
+    const companions = await openCompanions();
+    const ghRates = ghRate(gh0, gh1, from, to);
+    const companionsLive = companions.filter((s) => s === "live").length;
+
+    Object.assign(ctx.metrics, transcriptMetrics({ cpu, spawns, counters, gh: ghRates, snapshots, companionsLive }));
+    ctx.details.transcripts = {
+      windowS: round((to - from) / 1000, 1),
+      data: {
+        agents: data.claude.length,
+        bigTranscriptBytes: data.claude.at(-1).size,
+        rollouts: DataSizes[w.size].rollouts,
+        branches: data.repo.headCount,
+        tags: data.repo.tags,
+        worktrees: data.repo.worktrees.length,
+      },
+      cpu,
+      spawns,
+      counters,
+      gh: ghRates && { ...ghRates, byCommand: gh1?.byCommand },
+      snapshots,
+      companions: { whenOpened: opened, atEnd: companions, live: companionsLive },
+      grownBytes: grower.appended,
+      agentCommits: committer.count,
+      pprof,
+    };
+    log(
+      `transcripts: wavesrv ${cpu.perKind?.wavesrv?.cpuMed ?? "?"} %, ${companionsLive} of ${blocks.length} companions live, ` +
+        `${ghRates?.perMin ?? "?"} gh calls/min, ${snapshots?.writesPerMin ?? "?"} snapshot writes/min`
+    );
+  } finally {
+    for (const stop of stops.reverse()) {
+      await stop();
+    }
+    driver.detach();
+    await ctx.dispose(inst);
+  }
 }
 
 // Workspace operation latencies, pooled across the session and leaks scenarios so that the p95 rests on enough
@@ -697,4 +965,5 @@ export const Runners = {
   load: runLoad,
   mods: runMods,
   working: runWorking,
+  transcripts: runTranscripts,
 };

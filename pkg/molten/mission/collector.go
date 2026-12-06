@@ -31,6 +31,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten/gitwatch"
 	"github.com/wavetermdev/waveterm/pkg/molten/materials"
 	"github.com/wavetermdev/waveterm/pkg/molten/milestones"
+	"github.com/wavetermdev/waveterm/pkg/molten/perfcounters"
 	"github.com/wavetermdev/waveterm/pkg/molten/railorder"
 	"github.com/wavetermdev/waveterm/pkg/molten/resources"
 	"github.com/wavetermdev/waveterm/pkg/molten/secfix"
@@ -735,6 +736,7 @@ func (c *Collector) applyRefresh(dir string, plan refreshPlan, gitSnap *GitSnaps
 }
 
 func publishSnapshot(snap Snapshot) {
+	perfcounters.CountPublish(perfcounters.MissionPrefix, snap)
 	wps.Broker.Publish(wps.WaveEvent{
 		Event:  UpdateEvent,
 		Scopes: []string{snap.Dir},

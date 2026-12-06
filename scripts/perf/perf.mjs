@@ -5,12 +5,13 @@
 // MoltenTerm performance harness (FR-PERF-006). See scripts/perf/README.md.
 //
 //   node scripts/perf/perf.mjs run [--profile full|quick|ci] [--scenarios a,b] [--out dir] [--id name] [--gate ci|local]
-//                                [--tmp dir] [--keep] [--baseline file] [--app checkout] [--foreground]
+//                                [--tmp dir] [--keep] [--baseline file] [--app checkout | --executable app] [--foreground]
 //   node scripts/perf/perf.mjs check <report.json> [--scope ci|local] [--baseline file]
 //   node scripts/perf/perf.mjs compare <a.json> <b.json>
 //   node scripts/perf/perf.mjs baseline <report.json> [--id name]
 //
-// `run` needs a built app: `task build:backend` and `npm run build:prod` (the `task perf*` targets do both).
+// `run` needs a built app: `task build:backend` and `npm run build:prod` (the `task perf*` targets do both), or, with
+// --executable, a packaged one (MoltenTerm.app or its executable), which it never builds.
 
 /* global console, process */
 
@@ -20,6 +21,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { disposeAll, installCleanupHandlers, setBackgroundMode, sweepStaleRoots } from "./lib/instance.mjs";
+import { packagedAppInfo } from "./lib/packaged.mjs";
+import { planRun } from "./lib/plan.mjs";
 import { compareReports, describeFailures, evaluate, renderCompare, renderMarkdown } from "./lib/report.mjs";
 import { finalize, Profiles, Runners } from "./lib/scenarios.mjs";
 
@@ -101,38 +104,31 @@ function writeReport(outDir, report, evaluation) {
 }
 
 async function cmdRun(opts) {
-  const profileName = opts.profile ?? "full";
-  const profile = Profiles[profileName];
-  if (!profile) {
-    throw new Error(`unknown profile ${profileName} (full, quick, ci)`);
-  }
-  const scenarios = opts.scenarios ? String(opts.scenarios).split(",") : profile.scenarios;
-  for (const s of scenarios) {
-    if (!Runners[s]) {
-      throw new Error(`unknown scenario ${s} (${Object.keys(Runners).join(", ")})`);
-    }
-  }
+  const { profileName, profile, scenarios, executable } = planRun(opts, { Profiles, Runners });
   setBackgroundMode(!opts.foreground);
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
   const outDir = path.resolve(opts.out ?? path.join(RepoRoot, "dist", "perf", `${stamp}-${profileName}`));
   fs.mkdirSync(outDir, { recursive: true });
   const started = Date.now();
-  // --app measures the build of another checkout (a "before" worktree, for instance) with this harness.
+  // --app measures the build of another checkout (a "before" worktree, for instance) with this harness; --executable a
+  // packaged app, which says nothing of a commit: the report names its version and its folder.
   const appRoot = typeof opts.app === "string" ? path.resolve(opts.app) : RepoRoot;
-  const commit = git(["rev-parse", "--short=8", "HEAD"], appRoot);
+  const packaged = executable ? packagedAppInfo(executable) : null;
+  const commit = packaged ? null : git(["rev-parse", "--short=8", "HEAD"], appRoot);
   const report = {
     meta: {
-      id: opts.id ?? commit,
+      id: opts.id ?? (packaged ? `packaged-${packaged.version ?? "build"}` : commit),
       commit,
-      dirty: !!git(["status", "--porcelain", "--untracked-files=no"], appRoot),
+      dirty: packaged ? false : !!git(["status", "--porcelain", "--untracked-files=no"], appRoot),
       harnessCommit: git(["rev-parse", "--short=8", "HEAD"]),
+      packaged,
       profile: profileName,
       scenarios,
       background: !opts.foreground,
       startedAt: new Date(started).toISOString(),
       durationS: null,
       machine: machine(),
-      electron: electronVersion(appRoot),
+      electron: packaged ? null : electronVersion(appRoot),
       memoryMethod: null,
       settings: profile,
     },
@@ -143,6 +139,7 @@ async function cmdRun(opts) {
   const instances = new Set();
   const ctx = {
     repoRoot: appRoot,
+    executable,
     tmpBase: path.resolve(typeof opts.tmp === "string" ? opts.tmp : "/tmp"),
     outDir,
     profile,
@@ -184,7 +181,9 @@ async function cmdRun(opts) {
   report.meta.durationS = Math.round((Date.now() - started) / 1000);
   const budgets = loadBudgets();
   const scope = typeof opts.gate === "string" ? opts.gate : "local";
-  const evaluation = evaluate(report, budgets, loadBaseline(budgets, opts.baseline), scope);
+  // The stored baseline is a dev build's: a packaged run is compared only with the report it is given.
+  const baseline = packaged && typeof opts.baseline !== "string" ? null : loadBaseline(budgets, opts.baseline);
+  const evaluation = evaluate(report, budgets, baseline, scope);
   writeReport(outDir, report, evaluation);
   console.log(path.join(outDir, "report.md"));
   console.error(
