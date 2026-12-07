@@ -27,6 +27,11 @@ export const TabViewBudgetSetting = "moltenterm:tabviewbudget";
 export const HiddenTabViewsSetting = "moltenterm:hiddentabviews";
 export const HiddenTabViewsMemorySetting = "moltenterm:hiddentabviewsmb";
 
+// The two defaults are to be set from the cost per hidden view that the phase 2 measurement gives (#2848, #2857); until
+// then they stay as #454 chose them. Setting them is a change of values in three places, and
+// moltenterm-tabview-budget.test.ts ("the defaults of the hidden view budget are the ones the settings page and the
+// schema state") names the one that is missing: here, `Default` of the entry in pkg/molten/settingsmeta/settingsmeta.go,
+// and "default N" in the entry's description in pkg/wconfig/settingsconfig.go, then `task generate`.
 export const DefaultHiddenTabViews = 3;
 export const MinHiddenTabViews = 1;
 export const MaxHiddenTabViews = 10;

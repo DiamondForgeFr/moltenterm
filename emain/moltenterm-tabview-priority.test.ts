@@ -11,6 +11,7 @@ import {
     raiseTabViewPriority,
     resetTabViewPriorityForTests,
     restoreTabViewPriority,
+    settleTabViewPriority,
 } from "./moltenterm-tabview-priority";
 
 function makeView() {
@@ -72,5 +73,66 @@ describe("tab view priority (#450)", () => {
         noteTabViewPrioritySetting({ settings: {} } as any);
         raiseTabViewPriority(v);
         expect(v.calls).toEqual([false]);
+    });
+});
+
+describe("a spare whose page has loaded (#2848)", () => {
+    it("gives its priority back, and whoever takes it raises it again at once", () => {
+        const spare = makeView();
+        raiseSparePriority(() => spare);
+        settleTabViewPriority(spare);
+        expect(isTabViewPriorityRaised(spare)).toBe(false);
+        expect(spare.calls).toEqual([false, true]);
+        raiseTabViewPriority(spare);
+        expect(isTabViewPriorityRaised(spare)).toBe(true);
+        expect(spare.calls).toEqual([false, true, false]);
+        restoreTabViewPriority(spare);
+        expect(spare.calls).toEqual([false, true, false, true]);
+    });
+
+    it("is not raised again when the work that held its raise back ends", () => {
+        const spare = makeView();
+        beginTabViewWork();
+        raiseSparePriority(() => spare);
+        settleTabViewPriority(spare);
+        endTabViewWork();
+        expect(spare.calls).toEqual([]);
+        raiseSparePriority(() => spare);
+        expect(spare.calls).toEqual([]);
+    });
+
+    it("is still raised by the end of the work while its page has not loaded", () => {
+        const loading = makeView();
+        beginTabViewWork();
+        raiseSparePriority(() => loading);
+        endTabViewWork();
+        expect(loading.calls).toEqual([false]);
+    });
+
+    it("is not restored twice, nor when it was never raised or has gone", () => {
+        const spare = makeView();
+        raiseTabViewPriority(spare);
+        settleTabViewPriority(spare);
+        settleTabViewPriority(spare);
+        expect(spare.calls).toEqual([false, true]);
+        const neverRaised = makeView();
+        settleTabViewPriority(neverRaised);
+        const dead = makeView();
+        raiseTabViewPriority(dead);
+        dead.isDestroyed = true;
+        settleTabViewPriority(dead);
+        settleTabViewPriority(null);
+        expect(neverRaised.calls).toEqual([]);
+        expect(dead.calls).toEqual([false]);
+    });
+
+    it("gives nothing back, and takes nothing, under moltenterm:tabviewpriority false", () => {
+        noteTabViewPrioritySetting({ settings: { "moltenterm:tabviewpriority": false } } as any);
+        const spare = makeView();
+        raiseSparePriority(() => spare);
+        settleTabViewPriority(spare);
+        raiseTabViewPriority(spare);
+        restoreTabViewPriority(spare);
+        expect(spare.calls).toEqual([]);
     });
 });
