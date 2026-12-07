@@ -63,6 +63,12 @@ Chromium keeps a V8 code cache for it (a `codeCache` scheme must be `standard`).
   guest partition and not the default session has one, so a page of the browser panel that names an address of the
   scheme gets a network error. A `<webview>` whose first page is on the scheme does not attach either
   (`refusedWebviewSrc`), and the external-link rule drops such an address instead of asking.
+- **An address without a scheme is never read against the app page.** A webview tag resolves a relative `src` against the
+  page that holds it, which is on the scheme now. The browser panel and Wave's web view hand their webview an absolute
+  address (`panelAddress`): a scheme-less one is a file, resolved against the root of the files as it was against the
+  file the app page used to be, so it still loads, and still asks like any local page first (`local-page.ts`). Electron
+  main refuses to attach a webview whose `src` has no scheme, whatever the tag was given, and reads the `src` as the URL
+  parser does (a tab or a line break inside `molten-app` hides nothing).
 - **It serves the built page and nothing else.** Only `GET` and `HEAD`, only a file under `<app>/frontend` (the folder the
   build writes), named by the scheme, the host `app` and a path: another host, a port or credentials in the address are
   refused. A path with an empty, `.` or `..` segment, a segment that starts with `.`, or one with a drive letter, a

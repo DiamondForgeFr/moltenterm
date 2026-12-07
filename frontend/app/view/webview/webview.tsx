@@ -24,6 +24,7 @@ import { WebviewTag } from "electron";
 import { Atom, PrimitiveAtom, atom, useAtomValue, useSetAtom } from "jotai";
 import { Fragment, createRef, memo, useCallback, useEffect, useRef, useState } from "react";
 import { noteSiteLoading } from "../../../moltenterm-shell/favicon/favicon-store"; // MOLTENTERM-PATCH (#1962)
+import { panelAddress } from "../../../moltenterm-shell/browser/local-page"; // MOLTENTERM-PATCH (#2847)
 import { guestEditMenu, guestMenuEvent } from "../../../moltenterm-shell/menu/guest-menu";
 import { MoltenWave } from "../../../moltenterm-shell/molten-button"; // MOLTENTERM-PATCH (#145)
 import { splitMenuItems } from "../../../moltenterm-shell/split/split-menu";
@@ -1132,7 +1133,7 @@ const WebView = memo(({ model, onFailLoad, blockRef, initialSrc }: WebViewProps)
                     id="webview"
                     className="webview"
                     ref={model.webviewRef}
-                    src={metaUrlInitial}
+                    src={panelAddress(metaUrlInitial)} // MOLTENTERM-PATCH (#2847): never read against the app page's scheme
                     data-blockid={model.blockId}
                     data-webcontentsid={webContentsId} // needed for emain
                     preload={getWebviewPreloadUrl(env)}

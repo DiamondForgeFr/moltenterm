@@ -41,12 +41,27 @@ function preloadPath(value: unknown): string {
     }
 }
 
+// A src as the URL parser reads it: the control characters and spaces before it go, and the tabs and line breaks inside
+// it (`java\tscript:` is `javascript:`), as the webview tag does.
+function readSrc(src: string): string {
+    // eslint-disable-next-line no-control-regex
+    return src.replace(/[\t\n\r]/g, "").replace(/^[\u0000- ]+/, "");
+}
+
+// A guest never starts on a script URL, an engine page or the app's own scheme, and never on an address without a
+// scheme: the tag would read it against the app page, which the app scheme serves (#2847). The panel gives a webview an
+// absolute address (panelAddress, frontend/moltenterm-shell/browser/local-page.ts), so a relative one is a mistake or an
+// attack, and what it would load is not what any question showed.
 export function refusedWebviewSrc(src: unknown): boolean {
     if (typeof src !== "string") {
         return false;
     }
-    const scheme = /^\s*([a-z][a-z0-9+.-]*:)/i.exec(src)?.[1]?.toLowerCase();
-    return scheme != null && RefusedSrcSchemes.includes(scheme);
+    const text = readSrc(src);
+    if (text === "") {
+        return false;
+    }
+    const scheme = /^([a-z][a-z0-9+.-]*:)/i.exec(text)?.[1]?.toLowerCase();
+    return scheme == null || RefusedSrcSchemes.includes(scheme);
 }
 
 // Rewrites preferences in place; returns false when the webview must not attach at all.

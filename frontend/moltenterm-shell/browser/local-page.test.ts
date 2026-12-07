@@ -26,7 +26,8 @@ import {
     withRememberedLocalPage,
 } from "./local-page";
 
-// The app page of a packaged build is a file; a scheme-less address a webview tag gets resolves against it.
+// An explicit base: the file page a packaged build was before #2847. Without one a scheme-less address resolves against
+// the files' root, whatever the app page is (local-page-scheme.test.ts).
 const AppBase = "file:///Applications/App/resources/app.asar/dist/frontend/index.html";
 const at = (url: string) => localPageOf(url, AppBase);
 
