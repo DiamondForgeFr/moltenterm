@@ -303,14 +303,15 @@ export function initIpcHandlers() {
         if (!tabView) {
             throw new Error("No tab view found for the given webContents id");
         }
-        // MOLTENTERM-PATCH (#2843): the sidebar snapshot's capture is the raw pixels of a view on screen, never an
-        // encoded image: a PNG encoded here blocks every window's input for 15 to 40 ms (moltenterm-sidebar-bitmap.ts).
+        // MOLTENTERM-PATCH (#2843): the sidebar snapshot's capture is the raw pixels of the view, never an encoded
+        // image: a PNG encoded here blocks every window's input for 15 to 40 ms (moltenterm-sidebar-bitmap.ts).
         if (opts?.bitmap === true) {
             return await captureSidebarBitmap(tabView, rect, sidebarBitmapOrder);
         }
         // MOLTENTERM-PATCH (#2438): a view the hidden-view budget hid captures its own sidebar too, painted for the capture
         // without being shown to its page (which would run its visibility handlers, a switch's among them).
-        // MOLTENTERM-PATCH (#2843): the sidebar snapshot no longer takes this path, a hidden view never captures it.
+        // MOLTENTERM-PATCH (#2843): the sidebar snapshot no longer takes this path (a hidden view's is the same
+        // `stayHidden` capture, in moltenterm-sidebar-bitmap.ts).
         let image = await tabView.webContents.capturePage(rect, { stayHidden: !tabView.getVisible() });
         // MOLTENTERM-PATCH (#1545): a thumbnail for the 360 view's peeks and tab previews, resized here and sent as a
         // JPEG, so the renderer never holds full-size captures of every carpet panel.

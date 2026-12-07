@@ -8,13 +8,14 @@
 // shares it through sidebar-snapshot-store.ts, which every view of the app reads. The swipe slides that capture in and
 // lands on it; the view that appears shows the same pixels.
 //
-// Only a view on screen captures (#2843): a hidden view's rows still change (its agents work), but it notes that its
-// capture is behind and leaves the picture to the next time it is shown, when one that is still behind fades its
-// sidebar in on landing (#2438). A view takes the capture it is behind on just before it is left (flushSidebarCapture:
-// the pointer rests on a workspace's dot, a switch is asked), so the capture the neighbours show is as current as the
-// view was when it went. Electron main only reads the pixels back, which is about 19 ms of its thread less than
-// encoding them as a PNG; the page takes the window's material out of them and encodes them in its idle time
-// (sidebar-material.ts).
+// A hidden view keeps capturing after each change (#2438: a hidden workspace's agents and statuses change, and the
+// switch to it slides in this capture), but at most once every 5 s and at that pace even while its sidebar is covered
+// (#2843): a view on screen retries every 700 ms until it can, a hidden one every 5 s. One whose capture is still
+// behind fades its sidebar in on landing. A view takes the capture it is behind on just before it is left
+// (flushSidebarCapture: the pointer rests on a workspace's dot, a switch is asked), so the capture the neighbours show
+// is as current as the view was when it went. Only one capture runs at a time in a view. Electron main only reads the
+// pixels back, which is about 19 ms of its thread less than encoding them as a PNG; the page takes the window's
+// material out of them and encodes them in its idle time (sidebar-material.ts).
 
 import { getApi } from "@/app/store/global";
 import { useEffect, useState } from "react";
@@ -223,9 +224,9 @@ function rowsChanged(records: MutationRecord[]): boolean {
     );
 }
 
-// Captures this view's sidebar once it stays still, after each change, while the view is on screen (#2843). A change of
-// restKey (something drawn over the sidebar outside it, like the library) asks for a capture too: what covered it is
-// gone.
+// Captures this view's sidebar once it stays still, after each change, also while the view is hidden (#2438). A change
+// of restKey (something drawn over the sidebar outside it, like the library) asks for a capture too: what covered it
+// is gone.
 export function useSidebarCapture(workspaceId: string, source: SnapshotSource, restKey?: unknown) {
     useEffect(() => startSidebarCapture(workspaceId, source), [workspaceId, source, restKey]);
 }
@@ -235,7 +236,8 @@ const flushers = new Map<string, () => void>();
 
 // The view of this workspace is about to be left (the pointer rests on another workspace's dot, a switch is asked): it
 // takes the capture it is behind on now, without waiting for the throttle, while it is still the view on screen.
-// Nothing happens when its capture is current, when something covers its sidebar or when it is not on screen.
+// Nothing happens when its capture is current, when something covers its sidebar or when it is not on screen (a view
+// that is not on screen is not about to be left).
 export function flushSidebarCapture(workspaceId: string) {
     flushers.get(workspaceId)?.();
 }
@@ -255,8 +257,10 @@ export function startSidebarCapture(workspaceId: string, source: SnapshotSource)
     let lastAt = 0;
     let alive = true;
     let inFlight = false;
-    // A view that is not shown never captures: its rows are noted as changed, and nothing else happens until it is shown.
     const shown = () => document.visibilityState === "visible";
+    // How long a capture that cannot run yet (a capture under way, something over the sidebar) waits to be asked again:
+    // a hidden view asks once in the throttle, so it never captures more than once in it nor wakes more often.
+    const pause = () => (shown() ? SnapshotSettleMs : SnapshotMinGapMs);
     const behind = () => {
         const c = clockOf(workspaceId);
         return c.capturedAt < c.changedAt;
@@ -265,14 +269,14 @@ export function startSidebarCapture(workspaceId: string, source: SnapshotSource)
     const covered = () => viewport.querySelector("." + LandingPictureClass) != null;
     const capture = async (why: CaptureWhy) => {
         timer = null;
-        if (!alive || !shown() || (why !== "refresh" && !behind())) {
+        if (!alive || (why !== "refresh" && !behind())) {
             return;
         }
         const wait = why === "leave" ? 0 : lastAt + SnapshotMinGapMs - Date.now();
         if (inFlight || wait > 0 || !source.atRest() || covered()) {
             // Waiting only makes sense for a capture that is behind: a refresh of a current one is let go.
             if (behind()) {
-                schedule(Math.max(wait, SnapshotSettleMs));
+                schedule(Math.max(wait, pause()));
             }
             return;
         }
@@ -331,9 +335,7 @@ export function startSidebarCapture(workspaceId: string, source: SnapshotSource)
             return;
         }
         noteSidebarChanged(workspaceId);
-        if (shown()) {
-            schedule();
-        }
+        schedule();
     });
     observer.observe(source.rows?.() ?? viewport, {
         subtree: true,
@@ -348,15 +350,11 @@ export function startSidebarCapture(workspaceId: string, source: SnapshotSource)
     };
     const onResize = () => {
         noteSidebarChanged(workspaceId);
-        if (shown()) {
-            schedule();
-        }
+        schedule();
     };
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("resize", onResize);
-    if (shown()) {
-        schedule();
-    }
+    schedule();
     return () => {
         alive = false;
         clearTimeout(timer);

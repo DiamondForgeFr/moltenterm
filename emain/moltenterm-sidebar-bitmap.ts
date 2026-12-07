@@ -7,8 +7,9 @@
 // where the PNG took 31) and the page, which needs the pixels anyway to take the window's material out of them,
 // encodes the result in its idle time. Nothing in this file encodes an image:
 // emain/moltenterm-sidebar-bitmap.test.ts fails when it starts to.
-// Only a view on screen is captured: a view that is not shown has nothing to say about its sidebar, and the page does
-// not ask.
+// A view the hidden-view budget hid is captured too (#2438): its agents work, and the swipe slides in a capture that
+// follows them. It is painted for the capture without being shown to its page (`stayHidden`, which would run its
+// visibility handlers, a switch's among them). The page asks at most once every 5 s for such a view.
 
 import type { BitmapOrder } from "./moltenterm-bitmap-order";
 
@@ -25,7 +26,10 @@ export type CapturedImage = {
 
 export type CapturableView = {
     getVisible(): boolean;
-    webContents: { isDestroyed(): boolean; capturePage(rect: CaptureRect): Promise<CapturedImage> };
+    webContents: {
+        isDestroyed(): boolean;
+        capturePage(rect: CaptureRect, opts: { stayHidden: boolean }): Promise<CapturedImage>;
+    };
 };
 
 // The sidebar is a few hundred pixels wide; a request far beyond a screen is no sidebar.
@@ -57,22 +61,25 @@ function ownBytes(bytes: Uint8Array): Uint8Array {
     return bytes.byteOffset === 0 && bytes.buffer.byteLength === bytes.byteLength ? bytes : new Uint8Array(bytes);
 }
 
-// The raw pixels of a rectangle of the view's page, null when there is nothing to hand out: the view is not on screen
-// or is gone, the rectangle is not a sidebar's, the capture is empty or its size does not match its bytes, or the
-// bitmap's byte order is not known.
+// The raw pixels of a rectangle of the view's page, null when there is nothing to hand out: the view is gone, the
+// rectangle is not a sidebar's, the capture is empty or its size does not match its bytes, or the bitmap's byte order
+// is not known.
 export async function captureSidebarBitmap(
     view: CapturableView,
     rect: unknown,
     orderOf: () => BitmapOrder
 ): Promise<SidebarBitmap> {
-    if (view == null || view.webContents.isDestroyed() || !view.getVisible() || !validRect(rect)) {
+    if (view == null || view.webContents.isDestroyed() || !validRect(rect)) {
         return null;
     }
     const order = orderOf();
     if (order == null) {
         return null;
     }
-    const image = await view.webContents.capturePage({ x: rect.x, y: rect.y, width: rect.width, height: rect.height });
+    const image = await view.webContents.capturePage(
+        { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+        { stayHidden: !view.getVisible() }
+    );
     if (image.isEmpty()) {
         return null;
     }

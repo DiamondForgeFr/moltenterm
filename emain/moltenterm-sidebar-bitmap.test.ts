@@ -35,8 +35,8 @@ function view(shown: boolean, img: CapturedImage, taken: unknown[] = []): Captur
         getVisible: () => shown,
         webContents: {
             isDestroyed: () => false,
-            capturePage: async (rect) => {
-                taken.push(rect);
+            capturePage: async (rect, opts) => {
+                taken.push({ rect, opts });
                 return img;
             },
         },
@@ -47,7 +47,7 @@ describe("the sidebar snapshot's capture on main (#2843)", () => {
     it("hands out the raw pixels of the rectangle, without encoding anything", async () => {
         const taken: unknown[] = [];
         const bitmap = await captureSidebarBitmap(view(true, image(512, 1800), taken), Rect, () => "bgra");
-        expect(taken).toEqual([Rect]);
+        expect(taken).toEqual([{ rect: Rect, opts: { stayHidden: false } }]);
         expect(bitmap.width).toBe(512);
         expect(bitmap.height).toBe(1800);
         expect(bitmap.order).toBe("bgra");
@@ -55,10 +55,12 @@ describe("the sidebar snapshot's capture on main (#2843)", () => {
         expect(bitmap.data[0]).toBe(9);
     });
 
-    it("never captures a view that is not on screen, so a hidden view never captures", async () => {
+    it("hands out the pixels of a hidden view too, painted for the capture without showing it to its page (#2438)", async () => {
         const taken: unknown[] = [];
-        expect(await captureSidebarBitmap(view(false, image(512, 1800), taken), Rect, () => "bgra")).toBeNull();
-        expect(taken).toEqual([]);
+        const bitmap = await captureSidebarBitmap(view(false, image(512, 1800), taken), Rect, () => "bgra");
+        expect(taken).toEqual([{ rect: Rect, opts: { stayHidden: true } }]);
+        expect(bitmap.width).toBe(512);
+        expect(bitmap.data).toHaveLength(512 * 1800 * 4);
     });
 
     it("never captures a view that is gone", async () => {
