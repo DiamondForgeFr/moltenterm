@@ -49,13 +49,16 @@ const makeFakes = () => {
     const sends: { channel: string; report: any }[] = [];
     const domListeners = new Map<string, ((event: any) => void)[]>();
     const ipc = {
-        answer: true,
+        answer: true as unknown,
         send: (channel: string, ...args: unknown[]) => {
             log.push(`send ${channel}`);
             sends.push({ channel, report: args[0] });
         },
         sendSync: (channel: string, ...args: unknown[]) => {
             syncs.push({ channel, report: args[0] });
+            if (ipc.answer instanceof Error) {
+                throw ipc.answer;
+            }
             return ipc.answer;
         },
         on: (channel: string, listener: (event: unknown, ...args: unknown[]) => void) => {
@@ -381,6 +384,69 @@ describe("the preload's wiring of the page's input gate (#2852)", () => {
         fakes.dispatch(event("keydown", { key: "a", code: "KeyA" }));
         expect(fakes.syncs).toHaveLength(0);
         expect(fakes.sends).toHaveLength(1);
+    });
+
+    // A refused synchronous call is answered `null` by the guest guard (emain/moltenterm-privileged-ipc.ts).
+    const NotAllowed: [string, unknown][] = [
+        ["null (refused)", null],
+        ["undefined (no answer)", undefined],
+        ["a throw", new Error("ipc failed")],
+        ["false (the user's input)", false],
+        ["a truthy non-boolean", "true"],
+        ["a number", 1],
+        ["an object", {}],
+    ];
+
+    for (const [label, answer] of NotAllowed) {
+        it(`holds the press and the key back when emain's answer is ${label}, while the page is controlled or unknown (#2868)`, () => {
+            for (const control of [undefined, true]) {
+                const fakes = makeFakes();
+                installWebviewInputGate(fakes.ipc, fakes.win, fakes.doc);
+                if (control != null) {
+                    fakes.tell(control, 1);
+                }
+                fakes.ipc.answer = answer;
+                const press = fakes.dispatch(event("pointerdown", { button: 0, clientX: 10, clientY: 20 }));
+                const click = fakes.dispatch(event("click", { button: 0, clientX: 10, clientY: 20 }));
+                const key = fakes.dispatch(event("keydown", { key: "a", code: "KeyA" }));
+                const keyup = fakes.dispatch(event("keyup", { key: "a", code: "KeyA" }));
+                expect(fakes.syncs).toHaveLength(2);
+                for (const e of [press, click, key, keyup]) {
+                    expect(e.preventDefault).toHaveBeenCalled();
+                    expect(e.stopImmediatePropagation).toHaveBeenCalled();
+                }
+            }
+        });
+    }
+
+    it("lets the press and the key through on emain's explicit true (#2868)", () => {
+        for (const control of [undefined, true]) {
+            const fakes = makeFakes();
+            installWebviewInputGate(fakes.ipc, fakes.win, fakes.doc);
+            if (control != null) {
+                fakes.tell(control, 1);
+            }
+            fakes.ipc.answer = true;
+            const press = fakes.dispatch(event("pointerdown", { button: 0, clientX: 10, clientY: 20 }));
+            const key = fakes.dispatch(event("keydown", { key: "a", code: "KeyA" }));
+            expect(fakes.syncs).toHaveLength(2);
+            expect(press.preventDefault).not.toHaveBeenCalled();
+            expect(key.preventDefault).not.toHaveBeenCalled();
+        }
+    });
+
+    it("leaves a page no agent controls alone, whatever a call would answer (#2868)", () => {
+        for (const [, answer] of NotAllowed) {
+            const fakes = makeFakes();
+            installWebviewInputGate(fakes.ipc, fakes.win, fakes.doc);
+            fakes.tell(false, 1);
+            fakes.ipc.answer = answer;
+            const press = fakes.dispatch(event("pointerdown", { button: 0, clientX: 10, clientY: 20 }));
+            const key = fakes.dispatch(event("keydown", { key: "a", code: "KeyA" }));
+            expect(fakes.syncs).toEqual([]);
+            expect(press.preventDefault).not.toHaveBeenCalled();
+            expect(key.preventDefault).not.toHaveBeenCalled();
+        }
     });
 
     it("is what the page preload installs, so no event of the page asks emain by another way", () => {

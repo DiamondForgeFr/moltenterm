@@ -145,6 +145,17 @@ export type GateTarget = {
     addEventListener: (type: string, listener: (event: any) => void, capture?: boolean) => void;
 };
 
+// Fails closed (#2868): only emain's explicit `true` lets the input through. A refused call (the guest guard answers
+// `null` to a frame or host it does not authorise), no answer and a call that throws all hold the input back; the
+// question is only asked while an agent controls the page or the gate has not been told, so a free page is unaffected.
+export function askEmain(ipc: Pick<GateIpc, "sendSync">, report: InputReport): boolean {
+    try {
+        return ipc.sendSync(WebviewInputChannel, report) === true;
+    } catch {
+        return false;
+    }
+}
+
 // The listener of the state is set before the hello is sent, so the answer cannot arrive unheard. The hello is sent
 // again once the document is parsed if nothing came back: emain drops a hello that reaches it while the page's frame is
 // not yet the one it knows, and the gate keeps asking until it has been told. A document the browser restores from its
@@ -152,7 +163,7 @@ export type GateTarget = {
 // it was stored, so a restored one forgets what it knew and says hello again; the page cannot make that happen, only
 // the browser's own `pageshow` counts.
 export function installWebviewInputGate(ipc: GateIpc, win: GateTarget, doc: GateTarget): WebviewInputGate {
-    const gate = new WebviewInputGate((report) => ipc.sendSync(WebviewInputChannel, report) !== false);
+    const gate = new WebviewInputGate((report) => askEmain(ipc, report));
     ipc.on(WebviewGateChannel, (_event, controlled, seq) => {
         gate.setControl(controlled);
         if (gate.control === "agent" && Number.isSafeInteger(seq)) {
