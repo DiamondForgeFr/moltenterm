@@ -45,11 +45,12 @@ import { clearSharedTextureAtlas, registerAtlasClearer } from "../../../moltente
 import { ControllerSizeSync } from "../../../moltenterm-shell/term-visibility/term-controller-sync"; // MOLTENTERM-PATCH (#451)
 import { TermFeed, termFetchRange } from "../../../moltenterm-shell/term-visibility/term-feed"; // MOLTENTERM-PATCH (#2750)
 import { TermShowGate } from "../../../moltenterm-shell/term-visibility/term-show"; // MOLTENTERM-PATCH (#2685)
+import { decideWebglLossRecovery } from "../../../moltenterm-shell/term-visibility/term-visibility"; // MOLTENTERM-PATCH (#290, #454)
 import {
-    decideWebglLossRecovery,
-    HiddenWebglReleaseMs,
-    shouldReleaseHiddenWebgl,
-} from "../../../moltenterm-shell/term-visibility/term-visibility"; // MOLTENTERM-PATCH (#290, #454)
+    loseWebglContext,
+    TermWebglContexts,
+    TermWebglGate,
+} from "../../../moltenterm-shell/term-visibility/term-webgl"; // MOLTENTERM-PATCH (#2851)
 import { onViewOnScreen, viewInTransit } from "../../../moltenterm-shell/term-visibility/view-transit"; // MOLTENTERM-PATCH (#2685)
 import {
     bindTerminalAccessibility,
@@ -86,7 +87,12 @@ function detectWebGLSupport(): boolean {
     try {
         const canvas = document.createElement("canvas");
         const ctx = canvas.getContext("webgl2");
-        return !!ctx;
+        if (!ctx) {
+            return false;
+        }
+        // MOLTENTERM-PATCH (#2851): the probe's context counts against the renderer's limit until it is collected
+        ctx.getExtension("WEBGL_lose_context")?.loseContext();
+        return true;
     } catch (e) {
         return false;
     }
@@ -94,6 +100,7 @@ function detectWebGLSupport(): boolean {
 
 export const WebGLSupported = detectWebGLSupport();
 let loggedWebGL = false;
+let webglGateSeq = 0; // MOLTENTERM-PATCH (#2851)
 
 type TermWrapOptions = {
     keydownHandler?: (e: KeyboardEvent) => boolean;
@@ -127,9 +134,8 @@ export class TermWrap {
     webglEnabledAtom: jotai.PrimitiveAtom<boolean>;
     webglLossTimes: number[] = []; // MOLTENTERM-PATCH (#290)
     isDisposed: boolean = false; // MOLTENTERM-PATCH (#290)
-    hiddenWebglTimer: ReturnType<typeof setTimeout> = null; // MOLTENTERM-PATCH (#454)
     drawnTimer: ReturnType<typeof setTimeout> = null; // MOLTENTERM-PATCH (#2438)
-    webglReleasedWhileHidden: boolean = false; // MOLTENTERM-PATCH (#454)
+    webglGate: TermWebglGate; // MOLTENTERM-PATCH (#454, #2851)
     controllerSizeSync: ControllerSizeSync; // MOLTENTERM-PATCH (#451)
     showGate: TermShowGate; // MOLTENTERM-PATCH (#2685)
     feed: TermFeed; // MOLTENTERM-PATCH (#2750)
@@ -253,7 +259,29 @@ export class TermWrap {
         this.terminal.loadAddon(
             new WebLinksAddon(linkCallbacks.activate, { hover: linkCallbacks.hover, leave: linkCallbacks.leave })
         );
-        this.setTermRenderer(WebGLSupported && waveOptions.useWebGl ? "webgl" : "dom");
+        // MOLTENTERM-PATCH (#2851): only a terminal on screen holds a WebGL context (term-webgl.ts), and the contexts of
+        // the window are capped
+        this.webglGate = new TermWebglGate(
+            {
+                supported: () => WebGLSupported,
+                budgetEnabled: () => globalStore.get(getSettingsKeyAtom("moltenterm:tabviewbudget")) !== false,
+                documentVisible: () => document.visibilityState === "visible",
+                offCarpet: () => isOffCarpet(this.blockId),
+                disposed: () => this.isDisposed,
+                loaded: () => this.webglAddon != null,
+                load: () => this.loadWebglAddon(),
+                unload: () => this.unloadWebglAddon(),
+                granted: () => this.refitAfterRendererSwap(),
+                later: (fn, ms) => {
+                    const timer = setTimeout(fn, ms);
+                    return () => clearTimeout(timer);
+                },
+            },
+            TermWebglContexts,
+            `${blockId}#${++webglGateSeq}`,
+            WebGLSupported && !!waveOptions.useWebGl
+        );
+        this.webglGate.begin();
         // MOLTENTERM-PATCH (#801): another terminal's atlas clear resets this one's glyph model (shared-atlas.ts)
         this.toDispose.push({ dispose: registerAtlasClearer(() => this.resetSharedAtlasModel()) });
         // Register OSC handlers
@@ -397,6 +425,7 @@ export class TermWrap {
             },
         });
         this.handleResize();
+        this.webglGate.sync(); // MOLTENTERM-PATCH (#2851): the first fit is measured, a terminal made off screen lets go
         // MOLTENTERM-PATCH (#290): a terminal shown again is repainted in full and takes the size it gained while hidden
         const visibilityHandler = () => this.handleVisibilityChange();
         document.addEventListener("visibilitychange", visibilityHandler);
@@ -406,6 +435,7 @@ export class TermWrap {
         // MOLTENTERM-PATCH (#618): off-screen on the carpet counts as hidden; back on it, the same full repaint
         const offCarpet = offCarpetAtom(this.blockId);
         const unsubOffCarpet = globalStore.sub(offCarpet, () => {
+            this.webglGate.sync(); // MOLTENTERM-PATCH (#2851): off the carpet the context goes back, on it it is made again first
             if (!globalStore.get(offCarpet)) {
                 this.handleShownAgain();
             }
@@ -420,6 +450,7 @@ export class TermWrap {
                 this.connectElem.removeEventListener("paste", pasteHandler, true);
             },
         });
+        this.webglGate.documentChanged(); // MOLTENTERM-PATCH (#2851): a view born hidden gives its context back too
     }
 
     getZoneId(): string {
@@ -434,39 +465,56 @@ export class TermWrap {
         this.terminal.options.cursorBlink = cursorBlink ?? false;
     }
 
+    // MOLTENTERM-PATCH (#2851): what the terminal asks for; the renderer it has follows the screen and the cap of
+    // contexts (term-webgl.ts), so "webgl" on a terminal off screen takes effect when it is shown
     setTermRenderer(renderer: "webgl" | "dom") {
-        if (renderer === "webgl") {
-            if (this.webglAddon != null) {
-                return;
-            }
-            if (!WebGLSupported) {
-                renderer = "dom";
-            }
-        } else {
-            if (this.webglAddon == null) {
-                return;
-            }
-        }
-        if (this.webglAddon != null) {
-            this.webglContextLossDisposable?.dispose();
-            this.webglContextLossDisposable = null;
-            this.webglAddon.dispose();
-            this.webglAddon = null;
-            globalStore.set(this.webglEnabledAtom, false);
-        }
-        if (renderer === "webgl") {
-            const addon = new WebglAddon();
-            this.webglContextLossDisposable = addon.onContextLoss(() => {
-                this.handleWebglContextLoss(); // MOLTENTERM-PATCH (#290)
-            });
+        this.webglGate.setWanted(renderer === "webgl");
+    }
+
+    // MOLTENTERM-PATCH (#2851): the gate's load
+    loadWebglAddon(): boolean {
+        const addon = new WebglAddon();
+        const lossSub = addon.onContextLoss(() => {
+            this.handleWebglContextLoss(); // MOLTENTERM-PATCH (#290)
+        });
+        try {
             this.terminal.loadAddon(addon);
-            this.webglAddon = addon;
-            globalStore.set(this.webglEnabledAtom, true);
-            if (!loggedWebGL) {
-                console.log("loaded webgl!");
-                loggedWebGL = true;
+        } catch (e) {
+            console.log("[termwrap] webgl renderer not made", this.blockId, e);
+            lossSub.dispose();
+            try {
+                addon.dispose();
+            } catch (_) {
+                /* nothing */
             }
+            loseWebglContext(addon);
+            return false;
         }
+        this.webglContextLossDisposable = lossSub;
+        this.webglAddon = addon;
+        globalStore.set(this.webglEnabledAtom, true);
+        if (!loggedWebGL) {
+            console.log("loaded webgl!");
+            loggedWebGL = true;
+        }
+        if (this.terminal.element != null && this.terminal.rows > 0) {
+            this.terminal.refresh(0, this.terminal.rows - 1);
+        }
+        return true;
+    }
+
+    // MOLTENTERM-PATCH (#2851): the gate's unload
+    unloadWebglAddon() {
+        const addon = this.webglAddon;
+        if (addon == null) {
+            return;
+        }
+        this.webglContextLossDisposable?.dispose();
+        this.webglContextLossDisposable = null;
+        this.webglAddon = null;
+        globalStore.set(this.webglEnabledAtom, false);
+        addon.dispose();
+        loseWebglContext(addon);
     }
 
     getTermRenderer(): "webgl" | "dom" {
@@ -546,7 +594,7 @@ export class TermWrap {
     dispose() {
         this.isDisposed = true; // MOLTENTERM-PATCH (#290)
         this.disposeAccessibility?.(); // MOLTENTERM-PATCH (#808): detach before xterm is disposed.
-        clearTimeout(this.hiddenWebglTimer); // MOLTENTERM-PATCH (#454)
+        this.webglGate.dispose(); // MOLTENTERM-PATCH (#454, #2851)
         clearTimeout(this.drawnTimer); // MOLTENTERM-PATCH (#2438)
         this.promptMarkers.forEach((marker) => {
             try {
@@ -558,7 +606,9 @@ export class TermWrap {
         this.promptMarkers = [];
         this.webglContextLossDisposable?.dispose();
         this.webglContextLossDisposable = null;
+        const webglAddon = this.webglAddon;
         this.terminal.dispose();
+        loseWebglContext(webglAddon); // MOLTENTERM-PATCH (#2851): the context goes back now, not when it is collected
         this.toDispose.forEach((d) => {
             try {
                 d.dispose();
@@ -711,11 +761,10 @@ export class TermWrap {
 
     // MOLTENTERM-PATCH (#290)
     handleVisibilityChange() {
-        this.scheduleHiddenWebglRelease(); // MOLTENTERM-PATCH (#454)
+        this.webglGate.documentChanged(); // MOLTENTERM-PATCH (#454, #2851): hidden, the context goes after a while; shown, it is back first
         if (document.visibilityState !== "visible" || this.isDisposed) {
             return;
         }
-        this.restoreWebglAfterHidden(); // MOLTENTERM-PATCH (#454)
         this.handleShownAgain(); // MOLTENTERM-PATCH (#618)
     }
 
@@ -724,42 +773,6 @@ export class TermWrap {
     handleShownAgain() {
         this.showGate.shown();
         fireAndForget(() => this.feed.shown()); // MOLTENTERM-PATCH (#2750): output held back while hidden catches up
-    }
-
-    // MOLTENTERM-PATCH (#454): a terminal hidden for a while gives its WebGL buffers back (see term-visibility.ts): it
-    // uses xterm's DOM renderer while hidden, and gets WebGL back as it is shown, before its first frame
-    scheduleHiddenWebglRelease() {
-        clearTimeout(this.hiddenWebglTimer);
-        this.hiddenWebglTimer = null;
-        if (document.visibilityState === "visible" || this.isDisposed) {
-            return;
-        }
-        this.hiddenWebglTimer = setTimeout(() => {
-            this.hiddenWebglTimer = null;
-            const release = shouldReleaseHiddenWebgl({
-                budgetEnabled: globalStore.get(getSettingsKeyAtom("moltenterm:tabviewbudget")) !== false,
-                hidden: document.visibilityState !== "visible",
-                hasWebgl: this.webglAddon != null,
-                disposed: this.isDisposed,
-            });
-            if (!release) {
-                return;
-            }
-            this.setTermRenderer("dom");
-            this.webglReleasedWhileHidden = true;
-        }, HiddenWebglReleaseMs);
-    }
-
-    // MOLTENTERM-PATCH (#454)
-    restoreWebglAfterHidden() {
-        if (!this.webglReleasedWhileHidden) {
-            return;
-        }
-        this.webglReleasedWhileHidden = false;
-        this.setTermRenderer("webgl");
-        if (this.terminal.rows > 0) {
-            this.terminal.refresh(0, this.terminal.rows - 1);
-        }
     }
 
     // MOLTENTERM-PATCH (#290): a terminal that sat hidden can keep a stale or half-drawn frame (the compositor or the GPU
@@ -790,10 +803,16 @@ export class TermWrap {
         const recovery = decideWebglLossRecovery(this.webglLossTimes, Date.now());
         this.webglLossTimes = recovery.losses;
         console.log("[termwrap] webgl context lost", this.blockId, recovery.action);
-        this.setTermRenderer("dom");
         if (recovery.action === "recreate") {
-            this.setTermRenderer("webgl");
+            this.webglGate.reload(); // MOLTENTERM-PATCH (#2851): a terminal off screen takes its new context when shown
+        } else {
+            this.webglGate.setWanted(false);
         }
+        this.refitAfterRendererSwap();
+    }
+
+    // MOLTENTERM-PATCH (#2851): a terminal that was on screen without a context got one, or lost its own and has another
+    refitAfterRendererSwap() {
         // cell metrics belong to the renderer, so the size is fitted again once the new one has measured them
         window.requestAnimationFrame(() => {
             if (this.isDisposed) {
