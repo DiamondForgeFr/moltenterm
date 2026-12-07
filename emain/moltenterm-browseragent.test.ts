@@ -181,6 +181,72 @@ describe("browser agent takeover and input", () => {
         expect(wc.closeDevTools).not.toHaveBeenCalled();
     });
 
+    // #2848: a page with background throttling off reports document.visibilityState "visible" and keeps running whether
+    // or not anyone can see it, which is what taking a page under control is for. It is the one page this does for: the
+    // tab view that hosts it stays throttled, hidden when it is parked, so everything of the app that pauses on
+    // visibilityState (the terminals, the activity model) still pauses there.
+    describe("a page under control and the page visibility (#2848)", () => {
+        it("runs unthrottled while an agent controls it, and only that page", () => {
+            expect(wc.setBackgroundThrottling.mock.calls).toEqual([[false]]);
+            expect(host.setBackgroundThrottling).toBeUndefined();
+        });
+
+        it("keeps its throttling off across the reloads of its webview, which register it again", () => {
+            for (let i = 0; i < 3; i++) {
+                register({ sender: host, senderFrame: host.mainFrame }, "panel", "agent-tab", wc.id);
+            }
+            expect(wc.setBackgroundThrottling.mock.calls).toEqual([[false]]);
+        });
+
+        it("is throttled again when control ends, which hides its page again if its tab is hidden, and only once", () => {
+            agent.setBrowserAgentControl({
+                blockid: "panel",
+                browsertabid: "agent-tab",
+                controlled: false,
+                token: Token,
+            });
+            expect(wc.setBackgroundThrottling.mock.calls).toEqual([[false], [true]]);
+            agent.setBrowserAgentControl({
+                blockid: "panel",
+                browsertabid: "agent-tab",
+                controlled: false,
+                token: Token,
+            });
+            expect(wc.setBackgroundThrottling.mock.calls).toEqual([[false], [true]]);
+        });
+
+        it("is throttled again when its tab moves to another page, which takes the control", () => {
+            const next = addPage(43);
+            registerPage("panel", "agent-tab", next);
+            expect(wc.setBackgroundThrottling.mock.calls).toEqual([[false], [true]]);
+            expect(next.setBackgroundThrottling.mock.calls).toEqual([[false]]);
+        });
+
+        it("touches no page that has gone: control ending after its destruction asks nothing of it", () => {
+            wc.isDestroyed = () => true;
+            agent.setBrowserAgentControl({
+                blockid: "panel",
+                browsertabid: "agent-tab",
+                controlled: false,
+                token: Token,
+            });
+            expect(wc.setBackgroundThrottling.mock.calls).toEqual([[false]]);
+        });
+
+        it("is not given the control, nor unthrottled, when the panel is private and the developer has not agreed", () => {
+            Mocks.isPrivate.mockReturnValue(true);
+            const page = addPage(44);
+            registerPage("panel", "private-tab", page);
+            agent.setBrowserAgentControl({
+                blockid: "panel",
+                browsertabid: "private-tab",
+                controlled: true,
+                token: Token,
+            });
+            expect(page.setBackgroundThrottling).not.toHaveBeenCalled();
+        });
+    });
+
     // #2482 (FR-BRW-024 AC7): a navigation held as a lookalike domain is a refusal only the developer can lift.
     it("marks the agent's navigation while it loads and reports a held one as a lookalike refusal", async () => {
         const lookalike = await import("./moltenterm-lookalike-agent");

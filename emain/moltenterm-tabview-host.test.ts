@@ -76,10 +76,23 @@ class FakeWebContents {
         this.listeners.set(ev, [...(this.listeners.get(ev) ?? []), fn]);
         return this;
     }
+    once(ev: string, fn: (...args: any[]) => void) {
+        const wrapper = (...args: any[]) => {
+            this.listeners.set(
+                ev,
+                (this.listeners.get(ev) ?? []).filter((f) => f !== wrapper)
+            );
+            fn(...args);
+        };
+        return this.on(ev, wrapper);
+    }
     emit(ev: string, ...args: any[]) {
         for (const fn of this.listeners.get(ev) ?? []) {
             fn(...args);
         }
+    }
+    isLoading() {
+        return false;
     }
     loadedUrl: string = null;
     loadURL(address: string) {

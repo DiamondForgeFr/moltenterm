@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { beforeEach, describe, expect, it } from "vitest";
+import settingsSchema from "../schema/settings.json";
 import {
     beginShowingTabView,
     BudgetTabView,
@@ -10,8 +11,14 @@ import {
     DefaultHiddenTabViewsMb,
     endShowingTabView,
     enforceTabViewBudget,
+    HiddenTabViewsMemorySetting,
+    HiddenTabViewsSetting,
     hideParkedTabView,
     makeSerialBudgetRunner,
+    MaxHiddenTabViews,
+    MaxHiddenTabViewsMb,
+    MinHiddenTabViews,
+    MinHiddenTabViewsMb,
     noteTabViewBudgetSettings,
     noteTabViewLeftScreenForBudget,
     noteTabViewWorkspace,
@@ -98,6 +105,63 @@ describe("tab view budget settings (#454)", () => {
     it("is turned off only by false", async () => {
         expect(readTabViewBudgetConfig({ "moltenterm:tabviewbudget": false }).enabled).toBe(false);
         expect(readTabViewBudgetConfig({ "moltenterm:tabviewbudget": true }).enabled).toBe(true);
+    });
+});
+
+// #2848: how many hidden views stay loaded and how much memory they may hold are to be set from the cost per view the
+// phase 2 measurement gives (#2857); until it is done they stay at 3 views and 1200 MB. The numbers are stated in
+// three places besides the constants of the budget, and the settings page and the schema must never disagree with what
+// main enforces. This is what makes setting them a change of values: one edit in each place, and this test says which
+// one is missing.
+describe("the defaults of the hidden view budget are the ones the settings page and the schema state (#2848)", () => {
+    const properties = (settingsSchema as any).$defs?.SettingsType?.properties;
+    const countEntry = properties?.[HiddenTabViewsSetting];
+    const memoryEntry = properties?.[HiddenTabViewsMemorySetting];
+
+    it("finds both entries in the generated schema", () => {
+        expect(countEntry).toBeDefined();
+        expect(memoryEntry).toBeDefined();
+    });
+
+    it("gives the count's default and range to the settings page: pkg/molten/settingsmeta/settingsmeta.go", () => {
+        expect(countEntry["x-moltenterm"].default).toBe(DefaultHiddenTabViews);
+        expect(countEntry["x-moltenterm"].range.min).toBe(MinHiddenTabViews);
+        expect(countEntry["x-moltenterm"].range.max).toBe(MaxHiddenTabViews);
+    });
+
+    it("gives the memory's default and range to the settings page: pkg/molten/settingsmeta/settingsmeta.go", () => {
+        expect(memoryEntry["x-moltenterm"].default).toBe(DefaultHiddenTabViewsMb);
+        expect(memoryEntry["x-moltenterm"].range.min).toBe(MinHiddenTabViewsMb);
+        expect(memoryEntry["x-moltenterm"].range.max).toBe(MaxHiddenTabViewsMb);
+    });
+
+    it("states them in the schema's own words: pkg/wconfig/settingsconfig.go, then task generate", () => {
+        expect(countEntry.minimum).toBe(MinHiddenTabViews);
+        expect(countEntry.maximum).toBe(MaxHiddenTabViews);
+        expect(countEntry.description).toContain(
+            `${MinHiddenTabViews} to ${MaxHiddenTabViews}, default ${DefaultHiddenTabViews}`
+        );
+        expect(memoryEntry.minimum).toBe(MinHiddenTabViewsMb);
+        expect(memoryEntry.maximum).toBe(MaxHiddenTabViewsMb);
+        expect(memoryEntry.description).toContain(
+            `${MinHiddenTabViewsMb} to ${MaxHiddenTabViewsMb}, default ${DefaultHiddenTabViewsMb}`
+        );
+    });
+
+    it("applies the defaults to a user who set neither, and keeps a value inside the range as it is", () => {
+        expect(readTabViewBudgetConfig({})).toEqual({
+            enabled: true,
+            maxHidden: DefaultHiddenTabViews,
+            maxHiddenMb: DefaultHiddenTabViewsMb,
+        });
+        const inside = {
+            [HiddenTabViewsSetting]: MinHiddenTabViews + 1,
+            [HiddenTabViewsMemorySetting]: MinHiddenTabViewsMb + 100,
+        };
+        expect(readTabViewBudgetConfig(inside)).toMatchObject({
+            maxHidden: MinHiddenTabViews + 1,
+            maxHiddenMb: MinHiddenTabViewsMb + 100,
+        });
     });
 });
 

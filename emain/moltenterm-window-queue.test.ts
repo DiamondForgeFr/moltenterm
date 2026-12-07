@@ -108,10 +108,27 @@ class FakeWebContents {
         return this;
     }
 
+    once(ev: string, fn: (...args: any[]) => void) {
+        const wrapper = (...args: any[]) => {
+            this.listeners.set(
+                ev,
+                (this.listeners.get(ev) ?? []).filter((f) => f !== wrapper)
+            );
+            fn(...args);
+        };
+        return this.on(ev, wrapper);
+    }
+
     emit(ev: string, ...args: any[]) {
         for (const fn of this.listeners.get(ev) ?? []) {
             fn(...args);
         }
+    }
+
+    // Whether the page is still loading (its last resources), which is not the renderer's own "ready" (#2848).
+    loading = false;
+    isLoading() {
+        return this.loading;
     }
 
     loadedUrl: string = null;
@@ -123,6 +140,7 @@ class FakeWebContents {
         this.sent.push({ channel, args, t: Date.now() });
         h.trace.push(`send ${this.id} ${channel}`);
         if (channel === "wave-init") {
+            h.throttleTrace.push(`wave-init ${this.id}`);
             h.scheduleRender(this, args[0]);
         }
         if (channel === "moltenterm-busy-ask") {
@@ -205,6 +223,7 @@ class FakeWebContents {
     throttling = true;
     setBackgroundThrottling(allowed: boolean) {
         this.throttling = allowed;
+        h.throttleTrace.push(`${allowed ? "throttle" : "raise"} ${this.id}`);
     }
     getBackgroundThrottling() {
         return this.throttling;
@@ -323,6 +342,8 @@ function scriptKind(script: string): string {
 // Harness state shared with the fakes above.
 const h = {
     trace: [] as string[],
+    // Every change of a view's background throttling, and every wave-init, in the order the main process made them (#2848).
+    throttleTrace: [] as string[],
     backend: null as FakeBackend,
     windows: [] as FakeBaseWindow[],
     allViews: [] as FakeWebContentsView[],
@@ -569,6 +590,7 @@ async function setup(opts: { isDev?: boolean; settings?: Record<string, unknown>
     vi.resetModules();
     h.backend = new FakeBackend();
     h.trace = [];
+    h.throttleTrace = [];
     h.windows = [];
     h.allViews = [];
     h.closedRenderers = [];
@@ -1340,11 +1362,13 @@ describe("tab view priority (#450, FR-PERF-004 AC1)", () => {
             .pop();
     }
 
-    it("raises the spare and the view being switched to, and restores the view once it is on screen", async () => {
+    it("raises the spare while it loads and the view being switched to, and restores the view once it is on screen", async () => {
         await setup();
-        await warmSpare();
+        h.tabviewModule.discardHotSpareTab();
+        h.tabviewModule.ensureHotSpareTab({ settings: h.settings });
         expect(spare().webContents.throttling).toBe(false);
         expect(win.activeTabView.webContents.throttling).toBe(true);
+        await vi.advanceTimersByTimeAsync(RendererBootMs + 50);
         const a = h.backend.addWorkspace("A");
         ipc("switch-workspace", a.oid);
         await vi.advanceTimersByTimeAsync(30);
@@ -1353,7 +1377,8 @@ describe("tab view priority (#450, FR-PERF-004 AC1)", () => {
         await vi.advanceTimersByTimeAsync(1000);
         expect(h.onScreen()).toBe(a.activetabid);
         expect(view.webContents.throttling).toBe(true);
-        expect(spare().webContents.throttling).toBe(false);
+        // the spare made for the next tab waits throttled once it has loaded (#2848)
+        expect(spare().webContents.throttling).toBe(true);
     });
 
     it("raises a cached view being switched back to for the time of the switch", async () => {
@@ -1372,14 +1397,12 @@ describe("tab view priority (#450, FR-PERF-004 AC1)", () => {
         expect(seen).toEqual([false, true]);
     });
 
-    it("a spare made while a view is being shown is raised only once that view is done", async () => {
+    it("a spare made while a view is being shown, and still loading, is raised only once that view is done", async () => {
         await setup();
         const a = h.backend.addWorkspace("A");
         h.tabviewModule.discardHotSpareTab();
         h.silentBoot = true;
         ipc("switch-workspace", a.oid);
-        await vi.advanceTimersByTimeAsync(100);
-        h.silentBoot = false;
         await vi.advanceTimersByTimeAsync(1000);
         expect(spare()).toBeDefined();
         expect(spare().webContents.throttling).toBe(true);
@@ -1399,6 +1422,222 @@ describe("tab view priority (#450, FR-PERF-004 AC1)", () => {
         await vi.advanceTimersByTimeAsync(1000);
         expect(h.onScreen()).toBe(a.activetabid);
         expect(h.allViews.every((v: any) => v.webContents.throttling)).toBe(true);
+    });
+});
+
+// #2848. A view with background throttling off reports document.visibilityState "visible" and renders whether or not
+// anyone can see it (Electron 45, spec/api-web-contents.spec.ts, "setBackgroundThrottling() on a page nobody can see":
+// turning it off shows a hidden page, turning it back on hides it again). Everything of the frontend that pauses on
+// visibilityState (the terminals' WebGL release, the activity model, the stores that stop polling) therefore pauses
+// only on a view that is throttled. These tests pin who is not: the spare while it loads, and a view while its show runs.
+describe("the spare's priority and the pages' visibility (#2848)", () => {
+    function spare(): any {
+        return h.allViews
+            .filter((v: any) => v.waveTabId == null && !v.moltenPendingView && !v.webContents.destroyed)
+            .pop();
+    }
+
+    function throttlingOf(view: any): string[] {
+        return h.throttleTrace.filter((e) => e.endsWith(` ${view.webContents.id}`));
+    }
+
+    // What the page of a view reports as document.visibilityState: a view with throttling off shows whatever it is,
+    // a throttled one follows the view (in the window, not hidden, at the origin).
+    function reportedVisibility(view: any): "visible" | "hidden" {
+        if (!view.webContents.throttling) {
+            return "visible";
+        }
+        const onScreen =
+            h.windows[0].contentView.children.includes(view) &&
+            view.visible !== false &&
+            view.bounds.x === 0 &&
+            view.bounds.y === 0 &&
+            view.bounds.width > 0;
+        return onScreen ? "visible" : "hidden";
+    }
+
+    function visiblePages(): string[] {
+        return h.allViews
+            .filter((v: any) => !v.webContents.destroyed && !v.moltenPendingView && reportedVisibility(v) === "visible")
+            .map((v: any) => v.waveTabId ?? "(spare)");
+    }
+
+    async function freshLoadingSpare(): Promise<any> {
+        h.tabviewModule.discardHotSpareTab();
+        h.tabviewModule.ensureHotSpareTab({ settings: h.settings });
+        return spare();
+    }
+
+    it("a spare gives its priority back once its page has loaded", async () => {
+        await setup();
+        const idle = await freshLoadingSpare();
+        expect(idle.webContents.throttling).toBe(false);
+        await vi.advanceTimersByTimeAsync(RendererBootMs - 50);
+        expect(idle.webContents.throttling).toBe(false);
+        await vi.advanceTimersByTimeAsync(100);
+        expect(throttlingOf(idle)).toEqual([`raise ${idle.webContents.id}`, `throttle ${idle.webContents.id}`]);
+        expect(idle.webContents.throttling).toBe(true);
+    });
+
+    it("a tab taking the loaded spare raises it before its wave-init, and restores it once it is on screen", async () => {
+        await setup();
+        const idle = await freshLoadingSpare();
+        await vi.advanceTimersByTimeAsync(RendererBootMs + 50);
+        const id = idle.webContents.id;
+        const a = h.backend.addWorkspace("A");
+        ipc("switch-workspace", a.oid);
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(viewsForTab(a.activetabid)[0]).toBe(idle);
+        expect(h.onScreen()).toBe(a.activetabid);
+        expect(throttlingOf(idle)).toEqual([
+            `raise ${id}`,
+            `throttle ${id}`,
+            `raise ${id}`,
+            `wave-init ${id}`,
+            `throttle ${id}`,
+        ]);
+    });
+
+    it("raises the spare in the very task a tab takes it, whichever switch takes it", async () => {
+        await setup();
+        const idle = await freshLoadingSpare();
+        await vi.advanceTimersByTimeAsync(RendererBootMs + 50);
+        expect(idle.webContents.throttling).toBe(true);
+        const seen: boolean[] = [];
+        const orig = idle.webContents.setBackgroundThrottling.bind(idle.webContents);
+        idle.webContents.setBackgroundThrottling = (allowed: boolean) => {
+            seen.push(allowed);
+            orig(allowed);
+        };
+        const taken: string[] = [];
+        const origSend = idle.webContents.send.bind(idle.webContents);
+        idle.webContents.send = (channel: string, ...args: any[]) => {
+            taken.push(`${channel} while throttling ${idle.webContents.throttling ? "on" : "off"}`);
+            origSend(channel, ...args);
+        };
+        ipc("create-workspace");
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(seen[0]).toBe(false);
+        expect(taken.filter((e) => e.startsWith("wave-init"))).toEqual(["wave-init while throttling off"]);
+    });
+
+    it("never raises a spare that has loaded when a window action ends", async () => {
+        const starter = await setup();
+        await addVisitedWorkspace();
+        const idle = spare();
+        expect(idle.webContents.throttling).toBe(true);
+        const before = h.throttleTrace.length;
+        ipc("switch-workspace", starter.oid);
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(h.onScreen()).toBe(starter.activetabid);
+        expect(h.throttleTrace.slice(before).filter((e) => e.endsWith(` ${idle.webContents.id}`))).toEqual([]);
+        expect(idle.webContents.throttling).toBe(true);
+    });
+
+    it("a spare that loads while a view is being shown waits throttled when that view is done", async () => {
+        await setup();
+        const a = h.backend.addWorkspace("A");
+        h.tabviewModule.discardHotSpareTab();
+        h.silentBoot = true;
+        ipc("switch-workspace", a.oid);
+        await vi.advanceTimersByTimeAsync(100);
+        h.silentBoot = false;
+        await vi.advanceTimersByTimeAsync(1000);
+        const idle = spare();
+        expect(idle.webContents.throttling).toBe(true);
+        await vi.advanceTimersByTimeAsync(20000);
+        expect(queueLength()).toBe(0);
+        expect(idle.webContents.throttling).toBe(true);
+        expect(throttlingOf(idle)).toEqual([]);
+    });
+
+    it("keeps the priority of a spare whose renderer is ready but whose page is still loading", async () => {
+        await setup();
+        const idle = await freshLoadingSpare();
+        idle.webContents.loading = true;
+        await vi.advanceTimersByTimeAsync(RendererBootMs + 50);
+        expect(idle.webContents.throttling).toBe(false);
+        idle.webContents.loading = false;
+        idle.webContents.emit("did-stop-loading");
+        expect(idle.webContents.throttling).toBe(true);
+    });
+
+    it("leaves a spare taken before its page stopped loading to the tab that took it", async () => {
+        await setup();
+        const idle = await freshLoadingSpare();
+        idle.webContents.loading = true;
+        await vi.advanceTimersByTimeAsync(RendererBootMs + 50);
+        const a = h.backend.addWorkspace("A");
+        h.silentRender = true;
+        ipc("switch-workspace", a.oid);
+        await vi.advanceTimersByTimeAsync(200);
+        expect(viewsForTab(a.activetabid)[0]).toBe(idle);
+        idle.webContents.loading = false;
+        idle.webContents.emit("did-stop-loading");
+        expect(idle.webContents.throttling).toBe(false);
+        h.silentRender = false;
+    });
+
+    it("a spare given back by a switch that was cancelled waits throttled once it has loaded", async () => {
+        const starter = await setup();
+        const a = h.backend.addWorkspace("A");
+        const idle = await freshLoadingSpare();
+        const log = console.log as unknown as { mock: { calls: unknown[][] } };
+        ipc("switch-workspace", a.oid);
+        await vi.advanceTimersByTimeAsync(10);
+        ipc("switch-workspace", starter.oid);
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(h.onScreen()).toBe(starter.activetabid);
+        const returned = log.mock.calls.some((args) => args[0] === "returnSpareTab: unused view kept as the hot spare");
+        expect(returned).toBe(true);
+        expect(spare()).toBe(idle);
+        expect(idle.webContents.throttling).toBe(true);
+    });
+
+    it("a spare discarded before it has loaded is never throttled afterwards", async () => {
+        await setup();
+        const idle = await freshLoadingSpare();
+        h.tabviewModule.discardHotSpareTab();
+        const before = throttlingOf(idle).length;
+        await vi.advanceTimersByTimeAsync(RendererBootMs + 50);
+        expect(idle.webContents.destroyed).toBe(true);
+        expect(throttlingOf(idle).length).toBe(before);
+    });
+
+    it("only the view on screen and the views being brought on screen report visible", async () => {
+        const starter = await setup();
+        expect(visiblePages()).toEqual([starter.activetabid]);
+        const a = h.backend.addWorkspace("A");
+        ipc("switch-workspace", a.oid);
+        await vi.advanceTimersByTimeAsync(30);
+        // the new view renders off screen at the foreground priority while the view on screen stays
+        expect(visiblePages()).toEqual([starter.activetabid, a.activetabid]);
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(h.onScreen()).toBe(a.activetabid);
+        // the starter's view is parked and hidden, the next spare waits: both pause
+        expect(visiblePages()).toEqual([a.activetabid]);
+    });
+
+    it("the views of every workspace left and the spare report hidden once the switches settle", async () => {
+        const starter = await setup();
+        let shown = starter.activetabid;
+        for (let i = 0; i < 5; i++) {
+            const ws = await addVisitedWorkspace();
+            shown = ws.activetabid;
+            expect(h.onScreen()).toBe(shown);
+            expect(visiblePages()).toEqual([shown]);
+        }
+        ipc("switch-workspace", starter.oid);
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(h.onScreen()).toBe(starter.activetabid);
+        expect(visiblePages()).toEqual([starter.activetabid]);
+    });
+
+    it("moltenterm:tabviewpriority false leaves every page to Chromium: the spare reports hidden from the start", async () => {
+        await setup({ settings: { "moltenterm:tabviewpriority": false } });
+        await warmSpare();
+        expect(throttlingOf(spare())).toEqual([]);
+        expect(visiblePages()).toEqual([h.onScreen()]);
     });
 });
 
