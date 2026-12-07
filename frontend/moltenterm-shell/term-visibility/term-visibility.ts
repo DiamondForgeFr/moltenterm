@@ -73,17 +73,6 @@ export function decideWebglLossRecovery(
 // renderer (xterm's DOM renderer stands in, drawing nothing while hidden) and gets a new one as it is shown, before
 // its first frame, then is repainted in full as above. A fresh WebGL renderer made while hidden would allocate its
 // buffers at once, so it is not made until then. The delay keeps quick switches back and forth from rebuilding
-// renderers.
+// renderers. The terminals that hold a context, on screen or not, are decided in term-webgl.ts (#2851), which the
+// setting moltenterm:tabviewbudget set to false restores to the previous behaviour.
 export const HiddenWebglReleaseMs = 10 * 1000;
-
-export type HiddenWebglInput = {
-    budgetEnabled: boolean;
-    hidden: boolean;
-    hasWebgl: boolean;
-    disposed: boolean;
-};
-
-// The setting moltenterm:tabviewbudget set to false restores the previous behaviour.
-export function shouldReleaseHiddenWebgl(input: HiddenWebglInput): boolean {
-    return input.budgetEnabled && input.hidden && input.hasWebgl && !input.disposed;
-}
