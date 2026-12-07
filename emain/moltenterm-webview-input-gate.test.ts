@@ -401,7 +401,8 @@ describe("the preload's wiring of the page's input gate (#2852)", () => {
         it(`holds the press and the key back when emain's answer is ${label}, while the page is controlled or unknown (#2868)`, () => {
             for (const control of [undefined, true]) {
                 const fakes = makeFakes();
-                installWebviewInputGate(fakes.ipc, fakes.win, fakes.doc);
+                const log = vi.fn();
+                installWebviewInputGate(fakes.ipc, fakes.win, fakes.doc, log);
                 if (control != null) {
                     fakes.tell(control, 1);
                 }
@@ -414,6 +415,16 @@ describe("the preload's wiring of the page's input gate (#2852)", () => {
                 for (const e of [press, click, key, keyup]) {
                     expect(e.preventDefault).toHaveBeenCalled();
                     expect(e.stopImmediatePropagation).toHaveBeenCalled();
+                }
+                // `false` is emain's word for the user's input: nothing to tell. Anything else is told once, without
+                // the input.
+                if (answer === false) {
+                    expect(log).not.toHaveBeenCalled();
+                } else {
+                    expect(log).toHaveBeenCalledTimes(1);
+                    expect(log.mock.calls[0][0]).toContain("not a boolean");
+                    expect(log.mock.calls[0][0]).not.toContain("KeyA");
+                    expect(log.mock.calls[0][0]).not.toContain("ipc failed");
                 }
             }
         });
@@ -438,7 +449,8 @@ describe("the preload's wiring of the page's input gate (#2852)", () => {
     it("leaves a page no agent controls alone, whatever a call would answer (#2868)", () => {
         for (const [, answer] of NotAllowed) {
             const fakes = makeFakes();
-            installWebviewInputGate(fakes.ipc, fakes.win, fakes.doc);
+            const log = vi.fn();
+            installWebviewInputGate(fakes.ipc, fakes.win, fakes.doc, log);
             fakes.tell(false, 1);
             fakes.ipc.answer = answer;
             const press = fakes.dispatch(event("pointerdown", { button: 0, clientX: 10, clientY: 20 }));
@@ -446,6 +458,7 @@ describe("the preload's wiring of the page's input gate (#2852)", () => {
             expect(fakes.syncs).toEqual([]);
             expect(press.preventDefault).not.toHaveBeenCalled();
             expect(key.preventDefault).not.toHaveBeenCalled();
+            expect(log).not.toHaveBeenCalled();
         }
     });
 
