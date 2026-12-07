@@ -46,7 +46,8 @@ const (
 	upcomingGhTimeout      = 10 * time.Second
 	// The newest candidate branches whose commits are counted; older ones are not listed.
 	upcomingMaxBranches = 20
-	// A linked worktree whose last commit or changed file is younger than this has a background agent, probably.
+	// A linked worktree whose last commit or changed file is younger than this has a background agent, probably. Must
+	// match BackgroundActivityMs in frontend/moltenterm-shell/reviews/reviews-upcoming-model.ts (#2879).
 	BackgroundActivityWindow = 10 * time.Minute
 	// The changed files of a worktree whose times are read, and the worktrees read, per answer.
 	backgroundMaxFiles = 100

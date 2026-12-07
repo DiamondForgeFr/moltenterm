@@ -10,12 +10,14 @@ import type { ReviewPr, ReviewsAnswer } from "./reviews-model";
 import {
     agentDetails,
     aheadText,
+    BackgroundActivityMs,
     barTimeText,
     BoardStatusKeys,
     boardStatusText,
     branchAgent,
     DraftActiveMs,
     draftTurn,
+    liveUpcoming,
     prOtherBranches,
     UpcomingAnswer,
     upcomingFocusBranch,
@@ -375,5 +377,45 @@ describe("boardStatusText (#727)", () => {
             expect(translate("fr", key)).not.toBe(key);
             expect(translate("en", key)).not.toBe(key);
         }
+    });
+});
+
+// #2879, FR-SHELL-011: wavesrv names a background agent while its worktree changed within the activity window; the
+// window keeps that answer while its minute clock moves on, and must not call it active past the window.
+describe("liveUpcoming: a background agent past the activity window (#2879)", () => {
+    const Branch = "feature/2879-ready";
+    const guessed = (activeat: number) =>
+        answer({ agents: [{ branch: Branch, worktree: "/p/.claude/worktrees/agent-x", kind: "background", activeat }] });
+
+    it("is no longer reported once its last sign is older than the window", () => {
+        const upcoming = guessed(Now - BackgroundActivityMs - 60_000);
+        expect(branchAgent(liveUpcoming(upcoming, Now), states({}), Branch)).toBeNull();
+    });
+
+    it("is still reported, with its last sign, within the window", () => {
+        const upcoming = guessed(Now - 3 * 60_000);
+        const live = liveUpcoming(upcoming, Now);
+        expect(live).toBe(upcoming);
+        const facts = branchAgent(live, states({}), Branch);
+        expect(facts).toMatchObject({ kind: "background", state: "background" });
+        expect(barTimeText(t, facts, Now)).toBe("last change 3 min ago");
+    });
+
+    it("the same answer turns stale as the clock moves past the window", () => {
+        const upcoming = guessed(Now - 9 * 60_000);
+        expect(branchAgent(liveUpcoming(upcoming, Now), states({}), Branch)).not.toBeNull();
+        expect(branchAgent(liveUpcoming(upcoming, Now + 2 * 60_000), states({}), Branch)).toBeNull();
+    });
+
+    it("leaves panels and sub-agents, whose state is evidence, as they are", () => {
+        const old = Now - 3 * BackgroundActivityMs;
+        const upcoming = answer({
+            agents: [
+                { branch: Branch, worktree: "/w", kind: "panel", blockid: "b1", started: old },
+                { branch: Branch, worktree: "/w2", kind: "subagent", activeat: old, state: "running" },
+            ],
+        });
+        expect(liveUpcoming(upcoming, Now)).toBe(upcoming);
+        expect(liveUpcoming(null, Now)).toBeNull();
     });
 });

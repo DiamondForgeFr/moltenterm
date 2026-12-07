@@ -127,6 +127,22 @@ export type UpcomingAnswer = {
     at: number;
 };
 
+// must match BackgroundActivityWindow in pkg/molten/mission/upcoming.go
+export const BackgroundActivityMs = 10 * 60_000;
+
+// liveUpcoming (#2879, FR-SHELL-011): the answer as it stands now. wavesrv names a background agent only while its
+// worktree's last change is younger than the activity window, but the window keeps an answer until it asks again while
+// the minute clock moves on: a background agent whose last sign is older than the window is no longer said to be
+// active, as wavesrv would not name it either. The same answer when nothing changes, so memos hold.
+export function liveUpcoming(upcoming: UpcomingAnswer, now: number): UpcomingAnswer {
+    if (upcoming?.agents == null || !(now > 0)) {
+        return upcoming;
+    }
+    const since = now - BackgroundActivityMs;
+    const agents = upcoming.agents.filter((a) => a.kind !== "background" || (a.activeat ?? 0) >= since);
+    return agents.length === upcoming.agents.length ? upcoming : { ...upcoming, agents };
+}
+
 export type BarState = "working" | "waiting" | "done" | "idle" | "background";
 
 // What the bar under a tile shows of the agent on the row's branch.

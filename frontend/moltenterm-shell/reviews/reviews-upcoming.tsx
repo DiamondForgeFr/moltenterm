@@ -50,6 +50,7 @@ import {
     aheadText,
     boardStatusText,
     branchAgent,
+    liveUpcoming,
     stoppedWithoutPr,
     UpcomingBranch,
     upcomingFocusBranch,
@@ -112,7 +113,9 @@ export function UpcomingSection({
     defaultOpen?: boolean;
 }) {
     useUpcomingWatch(dir, reviews);
-    const upcoming = useUpcomingAnswer(dir);
+    const now = useMinuteNow();
+    const answer = useUpcomingAnswer(dir);
+    const upcoming = useMemo(() => liveUpcoming(answer, now), [answer, now]);
     const folds = useAtomValue(ReviewsFolds.getInstance().foldsAtom);
     const rows = useMemo(
         () => upcomingRows(upcoming, reviews).filter((b) => inScope(branchOwner(upcoming, b.branch), names)),
