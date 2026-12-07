@@ -36,11 +36,11 @@ const ElectronFuses = {
     // ignores the fuse), and nothing else: an `app` folder beside it is never loaded.
     enableEmbeddedAsarIntegrityValidation: true,
     onlyLoadAppFromAsar: true,
-    // Off since #2847: the app page is served by the app scheme (emain/moltenterm-app-scheme.ts), not loaded with
-    // loadFile(), and needs nothing from this fuse (scripts/moltenterm-check-fuses.test.mjs ties it to loadFile()). A
-    // `file:` page the browser panel opens (a local page the developer allowed, FR-BRW-014, #1978) gets what a page gets in
-    // a browser: no fetch(), no service worker and no cross-file request of a file URL.
-    grantFileProtocolExtraPrivileges: false,
+    // Still on, as it was. Since #2847 the app page is no longer loaded with loadFile(): the app scheme serves it
+    // (emain/moltenterm-app-scheme.ts), and it needs nothing from this fuse. Turning the fuse off would change what a
+    // `file:` page of the browser panel may do (a local page the developer allowed, FR-BRW-014, #1978: no fetch(), no
+    // service worker, no cross-file request), which is a decision of its own and was not taken there.
+    grantFileProtocolExtraPrivileges: true,
 };
 
 module.exports = { ElectronFuses, FuseWireOrder };

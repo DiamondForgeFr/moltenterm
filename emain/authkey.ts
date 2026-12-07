@@ -3,7 +3,7 @@
 // MOLTENTERM-PATCH (#805): private app sessions and registered-frame caller credentials.
 
 import { configurePrivilegedIpc, onAppIpc } from "./moltenterm-privileged-ipc"; // MOLTENTERM-PATCH (#806)
-import { app, session } from "electron";
+import { session } from "electron";
 import { liveWebContentsFromId } from "./moltenterm-webcontents-id"; // MOLTENTERM-PATCH (#928)
 import { randomBytes } from "node:crypto";
 import path from "node:path";
@@ -30,7 +30,7 @@ import {
     cspModeFromEnv,
     isBuilderContents,
 } from "./moltenterm-app-csp"; // MOLTENTERM-PATCH (#1977)
-import { AppDocumentUrl, appCodeCacheDir, installAppScheme } from "./moltenterm-app-scheme"; // MOLTENTERM-PATCH (#2847)
+import { AppDocumentUrl, installAppScheme } from "./moltenterm-app-scheme"; // MOLTENTERM-PATCH (#2847)
 
 const AuthKeyHeader = "X-AuthKey";
 export const WaveAuthKeyEnv = "WAVETERM_AUTH_KEY";
@@ -96,7 +96,6 @@ function configureAppScheme(appSession: Electron.Session) {
     installAppScheme(appSession, {
         root: path.join(getElectronAppBasePath(), "frontend"),
         securityHeaders: () => appCspHeaders(csp),
-        codeCacheDir: appCodeCacheDir(app.getPath("userData")),
     });
 }
 

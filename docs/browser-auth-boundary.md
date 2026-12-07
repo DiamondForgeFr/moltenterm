@@ -76,10 +76,10 @@ Chromium keeps a V8 code cache for it (a `codeCache` scheme must be `standard`).
 - **The policy, the preload and the registered frame are unchanged.** Every response carries the Content-Security-Policy
   of the previous section; the preload is the same file; the document address a registered frame must have
   (`getAppDocumentUrl()`) is `molten-app://app/index.html`, compared exactly.
-- **The code cache is on disk** (`<userData>/app-code-cache`, `session.setCodeCachePath`) while the session stays in
-  memory: its web storage is still gone at every restart. The cache holds V8 bytecode of the app's own scripts, no user
-  data. V8 and Chromium check a cache against the engine version, its flags and the script's text, none of which
-  authenticates the bytecode itself, so whoever can write that folder may be able to run code in the page's renderer
-  instead of the signed script: the same trust as the rest of the user's profile folder, which a same-user program
-  already controls (backend data, settings), and not covered by the asar integrity fuse. Removing the
-  `setCodeCachePath` call keeps the cache in memory, which still serves the hot spare and each new window.
+- **Nothing V8 caches is written to disk.** The session is in memory (its partition has no `persist:`), and so is its
+  code cache: the first view that loads the entry produces it (`v8CacheOptions: "bypassHeatCheck"`), the hot spare and
+  each window opened after consume it, and it is gone when the app quits. No folder is named for it: Electron's
+  `session.setCodeCachePath` is never called, and a test checks every file of `emain/`. A cache on disk would hold V8
+  bytecode that V8 and Chromium check against the engine version, its flags and the script's text, none of which
+  authenticates the bytecode itself, so whoever could write that folder might run code in the page's renderer in place of
+  the signed script, which the asar integrity fuse does not cover. The price: a second launch compiles the entry again.

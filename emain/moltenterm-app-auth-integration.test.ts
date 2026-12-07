@@ -16,7 +16,7 @@ import {
     registerTrustedAppContents,
 } from "./authkey";
 import { AppSessionPartition, CallerHeader, CallerProofHeader } from "./moltenterm-app-auth-policy";
-import { AppCodeCacheDirName, AppDocumentUrl, AppScheme } from "./moltenterm-app-scheme";
+import { AppDocumentUrl, AppScheme } from "./moltenterm-app-scheme";
 
 const env = vi.hoisted(() => ({
     contents: new Map<number, any>(),
@@ -28,10 +28,10 @@ const env = vi.hoisted(() => ({
     appSession: {} as any,
     handle: vi.fn(),
     codeCache: vi.fn(),
+    partitions: [] as string[],
     base: "",
 }));
 vi.mock("electron", () => ({
-    app: { getPath: (name: string) => (name === "userData" ? "/data/electron" : "/unexpected") },
     ipcMain: { on: (name: string, callback: any) => env.ipc.set(name, callback) },
     webContents: {
         fromId: (id: number) => {
@@ -40,7 +40,12 @@ vi.mock("electron", () => ({
             return env.contents.get(id);
         },
     },
-    session: { fromPartition: () => env.appSession },
+    session: {
+        fromPartition: (partition: string) => {
+            env.partitions.push(partition);
+            return env.appSession;
+        },
+    },
     net: undefined,
 }));
 vi.mock("./emain-platform", () => ({ getElectronAppBasePath: () => env.base, isDevVite: false }));
@@ -143,14 +148,18 @@ describe("Electron app caller integration", () => {
         expect(answer("https://example.test/", guestLike)).toBe(guestLike);
     });
 
-    it("serves the packaged page by the app scheme on the private app session, once, and keeps its code cache on disk (#2847)", async () => {
+    it("serves the packaged page by the app scheme on the private app session, once, with its code cache in memory (#2847)", async () => {
         contents(31);
         contents(32);
         expect(AppOrigin).toBe("");
         expect(getAppDocumentUrl()).toBe(AppDocumentUrl);
         expect(env.handle).toHaveBeenCalledTimes(1);
         expect(env.handle.mock.calls[0][0]).toBe(AppScheme);
-        expect(env.codeCache).toHaveBeenCalledExactlyOnceWith(path.join("/data/electron", AppCodeCacheDirName));
+        // The session is the in-memory one, and no folder is ever named for its code cache: neither the app's own path
+        // helper (the mocked electron has no `app`, so asking it for a folder would throw) nor the session is asked.
+        expect(env.partitions.length).toBeGreaterThan(0);
+        expect(new Set(env.partitions)).toEqual(new Set([AppSessionPartition]));
+        expect(env.codeCache).not.toHaveBeenCalled();
         const handler = env.handle.mock.calls[0][1];
         const page = await handler(new Request(AppDocumentUrl));
         expect(page.status).toBe(200);
