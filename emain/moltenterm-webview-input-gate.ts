@@ -148,12 +148,36 @@ export type GateTarget = {
 // Fails closed (#2868): only emain's explicit `true` lets the input through. A refused call (the guest guard answers
 // `null` to a frame or host it does not authorise), no answer and a call that throws all hold the input back; the
 // question is only asked while an agent controls the page or the gate has not been told, so a free page is unaffected.
-export function askEmain(ipc: Pick<GateIpc, "sendSync">, report: InputReport): boolean {
+// An answer that is not a boolean is told to `unreadable` with what it was, never with the input: a guard that refuses
+// the page (its host no longer passes the app's check) would otherwise hold every key and press without a trace.
+export function askEmain(
+    ipc: Pick<GateIpc, "sendSync">,
+    report: InputReport,
+    unreadable: (what: string) => void = () => {}
+): boolean {
+    let answer: unknown;
     try {
-        return ipc.sendSync(WebviewInputChannel, report) === true;
+        answer = ipc.sendSync(WebviewInputChannel, report);
     } catch {
+        unreadable("the call threw");
         return false;
     }
+    if (typeof answer !== "boolean") {
+        unreadable(answer === null ? "null" : typeof answer);
+    }
+    return answer === true;
+}
+
+// Once per document, so a held page does not flood its console.
+export function unreadableAnswerLog(log: (message: string) => void): (what: string) => void {
+    let told = false;
+    return (what) => {
+        if (told) {
+            return;
+        }
+        told = true;
+        log(`moltenterm input gate: emain's answer was not a boolean (${what}); the page's input is held back`);
+    };
 }
 
 // The listener of the state is set before the hello is sent, so the answer cannot arrive unheard. The hello is sent
@@ -162,8 +186,14 @@ export function askEmain(ipc: Pick<GateIpc, "sendSync">, report: InputReport): b
 // back-forward cache runs neither its preload nor its DOMContentLoaded again and may have missed what emain said while
 // it was stored, so a restored one forgets what it knew and says hello again; the page cannot make that happen, only
 // the browser's own `pageshow` counts.
-export function installWebviewInputGate(ipc: GateIpc, win: GateTarget, doc: GateTarget): WebviewInputGate {
-    const gate = new WebviewInputGate((report) => askEmain(ipc, report));
+export function installWebviewInputGate(
+    ipc: GateIpc,
+    win: GateTarget,
+    doc: GateTarget,
+    log: (message: string) => void = (message) => console.warn(message)
+): WebviewInputGate {
+    const unreadable = unreadableAnswerLog(log);
+    const gate = new WebviewInputGate((report) => askEmain(ipc, report, unreadable));
     ipc.on(WebviewGateChannel, (_event, controlled, seq) => {
         gate.setControl(controlled);
         if (gate.control === "agent" && Number.isSafeInteger(seq)) {

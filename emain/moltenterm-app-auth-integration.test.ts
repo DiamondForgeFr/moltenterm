@@ -17,6 +17,8 @@ import {
 } from "./authkey";
 import { AppSessionPartition, CallerHeader, CallerProofHeader } from "./moltenterm-app-auth-policy";
 import { AppDocumentUrl, AppScheme } from "./moltenterm-app-scheme";
+import { onGuestIpc } from "./moltenterm-privileged-ipc";
+import { GateHello, installWebviewInputGate, WebviewInputChannel } from "./moltenterm-webview-input-gate";
 
 const env = vi.hoisted(() => ({
     contents: new Map<number, any>(),
@@ -254,6 +256,65 @@ describe("Electron app caller integration", () => {
             env.ipc.get("get-auth-key")(event);
             expect(event.returnValue).toBe(expected);
         }
+    });
+
+    // The page gate fails closed (#2868): a guard refusal holds every key and press, so a webview the app page hosts must
+    // pass the guard with the app page's real address (#2847), its hello and its asks then getting emain's own answer.
+    it("lets the page gate of a webview hosted by the app page reach emain through the guest guard (#2868)", () => {
+        const answered: unknown[] = [];
+        onGuestIpc(WebviewInputChannel, (event, report) => {
+            answered.push(report);
+            event.returnValue = true;
+        });
+        const guard = env.ipc.get(WebviewInputChannel) as (event: any, report: unknown) => void;
+        const guestOf = (host: any) => ({
+            mainFrame: { url: "https://example.test/" },
+            hostWebContents: host,
+            isDestroyed: () => false,
+            getType: () => "webview",
+        });
+        const gateOf = (guest: any, log: (message: string) => void) => {
+            const call = (report: unknown) => {
+                const event = { sender: guest, senderFrame: guest.mainFrame, returnValue: undefined as unknown };
+                guard(event, report);
+                return event.returnValue;
+            };
+            const ipc = { send: (_channel: string, report: unknown) => void call(report), sendSync: (_channel: string, report: unknown) => call(report), on: () => {} };
+            const listeners = new Map<string, (event: any) => void>();
+            const target = { addEventListener: (type: string, listener: (event: any) => void) => listeners.set(type, listener) };
+            installWebviewInputGate(ipc, target, target, log);
+            return (type: string, extra: Record<string, unknown>) => {
+                const e = { type, isTrusted: true, preventDefault: vi.fn(), stopImmediatePropagation: vi.fn(), ...extra };
+                listeners.get(type)(e);
+                return e;
+            };
+        };
+
+        const app = contents(40);
+        expect(app.getURL()).toBe("molten-app://app/index.html");
+        expect(getAppDocumentUrl()).toBe(AppDocumentUrl);
+        const log = vi.fn();
+        const dispatch = gateOf(guestOf(app), log);
+        expect(answered).toEqual([GateHello]);
+        const key = dispatch("keydown", { key: "a", code: "KeyA" });
+        const press = dispatch("pointerdown", { button: 0, clientX: 1, clientY: 2 });
+        expect(answered).toHaveLength(3);
+        expect(key.preventDefault).not.toHaveBeenCalled();
+        expect(press.preventDefault).not.toHaveBeenCalled();
+        expect(log).not.toHaveBeenCalled();
+
+        // A host that fails the app's check (here a page that left the app's document) is refused: the input is held,
+        // and the console says so once.
+        const stray = contents(41);
+        stray.mainFrame.url = "file:///app/frontend/index.html";
+        const strayLog = vi.fn();
+        const strayDispatch = gateOf(guestOf(stray), strayLog);
+        const heldKey = strayDispatch("keydown", { key: "b", code: "KeyB" });
+        strayDispatch("keydown", { key: "c", code: "KeyC" });
+        expect(answered).toHaveLength(3);
+        expect(heldKey.preventDefault).toHaveBeenCalled();
+        expect(strayLog).toHaveBeenCalledTimes(1);
+        expect(strayLog.mock.calls[0][0]).toContain("null");
     });
 
     it("keeps guest partitions separate without changing existing default/custom cookie partitions", () => {
