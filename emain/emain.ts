@@ -63,7 +63,13 @@ import { askQuitStops } from "./moltenterm-busy-close-actions"; // MOLTENTERM-PA
 import { BusyOutcomeCancel, BusyOutcomeClose } from "./moltenterm-busy-close-policy"; // MOLTENTERM-PATCH (#490)
 import { initMoltentermHangWatch } from "./moltenterm-hang-watch"; // MOLTENTERM-PATCH (#849)
 import { initMoltentermLogs } from "./moltenterm-logs"; // MOLTENTERM-PATCH (#2335)
-import { exportSystemLanguageToEnv, initMoltentermI18n, initMoltentermI18nIpc, mt } from "./moltenterm-i18n"; // MOLTENTERM-PATCH (#623)
+import {
+    exportSystemLanguageToEnv,
+    initMoltentermI18n,
+    initMoltentermI18nIpc,
+    mt,
+    preloadMainLanguage,
+} from "./moltenterm-i18n"; // MOLTENTERM-PATCH (#623, #2854)
 import { registerAppSchemePrivileges } from "./moltenterm-app-scheme"; // MOLTENTERM-PATCH (#2847)
 import { initMoltentermColleague } from "./moltenterm-colleague"; // MOLTENTERM-PATCH (#2221)
 import { initMoltentermDownloads } from "./moltenterm-downloads"; // MOLTENTERM-PATCH (#1992)
@@ -440,6 +446,7 @@ async function appMain() {
         fireAndForget(createNewWaveWindow);
     });
     exportSystemLanguageToEnv(); // MOLTENTERM-PATCH (#623): review:language's default in wavesrv follows the interface language
+    preloadMainLanguage(launchSettings?.["app:language"]); // MOLTENTERM-PATCH (#2854): the dictionary main speaks loads while wavesrv starts
     await planMoltentermCookieEncryption(); // MOLTENTERM-PATCH (#2058): the clear cookies, read before Chromium locks the database
     try {
         await runWaveSrv(handleWSEvent);
@@ -481,7 +488,7 @@ async function appMain() {
         console.log("error initializing wshrpc", e);
     }
     const fullConfig = await RpcApi.GetFullConfigCommand(ElectronWshClient);
-    initMoltentermI18n(fullConfig); // MOLTENTERM-PATCH (#623): menus and dialogs follow app:language, live
+    await initMoltentermI18n(fullConfig); // MOLTENTERM-PATCH (#623, #2854): menus and dialogs follow app:language, live; the first menu, window and dialog wait for its dictionary
     initMoltentermTheme(fullConfig); // MOLTENTERM-PATCH (#1341): nativeTheme.themeSource follows moltenterm:theme, live
     initMoltentermSitePermissions(fullConfig); // MOLTENTERM-PATCH (#663): the remembered site permissions, live
     initMoltentermClientCertificates(fullConfig); // MOLTENTERM-PATCH (#1979): the remembered certificate per site, live
