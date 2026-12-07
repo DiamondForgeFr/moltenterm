@@ -234,10 +234,50 @@ describe("cardState: the nine states (#1060)", () => {
     });
 
     it("a sub-agent or a background agent is followed through its parent session", () => {
-        const s = state({ pr: pr(), agents: [Background] });
+        const s = state({ pr: pr({ draft: true }), agents: [Background] });
         expect(s.kind).toBe("agent-working");
         expect(wordPhrase(s.primary.label)).toBe("Follow Salomé");
         expect(s.primary.blockId).toBe("salome");
+    });
+
+    // #2879: the background agent is a guess from its worktree's recent changes; it never outranks a pull request that
+    // is ready, green and mergeable, which is the developer's to merge.
+    describe("a ready, green, mergeable pull request whose worktree changed lately (#2879)", () => {
+        const Now = Date.UTC(2026, 11, 7, 10, 0);
+        const lately: AgentBarFacts = { ...Background, since: Now - 3 * 60_000 };
+
+        it("is ready to merge, not in progress, and its merge is offered", () => {
+            const s = state({ pr: pr(), agents: [lately], now: Now });
+            expect(s.kind).toBe("ready");
+            expect(s.turn).toBe("ready");
+            expect(s.primary.id).toBe("validate");
+            expect(s.primary.disabled).toBeUndefined();
+            expect(s.molten).toBe(true);
+        });
+
+        it("says what truly runs on it: nothing, its CI green", () => {
+            const s = state({ pr: pr(), agents: [lately], now: Now });
+            expect(s.status.running).toBe(false);
+            expect(s.works).toBe(false);
+            expect(wordPhrase(s.status.line)).toMatch(/^Nothing runs/);
+        });
+
+        it("the mandatory fix's own green pull request stays the merge to make", () => {
+            const own = { own: { fix: { ...fixInFlight, state: "ready" as const }, unblocks: [] } };
+            expect(state({ pr: pr(), agents: [lately], security: own, now: Now }).kind).toBe("fix-merge");
+        });
+
+        it("keeps the guess while the pull request is not the developer's to merge yet", () => {
+            expect(state({ pr: pr({ draft: true }), agents: [lately], now: Now }).kind).toBe("agent-working");
+            expect(state({ pr: pr({ merge: "conflicts" }), agents: [lately], now: Now }).kind).toBe("agent-working");
+            expect(state({ pr: pr({}, [Failed()]), agents: [lately], now: Now }).kind).toBe("agent-working");
+            const running = pr({}, [{ name: "Backend", state: "pending" }]);
+            expect(state({ pr: running, agents: [lately], now: Now }).kind).toBe("agent-working");
+        });
+
+        it("an agent at work on evidence still holds it (#2712)", () => {
+            expect(state({ pr: pr(), agents: [Nathan, lately], now: Now }).kind).toBe("agent-working");
+        });
     });
 
     it("Validate while an agent works waits for it, and says why (#2712, in place of #943's confirmation)", () => {
@@ -640,8 +680,9 @@ describe("the dominoes mean work in progress (#1085, FR-REV-022 AC13)", () => {
 
     it("a live working agent or a background agent: their line shows them, the state keeps its dot", () => {
         expect(state({ pr: pr(), agents: [Nathan] }).motion).toBe("agent");
-        expect(state({ pr: pr(), agents: [Background] }).motion).toBe("agent");
-        expect(state({ pr: pr(), agents: [Background] }).works).toBe(true);
+        // #2879: on a draft; a ready, green, mergeable PR is the developer's whatever the guess says.
+        expect(state({ pr: pr({ draft: true }), agents: [Background] }).motion).toBe("agent");
+        expect(state({ pr: pr({ draft: true }), agents: [Background] }).works).toBe(true);
     });
 
     it("CI running with nothing asked: the state line shows them", () => {

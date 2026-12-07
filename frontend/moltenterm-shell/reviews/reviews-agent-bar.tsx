@@ -60,6 +60,7 @@ import {
     branchAgent,
     DraftTurn,
     draftTurn,
+    liveUpcoming,
     type UpcomingAnswer,
 } from "./reviews-upcoming-model";
 import { securityCardFacts } from "./security-card-model";
@@ -111,7 +112,9 @@ export function useMinuteNow(): number {
 
 // The agent on a branch of the project, live: wavesrv's placement and the windows' agent states.
 export function useBranchAgent(dir: string, branch: string): AgentBarFacts {
-    const upcoming = useUpcomingAnswer(dir);
+    const now = useMinuteNow();
+    const answer = useUpcomingAnswer(dir);
+    const upcoming = useMemo(() => liveUpcoming(answer, now), [answer, now]);
     return useAgentsRead((states) => branchAgent(upcoming, states, branch), [upcoming, branch]);
 }
 
@@ -153,7 +156,7 @@ export function makeCardContext(
     answer?: ReviewsAnswer
 ): CardContext {
     return {
-        upcoming,
+        upcoming: liveUpcoming(upcoming, now),
         states,
         now,
         boardText: (status: string) => boardStatusText(t, status),

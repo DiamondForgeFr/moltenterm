@@ -358,6 +358,16 @@ function isWorking(agent: AgentBarFacts): boolean {
     return agent.state === "working" || agent.kind === "background";
 }
 
+// guessedWorkOnly (#2879): every agent said to work on the branch is a background agent, which wavesrv guesses from its
+// worktree's recent changes (BackgroundActivityWindow), not from any evidence that it works now.
+function guessedWorkOnly(agents: AgentBarFacts[]): boolean {
+    const working = agents.filter(isWorking);
+    return working.length > 0 && working.every((a) => a.kind === "background");
+}
+
+// The states where the pull request is the developer's to merge now.
+const MergeKinds = new Set<CardStateKind>(["ready", "fix-merge"]);
+
 // validateRefusal: why GitHub refuses the merge, as the menu says it (validateBlocked's reasons).
 export function validateRefusal(pr: ReviewPr): Phrase {
     if (pr.draft) {
@@ -417,6 +427,15 @@ function pickKind(input: CardInput, waiting: AgentBarFacts, working: AgentBarFac
     // theirs and they stopped, so the card says whose turn it is next, never "an agent is on it" with the dominoes.
     const known = (input.agents ?? []).length > 0;
     const inferred = !known && (input.agentReadies ? input.recentCommit : input.boardTurn?.owner === "agent");
+    // #2879: a guess never outranks the pull request's own state. A ready pull request GitHub can merge, its checks
+    // green, is the developer's to merge even while its worktree changed lately: the agent's line still shows under the
+    // card, but the card is no longer "In progress". A panel or a sub-agent at work, on evidence, keeps it (#2712).
+    if (working != null && !pr.draft && guessedWorkOnly(input.agents ?? [])) {
+        const own = pickKind(input, null, null);
+        if (MergeKinds.has(own)) {
+            return own;
+        }
+    }
     if (working != null) {
         return "agent-working";
     }
@@ -1138,12 +1157,14 @@ export function cardState(input: CardInput): CardState {
     if (input.security?.own != null && isSecurityFixStoppable(input.security.own.fix)) {
         menu = withSecurityStop(menu, input.security.own.fix.fingerprint);
     }
+    // #2879: a ready card the guessed agent no longer holds says what truly runs on it, not that agent's guess.
+    const statusWorking = MergeKinds.has(kind) ? null : working;
     const status = cardStatus(
         input,
         kind,
         {
-            working,
-            workingName: agentCardName(working),
+            working: statusWorking,
+            workingName: agentCardName(statusWorking),
             waitingName: agentCardName(waiting),
             stoppedName: lead?.name ? phrase("reviews.card.name", { name: lead.name }) : agentCardName(agent),
             taskName: phrase("reviews.card.name", { name: input.task?.name || "" }),
