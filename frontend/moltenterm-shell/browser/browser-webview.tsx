@@ -23,7 +23,7 @@ import type { BrowserViewModel } from "./browser-view-model";
 import { isCertificateAsk } from "./client-certificate-store";
 import { InsecurePasswordChannel, isConnectionState } from "./connection-security";
 import { isHttpAuthAsk } from "./http-auth";
-import { allowedWhenNavigated } from "./local-page";
+import { allowedWhenNavigated, panelAddress } from "./local-page";
 import { isLookalikeHold } from "./lookalike";
 import { isSiteAsk } from "./site-permission-store";
 
@@ -461,7 +461,7 @@ export function TabWebview({
         <webview
             ref={ref as any}
             partition={partition || undefined}
-            src={initialUrl}
+            src={panelAddress(initialUrl)}
             data-blockid={model.blockId}
             data-browsertab={tab.id}
             data-df-waiting={active && !firstLoadEnded ? "" : undefined}

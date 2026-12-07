@@ -377,7 +377,9 @@ describe("the V8 code cache stays in memory (#2847)", () => {
     it("is asked for by the views of the page and by no guest", () => {
         expect(appRendererPreferences(false)).toEqual({ v8CacheOptions: "bypassHeatCheck" });
         expect(appRendererPreferences(true)).toEqual({});
-        expect(MainSources.filter((f) => /v8CacheOptions/.test(f.text) && !/^moltenterm-app-scheme\.ts$/.test(f.name))).toEqual([]);
+        expect(
+            MainSources.filter((f) => /v8CacheOptions/.test(f.text) && !/^moltenterm-app-scheme\.ts$/.test(f.name))
+        ).toEqual([]);
     });
 });
 
