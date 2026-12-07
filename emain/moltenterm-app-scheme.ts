@@ -10,6 +10,12 @@
 // The page's security stays what it was: the same Content-Security-Policy on every response (set here, and again by the
 // session's own header hook), the same preload, the same registered-frame check on the document address, the same private
 // in-memory session. The privileges below are the ones the page used as a `file:` document and nothing more.
+//
+// Nothing V8 caches is written to disk. The app session is in memory (AppSessionPartition has no `persist:`), and so is
+// its generated code cache: the first view that loads the entry produces it, the hot spare and every later window of the
+// same run consume it, and it is gone when the app quits. No folder is given to the session for it (Electron's
+// `session.setCodeCachePath` is never called, which a test checks in every file of emain/): a cache on disk would let
+// whoever can write that folder run code in the page's renderer in place of the signed script.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -20,10 +26,9 @@ export const AppSchemeOrigin = `${AppScheme}://${AppHost}`;
 export const AppDocumentUrl = `${AppSchemeOrigin}/index.html`;
 // The address of a blob the page creates (the PDF viewer's frame, a mod imported from a blob).
 export const AppBlobPrefix = `blob:${AppSchemeOrigin}/`;
-// A new session gets the first cache after the first load instead of the third (Chromium's default waits to see a
-// script twice): without it a second launch would only record that the entry was seen before.
+// The first load of the entry produces the cache, instead of the second one (Chromium's default waits to see a script
+// twice): the hot spare and the windows opened after the first view consume it, within the run.
 export const AppV8CacheOptions = "bypassHeatCheck";
-export const AppCodeCacheDirName = "app-code-cache";
 
 // Every privilege the scheme has, with the reason. `moltenterm-app-scheme.test.ts` fails when one is added without a
 // reason, and when one of the privileges that would widen the page's reach shows up.
@@ -57,10 +62,6 @@ export function registerAppSchemePrivileges(registry: SchemeRegistry): void {
 // Spread into the webPreferences of a view that shows the app page, never into a guest's.
 export function appRendererPreferences(devServer: boolean): { v8CacheOptions?: typeof AppV8CacheOptions } {
     return devServer ? {} : { v8CacheOptions: AppV8CacheOptions };
-}
-
-export function appCodeCacheDir(userDataDir: string): string {
-    return path.join(userDataDir, AppCodeCacheDirName);
 }
 
 const ServedTypes: Readonly<Record<string, string>> = {
@@ -234,30 +235,20 @@ export async function respondToAppRequest(request: AppRequest, options: AppRespo
     }
 }
 
+// All the installer asks of a session: a handler. It is given no way to name a folder for the code cache.
 export type AppSchemeSession = {
     protocol: { handle: (scheme: string, handler: (request: Request) => Promise<Response>) => void };
-    setCodeCachePath: (dir: string) => void;
-};
-
-export type AppSchemeInstall = AppResponseOptions & {
-    // Absolute. The code cache of the session is memory only by default, which a second launch cannot use.
-    codeCacheDir: string;
 };
 
 const installedSessions = new WeakSet<object>();
 
 // The one place the handler is installed: on the private app session (a session is handed out by getTrustedAppSession),
 // never on the default session or on a guest's partition.
-export function installAppScheme(session: AppSchemeSession, options: AppSchemeInstall): void {
+export function installAppScheme(session: AppSchemeSession, options: AppResponseOptions): void {
     if (installedSessions.has(session)) {
         return;
     }
     installedSessions.add(session);
     session.protocol.handle(AppScheme, (request) => respondToAppRequest(request, options));
-    try {
-        session.setCodeCachePath(options.codeCacheDir);
-        console.log("app scheme: code cache in", options.codeCacheDir);
-    } catch (e) {
-        console.log("app scheme: the code cache stays in memory", e);
-    }
+    console.log("app scheme: handled on the private app session, V8 code cache in memory");
 }

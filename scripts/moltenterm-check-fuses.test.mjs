@@ -94,11 +94,27 @@ describe("the fuses a packaged build carries (#1975)", () => {
     expect(ElectronFuses.enableCookieEncryption).toBe(true);
   });
 
-  it("keep the file protocol privileges while an app page is loaded with loadFile()", () => {
+  it("are exactly these seven: serving the app page by a scheme (#2847) changed none of them", () => {
+    expect(ElectronFuses).toEqual({
+      runAsNode: false,
+      enableCookieEncryption: true,
+      enableNodeOptionsEnvironmentVariable: false,
+      enableNodeCliInspectArguments: false,
+      enableEmbeddedAsarIntegrityValidation: true,
+      onlyLoadAppFromAsar: true,
+      grantFileProtocolExtraPrivileges: true,
+    });
+  });
+
+  it("keep the file protocol privileges on, as they were before the app page left loadFile() (#2847)", () => {
     const loadsFromFile = ["emain-tabview.ts", "emain-builder.ts"].some((file) =>
       /\.loadFile\(/.test(fs.readFileSync(path.join(root, "emain", file), "utf8"))
     );
-    expect(ElectronFuses.grantFileProtocolExtraPrivileges).toBe(loadsFromFile);
+    // The app scheme serves the page, so nothing needs the fuse for it...
+    expect(loadsFromFile).toBe(false);
+    // ...and the fuse stays on: turning it off changes what a file: page of the browser panel may do, a decision of its
+    // own. Whoever takes it changes this line, the fuses file's comment and UPSTREAM.md together.
+    expect(ElectronFuses.grantFileProtocolExtraPrivileges).toBe(true);
   });
 
   it("name only fuses the wire has", () => {
@@ -138,7 +154,6 @@ describe("the drift from the expected fuses", () => {
     enableNodeCliInspectArguments: false,
     enableEmbeddedAsarIntegrityValidation: true,
     onlyLoadAppFromAsar: true,
-    grantFileProtocolExtraPrivileges: false,
   };
 
   it("is empty for a build with the fuses flipped", () => {
@@ -147,9 +162,8 @@ describe("the drift from the expected fuses", () => {
 
   it("names every fuse of a build left at Electron's defaults", () => {
     const drift = fuseDrift(readFuseWires(binaryWith({})));
-    expect(drift).toHaveLength(7);
+    expect(drift).toHaveLength(6);
     expect(drift.join("\n")).toMatch(/runAsNode is on, expected off/);
-    expect(drift.join("\n")).toMatch(/grantFileProtocolExtraPrivileges is on, expected off/);
     expect(drift.join("\n")).toMatch(/enableCookieEncryption is off, expected on/);
     expect(drift.join("\n")).toMatch(/enableNodeOptionsEnvironmentVariable is on, expected off/);
     expect(drift.join("\n")).toMatch(/enableNodeCliInspectArguments is on, expected off/);
@@ -218,12 +232,11 @@ describe("a packaged app on disk", () => {
           enableNodeCliInspectArguments: false,
           enableEmbeddedAsarIntegrityValidation: true,
           onlyLoadAppFromAsar: true,
-          grantFileProtocolExtraPrivileges: false,
         })
       );
       fs.writeFileSync(bad, binaryWith({}));
       expect(checkPackagedApp(good).problems).toEqual([]);
-      expect(checkPackagedApp(bad).problems).toHaveLength(7);
+      expect(checkPackagedApp(bad).problems).toHaveLength(6);
       expect(checkPackagedApp(path.join(dir, "missing")).problems[0]).toMatch(/does not exist/);
 
       const script = path.join(root, "scripts", "moltenterm-check-fuses.mjs");

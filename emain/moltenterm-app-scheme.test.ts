@@ -5,10 +5,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
+import { AppSessionPartition } from "./moltenterm-app-auth-policy";
 import {
     AppBlobPrefix,
-    appCodeCacheDir,
-    AppCodeCacheDirName,
     AppDocumentUrl,
     appFilePath,
     appRendererPreferences,
@@ -327,6 +326,7 @@ describe("what a response carries", () => {
     });
 });
 
+// A session that would take a folder for its code cache: the installer must never ask it for one.
 function fakeSession() {
     const handlers = new Map<string, (request: Request) => Promise<Response>>();
     const setCodeCachePath = vi.fn();
@@ -344,8 +344,45 @@ function fakeSession() {
     };
 }
 
+// Every source file of Electron main, read while the file is collected (a scan of a tree has no timeout there).
+const MainSources = fs
+    .readdirSync(__dirname, { withFileTypes: true })
+    .filter((e) => e.isFile() && /\.(ts|cts|mts)$/.test(e.name) && !/\.test\.(ts|cts|mts)$/.test(e.name))
+    .map((e) => ({ name: e.name, text: fs.readFileSync(path.join(__dirname, e.name), "utf8") }));
+
+describe("the V8 code cache stays in memory (#2847)", () => {
+    const options = { root: Root, securityHeaders: () => Policy };
+
+    it("is never given a folder: the installer does not ask the session for one", () => {
+        const { session, setCodeCachePath } = fakeSession();
+        installAppScheme(session, options);
+        expect(setCodeCachePath).not.toHaveBeenCalled();
+    });
+
+    it("is never given a folder by any file of Electron main", () => {
+        const call = /\bsetCodeCachePath\s*\(/;
+        // The scan sees a call however it is written, a comment that names the method is not one.
+        expect(call.test("session.setCodeCachePath(dir)")).toBe(true);
+        expect(call.test("ses . setCodeCachePath (path.join(a, b))")).toBe(true);
+        expect(call.test("`session.setCodeCachePath` is never called")).toBe(false);
+        expect(MainSources.length).toBeGreaterThan(100);
+        expect(MainSources.filter((file) => call.test(file.text)).map((file) => file.name)).toEqual([]);
+    });
+
+    it("belongs to a session that is in memory: its partition has no persist: prefix, and a guest cannot take it", () => {
+        expect(AppSessionPartition.startsWith("persist:")).toBe(false);
+        expect(AppSessionPartition).not.toContain("/");
+    });
+
+    it("is asked for by the views of the page and by no guest", () => {
+        expect(appRendererPreferences(false)).toEqual({ v8CacheOptions: "bypassHeatCheck" });
+        expect(appRendererPreferences(true)).toEqual({});
+        expect(MainSources.filter((f) => /v8CacheOptions/.test(f.text) && !/^moltenterm-app-scheme\.ts$/.test(f.name))).toEqual([]);
+    });
+});
+
 describe("installing the scheme on a session", () => {
-    const options = { root: Root, securityHeaders: () => Policy, codeCacheDir: path.join(Scratch, "code-cache") };
+    const options = { root: Root, securityHeaders: () => Policy };
 
     it("handles the scheme on that session once, and answers from the built page", async () => {
         const { session, handlers } = fakeSession();
@@ -358,25 +395,11 @@ describe("installing the scheme on a session", () => {
         expect(response.headers.get("Content-Security-Policy")).toBe("default-src 'none'");
     });
 
-    it("keeps the code cache of the session on disk, in a folder of the app's own", () => {
-        const { session, setCodeCachePath } = fakeSession();
-        installAppScheme(session, options);
-        expect(setCodeCachePath).toHaveBeenCalledExactlyOnceWith(options.codeCacheDir);
-        expect(path.isAbsolute(options.codeCacheDir)).toBe(true);
-        expect(appCodeCacheDir("/data/electron")).toBe(path.join("/data/electron", AppCodeCacheDirName));
-        // Not the default session's "Code Cache": two caches in one folder would corrupt each other.
-        expect(AppCodeCacheDirName).not.toBe("Code Cache");
-    });
-
-    it("serves the page still when the code cache folder is refused, and says so", () => {
-        const { session, handlers, setCodeCachePath } = fakeSession();
-        setCodeCachePath.mockImplementation(() => {
-            throw new TypeError("Absolute path must be provided to store code cache.");
-        });
+    it("says in the main log that the code cache is in memory", () => {
+        const { session } = fakeSession();
         const log = vi.spyOn(console, "log").mockImplementation(() => {});
-        expect(() => installAppScheme(session, options)).not.toThrow();
-        expect(handlers.has(AppScheme)).toBe(true);
-        expect(log).toHaveBeenCalled();
+        installAppScheme(session, options);
+        expect(log).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("code cache in memory"));
         log.mockRestore();
     });
 
