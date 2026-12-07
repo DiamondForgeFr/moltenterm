@@ -28,7 +28,7 @@ var tableUses = map[string]tableUse{
 	"pkg/molten/keepawake/route.go":                 {read: true, why: "the process of an agent's hook has just started: it is in no older table"},
 	"pkg/molten/keepawake/busy.go":                  {shared: true, why: "the keep-awake sampler looks again every 1.5 to 5 s"},
 	"pkg/molten/companion/route.go":                 {read: true, shared: true, why: "the process links loop shares; the lead's evidence of a sub-agent's work (#2783) needs the table as it is"},
-	"pkg/molten/sessions/sources.go":                {shared: true, why: "the sessions list looks again every few seconds"},
+	"pkg/molten/sessions/sources.go":                {shared: true, why: "the sessions list looks again on an event, at least 1 s after its last look, and every 30 s"},
 	"pkg/molten/resources/reading.go":               {shared: true, why: "the views of the computer, built on request"},
 	"pkg/molten/resources/holders.go":               {read: true, shared: true, why: "the measure of the places is a view; the wrapper's own identity is read by the command, a process that has just started"},
 	"pkg/molten/resources/hold.go":                  {read: true, why: "the process that takes a place has just started"},
