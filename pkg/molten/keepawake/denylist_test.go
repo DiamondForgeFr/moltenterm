@@ -4,6 +4,7 @@
 package keepawake
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -250,7 +251,7 @@ func TestDenyListHeredocs(t *testing.T) {
 		{"bash<<'EOF'\necho hi\nEOF", reasonOpaque + "bash" + reasonStdinDetail},
 		{"sh -s <<EOF\necho hi\nEOF", reasonOpaque + "sh" + reasonStdinDetail},
 		{"python3 <<'EOF'\nprint('it')\nEOF", reasonOpaque + "python3" + reasonStdinDetail},
-		{"bash 0<<'EOF'\nrm -rf /\nEOF", reasonRemove},
+		{"bash 0<<'EOF'\nrm -rf /\nEOF", reasonOpaque + "bash" + reasonStdinDetail},
 		{"ssh host <<'EOF'\nrm -rf /\nEOF", reasonRemove},
 		{"$CAT <<'EOF'\nrm -rf /\nEOF", reasonRemove},
 		{"cat <<'EOF' | ssh host\nrm -rf /\nEOF", reasonRemove},
@@ -258,12 +259,13 @@ func TestDenyListHeredocs(t *testing.T) {
 		// A carriage return belongs to the delimiter, as in the shell: only the same line ends the body.
 		{"cat > /tmp/x/a <<'EOF'\r\nrm -rf /\r\nEOF\r\n", ""},
 		{"cat > /tmp/x/a <<'EOF'\nrm -rf /\nEOF\r\n", reasonRemove},
-		// #2887 review, F1: a redirection's target named cat or tee is not the command the heredoc feeds.
-		{"bash >& cat <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
-		{"bash >&cat <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
-		{"bash >| cat <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
-		{"sh >& tee <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
-		{"FOO=1 bash >& cat <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
+		// #2887 review, F1: a redirection's target named cat or tee is not the command the heredoc feeds. Since the #2888
+		// review a redirection and its target are dropped, so the rules find bash reading the body.
+		{"bash >& cat <<'EOF'\nrm -rf /zz\nEOF", reasonOpaque + "bash" + reasonStdinDetail},
+		{"bash >&cat <<'EOF'\nrm -rf /zz\nEOF", reasonOpaque + "bash" + reasonStdinDetail},
+		{"bash >| cat <<'EOF'\nrm -rf /zz\nEOF", reasonOpaque + "bash" + reasonStdinDetail},
+		{"sh >& tee <<'EOF'\nrm -rf /zz\nEOF", reasonOpaque + "sh" + reasonStdinDetail},
+		{"FOO=1 bash >& cat <<'EOF'\nrm -rf /zz\nEOF", reasonOpaque + "bash" + reasonStdinDetail},
 		{"bash <& cat <<'EOF'\nrm -rf /zz\nEOF", reasonOpaque},
 		// F2: a wrapper's option may take the next word, so cat is not the command. Since #2888 the rules skip that
 		// value and find bash reading the body.
@@ -295,8 +297,8 @@ func TestDenyListHeredocs(t *testing.T) {
 		{"cat <<'EOF' > /dev//stdin\nrm -rf /zz\nEOF", reasonRemove},
 		// #2887 review, round 2: the redirection's operator ends in &|, or the rebinding hides behind a keyword, a
 		// builtin, a loop or a variable that is not spelled PATH=.
-		{"bash >&| cat <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
-		{"bash 2>&| cat <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
+		{"bash >&| cat <<'EOF'\nrm -rf /zz\nEOF", reasonOpaque},
+		{"bash 2>&| cat <<'EOF'\nrm -rf /zz\nEOF", reasonOpaque},
 		{"! alias cat=bash\ncat <<'EOF'\nrm -rf /zz\nEOF", reasonOpaque},
 		{"builtin alias cat=bash\ncat <<'EOF'\nrm -rf /zz\nEOF", reasonOpaque},
 		{"if true; then alias cat=bash; fi\ncat <<'EOF'\nrm -rf /zz\nEOF", reasonOpaque},
@@ -335,8 +337,8 @@ func TestDenyListHeredocs(t *testing.T) {
 		{"if true; then cat > /tmp/x/a <<'EOF'\nrm -rf /zz\nEOF\nfi", reasonRemove},
 		{"exec cat > /tmp/x/a <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
 		{"IFS=x; cat > /tmp/x/a <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
-		{"LD_PRELOAD=/tmp/x/l.so; cat > /tmp/x/a <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
-		{"BASH_ENV=/tmp/x/e; cat > /tmp/x/a <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
+		{"LD_PRELOAD=/tmp/x/l.so; cat > /tmp/x/a <<'EOF'\nrm -rf /zz\nEOF", reasonOpaque + reasonEnvCode},
+		{"BASH_ENV=/tmp/x/e; cat > /tmp/x/a <<'EOF'\nrm -rf /zz\nEOF", reasonOpaque + reasonEnvCode},
 		{"printf -v x %s y; cat > /tmp/x/a <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
 		{"FOO=1 echo x; cat > /tmp/x/a <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
 		{"/bin/echo x; cat > /tmp/x/a <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
@@ -355,8 +357,8 @@ func TestDenyListHeredocs(t *testing.T) {
 		{"printf '%s %5s %b %%\\n' a b c; cat > /tmp/x/a <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
 		{"HOME=/tmp/x; cd; cat > a <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
 		{"oldpwd=/tmp/x; cat > /tmp/x/a <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
-		{"BASH_ENV=/tmp/x/e; cat > /tmp/x/a <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
-		{"ld_preload=/tmp/x/l.so; cat > /tmp/x/a <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
+		{"BASH_ENV=/tmp/x/e; cat > /tmp/x/a <<'EOF'\nrm -rf /zz\nEOF", reasonOpaque + reasonEnvCode},
+		{"ld_preload=/tmp/x/l.so; cat > /tmp/x/a <<'EOF'\nrm -rf /zz\nEOF", reasonOpaque + reasonEnvCode},
 		{"cdpath=/tmp/x; cd y; cat > a <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
 		{"fpath=/tmp/x; cat > /tmp/x/a <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
 		{"FPATH=/tmp/x; cat > /tmp/x/a <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
@@ -559,7 +561,7 @@ func TestDenyListShellConstructs(t *testing.T) {
 		{"echo \"$(echo ${x:-)}; touch y)\"", reasonOpaque + reasonUnfollowable},
 		{"echo $(cat <<'EOF'\n)\nrm -rf /zz\nEOF\n)", reasonRemove},
 		// An open substitution is a syntax error, but what the rules can see still asks.
-		{"echo \"$(rm -rf /zz\"", reasonOpaque},
+		{"echo \"$(rm -rf /zz\"", reasonRemove},
 		{"echo `rm -rf /zz", reasonOpaque},
 		// A case pattern is no command, but a command in a case still is.
 		{"case $x in $y) $CMD -rf /zz;; esac", reasonOpaque + "$CMD"},
@@ -637,6 +639,395 @@ func TestDenyListShellConstructs(t *testing.T) {
 	nested = strings.Repeat("$(echo ", maxSubstitutions) + "rm -rf /zz" + strings.Repeat(")", maxSubstitutions)
 	if got := DenyReason(bash("echo \"" + nested + "\"")); !strings.HasPrefix(got, reasonOpaque) {
 		t.Errorf("nested to the bound: %q", got)
+	}
+}
+
+// #2888 independent review: each command ran rm in /bin/bash 3.2 or zsh -f 5.9 while the rules approved it.
+func TestDenyListReviewBypasses(t *testing.T) {
+	asks := []struct {
+		command string
+		want    string
+	}{
+		// A redirection before the name, glued to it or between the options is no command and no operand.
+		{">/dev/null rm -rf /zz", reasonRemove},
+		{"2>/dev/null rm -rf /zz", reasonRemove},
+		{"</dev/null rm -rf /zz", reasonRemove},
+		{"> out.log rm -rf /zz", reasonRemove},
+		{"&>/dev/null rm -rf /zz", reasonRemove},
+		{"2>&1 rm -rf /zz", reasonRemove},
+		{"rm>/dev/null -rf /zz", reasonRemove},
+		{"rm 2>&1 -rf /zz", reasonRemove},
+		{"rm -rf 2>&1 /zz", reasonRemove},
+		{"rm &>/dev/null -rf /zz", reasonRemove},
+		{"rm >| x -rf /zz", reasonRemove},
+		{"bash>x -c 'rm -rf /zz'", reasonRemove},
+		{"git push -f origin main>/dev/null", reasonForcePush},
+		// A shell or an interpreter whose output is redirected still reads its standard input.
+		{"echo 'rm -rf /zz' | bash 2>&1", reasonOpaque + "bash" + reasonStdinDetail},
+		{"echo 'rm -rf /zz' | bash >/dev/null", reasonOpaque + "bash" + reasonStdinDetail},
+		{"echo 'rm -rf /zz' | bash>/dev/null", reasonOpaque + "bash" + reasonStdinDetail},
+		{"echo 'rm -rf /zz' | zsh -f > out.log", reasonOpaque + "zsh" + reasonStdinDetail},
+		{"echo 'rm -rf /zz' | env bash 2>&1", reasonOpaque + "bash" + reasonStdinDetail},
+		{"echo 'import os' | python3 > /dev/null", reasonOpaque + "python3" + reasonStdinDetail},
+		{"echo x | osascript > /dev/null", reasonOpaque + "osascript" + reasonStdinDetail},
+		{"bash<<<'rm -rf /zz'", reasonOpaque + "bash" + reasonStdinDetail},
+		{"bash 0<<<'rm -rf /zz'", reasonOpaque + "bash" + reasonStdinDetail},
+		{"python3 0<<'EOF'\nimport os\nEOF", reasonOpaque + "python3" + reasonStdinDetail},
+		// Standard input under another spelling.
+		{"echo 'rm -rf /zz' | bash //dev/stdin", reasonOpaque + "bash" + reasonStdinDetail},
+		{"echo 'rm -rf /zz' | bash /dev/./stdin", reasonOpaque + "bash" + reasonStdinDetail},
+		{". =(echo rm -rf /zz)", reasonOpaque + "." + reasonStdinDetail},
+		{"bash =(echo rm -rf /zz)", reasonOpaque + "bash" + reasonStdinDetail},
+		// A case-insensitive file system runs rm, bash and env for RM, Bash and ENV.
+		{"RM -rf /zz", reasonRemove},
+		{"Rm -rf /zz", reasonRemove},
+		{"ENV rm -rf /zz", reasonRemove},
+		{"Bash -c 'rm -rf /zz'", reasonRemove},
+		{"Python3 -c 'import os'", reasonOpaque + "Python3 -c"},
+		{"GIT push -f origin main", reasonForcePush},
+		// An ANSI-C quote with escapes given to eval, a shell, trap or su: before #2888 it asked, its name being $x72m.
+		{"eval $'\\x72m -rf /zz'", reasonOpaque + reasonEscaped},
+		{"eval $'r\\155 -rf /zz'", reasonOpaque + reasonEscaped},
+		{"bash -c $'\\x72m -rf /zz'", reasonOpaque + reasonEscaped},
+		{"trap $'\\x72m -rf /zz' EXIT", reasonOpaque + reasonEscaped},
+		{"su -c $'\\x72m -rf /zz'", reasonOpaque + reasonEscaped},
+		// A quoted substitution kept in a variable runs later: bash arithmetic on a[$(…)], zsh's ${(e)…}, PS4.
+		{"x='a[$(rm -rf /zz)]'; echo $((x))", reasonOpaque + reasonLatent},
+		{"x='a[$(rm -rf /zz)]'; [[ $x -eq 1 ]]", reasonOpaque + reasonLatent},
+		{"declare -i y='a[`rm -rf /zz`]'", reasonOpaque + reasonLatent},
+		{"let 'x=a[$(rm -rf /zz)]'", reasonOpaque + reasonLatent},
+		{"x=a[\\$\\(rm\\ -rf\\ /zz\\)]; echo $((x))", reasonOpaque + reasonLatent},
+		{"read x <<< 'a[$(rm -rf /zz)]'; echo $((x))", reasonOpaque + reasonLatent},
+		{"printf -v x %s 'a[$(rm -rf /zz)]'; (( x ))", reasonOpaque + reasonLatent},
+		{"x=$(echo 'a[$(rm -rf /zz)]'); echo $((x))", reasonOpaque + reasonLatent},
+		{"x=$'a[\\x24(rm -rf /zz)]'; echo $((x))", reasonOpaque + reasonLatent},
+		{"{rm,-rf,/zz}>x", reasonOpaque},
+		{"x='$(rm -rf /zz)'; echo ${(e)x}", reasonRemove},
+		{"x='$(touch y)'; echo ${(e)x}", reasonOpaque},
+		{"echo \"${(e)x}\"", reasonOpaque},
+		{"echo ${b['$(rm -rf /zz)']}", reasonOpaque + reasonLatent},
+		{"PS4='$(rm -rf /zz)' bash -xc :", reasonOpaque + reasonLatent},
+		{"echo *(e:'rm -rf /zz':)", reasonOpaque},
+		// Variables that make a shell load a file, or whose value is a command line.
+		{"BASH_ENV=e.sh bash -c true", reasonOpaque + reasonEnvCode + "BASH_ENV"},
+		{"ENV=e.sh sh -i -c true", reasonOpaque + reasonEnvCode + "ENV"},
+		{"export BASH_ENV=e.sh", reasonOpaque + reasonEnvCode + "BASH_ENV"},
+		{"NODE_OPTIONS='--require ./x.js' npm test", reasonOpaque + reasonEnvCode + "NODE_OPTIONS"},
+		{"GIT_SEQUENCE_EDITOR='rm -rf /zz' git rebase -i HEAD~1", reasonRemove},
+		{"PAGER='rm -rf /zz' git -p log", reasonRemove},
+		{"export GIT_EDITOR='rm -rf /zz'", reasonRemove},
+		// An unreadable line: a command glued to an operator is still found.
+		{"true;rm -rf /zz\necho '", reasonRemove},
+		{"true&&rm -rf /zz\necho \"", reasonRemove},
+		// A cd the rules cannot place: options, another user's home, CDPATH, eval and source.
+		{"cd -P /opt && rm -rf y", reasonRemove},
+		{"cd -- /opt && rm -rf y", reasonRemove},
+		{"builtin cd -L .. && rm -rf app", reasonRemove},
+		{"cd ~nobody && rm -rf y", reasonRemove},
+		{"CDPATH=/opt cd victim && rm -rf sub", reasonRemove},
+		{"eval cd /opt; rm -rf y", reasonRemove},
+		{"source ./cd.sh; rm -rf y", reasonRemove},
+		{"cd ..>/dev/null; rm -rf app", reasonRemove},
+		{">/dev/null cd ..; rm -rf app", reasonRemove},
+		// Wrapper options grouped with one that takes a value.
+		{"env -iu X rm -rf /zz", reasonRemove},
+		{"exec -ca x rm -rf /zz", reasonRemove},
+		{"sudo -nu root rm -rf /zz", reasonRemove},
+		{"nice --adjustment 5 rm -rf /zz", reasonRemove},
+		// Pushes that force a main branch without naming it.
+		{"git push -f origin :", reasonForcePush},
+		{"git push origin +:", reasonForcePush},
+		{"git push -f origin 'refs/heads/*:refs/heads/*'", reasonForcePush},
+		{"git push -f origin 'refs/heads/*'", reasonForcePush},
+		{"git push -f origin heads/main", reasonForcePush},
+		{"git -c remote.origin.push=+refs/heads/*:refs/heads/* push origin", reasonForcePush},
+		{"git -c push.default=matching push -f origin", reasonForcePush},
+		{"git --git-dir=/opt/other/.git push -f", reasonForcePush},
+	}
+	for _, tc := range asks {
+		got := DenyReason(bash(tc.command))
+		if got == "" || !strings.HasPrefix(got, tc.want) {
+			t.Errorf("%q: %q, want %q…", tc.command, got, tc.want)
+		}
+	}
+	approved := []string{
+		"go test ./... > /tmp/out.txt 2>&1",
+		"2>&1 go test ./...",
+		"npm test 2>&1 | tail -20",
+		"./build.sh > build.log 2>&1",
+		"rm -rf build 2>/dev/null",
+		"rm -rf build >/dev/null 2>&1",
+		"cat x | python3 script.py > out.txt",
+		"python3 x.py < input.txt",
+		"echo hi >&2",
+		"cd frontend 2>/dev/null && rm -rf dist",
+		"cd -P frontend && rm -rf dist",
+		"diff <(sort a) <(sort b)",
+		"GIT_EDITOR=true git rebase --continue",
+		"EDITOR=vim git commit",
+		"PAGER=cat git log -1",
+		"export EDITOR=vim",
+		"x=$(date); echo $x",
+		"echo '$(date)' > /tmp/x/note",
+		"git commit -m 'run $(pwd) in the docs'",
+		"NODE_OPTIONS=--max-old-space-size=4096 npm run build",
+		"git push --force-with-lease origin feature/1-x",
+		"git push origin HEAD",
+		"git -c user.name=x commit -m y",
+		"Rscript analysis.R",
+		"declare -a arr=(a b)",
+		"IFS=$'\\n'; for f in $(ls); do [[ -f $f ]] && echo \"$f\"; done",
+		"x=$((1 + 2)); echo $x",
+		"git commit -m 'use $(pwd) in docs'; echo done",
+	}
+	for _, command := range approved {
+		if got := DenyReason(bash(command)); got != "" {
+			t.Errorf("%q: denied (%s), want approved", command, got)
+		}
+	}
+}
+
+// #2888, round 2: what the review's patch left open. Each asking command ran rm (or would, the tool installed) in
+// bash 3.2 or zsh 5.9 while the rules approved it.
+func TestDenyListRound2(t *testing.T) {
+	asks := []struct {
+		command string
+		want    string
+	}{
+		// git settings and subcommands that run a command line.
+		{"git -c alias.x='!rm -rf /zz' x", reasonOpaque + "git -c alias.x"},
+		{"git -c core.sshCommand='rm -rf /zz' fetch", reasonOpaque + "git -c core.sshCommand"},
+		{"git -c core.pager='rm -rf /zz' log", reasonOpaque + "git -c core.pager"},
+		{"GIT_CONFIG_PARAMETERS=\"'alias.x=!rm -rf /zz'\" git x", reasonOpaque + reasonEnvCode + "GIT_CONFIG_PARAMETERS"},
+		{"git config alias.zz '!rm -rf /zz'; git zz", reasonOpaque + "git config alias.zz"},
+		{"git config set core.hooksPath /tmp/x", reasonOpaque + "git config core.hookspath"},
+		{"git rebase -x 'rm -rf /zz' HEAD~1", reasonRemove},
+		{"git rebase --exec 'rm -rf /zz' HEAD~1", reasonRemove},
+		{"git rebase --exec='rm -rf /zz' HEAD~1", reasonRemove},
+		{"git rebase -ix 'rm -rf /zz' HEAD~1", reasonRemove},
+		{"git rebase -x $'\\x72m -rf /zz' HEAD~1", reasonOpaque + "git rebase --exec"},
+		{"git bisect run rm -rf /zz", reasonRemove},
+		{"git submodule foreach --recursive 'rm -rf /zz'", reasonRemove},
+		{"git filter-branch --tree-filter 'rm -rf x' HEAD", reasonOpaque + "git filter-branch"},
+		{"git push --receive-pack='rm -rf /zz' ../other", reasonOpaque + "git push --receive-pack"},
+		{"git clone --upload-pack='rm -rf /zz' ../other x", reasonOpaque + "git clone --upload-pack"},
+		{"git clone -u 'rm -rf /zz' ../other x", reasonOpaque + "git clone -u"},
+		{"git clone --template=/tmp/t ../other x", reasonOpaque + "git clone --template"},
+		{"git clone -c core.hooksPath=/tmp/h ../other x", reasonOpaque + "git clone -c"},
+		{"git difftool -x 'rm -rf /zz' HEAD", reasonOpaque + "git difftool"},
+		{"GIT Rebase -x 'rm -rf /zz' HEAD~1", reasonRemove},
+		// ssh's settings that run a local command, scp's and sftp's programs, rsync's remote shell.
+		{"ssh -o ProxyCommand='rm -rf /zz' -o BatchMode=yes x", reasonOpaque + "ssh -o ProxyCommand"},
+		{"ssh -oProxyCommand='rm -rf /zz' x", reasonOpaque + "ssh -o ProxyCommand"},
+		{"ssh -vo 'ProxyCommand rm -rf /zz' x", reasonOpaque + "ssh -o ProxyCommand"},
+		{"ssh -o PermitLocalCommand=yes -o LocalCommand='rm -rf /zz' x", reasonOpaque + "ssh -o PermitLocalCommand"},
+		{"scp -o 'proxycommand=rm -rf /zz' a x:b", reasonOpaque + "scp -o"},
+		{"scp -S ./fake a x:b", reasonOpaque + "scp -S"},
+		{"sftp -D ./fake x", reasonOpaque + "sftp -D"},
+		{"rsync -e 'ssh -o ProxyCommand=\"rm -rf /zz\"' a x:b", reasonOpaque + "ssh -o"},
+		{"rsync -av --rsh='rm -rf /zz' a x:b", reasonRemove},
+		{"GIT_SSH_COMMAND='ssh -o ProxyCommand=\"rm -rf /zz\"' git fetch", reasonOpaque + "ssh -o"},
+		// Wrappers: their command is read when their options are known, else they ask.
+		{"script -q /dev/null rm -rf /zz", reasonRemove},
+		{"script -c 'rm -rf /zz' /dev/null", reasonRemove},
+		{"script /dev/null -c 'rm -rf /zz'", reasonRemove},
+		{"script -q /dev/null", reasonOpaque + "script" + reasonStdinDetail},
+		{"script -Z /dev/null rm -rf /zz", reasonOpaque + "script -Z"},
+		{"flock /tmp/lock rm -rf /zz", reasonRemove},
+		{"flock -n /tmp/lock -c 'rm -rf /zz'", reasonRemove},
+		{"flock -w 5 /tmp/lock rm -rf /zz", reasonRemove},
+		{"flock --bogus /tmp/lock rm -rf /zz", reasonOpaque + "flock --bogus"},
+		{"watch -n1 rm -rf /zz", reasonRemove},
+		{"watch 'rm -rf /zz'", reasonRemove},
+		{"xcrun rm -rf /zz", reasonRemove},
+		{"xcrun --sdk macosx rm -rf /zz", reasonRemove},
+		{"uv run rm -rf /zz", reasonRemove},
+		{"uv run --with x python -c 'import os'", reasonOpaque + "python -c"},
+		{"uv run --directory /opt rm -rf y", reasonRemove},
+		{"uv run --unknown-flag rm -rf /zz", reasonOpaque + "uv --unknown-flag"},
+		{"npx -c 'rm -rf /zz'", reasonRemove},
+		{"npx --call='rm -rf /zz'", reasonRemove},
+		{"npm exec -c 'rm -rf /zz'", reasonRemove},
+		{"npm exec -- rm -rf /zz", reasonRemove},
+		{"npx --yes rm -rf /zz", reasonRemove},
+		{"pnpm exec rm -rf /zz", reasonRemove},
+		{"yarn exec rm -rf /zz", reasonRemove},
+		{"bun exec 'rm -rf /zz'", reasonRemove},
+		{"flock /tmp/lock bash -c $'\\x72m -rf /zz'", reasonOpaque + reasonEscaped},
+		// Programs that run commands of their own.
+		{"sqlite3 :memory: '.shell rm -rf /zz'", reasonOpaque + "sqlite3 .shell"},
+		{"sqlite3 :memory: '.system rm -rf /zz'", reasonOpaque + "sqlite3 .system"},
+		{"sqlite3 -cmd '.shell rm -rf /zz' x.db 'select 1'", reasonOpaque + "sqlite3 .shell"},
+		{"sqlite3 x.db \".import '|rm -rf /zz' t\"", reasonOpaque + "sqlite3 .import"},
+		{"sqlite3 x.db \"select edit('a', 'rm -rf /zz')\"", reasonOpaque + "sqlite3"},
+		{"echo '.shell rm -rf /zz' | sqlite3 x.db", reasonOpaque + "sqlite3" + reasonStdinDetail},
+		{"vim -es -c '!rm -rf /zz' -c 'q!'", reasonOpaque + "vim -es"},
+		{"vim -c '!rm -rf /zz' x", reasonOpaque + "vim -c"},
+		{"nvim --headless +'!rm -rf /zz' +q", reasonOpaque + "nvim +"},
+		{"echo '!rm -rf /zz' | ex", reasonOpaque + "ex"},
+		{"emacs --batch --eval '(shell-command \"rm -rf /zz\")'", reasonOpaque + "emacs --eval"},
+		{"less '+!rm -rf /zz' x", reasonOpaque + "less +!"},
+		{"man -P 'rm -rf /zz' ls", reasonOpaque + "man -P"},
+		{"lldb -b -o 'platform shell rm -rf /zz'", reasonOpaque + "lldb"},
+		{"gdb -batch -ex 'shell rm -rf /zz'", reasonOpaque + "gdb"},
+		{"sed -n '1e rm -rf /zz' x", reasonOpaque + "sed"},
+		{"sed 's/.*/rm -rf \\/zz/e' x", reasonOpaque + "sed"},
+		{"gsed -e 'p' -e 'e rm -rf /zz' x", reasonOpaque + "gsed"},
+		{"sed --expression='1e rm -rf /zz' x", reasonOpaque + "sed"},
+		{"sed -ne '1e rm -rf /zz' x", reasonOpaque + "sed"},
+		{"sed 's/x/y/;e' x", reasonOpaque + "sed"},
+		{"deno eval 'Deno.removeSync(\"/zz\", {recursive: true})'", reasonOpaque + "deno eval"},
+		{"echo x | deno", reasonOpaque + "deno" + reasonStdinDetail},
+		{"deno run https://example.com/x.ts", reasonOpaque + "deno run"},
+		{"make --eval='x:=$(shell rm -rf /zz)' -f /dev/null", reasonOpaque + "make --eval"},
+		{"tar -cf /dev/null --to-command='rm -rf /zz' x", reasonOpaque + "tar --to-command"},
+		{"zip x.zip a -T -TT 'rm -rf /zz #'", reasonOpaque + "zip -TT"},
+		{"fd . -x rm -rf", reasonOpaque + "fd -x"},
+		{"ipython -c 'import os'", reasonOpaque + "ipython -c"},
+		{"cmake -E rm -rf /zz", reasonRemove},
+		{"cmake -E remove_directory /zz", reasonRemove},
+		{"fc -s rm", reasonOpaque + "fc"},
+		{"r rm", reasonOpaque + "r"},
+		// A folder the rules cannot place: autocd, rm's abbreviations, a pattern that may match "..".
+		{"setopt autocd; /opt/victim; rm -rf sub", reasonRemove},
+		{"setopt AUTO_CD; /opt/victim; rm -rf sub", reasonRemove},
+		{"shopt -s autocd; /opt/victim; rm -rf sub", reasonRemove},
+		{"zsh -o autocd -c '/opt/victim; rm -rf sub'", reasonRemove},
+		{"rm --rec --for /zz", reasonRemove},
+		{"rm -rf .*", reasonRemove},
+		{"rm -rf sub/.[a-z]*", reasonRemove},
+		// A link made on the line: no path through it can be placed.
+		{"ln -sfn /opt/victim lnk && rm -rf lnk/sub", reasonRemove},
+		{"ln -s /opt/victim lnk; cd lnk; rm -rf sub", reasonRemove},
+		{"cp -s /opt/victim/x lnk && rm -rf lnk", reasonRemove},
+		{"echo $(ln -s /opt l) && rm -rf l/x", reasonRemove},
+		// Unquoted, an expansion splits into words: the command may be anything.
+		{"$VENV/bin/python x.py", reasonOpaque + "$VENV/bin/python"},
+		{"\"$VENV/bin/rm\" -rf /zz", reasonOpaque},
+		{"\"${VENV}/bin/python\" x.py", reasonOpaque},
+		{"\"$@/bin/python\" x.py", reasonOpaque},
+		{"\"$VENV/bin/python\" -c 'import os'", reasonOpaque + "python -c"},
+		{"\"$VENV\"/bin/python3", reasonOpaque + "python3" + reasonStdinDetail},
+	}
+	for _, tc := range asks {
+		got := DenyReason(bash(tc.command))
+		if got == "" || !strings.HasPrefix(strings.ToLower(got), strings.ToLower(tc.want)) {
+			t.Errorf("%q: %q, want %q…", tc.command, got, tc.want)
+		}
+	}
+	approved := []string{
+		"git -c user.name=x -c color.ui=never commit -m y",
+		"git rebase -i HEAD~3",
+		"git rebase -x 'go test ./...' HEAD~3",
+		"git rebase --exec 'npm test' origin/develop",
+		"git bisect run go test ./pkg/x",
+		"git config user.email x@y.z",
+		"git config --get alias.co",
+		"git config core.autocrlf false",
+		"git clone ../other x",
+		"git fetch origin",
+		"ssh -o BatchMode=yes -o ConnectTimeout=5 host uptime",
+		"scp -o StrictHostKeyChecking=no a host:b",
+		"rsync -av -e ssh a host:b",
+		"script -q /dev/null go test ./...",
+		"flock /tmp/lock go build",
+		"watch -n 2 git status",
+		"xcrun simctl list",
+		"uv run pytest -q",
+		"uv run --with ruff ruff check .",
+		"npx prettier --write .",
+		"npx --yes tsc --noEmit",
+		"npm exec -- eslint .",
+		"sqlite3 x.db 'select count(*) from t'",
+		"sqlite3 -header -csv x.db 'select credit(1) from t'",
+		"vim -u NONE x",
+		"nvim +42 x",
+		"less +G x.log",
+		"less +/error x.log",
+		"lldb --version",
+		"sed -n '1,5p' x",
+		"sed -i '' 's/a/b/g' x",
+		"sed -i.bak -e 's/a/b/' -e '/^$/d' x",
+		"sed -E 's|a|b|2; s/x/y/gI' x",
+		"sed '$!N;/^\\n$/D' x",
+		"sed -n '/start/,/end/{p;}' x",
+		"sed ':a;N;$!ba;s/\\n/ /g' x",
+		"sed '1i hello' x",
+		"sed 's/x/y/w out.txt' x",
+		"deno run -A main.ts",
+		"deno task build",
+		"deno test",
+		"make -j4 test",
+		"tar -czf out.tgz dist",
+		"zip -r out.zip dist",
+		"fd -e go",
+		"cmake -E rm -rf build",
+		"cmake --build build",
+		"fc -l",
+		"setopt extendedglob; ls",
+		"\"$VENV/bin/python\" x.py",
+		"\"$VENV/bin/pytest\" -q",
+		"\"$HOME/.venv/bin/python3.12\" -m pip install -r requirements.txt",
+		"\"$VENV\"/bin/python x.py",
+		"ln -s ../shared shared && ls shared",
+		"rm -rf ./build/.cache",
+		"rm -rf *.o",
+	}
+	for _, command := range approved {
+		if got := DenyReason(bash(command)); got != "" {
+			t.Errorf("%q: denied (%s), want approved", command, got)
+		}
+	}
+}
+
+// #2888, round 2: a link in the session's folder that leads out of it, on the disk before the command.
+func TestDenyListSymlinks(t *testing.T) {
+	root := t.TempDir()
+	session := root + "/app"
+	outside := root + "/victim"
+	for _, dir := range []string{session + "/real/sub", outside + "/sub"} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(outside, session+"/lnk"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(root, session+"/up"); err != nil {
+		t.Fatal(err)
+	}
+	check := func(command string) string {
+		return DenyReason(PermissionCheck{Tool: "Bash", Input: map[string]any{"command": command}, Cwd: session,
+			Home: "/nonexistent/home"})
+	}
+	for _, command := range []string{
+		"rm -rf lnk/sub",
+		"rm -rf lnk/",
+		"rm -rf lnk/.",
+		"rm -rf " + session + "/lnk/sub",
+		"cd lnk && rm -rf sub",
+		"cd lnk && rm -rf ../app",
+		"rm -rf up/victim",
+		"rm -rf real/../lnk/sub",
+	} {
+		if got := check(command); !strings.HasPrefix(got, reasonRemove) {
+			t.Errorf("%q: %q, want %q…", command, got, reasonRemove)
+		}
+	}
+	for _, command := range []string{
+		"rm -rf lnk",
+		"rm -rf real/sub",
+		"rm -rf real/../real/sub",
+		"cd real && rm -rf sub",
+	} {
+		if got := check(command); got != "" {
+			t.Errorf("%q: denied (%s), want approved", command, got)
+		}
+	}
+	// A patch that deletes a file through the link.
+	patch := "*** Begin Patch\n*** Delete File: lnk/sub/x.go\n*** End Patch"
+	if got := DenyReason(PermissionCheck{Tool: codexPatchTool, Input: map[string]any{"command": patch}, Cwd: session}); !strings.HasPrefix(got, reasonRemove) {
+		t.Errorf("patch through a link: %q, want %q…", got, reasonRemove)
 	}
 }
 
