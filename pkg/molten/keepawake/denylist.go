@@ -547,6 +547,16 @@ func splitShell(line string, heredocs bool, data bool) splitResult {
 			shebang = i+1 < len(runes) && runes[i+1] == '!'
 			word.WriteRune(r)
 			inWord = true
+		case (r == '<' || r == '>') && i+1 < len(runes) && runes[i+1] == '(' && !redir:
+			// A process substitution <(…) is an operand, a file the shell names (/dev/fd/63), not a redirection: ssh -F
+			// <(…) and sed -f <(…) read their settings or script from it (#2888 review, round 2).
+			end := substitutionEnd(runes, i+2)
+			if end < 0 {
+				return fail(end == cannotFollow)
+			}
+			subs = append(subs, string(runes[i+2:end]))
+			word.WriteString(string(runes[i : end+1]))
+			inWord, dynamic, plain, i, bareDyn = true, true, false, end, true
 		case (r == '<' || r == '>') && inWord && !redir && !fdPrefix(word.String(), quoted, dynamic):
 			// A redirection glued to a word (rm>/dev/null, bash<<<'…', cd ..>x) is a word of its own: the word before
 			// it keeps its name.
@@ -871,6 +881,9 @@ func readDouble(runes []rune, i int) doubleQuoted {
 			if inName && r < 128 && isIdentByte(byte(r)) {
 				d.dynEnd = b.Len()
 			} else {
+				// zsh reads "$A[@]" as an array splice: each element is a word of its own, so no tail is fixed (#2888
+				// review, round 2).
+				d.tailBad = d.tailBad || (inName && r == '[')
 				inName = false
 			}
 		}
@@ -1263,12 +1276,13 @@ var declareCommands = map[string]bool{"export": true, "declare": true, "typeset"
 var commandVars = map[string]bool{"GIT_EDITOR": true, "GIT_SEQUENCE_EDITOR": true, "EDITOR": true, "VISUAL": true,
 	"GIT_PAGER": true, "PAGER": true, "MANPAGER": true, "GIT_SSH_COMMAND": true, "GIT_SSH": true, "GIT_EXTERNAL_DIFF": true,
 	"GIT_ASKPASS": true, "SSH_ASKPASS": true, "SUDO_ASKPASS": true, "LESSOPEN": true, "LESSCLOSE": true,
-	"PROMPT_COMMAND": true, "GIT_PROXY_COMMAND": true, "FCEDIT": true, "RSYNC_RSH": true, "BROWSER": true}
+	"PROMPT_COMMAND": true, "GIT_PROXY_COMMAND": true, "FCEDIT": true, "RSYNC_RSH": true, "BROWSER": true,
+	"GH_PAGER": true, "GH_EDITOR": true, "GH_BROWSER": true, "SUDO_EDITOR": true, "PSQL_PAGER": true, "BAT_PAGER": true}
 
 // The variables that make a shell or a program load a file or a library of code: they ask.
 var codeFileVars = map[string]bool{"BASH_ENV": true, "ENV": true, "ZDOTDIR": true, "LD_PRELOAD": true,
 	"DYLD_INSERT_LIBRARIES": true, "PERL5OPT": true, "RUBYOPT": true, "SHELLOPTS": true, "BASHOPTS": true,
-	"GIT_EXEC_PATH": true, "GIT_TEMPLATE_DIR": true}
+	"GIT_EXEC_PATH": true, "GIT_TEMPLATE_DIR": true, "VIMINIT": true, "EXINIT": true, "GVIMINIT": true}
 
 // assignmentRisk reads a NAME=value word: opaque, the detail when it asks; script, a command line to read again.
 func assignmentRisk(w shellWord) (opaque string, script string) {
@@ -1287,6 +1301,9 @@ func assignmentRisk(w shellWord) (opaque string, script string) {
 		return reasonEnvCode + name, ""
 	case name == "NODE_OPTIONS" && (strings.Contains(value, "-r") || strings.Contains(value, "require") ||
 		strings.Contains(value, "import") || strings.Contains(value, "loader")):
+		return reasonEnvCode + name, ""
+	case (name == "LESS" || name == "MORE") && strings.Contains(value, "+"):
+		// LESS='+!cmd' runs cmd as less starts, like less '+!cmd' (#2888 review, round 2).
 		return reasonEnvCode + name, ""
 	case commandVars[name]:
 		return "", strings.TrimPrefix(strings.TrimPrefix(value, "||"), "|")
@@ -2135,7 +2152,8 @@ func changeDir(cwd string, known bool, args []shellWord, home string) (string, b
 	arg := args[0]
 	// -, +1, -2: the previous folder or the directory stack; ~user, ~+, ~-: another user's home or a folder of the
 	// stack. None of them is known.
-	if arg.dynamic || strings.HasPrefix(arg.text, "-") || strings.HasPrefix(arg.text, "+") ||
+	// cd ln?: a pattern may name a link, whose target the rules would not follow (#2888 review, round 2).
+	if arg.dynamic || arg.glob || strings.HasPrefix(arg.text, "-") || strings.HasPrefix(arg.text, "+") ||
 		(strings.HasPrefix(arg.text, "~") && arg.text != "~" && !strings.HasPrefix(arg.text, "~/")) {
 		return "", false
 	}
@@ -2228,19 +2246,49 @@ func removeTarget(args []shellWord, cwd string, cwdKnown bool, c PermissionCheck
 			}
 			raw = curDir + "/" + raw
 		}
-		p := physicalPath(raw, strings.HasSuffix(op.text, "/"))
-		if p == "" {
-			return op.text
+		paths := []string{raw}
+		if op.glob {
+			// rm -rf ln?/sub: the names a pattern matches are followed one by one, as the shell will find them (#2888
+			// review, round 2). zsh's **/ and ***/ walk folders (***/ through links): they ask.
+			matches, ok := globPaths(raw)
+			if !ok {
+				return op.text
+			}
+			paths = append(paths, matches...)
 		}
-		if inTempDir(p, c.TempDirs) {
-			continue
+		for _, raw := range paths {
+			if !removablePath(raw, strings.HasSuffix(op.text, "/"), sessionDir, c) {
+				return op.text
+			}
 		}
-		if sessionDir != "" && within(p, sessionDir) && p != sessionDir {
-			continue
-		}
-		return op.text
 	}
 	return ""
+}
+
+// removablePath tells whether rm -r may remove raw: with its links followed, it is in a temporary folder or inside the
+// session's own folder.
+func removablePath(raw string, last bool, sessionDir string, c PermissionCheck) bool {
+	p := physicalPath(raw, last)
+	if p == "" {
+		return false
+	}
+	if inTempDir(p, c.TempDirs) {
+		return true
+	}
+	return sessionDir != "" && within(p, sessionDir) && p != sessionDir
+}
+
+// globPaths returns the paths a pattern matches now, ok false when the rules cannot list them.
+func globPaths(pattern string) ([]string, bool) {
+	if strings.Contains(pattern, "**") {
+		return nil, false
+	}
+	pattern = strings.TrimRight(strings.ReplaceAll(pattern, "[!", "[^"), "/")
+	matches, err := filepath.Glob(pattern)
+	if err != nil {
+		return nil, false
+	}
+	return matches, true
 }
 
 // inTempDir tells whether p, with its links followed, is inside one of the temporary folders, theirs followed too.
