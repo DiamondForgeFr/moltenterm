@@ -68,6 +68,34 @@ func TestDecidePermission(t *testing.T) {
 	}
 }
 
+// #2885: a script written through a quoted heredoc is approved, its shebang and its body being data; a shell or an
+// interpreter fed by a heredoc, and an rm outside the body, still ask.
+func TestDecidePermissionHeredocScript(t *testing.T) {
+	approved := []string{
+		heredocScript,
+		"cat > /tmp/x/run.sh <<'EOF'\n#!/bin/bash\nx=$(ls) 2>&1\nfor f in a b; do echo $f; done\nEOF",
+		"cat > /tmp/x/run.sh <<'EOF'\nrm -rf /\nEOF",
+	}
+	for _, command := range approved {
+		if answer, outcome, _ := DecidePermission(true, bash(command)); answer.Decision != PermissionAllow || outcome != ApprovalApproved {
+			t.Errorf("%q: %+v %s, want approved", command, answer, outcome)
+		}
+	}
+	asked := map[string]string{
+		"bash <<'EOF'\necho hi\nEOF":                      reasonOpaque,
+		"sh -s <<EOF\necho hi\nEOF":                       reasonOpaque,
+		"python3 <<'EOF'\nprint(1)\nEOF":                  reasonOpaque,
+		"cat > /tmp/x/run.sh <<'EOF'\nok\nEOF\nrm -rf /":  reasonRemove,
+		"rm -rf / ; cat > /tmp/x/run.sh <<'EOF'\nok\nEOF": reasonRemove,
+	}
+	for command, want := range asked {
+		answer, outcome, _ := DecidePermission(true, bash(command))
+		if answer.Decision != "" || outcome != ApprovalAsked || !strings.HasPrefix(answer.Reason, want) {
+			t.Errorf("%q: %+v %s, want asked (%s…)", command, answer, outcome, want)
+		}
+	}
+}
+
 func TestApprovalsKeptNewestFirstAndCapped(t *testing.T) {
 	f := makeFakeEnv()
 	var logged []Approval
