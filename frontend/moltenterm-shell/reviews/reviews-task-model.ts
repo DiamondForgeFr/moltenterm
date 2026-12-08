@@ -9,7 +9,7 @@
 import type { AgentStatesData } from "../agent-state-model";
 import type { TFunction } from "../i18n/i18n";
 import { checksOf, ReviewPr } from "./reviews-model";
-import { AgentBarFacts, panelFacts } from "./reviews-upcoming-model";
+import { AgentBarFacts, panelFacts, type UpcomingAnswer } from "./reviews-upcoming-model";
 
 export type PrTaskKind = "rebase" | "investigate" | "finish";
 
@@ -83,7 +83,15 @@ export function taskGoal(task: PrTask, pr: ReviewPr): "reached" | "pending" | "l
 // taskAgent (#1057): the agent a task is judged against. A task that names its terminal is judged against that
 // terminal only, never against another agent of the branch: on the branch, or still open elsewhere (offBranch), or
 // null once the windows no longer know it. A task without a terminal falls back to the branch's first agent.
-export function taskAgent(task: PrTask, agents: AgentBarFacts[], states: AgentStatesData): AgentBarFacts {
+// upcoming (#2890): wavesrv's placement of every agent, when the caller has it. A terminal it places on no branch is
+// unplaced, not off the branch: a rebase detaches its worktree's HEAD until it ends, so the agent doing the task's rebase
+// leaves its branch while it works. Without upcoming, an open terminal not on the branch reads as off it.
+export function taskAgent(
+    task: PrTask,
+    agents: AgentBarFacts[],
+    states: AgentStatesData,
+    upcoming?: UpcomingAnswer
+): AgentBarFacts {
     if (task == null) {
         return null;
     }
@@ -95,7 +103,12 @@ export function taskAgent(task: PrTask, agents: AgentBarFacts[], states: AgentSt
         return placed;
     }
     const open = panelFacts(task.blockId, states?.states?.[task.blockId]);
-    return open != null ? { ...open, offBranch: true } : null;
+    if (open == null) {
+        return null;
+    }
+    const elsewhere =
+        upcoming == null || (upcoming.agents ?? []).some((a) => a.kind === "panel" && a.blockid === task.blockId);
+    return elsewhere ? { ...open, offBranch: true } : { ...open, unplaced: true };
 }
 
 // One agent line of a card (#1057): an agent of the branch, or the task's own agent; task marks the one the task asked.

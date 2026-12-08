@@ -125,7 +125,7 @@ export function useCardAgents(dir: string, pr: ReviewPr, task: RebaseAsk) {
     const { states, now } = ctx;
     const agents = useMemo(() => cardAgents(pr, ctx), [pr, ctx]);
     const prTask: PrTask = task != null ? { ...task, kind: task.kind ?? "rebase" } : null;
-    const owner = taskAgent(prTask, agents, states);
+    const owner = taskAgent(prTask, agents, states, ctx.upcoming);
     const live = taskAgentLive(prTask, owner);
     return { agents, prTask, owner, live, now, state: prTaskState(prTask, pr, owner, now) };
 }

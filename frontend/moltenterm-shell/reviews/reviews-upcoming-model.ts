@@ -174,6 +174,9 @@ export type AgentBarFacts = {
     errored?: boolean;
     // A task's agent whose terminal is still open but no longer on the task's branch (#1057).
     offBranch?: boolean;
+    // A task's agent whose terminal is still open and that wavesrv places on no branch at all (#2890): its worktree's
+    // HEAD is detached, as it is in the middle of a rebase. It is judged by its own state, as on the task's branch.
+    unplaced?: boolean;
     // The merge queue's agent on the PR it works on (#1128): its line says the queue's work and offers Go there, never
     // Stop (the banner stops the whole queue).
     batch?: boolean;
