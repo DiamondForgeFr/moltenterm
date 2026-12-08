@@ -265,12 +265,14 @@ func TestDenyListHeredocs(t *testing.T) {
 		{"sh >& tee <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
 		{"FOO=1 bash >& cat <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
 		{"bash <& cat <<'EOF'\nrm -rf /zz\nEOF", reasonOpaque},
-		// F2: a wrapper's option may take the next word, so cat is not the command.
-		{"exec -a cat bash <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
-		{"/usr/bin/time -o cat bash <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
-		// F3: what cat runs may have been changed earlier on the line.
-		{"shopt -s expand_aliases; alias cat=bash; cat <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
-		{"hash -p /bin/bash cat; cat <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
+		// F2: a wrapper's option may take the next word, so cat is not the command. Since #2888 the rules skip that
+		// value and find bash reading the body.
+		{"exec -a cat bash <<'EOF'\nrm -rf /zz\nEOF", reasonOpaque + "bash" + reasonStdinDetail},
+		{"/usr/bin/time -o cat bash <<'EOF'\nrm -rf /zz\nEOF", reasonOpaque + "bash" + reasonStdinDetail},
+		// F3: what cat runs may have been changed earlier on the line. Since #2888 an alias's value is read (bash reading
+		// its standard input) and hash -p asks of its own.
+		{"shopt -s expand_aliases; alias cat=bash; cat <<'EOF'\nrm -rf /zz\nEOF", reasonOpaque},
+		{"hash -p /bin/bash cat; cat <<'EOF'\nrm -rf /zz\nEOF", reasonOpaque},
 		{"PATH=/tmp/x:$PATH; cat <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
 		{"export PATH=/tmp/x; cat <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
 		{"source ./env.sh; cat <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
@@ -295,12 +297,12 @@ func TestDenyListHeredocs(t *testing.T) {
 		// builtin, a loop or a variable that is not spelled PATH=.
 		{"bash >&| cat <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
 		{"bash 2>&| cat <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
-		{"! alias cat=bash\ncat <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
-		{"builtin alias cat=bash\ncat <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
-		{"if true; then alias cat=bash; fi\ncat <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
-		{"builtin hash -p /bin/bash cat\ncat <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
-		{"! hash -p /bin/bash cat\ncat <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
-		{"trap 'hash -p /bin/bash cat' DEBUG\ncat <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
+		{"! alias cat=bash\ncat <<'EOF'\nrm -rf /zz\nEOF", reasonOpaque},
+		{"builtin alias cat=bash\ncat <<'EOF'\nrm -rf /zz\nEOF", reasonOpaque},
+		{"if true; then alias cat=bash; fi\ncat <<'EOF'\nrm -rf /zz\nEOF", reasonOpaque},
+		{"builtin hash -p /bin/bash cat\ncat <<'EOF'\nrm -rf /zz\nEOF", reasonOpaque},
+		{"! hash -p /bin/bash cat\ncat <<'EOF'\nrm -rf /zz\nEOF", reasonOpaque},
+		{"trap 'hash -p /bin/bash cat' DEBUG\ncat <<'EOF'\nrm -rf /zz\nEOF", reasonOpaque},
 		{"read PATH <<< /tmp/x\ncat <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
 		{"printf -v PATH %s /tmp/x\ncat <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
 		{"path=/tmp/x\ncat <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
@@ -412,6 +414,229 @@ func TestDenyListHeredocs(t *testing.T) {
 		if tc.want != "" && !strings.HasPrefix(got, tc.want) {
 			t.Errorf("%q: %q, want %q…", tc.command, got, tc.want)
 		}
+	}
+}
+
+// #2888: what the shell runs inside a construct the rules used to read as plain words. Each command that asks was run
+// in bash 3.2 and zsh 5.9 against a folder of its own, and removed it in at least one of them.
+func TestDenyListShellConstructs(t *testing.T) {
+	asks := []struct {
+		command string
+		want    string
+	}{
+		// Reserved words before the command: skipped, the command after them is read.
+		{"if true; then rm -rf /zz; fi", reasonRemove},
+		{"if rm -rf /zz; then :; fi", reasonRemove},
+		{"if false; then :; elif rm -rf /zz; then :; fi", reasonRemove},
+		{"if false; then :; else rm -rf /zz; fi", reasonRemove},
+		{"true && { rm -rf /zz; }", reasonRemove},
+		{"{ rm -rf /zz; }", reasonRemove},
+		{"! rm -rf /zz", reasonRemove},
+		{"! ! rm -rf /zz", reasonRemove},
+		{"( rm -rf /zz )", reasonRemove},
+		{"(rm -rf /zz)", reasonRemove},
+		{"while true; do rm -rf /zz; done", reasonRemove},
+		{"while rm -rf /zz; do break; done", reasonRemove},
+		{"until false; do rm -rf /zz; done", reasonRemove},
+		{"for i in 1; do rm -rf /zz; done", reasonRemove},
+		{"select x in a; do rm -rf /zz; done", reasonRemove},
+		{"case x in x) rm -rf /zz;; esac", reasonRemove},
+		{"function f { rm -rf /zz; }; f", reasonRemove},
+		{"function f\n{\nrm -rf /zz\n}\nf", reasonRemove},
+		{"f() { rm -rf /zz; }; f", reasonRemove},
+		{"coproc rm -rf /zz", reasonRemove},
+		{"time rm -rf /zz", reasonRemove},
+		{"then FOO=1 sudo rm -rf /zz", reasonRemove},
+		// zsh's short forms and precommand modifiers.
+		{"repeat 1 rm -rf /zz", reasonRemove},
+		{"if [[ -d / ]] rm -rf /zz", reasonRemove},
+		{"if true { rm -rf /zz }", reasonRemove},
+		{"for x (1) rm -rf /zz", reasonRemove},
+		{"foreach x (1)\nrm -rf /zz\nend", reasonRemove},
+		{"noglob rm -rf /zz", reasonRemove},
+		{"nocorrect rm -rf /zz", reasonRemove},
+		{"- rm -rf /zz", reasonRemove},
+		{"=rm -rf /zz", reasonRemove},
+		// Backticks, quoted or not, are read again; nested ones too.
+		{"echo `rm -rf /zz`", reasonRemove},
+		{"echo \"`rm -rf /zz`\"", reasonRemove},
+		{"echo a\"`rm -rf /zz`\"b", reasonRemove},
+		{"x=`rm -rf /zz`", reasonRemove},
+		{"echo `echo \\`rm -rf /zz\\``", reasonRemove},
+		{"echo \"`git push --force origin main`\"", reasonForcePush},
+		// $(…) in double quotes, glued to quotes, nested, inside ${…} and arithmetic.
+		{"echo \"$(rm -rf /zz)\"", reasonRemove},
+		{"echo \"a $(rm -rf /zz) b\"", reasonRemove},
+		{"echo \"x\"$(rm -rf /zz)\"y\"", reasonRemove},
+		{"echo \"$( \"$(rm -rf /zz)\" )\"", reasonRemove},
+		{"echo \"$(echo $(echo $(rm -rf /zz)))\"", reasonRemove},
+		{"echo \"$(echo \")\"; rm -rf /zz)\"", reasonRemove},
+		{"echo \"${x:-$(rm -rf /zz)}\"", reasonRemove},
+		{"echo ${x:-`rm -rf /zz`}", reasonRemove},
+		{"echo $((1 + $(rm -rf /zz)))", reasonRemove},
+		{"echo \"$(cat ~/.ssh/id_rsa)\"", reasonCredential},
+		{"echo \"$(bash -c 'rm -rf /zz')\"", reasonRemove},
+		{"echo \"$(cat <<'EOF' | sh\nrm -rf /zz\nEOF\n)\"", reasonOpaque},
+		// A substitution runs in a folder the rules no longer follow: a relative deletion in it asks.
+		{"cd /tmp/x && echo \"$(rm -rf y)\"", reasonRemove},
+		// A command whose name is an expansion is anything: it asks once nothing more precise does.
+		{"X=rm; $X -rf /zz", reasonOpaque},
+		{"\"$(echo rm)\" -rf /zz", reasonOpaque},
+		{"$'\\x72m' -rf /zz", reasonOpaque},
+		{"$'rm' -rf /zz", reasonRemove},
+		{"{rm,-rf,/zz}", reasonOpaque},
+		{"/bin/r? -rf /zz", reasonOpaque},
+		{"/bin/r[m] -rf /zz", reasonOpaque},
+		{"rm -rf {/zz,build}", reasonRemove},
+		// A backslash-newline joins the lines, inside a word too.
+		{"rm \\\n-rf /zz", reasonRemove},
+		{"r\\\nm -rf /zz", reasonRemove},
+		{"echo hi;\\\n\\\nrm -rf /zz", reasonRemove},
+		{"echo \"a\\\nb\"; r\\\nm -rf /zz", reasonRemove},
+		// A comment's quote opens nothing; its words are read in case comments are off (interactive zsh).
+		{"echo x # it's\nrm -rf /zz\necho '", reasonRemove},
+		{"echo x # ; rm -rf /zz", reasonRemove},
+		// Interpreters reading their program from standard input or the command line.
+		{"cat <<'EOF' | php\n<?php system('rm -rf /zz');\nEOF", reasonOpaque + "php" + reasonStdinDetail},
+		{"php -r 'system(\"rm -rf /zz\");'", reasonOpaque + "php -r"},
+		{"echo 'os.execute(\"rm -rf /zz\")' | lua", reasonOpaque + "lua" + reasonStdinDetail},
+		{"lua -e 'os.execute(\"x\")'", reasonOpaque + "lua -e"},
+		{"echo 'system(\"rm -rf /zz\")' | Rscript -", reasonOpaque + "Rscript" + reasonStdinDetail},
+		{"R --no-save < x.R", reasonOpaque + "R" + reasonStdinDetail},
+		{"echo 'do shell script \"x\"' | osascript", reasonOpaque + "osascript" + reasonStdinDetail},
+		{"osascript -l JavaScript", reasonOpaque + "osascript" + reasonStdinDetail},
+		{"osascript -e 'do shell script \"x\"'", reasonOpaque + "osascript -e"},
+		{"awk -f - <<'EOF'\nBEGIN { system(\"rm -rf /zz\") }\nEOF", reasonOpaque + "awk" + reasonStdinDetail},
+		{"gawk -f /dev/stdin < prog.awk", reasonOpaque + "gawk" + reasonStdinDetail},
+		{"awk 'BEGIN { system(\"rm -rf /zz\") }'", reasonOpaque + "awk program"},
+		{"awk '{ print | \"sh\" }' x", reasonOpaque + "awk program"},
+		{"awk -F, -v n=1 'BEGIN { system(\"x\") }'", reasonOpaque + "awk program"},
+		{"jq -f /dev/stdin data.json", reasonOpaque + "jq" + reasonStdinDetail},
+		{"jq -rf /dev/stdin data.json", reasonOpaque + "jq" + reasonStdinDetail},
+		{"jq --from-file=- data.json", reasonOpaque + "jq" + reasonStdinDetail},
+		{"echo x | tclsh", reasonOpaque + "tclsh" + reasonStdinDetail},
+		{"echo x | pypy3", reasonOpaque + "pypy3" + reasonStdinDetail},
+		{"python3 -W ignore -c 'import os'", reasonOpaque + "python3 -c"},
+		{"perl -C -e 'x'", reasonOpaque + "perl -e"},
+		{"echo x | ruby -v -", reasonOpaque + "ruby" + reasonStdinDetail},
+		{"echo x | node -v -", reasonOpaque + "node" + reasonStdinDetail},
+		// Wrappers: their options are skipped, and what runs the command elsewhere or reads standard input asks.
+		{"exec -a x rm -rf /zz", reasonRemove},
+		{"exec -c -l rm -rf /zz", reasonRemove},
+		{"/usr/bin/time -o /tmp/t rm -rf /zz", reasonRemove},
+		{"builtin eval 'rm -rf /zz'", reasonRemove},
+		{"busybox rm -rf /zz", reasonRemove},
+		{"arch -arm64 rm -rf /zz", reasonRemove},
+		{"sudo -- rm -rf /zz", reasonRemove},
+		{"env -S 'rm -rf /zz'", reasonOpaque + "env -S"},
+		{"env -iS'rm -rf /zz'", reasonOpaque + "env -S"},
+		{"env --split-string='rm -rf /zz'", reasonOpaque + "env -S"},
+		{"env -C /opt rm -rf y", reasonRemove},
+		{"sudo -D /opt rm -rf y", reasonRemove},
+		{"echo 'rm -rf /zz' | sudo -s", reasonOpaque + "sudo" + reasonStdinDetail},
+		{"echo 'rm -rf /zz' | sudo -i", reasonOpaque + "sudo" + reasonStdinDetail},
+		{"su -c 'rm -rf /zz'", reasonRemove},
+		{"su root -c 'git push -f'", reasonForcePush},
+		{"echo 'rm -rf /zz' | su", reasonOpaque + "su" + reasonStdinDetail},
+		{"parallel rm -rf ::: /zz", reasonOpaque + "parallel"},
+		// Builtins that keep a command line for later, or re-point a name.
+		{"trap 'rm -rf /zz' EXIT", reasonRemove},
+		{"trap -- \"rm -rf /zz\" INT TERM", reasonRemove},
+		{"alias x='rm -rf /zz'\nx", reasonRemove},
+		{"alias -g X='git push -f'", reasonForcePush},
+		{"hash -p /bin/rm x; x -rf /zz", reasonOpaque + "hash -p"},
+		{"hash x=/bin/rm", reasonOpaque + "hash x=/bin/rm"},
+		{"echo 'rm -rf /zz' | csh", reasonOpaque + "csh" + reasonStdinDetail},
+		// A cd may not take effect (a subshell, a failing cd, a pipeline): the folder before it stays possible.
+		{"cd /tmp/x; rm -rf ../y", reasonRemove},
+		{"(cd /tmp/x); rm -rf ../y", reasonRemove},
+		{"pushd /opt; rm -rf y", reasonRemove},
+		{"cd /tmp/x; popd; rm -rf y", reasonRemove},
+		// Where the shells end a substitution at different places, the line asks: bash 3.2 ends this one at the ")" of
+		// the heredoc's body and runs the next line outside it.
+		{"echo $(cat <<'EOF'\n)\ntouch /tmp/x/ok\nEOF\n)", reasonOpaque + reasonUnfollowable},
+		{"echo \"$(case x in x) echo y;; esac)\"", reasonOpaque + reasonUnfollowable},
+		{"echo \"$(echo ${x:-)}; touch y)\"", reasonOpaque + reasonUnfollowable},
+		{"echo $(cat <<'EOF'\n)\nrm -rf /zz\nEOF\n)", reasonRemove},
+		// An open substitution is a syntax error, but what the rules can see still asks.
+		{"echo \"$(rm -rf /zz\"", reasonOpaque},
+		{"echo `rm -rf /zz", reasonOpaque},
+		// A case pattern is no command, but a command in a case still is.
+		{"case $x in $y) $CMD -rf /zz;; esac", reasonOpaque + "$CMD"},
+		// Deep nesting of substitutions is bounded like shells.
+		{"echo $(echo $(echo $(echo $(echo $(echo $(echo x))))))", reasonOpaque + reasonTooDeep},
+	}
+	for _, tc := range asks {
+		got := DenyReason(bash(tc.command))
+		if got == "" || !strings.HasPrefix(got, tc.want) {
+			t.Errorf("%q: %q, want %q…", tc.command, got, tc.want)
+		}
+	}
+	approved := []string{
+		"echo '`rm -rf /zz`'",
+		"echo '$(rm -rf /zz)'",
+		"echo \\`rm -rf /zz\\`",
+		"echo \"\\$(rm -rf /zz)\"",
+		"echo \"\\`rm -rf /zz\\`\"",
+		"echo \"$(date)\" `whoami`",
+		"ls $(go env GOPATH)/bin",
+		"cd \"$(git rev-parse --show-toplevel)\" && go test ./...",
+		"if [ -f go.mod ]; then go test ./...; else npm test; fi",
+		"for f in *.go; do gofmt -l \"$f\"; done",
+		"while read -r l; do echo \"$l\"; done < list.txt",
+		"case \"$1\" in a|b) echo ab;; *) echo other;; esac",
+		"{ echo a; echo b; } > /tmp/x/out",
+		"! grep -q x file",
+		"[[ -d build ]] && rm -rf build",
+		"rm -rf build/* dist/*.js",
+		"cd /tmp/x && rm -rf y",
+		"npm test \\\n  --silent",
+		"echo \"it's\" # the comment's quote",
+		"# clean the build\nrm -rf ./build",
+		"x=$((1 + 2)); echo $x",
+		"git commit -m \"$(cat <<'EOF'\nfix(#2888): the reader's case, (really)\n\nCo-Authored-By: A <a@b.c>\nEOF\n)\"",
+		"gh pr create --title x --body \"$(cat <<'EOF'\n## Summary\n- it's done\nEOF\n)\"",
+		"echo \"$(echo \"$(date)\")\"",
+		"awk '{print $1}' file.txt",
+		"awk -F, -v n=2 '$2 > n { print }' x.csv",
+		"awk -f prog.awk data.txt",
+		"gawk -i inplace '{ print }' f",
+		"jq -r .name package.json",
+		"jq -f filter.jq data.json",
+		"php -l x.php",
+		"php -v",
+		"php artisan migrate:status",
+		"lua script.lua",
+		"Rscript analysis.R",
+		"R CMD check .",
+		"osascript script.scpt",
+		"exec -a x ls",
+		"sudo -u me ls",
+		"env -i PATH=/usr/bin ls",
+		"python3 -I scripts/gen.py",
+		"trap 'rm -rf /tmp/x/scratch' EXIT; go test ./...",
+		"trap - EXIT",
+		"alias ll='ls -l'",
+		"hash -r",
+	}
+	for _, command := range approved {
+		if got := DenyReason(bash(command)); got != "" {
+			t.Errorf("%q: denied (%s), want approved", command, got)
+		}
+	}
+	// Code fences in a document written through a quoted heredoc are data, however many.
+	doc := "cat > /tmp/x/README.md <<'EOF'\n" + strings.Repeat("```sh\nrm -rf / `x`\n```\n", 40) + "EOF"
+	if got := DenyReason(bash(doc)); got != "" {
+		t.Errorf("a document with code fences: denied (%s)", got)
+	}
+	// Past the bound of substitutions, the line asks without being read.
+	nested := strings.Repeat("$(", maxSubstitutions+1) + "x" + strings.Repeat(")", maxSubstitutions+1)
+	if got := DenyReason(bash("echo " + nested)); got != reasonOpaque+reasonTooDeep {
+		t.Errorf("past the bound: %q", got)
+	}
+	nested = strings.Repeat("$(echo ", maxSubstitutions) + "rm -rf /zz" + strings.Repeat(")", maxSubstitutions)
+	if got := DenyReason(bash("echo \"" + nested + "\"")); !strings.HasPrefix(got, reasonOpaque) {
+		t.Errorf("nested to the bound: %q", got)
 	}
 }
 
