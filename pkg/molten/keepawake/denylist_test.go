@@ -210,6 +210,102 @@ func TestDenyListStdinPrograms(t *testing.T) {
 	}
 }
 
+// The command of #2885: a script written to a file through a quoted heredoc.
+const heredocScript = "S=/tmp/x; cat > $S/run.sh <<'EOF'\n" +
+	"#!/bin/bash\n" +
+	"W=~/some/folder\n" +
+	"for d in a b c; do\n" +
+	"  cd $W/$d || continue\n" +
+	"  echo \"[$d] HEAD=$(git rev-parse HEAD)\" > $S/$d.log\n" +
+	"  npm test >> $S/$d.log 2>&1; echo \"EXIT=$?\" >> $S/$d.log\n" +
+	"done\n" +
+	"EOF\n" +
+	"chmod +x $S/run.sh; echo ok"
+
+// #2885: the body of a quoted heredoc given to cat or tee is data; a shell or an interpreter fed by a heredoc still
+// asks, and so does anything the deny list refuses outside the body.
+func TestDenyListHeredocs(t *testing.T) {
+	cases := []struct {
+		command string
+		want    string
+	}{
+		{heredocScript, ""},
+		{"cat > /tmp/x/run.sh <<'EOF'\n#!/bin/bash\necho hi\nEOF", ""},
+		{"cat > /tmp/x/run.sh <<\"EOF\"\n#!/bin/bash\necho \"$(date)\" 2>&1\nEOF", ""},
+		{"cat > /tmp/x/run.sh <<\\EOF\n#!/usr/bin/env bash\nfor f in *; do echo $f; done\nEOF", ""},
+		{"cat > /tmp/x/run.sh << 'EOF'\n#!/bin/sh\nx=$(ls | wc -l) 2>&1\nEOF\nchmod +x /tmp/x/run.sh", ""},
+		{"cat<<'EOF' >/tmp/x/a.sh\n#!/bin/bash\nEOF", ""},
+		{"cat > /tmp/x/run.sh <<-'EOF'\n\t#!/bin/bash\n\techo it's fine\n\tEOF", ""},
+		{"tee /tmp/x/run.sh <<'EOF' >/dev/null\n#!/bin/bash\nrm -rf /\nEOF", ""},
+		{"cat > /tmp/x/run.sh <<'EOF'\nrm -rf /\nEOF", ""},
+		{"cat > /tmp/x/a <<'A' && cat > /tmp/x/b <<'B'\nrm -rf /\nA\ngit push --force origin main\nB", ""},
+		{"cat > /tmp/x/run.sh <<'EOF'\n#!/bin/bash\nEOF\nrm -rf /", reasonRemove},
+		{"rm -rf / && cat > /tmp/x/run.sh <<'EOF'\nok\nEOF", reasonRemove},
+		{"cat > /tmp/x/run.sh <<'EOF'\nok\nEOF\ngit push --force origin main", reasonForcePush},
+		{"cat > ~/.ssh/authorized_keys <<'EOF'\nssh-ed25519 AAAA\nEOF", reasonCredential},
+		{"cat <<'EOF' | bash\nrm -rf /\nEOF", reasonOpaque},
+		{"cat <<'EOF' | python3\nprint(1)\nEOF", reasonOpaque},
+		// A shell or an interpreter fed by a heredoc keeps its reason, quoted or not.
+		{"bash <<'EOF'\necho hi\nEOF", reasonOpaque + "bash" + reasonStdinDetail},
+		{"bash<<'EOF'\necho hi\nEOF", reasonOpaque + "bash" + reasonStdinDetail},
+		{"sh -s <<EOF\necho hi\nEOF", reasonOpaque + "sh" + reasonStdinDetail},
+		{"python3 <<'EOF'\nprint('it')\nEOF", reasonOpaque + "python3" + reasonStdinDetail},
+		{"bash 0<<'EOF'\nrm -rf /\nEOF", reasonRemove},
+		{"ssh host <<'EOF'\nrm -rf /\nEOF", reasonRemove},
+		{"$CAT <<'EOF'\nrm -rf /\nEOF", reasonRemove},
+		{"cat <<'EOF' | ssh host\nrm -rf /\nEOF", reasonRemove},
+		{"cat <<'EOF' > >(ssh host)\nrm -rf /\nEOF", reasonRemove},
+		// A carriage return belongs to the delimiter, as in the shell: only the same line ends the body.
+		{"cat > /tmp/x/a <<'EOF'\r\nrm -rf /\r\nEOF\r\n", ""},
+		{"cat > /tmp/x/a <<'EOF'\nrm -rf /\nEOF\r\n", reasonRemove},
+		// The body of an unquoted heredoc is expanded ($(…) runs): it is read as today.
+		{"cat > /tmp/x/a <<EOF\n$(rm -rf /)\nEOF", reasonRemove},
+		{"cat > /tmp/x/a <<EOF\nfoo <<'Y'\n$(rm -rf /)\nY\nEOF", reasonRemove},
+		{"cat <<EOF\nfoo <<'X'\nEOF\nrm -rf /\nX", reasonRemove},
+		// Where the rules cannot follow the shell, the heredoc is not read as one and the body is read as today.
+		{"echo # <<'X'\nrm -rf /\nX", reasonRemove},
+		{"echo $((1<<'X'))\nrm -rf /\nX", reasonRemove},
+		{"echo ${x:- <<'X'}\nrm -rf /\nX", reasonRemove},
+		{"echo $'\\' <<'X' '\nrm -rf /\nX", reasonRemove},
+		{"echo \"$(echo \")\" <<'X'\nrm -rf /\nX", reasonRemove},
+		{"cat > /tmp/x/a <<'EOF'\nrm -rf /\n", reasonRemove},
+		// A shebang is never a command, outside a heredoc too.
+		{"#!/bin/bash\necho hi", ""},
+		{"#!/bin/bash\nrm -rf /", reasonRemove},
+		// A line the rules cannot split is checked word by word, the bodies of the quoted heredocs before it aside.
+		{"cat > /tmp/x/a <<'EOF'\n#!/bin/bash\nrm -rf /\nEOF\necho 'unclosed", ""},
+		{"cat > /tmp/x/a <<'EOF'\nok\nEOF\necho 'unclosed && rm -rf ~/x", reasonRemove},
+		{"echo 'unclosed\n#!/bin/bash", ""},
+	}
+	for _, tc := range cases {
+		got := DenyReason(bash(tc.command))
+		if tc.want == "" && got != "" {
+			t.Errorf("%q: denied (%s), want approved", tc.command, got)
+		}
+		if tc.want != "" && !strings.HasPrefix(got, tc.want) {
+			t.Errorf("%q: %q, want %q…", tc.command, got, tc.want)
+		}
+	}
+}
+
+// #2885: which of the two readings asked for the ticket's command.
+func TestHeredocScriptSplits(t *testing.T) {
+	cmds, _, ok := splitCommands(heredocScript)
+	if !ok {
+		t.Fatal("the ticket's command must split")
+	}
+	for _, words := range cmds {
+		if len(words) > 0 && strings.HasPrefix(words[0].text, "#!") && !words[0].shebang {
+			t.Errorf("a shebang read as a command: %q", words[0].text)
+		}
+		for _, w := range words {
+			if w.text == "rev-parse" || w.text == "npm" {
+				t.Errorf("the quoted heredoc's body was read as commands: %v", words)
+			}
+		}
+	}
+}
+
 // A file tool's path with a space is checked like any other.
 func TestDenyListSpacedPath(t *testing.T) {
 	got := DenyReason(denyCheck("Read", map[string]any{"file_path": "/Users/me/My Keys/.ssh/id_ed25519"}))

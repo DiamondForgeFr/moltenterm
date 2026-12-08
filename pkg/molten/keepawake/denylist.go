@@ -202,45 +202,79 @@ func clipDetail(s string) string {
 	return s
 }
 
-// shellWord is one word of a command; dynamic: it holds an expansion ($, a backtick) the rules cannot resolve.
+// shellWord is one word of a command; dynamic: it holds an expansion ($, a backtick) the rules cannot resolve;
+// shebang: it starts with an unquoted #!, a comment to the shell and never a command (#2885).
 type shellWord struct {
 	text    string
 	dynamic bool
+	shebang bool
 }
 
+// heredoc is a here-document whose body starts on the line after its operator (#2885). cmd: the index of the command
+// it feeds; quoted: its delimiter was quoted, so the shell expands nothing in the body.
+type heredoc struct {
+	delim  string
+	tabs   bool
+	quoted bool
+	cmd    int
+}
+
+// The programs whose standard input, a quoted heredoc's body, is only data they copy (cat > run.sh <<'EOF').
+var heredocDataCommands = map[string]bool{"cat": true, "tee": true}
+
 // splitCommands splits a command line into simple commands (on ; & | newlines and parentheses), each a list of words,
-// quotes removed. ok is false when a quote is left open: the caller then checks the words one by one.
-func splitCommands(line string) ([][]shellWord, bool) {
+// quotes removed. ok is false when a quote is left open: the caller then checks the words of rest one by one, rest
+// being the line without the heredoc bodies read as data before the open quote.
+func splitCommands(line string) ([][]shellWord, string, bool) {
+	return splitShell(line, true)
+}
+
+// splitShell is splitCommands; heredocs false reads a heredoc's own body, where << is no operator. A heredoc is only
+// followed while the line is plain: a nesting ($(…), ${…}, (( … ))), a comment, a backtick or an ANSI-C quote before
+// its body means the rules might end the body where the shell does not, so the line is then read as before #2885,
+// the body as commands.
+func splitShell(line string, heredocs bool) ([][]shellWord, string, bool) {
 	var cmds [][]shellWord
+	var piped []bool
 	var cur []shellWord
 	var word strings.Builder
-	inWord, dynamic := false, false
+	var pending []heredoc
+	var cuts [][2]int
+	inWord, dynamic, shebang := false, false, false
+	plain := heredocs
+	runes := []rune(line)
 	endWord := func() {
 		if inWord {
-			cur = append(cur, shellWord{text: word.String(), dynamic: dynamic})
+			cur = append(cur, shellWord{text: word.String(), dynamic: dynamic, shebang: shebang})
 		}
 		word.Reset()
-		inWord, dynamic = false, false
+		inWord, dynamic, shebang = false, false, false
 	}
-	endCmd := func() {
+	endCmd := func(pipe bool) {
 		endWord()
 		if len(cur) > 0 {
 			cmds = append(cmds, cur)
+			piped = append(piped, pipe)
 		}
 		cur = nil
 	}
-	runes := []rune(line)
+	fail := func() ([][]shellWord, string, bool) {
+		return cmds, cutRunes(runes, cuts), false
+	}
 	for i := 0; i < len(runes); i++ {
 		r := runes[i]
 		switch {
 		case r == '\\' && i+1 < len(runes):
+			if runes[i+1] == '\n' {
+				plain = false
+			}
 			i++
 			word.WriteRune(runes[i])
 			inWord = true
 		case r == '\'':
 			end := indexRune(runes, i+1, '\'')
 			if end < 0 {
-				return cmds, false
+				return fail()
 			}
 			word.WriteString(string(runes[i+1 : end]))
 			inWord, i = true, end
@@ -251,28 +285,180 @@ func splitCommands(line string) ([][]shellWord, bool) {
 					end++
 				} else if runes[end] == '$' || runes[end] == '`' {
 					dynamic = true
+					if runes[end] == '`' || (end+1 < len(runes) && strings.ContainsRune("({[", runes[end+1])) {
+						plain = false
+					}
 				}
 			}
 			if end >= len(runes) {
-				return cmds, false
+				return fail()
 			}
 			word.WriteString(string(runes[i+1 : end]))
 			inWord, i = true, end
 		case r == '$' || r == '`':
+			if r == '`' || (i+1 < len(runes) && strings.ContainsRune(`'"({[`, runes[i+1])) {
+				plain = false
+			}
 			dynamic = true
 			word.WriteRune(r)
 			inWord = true
-		case r == ';' || r == '&' || r == '|' || r == '\n' || r == '(' || r == ')':
-			endCmd()
+		case r == '#' && !inWord:
+			plain = false
+			shebang = i+1 < len(runes) && runes[i+1] == '!'
+			word.WriteRune(r)
+			inWord = true
+		case r == '<' && plain && i+2 < len(runes) && runes[i+1] == '<' && runes[i+2] == '<':
+			word.WriteString("<<<")
+			inWord, i = true, i+2
+		case r == '<' && plain && i+1 < len(runes) && runes[i+1] == '<':
+			op, j := "<<", i+2
+			if j < len(runes) && runes[j] == '-' {
+				op, j = "<<-", j+1
+			}
+			delim, quoted, end, open := readDelimiter(runes, j)
+			if open {
+				return fail()
+			}
+			if delim == "" || strings.ContainsAny(delim, "$`\n") {
+				plain = false
+				word.WriteRune(r)
+				inWord = true
+				continue
+			}
+			endWord()
+			cur = append(cur, shellWord{text: op + delim})
+			pending = append(pending, heredoc{delim: delim, tabs: op == "<<-", quoted: quoted, cmd: len(cmds)})
+			i = end - 1
+		case r == '\n':
+			endCmd(false)
+			if len(pending) == 0 {
+				continue
+			}
+			if !plain {
+				pending = nil
+				continue
+			}
+			pos := i + 1
+			for _, h := range pending {
+				start := pos
+				found := false
+				for pos < len(runes) && !found {
+					lineEnd := indexRune(runes, pos, '\n')
+					if lineEnd < 0 {
+						lineEnd = len(runes)
+					}
+					text := string(runes[pos:lineEnd])
+					if h.tabs {
+						text = strings.TrimLeft(text, "\t")
+					}
+					found = text == h.delim
+					if found {
+						if h.quoted && h.cmd < len(cmds) && !piped[h.cmd] && feedsData(cmds[h.cmd]) {
+							cuts = append(cuts, [2]int{start, min(lineEnd+1, len(runes))})
+						} else {
+							body, _, ok := splitShell(string(runes[start:pos]), false)
+							if !ok {
+								return fail()
+							}
+							cmds = append(cmds, body...)
+							piped = append(piped, make([]bool, len(body))...)
+						}
+					}
+					pos = lineEnd + 1
+				}
+				if !found {
+					return fail()
+				}
+			}
+			pending = nil
+			i = pos - 1
+		case r == ';' || r == '&' || r == '|' || r == '(' || r == ')':
+			if r == '(' || r == ')' {
+				plain = false
+			}
+			pipe := r == '|' && !(i+1 < len(runes) && runes[i+1] == '|') && !(i > 0 && runes[i-1] == '|')
+			endCmd(pipe)
 		case r == ' ' || r == '\t' || r == '\r':
 			endWord()
 		default:
+			if strings.ContainsRune("{}[]", r) {
+				plain = false
+			}
 			word.WriteRune(r)
 			inWord = true
 		}
 	}
-	endCmd()
-	return cmds, true
+	endCmd(false)
+	if len(pending) > 0 && plain {
+		return fail()
+	}
+	return cmds, line, true
+}
+
+// readDelimiter reads a heredoc's delimiter from runes[i:], quotes removed, up to the next blank or operator. quoted:
+// part of it was quoted or escaped; open: a quote is left open.
+func readDelimiter(runes []rune, i int) (string, bool, int, bool) {
+	for i < len(runes) && (runes[i] == ' ' || runes[i] == '\t') {
+		i++
+	}
+	var b strings.Builder
+	quoted := false
+	for ; i < len(runes); i++ {
+		r := runes[i]
+		switch {
+		case strings.ContainsRune(" \t\n;&|()<>", r):
+			return b.String(), quoted, i, false
+		case r == '\\' && i+1 < len(runes):
+			quoted = true
+			i++
+			b.WriteRune(runes[i])
+		case r == '\'':
+			end := indexRune(runes, i+1, '\'')
+			if end < 0 {
+				return "", false, i, true
+			}
+			b.WriteString(string(runes[i+1 : end]))
+			quoted, i = true, end
+		case r == '"':
+			quoted = true
+			end := i + 1
+			for ; end < len(runes) && runes[end] != '"'; end++ {
+				if runes[end] == '\\' && end+1 < len(runes) && strings.ContainsRune("$`\"\\\n", runes[end+1]) {
+					end++
+				}
+				b.WriteRune(runes[end])
+			}
+			if end >= len(runes) {
+				return "", false, i, true
+			}
+			i = end
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String(), quoted, i, false
+}
+
+// feedsData tells whether a command only copies its standard input (cat, tee): a quoted heredoc's body given to it is
+// data, while one given to a shell, an interpreter or a remote command (ssh) is a program.
+func feedsData(words []shellWord) bool {
+	words = stripWrappers(words)
+	if len(words) == 0 || words[0].dynamic {
+		return false
+	}
+	return heredocDataCommands[path.Base(words[0].text)]
+}
+
+// cutRunes returns runes without the ranges in cuts, which are in order and do not overlap.
+func cutRunes(runes []rune, cuts [][2]int) string {
+	var b strings.Builder
+	from := 0
+	for _, c := range cuts {
+		b.WriteString(string(runes[from:c[0]]))
+		from = c[1]
+	}
+	b.WriteString(string(runes[from:]))
+	return b.String()
 }
 
 func indexRune(runes []rune, from int, r rune) int {
@@ -294,16 +480,17 @@ func scriptDenyReason(line string, c PermissionCheck, cwd string, cwdKnown bool,
 	if depth > maxShellDepth {
 		return reasonOpaque + reasonTooDeep
 	}
-	cmds, ok := splitCommands(line)
+	cmds, rest, ok := splitCommands(line)
 	if !ok {
 		// Unreadable: every word is checked, and any command the rules know in it is taken at its worst.
 		var words []shellWord
-		for _, f := range strings.Fields(line) {
-			words = append(words, shellWord{text: strings.Trim(f, `'"`), dynamic: strings.ContainsAny(f, "$`")})
+		for _, f := range strings.Fields(rest) {
+			words = append(words, shellWord{text: strings.Trim(f, `'"`), dynamic: strings.ContainsAny(f, "$`"),
+				shebang: strings.HasPrefix(f, "#!")})
 		}
 		cmds = [][]shellWord{words}
 		for i := 1; i < len(words); i++ {
-			if watchedCommand(path.Base(words[i].text)) {
+			if !words[i].shebang && watchedCommand(path.Base(words[i].text)) {
 				cmds = append(cmds, words[i:])
 			}
 		}
@@ -315,7 +502,7 @@ func scriptDenyReason(line string, c PermissionCheck, cwd string, cwdKnown bool,
 			}
 		}
 		words = stripWrappers(words)
-		if len(words) == 0 {
+		if len(words) == 0 || words[0].shebang {
 			continue
 		}
 		// Inside a shell's command line, a command whose name is an expansion ($CMD, $(…)) is anything at all.
