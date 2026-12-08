@@ -201,7 +201,6 @@ func TestClaudePlanBrowserAlreadyYours(t *testing.T) {
 	}{
 		{"user scope", ".claude.json", mine, "~/.claude.json"},
 		{"local scope", ".claude.json", `{"projects":{"PROJECT":` + mine + `}}`, "~/.claude.json (this project)"},
-		{"local scope of a parent", ".claude.json", `{"projects":{"HOME/src":` + mine + `}}`, "~/.claude.json (this project)"},
 		{"project scope", "src/app/.mcp.json", mine, "~/src/app/.mcp.json"},
 		{"project scope of a parent", ".mcp.json", mine, "~/.mcp.json"},
 	}
@@ -235,6 +234,69 @@ func TestClaudePlanBrowserAlreadyYours(t *testing.T) {
 	if reason := browserSkipped(t, plan); reason != "already yours, in ~/alt/.claude.json" {
 		t.Fatalf("CLAUDE_CONFIG_DIR: reason %q", reason)
 	}
+}
+
+// #2883: Claude Code loads a local-scope server only in the project it is keyed by, the main checkout of the session's
+// repository or, outside git, the folder itself. An entry under a parent (the home folder) is not loaded in a project
+// below it: MoltenTerm adds its own server there.
+func TestClaudePlanBrowserLocalScopeIsTheProjectOnly(t *testing.T) {
+	mine := `{"mcpServers":{"molten-browser":{"command":"molten","args":["mcp","browser"]}}}`
+	global := func(tree fakeTree, folder string) {
+		tree.write(t, filepath.Join(tree.home, ".claude.json"), `{"projects":{`+jsonString(folder)+`:`+mine+`}}`)
+	}
+
+	tree := makeFakeTree(t)
+	for _, ancestor := range []string{tree.home, filepath.Join(tree.home, "src")} {
+		global(tree, ancestor)
+		plan, _, _ := planOf(t, tree.browserCtx())
+		browserAdded(t, plan)
+	}
+
+	sub := filepath.Join(tree.project, "pkg", "web")
+	if err := os.MkdirAll(sub, 0755); err != nil {
+		t.Fatal(err)
+	}
+	global(tree, tree.project)
+	ctx := tree.browserCtx()
+	ctx.Cwd = sub
+	plan, _ := claudeAdapter{}.Plan(ctx)
+	if reason := browserSkipped(t, plan); reason != "already yours, in ~/.claude.json (this project)" {
+		t.Fatalf("a folder of the repository is its project: reason %q", reason)
+	}
+	global(tree, sub)
+	plan, _ = claudeAdapter{}.Plan(ctx)
+	browserAdded(t, plan)
+
+	// A linked worktree is keyed by its repository's main checkout.
+	wt := filepath.Join(tree.home, "src", "app-wt")
+	gitDir := filepath.Join(tree.project, ".git", "worktrees", "app-wt")
+	tree.write(t, filepath.Join(wt, ".git"), "gitdir: "+gitDir+"\n")
+	tree.write(t, filepath.Join(gitDir, "commondir"), "../..\n")
+	tree.write(t, filepath.Join(gitDir, "gitdir"), filepath.Join(wt, ".git")+"\n")
+	ctx.Cwd = wt
+	global(tree, tree.project)
+	plan, _ = claudeAdapter{}.Plan(ctx)
+	if reason := browserSkipped(t, plan); reason != "already yours, in ~/.claude.json (this project)" {
+		t.Fatalf("a worktree is its main checkout's project: reason %q", reason)
+	}
+	global(tree, wt)
+	plan, _ = claudeAdapter{}.Plan(ctx)
+	browserAdded(t, plan)
+
+	// Outside git, the folder itself, not its parent.
+	plain := filepath.Join(t.TempDir(), "notes")
+	if err := os.MkdirAll(filepath.Join(plain, "sub"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	global(tree, plain)
+	ctx.Cwd = plain
+	plan, _ = claudeAdapter{}.Plan(ctx)
+	if reason := browserSkipped(t, plan); reason != "already yours, in ~/.claude.json (this project)" {
+		t.Fatalf("outside git: reason %q", reason)
+	}
+	ctx.Cwd = filepath.Join(plain, "sub")
+	plan, _ = claudeAdapter{}.Plan(ctx)
+	browserAdded(t, plan)
 }
 
 func jsonPath(p string) string {
