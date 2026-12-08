@@ -226,42 +226,72 @@ var heredocDataCommands = map[string]bool{"cat": true, "tee": true}
 var heredocDataDirs = map[string]bool{"/bin": true, "/usr/bin": true}
 
 // The commands after which a later cat may no longer be cat (alias cat=bash, hash -p /bin/bash cat, a builtin loaded
-// with enable -f, a file or a string run in this shell): no heredoc body is data on the rest of the line.
-var commandRebinders = map[string]bool{"alias": true, "unalias": true, "shopt": true, "setopt": true, "hash": true,
-	"enable": true, "eval": true, "source": true, ".": true}
+// with enable -f, a file or a string run in this shell, a DEBUG trap): when any word of the line names one, before or
+// after the heredoc (a loop runs it again), no heredoc body on the line is data.
+var commandRebinders = map[string]bool{"alias": true, "unalias": true, "shopt": true, "setopt": true, "unsetopt": true,
+	"emulate": true, "hash": true, "rehash": true, "unhash": true, "enable": true, "eval": true, "source": true,
+	"trap": true, "declare": true, "typeset": true, "local": true, "autoload": true, "zmodload": true}
 
 // The output operands through which cat or tee would write the body back to their own standard input.
-var heredocStdinTargets = []string{"/dev/stdin", "/dev/fd/", "/proc/self/fd/"}
+var heredocStdinTargets = []string{"/dev/stdin", "/dev/fd/", "/proc/"}
+
+// The words that open a command without being one (if true; then alias cat=bash; fi, ! hash …).
+var shellKeywords = map[string]bool{"!": true, "if": true, "then": true, "elif": true, "else": true, "do": true,
+	"while": true, "until": true}
 
 // rebindsCommands tells whether a command can change what a later command name runs: an alias, a hash entry, a
-// builtin, a PATH.
+// builtin, a PATH (any word PATH or path, so read PATH and printf -v PATH count). Any word is checked, not only the
+// command's name, so a rebinder behind !, builtin or then is found; . and a dynamic name count as commands only.
 func rebindsCommands(words []shellWord) bool {
 	for _, w := range words {
-		if strings.HasPrefix(w.text, "PATH=") {
+		switch {
+		case commandRebinders[w.text]:
+			return true
+		case w.text == "PATH" || w.text == "path" || strings.HasPrefix(w.text, "PATH=") || strings.HasPrefix(w.text, "PATH+=") ||
+			strings.HasPrefix(w.text, "path=") || strings.HasPrefix(w.text, "path+="):
 			return true
 		}
 	}
-	words = stripWrappers(words)
-	return len(words) > 0 && commandRebinders[path.Base(words[0].text)]
+	for {
+		before := len(words)
+		for len(words) > 0 && (shellKeywords[words[0].text] || words[0].text == "builtin") {
+			words = words[1:]
+		}
+		words = stripWrappers(words)
+		if len(words) == before {
+			break
+		}
+	}
+	return len(words) > 0 && (words[0].dynamic || words[0].text == ".")
+}
+
+// anyRebinds tells whether a command of the line rebinds command names; splitShell then reads every body again.
+func anyRebinds(cmds [][]shellWord) bool {
+	for _, c := range cmds {
+		if rebindsCommands(c) {
+			return true
+		}
+	}
+	return false
 }
 
 // splitCommands splits a command line into simple commands (on ; & | newlines and parentheses), each a list of words,
 // quotes removed. ok is false when a quote is left open: the caller then checks the words of rest one by one, rest
 // being the line without the heredoc bodies read as data before the open quote.
 func splitCommands(line string) ([][]shellWord, string, bool) {
-	return splitShell(line, true)
+	return splitShell(line, true, true)
 }
 
 // splitShell is splitCommands; heredocs false reads a heredoc's own body, where << is no operator. A heredoc is only
 // followed while the line is plain: a nesting ($(…), ${…}, (( … ))), a comment, a backtick or an ANSI-C quote before
 // its body means the rules might end the body where the shell does not, so the line is then read as before #2885,
 // the body as commands.
-func splitShell(line string, heredocs bool) ([][]shellWord, string, bool) {
+func splitShell(line string, heredocs bool, data bool) ([][]shellWord, string, bool) {
 	var cmds [][]shellWord
 	var piped []bool
 	// glued: the command starts right after >&, <& or >|, so its first word is a redirection's target, not a command.
 	var glued []bool
-	startsGlued, rebound := false, false
+	startsGlued := false
 	var cur []shellWord
 	var word strings.Builder
 	var pending []heredoc
@@ -282,12 +312,15 @@ func splitShell(line string, heredocs bool) ([][]shellWord, string, bool) {
 			cmds = append(cmds, cur)
 			piped = append(piped, pipe)
 			glued = append(glued, startsGlued)
-			rebound = rebound || rebindsCommands(cur)
 		}
 		startsGlued = false
 		cur = nil
 	}
 	fail := func() ([][]shellWord, string, bool) {
+		endCmd(false)
+		if data && len(cuts) > 0 && anyRebinds(cmds) {
+			return splitShell(line, heredocs, false)
+		}
 		return cmds, cutRunes(runes, cuts), false
 	}
 	for i := 0; i < len(runes); i++ {
@@ -382,10 +415,10 @@ func splitShell(line string, heredocs bool) ([][]shellWord, string, bool) {
 					}
 					found = text == h.delim
 					if found {
-						if h.quoted && h.cmd < len(cmds) && !piped[h.cmd] && !glued[h.cmd] && !rebound && feedsData(cmds[h.cmd]) {
+						if h.quoted && h.cmd < len(cmds) && !piped[h.cmd] && !glued[h.cmd] && data && feedsData(cmds[h.cmd]) {
 							cuts = append(cuts, [2]int{start, min(lineEnd+1, len(runes))})
 						} else {
-							body, _, ok := splitShell(string(runes[start:pos]), false)
+							body, _, ok := splitShell(string(runes[start:pos]), false, false)
 							if !ok {
 								return fail()
 							}
@@ -407,7 +440,8 @@ func splitShell(line string, heredocs bool) ([][]shellWord, string, bool) {
 				plain = false
 			}
 			pipe := r == '|' && !(i+1 < len(runes) && runes[i+1] == '|') && !(i > 0 && runes[i-1] == '|')
-			redirect := i > 0 && ((r == '&' && (runes[i-1] == '<' || runes[i-1] == '>')) || (r == '|' && runes[i-1] == '>'))
+			redirect := i > 0 && ((r == '&' && (runes[i-1] == '<' || runes[i-1] == '>')) || (r == '|' && runes[i-1] == '>') ||
+				(r == '|' && runes[i-1] == '&' && startsGlued && len(cur) == 0))
 			endCmd(pipe)
 			startsGlued = redirect
 		case r == ' ' || r == '\t' || r == '\r':
@@ -423,6 +457,9 @@ func splitShell(line string, heredocs bool) ([][]shellWord, string, bool) {
 	endCmd(false)
 	if len(pending) > 0 && plain {
 		return fail()
+	}
+	if data && len(cuts) > 0 && anyRebinds(cmds) {
+		return splitShell(line, heredocs, false)
 	}
 	return cmds, line, true
 }
@@ -499,7 +536,7 @@ func feedsData(words []shellWord) bool {
 		return false
 	}
 	for _, w := range words[1:] {
-		target := trimRedirect(w.text)
+		target := path.Clean(trimRedirect(w.text))
 		for _, s := range heredocStdinTargets {
 			if target == s || (strings.HasSuffix(s, "/") && strings.HasPrefix(target, s)) {
 				return false
