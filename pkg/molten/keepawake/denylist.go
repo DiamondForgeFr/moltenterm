@@ -222,6 +222,29 @@ type heredoc struct {
 // The programs whose standard input, a quoted heredoc's body, is only data they copy (cat > run.sh <<'EOF').
 var heredocDataCommands = map[string]bool{"cat": true, "tee": true}
 
+// The folders a cat or tee given by its path may be in: ./cat or /tmp/x/cat may be anything.
+var heredocDataDirs = map[string]bool{"/bin": true, "/usr/bin": true}
+
+// The commands after which a later cat may no longer be cat (alias cat=bash, hash -p /bin/bash cat, a builtin loaded
+// with enable -f, a file or a string run in this shell): no heredoc body is data on the rest of the line.
+var commandRebinders = map[string]bool{"alias": true, "unalias": true, "shopt": true, "setopt": true, "hash": true,
+	"enable": true, "eval": true, "source": true, ".": true}
+
+// The output operands through which cat or tee would write the body back to their own standard input.
+var heredocStdinTargets = []string{"/dev/stdin", "/dev/fd/", "/proc/self/fd/"}
+
+// rebindsCommands tells whether a command can change what a later command name runs: an alias, a hash entry, a
+// builtin, a PATH.
+func rebindsCommands(words []shellWord) bool {
+	for _, w := range words {
+		if strings.HasPrefix(w.text, "PATH=") {
+			return true
+		}
+	}
+	words = stripWrappers(words)
+	return len(words) > 0 && commandRebinders[path.Base(words[0].text)]
+}
+
 // splitCommands splits a command line into simple commands (on ; & | newlines and parentheses), each a list of words,
 // quotes removed. ok is false when a quote is left open: the caller then checks the words of rest one by one, rest
 // being the line without the heredoc bodies read as data before the open quote.
@@ -236,6 +259,9 @@ func splitCommands(line string) ([][]shellWord, string, bool) {
 func splitShell(line string, heredocs bool) ([][]shellWord, string, bool) {
 	var cmds [][]shellWord
 	var piped []bool
+	// glued: the command starts right after >&, <& or >|, so its first word is a redirection's target, not a command.
+	var glued []bool
+	startsGlued, rebound := false, false
 	var cur []shellWord
 	var word strings.Builder
 	var pending []heredoc
@@ -255,7 +281,10 @@ func splitShell(line string, heredocs bool) ([][]shellWord, string, bool) {
 		if len(cur) > 0 {
 			cmds = append(cmds, cur)
 			piped = append(piped, pipe)
+			glued = append(glued, startsGlued)
+			rebound = rebound || rebindsCommands(cur)
 		}
+		startsGlued = false
 		cur = nil
 	}
 	fail := func() ([][]shellWord, string, bool) {
@@ -353,7 +382,7 @@ func splitShell(line string, heredocs bool) ([][]shellWord, string, bool) {
 					}
 					found = text == h.delim
 					if found {
-						if h.quoted && h.cmd < len(cmds) && !piped[h.cmd] && feedsData(cmds[h.cmd]) {
+						if h.quoted && h.cmd < len(cmds) && !piped[h.cmd] && !glued[h.cmd] && !rebound && feedsData(cmds[h.cmd]) {
 							cuts = append(cuts, [2]int{start, min(lineEnd+1, len(runes))})
 						} else {
 							body, _, ok := splitShell(string(runes[start:pos]), false)
@@ -362,6 +391,7 @@ func splitShell(line string, heredocs bool) ([][]shellWord, string, bool) {
 							}
 							cmds = append(cmds, body...)
 							piped = append(piped, make([]bool, len(body))...)
+							glued = append(glued, make([]bool, len(body))...)
 						}
 					}
 					pos = lineEnd + 1
@@ -377,7 +407,9 @@ func splitShell(line string, heredocs bool) ([][]shellWord, string, bool) {
 				plain = false
 			}
 			pipe := r == '|' && !(i+1 < len(runes) && runes[i+1] == '|') && !(i > 0 && runes[i-1] == '|')
+			redirect := i > 0 && ((r == '&' && (runes[i-1] == '<' || runes[i-1] == '>')) || (r == '|' && runes[i-1] == '>'))
 			endCmd(pipe)
+			startsGlued = redirect
 		case r == ' ' || r == '\t' || r == '\r':
 			endWord()
 		default:
@@ -441,12 +473,40 @@ func readDelimiter(runes []rune, i int) (string, bool, int, bool) {
 
 // feedsData tells whether a command only copies its standard input (cat, tee): a quoted heredoc's body given to it is
 // data, while one given to a shell, an interpreter or a remote command (ssh) is a program.
+//
+// It reads the command strictly (#2887 review): a wrapper only without options (exec -a cat bash, time -o cat bash
+// name another program), no leading assignment, cat or tee by name or in /bin and /usr/bin only, and no output to its
+// own standard input.
 func feedsData(words []shellWord) bool {
-	words = stripWrappers(words)
+	for len(words) > 0 && commandWrappers[words[0].text] {
+		if len(words) > 1 && strings.HasPrefix(words[1].text, "-") {
+			return false
+		}
+		words = words[1:]
+	}
 	if len(words) == 0 || words[0].dynamic {
 		return false
 	}
-	return heredocDataCommands[path.Base(words[0].text)]
+	name := words[0].text
+	if strings.Contains(name, "/") && !heredocDataDirs[path.Dir(name)] {
+		return false
+	}
+	if !heredocDataCommands[path.Base(name)] {
+		return false
+	}
+	// cat >&0, cat >| x: the split ended the command at the redirection's & or |, so its target is not in words.
+	if last := words[len(words)-1].text; strings.HasSuffix(last, ">") || strings.HasSuffix(last, "<") {
+		return false
+	}
+	for _, w := range words[1:] {
+		target := trimRedirect(w.text)
+		for _, s := range heredocStdinTargets {
+			if target == s || (strings.HasSuffix(s, "/") && strings.HasPrefix(target, s)) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // cutRunes returns runes without the ranges in cuts, which are in order and do not overlap.
