@@ -332,9 +332,16 @@ func splitShell(line string, heredocs bool, data bool) ([][]shellWord, string, b
 		startsGlued = false
 		cur = nil
 	}
+	// The bodies stay data only on a line the rules followed to its end and the allowlist knows. Once the line held what
+	// the rules may read differently from the shell (a comment, a quote or expansion form, a bracket, a continuation:
+	// plain is false), a later word may hide a command that runs what a body wrote ($[PATH=0], a backtick, a quote the
+	// rules close early), so the bodies are read as commands.
+	readsBodies := func() bool {
+		return data && len(cuts) > 0 && (!plain || !heredocLineAllows(cmds, glued, fromBody))
+	}
 	fail := func() ([][]shellWord, string, bool) {
 		endCmd(false)
-		if data && len(cuts) > 0 && !heredocLineAllows(cmds, glued, fromBody) {
+		if readsBodies() {
 			return splitShell(line, heredocs, false)
 		}
 		return cmds, cutRunes(runes, cuts), false
@@ -477,7 +484,7 @@ func splitShell(line string, heredocs bool, data bool) ([][]shellWord, string, b
 	if len(pending) > 0 && plain {
 		return fail()
 	}
-	if data && len(cuts) > 0 && !heredocLineAllows(cmds, glued, fromBody) {
+	if readsBodies() {
 		return splitShell(line, heredocs, false)
 	}
 	return cmds, line, true

@@ -363,6 +363,28 @@ func TestDenyListHeredocs(t *testing.T) {
 		{"BASH_XTRACEFD=3; cat > /tmp/x/a <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
 		{"test -v 'a[PATH=0]'; cat > /tmp/x/a <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
 		{"FOO=1; HISTFILE=/tmp/x/h; cat > /tmp/x/a <<'EOF'\nrm -rf /zz\nEOF", ""},
+		// Round 5: the rules read an argument as one word, so an expansion in it can run what a body wrote or rebind cat
+		// (echo $[PATH=0] sets PATH in bash and zsh). Once the line holds one, or anything else the rules may read
+		// differently from the shell, the bodies are read as commands.
+		{"mkdir /tmp/x\ncat > /tmp/x/cat <<'EOF'\nrm -rf /zz\nEOF\nchmod +x /tmp/x/cat\necho $[PATH=/tmp/x]\ncat", reasonRemove},
+		{"cat > /tmp/x/a <<'EOF'\nrm -rf /zz\nEOF\necho $((x=1,PATH=/tmp/x))\ncat", reasonRemove},
+		{"cat > /tmp/x/a <<'EOF'\nrm -rf /zz\nEOF\necho \"$((PATH=/tmp/x))\"\ncat", reasonRemove},
+		{"cat > /tmp/x/a <<'EOF'\nrm -rf /zz\nEOF\ntrue $[path=/tmp/x]\ncat", reasonRemove},
+		{"cat > /tmp/x/a <<'EOF'\nrm -rf /zz\nEOF\nx=abc\necho ${x:PATH=0:1}\ncat", reasonRemove},
+		{"cat > /tmp/x/a <<'EOF'\nrm -rf /zz\nEOF\nx=abc\necho ${x[PATH=0]}\ncat", reasonRemove},
+		{"cat > /tmp/x/a <<'EOF'\nrm -rf /zz\nEOF\nchmod +x /tmp/x/a\necho `/tmp/x/a`", reasonRemove},
+		{"cat > /tmp/x/a <<'EOF'\nrm -rf /zz\nEOF\nchmod +x /tmp/x/a\necho \"$(/tmp/x/a)\"", reasonRemove},
+		{"cat > /tmp/x/a <<'EOF'\nrm -rf /zz\nEOF\nchmod +x /tmp/x/a\necho \"`/tmp/x/a`\"", reasonRemove},
+		{"cat > /tmp/x/a <<'EOF'\nrm -rf /zz\nEOF\nchmod +x /tmp/x/a\ntouch ${x:-`/tmp/x/a`}", reasonRemove},
+		{"cat > /tmp/x/a <<'EOF'\nrm -rf /zz\nEOF\necho x > $[PATH=0]\ncat", reasonRemove},
+		// The rules close a quote the shell keeps open (an ANSI-C quote with \', an apostrophe in a comment), so an
+		// expansion after it is hidden from them.
+		{"cat > /tmp/x/a <<'EOF'\nrm -rf /zz\nEOF\necho $'a\\'b' $[PATH=0]\ncat", reasonRemove},
+		{"cat > /tmp/x/a <<'EOF'\nrm -rf /zz\nEOF\necho $'\\'' `/tmp/x/a`", reasonRemove},
+		{"cat > /tmp/x/a <<'EOF'\nrm -rf /zz\nEOF\necho x # it's\n$[PATH=0]\ncat # '", reasonRemove},
+		{"cat > /tmp/x/a <<'EOF'\nrm -rf /zz\nEOF\necho x # it's\necho $[PATH=0]\ncat # '", reasonRemove},
+		// A variable and a quoted backtick stay plain.
+		{"cat > /tmp/x/a <<'EOF'\nrm -rf /zz\nEOF\necho \"$HOME\"; ls $S; echo '`x`'", ""},
 		// The body of an unquoted heredoc is expanded ($(…) runs): it is read as today.
 		{"cat > /tmp/x/a <<EOF\n$(rm -rf /)\nEOF", reasonRemove},
 		{"cat > /tmp/x/a <<EOF\nfoo <<'Y'\n$(rm -rf /)\nY\nEOF", reasonRemove},
