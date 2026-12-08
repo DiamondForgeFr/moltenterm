@@ -29,6 +29,8 @@ const (
 	maxReasonDetail = 120
 	// How many shells deep (bash -c 'eval …') a command is read again; past it, the command stays with the person.
 	maxShellDepth = 4
+	// How many $(…) a command line may hold before it stays with the person (#2888).
+	maxSubstitutions = 256
 )
 
 // The tools whose request is a question to the person: approving it would answer it with nothing.
@@ -41,32 +43,49 @@ var fileInputKeys = []string{"file_path", "path", "notebook_path"}
 
 var mainBranches = map[string]bool{"main": true, "master": true, "develop": true, "trunk": true}
 
-// Programs that run the next word as the command.
+// Programs that run the next word as the command. builtin, noglob, nocorrect and - are zsh's precommand modifiers;
+// busybox and arch run the program they are given (#2888).
 var commandWrappers = map[string]bool{"sudo": true, "env": true, "command": true, "nice": true, "nohup": true, "time": true,
-	"exec": true, "doas": true, "timeout": true, "caffeinate": true, "stdbuf": true}
+	"exec": true, "doas": true, "timeout": true, "caffeinate": true, "stdbuf": true, "builtin": true, "noglob": true,
+	"nocorrect": true, "-": true, "busybox": true, "arch": true}
 
-// The wrappers' options that take the next word as their value (sudo -u root rm …, nice -n 5 rm …).
+// The wrappers' options that take the next word as their value (sudo -u root rm …, nice -n 5 rm …, exec -a x rm …).
 var wrapperValueOptions = map[string]map[string]bool{
-	"sudo":       {"-u": true, "-g": true, "-C": true, "-D": true, "-h": true, "-p": true, "-U": true, "-r": true, "-t": true, "-T": true},
+	"sudo": {"-u": true, "-g": true, "-C": true, "-D": true, "-h": true, "-p": true, "-U": true, "-r": true, "-t": true, "-T": true,
+		"--user": true, "--group": true, "--chdir": true},
 	"doas":       {"-u": true, "-C": true},
-	"env":        {"-u": true, "-C": true, "-P": true},
+	"env":        {"-u": true, "-C": true, "-P": true, "--unset": true, "--chdir": true},
 	"nice":       {"-n": true},
 	"timeout":    {"-s": true, "-k": true, "--signal": true, "--kill-after": true},
 	"caffeinate": {"-t": true, "-w": true},
 	"stdbuf":     {"-i": true, "-o": true, "-e": true},
+	"exec":       {"-a": true},
+	"time":       {"-o": true, "-f": true, "--output": true, "--format": true},
+	"arch":       {"-arch": true, "-d": true, "-e": true},
 }
 
 // The wrappers whose first operand is a value, not the command (timeout 60 rm …).
 var wrapperLeadingOperand = map[string]bool{"timeout": true}
 
+// The shell's reserved words that may stand before a command (#2888): skipped, the command after them is read
+// (if true; then rm …; fi, ! rm …, { rm …; }). Quoted, they would be a command's name: skipping them reads more.
+var reservedWords = map[string]bool{"if": true, "then": true, "elif": true, "else": true, "fi": true, "do": true,
+	"done": true, "while": true, "until": true, "!": true, "{": true, "}": true, "coproc": true, "esac": true,
+	"always": true, "end": true}
+
+// The reserved words that open a header holding no command of its own (for x in …, case … in): the command is
+// skipped, its substitutions being read apart.
+var headerWords = map[string]bool{"for": true, "select": true, "case": true, "foreach": true}
+
+// The reserved words followed by one word that is no command: a function's name, zsh's repeat count.
+var namedWords = map[string]bool{"function": true, "repeat": true}
+
 // Shells whose -c argument is a command line of its own.
-var inlineShells = map[string]bool{"sh": true, "bash": true, "zsh": true, "fish": true, "dash": true, "ksh": true}
+var inlineShells = map[string]bool{"sh": true, "bash": true, "zsh": true, "fish": true, "dash": true, "ksh": true,
+	"tcsh": true, "csh": true, "ash": true, "mksh": true, "yash": true, "posh": true}
 
 // The shells' options that take the next word as their value (bash -o pipefail -c '…').
 var shellValueOptions = map[string]bool{"-o": true, "+o": true, "-O": true, "+O": true, "--rcfile": true, "--init-file": true}
-
-// Interpreters whose -c / -e argument is a program the rules cannot read.
-var inlineInterpreters = map[string]bool{"node": true, "nodejs": true, "perl": true, "ruby": true}
 
 // find's actions that delete or run another program.
 var findActions = map[string]bool{"-delete": true, "-exec": true, "-execdir": true, "-ok": true, "-okdir": true}
@@ -202,13 +221,38 @@ func clipDetail(s string) string {
 	return s
 }
 
-// shellWord is one word of a command; dynamic: it holds an expansion ($, a backtick) the rules cannot resolve;
-// shebang: it starts with an unquoted #!, a comment to the shell and never a command (#2885).
+// shellWord is one word of a command; dynamic: it holds an expansion ($, a backtick, an ANSI-C escape, a brace list)
+// the rules cannot resolve; shebang: it starts with an unquoted #!, a comment to the shell and never a command (#2885);
+// glob: it holds an unquoted pattern (*, ?, […]) the shell may expand to another name (#2888).
 type shellWord struct {
 	text    string
 	dynamic bool
 	shebang bool
+	glob    bool
 }
+
+// splitResult is a command line as the rules read it.
+type splitResult struct {
+	cmds [][]shellWord
+	// patterns: the command is a case pattern (*) …, a|b) …), ended by a ")" no "(" opened: no command runs it.
+	patterns []bool
+	// subs: the bodies of the command substitutions ($(…), `…`) found outside single quotes and outside the heredoc
+	// bodies read as data. The shell runs each before the command it stands in, so each is read as a command line of
+	// its own (#2888).
+	subs []string
+	// rest: the line without the heredoc bodies read as data, checked word by word when ok is false.
+	rest string
+	ok   bool
+	// unfollowable: a substitution the shells may end at different places; the line asks (#2888).
+	unfollowable bool
+}
+
+// The ends a reader of a substitution or a quote returns when it finds none: noEnd, the line leaves it open (the shell
+// refuses it too); cannotFollow, the shells may end it at different places.
+const (
+	noEnd        = -1
+	cannotFollow = -2
+)
 
 // heredoc is a here-document whose body starts on the line after its operator (#2885). cmd: the index of the command
 // it feeds; quoted: its delimiter was quoted, so the shell expands nothing in the body.
@@ -292,15 +336,20 @@ func plainAssignment(word string) bool {
 // quotes removed. ok is false when a quote is left open: the caller then checks the words of rest one by one, rest
 // being the line without the heredoc bodies read as data before the open quote.
 func splitCommands(line string) ([][]shellWord, string, bool) {
-	return splitShell(line, true, true)
+	s := splitShell(line, true, true)
+	return s.cmds, s.rest, s.ok
 }
 
 // splitShell is splitCommands; heredocs false reads a heredoc's own body, where << is no operator. A heredoc is only
 // followed while the line is plain: a nesting ($(…), ${…}, (( … ))), a comment, a backtick or an ANSI-C quote before
 // its body means the rules might end the body where the shell does not, so the line is then read as before #2885,
 // the body as commands.
-func splitShell(line string, heredocs bool, data bool) ([][]shellWord, string, bool) {
+//
+// #2888: a backslash-newline joins the lines; a comment's quotes are text, its words still read; a bare { or ]] ends
+// the command before the next one; the body of every $(…) and `…` outside single quotes is kept in subs.
+func splitShell(line string, heredocs bool, data bool) splitResult {
 	var cmds [][]shellWord
+	var subs []string
 	var piped []bool
 	// glued: the command starts right after >&, <& or >|, so its first word is a redirection's target, not a command.
 	var glued []bool
@@ -311,15 +360,29 @@ func splitShell(line string, heredocs bool, data bool) ([][]shellWord, string, b
 	var word strings.Builder
 	var pending []heredoc
 	var cuts [][2]int
-	inWord, dynamic, shebang := false, false, false
+	inWord, dynamic, shebang, quoted, glob, brace, bracket := false, false, false, false, false, false, false
+	// comment: past an unquoted # at a word's start, up to the line's end.
+	comment := false
+	// parens: the "(" still open; a ")" past them ends a case pattern.
+	parens := 0
+	var patterns []bool
 	plain := heredocs
 	runes := []rune(line)
-	endWord := func() {
+	// endWord ends the word; it tells whether the word was a bare { or ]], after which a command starts ({ rm -rf /;}).
+	endWord := func() bool {
+		bare := false
 		if inWord {
-			cur = append(cur, shellWord{text: word.String(), dynamic: dynamic, shebang: shebang})
+			text := word.String()
+			// A brace list ({a,b}, {1..3}) expands to other words.
+			if brace && strings.Contains(text, "}") && (strings.Contains(text, ",") || strings.Contains(text, "..")) {
+				dynamic = true
+			}
+			cur = append(cur, shellWord{text: text, dynamic: dynamic, shebang: shebang, glob: glob})
+			bare = !quoted && !comment && (text == "{" || text == "]]")
 		}
 		word.Reset()
-		inWord, dynamic, shebang = false, false, false
+		inWord, dynamic, shebang, quoted, glob, brace, bracket = false, false, false, false, false, false, false
+		return bare
 	}
 	endCmd := func(pipe bool) {
 		endWord()
@@ -328,6 +391,7 @@ func splitShell(line string, heredocs bool, data bool) ([][]shellWord, string, b
 			piped = append(piped, pipe)
 			glued = append(glued, startsGlued)
 			fromBody = append(fromBody, false)
+			patterns = append(patterns, false)
 		}
 		startsGlued = false
 		cur = nil
@@ -339,49 +403,84 @@ func splitShell(line string, heredocs bool, data bool) ([][]shellWord, string, b
 	readsBodies := func() bool {
 		return data && len(cuts) > 0 && (!plain || !heredocLineAllows(cmds, glued, fromBody))
 	}
-	fail := func() ([][]shellWord, string, bool) {
+	fail := func(unfollowable bool) splitResult {
 		endCmd(false)
 		if readsBodies() {
 			return splitShell(line, heredocs, false)
 		}
-		return cmds, cutRunes(runes, cuts), false
+		return splitResult{cmds: cmds, patterns: patterns, subs: subs, rest: cutRunes(runes, cuts), unfollowable: unfollowable}
 	}
 	for i := 0; i < len(runes); i++ {
 		r := runes[i]
+		if comment && r != '\n' {
+			// A comment's quotes and expansions are text, but its words are still read: an interactive zsh without
+			// interactive_comments runs them.
+			switch {
+			case r == ' ' || r == '\t' || r == '\r':
+				endWord()
+			case strings.ContainsRune(";&|()", r):
+				endCmd(false)
+			default:
+				word.WriteRune(r)
+				inWord = true
+			}
+			continue
+		}
 		switch {
 		case r == '\\' && i+1 < len(runes):
-			if runes[i+1] == '\n' {
-				plain = false
-			}
 			i++
+			if runes[i] == '\n' {
+				// A line continuation: the shell joins the two lines, inside a word too (r\<newline>m is rm).
+				plain = false
+				continue
+			}
 			word.WriteRune(runes[i])
-			inWord = true
+			inWord, quoted = true, true
 		case r == '\'':
 			end := indexRune(runes, i+1, '\'')
 			if end < 0 {
-				return fail()
+				return fail(false)
 			}
 			word.WriteString(string(runes[i+1 : end]))
-			inWord, i = true, end
+			inWord, quoted, i = true, true, end
+		case r == '$' && i+1 < len(runes) && runes[i+1] == '\'':
+			// An ANSI-C quote: an escape in it ($'\x72m') makes a text the rules do not decode.
+			end := ansiEnd(runes, i+2)
+			if end < 0 {
+				return fail(false)
+			}
+			body := string(runes[i+2 : end])
+			dynamic = dynamic || strings.ContainsRune(body, '\\')
+			word.WriteString(body)
+			inWord, quoted, plain, i = true, true, false, end
 		case r == '"':
-			end := i + 1
-			for ; end < len(runes) && runes[end] != '"'; end++ {
-				if runes[end] == '\\' {
-					end++
-				} else if runes[end] == '$' || runes[end] == '`' {
-					dynamic = true
-					if runes[end] == '`' || (end+1 < len(runes) && strings.ContainsRune("({[", runes[end+1])) {
-						plain = false
-					}
-				}
+			d := readDouble(runes, i+1)
+			if d.end < 0 {
+				return fail(d.end == cannotFollow)
 			}
-			if end >= len(runes) {
-				return fail()
+			subs = append(subs, d.subs...)
+			word.WriteString(d.text)
+			dynamic = dynamic || d.dynamic
+			plain = plain && !d.unplain
+			inWord, quoted, i = true, true, d.end
+		case r == '$' && i+1 < len(runes) && runes[i+1] == '(':
+			end := substitutionEnd(runes, i+2)
+			if end < 0 {
+				return fail(end == cannotFollow)
 			}
-			word.WriteString(string(runes[i+1 : end]))
-			inWord, i = true, end
-		case r == '$' || r == '`':
-			if r == '`' || (i+1 < len(runes) && strings.ContainsRune(`'"({[`, runes[i+1])) {
+			subs = append(subs, string(runes[i+2:end]))
+			word.WriteString(string(runes[i : end+1]))
+			inWord, dynamic, plain, i = true, true, false, end
+		case r == '`':
+			end := backtickEnd(runes, i+1)
+			if end < 0 {
+				return fail(false)
+			}
+			subs = append(subs, unescapeBacktick(runes[i+1:end]))
+			word.WriteString(string(runes[i : end+1]))
+			inWord, dynamic, plain, i = true, true, false, end
+		case r == '$':
+			if i+1 < len(runes) && strings.ContainsRune(`"{[`, runes[i+1]) {
 				plain = false
 			}
 			dynamic = true
@@ -389,6 +488,7 @@ func splitShell(line string, heredocs bool, data bool) ([][]shellWord, string, b
 			inWord = true
 		case r == '#' && !inWord:
 			plain = false
+			comment = true
 			shebang = i+1 < len(runes) && runes[i+1] == '!'
 			word.WriteRune(r)
 			inWord = true
@@ -400,9 +500,9 @@ func splitShell(line string, heredocs bool, data bool) ([][]shellWord, string, b
 			if j < len(runes) && runes[j] == '-' {
 				op, j = "<<-", j+1
 			}
-			delim, quoted, end, open := readDelimiter(runes, j)
+			delim, delimQuoted, end, open := readDelimiter(runes, j)
 			if open {
-				return fail()
+				return fail(false)
 			}
 			if delim == "" || strings.ContainsAny(delim, "$`\n") {
 				plain = false
@@ -412,9 +512,10 @@ func splitShell(line string, heredocs bool, data bool) ([][]shellWord, string, b
 			}
 			endWord()
 			cur = append(cur, shellWord{text: op + delim})
-			pending = append(pending, heredoc{delim: delim, tabs: op == "<<-", quoted: quoted, cmd: len(cmds)})
+			pending = append(pending, heredoc{delim: delim, tabs: op == "<<-", quoted: delimQuoted, cmd: len(cmds)})
 			i = end - 1
 		case r == '\n':
+			comment = false
 			endCmd(false)
 			if len(pending) == 0 {
 				continue
@@ -441,14 +542,16 @@ func splitShell(line string, heredocs bool, data bool) ([][]shellWord, string, b
 						if h.quoted && h.cmd < len(cmds) && !piped[h.cmd] && !glued[h.cmd] && data && feedsData(cmds[h.cmd]) {
 							cuts = append(cuts, [2]int{start, min(lineEnd+1, len(runes))})
 						} else {
-							body, _, ok := splitShell(string(runes[start:pos]), false, false)
-							if !ok {
-								return fail()
+							body := splitShell(string(runes[start:pos]), false, false)
+							if !body.ok {
+								return fail(body.unfollowable)
 							}
-							cmds = append(cmds, body...)
-							piped = append(piped, make([]bool, len(body))...)
-							glued = append(glued, make([]bool, len(body))...)
-							for range body {
+							subs = append(subs, body.subs...)
+							cmds = append(cmds, body.cmds...)
+							patterns = append(patterns, body.patterns...)
+							piped = append(piped, make([]bool, len(body.cmds))...)
+							glued = append(glued, make([]bool, len(body.cmds))...)
+							for range body.cmds {
 								fromBody = append(fromBody, true)
 							}
 						}
@@ -456,7 +559,7 @@ func splitShell(line string, heredocs bool, data bool) ([][]shellWord, string, b
 					pos = lineEnd + 1
 				}
 				if !found {
-					return fail()
+					return fail(false)
 				}
 			}
 			pending = nil
@@ -468,13 +571,37 @@ func splitShell(line string, heredocs bool, data bool) ([][]shellWord, string, b
 			pipe := r == '|' && !(i+1 < len(runes) && runes[i+1] == '|') && !(i > 0 && runes[i-1] == '|')
 			redirect := i > 0 && ((r == '&' && (runes[i-1] == '<' || runes[i-1] == '>')) || (r == '|' && runes[i-1] == '>') ||
 				(r == '|' && runes[i-1] == '&' && startsGlued && len(cur) == 0))
+			before := len(cmds)
 			endCmd(pipe)
 			startsGlued = redirect
+			switch {
+			case r == '(':
+				parens++
+			case r == ')' && parens > 0:
+				parens--
+			case r == ')' && len(cmds) > before:
+				// A case pattern and its alternatives (a|b|*): words to match, not commands.
+				for j := len(cmds) - 1; j >= 0 && (j == len(cmds)-1 || piped[j]); j-- {
+					patterns[j] = true
+				}
+			}
 		case r == ' ' || r == '\t' || r == '\r':
-			endWord()
+			if endWord() {
+				endCmd(false)
+			}
 		default:
-			if strings.ContainsRune("{}[]", r) {
+			switch r {
+			case '{':
+				plain, brace = false, true
+			case '[':
+				plain, bracket = false, true
+			case ']':
 				plain = false
+				glob = glob || bracket
+			case '}':
+				plain = false
+			case '*', '?':
+				glob = true
 			}
 			word.WriteRune(r)
 			inWord = true
@@ -482,12 +609,328 @@ func splitShell(line string, heredocs bool, data bool) ([][]shellWord, string, b
 	}
 	endCmd(false)
 	if len(pending) > 0 && plain {
-		return fail()
+		return fail(false)
 	}
 	if readsBodies() {
 		return splitShell(line, heredocs, false)
 	}
-	return cmds, line, true
+	return splitResult{cmds: cmds, patterns: patterns, subs: subs, rest: line, ok: true}
+}
+
+// doubleQuoted is a double-quoted string as splitShell reads it: its text, the index of its closing quote (noEnd or
+// cannotFollow when there is none), the bodies of its substitutions, whether it holds an expansion, and unplain: an
+// expansion form after which a heredoc is not followed.
+type doubleQuoted struct {
+	text    string
+	end     int
+	subs    []string
+	dynamic bool
+	unplain bool
+}
+
+// readDouble reads a double-quoted string whose text starts at runes[i]: a backslash escapes only $ ` " \ and the
+// newline, and the substitutions in it run.
+func readDouble(runes []rune, i int) doubleQuoted {
+	var d doubleQuoted
+	var b strings.Builder
+	for ; i < len(runes); i++ {
+		r := runes[i]
+		switch {
+		case r == '"':
+			d.text, d.end = b.String(), i
+			return d
+		case r == '\\' && i+1 < len(runes) && strings.ContainsRune("$`\"\\\n", runes[i+1]):
+			i++
+			if runes[i] == '\n' {
+				d.unplain = true
+				continue
+			}
+			b.WriteRune(runes[i])
+		case r == '$' && i+1 < len(runes) && runes[i+1] == '(':
+			end := substitutionEnd(runes, i+2)
+			if end < 0 {
+				d.end = end
+				return d
+			}
+			d.subs = append(d.subs, string(runes[i+2:end]))
+			b.WriteString(string(runes[i : end+1]))
+			d.dynamic, d.unplain, i = true, true, end
+		case r == '`':
+			end := backtickEnd(runes, i+1)
+			if end < 0 {
+				d.end = end
+				return d
+			}
+			d.subs = append(d.subs, unescapeBacktick(runes[i+1:end]))
+			b.WriteString(string(runes[i : end+1]))
+			d.dynamic, d.unplain, i = true, true, end
+		case r == '$':
+			d.dynamic = true
+			d.unplain = d.unplain || (i+1 < len(runes) && strings.ContainsRune("{[", runes[i+1]))
+			b.WriteRune(r)
+		default:
+			b.WriteRune(r)
+		}
+	}
+	d.end = noEnd
+	return d
+}
+
+// substitutionEnd returns the index of the ")" that closes the "$(" whose body starts at runes[i], noEnd when the line
+// leaves it open, cannotFollow when the shells may end it at different places (#2888):
+//   - a heredoc in the body is skipped by bash 4+ and zsh, while bash 3.2 scans its body like any text, so a ")" in it
+//     ends the substitution there and what follows runs outside. Both readings must end at the same place, or bash 3.2
+//     find no end at all (a syntax error, nothing runs). Its comment rule is not known for sure, so it is read both ways;
+//   - a case in the body, whose patterns end in ")", is not followed.
+func substitutionEnd(runes []rune, i int) int {
+	end := parenEnd(runes, i, true, true)
+	if end < 0 {
+		return end
+	}
+	if runsCase(string(runes[i:end])) {
+		return cannotFollow
+	}
+	for _, broad := range []bool{false, true} {
+		if naive := parenEnd(runes, i, false, broad); naive != noEnd && naive != end {
+			return cannotFollow
+		}
+	}
+	return end
+}
+
+// runsCase tells whether a command line holds a case command, read as splitShell reads it (a word "case" in a heredoc
+// or a quoted message is none).
+func runsCase(line string) bool {
+	s := splitShell(line, true, true)
+	if !s.ok {
+		return hasWord(line, "case")
+	}
+	for _, words := range s.cmds {
+		for len(words) > 0 && reservedWords[words[0].text] {
+			words = words[1:]
+		}
+		if len(words) > 0 && words[0].text == "case" {
+			return true
+		}
+	}
+	return false
+}
+
+// parenEnd finds the ")" that closes a "$(" whose body starts at runes[i]. aware: heredoc bodies are skipped (bash 4+,
+// zsh), else scanned as text (bash 3.2); broad: a # right after an operator starts a comment too, not only after a
+// blank.
+func parenEnd(runes []rune, i int, aware bool, broad bool) int {
+	start := i
+	depth := 0
+	var pending []heredoc
+	for ; i < len(runes); i++ {
+		r := runes[i]
+		next := rune(0)
+		if i+1 < len(runes) {
+			next = runes[i+1]
+		}
+		end := i
+		switch {
+		case r == '\\':
+			end = i + 1
+		case r == '\'':
+			end = indexRune(runes, i+1, '\'')
+		case r == '"':
+			end = doubleEnd(runes, i+1, aware, broad)
+		case r == '`':
+			end = backtickEnd(runes, i+1)
+		case r == '$' && next == '(':
+			end = parenEnd(runes, i+2, aware, broad)
+		case r == '$' && next == '{':
+			end = braceEnd(runes, i+2, aware, broad)
+		case r == '$' && next == '\'':
+			end = ansiEnd(runes, i+2)
+		case r == '#' && commentStarts(runes, start, i, broad):
+			nl := indexRune(runes, i, '\n')
+			if nl < 0 {
+				return noEnd
+			}
+			end = nl - 1
+		case r == '(':
+			depth++
+		case r == ')':
+			if depth == 0 {
+				return i
+			}
+			depth--
+		case aware && r == '<' && next == '<':
+			if i+2 < len(runes) && runes[i+2] == '<' {
+				end = i + 2
+				break
+			}
+			j, tabs := i+2, false
+			if j < len(runes) && runes[j] == '-' {
+				j, tabs = j+1, true
+			}
+			delim, _, dEnd, open := readDelimiter(runes, j)
+			if open {
+				return noEnd
+			}
+			if delim != "" {
+				pending = append(pending, heredoc{delim: delim, tabs: tabs})
+			}
+			end = dEnd - 1
+		case r == '\n' && len(pending) > 0:
+			pos := i + 1
+			for _, h := range pending {
+				if pos = heredocBodyEnd(runes, pos, h); pos < 0 {
+					return noEnd
+				}
+			}
+			pending = nil
+			end = pos - 1
+		}
+		if end < 0 {
+			return end
+		}
+		i = end
+	}
+	return noEnd
+}
+
+// heredocBodyEnd returns the index after the line that ends a heredoc's body starting at runes[pos], noEnd if none.
+func heredocBodyEnd(runes []rune, pos int, h heredoc) int {
+	for pos < len(runes) {
+		lineEnd := indexRune(runes, pos, '\n')
+		if lineEnd < 0 {
+			lineEnd = len(runes)
+		}
+		text := string(runes[pos:lineEnd])
+		if h.tabs {
+			text = strings.TrimLeft(text, "\t")
+		}
+		if text == h.delim {
+			return lineEnd + 1
+		}
+		pos = lineEnd + 1
+	}
+	return noEnd
+}
+
+// commentStarts tells whether a # at runes[i] of a substitution's body starting at start begins a comment.
+func commentStarts(runes []rune, start int, i int, broad bool) bool {
+	if i == start {
+		return broad
+	}
+	prev := runes[i-1]
+	return prev == ' ' || prev == '\t' || prev == '\n' || (broad && strings.ContainsRune(";&|()<>", prev))
+}
+
+// doubleEnd returns the index of the quote that closes a double-quoted string starting at runes[i].
+func doubleEnd(runes []rune, i int, aware bool, broad bool) int {
+	for ; i < len(runes); i++ {
+		r := runes[i]
+		end := i
+		switch {
+		case r == '"':
+			return i
+		case r == '\\':
+			end = i + 1
+		case r == '`':
+			end = backtickEnd(runes, i+1)
+		case r == '$' && i+1 < len(runes) && runes[i+1] == '(':
+			end = parenEnd(runes, i+2, aware, broad)
+		case r == '$' && i+1 < len(runes) && runes[i+1] == '{':
+			end = braceEnd(runes, i+2, aware, broad)
+		}
+		if end < 0 {
+			return end
+		}
+		i = end
+	}
+	return noEnd
+}
+
+// braceEnd returns the index of the "}" that closes a "${" whose text starts at runes[i]. A ")" or a single quote in it
+// is read differently by the shells (bash 3.2 ends a substitution at ${x:-)}, a quoted ${…} keeps ' as text), so the
+// rules do not follow it.
+func braceEnd(runes []rune, i int, aware bool, broad bool) int {
+	depth := 0
+	for ; i < len(runes); i++ {
+		r := runes[i]
+		end := i
+		switch {
+		case r == '\\':
+			end = i + 1
+		case r == ')' || r == '\'':
+			return cannotFollow
+		case r == '"':
+			end = doubleEnd(runes, i+1, aware, broad)
+		case r == '`':
+			end = backtickEnd(runes, i+1)
+		case r == '$' && i+1 < len(runes) && runes[i+1] == '(':
+			end = parenEnd(runes, i+2, aware, broad)
+		case r == '{':
+			depth++
+		case r == '}':
+			if depth == 0 {
+				return i
+			}
+			depth--
+		}
+		if end < 0 {
+			return end
+		}
+		i = end
+	}
+	return noEnd
+}
+
+// backtickEnd returns the index of the backtick that closes one whose body starts at runes[i]: the first one not
+// escaped, whatever the quotes, as bash and zsh read it.
+func backtickEnd(runes []rune, i int) int {
+	for ; i < len(runes); i++ {
+		switch runes[i] {
+		case '\\':
+			i++
+		case '`':
+			return i
+		}
+	}
+	return noEnd
+}
+
+// ansiEnd returns the index of the quote that closes an ANSI-C quote ($'…') whose text starts at runes[i].
+func ansiEnd(runes []rune, i int) int {
+	for ; i < len(runes); i++ {
+		switch runes[i] {
+		case '\\':
+			i++
+		case '\'':
+			return i
+		}
+	}
+	return noEnd
+}
+
+// unescapeBacktick returns the command line of a backtick substitution: in it, \\, \` and \$ stand for \, ` and $.
+func unescapeBacktick(body []rune) string {
+	var b strings.Builder
+	for i := 0; i < len(body); i++ {
+		if body[i] == '\\' && i+1 < len(body) && strings.ContainsRune("\\`$", body[i+1]) {
+			i++
+		}
+		b.WriteRune(body[i])
+	}
+	return b.String()
+}
+
+// hasWord tells whether a command line holds the bare word w.
+func hasWord(line string, w string) bool {
+	fields := strings.FieldsFunc(line, func(r rune) bool {
+		return r == ' ' || r == '\t' || r == '\n' || r == '\r' || strings.ContainsRune(";&|()", r)
+	})
+	for _, f := range fields {
+		if f == w {
+			return true
+		}
+	}
+	return false
 }
 
 // readDelimiter reads a heredoc's delimiter from runes[i:], quotes removed, up to the next blank or operator. quoted:
@@ -587,21 +1030,34 @@ func indexRune(runes []rune, from int, r rune) int {
 }
 
 func commandDenyReason(line string, c PermissionCheck) string {
-	return scriptDenyReason(line, c, c.Cwd, true, 0)
+	// Each $(…) is read again with what it nests: past a bound, the reading would cost more than it is worth.
+	if strings.Count(line, "$(") > maxSubstitutions {
+		return reasonOpaque + reasonTooDeep
+	}
+	return scriptDenyReason(line, c, workDirs{dirs: []string{c.Cwd}, known: true}, 0)
 }
 
-// scriptDenyReason reads one command line; depth counts the shells (sh -c, eval) it was found in. A command line
-// given to a shell is one quoted word: it is read again by the same rules, as the shell would run it.
-func scriptDenyReason(line string, c PermissionCheck, cwd string, cwdKnown bool, depth int) string {
+// The detail of a line whose substitution the shells may end at different places (#2888).
+const reasonUnfollowable = "a command substitution the shells may end at different places"
+
+// The characters an unreadable line's words are trimmed of before they are compared with a command's name: the quotes,
+// substitutions and groups glued to them (`rm, $(rm, {rm).
+const fallbackTrim = "'\"`$(){};&|!"
+
+// scriptDenyReason reads one command line; depth counts the shells (sh -c, eval) and the substitutions it was found
+// in. A command line given to a shell is one quoted word: it is read again by the same rules, as the shell would run
+// it. So is the body of each substitution ($(…), `…`), in a folder the rules no longer know.
+func scriptDenyReason(line string, c PermissionCheck, wd workDirs, depth int) string {
 	if depth > maxShellDepth {
 		return reasonOpaque + reasonTooDeep
 	}
-	cmds, rest, ok := splitCommands(line)
-	if !ok {
+	s := splitShell(line, true, true)
+	cmds := s.cmds
+	if !s.ok {
 		// Unreadable: every word is checked, and any command the rules know in it is taken at its worst.
 		var words []shellWord
-		for _, f := range strings.Fields(rest) {
-			words = append(words, shellWord{text: strings.Trim(f, `'"`), dynamic: strings.ContainsAny(f, "$`"),
+		for _, f := range strings.Fields(s.rest) {
+			words = append(words, shellWord{text: strings.Trim(f, fallbackTrim), dynamic: strings.ContainsAny(f, "$`"),
 				shebang: strings.HasPrefix(f, "#!")})
 		}
 		cmds = [][]shellWord{words}
@@ -611,41 +1067,72 @@ func scriptDenyReason(line string, c PermissionCheck, cwd string, cwdKnown bool,
 			}
 		}
 	}
-	for _, words := range cmds {
+	// What asks only when nothing more precise does: the reason names the command the rules found.
+	deferred := ""
+	if s.unfollowable {
+		deferred = reasonOpaque + reasonUnfollowable
+	}
+	for k, words := range cmds {
 		for _, w := range words {
 			if p := credentialInWord(w.text, c.Home); p != "" {
 				return reasonCredential + clipDetail(p)
 			}
 		}
-		words = stripWrappers(words)
+		words, head := stripWrappers(words)
+		if head.opaque != "" {
+			return reasonOpaque + head.opaque
+		}
 		if len(words) == 0 || words[0].shebang {
 			continue
 		}
-		// Inside a shell's command line, a command whose name is an expansion ($CMD, $(…)) is anything at all.
-		if depth > 0 && words[0].dynamic {
-			return reasonOpaque + clipDetail(words[0].text)
+		// A command whose name is an expansion ($CMD, $(…), $'\x72m', {rm,-rf,/x}, /bin/r?) is anything at all (#2888):
+		// it asks, after what the rules can name. A case pattern (*) …) is no command.
+		if words[0].dynamic || words[0].glob {
+			if s.ok && s.patterns[k] {
+				continue
+			}
+			if deferred == "" {
+				deferred = reasonOpaque + clipDetail(words[0].text)
+			}
+			continue
 		}
-		name := path.Base(words[0].text)
+		here := wd
+		if head.movesDir {
+			here = workDirs{}
+		}
+		// zsh expands =rm to the path of rm.
+		name := path.Base(strings.TrimPrefix(words[0].text, "="))
 		switch {
-		case name == "cd":
-			cwd, cwdKnown = changeDir(cwd, cwdKnown, words[1:], c.Home)
+		case name == "cd" || name == "pushd" || name == "chdir":
+			wd = wd.cd(words[1:], c.Home)
+		case name == "popd":
+			wd = workDirs{}
 		case name == "security":
 			return reasonKeychain
 		case name == "rm":
-			if target := removeTarget(words[1:], cwd, cwdKnown, c); target != "" {
+			if target := here.removeTarget(words[1:], c); target != "" {
 				return reasonRemove + clipDetail(target)
 			}
 		case name == "git":
-			if branch := forcePushTarget(words[1:], cwd, cwdKnown, c); branch != "" {
+			if branch := here.forcePushTarget(words[1:], c); branch != "" {
 				return reasonForcePush + clipDetail(branch)
 			}
 		case inlineShells[name]:
 			if script, ok := shellScript(words[1:]); ok {
-				if reason := scriptDenyReason(script.text, c, cwd, cwdKnown, depth+1); reason != "" {
+				if reason := scriptDenyReason(script.text, c, here, depth+1); reason != "" {
 					return reason
 				}
 			} else if shellReadsStdin(words[1:]) {
 				return reasonOpaque + name + reasonStdinDetail
+			}
+		case name == "su":
+			// su runs its -c command line through the user's shell, else a shell reading its standard input.
+			script, ok := suScript(words[1:])
+			if !ok {
+				return reasonOpaque + name + reasonStdinDetail
+			}
+			if reason := scriptDenyReason(script, c, workDirs{}, depth+1); reason != "" {
+				return reason
 			}
 		case name == "source" || name == ".":
 			if len(words) < 2 || isStdinOperand(words[1].text) {
@@ -656,37 +1143,143 @@ func scriptDenyReason(line string, c PermissionCheck, cwd string, cwdKnown bool,
 			for _, w := range words[1:] {
 				texts = append(texts, w.text)
 			}
-			if reason := scriptDenyReason(strings.Join(texts, " "), c, cwd, cwdKnown, depth+1); reason != "" {
+			if reason := scriptDenyReason(strings.Join(texts, " "), c, here, depth+1); reason != "" {
 				return reason
 			}
-		case name == "xargs":
-			// xargs runs its command on words it reads at run time: the rules cannot see them.
-			return reasonOpaque + "xargs"
+		case name == "trap" || name == "alias":
+			// trap's action and an alias's value are command lines the shell runs later (on a signal, at exit, on the
+			// next line).
+			for _, script := range deferredScripts(name, words[1:]) {
+				if reason := scriptDenyReason(script, c, workDirs{}, depth+1); reason != "" {
+					return reason
+				}
+			}
+		case name == "hash":
+			// hash -p /bin/rm x, zsh's hash x=/bin/rm: a name now runs another program.
+			for _, w := range words[1:] {
+				if w.text == "-p" || strings.Contains(w.text, "=") {
+					return reasonOpaque + "hash " + clipDetail(w.text)
+				}
+			}
+		case name == "xargs" || name == "parallel":
+			// xargs and parallel run their command on words they read at run time: the rules cannot see them.
+			return reasonOpaque + name
 		case name == "find":
 			for _, w := range words[1:] {
 				if findActions[w.text] {
 					return reasonOpaque + "find " + w.text
 				}
 			}
-		case isInterpreter(name):
-			if opt := inlineProgramOption(name, words[1:]); opt != "" {
-				return reasonOpaque + name + " " + opt
+		default:
+			if spec, ok := interpreterOf(name); ok {
+				if reason := interpreterReason(name, spec, words[1:]); reason != "" {
+					return reason
+				}
 			}
-			if interpreterReadsStdin(name, words[1:]) {
-				return reasonOpaque + name + reasonStdinDetail
-			}
+		}
+	}
+	for _, body := range s.subs {
+		if reason := scriptDenyReason(body, c, workDirs{}, depth+1); reason != "" {
+			return reason
+		}
+	}
+	return deferred
+}
+
+// workDirs are the folders a command may run in (#2888): a cd may fail, or run in a subshell or a pipeline, so the
+// folders before it stay possible. known false: one of them is unknown.
+type workDirs struct {
+	dirs  []string
+	known bool
+}
+
+// cd adds the folder a cd, pushd or chdir goes to.
+func (wd workDirs) cd(args []shellWord, home string) workDirs {
+	next := workDirs{dirs: append([]string(nil), wd.dirs...), known: wd.known}
+	if !wd.known {
+		dir, ok := changeDir("", false, args, home)
+		if ok {
+			next.dirs = append(next.dirs, dir)
+		}
+		return next
+	}
+	for _, d := range wd.dirs {
+		dir, ok := changeDir(d, true, args, home)
+		if !ok {
+			next.known = false
+			continue
+		}
+		next.dirs = append(next.dirs, dir)
+	}
+	return next
+}
+
+// removeTarget is removeTarget in each folder the command may run in.
+func (wd workDirs) removeTarget(args []shellWord, c PermissionCheck) string {
+	if !wd.known || len(wd.dirs) == 0 {
+		return removeTarget(args, "", false, c)
+	}
+	for _, d := range wd.dirs {
+		if target := removeTarget(args, d, true, c); target != "" {
+			return target
 		}
 	}
 	return ""
 }
 
+// forcePushTarget is forcePushTarget in each folder the command may run in.
+func (wd workDirs) forcePushTarget(args []shellWord, c PermissionCheck) string {
+	if !wd.known || len(wd.dirs) == 0 {
+		return forcePushTarget(args, "", false, c)
+	}
+	for _, d := range wd.dirs {
+		if branch := forcePushTarget(args, d, true, c); branch != "" {
+			return branch
+		}
+	}
+	return ""
+}
+
+// deferredScripts returns the command lines trap or alias keeps for later: trap's action (its first operand), each
+// alias's value (name=value).
+func deferredScripts(name string, args []shellWord) []string {
+	var scripts []string
+	for _, a := range args {
+		switch {
+		case name == "trap" && strings.HasPrefix(a.text, "-"):
+		case name == "trap":
+			return []string{a.text}
+		case strings.HasPrefix(a.text, "-"):
+		default:
+			if eq := strings.IndexByte(a.text, '='); eq > 0 {
+				scripts = append(scripts, a.text[eq+1:])
+			}
+		}
+	}
+	return scripts
+}
+
+// suScript returns the command line of su -c '…' (also --command, --command=…), ok false when su starts a shell.
+func suScript(args []shellWord) (string, bool) {
+	for i, a := range args {
+		switch {
+		case (a.text == "-c" || a.text == "--command") && i+1 < len(args):
+			return args[i+1].text, true
+		case strings.HasPrefix(a.text, "--command="):
+			return strings.TrimPrefix(a.text, "--command="), true
+		}
+	}
+	return "", false
+}
+
 // watchedCommand: the commands an unreadable line is searched for.
 func watchedCommand(name string) bool {
 	switch name {
-	case "rm", "git", "security", "eval", "xargs", "find", "source":
+	case "rm", "git", "security", "eval", "xargs", "parallel", "find", "source", "su", "trap", "alias", "hash":
 		return true
 	}
-	return inlineShells[name] || isInterpreter(name)
+	_, interpreter := interpreterOf(name)
+	return inlineShells[name] || interpreter
 }
 
 // shellScript returns the command line of `sh -c '…'` (also -ec, -lc…), ok false when the shell runs a script file
@@ -727,10 +1320,6 @@ func shellScript(args []shellWord) (shellWord, bool) {
 
 const reasonStdinDetail = " reads its program from standard input"
 
-// The interpreters' options that take the next word as their value; -m runs a module, not standard input.
-var interpreterValueOptions = map[string]bool{"-W": true, "-X": true, "-r": true, "--require": true, "--import": true,
-	"--loader": true, "-C": true, "--conditions": true, "-I": true}
-
 // Options that print and exit: `python3 --version` reads no program.
 var printOnlyOptions = map[string]bool{"--version": true, "-V": true, "-v": true, "--help": true, "-h": true}
 
@@ -764,55 +1353,192 @@ func shellReadsStdin(args []shellWord) bool {
 	return true
 }
 
-// interpreterReadsStdin tells whether an interpreter without an inline program takes it from standard input
-// (… | python3, node -, perl < x).
-func interpreterReadsStdin(name string, args []shellWord) bool {
-	for i := 0; i < len(args); i++ {
-		a := args[i].text
-		switch {
-		case a == "--":
-		case printOnlyOptions[a]:
-			return false
-		case a == "-m" && strings.HasPrefix(name, "python"):
-			return false
-		case interpreterValueOptions[a]:
-			i++
-		case strings.HasPrefix(a, "-") && len(a) > 1:
-		default:
-			return isStdinOperand(a)
-		}
-	}
-	return true
+// interpreterSpec says how an interpreter takes its program (#664, #2888).
+type interpreterSpec struct {
+	// inline: the letters of the short options whose value is the program (python -c, perl -e); long: the long options
+	// that are (node --eval).
+	inline string
+	long   []string
+	// values: its options that take the next words as their value, and how many.
+	values map[string]int
+	// files: the options whose value is the file of its program (awk -f, jq -f): standard input there asks.
+	files []string
+	// operandProgram: its first operand is the program itself (awk, jq), so standard input is only its data.
+	operandProgram bool
+	// runsCommands: such a program can start commands (awk's system() and pipes): one that may asks.
+	runsCommands bool
 }
 
-func isInterpreter(name string) bool {
-	return inlineInterpreters[name] || strings.HasPrefix(name, "python")
+var nodeSpec = interpreterSpec{inline: "eEp", long: []string{"--eval", "--print"},
+	values: map[string]int{"-r": 1, "--require": 1, "--import": 1, "--loader": 1, "-C": 1, "--conditions": 1}}
+
+var pythonSpec = interpreterSpec{inline: "c", values: map[string]int{"-W": 1, "-X": 1}}
+
+var awkSpec = interpreterSpec{inline: "e", long: []string{"--source"}, operandProgram: true, runsCommands: true,
+	files: []string{"-f", "--file", "-E", "--exec"},
+	values: map[string]int{"-f": 1, "--file": 1, "-E": 1, "--exec": 1, "-i": 1, "--include": 1, "-v": 1, "--assign": 1,
+		"-F": 1, "--field-separator": 1, "-l": 1, "--load": 1}}
+
+var jqSpec = interpreterSpec{operandProgram: true, files: []string{"-f", "--from-file"},
+	values: map[string]int{"-f": 1, "--from-file": 1, "--arg": 2, "--argjson": 2, "--slurpfile": 2, "--rawfile": 2,
+		"--indent": 1, "-L": 1}}
+
+// The interpreters whose program the rules cannot read, by name; python*, pypy* are pythonSpec. Each one that takes
+// its program from standard input when given no file asks then (#2888: php, lua, R, osascript and the others).
+var interpreters = map[string]interpreterSpec{
+	"node": nodeSpec, "nodejs": nodeSpec,
+	"perl":       {inline: "eEp"},
+	"ruby":       {inline: "eEp", values: map[string]int{"-I": 1, "-r": 1, "-C": 1}},
+	"irb":        {values: map[string]int{"-I": 1, "-r": 1}},
+	"php":        {inline: "rBRE", files: []string{"-f", "-F"}, values: map[string]int{"-f": 1, "-F": 1, "-c": 1, "-d": 1, "-z": 1}},
+	"lua":        {inline: "e", values: map[string]int{"-l": 1}},
+	"luajit":     {inline: "e", values: map[string]int{"-l": 1}},
+	"Rscript":    {inline: "e"},
+	"R":          {inline: "e", files: []string{"-f", "--file"}, values: map[string]int{"-f": 1}},
+	"osascript":  {inline: "e", values: map[string]int{"-l": 1, "-s": 1}},
+	"tclsh":      {},
+	"wish":       {},
+	"expect":     {inline: "c", files: []string{"-f"}, values: map[string]int{"-f": 1}},
+	"julia":      {inline: "eE", values: map[string]int{"-L": 1}},
+	"guile":      {inline: "c"},
+	"racket":     {inline: "e"},
+	"elixir":     {inline: "e"},
+	"groovy":     {inline: "e"},
+	"bun":        {inline: "ep", long: []string{"--eval", "--print"}},
+	"pwsh":       {inline: "cCeE"},
+	"powershell": {inline: "cCeE"},
+	"awk":        awkSpec, "gawk": awkSpec, "mawk": awkSpec, "nawk": awkSpec,
+	"jq": jqSpec, "gojq": jqSpec,
+}
+
+func interpreterOf(name string) (interpreterSpec, bool) {
+	if strings.HasPrefix(name, "python") || strings.HasPrefix(name, "pypy") {
+		return pythonSpec, true
+	}
+	spec, ok := interpreters[name]
+	return spec, ok
+}
+
+// interpreterReason says why an interpreter's command asks: its program is on the command line (python -c, an awk
+// program that may run commands) or comes from standard input (… | python3, php, awk -f -).
+func interpreterReason(name string, spec interpreterSpec, args []shellWord) string {
+	// Read once without the options' values and once with them: an option the rules do not know may hide the next.
+	for _, values := range []bool{false, true} {
+		if opt := inlineProgramOption(spec, args, values); opt != "" {
+			return reasonOpaque + name + " " + opt
+		}
+	}
+	if interpreterReadsStdin(name, spec, args) {
+		return reasonOpaque + name + reasonStdinDetail
+	}
+	return ""
 }
 
 // inlineProgramOption returns the option that gives an interpreter its program on the command line (python -c,
-// node -e / -p, perl -e / -E, ruby -e), "" when it runs a file.
-func inlineProgramOption(name string, args []shellWord) string {
-	letters := "eEp"
-	if strings.HasPrefix(name, "python") {
-		letters = "c"
-	}
-	for _, a := range args {
-		t := a.text
+// node -e / -p, perl -e / -E, ruby -e), or "program" for an awk program that may run commands; "" when it runs a
+// file. values: the options' values are skipped.
+func inlineProgramOption(spec interpreterSpec, args []shellWord, values bool) string {
+	fromFile := false
+	for i := 0; i < len(args); i++ {
+		t := args[i].text
 		switch {
 		case t == "--":
-			return ""
-		case t == "--eval" || t == "--print" || strings.HasPrefix(t, "--eval=") || strings.HasPrefix(t, "--print="):
+			return operandProgram(spec, args, i+1, fromFile)
+		case longInline(spec, t):
 			return t
-		case strings.HasPrefix(t, "--"):
 		case strings.HasPrefix(t, "-") && len(t) > 1:
-			if strings.ContainsAny(t[1:], letters) {
+			if !strings.HasPrefix(t, "--") && strings.ContainsAny(t[1:], spec.inline) {
 				return t
 			}
+			if _, _, exact, ok := fileOption(spec, t); ok && exact {
+				fromFile = true
+			}
+			if values {
+				i += spec.values[t]
+			}
 		default:
-			return ""
+			return operandProgram(spec, args, i, fromFile)
 		}
 	}
 	return ""
+}
+
+// operandProgram returns "program" when args[i] is an awk program that may start a command (system(), a pipe).
+func operandProgram(spec interpreterSpec, args []shellWord, i int, fromFile bool) string {
+	if !spec.runsCommands || fromFile || i >= len(args) {
+		return ""
+	}
+	if p := args[i].text; args[i].dynamic || strings.Contains(p, "system") || strings.Contains(p, "|") {
+		return "program"
+	}
+	return ""
+}
+
+func longInline(spec interpreterSpec, t string) bool {
+	for _, l := range spec.long {
+		if t == l || strings.HasPrefix(t, l+"=") {
+			return true
+		}
+	}
+	return false
+}
+
+// fileOption reads an option of spec that names its program's file: -f x, -fx, --file=x, or the letter among others
+// (-rf x). value: the file when glued; next: the file is the next word; exact: the option is that one alone, not a
+// letter among others whose values the rules may misread (awk -vfile=x).
+func fileOption(spec interpreterSpec, t string) (value string, next bool, exact bool, ok bool) {
+	for _, f := range spec.files {
+		switch {
+		case t == f:
+			return "", true, true, true
+		case strings.HasPrefix(t, f+"="):
+			return t[len(f)+1:], false, true, true
+		case strings.HasPrefix(f, "--") || strings.HasPrefix(t, "--"):
+		case strings.HasPrefix(t, f):
+			return t[len(f):], false, true, true
+		case strings.ContainsRune(t[1:], rune(f[1])):
+			k := strings.IndexRune(t[1:], rune(f[1])) + 1
+			return t[k+1:], k == len(t)-1, false, true
+		}
+	}
+	return "", false, false, false
+}
+
+// interpreterReadsStdin tells whether an interpreter without an inline program takes it from standard input
+// (… | python3, node -, perl < x, awk -f -).
+func interpreterReadsStdin(name string, spec interpreterSpec, args []shellWord) bool {
+	fromFile := false
+	for i := 0; i < len(args); i++ {
+		a := args[i].text
+		value, next, exact, isFile := "", false, false, false
+		if strings.HasPrefix(a, "-") && len(a) > 1 {
+			value, next, exact, isFile = fileOption(spec, a)
+		}
+		switch {
+		case a == "--":
+		case len(args) == 1 && printOnlyOptions[a] && spec.values[a] == 0:
+			return false
+		case a == "-m" && strings.HasPrefix(name, "python"):
+			return false
+		case isFile:
+			if next && i+1 < len(args) {
+				i++
+				value = args[i].text
+			}
+			if isStdinOperand(value) {
+				return true
+			}
+			fromFile = fromFile || exact
+		case strings.HasPrefix(a, "-") && len(a) > 1:
+			i += spec.values[a]
+		default:
+			if fromFile || spec.operandProgram {
+				return false
+			}
+			return isStdinOperand(a)
+		}
+	}
+	return !fromFile && !spec.operandProgram
 }
 
 // credentialInWord returns the credential path a word names, "". A word with spaces is a quoted string (a message,
@@ -845,23 +1571,58 @@ func trimRedirect(word string) string {
 	return strings.TrimLeft(word, "<>&@0123456789")
 }
 
-// stripWrappers drops leading assignments (FOO=bar) and the programs that run the next word (sudo, env…), with their
-// options.
-func stripWrappers(words []shellWord) []shellWord {
+// commandHead is what stood before a command's name. movesDir: a wrapper runs it in another folder (env -C, sudo -D);
+// opaque: the detail of a wrapper that runs what the rules cannot read (env -S, a sudo -s reading its standard input).
+type commandHead struct {
+	movesDir bool
+	opaque   string
+}
+
+// stripWrappers drops what stands before a command's name: leading assignments (FOO=bar), the shell's reserved words
+// (#2888) and the programs that run the next word (sudo, env…), with their options.
+func stripWrappers(words []shellWord) ([]shellWord, commandHead) {
+	var head commandHead
 	for len(words) > 0 {
 		w := words[0].text
+		switch {
+		case headerWords[w]:
+			return nil, head
+		case reservedWords[w]:
+			words = words[1:]
+			continue
+		case namedWords[w]:
+			words = words[min(2, len(words)):]
+			continue
+		}
 		if eq := strings.IndexByte(w, '='); eq > 0 && !strings.ContainsAny(w[:eq], "/-") {
 			words = words[1:]
 			continue
 		}
 		name := path.Base(w)
 		if !commandWrappers[name] {
-			return words
+			return words, head
 		}
 		words = words[1:]
-		for len(words) > 0 && strings.HasPrefix(words[0].text, "-") {
+		shell := false
+		for len(words) > 0 && strings.HasPrefix(words[0].text, "-") && words[0].text != "-" {
 			opt := words[0].text
 			words = words[1:]
+			if opt == "--" {
+				break
+			}
+			short := !strings.HasPrefix(opt, "--")
+			switch name {
+			case "env":
+				if strings.HasPrefix(opt, "--split-string") || (short && strings.ContainsRune(opt[1:], 'S')) {
+					// env -S splits a string into a command line of its own.
+					head.opaque = "env -S"
+					return nil, head
+				}
+				head.movesDir = head.movesDir || strings.HasPrefix(opt, "--chdir") || (short && strings.ContainsRune(opt[1:], 'C'))
+			case "sudo", "doas":
+				shell = shell || opt == "--shell" || opt == "--login" || (short && strings.ContainsAny(opt[1:], "si"))
+				head.movesDir = head.movesDir || strings.HasPrefix(opt, "--chdir") || opt == "-D"
+			}
 			if wrapperValueOptions[name][opt] && len(words) > 0 {
 				words = words[1:]
 			}
@@ -869,8 +1630,13 @@ func stripWrappers(words []shellWord) []shellWord {
 		if wrapperLeadingOperand[name] && len(words) > 0 {
 			words = words[1:]
 		}
+		if shell && len(words) == 0 {
+			// sudo -s and sudo -i without a command start a shell that reads its standard input.
+			head.opaque = name + reasonStdinDetail
+			return nil, head
+		}
 	}
-	return words
+	return words, head
 }
 
 func changeDir(cwd string, known bool, args []shellWord, home string) (string, bool) {
