@@ -1009,6 +1009,15 @@ func TestDenyListSymlinks(t *testing.T) {
 		"cd lnk && rm -rf ../app",
 		"rm -rf up/victim",
 		"rm -rf real/../lnk/sub",
+		// A pattern that matches the link (#2888 review, round 2).
+		"rm -rf ln?/sub",
+		"rm -rf l*/sub",
+		"rm -rf [l]nk/sub",
+		"rm -rf [!r]nk/sub",
+		"rm -rf l*/",
+		"rm -rf **/sub",
+		"cd ln? && rm -rf sub",
+		"cd l* && rm -rf sub",
 	} {
 		if got := check(command); !strings.HasPrefix(got, reasonRemove) {
 			t.Errorf("%q: %q, want %q…", command, got, reasonRemove)
@@ -1019,6 +1028,9 @@ func TestDenyListSymlinks(t *testing.T) {
 		"rm -rf real/sub",
 		"rm -rf real/../real/sub",
 		"cd real && rm -rf sub",
+		"rm -rf l*",
+		"rm -rf re?l/sub",
+		"rm -rf real/s*",
 	} {
 		if got := check(command); got != "" {
 			t.Errorf("%q: denied (%s), want approved", command, got)
@@ -1028,6 +1040,140 @@ func TestDenyListSymlinks(t *testing.T) {
 	patch := "*** Begin Patch\n*** Delete File: lnk/sub/x.go\n*** End Patch"
 	if got := DenyReason(PermissionCheck{Tool: codexPatchTool, Input: map[string]any{"command": patch}, Cwd: session}); !strings.HasPrefix(got, reasonRemove) {
 		t.Errorf("patch through a link: %q, want %q…", got, reasonRemove)
+	}
+}
+
+// #2888, review of round 2: forms the round-2 readers missed, each run by bash 3.2 or zsh 5.9 (or GNU sed).
+func TestDenyListRound2Review(t *testing.T) {
+	asks := []struct {
+		command string
+		want    string
+	}{
+		// git takes an unambiguous prefix of a long option.
+		{"git rebase --exe 'rm -rf /zz' HEAD~1", reasonRemove},
+		{"git rebase --exe='rm -rf /zz' HEAD~1", reasonRemove},
+		// --ex also abbreviates --extcmd: it asks.
+		{"git rebase --ex='rm -rf /zz' HEAD~1", reasonOpaque + "git rebase --ex"},
+		{"diff <(rm -rf /zz) x", reasonRemove},
+		{"bash <(echo x)", reasonOpaque},
+		{"git push --receive-p='rm -rf /zz; git-receive-pack' origin HEAD:refs/heads/x", reasonOpaque + "git push --receive-p"},
+		{"git fetch --upload-p='rm -rf /zz' origin", reasonOpaque + "git fetch --upload-p"},
+		{"git ls-remote --upload-p='rm -rf /zz' origin", reasonOpaque + "git ls-remote --upload-p"},
+		{"git grep --no-index -O'rm -rf /zz' rm x.sh", reasonOpaque + "git grep -O"},
+		{"git grep -iO'rm -rf /zz' x", reasonOpaque + "git grep -iO"},
+		{"git grep --open-files-in-pager='rm -rf /zz' x", reasonOpaque + "git grep --open-files-in-pager"},
+		{"git grep --open='rm -rf /zz' x", reasonOpaque + "git grep --open"},
+		// A read verb after the name and value is the value's tail, not git config's subcommand.
+		{"git config alias.zz '!rm -rf /zz' list; git zz", reasonOpaque + "git config alias.zz"},
+		{"git config alias.zz '!rm -rf /zz' edit", reasonOpaque + "git config alias.zz"},
+		{"git config --add alias.zz '!rm -rf /zz' get", reasonOpaque + "git config alias.zz"},
+		// rsync -e glued to its value, or in a group.
+		{"rsync -e'sh -c \"rm -rf /zz\"' a.txt h:y", reasonRemove},
+		{"rsync -ae'sh -c \"rm -rf /zz\"' a.txt h:y", reasonRemove},
+		{"rsync -ave 'sh -c \"rm -rf /zz\"' a.txt h:y", reasonRemove},
+		// ssh's configuration read from the line.
+		{"ssh -F /dev/stdin -o BatchMode=yes x true <<< 'ProxyCommand rm -rf /zz'", reasonOpaque + "ssh -F"},
+		{"ssh -F <(echo 'ProxyCommand rm -rf /zz') x true", reasonOpaque},
+		{"scp -F - a x:b", reasonOpaque + "scp -F"},
+		// sqlite3 takes a dot-command abbreviated; -cmd is no SQL operand; --separator takes a value.
+		{"sqlite3 :memory: '.sh rm -rf /zz'", reasonOpaque + "sqlite3 .sh"},
+		{"sqlite3 :memory: '.sy rm -rf /zz'", reasonOpaque + "sqlite3 .sy"},
+		{"sqlite3 :memory: '.she rm -rf /zz'", reasonOpaque + "sqlite3 .she"},
+		{"sqlite3 -cmd '.sh rm -rf /zz' x.db 'select 1'", reasonOpaque + "sqlite3 .sh"},
+		{"echo '.shell rm -rf /zz' | sqlite3 -cmd 'select 1' x.db", reasonOpaque + "sqlite3" + reasonStdinDetail},
+		{"echo '.shell rm -rf /zz' | sqlite3 --separator , x.db", reasonOpaque + "sqlite3" + reasonStdinDetail},
+		{"sqlite3 -init /dev/stdin x.db 'select 1' <<< '.shell rm -rf /zz'", reasonOpaque + "sqlite3 -init"},
+		// vim groups its short options; VIMINIT and EXINIT are ex commands run at start.
+		{"vim -Nesc '!rm -rf /zz'", reasonOpaque + "vim -Nesc"},
+		{"vim -NEsc '!rm -rf /zz'", reasonOpaque + "vim -NEsc"},
+		{"VIMINIT='!rm -rf /zz' vim -n -T dumb x.txt", reasonOpaque + reasonEnvCode + "VIMINIT"},
+		{"EXINIT='!rm -rf /zz' vi x.txt", reasonOpaque + reasonEnvCode + "EXINIT"},
+		// The package managers' global options before exec, npm's abbreviations and npm explore.
+		{"npm --yes exec -c 'rm -rf /zz'", reasonOpaque + "npm --yes exec"},
+		{"npm -y exec -c 'rm -rf /zz'", reasonOpaque + "npm -y exec"},
+		{"npm --prefix . exec --call='rm -rf /zz'", reasonOpaque + "npm --prefix exec"},
+		{"npm exe -c 'rm -rf /zz'", reasonRemove},
+		{"npm explore x -- rm -rf /zz", reasonOpaque + "npm explore"},
+		{"pnpm -C . exec rm -rf /zz", reasonOpaque + "pnpm -C exec"},
+		{"uv -q run rm -rf /zz", reasonOpaque + "uv -q run"},
+		// GNU sed's abbreviated long options, and a script file read from the line.
+		{"gsed --expr='1e rm -rf /zz' x.txt", reasonOpaque + "gsed"},
+		{"gsed --e '1e rm -rf /zz' x.txt", reasonOpaque + "gsed"},
+		{"echo '1e rm -rf /zz' | gsed -f - x.txt", reasonOpaque + "gsed -f"},
+		{"gsed -f <(echo '1e rm -rf /zz') x.txt", reasonOpaque},
+		{"gsed --fi=/dev/stdin x.txt", reasonOpaque + "gsed --file"},
+		// A link renamed or copied on the line: no path through it can be placed.
+		{"mv lnk lnk2 && rm -rf lnk2/sub", reasonRemove},
+		{"cp -R lnk lnk3 && rm -rf lnk3/sub", reasonRemove},
+		{"cp -a lnk lnk3 && rm -rf lnk3/sub", reasonRemove},
+		{"tar xf links.tar && rm -rf lnk/sub", reasonRemove},
+		// zsh splices "$A[@]" into words of its own: the command is anything.
+		{"read -A A <<< 'rm -rf /zz'; \"$A[@]/bin/python\" x.py", reasonOpaque},
+		{"\"$A[1]/bin/python\" x.py", reasonOpaque},
+		// Programs that read a command line from their environment.
+		{"GH_PAGER='rm -rf /zz' gh pr list", reasonRemove},
+		{"SUDO_EDITOR='rm -rf /zz' sudoedit x", reasonRemove},
+		{"LESS='+!rm -rf /zz' less x.txt", reasonOpaque + reasonEnvCode + "LESS"},
+		// Other runners: read like yarn exec, or asking.
+		{"bundle exec rm -rf /zz", reasonRemove},
+		{"poetry run rm -rf /zz", reasonRemove},
+		{"poetry -C x run rm -rf /zz", reasonOpaque + "poetry -C run"},
+		{"mise exec -- rm -rf /zz", reasonRemove},
+		{"direnv exec . rm -rf /zz", reasonRemove},
+		{"cross-env A=1 rm -rf /zz", reasonRemove},
+		{"hyperfine --runs 1 'rm -rf /zz'", reasonOpaque + "hyperfine"},
+		{"tmux new -d 'rm -rf /zz'", reasonOpaque + "tmux new"},
+		{"conda run -n x rm -rf /zz", reasonOpaque + "conda run"},
+		{"git -c pull.twohead=x pull", reasonOpaque + "git -c pull.twohead"},
+	}
+	for _, tc := range asks {
+		got := DenyReason(bash(tc.command))
+		if got == "" || !strings.HasPrefix(strings.ToLower(got), strings.ToLower(tc.want)) {
+			t.Errorf("%q: %q, want %q…", tc.command, got, tc.want)
+		}
+	}
+	approved := []string{
+		"git rebase --exe 'go test ./...' HEAD~3",
+		"git format-patch --to=x@y.z HEAD~1",
+		"git send-email --cc=x@y.z --to x@y.z 0001.patch",
+		"git grep -n -e TODO -- pkg",
+		"git grep -i Open",
+		"git config --get alias.co",
+		"git config list",
+		"git config get user.email",
+		"git config user.email x@y.z",
+		"git push origin HEAD",
+		"rsync -av -e ssh a host:b",
+		"rsync -ae ssh a host:b",
+		"ssh -F ssh_config.test host uptime",
+		"diff <(sort a) <(sort b)",
+		"sqlite3 x.db '.tables'",
+		"sqlite3 x.db '.schema t'",
+		"sqlite3 -cmd '.mode csv' x.db 'select 1'",
+		"sqlite3 .local.db 'select 1'",
+		"vim -N -n x",
+		"vim -R x",
+		"npm --prefix web run build",
+		"npm exe -- eslint .",
+		"npm -w web test",
+		"uv run pytest -q",
+		"gsed --expression='s/a/b/' x",
+		"gsed -f fix.sed x",
+		"gsed --in-place 's/a/b/' x",
+		"cp a.txt b.txt && rm -rf build/x",
+		"\"$VENV/bin/python\" x.py",
+		"bundle exec rspec",
+		"poetry run pytest -q",
+		"mise exec -- go test ./...",
+		"cross-env NODE_ENV=test vitest run",
+		"tmux ls",
+		"git -c pull.rebase=true pull",
+		"LESS=-R less x.log",
+	}
+	for _, command := range approved {
+		if got := DenyReason(bash(command)); got != "" {
+			t.Errorf("%q: denied (%s), want approved", command, got)
+		}
 	}
 }
 

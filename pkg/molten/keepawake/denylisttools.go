@@ -54,6 +54,35 @@ type strictWrapper struct {
 	joined bool
 	// needsCommand: without a command it starts a shell that reads its standard input (script).
 	needsCommand bool
+	// ask: the command it runs cannot be found among its words (npm --prefix . exec …, npm explore).
+	ask string
+}
+
+// The subcommands of the package managers that run a command, their abbreviations included (npm exe).
+var packageRunVerbs = map[string]map[string]bool{
+	"npm":  setOf("exec", "exe", "x", "explore", "explor", "explo"),
+	"pnpm": setOf("exec", "dlx"),
+	"yarn": setOf("exec", "dlx"),
+	"bun":  setOf("exec", "x"),
+	"uv":   setOf("run"),
+	// Read like yarn exec: no option of theirs is known, so one before the command asks.
+	"bundle": setOf("exec"), "poetry": setOf("run"), "pipenv": setOf("run"), "pdm": setOf("run"), "hatch": setOf("run"),
+	"rye": setOf("run"), "mise": setOf("exec", "x"), "rtx": setOf("exec", "x"), "direnv": setOf("exec"),
+}
+
+// The package managers whose exec and run the switch of strictWrapperOf reads with options of their own.
+var packageManagers = setOf("npm", "pnpm", "yarn", "bun", "uv")
+
+// The programs that run a command line of their own in a way the rules do not read (hyperfine 'cmd', tmux new 'cmd',
+// conda run …): they ask. A nil set: whatever their arguments; else, when one of these words is among them.
+var commandRunners = map[string]map[string]bool{
+	"hyperfine": nil, "screen": nil, "entr": nil, "concurrently": nil, "nodemon": nil, "watchexec": nil, "env-cmd": nil,
+	"dotenv": nil, "nix-shell": nil, "cross-env-shell": nil,
+	"conda": setOf("run"), "mamba": setOf("run"), "micromamba": setOf("run"), "pixi": setOf("run", "exec"),
+	"nix": setOf("develop", "shell", "run"), "devbox": setOf("run"),
+	"tmux": setOf("new", "new-session", "new-window", "neww", "split-window", "splitw", "respawn-pane", "respawnp",
+		"respawn-window", "respawnw", "run-shell", "run", "if-shell", "if", "send-keys", "send", "display-popup", "popup",
+		"pipe-pane", "pipep", "source-file", "source"),
 }
 
 func setOf(items ...string) map[string]bool {
@@ -112,7 +141,38 @@ func strictWrapperOf(name string, words []shellWord) (strictWrapper, int, bool) 
 	if len(words) > 1 {
 		second = strings.ToLower(words[1].text)
 	}
+	if verbs := packageRunVerbs[name]; verbs != nil && strings.HasPrefix(second, "-") {
+		// npm --yes exec -c '…', pnpm -C . exec …: the global options before the subcommand are not read one by one,
+		// so a subcommand that runs a command anywhere after them asks (#2888 review, round 2).
+		for _, w := range words[2:] {
+			if verbs[strings.ToLower(w.text)] {
+				return strictWrapper{ask: name + " " + clipDetail(second) + " " + w.text}, 1, true
+			}
+		}
+	}
+	if verbs, ok := commandRunners[name]; ok {
+		if verbs == nil {
+			return strictWrapper{ask: name}, 1, true
+		}
+		for _, w := range words[1:] {
+			if verbs[strings.ToLower(w.text)] {
+				return strictWrapper{ask: name + " " + w.text}, 1, true
+			}
+		}
+	}
 	switch {
+	case packageRunVerbs[name] != nil && name != "direnv" && packageRunVerbs[name][second] && !packageManagers[name]:
+		return strictWrapper{}, 2, true
+	case name == "direnv" && second == "exec":
+		return strictWrapper{operands: 1}, 2, true
+	case name == "cross-env":
+		// cross-env A=1 cmd: the assignments and the command are read as the shell's.
+		return strictWrapper{}, 1, true
+	case name == "npm" && strings.HasPrefix(second, "explo"):
+		// npm explore pkg -- cmd runs cmd in a shell, in the package's folder.
+		return strictWrapper{ask: name + " " + second}, 2, true
+	case name == "npm" && second == "exe":
+		return npxWrapper, 2, true
 	case name == "script":
 		return scriptWrapper, 1, true
 	case name == "flock":
@@ -141,6 +201,9 @@ func strictWrapperOf(name string, words []shellWord) (strictWrapper, int, bool) 
 // options hold; opaque, the detail when an option is not known or a command line cannot be read.
 func readStrictWrapper(name string, spec strictWrapper, words []shellWord) (rest []shellWord, scripts []string,
 	movesDir bool, opaque string) {
+	if spec.ask != "" {
+		return nil, nil, false, spec.ask
+	}
 	take := func(opt string, v shellWord) string {
 		if spec.scripts[opt] {
 			if v.escaped {
@@ -243,7 +306,7 @@ func readStrictWrapper(name string, spec strictWrapper, words []shellWord) (rest
 // The git settings that run nothing (the rest may name a program: core.sshCommand, alias.*, diff.*.textconv,
 // filter.*, credential.helper…): their name in lower case, or its prefix ending in a dot.
 var gitSafeConfigPrefixes = []string{"user.", "color.", "advice.", "log.", "status.", "column.", "i18n.", "blame.",
-	"grep.", "gc.", "maintenance.", "fetch.", "pull.", "push.", "rebase.", "commit.", "tag.", "branch.", "init.defaultbranch",
+	"grep.", "gc.", "maintenance.", "fetch.", "pull.rebase", "pull.ff", "pull.autostash", "push.", "rebase.", "commit.", "tag.", "branch.", "init.defaultbranch",
 	"safe.directory", "merge.conflictstyle", "merge.ff", "merge.log", "merge.renames", "merge.autostash",
 	"merge.verbosity", "core.quotepath", "core.autocrlf", "core.safecrlf", "core.longpaths", "core.filemode",
 	"core.ignorecase", "core.precomposeunicode", "core.whitespace", "core.abbrev", "core.commentchar",
@@ -274,9 +337,33 @@ func gitConfigKey(kv string) string {
 }
 
 // The options of any git command whose value is a program it starts (git push --receive-pack=…, git clone
-// --template=… whose hooks run at checkout, git send-email --sendmail-cmd=…).
+// --template=… whose hooks run at checkout, git send-email --sendmail-cmd=…, git grep --open-files-in-pager=…).
 var gitProgramOptions = []string{"--upload-pack", "--receive-pack", "--exec", "--template", "--extcmd", "--sendmail-cmd",
-	"--to-cmd", "--cc-cmd", "--header-cmd", "--smtp-server", "--config-env"}
+	"--to-cmd", "--cc-cmd", "--header-cmd", "--smtp-server", "--config-env", "--open-files-in-pager"}
+
+// gitLongOption tells whether word is the long option opt, or the abbreviation git's parse-options takes for it
+// (--exe, --receive-p=…, --upload-p): a prefix of at least two letters, with or without its =value.
+func gitLongOption(word string, opt string) bool {
+	// --to and --cc are options of their own (format-patch, send-email): an exact name wins over an abbreviation.
+	name, _, _ := strings.Cut(strings.ToLower(word), "=")
+	return abbreviates(word, opt, 2) && name != "--to" && name != "--cc"
+}
+
+// abbreviates tells whether word (with or without its =value) is the long option opt or a prefix of it of at least
+// letters letters after the dashes, as getopt_long and git's parse-options take them.
+func abbreviates(word string, opt string, letters int) bool {
+	name, _, _ := strings.Cut(strings.ToLower(word), "=")
+	return len(name) >= len("--")+letters && strings.HasPrefix(opt, name)
+}
+
+// gitLongValue returns the value glued to a long option (--exe=make), ok false when it has none.
+func gitLongValue(word string) (string, bool) {
+	eq := strings.IndexByte(word, '=')
+	if eq < 0 {
+		return "", false
+	}
+	return word[eq+1:], true
+}
 
 // gitCodeReason says why a git command asks for what it may run (a setting that names a program, rebase -x, an alias,
 // bisect run): the detail, else the command lines the rules read again.
@@ -304,31 +391,48 @@ func gitCodeReason(args []shellWord) (string, []string) {
 
 func gitSubcommandReason(sub string, rest []shellWord) (string, []string) {
 	for _, w := range rest {
-		t := strings.ToLower(w.text)
+		if w.text == "--" {
+			break
+		}
+		if !strings.HasPrefix(w.text, "--") {
+			continue
+		}
 		for _, p := range gitProgramOptions {
 			if sub == "rebase" && p == "--exec" {
 				continue
 			}
-			if t == p || strings.HasPrefix(t, p+"=") {
+			if gitLongOption(w.text, p) {
 				return "git " + sub + " " + clipDetail(w.text), nil
 			}
 		}
 	}
 	var scripts []string
 	switch sub {
+	case "grep":
+		// git grep -O'cmd' (or -iO'cmd': the rest of the group) opens the files in that program.
+		for _, w := range rest {
+			if w.text == "--" {
+				break
+			}
+			if strings.HasPrefix(w.text, "-") && !strings.HasPrefix(w.text, "--") && strings.ContainsRune(w.text, 'O') {
+				return "git grep " + clipDetail(w.text), nil
+			}
+		}
 	case "rebase":
 		for i := 0; i < len(rest); i++ {
 			t := rest[i].text
 			var v shellWord
+			_, glued := gitLongValue(t)
 			switch {
-			case t == "--exec" || t == "-x":
+			case t == "-x" || (strings.HasPrefix(t, "--") && !glued && gitLongOption(t, "--exec")):
 				if i+1 >= len(rest) {
 					return "", nil
 				}
 				i++
 				v = rest[i]
-			case strings.HasPrefix(t, "--exec="):
-				v = shellWord{text: strings.TrimPrefix(t, "--exec="), escaped: rest[i].escaped}
+			case strings.HasPrefix(t, "--") && glued && gitLongOption(t, "--exec"):
+				value, _ := gitLongValue(t)
+				v = shellWord{text: value, escaped: rest[i].escaped, dynamic: rest[i].dynamic}
 			case !strings.HasPrefix(t, "--") && strings.HasPrefix(t, "-") && strings.ContainsRune(t, 'x'):
 				// -ix 'make', -x'make': x takes the rest of the group, else the next word.
 				k := strings.IndexByte(t, 'x')
@@ -430,7 +534,9 @@ func gitConfigWrite(args []shellWord) (string, bool) {
 	var operands []string
 	for i := 0; i < len(args); i++ {
 		t := args[i].text
-		if gitConfigReads[t] {
+		// An option that reads counts anywhere; a word (get, list) only as the subcommand, the first operand: git config
+		// alias.x '!…' list sets alias.x to its value (#2888 review, round 2).
+		if strings.HasPrefix(t, "-") && gitConfigReads[t] {
 			return "", false
 		}
 		if gitConfigValues[t] {
@@ -439,6 +545,9 @@ func gitConfigWrite(args []shellWord) (string, bool) {
 		}
 		if strings.HasPrefix(t, "-") {
 			continue
+		}
+		if len(operands) == 0 && gitConfigReads[t] {
+			return "", false
 		}
 		operands = append(operands, t)
 	}
@@ -487,6 +596,9 @@ func sshReason(name string, args []shellWord) string {
 				if v.dynamic || v.escaped || sshCommandSettings[key] {
 					return name + " -o " + clipDetail(v.text)
 				}
+			case letter == 'F' && (v.dynamic || v.escaped || isStdinOperand(v.text) || strings.HasPrefix(v.text, "/dev/")):
+				// ssh -F /dev/stdin <<< 'ProxyCommand …': a configuration read from the line itself (#2888 review, round 2).
+				return name + " -F " + clipDetail(v.text)
 			case letter == 'S' && name != "ssh" && path.Base(v.text) != "ssh":
 				return name + " -S " + clipDetail(v.text)
 			case letter == 'D' && name == "sftp":
@@ -506,9 +618,23 @@ func rsyncShell(args []shellWord) (shellWord, bool) {
 			return args[i+1], true
 		case strings.HasPrefix(a.text, "--rsh="):
 			return shellWord{text: strings.TrimPrefix(a.text, "--rsh="), escaped: a.escaped, dynamic: a.dynamic}, true
-		case !strings.HasPrefix(a.text, "--") && strings.HasPrefix(a.text, "-") && strings.HasSuffix(a.text, "e") &&
-			i+1 < len(args) && strings.Trim(a.text[1:], "avzrlptgoDhPnuciqWHAXSxR") == "e":
-			return args[i+1], true
+		case !strings.HasPrefix(a.text, "--") && strings.HasPrefix(a.text, "-"):
+			// -e'sh -c …', -ae'…', -ave ssh: e takes the rest of the group, else the next word (#2888 review, round 2).
+			for k := 1; k < len(a.text); k++ {
+				if strings.IndexByte("avzrlptgoDhPnuciqWHAXSxRbdEIkKLmOJyU8", a.text[k]) >= 0 {
+					continue
+				}
+				if a.text[k] != 'e' {
+					break
+				}
+				if k+1 < len(a.text) {
+					return shellWord{text: a.text[k+1:], escaped: a.escaped, dynamic: a.dynamic}, true
+				}
+				if i+1 < len(args) {
+					return args[i+1], true
+				}
+				break
+			}
 		}
 	}
 	return shellWord{}, false
@@ -615,27 +741,32 @@ func sqliteReason(name string, args []shellWord) string {
 	operands := 0
 	for i := 0; i < len(args); i++ {
 		a := args[i]
+		if detail := sqliteWordReason(a, operands > 0); detail != "" {
+			return reasonOpaque + name + " " + detail
+		}
+		// sqlite3 takes --cmd for -cmd.
 		t := strings.ToLower(a.text)
-		if a.dynamic || a.escaped {
-			return reasonOpaque + name + " " + clipDetail(a.text)
-		}
-		for _, m := range sqliteMarkers {
-			if strings.Contains(t, m) {
-				return reasonOpaque + name + " " + m
-			}
-		}
-		if callsFunction(t, "edit") || callsFunction(t, "load_extension") {
-			return reasonOpaque + name + " " + clipDetail(a.text)
+		if strings.HasPrefix(t, "--") {
+			t = t[1:]
 		}
 		switch {
-		case t == "-version" || t == "--version" || t == "-help" || t == "--help":
+		case t == "-version" || t == "-help":
 			return ""
 		case sqliteValues[t]:
-			if i+1 < len(args) {
-				// -cmd's value is checked like any other word.
-				if t != "-cmd" {
-					i++
+			if i+1 >= len(args) {
+				continue
+			}
+			i++
+			v := args[i]
+			switch {
+			case t == "-cmd":
+				// -cmd's value is read like the SQL, and is no operand: without SQL after the database, sqlite3 still
+				// reads its standard input (#2888 review, round 2).
+				if detail := sqliteWordReason(v, true); detail != "" {
+					return reasonOpaque + name + " " + detail
 				}
+			case t == "-init" && (v.dynamic || v.escaped || isStdinOperand(v.text) || strings.HasPrefix(v.text, "/dev/")):
+				return reasonOpaque + name + " -init " + clipDetail(v.text)
 			}
 		case strings.HasPrefix(t, "-") && len(t) > 1:
 		default:
@@ -647,6 +778,49 @@ func sqliteReason(name string, args []shellWord) string {
 		return reasonOpaque + name + reasonStdinDetail
 	}
 	return ""
+}
+
+// sqliteWordReason says why one of sqlite3's words may run something (a dot-command that runs or opens a program, a
+// function that does): "" when it runs nothing. sql: the word is SQL or a dot-command, not the database's name.
+func sqliteWordReason(a shellWord, sql bool) string {
+	t := strings.ToLower(a.text)
+	if a.dynamic || a.escaped {
+		return clipDetail(a.text)
+	}
+	for _, m := range sqliteMarkers {
+		if strings.Contains(t, m) {
+			return m
+		}
+	}
+	if callsFunction(t, "edit") || callsFunction(t, "load_extension") || (sql && sqliteDotCommand(t)) {
+		return clipDetail(a.text)
+	}
+	return ""
+}
+
+// The dot-commands sqlite3 also takes abbreviated (.sh, .sy, .i): those that run a program, load a library, open a
+// pipe or a file of commands.
+var sqliteRunning = []string{"shell", "system", "load", "import", "output", "once", "read", "excel", "www"}
+
+// sqliteDotCommand tells whether an argument is a dot-command, whatever its abbreviation, that may run something.
+func sqliteDotCommand(t string) bool {
+	t = strings.TrimLeft(t, " \t\r\n")
+	if !strings.HasPrefix(t, ".") {
+		return false
+	}
+	cmd := t[1:]
+	if cut := strings.IndexAny(cmd, " \t\r\n"); cut >= 0 {
+		cmd = cmd[:cut]
+	}
+	if cmd == "" {
+		return false
+	}
+	for _, r := range sqliteRunning {
+		if strings.HasPrefix(r, cmd) {
+			return true
+		}
+	}
+	return false
 }
 
 // callsFunction tells whether a text calls the function fn (edit('x', 'rm …')), not a name that ends with it.
@@ -681,6 +855,9 @@ func vimReason(name string, args []shellWord) string {
 			args[i+1].text == "DEFAULTS"):
 		case vimCommandOptions[t] || strings.HasPrefix(t, "--remote") || strings.HasPrefix(t, "--cmd"):
 			return reasonOpaque + name + " " + clipDetail(t)
+		case !strings.HasPrefix(t, "--") && strings.HasPrefix(t, "-") && strings.ContainsAny(t[1:], "cSeEslUu"):
+			// vim -Nesc '!…': its short options group, and c, S, e, s… still run commands (#2888 review, round 2).
+			return reasonOpaque + name + " " + clipDetail(t)
 		case strings.HasPrefix(t, "+") && !strings.HasPrefix(t, "+/") && strings.Trim(t[1:], "0123456789") != "":
 			return reasonOpaque + name + " " + clipDetail(t)
 		}
@@ -701,20 +878,23 @@ func sedReason(name string, args []shellWord) string {
 		case t == "--":
 			operands = append(operands, args[i+1:]...)
 			i = len(args)
-		case t == "--expression" || t == "--file":
+		case strings.HasPrefix(t, "--") && (abbreviates(t, "--expression", 1) || abbreviates(t, "--file", 2)):
+			// GNU sed takes --e and --fi for --expression and --file (getopt_long, #2888 review, round 2).
 			explicit = true
-			if i+1 < len(args) {
-				i++
-				if t == "--expression" {
-					scripts = append(scripts, args[i])
+			v, glued := gitLongValue(t)
+			w := shellWord{text: v, dynamic: a.dynamic, escaped: a.escaped}
+			if !glued {
+				if i+1 >= len(args) {
+					continue
 				}
+				i++
+				w = args[i]
 			}
-		case strings.HasPrefix(t, "--expression="):
-			explicit = true
-			scripts = append(scripts, shellWord{text: strings.TrimPrefix(t, "--expression="), dynamic: a.dynamic,
-				escaped: a.escaped})
-		case strings.HasPrefix(t, "--file="):
-			explicit = true
+			if abbreviates(t, "--expression", 1) {
+				scripts = append(scripts, w)
+			} else if sedScriptFromLine(w) {
+				return reasonOpaque + name + " --file " + clipDetail(w.text)
+			}
 		case strings.HasPrefix(t, "--"):
 		case t == "-i" && i+1 < len(args) && args[i+1].text == "":
 			// BSD sed's -i '' (no backup file).
@@ -730,6 +910,9 @@ func sedReason(name string, args []shellWord) string {
 					}
 					if t[k] == 'e' {
 						scripts = append(scripts, v)
+					}
+					if t[k] == 'f' && sedScriptFromLine(v) {
+						return reasonOpaque + name + " -f " + clipDetail(v.text)
 					}
 					explicit = explicit || t[k] != 'l'
 				case 'i':
@@ -752,6 +935,12 @@ func sedReason(name string, args []shellWord) string {
 		}
 	}
 	return ""
+}
+
+// sedScriptFromLine tells whether sed -f reads its script from the line itself (-f -, /dev/stdin, <(…)): what it holds
+// is not read by the rules.
+func sedScriptFromLine(w shellWord) bool {
+	return w.dynamic || w.escaped || isStdinOperand(w.text) || strings.HasPrefix(w.text, "/dev/")
 }
 
 // sedRunsCommand tells whether a sed script holds GNU's e command or s///e flag, or something the rules cannot read.
@@ -955,24 +1144,33 @@ func setsAutoCD(args []shellWord) bool {
 	return false
 }
 
-// makesLink tells whether a command line runs ln or cp with a symbolic link option: a path through the link it makes
-// cannot be placed before it exists.
+// makesLink tells whether a command line may make a link: ln or cp with a symbolic link option, cp -R, mv, rsync or
+// an archive tool. A path through the link it makes cannot be placed before it exists.
 func makesLink(line string) bool {
 	text := strings.NewReplacer("\\\n", "", "\\", "", "'", "", "\"", "").Replace(strings.ToLower(line))
-	fields := strings.FieldsFunc(text, func(r rune) bool { return strings.ContainsRune(" \t\r\n;&|(){}<>`$=", r) })
-	linker := false
-	for _, f := range fields {
-		base := path.Base(f)
-		if base == "ln" || base == "gln" || base == "cp" || base == "gcp" {
-			linker = true
-			continue
-		}
-		if !linker {
-			continue
-		}
-		if strings.HasPrefix(f, "--sym") || (strings.HasPrefix(f, "-") && !strings.HasPrefix(f, "--") &&
-			strings.ContainsRune(f[1:], 's')) {
-			return true
+	// Each command on its own: cp a b && rm -rf x is no cp -r.
+	for _, segment := range strings.FieldsFunc(text, func(r rune) bool { return strings.ContainsRune("\n;&|(){}`", r) }) {
+		fields := strings.FieldsFunc(segment, func(r rune) bool { return strings.ContainsRune(" \t\r<>$=", r) })
+		linker := false
+		for _, f := range fields {
+			switch path.Base(f) {
+			case "ln", "gln", "cp", "gcp":
+				linker = true
+				continue
+			case "mv", "gmv", "rsync", "ditto", "tar", "gtar", "bsdtar", "unzip", "cpio", "pax":
+				// mv lnk lnk2, rsync -a, an archive unpacked: a link that was there, or in the archive, gets a new
+				// name (#2888 review, round 2).
+				return true
+			}
+			if !linker {
+				continue
+			}
+			// cp -R, -a, -P copy a link as a link (the line is in lower case: -p is taken for -P).
+			if strings.HasPrefix(f, "--sym") || strings.HasPrefix(f, "--recursive") || strings.HasPrefix(f, "--archive") ||
+				strings.HasPrefix(f, "--no-dereference") || (strings.HasPrefix(f, "-") && !strings.HasPrefix(f, "--") &&
+				strings.ContainsAny(f[1:], "sradp")) {
+				return true
+			}
 		}
 	}
 	return false
