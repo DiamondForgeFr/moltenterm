@@ -55,7 +55,7 @@ var wrapperValueOptions = map[string]map[string]bool{
 		"--user": true, "--group": true, "--chdir": true},
 	"doas":       {"-u": true, "-C": true},
 	"env":        {"-u": true, "-C": true, "-P": true, "--unset": true, "--chdir": true},
-	"nice":       {"-n": true},
+	"nice":       {"-n": true, "--adjustment": true},
 	"timeout":    {"-s": true, "-k": true, "--signal": true, "--kill-after": true},
 	"caffeinate": {"-t": true, "-w": true},
 	"stdbuf":     {"-i": true, "-o": true, "-e": true},
@@ -103,6 +103,8 @@ type PermissionCheck struct {
 	TempDirs []string
 	// Branch: the branch checked out in a folder, "" when unknown; nil: always unknown.
 	Branch func(dir string) string
+	// linked: the command line makes a symbolic link (ln -s), so no path it removes can be placed (#2888).
+	linked bool
 }
 
 // DenyReason says why a request stays with the person, "" when it may be approved.
@@ -178,11 +180,18 @@ func deletesOutsideSession(p string, c PermissionCheck) bool {
 		if sessionDir == "" {
 			return true
 		}
-		p = filepath.Join(sessionDir, p)
+		p = sessionDir + "/" + p
 	}
-	p = filepath.Clean(p)
+	// The links on the way are followed (#2888): a link in the session's folder may lead out of it.
+	p = physicalPath(p, false)
+	if p == "" {
+		return true
+	}
 	if inTempDir(p, c.TempDirs) {
 		return false
+	}
+	if sessionDir != "" {
+		sessionDir = physicalDir(sessionDir)
 	}
 	return sessionDir == "" || !within(p, sessionDir) || p == sessionDir
 }
@@ -224,11 +233,22 @@ func clipDetail(s string) string {
 // shellWord is one word of a command; dynamic: it holds an expansion ($, a backtick, an ANSI-C escape, a brace list)
 // the rules cannot resolve; shebang: it starts with an unquoted #!, a comment to the shell and never a command (#2885);
 // glob: it holds an unquoted pattern (*, ?, […]) the shell may expand to another name (#2888).
+//
+// #2888 review: redir: an unquoted redirection (>x, 2>&1, <<<…), never a command or an operand; escaped: an ANSI-C
+// quote with an escape, whose text is not what the shell gets, so it is not read again as a command line; latent: a
+// quoted $(…) or backtick the shell may still run later (bash arithmetic on a[$(…)], zsh's ${(e)…}, PS4).
+//
+// #2888, round 2: fixedTail: the text after the word's last expansion when every expansion in it was double-quoted
+// ("$VENV/bin/python" gives /bin/python), "" otherwise.
 type shellWord struct {
-	text    string
-	dynamic bool
-	shebang bool
-	glob    bool
+	text      string
+	dynamic   bool
+	shebang   bool
+	glob      bool
+	redir     bool
+	escaped   bool
+	latent    bool
+	fixedTail string
 }
 
 // splitResult is a command line as the rules read it.
@@ -306,6 +326,12 @@ func heredocLineCommand(words []shellWord) bool {
 	if first.dynamic || first.shebang {
 		return false
 	}
+	// A target glued to >& or >| stays what it was before the redirections were read as words (#2887).
+	for _, w := range words {
+		if w.redir && strings.ContainsAny(w.text, "&|") {
+			return false
+		}
+	}
 	if len(words) == 1 && plainAssignment(first.text) {
 		return true
 	}
@@ -361,6 +387,10 @@ func splitShell(line string, heredocs bool, data bool) splitResult {
 	var pending []heredoc
 	var cuts [][2]int
 	inWord, dynamic, shebang, quoted, glob, brace, bracket := false, false, false, false, false, false, false
+	redir, escaped, latent := false, false, false
+	// bareDyn: the word holds an expansion outside double quotes; tailStart: where the text after its last quoted
+	// expansion starts.
+	bareDyn, tailStart := false, -1
 	// comment: past an unquoted # at a word's start, up to the line's end.
 	comment := false
 	// parens: the "(" still open; a ")" past them ends a case pattern.
@@ -375,13 +405,20 @@ func splitShell(line string, heredocs bool, data bool) splitResult {
 			text := word.String()
 			// A brace list ({a,b}, {1..3}) expands to other words.
 			if brace && strings.Contains(text, "}") && (strings.Contains(text, ",") || strings.Contains(text, "..")) {
-				dynamic = true
+				dynamic, bareDyn = true, true
 			}
-			cur = append(cur, shellWord{text: text, dynamic: dynamic, shebang: shebang, glob: glob})
+			tail := ""
+			if dynamic && !bareDyn && !comment && tailStart >= 0 && tailStart <= len(text) {
+				tail = text[tailStart:]
+			}
+			cur = append(cur, shellWord{text: text, dynamic: dynamic, shebang: shebang, glob: glob, redir: redir && !comment,
+				escaped: escaped, latent: latent, fixedTail: tail})
 			bare = !quoted && !comment && (text == "{" || text == "]]")
 		}
 		word.Reset()
 		inWord, dynamic, shebang, quoted, glob, brace, bracket = false, false, false, false, false, false, false
+		redir, escaped, latent = false, false, false
+		bareDyn, tailStart = false, -1
 		return bare
 	}
 	endCmd := func(pipe bool) {
@@ -435,13 +472,16 @@ func splitShell(line string, heredocs bool, data bool) splitResult {
 				continue
 			}
 			word.WriteRune(runes[i])
+			latent = latent || runes[i] == '$' || runes[i] == '`'
 			inWord, quoted = true, true
 		case r == '\'':
 			end := indexRune(runes, i+1, '\'')
 			if end < 0 {
 				return fail(false)
 			}
-			word.WriteString(string(runes[i+1 : end]))
+			body := string(runes[i+1 : end])
+			latent = latent || holdsSubstitution(body)
+			word.WriteString(body)
 			inWord, quoted, i = true, true, end
 		case r == '$' && i+1 < len(runes) && runes[i+1] == '\'':
 			// An ANSI-C quote: an escape in it ($'\x72m') makes a text the rules do not decode.
@@ -450,7 +490,10 @@ func splitShell(line string, heredocs bool, data bool) splitResult {
 				return fail(false)
 			}
 			body := string(runes[i+2 : end])
-			dynamic = dynamic || strings.ContainsRune(body, '\\')
+			if strings.ContainsRune(body, '\\') {
+				dynamic, escaped, bareDyn = true, true, true
+			}
+			latent = latent || holdsSubstitution(body) || codeEscape(body)
 			word.WriteString(body)
 			inWord, quoted, plain, i = true, true, false, end
 		case r == '"':
@@ -458,9 +501,17 @@ func splitShell(line string, heredocs bool, data bool) splitResult {
 			if d.end < 0 {
 				return fail(d.end == cannotFollow)
 			}
+			if d.evalFlag {
+				return fail(true)
+			}
 			subs = append(subs, d.subs...)
+			if d.dynamic {
+				tailStart = word.Len() + d.dynEnd
+				bareDyn = bareDyn || d.tailBad
+			}
 			word.WriteString(d.text)
 			dynamic = dynamic || d.dynamic
+			latent = latent || d.latent
 			plain = plain && !d.unplain
 			inWord, quoted, i = true, true, d.end
 		case r == '$' && i+1 < len(runes) && runes[i+1] == '(':
@@ -470,7 +521,7 @@ func splitShell(line string, heredocs bool, data bool) splitResult {
 			}
 			subs = append(subs, string(runes[i+2:end]))
 			word.WriteString(string(runes[i : end+1]))
-			inWord, dynamic, plain, i = true, true, false, end
+			inWord, dynamic, plain, i, bareDyn = true, true, false, end, true
 		case r == '`':
 			end := backtickEnd(runes, i+1)
 			if end < 0 {
@@ -478,12 +529,16 @@ func splitShell(line string, heredocs bool, data bool) splitResult {
 			}
 			subs = append(subs, unescapeBacktick(runes[i+1:end]))
 			word.WriteString(string(runes[i : end+1]))
-			inWord, dynamic, plain, i = true, true, false, end
+			inWord, dynamic, plain, i, bareDyn = true, true, false, end, true
 		case r == '$':
 			if i+1 < len(runes) && strings.ContainsRune(`"{[`, runes[i+1]) {
 				plain = false
 			}
-			dynamic = true
+			// zsh's ${(e)x} expands the value again, its $(…) included: what runs is not on the line.
+			if zshEvalFlag(runes, i) {
+				return fail(true)
+			}
+			dynamic, bareDyn = true, true
 			word.WriteRune(r)
 			inWord = true
 		case r == '#' && !inWord:
@@ -492,9 +547,14 @@ func splitShell(line string, heredocs bool, data bool) splitResult {
 			shebang = i+1 < len(runes) && runes[i+1] == '!'
 			word.WriteRune(r)
 			inWord = true
+		case (r == '<' || r == '>') && inWord && !redir && !fdPrefix(word.String(), quoted, dynamic):
+			// A redirection glued to a word (rm>/dev/null, bash<<<'…', cd ..>x) is a word of its own: the word before
+			// it keeps its name.
+			endWord()
+			i--
 		case r == '<' && plain && i+2 < len(runes) && runes[i+1] == '<' && runes[i+2] == '<':
 			word.WriteString("<<<")
-			inWord, i = true, i+2
+			inWord, redir, i = true, true, i+2
 		case r == '<' && plain && i+1 < len(runes) && runes[i+1] == '<':
 			op, j := "<<", i+2
 			if j < len(runes) && runes[j] == '-' {
@@ -510,10 +570,31 @@ func splitShell(line string, heredocs bool, data bool) splitResult {
 				inWord = true
 				continue
 			}
+			// The file descriptor glued before it (0<<EOF) is part of the redirection, not an operand.
+			fd := ""
+			if inWord {
+				fd = word.String()
+				word.Reset()
+				inWord = false
+			}
 			endWord()
-			cur = append(cur, shellWord{text: op + delim})
+			cur = append(cur, shellWord{text: fd + op + delim, redir: true})
 			pending = append(pending, heredoc{delim: delim, tabs: op == "<<-", quoted: delimQuoted, cmd: len(cmds)})
 			i = end - 1
+		case r == '<' || r == '>':
+			word.WriteRune(r)
+			inWord, redir = true, true
+		case (r == '&' || r == '|') && inWord && redir && endsRedirOperator(word.String(), r):
+			// >&2, <&0, >| x: the & or | belongs to the redirection.
+			word.WriteRune(r)
+		case r == '&' && i+1 < len(runes) && runes[i+1] == '>' && !(i > 0 && runes[i-1] == '&'):
+			// &>file and &>>file redirect both outputs: no command ends there.
+			endWord()
+			word.WriteRune(r)
+			inWord, redir = true, true
+		case r == '(' && inWord && glob:
+			// zsh's glob qualifiers (*(e:'…':), *(+f)) run code for each name the glob matches.
+			return fail(true)
 		case r == '\n':
 			comment = false
 			endCmd(false)
@@ -626,6 +707,111 @@ type doubleQuoted struct {
 	subs    []string
 	dynamic bool
 	unplain bool
+	// latent: an escaped \$ or \` the shell may run later; evalFlag: a zsh ${(e)…}.
+	latent   bool
+	evalFlag bool
+	// dynEnd: where the text after the last expansion starts; tailBad: an expansion's end is not followed (${…}).
+	dynEnd  int
+	tailBad bool
+}
+
+func isNameStart(r rune) bool {
+	return r == '_' || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z')
+}
+
+// fdPrefix tells whether a word before a < or > is the file descriptor of the redirection (2>x, {fd}>x).
+func fdPrefix(text string, quoted bool, dynamic bool) bool {
+	if quoted || dynamic || text == "" {
+		return false
+	}
+	// {fd}>x names a variable; {rm,-rf,/x}>y is a brace list that bash 3.2 expands into a command.
+	if strings.HasPrefix(text, "{") && strings.HasSuffix(text, "}") && len(text) > 2 {
+		for i, r := range text[1 : len(text)-1] {
+			if !(r == '_' || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (i > 0 && r >= '0' && r <= '9')) {
+				return false
+			}
+		}
+		return true
+	}
+	for _, r := range text {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// endsRedirOperator tells whether a redirection word ends where r continues its operator (>&, <&, >|).
+func endsRedirOperator(text string, r rune) bool {
+	if text == "" {
+		return false
+	}
+	last := text[len(text)-1]
+	if r == '|' {
+		return last == '>'
+	}
+	return last == '<' || last == '>'
+}
+
+// holdsSubstitution tells whether a quoted text holds what the shell would run if it read it again.
+func holdsSubstitution(text string) bool {
+	return strings.Contains(text, "$(") || strings.Contains(text, "`") || strings.Contains(text, "$[")
+}
+
+// codeEscape tells whether an ANSI-C quote's text holds an escape that may stand for $, a backtick or a parenthesis
+// (\x24, \044, $): \n, \t and the other letters stand for blanks only.
+func codeEscape(body string) bool {
+	for i := 0; i < len(body); i++ {
+		if body[i] != '\\' {
+			continue
+		}
+		if i+1 >= len(body) || !strings.ContainsRune(`abefnrtvE\'"?`, rune(body[i+1])) {
+			return true
+		}
+		i++
+	}
+	return false
+}
+
+// zshEvalFlag tells whether the $ at runes[i] opens a zsh ${(…)…} whose flags hold e, which expands the value again.
+func zshEvalFlag(runes []rune, i int) bool {
+	if i+2 >= len(runes) || runes[i+1] != '{' || runes[i+2] != '(' {
+		return false
+	}
+	end := indexRune(runes, i+3, ')')
+	return end < 0 || strings.ContainsRune(string(runes[i+3:end]), 'e')
+}
+
+// redirOperator tells whether a redirection word is its operator alone (>, 2>, >>, <&, &>, <<<), its target being the
+// next word.
+func redirOperator(text string) bool {
+	t := strings.TrimLeft(text, "0123456789")
+	if strings.HasPrefix(t, "{") {
+		if end := strings.IndexByte(t, '}'); end >= 0 {
+			t = t[end+1:]
+		}
+	}
+	switch t {
+	case "<", ">", ">>", "<>", ">|", "<&", ">&", "&>", "&>>", ">>&", "<<<", "<<", "<<-":
+		return true
+	}
+	return false
+}
+
+// dropRedirects returns a command's words without its redirections and their targets: what is left is the command
+// and its operands, as the shell runs them.
+func dropRedirects(words []shellWord) []shellWord {
+	out := make([]shellWord, 0, len(words))
+	for i := 0; i < len(words); i++ {
+		if !words[i].redir {
+			out = append(out, words[i])
+			continue
+		}
+		if redirOperator(words[i].text) {
+			i++
+		}
+	}
+	return out
 }
 
 // readDouble reads a double-quoted string whose text starts at runes[i]: a backslash escapes only $ ` " \ and the
@@ -633,6 +819,7 @@ type doubleQuoted struct {
 func readDouble(runes []rune, i int) doubleQuoted {
 	var d doubleQuoted
 	var b strings.Builder
+	inName := false
 	for ; i < len(runes); i++ {
 		r := runes[i]
 		switch {
@@ -645,7 +832,13 @@ func readDouble(runes []rune, i int) doubleQuoted {
 				d.unplain = true
 				continue
 			}
+			d.latent = d.latent || runes[i] == '$' || runes[i] == '`'
 			b.WriteRune(runes[i])
+			inName = false
+		case r == '$' && zshEvalFlag(runes, i):
+			d.evalFlag = true
+			d.end = i
+			return d
 		case r == '$' && i+1 < len(runes) && runes[i+1] == '(':
 			end := substitutionEnd(runes, i+2)
 			if end < 0 {
@@ -655,6 +848,7 @@ func readDouble(runes []rune, i int) doubleQuoted {
 			d.subs = append(d.subs, string(runes[i+2:end]))
 			b.WriteString(string(runes[i : end+1]))
 			d.dynamic, d.unplain, i = true, true, end
+			d.dynEnd, inName = b.Len(), false
 		case r == '`':
 			end := backtickEnd(runes, i+1)
 			if end < 0 {
@@ -664,12 +858,21 @@ func readDouble(runes []rune, i int) doubleQuoted {
 			d.subs = append(d.subs, unescapeBacktick(runes[i+1:end]))
 			b.WriteString(string(runes[i : end+1]))
 			d.dynamic, d.unplain, i = true, true, end
+			d.dynEnd, inName = b.Len(), false
 		case r == '$':
 			d.dynamic = true
 			d.unplain = d.unplain || (i+1 < len(runes) && strings.ContainsRune("{[", runes[i+1]))
+			// Only $NAME is followed to its end: ${…} and the special parameters leave no fixed tail.
+			d.tailBad = d.tailBad || i+1 >= len(runes) || !isNameStart(runes[i+1])
 			b.WriteRune(r)
+			d.dynEnd, inName = b.Len(), true
 		default:
 			b.WriteRune(r)
+			if inName && r < 128 && isIdentByte(byte(r)) {
+				d.dynEnd = b.Len()
+			} else {
+				inName = false
+			}
 		}
 	}
 	d.end = noEnd
@@ -998,6 +1201,10 @@ func feedsData(words []shellWord) bool {
 		return false
 	}
 	for _, w := range words[1:] {
+		// >&0, <&3, >| x: a duplicated descriptor may be its own standard input.
+		if w.redir && strings.ContainsAny(w.text, "&|") {
+			return false
+		}
 		target := path.Clean(trimRedirect(w.text))
 		for _, s := range heredocStdinTargets {
 			if target == s || (strings.HasSuffix(s, "/") && strings.HasPrefix(target, s)) {
@@ -1040,6 +1247,121 @@ func commandDenyReason(line string, c PermissionCheck) string {
 // The detail of a line whose substitution the shells may end at different places (#2888).
 const reasonUnfollowable = "a command substitution the shells may end at different places"
 
+// #2888 review: the details of a command line given to a shell in an ANSI-C quote with escapes, of a quoted
+// substitution kept in a variable, and of a variable that makes a shell or a program run a file.
+const (
+	reasonEscaped = "a command line in an ANSI-C quote with escapes"
+	reasonLatent  = "a variable holding a command substitution"
+	reasonEnvCode = "a variable that runs code: "
+)
+
+// The builtins whose operands are assignments (export X=…, declare -i x=…): checked like a prefix assignment.
+var declareCommands = map[string]bool{"export": true, "declare": true, "typeset": true, "local": true, "readonly": true,
+	"integer": true, "float": true, "let": true}
+
+// The variables whose value is a command line a program runs (GIT_EDITOR='…' git rebase -i): the value is read again.
+var commandVars = map[string]bool{"GIT_EDITOR": true, "GIT_SEQUENCE_EDITOR": true, "EDITOR": true, "VISUAL": true,
+	"GIT_PAGER": true, "PAGER": true, "MANPAGER": true, "GIT_SSH_COMMAND": true, "GIT_SSH": true, "GIT_EXTERNAL_DIFF": true,
+	"GIT_ASKPASS": true, "SSH_ASKPASS": true, "SUDO_ASKPASS": true, "LESSOPEN": true, "LESSCLOSE": true,
+	"PROMPT_COMMAND": true, "GIT_PROXY_COMMAND": true, "FCEDIT": true, "RSYNC_RSH": true, "BROWSER": true}
+
+// The variables that make a shell or a program load a file or a library of code: they ask.
+var codeFileVars = map[string]bool{"BASH_ENV": true, "ENV": true, "ZDOTDIR": true, "LD_PRELOAD": true,
+	"DYLD_INSERT_LIBRARIES": true, "PERL5OPT": true, "RUBYOPT": true, "SHELLOPTS": true, "BASHOPTS": true,
+	"GIT_EXEC_PATH": true, "GIT_TEMPLATE_DIR": true}
+
+// assignmentRisk reads a NAME=value word: opaque, the detail when it asks; script, a command line to read again.
+func assignmentRisk(w shellWord) (opaque string, script string) {
+	eq := strings.IndexByte(w.text, '=')
+	if eq <= 0 || strings.ContainsAny(w.text[:eq], "/-") {
+		return "", ""
+	}
+	if w.latent {
+		return reasonLatent, ""
+	}
+	name := strings.ToUpper(strings.TrimSuffix(strings.SplitN(w.text[:eq], "[", 2)[0], "+"))
+	value := w.text[eq+1:]
+	switch {
+	// GIT_CONFIG_PARAMETERS, GIT_CONFIG_KEY_0…, GIT_CONFIG_GLOBAL: settings that may name a program, like git -c.
+	case codeFileVars[name] || strings.HasPrefix(name, "BASH_FUNC_") || strings.HasPrefix(name, "GIT_CONFIG"):
+		return reasonEnvCode + name, ""
+	case name == "NODE_OPTIONS" && (strings.Contains(value, "-r") || strings.Contains(value, "require") ||
+		strings.Contains(value, "import") || strings.Contains(value, "loader")):
+		return reasonEnvCode + name, ""
+	case commandVars[name]:
+		return "", strings.TrimPrefix(strings.TrimPrefix(value, "||"), "|")
+	}
+	return "", ""
+}
+
+// latentAssignments checks the assignments given to export, declare and the like: the reason when one asks, else the
+// command lines their values hold (export GIT_EDITOR='…').
+func latentAssignments(key string, args []shellWord) (string, []string) {
+	if !declareCommands[key] {
+		return "", nil
+	}
+	var scripts []string
+	for _, a := range args {
+		if key == "let" && a.latent {
+			return reasonOpaque + reasonLatent, nil
+		}
+		opaque, script := assignmentRisk(a)
+		if opaque != "" {
+			return reasonOpaque + opaque, nil
+		}
+		if script != "" {
+			scripts = append(scripts, script)
+		}
+	}
+	return "", scripts
+}
+
+// lineHasArithmetic tells whether a command line may evaluate a variable as arithmetic.
+func lineHasArithmetic(line string) bool {
+	if strings.Contains(line, "((") || strings.Contains(line, "$[") || strings.Contains(line, "[[") ||
+		strings.Contains(line, "${") {
+		return true
+	}
+	for _, w := range []string{"let", "declare", "typeset", "local", "integer", "readonly", "export", "test", "["} {
+		if hasWord(line, w) {
+			return true
+		}
+	}
+	return false
+}
+
+// splitLatent tells whether a split line, its substitutions included, holds a quoted substitution.
+func splitLatent(s splitResult, depth int) bool {
+	for _, words := range s.cmds {
+		for _, w := range words {
+			if w.latent {
+				return true
+			}
+		}
+	}
+	if depth > maxShellDepth {
+		return false
+	}
+	for _, body := range s.subs {
+		if sub := splitShell(body, true, true); sub.ok && splitLatent(sub, depth+1) {
+			return true
+		}
+	}
+	return false
+}
+
+// lineSetsCDPATH tells whether a command line assigns CDPATH (zsh's cdpath too).
+func lineSetsCDPATH(cmds [][]shellWord) bool {
+	for _, words := range cmds {
+		for _, w := range words {
+			if strings.HasPrefix(strings.ToUpper(w.text), "CDPATH=") || strings.HasPrefix(w.text, "cdpath+=") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // The characters an unreadable line's words are trimmed of before they are compared with a command's name: the quotes,
 // substitutions and groups glued to them (`rm, $(rm, {rm).
 const fallbackTrim = "'\"`$(){};&|!"
@@ -1051,22 +1373,34 @@ func scriptDenyReason(line string, c PermissionCheck, wd workDirs, depth int) st
 	if depth > maxShellDepth {
 		return reasonOpaque + reasonTooDeep
 	}
+	if !c.linked && makesLink(line) {
+		c.linked = true
+	}
 	s := splitShell(line, true, true)
 	cmds := s.cmds
+	// bash evaluates a variable's value again in arithmetic ($((x)), [[ $x -eq 1 ]], ${a[x]}): a quoted a[$(…)] given to
+	// a variable anywhere on the line (x='…', read x <<< '…', printf -v x '…') runs there.
+	if s.ok && lineHasArithmetic(line) && splitLatent(s, 0) {
+		return reasonOpaque + reasonLatent
+	}
 	if !s.ok {
 		// Unreadable: every word is checked, and any command the rules know in it is taken at its worst.
 		var words []shellWord
-		for _, f := range strings.Fields(s.rest) {
+		// Split at the operators too: a word glued to one (true;rm, x&&rm, rm>/x) still names its command (#2888 review).
+		fields := strings.FieldsFunc(s.rest, func(r rune) bool { return strings.ContainsRune(" \t\n\r;&|()<>", r) })
+		for _, f := range fields {
 			words = append(words, shellWord{text: strings.Trim(f, fallbackTrim), dynamic: strings.ContainsAny(f, "$`"),
 				shebang: strings.HasPrefix(f, "#!")})
 		}
 		cmds = [][]shellWord{words}
 		for i := 1; i < len(words); i++ {
-			if !words[i].shebang && watchedCommand(path.Base(words[i].text)) {
+			if !words[i].shebang && watchedCommand(strings.ToLower(path.Base(words[i].text))) {
 				cmds = append(cmds, words[i:])
 			}
 		}
 	}
+	// zsh and bash keep CDPATH for the line: a cd to a bare name may go anywhere it lists.
+	cdpath := lineSetsCDPATH(cmds)
 	// What asks only when nothing more precise does: the reason names the command the rules found.
 	deferred := ""
 	if s.unfollowable {
@@ -1077,13 +1411,36 @@ func scriptDenyReason(line string, c PermissionCheck, wd workDirs, depth int) st
 			if p := credentialInWord(w.text, c.Home); p != "" {
 				return reasonCredential + clipDetail(p)
 			}
+			// zsh evaluates a subscript's quoted $(…): ${a['$(…)']} runs it.
+			if w.latent && strings.Contains(w.text, "${") {
+				return reasonOpaque + reasonLatent
+			}
 		}
-		words, head := stripWrappers(words)
+		words, head := stripWrappers(dropRedirects(words))
 		if head.opaque != "" {
 			return reasonOpaque + head.opaque
 		}
+		// GIT_EDITOR='…' git rebase -i, PAGER='…' git log: the value of such a variable is a command line.
+		for _, script := range head.scripts {
+			if reason := scriptDenyReason(script, c, workDirs{}, depth+1); reason != "" {
+				return reason
+			}
+		}
+		here := wd
+		if head.movesDir {
+			here = workDirs{}
+		}
+		for _, script := range head.inline {
+			if reason := scriptDenyReason(script, c, here, depth+1); reason != "" {
+				return reason
+			}
+		}
 		if len(words) == 0 || words[0].shebang {
 			continue
+		}
+		// "$VENV/bin/python": a quoted folder and a fixed name of a tool whose arguments the rules read (#2888).
+		if w, ok := venvCommand(words[0]); ok {
+			words = append([]shellWord{w}, words[1:]...)
 		}
 		// A command whose name is an expansion ($CMD, $(…), $'\x72m', {rm,-rf,/x}, /bin/r?) is anything at all (#2888):
 		// it asks, after what the rules can name. A case pattern (*) …) is no command.
@@ -1096,85 +1453,150 @@ func scriptDenyReason(line string, c PermissionCheck, wd workDirs, depth int) st
 			}
 			continue
 		}
-		here := wd
-		if head.movesDir {
-			here = workDirs{}
-		}
-		// zsh expands =rm to the path of rm.
+		// zsh expands =rm to the path of rm. The name is compared in lower case: on a case-insensitive file system (the
+		// default on macOS) RM, Bash or GIT run rm, bash and git.
 		name := path.Base(strings.TrimPrefix(words[0].text, "="))
+		key := strings.ToLower(name)
+		reason, scripts := latentAssignments(key, words[1:])
+		if reason != "" {
+			return reason
+		}
+		for _, script := range scripts {
+			if reason := scriptDenyReason(script, c, workDirs{}, depth+1); reason != "" {
+				return reason
+			}
+		}
 		switch {
-		case name == "cd" || name == "pushd" || name == "chdir":
-			wd = wd.cd(words[1:], c.Home)
-		case name == "popd":
+		case key == "cd" || key == "pushd" || key == "chdir":
+			wd = wd.cd(words[1:], c.Home, cdpath)
+		case key == "popd":
 			wd = workDirs{}
-		case name == "security":
+		case key == "security":
 			return reasonKeychain
-		case name == "rm":
+		case key == "rm":
 			if target := here.removeTarget(words[1:], c); target != "" {
 				return reasonRemove + clipDetail(target)
 			}
-		case name == "git":
+		case key == "cmake":
+			if args, ok := cmakeRemove(words[1:]); ok {
+				if target := here.removeTarget(args, c); target != "" {
+					return reasonRemove + clipDetail(target)
+				}
+			}
+		case key == "git":
 			if branch := here.forcePushTarget(words[1:], c); branch != "" {
 				return reasonForcePush + clipDetail(branch)
 			}
-		case inlineShells[name]:
+			// git -c alias.x='!…', rebase -x, bisect run: what git runs is a command line of its own (#2888).
+			detail, scripts := gitCodeReason(words[1:])
+			if detail != "" {
+				return reasonOpaque + detail
+			}
+			for _, script := range scripts {
+				if reason := scriptDenyReason(script, c, workDirs{}, depth+1); reason != "" {
+					return reason
+				}
+			}
+		case key == "ssh" || key == "scp" || key == "sftp" || key == "slogin" || key == "autossh":
+			if detail := sshReason(key, words[1:]); detail != "" {
+				return reasonOpaque + detail
+			}
+		case key == "rsync":
+			if rsh, ok := rsyncShell(words[1:]); ok {
+				if rsh.escaped {
+					return reasonOpaque + reasonEscaped
+				}
+				if reason := scriptDenyReason(rsh.text, c, workDirs{}, depth+1); reason != "" {
+					return reason
+				}
+			}
+		case key == "setopt" || key == "shopt" || key == "set" || key == "unsetopt":
+			// zsh's autocd and cdablevars, bash's autocd: a folder's bare name is a cd (#2888).
+			if setsAutoCD(words[1:]) {
+				wd = workDirs{}
+			}
+		case inlineShells[key]:
 			if script, ok := shellScript(words[1:]); ok {
+				if script.escaped {
+					return reasonOpaque + reasonEscaped
+				}
+				if setsAutoCD(words[1:]) {
+					here = workDirs{}
+				}
 				if reason := scriptDenyReason(script.text, c, here, depth+1); reason != "" {
 					return reason
 				}
 			} else if shellReadsStdin(words[1:]) {
 				return reasonOpaque + name + reasonStdinDetail
 			}
-		case name == "su":
+		case key == "su":
 			// su runs its -c command line through the user's shell, else a shell reading its standard input.
 			script, ok := suScript(words[1:])
 			if !ok {
 				return reasonOpaque + name + reasonStdinDetail
 			}
-			if reason := scriptDenyReason(script, c, workDirs{}, depth+1); reason != "" {
+			if script.escaped {
+				return reasonOpaque + reasonEscaped
+			}
+			if reason := scriptDenyReason(script.text, c, workDirs{}, depth+1); reason != "" {
 				return reason
 			}
-		case name == "source" || name == ".":
+		case key == "source" || key == ".":
 			if len(words) < 2 || isStdinOperand(words[1].text) {
 				return reasonOpaque + name + reasonStdinDetail
 			}
-		case name == "eval":
+			// A sourced file may change the folder (a cd in it): what follows runs in a folder the rules do not know.
+			wd = workDirs{dirs: wd.dirs}
+		case key == "eval":
 			texts := make([]string, 0, len(words)-1)
 			for _, w := range words[1:] {
+				if w.escaped {
+					return reasonOpaque + reasonEscaped
+				}
 				texts = append(texts, w.text)
 			}
 			if reason := scriptDenyReason(strings.Join(texts, " "), c, here, depth+1); reason != "" {
 				return reason
 			}
-		case name == "trap" || name == "alias":
+			// eval cd /x changes the folder of what follows.
+			wd = workDirs{dirs: wd.dirs}
+		case key == "trap" || key == "alias":
 			// trap's action and an alias's value are command lines the shell runs later (on a signal, at exit, on the
 			// next line).
-			for _, script := range deferredScripts(name, words[1:]) {
+			for _, w := range words[1:] {
+				if w.escaped {
+					return reasonOpaque + reasonEscaped
+				}
+			}
+			for _, script := range deferredScripts(key, words[1:]) {
 				if reason := scriptDenyReason(script, c, workDirs{}, depth+1); reason != "" {
 					return reason
 				}
 			}
-		case name == "hash":
+		case key == "hash":
 			// hash -p /bin/rm x, zsh's hash x=/bin/rm: a name now runs another program.
 			for _, w := range words[1:] {
 				if w.text == "-p" || strings.Contains(w.text, "=") {
 					return reasonOpaque + "hash " + clipDetail(w.text)
 				}
 			}
-		case name == "xargs" || name == "parallel":
+		case key == "xargs" || key == "parallel":
 			// xargs and parallel run their command on words they read at run time: the rules cannot see them.
 			return reasonOpaque + name
-		case name == "find":
+		case key == "find":
 			for _, w := range words[1:] {
 				if findActions[w.text] {
 					return reasonOpaque + "find " + w.text
 				}
 			}
 		default:
-			if spec, ok := interpreterOf(name); ok {
+			if spec, ok := interpreterOf(key); ok {
 				if reason := interpreterReason(name, spec, words[1:]); reason != "" {
 					return reason
 				}
+			}
+			if reason := toolReason(key, name, words[1:]); reason != "" {
+				return reason
 			}
 		}
 	}
@@ -1193,9 +1615,17 @@ type workDirs struct {
 	known bool
 }
 
-// cd adds the folder a cd, pushd or chdir goes to.
-func (wd workDirs) cd(args []shellWord, home string) workDirs {
+// cd adds the folder a cd, pushd or chdir goes to. Its options (-P, -L, --) are skipped; cdpath: the line sets CDPATH,
+// so a bare name may be another folder.
+func (wd workDirs) cd(args []shellWord, home string, cdpath bool) workDirs {
 	next := workDirs{dirs: append([]string(nil), wd.dirs...), known: wd.known}
+	args = cdOperands(args)
+	if cdpath && len(args) > 0 && !filepath.IsAbs(args[0].text) && !strings.HasPrefix(args[0].text, "~") &&
+		args[0].text != "." && args[0].text != ".." && !strings.HasPrefix(args[0].text, "./") &&
+		!strings.HasPrefix(args[0].text, "../") {
+		next.known = false
+		return next
+	}
 	if !wd.known {
 		dir, ok := changeDir("", false, args, home)
 		if ok {
@@ -1260,16 +1690,16 @@ func deferredScripts(name string, args []shellWord) []string {
 }
 
 // suScript returns the command line of su -c '…' (also --command, --command=…), ok false when su starts a shell.
-func suScript(args []shellWord) (string, bool) {
+func suScript(args []shellWord) (shellWord, bool) {
 	for i, a := range args {
 		switch {
 		case (a.text == "-c" || a.text == "--command") && i+1 < len(args):
-			return args[i+1].text, true
+			return args[i+1], true
 		case strings.HasPrefix(a.text, "--command="):
-			return strings.TrimPrefix(a.text, "--command="), true
+			return shellWord{text: strings.TrimPrefix(a.text, "--command="), escaped: a.escaped}, true
 		}
 	}
-	return "", false
+	return shellWord{}, false
 }
 
 // watchedCommand: the commands an unreadable line is searched for.
@@ -1297,7 +1727,7 @@ func shellScript(args []shellWord) (shellWord, bool) {
 		}
 		// fish's long form: --command='…' or --command '…'.
 		if strings.HasPrefix(a, "--command=") {
-			return shellWord{text: strings.TrimPrefix(a, "--command="), dynamic: args[i].dynamic}, true
+			return shellWord{text: strings.TrimPrefix(a, "--command="), dynamic: args[i].dynamic, escaped: args[i].escaped}, true
 		}
 		if a == "--command" {
 			inline = true
@@ -1325,9 +1755,15 @@ var printOnlyOptions = map[string]bool{"--version": true, "-V": true, "-v": true
 
 // isStdinOperand: the operand names standard input (-, /dev/stdin, a redirection, a process substitution <(…),
 // which splitCommands leaves as a bare "<").
+//
+// #2888 review: a path is compared once cleaned (//dev/stdin, /dev/./stdin), any /proc/<pid>/fd/ counts, and zsh's
+// =(…), which splitCommands leaves as a bare "=", is a file the substitution wrote.
 func isStdinOperand(op string) bool {
-	return op == "-" || strings.HasPrefix(op, "<") || op == "/dev/stdin" || strings.HasPrefix(op, "/dev/fd/") ||
-		strings.HasPrefix(op, "/proc/self/fd/")
+	if strings.HasPrefix(op, "/") {
+		op = path.Clean(op)
+	}
+	return op == "-" || op == "=" || strings.HasPrefix(op, "<") || op == "/dev/stdin" || strings.HasPrefix(op, "/dev/fd/") ||
+		(strings.HasPrefix(op, "/proc/") && strings.Contains(op, "/fd/"))
 }
 
 // shellReadsStdin tells whether a shell without -c takes its commands from standard input: piped (… | sh), sh -s,
@@ -1383,7 +1819,7 @@ var jqSpec = interpreterSpec{operandProgram: true, files: []string{"-f", "--from
 	values: map[string]int{"-f": 1, "--from-file": 1, "--arg": 2, "--argjson": 2, "--slurpfile": 2, "--rawfile": 2,
 		"--indent": 1, "-L": 1}}
 
-// The interpreters whose program the rules cannot read, by name; python*, pypy* are pythonSpec. Each one that takes
+// The interpreters whose program the rules cannot read, by name in lower case; python*, pypy* are pythonSpec. Each one that takes
 // its program from standard input when given no file asks then (#2888: php, lua, R, osascript and the others).
 var interpreters = map[string]interpreterSpec{
 	"node": nodeSpec, "nodejs": nodeSpec,
@@ -1393,8 +1829,8 @@ var interpreters = map[string]interpreterSpec{
 	"php":        {inline: "rBRE", files: []string{"-f", "-F"}, values: map[string]int{"-f": 1, "-F": 1, "-c": 1, "-d": 1, "-z": 1}},
 	"lua":        {inline: "e", values: map[string]int{"-l": 1}},
 	"luajit":     {inline: "e", values: map[string]int{"-l": 1}},
-	"Rscript":    {inline: "e"},
-	"R":          {inline: "e", files: []string{"-f", "--file"}, values: map[string]int{"-f": 1}},
+	"rscript":    {inline: "e"},
+	"r":          {inline: "e", files: []string{"-f", "--file"}, values: map[string]int{"-f": 1}},
 	"osascript":  {inline: "e", values: map[string]int{"-l": 1, "-s": 1}},
 	"tclsh":      {},
 	"wish":       {},
@@ -1405,6 +1841,7 @@ var interpreters = map[string]interpreterSpec{
 	"elixir":     {inline: "e"},
 	"groovy":     {inline: "e"},
 	"bun":        {inline: "ep", long: []string{"--eval", "--print"}},
+	"ipython":    {inline: "c", values: map[string]int{"-m": 1}},
 	"pwsh":       {inline: "cCeE"},
 	"powershell": {inline: "cCeE"},
 	"awk":        awkSpec, "gawk": awkSpec, "mawk": awkSpec, "nawk": awkSpec,
@@ -1518,7 +1955,7 @@ func interpreterReadsStdin(name string, spec interpreterSpec, args []shellWord) 
 		case a == "--":
 		case len(args) == 1 && printOnlyOptions[a] && spec.values[a] == 0:
 			return false
-		case a == "-m" && strings.HasPrefix(name, "python"):
+		case a == "-m" && strings.HasPrefix(strings.ToLower(name), "python"):
 			return false
 		case isFile:
 			if next && i+1 < len(args) {
@@ -1576,6 +2013,10 @@ func trimRedirect(word string) string {
 type commandHead struct {
 	movesDir bool
 	opaque   string
+	// scripts: the command lines held by the variables set before the name (GIT_EDITOR='…').
+	scripts []string
+	// inline: the command lines a wrapper runs in the same folder (flock -c '…', watch …, npx -c '…') (#2888).
+	inline []string
 }
 
 // stripWrappers drops what stands before a command's name: leading assignments (FOO=bar), the shell's reserved words
@@ -1595,10 +2036,29 @@ func stripWrappers(words []shellWord) ([]shellWord, commandHead) {
 			continue
 		}
 		if eq := strings.IndexByte(w, '='); eq > 0 && !strings.ContainsAny(w[:eq], "/-") {
+			opaque, script := assignmentRisk(words[0])
+			if opaque != "" {
+				head.opaque = opaque
+				return nil, head
+			}
+			if script != "" {
+				head.scripts = append(head.scripts, script)
+			}
 			words = words[1:]
 			continue
 		}
-		name := path.Base(w)
+		name := strings.ToLower(path.Base(w))
+		if spec, n, ok := strictWrapperOf(name, words); ok {
+			rest, scripts, moves, opaque := readStrictWrapper(name, spec, words[n:])
+			if opaque != "" {
+				head.opaque = opaque
+				return nil, head
+			}
+			head.inline = append(head.inline, scripts...)
+			head.movesDir = head.movesDir || moves
+			words = rest
+			continue
+		}
 		if !commandWrappers[name] {
 			return words, head
 		}
@@ -1623,7 +2083,7 @@ func stripWrappers(words []shellWord) ([]shellWord, commandHead) {
 				shell = shell || opt == "--shell" || opt == "--login" || (short && strings.ContainsAny(opt[1:], "si"))
 				head.movesDir = head.movesDir || strings.HasPrefix(opt, "--chdir") || opt == "-D"
 			}
-			if wrapperValueOptions[name][opt] && len(words) > 0 {
+			if (wrapperValueOptions[name][opt] || (short && lastTakesValue(name, opt))) && len(words) > 0 {
 				words = words[1:]
 			}
 		}
@@ -1639,12 +2099,44 @@ func stripWrappers(words []shellWord) ([]shellWord, commandHead) {
 	return words, head
 }
 
+// lastTakesValue tells whether a group of short options (env -iu X, sudo -nu root) ends with one that takes the next
+// word as its value: the letters before it take none, else the rest of the group is the value (sudo -uroot).
+func lastTakesValue(name string, opt string) bool {
+	if len(opt) < 3 {
+		return false
+	}
+	for i := 1; i < len(opt); i++ {
+		if wrapperValueOptions[name]["-"+opt[i:i+1]] {
+			return i == len(opt)-1
+		}
+	}
+	return false
+}
+
+// cdOperands drops cd's options (-P, -L, -e, -@, zsh's -q and -s, and --) before its folder.
+func cdOperands(args []shellWord) []shellWord {
+	for len(args) > 0 {
+		t := args[0].text
+		if t == "--" {
+			return args[1:]
+		}
+		if len(t) < 2 || t[0] != '-' || strings.Trim(t[1:], "PLe@qs") != "" {
+			return args
+		}
+		args = args[1:]
+	}
+	return args
+}
+
 func changeDir(cwd string, known bool, args []shellWord, home string) (string, bool) {
 	if len(args) == 0 {
 		return home, home != ""
 	}
 	arg := args[0]
-	if arg.dynamic || arg.text == "-" {
+	// -, +1, -2: the previous folder or the directory stack; ~user, ~+, ~-: another user's home or a folder of the
+	// stack. None of them is known.
+	if arg.dynamic || strings.HasPrefix(arg.text, "-") || strings.HasPrefix(arg.text, "+") ||
+		(strings.HasPrefix(arg.text, "~") && arg.text != "~" && !strings.HasPrefix(arg.text, "~/")) {
 		return "", false
 	}
 	dir := expandHome(arg.text, home)
@@ -1681,6 +2173,10 @@ func within(p string, dir string) bool {
 
 // removeTarget returns the first operand of a recursive or forced rm that lies outside the session's folder and the
 // temporary folders, "" when there is none.
+//
+// #2888, round 2: a long option may be abbreviated (--rec),
+// a path is compared once the links on its way are followed, a pattern whose name starts with a dot may match ".."
+// (bash 3.2's .*), and on a line that makes a link no operand can be placed.
 func removeTarget(args []shellWord, cwd string, cwdKnown bool, c PermissionCheck) string {
 	forced := false
 	var operands []shellWord
@@ -1691,11 +2187,13 @@ func removeTarget(args []shellWord, cwd string, cwdKnown bool, c PermissionCheck
 			continue
 		}
 		if options && strings.HasPrefix(a.text, "--") {
-			forced = forced || a.text == "--recursive" || a.text == "--force"
+			// GNU rm takes any unambiguous start of a long option: --rec, --for.
+			forced = forced || a.dynamic || (len(a.text) > 2 && (strings.HasPrefix("--recursive", a.text) ||
+				strings.HasPrefix("--force", a.text)))
 			continue
 		}
 		if options && strings.HasPrefix(a.text, "-") && len(a.text) > 1 {
-			forced = forced || strings.ContainsAny(a.text[1:], "rRf")
+			forced = forced || a.dynamic || strings.ContainsAny(a.text[1:], "rRf")
 			continue
 		}
 		operands = append(operands, a)
@@ -1716,18 +2214,24 @@ func removeTarget(args []shellWord, cwd string, cwdKnown bool, c PermissionCheck
 	if sessionDir == "/" || (c.Home != "" && sessionDir == filepath.Clean(c.Home)) {
 		sessionDir = ""
 	}
+	if sessionDir != "" {
+		sessionDir = physicalDir(sessionDir)
+	}
 	for _, op := range operands {
-		if op.dynamic || strings.HasPrefix(op.text, "~") {
+		if op.dynamic || c.linked || strings.HasPrefix(op.text, "~") || dotPattern(op) {
 			return op.text
 		}
-		p := op.text
-		if !filepath.IsAbs(p) {
+		raw := op.text
+		if !filepath.IsAbs(raw) {
 			if curDir == "" {
 				return op.text
 			}
-			p = filepath.Join(curDir, p)
+			raw = curDir + "/" + raw
 		}
-		p = filepath.Clean(p)
+		p := physicalPath(raw, strings.HasSuffix(op.text, "/"))
+		if p == "" {
+			return op.text
+		}
 		if inTempDir(p, c.TempDirs) {
 			continue
 		}
@@ -1739,9 +2243,28 @@ func removeTarget(args []shellWord, cwd string, cwdKnown bool, c PermissionCheck
 	return ""
 }
 
+// inTempDir tells whether p, with its links followed, is inside one of the temporary folders, theirs followed too.
 func inTempDir(p string, temps []string) bool {
 	for _, t := range temps {
-		if t != "" && within(p, filepath.Clean(t)) && p != filepath.Clean(t) {
+		if t == "" {
+			continue
+		}
+		dir := physicalDir(t)
+		if within(p, dir) && p != dir {
+			return true
+		}
+	}
+	return false
+}
+
+// dotPattern tells whether an rm operand is a pattern one of whose names starts with a dot: bash 3.2 matches .* with
+// "." and "..", so rm -rf .* removes the folder above.
+func dotPattern(op shellWord) bool {
+	if !op.glob {
+		return false
+	}
+	for _, part := range strings.Split(op.text, "/") {
+		if strings.HasPrefix(part, ".") && strings.ContainsAny(part, "*?[") {
 			return true
 		}
 	}
@@ -1751,6 +2274,8 @@ func inTempDir(p string, temps []string) bool {
 // forcePushTarget returns the main branch a forced or deleting git push would change, "" when it changes none.
 func forcePushTarget(args []shellWord, cwd string, cwdKnown bool, c PermissionCheck) string {
 	dir, dirKnown := cwd, cwdKnown
+	// pushConfig: git -c push.default=matching or -c remote.x.push=… sets what a push without a refspec pushes.
+	pushConfig := false
 	i := 0
 	for ; i < len(args); i++ {
 		a := args[i].text
@@ -1758,6 +2283,14 @@ func forcePushTarget(args []shellWord, cwd string, cwdKnown bool, c PermissionCh
 			dir, dirKnown = changeDir(dir, dirKnown, args[i+1:i+2], c.Home)
 			i++
 			continue
+		}
+		if a == "-c" && i+1 < len(args) {
+			v := strings.ToLower(args[i+1].text)
+			pushConfig = pushConfig || strings.HasPrefix(v, "push.") || strings.HasPrefix(v, "remote.")
+		}
+		// --git-dir, --work-tree: another repository, whose branch the rules do not know.
+		if strings.HasPrefix(a, "--git-dir") || strings.HasPrefix(a, "--work-tree") {
+			dirKnown = false
 		}
 		if gitValueOptions[a] {
 			i++
@@ -1796,11 +2329,22 @@ func forcePushTarget(args []shellWord, cwd string, cwdKnown bool, c PermissionCh
 			forced = true
 		}
 	}
+	if pushConfig && len(refspecs) == 0 {
+		// The configured refspec may force (+refs/heads/*:refs/heads/*) without -f on the line.
+		return "the refspecs set by git -c"
+	}
 	if !forced {
 		return ""
 	}
 	if all {
 		return "every branch"
+	}
+	for _, r := range refspecs {
+		// ":" and "+:" push the matching branches; a pattern (refs/heads/*) pushes every branch it matches.
+		spec := strings.TrimPrefix(r.text, "+")
+		if spec == "" || spec == ":" || strings.Contains(spec, "*") {
+			return "every matching branch (" + clipDetail(r.text) + ")"
+		}
 	}
 	current := func() string {
 		if !dirKnown || c.Branch == nil {
@@ -1826,7 +2370,8 @@ func forcePushTarget(args []shellWord, cwd string, cwdKnown bool, c PermissionCh
 		if colon := strings.LastIndexByte(dst, ':'); colon >= 0 {
 			dst = dst[colon+1:]
 		}
-		dst = strings.TrimPrefix(dst, "refs/heads/")
+		// git completes heads/main to refs/heads/main.
+		dst = strings.TrimPrefix(strings.TrimPrefix(dst, "refs/"), "heads/")
 		if dst == "HEAD" || dst == "@" {
 			dst = current()
 			if dst == "" {
