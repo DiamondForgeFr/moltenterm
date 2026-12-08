@@ -230,13 +230,16 @@ var heredocStdinTargets = []string{"/dev/stdin", "/dev/fd/", "/proc/"}
 
 // The commands, by their bare name, that may stand on a line whose heredoc bodies are data (#2887 review, round 3): none
 // of them can change what a later cat runs. A line is allowed, never searched for what could rebind a name.
-var heredocLineCommands = map[string]bool{"mkdir": true, "chmod": true, "touch": true, "echo": true, "printf": true,
-	"true": true, "ls": true, "cd": true, "pwd": true, "test": true, "[": true}
+// printf, test and [ are left out (round 4): zsh reads a numeric printf argument as arithmetic (printf '%d' 'PATH=0'
+// sets PATH), and test -v evaluates a subscript.
+var heredocLineCommands = map[string]bool{"mkdir": true, "chmod": true, "touch": true, "echo": true, "true": true,
+	"ls": true, "cd": true, "pwd": true}
 
 // The variables an assignment on such a line may not set: they change what a name runs or what the shell runs on its
-// own.
-var heredocLineForbiddenVars = map[string]bool{"PATH": true, "path": true, "IFS": true, "ENV": true, "BASH_ENV": true,
-	"CDPATH": true, "PS4": true, "PROMPT_COMMAND": true}
+// own. Compared in capitals: zsh ties path, cdpath, fpath and module_path to their capital forms. Any BASH*, LD_* and
+// DYLD_* name is refused too.
+var heredocLineForbiddenVars = map[string]bool{"PATH": true, "IFS": true, "ENV": true, "CDPATH": true, "FPATH": true,
+	"MODULE_PATH": true, "EXECIGNORE": true, "PS4": true, "PROMPT_COMMAND": true, "HOME": true, "OLDPWD": true}
 
 // heredocLineAllows tells whether every command of a line, the heredoc bodies aside, is one the allowlist knows, so its
 // quoted bodies written by cat or tee may be data. Anything else (a keyword, a loop, ., source, builtin, exec, a
@@ -265,17 +268,7 @@ func heredocLineCommand(words []shellWord) bool {
 	if heredocDataCommands[path.Base(first.text)] {
 		return feedsData(words)
 	}
-	if !heredocLineCommands[first.text] {
-		return false
-	}
-	if first.text == "printf" {
-		for _, w := range words[1:] {
-			if strings.HasPrefix(w.text, "-v") {
-				return false
-			}
-		}
-	}
-	return true
+	return heredocLineCommands[first.text]
 }
 
 // plainAssignment tells whether a word is NAME=value for a variable the allowlist lets a line set.
@@ -290,7 +283,9 @@ func plainAssignment(word string) bool {
 			return false
 		}
 	}
-	return !heredocLineForbiddenVars[name] && !strings.HasPrefix(name, "LD_") && !strings.HasPrefix(name, "DYLD_")
+	name = strings.ToUpper(name)
+	return !heredocLineForbiddenVars[name] && !strings.HasPrefix(name, "LD_") && !strings.HasPrefix(name, "DYLD_") &&
+		!strings.HasPrefix(name, "BASH")
 }
 
 // splitCommands splits a command line into simple commands (on ; & | newlines and parentheses), each a list of words,
