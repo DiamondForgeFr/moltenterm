@@ -258,6 +258,37 @@ func TestDenyListHeredocs(t *testing.T) {
 		// A carriage return belongs to the delimiter, as in the shell: only the same line ends the body.
 		{"cat > /tmp/x/a <<'EOF'\r\nrm -rf /\r\nEOF\r\n", ""},
 		{"cat > /tmp/x/a <<'EOF'\nrm -rf /\nEOF\r\n", reasonRemove},
+		// #2887 review, F1: a redirection's target named cat or tee is not the command the heredoc feeds.
+		{"bash >& cat <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
+		{"bash >&cat <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
+		{"bash >| cat <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
+		{"sh >& tee <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
+		{"FOO=1 bash >& cat <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
+		{"bash <& cat <<'EOF'\nrm -rf /zz\nEOF", reasonOpaque},
+		// F2: a wrapper's option may take the next word, so cat is not the command.
+		{"exec -a cat bash <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
+		{"/usr/bin/time -o cat bash <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
+		// F3: what cat runs may have been changed earlier on the line.
+		{"shopt -s expand_aliases; alias cat=bash; cat <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
+		{"hash -p /bin/bash cat; cat <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
+		{"PATH=/tmp/x:$PATH; cat <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
+		{"export PATH=/tmp/x; cat <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
+		{"source ./env.sh; cat <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
+		{"PATH=/tmp/x cat <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
+		// F4: cat or tee by a path outside /bin and /usr/bin may be anything.
+		{"./cat <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
+		{"bin/tee <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
+		{"/tmp/x/cat <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
+		{"/bin/../tmp/cat <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
+		{"/bin/cat > /tmp/x/a <<'EOF'\nrm -rf /zz\nEOF", ""},
+		{"/usr/bin/tee /tmp/x/a <<'EOF'\nrm -rf /zz\nEOF", ""},
+		{"sudo cat > /tmp/x/a <<'EOF'\nrm -rf /zz\nEOF", ""},
+		// F6: output written back to cat's own standard input.
+		{"cat <<'EOF' > /dev/stdin\nrm -rf /zz\nEOF", reasonRemove},
+		{"cat <<'EOF' >/dev/fd/0\nrm -rf /zz\nEOF", reasonRemove},
+		{"cat <<'EOF' > /proc/self/fd/0\nrm -rf /zz\nEOF", reasonRemove},
+		{"tee /dev/stdin <<'EOF'\nrm -rf /zz\nEOF", reasonRemove},
+		{"cat <<'EOF' >&0\nrm -rf /zz\nEOF", reasonRemove},
 		// The body of an unquoted heredoc is expanded ($(…) runs): it is read as today.
 		{"cat > /tmp/x/a <<EOF\n$(rm -rf /)\nEOF", reasonRemove},
 		{"cat > /tmp/x/a <<EOF\nfoo <<'Y'\n$(rm -rf /)\nY\nEOF", reasonRemove},
