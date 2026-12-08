@@ -225,54 +225,72 @@ var heredocDataCommands = map[string]bool{"cat": true, "tee": true}
 // The folders a cat or tee given by its path may be in: ./cat or /tmp/x/cat may be anything.
 var heredocDataDirs = map[string]bool{"/bin": true, "/usr/bin": true}
 
-// The commands after which a later cat may no longer be cat (alias cat=bash, hash -p /bin/bash cat, a builtin loaded
-// with enable -f, a file or a string run in this shell, a DEBUG trap): when any word of the line names one, before or
-// after the heredoc (a loop runs it again), no heredoc body on the line is data.
-var commandRebinders = map[string]bool{"alias": true, "unalias": true, "shopt": true, "setopt": true, "unsetopt": true,
-	"emulate": true, "hash": true, "rehash": true, "unhash": true, "enable": true, "eval": true, "source": true,
-	"trap": true, "declare": true, "typeset": true, "local": true, "autoload": true, "zmodload": true}
-
 // The output operands through which cat or tee would write the body back to their own standard input.
 var heredocStdinTargets = []string{"/dev/stdin", "/dev/fd/", "/proc/"}
 
-// The words that open a command without being one (if true; then alias cat=bash; fi, ! hash …).
-var shellKeywords = map[string]bool{"!": true, "if": true, "then": true, "elif": true, "else": true, "do": true,
-	"while": true, "until": true}
+// The commands, by their bare name, that may stand on a line whose heredoc bodies are data (#2887 review, round 3): none
+// of them can change what a later cat runs. A line is allowed, never searched for what could rebind a name.
+var heredocLineCommands = map[string]bool{"mkdir": true, "chmod": true, "touch": true, "echo": true, "printf": true,
+	"true": true, "ls": true, "cd": true, "pwd": true, "test": true, "[": true}
 
-// rebindsCommands tells whether a command can change what a later command name runs: an alias, a hash entry, a
-// builtin, a PATH (any word PATH or path, so read PATH and printf -v PATH count). Any word is checked, not only the
-// command's name, so a rebinder behind !, builtin or then is found; . and a dynamic name count as commands only.
-func rebindsCommands(words []shellWord) bool {
-	for _, w := range words {
-		switch {
-		case commandRebinders[w.text]:
-			return true
-		case w.text == "PATH" || w.text == "path" || strings.HasPrefix(w.text, "PATH=") || strings.HasPrefix(w.text, "PATH+=") ||
-			strings.HasPrefix(w.text, "path=") || strings.HasPrefix(w.text, "path+="):
-			return true
+// The variables an assignment on such a line may not set: they change what a name runs or what the shell runs on its
+// own.
+var heredocLineForbiddenVars = map[string]bool{"PATH": true, "path": true, "IFS": true, "ENV": true, "BASH_ENV": true,
+	"CDPATH": true, "PS4": true, "PROMPT_COMMAND": true}
+
+// heredocLineAllows tells whether every command of a line, the heredoc bodies aside, is one the allowlist knows, so its
+// quoted bodies written by cat or tee may be data. Anything else (a keyword, a loop, ., source, builtin, exec, a
+// wrapper, a redirection or an expansion before the name, a target glued to >&) puts every body back.
+func heredocLineAllows(cmds [][]shellWord, glued []bool, fromBody []bool) bool {
+	for i, words := range cmds {
+		if fromBody[i] {
+			continue
+		}
+		if glued[i] || !heredocLineCommand(words) {
+			return false
 		}
 	}
-	for {
-		before := len(words)
-		for len(words) > 0 && (shellKeywords[words[0].text] || words[0].text == "builtin") {
-			words = words[1:]
-		}
-		words = stripWrappers(words)
-		if len(words) == before {
-			break
-		}
-	}
-	return len(words) > 0 && (words[0].dynamic || words[0].text == ".")
+	return true
 }
 
-// anyRebinds tells whether a command of the line rebinds command names; splitShell then reads every body again.
-func anyRebinds(cmds [][]shellWord) bool {
-	for _, c := range cmds {
-		if rebindsCommands(c) {
-			return true
+// heredocLineCommand tells whether one command is on the allowlist, its name as its first word.
+func heredocLineCommand(words []shellWord) bool {
+	first := words[0]
+	if first.dynamic || first.shebang {
+		return false
+	}
+	if len(words) == 1 && plainAssignment(first.text) {
+		return true
+	}
+	if heredocDataCommands[path.Base(first.text)] {
+		return feedsData(words)
+	}
+	if !heredocLineCommands[first.text] {
+		return false
+	}
+	if first.text == "printf" {
+		for _, w := range words[1:] {
+			if strings.HasPrefix(w.text, "-v") {
+				return false
+			}
 		}
 	}
-	return false
+	return true
+}
+
+// plainAssignment tells whether a word is NAME=value for a variable the allowlist lets a line set.
+func plainAssignment(word string) bool {
+	eq := strings.IndexByte(word, '=')
+	if eq <= 0 {
+		return false
+	}
+	name := word[:eq]
+	for i, r := range name {
+		if !(r == '_' || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (i > 0 && r >= '0' && r <= '9')) {
+			return false
+		}
+	}
+	return !heredocLineForbiddenVars[name] && !strings.HasPrefix(name, "LD_") && !strings.HasPrefix(name, "DYLD_")
 }
 
 // splitCommands splits a command line into simple commands (on ; & | newlines and parentheses), each a list of words,
@@ -291,6 +309,8 @@ func splitShell(line string, heredocs bool, data bool) ([][]shellWord, string, b
 	var piped []bool
 	// glued: the command starts right after >&, <& or >|, so its first word is a redirection's target, not a command.
 	var glued []bool
+	// fromBody: the command was read from a heredoc's body, which this shell does not run.
+	var fromBody []bool
 	startsGlued := false
 	var cur []shellWord
 	var word strings.Builder
@@ -312,13 +332,14 @@ func splitShell(line string, heredocs bool, data bool) ([][]shellWord, string, b
 			cmds = append(cmds, cur)
 			piped = append(piped, pipe)
 			glued = append(glued, startsGlued)
+			fromBody = append(fromBody, false)
 		}
 		startsGlued = false
 		cur = nil
 	}
 	fail := func() ([][]shellWord, string, bool) {
 		endCmd(false)
-		if data && len(cuts) > 0 && anyRebinds(cmds) {
+		if data && len(cuts) > 0 && !heredocLineAllows(cmds, glued, fromBody) {
 			return splitShell(line, heredocs, false)
 		}
 		return cmds, cutRunes(runes, cuts), false
@@ -425,6 +446,9 @@ func splitShell(line string, heredocs bool, data bool) ([][]shellWord, string, b
 							cmds = append(cmds, body...)
 							piped = append(piped, make([]bool, len(body))...)
 							glued = append(glued, make([]bool, len(body))...)
+							for range body {
+								fromBody = append(fromBody, true)
+							}
 						}
 					}
 					pos = lineEnd + 1
@@ -458,7 +482,7 @@ func splitShell(line string, heredocs bool, data bool) ([][]shellWord, string, b
 	if len(pending) > 0 && plain {
 		return fail()
 	}
-	if data && len(cuts) > 0 && anyRebinds(cmds) {
+	if data && len(cuts) > 0 && !heredocLineAllows(cmds, glued, fromBody) {
 		return splitShell(line, heredocs, false)
 	}
 	return cmds, line, true
@@ -511,16 +535,9 @@ func readDelimiter(runes []rune, i int) (string, bool, int, bool) {
 // feedsData tells whether a command only copies its standard input (cat, tee): a quoted heredoc's body given to it is
 // data, while one given to a shell, an interpreter or a remote command (ssh) is a program.
 //
-// It reads the command strictly (#2887 review): a wrapper only without options (exec -a cat bash, time -o cat bash
-// name another program), no leading assignment, cat or tee by name or in /bin and /usr/bin only, and no output to its
-// own standard input.
+// It reads the command strictly (#2887 review): cat or tee as the first word (no wrapper, assignment or redirection
+// before it), by name or in /bin and /usr/bin only, and no output to its own standard input.
 func feedsData(words []shellWord) bool {
-	for len(words) > 0 && commandWrappers[words[0].text] {
-		if len(words) > 1 && strings.HasPrefix(words[1].text, "-") {
-			return false
-		}
-		words = words[1:]
-	}
 	if len(words) == 0 || words[0].dynamic {
 		return false
 	}
