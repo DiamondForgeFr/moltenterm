@@ -5,7 +5,7 @@
 // medallion, a sentence on the heat scale, the selected card raised and ringed, and an unfolded card with what it works on,
 // its sub-agents and the agents it is linked to. ?theme=light shows the light theme, ?lang=fr French, ?w= the panel's width
 // (268 by default, the sidebar's), ?unfold=<first names, comma separated>|all|none unfolds cards (Clara by default),
-// ?selected=<first name>|none picks the selected card (Augustin by default), ?set=states shows one agent in each state,
+// ?selected=<first name>|none picks the selected card (Aster by default), ?set=states shows one agent in each state,
 // ?tint=1 stands the panel on a tinted sidebar, ?clear=1 on a see-through one over a busy desktop (a translucent window,
 // html.mt-translucent): a card with a surface of its own, or a mark cut out of a guessed colour, shows there as a slab or
 // a halo (#2920). Today's view rows stand above the cards, one of them selected, to compare their fills (?views=0 hides
@@ -44,7 +44,7 @@ const french = language === "fr";
 const text = (en: string, fr: string) => (french ? fr : en);
 
 const PanelWidth = Number(params.get("w")) || 268;
-const SelectedName = params.get("selected") ?? "Augustin";
+const SelectedName = params.get("selected") ?? "Aster";
 const Unfold = (params.get("unfold") ?? "Clara").split(",").map((s) => s.trim());
 const States = params.get("set") === "states";
 const Tinted = params.get("tint") === "1";
@@ -79,7 +79,7 @@ function agent(firstname: string, more: Partial<AgentStateInfo>): AgentStateInfo
 }
 
 const Story: AgentStateInfo[] = [
-    agent("Augustin", {
+    agent("Aster", {
         state: "working",
         message: text("fixing the tests of #2812", "répare les tests de #2812"),
     }),
@@ -107,7 +107,7 @@ const Story: AgentStateInfo[] = [
 ];
 
 const EveryState: AgentStateInfo[] = [
-    agent("Augustin", { state: "working", message: text("fixing the tests of #2812", "répare les tests de #2812") }),
+    agent("Aster", { state: "working", message: text("fixing the tests of #2812", "répare les tests de #2812") }),
     agent("Basile", { state: "waiting", message: text("waiting for your answer", "attend votre réponse") }),
     agent("Clara", {
         agent: "codex",
@@ -162,9 +162,9 @@ const Companions: Record<string, CompanionView> = {
 const History: HandoffHistoryEntry[] = [
     {
         fromblockid: "clara",
-        toblockid: "augustin",
+        toblockid: "aster",
         from: "Clara",
-        to: "Augustin",
+        to: "Aster",
         goal: text("#2812 the search tests", "#2812 les tests de recherche"),
         at: Now - 20 * Minute,
     },
@@ -203,7 +203,7 @@ const Projects: WorkspaceProjectEntry[] = [
     { id: "p-website", type: "website", dir: "/preview/website", branch: "main" },
     { id: "p-desktop", type: "desktop", dir: "/preview/desktop", branch: "main" },
 ];
-const InProject = new Set(["Augustin", "Basile"]);
+const InProject = new Set(["Aster", "Basile"]);
 
 for (const info of Agents) {
     const open = Unfold.includes("all") || Unfold.includes(info.firstname);
