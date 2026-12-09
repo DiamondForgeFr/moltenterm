@@ -415,7 +415,7 @@ const agentState: AgentStateInfo = {
     blockid: "preview-terminal",
     agent: "claude",
     agentname: "Claude Code",
-    firstname: "Heloise",
+    firstname: "Hazel",
     workspaceid: ThisWorkspace,
     state: AgentMode === "waiting" ? "waiting" : AgentMode === "idle" ? "idle" : "working",
     model: "claude-opus-4-5",

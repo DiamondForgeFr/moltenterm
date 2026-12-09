@@ -51,7 +51,7 @@ describe("the first letter, in capitals", () => {
 
     it("takes a whole letter, not half of a pair of code units", () => {
         expect(upperFirst("\u{10428}x")).toBe("\u{10400}x");
-        expect(initialOf("  éloïse ")).toBe("É");
+        expect(initialOf("  élyra ")).toBe("É");
         expect(initialOf("\u{10428}bc")).toBe("\u{10400}");
     });
 

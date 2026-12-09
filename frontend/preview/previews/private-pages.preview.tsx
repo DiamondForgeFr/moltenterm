@@ -93,7 +93,7 @@ const Frames: FrameSpec[] = [
         mode: null,
         url: Site,
         ask: "discreet",
-        sharedWith: "Victoire",
+        sharedWith: "Vesper",
         height: 470,
     },
     {
@@ -102,7 +102,7 @@ const Frames: FrameSpec[] = [
         mode: null,
         url: Site,
         ask: "private",
-        sharedWith: "Victoire",
+        sharedWith: "Vesper",
         height: 400,
     },
     {
@@ -164,7 +164,7 @@ function makeModel(spec: FrameSpec, blockId: string): BrowserViewModel {
         model.askConvert(spec.ask, tabId);
     }
     if (spec.ask === "share") {
-        void model.confirmPrivate("share", "Victoire", tabId);
+        void model.confirmPrivate("share", "Vesper", tabId);
     }
     return model;
 }

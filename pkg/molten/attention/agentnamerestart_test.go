@@ -16,7 +16,7 @@ func TestARestartKeepsEveryTerminalsNameWhateverTheOrder(t *testing.T) {
 	t.Parallel()
 	orders := [][]string{{"kimi", "claude"}, {"claude", "kimi"}}
 	for _, order := range orders {
-		h := makeLockHarness("Clara", "Lucie", "Augustin", "Diane")
+		h := makeLockHarness("Clara", "Lucie", "Aster", "Diane")
 		h.states.names.SetLocks([]agentnames.Lock{{Name: "Clara", Project: lockProjectA}})
 		var named []string
 		h.states.onNamed = func(blockId string, name string) { named = append(named, blockId+":"+name) }
