@@ -188,6 +188,9 @@ export type AgentBarFacts = {
     elsewhere?: { ticket: number };
     // A panel whose session only passed through the branch's worktree (#1841): idle here, its line says so.
     visiting?: boolean;
+    // A panel at work only through what its turn left running (#2902): its main session's turn ended, and its sub-agents
+    // or background commands are its whole work. Its own turn says nothing of the branch any more.
+    background?: boolean;
     // The stop this panel made for a decision was settled by its lead or the developer (#1876): it is idle, and this
     // says who settled it and why. by is "" for the developer.
     settled?: { by: string; note: string; at: number };
@@ -498,6 +501,9 @@ export function panelFacts(blockId: string, info: AgentStateInfo, placed?: Branc
         modelName: info.modelname,
         effort: info.effort,
     };
+    if (info.state === "working" && info.background) {
+        facts.background = true;
+    }
     if (info.messagetext != null) {
         facts.held = { text: info.messagetext, english: info.message ?? "" };
     }

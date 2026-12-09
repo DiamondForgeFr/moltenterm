@@ -378,11 +378,13 @@ function taskRunner(input: CardInput): AgentBarFacts {
     return owner;
 }
 
-// guessedWorkOnly (#2879): every agent said to work on the branch is a background agent, which wavesrv guesses from its
-// worktree's recent changes (BackgroundActivityWindow), not from any evidence that it works now.
-function guessedWorkOnly(agents: AgentBarFacts[]): boolean {
+// leftoverWorkOnly: no agent said to work on the branch works on the pull request itself now. Each is a background
+// agent, which wavesrv guesses from its worktree's recent changes (BackgroundActivityWindow, #2879), or a panel whose
+// own turn ended and whose work is only what that turn left running, its sub-agents and background commands (#2902): a
+// lead that delegated holds no branch by that, and a count it keeps proves no work on this pull request.
+function leftoverWorkOnly(agents: AgentBarFacts[]): boolean {
     const working = agents.filter(isWorking);
-    return working.length > 0 && working.every((a) => a.kind === "background");
+    return working.length > 0 && working.every((a) => a.kind === "background" || (a.kind === "panel" && a.background));
 }
 
 // The states where the pull request is the developer's to merge now.
@@ -449,8 +451,10 @@ function pickKind(input: CardInput, waiting: AgentBarFacts, working: AgentBarFac
     const inferred = !known && (input.agentReadies ? input.recentCommit : input.boardTurn?.owner === "agent");
     // #2879: a guess never outranks the pull request's own state. A ready pull request GitHub can merge, its checks
     // green, is the developer's to merge even while its worktree changed lately: the agent's line still shows under the
-    // card, but the card is no longer "In progress". A panel or a sub-agent at work, on evidence, keeps it (#2712).
-    if (working?.kind === "background" && !pr.draft && guessedWorkOnly(input.agents ?? [])) {
+    // card, but the card is no longer "In progress". #2902: so is one whose lead's turn ended, whatever its background
+    // tasks claim. A panel in its turn, a sub-agent at work or a task's runner, on evidence, keeps it (#2712, #2890).
+    const leftover = working?.kind === "background" || (working?.kind === "panel" && working.background);
+    if (leftover && !pr.draft && working !== taskRunner(input) && leftoverWorkOnly(input.agents ?? [])) {
         const own = pickKind(input, null, null);
         if (MergeKinds.has(own)) {
             return own;
