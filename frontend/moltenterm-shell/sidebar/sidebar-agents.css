@@ -260,9 +260,9 @@
     max-width: 70%;
 }
 
-/* The project chip reads as the suite's label chip: secondary text on a solid fill one step above the card (the veil
-   mixed into the sidebar's surface, so it lightens on the dark theme and darkens on the light one). The outside chip has
-   no fill and a dashed outline, in the discreet text. */
+/* The project chip reads as the suite's label chip: secondary text on a fill one step above the card, a veil over
+   whatever lies beneath it, so it lightens on the dark theme, darkens on the light one and lets the tint and a see-through
+   window through as the card does (#2920). The outside chip has no fill and a dashed outline, in the discreet text. */
 .mt-sb-agent-proj {
     overflow: hidden;
     min-width: 0;
@@ -270,7 +270,7 @@
     padding: 0 5px;
     border: 1px solid transparent;
     border-radius: var(--mt-radius-control);
-    background: color-mix(in srgb, var(--mt-veil) 24%, var(--mt-surface-0));
+    background: color-mix(in srgb, var(--mt-veil) 16%, transparent);
     color: var(--mt-text-2);
     font-size: var(--mt-text-11);
     font-weight: var(--mt-weight-medium);
