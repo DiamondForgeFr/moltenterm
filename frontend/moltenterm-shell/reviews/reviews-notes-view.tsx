@@ -6,12 +6,12 @@
 // the file read from the project's git at the PR's merged commit, its head or the base branch, so they keep working
 // after the merge. A note is renamed or deleted here, and nothing else removes one.
 
-import { Markdown } from "@/app/element/markdown";
 import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useT, useTCount } from "../i18n/i18n";
 import { errorPhrase, Phrase, useWordPhrase } from "../i18n/phrase";
+import { Markdown } from "../lazy/markdown-lazy";
 import { citedLine } from "../review/review-answers";
 import { FileLink, parseFileLink } from "../review/review-model";
 import {
@@ -25,6 +25,7 @@ import {
     useReviewNotes,
 } from "../review/review-notes";
 import { MoltenButton } from "../suite/button";
+import { BlockEmpty } from "../suite/empty-line";
 import { SearchField, TextField } from "../suite/fields";
 import { GroupHeader } from "../suite/group-header";
 import { Tag } from "../suite/labels";
@@ -123,22 +124,9 @@ export function NotesView({
     const t = useT();
     const tCount = useTCount();
     const [openKey, setOpenKey] = useState<string>(null);
-    // Without any note, one quiet line (#1061, FR-REV-027 AC8): the section shows once it has content.
-    if (loaded && total === 0 && !error) {
-        return (
-            <section
-                ref={sectionRef}
-                className="mt-8 flex min-w-0 items-baseline gap-1.5 text-12 leading-5"
-                aria-label={t("review.notes.title")}
-                data-testid="reviews-notes"
-            >
-                <b className="shrink-0 text-13 font-semibold">{t("review.notes.title")}</b>
-                <span className="min-w-0 text-muted" data-testid="reviews-notes-empty">
-                    · {t("review.notes.emptyLine")}
-                </span>
-            </section>
-        );
-    }
+    // Without any note the section keeps its block, its count at 0 and a sentence inside, like every other section
+    // (#2831, FR-REV-027 AC8).
+    const none = loaded && total === 0 && !error;
     return (
         <ReviewsSection
             ref={sectionRef}
@@ -166,6 +154,11 @@ export function NotesView({
             ) : null}
             {!open ? null : error ? (
                 <p className="text-12 text-danger">{t("review.notes.readFailed", { error })}</p>
+            ) : null}
+            {open && none ? (
+                <BlockEmpty as="p" data-testid="reviews-notes-empty">
+                    {t("review.notes.noneYet")}
+                </BlockEmpty>
             ) : null}
             {open && total > 0 && items.length === 0 ? (
                 <p className="text-12 text-muted">{t("review.notes.noMatch")}</p>

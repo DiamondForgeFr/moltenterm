@@ -12,7 +12,7 @@ import {
     registerGlobalKeys,
 } from "@/app/store/keymodel";
 import { modalsModel } from "@/app/store/modalmodel";
-import { globalWS } from "@/app/store/ws"; // MOLTENTERM-PATCH (#223)
+import { globalWS, WSPingMs } from "@/app/store/ws"; // MOLTENTERM-PATCH (#223, #2849)
 import { RpcApi } from "@/app/store/wshclientapi";
 import { makeBuilderRouteId, makeTabRouteId } from "@/app/store/wshrouter";
 import { initWshrpc, TabRpcClient } from "@/app/store/wshrpcutil";
@@ -46,12 +46,13 @@ import { startFaviconCache } from "./moltenterm-shell/favicon/favicon-store"; //
 import { startCarpetThumbCleanup } from "./moltenterm-shell/view360/carpet-thumbs"; // MOLTENTERM-PATCH (#1814)
 import { startMoltentermI18n, whenMoltentermI18nReady } from "./moltenterm-shell/i18n/i18n-start"; // MOLTENTERM-PATCH (#623, #1213)
 import { reconnectWSIfClosed } from "./moltenterm-shell/ws-health"; // MOLTENTERM-PATCH (#223)
+import { closeSocketWhenPageEnds } from "./moltenterm-shell/ws-page-end"; // MOLTENTERM-PATCH (#2900)
 import { primeWindowLook } from "./moltenterm-shell/window-look"; // MOLTENTERM-PATCH (#2390)
 import { wearSwitchArrival } from "./moltenterm-shell/switch-layout/layout-arrival"; // MOLTENTERM-PATCH (#2407)
 import { beginViewTransit } from "./moltenterm-shell/term-visibility/view-transit"; // MOLTENTERM-PATCH (#2685)
 import { startWosResync } from "./moltenterm-shell/wos-resync"; // MOLTENTERM-PATCH (#1950)
 import { pinTabWorkspace } from "./moltenterm-shell/tab-workspace"; // MOLTENTERM-PATCH (#447)
-import { TabActivity } from "./moltenterm-shell/tab-activity"; // MOLTENTERM-PATCH (#455)
+import { TabActivity, whileShown } from "./moltenterm-shell/tab-activity"; // MOLTENTERM-PATCH (#455, #2849)
 import { installUnsavedWorkProbe } from "./moltenterm-shell/unsaved-work"; // MOLTENTERM-PATCH (#476)
 import { setWindowTitleTab } from "./moltenterm-shell/window-title"; // MOLTENTERM-PATCH (#741)
 import { createElement } from "react";
@@ -186,6 +187,7 @@ async function initWave(initOpts: WaveInitOpts) {
 
     // Init WPS event handlers
     const globalWS = initWshrpc(makeTabRouteId(initOpts.tabId));
+    closeSocketWhenPageEnds(globalWS); // MOLTENTERM-PATCH (#2900): a closed view or a reload closes the socket, not drops it
     (window as any).globalWS = globalWS;
     (window as any).TabRpcClient = TabRpcClient;
 
@@ -213,6 +215,7 @@ async function initWave(initOpts: WaveInitOpts) {
         loadAllWorkspaceTabs(ws);
         pinTabWorkspace(waveWindow.workspaceid); // MOLTENTERM-PATCH (#447): the view keeps its tab's workspace
         TabActivity.getInstance().start(); // MOLTENTERM-PATCH (#455): periodic work follows the view's activity
+        globalWS.pingWhile((ping) => TabActivity.getInstance().every(whileShown(WSPingMs), ping, "ws-ping")); // MOLTENTERM-PATCH (#2849): a view nobody sees sends no ping
         installUnsavedWorkProbe(); // MOLTENTERM-PATCH (#476): the tab view budget never destroys unsaved edits
         WOS.wpsSubscribeToObject(WOS.makeORef("workspace", waveWindow.workspaceid));
         setWindowTitleTab(initialTab); // TODO update with tab name change (MOLTENTERM-PATCH #4, #741)

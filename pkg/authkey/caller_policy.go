@@ -17,25 +17,41 @@ const CallerProofHeader = "X-Molten-Proof"
 const CallerSecretEnv = "WAVETERM_CALLER_SECRET"
 const AppOriginEnv = "WAVETERM_APP_ORIGIN"
 
+// AppSchemeOrigin is the origin of the packaged app page, served by the app's own scheme (#2847). It must match
+// AppSchemeOrigin in emain/moltenterm-app-scheme.ts, which a test of that file reads back from this one.
+const AppSchemeOrigin = "molten-app://app"
+
 // CallerPolicy supplements the legacy auth key with authority that is never returned to renderer IPC.
 // The renderer proof is injected only for registered app main frames by Electron main's session hook.
 type CallerPolicy struct {
-	proofs    map[string][]byte
+	proofs map[string][]byte
+	// devOrigin is the origin of the Vite dev server, when the app runs from it.
 	devOrigin string
+	// appOrigin is the origin of the packaged page. When it is set, no other origin is a packaged renderer's.
+	appOrigin string
 }
 
-func NewCallerPolicy(secret, devOrigin string) (*CallerPolicy, error) {
+// NewCallerPolicy takes the origin of the app page: the development server's (http or https), the packaged page's
+// (AppSchemeOrigin), or none, which is the policy of a packaged page that was a file.
+func NewCallerPolicy(secret, origin string) (*CallerPolicy, error) {
 	if len(secret) < 32 {
 		return nil, fmt.Errorf("missing or short application caller secret")
 	}
-	if devOrigin != "" {
-		u, err := url.Parse(devOrigin)
-		if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil ||
-			u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
-			return nil, fmt.Errorf("invalid application development origin")
+	p := &CallerPolicy{proofs: make(map[string][]byte)}
+	if origin != "" {
+		u, err := url.Parse(origin)
+		if err != nil || u.Host == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
+			return nil, fmt.Errorf("invalid application origin")
+		}
+		switch {
+		case u.Scheme == "http" || u.Scheme == "https":
+			p.devOrigin = origin
+		case origin == AppSchemeOrigin:
+			p.appOrigin = origin
+		default:
+			return nil, fmt.Errorf("invalid application origin")
 		}
 	}
-	p := &CallerPolicy{devOrigin: devOrigin, proofs: make(map[string][]byte)}
 	for _, caller := range []string{"renderer", "main"} {
 		mac := hmac.New(sha256.New, []byte(secret))
 		mac.Write([]byte("moltenterm-app-caller:v1:" + caller))
@@ -70,12 +86,26 @@ func (p *CallerPolicy) Validate(r *http.Request) error {
 		if len(origins) == 0 || origin == p.devOrigin {
 			return nil
 		}
-	} else if len(origins) == 0 || origin == "null" || origin == "file://" {
-		// Chromium file documents use file:// for WS, null for CORS, and no Origin for same-site resources.
-		// Opaque/local origins alone confer no authority: only a verified renderer proof permits them.
+	} else if len(origins) == 0 || p.allowsPackagedOrigin(origin) {
+		// Same-origin GET/media requests omit Origin. An origin alone confers no authority: only a verified renderer
+		// proof permits it.
 		return nil
 	}
 	return fmt.Errorf("application origin is not allowed")
+}
+
+// allowsPackagedOrigin says which origin a packaged renderer names. The page the app scheme serves has its own
+// origin, and then it is the only one: neither a file page's `file://` (WebSocket) nor its `null` (CORS) is accepted.
+// Without a configured origin the policy is the one of a file page, which Chromium gives `file://` for a WebSocket and
+// `null` for CORS.
+func (p *CallerPolicy) allowsPackagedOrigin(origin string) bool {
+	if p == nil || p.devOrigin != "" {
+		return false
+	}
+	if p.appOrigin != "" {
+		return origin == p.appOrigin
+	}
+	return origin == "null" || origin == "file://"
 }
 
 func (p *CallerPolicy) AllowsPreflight(origin string) bool {

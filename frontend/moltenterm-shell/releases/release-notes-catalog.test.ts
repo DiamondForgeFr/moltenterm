@@ -2,10 +2,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { describe, expect, it } from "vitest";
+import { notesIn } from "./notes-language";
+import { BundledReleaseNotes } from "./release-notes-bundle";
 import {
     catalogFromFiles,
     groupBuildChanges,
     groupReleases,
+    notesFileOf,
     orderedEntries,
     parseReleaseNotes,
     versionOfNotesFile,
@@ -119,5 +122,56 @@ describe("release history list", () => {
         expect(history.rows.map((r) => r.key)).toEqual(["1.0.1", "1.0.0"]);
         const offered = history.rows[0];
         expect(offered.kind === "entry" && offered.offered).toBe(true);
+    });
+});
+
+describe("release notes in every language (#2834)", () => {
+    const translated = {
+        ...files,
+        "/releases/v1.0.0.fr.md": "---\ndate: 2026-10-20\n---\n\n## La version\n",
+        "/releases/v1.0.0-2.fr.md": "---\ndraft: true\n---\n\n## Pas prêt\n",
+        "/releases/v1.0.0-10.fr.md": "   \n",
+        "/releases/v1.0.0-1.pt-br.md": "## A primeira\n",
+        "/releases/v1.1.0.fr.md": "## Sans version de référence\n",
+        "/releases/v2.0.0.fr.md": "## Sans version\n",
+    };
+
+    it("names a translation's file apart from a version's, and leaves a record out", () => {
+        expect(notesFileOf("/releases/v1.0.0.fr.md")).toEqual({ version: "1.0.0", language: "fr" });
+        expect(notesFileOf("/releases/v1.0.0-3.pt-br.md")).toEqual({ version: "1.0.0-3", language: "pt-br" });
+        expect(notesFileOf("/releases/v1.0.0-3.md")).toEqual({ version: "1.0.0-3", language: "" });
+        expect(notesFileOf("/releases/v1.0.0.internal.md")).toBeNull();
+        expect(versionOfNotesFile("/releases/v1.0.0.fr.md")).toBeNull();
+    });
+
+    it("gives each version the notes of the languages that have a file fit to show", () => {
+        const entries = catalogFromFiles(translated);
+        expect(entries.map((e) => e.version)).toEqual(["1.1.0-1", "1.0.0", "1.0.0-10", "1.0.0-2", "1.0.0-1"]);
+        const byVersion = (v: string) => entries.find((e) => e.version === v);
+        expect(byVersion("1.0.0").localized).toEqual({ fr: "## La version" });
+        expect(byVersion("1.0.0-1").localized).toEqual({ "pt-br": "## A primeira" });
+        expect(byVersion("1.0.0-2").localized).toBeUndefined();
+        expect(byVersion("1.0.0-10").localized).toBeUndefined();
+        expect(byVersion("1.1.0-1").localized).toBeUndefined();
+        expect(entries.some((e) => e.version === "1.1.0" || e.version === "2.0.0")).toBe(false);
+    });
+
+    it("shows the notes in the interface language, and the English ones where the language has none", () => {
+        const entries = catalogFromFiles(translated);
+        const entry = entries.find((e) => e.version === "1.0.0");
+        expect(notesIn(entry.notes, entry.localized, "fr")).toBe("## La version");
+        expect(notesIn(entry.notes, entry.localized, "fr-CA")).toBe("## La version");
+        expect(notesIn(entry.notes, entry.localized, "en")).toBe("## The release");
+        expect(notesIn(entry.notes, entry.localized, "de")).toBe("## The release");
+        const candidate = entries.find((e) => e.version === "1.0.0-2");
+        expect(notesIn(candidate.notes, candidate.localized, "fr")).toBe("## Second candidate");
+    });
+
+    it("bundles the French notes of v1.0.0 beside the English ones", () => {
+        const entry = BundledReleaseNotes.find((e) => e.version === "1.0.0");
+        expect(entry.notes).toContain("What this version brings");
+        expect(entry.localized.fr).toContain("Ce qu'apporte cette version");
+        expect(notesIn(entry.notes, entry.localized, "fr")).toBe(entry.localized.fr);
+        expect(BundledReleaseNotes.some((e) => e.version.includes("fr"))).toBe(false);
     });
 });

@@ -280,6 +280,15 @@ func handleBlockClose(m *Manager, event *wps.WaveEvent) {
 
 var defaultManager *Manager
 
+func attentionLeadCommands(blockId string) []LeadCommand {
+	held := attention.BackgroundCommands(blockId)
+	rtn := make([]LeadCommand, len(held))
+	for i, c := range held {
+		rtn[i] = LeadCommand{Id: c.Id, Since: c.Since}
+	}
+	return rtn
+}
+
 // Start registers the companion's route; wavesrv calls it once at startup, after the agent states.
 func Start() {
 	SetConfiguredRoots(func() map[string][]string {
@@ -293,8 +302,13 @@ func Start() {
 	m.allRuns = attention.AgentRuns
 	m.blockInfo = readBlockInfo
 	m.openFiles = proctree.OpenFiles
+	// The lead's evidence of a sub-agent's work (#2783) needs the table as it is; the process links loop looks again every
+	// few seconds, and takes the shared read (#2845).
 	m.procTable = proctree.Read
+	m.linkTable = proctree.CachedReader(proctree.MaxAgeLoop)
 	m.procCwd = proctree.Cwd
+	m.leadCommands = attentionLeadCommands
+	m.endLeadCommands = attention.EndBackgroundCommands
 	m.ticketLabels = GhIssueLabels
 	m.branchPRLookup = GhBranchPRs
 	m.publish = publishView

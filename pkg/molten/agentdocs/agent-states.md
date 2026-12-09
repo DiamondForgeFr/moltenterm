@@ -45,7 +45,12 @@ MoltenTerm learns the state from four sources:
 4. **The agent's hooks** (most precise): Claude Code, Codex and Kimi Code run `molten agent hook` at each event, other agents
    `molten agent state <state>`. As soon as a hook reports in a pane (a session start counts), its output activity is
    ignored there, for this agent, until the pane is closed: the hooks alone say when it works, and once its `Stop`
-   hook reported a done there, a turn end reported by Codex's notify wrapper adds nothing.
+   hook reported a done there, a turn end reported by Codex's notify wrapper adds nothing. One exception: a turn the
+   hooks do not announce. Claude Code starts a turn by itself when a background command or a background sub-agent
+   ends, without `UserPromptSubmit`, and its first hook comes when its first tool ends. After the hooks said done (or
+   idle), output that keeps coming for about eight seconds shows **working**, which ends as above (quiet output, or
+   the next hook). A pane whose sub-agents or background commands still work is left as it is: it already shows that
+   work, and its prompt stays free.
 
 An agent's state ends with its run, whatever its hooks said last: when the agent exits, when the pane's shell ends
 (`molten session end`, the Sessions view, the shell exiting) or when the pane is closed, the agent leaves every list

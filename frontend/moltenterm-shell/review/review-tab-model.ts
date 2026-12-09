@@ -1311,7 +1311,7 @@ export abstract class ReviewTabModel implements ViewModel {
     async saveSummary(text: string): Promise<string> {
         const pr = this.pr();
         try {
-            const state = await setReviewSummary(pr.repo, pr.number, text, developerLanguage(navigator.language));
+            const state = await setReviewSummary(pr.repo, pr.number, text, developerLanguage(getLocale()));
             globalStore.set(this.stateAtom, state);
             return null;
         } catch (e) {

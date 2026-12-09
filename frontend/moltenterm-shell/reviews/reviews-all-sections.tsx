@@ -11,15 +11,14 @@ import { fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import type { ChainEdge } from "../agent-chain-store";
-import { AgentStates } from "../agent-state-store";
+import { useAgentsRead } from "../agent-state-reads";
 import { useT, useTCount } from "../i18n/i18n";
 import { useWordPhrase } from "../i18n/phrase";
 import { serverText } from "../i18n/server-text";
 import { reviewProjectCommands } from "../mission/trust-approval";
 import { MoltenButton } from "../suite/button";
-import { EmptyLine } from "../suite/empty-line";
+import { BlockEmpty } from "../suite/empty-line";
 import { GroupHeader } from "../suite/group-header";
-import { BlockRows } from "../suite/suite";
 import { suiteIcon } from "../suite/suite-icons";
 import { openProjectSheet } from "../workspace-edit";
 import {
@@ -44,6 +43,7 @@ import { LeftoversModel } from "./reviews-leftovers-client";
 import { leftoverKey } from "./reviews-leftovers-model";
 import { MergedGroupView, MergedHistoryWindow } from "./reviews-merged";
 import { MergedDays, MergedOpenPref, notesByPr } from "./reviews-merged-model";
+import { NoneOpenBlock } from "./reviews-none-open";
 import { NotesView } from "./reviews-notes-view";
 import { ReviewsFolds, sectionOpen } from "./reviews-order-store";
 import { OwnerChip } from "./reviews-owners";
@@ -74,9 +74,8 @@ export function AllUpcomingSection({
     names: ScopeNames;
     marks: Marks;
 }) {
-    const states = useAtomValue(AgentStates.getInstance().dataAtom);
     const folds = useAtomValue(ReviewsFolds.getInstance().foldsAtom);
-    const all = useMemo(() => allUpcoming(sources, states, names), [sources, states, names]);
+    const all = useAgentsRead((states) => allUpcoming(sources, states, names), [sources, names]);
     const cards: UpcomingCard[] = useMemo(
         () =>
             all.cards.map((card) => ({
@@ -110,12 +109,12 @@ export function AllUpcomingSection({
 }
 
 function AllLeftoversSection({ sources, marks }: { sources: AllSource[]; marks: Marks }) {
-    const states = useAtomValue(AgentStates.getInstance().dataAtom);
     const cleanup = useAtomValue(LeftoversModel.getInstance().statesAtom);
     const folds = useAtomValue(ReviewsFolds.getInstance().foldsAtom);
-    const leftovers = useMemo(
-        () => allLeftovers(sources, states, (dir, leftover) => cleanup[leftoverKey(dir, leftover.pr)]?.cleanedAt ?? 0),
-        [sources, states, cleanup]
+    const leftovers = useAgentsRead(
+        (states) =>
+            allLeftovers(sources, states, (dir, leftover) => cleanup[leftoverKey(dir, leftover.pr)]?.cleanedAt ?? 0),
+        [sources, cleanup]
     );
     const targets = useMemo(() => leftovers.map((l) => l.target), [leftovers]);
     useLeftoverContinues(targets);
@@ -238,11 +237,9 @@ export function AllMergedSection({
                 ) : null}
                 {!open ? null : groups.length === 0 ? (
                     failed.length > 0 ? null : (
-                        <BlockRows>
-                            <EmptyLine as="p" pad="block" loose data-testid="reviews-merged-empty">
-                                {t("reviews.projects.mergedNone", { days: MergedDays })}
-                            </EmptyLine>
-                        </BlockRows>
+                        <BlockEmpty as="p" data-testid="reviews-merged-empty">
+                            {t("reviews.projects.mergedNone", { days: MergedDays })}
+                        </BlockEmpty>
                     )
                 ) : (
                     groups.map((entry) => (
@@ -445,16 +442,11 @@ export function AllLane({
     );
 }
 
-// No pull request is listed in any project: none is open, or the view's filter hides the ones that are. One line for
-// the whole workspace, not one per project.
-export function AllNoneOpenLine({ hidden }: { hidden: boolean }) {
+// No pull request is listed in any project: none is open, or the view's filter hides the ones that are. One block for
+// the whole workspace, not one per project (#2831).
+export function AllNoneOpenSection({ hidden }: { hidden: boolean }) {
     const t = useT();
     return (
-        <p
-            className="rounded-4 border border-border px-3 py-3 text-13 leading-5 text-muted"
-            data-testid="reviews-none-open"
-        >
-            {hidden ? t("reviews.owners.noneShown") : t("reviews.projects.noneOpen")}
-        </p>
+        <NoneOpenBlock dir="">{hidden ? t("reviews.owners.noneShown") : t("reviews.projects.noneOpen")}</NoneOpenBlock>
     );
 }

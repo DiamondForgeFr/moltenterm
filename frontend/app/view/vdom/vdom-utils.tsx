@@ -3,7 +3,7 @@
 
 import { VDomModel } from "@/app/view/vdom/vdom-model";
 import type { CssNode, List, ListItem } from "css-tree";
-import * as csstree from "css-tree";
+import { cssTreeNow } from "../../../moltenterm-shell/lazy/css-tree-lazy"; // MOLTENTERM-PATCH (#2846): css-tree loads with the vdom view (vdom-model.tsx)
 
 const TextTag = "#text";
 
@@ -27,6 +27,7 @@ export function convertVDomId(model: VDomModel, id: string): string {
 
 export function validateAndWrapCss(model: VDomModel, cssText: string, wrapperClassName: string) {
     try {
+        const csstree = cssTreeNow(); // MOLTENTERM-PATCH (#2846): loaded before the vdom view draws
         const ast = csstree.parse(cssText);
         csstree.walk(ast, {
             enter(node: CssNode, item: ListItem<CssNode>, list: List<CssNode>) {
@@ -83,6 +84,7 @@ export function validateAndWrapCss(model: VDomModel, cssText: string, wrapperCla
 
 function cssTransformStyleValue(model: VDomModel, property: string, value: string): string {
     try {
+        const csstree = cssTreeNow(); // MOLTENTERM-PATCH (#2846): loaded before the vdom view draws
         const ast = csstree.parse(value, { context: "value" });
         csstree.walk(ast, {
             enter(node: CssNode, item: ListItem<CssNode>, list: List<CssNode>) {

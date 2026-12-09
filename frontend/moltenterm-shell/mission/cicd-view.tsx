@@ -6,23 +6,20 @@
 // (History) and the builds and the tag registry (Builds and releases), which replaced the CI local, CI remote and CD tabs
 // (#2699). The actions and summaries live in Project (DS-MC-012); the header links back to it.
 
-import type { BlockNodeModel } from "@/app/block/blocktypes";
 import { getOverrideConfigAtom } from "@/app/store/global";
-import { atom, useAtomValue } from "jotai";
+import { useAtomValue } from "jotai";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { CicdRunsKey } from "../widget-options";
 import { CiJobsTab } from "./ci-jobs-panel";
 import { CicdHeader } from "./cicd-header";
-import { CicdTabRequestAtom, CicdViewType } from "./cicd-open";
+import { CicdTabRequestAtom } from "./cicd-open";
 import { ReviewsLine } from "./cicd-reviews-line";
 import { type CicdTabId, cicdTarget, type HistoryFilter, type HistoryFocus } from "./cicd-tabs";
+import type { CicdViewModel } from "./cicd-view-model";
 import { useMissionRuns } from "./mission-client";
 import { ActiveProject, MissionFrame, PipelineBanner } from "./mission-frame";
-import { tAtom } from "./mission-i18n";
 import { MissionSnapshot } from "./mission-model";
-
-export const MoltentermCicdView = CicdViewType;
 
 // The live, history and builds tabs (their rows, steps and the kit under them) are code the entry bundle does not carry: a tab
 // loads when the panel shows it (#2696, #2699), the live one with the pipeline's actions plugged into its slots (#2697).
@@ -36,25 +33,7 @@ const TabRequestFreshMs = 10000;
 // The room of a tab made of blocks: their icon tiles hang out of the corner, so the sides take the tile's overhang.
 const BlocksRoom = "df-tile-room flex min-h-0 flex-1 flex-col gap-6 overflow-auto py-5";
 
-export class CicdViewModel implements ViewModel {
-    viewType = MoltentermCicdView;
-    blockId: string;
-    nodeModel: BlockNodeModel;
-    viewIcon = atom("list-check");
-    viewName = tAtom("mc.cicd.viewName");
-    noPadding = atom(true);
-
-    constructor({ blockId, nodeModel }: ViewModelInitType) {
-        this.blockId = blockId;
-        this.nodeModel = nodeModel;
-    }
-
-    get viewComponent(): ViewComponent {
-        return CicdView;
-    }
-}
-
-function CicdView({ blockId }: ViewComponentProps<CicdViewModel>) {
+export function CicdView({ blockId }: ViewComponentProps<CicdViewModel>) {
     const t = useT();
     // The runs the command panel chose (This panel, else All CI/CD panels) open the tab; a click on a tab stays local. A value
     // saved before the panel's tabs changed (local, remote, cd) lands on the tab that holds what its tab held (cicd-tabs.ts).

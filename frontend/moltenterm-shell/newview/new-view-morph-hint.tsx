@@ -13,7 +13,7 @@ import { useEffect, useMemo } from "react";
 import { actionGate, gateMessage, morphWorks } from "../agent-info/agent-action-gate";
 import { useFeatureMatrix } from "../agent-info/agent-features-model";
 import { agentCallName, type AgentStateInfo } from "../agent-state-model";
-import { AgentStates } from "../agent-state-store";
+import { useWorkspaceAgentsData } from "../agent-state-reads";
 import { useT } from "../i18n/i18n";
 import { morphCall, morphCallText, workspaceMorphChoice } from "../morph/morph-call-model";
 import { MoltenButton } from "../suite/button";
@@ -28,8 +28,8 @@ type NewViewMorphHintProps = {
 
 export function NewViewMorphHint({ query, onAsk, onStartAgent, actionRef }: NewViewMorphHintProps) {
     const t = useT();
-    const data = useAtomValue(AgentStates.getInstance().dataAtom);
     const wsId = useAtomValue(atoms.workspaceId);
+    const data = useWorkspaceAgentsData(wsId);
     const tabId = useAtomValue(atoms.staticTabId);
     const matrix = useFeatureMatrix();
     const { agent, unable } = useMemo(

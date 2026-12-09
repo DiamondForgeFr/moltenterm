@@ -47,6 +47,61 @@ type backgroundCommand struct {
 	description string
 	service     bool
 	order       int
+	// at: when its report came, Unix milliseconds.
+	at int64
+}
+
+// A command's end may also never be told (#2902): the transcript it is read from changed, the turn that would have
+// read it never ended through a hook, Claude Code lost the command with its shell. Its count then kept the lead "at
+// work" for days, and held the pull requests it was placed on. Where the lead's process tree can be read, the companion
+// settles it on evidence, as it does a sub-agent's commands (#2783): a command whose output no process of the lead
+// writes any more ended (EndBackgroundCommands).
+
+// BackgroundCommand is a command a block's agent left running, as the agent states hold it: its id and since when.
+type BackgroundCommand struct {
+	Id    string
+	Since int64
+}
+
+// BackgroundCommands lists the commands the block's agent left running, services included.
+func BackgroundCommands(blockId string) []BackgroundCommand {
+	return defaultAgentStates.backgroundCommands(blockId)
+}
+
+// EndBackgroundCommands forgets commands of the block's agent that evidence says ended.
+func EndBackgroundCommands(blockId string, ids []string) {
+	defaultAgentStates.endBackgroundCommands(blockId, ids)
+}
+
+func (a *agentStates) backgroundCommands(blockId string) []BackgroundCommand {
+	a.lock.Lock()
+	defer a.lock.Unlock()
+	rec := a.records[blockId]
+	if rec == nil || len(rec.commands) == 0 {
+		return nil
+	}
+	rtn := make([]BackgroundCommand, 0, len(rec.commands))
+	for id, c := range rec.commands {
+		rtn = append(rtn, BackgroundCommand{Id: id, Since: c.at})
+	}
+	slices.SortFunc(rtn, func(x, y BackgroundCommand) int { return strings.Compare(x.Id, y.Id) })
+	return rtn
+}
+
+func (a *agentStates) endBackgroundCommands(blockId string, ids []string) {
+	a.lock.Lock()
+	defer a.lock.Unlock()
+	rec := a.records[blockId]
+	if rec == nil {
+		return
+	}
+	for _, id := range ids {
+		if _, known := rec.commands[id]; !known {
+			continue
+		}
+		delete(rec.commands, id)
+		a.markDirtyLocked(blockId)
+	}
 }
 
 // boundedCommands counts the commands that end by themselves: the work an agent resumes on.
@@ -169,7 +224,7 @@ func (a *agentStates) backgroundCommandLocked(blockId string, rec *agentRecord, 
 		rec.commandsTranscript = req.Transcript
 		rec.commandsOffset = max(startSize, 0)
 	}
-	rec.commands[id] = backgroundCommand{description: molten.CleanAgentMessage(req.BackgroundDescription), service: req.BackgroundService, order: rec.commandsStarted}
+	rec.commands[id] = backgroundCommand{description: molten.CleanAgentMessage(req.BackgroundDescription), service: req.BackgroundService, order: rec.commandsStarted, at: a.now().UnixMilli()}
 	rec.commandsStarted++
 	a.markDirtyLocked(blockId)
 }

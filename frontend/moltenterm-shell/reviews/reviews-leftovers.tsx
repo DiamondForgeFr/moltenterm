@@ -13,7 +13,7 @@ import { getApi } from "@/app/store/global";
 import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useEffect, useMemo } from "react";
-import { AgentStates } from "../agent-state-store";
+import { useAgentsRead } from "../agent-state-reads";
 import { DialogFrame } from "../dialog-frame";
 import { useT, useTCount } from "../i18n/i18n";
 import { openWebLink } from "../open-web-link";
@@ -74,12 +74,11 @@ export function LeftoversSection({
     defaultOpen?: boolean;
 }) {
     const model = LeftoversModel.getInstance();
-    const states = useAtomValue(AgentStates.getInstance().dataAtom);
     const cleanup = useAtomValue(model.statesAtom);
     const folds = useAtomValue(ReviewsFolds.getInstance().foldsAtom);
     const asks = useLeftoverAsks(dir);
-    const targets: Target[] = useMemo(
-        () =>
+    const targets: Target[] = useAgentsRead(
+        (states) =>
             leftoverTargets({
                 dir,
                 reviews,
@@ -88,7 +87,7 @@ export function LeftoversSection({
                 cleanedAt: (leftover) => cleanup[leftoverKey(dir, leftover.pr)]?.cleanedAt ?? 0,
                 asks,
             }),
-        [upcoming, reviews, states, cleanup, dir, asks]
+        [upcoming, reviews, cleanup, dir, asks]
     );
     useLeftoverContinues(targets);
     const items = useMemo(() => targets.map((target) => ({ target, repoUrl: reviews?.url })), [targets, reviews?.url]);

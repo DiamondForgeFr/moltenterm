@@ -13,8 +13,6 @@ import (
 	"sort"
 	"strings"
 	"time"
-
-	"github.com/wavetermdev/waveterm/pkg/molten"
 )
 
 // The GitHub side of a project, read through the user's own gh (DS-MC-004): Moltenterm stores no token. The JSON
@@ -24,11 +22,9 @@ const prFields = "number,title,body,author,headRefName,baseRefName,headRefOid,ba
 
 // The pull requests closed in the window (plus a day for the time zones): the merged ones are the Reviews view's Recently
 // merged (#843); with the closed ones, their heads tell Upcoming a branch whose PR is done (#1088).
-const mergedPrFields = "number,title,url,author,state,headRefName,headRefOid,baseRefName,isCrossRepository,mergedAt,closedAt,mergedBy,mergeCommit,closingIssuesReferences,body"
 const mergedPrsListLimit = "40"
 const mergedPrsSearchDays = ReviewMergedDays + 1
 const runFields = "databaseId,workflowName,event,status,conclusion,headBranch,headSha,displayTitle,createdAt,updatedAt,startedAt,url,attempt"
-const releaseFields = "tagName,name,isDraft,isPrerelease,isLatest,publishedAt,createdAt"
 const maxWorkflowFileBytes = 256 * 1024
 
 const (
@@ -127,20 +123,33 @@ func ghRepoArgs(repoRef string, args []string) []string {
 	return rtn
 }
 
-// mergedPrsArgs lists the PRs closed (merged or not) since the window opened, into the declared PR target branch when
-// there is one: gh's closed state holds the merged PRs too.
-func mergedPrsArgs(dir string, now time.Time) []string {
-	since := now.UTC().AddDate(0, 0, -mergedPrsSearchDays).Format("2006-01-02")
-	args := []string{"pr", "list", "--state", "closed", "--limit", mergedPrsListLimit, "--search", "closed:>=" + since + " sort:updated-desc", "--json", mergedPrFields}
-	if target := molten.PrTargetBranch(dir); target != "" {
-		args = append(args, "--base", target)
-	}
-	return args
+func isLoggedOutError(err error) bool {
+	return isLoggedOutText(strings.ToLower(err.Error()))
 }
 
-func isLoggedOutError(err error) bool {
-	msg := strings.ToLower(err.Error())
-	return strings.Contains(msg, "gh auth login") || strings.Contains(msg, "not logged") || strings.Contains(msg, "authentication")
+func isLoggedOutText(lower string) bool {
+	return strings.Contains(lower, "gh auth login") || strings.Contains(lower, "not logged") || strings.Contains(lower, "authentication")
+}
+
+// githubFailure is the state and the message of a collection that read nothing: gh missing, logged out, not a GitHub
+// repository, or GitHub did not answer. The message is gh's own, without the long command line the runner puts first.
+func githubFailure(err error, args []string) (string, string) {
+	var missing *MissingProgramError
+	text, trimmed := trimAsked(err, args)
+	lower := strings.ToLower(text)
+	state := GithubStateError
+	switch {
+	case errors.As(err, &missing):
+		state = GithubStateNoGh
+	case isLoggedOutText(lower):
+		state = GithubStateLoggedOut
+	case strings.Contains(lower, "no git remotes") || strings.Contains(lower, "none of the git remotes"):
+		state = GithubStateNoRepo
+	}
+	if trimmed {
+		return state, "gh api graphql: " + text
+	}
+	return state, text
 }
 
 // KeepLastGithub carries the last good read of a repository over a failed one (#1808): a GitHub outage (HTTP 503 on
@@ -175,45 +184,69 @@ func KeepLastGithub(prev *GithubSnapshot, next *GithubSnapshot) *GithubSnapshot 
 	return &rtn
 }
 
-// CollectGithub reads the open pull requests, recent runs, releases and open milestones of the folder's GitHub
-// repository. The state says why nothing could be read (gh missing, logged out, not a GitHub repository).
+// CollectGithub reads the open pull requests, recent runs, releases, open milestones and recently closed pull requests of
+// the folder's GitHub repository. The state says why nothing could be read (gh missing, logged out, not a GitHub
+// repository).
+//
+// One GraphQL query reads the repository, the open and closed pull requests and the releases (#2850). The runs and the
+// milestones stay REST reads: GraphQL cannot give a run's title, attempt and start, nor a milestone's counts the way the
+// panels read them, and the REST reads are conditional (GithubClient), so an unchanged answer costs no quota.
 func CollectGithub(ctx context.Context, run Runner, dir string) *GithubSnapshot {
+	return collectGithubAt(ctx, run, dir, time.Now())
+}
+
+func collectGithubAt(ctx context.Context, run Runner, dir string, now time.Time) *GithubSnapshot {
 	snap := &GithubSnapshot{State: GithubStateOk, Workflows: ReadWorkflowFiles(dir), Errors: map[string]string{}}
-	repo, err := ghJson(ctx, run, dir, "repo", "view", "--json", "nameWithOwner,url")
-	if err != nil {
-		var missing *MissingProgramError
-		switch {
-		case errors.As(err, &missing):
-			snap.State = GithubStateNoGh
-		case isLoggedOutError(err):
-			snap.State = GithubStateLoggedOut
-		case strings.Contains(strings.ToLower(err.Error()), "no git remotes") || strings.Contains(strings.ToLower(err.Error()), "none of the git remotes"):
-			snap.State = GithubStateNoRepo
-		default:
-			snap.State = GithubStateError
+	args := githubCollectArgs(dir, now)
+	out, err := run(ctx, dir, "gh", args...)
+	// GraphQL reports a section it could not read in errors, next to the others' data, and gh then exits with a failure:
+	// what it printed is still read.
+	var answer ghqCollected
+	if json.Unmarshal(out, &answer) != nil || answer.Data.Repository == nil {
+		if err == nil {
+			message := answer.firstError()
+			if message == "" {
+				message = "unreadable answer"
+			}
+			err = errors.New("gh api graphql: " + message)
 		}
-		snap.Message = err.Error()
+		snap.State, snap.Message = githubFailure(err, args)
 		return snap
 	}
-	var info struct {
-		NameWithOwner string `json:"nameWithOwner"`
-		Url           string `json:"url"`
-	}
-	json.Unmarshal(repo, &info)
-	snap.Repo = info.NameWithOwner
-	snap.Url = info.Url
+	repo := answer.Data.Repository
+	snap.Repo = repo.NameWithOwner
+	snap.Url = repo.Url
 	sections := []struct {
+		name    string
+		target  *json.RawMessage
+		nodes   *ghqNodes
+		convert func([]json.RawMessage) (json.RawMessage, error)
+	}{
+		{"prs", &snap.Prs, repo.Prs, openPrsJson},
+		{"releases", &snap.Releases, repo.Releases, releasesJson},
+		{"merged", &snap.Merged, answer.Data.Merged, closedPrsJson},
+	}
+	for _, section := range sections {
+		if section.nodes == nil {
+			snap.Errors[section.name] = githubSectionError(answer.sectionError(section.name), err, args)
+			continue
+		}
+		converted, convertErr := section.convert(section.nodes.Nodes)
+		if convertErr != nil {
+			snap.Errors[section.name] = convertErr.Error()
+			continue
+		}
+		*section.target = converted
+	}
+	restSections := []struct {
 		name   string
 		target *json.RawMessage
 		args   []string
 	}{
-		{"prs", &snap.Prs, []string{"pr", "list", "--state", "open", "--limit", "50", "--json", prFields}},
 		{"runs", &snap.Runs, []string{"run", "list", "--limit", "30", "--json", runFields}},
-		{"releases", &snap.Releases, []string{"release", "list", "--limit", "30", "--json", releaseFields}},
 		{"milestones", &snap.Milestones, []string{"api", "repos/{owner}/{repo}/milestones?state=open&per_page=20"}},
-		{"merged", &snap.Merged, mergedPrsArgs(dir, time.Now())},
 	}
-	for _, section := range sections {
+	for _, section := range restSections {
 		out, err := ghJson(ctx, run, dir, ghRepoArgs(ghRepoRef(snap.Repo, snap.Url), section.args)...)
 		if err != nil {
 			snap.Errors[section.name] = err.Error()
@@ -222,4 +255,16 @@ func CollectGithub(ctx context.Context, run Runner, dir string) *GithubSnapshot 
 		*section.target = out
 	}
 	return snap
+}
+
+// githubSectionError says why a section of the query is missing: GitHub's message for it, else the call's own failure.
+func githubSectionError(message string, err error, args []string) string {
+	if message != "" {
+		return message
+	}
+	if err != nil {
+		text, _ := trimAsked(err, args)
+		return text
+	}
+	return "GitHub gave no answer for it"
 }

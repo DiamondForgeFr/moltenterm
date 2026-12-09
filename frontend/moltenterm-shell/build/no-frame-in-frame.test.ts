@@ -106,12 +106,8 @@ export const Allowed: Record<string, Entry> = {
         why: "CopyLine is a copy field: a code line and its button in one outline, an input's cousin",
     },
     "frontend/moltenterm-shell/reviews/reviews-all-sections.tsx": {
-        count: 2,
-        why: "the problem line and the no-pull-request line of All projects, on the panel's ground above the blocks",
-    },
-    "frontend/moltenterm-shell/reviews/reviews-project-tail.tsx": {
         count: 1,
-        why: "the no-pull-request line, on the panel's ground above the blocks",
+        why: "the problem line of All projects, on the panel's ground above the blocks",
     },
     "frontend/moltenterm-shell/reviews/reviews-owners.tsx": {
         count: 1,

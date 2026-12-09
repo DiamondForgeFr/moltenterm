@@ -266,17 +266,19 @@ test("actual Required gate jq expression rejects failed, cancelled, unexplained 
     const draftLine = gate.split("\n").find((line) => line.includes('"$DRAFT" = "true"'));
     const lists = { false: { heavy: assigned(gate, "heavy"), selected: assigned(gate, "selected") }, true: { heavy: assigned(draftLine, "heavy"), selected: assigned(draftLine, "selected") } };
     const wantLine = gate.split("\n").find((line) => line.trim().startsWith('want="'));
-    // #2277: the macOS suites run on every event but a pull request's, and the gate requires them there only.
+    // #2277: the macOS suites run on every event but a pull request's, and the gate requires them there only. #2855: they
+    // are two jobs, and the gate requires both.
     const pushOnly = gate.match(/if \[ "\$EVENT" != pull_request \]; then want=\$\(echo "\$want" \| jq -c '([^']*)'\); fi/)?.[1];
-    assert.ok(pushOnly, "read the gate's push-only job");
+    assert.ok(pushOnly, "read the gate's push-only jobs");
+    const macos = ["macOS frontend tests", "macOS backend tests"];
     for (const [event, draft] of [["pull_request", true], ["pull_request", false], ["push", false]]) {
         let want = JSON.parse(wantLine.trim().slice(6, -1).replaceAll('\\"', '"').replaceAll("$heavy", lists[draft].heavy).replaceAll("$selected", lists[draft].selected));
         if (event === "push") {
             const added = spawnSync("jq", ["-c", pushOnly], { input: JSON.stringify(want), encoding: "utf8" });
             assert.equal(added.status, 0, added.stderr); want = JSON.parse(added.stdout);
-            assert.deepEqual(want["macOS tests"], ["success"]);
+            for (const name of macos) assert.deepEqual(want[name], ["success"], name);
         }
-        assert.deepEqual(Object.keys(want).sort(), ["Affected tests", "Backend", "Dependency security", "Frontend", "Perf budgets", "Quick checks", ...(event === "push" ? ["macOS tests"] : [])].sort());
+        assert.deepEqual(Object.keys(want).sort(), ["Affected tests", "Backend", "Dependency security", "Frontend", "Perf budgets", "Quick checks", ...(event === "push" ? macos : [])].sort());
         assert.deepEqual(want["Affected tests"], ["success"]); assert.deepEqual(want["Quick checks"], ["success"]);
         assert.deepEqual(want["Dependency security"], ["success", "skipped"]);
         const verdict = (entries) => {
@@ -291,17 +293,38 @@ test("actual Required gate jq expression rejects failed, cancelled, unexplained 
         for (const conclusion of ["failure", "cancelled", "timed_out", "neutral", "action_required"]) {
             for (const name of Object.keys(want)) assert.equal(verdict(set(name, { conclusion })), "fail", `${name} ${conclusion}`);
         }
-        for (const name of ["Affected tests", "Quick checks", ...(draft ? [] : ["Frontend"]), ...(event === "push" ? ["macOS tests"] : [])]) assert.equal(verdict(set(name, { conclusion: "skipped" })), "fail", `${name} skipped`);
+        for (const name of ["Affected tests", "Quick checks", ...(draft ? [] : ["Frontend"]), ...(event === "push" ? macos : [])]) assert.equal(verdict(set(name, { conclusion: "skipped" })), "fail", `${name} skipped`);
+        // One macOS job green while the other still runs is not a pass (#2855).
+        if (event === "push") for (const name of macos) assert.equal(verdict(set(name, { status: "in_progress", conclusion: null })), "wait", `${name} running`);
         assert.equal(verdict(set("Dependency security", { status: "in_progress", conclusion: null })), "wait");
     }
     // Their skip is the selection's only because these jobs skip on nothing but Affected tests' outputs (or a draft).
     for (const [id, output] of [["security", "deps"], ["backend", "backend"], ["perf", "perf"]]) {
-        const section = ci.match(new RegExp(`^    ${id}:\\n([\\s\\S]*?)(?=^    \\w+:|$(?![\\s\\S]))`, "m"))?.[1] ?? "";
+        const section = ci.match(new RegExp(`^    ${id}:\\n([\\s\\S]*?)(?=^    [\\w-]+:|$(?![\\s\\S]))`, "m"))?.[1] ?? "";
         assert.match(section, /^ {8}needs: select$/m, id);
         const condition = section.match(/^ {8}if: (.*)$/m)?.[1] ?? "";
         assert.ok(condition.includes(`needs.select.outputs.${output} == 'true'`), `${id}: ${condition}`);
         assert.equal(condition.replace(`needs.select.outputs.${output} == 'true'`, "").replace("(github.event_name != 'pull_request' || !github.event.pull_request.draft)", "").replace("&&", "").trim(), "", `${id}: ${condition}`);
     }
+});
+
+// #2855: the macOS suites are two jobs that start with the run, side by side; each still runs its whole suite, and a
+// failed one still opens the full-run issue.
+test("the macOS frontend and backend jobs run in parallel, each its whole suite, on every event but a pull request's", () => {
+    const ci = fs.readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
+    const section = (id) => ci.match(new RegExp(`^    ${id}:\\n([\\s\\S]*?)(?=^    [\\w-]+:|^    #|$(?![\\s\\S]))`, "m"))?.[1] ?? "";
+    for (const [id, name, only, rest] of [["macos-frontend", "macOS frontend tests", "vitest", ""], ["macos-backend", "macOS backend tests", "go", " -- -count=1"]]) {
+        const job = section(id);
+        assert.match(job, new RegExp(`^ {8}name: ${name}$`, "m"), id);
+        assert.match(job, /^ {8}if: github\.event_name != 'pull_request'$/m, id);
+        assert.match(job, /^ {8}runs-on: macos-latest$/m, id);
+        assert.doesNotMatch(job, /^ {8}needs:/m, `${id} starts with the run`);
+        const runs = [...job.matchAll(/node scripts\/moltenterm-affected\.mjs (.*)$/gm)].map((m) => m[1]);
+        assert.deepEqual(runs, [`--run --summary --only ${only} --base HEAD^1 --full --full-reason "a $EVENT run on $REF"${rest}`], id);
+    }
+    assert.ok(!/^ {4}macos:$/m.test(ci), "no single macOS job is left");
+    const needs = section("report").match(/^ {8}needs: \[([^\]]*)\]$/m)?.[1].split(",").map((s) => s.trim());
+    assert.ok(needs?.includes("macos-frontend") && needs.includes("macos-backend"), `report needs ${needs}`);
 });
 
 test("release build/publish depend on security; reusable scanner receives no inherited secrets", () => {

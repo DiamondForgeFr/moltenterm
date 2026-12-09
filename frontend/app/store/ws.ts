@@ -12,6 +12,7 @@ const WarnWebSocketSendSize = 1024 * 1024; // 1MB
 const MaxWebSocketSendSize = 5 * 1024 * 1024; // 5MB
 const reconnectHandlers: (() => void)[] = [];
 const StableConnTime = 2000;
+export const WSPingMs = 5000; // MOLTENTERM-PATCH (#2849)
 
 function addWSReconnectHandler(handler: () => void) {
     reconnectHandlers.push(handler);
@@ -46,6 +47,9 @@ class WSControl {
     eoOpts: ElectronOverrideOpts;
     noReconnect: boolean = false;
     onOpenTimeoutId: NodeJS.Timeout = null;
+    pingTimer: NodeJS.Timeout = null; // MOLTENTERM-PATCH (#2849)
+    stopPingJob: () => void = null; // MOLTENTERM-PATCH (#2849)
+    closeWaiters: (() => void)[] = []; // MOLTENTERM-PATCH (#2900)
 
     constructor(
         baseHostPort: string,
@@ -58,12 +62,36 @@ class WSControl {
         this.stableId = stableId;
         this.open = false;
         this.eoOpts = electronOverrideOpts;
-        setInterval(this.sendPing.bind(this), 5000);
+        this.pingTimer = setInterval(this.sendPing.bind(this), WSPingMs); // MOLTENTERM-PATCH (#2849)
+    }
+
+    // MOLTENTERM-PATCH (#2849): a renderer hands the ping to its tab activity (wave.ts), so that a view nobody sees sends
+    // none. wavesrv pings every 10 s and the page answers from its message event (pkg/web/ws.go, #2609), which keeps the
+    // socket whatever the page's own timer does. Electron main has no activity and keeps the interval.
+    pingWhile(schedule: (ping: () => void) => () => void) {
+        clearInterval(this.pingTimer);
+        this.pingTimer = null;
+        this.stopPingJob?.();
+        this.stopPingJob = schedule(() => this.sendPing());
     }
 
     shutdown() {
         this.noReconnect = true;
-        this.wsConn.close();
+        this.wsConn?.close(); // MOLTENTERM-PATCH (#2900): no socket yet (never connected) is nothing to close
+    }
+
+    // MOLTENTERM-PATCH (#2900): closes this socket for good and resolves once its close handshake is over, so wavesrv
+    // has read the close frame (a close, not the 1006 of a renderer closed under it). Resolves at once without a socket.
+    shutdownAndWait(): Promise<void> {
+        this.noReconnect = true;
+        const conn = this.wsConn;
+        if (conn == null || conn.readyState === conn.CLOSED) {
+            return Promise.resolve();
+        }
+        return new Promise((resolve) => {
+            this.closeWaiters.push(resolve);
+            conn.close();
+        });
     }
 
     connectNow(desc: string) {
@@ -130,6 +158,12 @@ class WSControl {
             dlog("connection closed");
         } else {
             dlog("connection error/disconnected");
+        }
+        // MOLTENTERM-PATCH (#2900)
+        const waiters = this.closeWaiters;
+        this.closeWaiters = [];
+        for (const resolve of waiters) {
+            resolve();
         }
         if (this.open || this.opening) {
             this.open = false;

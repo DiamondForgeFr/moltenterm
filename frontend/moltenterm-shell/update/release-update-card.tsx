@@ -8,11 +8,11 @@ import { globalStore } from "@/app/store/jotaiStore";
 import { fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useEffect, useState } from "react";
-import { useT } from "../i18n/i18n";
+import { useLocale, useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { ago } from "../time-format";
-import { notesAsText, ReleaseOffer } from "./release-feed";
+import { notesAsText, offerNotes, ReleaseOffer } from "./release-feed";
 import { ReleaseInstallError } from "./release-install";
 import { releaseCardView } from "./release-install-view";
 import { checkedWhen, openReleasePage, ReleaseUpdateModel } from "./release-update-store";
@@ -97,8 +97,9 @@ function ErrorText({ error }: { error: ReleaseInstallError }) {
 
 function Offered({ offer, mode, reason }: { offer: ReleaseOffer; mode: string; reason?: string }) {
     const t = useT();
+    const locale = useLocale();
     const model = ReleaseUpdateModel.getInstance();
-    const notes = notesAsText(offer.notes);
+    const notes = notesAsText(offerNotes(offer, locale));
     return (
         <div className="flex flex-col gap-2 text-12 text-primary">
             <span className="font-medium" data-testid="release-check-available">

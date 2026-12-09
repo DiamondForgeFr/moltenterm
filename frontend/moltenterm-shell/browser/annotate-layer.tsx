@@ -16,7 +16,7 @@ import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AgentNameLocks } from "../agent-name-locks-store";
-import { AgentStates } from "../agent-state-store";
+import { useWorkspaceAgentsData } from "../agent-state-reads";
 import { useT } from "../i18n/i18n";
 import { ReviewsModel } from "../reviews/reviews-store";
 import { upcomingGet } from "../reviews/reviews-upcoming-client";
@@ -204,7 +204,7 @@ function useAnnotateTarget(url: string): AnnotateTarget {
     const { answer } = useTestContext(url, workspaceDir);
     const projects = useWorkspaceReviews();
     const asks = useAtomValue(ReviewsModel.getInstance().rebaseAsksAtom);
-    const states = useAtomValue(AgentStates.getInstance().dataAtom);
+    const states = useWorkspaceAgentsData(workspace?.oid ?? "");
     const locks = useAtomValue(AgentNameLocks.getInstance().locksAtom);
     const sameProject = !!answer?.sameproject;
     const upcomingKnown = projects.find((p) => p.dir === workspaceDir)?.ctx.upcoming != null;

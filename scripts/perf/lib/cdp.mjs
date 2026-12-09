@@ -119,8 +119,9 @@ export async function connectMain(inspectPort) {
   } catch (e) {
     throw new Error(
       `the main-process inspector on port ${inspectPort} does not answer (${e.message}). A packaged build has ` +
-        `--inspect off (the EnableNodeCliInspectArguments fuse, #1975): this harness drives the dev build in ` +
-        `node_modules/electron, and a packaged app is qualified by scripts/moltenterm-qualify-packaged.mjs.`
+        `--inspect off (the EnableNodeCliInspectArguments fuse, #1975): the dev build in node_modules/electron is ` +
+        `driven through it, \`perf.mjs run --executable <app>\` measures a packaged app through its renderers, and ` +
+        `scripts/moltenterm-qualify-packaged.mjs qualifies it.`
     );
   }
   if (!targets.length) {
@@ -163,7 +164,7 @@ export const InventoryExpr = `(async () => { const { webContents, BaseWindow } =
     for (const wc of webContents.getAllWebContents()) {
         if (wc.isDestroyed()) continue;
         const type = wc.getType(); const url = wc.getURL();
-        const isTabView = type !== "webview" && /\\/frontend\\/index\\.html/.test(url);
+        const isTabView = type !== "webview" && /^molten-app:\\/\\/app\\/index\\.html|\\/frontend\\/index\\.html/.test(url);
         let tabId = null;
         if (isTabView) {
             tabId = await Promise.race([

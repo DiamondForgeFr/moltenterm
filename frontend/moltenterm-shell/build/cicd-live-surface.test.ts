@@ -104,7 +104,7 @@ describe("the live blocks are the Integration panel's sections, with the kit's p
 
     it("says nothing runs with the kit's empty line and loads with its loading state", () => {
         expect(Pipeline).toContain('from "../suite/empty-line"');
-        expect(Pipeline).toContain("<EmptyLine");
+        expect(Pipeline).toContain("<BlockEmpty");
         expect(Pipeline).toContain("<LoadingState");
     });
 

@@ -56,7 +56,17 @@ var lockCheck = struct {
 
 // liveProcessRuns reads the process table; a table that cannot be read says the holder runs.
 func liveProcessRuns(pid int32, startMs int64) bool {
-	table, err := proctree.Read()
+	return runsInTable(proctree.CachedReader(proctree.MaxAgeLoop), proctree.Read, pid, startMs)
+}
+
+// runsInTable asks the shared table first and answers "it runs" from it: a holder it lacks may have started after it was
+// read, so only a table read now (current) says it ended.
+func runsInTable(shared func() (*proctree.Table, error), current func() (*proctree.Table, error), pid int32, startMs int64) bool {
+	table, err := shared()
+	if err != nil || table.Same(pid, startMs) {
+		return true
+	}
+	table, err = current()
 	if err != nil {
 		return true
 	}

@@ -9,6 +9,7 @@
 import { WOS } from "@/app/store/global";
 import { cn, makeIconClass } from "@/util/util";
 import * as jotai from "jotai";
+import { trackedAgentStates } from "../agent-state-slices";
 import { AgentStates } from "../agent-state-store";
 import { FaviconMark } from "../favicon/favicon-mark";
 import { faviconsAtom, requestFavicons, siteLoadsAtom, type SiteIcon } from "../favicon/favicon-store";
@@ -108,7 +109,7 @@ function makeGlyphAtom(
         const gid = meta[GlobalPinMetaKey];
         const pin = gid ? get(ViewPins.getInstance().globalPinsAtom).find((p) => p.id === gid) : null;
         const chosen = !withChosen ? null : pin != null ? pin.icon : meta[ViewIconMetaKey];
-        const data = get(AgentStates.getInstance().dataAtom);
+        const data = trackedAgentStates(get, AgentStates.getInstance().dataAtom);
         const blockIds = tab?.blockids ?? [];
         const known = get(faviconsAtom);
         const metaOf = (id: string) => get(WOS.getWaveObjectAtom<Block>(WOS.makeORef("block", id)))?.meta;

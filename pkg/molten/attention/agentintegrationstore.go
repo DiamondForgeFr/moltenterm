@@ -115,7 +115,7 @@ func loadIntegrationReports() {
 			fn()
 		}()
 	}
-	table, err := proctree.Read()
+	table, err := proctree.Cached(proctree.MaxAgeLoop)
 	if err != nil {
 		table = nil
 	}

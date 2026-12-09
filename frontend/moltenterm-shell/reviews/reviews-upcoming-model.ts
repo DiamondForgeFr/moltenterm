@@ -127,6 +127,22 @@ export type UpcomingAnswer = {
     at: number;
 };
 
+// must match BackgroundActivityWindow in pkg/molten/mission/upcoming.go
+export const BackgroundActivityMs = 10 * 60_000;
+
+// liveUpcoming (#2879, FR-SHELL-011): the answer as it stands now. wavesrv names a background agent only while its
+// worktree's last change is younger than the activity window, but the window keeps an answer until it asks again while
+// the minute clock moves on: a background agent whose last sign is older than the window is no longer said to be
+// active, as wavesrv would not name it either. The same answer when nothing changes, so memos hold.
+export function liveUpcoming(upcoming: UpcomingAnswer, now: number): UpcomingAnswer {
+    if (upcoming?.agents == null || !(now > 0)) {
+        return upcoming;
+    }
+    const since = now - BackgroundActivityMs;
+    const agents = upcoming.agents.filter((a) => a.kind !== "background" || (a.activeat ?? 0) >= since);
+    return agents.length === upcoming.agents.length ? upcoming : { ...upcoming, agents };
+}
+
 export type BarState = "working" | "waiting" | "done" | "idle" | "background";
 
 // What the bar under a tile shows of the agent on the row's branch.
@@ -158,6 +174,9 @@ export type AgentBarFacts = {
     errored?: boolean;
     // A task's agent whose terminal is still open but no longer on the task's branch (#1057).
     offBranch?: boolean;
+    // A task's agent whose terminal is still open and that wavesrv places on no branch at all (#2890): its worktree's
+    // HEAD is detached, as it is in the middle of a rebase. It is judged by its own state, as on the task's branch.
+    unplaced?: boolean;
     // The merge queue's agent on the PR it works on (#1128): its line says the queue's work and offers Go there, never
     // Stop (the banner stops the whole queue).
     batch?: boolean;
@@ -169,6 +188,9 @@ export type AgentBarFacts = {
     elsewhere?: { ticket: number };
     // A panel whose session only passed through the branch's worktree (#1841): idle here, its line says so.
     visiting?: boolean;
+    // A panel at work only through what its ended turn left running, none of it tied to this branch (#2902,
+    // leftoverWork): its line still says what it claims, but it is no evidence of work on the branch.
+    leftover?: boolean;
     // The stop this panel made for a decision was settled by its lead or the developer (#1876): it is idle, and this
     // says who settled it and why. by is "" for the developer.
     settled?: { by: string; note: string; at: number };
@@ -335,6 +357,8 @@ export function branchAgents(
             found.push({ ...facts, state: "idle", held: undefined, elsewhere });
         } else if (a.visiting) {
             found.push({ ...facts, state: "idle", held: undefined, visiting: true });
+        } else if (leftoverWork(upcoming, info, branch, own)) {
+            found.push({ ...facts, leftover: true });
         } else {
             found.push(facts);
         }
@@ -413,6 +437,29 @@ export function busyElsewhere(
         return null;
     }
     return { ticket: branchTicketNumber(subs[0].branch) || workNamed(subs[0].description) };
+}
+
+// leftoverWork (#2902): a panel on the branch whose main session's turn ended, at work only through what that turn left
+// running (its sub-agents, its background commands), with nothing that ties that work to this branch: none of its
+// running sub-agents is placed on the branch or the ticket, nor names the ticket or the PR in its task. Its count alone
+// is no evidence of work here; a lead kept "2 background tasks running" for a day on a pull request ready to merge.
+function leftoverWork(
+    upcoming: UpcomingAnswer,
+    info: AgentStateInfo,
+    branch: string,
+    own: { ticket: number; pr: number }
+): boolean {
+    if (!info?.background || info.state !== "working") {
+        return false;
+    }
+    const sameTicket = (a: BranchAgent) => own.ticket > 0 && !!a.branch && branchTicketNumber(a.branch) === own.ticket;
+    return !(upcoming?.agents ?? []).some(
+        (a) =>
+            a.kind === "subagent" &&
+            a.parentblockid === info.blockid &&
+            a.state !== "done" &&
+            (a.branch === branch || sameTicket(a) || namesWork(a.description, own))
+    );
 }
 
 // leadsOnBranch (#2297): the sessions already at work on the branch, their own panel there or one of their sub-agents

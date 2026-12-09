@@ -18,6 +18,7 @@ import { usePlatform } from "../keepawake-ui";
 import { unreadByWorkspace } from "../notifications-model";
 import { MoltentermNotifications } from "../notifications-store";
 import { formatKeys } from "../shortcuts/format";
+import { TipOwnAttr } from "../suite/tips-model";
 import { colourChoiceCss, colourChoiceForeground, colourStops } from "../workspace-colour";
 import { openWorkspaceEditor } from "../workspace-edit";
 import { moveWorkspace, neighbourMove, RailMove, slotMove } from "../workspace-order";
@@ -31,7 +32,13 @@ import { cancelSwitchIntent, notifySwitchIntent, switchDirection, switchFromSide
 import { showMenuUnder, workspaceMenuFor } from "./sidebar-workspace-menus";
 import type { SidebarWorkspaces } from "./sidebar-workspaces";
 import { WorkspaceDotPopover } from "./workspace-dot-popover";
-import { dotAttention, DotPopoverHover, dotPopoverProject, dotShowsPopover } from "./workspace-dot-popover-model";
+import {
+    dotAttention,
+    dotClaimsTip,
+    DotPopoverHover,
+    dotPopoverProject,
+    dotShowsPopover,
+} from "./workspace-dot-popover-model";
 import { snapRipplesOf, workspaceDotLook } from "./workspace-dot-ripple";
 import { filterEntries, WorkspaceLetterFilter } from "./workspace-letter-filter";
 
@@ -106,6 +113,7 @@ function WorkspaceDot({
         current,
         attention: attention.length,
     });
+    const tipClaim = dotClaimsTip({ current, attention: attention.length }) ? { [TipOwnAttr]: "" } : null;
     const onClick = (e: React.MouseEvent<HTMLButtonElement>) => {
         if (drag.takeClick()) {
             return;
@@ -140,6 +148,7 @@ function WorkspaceDot({
             data-workspace-id={entry.id}
             data-mt-shortcut={place <= 9 ? "workspace-jump" : undefined}
             data-mt-shortcut-n={place <= 9 ? place : undefined}
+            {...tipClaim}
             className={cn(
                 "mt-sb-dot relative flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center border-0 bg-transparent p-0",
                 current && "is-on",

@@ -170,7 +170,7 @@ func TestSessionCaps(t *testing.T) {
 	}
 }
 
-func appendFile(t *testing.T, path string, data string) {
+func appendFile(t testing.TB, path string, data string) {
 	t.Helper()
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
@@ -589,11 +589,11 @@ func TestLeasesAndElidedAnswer(t *testing.T) {
 }
 
 func TestLargeRecordsAndArgs(t *testing.T) {
-	w := &watcher{adapter: MakeClaudeAdapter([]string{"/nowhere"})}
+	adapter := MakeClaudeAdapter([]string{"/nowhere"})
 	s := MakeSession()
 	s.AddToolCall("big", "Read", "{}", 0)
 	huge := `{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"big","content":"` + strings.Repeat("z", largeRecordBytes+10) + `"}]}}`
-	w.parseLine(s, []byte(huge))
+	parseRecordLine(adapter, s, []byte(huge))
 	if len(s.Pending()) != 0 {
 		t.Error("a large tool result still ends its call")
 	}

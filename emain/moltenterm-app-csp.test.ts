@@ -4,10 +4,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { AppDocumentUrl, AppSchemeOrigin } from "./moltenterm-app-scheme";
 import {
     AppCspAllowances,
     AppCspDeps,
     AppCspSession,
+    appCspHeaders,
     buildAppCsp,
     configureAppCsp,
     CspHeader,
@@ -82,6 +84,26 @@ describe("app page policy", () => {
         expect(directivesOf(policy()).get("img-src")).toEqual(["'self'", "data:", "blob:", Web]);
         expect(directivesOf(policy({ devOrigin: DevOrigin })).get("img-src")).toEqual(["'self'", "data:", "blob:", Web]);
         expect(directivesOf(policy()).get("font-src")).toEqual(["'self'", "data:"]);
+    });
+
+    it("is the policy the page had as a file: serving it from the app scheme changes nothing in it (#2847)", () => {
+        expect(policy()).toBe(
+            [
+                "default-src 'none'",
+                "script-src 'self' 'wasm-unsafe-eval' blob:",
+                "style-src 'self' 'unsafe-inline'",
+                `img-src 'self' data: blob: ${Web}`,
+                "font-src 'self' data:",
+                `media-src 'self' ${Web}`,
+                `connect-src ${Web} ${Ws}`,
+                "worker-src 'self'",
+                `frame-src ${Web}`,
+                "object-src 'none'",
+                "base-uri 'self'",
+                "form-action 'none'",
+                "frame-ancestors 'none'",
+            ].join("; ")
+        );
     });
 
     it("drops frame-ancestors from a report-only policy, where it would only warn", () => {
@@ -162,6 +184,12 @@ describe("headers of an app response", () => {
     });
 
     it("sees the packaged page's files and the dev server's, and nothing else", () => {
+        expect(isAppResponse(AppDocumentUrl)).toBe(true);
+        expect(isAppResponse(`${AppSchemeOrigin}/assets/monaco-worker.js`)).toBe(true);
+        expect(isAppResponse("molten-app://app/index.html?x=1#y")).toBe(true);
+        expect(isAppResponse("molten-app://other/index.html")).toBe(false);
+        expect(isAppResponse("molten-app://app.evil.test/index.html")).toBe(false);
+        expect(isAppResponse("other-app://app/index.html")).toBe(false);
         expect(isAppResponse("file:///app/frontend/index.html")).toBe(true);
         expect(isAppResponse("file:///app/frontend/assets/monaco-worker.js")).toBe(true);
         expect(isAppResponse("http://localhost:5173/index.html", DevOrigin)).toBe(true);
@@ -200,10 +228,12 @@ describe("app session hook", () => {
     it("sets the policy on the app's own files and leaves every other response as it came", () => {
         const { session, respond } = fakeSession();
         configureAppCsp(session, deps());
-        const page = respond("file:///app/frontend/index.html", 3, { "Content-Type": ["text/html"] });
+        const page = respond(AppDocumentUrl, 3, { "Content-Type": ["text/html"] });
         expect(page?.responseHeaders?.[CspHeader]?.[0]).toBe(policy());
-        const worker = respond("file:///app/frontend/assets/editor.worker.js", 3);
+        const worker = respond(`${AppSchemeOrigin}/assets/editor.worker.js`, 3);
         expect(worker?.responseHeaders?.[CspHeader]?.[0]).toBe(policy());
+        const aFile = respond("file:///app/frontend/index.html", 3, { "Content-Type": ["text/html"] });
+        expect(aFile?.responseHeaders?.[CspHeader]?.[0]).toBe(policy());
         const backend = { "Content-Type": ["application/pdf"] };
         expect(respond(`${Web}/wave/preview-resource/abc`, 3, backend)?.responseHeaders).toBe(backend);
         expect(respond("https://example.test/", 3, backend)?.responseHeaders).toBe(backend);
@@ -214,17 +244,17 @@ describe("app session hook", () => {
         let current = "http://127.0.0.1:1111";
         configureAppCsp(session, deps({ webEndpoint: () => current }));
         current = "http://127.0.0.1:2222";
-        expect(respond("file:///app/frontend/index.html")?.responseHeaders?.[CspHeader]?.[0]).toContain(current);
+        expect(respond(AppDocumentUrl)?.responseHeaders?.[CspHeader]?.[0]).toContain(current);
     });
 
     it("enforces by default and only reports when asked to", () => {
         const enforced = fakeSession();
         configureAppCsp(enforced.session, deps());
-        const headers = enforced.respond("file:///app/frontend/index.html")?.responseHeaders ?? {};
+        const headers = enforced.respond(AppDocumentUrl)?.responseHeaders ?? {};
         expect(Object.keys(headers)).toEqual([CspHeader]);
         const reporting = fakeSession();
         configureAppCsp(reporting.session, deps({ reportOnly: true }));
-        const reported = reporting.respond("file:///app/frontend/index.html")?.responseHeaders ?? {};
+        const reported = reporting.respond(AppDocumentUrl)?.responseHeaders ?? {};
         expect(Object.keys(reported)).toEqual([CspReportOnlyHeader]);
         expect(reported[CspReportOnlyHeader][0]).not.toContain("frame-ancestors");
     });
@@ -232,15 +262,9 @@ describe("app session hook", () => {
     it("gives the builder window, and only it, the connection to the app it builds", () => {
         const { session, respond } = fakeSession();
         configureAppCsp(session, deps({ isBuilder: (id) => id === 9 }));
-        expect(respond("file:///app/frontend/index.html", 9)?.responseHeaders?.[CspHeader]?.[0]).toContain(
-            "http://localhost:*"
-        );
-        expect(respond("file:///app/frontend/index.html", 3)?.responseHeaders?.[CspHeader]?.[0]).not.toContain(
-            "localhost"
-        );
-        expect(respond("file:///app/frontend/index.html")?.responseHeaders?.[CspHeader]?.[0]).not.toContain(
-            "localhost"
-        );
+        expect(respond(AppDocumentUrl, 9)?.responseHeaders?.[CspHeader]?.[0]).toContain("http://localhost:*");
+        expect(respond(AppDocumentUrl, 3)?.responseHeaders?.[CspHeader]?.[0]).not.toContain("localhost");
+        expect(respond(AppDocumentUrl)?.responseHeaders?.[CspHeader]?.[0]).not.toContain("localhost");
     });
 
     it("always answers the request, and sends it on as it came when the policy cannot be built", () => {
@@ -255,9 +279,36 @@ describe("app session hook", () => {
             })
         );
         const original = { "Content-Type": ["text/html"] };
-        expect(respond("file:///app/frontend/index.html", 3, original)?.responseHeaders).toBe(original);
+        expect(respond(AppDocumentUrl, 3, original)?.responseHeaders).toBe(original);
         expect(error).toHaveBeenCalled();
         error.mockRestore();
+    });
+});
+
+describe("headers of the app scheme's own handler (#2847)", () => {
+    it("carry the policy the header hook sets, for the window that is not the builder", () => {
+        const { session, respond } = fakeSession();
+        configureAppCsp(session, deps());
+        const fromHook = respond(AppDocumentUrl, 3)?.responseHeaders;
+        expect(appCspHeaders(deps())).toEqual({ [CspHeader]: [policy()] });
+        expect(appCspHeaders(deps())).toEqual(fromHook);
+    });
+
+    it("enforces, or only reports when the mode says so, never both", () => {
+        expect(Object.keys(appCspHeaders(deps()))).toEqual([CspHeader]);
+        expect(Object.keys(appCspHeaders(deps({ reportOnly: true })))).toEqual([CspReportOnlyHeader]);
+    });
+
+    it("reads the backend endpoints when the response is made", () => {
+        let current = "http://127.0.0.1:1111";
+        const source = deps({ webEndpoint: () => current });
+        current = "http://127.0.0.1:2222";
+        expect(appCspHeaders(source)[CspHeader][0]).toContain(current);
+    });
+
+    it("never gives the builder's local connection to a response that does not know its window", () => {
+        expect(appCspHeaders(deps({ isBuilder: () => true }))[CspHeader][0]).toContain("http://localhost:*");
+        expect(appCspHeaders(deps({ isBuilder: (id) => id === 9 }))[CspHeader][0]).not.toContain("localhost");
     });
 });
 

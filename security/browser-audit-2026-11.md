@@ -132,9 +132,10 @@ fixes between MoltenTerm releases.
   the dev build in `node_modules/electron`, whose fuses stay at the defaults, so they needed no move.
   `scripts/moltenterm-check-fuses.mjs` reads the fuses back from every packaged app of a release. The app builder used the
   app's own binary as Node.js for its Tailwind step; a packaged app now uses `node` from the PATH.
-- **Residual: `grantFileProtocolExtraPrivileges` stays on.** The app page is loaded with `loadFile()`, and with the fuse
-  off a packaged app never loads it (`ERR_FILE_NOT_FOUND` for `app.asar/dist/frontend/index.html`). It goes off with a
-  custom protocol for the app page (pair with T3 and T4); M3's `file:` pages keep the extra privileges until then.
+- **Residual: `grantFileProtocolExtraPrivileges` stays on.** The app page was loaded with `loadFile()`, and with the fuse
+  off a packaged app never loaded it (`ERR_FILE_NOT_FOUND` for `app.asar/dist/frontend/index.html`). Since #2847 a
+  custom scheme serves the page (`molten-app://app/`), which no longer needs the fuse; it was left on, because turning
+  it off changes what M3's `file:` pages may do, a decision of its own: they keep the extra privileges until it is taken.
 - **Residual: cookies are not encrypted.** Electron stores a session's cookies in clear unless the separate
   `enableCookieEncryption` fuse is on (it is a one-way migration, and its key is a keychain item per signing identity),
   so the scenario above was wrong about a "cookie encryption key": today a same-user process reads the cookie database

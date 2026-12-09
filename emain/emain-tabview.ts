@@ -20,6 +20,7 @@ import {
     shNavHandler,
 } from "./emain-util";
 import { ElectronWshClient } from "./emain-wsh";
+import { AppDocumentUrl, appRendererPreferences } from "./moltenterm-app-scheme"; // MOLTENTERM-PATCH (#2847)
 import { openLinkInApp } from "./moltenterm-external-links"; // MOLTENTERM-PATCH (#663, #2176)
 import { watchGuestFavicons } from "./moltenterm-favicons"; // MOLTENTERM-PATCH (#1962)
 import { attachWebviewWindowOpen } from "./moltenterm-popups"; // MOLTENTERM-PATCH (#207)
@@ -27,6 +28,7 @@ import { observeConnectionGuest } from "./moltenterm-connection"; // MOLTENTERM-
 import { observeLookalikeGuest } from "./moltenterm-lookalike"; // MOLTENTERM-PATCH (#2482)
 import { NewWindowWaveKey } from "./moltenterm-new-window-keys"; // MOLTENTERM-PATCH (#2727)
 import { acquireViewForTab, noteTabViewDestroyed, noteTabViewDestroying } from "./moltenterm-tabview-host"; // MOLTENTERM-PATCH (#461)
+import { closeTabViewContents } from "./moltenterm-tabview-end"; // MOLTENTERM-PATCH (#2900)
 import { opaqueBackground } from "./moltenterm-theme"; // MOLTENTERM-PATCH (#1341)
 
 function handleWindowsMenuAccelerators(
@@ -149,6 +151,7 @@ export class WaveTabView extends WebContentsView {
                 session: getTrustedAppSession(),
                 preload: path.join(getElectronAppBasePath(), "preload", "index.cjs"),
                 webviewTag: true,
+                ...appRendererPreferences(!!isDevVite), // MOLTENTERM-PATCH (#2847): the first load of the page writes its V8 code cache
             },
         });
         this.createdTs = Date.now();
@@ -173,7 +176,7 @@ export class WaveTabView extends WebContentsView {
         if (isDevVite) {
             this.webContents.loadURL(`${process.env.ELECTRON_RENDERER_URL}/index.html`);
         } else {
-            this.webContents.loadFile(path.join(getElectronAppBasePath(), "frontend", "index.html"));
+            this.webContents.loadURL(AppDocumentUrl); // MOLTENTERM-PATCH (#2847): served by the app scheme, not loaded from a file
         }
         this.webContents.on("destroyed", () => {
             wcIdToWaveTabMap.delete(wcId);
@@ -239,7 +242,13 @@ export class WaveTabView extends WebContentsView {
         console.log("destroy tab", this.waveTabId);
         noteTabViewDestroying(this); // MOLTENTERM-PATCH (#448, #461): it leaves the cache, its window and its window's screen
         if (!this.isDestroyed) {
-            this.webContents?.close();
+            // MOLTENTERM-PATCH (#2900): the renderer closes its own socket first, so wavesrv reads a close, not a 1006
+            const wc = this.webContents;
+            void closeTabViewContents(wc, !!this.waveTabId, () => {
+                if (wc != null && !wc.isDestroyed()) {
+                    wc.close();
+                }
+            });
         }
         this.isDestroyed = true;
     }

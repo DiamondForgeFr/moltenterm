@@ -63,6 +63,8 @@ describe("webview attach policy (#1961)", () => {
             "devtools://devtools/bundled/inspector.html",
             "chrome-devtools://x",
             "view-source:https://example.test",
+            "molten-app://app/index.html",
+            " MOLTEN-APP://app/assets/entry.js",
         ]) {
             expect(refusedWebviewSrc(src)).toBe(true);
             expect(hardenWebviewAttach({}, { src }, PagePreload)).toBe(false);
@@ -75,6 +77,51 @@ describe("webview attach policy (#1961)", () => {
             undefined,
         ]) {
             expect(refusedWebviewSrc(src)).toBe(false);
+        }
+    });
+
+    it("refuses an address without a scheme: the tag would read it against the app page, which the app scheme serves (#2847)", () => {
+        for (const src of [
+            "report.html",
+            "/etc/hosts",
+            "../../x",
+            "//host/share/x.html",
+            "?x=1",
+            "#top",
+            " ./a.html",
+        ]) {
+            expect(refusedWebviewSrc(src), src).toBe(true);
+            expect(hardenWebviewAttach({}, { src }, PagePreload), src).toBe(false);
+        }
+    });
+
+    it("reads a src as the URL parser does: tabs, line breaks and leading controls hide no scheme (#2847)", () => {
+        for (const src of [
+            "java\tscript:alert(1)",
+            "java\nscript:x",
+            "\u0001 javascript:x",
+            "chrome\t://settings",
+            "mol\nten-app://app/index.html",
+            "\tmolten-app://app/",
+            "MOLTEN-APP://app/index.html",
+        ]) {
+            expect(refusedWebviewSrc(src), JSON.stringify(src)).toBe(true);
+            expect(hardenWebviewAttach({}, { src }, PagePreload), JSON.stringify(src)).toBe(false);
+        }
+    });
+
+    it("lets an absolute address through, a file or inline page included, and a src that names nothing", () => {
+        for (const src of [
+            "file:///Users/dev/report.html",
+            "data:text/html,x",
+            "localhost:3000",
+            "http://localhost:3000",
+            "",
+            "  ",
+            undefined,
+        ]) {
+            expect(refusedWebviewSrc(src), String(src)).toBe(false);
+            expect(hardenWebviewAttach({}, { src }, PagePreload), String(src)).toBe(true);
         }
     });
 });

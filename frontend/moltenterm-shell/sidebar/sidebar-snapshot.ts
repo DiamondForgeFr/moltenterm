@@ -4,45 +4,29 @@
 // The neighbour's exact sidebar for the workspace swipe (FR-SHELL-082, DS-SHELL-130, #1261). Each workspace lives in
 // its own tab view, so the view on screen cannot draw another workspace's sidebar: its likeness (sidebar-ghost.tsx)
 // differed from the real one (another header height, other rows), and the swipe jumped when the real view replaced
-// it. Each view now captures its own sidebar's page at rest (the Electron API's captureScreenshot, of its own view)
-// and shares it through localStorage, which every view of the app reads and is told about by a storage event. The
-// swipe slides that capture in and lands on it; the view that appears shows the same pixels. A hidden view keeps
-// capturing after each change (#2438), and one whose capture is still behind fades its sidebar in on landing.
+// it. Each view now captures its own sidebar's page at rest (the Electron API's captureBitmap, of its own view) and
+// shares it through sidebar-snapshot-store.ts, which every view of the app reads. The swipe slides that capture in and
+// lands on it; the view that appears shows the same pixels.
+//
+// A hidden view keeps capturing after each change (#2438: a hidden workspace's agents and statuses change, and the
+// switch to it slides in this capture), but at most once every 5 s and at that pace even while its sidebar is covered
+// (#2843): a view on screen retries every 700 ms until it can, a hidden one every 5 s. One whose capture is still
+// behind fades its sidebar in on landing. A view takes the capture it is behind on just before it is left
+// (flushSidebarCapture: the pointer rests on a workspace's dot, a switch is asked), so the capture the neighbours show
+// is as current as the view was when it went. Only one capture runs at a time in a view. Electron main only reads the
+// pixels back, which is about 19 ms of its thread less than encoding them as a PNG; the page takes the window's
+// material out of them and encodes them in its idle time (sidebar-material.ts).
 
 import { getApi } from "@/app/store/global";
 import { useEffect, useState } from "react";
+import { getSnapshotStore, type SidebarSnapshot } from "./sidebar-snapshot-store";
 
-export const SnapshotKeyPrefix = "moltenterm:sidebar-snap:";
+export type { SidebarSnapshot } from "./sidebar-snapshot-store";
+
 // A view captures once its sidebar stayed still this long, and at most this often (a sidebar that keeps changing,
 // an agent's status for one, costs a capture every few seconds, not one per change).
 export const SnapshotSettleMs = 700;
 export const SnapshotMinGapMs = 5000;
-// A capture over this size is not kept: localStorage is small and shared by every view.
-export const SnapshotMaxChars = 1_500_000;
-
-export type SidebarSnapshot = { url: string; width: number; height: number; at: number };
-
-export function snapshotKey(workspaceId: string): string {
-    return SnapshotKeyPrefix + workspaceId;
-}
-
-export function parseSnapshot(raw: string): SidebarSnapshot {
-    if (!raw) {
-        return null;
-    }
-    try {
-        const v = JSON.parse(raw);
-        if (typeof v?.url !== "string" || !v.url.startsWith("data:image/")) {
-            return null;
-        }
-        if (!(v.width > 0) || !(v.height > 0)) {
-            return null;
-        }
-        return { url: v.url, width: v.width, height: v.height, at: Number(v.at) || 0 };
-    } catch {
-        return null;
-    }
-}
 
 // A capture fits the neighbour's slot only when the sidebar has the same size: a window resized since shows the
 // likeness instead of a stretched picture.
@@ -50,47 +34,12 @@ export function snapshotFits(snap: SidebarSnapshot, width: number, height: numbe
     return snap != null && Math.abs(snap.width - width) <= 1 && Math.abs(snap.height - height) <= 1;
 }
 
-// The keys of workspaces that no longer exist, to drop.
-export function staleSnapshotKeys(keys: readonly string[], workspaceIds: readonly string[]): string[] {
-    const live = new Set(workspaceIds.map(snapshotKey));
-    return keys.filter((k) => k.startsWith(SnapshotKeyPrefix) && !live.has(k));
-}
-
-function readKey(key: string): string {
-    try {
-        return window.localStorage.getItem(key);
-    } catch {
-        return null;
-    }
-}
-
-function writeKey(key: string, value: string): boolean {
-    try {
-        if (value == null) {
-            window.localStorage.removeItem(key);
-        } else {
-            window.localStorage.setItem(key, value);
-        }
-        return true;
-    } catch {
-        // A full storage keeps the likeness.
-        return false;
-    }
-}
-
 export function readSnapshot(workspaceId: string): SidebarSnapshot {
-    return workspaceId ? parseSnapshot(readKey(snapshotKey(workspaceId))) : null;
+    return getSnapshotStore().read(workspaceId);
 }
 
 export function pruneSnapshots(workspaceIds: readonly string[]) {
-    try {
-        const keys = Object.keys(window.localStorage);
-        for (const key of staleSnapshotKeys(keys, workspaceIds)) {
-            writeKey(key, null);
-        }
-    } catch {
-        // Nothing to prune without storage.
-    }
+    void getSnapshotStore().prune(workspaceIds);
 }
 
 // The capture of a workspace's sidebar, kept up to date as other views write it.
@@ -101,14 +50,7 @@ export function useSidebarSnapshot(workspaceId: string): SidebarSnapshot {
         if (!workspaceId) {
             return;
         }
-        const key = snapshotKey(workspaceId);
-        const onStorage = (e: StorageEvent) => {
-            if (e.key === key) {
-                setSnap(parseSnapshot(e.newValue));
-            }
-        };
-        window.addEventListener("storage", onStorage);
-        return () => window.removeEventListener("storage", onStorage);
+        return getSnapshotStore().watch(workspaceId, setSnap);
     }, [workspaceId]);
     return snap;
 }
@@ -282,31 +224,60 @@ function rowsChanged(records: MutationRecord[]): boolean {
     );
 }
 
-// Captures this view's sidebar once it stays still, after each change, also while the view is hidden (#2438: a hidden
-// workspace's agents and statuses change, and the switch to it slides in this capture). A change of restKey (something
-// drawn over the sidebar outside it, like the library) asks for a capture too: what covered it is gone.
+// Captures this view's sidebar once it stays still, after each change, also while the view is hidden (#2438). A change
+// of restKey (something drawn over the sidebar outside it, like the library) asks for a capture too: what covered it
+// is gone.
 export function useSidebarCapture(workspaceId: string, source: SnapshotSource, restKey?: unknown) {
     useEffect(() => startSidebarCapture(workspaceId, source), [workspaceId, source, restKey]);
 }
 
+// The loops of the views that capture, by workspace, for flushSidebarCapture.
+const flushers = new Map<string, () => void>();
+
+// The view of this workspace is about to be left (the pointer rests on another workspace's dot, a switch is asked): it
+// takes the capture it is behind on now, without waiting for the throttle, while it is still the view on screen.
+// Nothing happens when its capture is current, when something covers its sidebar or when it is not on screen (a view
+// that is not on screen is not about to be left).
+export function flushSidebarCapture(workspaceId: string) {
+    flushers.get(workspaceId)?.();
+}
+
+// settle: after a change, once the rows stayed still. refresh: the view was shown again, or resized, whether or not
+// its rows changed. leave: just before the view is left.
+type CaptureWhy = "settle" | "refresh" | "leave";
+
 // The capture's loop, apart from React. Returns its stop.
 export function startSidebarCapture(workspaceId: string, source: SnapshotSource): () => void {
     const viewport = source.viewport();
-    if (!workspaceId || viewport == null || getApi()?.captureScreenshot == null) {
+    if (!workspaceId || viewport == null || getApi()?.captureBitmap == null) {
         return undefined;
     }
+    const store = getSnapshotStore();
     let timer: ReturnType<typeof setTimeout> = null;
     let lastAt = 0;
     let alive = true;
-    const capture = async () => {
+    let inFlight = false;
+    const shown = () => document.visibilityState === "visible";
+    // How long a capture that cannot run yet (a capture under way, something over the sidebar) waits to be asked again:
+    // a hidden view asks once in the throttle, so it never captures more than once in it nor wakes more often.
+    const pause = () => (shown() ? SnapshotSettleMs : SnapshotMinGapMs);
+    const behind = () => {
+        const c = clockOf(workspaceId);
+        return c.capturedAt < c.changedAt;
+    };
+    // A landing's picture over the rows is no picture of them (a view hidden in the middle of its fade).
+    const covered = () => viewport.querySelector("." + LandingPictureClass) != null;
+    const capture = async (why: CaptureWhy) => {
         timer = null;
-        if (!alive) {
+        if (!alive || (why !== "refresh" && !behind())) {
             return;
         }
-        const wait = lastAt + SnapshotMinGapMs - Date.now();
-        // A landing's picture over the rows is no picture of them (a view hidden in the middle of its fade).
-        if (wait > 0 || !source.atRest() || viewport.querySelector("." + LandingPictureClass) != null) {
-            schedule(Math.max(wait, SnapshotSettleMs));
+        const wait = why === "leave" ? 0 : lastAt + SnapshotMinGapMs - Date.now();
+        if (inFlight || wait > 0 || !source.atRest() || covered()) {
+            // Waiting only makes sense for a capture that is behind: a refresh of a current one is let go.
+            if (behind()) {
+                schedule(Math.max(wait, pause()));
+            }
             return;
         }
         const r = viewport.getBoundingClientRect();
@@ -321,36 +292,44 @@ export function startSidebarCapture(workspaceId: string, source: SnapshotSource)
             width: Math.round(r.width),
             height: Math.round(r.height),
         };
+        inFlight = true;
         try {
-            const captured = await getApi().captureScreenshot(rect);
-            // The window's material goes out of the capture (#2407, sidebar-material.ts, loaded only here).
-            const url = captured
-                ? await (await import("./sidebar-material")).withoutMaterial(captured, viewport)
-                : captured;
-            // The page moved while the capture ran: it may show a half-slid frame, so it waits for the next rest.
-            if (
-                !alive ||
-                !source.atRest() ||
-                viewport.querySelector("." + LandingPictureClass) != null ||
-                !url ||
-                url.length > SnapshotMaxChars
-            ) {
+            const bitmap = await getApi().captureBitmap(rect);
+            if (!bitmap) {
                 return;
             }
-            const snap: SidebarSnapshot = { url, width: rect.width, height: rect.height, at: Date.now() };
-            if (writeKey(snapshotKey(workspaceId), JSON.stringify(snap))) {
+            // The window's material goes out of the capture and the pixels are encoded (#2407, #2843,
+            // sidebar-material.ts, loaded only here).
+            const blob = await (await import("./sidebar-material")).snapshotBlob(bitmap, viewport);
+            // The page moved while the capture ran: it may show a half-slid frame, so it waits for the next rest.
+            if (!alive || !source.atRest() || covered()) {
+                return;
+            }
+            if (store.publish(workspaceId, blob, rect.width, rect.height, Date.now())) {
                 noteSidebarCaptured(workspaceId, takenAt);
             }
         } catch {
             // The likeness stays.
+        } finally {
+            inFlight = false;
         }
     };
-    const schedule = (ms = SnapshotSettleMs) => {
+    const schedule = (ms = SnapshotSettleMs, why: CaptureWhy = "settle") => {
         clearTimeout(timer);
-        timer = setTimeout(capture, ms);
+        timer = setTimeout(() => void capture(why), ms);
     };
+    const flush = () => {
+        if (alive && !inFlight && shown() && behind()) {
+            schedule(0, "leave");
+        }
+    };
+    flushers.set(workspaceId, flush);
     // The rows were just drawn (a view's first render, or a reinit in the same page): a capture from before is behind.
     noteSidebarChanged(workspaceId);
+    // What an earlier view of this workspace kept is what a landing here fades from, until this view captures its own.
+    if (store.read(workspaceId) == null) {
+        void store.load(workspaceId);
+    }
     const observer = new MutationObserver((records) => {
         if (!rowsChanged(records)) {
             return;
@@ -365,18 +344,25 @@ export function startSidebarCapture(workspaceId: string, source: SnapshotSource)
         characterData: true,
     });
     const onVisibility = () => {
-        if (document.visibilityState === "visible") {
-            schedule();
+        if (shown()) {
+            schedule(SnapshotSettleMs, "refresh");
         }
     };
+    const onResize = () => {
+        noteSidebarChanged(workspaceId);
+        schedule();
+    };
     document.addEventListener("visibilitychange", onVisibility);
-    window.addEventListener("resize", onVisibility);
+    window.addEventListener("resize", onResize);
     schedule();
     return () => {
         alive = false;
         clearTimeout(timer);
         observer.disconnect();
         document.removeEventListener("visibilitychange", onVisibility);
-        window.removeEventListener("resize", onVisibility);
+        window.removeEventListener("resize", onResize);
+        if (flushers.get(workspaceId) === flush) {
+            flushers.delete(workspaceId);
+        }
     };
 }

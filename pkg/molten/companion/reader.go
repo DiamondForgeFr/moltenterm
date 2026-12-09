@@ -13,19 +13,20 @@ import (
 )
 
 // The workspace task checkpoint (FR-CONT-007, pkg/molten/agentcontinuity/checkpoint) reads the session of a pane
-// whether or not its companion is open: a SessionReader follows the transcript the same way, read-only, without the
-// diffs, and LinkedSession tells which transcript is the pane's without claiming it.
+// whether or not its companion is open: a SessionReader follows the transcript the same way, read-only, and
+// LinkedSession tells which transcript is the pane's without claiming it. Brokk's session reads his the same way.
+// The transcript is read once whoever follows it (transcript.go, #2841): a SessionReader is a handle on the shared
+// follower and session, and keeps no diff unless a companion holds the transcript too.
 
 // At most this many chunks (tailChunkMax each) are read per Poll: a burst is caught up over the next polls.
 const readerMaxChunks = 8
 
 // SessionReader follows one transcript for its digest.
 type SessionReader struct {
-	Agent    string
-	Path     string
-	adapter  Adapter
-	follower *follower
-	session  *Session
+	Agent   string
+	Path    string
+	adapter Adapter
+	handle  *transcriptHandle
 }
 
 // OpenSessionReader checks the path is a session of the agent (under its session folder, in its layout) and opens it.
@@ -43,37 +44,35 @@ func OpenAdapterSessionReader(adapter Adapter, path string) (*SessionReader, err
 	if err != nil {
 		return nil, err
 	}
-	f, err := openFollower(resolved)
+	h, err := sharedTranscripts.acquire(adapter, resolved, false, false)
 	if err != nil {
 		return nil, err
 	}
-	s := MakeLeanSession()
-	initSession(adapter, resolved, s)
-	return &SessionReader{Agent: adapter.Id(), Path: resolved, adapter: adapter, follower: f, session: s}, nil
+	return &SessionReader{Agent: adapter.Id(), Path: resolved, adapter: adapter, handle: h}, nil
 }
 
-// Poll reads what was appended since the last call and returns the session's digest.
+// withSession runs fn on the session with the transcript's lock held; false when the reader is closed.
+func (r *SessionReader) withSession(fn func(s *Session)) bool {
+	if r.handle == nil {
+		return false
+	}
+	s, unlock := r.handle.lockSession()
+	defer unlock()
+	fn(s)
+	return true
+}
+
+// Poll reads what was appended since the last call (by this reader or another that follows the transcript) and returns
+// the session's digest.
 func (r *SessionReader) Poll() (SessionDigest, error) {
-	if r.follower == nil {
+	if r.handle == nil {
 		return SessionDigest{}, fmt.Errorf("the session reader is closed")
 	}
-	for i := 0; i < readerMaxChunks; i++ {
-		reset, more, err := r.follower.poll(func(line []byte) {
-			parseRecordLine(r.adapter, r.session, line)
-		})
-		if err != nil {
-			return SessionDigest{}, err
-		}
-		if reset {
-			r.session = MakeLeanSession()
-			initSession(r.adapter, r.Path, r.session)
-			continue
-		}
-		if !more {
-			break
-		}
+	if res := r.handle.sync(readerMaxChunks); res.err != nil {
+		return SessionDigest{}, res.err
 	}
-	d := r.session.Digest()
+	var d SessionDigest
+	r.withSession(func(s *Session) { d = s.Digest() })
 	if d.Id == "" && r.adapter.Id() == molten.AgentIdClaude {
 		// Claude Code names the transcript after its session.
 		d.Id = strings.TrimSuffix(filepath.Base(r.Path), ".jsonl")
@@ -83,31 +82,38 @@ func (r *SessionReader) Poll() (SessionDigest, error) {
 
 // LatestAnswer is the last answer read by Poll, for a surface that shows what the agent said (Brokk's field, #2028).
 func (r *SessionReader) LatestAnswer() (AnswerView, bool) {
-	return r.session.Answer(0)
+	return r.AnswerAt(0)
 }
 
 // AnswerAt is the answer of one turn read by Poll (Brokk's window reads a first answer to its end once a second message
 // started a newer turn, #2033); false when the turn is not held any more.
 func (r *SessionReader) AnswerAt(index int) (AnswerView, bool) {
-	return r.session.Answer(index)
+	var view AnswerView
+	var ok bool
+	r.withSession(func(s *Session) { view, ok = s.Answer(index) })
+	return view, ok
 }
 
 // PendingCalls is how many calls of the agent read by Poll wait for their result: a running tool, or a question to the
 // user (a permission). None: the agent sits at its prompt (Brokk's session, #2257).
 func (r *SessionReader) PendingCalls() int {
-	return len(r.session.Pending())
+	n := 0
+	r.withSession(func(s *Session) { n = len(s.Pending()) })
+	return n
 }
 
 // TurnOpen: a turn read by Poll started, or the agent wrote in it, and its end is not recorded: the agent may be
 // generating between two calls, so it is not at its prompt (#2257).
 func (r *SessionReader) TurnOpen() bool {
-	return r.session.turnOpen
+	open := false
+	r.withSession(func(s *Session) { open = s.turnOpen })
+	return open
 }
 
 func (r *SessionReader) Close() {
-	if r.follower != nil {
-		r.follower.close()
-		r.follower = nil
+	if r.handle != nil {
+		r.handle.release()
+		r.handle = nil
 	}
 }
 

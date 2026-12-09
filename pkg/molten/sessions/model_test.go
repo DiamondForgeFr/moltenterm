@@ -5,6 +5,7 @@ package sessions
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -17,14 +18,20 @@ type fakeBuild struct {
 	builds    int
 	sessions  []molten.DurableSession
 	published []molten.DurableSessionsData
+	// inner, when set, makes the list of each build.
+	inner func() (molten.DurableSessionsData, error)
 }
 
 func (f *fakeBuild) build() (molten.DurableSessionsData, error) {
 	f.lock.Lock()
-	defer f.lock.Unlock()
 	f.builds++
+	inner := f.inner
 	out := make([]molten.DurableSession, len(f.sessions))
 	copy(out, f.sessions)
+	f.lock.Unlock()
+	if inner != nil {
+		return inner()
+	}
 	return molten.DurableSessionsData{Sessions: out}, nil
 }
 
@@ -84,41 +91,195 @@ func TestModelPublishesOnlyChanges(t *testing.T) {
 	}
 }
 
-func TestModelCoalescesTriggers(t *testing.T) {
-	f := &fakeBuild{}
+// modelRun is a model whose loop runs on a test clock, with a build that counts.
+type modelRun struct {
+	t      *testing.T
+	f      *fakeBuild
+	m      *Model
+	clock  *testClock
+	cancel context.CancelFunc
+	done   chan struct{}
+}
+
+// runModel starts the loop with the model's own periods, unless tick says another one, and returns once the loop has
+// armed its ticker: a clock moved before that would start the ticks from the later time. A build makes the list inner
+// returns, when there is one.
+func runModel(t *testing.T, tick time.Duration, inner func() (molten.DurableSessionsData, error)) *modelRun {
+	t.Helper()
+	f := &fakeBuild{inner: inner}
 	m := MakeModel(f.build, f.publish)
-	m.coalesce = 60 * time.Millisecond
-	m.tick = time.Hour
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go m.Run(ctx)
-	for i := 0; i < 5; i++ {
-		m.Trigger()
-		time.Sleep(5 * time.Millisecond)
+	clock := makeTestClock()
+	m.clock = clock
+	if tick != 0 {
+		m.tick = tick
 	}
-	time.Sleep(200 * time.Millisecond)
-	if builds, _ := f.counts(); builds != 1 {
-		t.Fatalf("five triggers within the window: %d builds", builds)
+	ctx, cancel := context.WithCancel(context.Background())
+	r := &modelRun{t: t, f: f, m: m, clock: clock, cancel: cancel, done: make(chan struct{})}
+	go func() {
+		defer close(r.done)
+		m.Run(ctx)
+	}()
+	t.Cleanup(r.stop)
+	eventually(t, "the loop arms its ticker", func() bool { return clock.waiting() == 1 })
+	return r
+}
+
+// stop ends the loop and waits for it: a build under way has finished when it returns.
+func (r *modelRun) stop() {
+	r.cancel()
+	<-r.done
+}
+
+func (r *modelRun) waitBuilds(n int) {
+	r.t.Helper()
+	eventually(r.t, fmt.Sprintf("%d builds", n), func() bool {
+		builds, _ := r.f.counts()
+		return builds >= n
+	})
+}
+
+// waitMerging returns once the loop has taken an event and waits out its merge window.
+func (r *modelRun) waitMerging() {
+	r.t.Helper()
+	eventually(r.t, "the loop merges an event", func() bool { return r.clock.waiting() == 2 })
+}
+
+// minIdleGap is the shortest time a list may go without being built when no event comes (#2853).
+const minIdleGap = 30 * time.Second
+
+// A build costs a database read, a stat per session and a read of the process table: with no event, the list is built
+// once per safety tick and no more. The loop is not told its period: the model's own is what is measured.
+func TestModelWithNoEventRebuildsOnlyOnTheSafetyTick(t *testing.T) {
+	t.Parallel()
+
+	t.Run("nothing before the gap", func(t *testing.T) {
+		t.Parallel()
+		r := runModel(t, 0, nil)
+		r.clock.advance(minIdleGap - time.Millisecond)
+		r.stop()
+		if builds, _ := r.f.counts(); builds != 0 || r.clock.firedCount() != 0 {
+			t.Fatalf("%v with no event: %d builds, %d timers fired", minIdleGap-time.Millisecond, builds, r.clock.firedCount())
+		}
+	})
+
+	t.Run("one build per tick", func(t *testing.T) {
+		t.Parallel()
+		r := runModel(t, 0, nil)
+		r.clock.advance(safetyTick)
+		r.waitBuilds(1)
+		r.clock.advance(safetyTick - time.Millisecond)
+		if got := r.clock.firedCount(); got != 1 {
+			t.Fatalf("the second tick fired %v early: %d timers fired", time.Millisecond, got)
+		}
+		r.clock.advance(time.Millisecond)
+		r.waitBuilds(2)
+		r.stop()
+		if builds, _ := r.f.counts(); builds != 2 {
+			t.Fatalf("a minute with no event: %d builds, want 2", builds)
+		}
+	})
+}
+
+// An event is not left to the safety tick: it rebuilds once its merge window has passed.
+func TestModelEventRebuildsWithinTheMergeWindow(t *testing.T) {
+	t.Parallel()
+	r := runModel(t, 0, nil)
+	r.m.Trigger()
+	r.waitMerging()
+
+	r.clock.advance(triggerCoalesce - time.Millisecond)
+	if got := r.clock.firedCount(); got != 0 {
+		t.Fatalf("the merge window ended %v early: %d timers fired", time.Millisecond, got)
+	}
+	r.clock.advance(time.Millisecond)
+	r.waitBuilds(1)
+	r.stop()
+	builds, published := r.f.counts()
+	if builds != 1 || published != 1 {
+		t.Fatalf("an event: %d builds, %d published, want 1 and 1", builds, published)
+	}
+	if got := r.clock.firedCount(); got != 1 {
+		t.Fatalf("only the merge window ran out, not the safety tick: %d timers fired", got)
 	}
 }
 
+func TestModelMergesEventsOfOneWindow(t *testing.T) {
+	t.Parallel()
+	r := runModel(t, 0, nil)
+	r.m.Trigger()
+	r.waitMerging()
+	for i := 0; i < 4; i++ {
+		r.m.Trigger()
+	}
+	r.clock.advance(triggerCoalesce)
+	r.waitBuilds(1)
+	r.stop()
+	if builds, _ := r.f.counts(); builds != 1 {
+		t.Fatalf("five events within the window: %d builds", builds)
+	}
+}
+
+// Events that come right after a build (a shell changing folder updates its pane several times a second) wait until
+// minBuildInterval has passed since it.
+func TestModelSpacesEventBuilds(t *testing.T) {
+	t.Parallel()
+	r := runModel(t, 0, nil)
+	r.m.Trigger()
+	r.waitMerging()
+	r.clock.advance(triggerCoalesce)
+	r.waitBuilds(1)
+
+	r.m.Trigger()
+	r.waitMerging()
+	r.clock.advance(minBuildInterval - time.Millisecond)
+	if got := r.clock.firedCount(); got != 1 {
+		t.Fatalf("the second event was built %v early: %d timers fired", time.Millisecond, got)
+	}
+	r.clock.advance(time.Millisecond)
+	r.waitBuilds(2)
+	r.stop()
+}
+
+// The loop on the system clock: an event builds after its merge window.
+func TestModelBuildsOnATrigger(t *testing.T) {
+	f := &fakeBuild{}
+	m := MakeModel(f.build, f.publish)
+	m.coalesce = time.Millisecond
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		m.Run(ctx)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+	})
+	m.Trigger()
+	eventually(t, "the event builds", func() bool {
+		builds, _ := f.counts()
+		return builds >= 1
+	})
+}
+
+// The loop on the system clock: the ticker ticks.
 func TestModelTicks(t *testing.T) {
 	f := &fakeBuild{}
 	m := MakeModel(f.build, f.publish)
 	m.tick = 20 * time.Millisecond
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go m.Run(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		m.Run(ctx)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+	})
 	// No trigger is sent: only the tick can build, so three builds prove it ticks (#2120, load-proof).
-	deadline := time.Now().Add(time.Minute)
-	for {
+	eventually(t, "the tick builds three times", func() bool {
 		builds, _ := f.counts()
-		if builds >= 3 {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("the tick builds: %d builds", builds)
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
+		return builds >= 3
+	})
 }

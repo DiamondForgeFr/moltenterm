@@ -11,7 +11,7 @@ Neither the secret nor either proof is returned through the preload bridge.
 | App tab, hot spare, builder | Private in-memory app session. Exact registered WebContents, session, current main frame and expected document URL. Only non-navigation requests to the exact backend origin receive the renderer proof. |
 | Electron main | Native HTTP and Node WebSocket attach the main proof, require an absent Origin, and disable redirects on privileged requests. HTTP applies this policy to both Electron net and global-fetch fallback. |
 | Development renderer | Renderer proof plus the exact configured renderer Origin; authenticated media without Origin is accepted deliberately. CORS preflight allows only that configured Origin. |
-| Packaged renderer | Renderer proof plus absent, `null`, or `file://` Origin. CORS preflights and responses with opaque/file Origin require the injected renderer proof too. An opaque or absent Origin never grants access by itself. |
+| Packaged renderer | Renderer proof plus an absent Origin or exactly `molten-app://app`, the origin of the page the app scheme serves (#2847; `WAVETERM_APP_ORIGIN` carries it to the backend). `null` and `file://`, which the page had as a `file:` document, are refused once that origin is configured. CORS preflights and responses with the app origin require the injected renderer proof too. An origin alone, or an absent one, never grants access by itself. |
 | Browser guest, popup, child frame, retired or navigated app contents | No app credential injection, even for the exact backend URL. Guest default and custom cookie partitions are preserved; the reserved app partition is rejected when attaching a webview. |
 | CLI and remote peers | Existing Unix-domain/routed RPC identity and authorization remain in place. They do not use the browser HTTP/WS proof. |
 | Public schema metadata | `/schema/` remains public. It supplies schemas, not window identity or privileged RPC. |
@@ -38,8 +38,10 @@ metadata. Use a disposable isolated app profile for these checks, never the inst
 ## Content-Security-Policy of the app page (#1977)
 
 The app renderer holds the privileged preload and the credentials above, so Electron main sets a Content-Security-Policy
-on every response of the private app session for the app's own files (the packaged `file:` page, its chunks and its
-workers, or the dev server): `emain/moltenterm-app-csp.ts`, installed by `getTrustedAppSession()`. It is a header and
+on every response of the private app session for the app's own files (the packaged page, served by the app scheme, its
+chunks and its workers, or the dev server): `emain/moltenterm-app-csp.ts`, installed by `getTrustedAppSession()`. The app
+scheme's own handler (`emain/moltenterm-app-scheme.ts`) puts the same policy on every response it makes, so a response is
+covered whether or not Electron runs the session's header hook on a custom scheme. It is a header and
 not a `<meta>` tag because the backend endpoints are chosen at run time and a header also reaches the workers' own
 scripts. It denies by default, runs only the app's own scripts (no inline script, no `eval`), allows no object, no
 framing and no form submission, and connects only to the live backend endpoints (HTTP and WebSocket). Guests keep the
@@ -51,3 +53,39 @@ that needs it. Each distinct violation is written once to the main log (`csp: bl
 what a change breaks without blocking it, start the app with `MOLTENTERM_CSP=report-only`; nothing in the product sets
 it. Under the dev server (`task dev`) the policy only reports, since the hot reload client is not the app's own file; the
 violations show in the terminal, and `MOLTENTERM_CSP=enforce` makes the dev server enforce. A packaged build always enforces.
+
+## The app page's scheme (#2847)
+
+The packaged page is served by `molten-app://app/` (`emain/moltenterm-app-scheme.ts`), not loaded from a file, so that
+Chromium keeps a V8 code cache for it (a `codeCache` scheme must be `standard`). What it holds, in order of what matters:
+
+- **It is handled on the private app session only.** `getTrustedAppSession()` installs the handler; no other session, no
+  guest partition and not the default session has one, so a page of the browser panel that names an address of the
+  scheme gets a network error. A `<webview>` whose first page is on the scheme does not attach either
+  (`refusedWebviewSrc`), and the external-link rule drops such an address instead of asking.
+- **An address without a scheme is never read against the app page.** A webview tag resolves a relative `src` against the
+  page that holds it, which is on the scheme now. The browser panel and Wave's web view hand their webview an absolute
+  address (`panelAddress`): a scheme-less one is a file, resolved against the root of the files as it was against the
+  file the app page used to be, so it still loads, and still asks like any local page first (`local-page.ts`). Electron
+  main refuses to attach a webview whose `src` has no scheme, whatever the tag was given, and reads the `src` as the URL
+  parser does (a tab or a line break inside `molten-app` hides nothing).
+- **It serves the built page and nothing else.** Only `GET` and `HEAD`, only a file under `<app>/frontend` (the folder the
+  build writes), named by the scheme, the host `app` and a path: another host, a port or credentials in the address are
+  refused. A path with an empty, `.` or `..` segment, a segment that starts with `.`, or one with a drive letter, a
+  wildcard or a quote is refused, after one decoding: `%2e%2e`, `%2f`, `%5c` and a NUL cannot name a way out, and the
+  joined path must stay under the folder. Everything refused is a 404 that says nothing about why. The scheme has no
+  directory listing, no redirect and no write.
+- **It brings no privilege the page did not have.** `standard`, `secure`, `supportFetchAPI`, `stream` and `codeCache`,
+  each with its reason in `AppSchemePrivilegeReasons`; never `bypassCSP`, `corsEnabled`, `allowServiceWorkers` or
+  `allowExtensions` (`moltenterm-app-scheme.test.ts` fails on them). The page's own origin is `molten-app://app`: the
+  backend accepts it, with the renderer proof, and refuses `null` and `file://` from then on (`pkg/authkey`).
+- **The policy, the preload and the registered frame are unchanged.** Every response carries the Content-Security-Policy
+  of the previous section; the preload is the same file; the document address a registered frame must have
+  (`getAppDocumentUrl()`) is `molten-app://app/index.html`, compared exactly.
+- **Nothing V8 caches is written to disk.** The session is in memory (its partition has no `persist:`), and so is its
+  code cache: the first view that loads the entry produces it (`v8CacheOptions: "bypassHeatCheck"`), the hot spare and
+  each window opened after consume it, and it is gone when the app quits. No folder is named for it: Electron's
+  `session.setCodeCachePath` is never called, and a test checks every file of `emain/`. A cache on disk would hold V8
+  bytecode that V8 and Chromium check against the engine version, its flags and the script's text, none of which
+  authenticates the bytecode itself, so whoever could write that folder might run code in the page's renderer in place of
+  the signed script, which the asar integrity fuse does not cover. The price: a second launch compiles the entry again.

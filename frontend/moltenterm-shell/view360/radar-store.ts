@@ -9,6 +9,7 @@ import { findNode } from "@/layout/lib/layoutNode";
 import type { LayoutNode } from "@/layout/lib/types";
 import { atom, Atom } from "jotai";
 import { agentCallName } from "../agent-state-model";
+import { agentOfBlockAtom, waitingAgentsAtom } from "../agent-state-slices";
 import { AgentStates } from "../agent-state-store";
 import { browserTabTitle, MoltentermBrowserView, readBrowserState } from "../browser/browser-model";
 import { SignInWaitingAtom } from "../browser/http-auth-store";
@@ -60,9 +61,10 @@ function pageTitle(meta: Record<string, any>): string {
     return browserTabTitle(state.tabs.find((tab) => tab.id === state.activeId));
 }
 
+// Only the agents that wait count: an event of any other agent does not run it again.
 const attentionAtom: Atom<Record<string, RadarAttention>> = atom((get) =>
     attentionByBlock(
-        get(AgentStates.getInstance().dataAtom).states,
+        get(waitingAgentsAtom(AgentStates.getInstance().dataAtom)).states,
         get(MoltentermNotifications.getInstance().shownEntriesAtom),
         get(SignInWaitingAtom)
     )
@@ -94,13 +96,13 @@ export function makeRadarFactsAtom(blockIds: string[]): Atom<Record<string, Rada
     let last: Record<string, RadarBlockFacts> = {};
     return atom((get) => {
         get(I18nModel.getInstance().localeAtom);
-        const agents = get(AgentStates.getInstance().dataAtom).states;
+        const dataAtom = AgentStates.getInstance().dataAtom;
         const attention = get(attentionAtom);
         const next: Record<string, RadarBlockFacts> = {};
         for (const blockId of blockIds) {
             const block = get(getWaveObjectAtom<Block>(makeORef("block", blockId)));
             const meta = (block?.meta ?? {}) as PanelMeta & { "frame:title"?: string };
-            const agent = agents[blockId];
+            const agent = get(agentOfBlockAtom(dataAtom, blockId));
             const typed = (meta["frame:title"] ?? "").trim();
             const title =
                 typed || (agent != null ? agentCallName(agent) : pageTitle(meta) || panelTitle(meta, getHomeDir()));

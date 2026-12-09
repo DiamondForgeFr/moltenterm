@@ -5,18 +5,24 @@
 // the privileged preload and the backend credentials, so a script injected into it (a markdown or HTML bug, a dependency)
 // would have the app's whole reach; the policy is the second line. It is set here, on the responses of the private app
 // session, and not by the page: the backend endpoints are only known to Electron main once wavesrv runs, and a header
-// works for the packaged `file:` page as well as for the dev server. Guests of the browser panel use other sessions and
+// works for the packaged page as well as for the dev server. Guests of the browser panel use other sessions and
 // keep the policy of the site they show.
 //
 // Every allowance beyond 'self' is listed with its reason in the table below, and `moltenterm-app-csp.test.ts` fails when
 // the policy gains one that is not listed. The table is what a walk of the real app reported (a report-only run of the
 // strictest policy, then every violation either fixed or allowed here), not a guess.
 //
+// The packaged page is served by the app scheme (`molten-app://app/`, emain/moltenterm-app-scheme.ts, #2847) and was a
+// `file:` document before. The policy is the same: `'self'` is the app scheme's origin instead of a file, and nothing
+// below changed with it.
+//
 // What the policy deliberately refuses, and the app copes with: `eval` and `new Function` (zod probes for them once and
 // takes its non-JIT path when refused; that shows as one `script-src` line in the log), inline scripts and event handler
 // attributes (index.html has none), any plug-in or `<object>`, any form submission, a worker started from a blob URL.
-// `'self'` covers the app's `file:` files (chunks, workers, Brokk's clips) but not a page's `blob:` URLs, hence the
+// `'self'` covers the app's own files (chunks, workers, Brokk's clips) but not a page's `blob:` URLs, hence the
 // explicit `blob:` entries.
+
+import { AppHost, AppScheme } from "./moltenterm-app-scheme";
 
 export const CspHeader = "Content-Security-Policy";
 export const CspReportOnlyHeader = "Content-Security-Policy-Report-Only";
@@ -41,7 +47,7 @@ export const AppCspAllowances: readonly (readonly [string, string, string])[] = 
     [
         "script-src",
         "blob:",
-        "the mod host imports each mod from a blob URL, revoked right after the import (molten-start.ts, importModule); 'self' does not cover blob URLs of a file: page",
+        "the mod host imports each mod from a blob URL, revoked right after the import (molten-start.ts, importModule); 'self' does not cover blob URLs of the page",
     ],
     [
         "script-src",
@@ -126,11 +132,13 @@ export function cspModeFromEnv(env: Record<string, string | undefined>, dev = fa
     return dev ? "report-only" : "enforce";
 }
 
-// Whether a response is a file of the application: the packaged page and its chunks (`file:`), or the dev server's.
+// Whether a response is a file of the application: the packaged page and its chunks (the app scheme, #2847; `file:` as
+// well, which the private app session never serves), or the dev server's.
 export function isAppResponse(url: string, devOrigin?: string): boolean {
     try {
         const parsed = new URL(url);
         if (parsed.protocol === "file:") return true;
+        if (parsed.protocol === `${AppScheme}:`) return parsed.host === AppHost;
         return devOrigin != null && devOrigin !== "" && parsed.origin === devOrigin;
     } catch {
         return false;
@@ -174,6 +182,24 @@ export type AppCspDeps = {
     isBuilder: (webContentsId: number | undefined) => boolean;
 };
 
+function appCspPolicy(deps: AppCspDeps, webContentsId: number | undefined): string {
+    return buildAppCsp({
+        webEndpoint: deps.webEndpoint() ?? "",
+        wsEndpoint: deps.wsEndpoint() ?? "",
+        devOrigin: deps.devOrigin,
+        builder: deps.isBuilder(webContentsId),
+        reportOnly: deps.reportOnly,
+    });
+}
+
+// The headers the app scheme's own handler puts on every response (#2847): the same policy as the header hook below,
+// so a response is covered whether or not Electron runs the session's hooks on a custom scheme's responses. The handler
+// does not know which window asked: a builder window's page gets the policy of any other window here, and the hook, when
+// it runs, replaces it with its own (the builder's only addition is a connection to a local port).
+export function appCspHeaders(deps: AppCspDeps): Record<string, string[]> {
+    return withAppCsp({}, appCspPolicy(deps, undefined), deps.reportOnly);
+}
+
 export function configureAppCsp(session: AppCspSession, deps: AppCspDeps): void {
     session.webRequest.onHeadersReceived({ urls: ["<all_urls>"] }, (details, callback) => {
         // A throw here is an uncaught exception that quits the app and a callback that never runs hangs the request:
@@ -183,13 +209,7 @@ export function configureAppCsp(session: AppCspSession, deps: AppCspDeps): void 
                 callback({ responseHeaders: details.responseHeaders });
                 return;
             }
-            const policy = buildAppCsp({
-                webEndpoint: deps.webEndpoint() ?? "",
-                wsEndpoint: deps.wsEndpoint() ?? "",
-                devOrigin: deps.devOrigin,
-                builder: deps.isBuilder(details.webContentsId),
-                reportOnly: deps.reportOnly,
-            });
+            const policy = appCspPolicy(deps, details.webContentsId);
             callback({ responseHeaders: withAppCsp(details.responseHeaders, policy, deps.reportOnly) });
         } catch (e) {
             console.error("app content security policy hook failed, sending the response on as it came", e);

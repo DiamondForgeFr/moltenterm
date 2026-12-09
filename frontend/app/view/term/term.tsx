@@ -21,6 +21,7 @@ import clsx from "clsx";
 import debug from "debug";
 import * as jotai from "jotai";
 import * as React from "react";
+import { CssTreeLoadedAtom } from "../../../moltenterm-shell/lazy/css-tree-lazy"; // MOLTENTERM-PATCH (#2846)
 import { AgentOriginBanner, OriginMetaKey } from "../../../moltenterm-shell/reviews/agent-origin"; // MOLTENTERM-PATCH (#758)
 import { AgentSlotBanner } from "../../../moltenterm-shell/sidebar/agent-slot"; // MOLTENTERM-PATCH (#1184)
 import { TermSelectionToolbar } from "../../../moltenterm-shell/term-copy/selection-toolbar"; // MOLTENTERM-PATCH (#119)
@@ -200,6 +201,7 @@ const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => 
     const connFontFamily = fullConfig.connections?.[blockData?.meta?.connection]?.["term:fontfamily"];
     const isFocused = jotai.useAtomValue(model.nodeModel.isFocused);
     const isMI = jotai.useAtomValue(tabModel.isTermMultiInput);
+    jotai.useAtomValue(CssTreeLoadedAtom); // MOLTENTERM-PATCH (#2846): a background with a URL draws once css-tree has loaded
     const isBasicTerm = termMode != "vdom" && blockData?.meta?.controller != "cmd"; // needs to match isBasicTerm
 
     // search

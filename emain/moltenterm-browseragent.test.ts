@@ -4,6 +4,7 @@
 import { createHmac } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { GateHello, WebviewGateChannel, WebviewInputChannel } from "./moltenterm-webview-input-gate";
 
 const Mocks = vi.hoisted(() => ({
     fromId: vi.fn(),
@@ -38,8 +39,11 @@ describe("browser agent takeover and input", () => {
     let host: Record<string, any>;
     let contents: Map<number, any>;
     let register: (event: any, ...args: any[]) => void;
+    // The page's preload answers a message that says an agent controls it, as emain/preload-webview.ts does (#2852).
+    let preloadAcks: boolean;
 
     beforeEach(async () => {
+        preloadAcks = true;
         vi.resetModules();
         vi.useFakeTimers();
         vi.setSystemTime(new Date("2026-10-07T12:00:00Z"));
@@ -65,6 +69,11 @@ describe("browser agent takeover and input", () => {
             getURL: () => "https://example.com/login",
             setBackgroundThrottling: vi.fn(),
             downloadURL: vi.fn(),
+            send: vi.fn((channel: string, controlled: boolean, seq: number) => {
+                if (preloadAcks && channel === WebviewGateChannel && controlled === true) {
+                    input({ sender: wc }, { type: "armed", seq });
+                }
+            }),
             debugger: {
                 isAttached: () => attached,
                 attach: vi.fn(() => {
@@ -84,7 +93,7 @@ describe("browser agent takeover and input", () => {
         ask = vi.fn(async () => true);
         agent.initMoltentermBrowserAgent(ask);
         register = Mocks.on.mock.calls.find(([channel]) => channel === agent.WebviewRegisteredChannel)[1];
-        const inputHandler = Mocks.on.mock.calls.find(([channel]) => channel === agent.WebviewInputChannel)[1];
+        const inputHandler = Mocks.on.mock.calls.find(([channel]) => channel === WebviewInputChannel)[1];
         input = (event, payload) => {
             const sent = { ...event, senderFrame: event.sender.mainFrame };
             inputHandler(sent, payload);
@@ -103,6 +112,7 @@ describe("browser agent takeover and input", () => {
             getType: () => "webview",
             setBackgroundThrottling: vi.fn(),
             downloadURL: vi.fn(),
+            send: vi.fn(),
             debugger: { isAttached: () => false },
         });
         contents.set(id, page);
@@ -169,6 +179,72 @@ describe("browser agent takeover and input", () => {
         await vi.advanceTimersByTimeAsync(0);
         expect(wc.debugger.detach).toHaveBeenCalled();
         expect(wc.closeDevTools).not.toHaveBeenCalled();
+    });
+
+    // #2848: a page with background throttling off reports document.visibilityState "visible" and keeps running whether
+    // or not anyone can see it, which is what taking a page under control is for. It is the one page this does for: the
+    // tab view that hosts it stays throttled, hidden when it is parked, so everything of the app that pauses on
+    // visibilityState (the terminals, the activity model) still pauses there.
+    describe("a page under control and the page visibility (#2848)", () => {
+        it("runs unthrottled while an agent controls it, and only that page", () => {
+            expect(wc.setBackgroundThrottling.mock.calls).toEqual([[false]]);
+            expect(host.setBackgroundThrottling).toBeUndefined();
+        });
+
+        it("keeps its throttling off across the reloads of its webview, which register it again", () => {
+            for (let i = 0; i < 3; i++) {
+                register({ sender: host, senderFrame: host.mainFrame }, "panel", "agent-tab", wc.id);
+            }
+            expect(wc.setBackgroundThrottling.mock.calls).toEqual([[false]]);
+        });
+
+        it("is throttled again when control ends, which hides its page again if its tab is hidden, and only once", () => {
+            agent.setBrowserAgentControl({
+                blockid: "panel",
+                browsertabid: "agent-tab",
+                controlled: false,
+                token: Token,
+            });
+            expect(wc.setBackgroundThrottling.mock.calls).toEqual([[false], [true]]);
+            agent.setBrowserAgentControl({
+                blockid: "panel",
+                browsertabid: "agent-tab",
+                controlled: false,
+                token: Token,
+            });
+            expect(wc.setBackgroundThrottling.mock.calls).toEqual([[false], [true]]);
+        });
+
+        it("is throttled again when its tab moves to another page, which takes the control", () => {
+            const next = addPage(43);
+            registerPage("panel", "agent-tab", next);
+            expect(wc.setBackgroundThrottling.mock.calls).toEqual([[false], [true]]);
+            expect(next.setBackgroundThrottling.mock.calls).toEqual([[false]]);
+        });
+
+        it("touches no page that has gone: control ending after its destruction asks nothing of it", () => {
+            wc.isDestroyed = () => true;
+            agent.setBrowserAgentControl({
+                blockid: "panel",
+                browsertabid: "agent-tab",
+                controlled: false,
+                token: Token,
+            });
+            expect(wc.setBackgroundThrottling.mock.calls).toEqual([[false]]);
+        });
+
+        it("is not given the control, nor unthrottled, when the panel is private and the developer has not agreed", () => {
+            Mocks.isPrivate.mockReturnValue(true);
+            const page = addPage(44);
+            registerPage("panel", "private-tab", page);
+            agent.setBrowserAgentControl({
+                blockid: "panel",
+                browsertabid: "private-tab",
+                controlled: true,
+                token: Token,
+            });
+            expect(page.setBackgroundThrottling).not.toHaveBeenCalled();
+        });
     });
 
     // #2482 (FR-BRW-024 AC7): a navigation held as a lookalike domain is a refusal only the developer can lift.
@@ -646,6 +722,258 @@ describe("browser agent takeover and input", () => {
         wc.getURL = () => "https://example.com/login";
         wc.emit("destroyed");
         expect(agent.hostsBrowserPage(1)).toBe(false);
+    });
+
+    // #2852: the page's preload asks emain about each press and key down only while an agent controls its page, so emain tells
+    // it whenever that changes, in the order of the changes. A page that has not heard keeps asking, and emain answers a
+    // page nobody controls as it always did, so a copy that is late or older is wrong only on the side that asks too much.
+    describe("what the page's preload is told of the control of its page (#2852)", () => {
+        const gateSends = (page: Record<string, any> = wc): boolean[] =>
+            page.send.mock.calls
+                .filter(([channel]: any[]) => channel === WebviewGateChannel)
+                .map(([, controlled]: any[]) => controlled);
+        const control = (controlled: boolean) =>
+            agent.setBrowserAgentControl({ blockid: "panel", browsertabid: "agent-tab", controlled, token: Token });
+
+        it("is told an agent controls it as the control is taken, with the native observers already watching", () => {
+            control(false);
+            wc.send.mockClear();
+            const watching: number[] = [];
+            wc.send.mockImplementation(() => watching.push(wc.listenerCount("before-input-event")));
+            control(true);
+            expect(gateSends()).toEqual([true]);
+            expect(watching).toEqual([1]);
+        });
+
+        it("is told the control ended when it ends, whoever ends it", () => {
+            wc.send.mockClear();
+            control(false);
+            expect(gateSends()).toEqual([false]);
+            control(true);
+            expect(gateSends()).toEqual([false, true]);
+        });
+
+        it("is told, as it registers, what the control said before it did", () => {
+            agent.setBrowserAgentControl({ blockid: "late", browsertabid: "tab", controlled: true, token: Token });
+            const late = addPage(60);
+            const free = addPage(61);
+            expect(late.send).not.toHaveBeenCalled();
+            registerPage("late", "tab", late);
+            registerPage("free", "tab", free);
+            expect(gateSends(late)).toEqual([true]);
+            expect(gateSends(free)).toEqual([false]);
+        });
+
+        it("is told a webview that replaces its tab's is the driven one, and the old one is free", () => {
+            const next = addPage(62);
+            wc.send.mockClear();
+            registerPage("panel", "agent-tab", next);
+            expect(gateSends()).toEqual([false]);
+            expect(gateSends(next)).toEqual([true]);
+            expect(agent.isAgentControlledContents(wc.id)).toBe(false);
+        });
+
+        it("is told it is not controlled when a private page loses the control it had", () => {
+            Mocks.isPrivate.mockImplementation((page: unknown) => page === wc);
+            wc.send.mockClear();
+            control(true);
+            expect(gateSends()).toEqual([false]);
+            expect(agent.isAgentControlledContents(wc.id)).toBe(false);
+        });
+
+        it("is told it is not controlled when its panel changes session", () => {
+            wc.send.mockClear();
+            Mocks.converted[0]("panel");
+            expect(gateSends()).toEqual([false]);
+            wc.send.mockClear();
+            Mocks.converted[0]("another-panel");
+            expect(gateSends()).toEqual([]);
+        });
+
+        it("answers the hello of a page with what it holds now, to that page only, and never as the user's input", () => {
+            wc.send.mockClear();
+            input({ sender: wc }, GateHello);
+            expect(gateSends()).toEqual([true]);
+            expect(held()).toBe(0);
+            const other = addPage(63);
+            input({ sender: other }, GateHello);
+            expect(gateSends(other)).toEqual([false]);
+            expect(gateSends()).toEqual([true]);
+            control(false);
+            wc.send.mockClear();
+            input({ sender: wc }, GateHello);
+            expect(gateSends()).toEqual([false]);
+            expect(held()).toBe(0);
+        });
+
+        // The agent's input must reach a gate that asks. One that does not ask yet lets it through unasked, and the entry the
+        // ledger keeps for it would stay for two seconds, for the user's next input at the same point or of the same key
+        // to match once the gate asks.
+        const pressedAt = (x: number) =>
+            wc.debugger.sendCommand.mock.calls.some(
+                ([method, params]: any[]) =>
+                    method === "Input.dispatchMouseEvent" && params.type === "mousePressed" && params.x === x
+            );
+        const latestSeq = (): number => wc.send.mock.calls.filter(([c]: any[]) => c === WebviewGateChannel).at(-1)[2];
+        const answer = (seq: unknown) => input({ sender: wc }, { type: "armed", seq });
+        const takeAgain = () => {
+            preloadAcks = false;
+            control(false);
+            control(true);
+        };
+
+        it("sends the agent's inputs at once, with no message of its own, to a page whose gate has answered", async () => {
+            wc.send.mockClear();
+            await agent.runBrowserAgentCdp(press(100, 200));
+            await agent.runBrowserAgentCdp(
+                call("Input.dispatchKeyEvent", {
+                    type: "rawKeyDown",
+                    key: "a",
+                    code: "KeyA",
+                    moltenhost: "example.com",
+                })
+            );
+            expect(pressedAt(100)).toBe(true);
+            expect(gateSends()).toEqual([]);
+        });
+
+        it("holds the agent's first press until the gate has answered the take, and the page then claims it", async () => {
+            takeAgain();
+            const pending = agent.runBrowserAgentCdp(press(100, 200));
+            await vi.advanceTimersByTimeAsync(10);
+            expect(pressedAt(100)).toBe(false);
+            answer(latestSeq());
+            await pending;
+            expect(pressedAt(100)).toBe(true);
+            const own = input({ sender: wc }, { type: "mousedown", button: 0, x: 100, y: 200 });
+            expect(own.returnValue).toBe(true);
+            expect(held()).toBe(0);
+            const user = input({ sender: wc }, { type: "mousedown", button: 0, x: 100, y: 200 });
+            expect(user.returnValue).toBe(false);
+        });
+
+        it("never lets a press the gate did not ask about cover a later press of the user's at the same point", async () => {
+            takeAgain();
+            const pending = agent.runBrowserAgentCdp(press(100, 200));
+            await vi.advanceTimersByTimeAsync(1000);
+            await pending;
+            expect(pressedAt(100)).toBe(true);
+            // The gate learns of the take after the agent's press went through unasked.
+            const user = input({ sender: wc }, { type: "mousedown", button: 0, x: 100, y: 200 });
+            expect(user.returnValue).toBe(false);
+            expect(held()).toBe(1);
+        });
+
+        it("does the same for a key down", async () => {
+            takeAgain();
+            const key = { type: "rawKeyDown", key: "a", code: "KeyA", moltenhost: "example.com" };
+            const pending = agent.runBrowserAgentCdp(call("Input.dispatchKeyEvent", key));
+            await vi.advanceTimersByTimeAsync(1000);
+            await pending;
+            const user = input({ sender: wc }, { type: "keydown", key: "a", code: "KeyA" });
+            expect(user.returnValue).toBe(false);
+        });
+
+        it("waits for a gate that does not answer once per take, not before each input", async () => {
+            takeAgain();
+            const first = agent.runBrowserAgentCdp(press(100, 200));
+            await vi.advanceTimersByTimeAsync(1000);
+            await first;
+            const second = agent.runBrowserAgentCdp(press(300, 400));
+            await vi.advanceTimersByTimeAsync(0);
+            expect(pressedAt(300)).toBe(true);
+            await second;
+            control(false);
+            control(true);
+            const third = agent.runBrowserAgentCdp(press(500, 600));
+            await vi.advanceTimersByTimeAsync(10);
+            expect(pressedAt(500)).toBe(false);
+            await vi.advanceTimersByTimeAsync(1000);
+            await third;
+            expect(pressedAt(500)).toBe(true);
+        });
+
+        it("sends the message again when it has to wait, so a message that was lost does not hold the agent for long", async () => {
+            takeAgain();
+            wc.send.mockClear();
+            const pending = agent.runBrowserAgentCdp(press(100, 200));
+            await vi.advanceTimersByTimeAsync(10);
+            expect(gateSends()).toEqual([true]);
+            answer(latestSeq());
+            await pending;
+            expect(pressedAt(100)).toBe(true);
+        });
+
+        it("takes no answer to an earlier take, one it cannot read, or one to a message that was never sent", async () => {
+            takeAgain();
+            const earlier = latestSeq();
+            control(false);
+            control(true);
+            const pending = agent.runBrowserAgentCdp(press(100, 200));
+            await vi.advanceTimersByTimeAsync(10);
+            for (const unreadable of [earlier, "x", 1.5, null, 1e9, -1]) {
+                answer(unreadable);
+            }
+            await vi.advanceTimersByTimeAsync(10);
+            expect(pressedAt(100)).toBe(false);
+            answer(latestSeq());
+            await pending;
+            expect(pressedAt(100)).toBe(true);
+        });
+
+        it("refuses the press when the control ended while it waited, and sends nothing", async () => {
+            takeAgain();
+            const pending = agent.runBrowserAgentCdp(press(100, 200));
+            const refused = expect(pending).rejects.toThrow("not under agent control");
+            await vi.advanceTimersByTimeAsync(10);
+            control(false);
+            await refused;
+            expect(pressedAt(100)).toBe(false);
+        });
+
+        it("takes an answer only from a page nobody dropped, and ignores one from a page no agent controls", () => {
+            const other = addPage(70);
+            expect(() => input({ sender: other }, { type: "armed", seq: 1 })).not.toThrow();
+            control(false);
+            expect(() => answer(latestSeq())).not.toThrow();
+        });
+
+        it("does not wait for the gate before a call that is not input", async () => {
+            takeAgain();
+            await agent.runBrowserAgentCdp(call("Page.getNavigationHistory"));
+            await agent.runBrowserAgentCdp(call("Molten.httpAuthState"));
+            expect(wc.debugger.sendCommand).toHaveBeenCalledWith("Page.getNavigationHistory", {});
+        });
+
+        it("keeps the control, and the native observers, when the push fails", () => {
+            const log = vi.spyOn(console, "log").mockImplementation(() => {});
+            control(false);
+            wc.send.mockImplementation(() => {
+                throw new Error("Object has been destroyed");
+            });
+            expect(() => control(true)).not.toThrow();
+            expect(agent.isAgentControlledContents(wc.id)).toBe(true);
+            expect(wc.listenerCount("before-input-event")).toBe(1);
+            expect(wc.listenerCount("before-mouse-event")).toBe(1);
+            log.mockRestore();
+        });
+
+        it("sends nothing to a page that is gone", () => {
+            wc.isDestroyed = () => true;
+            wc.send.mockClear();
+            expect(() => control(false)).not.toThrow();
+            expect(wc.send).not.toHaveBeenCalled();
+        });
+
+        it("still holds back the user's input of a page that asks, whatever it was told", () => {
+            const user = input({ sender: wc }, { type: "keydown", key: "a", code: "KeyA" });
+            expect(user.returnValue).toBe(false);
+            expect(held()).toBe(1);
+            control(false);
+            const free = input({ sender: wc }, { type: "keydown", key: "a", code: "KeyA" });
+            expect(free.returnValue).toBe(true);
+            expect(held()).toBe(1);
+        });
     });
 
     // #2727: Electron main knows which pages live in a private session, and drives one only when wavesrv says the developer

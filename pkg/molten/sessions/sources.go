@@ -25,7 +25,7 @@ const (
 	procReadTimeout = 2 * time.Second
 	// A folder's worktree (git) is looked up again after this.
 	worktreeTTL = 30 * time.Second
-	// The process table is read again for a build at most this often (the tick); builds in between reuse it.
+	// The process table is read again for a build at most this often; builds in between (events close together) reuse it.
 	procReuseFor      = 4 * time.Second
 	worktreeCacheSize = 256
 )
@@ -104,27 +104,36 @@ func makeLiveSources() *liveSources {
 }
 
 func (src *liveSources) Build() (molten.DurableSessionsData, error) {
+	return buildList(src.snapshot, writeJobTab)
+}
+
+// buildList is one build: it reads what the list is made of, has the tabs that changed recorded on their jobs and joins.
+// A job that already records its pane's tab is not written.
+func buildList(read func(ctx context.Context) (*Snapshot, error), write func(ctx context.Context, jobId string, tabId string) error) (molten.DurableSessionsData, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), buildTimeout)
 	defer cancel()
-	s, err := src.snapshot(ctx)
+	s, err := read(ctx)
 	if err != nil {
 		return molten.DurableSessionsData{}, err
 	}
-	recordTabs(ctx, TabsToRecord(s))
+	recordTabs(ctx, TabsToRecord(s), write)
 	return Join(s), nil
+}
+
+func writeJobTab(ctx context.Context, jobId string, tabId string) error {
+	return wstore.DBUpdateFn(ctx, jobId, func(job *waveobj.Job) {
+		if job.Meta == nil {
+			job.Meta = waveobj.MetaMapType{}
+		}
+		job.Meta[molten.SessionTabMetaKey] = tabId
+	})
 }
 
 // recordTabs writes on each job the tab its pane is in. A job update raises no event the list listens to, so this
 // does not trigger another build.
-func recordTabs(ctx context.Context, tabs map[string]string) {
+func recordTabs(ctx context.Context, tabs map[string]string, write func(ctx context.Context, jobId string, tabId string) error) {
 	for jobId, tabId := range tabs {
-		err := wstore.DBUpdateFn(ctx, jobId, func(job *waveobj.Job) {
-			if job.Meta == nil {
-				job.Meta = waveobj.MetaMapType{}
-			}
-			job.Meta[molten.SessionTabMetaKey] = tabId
-		})
-		if err != nil {
+		if err := write(ctx, jobId, tabId); err != nil {
 			log.Printf("molten: tab of session %s not recorded: %v\n", molten.ShortSessionId(jobId), err)
 		}
 	}
@@ -308,7 +317,7 @@ func (src *liveSources) readProcs(s *Snapshot) {
 			return
 		}
 	}
-	table, err := proctree.Read()
+	table, err := proctree.Cached(proctree.MaxAgeLoop)
 	if err != nil {
 		return
 	}

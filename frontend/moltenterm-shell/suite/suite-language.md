@@ -281,6 +281,15 @@ a tile, a line, a selection or a button.
 - **A list inside a block is `BlockRows`** (#2641): rows flush with the block's edges, divided by hairlines, never a
   `border-b last:border-b-0` of its own and never a bordered `rounded` box in the body. The rows of a group sit under a
   `GroupHeader form="band"`, one `BlockRows` per group.
+- **A block with nothing to list is `BlockEmpty`** (#2831): the block keeps its tile, chip and count (0), and its empty
+  text is the rows `BlockEmpty` draws (`suite/empty-line.tsx`), never a `BlockRows` holding an `EmptyLine`, a bordered
+  line or a quiet line outside the block. The text sits `--df-block-empty-room` (18 px) under the chip and the tile and as
+  far above the bottom border: the chip covers the first half of its height under the line, and the rule in
+  `suite-surfaces.css` makes up the rest of the block's pad, whatever the surface's own (20 px in a panel, 12 px in the
+  companion), so the block is as high as it was. A block with no chip has that room above as well. A block that opens on
+  a description, a summary or a band keeps the rows' own 14 px above and below its text, which the hairline above already
+  centres. `suite/block-empty.test.ts` measures the geometry from the stylesheets and `build/section-recipes.test.ts`
+  refuses the hand-written recipe.
 - **A block whose body opens on rows or a group band opens with its `summary`** (#2641): one line of muted text (11 px)
   under the label chip, computed from what the surface already holds, so no band or row touches the line. It is read from
   the five `--df-block-summary-*` slots (`top`, `gap`, `size`, `leading`, `fg`; `tokens.css` maps the MoltenTerm

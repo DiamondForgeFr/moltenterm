@@ -10,7 +10,8 @@ import { getWaveObjectAtom, makeORef } from "@/app/store/wos";
 import { cn, makeIconClass } from "@/util/util";
 import { Atom, atom, useAtomValue } from "jotai";
 import { useMemo } from "react";
-import { AgentStateInfo, agentStatesOfBlocks, agentStateTitle } from "./agent-state-model";
+import { AgentStateInfo, agentStateTitle } from "./agent-state-model";
+import { readAgentsOfBlocks } from "./agent-state-slices";
 import { AgentStates } from "./agent-state-store";
 import { pageLineOf } from "./favicon/site";
 import { I18nModel, TFunction, useT } from "./i18n/i18n";
@@ -114,7 +115,7 @@ export function useTabIdentity(tabId: string, tabName: string): TabIdentity {
             const tab = get(tabAtom);
             const blockIds = tab?.blockids ?? [];
             const first = blockIds.length > 0 ? get(getWaveObjectAtom<Block>(makeORef("block", blockIds[0]))) : null;
-            const agents = agentStatesOfBlocks(get(AgentStates.getInstance().dataAtom), blockIds);
+            const agents = readAgentsOfBlocks(get, AgentStates.getInstance().dataAtom, blockIds);
             return {
                 meta: (first?.meta ?? null) as PanelMeta,
                 pinned: !!(tab?.meta as Record<string, unknown>)?.[ProjectTabMetaKey],
@@ -134,7 +135,7 @@ export function useTabIdentity(tabId: string, tabName: string): TabIdentity {
     const agentsAtom = useMemo(() => {
         const tabAtom = getWaveObjectAtom<Tab>(makeORef("tab", tabId));
         return atom((get) =>
-            tabAgentsByRun(agentStatesOfBlocks(get(AgentStates.getInstance().dataAtom), get(tabAtom)?.blockids ?? []))
+            tabAgentsByRun(readAgentsOfBlocks(get, AgentStates.getInstance().dataAtom, get(tabAtom)?.blockids ?? []))
         );
     }, [tabId]);
     const facts = useAtomValue(identityAtom);

@@ -6073,6 +6073,9 @@
             },
             "publicNotes": "Notes publiques : ce que dit la page de la release",
             "rewrite": "Réécrire",
+            "rewriteTip": "Réécrit les notes anglaises à partir des commits, puis les traduit dans les autres langues. Ce que vous avez modifié dans l'une d'elles est remplacé.",
+            "notesLanguages": "Langue des notes",
+            "notesDraft": "Cette traduction est encore un brouillon. Traduisez-la, puis retirez la ligne draft, sans quoi la coupe sera refusée.",
             "saveBeforeCut": "Enregistrez les notes avant de couper.",
             "awaitsCi": "En attente que {workflows} soit vert sur {branch} ({sha}) sur GitHub.",
             "showCi": "La voir dans CI/CD",
@@ -10509,6 +10512,7 @@
             "readyHint": "CI verte, rien d'ouvert",
             "waiting": "En cours",
             "agents": "Aux agents",
+            "open": "Pull requests ouvertes",
             "none": "Aucune pull request ouverte vers",
             "working": "Du travail est en cours dans cette section"
         },
@@ -11731,6 +11735,7 @@
                 }
             },
             "openLine": "Ouvrir le fichier à cette ligne, tel qu'après le merge de la PR ou sur la branche de base",
+            "noneYet": "Aucune note pour l'instant. Gardez une explication de l'IA depuis une vue Revue : elle reste ici après le merge.",
             "emptyLine": "aucune. Gardez une explication de l'IA depuis une vue Revue : elle reste ici après le merge."
         }
     },
@@ -12189,6 +12194,8 @@
                 "noRerun": "Aucune exécution GitHub de {tag} à relancer.",
                 "noDispatch": "{workflow} n'est pas un workflow démarré par {tag} qui puisse être lancé à la main.",
                 "noNotes": "Aucune note publique n'est rédigée pour cette version.",
+                "noNotesIn": "Aucune note publique en {language} n'est rédigée pour cette version. Traduisez d'abord les notes anglaises.",
+                "notesLanguage": "{language} n'est pas une langue des notes de version de ce projet.",
                 "notesTooLarge": "{path} est trop volumineux pour être modifié ici.",
                 "notesLink": "{path} n'est pas un fichier ordinaire : les notes de version ne sont pas écrites à travers un lien.",
                 "notesOutside": "{path} est hors du projet : les notes de version n'y sont pas écrites."

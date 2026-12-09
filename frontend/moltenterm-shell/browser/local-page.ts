@@ -37,10 +37,13 @@ export type LocalPage = {
     length?: number;
 };
 
-// The address a webview tag resolves a scheme-less src against is the app page's own: a packaged app's is a file.
-function appBase(): string {
-    return typeof document !== "undefined" && document.baseURI ? document.baseURI : "file:///";
-}
+// What an address without a scheme (`/etc/hosts`, `report.html`, `../../x`) is relative to (#2847). A webview tag reads
+// such a src against the app page, which a packaged app serves by its own scheme (molten-app://app/): a guest has no
+// handler for that scheme, so the page would not load, and the question would no longer show the page the tab asked for.
+// The panel resolves it itself, against the root of this computer's files, where it used to land when the app page was
+// a file: a scheme-less address is a file, asks like any file, and never an address of the app. The same base in the
+// dev server, whose page used to take a relative address for one of its own.
+export const SchemelessBase = "file:///";
 
 function safeDecode(text: string): string {
     try {
@@ -83,10 +86,23 @@ function dataPageOf(href: string): LocalPage {
     return { kind: LocalData, mediaType, start: dataStart(header, payload), length: payload.length };
 }
 
+// The address a webview is given for a tab's address (#2847): the same text, except that one without a scheme is made
+// absolute against SchemelessBase, so that the webview tag never reads it against the app page. What the tab holds back
+// and asks about (localPageOf) and what the webview loads are one address. An address with a scheme is left as it is,
+// an address of the app's own scheme included: the guest has no handler for it, and Electron main refuses to attach a
+// webview that starts on it.
+export function panelAddress(url: string): string {
+    const text = String(url ?? "").trim();
+    if (text === "" || URL.canParse(text)) {
+        return url;
+    }
+    return URL.canParse(text, SchemelessBase) ? new URL(text, SchemelessBase).href : url;
+}
+
 // The local page an address opens, null for any other address. The address is read as the webview tag reads it:
 // the URL parser drops tabs and line breaks (da\nta: is data:), ignores case and surrounding spaces, and an address
-// without a scheme is relative to the app page.
-export function localPageOf(url: string, base: string = appBase()): LocalPage {
+// without a scheme is a file (SchemelessBase).
+export function localPageOf(url: string, base: string = SchemelessBase): LocalPage {
     const text = String(url ?? "").trim();
     if (text === "") {
         return null;

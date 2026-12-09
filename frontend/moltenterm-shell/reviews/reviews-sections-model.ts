@@ -67,7 +67,7 @@ export function cardInputOf(pr: ReviewPr, ask: RebaseAsk, ctx: CardContext): Car
     const batchItem = batchWorkItem(run, pr);
     const agents = cardAgents(pr, ctx);
     const task: PrTask = ask != null ? { ...ask, kind: ask.kind ?? "rebase" } : null;
-    const owner = taskAgent(task, agents, ctx.states);
+    const owner = taskAgent(task, agents, ctx.states, ctx.upcoming);
     const live = taskAgentLive(task, owner);
     const taskState = prTaskState(task, pr, owner, ctx.now);
     let boardTurn = null;

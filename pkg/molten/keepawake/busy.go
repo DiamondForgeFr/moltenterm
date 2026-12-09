@@ -255,10 +255,11 @@ func isAgentName(name string) bool {
 	return false
 }
 
-// sampleTrees is the TreeSampler of wavesrv: one read of the process table, then the CPU of each process of the
-// roots' trees (proctree.MaxWalk bounds a tree).
+// sampleTrees is the TreeSampler of wavesrv: one read of the process table, shared with the other loops (a process that
+// started in the last second is in the next sample), then the CPU of each process of the roots' trees (proctree.MaxWalk
+// bounds a tree).
 func sampleTrees(roots []TreeRoot) map[string]TreeSample {
-	table, err := proctree.Read()
+	table, err := proctree.Cached(proctree.MaxAgeLoop)
 	if err != nil {
 		if !errors.Is(err, proctree.ErrUnsupported) {
 			log.Printf("molten: keep-awake: process table not read: %v\n", err)

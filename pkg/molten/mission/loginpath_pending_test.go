@@ -77,7 +77,8 @@ func useFakeLoginPath(t *testing.T, f *fakeLoginPath) {
 
 func writeFakeGh(t *testing.T, dir string) {
 	t.Helper()
-	script := "#!/bin/sh\nif [ \"$1 $2\" = \"repo view\" ]; then echo '{\"nameWithOwner\":\"acme/app\",\"url\":\"https://github.com/acme/app\"}'; exit 0; fi\necho '[]'\n"
+	script := "#!/bin/sh\nif [ \"$1 $2\" = \"repo view\" ]; then echo '{\"nameWithOwner\":\"acme/app\",\"url\":\"https://github.com/acme/app\"}'; exit 0; fi\n" +
+		"if [ \"$1 $2\" = \"api graphql\" ]; then echo '{\"data\":{\"repository\":{\"nameWithOwner\":\"acme/app\",\"url\":\"https://github.com/acme/app\",\"prs\":{\"nodes\":[]},\"releases\":{\"nodes\":[]}},\"merged\":{\"nodes\":[]}}}'; exit 0; fi\necho '[]'\n"
 	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte(script), 0755); err != nil {
 		t.Fatal(err)
 	}

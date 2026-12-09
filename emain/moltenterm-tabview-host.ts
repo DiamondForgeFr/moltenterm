@@ -39,6 +39,7 @@ import {
     raiseSparePriority,
     raiseTabViewPriority,
     restoreTabViewPriority,
+    settleTabViewPriority,
 } from "./moltenterm-tabview-priority";
 import { checkReusedTabViewPainted, noteTabViewLeftScreen } from "./moltenterm-tabview-repaint";
 import { makeTabViewSweeper } from "./moltenterm-tabview-sweep";
@@ -152,9 +153,33 @@ export function ensureHotSpareTab(fullConfig: FullConfigType) {
         return;
     }
     hotSpare = makeTabView(fullConfig);
-    // The spare loads at the foreground priority, once no view is being shown (#450).
+    // The spare loads at the foreground priority, once no view is being shown (#450), and waits throttled once it has
+    // loaded (#2848).
     noteTabViewPrioritySetting(fullConfig);
     raiseSparePriority(() => hotSpare);
+    throttleSpareOnceLoaded(hotSpare);
+}
+
+// A spare whose page has loaded has nothing left to boot: it gives its foreground priority back until a tab takes it
+// (#2848). Loaded is the renderer's own "ready" (it listens for wave-init) and the end of the page's loading, so a
+// page still fetching its last resources keeps the priority. A spare taken meanwhile is the taker's: its raise is
+// restored by the window action that shows it.
+function throttleSpareOnceLoaded(spare: WaveTabView) {
+    const settle = () => {
+        if (hotSpare === spare && !spare.isDestroyed) {
+            settleTabViewPriority(spare);
+        }
+    };
+    void spare.initPromise.then(() => {
+        if (spare.isDestroyed || spare.webContents.isDestroyed()) {
+            return;
+        }
+        if (spare.webContents.isLoading()) {
+            spare.webContents.once("did-stop-loading", settle);
+            return;
+        }
+        settle();
+    });
 }
 
 export function getSpareTab(fullConfig: FullConfigType): WaveTabView {
@@ -189,6 +214,7 @@ function returnSpareTab(tabView: WaveTabView) {
     if (hotSpare == null && !tabView.isDestroyed) {
         console.log("returnSpareTab: unused view kept as the hot spare");
         hotSpare = tabView;
+        throttleSpareOnceLoaded(tabView);
         return;
     }
     destroyTabView(tabView, "unused spare");

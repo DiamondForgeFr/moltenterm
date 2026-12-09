@@ -242,6 +242,23 @@
         padding: 14px var(--df-block-pad);
     }
 
+    /* An empty block (BlockEmpty): its rows start one block pad under the line and its bottom margin takes the
+       block's bottom pad back, so the room above the text is that pad plus its padding-top, and the room below is its
+       padding-bottom. The chip and the tile cover the first half of the chip's height under the line: the text sits
+       --df-block-empty-room below them and as much above the bottom border, whatever the surface's own pad (20 px in a
+       panel, 12 px in the companion). A block with no chip has the room above as well as below. */
+    .df-block-body > .df-block-rows[data-empty]:first-child > .df-empty-line[data-pad="block"] {
+        padding-top: max(0px, calc(var(--df-chip-height) / 2 + var(--df-block-empty-room) - var(--df-block-pad)));
+        padding-bottom: var(--df-block-empty-room);
+    }
+
+    .df-block[data-untitled]
+        > .df-block-body
+        > .df-block-rows[data-empty]:first-child
+        > .df-empty-line[data-pad="block"] {
+        padding-top: var(--df-block-empty-room);
+    }
+
     /* ── Panel toolbar ───────────────────────────────────────────────────────────────────────────────────────────────
        The bar under a panel's own header (panel-toolbar.tsx): a note, a filter of chips, a status, a count and its
        refresh. line keeps its items on one line, wrap lets a status wrap by words, chips lets a row of chips wrap by

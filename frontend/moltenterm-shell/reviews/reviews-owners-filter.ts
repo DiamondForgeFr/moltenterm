@@ -20,10 +20,9 @@ import {
     OwnersFilterFacts,
     ownersHeaderElems,
     OwnersWords,
-    presentAgentNames,
     sameOwnersFilterFacts,
 } from "./reviews-owners-model";
-import { ViewScope } from "./reviews-owners-store";
+import { presentNamesAtom, ViewScope } from "./reviews-owners-store";
 
 // Where the open menu hangs: the lower right corner of the button it belongs to.
 export type OwnersMenuAnchor = { right: number; bottom: number };
@@ -78,7 +77,7 @@ export class OwnersFilter {
                 if (!tabId) {
                     return NoOwnersFilter;
                 }
-                const present = presentAgentNames(get(states.dataAtom), tabId);
+                const present = get(presentNamesAtom(tabId));
                 const saved = get(ViewScope.getInstance().scopeAtom(tabId));
                 const scope = effectiveScope(saved, get(states.loadedAtom), present);
                 return ownersFilterFacts(scope, present, get(this.listsAtom) > 0);

@@ -165,8 +165,8 @@ func (m *Manager) takeSweep(blockId string, entry *leadTimer) bool {
 	return true
 }
 
-// SweepLeadNow reads a lead's sub-agents now and records them; it tells whether one of them works, which is when the
-// next read is due. A block whose agent is not running any more has none. Only Claude Code's are read here: another
+// SweepLeadNow reads a lead's sub-agents now and records them, and settles the commands it left running (#2902); it
+// tells whether one of them works or one of those commands is left, which is when the next read is due. A block whose agent is not running any more has none. Only Claude Code's are read here: another
 // agent's are recorded when PaneSubagents is asked for them.
 func (m *Manager) SweepLeadNow(blockId string) bool {
 	run, ok := m.runOf(blockId)
@@ -178,7 +178,8 @@ func (m *Manager) SweepLeadNow(blockId string) bool {
 		return false
 	}
 	m.PaneSubagents(blockId, HookSubagents(blockId))
-	return m.registry().Count(blockId) > 0
+	commands := m.settleLeadCommands(blockId)
+	return m.registry().Count(blockId) > 0 || commands
 }
 
 // recordLeadWork keeps a listing of a block's sub-agents where the agent states read it: those at work, and those its

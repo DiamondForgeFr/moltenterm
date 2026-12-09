@@ -18,6 +18,7 @@ import { cn, fireAndForget, makeIconClass } from "@/util/util";
 import { atom, PrimitiveAtom, useAtomValue } from "jotai";
 import { useEffect, useMemo, useState } from "react";
 import type { AgentStatesData } from "../agent-state-model";
+import { useAgentsRead } from "../agent-state-reads";
 import { AgentStates } from "../agent-state-store";
 import { GoToButton } from "../go-to-button";
 import { TFunction, useT } from "../i18n/i18n";
@@ -59,6 +60,7 @@ import {
     branchAgent,
     DraftTurn,
     draftTurn,
+    liveUpcoming,
     type UpcomingAnswer,
 } from "./reviews-upcoming-model";
 import { securityCardFacts } from "./security-card-model";
@@ -110,9 +112,10 @@ export function useMinuteNow(): number {
 
 // The agent on a branch of the project, live: wavesrv's placement and the windows' agent states.
 export function useBranchAgent(dir: string, branch: string): AgentBarFacts {
-    const upcoming = useUpcomingAnswer(dir);
-    const states = useAtomValue(AgentStates.getInstance().dataAtom);
-    return useMemo(() => branchAgent(upcoming, states, branch), [upcoming, states, branch]);
+    const now = useMinuteNow();
+    const answer = useUpcomingAnswer(dir);
+    const upcoming = useMemo(() => liveUpcoming(answer, now), [answer, now]);
+    return useAgentsRead((states) => branchAgent(upcoming, states, branch), [upcoming, branch]);
 }
 
 // The agent a row's task is judged against, with every agent on the branch (#1057) and the merge queue's agent on the
@@ -122,7 +125,7 @@ export function useCardAgents(dir: string, pr: ReviewPr, task: RebaseAsk) {
     const { states, now } = ctx;
     const agents = useMemo(() => cardAgents(pr, ctx), [pr, ctx]);
     const prTask: PrTask = task != null ? { ...task, kind: task.kind ?? "rebase" } : null;
-    const owner = taskAgent(prTask, agents, states);
+    const owner = taskAgent(prTask, agents, states, ctx.upcoming);
     const live = taskAgentLive(prTask, owner);
     return { agents, prTask, owner, live, now, state: prTaskState(prTask, pr, owner, now) };
 }
@@ -153,7 +156,7 @@ export function makeCardContext(
     answer?: ReviewsAnswer
 ): CardContext {
     return {
-        upcoming,
+        upcoming: liveUpcoming(upcoming, now),
         states,
         now,
         boardText: (status: string) => boardStatusText(t, status),

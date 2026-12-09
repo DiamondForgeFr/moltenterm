@@ -8,13 +8,12 @@
 // The keyboard walks the rows (arrows, Home, End, Page keys), Enter shows, Delete ends, R reconnects, Space checks
 // (Shift+Space checks the range), Escape clears the checks.
 
-import type { BlockNodeModel } from "@/app/block/blocktypes";
 import { atoms, createBlockSplitHorizontally, getApi, getBlockMetaKeyAtom } from "@/app/store/global";
 import * as WOS from "@/app/store/wos";
 import { RpcApi } from "@/app/store/wshclientapi";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { cn, fireAndForget, makeIconClass } from "@/util/util";
-import { atom, useAtomValue } from "jotai";
+import { useAtomValue } from "jotai";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { agentStateLabel } from "../agent-state-model";
 import { AgentStateDot } from "../agent-state-ui";
@@ -22,7 +21,7 @@ import { CodingAgentModel } from "../coding-agent/coding-agent";
 import { InterruptAction } from "../command-panel/agent-commands";
 import { AgentInputs } from "../command-panel/agent-input-store";
 import { EmptyState } from "../empty-state";
-import { I18nModel, t as translate, useLocale, useT } from "../i18n/i18n";
+import { t as translate, useLocale, useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
 import { openWebLink } from "../open-web-link";
 import { sessionRowDragProps } from "../split/drop-zones";
@@ -84,7 +83,6 @@ import {
     HiddenGroupId,
     lastActive,
     modelText,
-    MoltentermSessionsView,
     moveSelection,
     nextSelection,
     placeColumn,
@@ -105,9 +103,8 @@ import {
     versionMark,
 } from "./sessions-model";
 import { DurableSessions } from "./sessions-store";
+import type { SessionsViewModel } from "./sessions-view-model";
 import "./sessions.css";
-
-export { MoltentermSessionsView };
 
 const AgeRefreshMs = 15000;
 const NavKeys = new Set(["ArrowDown", "ArrowUp", "Home", "End", "PageDown", "PageUp"]);
@@ -124,27 +121,6 @@ const ActionsCell =
 const RowGrid = "col-span-full grid grid-cols-subgrid items-center";
 
 const CheckboxClass = "molten-check";
-
-export class SessionsViewModel implements ViewModel {
-    viewType = MoltentermSessionsView;
-    blockId: string;
-    nodeModel: BlockNodeModel;
-    viewIcon = atom("layer-group");
-    viewName = atom((get) => {
-        get(I18nModel.getInstance().localeAtom);
-        return translate("sessions.title");
-    });
-    noPadding = atom(true);
-
-    constructor({ blockId, nodeModel }: ViewModelInitType) {
-        this.blockId = blockId;
-        this.nodeModel = nodeModel;
-    }
-
-    get viewComponent(): ViewComponent {
-        return SessionsView;
-    }
-}
 
 let homeDir: string = null;
 
@@ -869,7 +845,7 @@ function SessionsFilteredOut({ blockId }: { blockId: string }) {
 
 const ToastKinds = { done: "success", skipped: "warning", failed: "error" } as const;
 
-function SessionsView({ blockId }: ViewComponentProps<SessionsViewModel>) {
+export function SessionsView({ blockId }: ViewComponentProps<SessionsViewModel>) {
     const t = useT();
     const store = DurableSessions.getInstance();
     const data = useAtomValue(store.dataAtom);

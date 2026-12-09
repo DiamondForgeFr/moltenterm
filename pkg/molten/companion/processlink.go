@@ -156,10 +156,10 @@ func (m *Manager) processSession(run molten.AgentRunInfo, adapter Adapter) (stri
 	if path, ok := try(run.Pid); ok {
 		return path, true
 	}
-	if m.procTable == nil {
+	if m.linkTable == nil {
 		return "", false
 	}
-	table, err := m.procTable()
+	table, err := m.linkTable()
 	if err != nil || table == nil {
 		return "", false
 	}

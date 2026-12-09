@@ -91,6 +91,10 @@ declare global {
         editable?: boolean;
         imageToken?: string;
     };
+    // MOLTENTERM-PATCH (#2843): must match SidebarBitmap in emain/moltenterm-sidebar-bitmap.ts. Premultiplied pixels, 4
+    // bytes each in the order named, row after row.
+    type CapturedBitmap = { width: number; height: number; order: "bgra" | "rgba"; data: Uint8Array };
+
     type ElectronApi = {
         // MOLTENTERM-PATCH (#808): read-only native detection; explicit settings remain renderer-owned.
         getAccessibilitySupport: () => AccessibilitySnapshot;
@@ -159,6 +163,7 @@ declare global {
         openThirdPartyNotices: () => Promise<boolean>; // moltenterm-open-third-party-notices; MOLTENTERM-PATCH (#2126): false when the build holds no notices file
         openWorkspaceWindow: (workspaceId: string) => Promise<"opened" | "focused" | "invalid">; // moltenterm-open-workspace-window; MOLTENTERM-PATCH (#2476): "Open a context in a new window" opens a window on a workspace, or brings the window that shows it forward
         captureScreenshot(rect: Electron.Rectangle, opts?: { width?: number; flatSkipTop?: number }): Promise<string>; // capture-screenshot; MOLTENTERM-PATCH (#1545, #1814): optional thumbnail width (a JPEG), and the share of the top left out when a frame of one flat colour is refused (the answer is then "")
+        captureBitmap(rect: Electron.Rectangle): Promise<CapturedBitmap>; // capture-screenshot (bitmap mode); MOLTENTERM-PATCH (#2843): the raw pixels of the view for the sidebar snapshot (a hidden view's painted without showing it to its page), encoded by the page, never by main; null when there is nothing to hand out
         setKeyboardChordMode: () => void; // set-keyboard-chord-mode
         clearWebviewStorage: (webContentsId: number) => Promise<void>; // clear-webview-storage
         setWaveAIOpen: (isOpen: boolean) => void; // set-waveai-open

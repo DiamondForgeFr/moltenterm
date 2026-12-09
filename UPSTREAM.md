@@ -66,9 +66,12 @@ The perf harness (`scripts/perf/`) launches every instance this way unless `run 
 electron-builder right before it signs (`electronFuses` in `electron-builder.config.cjs`, the set and its reasons in
 `build/moltenterm/electron-fuses.cjs`): `runAsNode`, `enableNodeOptionsEnvironmentVariable` and
 `enableNodeCliInspectArguments` off, `enableEmbeddedAsarIntegrityValidation` and `onlyLoadAppFromAsar` on.
-`grantFileProtocolExtraPrivileges` stays on while the app page is loaded by `loadFile()` (a `file:` URL inside
-`app.asar`): with it off, a packaged app never loads that page (`ERR_FILE_NOT_FOUND`, checked on an arm64 build). It goes
-off when a custom protocol serves the page. What follows for the people who run the app:
+`grantFileProtocolExtraPrivileges` stays on. The app page was a `file:` URL inside `app.asar` loaded by `loadFile()`, and
+with the fuse off a packaged app never loaded it (`ERR_FILE_NOT_FOUND`, checked on an arm64 build). Since #2847 a custom
+scheme serves that page (`emain/moltenterm-app-scheme.ts`, `molten-app://app/`, which also gives the renderers a V8 code
+cache in memory), so the page no longer needs the fuse; it was left on, as it was: turning it off changes what a `file:`
+page of the browser panel may do, a decision of its own (`scripts/moltenterm-check-fuses.test.mjs` says so). What follows
+for the people who run the app:
 
 - The dev build (`task dev`, `task start`, `node_modules/electron` with `.`) keeps Electron's default fuses. The perf
   harness and the accessibility scripts drive it through `--inspect` and `--remote-debugging-port`, and keep working.
@@ -162,8 +165,9 @@ and the nightly run run everything.
 | Frontend      | Skipped on draft pull requests    | `npm ci`, `npx tsc --noEmit` (the command behind `task check:ts`), `npx eslint . --quiet`, the affected vitest files, `npm run build:prod`             |
 | Backend       | Skipped on draft pull requests, and when no Go test is affected | `node scripts/moltenterm-go-toolchain.mjs --check`, the affected Go packages (`-count=1` on a full run), `task build:backend` when a built Go file changed (Linux; wavesrv's CGO build uses Zig) |
 | Perf budgets  | Skipped on draft pull requests, and when the change touches nothing the budgets measure | Builds the app and runs `node scripts/perf/perf.mjs run --profile ci --gate ci` under Xvfb (bundle, JS evaluated, start-up, leaked views); posts the report on the pull request (`scripts/perf/README.md`) |
-| macOS tests   | Every run but a pull request's (a push, a dispatch, the nightly run) | `npm ci`, then the whole vitest suite and the whole Go suite (`-count=1`) on a `macos-latest` runner: the darwin-only code and tests run nowhere else. A local build of the Gold takes a run's result for its verification only when a job of that run was green on a macOS runner (#2277, `pkg/molten/remoteci`) |
-| Required gate | Always, from the start of the run | Requires Affected tests, Quick checks and Frontend success (Frontend skipped only on a draft); Backend, Perf budgets and Dependency security success or skipped; and, on every event but a pull request's, macOS tests success |
+| macOS frontend tests | Every run but a pull request's (a push, a dispatch, the nightly run) | `npm ci`, then the whole vitest suite on a `macos-latest` runner |
+| macOS backend tests | Every run but a pull request's (a push, a dispatch, the nightly run) | The whole Go suite (`-count=1`) on a `macos-latest` runner, without `npm ci`. It and macOS frontend tests start with the run and run side by side (#2855): the darwin-only code and tests run nowhere else. A local build of the Gold takes a run's result for its verification only when a job of that run was green on a macOS runner (#2277, `pkg/molten/remoteci`) |
+| Required gate | Always, from the start of the run | Requires Affected tests, Quick checks and Frontend success (Frontend skipped only on a draft); Backend, Perf budgets and Dependency security success or skipped; and, on every event but a pull request's, the success of both macOS frontend tests and macOS backend tests |
 | Report a failed full run | A full run on `develop` or `main` with a failed job | Opens the issue "CI: the full suites fail on <branch>", or comments on the one still open |
 
 Marking a draft pull request ready for review starts the heavy jobs, and returning it to draft cancels that run.
@@ -184,7 +188,7 @@ HEAD: its `ci.prepare` runs `npm install`, which would heal the working tree's l
 
 **The private character package (#1904).** `package.json` names `@diamondforge/character` by its Git URL
 (`git+ssh://git@github.com/DiamondForgeFr/character-studio.git#v0.8.0`), and its repository is private. Every job
-that runs `npm ci` (the Frontend and Perf budgets jobs, and the release, rehearsal and publish jobs, and the macOS signing
+that runs `npm ci` (the Frontend, Perf budgets and macOS frontend tests jobs, and the release, rehearsal and publish jobs, and the macOS signing
 probe) first runs a "Private package access" step that rewrites that URL to HTTPS with a read-only token, held as the
 repository secret `DIAMONDFORGE_CHARACTER_TOKEN` (a fine-grained token with read-only `Contents` access to that
 repository alone). Until the secret exists those jobs fail at `npm ci`, and so does a pull request from a fork, which has
@@ -227,6 +231,7 @@ files. CI compares a pull request's merge commit with its first parent (`--base 
 | --- | --- |
 | `node scripts/moltenterm-affected.mjs --print` | Lists the Go packages and vitest files to run, each with why, and the CI job decisions |
 | `node scripts/moltenterm-affected.mjs --run` | Runs them (`--only go` or `--only vitest` for one suite; arguments after `--` go to it) |
+| `node scripts/moltenterm-affected.mjs --run --only perf` | The bundle's performance budgets (`task perf:bundle`), only when the change touches what the renderer bundle is built from; never part of a plain `--run` |
 | `node scripts/moltenterm-affected.mjs --plan` | The CI job decisions only, without Go or `node_modules` |
 | `--base <ref>`, `--head <ref>`, `--full` | Another base; a commit instead of the working tree; everything |
 
@@ -246,8 +251,17 @@ files. CI compares a pull request's merge commit with its first parent (`--base 
   setup file, and the script itself. Everything also runs on more than 100 changed files, on no change at all (the base
   itself is checked, like the gold's local CI on develop), and on any error on the way. Never less.
 - **Perf budgets** build and measure when the change touches `frontend/`, `emain/`, `index.html`, `public/`,
-  `scripts/perf/`, `cmd/server/` or `db/` (test files excluded). **Dependency security** runs when a manifest or lock
-  file it reads, `security/` or `scripts/security/` changes.
+  `scripts/perf/`, the JSON the renderer imports from outside `frontend/` (`schema/`, `pkg/wconfig/defaultconfig/`,
+  `pkg/molten/buildchannel/gated-features.json`), `cmd/server/` or `db/` (test files excluded; `BundlePaths` and
+  `PerfPaths` in the script, and a test fails when the renderer imports a file outside `frontend/` that the list lacks).
+  **Dependency security** runs when a manifest or lock file it reads, `security/` or `scripts/security/` changes.
+- **The bundle check of the local CI** (#2354) is the same decision without wavesrv's start-up (`cmd/server/`, `db/`):
+  the `perf` job of `.molten/project.json` runs `--only perf`, which runs `task perf:bundle` (the frontend build and the
+  `bundle` scenario of `scripts/perf/perf.mjs`, gated with `--profile ci --gate ci` against `scripts/perf/budgets.json`,
+  the file CI's Perf budgets job reads) when the change touches `BundlePaths` or shared ground, and passes at once
+  otherwise. It sits in a lane of its own so that a red test does not hide a budget overrun, and it takes a `build`
+  heavy-work slot. Draft pull requests skip CI's job; the local CI is where an overrun shows before the pull request is
+  ready. Its start-up and leak scenarios need the whole app and stay in CI.
 
 **What runs everything.** A push to `develop` or `main` runs everything, and Go's test cache is off (`-count=1`) so a
 cached pass cannot hide a flaky test. So does a run started by hand. `ci-nightly.yml` dispatches `ci.yml` on `develop`
@@ -267,7 +281,7 @@ budgets restore a Go build and module cache instead, which the nightly run saves
 found none). Frontend and Perf budgets also cache Electron's download, which setup-node's npm cache does not cover.
 
 **Agents and the local CI.** Agents run `node scripts/moltenterm-affected.mjs --run` while they work (AGENTS.md,
-"Development Commands"). The local CI's `vitest` and `gotest` jobs run it too, with `--only`. It keeps a verdict per git
+"Development Commands"). The local CI's `vitest`, `gotest` and `perf` jobs run it too, with `--only`. It keeps a verdict per git
 tree: a branch whose tree lands on develop unchanged keeps its selected verdict, so the gold's verify does not run it
 again. The full run on that push to develop covers it.
 
@@ -299,7 +313,7 @@ Release candidates are `v1.0.0-N` until the first public release, `v1.0.0` (FR-R
 | Phase   | Step                                               | What happens                                                                                                                                                                                                 |
 | ------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | prepare | `molten release promote --workflow ci.yml`         | `develop` reaches `main` (fast-forward, else a merge commit) once CI is green on its commit. Refused while `main` holds a release commit `develop` lacks: merge the previous sync-back first.                |
-| prepare | `molten release prepare <tag>`                     | In `../MoltenTerm-release` (a worktree on `origin/main`): `package.json` and `package-lock.json` bumped, `releases/<tag>.md` and `releases/<tag>.internal.md` written ("Release notes", below). Review the notes before the cut. |
+| prepare | `molten release prepare <tag>`                     | In `../MoltenTerm-release` (a worktree on `origin/main`): `package.json` and `package-lock.json` bumped, `releases/<tag>.md`, its translations (`releases/<tag>.fr.md`) and `releases/<tag>.internal.md` written ("Release notes", below). Review the notes before the cut. |
 | cut     | `molten release finalize <tag>`                    | First the preflight (`release.preflight`, #2365): the dependency scan and the Electron freshness rule run in the release worktree, and a failed check refuses the release before anything is committed, tagged or pushed (`RELEASE.md`, "The preflight"). Then commit `chore(release): <tag> (rc\|public)`, tag, `git push --atomic origin main <tag>` (as a repository admin: the `main` ruleset accepts pull requests only). |
 | build   | `.github/workflows/release.yml`                    | On the tag: macOS arm64 and x64 (dmg, zip; public tags require Developer ID, notarization and final delivery verification) and Linux x64 and arm64 (AppImage, deb), checked to come from `main` and carry the tag's version. |
 | publish | release.yml, then `molten release close-milestone` | The GitHub release with every file, `SHA256SUMS.txt` and electron-builder's `latest*.yml`: a candidate is published as a prerelease, a public release waits as a draft. Its milestone closes once published. |
@@ -338,7 +352,7 @@ General › Updates, "Also get release candidates", off by default, #948) alone 
 first: off, only public releases newer than the build are offered (a candidate install moves to the next public release,
 never an older one); on, the next candidate or public release, whichever is newer. The build's channel only decides
 whether it looks at all. A newer release shows once in the notification center ("MoltenTerm X
-is available", its public notes up to the release body's `## Install` heading, a Download button to its github.com
+is available", its public notes in the interface language up to the release body's `## Install` heading, a Download button to its github.com
 release page), one window announcing it for all, and as a status bar entry that opens the page; a release no longer
 offered is withdrawn. The setting `moltenterm:releasenotify` turns it off. Golds (local update, #64) and dev or local
 builds never ask. The check downloads nothing, and Wave's auto-updater stays off (#5). A test instance
@@ -370,13 +384,15 @@ user to install. A test instance serves the files with `MOLTENTERM_RELEASE_DOWNL
 
 ### Release notes
 
-Every release has two files in `releases/`, committed with the version bump by `molten release finalize` (FR-REL-003).
+Every release has two files in `releases/`, committed with the version bump by `molten release finalize` (FR-REL-003),
+and one more for each language the project declares besides English (#2834, "One notes file per language", below).
 The paths come from `versions.notes` in `.molten/project.json` (`releases/{tag}.md`), so any project using the
-generic commands gets the same pair.
+generic commands gets the same files.
 
 | File                          | Who reads it | Where it goes                                                                                                              |
 | ----------------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| `releases/<tag>.md`           | users        | The GitHub release body (`release.yml`, before the install text), the app's version history (bundled at build time), the update notification. |
+| `releases/<tag>.md`           | users        | The GitHub release body (`release.yml`, before the install text), the app's version history (bundled at build time), the update notification. The reference text, in English. |
+| `releases/<tag>.fr.md`        | users        | The same places, for a French interface: the translation of the reference text, one file for each language of `versions.notelanguages`. |
 | `releases/<tag>.internal.md`  | developers   | Nowhere but the repository: every ticket of the range with its title and link, the commits claiming no ticket, the diff link. Never bundled. |
 
 `<tag>` is the full tag: `v1.0.0-3` for a release candidate, `v1.0.0` for a public release. The public file is markdown
@@ -400,7 +416,8 @@ One short paragraph, then at most three `###` sections.
   (what `release.yml` uses), `pkg/molten/release/notes_format.go`, and the app's catalog in `frontend/moltenterm-shell/releases`.
 
 The public text must pass the audit (`molten release notes <tag> --check`, also run by finalize): no ticket reference
-(`#123`), no link into the repository, no commit or ticket count, at most 25 non-empty lines.
+(`#123`), no link into the repository, no commit or ticket count, at most 25 non-empty lines. Each language's file
+passes it on its own.
 
 How the notes are written, during `molten release prepare <tag>`:
 
@@ -417,6 +434,64 @@ How the notes are written, during `molten release prepare <tag>`:
 Review them before the cut: in Mission Control, the release panel edits the file and "Rewrite" runs the
 `rewrite-notes` step (`molten release notes {tag}`); in a terminal, `molten release notes <tag>` rewrites them and offers
 accept, edit (`$EDITOR`), redo, plain (from the commit subjects) or quit. The cut (finalize) is the acceptance.
+
+#### One notes file per language (#2834)
+
+MoltenTerm's interface is in English and French, so its release notes are: the user in French is told about a release,
+and reads its history, in French. `.molten/project.json` declares the languages besides English,
+`"versions": { "notelanguages": ["fr"] }` (lowercase codes such as `fr` or `pt-br`, never `en`); a language's file is
+the reference file's name with the language before its extension, `releases/v1.0.1.md` and `releases/v1.0.1.fr.md`, with
+the same front matter. A project that declares none keeps its one file.
+
+- **Writing.** `molten release prepare` writes the English notes as above, then the agent of `versions.notesagent`
+  translates them: it is given the English text alone, never the commits, so the languages say the same thing. A
+  translation is audited like the English notes, and must keep their structure (the same headings at the same levels, the
+  same number of list items). After two refused or failed attempts, with no agent, or with `--plain`, the language's file
+  holds the English text marked `draft: true`: it is there to translate by hand, and the cut refuses it until the line is
+  removed. Notes already on `main` are kept as above, a missing language file is translated from them, an existing one is
+  kept with its `date` stamped. `molten release notes <tag>` rewrites every language; `--translate` keeps the English
+  notes as they are (reviewed, edited) and translates them again, which the terminal review offers as `[t]`.
+- **The audit.** `molten release notes <tag> --check`, finalize and `release.yml` check every file of the release, and
+  name each one that fails: a declared language that is missing or empty, `draft: true`, or what the audit finds in it.
+  Finalize commits all of them with the version bump.
+- **The release panel** edits one tab for each language, saved together, and "Rewrite" redoes all of them.
+- **The GitHub release body** is the English notes, then each other language under a heading that names it and carries
+  its code, then the install text:
+
+  ```markdown
+  ## What this version brings
+
+  …
+
+  ## Français <!-- notes:fr -->
+
+  ## Ce qu'apporte cette version
+
+  …
+
+  ## Install
+  ```
+
+  `scripts/moltenterm-release-notes-body.mjs` writes it (the name of a language is its own, from `Intl.DisplayNames`).
+  A language that is a draft or missing is never written into it.
+- **The version history** bundles `releases/v*.<language>.md` beside each version's file and shows the one of the
+  interface language: its own code (`pt-br`), else its base language (`fr` for `fr-CA`), else the English notes. A
+  translation that is a draft or empty counts as missing, so a release candidate with no translation reads in English.
+- **The update notification** reads the same release body, so it needs no other request, asset or host: the app splits
+  the body at the language headings, `ReleaseOffer.notes` keeps the English notes and `ReleaseOffer.localized` holds the
+  others, each cut to 600 characters as before. The language is chosen where the notes are shown (the notification when it
+  is published, Settings › About while it is offered), so it follows the interface language. A body with no language
+  heading, such as every release up to 1.0.0, reads as it always did.
+  - Why the body, not a notes file among the release assets: the body has to carry both languages for the GitHub page
+    anyway, so an asset would be a second copy that can differ from it; an asset is one more request, to another host than
+    the Releases API, where the body costs none; and the releases the day's check read are kept with their bodies
+    (`release-check.json`), so a change of interface language needs no request at all.
+  - Why a heading with its code in a comment, not a bare comment: a 1.0.0 app, which knows nothing of the languages, reads
+    such a body. It cuts it at its install heading and at 600 characters, so it shows the English notes first. Its plain
+    text reading of the notification turns a heading into a label that the next heading replaces, so the language heading
+    leaves no trace there, and when the English notes are short both languages read in order; a bare comment would show as
+    a line of the notification. `frontend/moltenterm-shell/update/release-feed-languages.test.ts` keeps the 1.0.0 reading
+    as it shipped and runs it on the body this script writes.
 
 ## Remotes, once per clone
 
@@ -942,6 +1017,7 @@ DO NOT EDIT.` near the top), which `task generate` would strip of one; they stil
 | `pkg/wshutil/wshrouter.go`, `pkg/wshutil/wshutil.go`, `cmd/wsh/cmd/wshcmd-connserver.go`, `pkg/wshrpc/wshremote/wshremote_job.go` | `sendRpcMessageToLink` returns false when the link is found closed, so `sendRoutedMessage` fails and the router answers a request through `handleNoRoute` at once; one unregister per gone link (`unregisteringLinks`); the "reached N messages" line is still logged within the minute for a higher size (`moltenterm_closedlink.go`); the domain-socket client and connserver's listener connections share `ServeRpcLinkConn` (`moltenterm_linkconn.go`: registered before reading, unregistered then closed through `Close()`); `HandleConnStdIOClient` closes its proxy after the unregister and returns once both are done, and no longer closes `FromRemoteCh`, which its parser closes (a second close panicked); the job manager's cleanup closes its proxy after the unregister. Files already patched. Candidate fix to offer upstream | A request to a gone link waited for its timeout, and proxies that were never closed kept their writer goroutine and a dead link | #2340 |
 | `pkg/web/ws.go` | `ReadLoop` logs normal and going-away WebSocket closes as `ReadPump closed`, while every other read failure stays `ReadPump error`. The regression closes a real WebSocket pair with 1001 and checks both paths. | Destroying a hidden tab view closes its WebSocket with 1001; logging that expected teardown as an error made the internal log watch report it repeatedly | #2557 |
 | `pkg/web/ws.go` | The read wait is 60 s (Wave: 15 s) and `ReadLoop` sets it right before each read, so the time it spends handing a message on never counts against the peer; `ReadLoop` and `WriteLoop` share a `wsConnState`: a failed write, a ping's included (Wave left the connection open after a failed ping), marks the write side failed and closes the connection, and the read failure that follows logs `ReadPump closed … after the write side failed`; a close without status (1005, a bare `close()` of the frontend or Electron main) logs `ReadPump closed`. File already patched | Tab sockets dropped on a 15 s read timeout and the log watch reported `ReadPump error … i/o timeout` about once a minute; a hidden page answers pings at once (measured), so only a renderer not scheduled for a while, a slow hand-off on the server or a write side already gone could end there | #2609 |
+| `emain/emain-tabview.ts`, `frontend/wave.ts`, `frontend/app/store/ws.ts` | `WaveTabView.destroy` asks the view's own renderer to close its socket (`window.moltentermCloseSocket` through `executeJavaScript`, `emain/moltenterm-tabview-end.ts`) and closes the renderer once it answered, or after 1 s; the hot spare, which has no socket, closes at once, and the view still leaves the cache and its window at once. `initWave` installs that function and closes the socket on `pagehide` (`frontend/moltenterm-shell/ws-page-end.ts`), so a reload sends a close frame too. `WSControl.shutdownAndWait` closes the socket for good and resolves once its close handshake is over; `shutdown` no longer throws without a socket. wavesrv is unchanged: the close frame (1005) is a close, a 1006 on a socket nobody ended stays `ReadPump error`. Files already patched | A renderer main closes (cache eviction, tab or window close, a superseded switch) can die before it sends its close frame: wavesrv logged a `ReadPump error … 1006 (abnormal closure)` about once a minute, which the log watch reported as a recurring fault | #2900 |
 | `pkg/wconfig/settingsconfig.go` (and the generated `pkg/wconfig/metaconsts.go`, `frontend/types/gotypes.d.ts`, `schema/settings.json`) | Settings `boss:usageshow` and `boss:usagehide` (lists of agent ids, hidden from the Settings screen), the providers Brokk's usage grid always shows or never shows, set from a row's menu in the grid and from its Not used lately list. File already patched | Brokk's usage grid orders its providers by use and hides the unused free ones; the developer's choice is kept in MoltenTerm's settings (FR-BOSS-009 AC93 to AC98) | #2341 |
 | `frontend/wave.ts`, `emain/preload.ts`, `frontend/types/custom.d.ts` | `initWave` awaits `primeWindowLook` (`frontend/moltenterm-shell/window-look.tsx`) before the first render: the workspace's look is drawn and sent to Electron main before anything paints; `setWindowLook` carries the page's reduced-motion rule. Files already patched | A view built for a workspace switch came on screen flat and look-less, then snapped to its look with a blank frame (FR-SHELL-082) | #2390 |
 | `pkg/wconfig/settingsconfig.go` (and the generated `pkg/wconfig/metaconsts.go`, `frontend/types/gotypes.d.ts`, `schema/settings.json`) | Setting `companion:ticketsummaries` (Settings › Agents › Companion, off by default, turned on with a confirmation that also records the developer's agreement in the client's meta; a terminal can set neither). File already patched | The companion's Tasks block explains each milestone ticket in one sentence only once the developer agreed (FR-SHELL-018) | #2392 |
@@ -977,11 +1053,19 @@ DO NOT EDIT.` near the top), which `task generate` would strip of one; they stil
 | `frontend/app/view/helpview/helpview.tsx`, `frontend/app/block/blockregistry.ts` | The `help` view is retired: `blockregistry.ts` no longer registers it and `helpview.tsx` is deleted (it stays deleted when merging a Wave release). A block of view `help` (a saved layout, `wsh setmeta`) opens as the placeholder of any view the registry does not know (`makeDefaultViewModel`), never an error and never Wave's site; `blockutil.tsx` keeps its name and icon, so the block keeps a readable title. `blockregistry.ts` already patched | The view showed Wave's online documentation (docs.waveterm.dev) inside the app, and nothing creates it any more (the widgets menu's "Help" item went with #5) | #2824 |
 | `docs/README.md` | A notice under the title says the tree is Wave's upstream documentation, kept for the sync, not Moltenterm's and not published, and points to the repository's README and MANIFESTO; the rest of the file is Wave's. Keep the notice when merging | The public repository showed Wave's documentation site as if it were Moltenterm's | #2824 |
 | `frontend/app/monaco/monaco-env.ts` | The JSON and YAML services are configured with `enableSchemaRequest: false` (Wave turned it on for JSON): Monaco's JSON worker no longer fetches the `$schema` address of an opened file. The app's own schemas (`schemaendpoints.ts`) are inline and need no request. `frontend/moltenterm-shell/build/monaco-no-network.test.ts` fails when the setting is on anywhere, and when a registered schema needs a request. File already patched | The editor fetches nothing on its own (PRIVACY.md "Editor"), and the remote schema text no longer reaches the DOMPurify 3.2.7 that Monaco vendors (`security/UPGRADES.md`) | #2823 |
+| `electron-builder.config.cjs` | `electronLanguages: ["en", "fr"]`: a package keeps only the Chromium locales of the interface languages MoltenTerm ships (`en` keeps en-US and en-GB), on macOS the `.lproj` folders of the app and of Electron Framework, elsewhere `locales/*.pak`. File already patched | The 52 other locales weighed 7.9 MB on macOS and 7.7 MB on Linux per package (2.3 and 2.2 MB compressed), for languages the interface does not have; the interface language comes from `app.getPreferredSystemLanguages()`, which the bundle's localizations do not change (1.0.1 performance audit) | #2829 |
 | `pkg/wcloud/wcloud.go` | The two address constants of Wave's cloud (`WCloudEndpoint`, `WCloudPingEndpoint`) are deleted: nothing used them since #5 (the endpoints are empty), and no build holds an address of Wave's servers any more. `pkg/wcloud/moltenterm_nocloud_test.go` proves that no cloud call reaches a server, even when the two `WCLOUD_*` variables name a live one. File already patched | The code makes no request to `*.waveterm.dev` whatever the settings (PRIVACY.md); `frontend/moltenterm-shell/build/wave-network-retired.test.ts` fails when an address of that host comes back in code | #2827 |
 | `frontend/app/element/quicktips.tsx`, `frontend/app/view/quicktipsview/quicktipsview.tsx`, `frontend/app/block/blockregistry.ts` | Wave's quick tips view is deleted (it stays deleted when merging a Wave release); `blockregistry.ts` no longer registers it, and `registerMoltentermViews` registers MoltenTerm's own tips page under the `tips` type, which replaced it since #534. File `blockregistry.ts` already patched | The view was dead and held three links to docs.waveterm.dev | #2827 |
 | `frontend/app/aipanel/telemetryrequired.tsx`, `frontend/app/aipanel/byokannouncement.tsx` | `telemetryrequired.tsx` is deleted (nothing mounted it since #5 put `NoAIModeMessage` in its place); the BYOK announcement has no "View Docs" link. `byokannouncement.tsx` is the only one kept | Both pointed to Wave's online docs and privacy page | #2827 |
 | `frontend/app/block/durable-session-flyover.tsx`, `frontend/app/modals/about.tsx`, `frontend/preview/previews/modal-about.preview.tsx` | Wave's durable-session flyover and its About modal are deleted, with the preview of the About modal (they stay deleted when merging a Wave release): nothing imports the flyover (the header draws none, `frontend/moltenterm-shell/header/pill.test.tsx`), and the registry's `AboutModal` is `moltenterm-about.tsx` | Dead code that held links to docs.waveterm.dev and to Wave's site | #2827 |
 | `frontend/app/onboarding/onboarding-upgrade*.tsx`, `frontend/app/modals/modalregistry.tsx`, `frontend/preview/previews/onboarding.preview.tsx` | Wave's upgrade onboarding (the modal, its minor and patch pages and the ten per-version pages) is deleted and no longer registered as a modal (they stay deleted when merging a Wave release); the preview server no longer draws them. The new-install pages and the star ask stay (unmounted since #161). Files `modalregistry.tsx` already patched | Never mounted since #161, they held links to docs.waveterm.dev | #2827 |
+| `emain/preload-webview.ts` | The page's preload installs the input gate with `installWebviewInputGate(ipcRenderer, window, document)` (`emain/moltenterm-webview-input-gate.ts`) instead of building it: the gate asks emain synchronously about a press or key down only while emain says an agent controls the page (or has not said yet), and emain tells it when that changes (`moltenterm-webview-gate`) and answers its hello; the gate answers a message that says an agent controls the page, and says hello again when the browser restores the document from its cache. A page no agent controls makes no synchronous call per key. File already patched | A synchronous IPC on every key and press of every browser panel page stopped the page while emain was busy (#2829 audit, lead 11); the gate that holds back the user's input of a page an agent drives is unchanged (FR-BRW-008) | #2852 |
+| `frontend/app/store/ws.ts`, `frontend/wave.ts`, `emain/emain-window.ts` | `WSControl.pingWhile` hands the 5 s ping to a scheduler, which `wave.ts` points at the tab activity (`whileShown`): a view nobody sees sends none, and Electron main's own socket keeps its interval. A window's 1 s position poll (`emain-window.ts`) skips a window that was shown and is now minimised or hidden (`emain/moltenterm-window-sight.ts`). Files already patched | Hidden views and minimised windows woke a timer each (the ping every 5 s, the position of every view of a window every second) with nobody to see the result; wavesrv's own ping every 10 s, which the page answers from its message event, keeps the socket | #2849 |
+| `frontend/app/app-bg.tsx`, `frontend/app/block/blockframe.tsx`, `frontend/app/view/term/term.tsx`, `frontend/util/waveutil.ts`, `frontend/app/view/vdom/vdom-model.tsx`, `frontend/app/view/vdom/vdom-utils.tsx`, `frontend/app/view/vdom/vdom.tsx`, `frontend/app/view/preview/preview-markdown.tsx`, `frontend/app/view/preview/preview-model.tsx`, `frontend/app/modals/userinputmodal.tsx` | The Markdown renderer, css-tree and two of Wave's views load on demand, out of the JS every tab view evaluates (`bundle.initialJsMB`). `userinputmodal.tsx`, `preview-markdown.tsx` and `vdom.tsx` take `Markdown` from `frontend/moltenterm-shell/lazy/markdown-lazy.tsx` (react-markdown, the plugins, highlight.js and parse5 behind a dynamic import). `waveutil.ts` checks a background's URLs through css-tree only when the background names a URL (a colour or a gradient is drawn as it is), and gets it from `lazy/css-tree-lazy.ts`; the surfaces that draw a background (`app-bg.tsx`, `blockframe.tsx`, `term.tsx`) read `CssTreeLoadedAtom` so they draw again once it has loaded. `vdom-model.tsx` returns the vdom view through `lazyViewComponent` (`lazy/view-lazy.ts`), fetching css-tree with it, and `vdom-utils.tsx` reads the loaded css-tree instead of importing it. `preview-model.tsx` does the same for the file panel's `PreviewView`. Files `userinputmodal.tsx`, `blockframe.tsx`, `term.tsx` and `preview-model.tsx` already patched | The entry chunk was 9.80 MB against a budget of 8 MB; every tab view, the hot spare included, parsed it (1.0.1 performance audit, lead 6). `frontend/moltenterm-shell/build/entry-guard.ts` fails the build when the Markdown stack, css-tree or one of these components reaches the entry | #2846 |
+| `emain/emain-ipc.ts`, `emain/preload.ts`, `frontend/types/custom.d.ts`, `frontend/preview/mock/preview-electron-api.ts` | `capture-screenshot` takes `{ bitmap: true }`, exposed to the page as `captureBitmap`: main answers the raw pixels of a rectangle of a view (`emain/moltenterm-sidebar-bitmap.ts`, the byte order read once by `emain/moltenterm-bitmap-order.ts`), never an encoded image; a view the hidden-view budget hid is painted with `stayHidden` as #2438 does. The sidebar snapshot uses it instead of the PNG answer, which is unchanged for the other callers. Files already patched | Encoding the PNG blocked Electron main for 31 ms of every window's input at each sidebar capture (the 1.0.1 optimisation of #2829) | #2843 |
+| `emain/authkey.ts`, `emain/emain-tabview.ts`, `emain/emain-builder.ts`, `emain/emain-wavesrv.ts`, `emain/emain.ts`, `emain/emain-util.ts`, `pkg/authkey/authkey.go`, `frontend/app/view/webview/webview.tsx` | The packaged app page is served by a privileged custom scheme, `molten-app://app/`, instead of being loaded with `loadFile()` (`emain/moltenterm-app-scheme.ts`): `emain.ts` registers the scheme before `ready`, `getTrustedAppSession()` handles it on the private app session only (whose V8 code cache stays in memory: no folder is named for it), the tab views and the builder window `loadURL(AppDocumentUrl)` with `v8CacheOptions: bypassHeatCheck`, `getAppDocumentUrl()` is the registered frame's address, `emain-wavesrv.ts` hands wavesrv the scheme's origin (`WAVETERM_APP_ORIGIN`), and the PDF viewer's frame may use a blob of that origin where it used `blob:file:///` (`emain-util.ts`). The CSP is unchanged and also set by the handler itself (`appCspHeaders`); `pkg/authkey/authkey.go` reflects the scheme's origin in CORS only with the renderer proof, and no longer `null` or `file://` once that origin is configured (`pkg/authkey/caller_policy.go`). An address without a scheme is no longer read by a webview tag against the app page, which the scheme now serves: the browser panel and Wave's web view hand their webview an absolute one (`panelAddress`, `frontend/moltenterm-shell/browser/local-page.ts`, against the root of the files, where it landed when the page was a file), and Electron main refuses to attach a webview that starts on a relative address or on the app scheme (`emain/moltenterm-webview-attach-policy.ts`). Files already patched | A renderer has no V8 code cache for a `file:` page: each one compiled the 9.79 MB entry from scratch, the hot spare and every new window included (FR-BRW-014, v1.0.0 audit #2829 lead 6B) | #2847 |
+| `frontend/app/view/term/termwrap.ts` | A terminal holds a WebGL context only while it is on screen, through `TermWebglGate` (`frontend/moltenterm-shell/term-visibility/term-webgl.ts`): the context is made when the terminal is made and shown (the document visible, the panel not off the carpet), given back when the panel goes off the carpet and 10 s after the document is hidden (#454), and made again before the repaint on return. The window's contexts are capped at `WebglContextCap` (12 of Chromium's 16 per renderer): a terminal past it draws with the DOM renderer and takes the next context that frees up. `setTermRenderer` now says what the terminal asks for (the debug toggle, a settled loss) and the gate loads or drops the addon (`loadWebglAddon`, `unloadWebglAddon`); a dropped or disposed renderer loses its context on purpose (`loseWebglContext`) instead of leaving it to the collector, and the probe that tests for WebGL does the same. `scheduleHiddenWebglRelease` and `restoreWebglAfterHidden` are replaced by the gate. File already patched | A terminal off the 360 carpet in a visible view kept its context and its GPU buffers (about 1 GB against 400 MB for a score of terminals, #2157), and nothing kept the contexts under Chromium's limit of 16 per renderer (the 1.0.1 optimisation of #2829, lead 10) | #2851 |
+| `emain/emain.ts` | Electron main imports one interface dictionary at a time, on demand (`frontend/moltenterm-shell/i18n/i18n-locales-main.ts`, each shipped dictionary its own chunk under `dist/main/chunks/`) instead of both up front. `emain.ts` starts loading the language of the launch settings while wavesrv starts (`preloadMainLanguage`) and awaits `initMoltentermI18n`, so the first menu, window or dialog already has its texts. `frontend/moltenterm-shell/build/main-dictionaries.test.ts` fails when a dictionary, or the provider that imports them all, comes back into the static import graph of `emain.ts`. File already patched | `dist/main/index.js` held 1.69 MB of JSON (`en.json` and `fr.json`) that main parsed and kept at every start, for one language at a time (1.0.1 performance audit, lead 13) | #2854 |
 
 ## Known upstream items
 

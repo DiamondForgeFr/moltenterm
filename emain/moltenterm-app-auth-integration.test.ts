@@ -2,9 +2,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { EventEmitter } from "node:events";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { fetch as appFetch } from "../frontend/util/fetchutil";
 import {
+    AppOrigin,
     AuthKey,
     getAppDocumentUrl,
     getTrustedAppSession,
@@ -12,6 +16,9 @@ import {
     registerTrustedAppContents,
 } from "./authkey";
 import { AppSessionPartition, CallerHeader, CallerProofHeader } from "./moltenterm-app-auth-policy";
+import { AppDocumentUrl, AppScheme } from "./moltenterm-app-scheme";
+import { onGuestIpc } from "./moltenterm-privileged-ipc";
+import { GateHello, installWebviewInputGate, WebviewInputChannel } from "./moltenterm-webview-input-gate";
 
 const env = vi.hoisted(() => ({
     contents: new Map<number, any>(),
@@ -21,6 +28,10 @@ const env = vi.hoisted(() => ({
     installPolicy: vi.fn(),
     headersReceived: null as (details: any, callback: (result: any) => void) => void,
     appSession: {} as any,
+    handle: vi.fn(),
+    codeCache: vi.fn(),
+    partitions: [] as string[],
+    base: "",
 }));
 vi.mock("electron", () => ({
     ipcMain: { on: (name: string, callback: any) => env.ipc.set(name, callback) },
@@ -31,15 +42,27 @@ vi.mock("electron", () => ({
             return env.contents.get(id);
         },
     },
-    session: { fromPartition: () => env.appSession },
+    session: {
+        fromPartition: (partition: string) => {
+            env.partitions.push(partition);
+            return env.appSession;
+        },
+    },
     net: undefined,
 }));
-vi.mock("./emain-platform", () => ({ getElectronAppBasePath: () => "/app", isDevVite: false }));
+vi.mock("./emain-platform", () => ({ getElectronAppBasePath: () => env.base, isDevVite: false }));
 vi.mock("../frontend/util/endpoints", () => ({
     getWebServerEndpoint: () => "http://127.0.0.1:12345",
     getWSServerEndpoint: () => "ws://127.0.0.1:12346",
 }));
 
+env.base = fs.mkdtempSync(path.join(os.tmpdir(), "mt-app-auth-"));
+fs.mkdirSync(path.join(env.base, "frontend"));
+fs.writeFileSync(path.join(env.base, "frontend", "index.html"), "<!doctype html><title>app</title>");
+afterAll(() => fs.rmSync(env.base, { recursive: true, force: true }));
+
+env.appSession.protocol = { handle: env.handle };
+env.appSession.setCodeCachePath = env.codeCache;
 env.appSession.webRequest = {
     onBeforeSendHeaders: (_filter: any, callback: any) => {
         env.install();
@@ -127,6 +150,53 @@ describe("Electron app caller integration", () => {
         expect(answer("https://example.test/", guestLike)).toBe(guestLike);
     });
 
+    it("serves the packaged page by the app scheme on the private app session, once, with its code cache in memory (#2847)", async () => {
+        contents(31);
+        contents(32);
+        expect(AppOrigin).toBe("");
+        expect(getAppDocumentUrl()).toBe(AppDocumentUrl);
+        expect(env.handle).toHaveBeenCalledTimes(1);
+        expect(env.handle.mock.calls[0][0]).toBe(AppScheme);
+        // The session is the in-memory one, and no folder is ever named for its code cache: neither the app's own path
+        // helper (the mocked electron has no `app`, so asking it for a folder would throw) nor the session is asked.
+        expect(env.partitions.length).toBeGreaterThan(0);
+        expect(new Set(env.partitions)).toEqual(new Set([AppSessionPartition]));
+        expect(env.codeCache).not.toHaveBeenCalled();
+        const handler = env.handle.mock.calls[0][1];
+        const page = await handler(new Request(AppDocumentUrl));
+        expect(page.status).toBe(200);
+        expect(await page.text()).toBe("<!doctype html><title>app</title>");
+        const policy = page.headers.get("Content-Security-Policy");
+        expect(policy).toContain("script-src 'self' 'wasm-unsafe-eval' blob:");
+        expect(policy).toContain("connect-src http://127.0.0.1:12345 ws://127.0.0.1:12346");
+        // The scheme's origin is not the dev server's: it must never bring the dev server's allowances.
+        expect(/script-src ([^;]*)/.exec(policy)?.[1]).not.toContain("unsafe-inline");
+        expect(policy).not.toContain(AppScheme);
+        const hooked = await new Promise<any>((resolve) =>
+            env.headersReceived({ url: AppDocumentUrl, webContentsId: 31, responseHeaders: {} }, resolve)
+        );
+        expect(hooked.responseHeaders["Content-Security-Policy"]).toEqual([policy]);
+        expect((await handler(new Request(`${AppDocumentUrl}/../../secret`))).status).toBe(404);
+        expect((await handler(new Request("molten-app://app/%2e%2e%2f%2e%2e%2fsecret"))).status).toBe(404);
+    });
+
+    it("trusts the page of the app scheme as the registered document, and no file or other address", () => {
+        const app = contents(33);
+        expect(request(app)["X-AuthKey"]).toBe(AuthKey);
+        for (const url of [
+            "file:///app/frontend/index.html",
+            "molten-app://app/other.html",
+            "molten-app://app/index.html?x=1",
+            "molten-app://evil/index.html",
+            "other-app://app/index.html",
+        ]) {
+            app.mainFrame.url = url;
+            expect(request(app), url).toEqual({ Range: "bytes=0-3" });
+        }
+        app.mainFrame.url = AppDocumentUrl;
+        expect(request(app)["X-AuthKey"]).toBe(AuthKey);
+    });
+
     it("strips copied credentials from guests, popups, child frames, navigation and retired contents", () => {
         const app = contents(3);
         const guest = contents(4, false);
@@ -188,6 +258,65 @@ describe("Electron app caller integration", () => {
         }
     });
 
+    // The page gate fails closed (#2868): a guard refusal holds every key and press, so a webview the app page hosts must
+    // pass the guard with the app page's real address (#2847), its hello and its asks then getting emain's own answer.
+    it("lets the page gate of a webview hosted by the app page reach emain through the guest guard (#2868)", () => {
+        const answered: unknown[] = [];
+        onGuestIpc(WebviewInputChannel, (event, report) => {
+            answered.push(report);
+            event.returnValue = true;
+        });
+        const guard = env.ipc.get(WebviewInputChannel) as (event: any, report: unknown) => void;
+        const guestOf = (host: any) => ({
+            mainFrame: { url: "https://example.test/" },
+            hostWebContents: host,
+            isDestroyed: () => false,
+            getType: () => "webview",
+        });
+        const gateOf = (guest: any, log: (message: string) => void) => {
+            const call = (report: unknown) => {
+                const event = { sender: guest, senderFrame: guest.mainFrame, returnValue: undefined as unknown };
+                guard(event, report);
+                return event.returnValue;
+            };
+            const ipc = { send: (_channel: string, report: unknown) => void call(report), sendSync: (_channel: string, report: unknown) => call(report), on: () => {} };
+            const listeners = new Map<string, (event: any) => void>();
+            const target = { addEventListener: (type: string, listener: (event: any) => void) => listeners.set(type, listener) };
+            installWebviewInputGate(ipc, target, target, log);
+            return (type: string, extra: Record<string, unknown>) => {
+                const e = { type, isTrusted: true, preventDefault: vi.fn(), stopImmediatePropagation: vi.fn(), ...extra };
+                listeners.get(type)(e);
+                return e;
+            };
+        };
+
+        const app = contents(40);
+        expect(app.getURL()).toBe("molten-app://app/index.html");
+        expect(getAppDocumentUrl()).toBe(AppDocumentUrl);
+        const log = vi.fn();
+        const dispatch = gateOf(guestOf(app), log);
+        expect(answered).toEqual([GateHello]);
+        const key = dispatch("keydown", { key: "a", code: "KeyA" });
+        const press = dispatch("pointerdown", { button: 0, clientX: 1, clientY: 2 });
+        expect(answered).toHaveLength(3);
+        expect(key.preventDefault).not.toHaveBeenCalled();
+        expect(press.preventDefault).not.toHaveBeenCalled();
+        expect(log).not.toHaveBeenCalled();
+
+        // A host that fails the app's check (here a page that left the app's document) is refused: the input is held,
+        // and the console says so once.
+        const stray = contents(41);
+        stray.mainFrame.url = "file:///app/frontend/index.html";
+        const strayLog = vi.fn();
+        const strayDispatch = gateOf(guestOf(stray), strayLog);
+        const heldKey = strayDispatch("keydown", { key: "b", code: "KeyB" });
+        strayDispatch("keydown", { key: "c", code: "KeyC" });
+        expect(answered).toHaveLength(3);
+        expect(heldKey.preventDefault).toHaveBeenCalled();
+        expect(strayLog).toHaveBeenCalledTimes(1);
+        expect(strayLog.mock.calls[0][0]).toContain("null");
+    });
+
     it("keeps guest partitions separate without changing existing default/custom cookie partitions", () => {
         const app = contents(8);
         for (const partition of [AppSessionPartition, `persist:${AppSessionPartition}`]) {
@@ -231,10 +360,12 @@ describe("Electron app caller integration", () => {
             webviewTag: false,
         });
         expect(injected.preload).toBeUndefined();
-        const own: any = { preload: "/app/preload/preload-webview.cjs" };
+        const ownPreload = path.join(env.base, "preload", "preload-webview.cjs");
+        const own: any = { preload: ownPreload };
         expect(attach(own, { src: "https://example.test/" })).toBe(true);
-        expect(own.preload).toBe("/app/preload/preload-webview.cjs");
+        expect(own.preload).toBe(ownPreload);
         expect(attach({}, { src: "javascript:alert(1)" })).toBe(false);
+        expect(attach({}, { src: "molten-app://app/index.html" })).toBe(false);
     });
 
     it("protects native global-fetch fallback and refuses redirect credential forwarding", async () => {

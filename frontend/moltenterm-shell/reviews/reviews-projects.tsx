@@ -28,7 +28,7 @@ import {
     AllLane,
     AllLaunchDialogs,
     AllMergedSection,
-    AllNoneOpenLine,
+    AllNoneOpenSection,
     AllNotesAsk,
     AllNotesSection,
     AllProblemLines,
@@ -303,7 +303,11 @@ export function AllProjectsList({
                 {lanes.map((lane) => (
                     <AllLane key={lane.turn} lane={lane} facts={facts} marks={marks} edges={edges} onOpen={open} />
                 ))}
-                {lanes.length === 0 && !loading ? <AllNoneOpenLine hidden={hiddenRows.length > 0} /> : null}
+                {lanes.length === 0 && !loading ? (
+                    <div className="flex flex-col">
+                        <AllNoneOpenSection hidden={hiddenRows.length > 0} />
+                    </div>
+                ) : null}
                 <OthersWaitLine
                     local={hiddenWaiting.length}
                     revealed={revealed}

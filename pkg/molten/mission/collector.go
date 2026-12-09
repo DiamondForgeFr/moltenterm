@@ -31,6 +31,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten/gitwatch"
 	"github.com/wavetermdev/waveterm/pkg/molten/materials"
 	"github.com/wavetermdev/waveterm/pkg/molten/milestones"
+	"github.com/wavetermdev/waveterm/pkg/molten/perfcounters"
 	"github.com/wavetermdev/waveterm/pkg/molten/railorder"
 	"github.com/wavetermdev/waveterm/pkg/molten/resources"
 	"github.com/wavetermdev/waveterm/pkg/molten/secfix"
@@ -179,17 +180,27 @@ type projectState struct {
 	gitWatched bool
 	// The PRs read on their own after a push (ReplacePr), by number: a list read that started before is older.
 	prPatches map[int]prPatch
+	// What git said before, kept by the commits it depends on (git_read.go): a read only asks about what changed.
+	git *gitMemo
+	// What the snapshot said (snapshotDigest) when it was last written to the cache and last sent to the windows.
+	savedDigest     string
+	broadcastDigest string
+	// A window asked while a refresh ran, so it shows the project as refreshing until it is told the refresh ended.
+	sawRefreshing bool
 }
 
 type Collector struct {
 	lock     sync.Mutex
 	cacheDir string
 	run      Runner
-	publish  func(Snapshot)
-	now      func() time.Time
-	projects map[string]*projectState
-	watch    *gitwatch.Watcher
-	exists   func(dir string) bool
+	// publish is told at the end of every refresh; the windows are told through broadcast, only when what they show
+	// changed.
+	publish   func(Snapshot)
+	broadcast func(Snapshot)
+	now       func() time.Time
+	projects  map[string]*projectState
+	watch     *gitwatch.Watcher
+	exists    func(dir string) bool
 	// inflight counts the refresh goroutines still running, including the cache write after applyRefresh: the tests
 	// wait for it to reach zero before their temp folders go (#1874).
 	inflight int
@@ -214,6 +225,12 @@ func dirExists(dir string) bool {
 // UseWatcher re-reads a project's git when its repository changes instead of on a timer (FR-PERF-011).
 func (c *Collector) UseWatcher(watch *gitwatch.Watcher) {
 	c.watch = watch
+}
+
+// UseBroadcast sends a refreshed snapshot to the windows (#2844): only when it says something other than the last one
+// they were sent, or when one of them was told that the refresh was running. Without it the windows are not told.
+func (c *Collector) UseBroadcast(broadcast func(Snapshot)) {
+	c.broadcast = broadcast
 }
 
 func (c *Collector) track(dir string) (uint64, bool) {
@@ -278,6 +295,41 @@ func (c *Collector) loadCache(dir string) Snapshot {
 	return snap
 }
 
+// snapshotDigest names what a snapshot says, not when its git part was read nor whether a refresh is running: a read
+// that finds the project as it was says nothing new (#2844). The time of the GitHub read stays: the views that wait
+// for a read newer than a click follow it.
+func snapshotDigest(snap Snapshot) string {
+	snap.GitAt = 0
+	snap.Refreshing = false
+	data, err := json.Marshal(snap)
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+// settle says what the end of a refresh tells the disk and the windows, and notes it: both only when the snapshot says
+// something other than what each last got, the windows also when one of them saw the refresh running.
+func (c *Collector) settle(dir string, snap Snapshot) (save bool, broadcast bool) {
+	digest := snapshotDigest(snap)
+	c.lock.Lock()
+	defer c.lock.Unlock()
+	state := c.projects[dir]
+	if state == nil || digest == "" {
+		return true, true
+	}
+	save = digest != state.savedDigest
+	broadcast = digest != state.broadcastDigest || state.sawRefreshing
+	state.savedDigest = digest
+	if broadcast {
+		state.broadcastDigest = digest
+		// A refresh that started since is shown to its own askers as running: its end tells them.
+		state.sawRefreshing = state.refreshing && state.sawRefreshing
+	}
+	return save, broadcast
+}
+
 func (c *Collector) saveCache(snap Snapshot) {
 	if c.cacheDir == "" {
 		return
@@ -315,6 +367,9 @@ func (c *Collector) stateLocked(dir string) *projectState {
 	if !state.loaded {
 		state.snap = c.loadCache(dir)
 		state.loaded = true
+		if c.cacheDir != "" {
+			state.savedDigest = snapshotDigest(state.snap)
+		}
 	}
 	return state
 }
@@ -449,7 +504,11 @@ func (c *Collector) prepareGet(dir string, ask refreshAsk) (Snapshot, refreshPla
 		state.activeAt = c.now()
 	}
 	plan, start := c.startRefreshLocked(state, ask)
-	return c.snapshotLocked(state), plan, start
+	snap := c.snapshotLocked(state)
+	if snap.Refreshing {
+		state.sawRefreshing = true
+	}
+	return snap, plan, start
 }
 
 // Get answers at once with what is known (cached data first, NFR-MC-002) and starts a refresh when it is older than
@@ -584,7 +643,7 @@ func (c *Collector) refresh(dir string, plan refreshPlan) {
 	var gitSnap *GitSnapshot
 	var gitErr error
 	if plan.git {
-		gitSnap, gitErr = CollectGit(ctx, c.run, dir, plan.fetch)
+		gitSnap, gitErr = collectGit(ctx, c.run, dir, plan.fetch, c.gitMemoOf(dir))
 	}
 	var githubSnap *GithubSnapshot
 	if plan.github {
@@ -595,13 +654,34 @@ func (c *Collector) refresh(dir string, plan refreshPlan) {
 	snap.Pipeline = &report
 	snap.PrTarget = molten.PrTargetBranch(dir)
 	snap.WorkflowsStamp = WorkflowsStamp(dir)
-	c.saveCache(snap)
+	save, broadcast := c.settle(dir, snap)
+	if save {
+		c.saveCache(snap)
+	}
+	if broadcast && c.broadcast != nil {
+		c.broadcast(snap)
+	}
 	if c.publish != nil {
 		c.publish(snap)
 	}
 	if next, start := c.takeAgain(dir); start {
 		c.startRefresh(dir, next)
 	}
+}
+
+// gitMemoOf is the project's kept git answers; a project that left the collector's memory while it refreshed has none to
+// keep.
+func (c *Collector) gitMemoOf(dir string) *gitMemo {
+	c.lock.Lock()
+	defer c.lock.Unlock()
+	state := c.projects[dir]
+	if state == nil {
+		return makeGitMemo()
+	}
+	if state.git == nil {
+		state.git = makeGitMemo()
+	}
+	return state.git
 }
 
 // startRefresh counts the refresh before its goroutine starts, so a chained refresh is counted before the one that
@@ -656,6 +736,7 @@ func (c *Collector) applyRefresh(dir string, plan refreshPlan, gitSnap *GitSnaps
 }
 
 func publishSnapshot(snap Snapshot) {
+	perfcounters.CountPublish(perfcounters.MissionPrefix, snap)
 	wps.Broker.Publish(wps.WaveEvent{
 		Event:  UpdateEvent,
 		Scopes: []string{snap.Dir},
@@ -710,7 +791,6 @@ func Start() {
 	// The CI/CD panel's live answer (#2695) follows the collector's GitHub reads, the local runs and the local CI.
 	var cicd *Cicd
 	collector := MakeCollector(CacheDir(dataDir), ExecRunner, func(snap Snapshot) {
-		publishSnapshot(snap)
 		goRecovered("molten:mission:groups:refreshed", groups.Refreshed)
 		rv := reviews
 		goRecovered("molten:mission:reviews:refreshed", func() { rv.Refreshed(snap) })
@@ -718,6 +798,8 @@ func Start() {
 			live.SnapshotChanged(snap)
 		}
 	})
+	// What follows a refresh runs after each one; the windows are sent the snapshot only when it changed (#2844).
+	collector.UseBroadcast(publishSnapshot)
 	// The sessions list reads its PRs from this cache (#933).
 	useSessionCollector(collector)
 	trust := MakeTrustStore(filepath.Join(CacheDir(dataDir), TrustFileName))

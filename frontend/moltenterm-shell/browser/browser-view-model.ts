@@ -31,6 +31,7 @@ import { getContexts } from "../contexts/context-store";
 import { captureFavicon } from "../favicon/favicon-store";
 import { I18nModel, t } from "../i18n/i18n";
 import { translate } from "../i18n/i18n-core";
+import { lazyViewComponent } from "../lazy/view-lazy";
 import { serverErrorText, serverText } from "../i18n/server-text";
 import { anchoredMenuEvent, buttonMenuAnchor } from "../menu/menu-anchor";
 import { openSettingsSection } from "../settings/settings-open";
@@ -157,7 +158,6 @@ import {
     shareMenuItems,
 } from "./browser-share";
 import { browserTabMenu } from "./browser-tab-menu";
-import { BrowserView } from "./browser-view";
 import type { PageSecurityApi } from "./browser-webview";
 import { type ClearDataRequest } from "./clear-data-dialog";
 import { ClientCertificateModel } from "./client-certificate-store";
@@ -195,6 +195,9 @@ import { ClearCacheKind, ClearSiteKind, siteOriginOf } from "./site-data";
 import { SitePermissionModel } from "./site-permission-store";
 
 const PersistDelayMs = 400;
+
+// The panel's component, its toolbar, tabs and pages, loads when the first browser panel mounts, not with the entry (#2846).
+const LazyBrowserView = lazyViewComponent(() => import("./browser-view").then((m) => m.BrowserView));
 
 // The origins a normal page showed that a conversion remembers, at most (#2727).
 const MaxShownOrigins = 32;
@@ -1251,7 +1254,7 @@ export class BrowserViewModel implements ViewModel {
     }
 
     get viewComponent(): ViewComponent {
-        return BrowserView;
+        return LazyBrowserView;
     }
 
     state(): BrowserState {

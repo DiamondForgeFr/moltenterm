@@ -8,6 +8,8 @@ import * as WOS from "@/app/store/wos";
 import { atom, useAtomValue } from "jotai";
 import { useEffect, useMemo, useState } from "react";
 import { agentCallName, type AgentStateInfo } from "../agent-state-model";
+import { useAgentsRead } from "../agent-state-reads";
+import { agentBlockIdsAtom } from "../agent-state-slices";
 import { AgentStates } from "../agent-state-store";
 import { t } from "../i18n/i18n";
 import { MoltentermNotifications } from "../notifications-store";
@@ -23,9 +25,8 @@ const SubagentExpiryGraceMs = 50;
 
 // The terminal that first handed each agent terminal work, from the blocks' meta.
 const handedByAtom = atom((get) => {
-    const data = get(AgentStates.getInstance().dataAtom);
     const rtn: Record<string, string> = {};
-    for (const id of Object.keys(data.states)) {
+    for (const id of get(agentBlockIdsAtom(AgentStates.getInstance().dataAtom))) {
         const block = get(WOS.getWaveObjectAtom<Block>(WOS.makeORef("block", id)));
         const parent = (block?.meta as Record<string, unknown>)?.[HandedByMetaKey];
         if (typeof parent === "string" && parent) {
@@ -40,23 +41,25 @@ export type LinkedAgentRow = LinkedAgent & { workspaceId?: string; tabId?: strin
 export function useLinkedAgents(blockId: string): LinkedAgentRow[] {
     const history = useAtomValue(AgentInfoModel.getInstance().historyAtom);
     const handedBy = useAtomValue(handedByAtom);
-    const data = useAtomValue(AgentStates.getInstance().dataAtom);
-    return useMemo(() => {
-        const nameOf = (id: string) => {
-            const info = data.states[id];
-            return info ? agentCallName(info, "") : "";
-        };
-        return linkedAgents(blockId, history, handedBy, nameOf).map((row) => {
-            const info = data.states[row.blockId];
-            return {
-                ...row,
-                name: row.name || t("agentInfo.aTerminal"),
-                info,
-                workspaceId: info?.workspaceid,
-                tabId: info?.tabid,
+    return useAgentsRead(
+        (data) => {
+            const nameOf = (id: string) => {
+                const info = data.states[id];
+                return info ? agentCallName(info, "") : "";
             };
-        });
-    }, [blockId, history, handedBy, data]);
+            return linkedAgents(blockId, history, handedBy, nameOf).map((row) => {
+                const info = data.states[row.blockId];
+                return {
+                    ...row,
+                    name: row.name || t("agentInfo.aTerminal"),
+                    info,
+                    workspaceId: info?.workspaceid,
+                    tabId: info?.tabid,
+                };
+            });
+        },
+        [blockId, history, handedBy]
+    );
 }
 
 export function useWorkspaceName(workspaceId: string): string {

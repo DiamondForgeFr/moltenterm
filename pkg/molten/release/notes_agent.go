@@ -211,7 +211,8 @@ func (e *Env) writeNotes(ctx context.Context, wt string, p *Project, tag string,
 	e.printf("Engineering record written: %s (%d commit(s), %d ticket(s) since %s).\n", p.InternalNotesFile(tag), len(facts.Subjects), len(facts.Tickets), facts.sinceLabel())
 	body := ""
 	how := "from the commit subjects"
-	if argv := e.notesAgent(ctx, p, wt); len(argv) > 0 && !plain {
+	argv := e.notesAgent(ctx, p, wt)
+	if len(argv) > 0 && !plain {
 		body = e.agentNotes(ctx, wt, argv, facts, record)
 		if body == "" {
 			e.printf("Falling back to the commit subjects: review them, they may read oddly.\n")
@@ -228,12 +229,18 @@ func (e *Env) writeNotes(ctx context.Context, wt string, p *Project, tag string,
 		return "", err
 	}
 	e.printf("Public notes written %s: %s.\n", how, p.NotesFile(tag))
+	if plain {
+		argv = nil
+	}
+	if err := e.translateNotes(ctx, wt, p, tag, notes, argv, facts.Repo, p.NoteLanguages); err != nil {
+		return "", err
+	}
 	return notesPath, nil
 }
 
 // keepNotes stamps the day of the cut on notes the release branch already carries (written by hand ahead of it), and
-// says what finalize would refuse in them.
-func (e *Env) keepNotes(notesPath string, repo string) error {
+// says what finalize would refuse in them. rel is the file as the project names it.
+func (e *Env) keepNotes(notesPath string, rel string, repo string) error {
 	data, err := os.ReadFile(notesPath)
 	if err != nil {
 		return err
@@ -244,10 +251,10 @@ func (e *Env) keepNotes(notesPath string, repo string) error {
 		return err
 	}
 	if notes.IsDraft() {
-		e.printf("Warning: the notes are marked draft: true. Rewrite them and remove that line: finalize refuses a draft.\n")
+		e.printf("Warning: %s is marked draft: true. Rewrite it and remove that line: finalize refuses a draft.\n", rel)
 	}
 	for _, problem := range AuditPublicNotes(notes.Body, repo) {
-		e.printf("Warning: finalize will refuse the notes: %s.\n", problem)
+		e.printf("Warning: finalize will refuse %s: %s.\n", rel, problem)
 	}
 	return nil
 }
@@ -271,22 +278,36 @@ func (e *Env) originRepo(ctx context.Context, dir string) string {
 
 // PreparedNotesPath is where the public notes of a tag are in the release worktree.
 func (e *Env) PreparedNotesPath(ctx context.Context, tag string) (string, error) {
-	p, err := e.LoadProject(ctx)
+	paths, err := e.PreparedNotesPaths(ctx, tag)
 	if err != nil {
 		return "", err
 	}
+	return paths[0], nil
+}
+
+// PreparedNotesPaths are the public notes of a tag in the release worktree, the reference file first and then one per
+// language of versions.notelanguages (#2834).
+func (e *Env) PreparedNotesPaths(ctx context.Context, tag string) ([]string, error) {
+	p, err := e.LoadProject(ctx)
+	if err != nil {
+		return nil, err
+	}
 	if _, _, err := p.releaseOf(tag); err != nil {
-		return "", err
+		return nil, err
 	}
 	wt, err := e.ReleaseWorktree(ctx, p.Root)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	path := filepath.Join(wt, p.NotesFile(tag))
-	if !insideDir(wt, path) {
-		return "", fmt.Errorf("versions.notes (%s) leaves the project", p.Notes)
+	var paths []string
+	for _, language := range append([]string{""}, p.NoteLanguages...) {
+		path := filepath.Join(wt, p.NotesFileIn(tag, language))
+		if !insideDir(wt, path) {
+			return nil, fmt.Errorf("versions.notes (%s) leaves the project", p.Notes)
+		}
+		paths = append(paths, path)
 	}
-	return path, nil
+	return paths, nil
 }
 
 type NotesOptions struct {
@@ -294,11 +315,14 @@ type NotesOptions struct {
 	Plain bool
 	// Only audit the notes as they are, and say what finalize would refuse.
 	Check bool
+	// Keep the English notes as they are and write the other languages again from them (#2834).
+	Translate bool
 }
 
 // Notes rewrites the notes of a prepared release (the Rewrite step beside them in Mission Control, or a terminal):
-// the engineering record again, and the public notes by the agent or from the commit subjects. With Check, it only
-// audits them.
+// the engineering record again, the public notes by the agent or from the commit subjects, and the notes of the other
+// languages translated from the English ones. With Translate, only those translations are written again, from the
+// English notes as they are. With Check, it only audits every notes file.
 func (e *Env) Notes(ctx context.Context, tag string, opts NotesOptions) error {
 	p, err := e.LoadProject(ctx)
 	if err != nil {
@@ -331,22 +355,29 @@ func (e *Env) Notes(ctx context.Context, tag string, opts NotesOptions) error {
 		return fmt.Errorf("versions.notes (%s) leaves the project", p.Notes)
 	}
 	if opts.Check {
-		data, err := os.ReadFile(notesPath)
+		checked, err := e.checkNotesFiles(ctx, p, wt, tag)
 		if err != nil {
-			return fmt.Errorf("%s is missing: prepare %s again", p.NotesFile(tag), tag)
-		}
-		if err := checkPublicNotes(string(data), e.originRepo(ctx, wt)); err != nil {
 			return err
 		}
-		e.printf("The notes of %s can be public.\n", tag)
+		e.printf("The notes of %s can be public: %s.\n", tag, strings.Join(checked, ", "))
 		return nil
 	}
-	notesPath, err = e.writeNotes(ctx, wt, p, tag, v, opts.Plain)
-	if err != nil {
+	if opts.Translate {
+		if err := e.retranslateNotes(ctx, wt, p, tag); err != nil {
+			return err
+		}
+	} else if notesPath, err = e.writeNotes(ctx, wt, p, tag, v, opts.Plain); err != nil {
 		return err
 	}
 	e.formatRelease(ctx, p, wt, tag)
-	if data, err := os.ReadFile(notesPath); err == nil {
+	for _, language := range append([]string{""}, p.NoteLanguages...) {
+		data, err := os.ReadFile(filepath.Join(wt, p.NotesFileIn(tag, language)))
+		if err != nil {
+			continue
+		}
+		if language != "" {
+			e.printf("\n--- %s: %s ---", language, p.NotesFileIn(tag, language))
+		}
 		e.printf("\n%s\n", strings.TrimSpace(ParsePublicNotes(string(data)).Body))
 	}
 	e.printf("\n%s%s\n", NotesMarker, notesPath)

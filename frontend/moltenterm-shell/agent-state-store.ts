@@ -14,8 +14,6 @@ import {
     AgentStateInfo,
     AgentStatesCommand,
     AgentStatesData,
-    agentStatesOfBlocks,
-    agentStatesOfWorkspace,
     AgentStatesRoute,
     applyAgentStates,
     EmptyAgentStates,
@@ -23,8 +21,13 @@ import {
     mostUrgentAgentState,
     reconcileAgentStates,
     splitOwnStates,
-    workingAgentCount,
 } from "./agent-state-model";
+import {
+    agentOfBlockAtom,
+    readAgentsOfBlocks,
+    stateCountOfWorkspaceAtom,
+    urgentOfWorkspaceAtom,
+} from "./agent-state-slices";
 import { onEventsResubscribed } from "./ws-resubscribe";
 
 const SnapshotTimeoutMs = 5000;
@@ -148,15 +151,14 @@ export class AgentStates {
         load();
     }
 
+    // The agent of one block: it changes only when that agent does, and the others' events do not run it again.
     blockAtom(blockId: string): Atom<AgentStateInfo> {
         let rtn = this.blockAtoms.get(blockId);
         if (rtn == null) {
             // His own session has no place in a list, but its terminal is a terminal like any other when it is opened.
-            rtn = atom((get) =>
-                blockId == null
-                    ? null
-                    : (get(this.dataAtom).states[blockId] ?? get(this.ownDataAtom).states[blockId] ?? null)
-            );
+            const shared = agentOfBlockAtom(this.dataAtom, blockId);
+            const own = agentOfBlockAtom(this.ownDataAtom, blockId);
+            rtn = atom((get) => (blockId == null ? null : (get(shared) ?? get(own))));
             this.blockAtoms.set(blockId, rtn);
         }
         return rtn;
@@ -165,7 +167,7 @@ export class AgentStates {
     workspaceAtom(workspaceId: string): Atom<AgentStateInfo> {
         let rtn = this.workspaceAtoms.get(workspaceId);
         if (rtn == null) {
-            rtn = atom((get) => mostUrgentAgentState(agentStatesOfWorkspace(get(this.dataAtom), workspaceId)));
+            rtn = urgentOfWorkspaceAtom(this.dataAtom, workspaceId);
             this.workspaceAtoms.set(workspaceId, rtn);
         }
         return rtn;
@@ -176,7 +178,7 @@ export class AgentStates {
     workspaceWorkingAtom(workspaceId: string): Atom<number> {
         let rtn = this.workspaceWorkingAtoms.get(workspaceId);
         if (rtn == null) {
-            rtn = atom((get) => workingAgentCount(agentStatesOfWorkspace(get(this.dataAtom), workspaceId)));
+            rtn = stateCountOfWorkspaceAtom(this.dataAtom, workspaceId, "working");
             this.workspaceWorkingAtoms.set(workspaceId, rtn);
         }
         return rtn;
@@ -184,6 +186,6 @@ export class AgentStates {
 
     // A tab's blocks are read from the tab object (a pane moved to another tab follows it).
     tabAtom(blockIdsAtom: Atom<string[]>): Atom<AgentStateInfo> {
-        return atom((get) => mostUrgentAgentState(agentStatesOfBlocks(get(this.dataAtom), get(blockIdsAtom))));
+        return atom((get) => mostUrgentAgentState(readAgentsOfBlocks(get, this.dataAtom, get(blockIdsAtom))));
     }
 }

@@ -10,16 +10,15 @@
 // when they arrive, leave, reorder or change section (#1063, reviews-motion.tsx). A card opens the PR's assisted review; the keyboard walks the cards of the
 // open sections (arrows, Home, End) and Enter opens one.
 
-import type { BlockNodeModel } from "@/app/block/blocktypes";
 import { atoms, getBlockMetaKeyAtom } from "@/app/store/global";
 import { globalStore } from "@/app/store/jotaiStore";
 import { fireAndForget } from "@/util/util";
-import { atom, Atom, useAtomValue } from "jotai";
+import { useAtomValue } from "jotai";
 import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AgentChain } from "../agent-chain-store";
 import { AgentStates } from "../agent-state-store";
 import { EmptyState } from "../empty-state";
-import { I18nModel, t as translate, useLocale, useT, useTCount } from "../i18n/i18n";
+import { useLocale, useT, useTCount } from "../i18n/i18n";
 import { errorPhrase, Phrase, phrase, useWordPhrase } from "../i18n/phrase";
 import { ActiveProject, MissionFrame, MissionHeader } from "../mission/mission-frame";
 import { MissionSnapshot } from "../mission/mission-model";
@@ -59,7 +58,6 @@ import { leftoverOwnerCard, leftoverTurnRows } from "./reviews-leftover-owner-mo
 import { leftoverRows } from "./reviews-leftovers-model";
 import { LegendButton } from "./reviews-legend";
 import {
-    MoltentermReviewsView,
     nextRow,
     rebaseAskKey,
     ReviewPr,
@@ -88,7 +86,7 @@ import {
     waitsForYou,
 } from "./reviews-owners-model";
 import { useViewScope, ViewScope } from "./reviews-owners-store";
-import { NoneOpenLine, ProjectTail } from "./reviews-project-tail";
+import { NoneOpenSection, ProjectTail } from "./reviews-project-tail";
 import {
     AllProjects,
     followedAgentFolders,
@@ -127,13 +125,14 @@ import {
 import { ReviewsModel } from "./reviews-store";
 import { agentsSummary, leftoversSummary, readySummary, runningSummary, yoursSummary } from "./reviews-summary";
 import { useUpcomingAnswer } from "./reviews-upcoming-client";
+import type { ReviewsViewModel } from "./reviews-view-model";
 import { useOutsideOtherProjects } from "./reviews-workspace";
 import { securityUnblockFirst } from "./security-card-model";
 import { useSecurityFixConsent } from "./security-fix-block-actions";
 import { SecurityFixHiddenStore, useSecurityFixHidden } from "./security-fix-hidden-store";
 import { mergedFixKey, securityFilledBlock, securityFixBlockViews } from "./security-fix-panel-model";
 
-export { MoltentermReviewsView, ReviewRow, ReviewsList };
+export { ReviewRow, ReviewsList };
 
 // How long a PR another surface asked for stays marked.
 const FocusMarkMs = 4000;
@@ -150,36 +149,7 @@ const ProjectWithoutFolder = lazy(() =>
     import("./reviews-projects").then((m) => ({ default: m.ProjectWithoutFolder }))
 );
 
-export class ReviewsViewModel implements ViewModel {
-    viewType = MoltentermReviewsView;
-    blockId: string;
-    nodeModel: BlockNodeModel;
-    viewIcon = atom("code-pull-request");
-    viewName = atom((get) => {
-        get(I18nModel.getInstance().localeAtom);
-        return translate("reviews.viewName");
-    });
-    noPadding = atom(true);
-    // The owners filter lives in the panel's header (FR-REV-034 AC12): the funnel among the icon buttons, the names
-    // next to the title.
-    owners: OwnersFilter;
-    endIconButtons: Atom<IconButtonDecl[]>;
-    viewText: Atom<HeaderElem[]>;
-
-    constructor({ blockId, nodeModel }: ViewModelInitType) {
-        this.blockId = blockId;
-        this.nodeModel = nodeModel;
-        this.owners = new OwnersFilter(blockId);
-        this.endIconButtons = this.owners.buttonsAtom;
-        this.viewText = this.owners.textAtom;
-    }
-
-    get viewComponent(): ViewComponent {
-        return ReviewsView;
-    }
-}
-
-function ReviewsView({ model }: ViewComponentProps<ReviewsViewModel>) {
+export function ReviewsView({ model }: ViewComponentProps<ReviewsViewModel>) {
     const t = useT();
     const workspace = useAtomValue(atoms.workspace);
     const filters = useAtomValue(ReviewsProjectFilter.getInstance().filtersAtom);
@@ -926,10 +896,10 @@ function ReviewsList({
                 ) : null}
                 {bannerOnTop ? <BatchBanner run={batchRun} ids={shownIds} /> : null}
                 {queueTurn == null ? queueBlock(false) : null}
-                {sections.length === 0 ? (
-                    <NoneOpenLine target={answer.target} hidden={scoped.hidden.length > 0} />
-                ) : null}
                 <div className="relative flex flex-col">
+                    {sections.length === 0 ? (
+                        <NoneOpenSection dir={dir} target={answer.target} hidden={scoped.hidden.length > 0} />
+                    ) : null}
                     <CardMotion dir={dir} layout={motionLayout} merged={mergedNumbers} around={motionAround}>
                         {sections.map((section) => {
                             const isOpen = turnOpen(section.turn);

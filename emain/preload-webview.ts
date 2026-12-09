@@ -4,8 +4,8 @@
 import { ipcRenderer } from "electron";
 // MOLTENTERM-PATCH (#2422)
 import { installAnnotateGuest } from "./moltenterm-annotate-guest";
-// MOLTENTERM-PATCH (#971)
-import { GateEventTypes, WebviewInputGate } from "./moltenterm-webview-input-gate";
+// MOLTENTERM-PATCH (#971, #2852)
+import { installWebviewInputGate } from "./moltenterm-webview-input-gate";
 // MOLTENTERM-PATCH (#1980)
 import { installInsecurePasswordGuest } from "./moltenterm-insecure-password-guest";
 
@@ -40,17 +40,12 @@ document.addEventListener("mouseup", (event) => {
     }
 });
 
-// MOLTENTERM-PATCH (#300, #302, #971): a click or key of the user in a page an agent drives is held back until the user
-// takes over in the panel (emain/moltenterm-webview-input-gate.ts); emain answers that a page under no agent's control
-// takes all input. Captured before the page's own listeners. emain tells the agent's own input from the user's by
-// matching each report against the input it dispatched, so the report says which button and point, or which key: never
-// the text of a field.
-const moltentermInputGate = new WebviewInputGate(
-    (report) => ipcRenderer.sendSync("moltenterm-webview-input", report) !== false
-);
-for (const type of GateEventTypes) {
-    window.addEventListener(type, (event) => moltentermInputGate.handle(event as any), true);
-}
+// MOLTENTERM-PATCH (#300, #302, #971, #2852): a click or key of the user in a page an agent drives is held back until
+// the user takes over in the panel (emain/moltenterm-webview-input-gate.ts); a page under no agent's control takes all
+// input, and emain tells the gate when that changes, so the gate asks only while an agent controls the page. Captured
+// before the page's own listeners. emain tells the agent's own input from the user's by matching each report against
+// the input it dispatched, so the report says which button and point, or which key: never the text of a field.
+installWebviewInputGate(ipcRenderer, window, document);
 
 // MOLTENTERM-PATCH (#2422): the comment overlay of the web page panel (FR-BRW-017). It listens for the panel's `start`
 // and does nothing else until then.

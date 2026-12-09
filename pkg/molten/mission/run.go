@@ -6,6 +6,7 @@ package mission
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -60,6 +61,19 @@ func runEnvOf(ctx context.Context) []string {
 	return vars
 }
 
+type runInputKey struct{}
+
+// WithRunInput gives the command ExecRunner runs with this context the bytes as its standard input: a Runner has no
+// parameter for it, and `git cat-file --batch` reads its questions from there (#2844).
+func WithRunInput(ctx context.Context, input []byte) context.Context {
+	return context.WithValue(ctx, runInputKey{}, input)
+}
+
+func runInputOf(ctx context.Context) []byte {
+	input, _ := ctx.Value(runInputKey{}).([]byte)
+	return input
+}
+
 func commandEnv() []string {
 	env := []string{}
 	for _, kv := range os.Environ() {
@@ -95,7 +109,27 @@ func (b *limitedBuffer) Write(p []byte) (int, error) {
 
 // ExecRunner runs programs with the login shell's PATH; the error carries the program's last error line.
 func ExecRunner(ctx context.Context, dir string, name string, args ...string) ([]byte, error) {
-	return ExecRunnerInput(ctx, dir, nil, name, args...)
+	return ExecRunnerInput(ctx, dir, runInputOf(ctx), name, args...)
+}
+
+// commandError is a program's failure with the text callers have always read; the cause stays reachable, so that a
+// caller can tell an exit status from a program that could not start.
+type commandError struct {
+	text  string
+	cause error
+}
+
+func (e *commandError) Error() string { return e.text }
+
+func (e *commandError) Unwrap() error { return e.cause }
+
+// exitStatus is the exit status of a program that ran and failed, -1 for any other error.
+func exitStatus(err error) int {
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return exit.ExitCode()
+	}
+	return -1
 }
 
 // ExecRunnerInput is ExecRunner with input on the program's standard input (none when input is nil).
@@ -103,6 +137,10 @@ func ExecRunnerInput(ctx context.Context, dir string, input []byte, name string,
 	program, err := findProgram(name)
 	if err != nil {
 		return nil, err
+	}
+	// Every gh call goes through the one GithubClient (#2850), which runs the program through this function again.
+	if name == "gh" && input == nil && !runsDirect(ctx) {
+		return sharedGithubClient().Run(ctx, dir, name, args...)
 	}
 	// The program is resolved before the command is built: exec.Command looks the bare name up in the process's own
 	// PATH and keeps that failure in cmd.Err, which setting cmd.Path afterwards does not clear.
@@ -120,7 +158,7 @@ func ExecRunnerInput(ctx context.Context, dir string, input []byte, name string,
 		if msg == "" {
 			msg = err.Error()
 		}
-		return stdout.Bytes(), fmt.Errorf("%s %s: %s", name, strings.Join(args, " "), msg)
+		return stdout.Bytes(), &commandError{text: fmt.Sprintf("%s %s: %s", name, strings.Join(args, " "), msg), cause: err}
 	}
 	return stdout.Bytes(), nil
 }

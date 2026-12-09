@@ -280,7 +280,10 @@ function cardMotion(input: CardInput, works: boolean): "state" | "agent" | null 
         return null;
     }
     const stopped = input.taskState === "stuck";
-    const moves = (input.agents ?? []).some((a) => agentLineMoves(a, stopped && a === input.taskOwner));
+    // The task's own agent has a line of the card even when the branch's agents do not list it (agentLines).
+    const agents = input.agents ?? [];
+    const lines = input.taskOwner != null && !agents.includes(input.taskOwner) ? [...agents, input.taskOwner] : agents;
+    const moves = lines.some((a) => agentLineMoves(a, stopped && a === input.taskOwner));
     return moves ? "agent" : "state";
 }
 
@@ -358,6 +361,35 @@ function isWorking(agent: AgentBarFacts): boolean {
     return agent.state === "working" || agent.kind === "background";
 }
 
+// taskRunner (#2890): the terminal a task was handed to (Hand the rebase over, Analyze and resolve, Resume) while that task
+// runs: at work, waiting for the developer, or just started and given StuckGraceMs to begin. It is on evidence (the task
+// named it, its terminal is open), so the card is its work even when the branch's agents do not list it at work: a
+// rebase detaches its worktree's HEAD, and wavesrv then places the agent on no branch. Its task stops running, and the
+// card says it was interrupted, once it went idle since the ask or, on another branch, once its grace is over
+// (prTaskState). A background guess is no runner.
+function taskRunner(input: CardInput): AgentBarFacts {
+    const owner = input.taskOwner;
+    if (owner == null || owner.kind !== "panel" || owner.batch) {
+        return null;
+    }
+    if (input.task == null || input.taskState !== "running" || !input.taskLive) {
+        return null;
+    }
+    return owner;
+}
+
+// leftoverWorkOnly: no agent said to work on the branch works on the pull request itself, on evidence. Each is a
+// background agent, which wavesrv guesses from its worktree's recent changes (BackgroundActivityWindow, #2879), or a
+// panel whose own turn ended and whose work is only what that turn left running, none of it tied to the branch (#2902,
+// leftoverWork): a count of background tasks proves no work on this pull request.
+function leftoverWorkOnly(agents: AgentBarFacts[]): boolean {
+    const working = agents.filter(isWorking);
+    return working.length > 0 && working.every((a) => a.kind === "background" || (a.kind === "panel" && a.leftover));
+}
+
+// The states where the pull request is the developer's to merge now.
+const MergeKinds = new Set<CardStateKind>(["ready", "fix-merge"]);
+
 // validateRefusal: why GitHub refuses the merge, as the menu says it (validateBlocked's reasons).
 export function validateRefusal(pr: ReviewPr): Phrase {
     if (pr.draft) {
@@ -417,6 +449,18 @@ function pickKind(input: CardInput, waiting: AgentBarFacts, working: AgentBarFac
     // theirs and they stopped, so the card says whose turn it is next, never "an agent is on it" with the dominoes.
     const known = (input.agents ?? []).length > 0;
     const inferred = !known && (input.agentReadies ? input.recentCommit : input.boardTurn?.owner === "agent");
+    // #2879: a guess never outranks the pull request's own state. A ready pull request GitHub can merge, its checks
+    // green, is the developer's to merge even while its worktree changed lately: the agent's line still shows under the
+    // card, but the card is no longer "In progress". #2902: so is one whose lead's turn ended, whatever its background
+    // tasks claim. A panel in its turn, a sub-agent at work on it or a task's runner, on evidence, keeps it (#2712,
+    // #1796, #2890).
+    const leftover = working?.kind === "background" || (working?.kind === "panel" && working.leftover);
+    if (leftover && !pr.draft && working !== taskRunner(input) && leftoverWorkOnly(input.agents ?? [])) {
+        const own = pickKind(input, null, null);
+        if (MergeKinds.has(own)) {
+            return own;
+        }
+    }
     if (working != null) {
         return "agent-working";
     }
@@ -825,8 +869,15 @@ function cardTags(input: CardInput): CardTag[] {
 export function cardState(input: CardInput): CardState {
     const { pr } = input;
     const agents = input.agents ?? [];
-    const waiting = agents.find((a) => a.kind === "panel" && a.state === "waiting");
-    const working = agents.find(isWorking);
+    // #2890: the task's running agent counts as the branch's own ones do, before a background guess.
+    const runner = taskRunner(input);
+    const waiting =
+        agents.find((a) => a.kind === "panel" && a.state === "waiting") ??
+        (runner?.state === "waiting" ? runner : undefined);
+    const working =
+        agents.find((a) => a.state === "working") ??
+        (runner != null && runner.state !== "waiting" ? runner : undefined) ??
+        agents.find(isWorking);
     const kind = pickKind(input, waiting, working);
     const failed = checksOf(pr.ci, "failure");
     const said = new Set<string>();
@@ -1138,12 +1189,14 @@ export function cardState(input: CardInput): CardState {
     if (input.security?.own != null && isSecurityFixStoppable(input.security.own.fix)) {
         menu = withSecurityStop(menu, input.security.own.fix.fingerprint);
     }
+    // #2879: a ready card the guessed agent no longer holds says what truly runs on it, not that agent's guess.
+    const statusWorking = MergeKinds.has(kind) ? null : working;
     const status = cardStatus(
         input,
         kind,
         {
-            working,
-            workingName: agentCardName(working),
+            working: statusWorking,
+            workingName: agentCardName(statusWorking),
             waitingName: agentCardName(waiting),
             stoppedName: lead?.name ? phrase("reviews.card.name", { name: lead.name }) : agentCardName(agent),
             taskName: phrase("reviews.card.name", { name: input.task?.name || "" }),

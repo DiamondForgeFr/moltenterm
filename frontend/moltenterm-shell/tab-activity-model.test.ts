@@ -96,6 +96,25 @@ describe("tab activity state", () => {
             false,
         ]);
     });
+
+    // #2848: a view with background throttling off (the spare while it loads, a view while it is brought on screen)
+    // reports document.visibilityState "visible" whether or not anyone sees it, so its document says nothing about it.
+    // What pauses its jobs is read apart from the document: the workspace (another tab or workspace on screen) and the
+    // window (minimised, not shown), told by Electron main.
+    it("pauses a view whose document reports visible whatever it shows, from the workspace and the window", () => {
+        const unthrottled = { documentVisible: true, documentFocused: true };
+        expect(deriveActivity(inputs({ ...unthrottled, onScreen: false }))).toBe("hidden");
+        expect(deriveActivity(inputs({ ...unthrottled, onScreen: false, window: null }))).toBe("hidden");
+        expect(
+            deriveActivity(inputs({ ...unthrottled, window: { focused: true, minimized: true, shown: true } }))
+        ).toBe("minimized");
+        expect(
+            deriveActivity(inputs({ ...unthrottled, window: { focused: true, minimized: false, shown: false } }))
+        ).toBe("minimized");
+        // a throttled one that nobody sees reports it too, and a job paused for either reason is paused for both
+        expect(deriveActivity(inputs({ onScreen: true, documentVisible: false }))).toBe("hidden");
+        expect(periodFor(whileShown(3000), "hidden")).toBeNull();
+    });
 });
 
 describe("activity policies", () => {

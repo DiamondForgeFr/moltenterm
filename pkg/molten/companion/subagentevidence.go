@@ -374,8 +374,12 @@ func (e *workEvidence) turnOpen(turn turnFacts, folder string) bool {
 	return turn.asking > 0 && e.now-turn.asking <= apiBound
 }
 
-// A sub-agent the lead stopped (#2783): its TaskStop's result, or a notification that it was killed. TaskStop and Esc
-// leave its meta unfinished and its transcript where it stood, so its own files cannot tell that end.
+// A sub-agent the lead saw end (#2783, #2886): its TaskStop's result, or a task notification that it was killed, that
+// it failed, or that it completed (not one that says it waits on its own background work). TaskStop and Esc leave its
+// meta unfinished and its transcript where it stood; a completed agent whose last command never reported its end (a
+// PreToolUse with no PostToolUse, a background launch with no notification in its own transcript) leaves that command
+// pending in its files for good. Its own files cannot tell either end: the lead's transcript does, and it is the same
+// evidence Claude Code's own task list goes by.
 var leadStops = struct {
 	lock    sync.Mutex
 	entries map[string]leadStopsEntry
@@ -387,10 +391,15 @@ type leadStopsEntry struct {
 	stops map[string]int64
 }
 
-const maxLeadStopsCache = 64
+const (
+	maxLeadStopsCache = 64
+	// The ends kept per lead: the newest, a long lead session having started hundreds of agents.
+	maxLeadEnds = 256
+)
 
-// claudeLeadStops reads, at most once per version of the lead's transcript, the sub-agents its last part says the lead
-// stopped, with when: agent id → Unix milliseconds.
+// claudeLeadStops reads, at most once per version of the lead's transcript, the sub-agents its last part says ended,
+// with when: agent id → Unix milliseconds. An end read before stays known while the transcript grows (#2886): a busy
+// lead writes more than the part read in an hour, and the end of an agent that left a command pending would be lost.
 func claudeLeadStops(sessionPath string) map[string]int64 {
 	info, err := os.Stat(sessionPath)
 	if err != nil || !info.Mode().IsRegular() {
@@ -406,44 +415,99 @@ func claudeLeadStops(sessionPath string) map[string]int64 {
 	if err != nil {
 		return nil
 	}
-	stops := leadStopsOf(tail)
+	ends, reopened := leadStopsOf(tail)
+	if ok && info.Size() >= entry.size {
+		ends = mergeLeadEnds(entry.stops, ends, reopened)
+	}
 	leadStops.lock.Lock()
 	defer leadStops.lock.Unlock()
 	if len(leadStops.entries) >= maxLeadStopsCache {
 		leadStops.entries = map[string]leadStopsEntry{}
 	}
-	leadStops.entries[sessionPath] = leadStopsEntry{size: info.Size(), mod: info.ModTime().UnixNano(), stops: stops}
-	return stops
+	leadStops.entries[sessionPath] = leadStopsEntry{size: info.Size(), mod: info.ModTime().UnixNano(), stops: ends}
+	return ends
 }
 
-func leadStopsOf(tail []byte) map[string]int64 {
-	stops := map[string]int64{}
+// leadEndStatus tells whether a task notification's status ends the agent it names.
+func leadEndStatus(status string) bool {
+	switch status {
+	case "completed", "failed", "error", "killed", "stopped", "cancelled", "canceled":
+		return true
+	}
+	return false
+}
+
+// leadStopsOf reads the ends a part of the lead's transcript tells, in order: ends, agent id → when; reopened, the
+// agents whose latest notification there says they wait on their own background work, which ends nothing before it.
+func leadStopsOf(tail []byte) (map[string]int64, map[string]int64) {
+	ends, reopened := map[string]int64{}, map[string]int64{}
 	for _, line := range splitLines(tail) {
-		var ids []string
-		if bytes.Contains(line, stopMarker) {
-			for _, m := range backgroundStopRegex.FindAllSubmatch(line, -1) {
-				ids = append(ids, string(m[1]))
-			}
-		}
-		if bytes.Contains(line, notificationMarker) {
-			for _, m := range backgroundEndRegex.FindAllSubmatch(line, -1) {
-				switch string(m[2]) {
-				case "killed", "stopped", "cancelled", "canceled":
-					ids = append(ids, string(m[1]))
-				}
-			}
+		hasStop, hasNotification := bytes.Contains(line, stopMarker), bytes.Contains(line, notificationMarker)
+		if !hasStop && !hasNotification {
+			continue
 		}
 		at := recordStampMs(line)
-		for _, id := range ids {
-			if len(stops) < maxPendingCommand || stops[id] > 0 {
-				stops[id] = max(stops[id], at)
+		end := func(id string) {
+			delete(reopened, id)
+			ends[id] = max(ends[id], at)
+		}
+		if hasStop {
+			for _, m := range backgroundStopRegex.FindAllSubmatch(line, -1) {
+				end(string(m[1]))
+			}
+		}
+		if !hasNotification {
+			continue
+		}
+		notes, _ := taskNotifications(string(line))
+		for _, n := range notes {
+			id, status := n[0], n[1]
+			if status == notificationWaitingStatus {
+				if at >= ends[id] {
+					delete(ends, id)
+					reopened[id] = at
+				}
+				continue
+			}
+			if leadEndStatus(status) {
+				end(id)
 			}
 		}
 	}
-	return stops
+	trimLeadEnds(ends)
+	return ends, reopened
 }
 
-// applyLeadStops ends the sub-agents the lead stopped during or after their current turn.
+// mergeLeadEnds keeps the ends read before (old) that the newer part read does not reopen, with those it tells.
+func mergeLeadEnds(old map[string]int64, ends map[string]int64, reopened map[string]int64) map[string]int64 {
+	rtn := make(map[string]int64, len(old)+len(ends))
+	for id, at := range old {
+		if r, ok := reopened[id]; ok && r >= at {
+			continue
+		}
+		rtn[id] = at
+	}
+	for id, at := range ends {
+		rtn[id] = max(rtn[id], at)
+	}
+	trimLeadEnds(rtn)
+	return rtn
+}
+
+// trimLeadEnds drops the oldest ends past maxLeadEnds.
+func trimLeadEnds(ends map[string]int64) {
+	for len(ends) > maxLeadEnds {
+		oldest, first := "", true
+		for id, at := range ends {
+			if first || at < ends[oldest] || (at == ends[oldest] && id < oldest) {
+				oldest, first = id, false
+			}
+		}
+		delete(ends, oldest)
+	}
+}
+
+// applyLeadStops ends the sub-agents the lead saw end during or after their current turn.
 func applyLeadStops(ids []SubagentIdentity, stops map[string]int64) {
 	for i := range ids {
 		id := &ids[i]

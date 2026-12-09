@@ -4,6 +4,7 @@
 package mission
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -46,9 +47,12 @@ func plainRunner(ctx context.Context, dir string, name string, args ...string) (
 	}
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
+	if input := runInputOf(ctx); input != nil {
+		cmd.Stdin = bytes.NewReader(input)
+	}
 	out, err := cmd.Output()
 	if err != nil {
-		return out, errors.New(name + " failed")
+		return out, &commandError{text: name + " failed", cause: err}
 	}
 	return out, nil
 }
@@ -219,15 +223,15 @@ func ghFake(responses map[string]string, failures map[string]error) Runner {
 func TestCollectGithubStates(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	missing := CollectGithub(context.Background(), ghFake(nil, map[string]error{"gh repo view": &MissingProgramError{Name: "gh"}}), dir)
+	missing := CollectGithub(context.Background(), ghFake(nil, map[string]error{"gh api graphql": &MissingProgramError{Name: "gh"}}), dir)
 	if missing.State != GithubStateNoGh {
 		t.Fatalf("gh missing: %+v", missing)
 	}
-	loggedOut := CollectGithub(context.Background(), ghFake(nil, map[string]error{"gh repo view": errors.New("gh repo view: To get started with GitHub CLI, please run:  gh auth login")}), dir)
+	loggedOut := CollectGithub(context.Background(), ghFake(nil, map[string]error{"gh api graphql": errors.New("gh api graphql: To get started with GitHub CLI, please run:  gh auth login")}), dir)
 	if loggedOut.State != GithubStateLoggedOut {
 		t.Fatalf("logged out: %+v", loggedOut)
 	}
-	noRepo := CollectGithub(context.Background(), ghFake(nil, map[string]error{"gh repo view": errors.New("gh repo view: no git remotes found")}), dir)
+	noRepo := CollectGithub(context.Background(), ghFake(nil, map[string]error{"gh api graphql": errors.New(`gh api graphql: error parsing "owner" value: no git remotes found`)}), dir)
 	if noRepo.State != GithubStateNoRepo {
 		t.Fatalf("no repo: %+v", noRepo)
 	}
@@ -240,13 +244,11 @@ func TestCollectGithubSections(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, ".github", "workflows", "ci.yml"), []byte("on:\n  schedule:\n    - cron: '17 2 * * *'\n"), 0644)
 	os.WriteFile(filepath.Join(dir, ".github", "workflows", "notes.txt"), []byte("x"), 0644)
 	run := ghFake(map[string]string{
-		"gh repo view":    `{"nameWithOwner":"a/b","url":"https://github.com/a/b"}`,
-		"gh pr list":      `[{"number":1}]`,
-		"gh run list":     `[]`,
-		"gh release list": `[{"tagName":"v1.0.0"}]`,
+		"gh api graphql": `{"data":{"repository":{"nameWithOwner":"a/b","url":"https://github.com/a/b","prs":{"nodes":[{"number":1}]},"releases":{"nodes":[{"tagName":"v1.0.0"}]}},"merged":{"nodes":[]}}}`,
+		"gh run list":    `[]`,
 	}, map[string]error{"gh api repos/a/b/milestones?state=open&per_page=20": errors.New("rate limited")})
 	snap := CollectGithub(context.Background(), run, dir)
-	if snap.State != GithubStateOk || snap.Repo != "a/b" || string(snap.Prs) != `[{"number":1}]` {
+	if snap.State != GithubStateOk || snap.Repo != "a/b" || !strings.Contains(string(snap.Prs), `"number":1`) || !strings.Contains(string(snap.Releases), `"tagName":"v1.0.0"`) {
 		t.Fatalf("snapshot: %+v", snap)
 	}
 	if snap.Errors["milestones"] == "" || snap.Milestones != nil {
@@ -263,15 +265,17 @@ func TestCollectorKeepsTheLastGithubReadOverAnOutage(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	milestones := `[{"number":10,"title":"v1.1.1","due_on":"2026-11-13T00:00:00Z","open_issues":23},{"number":9,"title":"v1.2.0","due_on":"2026-11-27T00:00:00Z","open_issues":29}]`
+	repoAnswer := func(prs string) string {
+		return `{"data":{"repository":{"nameWithOwner":"DiamondForgeFr/SaasFoundryAI","url":"https://github.com/DiamondForgeFr/SaasFoundryAI","prs":{"nodes":` + prs + `},"releases":{"nodes":[{"tagName":"v1.1.0"}]}},"merged":{"nodes":[]}}}`
+	}
 	good := CollectGithub(context.Background(), ghFake(map[string]string{
-		"gh repo view":    `{"nameWithOwner":"DiamondForgeFr/SaasFoundryAI","url":"https://github.com/DiamondForgeFr/SaasFoundryAI"}`,
-		"gh pr list":      `[{"number":1}]`,
-		"gh run list":     `[]`,
-		"gh release list": `[{"tagName":"v1.1.0"}]`,
+		"gh api graphql": repoAnswer(`[{"number":1}]`),
+		"gh run list":    `[]`,
 		"gh api repos/DiamondForgeFr/SaasFoundryAI/milestones?state=open&per_page=20": milestones,
 	}, nil), dir)
+	goodPrs := string(good.Prs)
 	outage := CollectGithub(context.Background(), ghFake(nil, map[string]error{
-		"gh repo view": errors.New("gh repo view --json nameWithOwner,url: HTTP 503: No server is currently available to service your request."),
+		"gh api graphql": errors.New("gh api graphql: HTTP 503: No server is currently available to service your request."),
 	}), dir)
 	c := testCollector(t, "", withoutGh, nil)
 	c.applyRefresh(dir, refreshPlan{github: true}, nil, nil, good)
@@ -279,20 +283,19 @@ func TestCollectorKeepsTheLastGithubReadOverAnOutage(t *testing.T) {
 	if snap.Github.State != GithubStateError || !strings.Contains(snap.Github.Message, "503") {
 		t.Fatalf("the outage is still told: %+v", snap.Github)
 	}
-	if string(snap.Github.Milestones) != milestones || string(snap.Github.Prs) != `[{"number":1}]` || snap.Github.Repo != "DiamondForgeFr/SaasFoundryAI" {
+	if string(snap.Github.Milestones) != milestones || string(snap.Github.Prs) != goodPrs || snap.Github.Repo != "DiamondForgeFr/SaasFoundryAI" {
 		t.Fatalf("the last good read is kept: %+v", snap.Github)
 	}
 
 	partial := CollectGithub(context.Background(), ghFake(map[string]string{
-		"gh repo view": `{"nameWithOwner":"DiamondForgeFr/SaasFoundryAI","url":"https://github.com/DiamondForgeFr/SaasFoundryAI"}`,
-		"gh pr list":   `[]`,
+		"gh api graphql": repoAnswer(`[]`),
 	}, map[string]error{"gh api repos/DiamondForgeFr/SaasFoundryAI/milestones?state=open&per_page=20": errors.New("HTTP 502")}), dir)
 	snap = c.applyRefresh(dir, refreshPlan{github: true}, nil, nil, partial)
 	if snap.Github.State != GithubStateOk || string(snap.Github.Milestones) != milestones || string(snap.Github.Prs) != `[]` || snap.Github.Errors["milestones"] == "" {
 		t.Fatalf("a failed section keeps its last read, the others are new: %+v", snap.Github)
 	}
 
-	signedOut := CollectGithub(context.Background(), ghFake(nil, map[string]error{"gh repo view": errors.New("gh auth login")}), dir)
+	signedOut := CollectGithub(context.Background(), ghFake(nil, map[string]error{"gh api graphql": errors.New("gh auth login")}), dir)
 	snap = c.applyRefresh(dir, refreshPlan{github: true}, nil, nil, signedOut)
 	if snap.Github.State != GithubStateLoggedOut || snap.Github.Milestones != nil || snap.Github.Prs != nil {
 		t.Fatalf("a definite answer keeps nothing: %+v", snap.Github)

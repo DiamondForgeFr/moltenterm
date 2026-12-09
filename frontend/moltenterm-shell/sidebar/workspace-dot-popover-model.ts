@@ -75,6 +75,13 @@ export function dotShowsPopover(opts: { hovered: boolean; dragging: boolean; cur
     return !opts.current || opts.attention > 0;
 }
 
+// A dot that answers a hover with its popover claims the tip (data-tip-own, #2896): the row's letter hint stays off it
+// from the first moment of the hover, before the popover's delay is over, so the two never stand over each other. The
+// hint shows on the rest of the row, the current dot at rest included.
+export function dotClaimsTip(opts: { current: boolean; attention: number }) {
+    return dotShowsPopover({ hovered: true, dragging: false, ...opts });
+}
+
 // The hover's timing: the first dot waits a short delay, the next ones along the row show at once until the pointer
 // (or the focus) leaves the row.
 export class DotPopoverHover {

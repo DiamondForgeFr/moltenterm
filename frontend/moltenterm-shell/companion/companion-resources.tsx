@@ -11,12 +11,12 @@
 
 import { globalStore } from "@/app/store/jotaiStore";
 import { cn } from "@/util/util";
-import { useAtomValue } from "jotai";
 import { ChevronDown, ChevronUp, Cpu, ListTree, MemoryStick } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { readResources, ResourcesPollMs, watchResources } from "../activity/resources-watch";
 import type { AgentStatesData, ResourcesView } from "../agent-state-model";
-import { AgentStates } from "../agent-state-store";
+import { useAgentsSelect } from "../agent-state-reads";
+import { sameStrings } from "../agent-state-slices";
 import { useLocale, useT } from "../i18n/i18n";
 import { StateMark } from "../state-mark";
 import { MoltenButton } from "../suite/button";
@@ -283,8 +283,13 @@ export function ResourcesSection({
     const narrow = useNarrow(ref);
     const [again, setAgain] = useState(0);
     const reading = useReading(fixture, again);
-    const stored = useAtomValue(AgentStates.getInstance().dataAtom);
-    const elsewhere = useMemo(() => elsewhereNames(states ?? stored, workspaceId), [states, stored, workspaceId]);
+    const storedNames = useAgentsSelect((data) => [...elsewhereNames(data, workspaceId)].sort(), sameStrings, [
+        workspaceId,
+    ]);
+    const elsewhere = useMemo(
+        () => (states != null ? elsewhereNames(states, workspaceId) : new Set(storedNames)),
+        [states, storedNames, workspaceId]
+    );
     const view = reading.view;
     const block = useMemo(
         () =>

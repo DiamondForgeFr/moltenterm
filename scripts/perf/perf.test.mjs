@@ -10,7 +10,15 @@ import { describe, expect, it } from "vitest";
 import { initialScripts } from "./lib/bundle.mjs";
 import { assertOwnedRoot, Instance, MarkerName, startupTimings } from "./lib/instance.mjs";
 import { descendants, parseFootprint, parsePs, parsePsTime } from "./lib/procs.mjs";
-import { compareReports, evaluate, evaluateMetric, renderMarkdown } from "./lib/report.mjs";
+import {
+  compareReports,
+  describeFailures,
+  evaluate,
+  evaluateMetric,
+  FixAdvice,
+  LazyLoadAdvice,
+  renderMarkdown,
+} from "./lib/report.mjs";
 import { spawnsPerMinute } from "./lib/scenarios.mjs";
 import { quantile, splitHalfSpreadPct, summarize } from "./lib/stats.mjs";
 
@@ -224,8 +232,105 @@ describe("budget gate", () => {
       expect(m.title, id).toBeTruthy();
       expect(m.nfr, id).toBeTruthy();
       expect(["ci", "local", "info"], id).toContain(m.gate);
-      expect(["bundle", "startup", "session", "leaks", "load", "mods", "working"], id).toContain(m.scenario);
+      expect(["bundle", "startup", "session", "leaks", "load", "mods", "working", "transcripts"], id).toContain(
+        m.scenario
+      );
     }
+  });
+});
+
+describe("failure message (#2354)", () => {
+  const own = {
+    defaults: { tolerancePct: 10, noisePct: 10 },
+    metrics: {
+      "bundle.initialJsMB": {
+        title: "JS loaded up front by index.html (entry + modulepreloads)",
+        scenario: "bundle",
+        unit: "MB",
+        budget: 8,
+        gate: "ci",
+        tolerancePct: 2,
+      },
+      "leak.viewsAfterDeletes": {
+        title: "Tab views left after deleting 4 workspaces",
+        scenario: "leaks",
+        unit: "",
+        budget: 0,
+        gate: "ci",
+        tolerancePct: 0,
+        absolute: true,
+      },
+    },
+  };
+  const gate = (metrics, baselineMetrics, errors = []) =>
+    evaluate(
+      { meta: { scenarios: ["bundle", "leaks"] }, metrics, errors },
+      own,
+      { meta: { id: "base" }, metrics: baselineMetrics },
+      "ci"
+    );
+
+  it("says what grew, by how much, against what, and to lazy-load instead of raising the budget", () => {
+    const failed = gate({ "bundle.initialJsMB": { value: 10.95 } }, { "bundle.initialJsMB": { value: 10.62 } });
+    expect(failed.failures).toEqual(["bundle.initialJsMB"]);
+    expect(describeFailures(failed)).toEqual([
+      "bundle.initialJsMB (JS loaded up front by index.html (entry + modulepreloads)) is 10.95 MB, +0.33 MB (+3.1 %) " +
+        "over the baseline base (10.62 MB), which allows up to 10.83 MB (2 % tolerance).",
+      LazyLoadAdvice,
+    ]);
+    expect(LazyLoadAdvice).toMatch(/Lazy-load what is not needed at first paint/);
+    expect(LazyLoadAdvice).toMatch(/Never raise a budget, a tolerance or the baseline/);
+  });
+
+  it("names the budget a metric crosses, and not one the baseline already broke", () => {
+    const crossed = gate({ "bundle.initialJsMB": { value: 8.5 } }, { "bundle.initialJsMB": { value: 7.9 } });
+    expect(describeFailures(crossed)[0]).toMatch(
+      /is 8\.5 MB, \+0\.6 MB \(\+7\.6 %\) over the baseline base \(7\.9 MB\).*0\.5 MB over its budget of 8 MB\.$/
+    );
+    const worse = gate({ "bundle.initialJsMB": { value: 11 } }, { "bundle.initialJsMB": { value: 10.62 } });
+    expect(describeFailures(worse)[0]).not.toMatch(/over its budget/);
+  });
+
+  it("says nothing when the gate passes, and keeps a unit-less metric readable", () => {
+    expect(
+      describeFailures(gate({ "bundle.initialJsMB": { value: 10.62 } }, { "bundle.initialJsMB": { value: 10.62 } }))
+    ).toEqual([]);
+    const leaked = gate({ "leak.viewsAfterDeletes": { value: 5 } }, { "leak.viewsAfterDeletes": { value: 4 } });
+    expect(describeFailures(leaked)).toEqual([
+      "leak.viewsAfterDeletes (Tab views left after deleting 4 workspaces) is 5, +1 (+25 %) over the baseline base (4), " +
+        "which allows up to 4 (0 % tolerance).",
+      FixAdvice,
+    ]);
+    expect(FixAdvice).toMatch(/Never raise a budget, a tolerance or the baseline/);
+  });
+
+  it("names a metric a scenario failed to produce, and a scenario that crashed", () => {
+    const failed = gate({}, { "bundle.initialJsMB": { value: 10.62 } }, [{ scenario: "bundle", message: "no build" }]);
+    expect(describeFailures(failed)).toEqual(
+      expect.arrayContaining([
+        "bundle.initialJsMB (JS loaded up front by index.html (entry + modulepreloads)) was not measured, although its " +
+          "scenario ran: the baseline base has 10.62 MB.",
+        "Scenario bundle failed: no build.",
+        LazyLoadAdvice,
+      ])
+    );
+  });
+
+  it("puts the same lines in the report that CI posts on the pull request", () => {
+    const baseline = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, budgets.baseline), "utf8"));
+    const grown = JSON.parse(JSON.stringify(baseline));
+    grown.metrics["bundle.initialJsMB"].value *= 2;
+    const evaluation = evaluate(grown, budgets, baseline, "ci");
+    expect(evaluation.failures).toContain("bundle.initialJsMB");
+    const markdown = renderMarkdown(grown, evaluation);
+    expect(markdown).toContain("Gate (ci scope): FAIL");
+    for (const line of describeFailures(evaluation)) {
+      expect(markdown).toContain(`- ${line}`);
+    }
+    expect(markdown).toContain(`- ${LazyLoadAdvice}`);
+    const met = JSON.parse(JSON.stringify(baseline));
+    met.metrics["leak.viewsAfterDeletes"].value = 0;
+    expect(renderMarkdown(met, evaluate(met, budgets, baseline, "ci"))).not.toContain(LazyLoadAdvice);
   });
 });
 

@@ -32,7 +32,6 @@ import {
     formatBytes,
     isViewed,
     languageOf,
-    MoltentermReviewView,
     newCommitsLabel,
     nextFile,
     shortOid,
@@ -44,16 +43,9 @@ import {
 import { PublishSheet } from "./review-publish-sheet";
 import { RestartButton, RestartSheet, RestartStatus } from "./review-restart-view";
 import { commentCounts } from "./review-selection";
-import { ReviewFileView, ReviewTabModel } from "./review-tab-model";
+import { ReviewFileView } from "./review-tab-model";
 import { ValidateButton, ValidateSheet } from "./review-validate";
-
-export { MoltentermReviewView };
-
-export class ReviewViewModel extends ReviewTabModel {
-    get viewComponent(): ViewComponent {
-        return ReviewView;
-    }
-}
+import type { ReviewViewModel } from "./review-view-model";
 
 export function ReviewView({ model }: ViewComponentProps<ReviewViewModel>) {
     const t = useT();

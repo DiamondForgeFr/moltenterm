@@ -7,11 +7,11 @@
 // discuss it with the review session (the agent's replies and rewrites show under it), and its history. The texts
 // are the developer's or the agent's: rendered as text, or as markdown for the agent's replies, never executed.
 
-import { Markdown } from "@/app/element/markdown";
 import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useState } from "react";
 import { t, useT } from "../i18n/i18n";
+import { Markdown } from "../lazy/markdown-lazy";
 import { MoltenButton } from "../suite/button";
 import { SegmentedControl } from "../suite/controls";
 import { TextArea } from "../suite/fields";

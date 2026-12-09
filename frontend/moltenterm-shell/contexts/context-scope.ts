@@ -9,8 +9,10 @@ import { ClientModel } from "@/app/store/client-model";
 import { atoms } from "@/app/store/global";
 import { globalStore } from "@/app/store/jotaiStore";
 import { atom, Atom, PrimitiveAtom } from "jotai";
-import { AgentStates } from "../agent-state-store";
+import { selectAtom } from "jotai/utils";
 import type { AgentStatesData } from "../agent-state-model";
+import { sameAgentSlice } from "../agent-state-slices";
+import { AgentStates } from "../agent-state-store";
 import { readWorkspaceProject } from "../workspace-project";
 import type { WorkspaceRailSource } from "../workspace-rail-model";
 import { subscribeWorkspaceSources } from "../workspace-sources";
@@ -36,8 +38,13 @@ export class ContextScope {
             }
             return contextIdOf(readContexts(get(clientAtom)?.meta), get(workspaceAtom)?.meta);
         });
-        this.scopedAgentsAtom = atom((get) =>
-            scopeAgents(get(AgentStates.getInstance().dataAtom), get(this.factsAtom), get(this.windowContextAtom))
+        // The agents of other contexts are left out, and the object stays while the ones left have not changed.
+        this.scopedAgentsAtom = selectAtom(
+            atom((get) =>
+                scopeAgents(get(AgentStates.getInstance().dataAtom), get(this.factsAtom), get(this.windowContextAtom))
+            ),
+            (scoped) => scoped,
+            sameAgentSlice
         );
     }
 

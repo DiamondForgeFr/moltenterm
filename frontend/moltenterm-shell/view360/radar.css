@@ -180,6 +180,12 @@
     }
 }
 
+/* Out of sight only (#2849): the glow keeps pulsing while the window shows. */
+:root[data-mt-sight="away"] .mt-radar-hit[data-attention] .mt-radar-tick::after,
+:root[data-mt-sight="away"] .mt-strip-attention::after {
+    animation-play-state: paused;
+}
+
 /* Standing still, the glow stays on. */
 @media (prefers-reduced-motion: reduce) {
     .mt-radar-hit[data-attention] .mt-radar-tick::after,
