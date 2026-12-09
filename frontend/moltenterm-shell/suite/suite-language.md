@@ -401,7 +401,7 @@ surface's stylesheet: `build/companion-suite-block.test.ts` fails when one does.
   initial, so a mask can cut it without cutting the marks on it.
 - The card has no surface of its own (#2920): its fill is a veil over whatever lies beneath it,
   `color-mix(in srgb, var(--mt-veil) N%, transparent)`, as a view row is drawn (4 % at rest, 7 % under the pointer, 10 %
-  raised when selected), so the theme's sidebar, the workspace's tint and a see-through window show through it in both
+  raised when selected, 16 % on the project chip after the name), so the theme's sidebar, the workspace's tint and a see-through window show through it in both
   themes. No ground colour is guessed for the marks: the portrait's disc and its selected ring are masked round the
   provider's plate and the state mark (`--mt-sb-portrait-holes`, an SVG mask), a small portrait's disc round its state mark,
   and the people glyph round its count badge (radial-gradient holes, the badge's `--df-badge-ring` transparent). Never a

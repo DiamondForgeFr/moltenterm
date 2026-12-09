@@ -24,6 +24,7 @@ import { AgentStates } from "../../moltenterm-shell/agent-state-store";
 import { CompanionOpenCommand, type CompanionView } from "../../moltenterm-shell/companion/companion-model";
 import { I18nModel } from "../../moltenterm-shell/i18n/i18n";
 import { AgentsSection } from "../../moltenterm-shell/sidebar/sidebar-agents";
+import type { WorkspaceProjectEntry } from "../../moltenterm-shell/sidebar/workspace-projects";
 import { installPreviewRpc } from "../mock/preview-rpc";
 
 import "../../moltenterm-shell/molten-button.css";
@@ -196,13 +197,25 @@ Object.assign(TabRpcClient, {
     wshRpcCall: (command: string, data: { blockid?: string }) => Promise.resolve(answer(command, data)),
 });
 
+// Two projects in the workspace, and the agents in one of them: the list stays flat and each of those cards carries the
+// project chip after its name.
+const Projects: WorkspaceProjectEntry[] = [
+    { id: "p-website", type: "website", dir: "/preview/website", branch: "main" },
+    { id: "p-desktop", type: "desktop", dir: "/preview/desktop", branch: "main" },
+];
+const InProject = new Set(["Augustin", "Basile"]);
+
 for (const info of Agents) {
     const open = Unfold.includes("all") || Unfold.includes(info.firstname);
+    const meta: Record<string, unknown> = { "molten:agenttree": { open } };
+    if (InProject.has(info.firstname)) {
+        meta["cmd:cwd"] = "/preview/website";
+    }
     mockObjectForPreview<Block>(`block:${info.blockid}`, {
         otype: "block",
         oid: info.blockid,
         version: 1,
-        meta: { "molten:agenttree": { open } } as MetaType,
+        meta: meta as MetaType,
     } as Block);
 }
 AgentStates.getInstance().apply(Agents);
@@ -253,7 +266,7 @@ export function AgentCardsPreview() {
                         data-testid="agent-cards-preview"
                     >
                         {ShowViews ? <PreviewViewRows /> : null}
-                        <AgentsSection agents={Agents} activeTabId={ActiveTabId} />
+                        <AgentsSection agents={Agents} activeTabId={ActiveTabId} projects={Projects} />
                     </div>
                 </div>
             </div>

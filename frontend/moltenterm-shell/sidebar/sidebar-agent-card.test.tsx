@@ -213,7 +213,13 @@ describe("the selected card (AC-6, AC-7)", () => {
 // #2920: the card lets the sidebar's ground through (the theme's surface, the workspace's tint, a see-through window), as
 // a view row does. A fill that ends on a surface, or on anything but transparent, paints a slab over that ground.
 describe("the card follows the sidebar's ground (#2920)", () => {
-    const Fills = [".mt-sb-acard", ".mt-sb-acard:hover", ".mt-sb-acard[data-current]", ".mt-sb-person:hover"];
+    const Fills = [
+        ".mt-sb-acard",
+        ".mt-sb-acard:hover",
+        ".mt-sb-acard[data-current]",
+        ".mt-sb-person:hover",
+        ".mt-sb-agent-proj",
+    ];
     const VeilOverNothing = /^color-mix\(in srgb, var\(--mt-veil\) \d+(?:\.\d+)?%, transparent\)$/;
 
     function fillOf(selector: string): string {
