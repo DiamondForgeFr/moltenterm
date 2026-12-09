@@ -56,7 +56,16 @@ func moltenInWorkspace(ctx context.Context, caller metaguard.Caller, oref waveob
 }
 
 func moltenCheckMetaWrite(ctx context.Context, oref waveobj.ORef, meta waveobj.MetaMapType) error {
-	return metaguard.CheckWrite(moltenMetaCaller(ctx, oref.OType == waveobj.OType_Workspace), oref, meta)
+	caller := moltenMetaCaller(ctx, oref.OType == waveobj.OType_Workspace)
+	if !metaguard.NeedsTarget(caller, oref) {
+		return metaguard.CheckWrite(caller, oref, meta)
+	}
+	// A block that cannot be read is refused, not let through: the rule of a sign-in sheet's pane depends on its meta.
+	block, err := wstore.DBGet[*waveobj.Block](ctx, oref.OID)
+	if err != nil || block == nil {
+		return fmt.Errorf("refused: a terminal cannot change %s, which cannot be read; the MoltenTerm window does", oref)
+	}
+	return metaguard.CheckWriteOn(caller, oref, meta, block.Meta)
 }
 
 func moltenReadMeta(ctx context.Context, oref waveobj.ORef, meta waveobj.MetaMapType) (waveobj.MetaMapType, error) {

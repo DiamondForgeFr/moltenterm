@@ -472,3 +472,70 @@ func TestOwnWorkspace(t *testing.T) {
 		t.Errorf("the window: %v", err)
 	}
 }
+
+// The browser pane of a sign-in sheet takes writes from its own sign-in terminal only (#2904): any other terminal of the
+// workspace could otherwise queue a lookalike of the service's sign-in page under the sheet's trusted footer.
+func TestSignInSheetPaneTakesWritesFromItsOwnTerminalOnly(t *testing.T) {
+	pane := waveobj.MakeORef(waveobj.OType_Block, "pane-of-the-sheet")
+	paneMeta := waveobj.MetaMapType{waveobj.MetaKey_View: molten.BrowserView, molten.BrowserSignInSheetMetaKey: routetest.TerminalBlock}
+	writes := map[string]waveobj.MetaMapType{
+		"a page":             molten.BrowserOpenRequestMeta("01", "https://example.com"),
+		"a page for a login": molten.BrowserEnvRequestMeta("02", "https://example.com", false),
+		"a close":            molten.BrowserCloseRequestMeta("03", "t1"),
+		"a wave key":         {"url": "https://example.com"},
+	}
+	others := map[string]metaguard.Caller{
+		"another terminal of the workspace": {Local: true, BlockId: "another-terminal", WorkspaceId: ownWs},
+		"a terminal without a block":        {Local: true},
+		"a remote or forged caller":         {},
+	}
+	for name, meta := range writes {
+		if err := metaguard.CheckWriteOn(terminal(), pane, meta, paneMeta); err != nil {
+			t.Errorf("the sheet's own sign-in terminal sends %s: %v", name, err)
+		}
+		for who, c := range others {
+			mustRefuse(t, who+" sends "+name, metaguard.CheckWriteOn(c, pane, meta, paneMeta))
+		}
+		if err := metaguard.CheckWriteOn(metaguard.Caller{Trusted: true}, pane, meta, paneMeta); err != nil {
+			t.Errorf("the window sends %s: %v", name, err)
+		}
+	}
+}
+
+// A block that is no sheet's pane keeps the rules it had: any terminal still queues a page in a browser panel, and the
+// keys that pair a pane with a terminal stay out of a terminal's reach.
+func TestSignInSheetRuleLeavesOtherBlocksAlone(t *testing.T) {
+	panel := waveobj.MakeORef(waveobj.OType_Block, "browser-panel")
+	panelMeta := waveobj.MetaMapType{waveobj.MetaKey_View: molten.BrowserView}
+	for _, meta := range []waveobj.MetaMapType{molten.BrowserOpenRequestMeta("01", "https://example.com"), molten.BrowserCloseRequestMeta("02", "t1")} {
+		if err := metaguard.CheckWriteOn(terminal(), panel, meta, panelMeta); err != nil {
+			t.Errorf("a terminal on a browser panel: %v", err)
+		}
+	}
+	own := waveobj.MakeORef(waveobj.OType_Block, routetest.TerminalBlock)
+	for _, key := range []string{molten.BrowserSignInSheetMetaKey, molten.SignInPaneMetaKey} {
+		mustRefuse(t, "a terminal makes a panel claim "+key, metaguard.CheckWriteOn(terminal(), panel, waveobj.MetaMapType{key: routetest.TerminalBlock}, panelMeta))
+		mustRefuse(t, "a terminal claims "+key+" on its own block", metaguard.CheckWriteOn(terminal(), own, waveobj.MetaMapType{key: "pane"}, nil))
+	}
+}
+
+func TestNeedsTarget(t *testing.T) {
+	own := waveobj.MakeORef(waveobj.OType_Block, routetest.TerminalBlock)
+	other := waveobj.MakeORef(waveobj.OType_Block, "block-other")
+	if metaguard.NeedsTarget(metaguard.Caller{Trusted: true}, other) {
+		t.Errorf("the window needs no target")
+	}
+	if metaguard.NeedsTarget(terminal(), own) {
+		t.Errorf("a terminal's own block is no sheet's pane")
+	}
+	for _, u := range untrusted() {
+		if !metaguard.NeedsTarget(u.c, other) {
+			t.Errorf("%s writing on another block needs the target", u.name)
+		}
+	}
+	for _, oref := range []waveobj.ORef{waveobj.MakeORef(waveobj.OType_Tab, "t"), waveobj.MakeORef(waveobj.OType_Workspace, ownWs)} {
+		if metaguard.NeedsTarget(terminal(), oref) {
+			t.Errorf("%s is no block", oref)
+		}
+	}
+}

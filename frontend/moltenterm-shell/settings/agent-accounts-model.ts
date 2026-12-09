@@ -132,8 +132,9 @@ export type AccountSignInProcedure = { kind?: string; opens?: string; slash?: st
 
 export type AccountSignInResult = { meta: Record<string, any>; procedure?: AccountSignInProcedure };
 
-// The window marks the sign-in terminal of an account's sheet with the block of the sheet's browser pane: the pane's
-// pages come from that terminal only. must match SignInPaneMetaKey in pkg/molten/browser.go
+// The window marks the sign-in terminal of an account's sheet with the block of the sheet's browser pane: the pages that
+// terminal opens go to that pane. A terminal cannot set the key (pkg/molten/metaguard), and no other terminal can write
+// into the pane. must match SignInPaneMetaKey in pkg/molten/browser.go
 export const SignInPaneMetaKey = "molten:agentsigninpane";
 // The marker of an account's sign-in terminal, with the account's id. must match SignInMetaKey in
 // pkg/molten/agentaccounts/catalog.go

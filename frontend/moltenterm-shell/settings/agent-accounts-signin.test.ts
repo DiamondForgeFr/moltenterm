@@ -19,6 +19,11 @@ const m = vi.hoisted(() => ({
     tabBlocks: [] as string[],
     blocks: {} as Record<string, any>,
     lines: [] as string[],
+    // Blocks the test makes show up in the tab as they are created, and the kind of block whose creation is held until the
+    // test lets it return: the block exists, the window does not know its id yet.
+    register: false,
+    holdOn: null as string,
+    hold: null as Promise<void>,
 }));
 
 vi.mock("@/app/store/global", async () => {
@@ -58,7 +63,17 @@ vi.mock("@/app/store/services", () => ({
             }
             m.created.push({ def, rtopts });
             const n = m.created.length;
-            return n % 2 === 1 ? `term${n}` : `pane${n}`;
+            if (!m.register) {
+                return n % 2 === 1 ? `term${n}` : `pane${n}`;
+            }
+            const kind = def.meta.view === "molten-browser" ? "pane" : "term";
+            const id = `${kind}${n}`;
+            m.blocks[id] = { meta: def.meta };
+            m.tabBlocks.push(id);
+            if (m.holdOn === kind) {
+                await m.hold;
+            }
+            return id;
         },
         GetObject: async (oref: string) => {
             if (oref === "tab:tab1") {
@@ -135,15 +150,16 @@ const pro: AccountInfo = {
     state: "notsignedin",
     usedby: {},
 };
+const work: AccountInfo = { ...pro, id: "work", name: "Work", folder: "/h/.claude-work" };
 
 function transport(command: string, data: any): Promise<any> {
     calls.push({ command, data });
     switch (command) {
         case AccountsListCommand:
-            return Promise.resolve({ agents: [claude], accounts: [pro] });
+            return Promise.resolve({ agents: [claude], accounts: [pro, work] });
         case AccountSignInCommand:
             return Promise.resolve({
-                meta: { controller: "cmd", cmd: "claude auth login", "molten:agentsigninaccount": "pro" },
+                meta: { controller: "cmd", cmd: "claude auth login", "molten:agentsigninaccount": data.id },
                 procedure,
             });
         case AccountSignInDoneCommand:
@@ -172,6 +188,9 @@ beforeEach(() => {
     m.tabBlocks = [];
     m.blocks = {};
     m.lines = [];
+    m.register = false;
+    m.holdOn = null;
+    m.hold = null;
     setAccountsTransport(transport);
 });
 
@@ -520,24 +539,107 @@ describe("a device code in the terminal", () => {
     });
 });
 
+const staleBlocks = () => {
+    m.tabBlocks = ["stale-term", "stale-pane", "someone-elses", "plain"];
+    m.blocks = {
+        "stale-term": { meta: { "molten:hidden": true, "molten:agentsigninaccount": "old" } },
+        "stale-pane": { meta: { "molten:hidden": true, "molten:browser:signinsheet": "stale-term" } },
+        "someone-elses": { meta: { "molten:hidden": true, view: "term" } },
+        plain: { meta: { view: "term", "molten:agentsigninaccount": "old" } },
+    };
+};
+
 describe("what a window reload leaves behind", () => {
     it("closes the hidden sign-in blocks no window follows, and tells wavesrv those accounts no longer sign in", async () => {
-        m.tabBlocks = ["stale-term", "stale-pane", "someone-elses", "plain"];
-        m.blocks = {
-            "stale-term": { meta: { "molten:hidden": true, "molten:agentsigninaccount": "old" } },
-            "stale-pane": { meta: { "molten:hidden": true, "molten:browser:signinsheet": "stale-term" } },
-            "someone-elses": { meta: { "molten:hidden": true, view: "term" } },
-            plain: { meta: { view: "term", "molten:agentsigninaccount": "old" } },
-        };
-        await AccountSignIn.getInstance().sweep();
+        const model = AccountSignIn.getInstance();
+        await vi.advanceTimersByTimeAsync(0);
+        staleBlocks();
+        await model.sweep();
         expect(m.deleted).toEqual(["stale-term", "stale-pane"]);
         expect(cancelCalls().map((c) => c.data)).toEqual([{ id: "old" }]);
     });
 
+    it("does it once when the model first loads, with no account excepted, and reads the list again", async () => {
+        staleBlocks();
+        AccountSignIn.getInstance();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(m.deleted).toEqual(["stale-term", "stale-pane"]);
+        expect(cancelCalls().map((c) => c.data)).toEqual([{ id: "old" }]);
+        expect(calls.filter((c) => c.command === AccountsListCommand)).toHaveLength(1);
+        AccountSignIn.getInstance();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(m.deleted).toEqual(["stale-term", "stale-pane"]);
+        expect(cancelCalls()).toHaveLength(1);
+    });
+
+    it("leaves the tab alone when it holds no sign-in", async () => {
+        AccountSignIn.getInstance();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(m.deleted).toEqual([]);
+        expect(cancelCalls()).toHaveLength(0);
+        expect(calls).toHaveLength(0);
+    });
+
+    // Both blocks of an account's sign-in exist before its sheet does: another sign-in that starts then must not take them
+    // for blocks nobody follows.
+    async function endBoth(first: Promise<void>, second: Promise<void>) {
+        await vi.advanceTimersByTimeAsync(2000);
+        m.procStatus = "done";
+        await vi.advanceTimersByTimeAsync(2000);
+        await Promise.all([first, second]);
+    }
+
+    it("keeps the blocks of two sign-ins started back to back", async () => {
+        m.register = true;
+        const model = AccountSignIn.getInstance();
+        await vi.advanceTimersByTimeAsync(0);
+        const first = model.start(pro);
+        const second = model.start(work);
+        await vi.advanceTimersByTimeAsync(10);
+        expect(m.created).toHaveLength(4);
+        expect(m.deleted).toEqual([]);
+        for (const id of ["pro", "work"]) {
+            expect(model.sheet(id)?.terminalId).toMatch(/^term/);
+            expect(model.sheet(id)?.paneId).toMatch(/^pane/);
+            expect(model.run(id)?.state).toBe("running");
+        }
+        expect(cancelCalls()).toHaveLength(0);
+        await endBoth(first, second);
+    });
+
+    it.each(["term", "pane"])(
+        "keeps the %s of a sign-in that exists, but whose creation has not returned, when another one starts",
+        async (kind) => {
+            m.register = true;
+            m.holdOn = kind;
+            let release: () => void;
+            m.hold = new Promise<void>((resolve) => {
+                release = resolve;
+            });
+            const model = AccountSignIn.getInstance();
+            await vi.advanceTimersByTimeAsync(0);
+            const first = model.start(pro);
+            await vi.advanceTimersByTimeAsync(10);
+            expect(m.tabBlocks).toContain(kind === "term" ? "term1" : "pane2");
+            expect(model.sheet("pro")).toBeUndefined();
+            m.holdOn = null;
+            const second = model.start(work);
+            await vi.advanceTimersByTimeAsync(10);
+            expect(m.deleted).toEqual([]);
+            release();
+            await vi.advanceTimersByTimeAsync(10);
+            expect(m.deleted).toEqual([]);
+            expect(model.sheet("pro")).toBeDefined();
+            expect(model.sheet("work")).toBeDefined();
+            await endBoth(first, second);
+        }
+    );
+
     it("sweeps before it starts, but not the account it is starting", async () => {
+        const model = AccountSignIn.getInstance();
+        await vi.advanceTimersByTimeAsync(0);
         m.tabBlocks = ["stale-term"];
         m.blocks = { "stale-term": { meta: { "molten:hidden": true, "molten:agentsigninaccount": "pro" } } };
-        const model = AccountSignIn.getInstance();
         const run = model.start(pro);
         await vi.advanceTimersByTimeAsync(10);
         expect(m.deleted).toEqual(["stale-term"]);

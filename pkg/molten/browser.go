@@ -52,8 +52,9 @@ const (
 	// frontend/moltenterm-shell/browser/private-page.ts.
 	BrowserPrivateStartUrl = "about:blank#moltenterm-private"
 	// block meta of the browser pane of a sign-in sheet (#2904): the id of the sign-in terminal the pane belongs to. The
-	// pane runs hidden, in the session every panel shares, and only that terminal sends it pages (SignInSheetPane). Must
-	// match BrowserSignInSheetMetaKey in frontend/moltenterm-shell/browser/private-page.ts.
+	// pane runs hidden, in the session every panel shares. wsh sends that terminal's pages to it (SignInSheetPane), and
+	// wavesrv takes no write on it from any other terminal (metaguard.CheckWriteOn). Must match
+	// BrowserSignInSheetMetaKey in frontend/moltenterm-shell/browser/private-page.ts.
 	BrowserSignInSheetMetaKey = "molten:browser:signinsheet"
 	// block meta of an account's sign-in terminal (#2904): the id of the browser pane of its sheet. Written by the window
 	// when the sheet opens; a terminal cannot set it (pkg/molten/metaguard). Must match SignInPaneMetaKey in

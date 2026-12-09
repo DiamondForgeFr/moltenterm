@@ -75,7 +75,9 @@ function openRequestId(): string {
 
 // The browser pane loads nothing until the agent's page is there: a pane with no address would open the default page first.
 // So the first page queued for it (by the agent's terminal, or by the sheet's own "Open the page") becomes its address, and
-// the pane is drawn from then on; later pages reach it through the queue like any browser panel's.
+// the pane is drawn from then on; later pages reach it through the queue like any browser panel's. The queue is trusted
+// because wavesrv takes writes on the pane from the sign-in terminal and the window only (pkg/molten/metaguard): any
+// other terminal of the workspace could otherwise queue a lookalike page under the sheet's footer.
 function usePagePane(paneId: string): { started: boolean; open: (url: string) => void } {
     const blockAtom = useMemo(
         () => (paneId ? WOS.getWaveObjectAtom<Block>(WOS.makeORef("block", paneId)) : NoBlock),
@@ -452,7 +454,9 @@ export function SignInSheet({ id, form }: { id: string; form: SheetForm }) {
                 data-open={open ? "" : undefined}
                 data-testid="signin-sheet-terminal"
             >
-                <button
+                <MoltenButton
+                    variant="ghost"
+                    size="sm"
                     type="button"
                     className="mt-signin-term-head"
                     aria-expanded={open}
@@ -464,7 +468,7 @@ export function SignInSheet({ id, form }: { id: string; form: SheetForm }) {
                     <span>{t("accounts.signInSheet.terminal")}</span>
                     <span className="mt-signin-fill" />
                     {showCommand ? <span className="mt-signin-cmd">{sheet.procedure.command}</span> : null}
-                </button>
+                </MoltenButton>
                 <div className="mt-signin-term-body">
                     <SheetBlock blockId={sheet.terminalId} wantsKeys={mode === "prompt" && open && !sheet.confirming} />
                 </div>
