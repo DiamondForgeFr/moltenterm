@@ -10,27 +10,27 @@
     flex-direction: column;
 }
 
-/* The card: a faint veil on the sidebar's ground, one step more on hover. The fill is opaque, so the colour the
-   portrait's marks are cut out of (--mt-sb-acard-ground) is the card's own on a plain, a tinted and a see-through sidebar
-   alike, never a halo. */
+/* The card: a faint veil over whatever lies beneath it, one step more on hover, as a view row is drawn (#2920). It never
+   has a surface of its own: the theme's sidebar, the workspace's tint and a see-through window all show through it. So
+   no mark on it is cut out by a ring of a guessed colour; the portrait's disc is masked round them instead (below). */
 .mt-sb-acard {
-    --mt-sb-acard-ground: color-mix(in srgb, var(--mt-veil) 4%, var(--mt-surface-0));
     position: relative;
     border-radius: var(--mt-radius-panel);
-    background: var(--mt-sb-acard-ground);
+    background: color-mix(in srgb, var(--mt-veil) 4%, transparent);
     transition:
         background-color var(--mt-duration-fast) var(--mt-ease),
         box-shadow var(--mt-duration-fast) var(--mt-ease);
 }
 
 .mt-sb-acard:hover {
-    --mt-sb-acard-ground: color-mix(in srgb, var(--mt-veil) 7%, var(--mt-surface-0));
+    background: color-mix(in srgb, var(--mt-veil) 7%, transparent);
 }
 
-/* Selected (DS-SHELL-160): the card raised on the raised surface, and the ring round its portrait below. Never the
-   liseré, which marks the views: an agent in front of the developer is told the way a person would be. */
+/* Selected (DS-SHELL-160): the card raised, a stronger veil under the e2 elevation, and the ring round its portrait
+   below. A box's outer shadow is never painted under the box, so the translucent fill shows the ground and not the
+   shadow. Never the liseré, which marks the views: an agent in front of the developer is told the way a person would be. */
 .mt-sb-acard[data-current] {
-    --mt-sb-acard-ground: var(--mt-surface-2);
+    background: color-mix(in srgb, var(--mt-veil) 10%, transparent);
     box-shadow: var(--mt-shadow-e2);
 }
 
@@ -93,33 +93,56 @@
     opacity: 0.62;
 }
 
-/* The portrait (AC-2): a medallion of the brass tile's recipe with the first letter of the name. */
+/* The portrait (AC-2): a medallion of the brass tile's recipe with the first letter of the name. The disc is the box's
+   ::before, under the letter, so a mask can cut it without cutting the marks that sit on it (#2920). */
 .mt-sb-portrait {
+    /* The holes the marks sit in, in the portrait's own pixels from its top left corner, drawn over the 37 px square the
+       selected ring reaches (3.5 px round the 30 px disc): the provider's plate (14 px, x -2 to 12, y 18 to 32, its
+       4 px corners) with 1.5 px round it, and the state mark (8 px, centred on 28, 27) with 2 px round it. */
+    --mt-sb-portrait-holes: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-3.5 -3.5 37 37'%3E%3Cpath fill-rule='evenodd' d='M-5 -5H35V35H-5Z M2 16.5H8A5.5 5.5 0 0 1 13.5 22V28A5.5 5.5 0 0 1 8 33.5H2A5.5 5.5 0 0 1 -3.5 28V22A5.5 5.5 0 0 1 2 16.5Z M22 27A6 6 0 1 0 34 27A6 6 0 1 0 22 27Z'/%3E%3C/svg%3E");
     position: relative;
+    isolation: isolate;
     display: flex;
     flex: none;
     align-items: center;
     justify-content: center;
     width: 30px;
     height: 30px;
-    border: 1px solid var(--df-tile-edge);
-    border-radius: 9999px;
-    background: linear-gradient(to bottom right, var(--df-tile-from), var(--df-tile-to));
     color: var(--df-tile-fg);
     font-size: var(--mt-text-13);
     font-weight: var(--mt-weight-semibold);
     line-height: 1;
 }
 
-.mt-sb-acard[data-current] .mt-sb-portrait {
-    box-shadow: var(--mt-selected-ring);
+.mt-sb-portrait::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border: 1px solid var(--df-tile-edge);
+    border-radius: 9999px;
+    background: linear-gradient(to bottom right, var(--df-tile-from), var(--df-tile-to));
+    mask: var(--mt-sb-portrait-holes) -3.5px -3.5px / 37px 37px no-repeat;
 }
 
-/* The provider's mark at the portrait's foot, on its own small plate. */
+/* The selected ring (DS-SHELL-160): --mt-selected-ring at --mt-selected-ring-reach round the disc, with nothing in the
+   gap, so the card's ground shows there. The same mask cuts it round the marks. */
+.mt-sb-acard[data-current] .mt-sb-portrait::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: calc(-1 * var(--mt-selected-ring-reach));
+    border: var(--mt-selected-ring);
+    border-radius: 9999px;
+    mask: var(--mt-sb-portrait-holes) 0 0 / 100% 100% no-repeat;
+    pointer-events: none;
+}
+
+/* The provider's mark at the portrait's foot, on its own small plate, in the hole the disc leaves for it. */
 .mt-sb-portrait-pm {
     position: absolute;
-    bottom: -3px;
-    left: -3px;
+    bottom: -2px;
+    left: -2px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -127,30 +150,26 @@
     height: 14px;
     border-radius: var(--mt-radius-control);
     background: var(--mt-surface-3);
-    box-shadow: 0 0 0 1.5px var(--mt-sb-acard-ground);
     color: var(--color-secondary);
 }
 
-/* The state mark on the portrait's edge, cut out of it by a ring of the card's ground. The ring is the wrapper's, round,
-   so a diamond (blocked) keeps its own shape inside it. */
+/* The state mark on the portrait's edge, in the round hole the disc leaves for it, so a diamond (blocked) keeps its own
+   shape inside it. */
 .mt-sb-portrait-state,
 .mt-sb-mini-state {
     position: absolute;
     display: flex;
-    border-radius: 9999px;
     line-height: 0;
 }
 
 .mt-sb-portrait-state {
-    right: -3px;
-    bottom: -2px;
-    box-shadow: 0 0 0 2px var(--mt-sb-acard-ground);
+    right: -2px;
+    bottom: -1px;
 }
 
 .mt-sb-mini-state {
-    right: -3px;
-    bottom: -3px;
-    box-shadow: 0 0 0 1.5px var(--mt-sb-person-ground);
+    right: -2px;
+    bottom: -2px;
 }
 
 /* A content basis, not 0: the text claims its own width, so the note (which shrinks first) cannot take it (#2008). */
@@ -286,9 +305,10 @@
     opacity: 0.7;
 }
 
-/* A lead whose sub-agents work (#2502): the people glyph with their count on its corner. */
+/* A lead whose sub-agents work (#2502): the people glyph with their count on its corner. The badge draws no ring (a
+   transparent one): the glyph is masked round it instead, 2 px off its edge, so the card's ground shows there (#2920). */
 .mt-sb-acard-subs {
-    --df-badge-ring: var(--mt-sb-acard-ground);
+    --df-badge-ring: transparent;
     position: relative;
     display: inline-flex;
     align-items: center;
@@ -298,9 +318,19 @@
     color: var(--color-muted);
 }
 
+/* The badge's 14 px pill sits on x 8 to 22, y -7 to 7 of the 14 px glyph: a hole of its radius plus 2 px round its
+   centre, and a second one 6 px left when two digits widen it leftwards. */
 .mt-sb-acard-subs > svg {
     width: 14px;
     height: 14px;
+    mask: radial-gradient(circle at 15px 0, transparent 9px, #000 9.5px);
+}
+
+.mt-sb-acard-subs.is-wide > svg {
+    mask:
+        radial-gradient(circle at 15px 0, transparent 9px, #000 9.5px),
+        radial-gradient(circle at 9px 0, transparent 9px, #000 9.5px);
+    mask-composite: intersect;
 }
 
 .mt-sb-acard-subs > .df-count-badge {
@@ -460,7 +490,6 @@
 
 /* A person around the agent (AC-4): a small portrait and one line. A sub-agent, a service or a linked agent. */
 .mt-sb-person {
-    --mt-sb-person-ground: var(--mt-sb-acard-ground);
     container: mtrow / inline-size;
     display: flex;
     width: 100%;
@@ -478,8 +507,7 @@
 }
 
 .mt-sb-person:hover {
-    --mt-sb-person-ground: color-mix(in srgb, var(--mt-veil) 6%, var(--mt-sb-acard-ground));
-    background: var(--mt-sb-person-ground);
+    background: color-mix(in srgb, var(--mt-veil) 6%, transparent);
     color: var(--color-primary);
 }
 
@@ -488,7 +516,6 @@
 }
 
 .mt-sb-person.is-static:hover {
-    --mt-sb-person-ground: var(--mt-sb-acard-ground);
     background: transparent;
     color: var(--color-secondary);
 }
@@ -497,28 +524,45 @@
     cursor: default;
 }
 
+/* A small portrait: its disc is the box's ::before, as the portrait's, so the state mark's hole cuts the disc only. */
 .mt-sb-mini {
     position: relative;
+    isolation: isolate;
     display: flex;
     flex: none;
     align-items: center;
     justify-content: center;
     width: 20px;
     height: 20px;
-    border: 1px solid var(--df-tile-edge);
-    border-radius: 9999px;
-    background: linear-gradient(to bottom right, var(--df-tile-from), var(--df-tile-to));
     color: var(--df-tile-fg);
     font-size: var(--mt-text-11);
     font-weight: var(--mt-weight-semibold);
     line-height: 1;
 }
 
+.mt-sb-mini::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border: 1px solid var(--df-tile-edge);
+    border-radius: 9999px;
+    background: linear-gradient(to bottom right, var(--df-tile-from), var(--df-tile-to));
+}
+
+/* The state mark (8 px, centred on 18, 18 of the 20 px disc) in a hole 1.5 px round it. */
+.mt-sb-mini.has-mark::before {
+    mask: radial-gradient(circle at 18px 18px, transparent 5.5px, #000 6px);
+}
+
 /* A sub-agent or a service is not a person of its own: a dashed, quiet medallion with its glyph. */
 .mt-sb-mini.is-sub {
+    color: var(--color-secondary);
+}
+
+.mt-sb-mini.is-sub::before {
     border-style: dashed;
     background: color-mix(in srgb, var(--mt-veil) 6%, transparent);
-    color: var(--color-secondary);
 }
 
 .mt-sb-person-t {

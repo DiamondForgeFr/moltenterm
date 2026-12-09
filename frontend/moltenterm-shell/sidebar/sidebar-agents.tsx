@@ -65,7 +65,7 @@ export function SubagentsCount({ count }: { count: number }) {
     const label = tc("sidebar.agents.atWork", count);
     return (
         <span
-            className="mt-sb-acard-subs"
+            className={cn("mt-sb-acard-subs", count >= 10 && "is-wide")}
             role="status"
             aria-label={label}
             data-tip={label}

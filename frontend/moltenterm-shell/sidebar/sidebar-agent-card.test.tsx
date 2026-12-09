@@ -199,7 +199,7 @@ describe("the selected card (AC-6, AC-7)", () => {
 
     it("raises the card and rings the portrait, in tokens, with no inset line", () => {
         expect(rule(".mt-sb-acard[data-current]")).toContain("box-shadow: var(--mt-shadow-e2);");
-        expect(rule(".mt-sb-acard[data-current] .mt-sb-portrait")).toContain("box-shadow: var(--mt-selected-ring);");
+        expect(rule(".mt-sb-acard[data-current] .mt-sb-portrait::after")).toContain("border: var(--mt-selected-ring);");
         expect(Css).not.toMatch(/inset 0 -2px/);
     });
 
@@ -208,30 +208,69 @@ describe("the selected card (AC-6, AC-7)", () => {
         expect(rule(".mt-sb-acard[data-current].is-drop-after")).toContain("var(--mt-shadow-e2)");
     });
 
-    it("cuts the portrait's marks out of the card's own colour, opaque, selected or not", () => {
-        expect(rule(".mt-sb-acard")).toContain("--mt-sb-acard-ground: color-mix(");
-        expect(rule(".mt-sb-acard")).toContain("background: var(--mt-sb-acard-ground);");
-        expect(rule(".mt-sb-acard[data-current]")).toContain("--mt-sb-acard-ground: var(--mt-surface-2);");
-        expect(rule(".mt-sb-portrait-state")).toContain("var(--mt-sb-acard-ground)");
-        expect(rule(".mt-sb-portrait-pm")).toContain("var(--mt-sb-acard-ground)");
-        expect(Css).toContain(
-            ".mt-sb-mini-state {\n    right: -3px;\n    bottom: -3px;\n    box-shadow: 0 0 0 1.5px var(--mt-sb-person-ground);"
+});
+
+// #2920: the card lets the sidebar's ground through (the theme's surface, the workspace's tint, a see-through window), as
+// a view row does. A fill that ends on a surface, or on anything but transparent, paints a slab over that ground.
+describe("the card follows the sidebar's ground (#2920)", () => {
+    const Fills = [".mt-sb-acard", ".mt-sb-acard:hover", ".mt-sb-acard[data-current]", ".mt-sb-person:hover"];
+    const VeilOverNothing = /^color-mix\(in srgb, var\(--mt-veil\) \d+(?:\.\d+)?%, transparent\)$/;
+
+    function fillOf(selector: string): string {
+        const m = /\n\s*background(?:-color)?:\s*([^;]+);/.exec(rule(selector));
+        expect(m, `${selector} has no fill`).not.toBeNull();
+        return m[1].trim();
+    }
+
+    it.each(Fills)("%s is a veil over whatever lies beneath it, never a surface", (selector) => {
+        expect(fillOf(selector)).toMatch(VeilOverNothing);
+    });
+
+    it("tells an opaque fill from a veil", () => {
+        expect("color-mix(in srgb, var(--mt-veil) 4%, var(--mt-surface-0))").not.toMatch(VeilOverNothing);
+        expect("var(--mt-surface-2)").not.toMatch(VeilOverNothing);
+        expect("color-mix(in srgb, var(--mt-veil) 10%, transparent)").toMatch(VeilOverNothing);
+    });
+
+    it("names no ground of its own for the marks to be cut out of", () => {
+        expect(Css).not.toMatch(/--mt-sb-(?:acard|person)-ground/);
+    });
+
+    it("cuts every mark out with a mask, never a ring of a colour", () => {
+        expect(rule(".mt-sb-portrait")).toContain("--mt-sb-portrait-holes: url(");
+        expect(rule(".mt-sb-portrait::before")).toContain("mask: var(--mt-sb-portrait-holes)");
+        expect(rule(".mt-sb-acard[data-current] .mt-sb-portrait::after")).toContain(
+            "mask: var(--mt-sb-portrait-holes)"
         );
-        expect(rule(".mt-sb-person")).toContain("--mt-sb-person-ground: var(--mt-sb-acard-ground);");
-        expect(rule(".mt-sb-acard-subs")).toContain("--df-badge-ring: var(--mt-sb-acard-ground);");
+        expect(rule(".mt-sb-mini.has-mark::before")).toContain("mask: radial-gradient(");
+        expect(rule(".mt-sb-acard-subs > svg")).toContain("mask: radial-gradient(");
+        expect(rule(".mt-sb-acard-subs")).toContain("--df-badge-ring: transparent;");
+        for (const selector of [".mt-sb-portrait-pm", ".mt-sb-portrait-state", ".mt-sb-mini-state"]) {
+            expect(rule(selector), selector).not.toContain("box-shadow");
+        }
+    });
+
+    it("widens the count's hole when the count takes two digits", () => {
+        const html = render([agent("m1", "Augustin", "working", { subagents: 12, background: true })]);
+        expect(html).toContain('class="mt-sb-acard-subs is-wide"');
+        expect(render([agent("m2", "Basile", "working", { subagents: 3, background: true })])).toContain(
+            'class="mt-sb-acard-subs"'
+        );
     });
 });
 
 describe("the portrait is the brass tile's recipe, drawn from its slots (AC-2)", () => {
     it("reads --df-tile-edge, -from, -to and -fg, and no colour of its own", () => {
         for (const selector of [".mt-sb-portrait", ".mt-sb-mini"]) {
-            const body = rule(selector);
-            expect(body, selector).toContain("border: 1px solid var(--df-tile-edge);");
-            expect(body, selector).toContain(
+            const disc = rule(`${selector}::before`);
+            expect(disc, selector).toContain("border: 1px solid var(--df-tile-edge);");
+            expect(disc, selector).toContain(
                 "linear-gradient(to bottom right, var(--df-tile-from), var(--df-tile-to))"
             );
-            expect(body, selector).toContain("color: var(--df-tile-fg);");
-            expect(body, selector).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/);
+            expect(rule(selector), selector).toContain("color: var(--df-tile-fg);");
+            for (const body of [disc, rule(selector)]) {
+                expect(body, selector).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/);
+            }
         }
     });
 
@@ -240,7 +279,7 @@ describe("the portrait is the brass tile's recipe, drawn from its slots (AC-2)",
     });
 
     it("is a round medallion, the card on the panel radius, no radius off the scale", () => {
-        expect(rule(".mt-sb-portrait")).toContain("border-radius: 9999px;");
+        expect(rule(".mt-sb-portrait::before")).toContain("border-radius: 9999px;");
         expect(rule(".mt-sb-acard")).toContain("border-radius: var(--mt-radius-panel);");
     });
 });
@@ -324,7 +363,7 @@ describe("a person around the agent (AC-4)", () => {
     it("shows a sub-agent as a small dashed portrait with its mark, its description and its kind and minutes", () => {
         const html = leaf(sub({ started: now - 9 * 60_000 }));
         expect(html).toContain('class="mt-sb-person is-sub-working"');
-        expect(html).toContain('class="mt-sb-mini is-sub" aria-hidden="true"');
+        expect(html).toContain('class="mt-sb-mini is-sub has-mark" aria-hidden="true"');
         expect(html).toMatch(/class="mt-sb-mini-state"><span class="df-status-dot[^"]*"[^>]*data-state="running"/);
         expect(html).toContain('<span class="mt-sb-person-a">#2815 Wire the filter into the page</span>');
         expect(html).toContain('<span class="mt-sb-person-b">General purpose · 9 min</span>');
@@ -369,7 +408,7 @@ describe("a person around the agent (AC-4)", () => {
 
     it("shows a linked agent as the other agent's medallion, with its state, its name and which way the work went", () => {
         const html = linkedLeaf(linked);
-        expect(html).toContain('class="mt-sb-mini" aria-hidden="true">A<span class="mt-sb-mini-state">');
+        expect(html).toContain('class="mt-sb-mini has-mark" aria-hidden="true">A<span class="mt-sb-mini-state">');
         expect(html).toMatch(/data-state="running"/);
         expect(html).toContain('<span class="mt-sb-person-a">Augustin</span>');
         expect(html).toMatch(/class="mt-sb-person-b is-dir">[\s\S]*work handed over · #2812 the search tests<\/span>/);
@@ -381,6 +420,7 @@ describe("a person around the agent (AC-4)", () => {
     it("has no state mark for an agent that cannot be reached, and cannot be gone to", () => {
         const html = linkedLeaf({ ...linked, info: undefined });
         expect(html).not.toContain("mt-sb-mini-state");
+        expect(html).not.toContain("has-mark");
         expect(html).toContain("is-static");
         expect(html).toContain('aria-disabled="true"');
     });

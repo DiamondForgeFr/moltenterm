@@ -185,26 +185,24 @@ describe("an agent card is chosen by its raised card and the ring (#2908)", () =
     // The card's own rule carries the selection as a data attribute: aria-current is the head's alone, which the keyboard
     // reaches (one announcement), and the stylesheet reads the outer card's.
     const card = ruleBody(read(AgentCardCss), ".mt-sb-acard[data-current]");
-    const portrait = ruleBody(read(AgentCardCss), ".mt-sb-acard[data-current] .mt-sb-portrait");
-    const base = ruleBody(read(AgentCardCss), ".mt-sb-acard");
+    const portrait = ruleBody(read(AgentCardCss), ".mt-sb-acard[data-current] .mt-sb-portrait::after");
 
-    it("defines the ring once, from the theme's surface 2 and the action, so it follows both themes", () => {
-        expect(read(ShellCss)).toContain(
-            "--mt-selected-ring: 0 0 0 2px var(--mt-surface-2), 0 0 0 3.5px var(--mt-action);"
-        );
-        const tokens = read("frontend/moltenterm-shell/tokens.css");
-        expect(tokens).toMatch(/:root \{[^}]*--mt-surface-2:/);
-        expect(tokens).toMatch(/:root\.mt-light \{[^}]*--mt-surface-2:/);
+    // #2920: the ring's gap is empty, not painted in a surface's colour, so the card's ground shows there on a themed, tinted
+    // or see-through sidebar.
+    it("defines the ring once, in the action colour with nothing in its gap, so it follows both themes", () => {
+        expect(read(ShellCss)).toContain("--mt-selected-ring: 1.5px solid var(--mt-action);");
+        expect(read(ShellCss)).toContain("--mt-selected-ring-reach: 3.5px;");
+        expect(read(ShellCss)).not.toMatch(/--mt-selected-ring:[^;]*--mt-surface/);
         expect(read(ShellCss)).toMatch(/:root,\n\.mt-light \[data-mt-dark-surface\] \{[^}]*--mt-action: #[0-9a-f]{6};/);
     });
 
-    it("raises the selected card on the raised surface and puts the ring round its portrait", () => {
+    it("raises the selected card with a veil under the e2 elevation and puts the ring round its portrait", () => {
         expect(card, "the selected card has no rule").not.toBe("");
-        expect(card).toContain("--mt-sb-acard-ground: var(--mt-surface-2);");
-        expect(base).toContain("background: var(--mt-sb-acard-ground);");
+        expect(card).toMatch(/background: color-mix\(in srgb, var\(--mt-veil\) \d+%, transparent\);/);
         expect(card).toContain("box-shadow: var(--mt-shadow-e2);");
-        expect(portrait, "the selected card's portrait has no rule").not.toBe("");
-        expect(portrait).toContain("box-shadow: var(--mt-selected-ring);");
+        expect(portrait, "the selected card's portrait has no ring").not.toBe("");
+        expect(portrait).toContain("border: var(--mt-selected-ring);");
+        expect(portrait).toContain("inset: calc(-1 * var(--mt-selected-ring-reach));");
     });
 
     it("keeps the raise while a drag hovers the selected card: the drop marker is added to it, not put in its place", () => {
@@ -235,7 +233,7 @@ describe("an agent card is chosen by its raised card and the ring (#2908)", () =
         expect(SelectedLineUse.test('className="mt-selected bg-veil/15"')).toBe(true);
         expect(SelectedLineUse.test("cn('row', active && 'mt-selected-action')")).toBe(true);
         expect(SelectedLineUse.test("mt-sb-selected")).toBe(false);
-        expect(SelectedLineUse.test("box-shadow: var(--mt-selected-ring);")).toBe(false);
+        expect(SelectedLineUse.test("border: var(--mt-selected-ring);")).toBe(false);
     });
 });
 

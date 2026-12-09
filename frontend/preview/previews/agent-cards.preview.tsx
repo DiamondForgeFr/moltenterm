@@ -6,12 +6,17 @@
 // its sub-agents and the agents it is linked to. ?theme=light shows the light theme, ?lang=fr French, ?w= the panel's width
 // (268 by default, the sidebar's), ?unfold=<first names, comma separated>|all|none unfolds cards (Clara by default),
 // ?selected=<first name>|none picks the selected card (Augustin by default), ?set=states shows one agent in each state,
-// ?tint=1 stands the panel on a tinted sidebar, where a mark cut out of the wrong colour would show a halo.
+// ?tint=1 stands the panel on a tinted sidebar, ?clear=1 on a see-through one over a busy desktop (a translucent window,
+// html.mt-translucent): a card with a surface of its own, or a mark cut out of a guessed colour, shows there as a slab or
+// a halo (#2920). Today's view rows stand above the cards, one of them selected, to compare their fills (?views=0 hides
+// them).
 
 import { globalStore } from "@/app/store/jotaiStore";
+import { cn } from "@/util/util";
 import { mockObjectForPreview } from "@/app/store/wos";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { Provider } from "jotai";
+import { FileCode, GitPullRequest, SquareTerminal } from "lucide-react";
 import { AgentInfoModel } from "../../moltenterm-shell/agent-info/agent-info-store";
 import { HandoffHistoryCommand, type HandoffHistoryEntry } from "../../moltenterm-shell/agent-links/agent-links-model";
 import { AgentStatesCommand, type AgentStateInfo } from "../../moltenterm-shell/agent-state-model";
@@ -41,10 +46,17 @@ const PanelWidth = Number(params.get("w")) || 268;
 const SelectedName = params.get("selected") ?? "Augustin";
 const Unfold = (params.get("unfold") ?? "Clara").split(",").map((s) => s.trim());
 const States = params.get("set") === "states";
-const Ground =
-    params.get("tint") === "1"
-        ? "color-mix(in srgb, var(--mt-state-ready) 22%, var(--mt-surface-0))"
-        : "var(--mt-surface-0)";
+const Tinted = params.get("tint") === "1";
+const Clear = params.get("clear") === "1";
+const ShowViews = params.get("views") !== "0";
+// The see-through window lets 55 % of the sidebar's surface through, over a desktop of bright, uneven colours.
+const SidebarSurface = Clear ? "color-mix(in srgb, var(--mt-surface-0) 55%, transparent)" : "var(--mt-surface-0)";
+const Ground = Tinted
+    ? `linear-gradient(color-mix(in srgb, var(--mt-state-ready) 22%, transparent), color-mix(in srgb, var(--mt-state-ready) 22%, transparent)), ${SidebarSurface}`
+    : SidebarSurface;
+const Desktop = Clear
+    ? "linear-gradient(135deg, var(--mt-state-info) 0%, var(--mt-state-waiting) 35%, var(--mt-state-running) 65%, var(--mt-state-ready) 100%)"
+    : "none";
 
 installPreviewRpc("preview-agent-cards-tab");
 
@@ -198,16 +210,51 @@ AgentInfoModel.getInstance().load();
 
 const ActiveTabId = Agents.find((a) => a.firstname === SelectedName)?.tabid ?? "tab-none";
 
+// Today's view rows, drawn with ViewRow's own classes (sidebar-views.tsx), which needs the workspace's objects: the
+// selected one carries the liseré on a 15 % veil, the others take 8 % on hover.
+const ViewRowClass =
+    "mt-sb-row relative flex min-h-[30px] w-full shrink-0 cursor-pointer items-center gap-2 rounded-6 px-2 text-left text-12 transition-colors duration-120 ease-mt";
+
+const Views = [
+    { icon: SquareTerminal, name: text("Terminal", "Terminal"), active: false },
+    { icon: GitPullRequest, name: text("Review #2812", "Revue #2812"), active: true },
+    { icon: FileCode, name: text("settings.tsx", "settings.tsx"), active: false },
+];
+
+function PreviewViewRows() {
+    return (
+        <div className="flex flex-col gap-0.5" data-testid="agent-cards-preview-views">
+            {Views.map((v) => (
+                <div
+                    key={v.name}
+                    className={cn(
+                        ViewRowClass,
+                        v.active
+                            ? "mt-selected bg-veil/15 text-primary"
+                            : "text-secondary hover:bg-veil/[0.08] hover:text-primary"
+                    )}
+                >
+                    <v.icon className="h-3.5 w-3.5 min-w-4" aria-hidden="true" />
+                    <span className="min-w-0 shrink truncate">{v.name}</span>
+                </div>
+            ))}
+        </div>
+    );
+}
+
 export function AgentCardsPreview() {
     return (
         <Provider store={globalStore}>
-            <div className="p-6" style={{ background: Ground }}>
-                <div
-                    className="mt-sb mt-sb-page flex flex-col gap-2"
-                    style={{ width: PanelWidth }}
-                    data-testid="agent-cards-preview"
-                >
-                    <AgentsSection agents={Agents} activeTabId={ActiveTabId} />
+            <div className={cn(Clear && "p-10")} style={{ background: Desktop }}>
+                <div className="p-6" style={{ background: Ground }}>
+                    <div
+                        className="mt-sb mt-sb-page flex flex-col gap-2"
+                        style={{ width: PanelWidth }}
+                        data-testid="agent-cards-preview"
+                    >
+                        {ShowViews ? <PreviewViewRows /> : null}
+                        <AgentsSection agents={Agents} activeTabId={ActiveTabId} />
+                    </div>
                 </div>
             </div>
         </Provider>
