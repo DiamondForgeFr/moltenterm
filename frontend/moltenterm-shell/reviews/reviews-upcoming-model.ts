@@ -188,9 +188,9 @@ export type AgentBarFacts = {
     elsewhere?: { ticket: number };
     // A panel whose session only passed through the branch's worktree (#1841): idle here, its line says so.
     visiting?: boolean;
-    // A panel at work only through what its turn left running (#2902): its main session's turn ended, and its sub-agents
-    // or background commands are its whole work. Its own turn says nothing of the branch any more.
-    background?: boolean;
+    // A panel at work only through what its ended turn left running, none of it tied to this branch (#2902,
+    // leftoverWork): its line still says what it claims, but it is no evidence of work on the branch.
+    leftover?: boolean;
     // The stop this panel made for a decision was settled by its lead or the developer (#1876): it is idle, and this
     // says who settled it and why. by is "" for the developer.
     settled?: { by: string; note: string; at: number };
@@ -357,6 +357,8 @@ export function branchAgents(
             found.push({ ...facts, state: "idle", held: undefined, elsewhere });
         } else if (a.visiting) {
             found.push({ ...facts, state: "idle", held: undefined, visiting: true });
+        } else if (leftoverWork(upcoming, info, branch, own)) {
+            found.push({ ...facts, leftover: true });
         } else {
             found.push(facts);
         }
@@ -437,6 +439,29 @@ export function busyElsewhere(
     return { ticket: branchTicketNumber(subs[0].branch) || workNamed(subs[0].description) };
 }
 
+// leftoverWork (#2902): a panel on the branch whose main session's turn ended, at work only through what that turn left
+// running (its sub-agents, its background commands), with nothing that ties that work to this branch: none of its
+// running sub-agents is placed on the branch or the ticket, nor names the ticket or the PR in its task. Its count alone
+// is no evidence of work here; a lead kept "2 background tasks running" for a day on a pull request ready to merge.
+function leftoverWork(
+    upcoming: UpcomingAnswer,
+    info: AgentStateInfo,
+    branch: string,
+    own: { ticket: number; pr: number }
+): boolean {
+    if (!info?.background || info.state !== "working") {
+        return false;
+    }
+    const sameTicket = (a: BranchAgent) => own.ticket > 0 && !!a.branch && branchTicketNumber(a.branch) === own.ticket;
+    return !(upcoming?.agents ?? []).some(
+        (a) =>
+            a.kind === "subagent" &&
+            a.parentblockid === info.blockid &&
+            a.state !== "done" &&
+            (a.branch === branch || sameTicket(a) || namesWork(a.description, own))
+    );
+}
+
 // leadsOnBranch (#2297): the sessions already at work on the branch, their own panel there or one of their sub-agents
 // placed there, in any state; must match leadsOnBranch in pkg/molten/review/owners.go.
 function leadsOnBranch(upcoming: UpcomingAnswer, branch: string): Set<string> {
@@ -501,9 +526,6 @@ export function panelFacts(blockId: string, info: AgentStateInfo, placed?: Branc
         modelName: info.modelname,
         effort: info.effort,
     };
-    if (info.state === "working" && info.background) {
-        facts.background = true;
-    }
     if (info.messagetext != null) {
         facts.held = { text: info.messagetext, english: info.message ?? "" };
     }
