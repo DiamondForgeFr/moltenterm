@@ -40,7 +40,6 @@ const WebSocketChannelSize = 128
 type StableConnInfo struct {
 	ConnId string
 	LinkId baseds.LinkId
-	State  *wsConnState // MOLTENTERM-PATCH (#2900): main marks the socket of a view it ends (moltenterm_viewend.go)
 }
 
 var GlobalLock = &sync.Mutex{}
@@ -56,7 +55,6 @@ func RunWebSocketServer(listener net.Listener) {
 		Handler:        gr,
 	}
 	server.SetKeepAlivesEnabled(false)
-	startViewEndRoute() // MOLTENTERM-PATCH (#2900)
 	log.Printf("[websocket] running websocket server on %s\n", listener.Addr())
 	err := server.Serve(listener)
 	if err != nil {
@@ -134,23 +132,19 @@ func processWSCommand(jmsg map[string]any, outputCh chan any, rpcInputCh chan ba
 	}
 }
 
-// MOLTENTERM-PATCH (#2609, #2900): what ReadLoop and WriteLoop of one websocket share. `writeFailed` is set by
-// WriteLoop before it closes the connection, so the read failure that follows is logged as the teardown it is.
-// `viewEnded` is set when Electron main says it is closing the renderer that holds this socket.
+// MOLTENTERM-PATCH (#2609): what ReadLoop and WriteLoop of one websocket share. `writeFailed` is set by WriteLoop
+// before it closes the connection, so the read failure that follows is logged as the teardown it is.
 type wsConnState struct {
 	readWait    time.Duration
 	writeFailed atomic.Bool
-	viewEnded   atomic.Bool
 }
 
 func makeWsConnState() *wsConnState {
 	return &wsConnState{readWait: wsReadWaitTimeout}
 }
 
-// MOLTENTERM-PATCH (#2557, #2609, #2900): a close the peer asked for (1000, 1001, or 1005 from a bare close(), which
-// the frontend's WSControl and Electron main send), a read ended by WriteLoop's own close, or the end of a renderer
-// Electron main said it closes (a closed renderer drops its socket without a close frame: 1006), is an expected
-// teardown. A 1006 on a socket nobody ended stays an error.
+// MOLTENTERM-PATCH (#2557, #2609): a close the peer asked for (1000, 1001, or 1005 from a bare close(), which the
+// frontend's WSControl and Electron main send), or a read ended by WriteLoop's own close, is an expected teardown.
 func logReadEnd(routeId string, err error, st *wsConnState) {
 	if websocket.IsCloseError(err, websocket.CloseNormalClosure, websocket.CloseGoingAway, websocket.CloseNoStatusReceived) {
 		log.Printf("[websocket] ReadPump closed (%s): %v\n", routeId, err)
@@ -158,10 +152,6 @@ func logReadEnd(routeId string, err error, st *wsConnState) {
 	}
 	if st.writeFailed.Load() {
 		log.Printf("[websocket] ReadPump closed (%s) after the write side failed: %v\n", routeId, err)
-		return
-	}
-	if st.viewEnded.Load() {
-		log.Printf("[websocket] ReadPump closed (%s) after its view was ended: %v\n", routeId, err)
 		return
 	}
 	log.Printf("[websocket] ReadPump error (%s): %v\n", routeId, err)
@@ -271,7 +261,7 @@ func WriteLoop(conn *websocket.Conn, outputCh chan any, closeCh chan any, routeI
 	}
 }
 
-func registerConn(wsConnId string, stableId string, wproxy *wshutil.WshRpcProxy, st *wsConnState) { // MOLTENTERM-PATCH (#2900): st
+func registerConn(wsConnId string, stableId string, wproxy *wshutil.WshRpcProxy) {
 	GlobalLock.Lock()
 	defer GlobalLock.Unlock()
 	curConnInfo := RouteToConnMap[stableId]
@@ -286,7 +276,6 @@ func registerConn(wsConnId string, stableId string, wproxy *wshutil.WshRpcProxy,
 	RouteToConnMap[stableId] = &StableConnInfo{
 		ConnId: wsConnId,
 		LinkId: linkId,
-		State:  st, // MOLTENTERM-PATCH (#2900)
 	}
 }
 
@@ -329,10 +318,9 @@ func HandleWsInternal(w http.ResponseWriter, r *http.Request) error {
 	defer eventbus.UnregisterWSChannel(wsConnId)
 	wproxy := wshutil.MakeRpcProxyWithSize(fmt.Sprintf("ws:%s", stableId), WebSocketChannelSize, WebSocketChannelSize)
 	defer wproxy.Close() // MOLTENTERM-PATCH (#2334): a router send racing this close finds the proxy closed instead of panicking
-	// MOLTENTERM-PATCH (#2609, #2900): the state is made before the registration, which keeps it for the route's marks
-	connState := makeWsConnState()
-	registerConn(wsConnId, stableId, wproxy, connState)
+	registerConn(wsConnId, stableId, wproxy)
 	defer unregisterConn(wsConnId, stableId)
+	connState := makeWsConnState() // MOLTENTERM-PATCH (#2609)
 	wg := &sync.WaitGroup{}
 	wg.Add(2)
 	go func() {

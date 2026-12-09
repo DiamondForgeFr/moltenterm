@@ -1,35 +1,39 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// #2900: closing a tab view's renderer drops its websocket without a close frame, and wavesrv logged every eviction,
-// tab close or window close as "ReadPump error ... 1006". Main tells wavesrv first that it ends the view
-// (pkg/web/moltenterm_viewend.go), then closes the renderer once wavesrv answered, or after TellTimeoutMs when it does
-// not (wavesrv gone, main's own socket reconnecting): the view always closes.
+// #2900: a tab view's renderer closed by main could die before its websocket sent a close frame, and wavesrv logged
+// every eviction, tab close or window close as "ReadPump error ... 1006". Before it closes a tab's renderer, main asks
+// that renderer to close its own socket (window.moltentermCloseSocket, frontend/moltenterm-shell/ws-page-end.ts) and
+// closes the renderer once it answered, or after CloseSocketTimeoutMs when it does not (hung, crashed, still booting):
+// the view always closes. The close belongs to that renderer's socket, never to another view of the same tab.
 
-export const TabViewsRoute = "molten:tabviews";
-export const TabViewEndingCommand = "ending";
-export const TellTimeoutMs = 1000;
+export const CloseSocketTimeoutMs = 1000;
+export const CloseSocketScript = `typeof globalThis.moltentermCloseSocket === "function" ? globalThis.moltentermCloseSocket() : null`;
 
-export type TellViewEnding = (tabId: string) => Promise<unknown>;
+export type EndingContents = {
+    isDestroyed(): boolean;
+    executeJavaScript(code: string): Promise<unknown>;
+};
 
-export function closeEndedTabView(tabId: string, close: () => void, tell: TellViewEnding): Promise<void> {
-    if (!tabId) {
+// hasSocket is false for the hot spare: no tab, no socket, nothing to wait for.
+export function closeTabViewContents(wc: EndingContents, hasSocket: boolean, close: () => void): Promise<void> {
+    if (wc == null || !hasSocket || wc.isDestroyed()) {
         close();
         return Promise.resolve();
     }
-    let told: Promise<unknown>;
+    let asked: Promise<unknown>;
     try {
-        told = tell(tabId);
+        asked = wc.executeJavaScript(CloseSocketScript);
     } catch (e) {
-        told = Promise.reject(e);
+        asked = Promise.reject(e);
     }
     let timer: ReturnType<typeof setTimeout> = null;
     const bound = new Promise<void>((resolve) => {
-        timer = setTimeout(resolve, TellTimeoutMs);
+        timer = setTimeout(resolve, CloseSocketTimeoutMs);
     });
-    const answered = told.then(
+    const answered = asked.then(
         () => {},
-        (e) => console.log("[#2900] wavesrv was not told that a tab view ends", tabId, String(e))
+        (e) => console.log("[#2900] a tab view did not close its socket", String(e))
     );
     return Promise.race([answered, bound]).then(() => {
         clearTimeout(timer);
