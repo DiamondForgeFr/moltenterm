@@ -54,7 +54,8 @@ const OwnModalAllowed: Record<string, string> = {
     "moltenterm-shell/tab-close-confirmation.tsx": "uses DialogFrame",
     // The sign-in sheet as a dialog (#2904): the sheet's own head, body and foot, which DialogFrame's header and buttons
     // would split, inside the suite's frame (DialogFrameClass), its light and its focus containment.
-    "moltenterm-shell/settings/agent-accounts-signin-sheet.tsx": "the suite's frame around the sheet's own head and foot",
+    "moltenterm-shell/settings/agent-accounts-signin-sheet.tsx":
+        "the suite's frame around the sheet's own head and foot",
 };
 
 // Overlay frames: fixed, or floating with an overlay shadow. Only the token radii count: the build snaps every other
