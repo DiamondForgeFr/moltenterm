@@ -13528,6 +13528,11 @@
             "goTo": "Go to {name}'s view",
             "expand": "Show what {name} is linked to",
             "collapse": "Hide what {name} is linked to",
+            "card": {
+                "workingOn": "Working on",
+                "runs": "Runs",
+                "terminal": "Go to {name}'s terminal"
+            },
             "projectTitle": "Runs in {project}",
             "outsideTitle": "Runs in {folder}, outside this workspace's projects",
             "noProject": "No project",

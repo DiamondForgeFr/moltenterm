@@ -164,6 +164,10 @@
 :root {
     --mt-selected-line: inset 0 -2px 0 var(--mt-place);
     --mt-selected-line-action: inset 0 -2px 0 var(--mt-action);
+    /* The one exception (#2908, DS-SHELL-160): an agent card of the side panel is a person, not a sibling view, and is
+       chosen by its card raised and by this ring round its portrait: a 2 px gap in the raised card's colour, then 1.5 px
+       of the action colour. It reads the theme's surface-2 and the action, so it follows the dark and the light theme. */
+    --mt-selected-ring: 0 0 0 2px var(--mt-surface-2), 0 0 0 3.5px var(--mt-action);
 }
 
 :where(.mt-selected) {
