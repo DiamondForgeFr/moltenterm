@@ -54,7 +54,7 @@ function leadInfo(over: Partial<AgentStateInfo> = {}): AgentStateInfo {
         background: true,
         subagents: 1,
         message: "2 background tasks running",
-        messagetext: { key: "agentState.backgroundTasks", vars: { count: "2" } },
+        messagetext: { code: "agentState.backgroundTasks", vars: { count: "2" } },
         since: DayAgo,
         version: 1,
         ...over,
@@ -70,7 +70,13 @@ function answer(extra: BranchAgent[] = []): UpcomingAnswer {
         dir: "/p",
         branches: [],
         agents: [
-            { branch: Branch, worktree: "/p/.claude/worktrees/fix-4200", kind: "panel", blockid: Lead, started: DayAgo },
+            {
+                branch: Branch,
+                worktree: "/p/.claude/worktrees/fix-4200",
+                kind: "panel",
+                blockid: Lead,
+                started: DayAgo,
+            },
             ...extra,
         ],
         drafts: [],
@@ -96,7 +102,7 @@ describe("a ready, green, mergeable pull request whose lead claims background ta
     it("still shows the lead attached to it, with what it claims", () => {
         const { ctx } = turnOf(answer(), states(leadInfo()));
         const agents = branchAgents(ctx.upcoming, ctx.states, Branch, 4200, 4201);
-        expect(agents.map((a) => [a.kind, a.background])).toEqual([["panel", true]]);
+        expect(agents.map((a) => [a.kind, a.leftover])).toEqual([["panel", true]]);
         expect(renderToStaticMarkup(<AgentBar facts={agents[0]} />)).toContain("2 background tasks running");
     });
 

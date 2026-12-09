@@ -165,11 +165,16 @@ describe("a lead busy elsewhere (#1796)", () => {
         expect(s.works).toBe(true);
     });
 
+    // #2902: the doubt keeps the lead's line on the branch, but a count with no evidence of work on the PR does not hold
+    // a ready, green one: it is offered for merge.
     it("leaves the doubt to the branch when a running sub-agent is not placed anywhere", () => {
         const two = arthur({ background: true, subagents: 2 });
         const { input, card: s } = card(ctx(two, [LeadOnBranch, subagent("fix/1788-y", "Deliver #1788")]));
         expect(input.agents[0].elsewhere).toBeUndefined();
-        expect(s.kind).toBe("agent-working");
+        expect(input.agents[0].leftover).toBe(true);
+        expect(s.kind).toBe("ready");
+        const draft = card(ctx(two, [LeadOnBranch, subagent("fix/1788-y", "Deliver #1788")]), readyPr({ draft: true }));
+        expect(draft.card.kind).toBe("agent-working");
     });
 
     it("does not count a finished sub-agent as the lead's work elsewhere", () => {
@@ -195,7 +200,13 @@ describe("a lead busy elsewhere (#1796)", () => {
     it("leaves the doubt to the branch when the running sub-agent is placed in no worktree", () => {
         const { input, card: s } = card(ctx(BusyOnSubagents, [LeadOnBranch, unplaced("Explore the cache")]));
         expect(input.agents[0].elsewhere).toBeUndefined();
-        expect(s.kind).toBe("agent-working");
+        // #2902: nothing ties that sub-agent to the PR, so its ready, green state is offered for merge.
+        expect(s.kind).toBe("ready");
+        const draft = card(
+            ctx(BusyOnSubagents, [LeadOnBranch, unplaced("Explore the cache")]),
+            readyPr({ draft: true })
+        );
+        expect(draft.card.kind).toBe("agent-working");
     });
 
     it("reads the lead busy elsewhere when its unplaced sub-agent names another ticket", () => {
