@@ -5,7 +5,7 @@
 // functions: the view applies them and writes the result. Since #1187 (FR-SHELL-083) a panel shows one page: what
 // opened a tab opens a panel beside it, and the list holds that one page.
 
-import { isPrivateStartPage, PrivateMode, PrivateStartUrl } from "./private-page";
+import { isPrivateStartPage, PrivateMode, PrivateStartUrl, withoutQueryAndFragment } from "./private-page";
 import { searchUrl, webSearchTemplate } from "./search-engine";
 
 // must match BrowserView, BrowserTabsMetaKey, BrowserActiveMetaKey, BrowserOpenKeyPrefix and BrowserRecentMetaKey in
@@ -381,8 +381,10 @@ export function consumeShowRequestsMeta(consumed: BrowserShowRequest[]): Record<
 
 // What a panel saves of its tabs. A private or discreet panel saves one tab on the private start page, with no title,
 // engine or flag, whatever it shows (#2727): its address, title and history stay in the window's memory, and a restart
-// brings the panel back on an empty page.
-export function browserMeta(state: BrowserState, mode?: PrivateMode): Record<string, any> {
+// brings the panel back on an empty page. The pane of a sign-in sheet (signInSheet) saves each address without its query
+// and fragment, and no title: its pages carry a sign-in's one-time code, and every terminal of the workspace can read
+// the block's meta (#2904). The window keeps the whole addresses in memory (rememberSheetPane).
+export function browserMeta(state: BrowserState, mode?: PrivateMode, signInSheet = false): Record<string, any> {
     if (mode != null) {
         return {
             [BrowserTabsMetaKey]: [{ id: state.activeId, url: PrivateStartUrl }],
@@ -391,8 +393,8 @@ export function browserMeta(state: BrowserState, mode?: PrivateMode): Record<str
     }
     return {
         [BrowserTabsMetaKey]: state.tabs.map((t) => {
-            const saved: Record<string, any> = { id: t.id, url: t.url };
-            if (t.title) {
+            const saved: Record<string, any> = { id: t.id, url: signInSheet ? withoutQueryAndFragment(t.url) : t.url };
+            if (t.title && !signInSheet) {
                 saved.title = t.title;
             }
             if (t.engine) {

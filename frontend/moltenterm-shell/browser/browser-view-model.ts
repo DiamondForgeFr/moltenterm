@@ -186,6 +186,8 @@ import {
     privateSessionApi,
     PrivateStartUrl,
     PrivateTransientKeys,
+    recallSheetPane,
+    rememberSheetPane,
     takePrivateUrl,
     type PrivateConvertAnswer,
 } from "./private-page";
@@ -1264,6 +1266,11 @@ export class BrowserViewModel implements ViewModel {
         if (browserModeOf(meta) != null) {
             return readPrivateBrowserState(meta, takePrivateUrl(meta[BrowserHandoffMetaKey]) ?? undefined);
         }
+        // A sheet's pane drawn again goes on from the whole addresses the window remembers: its block saves none of them.
+        const remembered = isSignInSheetPane(meta) ? recallSheetPane(this.blockId) : null;
+        if (remembered != null) {
+            return remembered;
+        }
         const defaultUrl = globalStore.get(getSettingsKeyAtom("web:defaulturl")) || FallbackUrl;
         return readBrowserState(meta, defaultUrl);
     }
@@ -1282,6 +1289,9 @@ export class BrowserViewModel implements ViewModel {
         }
         this.noteShownOrigin(next);
         globalStore.set(this.stateAtom, next);
+        if (this.isSignInSheetPane()) {
+            rememberSheetPane(this.blockId, next);
+        }
         if (this.persistTimer != null) {
             clearTimeout(this.persistTimer);
         }
@@ -1305,7 +1315,7 @@ export class BrowserViewModel implements ViewModel {
         }
         this.persistTimer = null;
         const mode = this.mode();
-        const meta = browserMeta(this.state(), mode);
+        const meta = browserMeta(this.state(), mode, this.isSignInSheetPane());
         // A private panel saves one page, the start page, whatever it shows: the same save is not sent again (#2727).
         if (mode != null && sameSavedTabs(globalStore.get(this.blockAtom)?.meta, meta)) {
             return;

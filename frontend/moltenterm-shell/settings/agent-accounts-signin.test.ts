@@ -24,6 +24,8 @@ const m = vi.hoisted(() => ({
     register: false,
     holdOn: null as string,
     hold: null as Promise<void>,
+    // The next read of the tab waits for this, then lists the blocks the tab holds by then.
+    holdTab: null as Promise<void>,
 }));
 
 vi.mock("@/app/store/global", async () => {
@@ -77,6 +79,11 @@ vi.mock("@/app/store/services", () => ({
         },
         GetObject: async (oref: string) => {
             if (oref === "tab:tab1") {
+                const held = m.holdTab;
+                m.holdTab = null;
+                if (held != null) {
+                    await held;
+                }
                 return { blockids: m.tabBlocks };
             }
             const id = oref.replace("block:", "");
@@ -191,6 +198,7 @@ beforeEach(() => {
     m.register = false;
     m.holdOn = null;
     m.hold = null;
+    m.holdTab = null;
     setAccountsTransport(transport);
 });
 
@@ -634,6 +642,67 @@ describe("what a window reload leaves behind", () => {
             await endBoth(first, second);
         }
     );
+
+    // The other race: a sweep has read nothing yet when another sign-in starts and creates both of its blocks, so what the
+    // sweep lists afterwards holds blocks that its first look at the window's sign-ins did not know.
+    it("keeps both blocks of a sign-in that starts while another one's sweep is still reading the tab", async () => {
+        m.register = true;
+        const model = AccountSignIn.getInstance();
+        await vi.advanceTimersByTimeAsync(0);
+        let release: () => void;
+        m.holdTab = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        const first = model.start(pro);
+        await vi.advanceTimersByTimeAsync(10);
+        expect(m.created).toHaveLength(0);
+        expect(m.holdTab).toBeNull();
+        const second = model.start(work);
+        await vi.advanceTimersByTimeAsync(10);
+        expect(m.created).toHaveLength(2);
+        expect(model.sheet("work")).toBeDefined();
+        release();
+        await vi.advanceTimersByTimeAsync(10);
+        expect(m.deleted).toEqual([]);
+        expect(cancelCalls()).toHaveLength(0);
+        expect(model.sheet("pro")).toBeDefined();
+        expect(model.sheet("work")).toBeDefined();
+        await endBoth(first, second);
+    });
+
+    // The same race, with the pane of the sign-in that starts still being created: it is in the tab, and the window knows
+    // its terminal (the pane names it) but not its own id yet.
+    it("keeps the pane of a sign-in whose creation has not returned when a sweep reads the tab only now", async () => {
+        m.register = true;
+        m.holdOn = "pane";
+        let releaseCreate: () => void;
+        m.hold = new Promise<void>((resolve) => {
+            releaseCreate = resolve;
+        });
+        const model = AccountSignIn.getInstance();
+        await vi.advanceTimersByTimeAsync(0);
+        let releaseTab: () => void;
+        m.holdTab = new Promise<void>((resolve) => {
+            releaseTab = resolve;
+        });
+        const reading = model.sweep();
+        await vi.advanceTimersByTimeAsync(10);
+        const first = model.start(pro);
+        await vi.advanceTimersByTimeAsync(10);
+        expect(m.tabBlocks).toEqual(["term1", "pane2"]);
+        expect(model.sheet("pro")).toBeUndefined();
+        releaseTab();
+        await reading;
+        expect(m.deleted).toEqual([]);
+        releaseCreate();
+        await vi.advanceTimersByTimeAsync(10);
+        expect(m.deleted).toEqual([]);
+        expect(model.sheet("pro")).toBeDefined();
+        await vi.advanceTimersByTimeAsync(2000);
+        m.procStatus = "done";
+        await vi.advanceTimersByTimeAsync(2000);
+        await first;
+    });
 
     it("sweeps before it starts, but not the account it is starting", async () => {
         const model = AccountSignIn.getInstance();
