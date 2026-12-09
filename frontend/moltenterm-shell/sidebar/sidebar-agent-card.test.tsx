@@ -257,7 +257,7 @@ describe("the card follows the sidebar's ground (#2920)", () => {
     });
 
     it("widens the count's hole when the count takes two digits", () => {
-        const html = render([agent("m1", "Augustin", "working", { subagents: 12, background: true })]);
+        const html = render([agent("m1", "Aster", "working", { subagents: 12, background: true })]);
         expect(html).toContain('class="mt-sb-acard-subs is-wide"');
         expect(render([agent("m2", "Basile", "working", { subagents: 3, background: true })])).toContain(
             'class="mt-sb-acard-subs"'
