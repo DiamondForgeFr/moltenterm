@@ -382,8 +382,9 @@ surface's stylesheet: `build/companion-suite-block.test.ts` fails when one does.
   (`color-mix(text 12%)`), with no liseré: the other tabs are muted text, with a thin separator between two neighbours
   (hidden beside the chosen one). `build/selected-line.test.ts` guards it ("a tab in a block's bar is chosen by its fill").
 - An agent card of the side panel (`.mt-sb-acard`, #2908) is a person, not a sibling view, and carries no liseré: the
-  agent in front of the developer is told by its card raised (`--mt-shadow-e2` on `--mt-surface-2`) and by a ring round its
-  portrait, `--mt-selected-ring` (a 2 px gap in the card's colour, then 1.5 px in the action colour). The ring is the action
+  agent in front of the developer is told by its card raised (a 10 % veil under `--mt-shadow-e2`) and by a ring round its
+  portrait, `--mt-selected-ring` (1.5 px in the action colour, its outer edge `--mt-selected-ring-reach` off the disc, with
+  nothing painted in the 2 px gap, #2920). The ring is the action
   colour, what is in front of the developer and where the keyboard goes; the workspace's colour stays on the liseré of the
   views. The card's head carries `aria-current` (the one announcement) and the card `data-current` (what the stylesheet
   reads), and never `mt-selected`, `mt-selected-action` nor `--mt-selected-line*`; a view row never draws the ring. `build/selected-line.test.ts` guards it ("an agent card is chosen by its raised card and the ring").
@@ -396,9 +397,16 @@ surface's stylesheet: `build/companion-suite-block.test.ts` fails when one does.
   state as a sentence on the heat scale. A folded card is 46 px high, and the people around the agent (its sub-agents, the
   agents it is linked to) are small portraits (`.mt-sb-mini`, dashed for a sub-agent) on flat rows.
 - The medallion and the small portraits read the brass tile's slots (`--df-tile-edge`, `-from`, `-to`, `-fg`) and write none:
-  a portrait is the block tiles' recipe, round, never a colour of its own. The card's fill is opaque, its own colour
-  (`--mt-sb-acard-ground`, the raised one's included), and the state marks are cut out of it, so their ring is exact on
-  any sidebar tint.
+  a portrait is the block tiles' recipe, round, never a colour of its own. Its disc is the box's `::before`, under the
+  initial, so a mask can cut it without cutting the marks on it.
+- The card has no surface of its own (#2920): its fill is a veil over whatever lies beneath it,
+  `color-mix(in srgb, var(--mt-veil) N%, transparent)`, as a view row is drawn (4 % at rest, 7 % under the pointer, 10 %
+  raised when selected), so the theme's sidebar, the workspace's tint and a see-through window show through it in both
+  themes. No ground colour is guessed for the marks: the portrait's disc and its selected ring are masked round the
+  provider's plate and the state mark (`--mt-sb-portrait-holes`, an SVG mask), a small portrait's disc round its state mark,
+  and the people glyph round its count badge (radial-gradient holes, the badge's `--df-badge-ring` transparent). Never a
+  `box-shadow` ring of a surface's colour round a mark: it shows as a halo on any ground but that surface.
+  `sidebar-agent-card.test.tsx` fails when a fill turns opaque again ("the card follows the sidebar's ground").
 - The card stays flat inside: the unfolded body is rows under `GroupHeader form="label"` heads, no bordered box. The account
   tag of an agent (#2906) has its slot on the first line (`AgentAccountSlot`), empty until that ticket fills it.
 

@@ -134,7 +134,7 @@ export function PersonPortrait({
     children?: ReactNode;
 }) {
     return (
-        <span className={cn("mt-sb-mini", sub && "is-sub")} aria-hidden>
+        <span className={cn("mt-sb-mini", sub && "is-sub", mark != null && "has-mark")} aria-hidden>
             {children ?? (sub ? <AgentGlyph name="sub" size={11} /> : initial)}
             {mark != null ? (
                 <span className="mt-sb-mini-state">
