@@ -30,16 +30,10 @@ const h = {
     silentRender: false,
     tabviewModule: null as any,
     hostModule: null as any,
-    // #2900: what main tells wavesrv and when renderers close, in order
+    // #2900: which renderers main asks to close their socket and when renderers close, in order
     endLog: [] as string[],
-    silentWavesrv: false,
-    tell(command: string, data: any, opts: any): Promise<unknown> {
-        h.endLog.push(`tell ${opts?.route} ${command} ${data?.tabid}`);
-        if (h.silentWavesrv) {
-            return new Promise(() => {});
-        }
-        return backendCall(() => ({ marked: true }));
-    },
+    askedContents: [] as number[],
+    silentRenderer: false,
     onScreen(): string {
         const win = h.windows[0];
         if (win == null) {
@@ -137,7 +131,7 @@ class FakeWebContents {
         if (this.destroyed) {
             return;
         }
-        h.endLog.push(`close ${h.tabviewModule.getWaveTabViewByWebContentsId(this.id)?.waveTabId ?? "(spare)"}`);
+        h.endLog.push(`close ${this.tabId()}`);
         this.destroyed = true;
         this.emit("destroyed");
     }
@@ -154,8 +148,19 @@ class FakeWebContents {
     getOSProcessId() {
         return 0;
     }
-    executeJavaScript(): Promise<unknown> {
+    executeJavaScript(code?: string): Promise<unknown> {
+        if (code?.includes("moltentermCloseSocket")) {
+            h.endLog.push(`ask ${this.tabId()}`);
+            h.askedContents.push(this.id);
+            if (h.silentRenderer) {
+                return new Promise(() => {});
+            }
+            return backendCall(() => null);
+        }
         return Promise.resolve(false);
+    }
+    tabId(): string {
+        return h.tabviewModule.getWaveTabViewByWebContentsId(this.id)?.waveTabId ?? "(spare)";
     }
     setBackgroundThrottling(allowed: boolean) {
         this.throttling = allowed;
@@ -330,7 +335,8 @@ async function setup(settings: Record<string, unknown> = {}) {
     h.silentBoot = false;
     h.silentRender = false;
     h.endLog = [];
-    h.silentWavesrv = false;
+    h.askedContents = [];
+    h.silentRenderer = false;
     const mod = await loadModules();
     h.tabviewModule.ensureHotSpareTab({ settings: h.settings });
     starter = addWorkspace("Starter");
@@ -394,9 +400,7 @@ async function loadModules(): Promise<any> {
         decreaseZoomLevel: () => {},
         resetZoomLevel: () => {},
     }));
-    vi.doMock("./emain-wsh", () => ({
-        ElectronWshClient: { wshRpcCall: (command: string, data: any, opts: any) => h.tell(command, data, opts) },
-    }));
+    vi.doMock("./emain-wsh", () => ({ ElectronWshClient: {} }));
     vi.doMock("./updater", () => ({ updater: null }));
     vi.doMock("./authkey", () => ({ getTrustedAppSession: () => ({}), registerTrustedAppContents: () => {} }));
     vi.doMock("./moltenterm-browseragent", () => ({ hostsBrowserPage: () => false, hostsControlledTab: () => false }));
@@ -614,10 +618,10 @@ describe("tab view host: a new tab inside a workspace (#461, comment item 2)", (
     });
 });
 
-// #2900: a renderer main closes drops its websocket without a close frame. wavesrv hears first that main ends the view
-// (pkg/web/moltenterm_viewend.go), so the 1006 that follows is logged as a close; only then does the renderer close.
-describe("a view main ends is told to wavesrv before its renderer closes (#2900)", () => {
-    const told = (tabId: string) => `tell molten:tabviews ending ${tabId}`;
+// #2900: a renderer main closes could die before its websocket sent a close frame, which wavesrv logs as a 1006 fault.
+// Main first asks that renderer to close its own socket (window.moltentermCloseSocket), and closes it once answered.
+describe("a view main ends closes its own socket before its renderer closes (#2900)", () => {
+    const asked = (tabId: string) => `ask ${tabId}`;
 
     async function withSecondTab(): Promise<string> {
         await setup();
@@ -627,41 +631,50 @@ describe("a view main ends is told to wavesrv before its renderer closes (#2900)
         const second = h.workspaces.get(starter.oid).activetabid;
         expect(h.onScreen()).toBe(second);
         h.endLog = [];
+        h.askedContents = [];
         return second;
     }
 
-    it("tells wavesrv, then closes, when a tab is closed", async () => {
+    it("asks the renderer, then closes it, when a tab is closed", async () => {
         const second = await withSecondTab();
         const sender = win.activeTabView.webContents;
         h.ipc.get("close-tab")({ sender, senderFrame: sender.mainFrame }, starter.oid, second, false);
         await vi.advanceTimersByTimeAsync(2000);
-        expect(h.endLog).toEqual([told(second), `close ${second}`]);
+        expect(h.endLog).toEqual([asked(second), `close ${second}`]);
     });
 
-    it("tells wavesrv, then closes, when a view leaves the cache", async () => {
+    it("asks the renderer, then closes it, when a view leaves the cache, the view gone from the host at once", async () => {
         await withSecondTab();
+        const view = h.allViews.find((v: any) => v.waveTabId === starterTab);
         h.tabviewModule.clearTabCache();
-        expect(h.endLog).toEqual([told(starterTab)]);
+        expect(view.isDestroyed).toBe(true);
+        expect(states()[starterTab]).toBe("evicting");
+        expect(h.tabviewModule.getWaveTabView(starterTab)).toBeUndefined();
+        expect(h.hostModule.getCachedTabViews()).not.toContain(view);
+        expect(win.allLoadedTabViews.has(starterTab)).toBe(false);
+        expect(h.endLog).toEqual([asked(starterTab)]);
+        expect(view.webContents.isDestroyed()).toBe(false);
         await vi.advanceTimersByTimeAsync(100);
-        expect(h.endLog).toEqual([told(starterTab), `close ${starterTab}`]);
+        expect(h.endLog).toEqual([asked(starterTab), `close ${starterTab}`]);
+        expect(states()[starterTab]).toBeUndefined();
     });
 
-    it("tells wavesrv, then closes, when a view is removed from its window", async () => {
+    it("asks the renderer, then closes it, when a view is removed from its window", async () => {
         await withSecondTab();
         win.removeTabView(starterTab, false);
         await vi.advanceTimersByTimeAsync(100);
-        expect(h.endLog).toEqual([told(starterTab), `close ${starterTab}`]);
+        expect(h.endLog).toEqual([asked(starterTab), `close ${starterTab}`]);
     });
 
-    it("tells wavesrv about each view, then closes it, when the window closes", async () => {
+    it("asks each renderer, then closes it, when the window closes", async () => {
         const second = await withSecondTab();
         for (const fn of win.listeners.get("closed") ?? []) {
             fn();
         }
         await vi.advanceTimersByTimeAsync(100);
-        expect(h.endLog.filter((e) => e.startsWith("tell")).sort()).toEqual([told(second), told(starterTab)].sort());
+        expect(h.endLog.filter((e) => e.startsWith("ask")).sort()).toEqual([asked(second), asked(starterTab)].sort());
         for (const tabId of [second, starterTab]) {
-            expect(h.endLog.indexOf(told(tabId))).toBeLessThan(h.endLog.indexOf(`close ${tabId}`));
+            expect(h.endLog.indexOf(asked(tabId))).toBeLessThan(h.endLog.indexOf(`close ${tabId}`));
         }
     });
 
@@ -673,13 +686,27 @@ describe("a view main ends is told to wavesrv before its renderer closes (#2900)
         expect(h.endLog).toEqual(["close (spare)"]);
     });
 
-    it("still closes the renderer when wavesrv never answers", async () => {
+    it("still closes the renderer when it never answers", async () => {
         await withSecondTab();
-        h.silentWavesrv = true;
+        h.silentRenderer = true;
         h.tabviewModule.clearTabCache();
         await vi.advanceTimersByTimeAsync(500);
-        expect(h.endLog).toEqual([told(starterTab)]);
+        expect(h.endLog).toEqual([asked(starterTab)]);
         await vi.advanceTimersByTimeAsync(1000);
-        expect(h.endLog).toEqual([told(starterTab), `close ${starterTab}`]);
+        expect(h.endLog).toEqual([asked(starterTab), `close ${starterTab}`]);
+    });
+
+    // Another window can hold a live view of the same tab: ending one view touches only its own renderer and socket.
+    it("ends only the view it closes when two views show the same tab", async () => {
+        await withSecondTab();
+        const ended = h.allViews.find((v: any) => v.waveTabId === starterTab);
+        const other = new h.tabviewModule.WaveTabView({ settings: h.settings });
+        other.waveTabId = starterTab;
+        h.tabviewModule.clearTabCache();
+        await vi.advanceTimersByTimeAsync(100);
+        expect(h.askedContents).toEqual([ended.webContents.id]);
+        expect(ended.webContents.isDestroyed()).toBe(true);
+        expect(other.webContents.isDestroyed()).toBe(false);
+        expect(other.isDestroyed).toBe(false);
     });
 });

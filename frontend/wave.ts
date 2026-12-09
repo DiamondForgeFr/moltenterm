@@ -46,7 +46,7 @@ import { startFaviconCache } from "./moltenterm-shell/favicon/favicon-store"; //
 import { startCarpetThumbCleanup } from "./moltenterm-shell/view360/carpet-thumbs"; // MOLTENTERM-PATCH (#1814)
 import { startMoltentermI18n, whenMoltentermI18nReady } from "./moltenterm-shell/i18n/i18n-start"; // MOLTENTERM-PATCH (#623, #1213)
 import { reconnectWSIfClosed } from "./moltenterm-shell/ws-health"; // MOLTENTERM-PATCH (#223)
-import { closeSocketOnPageHide } from "./moltenterm-shell/ws-page-end"; // MOLTENTERM-PATCH (#2900)
+import { closeSocketWhenPageEnds } from "./moltenterm-shell/ws-page-end"; // MOLTENTERM-PATCH (#2900)
 import { primeWindowLook } from "./moltenterm-shell/window-look"; // MOLTENTERM-PATCH (#2390)
 import { wearSwitchArrival } from "./moltenterm-shell/switch-layout/layout-arrival"; // MOLTENTERM-PATCH (#2407)
 import { beginViewTransit } from "./moltenterm-shell/term-visibility/view-transit"; // MOLTENTERM-PATCH (#2685)
@@ -187,7 +187,7 @@ async function initWave(initOpts: WaveInitOpts) {
 
     // Init WPS event handlers
     const globalWS = initWshrpc(makeTabRouteId(initOpts.tabId));
-    closeSocketOnPageHide(globalWS); // MOLTENTERM-PATCH (#2900): a reload closes the socket, not drops it
+    closeSocketWhenPageEnds(globalWS); // MOLTENTERM-PATCH (#2900): a closed view or a reload closes the socket, not drops it
     (window as any).globalWS = globalWS;
     (window as any).TabRpcClient = TabRpcClient;
 

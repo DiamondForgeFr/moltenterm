@@ -49,6 +49,7 @@ class WSControl {
     onOpenTimeoutId: NodeJS.Timeout = null;
     pingTimer: NodeJS.Timeout = null; // MOLTENTERM-PATCH (#2849)
     stopPingJob: () => void = null; // MOLTENTERM-PATCH (#2849)
+    closeWaiters: (() => void)[] = []; // MOLTENTERM-PATCH (#2900)
 
     constructor(
         baseHostPort: string,
@@ -76,7 +77,21 @@ class WSControl {
 
     shutdown() {
         this.noReconnect = true;
-        this.wsConn.close();
+        this.wsConn?.close(); // MOLTENTERM-PATCH (#2900): no socket yet (never connected) is nothing to close
+    }
+
+    // MOLTENTERM-PATCH (#2900): closes this socket for good and resolves once its close handshake is over, so wavesrv
+    // has read the close frame (a close, not the 1006 of a renderer closed under it). Resolves at once without a socket.
+    shutdownAndWait(): Promise<void> {
+        this.noReconnect = true;
+        const conn = this.wsConn;
+        if (conn == null || conn.readyState === conn.CLOSED) {
+            return Promise.resolve();
+        }
+        return new Promise((resolve) => {
+            this.closeWaiters.push(resolve);
+            conn.close();
+        });
     }
 
     connectNow(desc: string) {
@@ -143,6 +158,12 @@ class WSControl {
             dlog("connection closed");
         } else {
             dlog("connection error/disconnected");
+        }
+        // MOLTENTERM-PATCH (#2900)
+        const waiters = this.closeWaiters;
+        this.closeWaiters = [];
+        for (const resolve of waiters) {
+            resolve();
         }
         if (this.open || this.opening) {
             this.open = false;
