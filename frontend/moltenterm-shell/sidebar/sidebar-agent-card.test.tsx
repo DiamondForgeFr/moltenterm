@@ -74,7 +74,7 @@ function rule(selector: string): string {
 
 describe("the folded card (AC-1, AC-2, AC-3)", () => {
     it("is a medallion with the agent's initial, the provider's mark at its foot and its state on its edge", () => {
-        const html = render([agent("c1", "Augustin", "working", { message: "fixing the tests of #2812" })]);
+        const html = render([agent("c1", "Aster", "working", { message: "fixing the tests of #2812" })]);
         const card = cardOf(html, "c1");
         expect(card).toMatch(/class="mt-sb-portrait" aria-hidden="true"[^>]*>A<span class="mt-sb-portrait-pm"/);
         expect(card).toContain('data-testid="provider-mark" data-mark="claude"');
@@ -85,7 +85,7 @@ describe("the folded card (AC-1, AC-2, AC-3)", () => {
 
     it("tells its state as a sentence in capitals, the heat scale's colour being the card's state", () => {
         const working = cardOf(
-            render([agent("c1", "Augustin", "working", { message: "fixing the tests of #2812" })]),
+            render([agent("c1", "Aster", "working", { message: "fixing the tests of #2812" })]),
             "c1"
         );
         expect(working).toContain('mt-sb-agent-ss">Fixing the tests of #2812</span>');
@@ -182,7 +182,7 @@ describe("the folded card (AC-1, AC-2, AC-3)", () => {
 
 describe("the selected card (AC-6, AC-7)", () => {
     it("tells the head alone with aria-current, and the stylesheet by a data attribute of the card, never the liseré's classes", () => {
-        const html = render([agent("s1", "Augustin", "working")], "tab-a");
+        const html = render([agent("s1", "Aster", "working")], "tab-a");
         const card = cardOf(html, "s1");
         expect(card.match(/aria-current="true"/g)).toHaveLength(1);
         expect(card).toMatch(/aria-current="true" data-tip="[^"]*"[^>]*data-testid="sidebar-agent-row"/);
@@ -192,7 +192,7 @@ describe("the selected card (AC-6, AC-7)", () => {
     });
 
     it("carries nothing when another tab is in front", () => {
-        const html = render([agent("s2", "Augustin", "working")], "tab-b");
+        const html = render([agent("s2", "Aster", "working")], "tab-b");
         expect(html).not.toContain("aria-current");
         expect(html).not.toContain("data-current");
     });
@@ -396,12 +396,12 @@ describe("a person around the agent (AC-4)", () => {
     const linked: LinkedAgentRow = {
         blockId: "b2",
         dir: "out",
-        name: "Augustin",
+        name: "Aster",
         goal: "#2812 the search tests",
         at: 1,
         count: 1,
         workspaceId: "ws1",
-        info: agent("b2", "Augustin", "working"),
+        info: agent("b2", "Aster", "working"),
     };
 
     function linkedLeaf(row: LinkedAgentRow): string {
@@ -416,7 +416,7 @@ describe("a person around the agent (AC-4)", () => {
         const html = linkedLeaf(linked);
         expect(html).toContain('class="mt-sb-mini has-mark" aria-hidden="true">A<span class="mt-sb-mini-state">');
         expect(html).toMatch(/data-state="running"/);
-        expect(html).toContain('<span class="mt-sb-person-a">Augustin</span>');
+        expect(html).toContain('<span class="mt-sb-person-a">Aster</span>');
         expect(html).toMatch(/class="mt-sb-person-b is-dir">[\s\S]*work handed over · #2812 the search tests<\/span>/);
         const received = linkedLeaf({ ...linked, dir: "in", name: "Eva", info: agent("b3", "Eva", "idle") });
         expect(received).toContain("work received · #2812 the search tests");

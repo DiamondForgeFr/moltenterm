@@ -25,7 +25,7 @@ beforeAll(() => {
 
 const ask = (patch: Partial<PrivateAsk> = {}): PrivateAsk => ({
     kind: "share",
-    name: "Victoire",
+    name: "Vesper",
     host: "bank.invented.example",
     answer: () => {},
     ...patch,
@@ -86,8 +86,8 @@ describe("the question before an agent reads a private page", () => {
     it("names the agent and the site, what the agent can do and what stays with it, and cancels by default", () => {
         const html = renderToStaticMarkup(<PrivateAskDialog ask={ask()} />);
         const text = words(html);
-        expect(text).toContain("Share this private page with Victoire?");
-        expect(text).toContain("Victoire will be able to:");
+        expect(text).toContain("Share this private page with Vesper?");
+        expect(text).toContain("Vesper will be able to:");
         expect(text).toContain("bank.invented.example");
         expect(text).toContain("click, type and take captures");
         expect(text).toContain("open other pages of this session");
@@ -151,15 +151,15 @@ describe("the question before an open page moves to a private session", () => {
     });
 
     it("names the agent whose sharing ends, and only when the page is shared", () => {
-        const shared = words(renderToStaticMarkup(<PrivateConvertDialog ask={convert({ sharedWith: "Victoire" })} />));
-        expect(shared).toContain("Sharing with Victoire ends.");
+        const shared = words(renderToStaticMarkup(<PrivateConvertDialog ask={convert({ sharedWith: "Vesper" })} />));
+        expect(shared).toContain("Sharing with Vesper ends.");
         const alone = words(renderToStaticMarkup(<PrivateConvertDialog ask={convert()} />));
         expect(alone).not.toContain("Sharing with");
     });
 
     it("says the agent that opened the page itself loses it too, in its own words", () => {
-        const text = words(renderToStaticMarkup(<PrivateConvertDialog ask={convert({ openedBy: "Victoire" })} />));
-        expect(text).toContain("Victoire opened this page and loses it");
+        const text = words(renderToStaticMarkup(<PrivateConvertDialog ask={convert({ openedBy: "Vesper" })} />));
+        expect(text).toContain("Vesper opened this page and loses it");
         expect(text).not.toContain("Sharing with");
     });
 

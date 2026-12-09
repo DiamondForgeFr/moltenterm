@@ -313,8 +313,8 @@ function HeaderSurface() {
     const space = { "molten:accounts": { claude: "pro" } };
     return (
         <div className="flex flex-col gap-4 pb-48">
-            <PaneHeader title="Augustin · Claude Code" state={{ account: null }} />
-            <PaneHeader title="Augustin · Claude Code" state={{ account: view("pro", space) }} />
+            <PaneHeader title="Aster · Claude Code" state={{ account: null }} />
+            <PaneHeader title="Aster · Claude Code" state={{ account: view("pro", space) }} />
             <PaneHeader title="Basile · Claude Code" state={{ account: view("perso", space) }} />
         </div>
     );
