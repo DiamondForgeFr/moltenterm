@@ -58,6 +58,7 @@ It has a TypeScript/React frontend and a Go backend. They talk together over `ws
 - Add the class `mt-selected` (place colour) or `mt-selected-action` (action colour) to the selected element, and keep its own fill; a surface with other shadow layers composes `var(--mt-selected-line)` or `var(--mt-selected-line-action)`. Which class is which, and the tab-in-a-bar exception: `frontend/moltenterm-shell/suite/suite-language.md`, "Selection".
 - A checkbox, switch, radio dot, swatch, pill chip or list cursor is another kind: it keeps its own mark. `frontend/moltenterm-shell/build/selected-line.test.ts` guards the rule and lists the surfaces.
 - **Exception: a tab in a block's bar** (#2629) is chosen by its fill, with no liseré (`.df-bar-tab`, `BlockTabs`). The guard is in `selected-line.test.ts` ("a tab in a block's bar is chosen by its fill").
+- **Exception: an agent card of the side panel** (#2908, DS-SHELL-160) is a person, not a sibling view: the agent in front of the developer is chosen by its card raised (`--mt-shadow-e2` on the raised surface) and the ring round its portrait (`--mt-selected-ring`, the action colour), with no liseré. The views and the agents sit one above the other in the same panel, and the same mark made an agent read as one more view. The ring belongs to the agent card alone, and a view row never draws it. The guard is in `selected-line.test.ts` ("an agent card is chosen by its raised card and the ring").
 
 ### Section blocks (Moltenterm, MOLTENTERM-PATCH #2611)
 

@@ -66,7 +66,7 @@ describe("the row of an agent that left a service running", () => {
         const row = rowOf(render([agent("svc-done", "Basile", "done", { services: [Daemon] })]), "svc-done");
         expect(row).toContain('data-state="done"');
         expect(row).toContain("is-service");
-        expect(row).toContain("mt-sb-av is-done");
+        expect(row).toContain('data-mark="ready"');
         expect(row).toContain(`mt-sb-agent-ss">Service running: ${Daemon}</span>`);
         expect(row).toContain('data-testid="sidebar-agent-service"');
         expect(row).toContain(`aria-label="Service running: ${Daemon}"`);
@@ -161,21 +161,21 @@ describe("the tree of an agent with services", () => {
         const row = rowOf(render([agent("tree-a", "Basile", "done", { services: [Daemon, ""] })]), "tree-a");
         expect(row).toContain('data-testid="sidebar-agent-section-services"');
         expect(row).toMatch(
-            /sidebar-agent-section-services"[\s\S]*?<span>Services<\/span><span class="mt-sb-tl-n">2<\/span>/
+            /sidebar-agent-section-services"[\s\S]*?<span class="mt-sb-acard-grp-name">Services<\/span>[\s\S]*?<span class="mt-sb-acard-grp-n">2<\/span>/
         );
         const leaves = row.match(/data-testid="sidebar-agent-service-leaf"/g) ?? [];
         expect(leaves).toHaveLength(2);
-        expect(row).toContain(`<span class="mt-sb-leaf-t">${Daemon}</span>`);
-        expect(row).toContain('<span class="mt-sb-leaf-t">Service running</span>');
+        expect(row).toContain(`<span class="mt-sb-person-a">${Daemon}</span>`);
+        expect(row).toContain('<span class="mt-sb-person-a">Service running</span>');
         expect(row.indexOf("sidebar-agent-section-services")).toBeLessThan(row.indexOf("sidebar-agent-everything"));
-        expect(row).toContain("mt-sb-leaf is-static is-svc");
+        expect(row).toContain("mt-sb-person is-static is-svc");
     });
 
     it("lists them for a working agent too, in every state", () => {
         seedBlock("tree-w", { "molten:agenttree": { open: true } });
         const row = rowOf(render([agent("tree-w", "Basile", "working", { services: [Daemon] })]), "tree-w");
         expect(row).toContain('data-testid="sidebar-agent-section-services"');
-        expect(row).toContain(`<span class="mt-sb-leaf-t">${Daemon}</span>`);
+        expect(row).toContain(`<span class="mt-sb-person-a">${Daemon}</span>`);
     });
 
     it("folds its leaves with the section and has no section without a service", () => {
@@ -199,9 +199,9 @@ describe("the look of a service", () => {
     });
 
     it("reads one step brighter than the discreet text, so the done row's dimming leaves it readable", () => {
-        const line = Css.slice(Css.indexOf(".mt-sb-arow.is-service .mt-sb-agent-ss {"));
+        const line = Css.slice(Css.indexOf(".mt-sb-acard.is-service .mt-sb-agent-ss {"));
         expect(line.slice(0, line.indexOf("}"))).toContain("color: var(--mt-text-2)");
-        expect(Css).toContain(".mt-sb-arow.is-done {\n    opacity: 0.62;");
+        expect(Css).toContain(".mt-sb-acard.is-done .mt-sb-acard-head {\n    opacity: 0.62;");
     });
 });
 

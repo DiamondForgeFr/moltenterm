@@ -17,6 +17,7 @@ const ScannedDirs = ["frontend", "emain", "cmd", "pkg"];
 const Allowed = [
     /^frontend\/moltenterm-shell\/sidebar\/agent-note-[\w.-]+\.tsx?$/,
     /^frontend\/moltenterm-shell\/sidebar\/sidebar-agents\.tsx$/,
+    /^frontend\/moltenterm-shell\/sidebar\/sidebar-agent-card\.tsx$/,
     /^frontend\/moltenterm-shell\/sidebar\/sidebar-agents\.css$/,
     /^frontend\/moltenterm-shell\/i18n\/locales\/(en|fr)\.json$/,
     /^pkg\/molten\/agentstate\.go$/,

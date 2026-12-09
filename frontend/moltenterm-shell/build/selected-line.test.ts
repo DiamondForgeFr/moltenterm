@@ -5,7 +5,8 @@
 // (a tab, a segment of a track, a section's entry, a view's tile or row) carries the carpet strip's inset line, defined
 // once in moltenterm-shell.css. The guard reads the sources: a second definition of the line fails, so does a straight
 // bar left on a selected element, and so does a listed surface that stops taking the shared line. An exception goes in
-// the allow-list below with its reason.
+// the allow-list below with its reason. The agent card of the side panel is the one other kind (#2908, DS-SHELL-160): a
+// person, not a sibling view, chosen by its raised card and the ring round its portrait, never by the liseré.
 
 import { readdirSync, readFileSync } from "fs";
 import { join, resolve } from "path";
@@ -40,7 +41,6 @@ function ruleBody(css: string, selector: string): string {
 export const CssSurfaces: [string, string, string][] = [
     ["frontend/moltenterm-shell/view360/radar.css", ".mt-strip-tab[data-focus]", "--mt-strip-line: var(--mt-selected-line);"],
     ["frontend/moltenterm-shell/sidebar/sidebar.css", ".mt-sb-selected", "var(--mt-selected-line),"],
-    ["frontend/moltenterm-shell/sidebar/sidebar-agents.css", ".mt-sb-arow.is-on", "box-shadow: var(--mt-selected-line);"],
     ["frontend/moltenterm-shell/library/library.css", ".mt-lib-ni.is-on", "box-shadow: var(--mt-selected-line-action);"],
     ["frontend/moltenterm-shell/library/library.css", ".mt-lib-tile.is-on", "var(--mt-selected-line),"],
     ["frontend/moltenterm-shell/library/library.css", '.mt-lib-set[aria-current="true"]', "var(--mt-selected-line-action),"],
@@ -75,12 +75,25 @@ export const StraightBarAllowed: Record<string, string> = {
 
 const OwnInsetLine = /inset 0 -2px 0|inset_0_-2px_0|inset 0 calc\(-1 \* 2px\)/;
 
-// Both guards below read every source of the frontend. They are read in one pass, here, while the file is collected:
+// The agent card of the side panel (#2908): its stylesheet and the sources that draw it, which carry no liseré, and the
+// only stylesheet that draws the ring (the shell's own css defines the token).
+export const AgentCardCss = "frontend/moltenterm-shell/sidebar/sidebar-agents.css";
+export const AgentCardSources = [
+    AgentCardCss,
+    "frontend/moltenterm-shell/sidebar/sidebar-agents.tsx",
+    "frontend/moltenterm-shell/sidebar/sidebar-agent-card.tsx",
+];
+const SelectedRing = "--mt-selected-ring";
+// The liseré in any of its forms: the line tokens, the shared classes (a class list or a selector).
+export const SelectedLineUse = /--mt-selected-line|(?<![\w-])mt-selected(?:-action)?(?![\w-])/;
+
+// All the guards below read every source of the frontend. They are read in one pass, here, while the file is collected:
 // collection has no timeout, and a loaded machine stretches this I/O-bound scan past a test's 5 s (#2274). The tests only
 // read the results.
-function scanSources(): { ownLine: string[]; straightBar: string[] } {
+function scanSources(): { ownLine: string[]; straightBar: string[]; ring: string[] } {
     const ownLine: string[] = [];
     const straightBar: string[] = [];
+    const ring: string[] = [];
     for (const path of sourceFiles(/\.(css|scss|ts|tsx)$/)) {
         const code = read(path);
         if (path !== ShellCss && OwnInsetLine.test(code)) {
@@ -89,8 +102,11 @@ function scanSources(): { ownLine: string[]; straightBar: string[] } {
         if (/\.tsx?$/.test(path) && StraightBarPattern.test(code) && StraightBarAllowed[path] == null) {
             straightBar.push(path);
         }
+        if (code.includes(SelectedRing)) {
+            ring.push(path);
+        }
     }
-    return { ownLine, straightBar };
+    return { ownLine, straightBar, ring };
 }
 
 const Scan = scanSources();
@@ -158,6 +174,56 @@ describe("a tab in a block's bar is chosen by its fill, not by the liseré (#262
         const tabs = read("frontend/moltenterm-shell/suite/suite.tsx");
         expect(tabs).toContain('className="df-bar-btn df-bar-tab"');
         expect(tabs).not.toMatch(/df-bar-tab[^"]*mt-selected/);
+    });
+});
+
+// The exception (#2908, DS-SHELL-160): the views and the agents sit one above the other in the side panel, and the same
+// mark made an agent read as one more view. An agent card is a person: chosen by its card raised (the e2 elevation on the
+// raised surface) and the ring round its portrait, in the action colour, with no liseré. The ring is the agent card's
+// alone: a view row, or any other surface, that draws it fails here.
+describe("an agent card is chosen by its raised card and the ring (#2908)", () => {
+    const card = ruleBody(read(AgentCardCss), '.mt-sb-acard[aria-current="true"]');
+    const portrait = ruleBody(read(AgentCardCss), '.mt-sb-acard[aria-current="true"] .mt-sb-portrait');
+
+    it("defines the ring once, from the theme's surface 2 and the action, so it follows both themes", () => {
+        expect(read(ShellCss)).toContain(
+            "--mt-selected-ring: 0 0 0 2px var(--mt-surface-2), 0 0 0 3.5px var(--mt-action);"
+        );
+        const tokens = read("frontend/moltenterm-shell/tokens.css");
+        expect(tokens).toMatch(/:root \{[^}]*--mt-surface-2:/);
+        expect(tokens).toMatch(/:root\.mt-light \{[^}]*--mt-surface-2:/);
+        expect(read(ShellCss)).toMatch(/:root,\n\.mt-light \[data-mt-dark-surface\] \{[^}]*--mt-action: #[0-9a-f]{6};/);
+    });
+
+    it("raises the selected card on the raised surface and puts the ring round its portrait", () => {
+        expect(card, "the selected card has no rule").not.toBe("");
+        expect(card).toContain("background: var(--mt-surface-2);");
+        expect(card).toContain("box-shadow: var(--mt-shadow-e2);");
+        expect(portrait, "the selected card's portrait has no rule").not.toBe("");
+        expect(portrait).toContain("box-shadow: var(--mt-selected-ring);");
+    });
+
+    it("draws no liseré: no line token, no mt-selected class, in the card's sources", () => {
+        for (const path of AgentCardSources) {
+            expect(SelectedLineUse.test(read(path)), `${path} draws the liseré`).toBe(false);
+        }
+    });
+
+    it("is not among the surfaces that take the shared line", () => {
+        expect(CssSurfaces.some(([file]) => file === AgentCardCss)).toBe(false);
+        expect(ClassSurfaces.some(([file]) => AgentCardSources.includes(file))).toBe(false);
+    });
+
+    it("keeps the ring to the agent card: no other stylesheet or component draws it", () => {
+        expect(Scan.ring.sort()).toEqual([AgentCardCss, ShellCss].sort());
+    });
+
+    it("recognises the liseré in each of its forms, and not another selected class", () => {
+        expect(SelectedLineUse.test("box-shadow: var(--mt-selected-line-action);")).toBe(true);
+        expect(SelectedLineUse.test('className="mt-selected bg-veil/15"')).toBe(true);
+        expect(SelectedLineUse.test("cn('row', active && 'mt-selected-action')")).toBe(true);
+        expect(SelectedLineUse.test("mt-sb-selected")).toBe(false);
+        expect(SelectedLineUse.test("box-shadow: var(--mt-selected-ring);")).toBe(false);
     });
 });
 
