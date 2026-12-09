@@ -271,7 +271,10 @@ type Manager struct {
 	procTable      func() (*proctree.Table, error)
 	linkTable      func() (*proctree.Table, error)
 	procCwd        func(pid int32) string
-	settings       func() *wconfig.SettingsType
+	// The commands a lead left running, and their end on evidence (#2902, leadcommands.go).
+	leadCommands    func(blockId string) []LeadCommand
+	endLeadCommands func(blockId string, ids []string)
+	settings        func() *wconfig.SettingsType
 	// The global provider readings (globalusage.go): Codex's folder and read, replaced in tests.
 	codexHomeDir    func() string
 	readCodexGlobal func(ctx context.Context, home string) (usage.UsageSnapshot, error)
