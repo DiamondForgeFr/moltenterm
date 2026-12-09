@@ -68,6 +68,10 @@ var (
 	// JavaScript prints "Error: undefined" for an error thrown without a message, which is a real one.
 	emptyMentionRe = regexp.MustCompile(`(^|[^a-z])(?:err|errs|error|errors|warn|warning|warnings)"?\s*[:=]\s*` +
 		`(?:<nil>|<none>|<null>|(?:nil|null|none)\b)`)
+	// metaTraceRe is the trace wavesrv writes for every meta write (SetMetaCommand in pkg/wshrpc/wshserver): the meta it
+	// echoes after " | " is data, whose keys and values (Brokk's visit reason "error", #2922) never make the line a
+	// problem. A write that fails is returned as an error and logged on a line of its own.
+	metaTraceRe = regexp.MustCompile(`^(?:\[wavesrv\] )?SetMetaCommand: [^|]*? \| `)
 
 	goroutineRe = regexp.MustCompile(`^goroutine \d+ \[`)
 	goFuncRe    = regexp.MustCompile(`^[\w.\-/]+(?:\.\(\*?[\w\-\[\],. ]+\))?\.[\w$.\-\[\]]+\(.*\)$|^panic\(.*\)$|^main\.main\(\)$`)
@@ -213,6 +217,11 @@ func classify(text string) string {
 		return KindPanic
 	case isStackLine(first):
 		return ""
+	}
+	if strings.Contains(first, "SetMetaCommand: ") {
+		if m := metaTraceRe.FindStringIndex(first); m != nil {
+			first = first[:m[1]]
+		}
 	}
 	lower := strings.ToLower(first)
 	if containsAny(lower, "nil", "null", "none") {
