@@ -26,6 +26,9 @@ import (
 
 const moltenKeyPrefix = "molten:"
 
+// browserKeyPrefix covers the browser panel's own keys (its tabs, the pages queued on it, its mode).
+const browserKeyPrefix = "molten:browser:"
+
 // fileKeyPrefix covers the file panel's file and filter keys, which fileconfine and filesearch already confine and
 // stamp with who asked (FR-FILE-001, FR-FILE-002).
 const fileKeyPrefix = "molten:file"
@@ -79,6 +82,12 @@ func (c Caller) ownsWorkspace(workspaceId string) bool {
 	return c.Local && c.BlockId != "" && c.WorkspaceId != "" && c.WorkspaceId == workspaceId
 }
 
+// ownsSignInPane tells whether c is the sign-in terminal of the sign-in sheet whose browser pane has meta (#2904).
+func (c Caller) ownsSignInPane(meta waveobj.MetaMapType) bool {
+	owner := meta.GetString(molten.BrowserSignInSheetMetaKey, "")
+	return c.Local && c.BlockId != "" && c.BlockId == owner
+}
+
 func sortedKeys(keys []string) string {
 	sort.Strings(keys)
 	return strings.Join(keys, ", ")
@@ -94,7 +103,7 @@ func CheckWriteOn(c Caller, oref waveobj.ORef, meta waveobj.MetaMapType, target 
 		return nil
 	}
 	if oref.OType == waveobj.OType_Block && c.BlockId != oref.OID {
-		if owner := target.GetString(molten.BrowserSignInSheetMetaKey, ""); owner != "" && !(c.Local && c.BlockId == owner) {
+		if target.GetString(molten.BrowserSignInSheetMetaKey, "") != "" && !c.ownsSignInPane(target) {
 			return fmt.Errorf("refused: a terminal cannot change the browser pane of a sign-in sheet (%s); only that sheet's own sign-in terminal and the MoltenTerm window do", oref)
 		}
 	}
@@ -316,18 +325,50 @@ func CheckCreateBlock(c Caller, tabInOwnWorkspace bool, meta waveobj.MetaMapType
 }
 
 // ReadBlockMeta is the meta c gets for a block: a terminal reads another workspace's blocks without their molten:*
-// keys (a browser panel's open pages, for one); a remote host, whose workspace is unknown, reads no block's.
+// keys (a browser panel's open pages, for one); a remote host, whose workspace is unknown, reads no block's. The
+// browser pane of a sign-in sheet shows the developer's sign-in pages, a callback address with its code in the query
+// among them, so no caller but the window and the sheet's own sign-in terminal reads it with its pages (#2904): the
+// terminals of the workspace read the pane without them.
 func ReadBlockMeta(c Caller, inOwnWorkspace bool, meta waveobj.MetaMapType) waveobj.MetaMapType {
-	if c.Trusted || (c.Local && inOwnWorkspace) {
+	if c.Trusted {
+		return meta
+	}
+	keepsMolten := c.Local && inOwnWorkspace
+	pane := meta.GetString(molten.BrowserSignInSheetMetaKey, "") != "" && !c.ownsSignInPane(meta)
+	if keepsMolten && !pane {
 		return meta
 	}
 	rtn := waveobj.MetaMapType{}
 	for key, value := range meta {
-		if !strings.HasPrefix(key, moltenKeyPrefix) {
-			rtn[key] = value
+		if pane && holdsPanePage(key) {
+			continue
 		}
+		if !keepsMolten && strings.HasPrefix(key, moltenKeyPrefix) {
+			continue
+		}
+		rtn[key] = value
 	}
 	return rtn
+}
+
+// holdsPanePage tells whether key of a browser pane holds an address it shows or was sent: its tabs and active tab, the
+// pages queued on it (and the requests to show or close one), a first page. Every key of the browser's own but the one
+// that names the sheet's terminal is counted, so a key the browser adds later is hidden too.
+func holdsPanePage(key string) bool {
+	if key == waveobj.MetaKey_Url {
+		return true
+	}
+	return strings.HasPrefix(key, browserKeyPrefix) && key != molten.BrowserSignInSheetMetaKey
+}
+
+// CheckFollow tells whether c may follow the updates of the block oref, whose meta is target. Each update of a sign-in
+// sheet's browser pane carries the whole block with the pages of its tabs, so the rule of ReadBlockMeta would mean
+// nothing if a terminal could subscribe to it (#2904): only the sheet's own sign-in terminal and the window follow it.
+func CheckFollow(c Caller, oref waveobj.ORef, target waveobj.MetaMapType) error {
+	if c.Trusted || oref.OType != waveobj.OType_Block || target.GetString(molten.BrowserSignInSheetMetaKey, "") == "" || c.ownsSignInPane(target) {
+		return nil
+	}
+	return fmt.Errorf("refused: a terminal cannot follow the updates of the browser pane of a sign-in sheet (%s); only that sheet's own sign-in terminal and the MoltenTerm window do", oref)
 }
 
 // CheckTabOrder tells whether c may set a workspace's tab list to next: a terminal only reorders the tabs it has

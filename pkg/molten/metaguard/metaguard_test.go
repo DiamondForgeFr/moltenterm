@@ -519,6 +519,123 @@ func TestSignInSheetRuleLeavesOtherBlocksAlone(t *testing.T) {
 	}
 }
 
+// The browser pane of a sign-in sheet saves the pages it shows (a callback address with its code in the query, a device
+// page) in its meta, which any terminal of the workspace reads with getmeta, blockinfo or the blocks list: only the
+// sheet's own sign-in terminal and the window read them (#2904). The other keys stay readable, for the listings.
+func TestSignInSheetPaneReadsWithoutItsPagesForOtherTerminals(t *testing.T) {
+	const callback = "https://auth.example.com/cb?code=SECRET&state=abc"
+	paneMeta := func() waveobj.MetaMapType {
+		return waveobj.MetaMapType{
+			waveobj.MetaKey_View:                molten.BrowserView,
+			waveobj.MetaKey_Url:                 callback,
+			"molten:hidden":                     true,
+			molten.BrowserSignInSheetMetaKey:    routetest.TerminalBlock,
+			molten.BrowserTabsMetaKey:           []any{map[string]any{"id": "t1", "url": callback}},
+			molten.BrowserActiveMetaKey:         "t1",
+			molten.BrowserOpenKeyPrefix + "01":  callback,
+			molten.BrowserCloseKeyPrefix + "02": "t1",
+			molten.BrowserShowKeyPrefix + "03":  "t1",
+			molten.BrowserModeMetaKey:           "",
+			molten.BrowserAskMetaKey:            true,
+			"molten:browser:somethingnew":       callback,
+			molten.BrowserRecentMetaKey:         []any{"t1"},
+			"web:defaultsearch":                 "duckduckgo",
+			"molten:somethingelse":              "kept for the workspace's terminals",
+			molten.BrowserKeepFocusMetaKey:      true,
+			"molten:browser:private:handoff":    callback,
+			"frame:title":                       "Sign in",
+		}
+	}
+	pageKeys := func(meta waveobj.MetaMapType) []string {
+		var held []string
+		for key := range meta {
+			if key == waveobj.MetaKey_Url || (strings.HasPrefix(key, "molten:browser:") && key != molten.BrowserSignInSheetMetaKey) {
+				held = append(held, key)
+			}
+		}
+		return held
+	}
+	another := metaguard.Caller{Local: true, BlockId: "another-terminal", WorkspaceId: ownWs}
+	for who, c := range map[string]metaguard.Caller{
+		"another terminal of the workspace": another,
+		"a terminal without a block":        {Local: true, WorkspaceId: ownWs},
+		"a remote or forged caller":         {},
+	} {
+		for _, inOwn := range []bool{true, false} {
+			got := metaguard.ReadBlockMeta(c, inOwn, paneMeta())
+			if held := pageKeys(got); len(held) > 0 {
+				t.Errorf("%s (own workspace %v) reads the pane's pages: %v", who, inOwn, held)
+			}
+			if got[waveobj.MetaKey_View] != molten.BrowserView || got["frame:title"] != "Sign in" || got["web:defaultsearch"] != "duckduckgo" {
+				t.Errorf("%s (own workspace %v) lost the keys that hold no page: %v", who, inOwn, got)
+			}
+		}
+	}
+	for _, key := range []string{molten.BrowserSignInSheetMetaKey, "molten:somethingelse"} {
+		if metaguard.ReadBlockMeta(another, true, paneMeta())[key] == nil {
+			t.Errorf("another terminal of the workspace lost %s, which holds no page", key)
+		}
+	}
+	if got := metaguard.ReadBlockMeta(another, false, paneMeta()); got["molten:somethingelse"] != nil {
+		t.Errorf("another workspace's terminal reads a molten key: %v", got)
+	}
+	for _, reader := range []struct {
+		who   string
+		c     metaguard.Caller
+		inOwn bool
+	}{
+		{"the sheet's own sign-in terminal", terminal(), true},
+		{"the window", metaguard.Caller{Trusted: true}, true},
+		{"the window, from outside the workspace", metaguard.Caller{Trusted: true}, false},
+	} {
+		got := metaguard.ReadBlockMeta(reader.c, reader.inOwn, paneMeta())
+		if got[molten.BrowserTabsMetaKey] == nil || got[molten.BrowserActiveMetaKey] == nil || got[waveobj.MetaKey_Url] != callback || got[molten.BrowserOpenKeyPrefix+"01"] != callback {
+			t.Errorf("%s was refused the pane's pages: %v", reader.who, got)
+		}
+	}
+}
+
+// A browser panel that is no sheet's pane keeps what it was: the terminals of its workspace read its open pages.
+func TestBrowserPanelReadsKeepTheirPages(t *testing.T) {
+	panel := waveobj.MetaMapType{waveobj.MetaKey_View: molten.BrowserView, waveobj.MetaKey_Url: "https://a", molten.BrowserTabsMetaKey: []any{"https://x"}}
+	another := metaguard.Caller{Local: true, BlockId: "another-terminal", WorkspaceId: ownWs}
+	if got := metaguard.ReadBlockMeta(another, true, panel); got[molten.BrowserTabsMetaKey] == nil || got[waveobj.MetaKey_Url] == nil {
+		t.Errorf("a terminal of the workspace reads a browser panel: %v", got)
+	}
+}
+
+// The updates of a sheet's pane carry the same pages as its meta, so a terminal cannot follow them: the sheet's own
+// sign-in terminal and the window can, and any other block is followed as before.
+func TestSignInSheetPaneUpdatesAreFollowedByItsOwnTerminalOnly(t *testing.T) {
+	pane := waveobj.MakeORef(waveobj.OType_Block, "pane-of-the-sheet")
+	paneMeta := waveobj.MetaMapType{waveobj.MetaKey_View: molten.BrowserView, molten.BrowserSignInSheetMetaKey: routetest.TerminalBlock}
+	if err := metaguard.CheckFollow(terminal(), pane, paneMeta); err != nil {
+		t.Errorf("the sheet's own sign-in terminal: %v", err)
+	}
+	if err := metaguard.CheckFollow(metaguard.Caller{Trusted: true}, pane, paneMeta); err != nil {
+		t.Errorf("the window: %v", err)
+	}
+	for who, c := range map[string]metaguard.Caller{
+		"another terminal of the workspace": {Local: true, BlockId: "another-terminal", WorkspaceId: ownWs},
+		"a terminal without a block":        {Local: true},
+		"a remote or forged caller":         {},
+	} {
+		err := metaguard.CheckFollow(c, pane, paneMeta)
+		if err == nil || !strings.HasPrefix(err.Error(), "refused: a terminal cannot follow") || !strings.Contains(err.Error(), "MoltenTerm window") {
+			t.Errorf("%s follows the pane: %v", who, err)
+		}
+	}
+	panel := waveobj.MetaMapType{waveobj.MetaKey_View: molten.BrowserView}
+	for _, u := range untrusted() {
+		if err := metaguard.CheckFollow(u.c, waveobj.MakeORef(waveobj.OType_Block, "browser-panel"), panel); err != nil {
+			t.Errorf("%s follows a browser panel: %v", u.name, err)
+		}
+		if err := metaguard.CheckFollow(u.c, waveobj.MakeORef(waveobj.OType_Tab, "own-tab"), nil); err != nil {
+			t.Errorf("%s follows a tab: %v", u.name, err)
+		}
+	}
+}
+
 func TestNeedsTarget(t *testing.T) {
 	own := waveobj.MakeORef(waveobj.OType_Block, routetest.TerminalBlock)
 	other := waveobj.MakeORef(waveobj.OType_Block, "block-other")

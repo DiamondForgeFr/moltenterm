@@ -10,6 +10,8 @@
 // cleared when it ends belong to Electron main (emain/moltenterm-private-sessions.ts): the partition is never in meta, so
 // a restart gets an empty session by construction.
 
+import type { BrowserState } from "./browser-model";
+
 // must match BrowserModeMetaKey in pkg/molten/browser.go
 export const BrowserModeMetaKey = "molten:browser:mode";
 // Block meta of a panel just created from another private panel: the block the new panel joins the session of (a link
@@ -49,6 +51,34 @@ export function isSignInSheetPane(meta: Record<string, any>): boolean {
 // is no sign-in page (the local-page question of FR-BRW-014 is never skipped for it).
 export function isSignInSheetPage(url: unknown): url is string {
     return typeof url === "string" && /^https?:\/\/[^\s]+$/i.test(url);
+}
+
+// The address of a page of a sign-in sheet's pane as its block saves it: the origin and the path, without the query or
+// the fragment, which carry a sign-in's one-time code and state, and without a title. The block's meta is read by every
+// terminal of the workspace (#2904).
+export function withoutQueryAndFragment(url: string): string {
+    return (url ?? "").replace(/[?#][\s\S]*$/, "");
+}
+
+const SheetPaneMax = 16;
+const sheetPanes = new Map<string, BrowserState>();
+
+// What the window remembers of a sign-in sheet's pane: its tabs with their whole addresses. The block saves them without
+// the query and the fragment (withoutQueryAndFragment), so the pane of a sheet that is drawn again (the dock, the dialog)
+// goes on from the exact page it was on from this memory, and a window that restarts has no sheet to go on from.
+export function rememberSheetPane(blockId: string, state: BrowserState): void {
+    sheetPanes.set(blockId, state);
+    while (sheetPanes.size > SheetPaneMax) {
+        sheetPanes.delete(sheetPanes.keys().next().value);
+    }
+}
+
+export function recallSheetPane(blockId: string): BrowserState {
+    return sheetPanes.get(blockId) ?? null;
+}
+
+export function forgetSheetPane(blockId: string): void {
+    sheetPanes.delete(blockId);
 }
 
 // What every recorder of a page asks before it keeps an address, a title, an icon or a picture of a panel, and every list

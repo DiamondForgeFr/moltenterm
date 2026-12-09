@@ -86,6 +86,7 @@ import {
     BrowserJoinMetaKey,
     BrowserModeMetaKey,
     BrowserSignInSheetMetaKey,
+    forgetSheetPane,
     privateBlockDef,
     PrivateStartUrl,
     takePrivateUrl,
@@ -841,6 +842,84 @@ describe("the browser pane of a sign-in sheet (#2904)", () => {
         expect(m.created).toEqual([]);
         expect(model.state().tabs[0].url).toBe(Next);
         expect(m.metaWrites.some((w) => w.meta["molten:browser:open:01"] === null)).toBe(true);
+    });
+
+    it("saves its pages without the query, the fragment or a title: any terminal of the workspace reads the block", async () => {
+        const Callback = "https://sign-in.example/cb?code=SECRET&state=abc#access=SECRET";
+        const model = pane("s5");
+        await settle();
+        await model.createBeside(besideBlockDef({ url: Callback }), "s5", true);
+        model.setState({
+            ...model.state(),
+            tabs: model.state().tabs.map((tab) => ({ ...tab, title: "Authorize SECRET" })),
+        });
+        model.persistNow();
+        await settle();
+        const saves = m.metaWrites.filter((w) => w.meta[BrowserTabsMetaKey] != null);
+        expect(saves.length).toBeGreaterThan(0);
+        for (const save of saves) {
+            expect(save.meta[BrowserTabsMetaKey]).toEqual([
+                { id: model.state().activeId, url: "https://sign-in.example/cb" },
+            ]);
+        }
+        expect(JSON.stringify(m.metaWrites)).not.toContain("SECRET");
+        expect(JSON.stringify(metaOf("s5"))).not.toContain("SECRET");
+        expect(model.state().tabs[0].url).toBe(Callback);
+    });
+
+    it("goes on from the whole address when it is drawn again, and from the saved one once the window forgot it", async () => {
+        const Callback = "https://sign-in.example/cb?code=SECRET&state=abc";
+        const first = pane("s6");
+        await settle();
+        await first.createBeside(besideBlockDef({ url: Callback }), "s6", true);
+        first.persistNow();
+        first.dispose();
+        await settle();
+        expect(
+            modelFor("s6")
+                .state()
+                .tabs.map((tab) => tab.url)
+        ).toEqual([Callback]);
+        forgetSheetPane("s6");
+        expect(
+            modelFor("s6")
+                .state()
+                .tabs.map((tab) => tab.url)
+        ).toEqual(["https://sign-in.example/cb"]);
+    });
+
+    it("remembers what it shows the moment the page changes, before its block is saved", async () => {
+        const Callback = "https://sign-in.example/cb?code=SECRET";
+        const first = pane("s7");
+        await settle();
+        await first.createBeside(besideBlockDef({ url: Callback }), "s7", true);
+        first.dispose();
+        expect(
+            modelFor("s7")
+                .state()
+                .tabs.map((tab) => tab.url)
+        ).toEqual([Callback]);
+        forgetSheetPane("s7");
+    });
+
+    it("keeps a panel of the workspace saving its pages whole, with their titles", async () => {
+        const Page = "https://docs.example/read?page=2#top";
+        blockOf("n10", { url: Start });
+        const model = modelFor("n10");
+        await settle();
+        model.setState({
+            ...model.state(),
+            tabs: model.state().tabs.map((tab) => ({ ...tab, url: Page, title: "Docs" })),
+        });
+        model.persistNow();
+        await settle();
+        const save = m.metaWrites.filter((w) => w.meta[BrowserTabsMetaKey] != null).pop();
+        expect(save.meta[BrowserTabsMetaKey]).toEqual([{ id: model.state().activeId, url: Page, title: "Docs" }]);
+        expect(
+            modelFor("n10")
+                .state()
+                .tabs.map((tab) => tab.url)
+        ).toEqual([Page]);
     });
 
     it("leaves a panel of the workspace as it was: its pages still open beside it", async () => {

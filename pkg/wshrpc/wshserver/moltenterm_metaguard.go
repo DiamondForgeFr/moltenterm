@@ -139,7 +139,35 @@ func moltenCheckSubscribe(ctx context.Context, req wps.SubscriptionRequest) erro
 		return nil
 	}
 	caller := moltenMetaCaller(ctx, req.Event == wps.Event_WaveObjUpdate)
-	return metaguard.CheckSubscribe(caller, req, func(oref waveobj.ORef) bool { return moltenInWorkspace(ctx, caller, oref) })
+	if err := metaguard.CheckSubscribe(caller, req, func(oref waveobj.ORef) bool { return moltenInWorkspace(ctx, caller, oref) }); err != nil {
+		return err
+	}
+	if req.Event != wps.Event_WaveObjUpdate || caller.Trusted {
+		return nil
+	}
+	return moltenCheckFollowBlocks(ctx, caller, req.Scopes)
+}
+
+// moltenCheckFollowBlocks keeps a terminal from following the updates of a sign-in sheet's browser pane (#2904): each
+// update carries the block's whole meta, the pages of its tabs included.
+func moltenCheckFollowBlocks(ctx context.Context, caller metaguard.Caller, scopes []string) error {
+	for _, scope := range scopes {
+		oref, err := waveobj.ParseORef(scope)
+		if err != nil || oref.OType != waveobj.OType_Block {
+			continue
+		}
+		block, err := wstore.DBGet[*waveobj.Block](ctx, oref.OID)
+		if err != nil {
+			return fmt.Errorf("refused: a terminal cannot follow the updates of %s, which cannot be read; the MoltenTerm window does", oref)
+		}
+		if block == nil {
+			continue
+		}
+		if err := metaguard.CheckFollow(caller, oref, block.Meta); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func moltenCheckCreateBlock(ctx context.Context, tabId string, blockDef *waveobj.BlockDef) error {

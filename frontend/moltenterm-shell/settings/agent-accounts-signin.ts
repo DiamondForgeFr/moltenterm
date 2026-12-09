@@ -33,7 +33,7 @@ import {
     signInOutcome,
     type SignInRun,
 } from "../../moltenterm-onboarding/onboarding-signin-model";
-import { BrowserSignInSheetMetaKey, isSignInSheetPane } from "../browser/private-page";
+import { BrowserSignInSheetMetaKey, forgetSheetPane, isSignInSheetPane } from "../browser/private-page";
 import { HiddenMetaKey, isHiddenMeta } from "../hidden-panel-meta";
 import { t } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
@@ -461,6 +461,7 @@ export class AccountSignIn {
             if (!blockId) {
                 continue;
             }
+            forgetSheetPane(blockId);
             await ObjectService.DeleteBlock(blockId).catch((e) =>
                 console.log("agent account sign-in: close failed", e)
             );
@@ -473,24 +474,31 @@ export class AccountSignIn {
         );
     }
 
+    // Whether a block belongs to a sign-in of this window: one that is starting, or one whose sheet is up.
+    private holds(blockId: string): boolean {
+        if (this.starting.has(blockId)) {
+            return true;
+        }
+        return Object.values(globalStore.get(this.sheetsAtom)).some(
+            (sheet) => sheet.terminalId === blockId || sheet.paneId === blockId
+        );
+    }
+
     // Hidden blocks of a sign-in that no window follows any more (the window was reloaded while it ran): the terminal keeps
     // running behind nothing. They are closed, and wavesrv is told those accounts no longer sign in. `except` is the account
     // that starts and takes its own old blocks away; the blocks of any other account that is signing in here are left alone,
     // and so are the ones of a sign-in that is starting (the terminal exists a moment before the window knows its id).
+    // What a sign-in holds is asked again for each block, never copied before the reads: another sign-in may create its
+    // two blocks while the tab and the blocks are being read.
     async sweep(except?: string): Promise<void> {
         const tabId = globalStore.get(atoms.staticTabId);
         if (!tabId) {
             return;
         }
-        const known = new Set<string>(this.starting);
-        for (const sheet of Object.values(globalStore.get(this.sheetsAtom))) {
-            known.add(sheet.terminalId);
-            known.add(sheet.paneId);
-        }
         const tab = (await ObjectService.GetObject(makeORef("tab", tabId)).catch((): WaveObj => null)) as Tab;
         const accounts = new Set<string>();
         for (const blockId of tab?.blockids ?? []) {
-            if (known.has(blockId)) {
+            if (this.holds(blockId)) {
                 continue;
             }
             const block = (await ObjectService.GetObject(makeORef("block", blockId)).catch(
@@ -506,7 +514,7 @@ export class AccountSignIn {
                     continue;
                 }
                 accounts.add(owner);
-            } else if (!isSignInSheetPane(meta) || known.has(meta[BrowserSignInSheetMetaKey])) {
+            } else if (!isSignInSheetPane(meta) || this.holds(meta[BrowserSignInSheetMetaKey])) {
                 continue;
             }
             await this.removeBlocks(blockId);
