@@ -149,6 +149,27 @@ func TestAWordInsideAnIdentifierIsNoProblem(t *testing.T) {
 	}
 }
 
+// #2922: the meta that SetMetaCommand's trace line echoes after " | " is data, a key named "error" (Brokk's visit
+// reason) included. A real JSON error elsewhere stays an error, and the head of the trace is still read.
+func TestTheMetaEchoedByAMetaWriteIsData(t *testing.T) {
+	t.Parallel()
+	cases := map[string]string{
+		`[wavesrv] SetMetaCommand: client:00000000-0000-4000-8000-000000000000 | map[moltenterm:brokkvisitwords:{"waitedFor":[2,0,3],"error":[1],"ciFailed":[3,2,1],"download":[1,3],"security":[0,2]}]`: "",
+		`SetMetaCommand: block:00000000-0000-4000-8000-000000000000 | map[note:error: disk full warning:slow]`:                                                                                           "",
+		`[wavesrv] SetMetaCommand: tab:00000000-0000-4000-8000-000000000000 | map[]`:                                                                                                                     "",
+		`[wavesrv] sync done {"error":"disk full"}`: KindError,
+		`[wavesrv] sync done {"error":null}`:        "",
+		`[wavesrv] sync failed | map[error:[1]]`:    KindError,
+		`[wavesrv] note: SetMetaCommand: client:00000000-0000-4000-8000-000000000000 | {"error":"disk full"}`: KindError,
+		`[wavesrv] error SetMetaCommand: client:00000000-0000-4000-8000-000000000000 | map[]`:                 KindError,
+	}
+	for text, want := range cases {
+		if got := classify(text); got != want {
+			t.Errorf("classify(%q) = %q, want %q", text, got, want)
+		}
+	}
+}
+
 // A recovered panic is one record with its stack; its top frames skip the runtime's, the panic handler's and panic()
 // itself, and the ordinary line after it is not part of it.
 func TestAPanicIsGroupedWithItsStack(t *testing.T) {
