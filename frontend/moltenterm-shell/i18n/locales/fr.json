@@ -3227,6 +3227,9 @@
         }
     },
     "browser": {
+        "signInSheet": {
+            "address": "Adresse de la page"
+        },
         "private": {
             "newPage": "Nouvelle page privée",
             "newPageBeside": "Nouvelle page privée à droite",
@@ -15024,7 +15027,8 @@
             "notsignedin": "Pas connecté",
             "missingfolder": "Dossier absent",
             "unknown": "Pas vérifié",
-            "checking": "Connexion…"
+            "checking": "Connexion…",
+            "checkingDocked": "Connexion, à droite"
         },
         "problem": {
             "insideproject": "Dans un projet",
@@ -15080,9 +15084,58 @@
         "signIn": {
             "action": "Se connecter",
             "again": "Se reconnecter",
+            "show": "Afficher",
+            "useIn": "Utiliser dans un espace…",
             "title": "Connexion · {agent} · {name}",
             "note": "Connexion du compte {agent} · {name}, dans le dossier {folder}.",
             "failed": "Le terminal de connexion ne s'est pas ouvert : {error}"
+        },
+        "signInSheet": {
+            "aria": "Connexion à {name}, {agent}",
+            "close": "Fermer",
+            "cancel": "Annuler",
+            "cancelAria": "Annuler la connexion de {name}",
+            "retry": "Réessayer",
+            "terminal": "Terminal de la connexion",
+            "opening": "{agent} ouvre sa page de connexion…",
+            "shared": "Ce navigateur partage les sessions du navigateur de MoltenTerm.",
+            "sub": {
+                "page": "L'agent se connecte dans son dossier {folder}. Sa page s'ouvre ici.",
+                "code": "L'agent se connecte dans son dossier {folder}. Son code et sa page s'affichent ici.",
+                "prompt": "L'agent se connecte dans son dossier {folder}. Suivez-le dans le terminal.",
+                "failed": "La connexion au dossier {folder} n'a pas abouti."
+            },
+            "step": {
+                "started": "Agent démarré",
+                "page": "Connexion sur la page",
+                "back": "Retour à vos comptes"
+            },
+            "key": {
+                "enter": "Entrée"
+            },
+            "hint": {
+                "slash": "Tapez {slash} puis appuyez sur {enter}, puis suivez l'agent.",
+                "firstRun": "L'agent demande à se connecter en démarrant : suivez-le dans le terminal.",
+                "choose": "Choisissez dans le terminal comment vous connecter : avec votre navigateur ou avec une clé.",
+                "follow": "Suivez l'agent dans le terminal."
+            },
+            "code": {
+                "lead": "Ouvrez la page et saisissez ce code pour que {agent} utilise votre compte {name}.",
+                "leadNoPage": "Saisissez ce code là où {agent} le demande, pour qu'il utilise votre compte {name}.",
+                "open": "Ouvrir la page",
+                "copy": "Copier le code",
+                "copied": "Copié",
+                "waiting": "En attente que l'agent voie la connexion"
+            },
+            "failed": {
+                "notfinished": "La connexion n'a pas abouti : l'agent s'est arrêté sur une erreur (code {code}).",
+                "ended": "La connexion n'a pas abouti : l'agent s'est arrêté avant qu'elle soit confirmée."
+            },
+            "confirm": {
+                "title": "Arrêter la connexion à {name} ?",
+                "keep": "Continuer la connexion",
+                "stop": "Arrêter la connexion"
+            }
         },
         "row": {
             "more": "Plus d'actions pour {name}",

@@ -27,6 +27,8 @@ const (
 	ResolveCommand    = "agentaccountresolve"
 	SignInCommand     = "agentaccountsignin"
 	SignInDoneCommand = "agentaccountsignindone"
+	// The window stopped an account's sign-in (#2904): the account no longer reads as signing in, and nothing is recorded.
+	SignInCancelCommand = "agentaccountsignincancel"
 	// The meta a terminal is created with to start on an account (FR-ACCT-003, per terminal).
 	TerminalMetaCommand = "agentaccountterminal"
 	// Reopens a terminal on another account: sets its own choice, then restarts its shell.
@@ -205,8 +207,28 @@ type SignInRequest struct {
 	Note string `json:"note,omitempty"`
 }
 
+// SignInProcedure is how the agent signs in, from the catalog (#2904): the sign-in sheet adapts to it. Kind is "command"
+// (a shell command signs in, then ends), "slash" (the agent starts and the developer types Slash in it) or "firstrun" (the
+// agent asks when it starts without a sign-in). Opens is what the agent does: "browser" (a page), "device" (a code to enter
+// in a page), "key" (an API key) or "browserorkey". Command is the line the terminal runs, without the fake of the tests.
+type SignInProcedure struct {
+	Kind    string `json:"kind"`
+	Opens   string `json:"opens,omitempty"`
+	Slash   string `json:"slash,omitempty"`
+	Command string `json:"command,omitempty"`
+}
+
 type SignInResult struct {
-	Meta waveobj.MetaMapType `json:"meta"`
+	Meta      waveobj.MetaMapType `json:"meta"`
+	Procedure SignInProcedure     `json:"procedure"`
+}
+
+type SignInCancelRequest struct {
+	Id string `json:"id"`
+}
+
+type SignInCancelResult struct {
+	Stopped bool `json:"stopped"`
 }
 
 type SignInDoneRequest struct {

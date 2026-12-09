@@ -4,7 +4,8 @@
 // The agent accounts on invented data for the preview server (#2688): the answers wavesrv's route "molten:agentaccounts"
 // would give, so every surface that shows the accounts can be looked at without an app instance. The scenarios are the
 // validated mockup's: "none" (no account named yet), "single" (one account per agent, the line that offers a second one),
-// "multi" (Claude Code has three, Codex and Kimi Code one each), "signing" (multi, a sign-in runs for Orbe). Nothing is
+// "multi" (Claude Code has three, Codex and Kimi Code one each), "signing" (multi, a sign-in runs for Orbe), "work" (Claude
+// Code has Perso and Work, and a sign-in runs for Work: the sign-in sheet's, #2904), "workdone" (the same, signed in). Nothing is
 // written anywhere: a write answers and changes only this page's copy.
 
 import {
@@ -23,7 +24,7 @@ import {
 } from "../../moltenterm-shell/settings/agent-accounts-model";
 import { AgentAccounts, setAccountsTransport } from "../../moltenterm-shell/settings/agent-accounts-store";
 
-export type AccountsScenario = "none" | "single" | "multi" | "signing";
+export type AccountsScenario = "none" | "single" | "multi" | "signing" | "work" | "workdone";
 
 const Home = "/Users/example";
 
@@ -59,6 +60,13 @@ export function accountsFor(scenario: AccountsScenario): AccountsList {
     const accounts: AccountInfo[] = [];
     if (scenario !== "none") {
         accounts.push(account("perso", "claude", "Perso", ""));
+    }
+    if (scenario === "work" || scenario === "workdone") {
+        accounts.push(
+            account("work", "claude", "Work", `${Home}/.claude-work`, {
+                state: scenario === "work" ? "checking" : "signedin",
+            })
+        );
     }
     if (scenario === "multi" || scenario === "signing") {
         accounts.push(

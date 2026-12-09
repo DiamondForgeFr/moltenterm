@@ -77,7 +77,7 @@ import { initGlobalAtoms } from "@/app/store/global-atoms";
 import en from "../i18n/locales/en.json";
 import { Toasts } from "../toast-store";
 import { OriginShared } from "./browser-agent";
-import { BrowserTabsMetaKey, MoltentermBrowserView } from "./browser-model";
+import { besideBlockDef, BrowserTabsMetaKey, MoltentermBrowserView } from "./browser-model";
 import { shareTargetKey } from "./browser-reconnect-store";
 import { browserReconnects } from "./browser-reconnect-wire";
 import { BrowserViewModel } from "./browser-view-model";
@@ -85,8 +85,9 @@ import {
     BrowserHandoffMetaKey,
     BrowserJoinMetaKey,
     BrowserModeMetaKey,
-    PrivateStartUrl,
+    BrowserSignInSheetMetaKey,
     privateBlockDef,
+    PrivateStartUrl,
     takePrivateUrl,
 } from "./private-page";
 
@@ -788,5 +789,67 @@ describe("an open page turns private, discreet or back to normal (#2727)", () =>
         const priv = modelFor("c14");
         await settle();
         expect(priv.privacyMenuItems(priv.state().tabs[0]).map((item) => item.label)).toEqual(["Back to normal"]);
+    });
+});
+
+describe("the browser pane of a sign-in sheet (#2904)", () => {
+    const Start = "https://sign-in.example/start";
+    const Next = "https://sign-in.example/oauth?step=2";
+
+    function pane(id: string) {
+        blockOf(id, { url: Start, [BrowserSignInSheetMetaKey]: "term1" });
+        return modelFor(id);
+    }
+
+    it("is a pane of the shared session, not a private one: it asks main for no session of its own", async () => {
+        const model = pane("s1");
+        await settle();
+        expect(model.isSignInSheetPane()).toBe(true);
+        expect(globalStore.get(model.partitionAtom)).toBe("");
+        expect(globalStore.get(model.modeAtom)).toBeNull();
+        expect(m.sessionCalls).toEqual([]);
+        expect(model.state().tabs.map((tab) => tab.url)).toEqual([Start]);
+    });
+
+    it("loads a page it is sent in its own tab, and adds no panel beside it", async () => {
+        const model = pane("s2");
+        await settle();
+        const created = await model.createBeside(besideBlockDef({ url: Next }), "s2", true);
+        expect(created).toBeNull();
+        expect(m.created).toEqual([]);
+        expect(model.state().tabs).toHaveLength(1);
+        expect(model.state().tabs[0].url).toBe(Next);
+    });
+
+    it("loads a web page only: a file or a script address is dropped, and still adds no panel", async () => {
+        const model = pane("s3");
+        await settle();
+        for (const url of ["file:///etc/passwd", "javascript:alert(1)", "data:text/html,x"]) {
+            expect(await model.createBeside(besideBlockDef({ url }), "s3", true)).toBeNull();
+        }
+        expect(m.created).toEqual([]);
+        expect(model.state().tabs[0].url).toBe(Start);
+    });
+
+    it("takes the pages a terminal queues for it as its own page, and clears the queue", async () => {
+        const model = pane("s4");
+        await settle();
+        model.handleOpenRequests({
+            "molten:browser:open:01": { url: Next, keepfocus: true },
+        });
+        await settle();
+        expect(m.created).toEqual([]);
+        expect(model.state().tabs[0].url).toBe(Next);
+        expect(m.metaWrites.some((w) => w.meta["molten:browser:open:01"] === null)).toBe(true);
+    });
+
+    it("leaves a panel of the workspace as it was: its pages still open beside it", async () => {
+        blockOf("n9", { url: Start });
+        const model = modelFor("n9");
+        await settle();
+        expect(model.isSignInSheetPane()).toBe(false);
+        await model.createBeside(besideBlockDef({ url: Next }), "n9", true);
+        expect(m.created).toHaveLength(1);
+        expect(model.state().tabs[0].url).toBe(Start);
     });
 });

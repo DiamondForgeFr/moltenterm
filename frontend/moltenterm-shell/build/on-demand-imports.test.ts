@@ -66,6 +66,8 @@ describe("on-demand modules stay out of the entry chunk (#2200)", () => {
         ["../lazy/markdown-lazy.tsx", "../boss/brokk-markdown"],
         ["../companion/companion-view.tsx", "./companion-dashboard"],
         ["../releases/release-notes-host.tsx", "./release-notes-window"],
+        // The sign-in sheet of an AI account (#2904): the terminal and browser it hosts load with the first sign-in.
+        ["../settings/agent-accounts-signin-sheet-host.tsx", "./agent-accounts-signin-sheet"],
         // css-tree loads with the first background that names a URL, and with the vdom view (#2846).
         ["../lazy/css-tree-lazy.ts", "css-tree"],
         ["../../app/view/vdom/vdom-model.tsx", "@/app/view/vdom/vdom"],

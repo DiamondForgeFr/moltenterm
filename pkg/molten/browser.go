@@ -51,14 +51,38 @@ const (
 	// the page a private panel saves in place of its own. Must match PrivateStartUrl in
 	// frontend/moltenterm-shell/browser/private-page.ts.
 	BrowserPrivateStartUrl = "about:blank#moltenterm-private"
+	// block meta of the browser pane of a sign-in sheet (#2904): the id of the sign-in terminal the pane belongs to. The
+	// pane runs hidden, in the session every panel shares, and only that terminal sends it pages (SignInSheetPane). Must
+	// match BrowserSignInSheetMetaKey in frontend/moltenterm-shell/browser/private-page.ts.
+	BrowserSignInSheetMetaKey = "molten:browser:signinsheet"
+	// block meta of an account's sign-in terminal (#2904): the id of the browser pane of its sheet. Written by the window
+	// when the sheet opens; a terminal cannot set it (pkg/molten/metaguard). Must match SignInPaneMetaKey in
+	// frontend/moltenterm-shell/settings/agent-accounts-model.ts.
+	SignInPaneMetaKey = "molten:agentsigninpane"
 )
 
-// IsPrivateBrowser tells whether a browser panel's block meta declares a private or discreet page. Every Go recorder of a
-// panel's page asks it before it keeps an address, a title or a picture, and every pick of a panel to open a page in skips
-// such a panel. Must match isPrivateBrowserMeta in frontend/moltenterm-shell/browser/private-page.ts.
+// IsPrivateBrowser tells whether a browser panel's block meta declares a private or discreet page, or is the pane of a
+// sign-in sheet (#2904), which no workspace lists, reads or sends a page to. Every Go recorder of a panel's page asks it
+// before it keeps an address, a title or a picture, and every pick of a panel to open a page in skips such a panel. Must
+// match isPrivateBrowserMeta in frontend/moltenterm-shell/browser/private-page.ts.
 func IsPrivateBrowser(blockMeta waveobj.MetaMapType) bool {
 	mode := blockMeta.GetString(BrowserModeMetaKey, "")
-	return mode == BrowserModePrivate || mode == BrowserModeDiscreet
+	return mode == BrowserModePrivate || mode == BrowserModeDiscreet || blockMeta.GetString(BrowserSignInSheetMetaKey, "") != ""
+}
+
+// SignInSheetPane is the browser pane of the sign-in sheet the terminal selfBlockId belongs to (#2904), or "" for any
+// other terminal: the terminal names its pane (SignInPaneMetaKey) and the pane names the terminal back
+// (BrowserSignInSheetMetaKey), so a block that only claims a pane is no sheet's. paneMeta reads a block's meta.
+func SignInSheetPane(selfBlockId string, selfMeta waveobj.MetaMapType, paneMeta func(blockId string) (waveobj.MetaMapType, error)) string {
+	pane := selfMeta.GetString(SignInPaneMetaKey, "")
+	if selfBlockId == "" || pane == "" || pane == selfBlockId || paneMeta == nil {
+		return ""
+	}
+	meta, err := paneMeta(pane)
+	if err != nil || meta.GetString(waveobj.MetaKey_View, "") != BrowserView || meta.GetString(BrowserSignInSheetMetaKey, "") != selfBlockId {
+		return ""
+	}
+	return pane
 }
 
 // PickBrowserPanel returns the browser panel a link opened inside Moltenterm goes to (#140): the most recently

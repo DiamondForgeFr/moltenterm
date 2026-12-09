@@ -158,6 +158,59 @@ describe("Settings › Agents › AI accounts", () => {
         expect(html).not.toMatch(/data-account="orbe" data-state="checking"[\s\S]*?>Sign in</);
     });
 
+    describe("while its sign-in has a sheet (#2904)", () => {
+        const orbe = { ...multi[2], state: "checking" };
+        const running = [...multi.slice(0, 2), orbe, ...multi.slice(3)];
+        const sheet = (patch: Record<string, any>) => ({
+            accountId: "orbe",
+            account: orbe,
+            agentId: "claude",
+            agentName: "Claude Code",
+            folder: "~/.claude-orbe",
+            terminalId: "term1",
+            paneId: "pane1",
+            procedure: { kind: "command", opens: "browser", command: "claude auth login" },
+            placement: "docked",
+            shown: true,
+            termOpen: null,
+            code: null,
+            confirming: false,
+            ...patch,
+        });
+        function rowWith(sheetPatch: Record<string, any>): string {
+            const signIn = AccountSignIn.getInstance();
+            globalStore.set(signIn.runsAtom, { orbe: { state: "running" } } as any);
+            globalStore.set(signIn.sheetsAtom, { orbe: sheet(sheetPatch) } as any);
+            return card(listOf(running));
+        }
+
+        it("marks the row that signs in, and says the sheet is on the right while it is docked", () => {
+            const html = rowWith({});
+            expect(html).toMatch(/data-account="orbe"[^>]*data-signing=""/);
+            expect(html).toContain("Signing in, on the right");
+            expect(html).not.toContain('data-testid="account-show-signin"');
+        });
+
+        it("offers to show the sheet again when it was put away, and says only that it signs in", () => {
+            const html = rowWith({ shown: false, placement: "dialog" });
+            expect(html).toContain('data-testid="account-show-signin"');
+            expect(html).toMatch(/data-testid="account-show-signin"[^>]*>Show</);
+            expect(html).not.toContain("Signing in, on the right");
+        });
+
+        it("says that it signs in, with no mention of the right, when the sheet is a dialog", () => {
+            const html = rowWith({ placement: "dialog" });
+            expect(html).toMatch(/data-account="orbe"[^>]*data-signing=""/);
+            expect(html).not.toContain("Signing in, on the right");
+            expect(html).not.toContain('data-testid="account-show-signin"');
+        });
+
+        it("marks no other row as signing in", () => {
+            const html = rowWith({});
+            expect(html.match(/data-signing=""/g)).toHaveLength(1);
+        });
+    });
+
     it("tags a folder that is not what it should be, with its reason on hover", () => {
         const html = card(listOf([{ ...multi[1], problem: "otherscanread" }, multi[0], multi[2]]));
         expect(html).toContain("Others can read");

@@ -8,19 +8,24 @@
 import { useAtomValue } from "jotai";
 import { lazy, Suspense } from "react";
 import { AccountsDialogs } from "./agent-accounts-actions";
+import { SignInDialogs } from "./agent-accounts-signin-sheet-host";
 
 const Dialogs = lazy(() => import("./agent-accounts-ui").then((m) => ({ default: m.AgentAccountsDialogs })));
 
+// The sign-in sheet of an account that signs in where no Settings screen holds its dock (the + menu, a pane's header, the
+// workspace sheet, a narrow window) is a dialog, drawn here (#2904).
 export function AgentAccountsHost() {
     const model = AccountsDialogs.getInstance();
     const add = useAtomValue(model.addAtom);
     const reopen = useAtomValue(model.reopenAtom);
-    if (add == null && reopen == null) {
-        return null;
-    }
     return (
-        <Suspense fallback={null}>
-            <Dialogs />
-        </Suspense>
+        <>
+            {add != null || reopen != null ? (
+                <Suspense fallback={null}>
+                    <Dialogs />
+                </Suspense>
+            ) : null}
+            <SignInDialogs />
+        </>
     );
 }
