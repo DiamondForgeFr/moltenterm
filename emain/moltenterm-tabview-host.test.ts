@@ -30,6 +30,16 @@ const h = {
     silentRender: false,
     tabviewModule: null as any,
     hostModule: null as any,
+    // #2900: what main tells wavesrv and when renderers close, in order
+    endLog: [] as string[],
+    silentWavesrv: false,
+    tell(command: string, data: any, opts: any): Promise<unknown> {
+        h.endLog.push(`tell ${opts?.route} ${command} ${data?.tabid}`);
+        if (h.silentWavesrv) {
+            return new Promise(() => {});
+        }
+        return backendCall(() => ({ marked: true }));
+    },
     onScreen(): string {
         const win = h.windows[0];
         if (win == null) {
@@ -127,6 +137,7 @@ class FakeWebContents {
         if (this.destroyed) {
             return;
         }
+        h.endLog.push(`close ${h.tabviewModule.getWaveTabViewByWebContentsId(this.id)?.waveTabId ?? "(spare)"}`);
         this.destroyed = true;
         this.emit("destroyed");
     }
@@ -318,6 +329,8 @@ async function setup(settings: Record<string, unknown> = {}) {
     h.settings = settings;
     h.silentBoot = false;
     h.silentRender = false;
+    h.endLog = [];
+    h.silentWavesrv = false;
     const mod = await loadModules();
     h.tabviewModule.ensureHotSpareTab({ settings: h.settings });
     starter = addWorkspace("Starter");
@@ -381,7 +394,9 @@ async function loadModules(): Promise<any> {
         decreaseZoomLevel: () => {},
         resetZoomLevel: () => {},
     }));
-    vi.doMock("./emain-wsh", () => ({ ElectronWshClient: {} }));
+    vi.doMock("./emain-wsh", () => ({
+        ElectronWshClient: { wshRpcCall: (command: string, data: any, opts: any) => h.tell(command, data, opts) },
+    }));
     vi.doMock("./updater", () => ({ updater: null }));
     vi.doMock("./authkey", () => ({ getTrustedAppSession: () => ({}), registerTrustedAppContents: () => {} }));
     vi.doMock("./moltenterm-browseragent", () => ({ hostsBrowserPage: () => false, hostsControlledTab: () => false }));
@@ -596,5 +611,75 @@ describe("tab view host: a new tab inside a workspace (#461, comment item 2)", (
         await vi.advanceTimersByTimeAsync(1000);
         expect(h.onScreen()).toBe(created);
         expect(h.hostModule.invalidTabViewTransitions()).toBe(0);
+    });
+});
+
+// #2900: a renderer main closes drops its websocket without a close frame. wavesrv hears first that main ends the view
+// (pkg/web/moltenterm_viewend.go), so the 1006 that follows is logged as a close; only then does the renderer close.
+describe("a view main ends is told to wavesrv before its renderer closes (#2900)", () => {
+    const told = (tabId: string) => `tell molten:tabviews ending ${tabId}`;
+
+    async function withSecondTab(): Promise<string> {
+        await setup();
+        await warmSpare();
+        ipc("create-tab");
+        await vi.advanceTimersByTimeAsync(1000);
+        const second = h.workspaces.get(starter.oid).activetabid;
+        expect(h.onScreen()).toBe(second);
+        h.endLog = [];
+        return second;
+    }
+
+    it("tells wavesrv, then closes, when a tab is closed", async () => {
+        const second = await withSecondTab();
+        const sender = win.activeTabView.webContents;
+        h.ipc.get("close-tab")({ sender, senderFrame: sender.mainFrame }, starter.oid, second, false);
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(h.endLog).toEqual([told(second), `close ${second}`]);
+    });
+
+    it("tells wavesrv, then closes, when a view leaves the cache", async () => {
+        await withSecondTab();
+        h.tabviewModule.clearTabCache();
+        expect(h.endLog).toEqual([told(starterTab)]);
+        await vi.advanceTimersByTimeAsync(100);
+        expect(h.endLog).toEqual([told(starterTab), `close ${starterTab}`]);
+    });
+
+    it("tells wavesrv, then closes, when a view is removed from its window", async () => {
+        await withSecondTab();
+        win.removeTabView(starterTab, false);
+        await vi.advanceTimersByTimeAsync(100);
+        expect(h.endLog).toEqual([told(starterTab), `close ${starterTab}`]);
+    });
+
+    it("tells wavesrv about each view, then closes it, when the window closes", async () => {
+        const second = await withSecondTab();
+        for (const fn of win.listeners.get("closed") ?? []) {
+            fn();
+        }
+        await vi.advanceTimersByTimeAsync(100);
+        expect(h.endLog.filter((e) => e.startsWith("tell")).sort()).toEqual([told(second), told(starterTab)].sort());
+        for (const tabId of [second, starterTab]) {
+            expect(h.endLog.indexOf(told(tabId))).toBeLessThan(h.endLog.indexOf(`close ${tabId}`));
+        }
+    });
+
+    it("closes the hot spare at once: it has no tab and no socket", async () => {
+        await setup();
+        await warmSpare();
+        h.endLog = [];
+        h.tabviewModule.discardHotSpareTab();
+        expect(h.endLog).toEqual(["close (spare)"]);
+    });
+
+    it("still closes the renderer when wavesrv never answers", async () => {
+        await withSecondTab();
+        h.silentWavesrv = true;
+        h.tabviewModule.clearTabCache();
+        await vi.advanceTimersByTimeAsync(500);
+        expect(h.endLog).toEqual([told(starterTab)]);
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(h.endLog).toEqual([told(starterTab), `close ${starterTab}`]);
     });
 });

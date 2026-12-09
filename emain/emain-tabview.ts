@@ -28,6 +28,7 @@ import { observeConnectionGuest } from "./moltenterm-connection"; // MOLTENTERM-
 import { observeLookalikeGuest } from "./moltenterm-lookalike"; // MOLTENTERM-PATCH (#2482)
 import { NewWindowWaveKey } from "./moltenterm-new-window-keys"; // MOLTENTERM-PATCH (#2727)
 import { acquireViewForTab, noteTabViewDestroyed, noteTabViewDestroying } from "./moltenterm-tabview-host"; // MOLTENTERM-PATCH (#461)
+import { closeEndedTabView, TabViewEndingCommand, TabViewsRoute, TellTimeoutMs } from "./moltenterm-tabview-end"; // MOLTENTERM-PATCH (#2900)
 import { opaqueBackground } from "./moltenterm-theme"; // MOLTENTERM-PATCH (#1341)
 
 function handleWindowsMenuAccelerators(
@@ -117,6 +118,15 @@ function computeBgColor(fullConfig: FullConfigType): string {
 }
 
 const wcIdToWaveTabMap = new Map<number, WaveTabView>();
+
+// MOLTENTERM-PATCH (#2900)
+function tellViewEnding(tabId: string): Promise<unknown> {
+    return ElectronWshClient.wshRpcCall(
+        TabViewEndingCommand,
+        { tabid: tabId },
+        { route: TabViewsRoute, timeout: TellTimeoutMs }
+    );
+}
 
 export function getWaveTabViewByWebContentsId(webContentsId: number): WaveTabView {
     if (webContentsId == null) {
@@ -241,7 +251,17 @@ export class WaveTabView extends WebContentsView {
         console.log("destroy tab", this.waveTabId);
         noteTabViewDestroying(this); // MOLTENTERM-PATCH (#448, #461): it leaves the cache, its window and its window's screen
         if (!this.isDestroyed) {
-            this.webContents?.close();
+            // MOLTENTERM-PATCH (#2900): wavesrv hears that main ends the view before its renderer drops the socket
+            const wc = this.webContents;
+            void closeEndedTabView(
+                this.waveTabId,
+                () => {
+                    if (wc != null && !wc.isDestroyed()) {
+                        wc.close();
+                    }
+                },
+                tellViewEnding
+            );
         }
         this.isDestroyed = true;
     }
