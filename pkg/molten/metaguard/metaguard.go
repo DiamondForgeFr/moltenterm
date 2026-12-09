@@ -84,7 +84,31 @@ func sortedKeys(keys []string) string {
 	return strings.Join(keys, ", ")
 }
 
-// CheckWrite tells whether c may write meta on oref, with an error naming what is refused.
+// CheckWriteOn is CheckWrite for a write on a block whose meta is known, which is read before the write (target): the
+// browser pane of a sign-in sheet takes no write from a terminal but the sheet's own sign-in terminal (#2904). Without
+// it a prompt-injected agent in another terminal of the workspace could queue a page of its choice (a lookalike of the
+// service's sign-in) under the sheet, which the developer reads as the agent's own sign-in. NeedsTarget tells when a
+// caller has to read the target.
+func CheckWriteOn(c Caller, oref waveobj.ORef, meta waveobj.MetaMapType, target waveobj.MetaMapType) error {
+	if c.Trusted {
+		return nil
+	}
+	if oref.OType == waveobj.OType_Block && c.BlockId != oref.OID {
+		if owner := target.GetString(molten.BrowserSignInSheetMetaKey, ""); owner != "" && !(c.Local && c.BlockId == owner) {
+			return fmt.Errorf("refused: a terminal cannot change the browser pane of a sign-in sheet (%s); only that sheet's own sign-in terminal and the MoltenTerm window do", oref)
+		}
+	}
+	return CheckWrite(c, oref, meta)
+}
+
+// NeedsTarget tells whether CheckWriteOn has to read the target's meta before it can judge a write by c on oref: a
+// terminal's write on a block other than its own, which may be a sign-in sheet's pane.
+func NeedsTarget(c Caller, oref waveobj.ORef) bool {
+	return !c.Trusted && oref.OType == waveobj.OType_Block && c.BlockId != oref.OID
+}
+
+// CheckWrite tells whether c may write meta on oref, with an error naming what is refused. A write on a block goes
+// through CheckWriteOn when the block's meta is at hand, which adds the rule of a sign-in sheet's pane.
 func CheckWrite(c Caller, oref waveobj.ORef, meta waveobj.MetaMapType) error {
 	if c.Trusted {
 		return nil

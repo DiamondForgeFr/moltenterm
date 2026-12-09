@@ -8,7 +8,10 @@
 // The whole sign-in happens where it started (#2904): the terminal, and the browser pane the page it opens loads in, are two
 // hidden blocks of the tab (molten:hidden, no layout node), so no panel is added to any workspace. A sheet beside Settings
 // (a dialog in a narrow window or outside Settings) hosts them: agent-accounts-signin-sheet.tsx. The terminal names the pane
-// (SignInPaneMetaKey) and the pane names the terminal back, so only the account's sign-in terminal sends it pages.
+// (SignInPaneMetaKey) and the pane names the terminal back, so `wsh molten open` and BROWSER send the pages of that terminal
+// to its pane and no other terminal's. What keeps another terminal of the workspace from writing a page into the pane
+// itself is wavesrv: it refuses every write on a sheet's pane that does not come from its own sign-in terminal
+// (pkg/molten/metaguard, CheckWriteOn).
 //
 // While the terminal runs MoltenTerm asks wavesrv again whether the sign-in happened (an agent with no status command is
 // checked by its credentials file, which appears before its terminal ends), and when the command ends wavesrv confirms it
@@ -102,12 +105,20 @@ export class AccountSignIn {
     focusAtom = atom(null) as PrimitiveAtom<string>;
 
     private live = new Map<string, LiveRun>();
+    // The blocks of sign-ins that are starting: created, and not in a sheet yet. A sweep from another sign-in or from the
+    // load of the model must not take them for blocks nobody follows.
+    private starting = new Set<string>();
 
     private constructor() {}
 
+    // A window that was reloaded, or a tab that was closed and opened again, does not follow the sign-ins its tab still holds:
+    // the first load of the model closes them, whatever surface asked for it first (Settings, the add dialog, a workspace's
+    // sheet), so no login process runs behind a row that says it is checking.
     static getInstance(): AccountSignIn {
         if (AccountSignIn.instance == null) {
-            AccountSignIn.instance = new AccountSignIn();
+            const instance = new AccountSignIn();
+            AccountSignIn.instance = instance;
+            instance.sweep().catch((e) => console.log("agent account sign-in: sweep at load failed", e));
         }
         return AccountSignIn.instance;
     }
@@ -236,6 +247,7 @@ export class AccountSignIn {
                 },
                 { termsize: SheetTermSize }
             );
+            this.starting.add(terminalId);
             paneId = await ObjectService.CreateBlock(
                 {
                     meta: {
@@ -246,12 +258,15 @@ export class AccountSignIn {
                 },
                 { termsize: SheetTermSize }
             );
+            this.starting.add(paneId);
             await RpcApi.SetMetaCommand(TabRpcClient, {
                 oref: makeORef("block", terminalId),
                 meta: { [SignInPaneMetaKey]: paneId } as MetaType,
             });
         } catch (e) {
             await this.removeBlocks(terminalId, paneId);
+            this.starting.delete(terminalId);
+            this.starting.delete(paneId);
             await this.tellStopped(account.id);
             this.setRun(account.id, { state: "failed", error: serverErrorText(e) });
             await AgentAccounts.getInstance().load();
@@ -274,6 +289,8 @@ export class AccountSignIn {
             confirming: false,
             workspaceId: opts.workspaceId,
         });
+        this.starting.delete(terminalId);
+        this.starting.delete(paneId);
         this.setRun(account.id, { state: "running", blockId: terminalId });
         this.watchCode(account.id);
         await AgentAccounts.getInstance().load();
@@ -457,13 +474,15 @@ export class AccountSignIn {
     }
 
     // Hidden blocks of a sign-in that no window follows any more (the window was reloaded while it ran): the terminal keeps
-    // running behind nothing. They are closed, and wavesrv is told those accounts no longer sign in.
+    // running behind nothing. They are closed, and wavesrv is told those accounts no longer sign in. `except` is the account
+    // that starts and takes its own old blocks away; the blocks of any other account that is signing in here are left alone,
+    // and so are the ones of a sign-in that is starting (the terminal exists a moment before the window knows its id).
     async sweep(except?: string): Promise<void> {
         const tabId = globalStore.get(atoms.staticTabId);
         if (!tabId) {
             return;
         }
-        const known = new Set<string>();
+        const known = new Set<string>(this.starting);
         for (const sheet of Object.values(globalStore.get(this.sheetsAtom))) {
             known.add(sheet.terminalId);
             known.add(sheet.paneId);
@@ -483,16 +502,24 @@ export class AccountSignIn {
             }
             const owner = meta[SignInAccountMetaKey];
             if (typeof owner === "string" && owner !== "") {
+                if (owner !== except && isSignInActive(this.run(owner))) {
+                    continue;
+                }
                 accounts.add(owner);
-            } else if (!isSignInSheetPane(meta)) {
+            } else if (!isSignInSheetPane(meta) || known.has(meta[BrowserSignInSheetMetaKey])) {
                 continue;
             }
             await this.removeBlocks(blockId);
         }
+        let told = false;
         for (const owner of accounts) {
             if (owner !== except && !isSignInActive(this.run(owner))) {
                 await this.tellStopped(owner);
+                told = true;
             }
+        }
+        if (told) {
+            await AgentAccounts.getInstance().load();
         }
     }
 

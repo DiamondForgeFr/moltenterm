@@ -19,6 +19,12 @@ function windowFits(): boolean {
 
 // The dock of one Settings screen (owner: its block). It claims the dock while the window is at least 1100 px wide, gives it
 // up below that (the sheet becomes a dialog) and when the screen closes (the sheet is put away, its row says Show).
+//
+// A sheet that changes place is drawn again in the new one: its terminal replays its output, and its pane loads the page it was
+// on, which it saves with its tabs like any browser panel (and the shared session keeps the developer signed in to the
+// service). Keeping the two views mounted across places would mean drawing them at one place in the window and laying them
+// over a slot of the dock or the dialog, which no test can prove for a live web view and a terminal: it waits for a trial in
+// the app.
 export function SignInDock({ owner }: { owner: string }) {
     const model = AccountSignIn.getInstance();
     const dock = useAtomValue(model.dockAtom);
