@@ -5,7 +5,8 @@
 // medallion, a sentence on the heat scale, the selected card raised and ringed, and an unfolded card with what it works on,
 // its sub-agents and the agents it is linked to. ?theme=light shows the light theme, ?lang=fr French, ?w= the panel's width
 // (268 by default, the sidebar's), ?unfold=<first names, comma separated>|all|none unfolds cards (Clara by default),
-// ?selected=<first name>|none picks the selected card (Augustin by default), ?set=states shows one agent in each state.
+// ?selected=<first name>|none picks the selected card (Augustin by default), ?set=states shows one agent in each state,
+// ?tint=1 stands the panel on a tinted sidebar, where a mark cut out of the wrong colour would show a halo.
 
 import { globalStore } from "@/app/store/jotaiStore";
 import { mockObjectForPreview } from "@/app/store/wos";
@@ -40,6 +41,10 @@ const PanelWidth = Number(params.get("w")) || 268;
 const SelectedName = params.get("selected") ?? "Augustin";
 const Unfold = (params.get("unfold") ?? "Clara").split(",").map((s) => s.trim());
 const States = params.get("set") === "states";
+const Ground =
+    params.get("tint") === "1"
+        ? "color-mix(in srgb, var(--mt-state-ready) 22%, var(--mt-surface-0))"
+        : "var(--mt-surface-0)";
 
 installPreviewRpc("preview-agent-cards-tab");
 
@@ -196,7 +201,7 @@ const ActiveTabId = Agents.find((a) => a.firstname === SelectedName)?.tabid ?? "
 export function AgentCardsPreview() {
     return (
         <Provider store={globalStore}>
-            <div className="p-6" style={{ background: "var(--mt-surface-0)" }}>
+            <div className="p-6" style={{ background: Ground }}>
                 <div
                     className="mt-sb mt-sb-page flex flex-col gap-2"
                     style={{ width: PanelWidth }}

@@ -182,8 +182,11 @@ describe("a tab in a block's bar is chosen by its fill, not by the liseré (#262
 // raised surface) and the ring round its portrait, in the action colour, with no liseré. The ring is the agent card's
 // alone: a view row, or any other surface, that draws it fails here.
 describe("an agent card is chosen by its raised card and the ring (#2908)", () => {
-    const card = ruleBody(read(AgentCardCss), '.mt-sb-acard[aria-current="true"]');
-    const portrait = ruleBody(read(AgentCardCss), '.mt-sb-acard[aria-current="true"] .mt-sb-portrait');
+    // The card's own rule carries the selection as a data attribute: aria-current is the head's alone, which the keyboard
+    // reaches (one announcement), and the stylesheet reads the outer card's.
+    const card = ruleBody(read(AgentCardCss), ".mt-sb-acard[data-current]");
+    const portrait = ruleBody(read(AgentCardCss), ".mt-sb-acard[data-current] .mt-sb-portrait");
+    const base = ruleBody(read(AgentCardCss), ".mt-sb-acard");
 
     it("defines the ring once, from the theme's surface 2 and the action, so it follows both themes", () => {
         expect(read(ShellCss)).toContain(
@@ -197,10 +200,19 @@ describe("an agent card is chosen by its raised card and the ring (#2908)", () =
 
     it("raises the selected card on the raised surface and puts the ring round its portrait", () => {
         expect(card, "the selected card has no rule").not.toBe("");
-        expect(card).toContain("background: var(--mt-surface-2);");
+        expect(card).toContain("--mt-sb-acard-ground: var(--mt-surface-2);");
+        expect(base).toContain("background: var(--mt-sb-acard-ground);");
         expect(card).toContain("box-shadow: var(--mt-shadow-e2);");
         expect(portrait, "the selected card's portrait has no rule").not.toBe("");
         expect(portrait).toContain("box-shadow: var(--mt-selected-ring);");
+    });
+
+    it("keeps the raise while a drag hovers the selected card: the drop marker is added to it, not put in its place", () => {
+        for (const side of ["before", "after"]) {
+            const drop = ruleBody(read(AgentCardCss), `.mt-sb-acard[data-current].is-drop-${side}`);
+            expect(drop, `the selected card has no drop-${side} rule`).toContain("var(--color-accent)");
+            expect(drop, `the drop-${side} marker removes the raise`).toContain("var(--mt-shadow-e2)");
+        }
     });
 
     it("draws no liseré: no line token, no mt-selected class, in the card's sources", () => {

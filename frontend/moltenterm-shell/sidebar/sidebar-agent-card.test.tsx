@@ -138,6 +138,18 @@ describe("the folded card (AC-1, AC-2, AC-3)", () => {
         expect(card).not.toContain('role="img"');
     });
 
+    it("keeps the fold beside the head, not inside the button, so a press on it never starts the head's drag", () => {
+        const card = cardOf(render([agent("k2", "Clara", "working")]), "k2");
+        const head = card.indexOf('class="mt-sb-acard-head"');
+        const fold = card.indexOf("<button");
+        expect(head).toBeGreaterThan(0);
+        expect(fold).toBeGreaterThan(head);
+        expect(card.slice(head, fold)).not.toContain("<button");
+        expect(card.slice(fold)).toMatch(/^<button[^>]*data-testid="sidebar-agent-twisty"/);
+        expect(card.slice(head, fold).endsWith("</div>")).toBe(true);
+        expect(RowSource).toContain("onMouseDown={(e) => e.stopPropagation()}");
+    });
+
     it("is at most 52 px high folded, with the portrait at 30 px", () => {
         const head = rule(".mt-sb-acard-head");
         expect(head).toContain("min-height: 46px;");
@@ -169,10 +181,12 @@ describe("the folded card (AC-1, AC-2, AC-3)", () => {
 });
 
 describe("the selected card (AC-6, AC-7)", () => {
-    it("carries aria-current and never the liseré's classes", () => {
+    it("tells the head alone with aria-current, and the stylesheet by a data attribute of the card, never the liseré's classes", () => {
         const html = render([agent("s1", "Augustin", "working")], "tab-a");
         const card = cardOf(html, "s1");
-        expect(card.match(/aria-current="true"/g)).toHaveLength(2);
+        expect(card.match(/aria-current="true"/g)).toHaveLength(1);
+        expect(card).toMatch(/aria-current="true" data-tip="[^"]*"[^>]*data-testid="sidebar-agent-row"/);
+        expect(card.match(/data-current=""/g)).toHaveLength(1);
         expect(html).not.toMatch(/(?<![\w-])mt-selected(?:-action)?(?![\w-])/);
         expect(html).not.toContain("mt-selected-line");
     });
@@ -180,20 +194,31 @@ describe("the selected card (AC-6, AC-7)", () => {
     it("carries nothing when another tab is in front", () => {
         const html = render([agent("s2", "Augustin", "working")], "tab-b");
         expect(html).not.toContain("aria-current");
+        expect(html).not.toContain("data-current");
     });
 
     it("raises the card and rings the portrait, in tokens, with no inset line", () => {
-        expect(rule('.mt-sb-acard[aria-current="true"]')).toContain("box-shadow: var(--mt-shadow-e2);");
-        expect(rule('.mt-sb-acard[aria-current="true"] .mt-sb-portrait')).toContain(
-            "box-shadow: var(--mt-selected-ring);"
-        );
+        expect(rule(".mt-sb-acard[data-current]")).toContain("box-shadow: var(--mt-shadow-e2);");
+        expect(rule(".mt-sb-acard[data-current] .mt-sb-portrait")).toContain("box-shadow: var(--mt-selected-ring);");
         expect(Css).not.toMatch(/inset 0 -2px/);
     });
 
-    it("cuts the portrait's marks out of the colour the card stands on, selected or not", () => {
+    it("keeps the raise under the drop marker of a drag over the selected card", () => {
+        expect(rule(".mt-sb-acard[data-current].is-drop-before")).toContain("var(--mt-shadow-e2)");
+        expect(rule(".mt-sb-acard[data-current].is-drop-after")).toContain("var(--mt-shadow-e2)");
+    });
+
+    it("cuts the portrait's marks out of the card's own colour, opaque, selected or not", () => {
         expect(rule(".mt-sb-acard")).toContain("--mt-sb-acard-ground: color-mix(");
-        expect(rule('.mt-sb-acard[aria-current="true"]')).toContain("--mt-sb-acard-ground: var(--mt-surface-2);");
+        expect(rule(".mt-sb-acard")).toContain("background: var(--mt-sb-acard-ground);");
+        expect(rule(".mt-sb-acard[data-current]")).toContain("--mt-sb-acard-ground: var(--mt-surface-2);");
         expect(rule(".mt-sb-portrait-state")).toContain("var(--mt-sb-acard-ground)");
+        expect(rule(".mt-sb-portrait-pm")).toContain("var(--mt-sb-acard-ground)");
+        expect(Css).toContain(
+            ".mt-sb-mini-state {\n    right: -3px;\n    bottom: -3px;\n    box-shadow: 0 0 0 1.5px var(--mt-sb-person-ground);"
+        );
+        expect(rule(".mt-sb-person")).toContain("--mt-sb-person-ground: var(--mt-sb-acard-ground);");
+        expect(rule(".mt-sb-acard-subs")).toContain("--df-badge-ring: var(--mt-sb-acard-ground);");
     });
 });
 
