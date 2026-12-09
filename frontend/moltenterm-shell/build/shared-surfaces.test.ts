@@ -61,8 +61,6 @@ export const OtherSurfaceRules: Record<string, string> = {
     [`${Shell}/moltenterm-shell.css`]: "the rail's tray, anchored by CSS (rail-tray.test.tsx pins its recipe)",
     [`${Shell}/menu/menu.css`]: "the context menu itself",
     [`${Shell}/sidebar/sidebar.css`]: "the top field's results, which carry their own shadow and entrance (#1187)",
-    [`${Shell}/sidebar/sidebar-agents.css`]:
-        "the selected agent card, raised by the e2 elevation on the raised surface and not floating (#2908, DS-SHELL-160)",
     [`${Shell}/split/drop-zones.css`]: "the drop zones of a split",
     [`${Shell}/sidebar/view-list-drag.css`]: "the view being dragged",
     [`${Shell}/sidebar/view-folders.css`]: "the view being dragged",

@@ -320,7 +320,7 @@ card: each has its own outline, so a second bordered, rounded box in its body ad
   (`.df-block .df-callout`): no border, no radius, no wash, its tone told by the rail on its left (`--df-callout-icon`) and
   by its icon. Directly in a block's body it runs flush with the block between two hairlines; in `BlockRows` it is one of
   the rows. A caller writes `<Callout>` and nothing more; it never draws its own tinted box (`border-warning/40
-bg-warning/10`), which the guard reads as a frame.
+  bg-warning/10`), which the guard reads as a frame.
 - **One form per place.** A component that stands on a page's ground (above or under the blocks) may be a framed card; the
   same component inside a block is a flat row. It takes the place as a prop (`inBlock`), never a second component. A card
   written in a stylesheet takes the flat form as a rule of the frame (`.df-block .mt-lib-pcard`), which the guard finds.
@@ -385,8 +385,8 @@ surface's stylesheet: `build/companion-suite-block.test.ts` fails when one does.
   agent in front of the developer is told by its card raised (`--mt-shadow-e2` on `--mt-surface-2`) and by a ring round its
   portrait, `--mt-selected-ring` (a 2 px gap in the card's colour, then 1.5 px in the action colour). The ring is the action
   colour, what is in front of the developer and where the keyboard goes; the workspace's colour stays on the liseré of the
-  views. The card carries `aria-current` and never `mt-selected`, `mt-selected-action` nor `--mt-selected-line*`, and a view
-  row never draws the ring. `build/selected-line.test.ts` guards it ("an agent card is chosen by its raised card and the ring").
+  views. The card's head carries `aria-current` (the one announcement) and the card `data-current` (what the stylesheet
+  reads), and never `mt-selected`, `mt-selected-action` nor `--mt-selected-line*`; a view row never draws the ring. `build/selected-line.test.ts` guards it ("an agent card is chosen by its raised card and the ring").
 
 ### The agent card (#2908)
 
@@ -396,8 +396,9 @@ surface's stylesheet: `build/companion-suite-block.test.ts` fails when one does.
   state as a sentence on the heat scale. A folded card is 46 px high, and the people around the agent (its sub-agents, the
   agents it is linked to) are small portraits (`.mt-sb-mini`, dashed for a sub-agent) on flat rows.
 - The medallion and the small portraits read the brass tile's slots (`--df-tile-edge`, `-from`, `-to`, `-fg`) and write none:
-  a portrait is the block tiles' recipe, round, never a colour of its own. The state marks are cut out of the colour the
-  card stands on (`--mt-sb-acard-ground`), the raised one's included.
+  a portrait is the block tiles' recipe, round, never a colour of its own. The card's fill is opaque, its own colour
+  (`--mt-sb-acard-ground`, the raised one's included), and the state marks are cut out of it, so their ring is exact on
+  any sidebar tint.
 - The card stays flat inside: the unfolded body is rows under `GroupHeader form="label"` heads, no bordered box. The account
   tag of an agent (#2906) has its slot on the first line (`AgentAccountSlot`), empty until that ticket fills it.
 

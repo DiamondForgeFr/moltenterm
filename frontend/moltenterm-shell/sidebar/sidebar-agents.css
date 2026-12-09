@@ -10,13 +10,14 @@
     flex-direction: column;
 }
 
-/* The card: a faint veil on the sidebar's ground, one step more on hover. --mt-sb-acard-ground is the colour the card
-   really stands on, the one the portrait's marks are cut out of. */
+/* The card: a faint veil on the sidebar's ground, one step more on hover. The fill is opaque, so the colour the
+   portrait's marks are cut out of (--mt-sb-acard-ground) is the card's own on a plain, a tinted and a see-through sidebar
+   alike, never a halo. */
 .mt-sb-acard {
     --mt-sb-acard-ground: color-mix(in srgb, var(--mt-veil) 4%, var(--mt-surface-0));
     position: relative;
     border-radius: var(--mt-radius-panel);
-    background: color-mix(in srgb, var(--mt-veil) 4%, transparent);
+    background: var(--mt-sb-acard-ground);
     transition:
         background-color var(--mt-duration-fast) var(--mt-ease),
         box-shadow var(--mt-duration-fast) var(--mt-ease);
@@ -24,19 +25,17 @@
 
 .mt-sb-acard:hover {
     --mt-sb-acard-ground: color-mix(in srgb, var(--mt-veil) 7%, var(--mt-surface-0));
-    background: color-mix(in srgb, var(--mt-veil) 7%, transparent);
 }
 
 /* Selected (DS-SHELL-160): the card raised on the raised surface, and the ring round its portrait below. Never the
    liseré, which marks the views: an agent in front of the developer is told the way a person would be. */
-.mt-sb-acard[aria-current="true"] {
+.mt-sb-acard[data-current] {
     --mt-sb-acard-ground: var(--mt-surface-2);
-    background: var(--mt-surface-2);
     box-shadow: var(--mt-shadow-e2);
 }
 
-/* Reorder by drag (#2296): an accent bar on the side the agent lands on, within its project; the dragged agent dims
-   (.mt-sb-dragged, sidebar.css). */
+/* Reorder by drag (#2296): an accent bar on the side the agent lands on, within its project, kept beside the raise of
+   the selected card; the dragged agent dims (.mt-sb-dragged, sidebar.css). */
 .mt-sb-acard.is-drop-before {
     box-shadow: 0 -2px 0 0 var(--color-accent);
 }
@@ -45,22 +44,52 @@
     box-shadow: 0 2px 0 0 var(--color-accent);
 }
 
-/* The head: portrait, text, the developer's note, then the activity and the fold. The row's width decides, as a
-   container, how much of the note shows (below). A done agent fades as it always did, its head only. */
-.mt-sb-acard-head {
+.mt-sb-acard[data-current].is-drop-before {
+    box-shadow:
+        0 -2px 0 0 var(--color-accent),
+        var(--mt-shadow-e2);
+}
+
+.mt-sb-acard[data-current].is-drop-after {
+    box-shadow:
+        0 2px 0 0 var(--color-accent),
+        var(--mt-shadow-e2);
+}
+
+/* The top: the head and the fold beside it. The row's width decides, as a container, how much of the note shows (below). */
+.mt-sb-acard-top {
     container: mtrow / inline-size;
     display: flex;
-    min-height: 46px;
     align-items: center;
     gap: 9px;
-    padding: 7px 6px 7px 8px;
+    padding-right: 6px;
+    font-size: var(--mt-text-12);
+}
+
+/* The head, the card's one button: portrait, text, the developer's note, then the activity. A done agent fades as it
+   always did, its head only. */
+.mt-sb-acard-head {
+    display: flex;
+    min-width: 0;
+    min-height: 46px;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 9px;
+    padding: 7px 0 7px 8px;
     border-radius: var(--mt-radius-panel);
     color: var(--color-secondary);
-    font-size: var(--mt-text-12);
     cursor: pointer;
 }
 
+.mt-sb-acard.is-noting .mt-sb-acard-head {
+    cursor: default;
+}
+
 .mt-sb-acard.is-done .mt-sb-acard-head {
+    opacity: 0.62;
+}
+
+.mt-sb-acard.is-done .mt-sb-acard-fold {
     opacity: 0.62;
 }
 
@@ -82,7 +111,7 @@
     line-height: 1;
 }
 
-.mt-sb-acard[aria-current="true"] .mt-sb-portrait {
+.mt-sb-acard[data-current] .mt-sb-portrait {
     box-shadow: var(--mt-selected-ring);
 }
 
@@ -121,7 +150,7 @@
 .mt-sb-mini-state {
     right: -3px;
     bottom: -3px;
-    box-shadow: 0 0 0 1.5px var(--mt-sb-acard-ground);
+    box-shadow: 0 0 0 1.5px var(--mt-sb-person-ground);
 }
 
 /* A content basis, not 0: the text claims its own width, so the note (which shrinks first) cannot take it (#2008). */
@@ -431,6 +460,7 @@
 
 /* A person around the agent (AC-4): a small portrait and one line. A sub-agent, a service or a linked agent. */
 .mt-sb-person {
+    --mt-sb-person-ground: var(--mt-sb-acard-ground);
     container: mtrow / inline-size;
     display: flex;
     width: 100%;
@@ -448,7 +478,8 @@
 }
 
 .mt-sb-person:hover {
-    background: color-mix(in srgb, var(--mt-veil) 6%, transparent);
+    --mt-sb-person-ground: color-mix(in srgb, var(--mt-veil) 6%, var(--mt-sb-acard-ground));
+    background: var(--mt-sb-person-ground);
     color: var(--color-primary);
 }
 
@@ -457,6 +488,7 @@
 }
 
 .mt-sb-person.is-static:hover {
+    --mt-sb-person-ground: var(--mt-sb-acard-ground);
     background: transparent;
     color: var(--color-secondary);
 }
