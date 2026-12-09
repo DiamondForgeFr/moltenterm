@@ -89,6 +89,12 @@ func (s *Service) handle(ctx context.Context, command string, _ localroute.Calle
 			return nil, err
 		}
 		return s.SignInDone(ctx, req)
+	case SignInCancelCommand:
+		req, err := decode[SignInCancelRequest](data)
+		if err != nil {
+			return nil, err
+		}
+		return s.SignInCancel(req)
 	case TerminalMetaCommand:
 		req, err := decode[TerminalMetaRequest](data)
 		if err != nil {

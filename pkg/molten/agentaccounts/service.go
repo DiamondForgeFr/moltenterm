@@ -52,6 +52,8 @@ type Service struct {
 type SignInHooks struct {
 	// BlockMeta is the meta of the sign-in terminal of the account, built from the catalog.
 	BlockMeta func(a Agent, account Account, note string) (waveobj.MetaMapType, error)
+	// Procedure is how the agent signs in, from the catalog (nil: unknown, and the sheet shows the terminal alone).
+	Procedure func(a Agent) SignInProcedure
 	// Check reads the end of the sign-in terminal and asks the agent's own status command, with the account's folder
 	// in its environment; the record is the service's to write.
 	Check func(ctx context.Context, a Agent, account Account, blockId string) (SignInCheck, error)

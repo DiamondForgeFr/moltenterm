@@ -92,6 +92,17 @@ func moltenOpenRun(cmd *cobra.Command, args []string) error {
 	url := moltenPageUrl(args[0])
 	engine := strings.ToLower(strings.TrimSpace(moltenOpenBrowser))
 	tabId := getTabIdFromEnv()
+	// An account's sign-in terminal opens its pages in its sheet (#2904).
+	if pane := signInSheetPane(); pane != "" {
+		if err := queueInSignInSheet(pane, func(id string) waveobj.MetaMapType { return molten.BrowserOpenRequestMeta(id, url) }); err != nil {
+			return err
+		}
+		if moltenJson {
+			return moltenWriteJson(moltenOpenResult{Route: browsers.Route{Engine: browsers.EngineApp}, Url: url, Panel: pane})
+		}
+		WriteStdout("opened in the sign-in sheet\n")
+		return nil
+	}
 	var route browsers.Route
 	err := moltenBrowserRequest(browsers.OpenCommand, browsers.OpenRequest{Url: url, Engine: engine}, &route)
 	if err != nil {

@@ -57,6 +57,7 @@ import { workspaceShownName } from "../workspace-default-name";
 import { openCurrentWorkspaceEditor } from "../workspace-edit";
 import { NewWorkspaceViewsCard } from "../workspace-views/workspace-views-settings";
 import { AccountsSettingKey } from "./agent-accounts-model";
+import { SignInDock } from "./agent-accounts-signin-sheet-host";
 import { resourceSettingOfKey } from "./resources-settings-model";
 import { AboutBuildCard, AboutUpdatesCard } from "./settings-about";
 import { AgentAccountsCard } from "./settings-accounts";
@@ -1231,6 +1232,7 @@ export function SettingsScreen({ blockId, files, onOpenFile, model, initialSecti
                         )}
                     </PageFill>
                 </div>
+                <SignInDock owner={blockId} />
             </div>
         </div>
     );

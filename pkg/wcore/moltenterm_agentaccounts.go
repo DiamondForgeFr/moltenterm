@@ -26,6 +26,7 @@ func StartAgentAccountsRoute() {
 		BlockMeta: func(agent agentaccounts.Agent, account agentaccounts.Account, note string) (waveobj.MetaMapType, error) {
 			return onboarding.SignInBlockMetaForAccount(agent, account, note, onboarding.AccountSignInPath())
 		},
+		Procedure: onboarding.SignInProcedureFor,
 		Check: func(ctx context.Context, agent agentaccounts.Agent, account agentaccounts.Account, blockId string) (agentaccounts.SignInCheck, error) {
 			return onboarding.CheckSignInDoneForAccount(ctx, agent, account, blockId, molten.LoginPath())
 		},

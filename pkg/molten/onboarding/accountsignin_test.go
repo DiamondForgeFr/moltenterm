@@ -16,6 +16,28 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/waveobj"
 )
 
+// #2904: the sign-in sheet follows the procedure of the catalog, one per agent that has accounts, and the command it shows
+// is the vendor's (never the fake of the tests).
+func TestSignInProcedureForTheAgentsThatHaveAccounts(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		agent string
+		want  agentaccounts.SignInProcedure
+	}{
+		{"claude", agentaccounts.SignInProcedure{Kind: SignInKindCommand, Opens: SignInOpensBrowser, Command: "claude auth login"}},
+		{"codex", agentaccounts.SignInProcedure{Kind: SignInKindCommand, Opens: SignInOpensBrowser, Command: "codex login"}},
+		{"kimi", agentaccounts.SignInProcedure{Kind: SignInKindSlash, Opens: SignInOpensDevice, Slash: "/login", Command: "kimi"}},
+	} {
+		agent, _ := accountOf(t, tt.agent, "pro", "/home/dev/.x")
+		if got := SignInProcedureFor(agent); got != tt.want {
+			t.Errorf("%s: got %+v, want %+v", tt.agent, got, tt.want)
+		}
+	}
+	if got := SignInProcedureFor(agentaccounts.Agent{ProfileId: "nobody"}); got != (agentaccounts.SignInProcedure{}) {
+		t.Errorf("an agent the catalog does not know: %+v", got)
+	}
+}
+
 func accountOf(t *testing.T, agentId string, id string, folder string) (agentaccounts.Agent, agentaccounts.Account) {
 	t.Helper()
 	agent, ok := agentaccounts.FindAgent(agentId)

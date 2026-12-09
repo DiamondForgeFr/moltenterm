@@ -1,6 +1,8 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import { readFileSync } from "fs";
+import { resolve } from "path";
 import { describe, expect, it } from "vitest";
 import {
     addressOfPage,
@@ -17,10 +19,13 @@ import {
     BrowserJoinMetaKey,
     BrowserModeMetaKey,
     browserModeOf,
+    BrowserSignInSheetMetaKey,
     hasPrivateTransientKeys,
     isPrivateBrowserMeta,
     isPrivatePartitionName,
     isPrivateStartPage,
+    isSignInSheetPage,
+    isSignInSheetPane,
     partitionNameVerdict,
     privateBlockDef,
     privateHostOf,
@@ -210,5 +215,41 @@ describe("the partition names (#2727)", () => {
         expect(partitionNameVerdict(`persist:${Good}`, known)).toBe(false);
         expect(partitionNameVerdict("persist:moltenterm-private-x", known)).toBe(false);
         expect(partitionNameVerdict("moltenterm-private-x", known)).toBe(false);
+    });
+});
+
+describe("the browser pane of a sign-in sheet (#2904)", () => {
+    it("names the terminal it belongs to, with the key the Go side writes", () => {
+        const go = readFileSync(resolve(__dirname, "../../../pkg/molten/browser.go"), "utf8");
+        expect(go).toContain(`BrowserSignInSheetMetaKey = "${BrowserSignInSheetMetaKey}"`);
+        expect(isSignInSheetPane({ [BrowserSignInSheetMetaKey]: "term1" })).toBe(true);
+        for (const value of ["", null, undefined, true, 1, {}]) {
+            expect(isSignInSheetPane({ [BrowserSignInSheetMetaKey]: value })).toBe(false);
+        }
+        expect(isSignInSheetPane({ view: "molten-browser" })).toBe(false);
+        expect(isSignInSheetPane(null)).toBe(false);
+    });
+
+    it("is hidden from every recorder, as a private panel is, and is no private mode: the session is the shared one", () => {
+        const meta = { view: "molten-browser", [BrowserSignInSheetMetaKey]: "term1" };
+        expect(isPrivateBrowserMeta(meta)).toBe(true);
+        expect(browserModeOf(meta)).toBeNull();
+    });
+
+    it("loads a web page only: a file, a script or a bare word is no sign-in page", () => {
+        expect(isSignInSheetPage("https://sign-in.example/oauth?code=1")).toBe(true);
+        expect(isSignInSheetPage("http://localhost:8080/cb")).toBe(true);
+        for (const bad of [
+            "",
+            "file:///etc/passwd",
+            "javascript:alert(1)",
+            "data:text/html,x",
+            "example.org",
+            "https://",
+            null,
+            3,
+        ]) {
+            expect(isSignInSheetPage(bad)).toBe(false);
+        }
     });
 });

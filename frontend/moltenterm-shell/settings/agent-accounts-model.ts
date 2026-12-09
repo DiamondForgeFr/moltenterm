@@ -19,6 +19,7 @@ export const AccountBindCommand = "agentaccountbind";
 export const AccountResolveCommand = "agentaccountresolve";
 export const AccountSignInCommand = "agentaccountsignin";
 export const AccountSignInDoneCommand = "agentaccountsignindone";
+export const AccountSignInCancelCommand = "agentaccountsignincancel";
 export const AccountTerminalCommand = "agentaccountterminal";
 export const AccountReopenCommand = "agentaccountreopen";
 export const AccountPaneCommand = "agentaccountpane";
@@ -124,7 +125,19 @@ export type AccountEffective = {
     missing?: boolean;
 };
 
-export type AccountSignInResult = { meta: Record<string, any> };
+// How the agent signs in, from wavesrv's catalog (#2904): the sign-in sheet adapts to it. kind: "command" (a shell command
+// signs in, then ends), "slash" (the agent starts and the developer types `slash` in it) or "firstrun"; opens: "browser",
+// "device" (a code to enter in a page), "key" or "browserorkey".
+export type AccountSignInProcedure = { kind?: string; opens?: string; slash?: string; command?: string };
+
+export type AccountSignInResult = { meta: Record<string, any>; procedure?: AccountSignInProcedure };
+
+// The window marks the sign-in terminal of an account's sheet with the block of the sheet's browser pane: the pane's
+// pages come from that terminal only. must match SignInPaneMetaKey in pkg/molten/browser.go
+export const SignInPaneMetaKey = "molten:agentsigninpane";
+// The marker of an account's sign-in terminal, with the account's id. must match SignInMetaKey in
+// pkg/molten/agentaccounts/catalog.go
+export const SignInAccountMetaKey = "molten:agentsigninaccount";
 
 export type AccountSignInDone = {
     ended: boolean;

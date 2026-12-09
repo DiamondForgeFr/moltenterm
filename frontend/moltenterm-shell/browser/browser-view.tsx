@@ -56,7 +56,9 @@ import { InsecurePasswordBar } from "./insecure-password-bar";
 import { InspectorPane } from "./inspector-pane";
 import { LocalPagesKey } from "./local-page";
 import { GatedPage } from "./local-page-ask";
+import { isSignInSheetPane } from "./private-page";
 import { SignInRefusalBar } from "./signin-bar";
+import { SignInSheetBar } from "./signin-sheet-bar";
 
 export { MoltentermBrowserView };
 
@@ -177,7 +179,12 @@ export function BrowserView({ model }: ViewComponentProps<BrowserViewModel>) {
     }, [model, isFocused]);
     return (
         <div className="molten-browser relative flex h-full w-full flex-col">
-            <BrowserNavBar model={model} state={state} />
+            {/* The pane of a sign-in sheet has no header to move or close: its address row replaces the navigation row (#2904). */}
+            {isSignInSheetPane(blockMeta) ? (
+                <SignInSheetBar url={activeTab?.url ?? ""} />
+            ) : (
+                <BrowserNavBar model={model} state={state} />
+            )}
             <BrowserNotice model={model} />
             <PrivateRestartNote model={model} />
             <SearchNote model={model} />

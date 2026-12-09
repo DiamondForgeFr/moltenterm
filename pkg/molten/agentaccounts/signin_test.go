@@ -176,3 +176,66 @@ func TestSignInRecordsLiveInTheCardsFolder(t *testing.T) {
 		t.Errorf("no record is not an error: %v", err)
 	}
 }
+
+// #2904: the sheet adapts to the procedure of the catalog, so the start answers it.
+func TestSignInStartAnswersTheProcedureOfTheAgent(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.twoClaudeAccounts()
+	res, err := f.svc.SignInStart(context.Background(), SignInRequest{Id: "pro"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := SignInProcedure{Kind: "command", Opens: "browser", Command: "claude-code login"}
+	if res.Procedure != want {
+		t.Errorf("procedure %+v, want %+v", res.Procedure, want)
+	}
+	f.svc.SignIn.Procedure = nil
+	res, err = f.svc.SignInStart(context.Background(), SignInRequest{Id: "pro"})
+	if err != nil || res.Procedure != (SignInProcedure{}) {
+		t.Errorf("no catalog procedure: %+v %v", res.Procedure, err)
+	}
+}
+
+// A stopped sign-in stops reading as signing in and records nothing; one confirmed before stays confirmed.
+func TestSignInCancelStopsCheckingAndRecordsNothing(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.twoClaudeAccounts()
+	ctx := context.Background()
+	if _, err := f.svc.SignInStart(ctx, SignInRequest{Id: "pro"}); err != nil {
+		t.Fatal(err)
+	}
+	res, err := f.svc.SignInCancel(SignInCancelRequest{Id: "pro"})
+	if err != nil || !res.Stopped {
+		t.Fatalf("got %+v %v", res, err)
+	}
+	if f.svc.isSigningIn("pro") {
+		t.Error("the account still reads as signing in")
+	}
+	if SignInRecorded(f.dataDir, "claude-code@pro") {
+		t.Error("a stopped sign-in was recorded")
+	}
+	list, _ := f.svc.List(ctx)
+	for _, a := range list.Accounts {
+		if a.Id == "pro" && a.State != StateNotSignedIn {
+			t.Errorf("state %q after the sign-in was stopped", a.State)
+		}
+	}
+	if res, err = f.svc.SignInCancel(SignInCancelRequest{Id: "pro"}); err != nil || res.Stopped {
+		t.Errorf("stopping twice: %+v %v", res, err)
+	}
+	if _, err := f.svc.SignInCancel(SignInCancelRequest{Id: "nobody"}); err == nil || codeOf(t, err) != "accounts.notFound" {
+		t.Errorf("an unknown account: %v", err)
+	}
+	if err := RecordSignIn(f.dataDir, "claude-code@pro", CheckedByStatus, f.svc.now()); err != nil {
+		t.Fatal(err)
+	}
+	f.svc.startSigningIn("pro", "")
+	if _, err := f.svc.SignInCancel(SignInCancelRequest{Id: "pro"}); err != nil {
+		t.Fatal(err)
+	}
+	if !SignInRecorded(f.dataDir, "claude-code@pro") {
+		t.Error("stopping a second sign-in cleared the first one's record")
+	}
+}

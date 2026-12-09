@@ -3227,6 +3227,9 @@
         }
     },
     "browser": {
+        "signInSheet": {
+            "address": "Address of the page"
+        },
         "private": {
             "newPage": "New private page",
             "newPageBeside": "New private page to the right",
@@ -15024,7 +15027,8 @@
             "notsignedin": "Not connected",
             "missingfolder": "Folder missing",
             "unknown": "Not checked",
-            "checking": "Signing in…"
+            "checking": "Signing in…",
+            "checkingDocked": "Signing in, on the right"
         },
         "problem": {
             "insideproject": "In a project",
@@ -15080,9 +15084,58 @@
         "signIn": {
             "action": "Sign in",
             "again": "Sign in again",
-            "title": "Sign-in · {agent} · {name}",
+            "show": "Show",
+            "useIn": "Use in a workspace…",
+            "title": "Sign in · {agent} · {name}",
             "note": "Signing in the {agent} account {name}, in the folder {folder}.",
             "failed": "The sign-in terminal did not open: {error}"
+        },
+        "signInSheet": {
+            "aria": "Sign in to {name}, {agent}",
+            "close": "Close",
+            "cancel": "Cancel",
+            "cancelAria": "Cancel the sign-in of {name}",
+            "retry": "Try again",
+            "terminal": "Terminal of the sign-in",
+            "opening": "{agent} is opening its sign-in page…",
+            "shared": "This browser shares the sessions of MoltenTerm's browser.",
+            "sub": {
+                "page": "The agent signs in to its folder {folder}. Its page opens here.",
+                "code": "The agent signs in to its folder {folder}. Its code and its page show here.",
+                "prompt": "The agent signs in to its folder {folder}. Follow it in the terminal.",
+                "failed": "The sign-in to the folder {folder} did not finish."
+            },
+            "step": {
+                "started": "Agent started",
+                "page": "Sign in on the page",
+                "back": "Back to your accounts"
+            },
+            "key": {
+                "enter": "Enter"
+            },
+            "hint": {
+                "slash": "Type {slash} and press {enter}, then follow the agent.",
+                "firstRun": "The agent asks you to sign in as it starts: follow it in the terminal.",
+                "choose": "Choose in the terminal how to sign in: with your browser or with a key.",
+                "follow": "Follow the agent in the terminal."
+            },
+            "code": {
+                "lead": "Open the page and enter this code to let {agent} use your {name} account.",
+                "leadNoPage": "Enter this code where {agent} asks for it, to let it use your {name} account.",
+                "open": "Open the page",
+                "copy": "Copy the code",
+                "copied": "Copied",
+                "waiting": "Waiting for the agent to see the sign-in"
+            },
+            "failed": {
+                "notfinished": "The sign-in did not finish: the agent stopped with an error (code {code}).",
+                "ended": "The sign-in did not finish: the agent stopped before it was confirmed."
+            },
+            "confirm": {
+                "title": "Stop signing in to {name}?",
+                "keep": "Keep signing in",
+                "stop": "Stop signing in"
+            }
         },
         "row": {
             "more": "More actions for {name}",

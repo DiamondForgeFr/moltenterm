@@ -31,6 +31,7 @@ const FlashSites: Record<string, string> = {
     "frontend/moltenterm-shell/downloads/downloads-view.tsx": "useCopiedFlash(",
     "frontend/moltenterm-shell/mission/mission-frame.tsx": "useCopiedFlash(",
     "frontend/moltenterm-shell/mission/run-row.tsx": "useCopiedFlash(",
+    "frontend/moltenterm-shell/settings/agent-accounts-signin-sheet.tsx": "useCopiedFlash(",
     "frontend/moltenterm-shell/settings/settings-screen.tsx": "useCopiedFlash(",
     "frontend/moltenterm-shell/term-copy/selection-toolbar.tsx": "useCopiedFlash(",
 };

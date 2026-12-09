@@ -175,6 +175,8 @@ import {
     BrowserJoinMetaKey,
     BrowserModeMetaKey,
     browserModeOf,
+    isSignInSheetPage,
+    isSignInSheetPane,
     ModeDiscreet,
     ModePrivate,
     privateBlockDef,
@@ -633,8 +635,21 @@ export class BrowserViewModel implements ViewModel {
         });
     }
 
+    // The pane of an account's sign-in sheet (#2904) has no place in any layout and no business in a workspace: a page that
+    // would open beside it (a queued page, a link in a new tab, a pop-up) loads in it instead.
+    isSignInSheetPane(): boolean {
+        return isSignInSheetPane(globalStore.get(this.blockAtom)?.meta);
+    }
+
     // A new browser panel to the right of `after` (this panel by default), in this panel's tab. Returns its block id.
     async createBeside(blockdef: BlockDef, after = this.blockId, focused = true): Promise<string> {
+        if (this.isSignInSheetPane()) {
+            const url = (blockdef?.meta as Record<string, any>)?.url;
+            if (isSignInSheetPage(url)) {
+                this.navigate(url);
+            }
+            return null;
+        }
         const tabid = this.tabId ?? globalStore.get(atoms.staticTabId);
         try {
             const oref = await RpcApi.CreateBlockCommand(TabRpcClient, {
