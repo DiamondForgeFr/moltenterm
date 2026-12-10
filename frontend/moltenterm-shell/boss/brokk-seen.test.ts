@@ -1,0 +1,170 @@
+// Copyright 2026, DiamondForge
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// A card whose source is in view is seen (FR-BOSS-014, FR-BOSS-009 AC120).
+
+import { atom, createStore, PrimitiveAtom } from "jotai";
+import { afterEach, describe, expect, it } from "vitest";
+import type { AgentSeenView } from "../agent-state-model";
+import { NothingInView } from "../source-in-view";
+import type { HandledRow } from "./boss-handled";
+import type { InfoItem, ToHandleItem, ToHandleList } from "./boss-to-handle-model";
+import { hideSeen, infoSeenInView, rowSeenInView, seenMarks, startSeenRows } from "./brokk-seen";
+
+const Dir = "/work/app";
+const InPane: AgentSeenView = { active: true, blockIds: ["blockA"], focusedBlockId: "blockA" };
+const InIntegration: AgentSeenView = { active: true, blockIds: ["review"], focusedBlockId: "review", prDirs: [Dir] };
+
+function row(key: string, over: Partial<ToHandleItem> = {}): ToHandleItem {
+    return { key, since: 7, tone: "waiting", seen: false, ...over } as ToHandleItem;
+}
+
+function info(key: string, over: Partial<InfoItem> = {}): InfoItem {
+    return { key, name: "Ada", place: "w1", blockid: "blockA", since: 9, ...over } as InfoItem;
+}
+
+function listOf(items: ToHandleItem[], infos: InfoItem[] = []): ToHandleList {
+    return { items, info: infos } as ToHandleList;
+}
+
+describe("rowSeenInView", () => {
+    it("is true for the row of an agent whose pane is in view, of a CI or a pull request whose project is in view", () => {
+        expect(rowSeenInView(row("agent:blockA"), InPane)).toBe(true);
+        expect(rowSeenInView(row("ci:/work/app:7", { tone: "error" }), InIntegration)).toBe(true);
+        expect(rowSeenInView(row("ready:/work/app:7", { tone: "success" }), InIntegration)).toBe(true);
+    });
+
+    it("is false for a source that is not in view", () => {
+        expect(rowSeenInView(row("agent:blockB"), InPane)).toBe(false);
+        expect(rowSeenInView(row("ci:/work/other:7"), InIntegration)).toBe(false);
+        expect(rowSeenInView(row("ci:/work/app:7"), InPane)).toBe(false);
+        expect(rowSeenInView(row("agent:blockA"), { ...InPane, active: false })).toBe(false);
+        expect(rowSeenInView(row("agent:blockA"), NothingInView)).toBe(false);
+    });
+
+    it("leaves what asks for an answer: an agent's question or permission, a hand-off request, a notification", () => {
+        expect(rowSeenInView(row("agent:blockA", { notice: { id: "n1" } } as Partial<ToHandleItem>), InPane)).toBe(
+            false
+        );
+        expect(rowSeenInView(row("handoff:r1"), { ...InPane, prDirs: [Dir] })).toBe(false);
+        expect(rowSeenInView(row("notif:n1"), { ...InPane, prDirs: [Dir] })).toBe(false);
+    });
+
+    it("never settles a row whose moment is unknown, or that is seen already", () => {
+        expect(rowSeenInView(row("agent:blockA", { since: 0 }), InPane)).toBe(false);
+        expect(rowSeenInView(row("agent:blockA", { since: -1 }), InPane)).toBe(false);
+        expect(rowSeenInView(row("agent:blockA", { seen: true }), InPane)).toBe(false);
+    });
+});
+
+describe("infoSeenInView", () => {
+    it("sees the card of an agent that finished while its pane is in view, only with a known finish", () => {
+        expect(infoSeenInView(info("done:blockA"), InPane)).toBe(true);
+        expect(infoSeenInView(info("done:blockA"), NothingInView)).toBe(false);
+        expect(infoSeenInView(info("done:blockB", { blockid: "blockB" }), InPane)).toBe(false);
+        expect(infoSeenInView(info("done:blockA", { since: 0 }), InPane)).toBe(false);
+        expect(infoSeenInView(info("done:blockA", { since: undefined }), InPane)).toBe(false);
+    });
+});
+
+describe("hideSeen", () => {
+    it("returns the very same list when nothing is in view or nothing is seen", () => {
+        const list = listOf([row("agent:blockA"), row("ci:/work/app:7")], [info("done:blockA")]);
+        expect(hideSeen(list, NothingInView)).toBe(list);
+        expect(hideSeen(list, { active: false, blockIds: ["blockA"], focusedBlockId: "blockA" })).toBe(list);
+        const elsewhere = listOf([row("agent:blockB")], [info("done:blockB", { blockid: "blockB" })]);
+        expect(hideSeen(elsewhere, InPane)).toBe(elsewhere);
+    });
+
+    it("takes out the rows and the finished agents that are in view, and keeps the others in order", () => {
+        const list = listOf(
+            [
+                row("agent:blockB"),
+                row("agent:blockA"),
+                row("agent:blockA", { notice: { id: "n1" } } as Partial<ToHandleItem>),
+                row("ci:/work/app:7"),
+                row("handoff:r1"),
+            ],
+            [info("done:blockA"), info("done:blockB", { blockid: "blockB" })]
+        );
+        const shown = hideSeen(list, { ...InPane, prDirs: [Dir] });
+        expect(shown.items.map((item) => item.key)).toEqual(["agent:blockB", "agent:blockA", "handoff:r1"]);
+        expect(shown.items[1].notice).toEqual({ id: "n1" });
+        expect(shown.info.map((item) => item.key)).toEqual(["done:blockB"]);
+    });
+});
+
+describe("seenMarks", () => {
+    it("writes one mark per card that is seen, for the episode it shows", () => {
+        const list = listOf(
+            [
+                row("agent:blockA", { since: 7, tone: "waiting" }),
+                row("ci:/work/app:7", { since: 11, tone: "error" }),
+                row("agent:blockB"),
+                row("agent:blockA", { notice: { id: "n1" } } as Partial<ToHandleItem>),
+            ],
+            [info("done:blockA", { since: 9 })]
+        );
+        const marks = seenMarks(list, { ...InPane, prDirs: [Dir] });
+        expect(marks).toEqual([
+            { key: "agent:blockA", since: 7, tone: "waiting" },
+            { key: "ci:/work/app:7", since: 11, tone: "error" },
+            { key: "done:blockA", since: 9, tone: "done" },
+        ]);
+    });
+
+    it("writes nothing for a window that is not in front", () => {
+        const list = listOf([row("agent:blockA")], [info("done:blockA")]);
+        expect(seenMarks(list, { ...InPane, active: false })).toEqual([]);
+        expect(seenMarks(list, NothingInView)).toEqual([]);
+    });
+});
+
+describe("startSeenRows", () => {
+    let stop: () => void;
+
+    afterEach(() => stop?.());
+
+    function setup(list: ToHandleList, view: AgentSeenView = NothingInView) {
+        const store = createStore();
+        const listAtom = atom(list) as PrimitiveAtom<ToHandleList>;
+        const viewAtom = atom(view) as PrimitiveAtom<AgentSeenView>;
+        const written: HandledRow[][] = [];
+        stop = startSeenRows({ store, listAtom, viewAtom, settle: (rows) => written.push(rows) });
+        return { store, listAtom, viewAtom, written };
+    }
+
+    it("marks nothing while nothing is in view", () => {
+        const { written } = setup(listOf([row("agent:blockA")]));
+        expect(written).toEqual([]);
+    });
+
+    it("marks what is in view when the view changes, and again for a row that arrives in view", () => {
+        const { store, listAtom, viewAtom, written } = setup(listOf([row("agent:blockA")]));
+        store.set(viewAtom, InPane);
+        expect(written).toEqual([[{ key: "agent:blockA", since: 7, tone: "waiting" }]]);
+        store.set(listAtom, listOf([row("agent:blockA", { since: 20 })]));
+        expect(written[1]).toEqual([{ key: "agent:blockA", since: 20, tone: "waiting" }]);
+    });
+
+    it("marks what is in view at the start", () => {
+        const { written } = setup(listOf([row("agent:blockA")], [info("done:blockA")]), InPane);
+        expect(written).toEqual([
+            [
+                { key: "agent:blockA", since: 7, tone: "waiting" },
+                { key: "done:blockA", since: 9, tone: "done" },
+            ],
+        ]);
+    });
+
+    it("writes nothing for what asks for an answer, and nothing more once stopped", () => {
+        const { store, listAtom, viewAtom, written } = setup(
+            listOf([row("agent:blockA", { notice: { id: "n1" } } as Partial<ToHandleItem>)])
+        );
+        store.set(viewAtom, InPane);
+        expect(written).toEqual([]);
+        stop();
+        store.set(listAtom, listOf([row("agent:blockA")]));
+        expect(written).toEqual([]);
+    });
+});

@@ -24,6 +24,7 @@ import { MoltentermNotifications } from "../notifications-store";
 import { sidebarDragAtom } from "../sidebar/sidebar-drag";
 import { SidebarModel } from "../sidebar/sidebar-store";
 import { TopFieldModel } from "../sidebar/top-field-store";
+import { NothingInView } from "../source-in-view";
 import { releaseAvailableKey, ReleaseUpdateModel } from "../update/release-update-store";
 import { GoldUpdateModel, updateAvailableKey } from "../update/update-store";
 import { PendingHandoffs } from "./boss-handoffs";
@@ -258,6 +259,11 @@ export class BrokkHubModel {
         const marks = BrokkMarks.getInstance();
         const stopMarks = marks.start();
         adoptLegacyUsageSeen(marks);
+        // What this view shows: the hub holds back what is in it, and the cards that ask for no answer are seen (FR-BOSS-014).
+        const inViewAtom = makeSeenViewAtom();
+        const tellInView = () => boss.setInView(globalStore.get(inViewAtom));
+        tellInView();
+        const stopInView = globalStore.sub(inViewAtom, tellInView);
         // The hub is fed every context's agents and rows, and the keys of the events of other contexts only keep those out of
         // what it shows: an event that leaves the window's scope has not ended, and what was told of it is shared by every
         // view (FR-BOSS-009, #2476).
@@ -304,7 +310,7 @@ export class BrokkHubModel {
             heardAtAtom: marks.heardAtAtom,
             sharedAtom: marks.metaAtom,
             writesShared: () => pageWrites(),
-            inViewAtom: makeSeenViewAtom(),
+            inViewAtom,
             openDoneAtom: this.openDoneAtom,
         });
         const onStorage = (e: StorageEvent) => {
@@ -326,6 +332,8 @@ export class BrokkHubModel {
             window.removeEventListener("storage", onStorage);
             document.removeEventListener("visibilitychange", onVisible);
             stopFeeds();
+            stopInView();
+            boss.setInView(NothingInView);
             stopMarks();
         };
     }

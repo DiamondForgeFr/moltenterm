@@ -10,6 +10,7 @@
 import { getSettingsKeyAtom, globalStore, WOS } from "@/app/store/global";
 import { atom, Atom, PrimitiveAtom } from "jotai";
 import { selectAtom } from "jotai/utils";
+import type { AgentSeenView } from "../agent-state-model";
 import { handlingAgentsAtom } from "../agent-state-slices";
 import { AgentStates } from "../agent-state-store";
 import { ContextScope } from "../contexts/context-scope";
@@ -22,6 +23,7 @@ import { MoltentermNotifications } from "../notifications-store";
 import type { ReviewsAnswer } from "../reviews/reviews-model";
 import { SharedReadiedAtom, SharedReviewsAnswersAtom } from "../reviews/reviews-state-atoms";
 import { DurableSessions } from "../sessions/sessions-store";
+import { NothingInView, sameSourcesInView } from "../source-in-view";
 import { FocusTarget, focusTargetOf, restoreFocus } from "./boss-card-model";
 import {
     EmptyHandled,
@@ -54,6 +56,7 @@ import {
 } from "./brokk-marks";
 import { BrokkMarks } from "./brokk-marks-store";
 import type { ArchivePlan } from "./brokk-notes-model";
+import { hideSeen, startSeenRows } from "./brokk-seen";
 import { visitSettingsOf } from "./brokk-visit-events";
 import { arrivalsAfter, EmptyArrivals, unseenItems } from "./brokk-watch";
 
@@ -102,6 +105,9 @@ export class BossBubbleModel {
     handledAtom = atom(EmptyHandled) as PrimitiveAtom<HandledRows>;
     // The rows an undo gives back, until they are listed again: their return is no arrival (#2210).
     givenBack = new Set<string>();
+    // What this window's tab view shows (source-in-view.ts), set by the hub's host: a card whose source is in it is seen
+    // (brokk-seen.ts, FR-BOSS-014).
+    inViewAtom = atom(NothingInView) as PrimitiveAtom<AgentSeenView>;
 
     nameAtom: Atom<string>;
     showAtom: Atom<boolean>;
@@ -109,6 +115,8 @@ export class BossBubbleModel {
     // They are the window's context's; allToHandleAtom is every context's, which Brokk's hub is fed (FR-BOSS-009, #2476).
     toHandleAtom: Atom<ToHandleList>;
     allToHandleAtom: Atom<ToHandleList>;
+    // Every context's rows before what the developer sees is left out of allToHandleAtom: the ones brokk-seen.ts marks.
+    rawToHandleAtom: Atom<ToHandleList>;
     badgeAtom: Atom<Badge>;
     // The agents at work: Brokk's face thinks while some do and nothing waits (FR-BOSS-007).
     workingCountAtom: Atom<number>;
@@ -145,7 +153,7 @@ export class BossBubbleModel {
         });
         // In a window he talks about that window's context only (FR-BOSS-009, #2476): its rows, its agents, its counts.
         const scope = ContextScope.getInstance();
-        this.allToHandleAtom = atom((get) =>
+        this.rawToHandleAtom = atom((get) =>
             buildToHandle({
                 states: get(handlingAgentsAtom(AgentStates.getInstance().dataAtom)),
                 notifications: get(MoltentermNotifications.getInstance().shownEntriesAtom),
@@ -157,6 +165,8 @@ export class BossBubbleModel {
                 handoffs: get(PendingHandoffs.getInstance().dataAtom),
             })
         );
+        // A card whose source is in view is seen at once, before its mark is written: it never counts, never cues.
+        this.allToHandleAtom = atom((get) => hideSeen(get(this.rawToHandleAtom), get(this.inViewAtom)));
         this.toHandleAtom = atom((get) =>
             scopeToHandle(get(this.allToHandleAtom), get(scope.factsAtom), get(scope.windowContextAtom))
         );
@@ -325,6 +335,13 @@ export class BossBubbleModel {
         };
     }
 
+    // What this window's tab view shows changed: the very same view is not told again.
+    setInView(view: AgentSeenView): void {
+        if (!sameSourcesInView(globalStore.get(this.inViewAtom), view)) {
+            globalStore.set(this.inViewAtom, view ?? NothingInView);
+        }
+    }
+
     // Another page wrote the marks.
     handledChanged(raw: unknown): void {
         const now = Date.now();
@@ -415,11 +432,18 @@ export class BossBubbleModel {
         );
         const stopHandoffs = PendingHandoffs.getInstance().start();
         const stopCount = this.watchCount();
+        const stopSeen = startSeenRows({
+            store: globalStore,
+            listAtom: this.rawToHandleAtom,
+            viewAtom: this.inViewAtom,
+            settle: (rows) => this.settleRows(rows),
+        });
         const stopUsage = startUsageReadings();
         return () => {
             stopShared();
             stopMarks();
             stopCount();
+            stopSeen();
             stopHandoffs();
             stopUsage();
             globalStore.set(this.cardOpenAtom, false);

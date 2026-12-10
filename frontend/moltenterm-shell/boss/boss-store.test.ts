@@ -77,6 +77,7 @@ import { AgentStates } from "../agent-state-store";
 import { EmptyKeepAwakeState, KeepAwakeState, keepAwakeStatus } from "../keepawake-model";
 import { KeepAwakeModel } from "../keepawake-store";
 import { SharedReviewsAnswersAtom } from "../reviews/reviews-state-atoms";
+import { NothingInView } from "../source-in-view";
 import { PendingHandoffs } from "./boss-handoffs";
 import { BossBubbleModel, BossDom } from "./boss-store";
 import { clearParked, HandledMetaKey, ParkedMetaKey, parkedText, parkRow, readParked } from "./brokk-marks";
@@ -797,5 +798,126 @@ describe("his face lent to a surface outside the sidebar (FR-ONB-007 B-4)", () =
         globalStore.set(model.faceLentAtom, 0);
         late();
         expect(globalStore.get(model.faceLentAtom)).toBe(0);
+    });
+});
+
+describe("a card whose source is in view is seen (FR-BOSS-014, FR-BOSS-009 AC120)", () => {
+    const InPane = { active: true, blockIds: ["a"], focusedBlockId: "a" };
+    const InIntegration = { active: true, blockIds: ["r"], focusedBlockId: "r", prDirs: ["/work/x"] };
+    const failing = {
+        number: 7,
+        title: "PR 7",
+        url: "https://example.test/pull/7",
+        branch: "feature/7-x",
+        base: "develop",
+        createdat: "2026-11-01T10:00:00Z",
+        updatedat: "2026-11-01T10:00:00Z",
+        draft: false,
+        merge: "clean",
+        ci: { state: "failure", success: 0, failure: 1, pending: 0, checks: [] },
+        report: { state: "present" },
+        unpublished: 0,
+    };
+    const answerOf = (...list: any[]) => ({
+        "/work/x": { dir: "/work/x", state: "ok", ready: list, drafts: [] } as any,
+    });
+    const waitingSince = (since: number) => ({
+        states: { a: { ...agentInfo("a", "waiting"), since } },
+        versions: {},
+    });
+    const keys = () => globalStore.get(model.toHandleAtom).items.map((item) => item.key);
+
+    async function attachedAndRead() {
+        globalStore.set(agents.loadedAtom, true);
+        const detach = model.attach(fakeDom());
+        await vi.waitFor(() => expect(globalStore.get(handoffs.loadedAtom)).toBe(true), { timeout: 30000 });
+        return detach;
+    }
+
+    beforeEach(() => {
+        globalStore.set(model.handledAtom, {});
+        model.setInView(NothingInView);
+    });
+
+    afterEach(() => {
+        model.setInView(NothingInView);
+        globalStore.set(SharedReviewsAnswersAtom, {});
+    });
+
+    it("leaves the badge and the list for a failing CI while its project's Integration panel is in view, and stays gone", async () => {
+        const detach = await attachedAndRead();
+        globalStore.set(SharedReviewsAnswersAtom, answerOf(failing));
+        expect(keys()).toEqual(["ci:/work/x:7"]);
+        expect(globalStore.get(model.badgeAtom).count).toBe(1);
+
+        model.setInView(InIntegration);
+        expect(keys()).toEqual([]);
+        expect(globalStore.get(model.badgeAtom).count).toBe(0);
+        expect(Object.keys(JSON.parse(sharedMeta.get(HandledMetaKey) as string))).toEqual(["ci:/work/x:7"]);
+
+        model.setInView(NothingInView);
+        expect(keys()).toEqual([]);
+        expect(globalStore.get(model.badgeAtom).count).toBe(0);
+        detach();
+    });
+
+    it("never cues for a card that arrives while its source is in view", async () => {
+        const detach = await attachedAndRead();
+        model.setInView(InIntegration);
+        globalStore.set(SharedReviewsAnswersAtom, answerOf(failing));
+        expect(keys()).toEqual([]);
+        expect(globalStore.get(model.cueAtom)).toBe(0);
+        detach();
+    });
+
+    it("brings the card back when the CI fails again: a new episode", async () => {
+        const detach = await attachedAndRead();
+        globalStore.set(SharedReviewsAnswersAtom, answerOf(failing));
+        model.setInView(InIntegration);
+        model.setInView(NothingInView);
+        expect(keys()).toEqual([]);
+        const again = {
+            ...failing,
+            ci: {
+                ...failing.ci,
+                checks: [{ name: "build", state: "failure", completedat: "2026-11-02T09:00:00Z" }],
+            },
+        };
+        globalStore.set(SharedReviewsAnswersAtom, answerOf(again));
+        expect(keys()).toEqual(["ci:/work/x:7"]);
+        expect(globalStore.get(model.badgeAtom).count).toBe(1);
+        detach();
+    });
+
+    it("sees an agent that waits with no question while its pane is in view, and again when it waits anew", async () => {
+        globalStore.set(agents.dataAtom, waitingSince(7));
+        const detach = await attachedAndRead();
+        expect(keys()).toEqual(["agent:a"]);
+        model.setInView(InPane);
+        expect(keys()).toEqual([]);
+        model.setInView(NothingInView);
+        expect(keys()).toEqual([]);
+        expect(globalStore.get(model.badgeAtom).count).toBe(0);
+        globalStore.set(agents.dataAtom, waitingSince(20));
+        expect(keys()).toEqual(["agent:a"]);
+        detach();
+    });
+
+    it("keeps listed what asks for an answer: a hand-off request, wherever the developer looks", async () => {
+        m.readPending.mockResolvedValue([pendingRequest("r1")]);
+        const detach = await attachedAndRead();
+        model.setInView({ ...InPane, prDirs: ["/work/x"] });
+        expect(keys()).toEqual(["handoff:r1"]);
+        expect(globalStore.get(model.badgeAtom).count).toBe(1);
+        detach();
+    });
+
+    it("does not settle a card by itself while the window is not the one in view", async () => {
+        const detach = await attachedAndRead();
+        globalStore.set(SharedReviewsAnswersAtom, answerOf(failing));
+        model.setInView({ ...InIntegration, active: false });
+        expect(keys()).toEqual(["ci:/work/x:7"]);
+        expect(sharedMeta.get(HandledMetaKey)).toBeUndefined();
+        detach();
     });
 });
