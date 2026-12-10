@@ -76,6 +76,7 @@ vi.mock("./lookalike-known", () => ({ startLookalikeKnownSync: () => {} }));
 import { initGlobalAtoms } from "@/app/store/global-atoms";
 import en from "../i18n/locales/en.json";
 import { Toasts } from "../toast-store";
+import { takeAddressFocus } from "./address-focus";
 import { OriginShared } from "./browser-agent";
 import { besideBlockDef, BrowserTabsMetaKey, MoltentermBrowserView } from "./browser-model";
 import { shareTargetKey } from "./browser-reconnect-store";
@@ -318,6 +319,23 @@ describe("what opens beside a private panel (#2727)", () => {
         expect(meta[BrowserModeMetaKey]).toBe("private");
         expect(meta[BrowserJoinMetaKey]).toBeUndefined();
         expect(takePrivateUrl(meta[BrowserHandoffMetaKey])).toBe("https://example.org/next");
+    });
+
+    it("gives a new private page without an address the address field's focus, not one that opens at one (#2936)", async () => {
+        blockOf("o5", { url: "https://example.org/" });
+        const model = modelFor("o5");
+        model.openNewPrivatePage();
+        await settle();
+        expect(m.created).toHaveLength(1);
+        expect(takeAddressFocus("created-1")).toBe(true);
+        model.openNewPrivatePage("https://example.org/next");
+        await settle();
+        expect(m.created).toHaveLength(2);
+        expect(takeAddressFocus("created-2")).toBe(false);
+        model.openNewPrivatePage(undefined, false);
+        await settle();
+        expect(m.created).toHaveLength(3);
+        expect(takeAddressFocus("created-3")).toBe(false);
     });
 
     it("duplicates a private page as a private one in the same session", async () => {
