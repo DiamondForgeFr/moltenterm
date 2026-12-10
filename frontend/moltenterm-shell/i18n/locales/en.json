@@ -667,6 +667,10 @@
                     "colleague": "He says hello, suggests breaks and lets you know in the evening. His model, if you have one, only gets the time of day, how long you have worked and how many agents run."
                 }
             },
+            "boss:tips": {
+                "label": "His tips",
+                "description": "Now and then a tip about MoltenTerm in his bubble, at most one a day."
+            },
             "boss:visitsecurity": {
                 "label": "A security alert on a dependency",
                 "description": "A high or critical alert on a dependency of your projects.",
@@ -4970,6 +4974,20 @@
                 "briefLines": "lines {lines}",
                 "replyYes": "{to} is asked to reply to {from}.",
                 "replyNo": "No reply is expected."
+            }
+        },
+        "tips": {
+            "lead": "Did you know:",
+            "label": "Tip from {name}",
+            "close": "Close",
+            "turnOff": "Don't show tips again",
+            "turnedOff": "Tips are off. Turn them back on in Settings › {name}.",
+            "items": {
+                "topfield": "press {mark} to search, go to a view or open an address, wherever you are",
+                "newview": "press {mark} for a new view, and choose what goes in it",
+                "menu": "right-click {name} for his menu: when he comes to fetch you, his preferences, or turn him off",
+                "quiet": "set quiet hours in Settings › {name}: while they last he does not come, and only the badge changes",
+                "pwp": "type {mark} followed by a search or an address to open a private page"
             }
         },
         "peek": {

@@ -22,6 +22,8 @@ export const UpdateSeenMetaKey = "moltenterm:brokkupdateseen";
 export const UsageSeenMetaKey = "moltenterm:brokkusageseen";
 // His mood's memory (brokk-mood.ts), with the moment it was written.
 export const MoodMetaKey = "moltenterm:brokkmood";
+// The tips he told (FR-BOSS-015, #2941): the day of the last one, the last one and the round (brokk-tips.ts).
+export const TipsMetaKey = "moltenterm:brokktips";
 
 export const MarksMetaKeys = [
     HeardMetaKey,
@@ -30,6 +32,7 @@ export const MarksMetaKeys = [
     UpdateSeenMetaKey,
     UsageSeenMetaKey,
     MoodMetaKey,
+    TipsMetaKey,
 ] as const;
 
 export type MarksMeta = Record<string, unknown>;

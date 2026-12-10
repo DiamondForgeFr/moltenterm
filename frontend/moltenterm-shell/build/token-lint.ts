@@ -297,8 +297,9 @@ const TokenDurationVar = /^var\(--(?:mt|df)-duration-/;
 
 // A radius reads the two tokens, the suite kit's slots (which tokens.css maps onto the control radius, the tile's and the
 // button's medium size onto the panel radius, #2625, #2639) or the panel radius Wave's blocks read; any other variable could hold a third value.
+// The speech bubble's own radius is the one named exception (#2941).
 const RadiusVar =
-    /^var\(--(?:mt-radius-(?:control|panel)|radius-[46]|df-radius-(?:sm|md|lg|panel)|df-btn-radius-(?:sm|md)|df-tile-radius|mt-panel-radius|block-border-radius|modal-border-radius)\b/;
+    /^var\(--(?:mt-radius-(?:control|panel|bubble)|radius-[46]|df-radius-(?:sm|md|lg|panel)|df-btn-radius-(?:sm|md)|df-tile-radius|mt-panel-radius|block-border-radius|modal-border-radius)\b/;
 
 function badRadius(value: string): string {
     const v = value.replace(/\s*!important$/, "");

@@ -1,0 +1,138 @@
+/* Copyright 2026, DiamondForge */
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/* Brokk's speech bubble (FR-BOSS-015, #2941): the persona bubble of Notulia (its shape, its tail, its place against the
+   avatar, its entry and its leave) on MoltenTerm's colours: the raised surface, the main text and the brass of the tiles
+   for the outline and the tail. It is drawn over the page at the height of Brokk's layer, under the toasts, the menus and
+   the dialogs. It stays out of sight until boss/brokk-bubble.tsx has placed it, and enters from the avatar's side in
+   0.25 s (it leaves in 0.2 s); under reduced motion it simply appears and goes.
+   data-side is the corner that faces the avatar: it takes the small radius and the tail. */
+.mt-brokk-bubble {
+    --mt-bubble-accent: var(--df-tile-heat, var(--mt-state-running));
+    --mt-bubble-bg: var(--mt-surface-3);
+    --mt-bubble-border: color-mix(in oklab, var(--mt-bubble-accent) 42%, transparent);
+    --mt-bubble-from: translate(-4px, -4px);
+    position: fixed;
+    z-index: 800;
+    box-sizing: border-box;
+    width: max-content;
+    max-width: min(280px, calc(100vw - 16px));
+    padding: 8px 13px;
+    border: 1px solid var(--mt-bubble-border);
+    border-radius: var(--mt-radius-bubble);
+    background: var(--mt-bubble-bg);
+    color: var(--mt-text-1);
+    box-shadow: 0 4px 16px color-mix(in srgb, var(--mt-shade) 8%, transparent);
+    font-family: var(--mt-ui-font);
+    font-size: var(--mt-text-13);
+    font-weight: var(--mt-weight-medium);
+    line-height: 1.45;
+    text-align: left;
+    cursor: pointer;
+    visibility: hidden;
+    -webkit-app-region: no-drag;
+}
+
+.mt-brokk-bubble[hidden] {
+    display: none;
+}
+
+.mt-brokk-bubble[data-shown] {
+    visibility: visible;
+}
+
+.mt-brokk-bubble[data-side="bottom-right"] {
+    border-top-left-radius: var(--mt-radius-panel);
+    --mt-bubble-from: translate(-4px, -4px);
+}
+
+.mt-brokk-bubble[data-side="top-right"] {
+    border-bottom-left-radius: var(--mt-radius-panel);
+    --mt-bubble-from: translate(-4px, 4px);
+}
+
+.mt-brokk-bubble[data-side="top-left"] {
+    border-bottom-right-radius: var(--mt-radius-panel);
+    --mt-bubble-from: translate(4px, 4px);
+}
+
+.mt-brokk-bubble[data-side="bottom-left"] {
+    border-top-right-radius: var(--mt-radius-panel);
+    --mt-bubble-from: translate(4px, -4px);
+}
+
+.mt-brokk-bubble-tail {
+    position: absolute;
+    width: 18px;
+    height: 8px;
+    pointer-events: none;
+}
+
+.mt-brokk-bubble-tail svg {
+    display: block;
+    overflow: visible;
+}
+
+/* The first path covers the bubble's outline where the tail joins it; the second draws the tail's two sides. */
+.mt-brokk-bubble-tail path:first-child {
+    fill: var(--mt-bubble-bg);
+}
+
+.mt-brokk-bubble-tail path:last-child {
+    fill: none;
+    stroke: var(--mt-bubble-border);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.mt-brokk-bubble[data-side="top-right"] .mt-brokk-bubble-tail {
+    top: 100%;
+    left: 0;
+}
+
+.mt-brokk-bubble[data-side="bottom-right"] .mt-brokk-bubble-tail {
+    bottom: 100%;
+    left: 0;
+    transform: scaleY(-1);
+}
+
+.mt-brokk-bubble[data-side="top-left"] .mt-brokk-bubble-tail {
+    top: 100%;
+    right: 0;
+    transform: scaleX(-1);
+}
+
+.mt-brokk-bubble[data-side="bottom-left"] .mt-brokk-bubble-tail {
+    bottom: 100%;
+    right: 0;
+    transform: scale(-1, -1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .mt-brokk-bubble[data-shown] {
+        animation: mt-brokk-bubble-in 0.25s ease both;
+    }
+
+    .mt-brokk-bubble[data-leaving] {
+        animation: mt-brokk-bubble-out 0.2s ease both;
+    }
+}
+
+@keyframes mt-brokk-bubble-in {
+    from {
+        opacity: 0;
+        transform: var(--mt-bubble-from) scale(0.97);
+    }
+}
+
+@keyframes mt-brokk-bubble-out {
+    to {
+        opacity: 0;
+        transform: var(--mt-bubble-from) scale(0.97);
+    }
+}
+
+.prefers-reduced-motion .mt-brokk-bubble[data-shown],
+.prefers-reduced-motion .mt-brokk-bubble[data-leaving] {
+    animation: none;
+}
