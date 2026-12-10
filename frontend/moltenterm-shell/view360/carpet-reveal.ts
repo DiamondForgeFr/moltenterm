@@ -33,7 +33,8 @@ export function revealPanelOnCarpet(blockId: string): void {
 // A panel the agent shows the developer (#1812, #1994) comes into view whatever the layout: a 360 carpet glides to its
 // column, and in a grid a magnified panel, which hides every other, gives way. Nothing is moved, resized or closed, and
 // the focus stays where it is: the magnification ends without focusing the panel, and the carpet only scrolls. A panel
-// of another tab, or one already in view, changes nothing.
+// of another tab, or one already in view, changes nothing, and the carpet never takes the panel the developer works in
+// out of view for it (#2935, View360Model.revealForAgent).
 export function bringPanelIntoView(blockId: string): void {
     if (!blockId) {
         return;
@@ -47,5 +48,5 @@ export function bringPanelIntoView(blockId: string): void {
     if (magnified != null && magnified !== node.id) {
         layoutModel.magnifyNodeToggle(magnified);
     }
-    layoutModel.moltenView360?.revealBlock(blockId);
+    layoutModel.moltenView360?.revealForAgent(blockId);
 }
