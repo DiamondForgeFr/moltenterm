@@ -13,6 +13,7 @@
 import { contextIdOf, type ContextInfo } from "../contexts/context-model";
 import { currentProjectId, readProjects } from "../sidebar/workspace-projects";
 import { looksLikeAddress, toBrowserUrl } from "./browser-model";
+import { localFileOf } from "./local-page";
 
 // must match BookmarksMetaKey in pkg/molten/agentbookmarks.go
 export const BookmarksMetaKey = "molten:bookmarks";
@@ -224,7 +225,7 @@ function readFolders(raw: unknown): Record<string, BookmarkFolder[]> {
 
 // What the client holds is read as untrusted data: any program that can edit the client's meta can write this key, so a
 // bookmark the window shows or opens is checked again here, as on its way in. A record whose address is not a safe web
-// address is ignored, the texts are cut to their limits, a place keeps no more than the limits allow and names a folder
+// address or a file of this computer (a file of another computer is not) is ignored, the texts are cut to their limits, a place keeps no more than the limits allow and names a folder
 // that exists at that place, else none.
 export function readStore(clientMeta: Record<string, any>): BookmarkStore {
     const raw = clientMeta?.[BookmarksMetaKey];
@@ -273,7 +274,7 @@ export function readStore(clientMeta: Record<string, any>): BookmarkStore {
         records.push({
             id,
             url: address.value,
-            title: title || address.value.slice(0, BookmarkLimits.title),
+            title: title || (localFileOf(address.value)?.name ?? address.value).slice(0, BookmarkLimits.title),
             description: plainText(typeof r?.description === "string" ? r.description : "").slice(
                 0,
                 BookmarkLimits.description
@@ -338,11 +339,22 @@ export function placeCount(b: Bookmark): number {
 }
 
 // The address a bookmark keeps: what was typed, with a scheme when it had none (http for a local server), or the
-// problem. Only web addresses, and none that carries a user name or a password.
+// problem. Only web addresses, none that carries a user name or a password, and the files of this computer, which are
+// written file:///<path> (FR-BRW-027): a path without file://, a file of another computer (file://server/share/…) and a
+// path that reads as another are refused, so a bookmark never names a place the developer did not see.
 export function bookmarkAddress(raw: string): BookmarkResult<string> {
     const typed = singleLine(raw);
     if (typed === "") {
         return { problem: "browser.bookmarks.problem.noAddress" };
+    }
+    if (/^file:/i.test(typed)) {
+        const file = localFileOf(typed);
+        if (file == null) {
+            return { problem: "browser.bookmarks.problem.notWeb" };
+        }
+        return file.url.length > BookmarkLimits.url
+            ? { problem: "browser.bookmarks.problem.addressTooLong" }
+            : { value: file.url };
     }
     if (!/^https?:\/\//i.test(typed) && (OtherSchemeRe.test(typed) || BareSchemeRe.test(typed))) {
         return { problem: "browser.bookmarks.problem.notWeb" };
@@ -427,7 +439,12 @@ export function pageState(store: BookmarkStore, here: Here, url: string): PageSt
     return elsewhere != null ? { kind: "elsewhere", bookmark: elsewhere } : { kind: "none" };
 }
 
+// The name a bookmark takes when it was given none: the site's host, or the name of the file.
 function hostTitle(url: string): string {
+    const file = localFileOf(url);
+    if (file != null) {
+        return file.name.slice(0, BookmarkLimits.title);
+    }
     try {
         return new URL(url).hostname;
     } catch {

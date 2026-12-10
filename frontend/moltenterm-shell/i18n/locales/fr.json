@@ -629,7 +629,7 @@
         },
         "bookmarks": {
             "title": "Favoris",
-            "hint": "Les pages web gardées aux endroits de cet espace de travail : l'app, son contexte, l'espace de travail et chaque projet. Un favori peut être à plusieurs endroits et reste un seul favori. Les agents d'un projet lisent les favoris visibles depuis lui.",
+            "hint": "Les pages web et les fichiers locaux gardés aux endroits de cet espace de travail : l'app, son contexte, l'espace de travail et chaque projet. Un favori peut être à plusieurs endroits et reste un seul favori. Les agents d'un projet lisent les favoris visibles depuis lui.",
             "noProject": "Cet espace de travail n'a pas encore de projet : liez-en un pour garder des favoris rien que pour lui.",
             "currentProject": "affiché maintenant",
             "empty": "Aucun favori à cet endroit pour l'instant.",
@@ -3331,8 +3331,10 @@
             "add": {
                 "add": "Ajouter cette page aux favoris",
                 "edit": "Modifier ce favori",
-                "none": "Cette page ne peut pas être ajoutée aux favoris"
+                "none": "Cette page ne peut pas être ajoutée aux favoris",
+                "ask": "Ouvrez d'abord le fichier : on l'ajoute aux favoris une fois affiché"
             },
+            "localFile": "Fichier local",
             "level": {
                 "app": "App",
                 "context": "Contexte",
@@ -3452,7 +3454,7 @@
             },
             "problem": {
                 "noAddress": "Saisissez l'adresse de la page.",
-                "notWeb": "Seules les adresses web (http ou https) peuvent être ajoutées aux favoris.",
+                "notWeb": "Seules les adresses web (http ou https) et les fichiers de cet ordinateur peuvent être ajoutés aux favoris.",
                 "notAddress": "Ce n'est pas une adresse web.",
                 "credentials": "Retirez le nom d'utilisateur et le mot de passe de l'adresse : les agents qui voient un favori le lisent.",
                 "addressTooLong": "Cette adresse est trop longue ({max} caractères au plus).",
@@ -3821,7 +3823,8 @@
         "annotate": {
             "button": "Commenter",
             "buttonTitle": "Commenter cette page ({shortcut})",
-            "buttonOff": "On ne peut commenter que des pages web",
+            "buttonOff": "On ne peut commenter que des pages web et des fichiers locaux",
+            "buttonAsk": "Ouvrez d'abord le fichier : on le commente une fois affiché",
             "layerLabel": "Commentaires sur la page",
             "close": "Fermer",
             "hint": {

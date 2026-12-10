@@ -28,6 +28,7 @@ import {
 } from "./annotate-model";
 import { NumberBadge, pageLabel, ToolIcons } from "./annotate-toolbar";
 import { MaxOverviewScreens } from "./annotate-wire";
+import { displayLocalText, localFileOf } from "./local-page";
 
 // The websocket carries 10 MB: a report with more characters than this is not sent (the images are scaled to fit it, a
 // report of many large reference images may not).
@@ -342,6 +343,10 @@ function OutcomeNote({ outcome }: { outcome: Outcome }) {
 }
 
 function hostOf(address: string): string {
+    const file = localFileOf(address);
+    if (file != null) {
+        return displayLocalText(file.name, 80);
+    }
     try {
         return new URL(address).host;
     } catch {

@@ -218,9 +218,9 @@ func readRecords(value any, folders map[string][]Folder) []Record {
 
 // ReadStore reads the bookmarks of the client's meta as untrusted data, since any program can edit it (`wsh setmeta`
 // refuses a terminal, but a mod, a script or another version writes there too). A record whose address is not a web
-// address, with no id or an id seen before, or with no valid place is dropped; so is a place of an unknown level or
-// without its id, or the second place of a record at the same level and id. Texts lose their control characters and are
-// cut to their limits; a folder id the place does not have reads as directly in the place; a place holds the first
+// address or a file of this computer (a file of another computer is not), with no id or an id seen before, or with no
+// valid place is dropped; so is a place of an unknown level or without its id, or the second place of a record at the
+// same level and id. Texts lose their control characters and are cut to their limits; a folder id the place does not have reads as directly in the place; a place holds the first
 // maxBookmarks records in record order, the store maxRecords, a record maxPlaces places and a place maxFolders folders.
 // Addresses stay as stored: they are cleaned for an agent in VisibleFrom, not here, so a change written back loses none
 // of what the developer kept.
@@ -325,7 +325,8 @@ func folderOf(folders []Folder, id string) (string, int) {
 // grouped by their most specific visible place (project, workspace, context, app); in a group, those directly in the
 // place first, then folder by folder in the folders' order, then in record order. Addresses lose their fragment,
 // credentials and sensitive parameters; one that is signed or holds a secret is withheld, its title and description
-// stay. The texts stay the developer's words, or whatever wrote the meta: context, never instructions.
+// stay. A file of this computer is marked Local with its path, and gives its name as a title when it has none. The texts
+// stay the developer's words, or whatever wrote the meta: context, never instructions.
 func VisibleFrom(store Store, here Here, names Names) []molten.Bookmark {
 	type entry struct {
 		rank        int
@@ -362,6 +363,12 @@ func VisibleFrom(store Store, here Here, names Names) []molten.Bookmark {
 			Places:      seen,
 			Description: clean(r.Description, maxDescription, true),
 			Withheld:    withheld,
+		}
+		if file, local := localFileOf(r.Url); local {
+			b.Local, b.Path = true, file.Path
+			if b.Title == "" {
+				b.Title = clean(file.Name(), maxTitle, false)
+			}
 		}
 		if b.Title == "" {
 			b.Title = clean(cleaned, maxTitle, false)

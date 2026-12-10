@@ -5,10 +5,11 @@
 // the letters found underlined, a bookmark's icon with its shortcut mark, and the texts that say what a place is.
 
 import { cn } from "@/util/util";
-import { AppWindow, ArrowUpRight, FolderGit2 } from "lucide-react";
-import { type TFunction } from "../i18n/i18n";
+import { AppWindow, ArrowUpRight, FileCode, FileIcon, FolderGit2 } from "lucide-react";
+import { useT, type TFunction } from "../i18n/i18n";
 import { AddressIcon } from "../favicon/favicon-mark";
 import { Bookmark, LevelApp, LevelContext, LevelProject, PlaceLevel, PlaceRef } from "./bookmarks";
+import { isPageFile, localFileOf } from "./local-page";
 import "./bookmarks.css";
 
 // The marker of a level: the app's window, the context's ribbon end, the workspace's dot in its colour, the project's
@@ -49,12 +50,37 @@ export function HighlightedName({ name, positions }: { name: string; positions: 
     );
 }
 
-// A bookmark's site icon; a bookmark placed at several places wears the small shortcut mark, like an alias.
+const LocalIconSize = 14;
+
+// The icon of an address a bookmark or the add dialog shows, and the one place that decides between the two kinds: a file
+// of this computer wears a file icon (file-code for a page the panel draws, file for the rest) and asks nothing of any
+// server, so no icon is requested for it; any other address wears its site's icon (FR-BRW-027).
+export function BookmarkAddressIcon({ address, className }: { address: string; className?: string }) {
+    const t = useT();
+    const file = localFileOf(address);
+    if (file == null) {
+        return <AddressIcon address={address} className={className} />;
+    }
+    const Icon = isPageFile(file) ? FileCode : FileIcon;
+    return (
+        <Icon
+            className={cn("molten-bm-local", className)}
+            size={LocalIconSize}
+            role="img"
+            aria-label={t("browser.bookmarks.localFile")}
+            data-testid="bookmark-local-icon"
+            data-kind={isPageFile(file) ? "page" : "file"}
+        />
+    );
+}
+
+// A bookmark's icon: its site's, or a file's for a file of this computer; a bookmark placed at several places wears the
+// small shortcut mark, like an alias.
 export function BookmarkMark({ bookmark, className }: { bookmark: Bookmark; className?: string }) {
     const shared = bookmark.places.length > 1;
     return (
         <span className={cn("molten-bm-mark", className)} data-shared={shared ? "true" : undefined}>
-            <AddressIcon address={bookmark.url} />
+            <BookmarkAddressIcon address={bookmark.url} />
             {shared ? <ArrowUpRight className="molten-bm-alias" strokeWidth={3} aria-hidden /> : null}
         </span>
     );

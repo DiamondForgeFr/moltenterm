@@ -1414,7 +1414,7 @@
         },
         "bookmarks": {
             "title": "Bookmarks",
-            "hint": "The web pages kept at the places of this workspace: the app, its context, the workspace and each project. A bookmark can sit at several places and is still one bookmark. The agents of a project read the bookmarks visible from it.",
+            "hint": "The web pages and local files kept at the places of this workspace: the app, its context, the workspace and each project. A bookmark can sit at several places and is still one bookmark. The agents of a project read the bookmarks visible from it.",
             "noProject": "This workspace has no project yet: link one to keep bookmarks for it alone.",
             "currentProject": "shown now",
             "empty": "No bookmark at this place yet.",
@@ -3331,8 +3331,10 @@
             "add": {
                 "add": "Bookmark this page",
                 "edit": "Edit this bookmark",
-                "none": "This page cannot be bookmarked"
+                "none": "This page cannot be bookmarked",
+                "ask": "Open the file first: you can bookmark it once it shows"
             },
+            "localFile": "Local file",
             "level": {
                 "app": "App",
                 "context": "Context",
@@ -3452,7 +3454,7 @@
             },
             "problem": {
                 "noAddress": "Enter the address of the page.",
-                "notWeb": "Only web addresses (http or https) can be bookmarked.",
+                "notWeb": "Only web addresses (http or https) and files of this computer can be bookmarked.",
                 "notAddress": "This is not a web address.",
                 "credentials": "Remove the user name and password from the address: the agents that see a bookmark read it.",
                 "addressTooLong": "This address is too long ({max} characters at most).",
@@ -3821,7 +3823,8 @@
         "annotate": {
             "button": "Comment",
             "buttonTitle": "Comment on this page ({shortcut})",
-            "buttonOff": "Comments work on web pages only",
+            "buttonOff": "Comments work on web pages and local files",
+            "buttonAsk": "Open the file first: you can comment on it once it shows",
             "layerLabel": "Commenting on the page",
             "close": "Close",
             "hint": {

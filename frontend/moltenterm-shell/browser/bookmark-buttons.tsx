@@ -25,14 +25,18 @@ const BookmarkPopover = lazy(() => import("./bookmark-popover").then((m) => ({ d
 const RowIconSize = 14;
 const RowIconStroke = 2;
 
+// asking: the tab holds back a local file until the developer answers the question of FR-BRW-014 (FR-BRW-027): nothing of
+// the file is bookmarked before it is shown, so the button is off, as the Comment button is.
 export function BookmarkAddButton({
     tabId,
     pageUrl,
+    asking = false,
     onClick,
     className,
 }: {
     tabId: string;
     pageUrl: string;
+    asking?: boolean;
     onClick: (e: React.MouseEvent<HTMLButtonElement>) => void;
     className?: string;
 }) {
@@ -40,7 +44,8 @@ export function BookmarkAddButton({
     const store = useBookmarkStore();
     const here = useHere(tabId);
     const page = bookmarkablePage(pageUrl);
-    const state = page === "" ? { kind: "none" as const } : pageState(store, here, page);
+    const off = page === "" || asking;
+    const state = off ? { kind: "none" as const } : pageState(store, here, page);
     const saved = state.kind === "here";
     const label = t(saved ? "browser.bookmarks.add.edit" : "browser.bookmarks.add.add");
     return (
@@ -48,8 +53,8 @@ export function BookmarkAddButton({
             type="button"
             variant="icon"
             aria-label={label}
-            data-tip={page === "" ? t("browser.bookmarks.add.none") : label}
-            disabled={page === ""}
+            data-tip={asking ? t("browser.bookmarks.add.ask") : page === "" ? t("browser.bookmarks.add.none") : label}
+            disabled={off}
             onClick={onClick}
             data-testid="browser-bookmark-add"
             data-saved={saved ? "true" : "false"}

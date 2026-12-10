@@ -35,6 +35,21 @@ describe("the addresses the window sends to main (#2482)", () => {
         ]);
     });
 
+    it("never sends a file of this computer, whose path is not a site to compare an address with (FR-BRW-027)", () => {
+        const meta = {
+            "molten:bookmarks": {
+                records: [
+                    { id: "b1", url: "file:///home/dev/docs/spec.html", places: [{ level: "app", id: "", folder: "" }] },
+                    { id: "b2", url: "FILE://localhost/home/dev/a.html", places: [{ level: "app", id: "", folder: "" }] },
+                    { id: "b3", url: "https://example-shop.com/cart", places: [{ level: "app", id: "", folder: "" }] },
+                    { id: "b4", url: "javascript:alert(1)", places: [{ level: "app", id: "", folder: "" }] },
+                ],
+                folders: {},
+            },
+        };
+        expect(bookmarkAddresses(meta)).toEqual(["https://example-shop.com/cart"]);
+    });
+
     it("reads nothing from a client without bookmarks or with a broken key", () => {
         expect(bookmarkAddresses(null)).toEqual([]);
         expect(bookmarkAddresses({})).toEqual([]);

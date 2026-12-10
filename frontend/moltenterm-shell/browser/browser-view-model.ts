@@ -53,7 +53,7 @@ import { dismissToast, showToast } from "../toast-store";
 import { isOffCarpet } from "../view360/offcarpet-model";
 import { AddressHold, AddressTarget, requestAddressFocus, takeAddressFocus } from "./address-focus";
 import { showAgentAsk, showAgentPage, type AgentShowTarget } from "./agent-show";
-import { annotatablePage, AnnotateSession } from "./annotate-session";
+import { annotateState, AnnotateSession } from "./annotate-session";
 import { addFlow, type PopoverRequest } from "./bookmark-popover-model";
 import { bookmarkablePage, hereOf, readStore } from "./bookmarks";
 import { addBookmarkAt } from "./bookmarks-store";
@@ -174,7 +174,17 @@ import { BrowserChoiceModel } from "./engine-choice-bar";
 import { blockIdOfORef, focusWhenPlaced } from "./focus-placed";
 import { inspectorMenuItems } from "./inspector-menu";
 import { choiceEngineId, EngineChoice } from "./link-choice";
-import { canRememberLocalPage, isLocalPage, localPageOf, LocalPagesKey, withRememberedLocalPage } from "./local-page";
+import {
+    canRememberLocalPage,
+    isLocalPage,
+    isRememberedLocalPage,
+    localFileOf,
+    localPageOf,
+    LocalPagesKey,
+    needsLocalAsk,
+    withRememberedLocalPage,
+    type LocalPages,
+} from "./local-page";
 import { isLookalikeHold } from "./lookalike";
 import { startLookalikeKnownSync } from "./lookalike-known";
 import {
@@ -766,6 +776,41 @@ export class BrowserViewModel implements ViewModel {
         );
     }
 
+    rememberedLocalPages(): LocalPages {
+        return globalStore.get(getSettingsKeyAtom(LocalPagesKey));
+    }
+
+    // Whether the tab holds back its page and asks (FR-BRW-014): nothing of it is commented or bookmarked until the user
+    // answered.
+    asksLocalPage(tab: BrowserTab): boolean {
+        return needsLocalAsk(tab, this.rememberedLocalPages());
+    }
+
+    // A bookmark opened from the drawer (FR-BRW-027). A bookmark is data any program can write (molten:bookmarks), so a
+    // file it names is not an address the user typed: it asks like a file a terminal queued, unless it is remembered or
+    // the tab already shows that very file with the user's answer. Any other address opens as typed.
+    openBookmarked(url: string): void {
+        const target = localPageOf(url);
+        const active = this.findTab(this.state().activeId);
+        if (target == null || active == null || active.engine || !url) {
+            this.navigate(url);
+            return;
+        }
+        const shown = localPageOf(active.url);
+        if (active.allowed === true && shown?.kind === target.kind && shown.path === target.path) {
+            this.navigate(url);
+            return;
+        }
+        if (isRememberedLocalPage(target, this.rememberedLocalPages())) {
+            this.activeWebview()
+                ?.loadURL(url)
+                .catch(() => {
+                    // A failure arrives as did-fail-load and shows the error page.
+                });
+        }
+        this.setState(updateTab(this.state(), active.id, { url, title: undefined, allowed: false }));
+    }
+
     // "Open" of the question a local or inline page asks (FR-BRW-014, #1978): the tab shows it and keeps the answer
     // with its saved state.
     allowLocalPage(id: string): void {
@@ -1166,7 +1211,12 @@ export class BrowserViewModel implements ViewModel {
                     click: () => this.copyTabLink(tab.id),
                 });
             }
-            if (tab != null && parts.includes("bookmarkPage") && bookmarkablePage(tab.url) !== "") {
+            if (
+                tab != null &&
+                parts.includes("bookmarkPage") &&
+                bookmarkablePage(tab.url) !== "" &&
+                !this.asksLocalPage(tab)
+            ) {
                 menu.push({
                     label: t("browser.bookmarks.add.add"),
                     icon: "bookmark",
@@ -1613,7 +1663,7 @@ export class BrowserViewModel implements ViewModel {
     // A click on the add button, or on its entry in the "⋯" (FR-BRW-019, #2531): the page is bookmarked at once and the
     // popover opens on where, or it asks what to do with a page already bookmarked elsewhere. A second click closes it.
     startBookmark(anchor: Element, tab: BrowserTab): void {
-        if (tab == null || anchor == null) {
+        if (tab == null || anchor == null || this.asksLocalPage(tab)) {
             return;
         }
         if (globalStore.get(this.bookmarkPopoverAtom) != null) {
@@ -1647,8 +1697,12 @@ export class BrowserViewModel implements ViewModel {
     }
 
     // A bookmark added from a page that has an icon keeps that icon with its site's (#1962): Electron main reads the icon
-    // the page declared if it has not yet, through the page's own session.
+    // the page declared if it has not yet, through the page's own session. A file of this computer has no site to ask an
+    // icon of: nothing is requested for it (FR-BRW-027).
     captureTabFavicon(tab: BrowserTab): void {
+        if (tab != null && localFileOf(tab.url) != null) {
+            return;
+        }
         try {
             const webview = tab != null && !tab.engine ? this.webviews.get(tab.id) : null;
             if (webview != null) {
@@ -1934,8 +1988,7 @@ export class BrowserViewModel implements ViewModel {
     }
 
     canAnnotate(tabId = this.state().activeId): boolean {
-        const tab = this.findTab(tabId);
-        return tab != null && !tab.engine && annotatablePage(tab.url);
+        return annotateState(this.findTab(tabId), this.rememberedLocalPages()) === "ready";
     }
 
     // The header's Comment button, the version card's and ⌘⇧A (Ctrl+Shift+A elsewhere): the shown page stays live and the

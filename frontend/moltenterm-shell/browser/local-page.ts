@@ -126,6 +126,85 @@ export function isLocalPage(url: string, base?: string): boolean {
     return localPageOf(url, base) != null;
 }
 
+// A file of this computer the panel shows, as a comment or a bookmark names it (FR-BRW-027, #2932). Stricter than
+// localPageOf, which reads an address the way the webview tag does: here only an address written out as file:///<path>
+// counts, never a bare path, and nothing that could reach another computer or read as another path than the one shown.
+// must match LocalFile in pkg/molten/materials/localfile.go
+export type LocalFile = {
+    // The address as the URL parser writes it, query and fragment kept: what a bookmark opens.
+    url: string;
+    // The absolute path on this computer, decoded: what the question of FR-BRW-014 shows and remembers.
+    path: string;
+    // The last name of the path, for a title and an icon.
+    name: string;
+};
+
+const LocalFileMaxChars = 2048;
+// Control and format characters (the direction marks and overrides among them) and the line and paragraph separators:
+// they can make a path read as another, or end the line of a brief that quotes it.
+const HiddenCharRe = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+const FileSchemeRe = /^file:\/\//i;
+const EncodedSeparatorRe = /%2f|%5c/i;
+
+// A segment of the written path that climbs or stays (`..`, `.`, and their %2e spellings): the URL parser would resolve
+// it silently, so the path shown would not be the path typed.
+function hasDotSegment(text: string): boolean {
+    const path = text.replace(FileSchemeRe, "").split(/[?#]/, 1)[0];
+    return path.split("/").some((segment) => {
+        const decoded = safeDecode(segment);
+        return decoded === "." || decoded === "..";
+    });
+}
+
+// The file an address names, null for anything else: another scheme, a bare path, an address without the two slashes
+// after file:, a network location (file://server/…, or a path that starts with two slashes, which some systems read as
+// one), a path with a backslash, an encoded separator, a dot segment, a control or direction character, or a
+// credential or port. localhost is this computer.
+export function localFileOf(address: string): LocalFile {
+    const text = String(address ?? "").trim();
+    if (!FileSchemeRe.test(text) || text.length > LocalFileMaxChars || HiddenCharRe.test(text) || text.includes("\\")) {
+        return null;
+    }
+    if (hasDotSegment(text)) {
+        return null;
+    }
+    let u: URL;
+    try {
+        u = new URL(text);
+    } catch {
+        return null;
+    }
+    if (u.protocol !== "file:" || (u.hostname !== "" && u.hostname !== "localhost")) {
+        return null;
+    }
+    if (u.username !== "" || u.password !== "" || u.port !== "" || EncodedSeparatorRe.test(u.pathname)) {
+        return null;
+    }
+    let decoded: string;
+    try {
+        decoded = decodeURIComponent(u.pathname);
+    } catch {
+        return null;
+    }
+    if (HiddenCharRe.test(decoded) || decoded.includes("\\") || decoded.startsWith("//") || !decoded.startsWith("/")) {
+        return null;
+    }
+    const path = /^\/[A-Za-z]:\//.test(decoded) ? decoded.slice(1) : decoded;
+    const name = decoded.split("/").filter((segment) => segment !== "").pop() ?? "";
+    return { url: u.href, path, name: name === "" ? path : name };
+}
+
+// A file's icon is a page's (file-code) when it is one the panel draws as a page: HTML or SVG.
+export function isPageFile(file: LocalFile): boolean {
+    return /\.(html?|svg)$/i.test(file?.name ?? "");
+}
+
+// The address as a person reads it: the path of a file of this computer, else the address as it is.
+export function readableAddress(address: string): string {
+    const file = localFileOf(address);
+    return file == null ? (address ?? "") : displayLocalText(file.path);
+}
+
 // A remembered file opens without a question in any panel. Only a file can be remembered: an inline page has no
 // place to name.
 export function canRememberLocalPage(page: LocalPage): boolean {
