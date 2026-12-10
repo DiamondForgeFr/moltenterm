@@ -1,17 +1,33 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Brokk does not come for what the developer already has in view (FR-BOSS-009, AC63 and AC64, #2166).
+// Brokk does not come for what the developer already has in view (FR-BOSS-009, AC63 and AC64, #2166), and a card whose
+// source is in view is seen (FR-BOSS-014, AC120).
 
-import { describe, expect, it } from "vitest";
-import type { AgentSeenView } from "../agent-state-model";
+import { globalStore } from "@/app/store/jotaiStore";
+import { atom, Atom, createStore, PrimitiveAtom } from "jotai";
+import { afterEach, describe, expect, it } from "vitest";
+import type { AgentSeenView, AgentStateInfo, AgentStatesData } from "../agent-state-model";
+import { LookSource, NotificationLookWatcher } from "../notification-settle";
 import { toastsToShow } from "../notification-toasts";
-import type { MoltentermNotification } from "../notifications-model";
-import { eventSourceInView, NothingInView, notificationInView } from "../source-in-view";
+import { activeEntries, MoltentermNotification } from "../notifications-model";
+import type { ReviewPr, ReviewsAnswer } from "../reviews/reviews-model";
+import {
+    eventSourceInView,
+    NothingInView,
+    notificationInView,
+    prCardDir,
+    prCardSeenInView,
+    projectInView,
+} from "../source-in-view";
+import { EmptyHandled, HandledRows, markRowHandled } from "./boss-handled";
+import { buildToHandle, ToHandleInput } from "./boss-to-handle-model";
 import { edgeNewsAfter, NoNews } from "./brokk-edge-model";
 import { BrokkHub, HubDeps } from "./brokk-hub";
+import { avatarBadgeOf } from "./brokk-hub-feed";
+import { hideSeen, startSeenRows } from "./brokk-seen";
 import { LeftViewDelayMs } from "./brokk-visit";
-import type { BrokkEvent } from "./brokk-visit-events";
+import { DefaultVisitSettings, type BrokkEvent } from "./brokk-visit-events";
 import { EmptyShared, SharedVisit } from "./brokk-visit-share";
 
 // 14:00 on the local clock, far from the default quiet hours. The clock only moves by hand.
@@ -68,6 +84,31 @@ function notice(id: string, blockid: string): MoltentermNotification {
     return { id, blockid, source: "agent", kind: "warning", title: id, time: T, updated: T, read: false } as any;
 }
 
+// A pull request's card as the merge queue publishes it (pkg/molten/review/batch_notify.go): no pane, and a click action
+// that opens the card in the Integration panel of its project.
+function prCard(id: string, dir: string, over: Partial<MoltentermNotification> = {}): MoltentermNotification {
+    return {
+        id,
+        source: "agent",
+        kind: "warning",
+        title: `${id} needs you`,
+        time: T,
+        updated: T,
+        read: false,
+        actions: [
+            {
+                id: "card",
+                label: "Show in Integration",
+                kind: "gesture",
+                gesture: "reviews:card",
+                args: { dir, number: 7 },
+                lasting: true,
+            },
+        ],
+        ...over,
+    } as MoltentermNotification;
+}
+
 describe("what is in view (source-in-view.ts)", () => {
     it("knows an agent's pane, a finished agent and a pull request's project, only in the active view", () => {
         const view: AgentSeenView = { ...showsA, prDirs: ["C:\\work\\app"] };
@@ -82,9 +123,50 @@ describe("what is in view (source-in-view.ts)", () => {
         expect(notificationInView({ blockid: "blockA" }, unfocused)).toBe(false);
         expect(notificationInView({}, view)).toBe(false);
     });
+
+    it("knows the Integration panel of a project whatever its trailing separator, only in the active view", () => {
+        const view: AgentSeenView = { ...showsA, prDirs: ["/work/app/"] };
+        expect(projectInView("/work/app", view)).toBe(true);
+        expect(projectInView("/work/other", view)).toBe(false);
+        expect(projectInView("", view)).toBe(false);
+        expect(projectInView("/work/app", { ...view, active: false })).toBe(false);
+        expect(eventSourceInView("ready:/work/app:3", view)).toBe(true);
+    });
+
+    it("knows every kind of pull request card on the Integration panel of its project, a blocked one included", () => {
+        const view: AgentSeenView = { ...showsOther, prDirs: ["/work/app"] };
+        for (const kind of ["warning", "error", "success", "info"] as const) {
+            const card = prCard(`n-${kind}`, "/work/app", { kind });
+            expect(prCardDir(card)).toBe("/work/app");
+            expect(notificationInView(card, view)).toBe(true);
+            expect(notificationInView(card, unfocused)).toBe(false);
+        }
+        expect(notificationInView(prCard("n", "/work/elsewhere"), view)).toBe(false);
+        expect(notificationInView(prCard("n", "/work/app"), { ...view, prDirs: [] })).toBe(false);
+        expect(prCardDir(notice("n1", "blockA"))).toBe("");
+    });
+
+    it("holds back the toast of a pull request's card whose project is in view, and no other", () => {
+        const view: AgentSeenView = { ...showsOther, prDirs: ["/work/app"] };
+        const entries = [prCard("blocked", "/work/app"), prCard("elsewhere", "/work/elsewhere")];
+        const ids = new Set(["blocked", "elsewhere"]);
+        expect(toastsToShow(entries, ids, view).map((e) => e.id)).toEqual(["elsewhere"]);
+        expect(toastsToShow(entries, ids, unfocused).map((e) => e.id)).toEqual(["blocked", "elsewhere"]);
+    });
+
+    it("sees a pull request's card unless it asks for an answer or is closed", () => {
+        const view: AgentSeenView = { ...showsOther, prDirs: ["/work/app"] };
+        expect(prCardSeenInView(prCard("blocked", "/work/app"), view)).toBe(true);
+        expect(prCardSeenInView(prCard("waiting", "/work/app", { blockid: "blockC" }), view)).toBe(false);
+        expect(prCardSeenInView(prCard("closed", "/work/app", { archived: T }), view)).toBe(false);
+        expect(prCardSeenInView(prCard("blocked", "/work/app"), unfocused)).toBe(false);
+        expect(prCardSeenInView(notice("n1", "blockA"), view)).toBe(false);
+    });
 });
 
-describe("AC-1: the agent waits while its pane is in view", () => {
+describe("AC-1: what asks for an answer waits while its pane is in view", () => {
+    // The hub is fed the rows the developer has not seen: a card that asks for no answer never reaches it while its
+    // source is in view (AC120, below), so what is left to hold back here is a question, a permission, a request.
     it("he does not come and the sidebar does not move, but the badge counts it", () => {
         const { hub } = fixture();
         hub.inView(showsA);
@@ -192,5 +274,352 @@ describe("AC-3: the developer leaves the view while the agent still waits", () =
         // The front window closes: its last hold ends by itself, within a minute.
         other.advance(LeftViewDelayMs);
         expect(other.hub.getView().visit?.keys).toEqual(["agent:blockA"]);
+    });
+});
+
+// ---- AC120: a card whose source is in view is seen ----------------------------------------------------------------------
+
+const Dir = "/work/app";
+const InPane: AgentSeenView = { active: true, blockIds: ["blockA"], focusedBlockId: "blockA" };
+const InIntegration: AgentSeenView = { active: true, blockIds: ["review"], focusedBlockId: "review", prDirs: [Dir] };
+
+function agentState(state: AgentStateInfo["state"], since: number): AgentStateInfo {
+    return {
+        blockid: "blockA",
+        workspaceid: "w1",
+        agent: "claude",
+        agentname: "Claude Code",
+        firstname: "Ada",
+        state,
+        since,
+        version: 1,
+    };
+}
+
+function statesOf(...list: AgentStateInfo[]): AgentStatesData {
+    return { states: Object.fromEntries(list.map((info) => [info.blockid, info])), versions: {} } as AgentStatesData;
+}
+
+function pr(number: number, over: Partial<ReviewPr> = {}): ReviewPr {
+    return {
+        number,
+        title: `PR ${number}`,
+        url: `https://example.test/pull/${number}`,
+        branch: `feature/${number}-x`,
+        base: "develop",
+        createdat: "2026-11-01T10:00:00Z",
+        updatedat: "2026-11-01T10:00:00Z",
+        draft: false,
+        merge: "clean",
+        ci: { state: "success", success: 1, failure: 0, pending: 0, checks: [] },
+        report: { state: "present" },
+        unpublished: 0,
+        ...over,
+    } as ReviewPr;
+}
+
+function failing(number: number, failedAt: string): ReviewPr {
+    const ci = {
+        state: "failure",
+        success: 0,
+        failure: 1,
+        pending: 0,
+        checks: [{ name: "build", state: "failure", completedat: failedAt }],
+    };
+    return pr(number, { ci: ci as ReviewPr["ci"] });
+}
+
+function answerOf(...list: ReviewPr[]): Record<string, ReviewsAnswer> {
+    return { [Dir]: { dir: Dir, state: "ok", ready: list, drafts: [] } as ReviewsAnswer };
+}
+
+const NoRows: ToHandleInput = {
+    states: statesOf(),
+    notifications: [],
+    answers: {},
+    readied: {},
+    sessions: [],
+    parked: {},
+};
+
+// What the window does, wired as the app wires it (boss-store.ts): the rows are built with the marks, what is in view
+// is left out of them, the marks are written for it, and the hub is fed the rows that are left.
+function makeWorld(initial: Partial<ToHandleInput> = {}) {
+    const store = createStore();
+    const input = atom({ ...NoRows, ...initial }) as PrimitiveAtom<ToHandleInput>;
+    const handled = atom(EmptyHandled) as PrimitiveAtom<HandledRows>;
+    const view = atom(NothingInView) as PrimitiveAtom<AgentSeenView>;
+    const raw = atom((get) => buildToHandle({ ...get(input), handled: get(handled) }));
+    const shown = atom((get) => hideSeen(get(raw), get(view)));
+    const { hub, clock, advance } = fixture();
+    const feed = () => hub.syncRows(store.get(shown).items);
+    const stops = [
+        startSeenRows({
+            store,
+            listAtom: raw,
+            viewAtom: view,
+            settle: (rows) =>
+                store.set(handled, (before) =>
+                    rows.reduce((next, row) => markRowHandled(next, row, clock.now), before)
+                ),
+        }),
+        store.sub(shown, feed),
+        store.sub(view, () => hub.inView(store.get(view))),
+    ];
+    feed();
+    return {
+        hub,
+        clock,
+        advance,
+        look: (next: AgentSeenView) => store.set(view, next),
+        change: (over: Partial<ToHandleInput>) => store.set(input, (before) => ({ ...before, ...over })),
+        listed: () => store.get(shown).items.map((item) => item.key),
+        finishes: () => store.get(shown).info.map((item) => item.key),
+        stop: () => stops.forEach((stop) => stop()),
+    };
+}
+
+describe("AC120: a card whose source is in view is seen", () => {
+    let world: ReturnType<typeof makeWorld>;
+
+    afterEach(() => world?.stop());
+
+    describe("AC-1: it leaves the badge and the list", () => {
+        it("a failing CI, while the Integration panel of its project is in view, and stays gone after leaving", () => {
+            world = makeWorld({ answers: answerOf(failing(7, "2026-11-06T09:00:00Z")) });
+            expect(world.listed()).toEqual([`ci:${Dir}:7`]);
+            expect(world.hub.getView().badgeKeys).toEqual([`ci:${Dir}:7`]);
+
+            world.look(InIntegration);
+            expect(world.listed()).toEqual([]);
+            expect(world.hub.getView().badge).toBe(0);
+            expect(world.hub.getView().heldKeys).toEqual([]);
+
+            world.look(NothingInView);
+            world.advance(10 * Min);
+            expect(world.listed()).toEqual([]);
+            expect(world.hub.getView().badge).toBe(0);
+            expect(world.hub.getView().visit).toBeNull();
+        });
+
+        it("a pull request ready to merge, the same way", () => {
+            world = makeWorld({ answers: answerOf(pr(8)) });
+            expect(world.listed()).toEqual([`ready:${Dir}:8`]);
+            world.look(InIntegration);
+            expect(world.listed()).toEqual([]);
+            world.look(NothingInView);
+            expect(world.listed()).toEqual([]);
+            expect(world.hub.getView().badge).toBe(0);
+        });
+
+        it("a card that arrives while its source is in view is never listed", () => {
+            world = makeWorld();
+            world.look(InIntegration);
+            world.change({ answers: answerOf(failing(7, "2026-11-06T09:00:00Z")) });
+            expect(world.listed()).toEqual([]);
+            expect(world.hub.getView().badge).toBe(0);
+        });
+
+        it("an agent that waits with no question, while its pane is in view", () => {
+            world = makeWorld({ states: statesOf(agentState("waiting", T - 6 * Min)) });
+            expect(world.listed()).toEqual(["agent:blockA"]);
+            world.look(InPane);
+            expect(world.listed()).toEqual([]);
+            expect(world.hub.getView().badge).toBe(0);
+            expect(world.hub.getView().visit).toBeNull();
+        });
+
+        it("an agent that finished, while its pane is in view", () => {
+            world = makeWorld({ states: statesOf(agentState("done", T - Min)) });
+            expect(world.finishes()).toEqual(["done:blockA"]);
+            world.look(InPane);
+            expect(world.finishes()).toEqual([]);
+            world.look(NothingInView);
+            expect(world.finishes()).toEqual([]);
+        });
+
+        it("not a card of another pane or another project", () => {
+            world = makeWorld({
+                states: statesOf(agentState("waiting", T - 6 * Min)),
+                answers: answerOf(failing(7, "2026-11-06T09:00:00Z")),
+            });
+            world.look({ active: true, blockIds: ["blockC"], focusedBlockId: "blockC", prDirs: ["/work/other"] });
+            expect(world.listed().sort()).toEqual(["agent:blockA", `ci:${Dir}:7`]);
+            world.look({ ...InIntegration, active: false });
+            expect(world.listed().sort()).toEqual(["agent:blockA", `ci:${Dir}:7`]);
+        });
+    });
+
+    describe("AC-2: it comes back only when its state changes", () => {
+        it("the CI fails again, or the pull request is updated", () => {
+            world = makeWorld({ answers: answerOf(failing(7, "2026-11-06T09:00:00Z")) });
+            world.look(InIntegration);
+            world.look(NothingInView);
+            expect(world.listed()).toEqual([]);
+
+            world.change({ answers: answerOf(failing(7, "2026-11-06T09:00:00Z")) });
+            expect(world.listed()).toEqual([]);
+
+            world.change({ answers: answerOf(failing(7, "2026-11-07T09:00:00Z")) });
+            expect(world.listed()).toEqual([`ci:${Dir}:7`]);
+            expect(world.hub.getView().badge).toBe(1);
+
+            world.look(InIntegration);
+            expect(world.listed()).toEqual([]);
+            world.look(NothingInView);
+
+            world.change({ answers: answerOf(pr(9)) });
+            expect(world.listed()).toEqual([`ready:${Dir}:9`]);
+            world.look(InIntegration);
+            world.look(NothingInView);
+            expect(world.listed()).toEqual([]);
+            world.change({ answers: answerOf(pr(9, { updatedat: "2026-11-08T09:00:00Z" })) });
+            expect(world.listed()).toEqual([`ready:${Dir}:9`]);
+        });
+
+        it("the agent waits again: he comes for it, once", () => {
+            world = makeWorld({ states: statesOf(agentState("waiting", T - 6 * Min)) });
+            world.look(InPane);
+            world.look(NothingInView);
+            world.advance(10 * Min);
+            expect(world.hub.getView().visit).toBeNull();
+            expect(world.listed()).toEqual([]);
+
+            world.change({ states: statesOf(agentState("working", world.clock.now - 7 * Min)) });
+            world.change({ states: statesOf(agentState("waiting", world.clock.now - 6 * Min)) });
+            expect(world.listed()).toEqual(["agent:blockA"]);
+            expect(world.hub.getView().visit?.keys).toEqual(["agent:blockA"]);
+        });
+
+        it("the agent finishes again", () => {
+            world = makeWorld({ states: statesOf(agentState("done", T - 2 * Min)) });
+            world.look(InPane);
+            world.look(NothingInView);
+            expect(world.finishes()).toEqual([]);
+            world.change({ states: statesOf(agentState("done", T - Min)) });
+            expect(world.finishes()).toEqual(["done:blockA"]);
+        });
+
+        it("the card is never brought back by leaving the view, however long after", () => {
+            world = makeWorld({ states: statesOf(agentState("waiting", T - 6 * Min)) });
+            world.look(InPane);
+            world.advance(LeftViewDelayMs);
+            world.look(showsOther);
+            world.advance(LeftViewDelayMs + 1000);
+            world.look(unfocused);
+            world.advance(30 * Min);
+            expect(world.listed()).toEqual([]);
+            expect(world.hub.getView().visit).toBeNull();
+            expect(world.hub.getView().badge).toBe(0);
+        });
+    });
+
+    describe("AC-4: what asks for an answer is not settled by looking at it", () => {
+        it("an agent's question stays listed and counted, and he does not come while its pane is in view", () => {
+            world = makeWorld({
+                states: statesOf(agentState("waiting", T - 6 * Min)),
+                notifications: [notice("question", "blockA")],
+            });
+            world.look(InPane);
+            expect(world.listed()).toEqual(["agent:blockA"]);
+            expect(world.hub.getView().badge).toBe(1);
+            expect(world.hub.getView().visit).toBeNull();
+            expect(world.hub.getView().heldKeys).toEqual(["agent:blockA"]);
+
+            world.look(showsOther);
+            world.advance(LeftViewDelayMs);
+            expect(world.listed()).toEqual(["agent:blockA"]);
+            expect(world.hub.getView().visit?.keys).toEqual(["agent:blockA"]);
+        });
+
+        it("a hand-off request stays listed wherever the developer looks", () => {
+            world = makeWorld({
+                handoffs: [
+                    {
+                        requestid: "r1",
+                        fromblockid: "blockA",
+                        toblockid: "blockB",
+                        from: "Ada",
+                        to: "Léa",
+                        goal: "A goal",
+                        createdat: T,
+                    },
+                ],
+            });
+            world.look({ ...InPane, prDirs: [Dir] });
+            expect(world.listed()).toEqual(["handoff:r1"]);
+        });
+
+        it("an agent that waits with a question is settled once it moves on, as before", () => {
+            world = makeWorld({
+                states: statesOf(agentState("waiting", T - 6 * Min)),
+                notifications: [notice("question", "blockA")],
+            });
+            world.look(InPane);
+            world.change({ states: statesOf(agentState("working", T)), notifications: [] });
+            expect(world.listed()).toEqual([]);
+        });
+    });
+});
+
+describe("AC-3: a blocked pull request's card is seen on the Integration panel of its project", () => {
+    const entries = atom([]) as PrimitiveAtom<MoltentermNotification[]>;
+    const view = atom(NothingInView) as PrimitiveAtom<AgentSeenView>;
+    const source = atom((get) => ({ entries: get(entries), view: get(view) })) as Atom<LookSource>;
+    let stop: () => void;
+
+    // What the notification centre does when the developer saw a card: resolved and filed (notifications-store.ts handle).
+    const settle = (ids: string[]) =>
+        globalStore.set(entries, (list) =>
+            list.map((e) => (ids.includes(e.id) ? { ...e, resolved: T, archived: T, read: true } : e))
+        );
+    const listed = () =>
+        buildToHandle({ ...NoRows, notifications: activeEntries(globalStore.get(entries)) }).items.map(
+            (item) => item.key
+        );
+    const badge = () =>
+        avatarBadgeOf(
+            buildToHandle({ ...NoRows, notifications: activeEntries(globalStore.get(entries)) }).items,
+            0,
+            DefaultVisitSettings
+        ).count;
+    const blocked = (id: string, reason: string) =>
+        prCard(id, Dir, { title: `#7 needs you: the merge queue stopped on it`, message: `Reason: ${reason}.` });
+
+    afterEach(() => {
+        stop?.();
+        globalStore.set(entries, []);
+        globalStore.set(view, NothingInView);
+    });
+
+    it("leaves the badge while the Integration panel is in view, stays gone after leaving, and comes back for a new block", () => {
+        globalStore.set(entries, [blocked("stop1", "GitHub blocks the merge (a review or a rule)")]);
+        stop = new NotificationLookWatcher(source, settle, 1500).start();
+        expect(listed()).toEqual(["notif:stop1"]);
+        expect(badge()).toBe(1);
+
+        globalStore.set(view, InIntegration);
+        expect(listed()).toEqual([]);
+        expect(badge()).toBe(0);
+
+        globalStore.set(view, NothingInView);
+        expect(listed()).toEqual([]);
+        expect(badge()).toBe(0);
+
+        globalStore.set(entries, (list) => [...list, blocked("stop2", "its checks did not finish in time")]);
+        expect(listed()).toEqual(["notif:stop2"]);
+        expect(badge()).toBe(1);
+
+        globalStore.set(view, InIntegration);
+        expect(listed()).toEqual([]);
+        expect(badge()).toBe(0);
+    });
+
+    it("stays listed while another project's Integration panel is in view", () => {
+        globalStore.set(entries, [blocked("stop1", "GitHub blocks the merge (a review or a rule)")]);
+        stop = new NotificationLookWatcher(source, settle, 1500).start();
+        globalStore.set(view, { ...InIntegration, prDirs: ["/work/other"] });
+        expect(listed()).toEqual(["notif:stop1"]);
+        expect(badge()).toBe(1);
     });
 });
