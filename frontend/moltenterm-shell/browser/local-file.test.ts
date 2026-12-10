@@ -3,137 +3,60 @@
 
 // The files of this computer a comment or a bookmark may name (FR-BRW-027, #2932). Every refusal is a way to make the
 // panel reach what the developer did not open: another computer, a path other than the one shown, text that hides what
-// it says. The same cases are in pkg/molten/materials/localfile_test.go, which wavesrv applies to what it is given.
+// it says. The cases are in pkg/molten/materials/testdata/localfile-cases.json, which pkg/molten/materials/localfile_test.go
+// reads too: wavesrv applies the same rule to what it is given, so an address is accepted by both or by neither.
 
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { isPageFile, localFileOf, readableAddress } from "./local-page";
 
+type Pad = { text: string; times: number };
+type Row = { why: string; address: string; path?: string; url?: string; tsurl?: string; pad?: Pad };
+
+// Read while the file is collected: collection has no timeout.
+const Cases: { accepted: Row[]; refused: Row[] } = JSON.parse(
+    readFileSync(new URL("../../../pkg/molten/materials/testdata/localfile-cases.json", import.meta.url), "utf8")
+);
+
+const padded = (row: Row, text: string) => (row.pad == null ? text : text + row.pad.text.repeat(row.pad.times));
+
 describe("the file of this computer an address names (FR-BRW-027)", () => {
-    it("reads file:/// and an absolute path, with its name", () => {
-        expect(localFileOf("file:///home/dev/project/page.html")).toEqual({
-            url: "file:///home/dev/project/page.html",
-            path: "/home/dev/project/page.html",
-            name: "page.html",
-        });
-        expect(localFileOf("  FILE:///home/dev/page.html  ")?.path).toBe("/home/dev/page.html");
-    });
-
-    it("reads localhost as this computer", () => {
-        expect(localFileOf("file://localhost/home/dev/page.html")?.path).toBe("/home/dev/page.html");
-        expect(localFileOf("file://LOCALHOST/home/dev/page.html")?.url).toBe("file:///home/dev/page.html");
-    });
-
-    it("decodes the path and keeps the address written out", () => {
-        const file = localFileOf("file:///home/dev/My%20Report/caf%C3%A9%23.html?x=1#top");
-        expect(file?.path).toBe("/home/dev/My Report/café#.html");
-        expect(file?.name).toBe("café#.html");
-        expect(file?.url).toBe("file:///home/dev/My%20Report/caf%C3%A9%23.html?x=1#top");
-    });
-
-    it("shows a drive path without the slash in front of the drive", () => {
-        const file = localFileOf("file:///C:/Users/dev/page.html");
-        expect(file?.path).toBe("C:/Users/dev/page.html");
-        expect(file?.name).toBe("page.html");
-    });
-
-    it("names a folder by its last name and the root by its path", () => {
-        expect(localFileOf("file:///home/dev/docs/")?.name).toBe("docs");
-        expect(localFileOf("file:///")?.name).toBe("/");
-        expect(localFileOf("file://localhost")?.url).toBe("file:///");
-    });
-
-    it("refuses a file of another computer", () => {
-        for (const address of [
-            "file://server/share/page.html",
-            "file://server.example.test/page.html",
-            "file://127.0.0.1/home/dev/page.html",
-            "file://localhost.example.test/home/dev/page.html",
-            "file:////server/share/page.html",
-            "file://localhost//server/share/page.html",
-            "file://server",
-        ]) {
-            expect(localFileOf(address), address).toBeNull();
+    it("reads the shared cases that are files, with their path and address", () => {
+        expect(Cases.accepted.length).toBeGreaterThanOrEqual(15);
+        for (const row of Cases.accepted) {
+            const address = padded(row, row.address);
+            const file = localFileOf(address);
+            expect(file, `${row.why}: ${JSON.stringify(address)}`).not.toBeNull();
+            expect(file.path, row.why).toBe(padded(row, row.path));
+            expect(file.url, row.why).toBe(padded(row, row.tsurl ?? row.url));
         }
     });
 
-    it("refuses an address that is not written file:/// and a path", () => {
-        for (const address of [
-            "",
-            "   ",
-            "/etc/passwd",
-            "docs/page.html",
-            "C:\\Users\\dev\\page.html",
-            "file:/home/dev/page.html",
-            "https://example.test/page.html",
-            "javascript:alert(1)",
-            "data:text/html,<b>x</b>",
-            "view-source:file:///home/dev/page.html",
-        ]) {
-            expect(localFileOf(address), address).toBeNull();
+    it("refuses the shared cases that are not, whatever the spelling", () => {
+        expect(Cases.refused.length).toBeGreaterThanOrEqual(50);
+        for (const row of Cases.refused) {
+            const address = padded(row, row.address);
+            expect(localFileOf(address), `${row.why}: ${JSON.stringify(address.slice(0, 80))}`).toBeNull();
         }
+    });
+
+    it("refuses what is not an address at all", () => {
         expect(localFileOf(undefined)).toBeNull();
         expect(localFileOf(null)).toBeNull();
     });
 
-    it("refuses a user name, a password and a port", () => {
-        for (const address of [
-            "file://user@localhost/home/dev/page.html",
-            "file://user:secret@localhost/home/dev/page.html",
-            "file://localhost:8080/home/dev/page.html",
-        ]) {
-            expect(localFileOf(address), address).toBeNull();
-        }
+    it("names the file by its last name, a folder by its own and the root by its path", () => {
+        expect(localFileOf("file:///home/dev/project/page.html")?.name).toBe("page.html");
+        expect(localFileOf("file:///home/dev/My%20Report/caf%C3%A9%23.html?x=1#top")?.name).toBe("café#.html");
+        expect(localFileOf("file:///C:/Users/dev/page.html")?.name).toBe("page.html");
+        expect(localFileOf("file:///home/dev/docs/")?.name).toBe("docs");
+        expect(localFileOf("file:///")?.name).toBe("/");
     });
 
-    it("refuses a path that climbs or stays, however it is spelled", () => {
-        for (const address of [
-            "file:///home/dev/../secret/page.html",
-            "file:///home/dev/./page.html",
-            "file:///home/dev/..",
-            "file:///home/dev/%2e%2e/secret",
-            "file:///home/dev/%2E%2E/secret",
-            "file:///home/dev/.%2e/secret",
-            "file:///home/dev/%2e/page.html",
-            "file:///home/dev/../secret?x=1",
-        ]) {
-            expect(localFileOf(address), address).toBeNull();
-        }
-    });
-
-    it("refuses a backslash and an encoded separator: the path shown would not be the path opened", () => {
-        for (const address of [
-            "file:///home/dev\\page.html",
-            "file:///home/dev/%5Cserver%5Cshare",
-            "file:///home/dev/%5cserver",
-            "file:///home/dev%2F..%2Fsecret/page.html",
-            "file:///home/dev%2fsecret/page.html",
-        ]) {
-            expect(localFileOf(address), address).toBeNull();
-        }
-    });
-
-    it("refuses a control, a direction mark or any hidden character, written or encoded", () => {
-        for (const address of [
-            "file:///home/dev/pa\u0007ge.html",
-            "file:///home/dev/page.html\nfile:///etc/passwd",
-            "file:///home/dev/pa%07ge.html",
-            "file:///home/dev/page%0Aevil.html",
-            "file:///home/dev/\u202eml.egap",
-            "file:///home/dev/%E2%80%AEml.egap",
-            "file:///home/dev/pa\u200bge.html",
-            "file:///home/dev/pa%E2%80%8Bge.html",
-            "file:///home/dev/pa\u2028ge.html",
-            "file:///home/dev/pa%00ge.html",
-        ]) {
-            expect(localFileOf(address), JSON.stringify(address)).toBeNull();
-        }
-    });
-
-    it("refuses text that is not valid when decoded, and an address that is too long", () => {
-        expect(localFileOf("file:///home/dev/%FF%FEpage.html")).toBeNull();
-        expect(localFileOf("file:///home/dev/%zzpage.html")).toBeNull();
-        expect(localFileOf("file:///" + "a".repeat(2048))).toBeNull();
-        expect(localFileOf("file:///" + "a".repeat(2000))).not.toBeNull();
+    it("counts the limit in bytes, as wavesrv does, not in UTF-16 units", () => {
+        expect(localFileOf("file:///" + "a".repeat(2040))).not.toBeNull();
+        expect(localFileOf("file:///" + "a".repeat(2041))).toBeNull();
+        expect(localFileOf("file:///" + "\u00e9".repeat(1100))).toBeNull();
     });
 });
 

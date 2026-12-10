@@ -492,6 +492,12 @@ export function updateTab(state: BrowserState, id: string, patch: Partial<Omit<B
             return t;
         }
         const next = { ...t, ...patch };
+        // The answer to the question of FR-BRW-014 was for the page the tab showed: a tab that moves to another address
+        // keeps none of it unless the patch grants it, so a local page it reaches later (a handed-off tab brought back, a
+        // bookmark, a request of a terminal) asks again.
+        if (patch.url !== undefined && patch.url !== t.url && patch.allowed === undefined) {
+            delete next.allowed;
+        }
         changed = next.url !== t.url || next.title !== t.title || next.allowed !== t.allowed;
         return next;
     });

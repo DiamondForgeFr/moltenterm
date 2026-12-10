@@ -139,21 +139,41 @@ export type LocalFile = {
     name: string;
 };
 
-const LocalFileMaxChars = 2048;
+// In UTF-8 bytes, as LocalFile counts them in pkg/molten/materials/localfile.go.
+const LocalFileMaxBytes = 2048;
 // Control and format characters (the direction marks and overrides among them) and the line and paragraph separators:
 // they can make a path read as another, or end the line of a brief that quotes it.
 const HiddenCharRe = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 const FileSchemeRe = /^file:\/\//i;
 const EncodedSeparatorRe = /%2f|%5c/i;
+const ThisComputerRe = /^(localhost)?$/i;
+const PipeDriveRe = /^\/[A-Za-z]\|(\/|$)/;
+
+// What stands between file:// and the first slash, question mark or hash, as it is written. The URL parser would map a
+// spelling of localhost (an encoded letter, full-width letters) or a drive ("C:") to something else than what was
+// written, so the host is judged before any parser reads it.
+function writtenPath(text: string): { host: string; path: string } {
+    const rest = text.replace(FileSchemeRe, "");
+    const end = rest.search(/[/?#]/);
+    return end < 0 ? { host: rest, path: "" } : { host: rest.slice(0, end), path: rest.slice(end) };
+}
+
+// A path that starts with a drive written "C|" (or its %7C spelling): the URL parser turns it into "C:" while a Go
+// parser keeps the bar.
+function hasPipeDrive(path: string): boolean {
+    return PipeDriveRe.test(safeDecode(path.split(/[?#]/, 1)[0]));
+}
 
 // A segment of the written path that climbs or stays (`..`, `.`, and their %2e spellings): the URL parser would resolve
 // it silently, so the path shown would not be the path typed.
-function hasDotSegment(text: string): boolean {
-    const path = text.replace(FileSchemeRe, "").split(/[?#]/, 1)[0];
-    return path.split("/").some((segment) => {
-        const decoded = safeDecode(segment);
-        return decoded === "." || decoded === "..";
-    });
+function hasDotSegment(path: string): boolean {
+    return path
+        .split(/[?#]/, 1)[0]
+        .split("/")
+        .some((segment) => {
+            const decoded = safeDecode(segment);
+            return decoded === "." || decoded === "..";
+        });
 }
 
 // The file an address names, null for anything else: another scheme, a bare path, an address without the two slashes
@@ -161,11 +181,19 @@ function hasDotSegment(text: string): boolean {
 // one), a path with a backslash, an encoded separator, a dot segment, a control or direction character, or a
 // credential or port. localhost is this computer.
 export function localFileOf(address: string): LocalFile {
-    const text = String(address ?? "").trim();
-    if (!FileSchemeRe.test(text) || text.length > LocalFileMaxChars || HiddenCharRe.test(text) || text.includes("\\")) {
+    // Only the space is stripped: String.prototype.trim and Go's TrimSpace strip different sets (U+FEFF, U+0085), so any
+    // other character at an end is judged, and refused when it is hidden.
+    const text = String(address ?? "").replace(/^ +| +$/g, "");
+    if (
+        !FileSchemeRe.test(text) ||
+        new TextEncoder().encode(text).length > LocalFileMaxBytes ||
+        HiddenCharRe.test(text) ||
+        text.includes("\\")
+    ) {
         return null;
     }
-    if (hasDotSegment(text)) {
+    const written = writtenPath(text);
+    if (!ThisComputerRe.test(written.host) || hasPipeDrive(written.path) || hasDotSegment(written.path)) {
         return null;
     }
     let u: URL;
@@ -190,7 +218,11 @@ export function localFileOf(address: string): LocalFile {
         return null;
     }
     const path = /^\/[A-Za-z]:\//.test(decoded) ? decoded.slice(1) : decoded;
-    const name = decoded.split("/").filter((segment) => segment !== "").pop() ?? "";
+    const name =
+        decoded
+            .split("/")
+            .filter((segment) => segment !== "")
+            .pop() ?? "";
     return { url: u.href, path, name: name === "" ? path : name };
 }
 
@@ -249,12 +281,10 @@ export function needsLocalAsk(tab: LocalTab, remembered: LocalPages, base?: stri
 }
 
 // The patch for a tab whose mounted page navigated to url: that page was let in when it mounted, so a local page it
-// reaches stays allowed instead of unloading the tab under the user.
-export function allowedWhenNavigated(tab: LocalTab, url: string, base?: string): { allowed?: boolean } {
-    if (tab?.allowed === true || !isLocalPage(url, base)) {
-        return {};
-    }
-    return { allowed: true };
+// reaches stays allowed instead of unloading the tab under the user. Any other page grants nothing, and updateTab drops
+// the allowance the tab had.
+export function allowedWhenNavigated(url: string, base?: string): { allowed?: boolean } {
+    return isLocalPage(url, base) ? { allowed: true } : {};
 }
 
 // C0 and C1 controls, the left-to-right and right-to-left marks, the embedding and override controls (U+202A to

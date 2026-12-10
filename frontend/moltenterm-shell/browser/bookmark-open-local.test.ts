@@ -155,6 +155,61 @@ describe("opening a bookmark of a file of this computer (FR-BRW-027)", () => {
         expect(model.asksLocalPage(tab)).toBe(true);
     });
 
+    it("asks for a file when the tab was handed off to an installed browser, whatever answer it kept", () => {
+        blockOf("e1", { url: "https://example.org/", engine: "firefox", allowed: true });
+        const model = modelFor("e1");
+        expect(model.state().tabs[0]).toMatchObject({ engine: "firefox", allowed: true });
+        model.openBookmarked(File);
+        const tab = model.state().tabs[0];
+        expect(tab.engine).toBeUndefined();
+        expect(tab.url).toBe(File);
+        expect(tab.allowed).toBe(false);
+        expect(model.asksLocalPage(tab)).toBe(true);
+        expect(model.canAnnotate(tab.id)).toBe(false);
+    });
+
+    it("brings a handed-off tab back for a remembered file, which then shows without a question", () => {
+        blockOf("e2", { url: "https://example.org/", engine: "firefox", allowed: true });
+        const model = modelFor("e2", { "/home/dev/project/docs/spec.html": LocalPageAllow });
+        model.openBookmarked(File);
+        const tab = model.state().tabs[0];
+        expect(tab.engine).toBeUndefined();
+        expect(tab.url).toBe(File);
+        expect(model.asksLocalPage(tab)).toBe(false);
+    });
+
+    it("asks again for a file when a tab allowed for one went to a web page and was brought back to another", () => {
+        blockOf("e3", { url: File, allowed: true });
+        const model = modelFor("e3");
+        model.navigate("https://example.org/");
+        expect(model.state().tabs[0].url).toBe("https://example.org/");
+        expect(model.state().tabs[0].allowed).toBeUndefined();
+        model.openHere("t1", Other);
+        const tab = model.state().tabs[0];
+        expect(tab.url).toBe(Other);
+        expect(model.asksLocalPage(tab)).toBe(true);
+    });
+
+    it("asks for a file a handed-off tab is brought back to, when its answer was for a page it left", () => {
+        blockOf("e4", { url: File, allowed: true, engine: "firefox" });
+        const model = modelFor("e4");
+        model.openHere("t1", Other);
+        const tab = model.state().tabs[0];
+        expect(tab.engine).toBeUndefined();
+        expect(tab.url).toBe(Other);
+        expect(tab.allowed).toBeUndefined();
+        expect(model.asksLocalPage(tab)).toBe(true);
+    });
+
+    it("keeps the answer for the address the developer typed", () => {
+        blockOf("e5", { url: "https://example.org/" });
+        const model = modelFor("e5");
+        model.navigate(File);
+        const tab = model.state().tabs[0];
+        expect(tab.allowed).toBe(true);
+        expect(model.asksLocalPage(tab)).toBe(false);
+    });
+
     it("opens a web page as typed", () => {
         blockOf("b6", { url: File, allowed: true });
         const model = modelFor("b6");

@@ -788,27 +788,29 @@ export class BrowserViewModel implements ViewModel {
 
     // A bookmark opened from the drawer (FR-BRW-027). A bookmark is data any program can write (molten:bookmarks), so a
     // file it names is not an address the user typed: it asks like a file a terminal queued, unless it is remembered or
-    // the tab already shows that very file with the user's answer. Any other address opens as typed.
+    // the tab already shows that very file with the user's answer. Any other address opens as typed. A handed-off tab
+    // cannot show a file: it comes back into the panel, and asks like any other.
     openBookmarked(url: string): void {
         const target = localPageOf(url);
         const active = this.findTab(this.state().activeId);
-        if (target == null || active == null || active.engine || !url) {
+        if (target == null || active == null || !url) {
             this.navigate(url);
             return;
         }
         const shown = localPageOf(active.url);
-        if (active.allowed === true && shown?.kind === target.kind && shown.path === target.path) {
+        if (!active.engine && active.allowed === true && shown?.kind === target.kind && shown.path === target.path) {
             this.navigate(url);
             return;
         }
-        if (isRememberedLocalPage(target, this.rememberedLocalPages())) {
+        if (!active.engine && isRememberedLocalPage(target, this.rememberedLocalPages())) {
             this.activeWebview()
                 ?.loadURL(url)
                 .catch(() => {
                     // A failure arrives as did-fail-load and shows the error page.
                 });
         }
-        this.setState(updateTab(this.state(), active.id, { url, title: undefined, allowed: false }));
+        const inPanel = active.engine ? setTabEngine(this.state(), active.id, EngineApp) : this.state();
+        this.setState(activateTab(updateTab(inPanel, active.id, { url, title: undefined, allowed: false }), active.id));
     }
 
     // "Open" of the question a local or inline page asks (FR-BRW-014, #1978): the tab shows it and keeps the answer
