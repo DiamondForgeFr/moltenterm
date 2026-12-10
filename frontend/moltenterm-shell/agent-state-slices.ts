@@ -114,6 +114,12 @@ export function agentsOfWorkspaceAtom(dataAtom: Atom<AgentStatesData>, workspace
     );
 }
 
+// Every agent, whichever its workspace or context: the same object while none of them changed (Brokk's visits, badge and
+// counts read them all, FR-BOSS-013).
+export function allAgentsAtom(dataAtom: Atom<AgentStatesData>): Atom<AgentStatesData> {
+    return cached(dataAtom, "all", "", () => selectAtom(dataAtom, (data) => data, sameAgentSlice));
+}
+
 // The agents that wait for the developer, wherever they are.
 export function waitingAgentsAtom(dataAtom: Atom<AgentStatesData>): Atom<AgentStatesData> {
     return cached(dataAtom, "waiting", "", () =>

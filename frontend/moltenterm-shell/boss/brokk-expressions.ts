@@ -12,8 +12,8 @@
 
 import { globalStore } from "@/app/store/jotaiStore";
 import { atom, Atom, createStore, PrimitiveAtom } from "jotai";
+import { allAgentsAtom } from "../agent-state-slices";
 import { AgentStates } from "../agent-state-store";
-import { ContextScope } from "../contexts/context-scope";
 import { BossBubbleModel } from "./boss-store";
 import { AskedExpression, BrokkExpression, rose } from "./brokk-ask-model";
 import { BrokkColleagueModel } from "./brokk-colleague-store";
@@ -177,7 +177,7 @@ export class BrokkExpressionsModel {
         const stopForge = watchBrokk(
             {
                 store: globalStore,
-                agentsAtom: ContextScope.getInstance().scopedAgentsAtom,
+                agentsAtom: allAgentsAtom(agents.dataAtom),
                 agentsLoadedAtom: agents.loadedAtom,
                 toHandleAtom: bubble.toHandleAtom,
                 now: () => Date.now(),

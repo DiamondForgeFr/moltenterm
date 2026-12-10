@@ -15,7 +15,8 @@ import { globalStore } from "@/app/store/jotaiStore";
 import { useAtomValue } from "jotai";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { AgentStatesData } from "../agent-state-model";
-import { ContextScope } from "../contexts/context-scope";
+import { allAgentsAtom } from "../agent-state-slices";
+import { AgentStates } from "../agent-state-store";
 import { TabActivity } from "../tab-activity";
 import { ActivityState, isShowing } from "../tab-activity-model";
 import { BossBubbleModel } from "./boss-store";
@@ -104,7 +105,7 @@ export function useBrokkScene(options: BrokkSceneOptions): BrokkScene {
     const memory = useAtomValue(expressions.moodAtom, { store: globalStore });
     const asked = useAtomValue(expressions.askedAtom, { store: globalStore });
     const lastKeyAt = useAtomValue(expressions.lastKeyAtAtom, { store: globalStore });
-    const agents = useAtomValue(ContextScope.getInstance().scopedAgentsAtom, { store: globalStore });
+    const agents = useAtomValue(everyAgentAtom(), { store: globalStore });
     const motion = useMotionAllowed();
     const [, redraw] = useState(0);
     const now = Date.now();
@@ -131,6 +132,11 @@ export function useBrokkScene(options: BrokkSceneOptions): BrokkScene {
     return scene;
 }
 
+// His face thinks while any agent of any context works.
+function everyAgentAtom() {
+    return allAgentsAtom(AgentStates.getInstance().dataAtom);
+}
+
 function oldestWorkingSince(agents: AgentStatesData): number {
     return Object.values(agents?.states ?? {})
         .filter((info) => info?.state === "working" && info.since > 0)
@@ -151,7 +157,7 @@ function sceneFromStores(situation: BrokkSituation, now: number): BrokkScene {
         motion: true,
         pinned: false,
         lastKeyAt: globalStore.get(expressions.lastKeyAtAtom),
-        workingSince: oldestWorkingSince(globalStore.get(ContextScope.getInstance().scopedAgentsAtom)),
+        workingSince: oldestWorkingSince(globalStore.get(everyAgentAtom())),
     });
 }
 
@@ -180,12 +186,9 @@ export function useBlinkRhythm(situation: BrokkSituation): BlinkRhythm {
             arm();
         };
         arm();
-        const stops = [
-            expressions.moodAtom,
-            expressions.lastKeyAtAtom,
-            model.toHandleAtom,
-            ContextScope.getInstance().scopedAgentsAtom,
-        ].map((source) => globalStore.sub(source, onChange));
+        const stops = [expressions.moodAtom, expressions.lastKeyAtAtom, model.toHandleAtom, everyAgentAtom()].map(
+            (source) => globalStore.sub(source, onChange)
+        );
         return () => {
             clearTimeout(timer);
             stops.forEach((stop) => stop());

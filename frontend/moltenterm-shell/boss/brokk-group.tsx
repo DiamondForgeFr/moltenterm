@@ -35,9 +35,11 @@ import {
     useRef,
     useState,
 } from "react";
-import { ContextScope } from "../contexts/context-scope";
+import { allAgentsAtom } from "../agent-state-slices";
+import { AgentStates } from "../agent-state-store";
 import { AiIcon } from "../ai-icon";
 import { BrainstormStateAtom } from "../brainstorm/brainstorm-boot";
+import { ContextScope } from "../contexts/context-scope";
 import { isActive, overallDownloadProgress } from "../downloads/downloads-model";
 import { DownloadsModel } from "../downloads/downloads-store";
 import { useLocale, useT } from "../i18n/i18n";
@@ -106,6 +108,7 @@ import { BrokkKeepAwakePanel } from "./brokk-keepawake-panel";
 import { brokkMenuItems } from "./brokk-menu";
 import type { Slide } from "./brokk-mooring-model";
 import { buildNotes, consultedIds, noteFacts, NoteRow } from "./brokk-notes-model";
+import { notesOwnContextFirst } from "./brokk-notes-order";
 import { NotificationsPanel } from "./brokk-notes-panel";
 import { PanelContentAttr, PanelHeadAttr } from "./brokk-panel-frame";
 import { AgentsPanel, DownloadsPanel, SessionsPanel } from "./brokk-rows-panels";
@@ -343,7 +346,8 @@ export function BrokkGroup({ frame, shown }: { frame: GroupFrame; shown: boolean
     const talk = useAtomValue(session.stateAtom, { store: globalStore });
     const exchange = useAtomValue(session.exchangeAtom, { store: globalStore });
     const unseenId = useAtomValue(session.unseenIdAtom, { store: globalStore });
-    const agentStates = useAtomValue(ContextScope.getInstance().scopedAgentsAtom, { store: globalStore });
+    const agentStates = useAtomValue(allAgentsAtom(AgentStates.getInstance().dataAtom), { store: globalStore });
+    const otherContext = useAtomValue(ContextScope.getInstance().otherContextAtom, { store: globalStore });
     const downloadItems = useAtomValue(downloads.itemsAtom, { store: globalStore });
     const running = useAtomValue(downloads.ringAtom, { store: globalStore });
     const transfers = useAtomValue(downloads.transfersAtom, { store: globalStore });
@@ -425,9 +429,9 @@ export function BrokkGroup({ frame, shown }: { frame: GroupFrame; shown: boolean
     }, [report.cut]);
 
     const rows = useMemo(
-        () => buildNotes({ toHandle, entries, settings, now }),
+        () => notesOwnContextFirst(buildNotes({ toHandle, entries, settings, now }), otherContext),
         // The words of a row follow the language, and a wait turns grave with time.
-        [toHandle, entries, settings, now, locale]
+        [toHandle, entries, settings, now, locale, otherContext]
     );
     const facts = noteFacts(rows);
     const agentBlocked = attentionAgents(agentStates).length > 0;
