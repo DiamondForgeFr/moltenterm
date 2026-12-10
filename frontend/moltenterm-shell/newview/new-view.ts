@@ -18,7 +18,7 @@ import { getLayoutModelForStaticTab } from "@/layout/index";
 import { isMacOS } from "@/util/platformutil";
 import { fireAndForget } from "@/util/util";
 import { AddressTarget, requestAddressFocus } from "../browser/address-focus";
-import { MoltentermBrowserView } from "../browser/browser-model";
+import { isBlankPage, MoltentermBrowserView } from "../browser/browser-model";
 import { knownCodingAgents } from "../coding-agent/coding-agent";
 import { projectTabIds } from "../hidden-tabs";
 import { runPaletteEntry } from "../palette/palette-actions";
@@ -133,13 +133,15 @@ export async function openSuggestion(id: string, blockId?: string): Promise<void
 }
 
 // A page panel chosen in a chooser has its address field focused, so ⌘V then Enter opens a pasted address (#1742). The
-// entry for a typed address already holds its page (meta url) and keeps the focus on it.
+// entry for a typed address already holds its page (meta url) and keeps the focus on it. A private page opens on its
+// start page, which names no address: its field takes the focus as a new web page's does (#2936).
 export function pageBlockDef(entry: PaletteEntry): BlockDef {
     const run = entry?.run;
     if (run?.kind !== "widget" || run.blockdef?.meta?.view !== MoltentermBrowserView) {
         return null;
     }
-    return run.blockdef.meta.url == null ? run.blockdef : null;
+    const url = run.blockdef.meta.url;
+    return url == null || isBlankPage(url) ? run.blockdef : null;
 }
 
 // An entry picked in the chooser fills the view; one that opens nothing in a panel (Sessions, the Project tab) runs,

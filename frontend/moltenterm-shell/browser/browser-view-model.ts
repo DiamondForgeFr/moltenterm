@@ -7,7 +7,14 @@
 import type { BlockNodeModel } from "@/app/block/blocktypes";
 import { ClientModel } from "@/app/store/client-model";
 import { ContextMenuModel } from "@/app/store/contextmenu";
-import { atoms, getApi, getSettingsKeyAtom, openLink as openInterfaceLink, refocusNode } from "@/app/store/global";
+import {
+    atoms,
+    getApi,
+    getBlockComponentModel,
+    getSettingsKeyAtom,
+    openLink as openInterfaceLink,
+    refocusNode,
+} from "@/app/store/global";
 import { globalStore } from "@/app/store/jotaiStore";
 import { uxCloseBlock } from "@/app/store/keymodel";
 import * as WOS from "@/app/store/wos";
@@ -44,7 +51,7 @@ import { isShowing } from "../tab-activity-model";
 import { PanelMeta, panelTitle } from "../tab-identity";
 import { dismissToast, showToast } from "../toast-store";
 import { isOffCarpet } from "../view360/offcarpet-model";
-import { AddressHold, takeAddressFocus } from "./address-focus";
+import { AddressHold, AddressTarget, requestAddressFocus, takeAddressFocus } from "./address-focus";
 import { showAgentAsk, showAgentPage, type AgentShowTarget } from "./agent-show";
 import { annotatablePage, AnnotateSession } from "./annotate-session";
 import { addFlow, type PopoverRequest } from "./bookmark-popover-model";
@@ -723,8 +730,15 @@ export class BrowserViewModel implements ViewModel {
     }
 
     // "New private page to the right" and a link's "Open in a private page": a session of its own, never this panel's.
+    // Without an address, the new page's address field takes the focus (#2936).
     openNewPrivatePage(url?: string, focus = true): void {
-        fireAndForget(() => this.createBeside(privateBlockDef("private", { url }), this.blockId, focus));
+        fireAndForget(async () => {
+            const created = await this.createBeside(privateBlockDef("private", { url }), this.blockId, focus);
+            if (created == null || url || !focus) {
+                return;
+            }
+            requestAddressFocus(created, getBlockComponentModel(created)?.viewModel as unknown as AddressTarget);
+        });
     }
 
     // The shown page goes to url (the top field's Enter, FR-SHELL-083); a handed-off entry reopens there. An address
